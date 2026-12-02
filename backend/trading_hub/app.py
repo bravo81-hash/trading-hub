@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 
 from trading_hub import config, state
 from trading_hub.api import market as market_api
+from trading_hub.api import positions as positions_api
 from trading_hub.core import clock, security
 from trading_hub.core.single_instance import InstanceLock
 from trading_hub.core.tws import TwsService, port_mode
@@ -25,20 +26,22 @@ async def lifespan(_: FastAPI):
         st.tws = TwsService(st.settings, on_ok=lambda: st.fresh.ok("tws"),
                             on_fail=lambda why: st.fresh.failed("tws", why))
         st.tws.start()
-        recorder = asyncio.get_running_loop().create_task(market_service.recorder_loop(st))  # E2 at 15:40 ET
+        cycles = [asyncio.get_running_loop().create_task(market_service.recorder_loop(st))]  # E2 at 15:40 ET
     else:
-        recorder = None
+        cycles = []
+    cycles.append(asyncio.get_running_loop().create_task(positions_api.loop()))
     try:
         yield
     finally:
-        if recorder:
-            recorder.cancel()
+        for task in cycles:
+            task.cancel()
         if st.tws:
             await st.tws.stop()
         lock.release()
 
 
 app = FastAPI(title="trading-hub", version="0.1.0", lifespan=lifespan)
+app.include_router(positions_api.router)
 app.include_router(market_api.router)  # C4 Market
 
 

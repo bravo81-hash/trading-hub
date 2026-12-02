@@ -1,0 +1,93 @@
+"""Positions tab API (C1). Read-only: nothing here talks to an order path."""
+from __future__ import annotations
+
+import asyncio
+import logging
+
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import PlainTextResponse
+
+from trading_hub import state
+from trading_hub.core import clock, security
+from trading_hub.positions import service, settlement, snapshots
+
+log = logging.getLogger(__name__)
+router = APIRouter(prefix="/api/positions", tags=["positions"])
+CYCLE_S = 30  # TM's daemon cadence
+_busy = asyncio.Lock()
+
+
+def _ib(st):
+    if not st.tws or not st.tws.status.connected or st.tws.ib is None:
+        return None
+    return st.tws.ib
+
+
+async def check_now() -> dict:
+    """Run one cycle. Raises 503 when TWS isn't connected (no IBKR = nothing to check against)."""
+    st = state.get()
+    ib = _ib(st)
+    if ib is None:
+        raise HTTPException(503, (st.tws.status.last_error if st.tws else None) or "TWS is not connected")
+    async with _busy:
+        try:
+            res = await service.run_cycle(ib, st.settings, service.Kv(st.con, st.lock),
+                                          settlement.PrintCache(st.con, st.lock))
+        except Exception as exc:  # noqa: BLE001  reported, not hidden
+            st.fresh.failed("ibkr_positions", str(exc))
+            raise HTTPException(502, f"IBKR snapshot failed: {exc}") from exc
+    st.extras["positions"] = res
+    st.fresh.ok("ibkr_positions")
+    if res.get("one"):
+        st.fresh.ok("one_report", res["one"]["file"])
+    else:
+        st.fresh.failed("one_report", res.get("one_error") or "no ONE report")
+    return res
+
+
+async def loop() -> None:
+    """A14: refresh every CYCLE_S while TWS is connected and the US session is open."""
+    while True:
+        try:
+            if _ib(state.get()) is not None and clock.session_phase() in ("open", "last_hour"):
+                await check_now()
+        except HTTPException:
+            pass
+        except Exception:  # noqa: BLE001
+            log.exception("positions cycle failed")
+        await asyncio.sleep(CYCLE_S)
+
+
+@router.get("")
+def get_positions() -> dict:
+    """The last cycle's result. Missing until the first cycle runs; never an empty book."""
+    st = state.get()
+    res = st.extras.get("positions")
+    return {"status": "ok" if res else "missing",
+            "freshness": {s["source"]: s for s in st.fresh.all() if s["source"] in ("ibkr_positions", "one_report")},
+            "result": service.public(res)}
+
+
+@router.post("/check", dependencies=[Depends(security.require_token)])
+async def post_check() -> dict:
+    """Check now (A15, BUG-16: POST with token, not GET)."""
+    return {"status": "ok", "result": service.public(await check_now())}
+
+
+@router.get("/import/{alias}.csv", response_class=PlainTextResponse)
+def import_file(alias: str) -> PlainTextResponse:
+    """ONE import file for one account (A9). Refused when the snapshot is stale (A11)."""
+    st = state.get()
+    res = st.extras.get("positions")
+    try:
+        raw = service.fresh_raw(res, st.settings)
+    except snapshots.StaleSnapshotError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    meta = next((f for f in res["import_files"] if f["account"] == alias), None)
+    if meta is None or not meta["rows"]:
+        # ONE rejects a header-only file, so none is offered
+        raise HTTPException(404, f"No option fills today for {alias}")
+    cfg = service.config(st.settings)
+    body = service.import_csv(raw, service.Aliases(st.settings.get("accounts")), alias, cfg["flex_timezone"])
+    return PlainTextResponse(body, media_type="text/csv",
+                             headers={"Content-Disposition": f'attachment; filename="{meta["file_name"]}"'})
