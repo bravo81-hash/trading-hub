@@ -37,6 +37,7 @@ Phase 1 (inventory) **done** 2 Dec. Phase 2 structure and navigation **approved*
 | 2 Dec 2026 | `~/trading-desk` stays out of scope for now. |
 | 2 Dec 2026 | Phase 2 structure approved (`PROPOSALS.md`): FastAPI + React/TS + ECharts; tabs Desk · Positions · Risk & P&L · Market · Index · Stocks · Review, Stage as separate-process tab; one read TWS client ID + 77 staging; L2+L4 merged into one encrypted offline file. |
 | 2 Dec 2026 | Desk design: Claude's layout plus Grok's leg deltas, rule IDs, pick metrics (strikes/credit/max risk/POP), ET+Melbourne event times, read-only suggested TWS order/alert text. `MOCK_DESK_FINAL.html` is the style reference. |
+| 2 Dec 2026 | OptionStrat dropped (no longer used): A7, A8, OptionStrat parts of A6/A10/A17, live K3. Past OptionStrat trades imported once for I2. |
 | 2 Dec 2026 | Last hour (14:30–16:00 ET) opens on Index; default account MGN; today's P&L headline = OD method, IBKR figure as check; Stocks stays top-level; old apps run in parallel until Positions and Risk match for a full week. |
 
 ## Done

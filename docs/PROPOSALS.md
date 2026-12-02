@@ -16,7 +16,9 @@ Claude, 2 Dec 2026. Inputs: `PROPOSAL_CLAUDE.md` and `PROPOSAL_GROK.md`, both wr
 4. **Default account on open: MGN.** The account ID itself lives only in the git-ignored local settings file, never in the repo.
 5. **Today's P&L: OD's method is the headline** (value now − value at last close + cash from fills, B2). IBKR's per-ticker figure (B1) becomes the check column, with the gap flagged when over a tolerance. This reverses what both proposals suggested; part 2 below is updated to match.
 
-Part 2 below is now the agreed structure. Next: one UI mock round (Desk screen), then the private repo and Phase 3.
+Part 2 below is now the agreed structure.
+
+**Later change (2 Dec 2026):** Bhavik no longer uses OptionStrat. A7 (ONE↔OptionStrat recon), A8 (OptionStrat links), the OptionStrat side of A6/A10 and live K3 are dropped; past OptionStrat trades are imported once for I2. Next: one UI mock round (Desk screen), then the private repo and Phase 3.
 
 ---
 
@@ -73,7 +75,7 @@ Matches Bhavik's picks.
 | Tab | Feature IDs |
 |---|---|
 | Desk | H1–H3, H5, D5, F10, I5 (badges, app-wide), J2; tiles read from A5, B1, C4, C10, D1–D3, F8/F9 |
-| Positions | A1–A12, C11, G7c (view) |
+| Positions | A1–A6, A9–A12, C11, G7c (view); A7, A8 dropped |
 | Risk & P&L | B1–B5, B7–B9, C1–C10 |
 | Market | D1–D4 (D4a–f), D6, D7, E1–E4 |
 | Index | A13, F1–F9, F14, F15, H4, H6 |

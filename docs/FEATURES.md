@@ -48,18 +48,18 @@ Live vs project copies (Grok, 2 Dec): no live code file is newer than the 2 Dec 
 | A3 | ONE position reader from Summary/Detail Report CSV (newest in Downloads/Documents), order-prefix normalisation (`1.A14+HV7`), SPX/SPXW, ONE's expiry+1 symbol quirk | TM `one_reader.py`; OD `desk/one.py`, `desk/risk.py:load_open_trades` | **Overlap.** TM originally planned to read ONE's `.mdb`; it now uses CSV (README) — `.mdb` text in CLAUDE.md/AGENTS.md is stale. |
 | A4 | IBKR ↔ ONE reconciliation: missing legs both ways, qty mismatch, **fill-price drift** with tolerance, FIFO vs moving-average cost-basis info, acknowledged legs, expected broker-only stock | TM `reconcile.py`, dashboard main page; OD `desk/risk.py:300 reconcile`, P&L & Recon tab, Risk grid check | **Overlap.** TM's is more complete (price-drift classes, acknowledgements, stale-snapshot guard). |
 | A5 | Banners: all matched; structure matches but price differs; **unsettled expiries in ONE**; **orders busted by IBKR**; **ghost trades in ONE** (open in report, no position) | TM `dashboard.py:1014-1120` | TM only. High value. |
-| A6 | Adjustment mode: changes since last ONE export, group/sort, replicate in ONE + OptionStrat | TM `dashboard.py:1478` | TM only. |
-| A7 | ONE ↔ OptionStrat reconciliation (combo matching by leg overlap, account blocks, name hints) | TM `recon_one_os.py`, `/oneos` page; reads OptionStrat `all-active` XLSX | TM only. |
-| A8 | OptionStrat URL generator (mirror links per strategy from IBKR truth) | TM `optionstrat_url.py`, "OptionStrat Mirror" card | TM only. Generated live each cycle (`dashboard.py:255`). |
+| A6 | Adjustment mode: changes since last ONE export, group/sort, replicate in ONE (OptionStrat part dropped 2 Dec) | TM `dashboard.py:1478` | TM only. |
+| A7 | ONE ↔ OptionStrat reconciliation (combo matching by leg overlap, account blocks, name hints) | TM `recon_one_os.py`, `/oneos` page; reads OptionStrat `all-active` XLSX | **Dropped 2 Dec 2026 (Bhavik no longer uses OptionStrat).** |
+| A8 | OptionStrat URL generator (mirror links per strategy from IBKR truth) | TM `optionstrat_url.py`, "OptionStrat Mirror" card | **Dropped 2 Dec 2026 (Bhavik no longer uses OptionStrat).** |
 | A9 | ONE Flex-format import file per account from real IBKR fills | TM `flex_export.py` (`/flex/<acct>.csv`); OD `desk/accounts.py:385 one_import_csv` (`/api/one-import/<acct>.csv`) | **Overlap.** Only TM has the completeness check (`POSSIBLY_INCOMPLETE`, `.stale` quarantine), persistent execution journal and advisor (F-account) fill allocation. See BUG-3, BUG-14, BUG-15. |
-| A10 | Naming convention codec + checker for ONE/OptionStrat strategy names | TM `naming.py`, `naming_check.py`, `/naming` page | TM only. |
+| A10 | Naming convention codec + checker for ONE strategy names (OptionStrat side dropped 2 Dec) | TM `naming.py`, `naming_check.py`, `/naming` page | TM only. |
 | A11 | Snapshot staleness guard (refuse snapshots older than N minutes, fail closed) | TM `snapshots.py` | TM only. |
 | A12 | FA positions per account (shown in PV's Held positions tab, G7c), structure detection (ZEBRA, verticals, calendars, CSP …), "Already held" badges, multiple-structures-on-one-ticker flag, account aliases | PV `scanner/positions.py` | PV only (stocks focus). |
 | A13 | Position-conflict check for a proposed structure (opposite side of a held contract = block; same side = flag, or block when `positions.skip_same_side: true`; manual avoid list) | FLY `alternatives.py` | FLY only. See F15. |
 | A14 | Market-hours daemon + "Check now" + auto-refresh | TM `dashboard.py:worker/run_cycle` | Same job as N3 (scheduler); listed here for the recon view. Port once. |
 | A15 | TM HTTP routes: `/check` and `/risk/check` (Check now, 303 redirect), `/send_email` (sends L1 report), `/api/state` (recon result JSON), `/api/risk` (Greeks + TWS-connected flag) | TM `dashboard.py:2640-2740` | All are GET (see BUG-16). |
 | A16 | TM behaviour settings: `tolerances.price_abs/price_pct/expiry_days`, `one_os_price_tol`, `acknowledged[]`, `ignore_one_accounts[]`, `account_map`, `account_codes`, `flex_timezone`, `email.enabled` | TM `config.json` | Values not copied (private). |
-| A17 | TM CLI entry points: `reconcile`, `flex_export`, `email_report --send`, `canonical_engine`, `one_reader`, `optionstrat_reader`, `optionstrat_url`, `naming`, `naming_check <path>`, `recon_one_os <csv> <xlsx>`, `performance_analysis`; stale-snapshot override via `snapshots.wants_stale(argv)`; `verify_daily_pnl.py` independent daily-P&L check (writes `risk_daily_validation.json`) | TM `*.py __main__` | Useful as maintenance tools; keep as CLI in the merged app. |
+| A17 | TM CLI entry points: `reconcile`, `flex_export`, `email_report --send`, `canonical_engine`, `one_reader`, `optionstrat_reader`†, `optionstrat_url`†, `naming`, `naming_check <path>`, `recon_one_os <csv> <xlsx>`†, `performance_analysis`; stale-snapshot override via `snapshots.wants_stale(argv)`; `verify_daily_pnl.py` independent daily-P&L check (writes `risk_daily_validation.json`) | TM `*.py __main__` | Useful as maintenance tools; keep as CLI in the merged app. † OptionStrat tools dropped 2 Dec. |
 
 ### B. P&L, NAV and performance
 
@@ -179,7 +179,7 @@ Live vs project copies (Grok, 2 Dec): no live code file is newer than the 2 Dec 
 | ID | Feature | Where | Notes |
 |---|---|---|---|
 | I1 | Trade journal of real ONE trades: Trades, Table, Overview, Edge (R), Confidence (Wilson/bootstrap), Discipline, Risk taken, Behaviour, Review, Settings; notes/tags/tickets/overrides/pre-commits; JSON export/import | OD `desk/journal.py`, `positions.py`, `web/journal*.js` | OD only. |
-| I2 | Evidence: closed TimeEdge/TimeZone/Flyagonal trades (OptionStrat before June, ONE after) vs conditions at entry | OD Evidence tab, `desk/trades.py`, `conditions.py` | OD only. |
+| I2 | Evidence: closed TimeEdge/TimeZone/Flyagonal trades (OptionStrat before June, ONE after) vs conditions at entry | OD Evidence tab, `desk/trades.py`, `conditions.py` | OD only. Pre-June history comes from OptionStrat files: import it once as history; no live OptionStrat link. |
 | I3 | Backtest "your rules replayed since 2009" (A14 exits by DTE, year by year, term structure, re-centring, same-close vs next-day) | OD `desk/backtest.py` | OD only. |
 | I4 | September 2026 broker diagnostic report (one-off) | TM `analysis/` | One-off. |
 | I5 | Due-items count: `/api/journal/due` (`journal.due()`) and the per-tab count badges (`nbadge`) on Now, Actions, Pick, Risk, Market, A14, P&L etc. | OD `app.py:263`, `web/index.html:26-29` | Badges are a nav pattern worth keeping in the merged UI. |
@@ -198,7 +198,7 @@ Live vs project copies (Grok, 2 Dec): no live code file is newer than the 2 Dec 
 |---|---|---|
 | K1 | TWS / IBKR API: positions, executions, account summary, `reqPnL`/`reqPnLSingle`, option chains + model Greeks, historical bars, IV | All four (4 separate connection layers, 2 libraries) |
 | K2 | ONE Summary / Detail Report CSV exports | TM, OD |
-| K3 | OptionStrat exports (`all-active` XLSX, `all-expired-by-symbol` XLSX) | TM (active), OD (expired) |
+| K3 | OptionStrat exports (`all-active` XLSX, `all-expired-by-symbol` XLSX) | TM (active), OD (expired). **Dropped 2 Dec** except a one-time import of past expired trades for I2. |
 | K4 | yfinance (bars, chains, earnings, ex-div, AUD/USD, futures) | PV, OD, FLY |
 | K5 | CBOE index CSVs (VIX family, SKEW, VVIX, RVX, VXN) | OD |
 | K6 | Forex Factory + TradingView calendars | OD |
@@ -325,7 +325,7 @@ Severity: **High** = can show wrong numbers or wrong trade info; **Med** = wrong
 
 ## 7. Things the merged app must preserve (non-negotiables found in the code)
 
-- IBKR is the single source of truth; ONE and OptionStrat are compared to it (TM brief).
+- IBKR is the single source of truth; ONE is compared to it (TM brief). OptionStrat dropped 2 Dec 2026.
 - Read-only by default. Order staging (J1) only with `transmit=False`, an explicit confirmation, and a separate client ID.
 - All decision dates in US Eastern time (several past bugs were Melbourne-date bugs).
 - Missing data is shown as missing, never as zero or PASS (TM audit, PV v2.5.1).

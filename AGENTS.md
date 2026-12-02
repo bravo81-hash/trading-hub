@@ -8,7 +8,7 @@ Read `docs/HANDOFF.md` first, every session. The agreed design is `docs/PROPOSAL
 - Bugs from `docs/FEATURES.md` section 6 are fixed in the chunk that ports that code.
 
 ## Non-negotiables
-- IBKR is the source of truth; ONE and OptionStrat are checked against it.
+- IBKR is the source of truth; ONE is checked against it. (OptionStrat is no longer used: don't port A7, A8.)
 - Read-only by default. Only `backend/trading_hub/staging/` may build or place orders, always `transmit=False`. `tests/test_no_order_code.py` enforces this.
 - All decision dates and times in US Eastern (`trading_hub.core.clock`). Never `date.today()` or naive `datetime.now()` for trading dates.
 - Missing data is shown as missing, never as zero or PASS.
