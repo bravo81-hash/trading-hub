@@ -1,6 +1,6 @@
 // The only chart component (style checklist item 9): ECharts with the shared theme.
 import * as echarts from "echarts";
-import { CSSProperties, useEffect, useRef } from "react";
+import { CSSProperties, useEffect, useRef, useState } from "react";
 
 function cssVar(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -34,10 +34,22 @@ function ensureTheme(): string {
   return name;
 }
 
+/** The current theme, updated when <html data-theme> changes (the toggle sets it after render). */
+function useThemeKey(): string {
+  const read = () => document.documentElement.dataset.theme ?? "dark";
+  const [key, setKey] = useState(read);
+  useEffect(() => {
+    const mo = new MutationObserver(() => setKey(read()));
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => mo.disconnect();
+  }, []);
+  return key;
+}
+
 export function Chart({ option, style, onClick }: { option: echarts.EChartsOption; style?: CSSProperties; onClick?: (p: unknown) => void }) {
   const el = useRef<HTMLDivElement>(null);
   const inst = useRef<echarts.ECharts | null>(null);
-  const themeKey = document.documentElement.dataset.theme ?? "dark";
+  const themeKey = useThemeKey();
 
   useEffect(() => {
     if (!el.current) return;

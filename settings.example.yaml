@@ -20,6 +20,16 @@ accounts:                 # alias -> IBKR account ID; put real IDs in settings.l
   MGN: U0000000
   SMSF: U0000000
 
+positions:                # A16. ONE group names are private: put real ones in settings.local.yaml
+  one_accounts:           # ONE account/group name -> alias above
+    ONE_GROUP_NAME: MGN
+  ignore_one_accounts: [] # ONE groups to leave out (test groups)
+  one_export_dirs: [~/Downloads, ~/Documents]   # newest ONE Summary/Detail report is read
+  tolerances: {price_abs: 0.05, price_pct: 0.005, expiry_days: 1}
+  acknowledged: []        # "ALIAS|label" findings you've reviewed, shown as ACK
+  flex_timezone: Australia/Melbourne            # ONE's local time, for the import file
+  max_snapshot_age_min: 10                      # older IBKR snapshot: no import file
+
 staging:
   # Off until cutover: FLY also stages on client ID 77 while the old apps run in parallel.
   enabled: false

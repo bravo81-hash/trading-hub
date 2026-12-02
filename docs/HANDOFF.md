@@ -97,9 +97,10 @@ Reference: `docs/design/MOCK_DESK_FINAL.html` and `final_1440.png`.
 | Phase 3 build plan | Claude | Done: PR #2 merged 2 Dec | Done |
 | P1 Shared maths | Grok | Done: PR #3 merged 2 Dec | Done |
 | P2 Backend foundation | Claude | Done: PR #4 merged 2 Dec; review follow-ups ride in the P3 PR | Done |
-| P3 UI kit + shell | Claude | PR open 2 Dec | Grok reviews (style checklist applies from here) and merges |
+| P3 UI kit + shell | Claude | Done: PR #5 merged 2 Dec (Codex chart-theme note fixed in the C1 PR) | Done |
 | C4 Market | Grok | Can start (P1, P2 merged; screens after P3) | Grok |
-| C1 Positions & reconciliation | Claude | Next after P3 | |
+| C1 Positions & reconciliation, part 1 | Claude | PR open 2 Dec: TM engine (A1–A6, A9–A11, A16, C11, K2) + Positions tab | Grok reviews; please diff `positions/` against the live TM (ported from the project-folder copy) |
+| C1 part 2: FA positions + structures (A12, G7c view) | Claude | After part 1 merges | Port PV `scanner/positions.py` |
 
 ## Needs review
 

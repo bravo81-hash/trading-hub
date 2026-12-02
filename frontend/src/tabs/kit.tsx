@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Chart } from "../ui/Chart";
-import { Column, Panel, Pill, RuleId, SubTabs, Table, Tag, Tile, TwsText, V } from "../ui/components";
+import { Banner, Column, FreshChip, Panel, Pill, RuleId, SubTabs, Table, Tag, Tile, TwsText, V } from "../ui/components";
 import { day, greek, money, pct, pnl, signClass, timeET } from "../ui/fmt";
 import { useHub } from "../shell/context";
 
@@ -37,7 +37,9 @@ export default function Kit() {
             <Tile label="Regime" value="Risk-on" sub={<><Tag kind="validated" /> <Tag kind="heuristic" /> <Tag kind="model" /> <Tag kind="live" /></>} />
             <Tile label="Reconciliation" value="Matched" sub={<><Pill tone="g">OK</Pill> <Pill tone="a">stale</Pill> <Pill tone="r">breach</Pill> <Pill tone="b">info</Pill> <Pill tone="n">n/a</Pill></>} />
           </div>
-          <Panel title="Do today" link={{ label: "All actions →", onClick: () => {} }}>
+          <Banner tone="r" title="2 unsettled expiries in ONE">ONE's realised P&L for these trades is wrong until you settle them.</Banner>
+          <Banner tone="g" title="All matched" />
+          <Panel title="Do today" right={<FreshChip f={{ label: "IBKR", state: "stale", age_min: 7, error: null, last_ok: "14:02 ET" }} />} link={{ label: "All actions →", onClick: () => {} }}>
             <Table columns={cols} rows={ROWS} rowKey={(r) => r.sym} onRowClick={(r) => openDrawer({
               title: r.sym, sub: `${r.what} · expires ${day("2026-12-23")}`,
               body: <><p className="muted">Decision time {timeET("2026-12-02T19:30:00Z", true)}</p><TwsText text={"SELL 1 SPX BWB LMT 4.10 GTC\nALERT SPX <= 5880"} /></>,
