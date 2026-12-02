@@ -272,6 +272,8 @@ async def record_all(store, chain, now=None, note="scheduled", only: list[str] |
             for r in rows:
                 r["dte"] = (datetime.strptime(r["expiry"], "%Y%m%d").date() - sess).days
             fit_rows(rows, spot)
+            if not any(r.get("iv") is not None for r in rows):  # nothing usable: stay missing, retry later
+                raise RuntimeError(f"{sym}: no usable quotes ({len(rows)} contracts, none with a bid and an IV)")
             out[sym] = save_snapshot(store, sym, spot, rows, now, note)
         except Exception as e:  # one symbol failing must not lose the other
             out[sym] = {"error": f"{type(e).__name__}: {e}"}

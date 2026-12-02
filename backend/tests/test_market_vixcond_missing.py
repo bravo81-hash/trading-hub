@@ -203,3 +203,31 @@ def test_recorder_retries_only_the_missing_symbol():
             raise RuntimeError("down")
     res = asyncio.run(surface.record_all(s, Chain(), now, only=surface.missing_today(s, now)))
     assert Chain.asked == ["RUT"] and "error" in res["RUT"] and "SPX" not in res
+
+
+def test_recorder_rejects_a_chain_with_no_usable_quotes():
+    import asyncio
+    import sqlite3
+    import threading
+    from datetime import datetime
+
+    from trading_hub.core import db
+    from trading_hub.core.clock import ET
+    from trading_hub.market import surface
+    from trading_hub.market.store import Store
+    con = sqlite3.connect(":memory:", check_same_thread=False)
+    con.row_factory = sqlite3.Row
+    db.migrate(con)
+    s = Store(con, threading.RLock())
+    now = datetime(2026, 12, 1, 15, 45, tzinfo=ET)
+
+    class Chain:
+        async def index_spot_and_params(self, sym, exch):
+            cls = surface.SYMBOLS[sym]["trading_class"]
+            return 6000.0, [{"trading_class": cls, "expirations": ["20261218", "20270115"], "strikes": [5900.0, 6000.0, 6100.0]}]
+
+        async def quotes(self, sym, grid):  # contracts qualified, but no bid/ask came back
+            return [{"expiry": e, "strike": k, "right": r, "bid": None, "ask": None, "mid": None, "ib_iv": None} for e, k, r, _ in grid]
+    res = asyncio.run(surface.record_all(s, Chain(), now, only=["SPX"]))
+    assert "no usable quotes" in res["SPX"]["error"]
+    assert "SPX" in surface.missing_today(s, now)  # nothing saved: the loop retries it
