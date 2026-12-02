@@ -45,7 +45,7 @@ def test_one_trades_get_ibkr_marks_and_unmatched_legs_stay_unpriced():
     t = data["trades"][0]
     assert t["id"] == "MGN:41" and t["account"] == "MGN" and t["spot"] == 6380.0 and t["margin"] == 18000.0
     assert t["opened"].startswith("2026-08-03T09:30:00-04:00")
-    assert t["legs"][0]["mark"] == {"mid": 25.0, "iv": 0.3} and t["legs"][1]["mark"] is None
+    assert t["legs"][0]["mark"] == {"mid": 25.0, "iv": 0.3, "quote": "live"} and t["legs"][1]["mark"] is None
     assert data["margins"]["MGN"]["nav"] == 500000.0
     v = inputs.validate(data)
     p = prep(v["trades"][0], NOW)
@@ -118,3 +118,42 @@ def test_unpriced_gap_book_is_missing_not_zero():
     t = inputs.validate({"trades": [{**feed.build(one_trades()[:1], ROWS, [], ONE_MAP, {}, NOW)["trades"][0]}]})["trades"]
     out = gap.gap_grid(t, NOW)
     assert out["status"] == "missing" and out["unpriced"] == 1
+
+
+def test_prior_close_and_delayed_marks_are_a_snapshot_not_live():
+    assert feed._quote({"greeks_source": "prior_close_estimate"}) == "prior close"
+    assert feed._quote({"greeks_source": "ib", "market_data_type": 3}) == "delayed"
+    assert feed._quote({"greeks_source": "ib", "market_data_type": 1}) == "live"
+    raw = cycle()["_feed"]
+    tr = one_trades()[:1]
+    tr[0]["legs"] = tr[0]["legs"][:1]
+    data = feed.build(tr, ROWS, raw["marks"], ONE_MAP, raw["balances"], NOW)
+    data["trades"][0]["legs"][0]["mark"]["quote"] = "prior close"
+    p = prep(inputs.validate(data)["trades"][0], NOW)
+    assert p["marked"] and p["basis"] == "snapshot" and p["quotes"] == ["prior close"]
+
+
+def test_f49_hold_says_the_close_was_not_checked():
+    from trading_hub.risk import plans
+    raw = cycle()["_feed"]
+    tr = one_trades()[:1]
+    tr[0]["trade_name"] = "F49 Aug"
+    t = prep(inputs.validate(feed.build(tr, ROWS, raw["marks"], ONE_MAP, raw["balances"], NOW))["trades"][0], NOW)
+    assert t["strategy"] == "F49"
+    assert plans.plan_of(t, NOW)["close_unchecked"] is True
+    t["index_close"] = {"price": 6500.0, "date": "2026-08-20", "source": "daily close"}
+    assert plans.plan_of(t, NOW)["close_unchecked"] is False
+
+
+def test_unpriced_account_keeps_a_row_and_is_unchecked():
+    from trading_hub.risk import gap, limits
+    raw = cycle()["_feed"]
+    tr = one_trades()[:1]
+    tr[0]["legs"] = tr[0]["legs"][:1]
+    other = {**tr[0], "account": "Super", "trade_id": "7", "legs": [one_leg(-1, 5000.0, "P", expiry="20261218")]}
+    data = inputs.validate(feed.build(tr + [other], ROWS, raw["marks"], ONE_MAP, raw["balances"], NOW))
+    g = gap.gap_grid(data["trades"], NOW)
+    rows = {a["label"]: a for a in g["accounts"]}
+    assert rows["SMSF"]["cells"] is None and rows["SMSF"]["unpriced"] == 1
+    lim = {a["label"]: a for a in limits.evaluate(data["trades"], data["margins"], g, {})}
+    assert lim["SMSF"]["checked"] is False

@@ -106,10 +106,15 @@ def gap_grid(trades: list[dict], now: datetime, futures: dict | None = None, bet
             res.append(row)
         return res
 
-    names = sorted({t["account"] for t in book})
-    grids = {m: {"total": cells(book, m),
-                 "accounts": [{"label": a, "cells": cells([t for t in book if t["account"] == a], m)} for a in names]}
-             for m in MODES}
+    # every account with an open trade gets a row; one whose trades are all unpriced has no cells
+    # (unchecked downstream), never a zero row and never dropped
+    names = sorted({t["account"] for t in trades})
+    unpriced = {a: sum(1 for t in trades if t["account"] == a) - sum(1 for t in book if t["account"] == a) for a in names}
+
+    def acct(a, m):
+        mine = [t for t in book if t["account"] == a]
+        return {"label": a, "cells": cells(mine, m) if mine else None, "unpriced": unpriced[a]}
+    grids = {m: {"total": cells(book, m), "accounts": [acct(a, m) for a in names]} for m in MODES}
     return {"at": at.isoformat(), "rows": [r["label"] for r in R], "gaps": [r["gap"] for r in R], "vols": list(COLS),
             "joint": list(JOINT), "beta": beta, "futures": fut or None, "futures_ts": (futures or {}).get("ts"),
             "slid": sorted({t["underlying"] for t in book if smiles.get(t["underlying"])}), "mode": MODE,

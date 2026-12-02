@@ -7,7 +7,7 @@ export type Meta = { status: "ok" | "missing"; why?: string; freshness: FreshSta
 export type Leg = { qty: number; strike: number; right: "C" | "P"; expiry: string; am_settled: boolean; open_price: number | null; mid: number | null; vol: number; iv_src: string; exp_at: string };
 export type TradeInfo = {
   id: string; name: string; account: string; underlying: string; strategy: string | null; spot: number; margin: number | null;
-  one_pnl: number | null; pnl_now: number | null; basis: "live" | "full" | "partial"; marked: boolean; total_pct: number | null;
+  one_pnl: number | null; pnl_now: number | null; basis: "live" | "snapshot" | "full" | "partial"; quotes?: string[]; marked: boolean; total_pct: number | null;
   day_chg: number | null; dit_now: number | null; entry_dte: number | null; beta: number; first_exp: string | null; legs: Leg[];
 };
 export type Greeks = { delta: number; gamma: number; theta: number; vega: number; dollar_delta_1pct: number };
@@ -23,7 +23,7 @@ export type BookResp = Meta & {
   xs: number[]; account: string; total: { today: number[]; dated: number[] }; accounts: Record<string, { today: number[]; dated: number[] }>;
   n_trades: number; unmarked: number; pnl_now: number; day_chg: number; delta_1pct: number; theta: number; vega: number; worst: Worst | null; skipped: string[]; what_if: WhatIf;
 };
-export type GapGrid = { total: number[][]; accounts: { label: string; cells: number[][] }[] };
+export type GapGrid = { total: number[][]; accounts: { label: string; cells: number[][] | null; unpriced?: number }[] };
 export type GapResp = Meta & {
   at: string; rows: string[]; gaps: (number | null)[]; vols: (string | number)[]; joint: number[]; beta: number; futures: Record<string, number> | null; futures_ts: string | null;
   slid: string[]; mode: "strike" | "moneyness"; modes: Record<"strike" | "moneyness", GapGrid>; n_trades: number;

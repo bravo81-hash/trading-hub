@@ -1,7 +1,6 @@
 // Small C3-only helpers built on the shared kit (no new styling, token colours only).
 import { ReactNode } from "react";
 import { Banner, FreshChip, Pill, Tag } from "../../../ui/components";
-import { pnl, signClass } from "../../../ui/fmt";
 import type { Meta } from "./data";
 
 /** Panel header right side: source freshness + model badge (+ demo label). */
@@ -25,13 +24,6 @@ export function State({ m, err }: { m: Meta | null; err: string | null }) {
   if (!m) return <Banner tone="n" title="Loading…" />;
   if (m.status === "missing") return <Banner tone="n" title="No option marks yet">{m.why ?? "Nothing to price."} Nothing here is shown as zero until the marks arrive.</Banner>;
   return null;
-}
-
-/** A P&L cell tinted green/red by size (token colours mixed with transparency). */
-export function HeatCell({ v, full, title }: { v: number; full: number; title?: string }) {
-  const w = Math.round(Math.min(Math.abs(v) / (full || 1), 1) * 40);
-  const bg = `color-mix(in srgb, var(${v >= 0 ? "--green" : "--red"}) ${w}%, transparent)`;
-  return <td className={`r num ${signClass(v)}`} style={{ background: bg }} title={title}>{pnl(v)}</td>;
 }
 
 /** Inline grid helper for dense layouts. */

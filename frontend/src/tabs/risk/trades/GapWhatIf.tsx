@@ -2,10 +2,10 @@
 import type * as echarts from "echarts";
 import { useMemo, useState } from "react";
 import { Chart } from "../../../ui/Chart";
-import { Panel, Tile } from "../../../ui/components";
+import { HeatTable, Panel, Tile } from "../../../ui/components";
 import { day, num, pct, pnl, signClass, timeET } from "../../../ui/fmt";
 import { useHub } from "../../../shell/context";
-import { Head, HeatCell, State, grid, tok } from "./common";
+import { Head, State, grid, tok } from "./common";
 import { GapResp, useRisk } from "./data";
 
 type Mode = "strike" | "moneyness";
@@ -23,7 +23,6 @@ export default function GapView() {
   const g = ok?.modes[mode];
   const pick = account !== "All" ? account : who;
   const cells = !g ? null : pick === "ALL" ? g.total : g.accounts.find((a) => a.label === pick)?.cells ?? null;
-  const full = cells ? Math.max(1, ...cells.flat().map(Math.abs)) : 1;
   const colName = (c: string | number) => (c === "joint" ? "IV joint" : c === 0 ? "IV flat" : `IV ${Number(c) > 0 ? "+" : "−"}${Math.abs(Number(c))}`);
 
   const bars = useMemo<echarts.EChartsOption>(() => {
@@ -68,16 +67,11 @@ export default function GapView() {
               <select className="chip" value={who} onChange={(e) => setWho(e.target.value)} aria-label="account">
                 <option value="ALL">All accounts</option>{g.accounts.map((a) => <option key={a.label}>{a.label}</option>)}
               </select>) : <span className="muted">{account}</span>}>
-              {!cells ? <State m={null} err="no trades in this account" /> : (
-                <table>
-                  <thead><tr><th>SPX gap</th>{ok.vols.map((c) => <th key={String(c)} className="r" title={c === "joint" ? "IV rises 1.5 pts per 1% fall, eases 1 pt per 1% rise" : undefined}>{colName(c)}</th>)}</tr></thead>
-                  <tbody>{ok.rows.map((r, i) => (
-                    <tr key={r} style={ok.gaps[i] == null ? { fontWeight: 600 } : undefined}>
-                      <td className={ok.gaps[i] == null ? "" : "muted"} title={ok.gaps[i] == null ? (ok.futures ? "each index's own futures move" : "no futures quote: row shows no move") : undefined}>{r}</td>
-                      {cells[i].map((v, j) => <HeatCell key={j} v={v} full={full} title={`${r}, ${colName(ok.vols[j])}`} />)}
-                    </tr>
-                  ))}</tbody>
-                </table>
+              {!cells ? <State m={null} err={pick !== "ALL" && g.accounts.find((a) => a.label === pick)?.unpriced ? "no priced trades in this account: not checked" : "no trades in this account"} /> : (
+                <HeatTable corner="SPX gap"
+                  cols={ok.vols.map((c) => ({ key: String(c), label: colName(c), title: c === "joint" ? "IV rises 1.5 pts per 1% fall, eases 1 pt per 1% rise" : undefined }))}
+                  rows={ok.rows.map((r, i) => ({ key: r, label: r, strong: ok.gaps[i] == null, cells: cells[i], cellTitle: (j: number) => `${r}, ${colName(ok.vols[j])}`,
+                    title: ok.gaps[i] == null ? (ok.futures ? "each index's own futures move" : "no futures quote: row shows no move") : undefined }))} />
               )}
             </Panel>
             <Panel title="Gap profile">

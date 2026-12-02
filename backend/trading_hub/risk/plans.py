@@ -173,6 +173,8 @@ def plan_of(t: dict, now: datetime, override: dict | None = None, speed: dict | 
     sk = short_k(t) if c.get("below_shorts") else None
     ic = t.get("index_close") or {}
     below = ok(sk) and ok(ic.get("price")) and ic["price"] < sk
+    # the close-below-shorts exit can't be checked without a close: say so, never treat it as passed
+    close_unchecked = bool(c.get("below_shorts")) and not (ok(sk) and ok(ic.get("price")))
     close_why = f"{t['underlying']} closed at {_f(ic.get('price'))} on {ic.get('date')}, below the {_f(sk)} shorts ({ic.get('source') or 'daily close'})."
     when = f"on {win['next']}, the next window," if win and not win["open"] else "today"
     if t.get("slow_so_far"):
@@ -185,7 +187,7 @@ def plan_of(t: dict, now: datetime, override: dict | None = None, speed: dict | 
               "band": [t["entry_spot"] * 0.985, t["entry_spot"] * 1.015] if ok(t.get("entry_spot")) else None,
               "close_at": close_at(t, tp), "stop_close_at": close_at(t, c["stop"]) if ok(c.get("stop")) else None,
               "custom": bool(override and any(override.get(k) is not None for k in OVERRIDES)),
-              "notes": (override or {}).get("notes")}
+              "notes": (override or {}).get("notes"), "close_unchecked": close_unchecked}
     if t.get("basis") == "partial":
         n = sum(1 for lg in t["legs"] if lg.get("mid") is None)
         miss = (f"{n} of {len(t['legs'])} legs have no price{'' if nyse.is_rth(now, index_options=True) else ' with the market shut'}"
@@ -223,6 +225,9 @@ def plan_of(t: dict, now: datetime, override: dict | None = None, speed: dict | 
     else:
         lo = c["decide"] if ok(c.get("decide")) else c.get("stop") if ok(c.get("stop")) else "–"
         act, label, why = "hold", "Hold", f"between {lo}% and +{tp:g}%: let it work."
+        if close_unchecked:
+            label = "Hold: close not checked"
+            why += f" The close-below-shorts exit was not checked: no {t['underlying']} daily close or short strike."
     if t.get("basis") == "full":
         why = f"As of {t.get('full_at')}, the last time every leg was priced: {why}"
     adj, how = _adjust_gate(t, c, p, dte, move, band, dl, win)

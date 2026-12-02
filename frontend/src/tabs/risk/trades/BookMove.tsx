@@ -2,10 +2,10 @@
 import type * as echarts from "echarts";
 import { useMemo, useState } from "react";
 import { Chart } from "../../../ui/Chart";
-import { Column, Panel, Pill, Table, Tile, V } from "../../../ui/components";
+import { Column, HeatTable, Panel, Pill, Table, Tile, V } from "../../../ui/components";
 import { money, num, pct, pnl, signClass } from "../../../ui/fmt";
 import { useHub } from "../../../shell/context";
-import { Head, HeatCell, Knob, State, grid, tok } from "./common";
+import { Head, Knob, State, grid, tok } from "./common";
 import { BookResp, WhatIfRow, acctParam, useRisk } from "./data";
 
 const SERIES = ["--blue", "--violet", "--teal", "--amber"];
@@ -42,7 +42,6 @@ export default function BookMoveView() {
   }, [ok, days]);
 
   const w = ok?.what_if;
-  const full = w?.status === "ok" ? Math.max(1, ...w.grid.flat().map(Math.abs)) : 1;
   const accCols: Column<WhatIfRow>[] = [
     { key: "a", label: "Account", render: (r) => <b>{r.account}</b> },
     { key: "d", label: "SPX-equiv delta", align: "r", render: (r) => num(r.spx_delta, 1, true) },
@@ -80,12 +79,10 @@ export default function BookMoveView() {
             </Panel>
             <Panel title="What-if: SPX ±2σ × IV" info={w?.status === "ok" ? `σ = VIX ${num(w.vix, 1)} over ${w.horizon_days} day(s) = ${pct(w.sd_pct, false, 2)}. Rows shift IV by points; joint row moves IV with the market.` : undefined}>
               {w?.status !== "ok" ? <State m={null} err={w?.why ?? "no VIX or SPX in the inputs"} /> : (
-                <table>
-                  <thead><tr><th>IV</th>{w.sds.map((s, i) => <th key={s} className="r" title={`SPX ${num(w.spx_levels[i])}`}>{s === 0 ? "0σ" : `${s > 0 ? "+" : "−"}${Math.abs(s)}σ`}<div className="dim num">{num(w.spx_levels[i])}</div></th>)}</tr></thead>
-                  <tbody>{w.grid.map((row, i) => (
-                    <tr key={w.ivs[i].label}><td className="muted">{w.ivs[i].label}</td>{row.map((v, j) => <HeatCell key={j} v={v} full={full} title={`${w.ivs[i].label}, SPX ${num(w.spx_levels[j])}`} />)}</tr>
-                  ))}</tbody>
-                </table>
+                <HeatTable corner="IV"
+                  cols={w.sds.map((s, i) => ({ key: String(s), title: `SPX ${num(w.spx_levels[i])}`,
+                    label: <>{s === 0 ? "0σ" : `${s > 0 ? "+" : "−"}${Math.abs(s)}σ`}<div className="dim num">{num(w.spx_levels[i])}</div></> }))}
+                  rows={w.grid.map((row, i) => ({ key: w.ivs[i].label, label: w.ivs[i].label, cells: row, cellTitle: (j: number) => `${w.ivs[i].label}, SPX ${num(w.spx_levels[j])}` }))} />
               )}
             </Panel>
           </div>

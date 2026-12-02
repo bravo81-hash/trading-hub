@@ -45,18 +45,30 @@ def ibkr_marks(positions, greeks: dict, pnl: dict, alias) -> list[dict]:
         g = greeks.get(c.conId) or {}
         mult = float(c.multiplier or 100) or 100.0
         mid = g.get("opt_price")
+        quote = _quote(g) if ok(mid) else None
         if not ok(mid):
             mv = (pnl.get((p.account, c.conId)) or {}).get("market_value")
             mid = mv / (float(p.position) * mult) if ok(mv) else None
+            quote = "position value" if ok(mid) else None
         out.append({"account": alias(p.account), "tradingClass": c.tradingClass or c.symbol,
                     "underlying": c.symbol, "expiry": c.lastTradeDateOrContractMonth, "right": c.right,
                     "strike": float(c.strike), "qty": float(p.position),
-                    "mid": mid if ok(mid) and mid >= 0 else None,
+                    "mid": mid if ok(mid) and mid >= 0 else None, "quote": quote,
                     # an after-hours IV estimated from the close is not TWS's model IV: the views label
                     # a leg's IV "TWS", so it falls back to the expiry average / default instead
                     "iv": g.get("iv") if ok(g.get("iv")) and g.get("greeks_source") == "ib" else None,
                     "spot": g.get("und_price") if ok(g.get("und_price")) and g["und_price"] > 0 else None})
     return out
+
+
+def _quote(g: dict) -> str:
+    """Where a mark came from: "live" only for TWS's live model price; a prior-close estimate or a
+    delayed/frozen quote is labelled as such so the views never call it live."""
+    if g.get("greeks_source") == "prior_close_estimate":
+        return "prior close"
+    if g.get("market_data_type") == 1:
+        return "live"
+    return {2: "frozen", 3: "delayed", 4: "delayed frozen"}.get(g.get("market_data_type"), "not live")
 
 
 def usd_rates(values) -> dict:
@@ -130,7 +142,7 @@ def build(one_trades: list[dict], trade_rows: list[dict], marks: list[dict], acc
             legs.append({"qty": lg["qty"], "strike": lg["strike"], "right": lg["right"],
                          "expiry": lg.get("expiry_listed") or lg["expiry"], "root": lg["tradingClass"],
                          "open_price": lg.get("open_price"),
-                         "mark": {"mid": m["mid"], "iv": m["iv"]} if m else None})
+                         "mark": {"mid": m["mid"], "iv": m["iv"], "quote": m.get("quote")} if m else None})
         margin = head.get("margin")
         n_closed = closed.get((t["account"], t["trade_id"]), 0)
         trades.append({"id": f"{alias}:{t['trade_id']}", "trade_id": t["trade_id"], "name": t["trade_name"],
@@ -176,4 +188,31 @@ def feed(st: Any, cycle: dict, now: datetime) -> dict | None:
     from trading_hub.positions.service import config
     data = build(one[0], one[1], raw["marks"], config(st.settings)["account_map"], raw["balances"], now, one[2],
                  raw.get("usd_rates"))
+    closes = index_closes(st, {t["underlying"] for t in data["trades"]} | {"SPX", "VIX"})
+    for t in data["trades"]:
+        if t["underlying"] in closes:
+            t["index_close"] = closes[t["underlying"]]
+    # the what-if sigma grid and overnight ±2σ: SPX from IBKR's mark on an SPX leg, else the last daily close;
+    # VIX is the last daily close (C4's index history). Missing stays missing.
+    live_spx = next((t["spot"] for t in data["trades"] if t["underlying"] == "SPX" and ok(t["spot"])), None)
+    data["spx"] = live_spx if ok(live_spx) else (closes.get("SPX") or {}).get("price")
+    data["spx_source"] = "IBKR mark" if ok(live_spx) else ((closes.get("SPX") or {}).get("date") and f"daily close {closes['SPX']['date']}")
+    data["vix"] = (closes.get("VIX") or {}).get("price")
+    data["vix_source"] = (closes.get("VIX") or {}).get("date") and f"daily close {closes['VIX']['date']}"
     return inputs.set_inputs(st, data)
+
+
+def index_closes(st: Any, symbols) -> dict:
+    """{symbol: {price, date, source}}: the latest daily close in C4's index history (F49's close-below-shorts
+    exit). A symbol with no history is left out, so the plan reports that rule as unchecked."""
+    from trading_hub.market.store import Store
+    out = {}
+    try:
+        store = Store(st.con, st.lock)
+        for s in symbols:
+            ser = store.series(s).dropna()
+            if len(ser):
+                out[s] = {"price": float(ser.iloc[-1]), "date": str(ser.index[-1]), "source": "daily close, index history"}
+    except Exception:  # noqa: BLE001  no history: the rule stays unchecked, never passed
+        return out
+    return out

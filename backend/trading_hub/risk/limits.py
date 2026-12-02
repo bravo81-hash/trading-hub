@@ -163,11 +163,14 @@ def evaluate(trades: list[dict], margins: dict | None, gaps: dict, vals: dict, m
     j = vols.index("joint") if "joint" in vols else None
     strike = {x["label"]: x["cells"] for x in ((gaps.get("modes") or {}).get("strike") or {}).get("accounts") or []}
     out = []
-    for acc in gaps.get("accounts") or []:
+    rows = {x["label"]: x for x in gaps.get("accounts") or []}
+    for t in trades:  # an account whose trades are all unpriced (or a gap grid that is missing) is still checked
+        rows.setdefault(t["account"], {"label": t["account"], "cells": None})
+    for acc in (rows[k] for k in sorted(rows)):
         a, nav = acc["label"], navs.get(acc["label"])
 
         def cell(g, c=acc["cells"]):
-            return c[gi[g]][j] if g in gi and j is not None else None
+            return c[gi[g]][j] if c is not None and g in gi and j is not None else None
 
         def worst_of(c):
             return -min(v for v in (cell(-move, c), cell(move, c), 0.0) if v is not None)
@@ -176,7 +179,8 @@ def evaluate(trades: list[dict], margins: dict | None, gaps: dict, vals: dict, m
         # Both sides missing is "not known", never a 0% stress day.
         known = down is not None or up is not None
         pct = round(100 * worst_of(acc["cells"]) / nav, 1) if nav and known else None
-        hard = round(100 * worst_of(strike[a]) / nav, 1) if nav and known and a in strike and gaps.get("mode") != "strike" else None
+        hard = (round(100 * worst_of(strike[a]) / nav, 1) if nav and known and strike.get(a) is not None
+                and gaps.get("mode") != "strike" else None)
         cap = value_for(vals, "stress", a)
         r = rule.get(a) or {}
         alerts = list(r.get("alerts") or [])
@@ -204,6 +208,7 @@ def evaluate(trades: list[dict], margins: dict | None, gaps: dict, vals: dict, m
             unchecked.append("no NAV for this account")
         elif pct is None:
             unchecked.append("no stress figure: the book could not be priced at the gap")
+        unpriced = max(unpriced, int(acc.get("unpriced") or 0))
         if unpriced:
             unchecked.append(f"{unpriced} trade id{'s' if unpriced > 1 else ''} not priced")
         out.append({"label": a, "checked": not unchecked, "reason": "; ".join(unchecked) or None, "unchecked_reasons": unchecked, "nav_usd": round(nav) if nav else None, "a14": r or None,

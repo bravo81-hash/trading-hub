@@ -86,7 +86,7 @@ def prep(t: dict, now: datetime) -> dict:
     """Per-leg vol fallback and the trade's P&L state, on `now` (aware).
 
     A leg without a usable IV takes its expiry's average, then 20%. `basis` says whether the
-    P&L is from live marks ("live"), this session's last fully priced total ("full") or has
+    P&L is from live marks ("live"), marks that are not live (prior close, delayed, frozen: "snapshot"), this session's last fully priced total ("full") or has
     unpriced legs counted at their open price ("partial").
     """
     # from: od web/risk.js:21 (prep) and od desk/risk.py:430 (_legs)
@@ -119,7 +119,10 @@ def prep(t: dict, now: datetime) -> dict:
     t["unreal"] = sum(0.0 if lg["mid"] is None else lg["qty"] * MULT * (lg["mid"] - (lg.get("open_price") or 0.0))
                       for lg in legs)
     t["marked"] = all(lg["mid"] is not None for lg in legs)
-    t["basis"] = "live" if t["marked"] else ("full" if ok(t.get("full_pnl")) else "partial")
+    quotes = {(lg.get("mark") or {}).get("quote") for lg in legs} - {None, "live"}
+    t["quotes"] = sorted(quotes)
+    # every leg priced, but some from a prior close / delayed / frozen quote: a snapshot, not live
+    t["basis"] = ("snapshot" if quotes else "live") if t["marked"] else ("full" if ok(t.get("full_pnl")) else "partial")
     t["pnl_now"] = t["full_pnl"] if t["basis"] == "full" else (t.get("one_pnl") or 0.0) + t["unreal"]
     last = t.get("last_pnl")
     t["day_chg"] = (None if not t["marked"] else t["pnl_now"] - last if ok(last)

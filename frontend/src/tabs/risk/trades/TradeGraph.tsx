@@ -17,7 +17,7 @@ function breakevens(levels: number[], ys: number[]): number[] {
   return out;
 }
 
-const BASIS = { live: "live marks", full: "last fully priced total", partial: "a leg has no price: counted at its open price" };
+const BASIS = { live: "live marks", snapshot: "every leg priced, but not all live (prior close, delayed or frozen)", full: "last fully priced total", partial: "a leg has no price: counted at its open price" };
 
 export default function TradeGraphView() {
   const { account, refreshTick, openDrawer } = useHub();
@@ -38,7 +38,7 @@ export default function TradeGraphView() {
     { key: "d", label: "Delta / 1%", align: "r", render: (t) => <V v={pnl(t.greeks?.dollar_delta_1pct)} why="not priced" /> },
     { key: "th", label: "Theta / day", align: "r", render: (t) => <V v={pnl(t.greeks?.theta)} why="not priced" className={signClass(t.greeks?.theta)} /> },
     { key: "w", label: `Worst in ±${range}%`, align: "r", render: (t) => <V v={pnl(t.worst?.dated.pnl)} why="not priced" className="dn" /> },
-    { key: "b", label: "Marks", render: (t) => <Pill tone={t.trade.basis === "live" ? "g" : t.trade.basis === "full" ? "a" : "r"}>{t.trade.basis}</Pill> },
+    { key: "b", label: "Marks", render: (t) => <span title={t.trade.quotes?.join(", ")}><Pill tone={t.trade.basis === "live" ? "g" : t.trade.basis === "full" || t.trade.basis === "snapshot" ? "a" : "r"}>{t.trade.basis}</Pill></span> },
   ];
 
   return (
