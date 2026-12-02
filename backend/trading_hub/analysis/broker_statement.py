@@ -17,7 +17,7 @@ from __future__ import annotations
 import csv
 import re
 from collections import Counter, defaultdict
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -55,6 +55,15 @@ def read_statement(path: str | Path) -> dict:
             "sydney_times_verified": bool(_AEST.search(notes)), "sections": dict(sections)}
 
 
+def period_end(statement: dict) -> date | None:
+    """Last day of the statement period ('January 1, 2026 - October 2, 2026'), or None."""
+    end = str(statement.get("period") or "").split(" - ")[-1].strip()
+    try:
+        return datetime.strptime(end, "%B %d, %Y").replace(tzinfo=SYDNEY).date()
+    except ValueError:
+        return None
+
+
 def statement_time(raw: str, sydney_verified: bool) -> datetime:
     if not sydney_verified:
         raise ValueError("statement time zone not confirmed in its notes: not guessing the US date")
@@ -76,11 +85,11 @@ def instruments(statement: dict) -> dict:
     for r in statement["sections"].get("Financial Instrument Information", []):
         if not r.get("Symbol") or not r.get("Conid"):
             continue
-        key = None
+        key = None  # an option's multiplier must come from the statement: missing stays missing
         if r.get("Asset Category") == OPTIONS:
             key = economic_key(r.get("Underlying"), (r.get("Expiry") or "")[:10].replace("-", ""),
                                r.get("Strike"), r.get("Type"))
-        c = {"symbol": r["Symbol"], "conId": r["Conid"], "key": key, "multiplier": number(r.get("Multiplier")) or 1,
+        c = {"symbol": r["Symbol"], "conId": r["Conid"], "key": key, "multiplier": number(r.get("Multiplier")) or (None if key else 1),
              "underlying": r.get("Underlying") or r["Symbol"], "category": r.get("Asset Category")}
         out[r["Symbol"]] = c
         if r.get("Description"):

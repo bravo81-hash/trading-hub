@@ -15,11 +15,11 @@ never write them into the fill journal.
 """
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 from trading_hub.positions.one_reader import normalize_account_name, parse_osi
 
-from .broker_statement import economic_key, instruments, trades
+from .broker_statement import economic_key, instruments, period_end, trades
 from .one_performance import ONE_TZ, local_time, number
 
 ROOT_UNDERLYING = {"SPXW": "SPX", "RUTW": "RUT"}
@@ -117,14 +117,23 @@ def attribute(detail: dict, statements: list[dict], one_to_id: dict, alias, tole
         leg = detail["legs"][i]
         invalid_by[(leg["account"], leg["trade_id"])].append(i)
 
-    marks = {}  # statement-end close per contract: what an open trade is valued at
+    # Statement-end close per contract, from the newest statement holding it. With an
+    # undated period and two different closes there is no telling which is current: no mark.
+    found: dict[tuple, list] = defaultdict(list)
     for s in statements:
         info = instruments(s)
         for row in s["sections"].get("Open Positions", []):
             c = info.get(row.get("Symbol"))
             price = number(row.get("Close Price"))
             if row.get("DataDiscriminator") == "Summary" and c and price is not None:
-                marks[(s["account"], c["conId"])] = (price, c["multiplier"])
+                found[(s["account"], c["conId"])].append((period_end(s), price, c["multiplier"]))
+    marks = {}
+    for k, seen in found.items():
+        if all(end is not None for end, _, _ in seen):
+            marks[k] = max(seen, key=lambda x: x[0])[1:]
+        elif len({(p, m) for _, p, m in seen}) == 1:
+            marks[k] = seen[0][1:]
+    dup_ids = {k for k, n in Counter((t["account"], t["trade_id"]) for t in detail["trades"]).items() if n > 1}
 
     results, unmapped = [], 0
     for t in detail["trades"]:
@@ -139,7 +148,9 @@ def attribute(detail: dict, statements: list[dict], one_to_id: dict, alias, tole
             net[r["conId"]] += r["qty"]
         held = {c: q for c, q in net.items() if abs(q) > 1e-8}
         reason = None
-        if missing_by[k] or invalid_by[k] or not rows:
+        if k in dup_ids:
+            reason = "Duplicate ONE trade ID: its transactions can't be told apart"
+        elif missing_by[k] or invalid_by[k] or not rows:
             reason = "Incomplete or ambiguous transaction allocation"
         elif any({"A", "Ex"} & set(r["broker_codes"]) for r in rows):
             reason = "Assignment/exercise cash flow needs separate settlement reconciliation"
@@ -147,17 +158,19 @@ def attribute(detail: dict, statements: list[dict], one_to_id: dict, alias, tole
             reason = "Closed trade leaves broker-allocated quantity; settlement/assignment review needed"
         elif any((broker, c) not in marks for c in held):
             reason = "Missing current broker mark"
+        elif any(marks[(broker, c)][1] is None for c in held):
+            reason = "Missing contract multiplier"
         elif len({r["currency"] for r in rows}) > 1:
             reason = "Multiple currencies need separate valuation"
         cash = sum(r["proceeds"] + r["commission"] for r in rows)
-        value = sum(q * marks[(broker, c)][0] * marks[(broker, c)][1] for c, q in held.items() if (broker, c) in marks)
+        value = None if reason else sum(q * marks[(broker, c)][0] * marks[(broker, c)][1] for c, q in held.items())
         pnl = None if reason else cash + value
         results.append({"account": alias(broker), "trade_id": t["trade_id"], "trade_name": t["trade_name"],
                         "ticker": t["underlying"], "status": t["status"], "one_pnl": t["pnl"],
                         "allocation_status": "unavailable" if reason else "matched_statement", "reason": reason,
                         "allocated_groups": len(rows), "missing_groups": len(missing_by[k]),
                         "invalid_rows": len(invalid_by[k]), "broker_lifetime_pnl": pnl,
-                        "broker_cash_pnl": cash if rows else None, "broker_market_value": value if rows else None,
+                        "broker_cash_pnl": cash if rows else None, "broker_market_value": value,
                         "model_difference": t["pnl"] - pnl if pnl is not None and t["pnl"] is not None else None})
 
     def public(rows):

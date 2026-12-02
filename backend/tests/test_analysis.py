@@ -245,3 +245,57 @@ def test_cli_perf_and_statement(tmp_path, capsys):
 def test_cli_reports_a_missing_file(tmp_path, capsys):
     assert cli.main(["perf", str(tmp_path / "nope.csv")], SETTINGS) == 2
     assert "error" in capsys.readouterr().err
+
+
+# ------------------------------------------------------------------ Codex on #15
+def _open_with_marks(*marks):
+    st, detail = fixtures("Open")
+    detail["legs"] = detail["legs"][:1]
+    st["sections"]["Trades"] = st["sections"]["Trades"][:1]
+    sts = []
+    for period, close in marks:
+        s = {**st, "period": period, "sections": {**st["sections"], "Open Positions": [
+            {"DataDiscriminator": "Summary", "Symbol": "SPXW  261002P07000000", "Close Price": close}]}}
+        sts.append(s)
+    return detail, sts
+
+
+def test_open_trade_uses_the_newest_statement_mark_whatever_the_order():
+    detail, sts = _open_with_marks(("January 1, 2026 - October 2, 2026", "15"),
+                                   ("January 1, 2026 - September 1, 2026", "11"))
+    # the older statement holds the buy; both carry the open position
+    newer = {**sts[0], "sections": {**sts[0]["sections"], "Trades": []}}
+    r = attribute(detail, [newer, sts[1]], ONE_TO_ID, ALIAS)
+    assert r["trade_results"][0]["broker_lifetime_pnl"] == -1001 + 1500
+
+
+def test_undated_statements_with_different_marks_give_no_mark():
+    detail, sts = _open_with_marks(("", "15"), ("", "11"))
+    r = attribute(detail, sts[:1] + [{**sts[1], "sections": {**sts[1]["sections"], "Trades": []}}], ONE_TO_ID, ALIAS)
+    assert r["trade_results"][0]["reason"] == "Missing current broker mark"
+
+
+def test_missing_option_multiplier_is_not_one():
+    detail, sts = _open_with_marks(("January 1, 2026 - October 2, 2026", "15"))
+    sts[0]["sections"]["Financial Instrument Information"] = [
+        {**sts[0]["sections"]["Financial Instrument Information"][0], "Multiplier": ""}]
+    r = attribute(detail, sts, ONE_TO_ID, ALIAS)
+    assert r["trade_results"][0]["reason"] == "Missing contract multiplier"
+    assert r["trade_results"][0]["broker_lifetime_pnl"] is None
+
+
+def test_duplicate_one_trade_id_is_not_matched():
+    st, detail = fixtures()
+    detail["trades"].append({**detail["trades"][0]})
+    r = attribute(detail, [st], ONE_TO_ID, ALIAS)
+    assert all(t["broker_lifetime_pnl"] is None and "Duplicate" in t["reason"] for t in r["trade_results"])
+
+
+def test_snapshot_bridge_does_not_pair_duplicate_ids(tmp_path):
+    dup = ",2. ONE,181,A14 copy,Closed,SPX,5,0.1,100,2/9/2026 06:08:00,1/10/2026 05:49:00,1\n"
+    a = write(tmp_path, "a.csv", SUMMARY.format(cap="2/9/2026 08:00:00", pnl="10", comms="1"))
+    text = SUMMARY.format(cap="20/9/2026 08:00:00", pnl="41.56", comms="1")
+    b = write(tmp_path, "b.csv", text.replace(",,Account,TradeId,Symbol", dup + ",,Account,TradeId,Symbol"))
+    br = profile([a, b], {"ONE": "MGN"}, months=["2026-09"])["snapshot_bridge"][0]
+    assert br["duplicate_trade_ids"] == ["181"] and br["common_model_pnl_change"] is None
+    assert all(r["trade_id"] != "181" for r in br["ranked_changes"])

@@ -243,17 +243,20 @@ def _bridge(reports, to_alias, month) -> list[dict]:
     (p0, d0), (p1, d1) = seen[0], seen[-1]
 
     def index(d):
-        out: dict[str, dict] = defaultdict(dict)
+        out: dict[str, dict] = defaultdict(lambda: defaultdict(list))
         for t in d["trades"]:
             a = to_alias(t["account"])
             if a:
-                out[a][t["trade_id"]] = t
+                out[a][t["trade_id"]].append(t)
         return out
 
     first, last = index(d0), index(d1)
     rows = []
     for a in sorted(set(first) | set(last)):
-        f, la = first.get(a, {}), last.get(a, {})
+        # A trade ID used twice can't be paired across snapshots: listed, not compared.
+        dup = sorted({i for side in (first.get(a, {}), last.get(a, {})) for i, ts in side.items() if len(ts) > 1})
+        f = {i: ts[0] for i, ts in first.get(a, {}).items() if i not in dup}
+        la = {i: ts[0] for i, ts in last.get(a, {}).items() if i not in dup}
         common, added, removed = f.keys() & la.keys(), la.keys() - f.keys(), f.keys() - la.keys()
         deltas = [{"trade_id": k, "trade_name": la[k]["trade_name"], "ticker": la[k]["underlying"],
                    "change": la[k]["pnl"] - f[k]["pnl"]}
@@ -263,7 +266,9 @@ def _bridge(reports, to_alias, month) -> list[dict]:
             "start_us": d0["metadata"]["captured_at"].astimezone(ET).isoformat(),
             "end_us": d1["metadata"]["captured_at"].astimezone(ET).isoformat(),
             "common_trades": len(common), "compared": len(deltas), "new_trades": len(added), "removed_trades": len(removed),
-            "common_model_pnl_change": sum(r["change"] for r in deltas) if len(deltas) == len(common) else None,
+            "duplicate_trade_ids": dup,
+            "common_model_pnl_change": sum(r["change"] for r in deltas)
+            if len(deltas) == len(common) and not dup else None,
             "new_trade_model_pnl": _total([la[k] for k in added], "pnl"),
             "removed_trade_model_pnl": _total([f[k] for k in removed], "pnl"),
             "closed_trade_revisions": [{"trade_id": k, "before": f[k]["pnl"], "after": la[k]["pnl"]}
