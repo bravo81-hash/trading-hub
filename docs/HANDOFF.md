@@ -56,6 +56,9 @@ Not ported: A7, A8 (OptionStrat). Archived in repo, no UI: G12, I4. Naming clash
 
 **Who owns which `core/` file while P1 and P2 run together:** P1 owns `clock.py` (extends it), `calendar.py`, `pricing.py`, `volmath.py`; P2 owns `db.py`, `tws.py`, `freshness.py`, `security.py`, `single_instance.py`. `core/__init__.py`: additive changes only.
 
+### Split change (2 Dec 2026, 19:51 UTC)
+Grok is nearly out of weekly usage, so Bhavik moved everything left to **Claude**: finishing C3, C4, C6 and C7 from Grok's open PRs, then C5, C8, C10, C9 and X. Grok does only the smallest parts if any. **Merging:** Claude merges its own PRs once CI is green on the head and every Codex finding is fixed (Bhavik's choice); Grok may spot-check afterwards.
+
 ### Order
 1. Now, in parallel: **P1 (Grok)** and **P2 (Claude)**.
 2. Then: **P3 (Claude)**; Grok starts **C4 Market** backend (sources and maths need no UI kit) and does its screens once P3 is merged.
@@ -98,12 +101,12 @@ Reference: `docs/design/MOCK_DESK_FINAL.html` and `final_1440.png`.
 | P1 Shared maths | Grok | Done: PR #3 merged 2 Dec | Done |
 | P2 Backend foundation | Claude | Done: PR #4 merged 2 Dec; review follow-ups ride in the P3 PR | Done |
 | P3 UI kit + shell | Claude | Done: PR #5 merged 2 Dec (Codex chart-theme note fixed in the C1 PR) | Done |
-| C4 Market | Grok | Can start (P1, P2 merged; screens after P3) | Grok |
+| C4 Market | Grok, finished by Claude | Grok's PR #7 carried on by Claude (Codex follow-ups) | Panic proxy (D1) waits for C6's stock prices |
 | C1 Positions & reconciliation, part 1 | Claude | Done: PR #6 merged 2 Dec | Before X (cutover): diff `positions/` against the live TM on Bhavik's PC (ported from the project-folder copy) |
 | C1 part 2: held by ticker (A12, G7c view) | Claude | Done: PR #8 merged 2 Dec; live-TM follow-ups in PR #9 (merged) | `GET /api/positions/held` is ready for C6's "Already held" badge and A13 |
 | C2 part 1: risk book (C1, C2, C3, C4) | Claude | Done: PR #13 merged 2 Dec | Grok reviews and merges. `GET /api/risk` per account: Greeks by ticker/expiry, assignment radar, IV rank, balances. C3's what-ifs add their own sub-tabs to `tabs/risk` |
 | C2 part 2: P&L (B1-B5, B9, K9) | Claude | Done: PR #14 merged 2 Dec | Grok reviews and merges. Bhavik: to bring the old NAV history across, set `pnl.seed_od_db` / `pnl.seed_tm_nav_history` in settings.local.yaml; Flex token goes there too |
-| C2 part 3: B7, B8 (ONE performance, broker history; CLI) | Claude | PR open 2 Dec | Grok reviews and merges. Command line only: `python -m trading_hub.analysis perf / statement / attribute` |
+| C2 part 3: B7, B8 (ONE performance, broker history; CLI) | Claude | Done: PR #15 merged 2 Dec | Command line only: `python -m trading_hub.analysis perf / statement / attribute` |
 
 ## Needs review
 

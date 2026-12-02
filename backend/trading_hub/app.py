@@ -8,6 +8,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from trading_hub import config, state
+from trading_hub.api import market as market_api
 from trading_hub.api import pnl as pnl_api
 from trading_hub.api import positions as positions_api
 from trading_hub.api import risk as risk_api
@@ -15,6 +16,7 @@ from trading_hub.api import stocks as stocks_api
 from trading_hub.core import clock, security
 from trading_hub.core.single_instance import InstanceLock
 from trading_hub.core.tws import TwsService, port_mode
+from trading_hub.market import service as market_service
 
 TABS = ["desk", "positions", "risk", "market", "index", "stocks", "review"]
 
@@ -29,7 +31,9 @@ async def lifespan(_: FastAPI):
         st.tws.start()
     loop = asyncio.get_running_loop()
     cycles = [loop.create_task(positions_api.loop()), loop.create_task(risk_api.loop()),
-             loop.create_task(pnl_api.loop())]
+              loop.create_task(pnl_api.loop())]
+    if st.tws:  # surface recorder (E2, 15:40 ET) only runs when TWS is enabled
+        cycles.append(loop.create_task(market_service.recorder_loop(st)))
     try:
         yield
     finally:
@@ -45,6 +49,7 @@ app.include_router(positions_api.router)
 app.include_router(risk_api.router)
 app.include_router(pnl_api.router)
 app.include_router(stocks_api.router)
+app.include_router(market_api.router)  # C4 Market
 
 
 @app.middleware("http")
