@@ -137,3 +137,21 @@ def test_d4_summaries_on_fixture():
     assert analytics.breadth(s)["series"]["BR.SPX.50"]["now"] is None  # missing, not zero
     with pytest.raises(LookupError):
         analytics.ohlcv(s, "INDEX:S5FI")
+
+
+def test_breadth_prices_tracked_apart_from_members(st, monkeypatch):
+    store, fresh = st
+    monkeypatch.setattr(memberships, "fetch_members", lambda get=None: ({"AAPL": "Tech"}, []))
+    out = service.refresh_all(store, fresh, get=offline, download=lambda *a: (_ for _ in ()).throw(ConnectionError()), now=NOW)
+    assert "error" in out["breadth"]
+    assert fresh.status("members", NOW)["state"] == "ok" and fresh.status("breadth", NOW)["state"] == "failed"
+
+
+def test_readiness_without_base_history_is_unknown_not_500(monkeypatch):
+    from trading_hub.market import vix_readiness as vr
+    s = Store(db.open_db(":memory:"))
+    mf.load_store(s)
+    real = vr.vixcond_now
+    monkeypatch.setattr(vr, "vixcond_now", lambda store, now=None: {**real(store, now), "base": None})
+    r = vr.readiness_now(s)
+    assert r["base"] is None and r["size"].startswith(("Unknown", "Stand aside"))

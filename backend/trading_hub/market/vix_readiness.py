@@ -530,7 +530,7 @@ def readiness_now(store, now=None, events=None, events_feed=None, a14_stats=None
     hooks: None until those chunks land, and the notes fall back to OD's generic wording."""
     V = vixcond_now(store, now)
     W = warnings_now(store, now)
-    base = V["base"]["dd5"]
+    base = (V["base"] or {}).get("dd5")  # None: fewer than five finished 21-session outcomes
     inputs = []
     b = V["bucket"]["stats"] or {}
     inputs.append({"name": f"VIX level {V['bucket']['range']}", "reading": f"VIX {V['readings']['vix']:.2f}", "dd5": b.get("dd5"), "n": b.get("n"), "since": b.get("since"), "kind": "level"})
@@ -553,6 +553,8 @@ def readiness_now(store, now=None, events=None, events_feed=None, a14_stats=None
         size, why = "Stand aside", f"{sit[0]['label']} (sit-out rule)"
     elif V["unknown"]:  # a sit-out / caution input is missing: never "Full size" on missing data
         size, why = V["size"], V["size_why"]
+    elif base is None:
+        size, why = "Unknown: too little history", "fewer than five finished 21-session outcomes: no base rate to size from"
     elif unknown:  # the warnings tally is partial: its odds are unknown, so no size from the others alone
         size, why = "Unknown: 1 condition(s) can't be checked", "missing: market warnings (" + ", ".join(W["unknown"]) + ")"
     else:

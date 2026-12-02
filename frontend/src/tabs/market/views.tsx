@@ -87,7 +87,7 @@ export function Breadth() {
             sub={ok(x?.now) && ok(x?.then5) ? <>5 sessions ago {pct(x.then5, false, 0)} <span className={signClass(x.now - x.then5)}>{x.now > x.then5 ? "▲" : x.now < x.then5 ? "▼" : "="}</span></> : undefined} />;
         })}
       </div>
-      <Panel title="% of S&P 500 members above their moving averages" info="Computed from the S&P 500 members (Wikipedia list + Yahoo closes). 80 = stretched, 20 = washed out." right={<>{src(members(data?.members))} <Fresh src="members" label="Members" /></>}>
+      <Panel title="% of S&P 500 members above their moving averages" info="Computed from the S&P 500 members (Wikipedia list + Yahoo closes). 80 = stretched, 20 = washed out." right={<>{src(members(data?.members))} <Fresh src="members" label="Members" /> <Fresh src="breadth" label="Prices" /></>}>
         {dates.length ? <Chart style={{ height: 260 }} option={lineOption(dates, [{ name: "> 20D", data: at(k[0]) }, { name: "> 50D", data: at(k[1]) }, { name: "> 200D", data: at(k[2]) }], { yMin: 0, yMax: 100, marks: [20, 80], digits: 1 })} />
           : <Err e={s?.["BR.SPX.50"]?.why ?? err} />}
       </Panel>

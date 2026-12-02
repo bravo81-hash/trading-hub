@@ -12,6 +12,7 @@ from trading_hub.market import analytics, econ
 from trading_hub.sources import cboe, memberships, report, yfinance_src
 
 freshness.register("recorder", "Surface recorder", 26 * 60, market_hours_only=False)
+freshness.register("breadth", "Breadth (member closes)", 26 * 60, market_hours_only=False)
 HISTORY = ["^GSPC", "^RUT", "^NDX", "^DJI"]  # vixcond / seasonality history (full period)
 
 
@@ -39,8 +40,11 @@ def refresh_yahoo(store, fresh=None, download=None, symbols=None, period="2y") -
 
 def refresh_breadth(store, fresh=None, get=None, download=None, now=None) -> dict:
     sp, ndx = report(fresh, "members", lambda: memberships.fetch_members(get))
-    px = yfinance_src.member_closes(sorted(set(sp) | set(ndx)), "2y", download)
-    rows = analytics.compute_breadth(px, sp, ndx)
+
+    def prices():  # tracked apart from the member list: a failed download leaves old breadth, shown as stale
+        px = yfinance_src.member_closes(sorted(set(sp) | set(ndx)), "2y", download)
+        return analytics.compute_breadth(px, sp, ndx)
+    rows = report(fresh, "breadth", prices)
     store.put_index(rows)
     store.set_meta("breadth_refreshed", clock.now_et(now).isoformat(timespec="seconds"))
     store.set_meta("breadth_members", json.dumps({"spx": len(sp), "ndx": len(ndx)}))
