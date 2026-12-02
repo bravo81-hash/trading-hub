@@ -133,6 +133,7 @@ def _strategy_cands(strategy, blob, market, regime, settings, account_mode, toda
 
 def _leg(lg) -> dict:
     return {"qty": lg.qty, "right": lg.right, "strike": lg.strike, "expiry": lg.expiry, "tradingClass": lg.tradingClass,
+            "conId": lg.conId or None,
             "dte": lg.dte, "mid": lg.mid, "bid": lg.bid, "ask": lg.ask, "delta": lg.delta, "theta": lg.theta,
             "vega": lg.vega, "iv": lg.iv, "source": lg.source}
 

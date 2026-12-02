@@ -7,6 +7,7 @@ import { useHub } from "../../shell/context";
 import { ok, useGet, type J } from "../market/data";
 import { Grid } from "../market/views";
 import { Check, Curve, Flags, Legs } from "./common";
+import { combosFor, SendToStage } from "./send";
 
 const STRATS = [
   { id: "fly", label: "Fly + call diagonal" },
@@ -152,6 +153,7 @@ function Detail({ x, strategy, account }: { x: J; strategy: string; account: str
         {Object.entries(x.filters as Record<string, J>).map(([k, f]) => <Check key={k} ok={typeof f === "object" ? f.ok : null} value={typeof f === "object" ? num(f.value, 1) : String(f)}>{k}</Check>)}</>}
       {(x.reasons ?? []).length > 0 && <><h3 style={{ marginTop: 10 }}>Why</h3>{x.reasons.map((r: string, i: number) => <p key={i}>{r}</p>)}</>}
       {(x.quality_notes ?? []).map((n: string, i: number) => <p key={i} className="muted">{n}</p>)}
+      {!x.blocked && x.smsf?.status !== "Blocked" && <SendToStage combos={combosFor(strategy, x.kind_label ?? x.row.Structure, x.legs)} symbol="SPX" account={account} strategy={strategy} name={x.id} />}
     </div>
   );
 }

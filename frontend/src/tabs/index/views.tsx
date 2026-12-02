@@ -6,6 +6,7 @@ import { money, num, pct, signClass } from "../../ui/fmt";
 import { useHub } from "../../shell/context";
 import { lineOption, ok, useGet, type J } from "../market/data";
 import { Grid } from "../market/views";
+import { SendToStage } from "./send";
 import { Cand, type Conflict, Check, Curve, exp8, Filters, Flags, Legs, passCount } from "./common";
 
 const acctQ = (a: string) => (a && a !== "All" ? `account=${encodeURIComponent(a)}` : "");
@@ -125,6 +126,7 @@ export function A14View() {
 }
 
 function A14Detail({ c }: { c: Cand }) {
+  const { account } = useHub();
   const cv = useGet(`/api/index/a14/curve?symbol=${c.sym}&expiry=${c.expiry}&upper=${c.upper}&short=${c.short}&lower=${c.lower}&exit_days=${c.h}`);
   const v = cv.data;
   return (
@@ -137,6 +139,7 @@ function A14Detail({ c }: { c: Cand }) {
       </div>
       {ok(c.hist_day) && <div className="muted" style={{ fontSize: 12 }}>Since 2009 ({c.hist_basis === "band" ? "today's band" : "all entries"}): {pc(c.hist_avg)} avg, {pct(c.hist_win * 100, false, 0)} winners, {num(c.hist_days, 0)} days held, 5th pct {pc(c.hist_p5)}</div>}
       <CandDetail c={c} />
+      {!c.blocked && c.smsf?.status !== "Blocked" && <SendToStage combos={[{ name: `${c.sym} put BWB`, legs: c.legs ?? [] }]} symbol={c.sym} account={account} strategy="a14" name={`A14 ${c.sym} ${c.upper}/${c.short}/${c.lower} ${exp8(c.expiry)}`} />}
     </>
   );
 }
