@@ -23,6 +23,3 @@ accounts:                 # alias -> IBKR account ID; put real IDs in settings.l
 staging:
   # Off until cutover: FLY also stages on client ID 77 while the old apps run in parallel.
   enabled: false
-
-last_hour:
-  start_et: "14:30"       # app opens on Index from here to the close (early-close aware)
