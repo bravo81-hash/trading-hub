@@ -93,12 +93,19 @@ def session_date(now: datetime | None = None) -> date:
     return d
 
 
+def missing_today(store, now: datetime | None = None) -> list[str]:
+    """Symbols with no snapshot yet for this session (a symbol that failed earlier is retried)."""
+    d = clock.now_et(now).date().isoformat()
+    have = {r["symbol"] for r in store.query("SELECT DISTINCT symbol FROM snaps WHERE date=?", (d,))}
+    return [s for s in SYMBOLS if s not in have]
+
+
 def record_due(store, now: datetime | None = None) -> bool:
-    """True once a trading day reaches 15:40 ET and that session has no snapshot yet."""
+    """True from 15:40 to 16:15 ET on a trading day while any symbol still has no snapshot for that session."""
     t = clock.now_et(now)
     if not clock.is_trading_day(t.date()) or t.time() < RECORD_AT or t.time() > time(16, 15):
         return False
-    return not store.query("SELECT 1 FROM snaps WHERE date=? LIMIT 1", (t.date().isoformat(),))
+    return bool(missing_today(store, now))
 
 
 # from: OD desk/recorder.py:61
@@ -240,10 +247,13 @@ def save_snapshot(store, sym, spot, rows, now=None, note="scheduled") -> dict:
     return {"spot": spot, "quotes": len(rows), "expiries": len(summ), "date": d}
 
 
-async def record_all(store, chain, now=None, note="scheduled") -> dict:
-    """E2: snapshot SPX and RUT through `chain` (market.chain.TwsChain over the shared read-only TWS)."""
+async def record_all(store, chain, now=None, note="scheduled", only: list[str] | None = None) -> dict:
+    """E2: snapshot SPX and RUT through `chain` (market.chain.TwsChain over the shared read-only TWS).
+    ``only``: just these symbols (the scheduler passes the ones still missing this session)."""
     out = {}
     for sym, cfg in SYMBOLS.items():
+        if only is not None and sym not in only:
+            continue
         try:
             spot, params = await chain.index_spot_and_params(sym, cfg["exchange"])
             weekly = [p for p in params if p["trading_class"] == cfg["trading_class"]]

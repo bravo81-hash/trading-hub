@@ -62,6 +62,9 @@ def get_regime() -> dict:
         reg = regime.analyse_regime(spx, vix, s.dseries("VIX9D"), s.dseries("VIX3M"), s.dseries("VIX6M"),
                                     regime.FLY_SETTINGS, as_of=spx.index[-1].date().isoformat(), source="yfinance + CBOE")
         d2 = regime.regime_payload(reg)
+    if d1 is not None and d1.get("breadth") is None:
+        # PV's down-volume panic proxy needs 10+ single stocks' daily bars; the Market refresh loads ETFs only.
+        d1["breadth_why"] = "panic proxy needs the Stocks scan's prices (10+ stocks); not loaded"
     return _clean({"banner": d1, "big_move": d2, "missing": d1 is None and d2 is None})
 
 

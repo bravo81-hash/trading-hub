@@ -25,9 +25,16 @@ def refresh_cboe(store, fresh=None, get=None, now=None) -> dict:
     return {s: len(r) for s, r in data.items()}
 
 
+# Yahoo index bars that also feed index_daily, read by trend(), realized vol (D4c) and the
+# surface's spot history. IBKR closes written there (if any) win: these only fill dates with none.
+INDEX_MIRROR = {"^GSPC": "SPX", "^RUT": "RUT", "^NDX": "NDX", "^DJI": "DJI"}
+
+
 def refresh_yahoo(store, fresh=None, download=None, symbols=None, period="2y") -> int:
     rows = report(fresh, "yahoo", lambda: yfinance_src.fetch_bars(symbols or analytics.MARKET_SYMBOLS, period, download))
-    return store.put_bars(rows)
+    n = store.put_bars(rows)
+    store.fill_index([(INDEX_MIRROR[r[0]], r[1], r[5]) for r in rows if r[0] in INDEX_MIRROR and r[5] is not None and r[5] == r[5]])
+    return n
 
 
 def refresh_breadth(store, fresh=None, get=None, download=None, now=None) -> dict:
@@ -69,8 +76,12 @@ async def recorder_loop(st, interval_s: float = 60.0) -> None:
     while True:
         try:
             if st.tws is not None and st.tws.status.connected and surface.record_due(s):
-                await surface.record_all(s, TwsChain(st.tws))
-                st.fresh.ok("recorder")
+                res = await surface.record_all(s, TwsChain(st.tws), only=surface.missing_today(s))
+                bad = {k: v["error"] for k, v in res.items() if isinstance(v, dict) and "error" in v}
+                if bad:  # retried next minute until 16:15 ET; the chip says which symbol failed
+                    st.fresh.failed("recorder", "; ".join(f"{k}: {v}" for k, v in bad.items()))
+                else:
+                    st.fresh.ok("recorder")
         except Exception as e:  # keep the loop alive; the freshness chip shows the failure
             st.fresh.failed("recorder", f"{type(e).__name__}: {e}")
         await asyncio.sleep(interval_s)

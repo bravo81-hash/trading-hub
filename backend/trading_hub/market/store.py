@@ -61,6 +61,12 @@ class Store:
         self.write("INSERT OR REPLACE INTO index_daily (symbol, date, close) VALUES (?,?,?)", rows, many=True)
         return len(rows)
 
+    def fill_index(self, rows: Iterable[tuple[str, str, float]]) -> int:
+        """Like put_index, but never overwrites a close already stored for that date."""
+        rows = list(rows)
+        self.write("INSERT OR IGNORE INTO index_daily (symbol, date, close) VALUES (?,?,?)", rows, many=True)
+        return len(rows)
+
     def put_bars(self, rows: Iterable[tuple]) -> int:
         rows = list(rows)
         self.write("INSERT OR REPLACE INTO bars_daily VALUES (?,?,?,?,?,?,?)", rows, many=True)

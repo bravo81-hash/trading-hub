@@ -1,10 +1,10 @@
 """BUG-8: a VIX-condition input that hasn't loaded must read as unknown, never "not active" (which let the
 size call say "Full size" on missing data). Covers HYG, VVIX, VIX9D, RVX, SMA200 and a missing bucket dd5."""
+import market_fixture as mf
 import numpy as np
 import pandas as pd
 import pytest
 
-import market_fixture as mf
 from trading_hub.core import db
 from trading_hub.market import vix_readiness as vr
 from trading_hub.market.store import Store
@@ -154,3 +154,52 @@ def test_rerecord_with_fewer_tenors_drops_old_tenor_rows():
     surface.save_snapshot(s, "SPX", 6000.0, few, now=t)
     after = {r["tenor"] for r in s.query("SELECT tenor FROM tenor_daily WHERE symbol='SPX'")}
     assert after and after < before
+
+
+# ------------------------------------------------------------------ Codex on #7 (Claude takeover)
+def test_yahoo_index_bars_fill_index_daily_without_overwriting(monkeypatch):
+    import sqlite3
+    import threading
+
+    from trading_hub.core import db
+    from trading_hub.market import service
+    from trading_hub.market.store import Store
+    con = sqlite3.connect(":memory:", check_same_thread=False)
+    con.row_factory = sqlite3.Row
+    db.migrate(con)
+    s = Store(con, threading.RLock())
+    s.put_index([("SPX", "2026-11-30", 6000.0)])  # an IBKR close already stored
+    rows = [("^GSPC", "2026-11-30", 1, 1, 1, 5990.0, 1), ("^GSPC", "2026-12-01", 1, 1, 1, 6010.0, 1),
+            ("^RUT", "2026-12-01", 1, 1, 1, float("nan"), 1), ("SPY", "2026-12-01", 1, 1, 1, 600.0, 1)]
+    monkeypatch.setattr(service.yfinance_src, "fetch_bars", lambda *a, **k: rows)
+    assert service.refresh_yahoo(s) == 4
+    assert s.series("SPX").to_dict() == {"2026-11-30": 6000.0, "2026-12-01": 6010.0}
+    assert s.series("RUT").empty
+
+
+def test_recorder_retries_only_the_missing_symbol():
+    import asyncio
+    import sqlite3
+    import threading
+    from datetime import datetime
+
+    from trading_hub.core import db
+    from trading_hub.core.clock import ET
+    from trading_hub.market import surface
+    from trading_hub.market.store import Store
+    con = sqlite3.connect(":memory:", check_same_thread=False)
+    con.row_factory = sqlite3.Row
+    db.migrate(con)
+    s = Store(con, threading.RLock())
+    now = datetime(2026, 12, 1, 15, 45, tzinfo=ET)
+    s.write("INSERT INTO snaps (symbol, ts, date, spot, n_quotes, note) VALUES ('SPX', ?, '2026-12-01', 6000, 10, 'x')", (now.isoformat(),))
+    assert surface.missing_today(s, now) == ["RUT"] and surface.record_due(s, now)
+
+    class Chain:
+        asked = []
+
+        async def index_spot_and_params(self, sym, exch):
+            Chain.asked.append(sym)
+            raise RuntimeError("down")
+    res = asyncio.run(surface.record_all(s, Chain(), now, only=surface.missing_today(s, now)))
+    assert Chain.asked == ["RUT"] and "error" in res["RUT"] and "SPX" not in res
