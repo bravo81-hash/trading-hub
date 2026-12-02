@@ -9,7 +9,7 @@ Grok works on the laptop and can't see that folder, so until the private merged-
 Older versions: `merge-docs/archive/` (reference only, don't edit).
 
 ## Current phase
-Phase 1 (inventory) **done** 2 Dec. Phase 2 structure and navigation **approved** 2 Dec (`PROPOSALS.md`). Now: blind UI mock of the Desk screen (`PHASE2_UI_BRIEF.md`), then the private repo and Phase 3.
+Phase 1 (inventory) **done** 2 Dec. Phase 2 structure and navigation **approved** 2 Dec (`PROPOSALS.md`). Desk design reference chosen (`mocks/MOCK_DESK_FINAL.html`). Repo `trading-hub` set up (PR #1). Next: Phase 3.
 
 ## Now
 
@@ -18,7 +18,7 @@ Phase 1 (inventory) **done** 2 Dec. Phase 2 structure and navigation **approved*
 | FEATURES.md v2 (merged) | Claude | Done 2 Dec | Bhavik skim; Phase 2 uses it |
 | Merged-app GitHub repo (private) | Claude | Created 2 Dec: `bravo81-hash/trading-hub`; setup PR open (docs, .gitignore, skeleton, safety test, CI) | Grok reviews the setup PR; after merge `docs/` is the single copy |
 | Phase 2 structure + navigation | Claude, Grok | **Approved 2 Dec** (`PROPOSALS.md`) | Done |
-| Phase 2 UI mock: Desk screen (blind, both) | Claude, Grok | Brief ready: `PHASE2_UI_BRIEF.md` | Each saves a static HTML mock; Bhavik compares |
+| Phase 2 UI mock: Desk screen (blind, both) | Claude, Grok | **Decided 2 Dec**: Claude's layout + Grok's detail → `mocks/MOCK_DESK_FINAL.html` | Design reference for every screen |
 
 ## Needs review
 
@@ -36,6 +36,7 @@ Phase 1 (inventory) **done** 2 Dec. Phase 2 structure and navigation **approved*
 | 2 Dec 2026 | No merged-app repo exists yet; one will be created. |
 | 2 Dec 2026 | `~/trading-desk` stays out of scope for now. |
 | 2 Dec 2026 | Phase 2 structure approved (`PROPOSALS.md`): FastAPI + React/TS + ECharts; tabs Desk · Positions · Risk & P&L · Market · Index · Stocks · Review, Stage as separate-process tab; one read TWS client ID + 77 staging; L2+L4 merged into one encrypted offline file. |
+| 2 Dec 2026 | Desk design: Claude's layout plus Grok's leg deltas, rule IDs, pick metrics (strikes/credit/max risk/POP), ET+Melbourne event times, read-only suggested TWS order/alert text. `MOCK_DESK_FINAL.html` is the style reference. |
 | 2 Dec 2026 | Last hour (14:30–16:00 ET) opens on Index; default account MGN; today's P&L headline = OD method, IBKR figure as check; Stocks stays top-level; old apps run in parallel until Positions and Risk match for a full week. |
 
 ## Done

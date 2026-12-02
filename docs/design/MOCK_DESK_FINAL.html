@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desk mock (final)</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+<style>
+:root{
+  --bg:#0d1117; --panel:#151b23; --panel2:#1b222c; --line:#2a3340; --text:#e6edf3; --muted:#8b97a6; --dim:#5d6875;
+  --green:#3fb950; --red:#f0605a; --amber:#e3a535; --blue:#58a6ff; --violet:#b48cff; --teal:#39c5bb;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--text);font:13px/1.35 "Inter","Segoe UI",system-ui,sans-serif;overflow:hidden}
+.num{font-variant-numeric:tabular-nums}
+/* top bar */
+.top{display:flex;align-items:center;height:46px;padding:0 14px;border-bottom:1px solid var(--line);background:#0f141b;gap:4px}
+.brand{font-weight:700;letter-spacing:.3px;margin-right:14px;color:var(--blue)}
+.tab{position:relative;padding:13px 12px;color:var(--muted);cursor:pointer;font-weight:500}
+.tab.on{color:var(--text)}
+.tab.on::after{content:"";position:absolute;left:10px;right:10px;bottom:0;height:2px;background:var(--blue);border-radius:2px}
+.badge{display:inline-block;min-width:16px;padding:0 5px;margin-left:5px;border-radius:8px;background:#30363d;color:var(--text);font-size:10.5px;text-align:center;line-height:16px}
+.badge.hot{background:var(--red);color:#fff}
+.spacer{flex:1}
+.search{width:220px;height:28px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--dim);display:flex;align-items:center;padding:0 9px;gap:6px;font-size:12px}
+.kbd{margin-left:auto;border:1px solid var(--line);border-radius:4px;padding:0 4px;font-size:10.5px}
+.stage{margin-left:10px;padding:6px 12px;border:1px solid var(--amber);color:var(--amber);border-radius:6px;font-weight:600;background:rgba(227,165,53,.08)}
+.gear{margin-left:10px;color:var(--muted);font-size:16px}
+/* status bar */
+.status{display:flex;align-items:center;gap:7px;overflow:hidden;height:34px;padding:0 14px;border-bottom:1px solid var(--line);background:#0f141b;font-size:11.5px;color:var(--muted);white-space:nowrap}
+.chip{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.dot{width:7px;height:7px;border-radius:50%;display:inline-block}
+.g{background:var(--green)}.a{background:var(--amber)}.r{background:var(--red)}
+.up{color:var(--green)}.dn{color:var(--red)}
+.sep{width:1px;height:18px;background:var(--line);margin:0 2px}
+.acct{color:var(--text);font-weight:600}
+.lh{display:flex;align-items:center;gap:6px}
+.lhbar{width:60px;height:5px;background:#30363d;border-radius:3px;overflow:hidden}
+.lhbar i{display:block;height:100%;width:38%;background:var(--amber)}
+/* layout */
+.wrap{display:grid;grid-template-columns:1fr 372px;height:calc(100vh - 80px)}
+main{padding:12px 14px;display:grid;grid-template-rows:auto 1fr auto;gap:12px;min-height:0;overflow:hidden}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}
+.ph{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.ph h3{font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);font-weight:600}
+.ph .link{font-size:11.5px;color:var(--blue)}
+.info{color:var(--dim);font-size:11px;margin-left:5px;cursor:help}
+/* kpis */
+.kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
+.kpi{padding:10px 12px 6px}
+.kpi .lab{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+.kpi .val{font-size:22px;font-weight:650;margin-top:2px}
+.kpi .sub{font-size:11.5px;color:var(--muted);margin-top:1px}
+.kpi .sp{height:30px;margin-top:4px}
+.meter{height:6px;background:#30363d;border-radius:3px;margin-top:10px;position:relative}
+.meter i{position:absolute;left:0;top:0;bottom:0;border-radius:3px}
+.meter b{position:absolute;top:-3px;width:2px;height:12px;background:var(--text)}
+.pill{display:inline-block;padding:1px 8px;border-radius:10px;font-size:11px;font-weight:600}
+.p-g{background:rgba(63,185,80,.15);color:var(--green)}
+.p-a{background:rgba(227,165,53,.15);color:var(--amber)}
+.p-r{background:rgba(240,96,90,.15);color:var(--red)}
+.p-b{background:rgba(88,166,255,.15);color:var(--blue)}
+.p-n{background:#262d37;color:var(--muted)}
+/* middle */
+.mid{display:grid;grid-template-columns:1.55fr 1fr;gap:12px;min-height:0}
+.right{display:grid;grid-template-rows:auto 1fr;gap:12px;min-height:0}
+table{width:100%;border-collapse:collapse}
+th{font-size:11px;color:var(--dim);text-align:left;font-weight:600;padding:5px 6px;border-bottom:1px solid var(--line);text-transform:uppercase;letter-spacing:.4px}
+td{padding:7px 6px;border-bottom:1px solid #20272f}
+tr.sel td{background:rgba(88,166,255,.08)}
+tr.sel td:first-child{box-shadow:inset 2px 0 0 var(--blue)}
+tbody tr{cursor:pointer}
+tbody tr:hover td{background:#1c232d}
+.r-num{text-align:right}
+.muted{color:var(--muted)}
+.regime{display:grid;grid-template-rows:repeat(3,1fr);gap:8px}
+.rg{display:grid;grid-template-columns:118px 1fr 64px;align-items:center;gap:10px;padding:6px 8px;background:var(--panel2);border-radius:8px}
+.rg .t{font-size:11px;color:var(--muted)}
+.rg .v{font-weight:650;margin-top:2px}
+.rg .sp{height:34px}
+.tag{font-size:9.5px;padding:1px 5px;border-radius:4px;background:rgba(57,197,187,.15);color:var(--teal);margin-left:4px;vertical-align:1px}
+.tag.h{background:#262d37;color:var(--muted)}
+.pick{display:grid;grid-template-columns:minmax(0,1fr) 160px;gap:10px;align-items:center}
+.pick .big{font-size:18px;font-weight:650}
+.bars{display:grid;gap:5px;margin-top:8px}
+.bar{display:grid;grid-template-columns:56px minmax(0,1fr) 28px;gap:6px;align-items:center;font-size:11.5px;color:var(--muted)}
+.bar .tr{height:6px;background:#30363d;border-radius:3px;overflow:hidden}
+.bar .tr i{display:block;height:100%;background:var(--blue)}
+/* bottom */
+.bot{display:grid;grid-template-columns:1.55fr 1fr;gap:12px}
+.ribbon{display:flex;gap:8px;overflow:hidden}
+.ev{flex:1;min-width:0;padding:7px 9px;border-radius:8px;background:var(--panel2);border-left:3px solid var(--dim)}
+.ev.hi{border-left-color:var(--red)}.ev.md{border-left-color:var(--amber)}
+.ev .d{font-size:11px;color:var(--muted)}
+.ev .n{font-weight:600;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ev .x{font-size:11px;color:var(--dim)}
+.alerts{display:grid;gap:6px}
+.al{display:flex;gap:8px;align-items:center;font-size:12.5px}
+.al .ic{width:20px;height:20px;border-radius:6px;display:grid;place-items:center;font-size:11px;font-weight:700;flex:none}
+/* drawer */
+aside{border-left:1px solid var(--line);background:#11161d;padding:14px;display:flex;flex-direction:column;gap:10px;overflow:hidden}
+.dh{display:flex;justify-content:space-between;align-items:flex-start}
+.dh h2{font-size:16px}
+.x{color:var(--muted);cursor:pointer;font-size:16px}
+.greeks{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.gk{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+.gk .l{font-size:10.5px;color:var(--muted)}
+.gk .v{font-weight:650}
+.legs td,.legs th{padding:4px 5px;font-size:12px}
+.plan{display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:12px}
+.plan div{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+.plan b{display:block;font-size:10.5px;color:var(--muted);font-weight:500}
+#payoff{height:128px}
+.acts{display:flex;gap:8px;margin-top:auto}
+.btn{flex:1;text-align:center;padding:7px;border:1px solid var(--line);border-radius:7px;color:var(--text);background:var(--panel);font-size:12px}
+.btn.amb{border-color:var(--amber);color:var(--amber)}
+.note{font-size:10.5px;color:var(--dim)}
+.rule{display:inline-block;margin-left:6px;padding:0 5px;border:1px solid var(--line);border-radius:4px;font-size:10px;color:var(--dim);font-family:ui-monospace,Consolas,monospace;vertical-align:1px}
+.pm{display:grid;grid-template-columns:repeat(4,auto);justify-content:start;gap:4px 22px;margin-top:6px;font-size:11.5px}
+.pm b{display:block;font-size:10px;color:var(--dim);font-weight:500;text-transform:uppercase;letter-spacing:.4px}
+.ev .m{font-size:10.5px;color:var(--dim)}
+.tws{font-family:ui-monospace,Consolas,monospace;font-size:11px;line-height:1.45;background:#0b0f14;border:1px solid var(--line);border-radius:8px;padding:6px 8px;color:#c9d4df;white-space:pre}
+.ro{font-size:9.5px;padding:1px 5px;border-radius:4px;background:#262d37;color:var(--muted);margin-left:6px}
+@media (max-width:1380px){
+  body{font-size:12px}
+  .wrap{grid-template-columns:1fr 330px}
+  .mid table th:nth-child(2),.mid table td:nth-child(2){display:none}
+  .pick{grid-template-columns:1fr}.pick .bars{display:none}
+  .kpi .val{font-size:19px}
+  td{padding:5px 6px}
+}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <span class="brand">◆ Trading Hub</span>
+  <span class="tab on">Desk<span class="badge hot">3</span></span>
+  <span class="tab">Positions<span class="badge">1</span></span>
+  <span class="tab">Risk &amp; P&amp;L</span>
+  <span class="tab">Market<span class="badge">2</span></span>
+  <span class="tab">Index<span class="badge">1</span></span>
+  <span class="tab">Stocks<span class="badge">4</span></span>
+  <span class="tab">Review<span class="badge">2</span></span>
+  <span class="spacer"></span>
+  <span class="search">⌕ Ticker, trade, page… <span class="kbd">Ctrl K</span></span>
+  <span class="stage">▲ Stage</span>
+  <span class="gear">⚙</span>
+</header>
+
+<div class="status">
+  <span class="chip"><span class="acct">MGN</span> ▾</span>
+  <span class="chip"><span class="dot g"></span>TWS <b style="color:var(--red)">LIVE</b> 🔒</span>
+  <span class="sep"></span>
+  <span class="chip" title="Data freshness per source"><span class="dot g"></span>Pos 12s · <span class="dot g"></span>Greeks 40s · <span class="dot a"></span>Surface yday · <span class="dot g"></span>ONE 09:41</span>
+  <span class="sep"></span>
+  <span class="num">SPY <b>604.12</b> <span class="up">+0.4%</span></span>
+  <span class="num">QQQ <b>521.80</b> <span class="up">+0.7%</span></span>
+  <span class="num">IWM <b>238.05</b> <span class="dn">−0.3%</span></span>
+  <span class="num">VIX <b>15.8</b> <span class="dn">−0.6</span></span>
+  <span class="spacer"></span>
+  <span class="num"><b>11:12 ET</b> · 03:12 MEL</span>
+  <span class="lh" title="At 14:30 ET the app opens on Index">Last hour in 3h18m <span class="lhbar"><i></i></span></span>
+</div>
+
+<div class="wrap">
+<main>
+  <!-- KPI tiles -->
+  <section class="kpis">
+    <div class="panel kpi">
+      <div class="lab">Open risk · % NAV<span class="info" title="Worst case of all open trades in the stress range, vs your limit">ⓘ</span></div>
+      <div class="val num">6.8%</div>
+      <div class="sub">limit 10% · 3.2% free</div>
+      <div class="meter"><i style="width:68%;background:var(--amber)"></i><b style="left:100%"></b></div>
+    </div>
+    <div class="panel kpi">
+      <div class="lab">Today's P&amp;L</div>
+      <div class="val num up">+$1,284</div>
+      <div class="sub num">IBKR check +$1,262 · <span class="up">Δ $22 ok</span></div>
+      <div class="sp" id="sp-pnl"></div>
+    </div>
+    <div class="panel kpi">
+      <div class="lab">Net Δ / Θ</div>
+      <div class="val num">−42 <span class="muted" style="font-size:15px">/ +$318</span></div>
+      <div class="sub">delta $ −25.4k · theta per day</div>
+      <div class="sp" id="sp-delta"></div>
+    </div>
+    <div class="panel kpi">
+      <div class="lab">Margin headroom</div>
+      <div class="val num">$84.6k</div>
+      <div class="sub">41% of net liq free</div>
+      <div class="meter"><i style="width:59%;background:var(--blue)"></i></div>
+    </div>
+    <div class="panel kpi">
+      <div class="lab">Due today</div>
+      <div class="val num">3 <span class="muted" style="font-size:15px">+2 soon</span></div>
+      <div class="sub">1 exit · 1 decide · 1 roll</div>
+      <div class="meter"><i style="width:60%;background:var(--red)"></i></div>
+    </div>
+    <div class="panel kpi">
+      <div class="lab">Reconciliation</div>
+      <div class="val" style="font-size:17px;margin-top:5px"><span class="pill p-a" style="font-size:13px">1 price drift</span></div>
+      <div class="sub">IBKR ↔ ONE · 47 legs matched</div>
+      <div class="sub">ONE ↔ OptionStrat <span class="up">✔ matched</span></div>
+    </div>
+  </section>
+
+  <!-- middle -->
+  <section class="mid">
+    <div class="panel" style="display:flex;flex-direction:column;min-height:0">
+      <div class="ph"><h3>Do today</h3><span class="link">All actions →</span></div>
+      <table>
+        <thead><tr><th>Trade</th><th>Structure</th><th>Action</th><th>Why</th><th class="r-num">P&amp;L</th><th class="r-num">DTE</th><th>Status</th></tr></thead>
+        <tbody class="num">
+          <tr class="sel"><td><b>RUT A14 #3</b></td><td class="muted">Put BWB 2185/2135/2065</td><td><span class="pill p-r">Exit</span></td><td>Target hit: +11% of risk<span class="rule">H2·EX-1</span></td><td class="r-num up">+$216</td><td class="r-num">24</td><td><span class="pill p-r">● due</span></td></tr>
+          <tr><td><b>SPX A14 #7</b></td><td class="muted">Put BWB 5890/5840/5760</td><td><span class="pill p-a">Decide</span></td><td>Below decide line 5,915<span class="rule">H2·DC-2</span></td><td class="r-num dn">−$860</td><td class="r-num">31</td><td><span class="pill p-r">● due</span></td></tr>
+          <tr><td><b>NVDA diag</b></td><td class="muted">ITM call diagonal</td><td><span class="pill p-b">Roll</span></td><td>Time value left 9%<span class="rule">G9·ROLL</span></td><td class="r-num up">+$410</td><td class="r-num">6</td><td><span class="pill p-r">● due</span></td></tr>
+          <tr><td><b>SPX cal #2</b></td><td class="muted">Put calendar 5900 Jan/Feb</td><td><span class="pill p-n">Hold</span></td><td>CPI Thu: check Wed close<span class="rule">D5·EV-1</span></td><td class="r-num up">+$295</td><td class="r-num">37</td><td><span class="pill p-a">○ soon</span></td></tr>
+          <tr><td><b>RUT 130-day</b></td><td class="muted">40/30 fly + call diag</td><td><span class="pill p-n">Hold</span></td><td>Time stop at 60 DTE<span class="rule">H2·TS-3</span></td><td class="r-num up">+$612</td><td class="r-num">88</td><td><span class="pill p-a">○ soon</span></td></tr>
+          <tr><td><b>New trade</b></td><td class="muted">A14 slot free (2 of 3 used)</td><td><span class="pill p-g">Open</span></td><td>Within limits, readiness normal<span class="rule">C10</span></td><td class="r-num muted">—</td><td class="r-num muted">—</td><td><span class="pill p-n">optional</span></td></tr>
+        </tbody>
+      </table>
+      <div class="note" style="margin-top:auto;padding-top:6px">Click a row for legs, Greeks, plan and payoff. Rules: A14 rules 1–9 apply · <span style="color:var(--blue)">Open rulebook</span></div>
+    </div>
+
+    <div class="right">
+      <div class="panel">
+        <div class="ph"><h3>Market regime</h3><span class="link">Market →</span></div>
+        <div class="regime">
+          <div class="rg"><div><div class="t">Trend regime <span class="tag h">heuristic</span></div><div class="v up">Risk-on</div></div><div class="sp" id="sp-r1"></div><span class="pill p-g">3 of 3</span></div>
+          <div class="rg"><div><div class="t">Big-move signals <span class="tag">validated</span></div><div class="v">Quiet</div></div><div class="sp" id="sp-r2"></div><span class="pill p-g">0 of 7</span></div>
+          <div class="rg"><div><div class="t">VIX readiness</div><div class="v">Size: normal</div></div><div class="sp" id="sp-r3"></div><span class="pill p-b">VIX 15.8</span></div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="ph"><h3>Today's pick</h3><span class="link">Open in Index →</span></div>
+        <div class="pick">
+          <div>
+            <div class="big">RUT A14 put BWB</div>
+            <div class="muted" style="margin-top:2px">45 DTE · Jan 16 · edge <b style="color:var(--text)">$14/day</b> <span class="pill p-b" style="margin-left:4px">live chain</span></div>
+          </div>
+          <div class="bars">
+            <div class="bar">RUT A14<div class="tr"><i style="width:100%"></i></div><span class="num">14.0</span></div>
+            <div class="bar">SPX A14<div class="tr"><i style="width:78%;opacity:.7"></i></div><span class="num">10.9</span></div>
+            <div class="bar">SPX cal<div class="tr"><i style="width:55%;opacity:.5"></i></div><span class="num">7.7</span></div>
+            <div class="bar">130-day<div class="tr"><i style="width:40%;opacity:.4"></i></div><span class="num">5.6</span></div>
+          </div>
+        </div>
+            <div class="pm num" style="margin-top:8px"><div><b>Strikes</b>2260/2210/2140</div><div><b>Credit</b>$1.10</div><div><b>Max risk</b>$5,890</div><div><b>POP</b>76%</div></div>
+            <div class="muted" style="font-size:11.5px;margin-top:5px">Why: contango, skew rich vs 1y, no big-move signal. A13 conflict check clear.</div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- bottom -->
+  <section class="bot">
+    <div class="panel">
+      <div class="ph"><h3>Events ahead (ET)</h3><span class="link">Calendar →</span></div>
+      <div class="ribbon">
+        <div class="ev md"><div class="d">Today 14:00 ET</div><div class="n">Fed Beige Book</div><div class="m">Thu 06:00 MEL</div><div class="x">medium</div></div>
+        <div class="ev hi"><div class="d">Thu 08:30 ET</div><div class="n">CPI (Nov)</div><div class="m">Fri 00:30 MEL</div><div class="x">high · before SPX cal #2 exp</div></div>
+        <div class="ev md"><div class="d">Fri 08:30 ET</div><div class="n">Retail sales</div><div class="m">Sat 00:30 MEL</div><div class="x">medium</div></div>
+        <div class="ev hi"><div class="d">Wed 17 Dec 14:00 ET</div><div class="n">FOMC decision</div><div class="m">Thu 18 Dec 06:00 MEL</div><div class="x">high · 2 trades span it</div></div>
+        <div class="ev"><div class="d">Fri 19 Dec</div><div class="n">Quad witching</div><div class="m">expiry week</div><div class="x">&nbsp;</div></div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="ph"><h3>Alerts</h3><span class="link">2 more</span></div>
+      <div class="alerts">
+        <div class="al"><span class="ic p-r">!</span><span><b>Assignment risk:</b> NVDA 145C short, ITM by $3.10, ex-div tomorrow</span></div>
+        <div class="al"><span class="ic p-a">≈</span><span><b>Price drift:</b> SPX A14 #7 short leg, ONE $18.40 vs IBKR $18.10</span></div>
+        <div class="al"><span class="ic p-g">↗</span><span><b>Entry window:</b> A14 entry conditions fit since 10:40 ET</span></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- drawer -->
+<aside>
+  <div class="dh">
+    <div><h2>RUT A14 #3</h2><div class="muted" style="font-size:12px">Put BWB · opened 4 Nov · 24 DTE · MGN</div></div>
+    <span class="x" title="Close (Esc)">✕</span>
+  </div>
+  <div class="greeks num">
+    <div class="gk"><div class="l">P&amp;L</div><div class="v up">+$216</div></div>
+    <div class="gk"><div class="l">Delta</div><div class="v">−1.8</div></div>
+    <div class="gk"><div class="l">Theta</div><div class="v up">+$21</div></div>
+    <div class="gk"><div class="l">Vega</div><div class="v dn">−$34</div></div>
+  </div>
+  <table class="legs num">
+    <thead><tr><th>Qty</th><th>Strike</th><th>Exp</th><th class="r-num">Entry</th><th class="r-num">Mark</th><th class="r-num">Δ</th></tr></thead>
+    <tbody>
+      <tr><td class="up">+1</td><td>2185 P</td><td>26 Dec</td><td class="r-num">41.20</td><td class="r-num">9.17</td><td class="r-num">−0.16</td></tr>
+      <tr><td class="dn">−2</td><td>2135 P</td><td>26 Dec</td><td class="r-num">26.75</td><td class="r-num">4.48</td><td class="r-num">+0.17</td></tr>
+      <tr><td class="up">+1</td><td>2065 P</td><td>26 Dec</td><td class="r-num">12.10</td><td class="r-num">1.75</td><td class="r-num">−0.03</td></tr>
+    </tbody>
+  </table>
+  <div class="ph" style="margin:0"><h3>Payoff</h3><span class="muted" style="font-size:11px">— today · - - expiry · RUT 2,312</span></div>
+  <div id="payoff"></div>
+  <div class="plan num">
+    <div><b>Target</b>+10% of risk · <span class="up">hit</span></div>
+    <div><b>Decide line</b>RUT 2,205</div>
+    <div><b>Hard stop</b>−$1,000</div>
+    <div><b>Time stop</b>21 DTE (3 days)</div>
+  </div>
+  <div><div class="ph" style="margin:0 0 4px"><h3>Suggested TWS order &amp; alert<span class="ro">READ-ONLY TEXT</span></h3></div>
+<div class="tws">BAG RUT 26DEC +1 2185P −2 2135P +1 2065P
+SELL 1  LMT 1.85 (mid 1.96)  DAY
+ALERT RUT ≤ 2,205 → "A14 #3 decide line"</div></div>
+  <div class="acts">
+    <span class="btn">Journal note</span>
+    <span class="btn">Open in Risk</span>
+    <span class="btn amb">Send close to Stage ▲</span>
+  </div>
+  <div class="note">Nothing transmits from here. Stage shows a frozen ticket that needs your confirmation.</div>
+</aside>
+</div>
+
+<script>
+(function(){
+  if(!window.echarts) return;
+  var C={g:'#3fb950',r:'#f0605a',b:'#58a6ff',a:'#e3a535',t:'#39c5bb',m:'#8b97a6',line:'#2a3340'};
+  function spark(id,data,color,area){
+    var el=document.getElementById(id); if(!el) return;
+    echarts.init(el,null,{renderer:'svg'}).setOption({
+      animation:false,grid:{left:0,right:0,top:2,bottom:2},
+      xAxis:{type:'category',show:false,data:data.map(function(_,i){return i})},
+      yAxis:{type:'value',show:false,scale:true},
+      series:[{type:'line',data:data,symbol:'none',smooth:true,lineStyle:{width:1.6,color:color},
+        areaStyle:area?{color:new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:color+'55'},{offset:1,color:color+'00'}])}:undefined}]
+    });
+  }
+  spark('sp-pnl',[0,-120,-60,180,340,290,520,610,880,1010,940,1190,1284],C.g,true);
+  spark('sp-delta',[-20,-24,-31,-28,-35,-38,-40,-37,-42],C.b,false);
+  spark('sp-r1',[588,590,586,592,595,597,594,599,601,604],C.g,true);
+  spark('sp-r2',[2,1,1,0,1,0,0,0,0,0],C.t,true);
+  spark('sp-r3',[19.2,18.1,17.4,17.9,16.8,16.2,16.5,15.9,15.8],C.b,true);
+
+  // payoff: put BWB 2185 / 2135x2 / 2065, 24 DTE, entry from avg prices
+  function ncdf(x){var t=1/(1+0.2316419*Math.abs(x)),d=0.3989423*Math.exp(-x*x/2),p=d*t*(0.3193815+t*(-0.3565638+t*(1.781478+t*(-1.821256+t*1.330274))));return x>0?1-p:p}
+  function put(S,K,T,v){if(T<=0)return Math.max(K-S,0);var d1=(Math.log(S/K)+0.5*v*v*T)/(v*Math.sqrt(T)),d2=d1-v*Math.sqrt(T);return K*ncdf(-d2)-S*ncdf(-d1)}
+  var xs=[],exp=[],now=[],T=24/365,entry=(41.20-2*26.75+12.10)*100;
+  for(var s=2000;s<=2400;s+=5){
+    xs.push(s);
+    exp.push(Math.round((put(s,2185,0)-2*put(s,2135,0)+put(s,2065,0))*100-entry));
+    now.push(Math.round((put(s,2185,T,.21)-2*put(s,2135,T,.22)+put(s,2065,T,.24))*100-entry));
+  }
+  var el=document.getElementById('payoff');
+  echarts.init(el,null,{renderer:'svg'}).setOption({
+    animation:false,grid:{left:44,right:8,top:8,bottom:22},
+    xAxis:{type:'category',data:xs,axisLabel:{color:C.m,fontSize:10,interval:15},axisLine:{lineStyle:{color:C.line}},axisTick:{show:false}},
+    yAxis:{type:'value',axisLabel:{color:C.m,fontSize:10,formatter:function(v){return (v/1000)+'k'}},splitLine:{lineStyle:{color:'#20272f'}}},
+    series:[
+      {type:'line',data:exp,symbol:'none',lineStyle:{color:C.m,type:'dashed',width:1.3},
+        markLine:{symbol:'none',silent:true,label:{show:false},lineStyle:{color:C.a,type:'solid',width:1},data:[{xAxis:'2310'}]},
+        markArea:{silent:true,itemStyle:{color:'rgba(240,96,90,.06)'},data:[[{xAxis:'2000'},{xAxis:'2085'}]]}},
+      {type:'line',data:now,symbol:'none',lineStyle:{color:C.b,width:2}}
+    ]
+  });
+})();
+</script>
+</body>
+</html>
