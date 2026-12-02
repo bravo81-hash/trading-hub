@@ -234,6 +234,7 @@ def save_snapshot(store, sym, spot, rows, now=None, note="scheduled") -> dict:
                 [(sid, sym, d, s["expiry"], s["dte"], s["t"], s["atm_strike"], s["atm_iv"], s["p25_iv"], s["p10_iv"],
                   s["c25_iv"], s["atm_put_mid"], s["atm_call_mid"]) for s in summ], many=True)
     ten = tenorize(summ)
+    store.write("DELETE FROM tenor_daily WHERE symbol=? AND date=?", (sym, d))  # a re-record with fewer tenors must not keep old ones
     store.write("INSERT OR REPLACE INTO tenor_daily VALUES (?,?,?,?,?,?,?)",
                 [(sym, d, k, v["atm_iv"], v["p25_iv"], v["p10_iv"], v["c25_iv"]) for k, v in ten.items()], many=True)
     return {"spot": spot, "quotes": len(rows), "expiries": len(summ), "date": d}

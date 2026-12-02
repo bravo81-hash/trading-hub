@@ -130,6 +130,37 @@ def masks(df):
     }
 
 
+def present(df):
+    """Per condition: True where every input it reads exists on that row. A pandas comparison with NaN is False,
+    so without this a condition whose input hasn't loaded would read "not active" (BUG-8: missing shown as PASS)."""
+    ok = df.notna()
+    both = lambda *cols: ok[list(cols)].all(axis=1)  # noqa: E731
+    return {
+        "hyg_crash": ok.hyg_r,
+        "vix40": ok.vix,
+        "backward": ok.ivts,
+        "neg_vrp": both("vix", "rv20"),
+        "below200": both("spx", "sma200"),
+        "hi_vix_up": both("spx", "hi252", "dvp"),
+        "vvix_calm": both("vvix", "vix"),
+        "complacent": both("r", "dvp"),
+        "front_inv": both("v9d", "vix"),
+        "rvx_narrow": ok.rvx_spread,
+        "back_end": ok.ivts & ok.ivts.shift(1, fill_value=False),
+        "rich_vrp": both("vix", "rv20"),
+        "rvx_wide": ok.rvx_spread,
+        "hv7": both("r", "vix"),
+        "vix_up5": ok.dv.rolling(5).sum() == 5,
+    }
+
+
+# what a missing condition is waiting for, for the tooltip
+NEEDS = {"hyg_crash": "HYG", "vix40": "VIX", "backward": "VIX3M", "neg_vrp": "VIX / SPX history", "below200": "200 days of SPX",
+         "hi_vix_up": "252 days of SPX", "vvix_calm": "VVIX", "complacent": "SPX / VIX", "front_inv": "VIX9D",
+         "rvx_narrow": "RVX", "back_end": "VIX3M (two days)", "rich_vrp": "VIX / SPX history", "rvx_wide": "RVX",
+         "hv7": "SPX / VIX", "vix_up5": "five days of VIX"}
+
+
 # from: OD desk/vixcond.py:128
 def _declump(m, gap=5):
     idx = np.where(m.fillna(False).values)[0]
@@ -173,6 +204,31 @@ def history_stats(df, store=None, today=None):
     return out
 
 
+def size_call(rows, bucket):
+    """The one size line for new premium-selling trades, from the condition rows and the VIX bucket stats.
+    A condition (or the bucket's drawdown odds) that can't be checked is *unknown*, never "off" / 0:
+    that case answers "Unknown: N condition(s) can't be checked" instead of "Full size"."""
+    active = [r for r in rows if r["active"]]
+    sit = [r for r in active if r["kind"] == "sitout"]
+    cau = [r for r in active if r["kind"] == "caution"]
+    unk = [r for r in rows if r["active"] is None and r["kind"] in ("sitout", "caution")]
+    bdd = (bucket["stats"] or {}).get("dd5")  # None = no history for this VIX bucket: unknown, not 0
+    if bdd is None:
+        bucket["why"] = f"no history for VIX {bucket['range']} yet"
+    unknown = [r["id"] for r in unk] + (["bucket"] if bdd is None else [])
+    if sit:
+        return "Stand aside", "a sit-out condition is active", unknown
+    if unknown:
+        names = [r["label"] for r in unk] + ([f"VIX {bucket['range']} history"] if bdd is None else [])
+        return f"Unknown: {len(unknown)} condition(s) can't be checked", "missing: " + "; ".join(names), unknown
+    if len(cau) >= 2 or bdd >= 25:
+        return "Half size", (f"{len(cau)} caution conditions" if len(cau) >= 2 else
+                             f"VIX {bucket['range']}: a 5% drawdown followed {bdd:.0f}% of the time"), unknown
+    if cau:
+        return "Reduce about a quarter", "one caution condition", unknown
+    return "Full size", "no caution conditions", unknown
+
+
 # from: OD desk/vixcond.py:166
 def vixcond_now(store, now=None):
     df = frame(store)
@@ -180,27 +236,19 @@ def vixcond_now(store, now=None):
         raise LookupError("VIX conditions: no SPX/VIX history yet")
     today = clock.us_date(now)  # BUG-5: US/ET date, not the laptop's (Melbourne) date
     hs = history_stats(df, store, today)
-    ms = masks(df)
+    ms, pr = masks(df), present(df)
     last = df.iloc[-1]
     rows = []
     for cid, kind, label, advice in CONDITIONS:
-        v = ms[cid].iloc[-1]
-        rows.append({"id": cid, "kind": kind, "label": label, "advice": advice, "active": bool(v) if pd.notna(v) else False,
-                     "stats": hs["cond"].get(cid)})
+        known = bool(pr[cid].iloc[-1])
+        row = {"id": cid, "kind": kind, "label": label, "advice": advice,
+               "active": bool(ms[cid].iloc[-1]) if known else None, "stats": hs["cond"].get(cid)}
+        if not known:
+            row["why"] = f"can't check yet: needs {NEEDS[cid]}"
+        rows.append(row)
     lo, hi = next((b for b in BUCKETS if b[0] <= last.vix < b[1]), BUCKETS[-1])
     bucket = {"range": f"{lo}–{hi if hi < 200 else '+'}", "stats": hs["bucket"].get(f"{lo}-{hi}")}
-    active = [r for r in rows if r["active"]]
-    sit = [r for r in active if r["kind"] == "sitout"]
-    cau = [r for r in active if r["kind"] == "caution"]
-    bdd = (bucket["stats"] or {}).get("dd5") or 0
-    if sit:
-        size, why = "Stand aside", "a sit-out condition is active"
-    elif len(cau) >= 2 or bdd >= 25:
-        size, why = "Half size", f"{len(cau)} caution conditions" if len(cau) >= 2 else f"VIX {bucket['range']}: a 5% drawdown followed {bdd:.0f}% of the time"
-    elif cau:
-        size, why = "Reduce about a quarter", "one caution condition"
-    else:
-        size, why = "Full size", "no caution conditions"
+    size, why, unknown = size_call(rows, bucket)
     # timing patterns (whole history): weekday and monthly-expiry week
     tnotes = timing_notes(today)
     readings = _readings(df, last)
@@ -208,6 +256,7 @@ def vixcond_now(store, now=None):
     if readings["rvx_spread"] is not None:
         prefer = "RUT" if readings["rvx_spread"] >= 8 else "SPX" if readings["rvx_spread"] <= 3 else None
     return {"readings": readings, "conditions": rows, "bucket": bucket, "base": hs["base"], "size": size, "size_why": why,
+            "unknown": unknown,
             "timing": tnotes, "prefer": prefer, "label": "heuristic + historical (1990+)"}
 
 
@@ -288,6 +337,8 @@ def zs(a, n):
 # from: OD desk/warnings.py:81
 def warnings_frame(store):
     spy = store.bars("SPY")
+    if spy.empty:  # fresh DB or failed Yahoo refresh: no frame (warnings_now reports "missing")
+        return pd.DataFrame()
     es = store.bars("ES=F")
     df = spy[["c", "h", "l", "v"]].copy()
     df["es_c"] = es.c.reindex(df.index) if len(es) else np.nan
@@ -395,6 +446,8 @@ def size_for(p):
 
 # from: OD desk/readiness.py:38
 def step_down(size, n=1):
+    if size not in STEPS:  # "Unknown: ..." has no step to go down from
+        return size
     return STEPS[max(0, STEPS.index(size) - n)]
 
 
@@ -480,9 +533,14 @@ def readiness_now(store, now=None, events=None, events_feed=None, a14_stats=None
     scored = [i for i in inputs if i["dd5"] is not None]
     top = max(scored, key=lambda i: i["dd5"]) if scored else None
     risk = top["dd5"] if top else base
-    size = "Stand aside" if sit else size_for(risk)
-    why = (f"{sit[0]['label']} (sit-out rule)" if sit else
-           f"{top['name']}: a 5% drop followed {top['dd5']:.0f}% of the time (normally {base:.0f}%)" if top else "no data")
+    unknown = V["unknown"]
+    if sit:
+        size, why = "Stand aside", f"{sit[0]['label']} (sit-out rule)"
+    elif unknown:  # a sit-out / caution input is missing: never "Full size" on missing data
+        size, why = V["size"], V["size_why"]
+    else:
+        size = size_for(risk)
+        why = f"{top['name']}: a 5% drop followed {top['dd5']:.0f}% of the time (normally {base:.0f}%)" if top else "no data"
     # trends (named the same everywhere)
     trends = {}
     for s in ("SPX", "RUT"):
@@ -535,7 +593,7 @@ def readiness_now(store, now=None, events=None, events_feed=None, a14_stats=None
             notes.append("VVIX high with VIX calm: calendars (long vega) fit better than short vega")
         strat.append({"name": f"Calendar {sym}", "size": sz, "notes": notes or ["no strategy-specific flags"]})
     opps = [c["label"] for c in V["conditions"] if c["active"] and c["kind"] == "take"]
-    return {"size": size, "why": why, "risk": risk, "base": base, "inputs": inputs, "strategies": strat, "opportunities": opps,
+    return {"size": size, "why": why, "risk": risk, "base": base, "inputs": inputs, "strategies": strat, "opportunities": opps, "unknown": unknown,
             "ivts": ivts, "ivts_band": band, "trends": trends, "matrix": matrix(front), "front": front, "events": events, "events_feed": feed, "date": V["readings"]["date"],
             "warnings": {"total5": W["total5"], "total6": W["total6"], "stats": W["total_stats"], "all": W["all_totals"]},
             "rotation": R, "label": "heuristic + historical"}

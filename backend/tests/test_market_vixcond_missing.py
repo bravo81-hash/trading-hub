@@ -1,0 +1,156 @@
+"""BUG-8: a VIX-condition input that hasn't loaded must read as unknown, never "not active" (which let the
+size call say "Full size" on missing data). Covers HYG, VVIX, VIX9D, RVX, SMA200 and a missing bucket dd5."""
+import numpy as np
+import pandas as pd
+import pytest
+
+import market_fixture as mf
+from trading_hub.core import db
+from trading_hub.market import vix_readiness as vr
+from trading_hub.market.store import Store
+
+NOW = pd.Timestamp("2026-11-30 12:00", tz="America/New_York").to_pydatetime()
+ALL_IDS = [c[0] for c in vr.CONDITIONS]
+
+
+@pytest.fixture
+def store():
+    s = Store(db.open_db(":memory:"))
+    mf.load_store(s)
+    return s
+
+
+def rows_by_id(v):
+    return {r["id"]: r for r in v["conditions"]}
+
+
+def blank_last(monkeypatch, *cols):
+    """Make the latest row of `cols` NaN: the data hasn't loaded yet today."""
+    real = vr.frame
+
+    def patched(store):
+        df = real(store).copy()
+        for c in cols:
+            df.loc[df.index[-1], c] = np.nan
+        return df
+    monkeypatch.setattr(vr, "frame", patched)
+
+
+def test_all_inputs_present_nothing_unknown(store):
+    v = vr.vixcond_now(store, NOW)
+    assert v["unknown"] == []
+    assert all(isinstance(r["active"], bool) for r in v["conditions"])
+    assert not v["size"].startswith("Unknown") and not any("why" in r for r in v["conditions"])
+
+
+@pytest.mark.parametrize("col, ids", [
+    ("hyg_r", ["hyg_crash"]),
+    ("vvix", ["vvix_calm"]),
+    ("v9d", ["front_inv"]),
+    ("rvx_spread", ["rvx_narrow", "rvx_wide"]),
+    ("sma200", ["below200"]),
+])
+def test_missing_input_is_none_not_false(store, monkeypatch, col, ids):
+    blank_last(monkeypatch, col)
+    v = vr.vixcond_now(store, NOW)
+    rows = rows_by_id(v)
+    for i in ids:
+        assert rows[i]["active"] is None, i
+        assert "can't check yet" in rows[i]["why"]
+    others = [i for i in ALL_IDS if i not in ids]
+    assert all(rows[i]["active"] is not None for i in others)
+
+
+@pytest.mark.parametrize("col, cid, kind", [
+    ("hyg_r", "hyg_crash", "sitout"), ("vvix", "vvix_calm", "caution"), ("v9d", "front_inv", "caution"),
+    ("rvx_spread", "rvx_narrow", "caution"), ("sma200", "below200", "caution"),
+])
+def test_missing_sitout_or_caution_input_is_never_full_size(store, monkeypatch, col, cid, kind):
+    blank_last(monkeypatch, col)
+    v = vr.vixcond_now(store, NOW)
+    assert cid in v["unknown"] and v["size"].startswith("Unknown: ")
+    assert v["size"] != "Full size" and "can't be checked" in v["size"]
+    assert v["size_why"].startswith("missing: ")
+
+
+def test_missing_take_condition_only_does_not_block_sizing(monkeypatch):
+    rows = [{"id": "rvx_wide", "kind": "take", "active": None}, {"id": "x", "kind": "caution", "active": False}]
+    bucket = {"range": "15–20", "stats": {"dd5": 10.0}}
+    assert vr.size_call(rows, bucket)[0] == "Full size"
+
+
+def test_missing_whole_series_in_store(store):
+    store.write("DELETE FROM bars_daily WHERE symbol LIKE 'HYG%'")
+    store.write("DELETE FROM index_daily WHERE symbol IN ('VVIX','RVX')")
+    v = vr.vixcond_now(store, NOW)
+    rows = rows_by_id(v)
+    for i in ("hyg_crash", "vvix_calm", "rvx_narrow", "rvx_wide"):
+        assert rows[i]["active"] is None
+    assert v["size"] == "Unknown: 3 condition(s) can't be checked"  # hyg_crash, vvix_calm, rvx_narrow (rvx_wide is a take)
+    assert v["prefer"] is None
+
+
+def test_active_sitout_still_stands_aside_with_other_inputs_missing():
+    rows = [{"id": "vix40", "kind": "sitout", "active": True, "label": "a"}, {"id": "hyg_crash", "kind": "sitout", "active": None, "label": "b"}]
+    size, why, unknown = vr.size_call(rows, {"range": "40+", "stats": {"dd5": 5.0}})
+    assert size == "Stand aside" and unknown == ["hyg_crash"]
+
+
+def test_bucket_without_dd5_is_unknown_not_zero():
+    rows = [{"id": "a", "kind": "caution", "active": False, "label": "a"}]
+    for stats in (None, {"n": 3}, {"dd5": None}):
+        bucket = {"range": "15–20", "stats": stats}
+        size, why, unknown = vr.size_call(rows, bucket)
+        assert size == "Unknown: 1 condition(s) can't be checked" and unknown == ["bucket"], stats
+        assert "15–20" in why and "no history" in bucket["why"]
+    assert vr.size_call(rows, {"range": "15–20", "stats": {"dd5": 0.0}})[0] == "Full size"  # a real 0% is a real answer
+    assert vr.size_call(rows, {"range": "25–30", "stats": {"dd5": 31.0}})[0] == "Half size"
+
+
+def test_vixcond_now_surfaces_missing_bucket(store, monkeypatch):
+    real = vr.history_stats
+
+    def no_bucket(df, store=None, today=None):
+        hs = real(df, store, today)
+        hs = {**hs, "bucket": {k: None for k in hs["bucket"]}}
+        return hs
+    monkeypatch.setattr(vr, "history_stats", no_bucket)
+    v = vr.vixcond_now(store, NOW)
+    assert v["unknown"] == ["bucket"] and v["size"].startswith("Unknown: ")
+    assert v["bucket"]["stats"] is None and "no history" in v["bucket"]["why"]
+
+
+def test_readiness_never_full_size_on_missing_input(store, monkeypatch):
+    blank_last(monkeypatch, "hyg_r")
+    r = vr.readiness_now(store, NOW)
+    assert r["size"].startswith("Unknown: ") and r["unknown"] == ["hyg_crash"]
+    assert all(s["size"].startswith("Unknown: ") or s["size"] == "Stand aside" for s in r["strategies"])
+
+
+def test_present_masks_cover_every_condition(store):
+    df = vr.frame(store)
+    assert set(vr.present(df)) == set(vr.masks(df)) == set(ALL_IDS) == set(vr.NEEDS)
+
+
+def test_warnings_on_empty_db_is_missing_not_keyerror():
+    empty = Store(db.open_db(":memory:"))
+    assert vr.warnings_frame(empty).empty
+    with pytest.raises(LookupError):
+        vr.warnings_now(empty)
+
+
+def test_rerecord_with_fewer_tenors_drops_old_tenor_rows():
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from trading_hub.market import surface
+    s = Store(db.open_db(":memory:"))
+    t = datetime(2026, 11, 27, 15, 40, tzinfo=ZoneInfo("America/New_York"))
+    rows = mf.chain()
+    surface.fit_rows(rows, 6000.0)
+    surface.save_snapshot(s, "SPX", 6000.0, rows, now=t)
+    before = {r["tenor"] for r in s.query("SELECT tenor FROM tenor_daily WHERE symbol='SPX'")}
+    few = [r for r in rows if r["dte"] <= 35]
+    surface.save_snapshot(s, "SPX", 6000.0, few, now=t)
+    after = {r["tenor"] for r in s.query("SELECT tenor FROM tenor_daily WHERE symbol='SPX'")}
+    assert after and after < before
