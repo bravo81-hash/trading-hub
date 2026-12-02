@@ -305,9 +305,9 @@ def test_demo_inputs_are_read_from_settings_and_labelled(hub_root):
     assert r["status"] == "ok" and r["demo"] is True and r["source"] == "demo: demo.json"
 
 
-def test_migration_risk_1_is_applied():
+def test_migration_risk_trades_1_is_applied():
     keys = {r[0] for r in state.get().con.execute("SELECT key FROM schema_migrations")}
-    assert "risk:1" in keys
+    assert "risk_trades:1" in keys
 
 
 def test_a_demo_snapshot_is_priced_at_its_own_as_of_not_the_clock(hub_root):

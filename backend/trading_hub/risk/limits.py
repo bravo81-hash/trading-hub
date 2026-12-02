@@ -18,7 +18,7 @@ from datetime import date, datetime, time, timezone
 from trading_hub.core import calendar as nyse
 from trading_hub.core import clock
 
-from . import store  # noqa: F401  registers the risk:1 migration
+from . import store  # noqa: F401  registers the risk_trades:1 migration
 
 # from: od desk/limitcfg.py:13
 STRATEGIES = ("A14", "F49")

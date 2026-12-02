@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from trading_hub.core.db import migration
 
-migration("risk:1", """
+migration("risk_trades:1", """
 CREATE TABLE IF NOT EXISTS risk_trade_plans (
     trade_key    TEXT PRIMARY KEY,      -- "<alias>#<ONE trade id>" or a structure key, never an account ID
     target_pct   REAL,                  -- % of ONE margin, NULL = the value on the strategy card

@@ -14,7 +14,7 @@ from functools import reduce
 from trading_hub.core import calendar as nyse
 from trading_hub.core import clock
 
-from . import store  # noqa: F401  registers the risk:1 migration
+from . import store  # noqa: F401  registers the risk_trades:1 migration
 from .model import MULT, dte_of, greeks, ok, pnl_at, prep
 
 # from: od desk/a14rules.py:21-27 (the rule page)
