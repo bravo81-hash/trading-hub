@@ -1,15 +1,18 @@
 """FastAPI entry point. Serves the API; the React frontend is built separately."""
 from __future__ import annotations
 
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from trading_hub import config, state
+from trading_hub.api import market as market_api
 from trading_hub.core import clock, security
 from trading_hub.core.single_instance import InstanceLock
 from trading_hub.core.tws import TwsService, port_mode
+from trading_hub.market import service as market_service
 
 TABS = ["desk", "positions", "risk", "market", "index", "stocks", "review"]
 
@@ -22,15 +25,21 @@ async def lifespan(_: FastAPI):
         st.tws = TwsService(st.settings, on_ok=lambda: st.fresh.ok("tws"),
                             on_fail=lambda why: st.fresh.failed("tws", why))
         st.tws.start()
+        recorder = asyncio.get_running_loop().create_task(market_service.recorder_loop(st))  # E2 at 15:40 ET
+    else:
+        recorder = None
     try:
         yield
     finally:
+        if recorder:
+            recorder.cancel()
         if st.tws:
             await st.tws.stop()
         lock.release()
 
 
 app = FastAPI(title="trading-hub", version="0.1.0", lifespan=lifespan)
+app.include_router(market_api.router)  # C4 Market
 
 
 @app.middleware("http")
