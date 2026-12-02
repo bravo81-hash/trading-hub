@@ -62,7 +62,17 @@ def test_vixcond_matches_od(store):
 
 
 def test_warnings_match_od(store):
-    same(clean(vr.warnings_now(store)), G["warnings"], "warnings")
+    got = clean(vr.warnings_now(store))
+    # Deliberate difference (Codex on #16): a warning whose input is missing is unknown (None), where OD
+    # said "off". The fixture has no breadth series, so the breadth component is the one that differs.
+    for c, od in zip(got["components"], G["warnings"]["components"]):
+        if c["on"] is None:
+            assert od["on"] is False, c["id"]
+            c["on"] = od["on"]
+            c.pop("why")
+    for k in ("unknown", "total5_complete"):
+        got.pop(k)
+    same(got, G["warnings"], "warnings")
 
 
 def test_season_matches_od(store):
@@ -149,3 +159,27 @@ def test_timing_notes_by_date():
     assert any(n.startswith("Monday") for n in vr.timing_notes(date(2026, 11, 30)))
     assert any(n.startswith("Friday") for n in vr.timing_notes(date(2026, 12, 4)))
     assert any(n.startswith("Monthly-expiry") for n in vr.timing_notes(date(2026, 12, 15)))
+
+
+# ------------------------------------------------------------------ Codex on #16
+def test_fly_regime_missing_vix3m_is_unknown_not_a_ratio_of_one():
+    data = mf.generate()
+    bars = data["bars"]["^GSPC"]
+    spx = pd.DataFrame([r[1:] for r in bars], index=pd.to_datetime([r[0] for r in bars]), columns=["Open", "High", "Low", "Close", "Volume"])
+
+    def ser(n):
+        return pd.Series([c for _, c in data["index"][n]], index=pd.to_datetime([d for d, _ in data["index"][n]]))
+    stale = ser("VIX3M").iloc[:-30]  # VIX3M stopped a month before the SPX date
+    reg = regime.analyse_regime(spx, ser("VIX"), None, stale, None, regime.FLY_SETTINGS)
+    sig = {s.id: s for s in reg.signals}
+    assert sig["vix_gt_vix3m"].on is None and "VIX3M" in sig["vix_gt_vix3m"].value
+    assert pd.isna(reg.vix_vix3m_ratio) and pd.isna(reg.vix9d)
+    assert sig["vix_high"].on is not None  # VIX itself is current
+
+
+def test_breadth_net_advancers_ignore_names_without_a_previous_close():
+    from trading_hub.market.analytics import compute_breadth
+    idx = pd.date_range("2026-01-01", periods=3)
+    px = pd.DataFrame({"A": [10, 11, 12], "B": [10, 11, 12], "NEW": [None, None, 5.0]}, index=idx)
+    ad = {d: v for s, d, v in compute_breadth(px, {"A": "Tech", "B": "Tech", "NEW": "Tech"}, []) if s == "BR.SPX.AD"}
+    assert ad["2026-01-03"] == 100.0  # two advancers out of the two names that could move

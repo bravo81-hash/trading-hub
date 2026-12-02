@@ -366,6 +366,14 @@ def warnings_frame(store):
     df["w_br"] = (df.brN > 0).astype(int)
     df["total5"] = df[["w_trend", "w_atr", "w_obv", "w_ivts", "w_fi"]].sum(axis=1)
     df["total6"] = df.total5 + df.w_br
+    # Whether each warning could be computed on that row: a comparison with NaN is False, so
+    # without these a missing input (VIX3M, breadth, ES) would read "off" (Codex on #16).
+    df["k_trend"] = s50.notna() & h.notna()
+    df["k_atr"] = df.atrZ.notna()
+    df["k_obv"] = df.obvZ.notna()
+    df["k_ivts"] = df.ivts.notna()
+    df["k_fi"] = (df.fiEq <= -141) | (df.fiEs <= -15) | (df.fiEq.notna() & df.fiEs.notna())
+    df["k_br"] = (df.br200 < 50) | (df.br200.notna() & df.br50.notna() & df.br50.shift(20).notna())
     # offense vs defense, 20-session returns (dividend-adjusted sector ETFs)
     r20 = {}
     for t in ("XLK", "XLY", "XLC", "XLP", "XLU", "XLV"):
@@ -422,12 +430,19 @@ def warnings_now(store, now=None):
     L = df.iloc[-1]
     names = {"w_trend": "DSSTFS trend stack negative", "w_atr": "ATR z-score ≥ 1", "w_obv": "OBV z-score < −1",
              "w_ivts": "VIX/VIX3M ≥ 0.90", "w_fi": "Force Index (SPY or ES) washout", "w_br": "Breadth (S&P below 200d / divergence)"}
-    comps = [{"id": k, "label": v, "on": bool(L[k]), "stats": st["component"].get(k)} for k, v in names.items()]
-    t5, t6 = int(L.total5), int(L.total6)
+    known = {k: bool(L["k_" + k[2:]]) for k in names}
+    comps = [{"id": k, "label": v, "on": bool(L[k]) if known[k] else None, "stats": st["component"].get(k),
+              **({} if known[k] else {"why": "an input is missing (VIX3M, breadth or ES not loaded)"})}
+             for k, v in names.items()]
+    unknown = [k for k in names if not known[k]]
+    t5, t6 = int(L.total5), int(L.total6)  # warnings on among the ones that could be checked
     od = float(L.offdef) if pd.notna(L.offdef) else None
     rot = "defensive" if od is not None and od <= -1 else "offensive" if od is not None and od >= 1 else "neutral"
+    t5_unknown = [k for k in unknown if k != "w_br"]
     return {"date": df.index[-1].date().isoformat(), "total5": t5, "total6": t6, "components": comps,
-            "total_stats": st["total"].get(str(min(t5, 5))), "base": st["base"],
+            "unknown": unknown, "total5_complete": not t5_unknown,
+            # the tally's history only fits a complete count: no stats for a partial one
+            "total_stats": st["total"].get(str(min(t5, 5))) if not t5_unknown else None, "base": st["base"],
             "rotation": {"value": od, "state": rot, "stats": st["rotation"].get(rot), "base": st["rotation"]["base"]},
             "all_totals": st["total"]}
 
@@ -520,7 +535,7 @@ def readiness_now(store, now=None, events=None, events_feed=None, a14_stats=None
     b = V["bucket"]["stats"] or {}
     inputs.append({"name": f"VIX level {V['bucket']['range']}", "reading": f"VIX {V['readings']['vix']:.2f}", "dd5": b.get("dd5"), "n": b.get("n"), "since": b.get("since"), "kind": "level"})
     ts = W["total_stats"] or {}
-    inputs.append({"name": f"Market warnings {W['total6']} of 6", "reading": ", ".join(c["label"] for c in W["components"] if c["on"]) or "none on",
+    inputs.append({"name": f"Market warnings {W['total6']} of 6", "reading": ", ".join(c["label"] for c in W["components"] if c["on"]) or ("none on" if W["total5_complete"] else "some can't be checked"),
                    "dd5": ts.get("dd5"), "n": ts.get("n"), "since": ts.get("since"), "kind": "warnings"})
     R = W["rotation"]
     rs = R["stats"] or {}
@@ -533,11 +548,13 @@ def readiness_now(store, now=None, events=None, events_feed=None, a14_stats=None
     scored = [i for i in inputs if i["dd5"] is not None]
     top = max(scored, key=lambda i: i["dd5"]) if scored else None
     risk = top["dd5"] if top else base
-    unknown = V["unknown"]
+    unknown = V["unknown"] + ([] if W["total5_complete"] else ["warnings"])
     if sit:
         size, why = "Stand aside", f"{sit[0]['label']} (sit-out rule)"
-    elif unknown:  # a sit-out / caution input is missing: never "Full size" on missing data
+    elif V["unknown"]:  # a sit-out / caution input is missing: never "Full size" on missing data
         size, why = V["size"], V["size_why"]
+    elif unknown:  # the warnings tally is partial: its odds are unknown, so no size from the others alone
+        size, why = "Unknown: 1 condition(s) can't be checked", "missing: market warnings (" + ", ".join(W["unknown"]) + ")"
     else:
         size = size_for(risk)
         why = f"{top['name']}: a 5% drop followed {top['dd5']:.0f}% of the time (normally {base:.0f}%)" if top else "no data"

@@ -30,7 +30,7 @@ export function SpyWarnings() {
     <>
       <div className="tiles">
         <Tile label="SPY" value={num(last, 2)} why={spy.data?.error ?? "no SPY bars"} sub={ok(last) && ok(prev) ? sp(100 * (last / prev - 1), 2) : undefined} />
-        <Tile label="Market warnings" info="Five tested warnings plus breadth (2010+). More warnings = rougher weeks, not direction." value={w.data ? `${w.data.total6} of 6` : null} why={w.err ?? "no SPY bars"}
+        <Tile label="Market warnings" info="Five tested warnings plus breadth (2010+). More warnings = rougher weeks, not direction." value={w.data ? `${w.data.total6} of 6${w.data.unknown?.length ? ` (${w.data.unknown.length} can't check)` : ""}` : null} why={w.err ?? "no SPY bars"}
           sub={w.data?.total_stats ? <>5% drop odds {pct(w.data.total_stats.dd5, false, 0)} · n {w.data.total_stats.n}</> : undefined} />
         <Tile label="Rotation (20d)" info="Offense (XLK, XLY, XLC) minus defense (XLP, XLU, XLV), 20-session returns." value={w.data?.rotation ? w.data.rotation.state : null} why={w.err ?? "no sector bars"}
           sub={w.data?.rotation ? <>{num(w.data.rotation.value, 1, true)} pts</> : undefined} />
@@ -44,7 +44,7 @@ export function SpyWarnings() {
         <Panel title="Warnings" info="Same rules as the Market Warnings Pine script (OD)." right={<Fresh src="yahoo" label="Yahoo" />}>
           {w.data ? <Table columns={[
             { key: "l", label: "Warning", render: (c: J) => c.label },
-            { key: "o", label: "Now", render: (c: J) => <Pill tone={c.on ? "a" : "g"}>{c.on ? "on" : "off"}</Pill> },
+            { key: "o", label: "Now", render: (c: J) => (c.on === null ? <Missing why={c.why ?? "input not loaded yet"} /> : <Pill tone={c.on ? "a" : "g"}>{c.on ? "on" : "off"}</Pill>) },
             { key: "d", label: "5% drop odds", align: "r", render: (c: J) => <V v={pct(c.stats?.dd5, false, 0)} why="fewer than 10 cases" /> },
           ] as Column<J>[]} rows={w.data.components} rowKey={(c: J) => c.id} /> : <Err e={w.err} />}
         </Panel>

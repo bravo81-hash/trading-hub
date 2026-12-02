@@ -40,3 +40,15 @@ def test_posts_need_token():
 def test_record_without_tws_is_503():
     res = client.post("/api/market/record", headers={"X-Hub-Token": security.TOKEN})
     assert res.status_code == 503
+
+
+def test_partial_manual_record_is_a_failure(monkeypatch):
+    from trading_hub.api import market as api
+
+    async def fake(store, chain, now=None, note="", only=None):
+        return {"SPX": {"spot": 6000}, "RUT": {"error": "RuntimeError: no RUTW chain"}}
+    monkeypatch.setattr(api, "_chain", lambda: object())
+    monkeypatch.setattr(api.surface, "record_all", fake)
+    res = client.post("/api/market/record", headers={"X-Hub-Token": security.TOKEN})
+    assert res.status_code == 502 and "RUT" in res.json()["detail"] and "recorded SPX" in res.json()["detail"]
+    assert state.get().fresh.status("recorder")["state"] != "ok"

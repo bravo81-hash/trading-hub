@@ -205,7 +205,7 @@ def true_percentile(series: pd.Series, value: float) -> float:
 class SignalState:
     id: str
     label: str
-    on: bool
+    on: bool | None  # None: an input it needs is missing or stale on the SPX date (never "off")
     value: str
     precision_pct: float
     lift: float
@@ -303,19 +303,27 @@ def analyse_regime(spx: pd.DataFrame, vix: pd.Series, vix9d: pd.Series | None,
     rv20 = fly_realised_vol(close, 20)
     atrp = fly_atr_pct(spx, 14)
 
-    def last(s, default=float("nan")):
-        if s is None or len(s.dropna()) == 0:
-            return default
-        return float(s.dropna().iloc[-1])
+    day = close.index[-1]
+
+    def last(s):
+        """The reading on the SPX date, or the latest within 4 calendar days before it; else missing.
+        A missing CBOE series is never replaced by VIX (it would fake a ratio of 1)."""
+        if s is None:
+            return float("nan")
+        s = s.dropna()
+        s = s[s.index <= day]
+        if not len(s) or (day - s.index[-1]).days > 4:
+            return float("nan")
+        return float(s.iloc[-1])
 
     vix_px = last(vix)
-    vix9d_px = last(vix9d, vix_px)
-    vix3m_px = last(vix3m, vix_px)
-    vix6m_px = last(vix6m, vix3m_px)
-    vix3m_pctile = true_percentile(vix3m if vix3m is not None else vix, vix3m_px)
+    vix9d_px = last(vix9d)
+    vix3m_px = last(vix3m)
+    vix6m_px = last(vix6m)
+    vix3m_pctile = true_percentile(vix3m, vix3m_px) if vix3m is not None and pd.notna(vix3m_px) else float("nan")
 
-    ratio = vix_px / vix3m_px if vix3m_px else float("nan")
-    r9 = vix9d_px / vix_px if vix_px else float("nan")
+    ratio = vix_px / vix3m_px if pd.notna(vix_px) and pd.notna(vix3m_px) and vix3m_px else float("nan")
+    r9 = vix9d_px / vix_px if pd.notna(vix9d_px) and pd.notna(vix_px) and vix_px else float("nan")
     spread63 = vix6m_px - vix3m_px
 
     rets = close.pct_change() * 100.0
@@ -326,29 +334,31 @@ def analyse_regime(spx: pd.DataFrame, vix: pd.Series, vix9d: pd.Series | None,
 
     stats = {s["id"]: s for s in settings["validated_stats"]["signals"]}
 
-    def st(sid, on, value):
+    def st(sid, on, value, need=()):
         meta = stats[sid]
+        missing = [n for n, v in need if not pd.notna(v)]
         return SignalState(
             id=sid,
             label=meta["label"],
-            on=bool(on),
-            value=value,
+            on=None if missing else bool(on),
+            value=f"n/a: needs {', '.join(missing)}" if missing else value,
             precision_pct=meta["precision_pct"],
             lift=meta["lift"],
             recall=meta["recall"],
         )
 
+    V, V3 = ("VIX", vix_px), ("VIX3M", vix3m_px)
     signals = [
         st("ma200_deep", pd.notna(dist) and dist <= cfg["ma200_deep_pct"],
-           f"{dist:+.1f}% vs 200-day" if pd.notna(dist) else "n/a"),
-        st("vix_high", vix_px >= cfg["vix_high"], f"VIX {vix_px:.2f}"),
-        st("prev_big_and_vix20", prev_big and vix_px >= cfg["vix_term_min_vix"],
-           f"max |move| {prev_max:.1f}% in {look}d, VIX {vix_px:.2f}"),
-        st("vix_gt_vix3m", (ratio > 1.0) and (vix_px >= cfg["vix_term_min_vix"]),
-           f"VIX/VIX3M {ratio:.2f}, VIX {vix_px:.2f}"),
+           f"{dist:+.1f}% vs 200-day" if pd.notna(dist) else "n/a", [("200 days of SPX", dist)]),
+        st("vix_high", pd.notna(vix_px) and vix_px >= cfg["vix_high"], f"VIX {vix_px:.2f}", [V]),
+        st("prev_big_and_vix20", prev_big and pd.notna(vix_px) and vix_px >= cfg["vix_term_min_vix"],
+           f"max |move| {prev_max:.1f}% in {look}d, VIX {vix_px:.2f}", [V]),
+        st("vix_gt_vix3m", pd.notna(ratio) and ratio > 1.0 and vix_px >= cfg["vix_term_min_vix"],
+           f"VIX/VIX3M {ratio:.2f}, VIX {vix_px:.2f}", [V, V3]),
         st("prev_big", prev_big, f"max |move| {prev_max:.1f}% in {look}d"),
-        st("rv10", rv10 >= cfg["rv10"], f"RV10 {rv10:.1f}%"),
-        st("atr", atrp >= cfg["atr_pct"], f"ATR {atrp:.2f}%"),
+        st("rv10", rv10 >= cfg["rv10"], f"RV10 {rv10:.1f}%", [("10 days of SPX", rv10)]),
+        st("atr", atrp >= cfg["atr_pct"], f"ATR {atrp:.2f}%", [("14 days of SPX", atrp)]),
     ]
 
     return Regime(

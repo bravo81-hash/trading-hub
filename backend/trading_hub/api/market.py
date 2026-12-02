@@ -172,7 +172,15 @@ def _chain():
 
 @router.post("/record", dependencies=[Depends(security.require_token)])  # E2, manual
 async def post_record() -> dict:
-    return _clean(await surface.record_all(store(), _chain(), note="manual"))
+    res = await surface.record_all(store(), _chain(), note="manual")
+    bad = {k: v["error"] for k, v in res.items() if isinstance(v, dict) and "error" in v}
+    fresh = state.get().fresh
+    if bad:  # a partial recording is a failure the page must show, not a quiet success
+        why = "; ".join(f"{k}: {v}" for k, v in bad.items())
+        fresh.failed("recorder", why)
+        raise HTTPException(502, f"recorded {', '.join(k for k in res if k not in bad) or 'nothing'}; failed {why}")
+    fresh.ok("recorder")
+    return _clean(res)
 
 
 @router.post("/expected/refresh", dependencies=[Depends(security.require_token)])  # E4

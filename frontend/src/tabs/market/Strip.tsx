@@ -70,7 +70,7 @@ function BigMoveDetail({ b }: { b: J }) {
       {(b.banners ?? []).map((x: J, i: number) => <div key={i} className="card"><Pill tone={x.level === "danger" ? "r" : x.level === "warn" ? "a" : "b"}>{x.level}</Pill> {x.text}</div>)}
       <table><thead><tr><th>Signal</th><th>Now</th><th className="r">Hit rate</th><th className="r">Lift</th></tr></thead>
         <tbody>{b.signals.map((s: J) => (
-          <tr key={s.id}><td><Pill tone={s.on ? "a" : "n"}>{s.on ? "on" : "off"}</Pill> {s.label}</td><td className="muted">{s.value}</td>
+          <tr key={s.id}><td>{s.on === null ? <Pill tone="n">unknown</Pill> : <Pill tone={s.on ? "a" : "n"}>{s.on ? "on" : "off"}</Pill>} {s.label}</td><td className="muted">{s.value}</td>
             <td className="r num">{pct(s.precision_pct)}</td><td className="r num">{num(s.lift, 1)}×</td></tr>))}</tbody></table>
       <div className="note">Independent signals on: {b.n_on} (nested signals counted once). Base rate {pct(b.base_rate_pct, false, 2)}.</div>
     </div>
