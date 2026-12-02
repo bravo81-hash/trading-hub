@@ -61,6 +61,8 @@ Grok is nearly out of weekly usage, so Bhavik moved everything left to **Claude*
 
 **C5 ships as one PR** (built in two passes). Pass 1: F1, F2, F3, F4, F7, F8, H4, A13, F11 rules (`core/smsf.py`), F15 flags, the Index tab. Pass 2, the FLY engine in `index/fly/`: F5 fly + call diagonal (live chain or labelled model prices), F6 put/call calendars, put BWB, F9 verdict + "Scan all" + alternatives #2..N, H6 reasons, SMSF hedge variants, the IV-shock slider of F14. The rest of F14 goes elsewhere: market-data type and client ID are the hub's one read-only connection (P2), combo mode, lots and limit prices are Stage (C10), the TWS log is System (C9). BUG-2 (FLY's Streamlit UI tests) does not carry over: the hub has no Streamlit UI, and the big-move banner is a red banner by design.
 
+**C10 Stage (J1).** Index sends a ticket (combos by class, expiry, strike, right; a signed limit per combo, + debit / − credit; lots; one account alias) to `stage_tickets`. On the Stage tab you tick the box and type the symbol to confirm. A separate process places confirmed tickets as Cboe BAG orders with `transmit=False` on client 77 and writes back `staged` or `failed`; you transmit in TWS. The hub never imports `staging/`. Run it with `python -m trading_hub.staging` next to the hub; it refuses to start while `staging.enabled` is false (the default until cutover), holds its own lock so only one copy runs, and sends a heartbeat the Stage tab shows. SMSF rules (`core/smsf.py`) are checked when the ticket is made and again at confirm.
+
 ### Order
 1. Now, in parallel: **P1 (Grok)** and **P2 (Claude)**.
 2. Then: **P3 (Claude)**; Grok starts **C4 Market** backend (sources and maths need no UI kit) and does its screens once P3 is merged.
