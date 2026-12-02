@@ -11,6 +11,7 @@ export function Head({ m, extra }: { m: Meta | null; extra?: ReactNode }) {
       {extra}
       {m?.demo && <span className="tag" title={m.source ?? "demo"}>demo data</span>}
       {(m?.unmatched_legs ?? 0) > 0 && <span title="ONE legs with no matching IBKR position: those trades are partly priced"><Pill tone="a">{m!.unmatched_legs} leg{m!.unmatched_legs! > 1 ? "s" : ""} without an IBKR mark</Pill></span>}
+      {(m?.unclassified_trades ?? 0) > 0 && <span title="Their ONE name names no strategy (A14, F49, TE...): no card plan and no A14 rule check for them"><Pill tone="a">{m!.unclassified_trades} trade{m!.unclassified_trades! > 1 ? "s" : ""} with no strategy</Pill></span>}
       {(m?.unmapped_one_accounts?.length ?? 0) > 0 && <span title={`Add them to positions.one_accounts in settings: ${m!.unmapped_one_accounts!.join(", ")}`}><Pill tone="a">{m!.unmapped_one_accounts!.length} ONE account(s) not mapped</Pill></span>}
       <Tag kind="model" />
       <FreshChip f={m?.freshness} label="Option marks" />

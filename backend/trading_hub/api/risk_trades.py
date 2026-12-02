@@ -37,7 +37,9 @@ def _meta(st, data: dict | None) -> dict:
             "source": (data or {}).get("source"), "demo": bool((data or {}).get("demo")), "model": True,
             # live feed coverage: ONE legs with no IBKR mark, ONE accounts with no alias (left out)
             "unmatched_legs": (data or {}).get("unmatched_legs") or 0,
-            "unmapped_one_accounts": (data or {}).get("unmapped_one_accounts") or []}
+            "unmapped_one_accounts": (data or {}).get("unmapped_one_accounts") or [],
+            # trades whose ONE name names no strategy card: no card plan, not in the A14 rule check
+            "unclassified_trades": (data or {}).get("unclassified_trades") or 0}
 
 
 def _missing(st) -> dict:
@@ -93,7 +95,7 @@ def get_gap(beta: float = Query(gap.RUT_BETA, gt=0, le=5)) -> dict:
     if not data:
         return _missing(st)
     now = _now(data)
-    return {"status": "ok", **gap.gap_grid(data["trades"], now, data.get("futures"), beta, data.get("smiles")),
+    return {"status": "ok", **gap.gap_grid(data["trades"], now, data.get("futures"), beta, data.get("smiles")),  # "missing" wins
             "overnight": gap.overnight_risk(data["trades"], data.get("vix"), now, beta), **_meta(st, data)}
 
 

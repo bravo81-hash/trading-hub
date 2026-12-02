@@ -5,7 +5,7 @@
 // RiskBook draws the header, the pill row and the assignment alert for every sub-tab, so the alert shows everywhere.
 // A new sub-tab is one more entry here (and its view beside ./trades).
 import { ComponentType, Suspense, lazy } from "react";
-import { Banner, Panel } from "../../ui/components";
+import { Panel } from "../../ui/components";
 import { useRoute } from "../../ui/route";
 import RiskBook, { Sub as C2Sub } from "./RiskBook";
 
@@ -33,9 +33,6 @@ export default function RiskTab() {
   const View = cur.view;
   return (
     <RiskBook sub={cur.id} tabs={tabs}>
-      {View && <Banner tone="a" title="Model view: live inputs not wired yet">
-        The C3 sub-tabs price a book from the Risk inputs, and nothing fills those from the live IBKR and ONE data yet. Until it does they show the synthetic demo book when one is configured, or "no option marks yet". Figures here are never your real positions.
-      </Banner>}
       {View && <Suspense fallback={<Panel title={cur.label}><span className="muted">Loading…</span></Panel>}><View /></Suspense>}
     </RiskBook>
   );

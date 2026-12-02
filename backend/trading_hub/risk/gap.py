@@ -78,6 +78,9 @@ def gap_grid(trades: list[dict], now: datetime, futures: dict | None = None, bet
     # from: od desk/risk.py:495
     at = nyse.next_open(now)
     book = [t for t in (prep(x, now) for x in trades) if t["priced"]]
+    if trades and not book:  # an unpriced book is missing, never a zero-risk one
+        return {"status": "missing", "why": f"none of the {len(trades)} open trades has a usable mark and index price yet",
+                "n_trades": 0, "unpriced": len(trades)}
     fut = (futures or {}).get("chg") or {}
     smiles = smiles or {}
     R: list[dict] = []

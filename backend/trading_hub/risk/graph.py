@@ -126,13 +126,16 @@ def what_if(trades: list[dict], now: datetime, vix: float | None, spx: float | N
         tt = [t for t in T if t["account"] == a]
         m = (margins or {}).get(a) or {}
         worst = min(min(r) for r in grid(tt))
-        rate = m.get("rate") or 1
+        cur = (m.get("currency") or "USD").upper()
+        # account currency per US$: 1 for a USD account; otherwise IBKR's rate or missing (never assumed parity)
+        rate = 1.0 if cur == "USD" else (m["rate"] if ok(m.get("rate")) and m["rate"] > 0 else None)
         nav = m.get("nav") if ok(m.get("nav")) and m["nav"] > 0 else None
         rows.append({"account": a,
                      "spx_delta": sum(G[id(t)]["dollar_delta_1pct"] * t["beta"] for t in tt) / (0.01 * spx),
-                     "worst": worst, "nav_pct": 100 * worst * rate / nav if nav else None,
-                     "excess": m.get("excess"), "available": m.get("available"), "currency": m.get("currency") or "USD",
-                     "excess_after": m["excess"] + worst * rate if ok(m.get("excess")) else None})
+                     "worst": worst, "nav_pct": 100 * worst * rate / nav if nav and rate else None,
+                     "excess": m.get("excess"), "available": m.get("available"), "currency": cur,
+                     "excess_after": m["excess"] + worst * rate if ok(m.get("excess")) and rate else None,
+                     "rate_missing": rate is None})
     return {"status": "ok", "model": True, "sd_pct": 100 * sd, "horizon_days": horizon_days, "vix": vix, "spx": spx,
             "sds": list(WI_SD), "spx_levels": [spx * (1 + k * sd) for k in WI_SD],
             "ivs": [{"pts": p, "label": lab} for p, lab in WI_IV], "grid": grid(T), "accounts": rows}

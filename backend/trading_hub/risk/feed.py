@@ -8,6 +8,7 @@ Account IDs stop here: trades and margins are keyed by alias.
 """
 from __future__ import annotations
 
+import re
 from datetime import datetime, time
 from typing import Any
 
@@ -17,6 +18,20 @@ from trading_hub.positions.reconcile import _expiry_to_ord, resolve_one_account
 
 from .model import ok
 
+STRATS = [  # from: OD desk/trades.py:13 (label, patterns matched against group + name, upper-case)
+    ("TimeEdge", [r"\bTE\b", r"TIMEEDGE", r"TIME EDGE", r"DUALCAL", r"DUALDIAG", r"DUALDIAL"]),
+    ("TimeZone", [r"\bTZ\b", r"TIMEZONE", r"TIME ZONE"]),
+    ("Triple Cal", [r"TRIPLE", r"TRIPPLE"]),
+    ("Flyagonal", [r"FLYAGONAL", r"FLYDIAG"]),
+    ("F49", [r"\bF49\b"]),
+    ("A14", [r"\bA14\b"]),
+    ("HV7", [r"\bHV7\b"]),
+    ("Allantis", [r"ALLANTIS"]),
+    ("IF", [r"\bIF\b", r"SPX - IF"]),
+    ("Batman", [r"BATMAN"]),
+    ("M200", [r"M200"]),
+    ("Earnings", [r"EARNINGS", r"^ER "]),
+]
 EXPIRY_DAYS = 1  # ONE's OSI expiry is the Saturday for AM monthlies (same window as reconcile)
 
 
@@ -44,6 +59,26 @@ def ibkr_marks(positions, greeks: dict, pnl: dict, alias) -> list[dict]:
     return out
 
 
+def usd_rates(values) -> dict:
+    """{account: IBKR's ExchangeRate for USD} = account currency per US$ (base-currency totals only)."""
+    out = {}
+    for v in values:
+        if v.tag == "ExchangeRate" and (v.currency or "").upper() == "USD" and not getattr(v, "modelCode", ""):
+            try:
+                r = float(v.value)
+            except (TypeError, ValueError):
+                continue
+            if r > 0:
+                out[v.account] = r
+    return out
+
+
+def _strategy(group: str | None, name: str | None) -> str | None:
+    """The strategy card a ONE trade belongs to, from its group and name; None when nothing matches."""
+    text = f"{group or ''} | {name or ''}".upper().replace(".", " ")
+    return next((label for label, pats in STRATS if any(re.search(p, text) for p in pats)), None)
+
+
 def _match(leg: dict, alias: str, marks: list[dict]) -> dict | None:
     want = _expiry_to_ord(leg.get("expiry_listed") or leg.get("expiry"))
     best, dist = None, None
@@ -66,8 +101,9 @@ def _opened(raw: str | None) -> str | None:
 
 
 def build(one_trades: list[dict], trade_rows: list[dict], marks: list[dict], account_map: dict,
-          balances: dict, now: datetime, one_legs: list[dict] = ()) -> dict:
-    """The `risk.inputs` dict. ``balances`` is {alias: account_values row}; ``one_legs`` all ONE legs.
+          balances: dict, now: datetime, one_legs: list[dict] = (), usd_rates: dict | None = None) -> dict:
+    """The `risk.inputs` dict. ``balances`` is {alias: account_values row}; ``one_legs`` all ONE legs;
+    ``usd_rates`` {alias: account currency per US$} from IBKR (a non-USD account without one keeps no rate).
 
     `one_pnl` is the P&L already realised by closed legs. ONE's report doesn't break that out, so it
     is 0 only for a trade with no closed leg; otherwise the trade is flagged `realized_missing`."""
@@ -98,16 +134,25 @@ def build(one_trades: list[dict], trade_rows: list[dict], marks: list[dict], acc
         margin = head.get("margin")
         n_closed = closed.get((t["account"], t["trade_id"]), 0)
         trades.append({"id": f"{alias}:{t['trade_id']}", "trade_id": t["trade_id"], "name": t["trade_name"],
-                       "account": alias, "underlying": t["underlying"], "strategy": None,
+                       "account": alias, "underlying": t["underlying"],
+                       "strategy": _strategy(t["account"], t["trade_name"]),  # None: no card applies (counted below)
                        "spot": spots[0] if spots else None,
                        "margin": margin if ok(margin) and margin > 0 else None,
                        "opened": _opened(head.get("open_date")), "legs": legs,
                        "one_pnl": None if n_closed else 0.0, "realized_missing": bool(n_closed), "closed_legs": n_closed})
     margins = {a: {"nav": b.get("NetLiquidation"), "excess": b.get("ExcessLiquidity"),
                    "available": b.get("AvailableFunds"), "maint": b.get("MaintMarginReq"),
-                   "currency": b.get("currency")} for a, b in balances.items()}
+                   "currency": b.get("currency"), "rate": _rate(b.get("currency"), (usd_rates or {}).get(a))}
+               for a, b in balances.items()}
     return {"as_of": now.isoformat(), "source": "IBKR marks + ONE trades", "trades": trades, "margins": margins,
-            "unmatched_legs": unmatched, "unmapped_one_accounts": sorted(unmapped)}
+            "unmatched_legs": unmatched, "unmapped_one_accounts": sorted(unmapped),
+            "unclassified_trades": sum(1 for t in trades if t["strategy"] is None)}
+
+
+def _rate(currency: str | None, ibkr: float | None) -> float | None:
+    if (currency or "").upper() == "USD":
+        return 1.0
+    return ibkr if ok(ibkr) and ibkr > 0 else None
 
 
 def read_one(settings: dict, as_of) -> tuple[list[dict], list[dict], list[dict]] | None:
@@ -129,5 +174,6 @@ def feed(st: Any, cycle: dict, now: datetime) -> dict | None:
     if not one:
         return None
     from trading_hub.positions.service import config
-    data = build(one[0], one[1], raw["marks"], config(st.settings)["account_map"], raw["balances"], now, one[2])
+    data = build(one[0], one[1], raw["marks"], config(st.settings)["account_map"], raw["balances"], now, one[2],
+                 raw.get("usd_rates"))
     return inputs.set_inputs(st, data)

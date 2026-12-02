@@ -76,3 +76,45 @@ def test_trade_with_closed_legs_is_unpriced_not_counted_from_zero():
     assert prep(v, NOW)["priced"] is False and limits.id_worst(v) is None
     fresh = feed.build(one_trades(), ROWS, raw["marks"], ONE_MAP, raw["balances"], NOW)["trades"][0]
     assert fresh["one_pnl"] == 0.0 and not fresh["realized_missing"]
+
+
+def test_strategy_from_one_name_and_unclassified_count():
+    raw = cycle()["_feed"]
+    tr = one_trades()[:1]
+    data = feed.build(tr, ROWS, raw["marks"], ONE_MAP, raw["balances"], NOW)
+    assert data["trades"][0]["strategy"] is None and data["unclassified_trades"] == 1
+    tr[0]["trade_name"] = "MGN.SPX.A14-PBWB.0731 - 2 LOTS"
+    data = feed.build(tr, ROWS, raw["marks"], ONE_MAP, raw["balances"], NOW)
+    assert data["trades"][0]["strategy"] == "A14" and data["unclassified_trades"] == 0
+    assert feed._strategy("Margin", "SPX F49 tent") == "F49" and feed._strategy("TE.SPX", "x") == "TimeEdge"
+
+
+def test_usd_rate_from_ibkr_never_assumed_parity():
+    from types import SimpleNamespace as NS
+    vals = [NS(tag="ExchangeRate", currency="USD", value="1.52", account="U1", modelCode=""),
+            NS(tag="ExchangeRate", currency="USD", value="1.6", account="U1", modelCode="M1"),
+            NS(tag="ExchangeRate", currency="EUR", value="0.9", account="U1", modelCode="")]
+    assert feed.usd_rates(vals) == {"U1": 1.52}
+    bal = {"MGN": {"NetLiquidation": 1e5, "currency": "USD"}, "SMSF": {"NetLiquidation": 2e5, "currency": "AUD"},
+           "X": {"NetLiquidation": 3e5, "currency": "AUD"}}
+    m = feed.build([], [], [], ONE_MAP, bal, NOW, usd_rates={"SMSF": 1.52})["margins"]
+    assert m["MGN"]["rate"] == 1.0 and m["SMSF"]["rate"] == 1.52 and m["X"]["rate"] is None
+
+
+def test_what_if_leaves_nav_pct_missing_without_a_rate():
+    from trading_hub.risk import graph
+    raw = cycle()["_feed"]
+    tr = feed.build(one_trades()[:1], ROWS, raw["marks"], ONE_MAP, raw["balances"], NOW)["trades"]
+    v = inputs.validate({"trades": tr})["trades"]
+    out = graph.what_if(v, NOW, 18.0, 6380.0, margins={"MGN": {"nav": 1e5, "excess": 5e4, "currency": "AUD", "rate": None}})
+    row = out["accounts"][0]
+    assert row["rate_missing"] and row["nav_pct"] is None and row["excess_after"] is None
+    out = graph.what_if(v, NOW, 18.0, 6380.0, margins={"MGN": {"nav": 1e5, "excess": 5e4, "currency": "USD"}})
+    assert out["accounts"][0]["nav_pct"] is not None
+
+
+def test_unpriced_gap_book_is_missing_not_zero():
+    from trading_hub.risk import gap
+    t = inputs.validate({"trades": [{**feed.build(one_trades()[:1], ROWS, [], ONE_MAP, {}, NOW)["trades"][0]}]})["trades"]
+    out = gap.gap_grid(t, NOW)
+    assert out["status"] == "missing" and out["unpriced"] == 1
