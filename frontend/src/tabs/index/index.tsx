@@ -1,10 +1,11 @@
-// Index tab (C5): fetch the SPX/RUT chain, then Today's pick · A14 put BWB · F49 · 130-day · Calendars.
+// Index tab (C5): fetch the SPX/RUT chain, then Today's pick · A14 put BWB · F49 · 130-day · Calendars · FLY scanner (C5b).
 import { useState } from "react";
 import { FreshChip, Panel, SubTabs } from "../../ui/components";
 import { postJSON } from "../../ui/api";
 import { go, useRoute } from "../../ui/route";
 import { useHub } from "../../shell/context";
 import { useGet, type J } from "../market/data";
+import { FlyView } from "./fly";
 import { A14View, CalendarView, F49View, LongView, PickView } from "./views";
 
 const SUBS = [
@@ -13,9 +14,10 @@ const SUBS = [
   { id: "f49", label: "F49" },
   { id: "long", label: "130-day" },
   { id: "cal", label: "Calendars" },
+  { id: "fly", label: "FLY scanner" },
 ] as const;
 type Sub = (typeof SUBS)[number]["id"];
-const VIEWS: Record<Sub, () => JSX.Element> = { pick: PickView, a14: A14View, f49: F49View, long: LongView, cal: CalendarView };
+const VIEWS: Record<Sub, () => JSX.Element> = { pick: PickView, a14: A14View, f49: F49View, long: LongView, cal: CalendarView, fly: FlyView };
 
 export default function IndexTab() {
   const route = useRoute();

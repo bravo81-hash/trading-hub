@@ -62,3 +62,15 @@ def test_a14_with_a_chain_has_conflicts_and_smsf():
     finally:
         st.extras.pop("positions", None)
         _clear()
+
+
+def test_fly_routes_missing_then_model():
+    for r in ("fly", "fly?strategy=put_cal", "fly/overview", "fly/risk?id=x"):
+        res = client.get(f"/api/index/{r}")
+        assert res.status_code == 200, (r, res.text)
+    body = client.get("/api/index/fly").json()
+    assert body["status"] in ("missing", "ok")  # missing until C4's SPX/VIX history is loaded
+    if body["status"] == "missing":
+        assert "history" in body["why"]
+    assert client.get("/api/index/fly?strategy=bogus").status_code == 422
+    assert client.post("/api/index/fly/chain").status_code == 403

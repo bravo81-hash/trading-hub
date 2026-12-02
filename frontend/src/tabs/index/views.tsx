@@ -6,7 +6,7 @@ import { money, num, pct, signClass } from "../../ui/fmt";
 import { useHub } from "../../shell/context";
 import { lineOption, ok, useGet, type J } from "../market/data";
 import { Grid } from "../market/views";
-import { Cand, type Conflict, Check, Curve, exp8, Filters, Flags, passCount } from "./common";
+import { Cand, type Conflict, Check, Curve, exp8, Filters, Flags, Legs, passCount } from "./common";
 
 const acctQ = (a: string) => (a && a !== "All" ? `account=${encodeURIComponent(a)}` : "");
 const Why = ({ d, err }: { d: J | null; err: string | null }) => (
@@ -64,9 +64,7 @@ function CandDetail({ c }: { c: Cand }) {
       <Flags c={c} />
       {(c.conflicts ?? []).map((x: Conflict, i: number) => <p key={i} className={x.blocking ? "dn" : "muted"}>{x.text}</p>)}
       {c.smsf && <p className="muted">{c.smsf.note}</p>}
-      <table><tbody>
-        {(c.legs ?? []).map((l: J, i: number) => <tr key={i}><td>{l.qty > 0 ? "+" : ""}{l.qty}</td><td>{l.tradingClass}</td><td>{exp8(l.expiry)}</td><td>{l.strike}{l.right}</td></tr>)}
-      </tbody></table>
+      <Legs legs={c.legs ?? []} />
       {c.filters && <><h3 style={{ marginTop: 10 }}>FLY filters <Tag kind="heuristic" /></h3><Filters f={c.filters} /></>}
     </div>
   );
@@ -202,7 +200,7 @@ export function LongView() {
         <Panel title={`Today's structure · front ${exp8(d.front)} (${B.front_dte}d) · back ${exp8(d.back)}`} right={<Tag kind="model" />}
           info="Put fly 40Δ/30Δ×2/equal width + short 30Δ call, long call next monthly at the zero-delta strike. Priced on the recorded surface (model prices, not quotes).">
           <Curve x={B.curve.xs} spot={B.spot_ref} series={[{ name: "today", data: B.curve.now }, { name: "+30d", data: B.curve.d30 }, { name: "+60d", data: B.curve.d60 }, { name: "front expiry", data: B.curve.exp, dash: true }]} />
-          <table><tbody>{B.legs.map((l: J, i: number) => <tr key={i}><td>{l.q > 0 ? "+" : ""}{l.q}</td><td>{l.strike}{l.right}</td><td>{l.back ? "back" : "front"}</td><td className="r">IV {num(l.iv, 1)}</td><td className="r">Δ {num(l.delta, 2)}</td></tr>)}</tbody></table>
+          <Legs legs={B.legs.map((l: J) => ({ qty: l.q, strike: l.strike, right: l.right, note: l.back ? "back" : "front", iv: l.iv, delta: l.delta }))} />
           <p className="muted" style={{ fontSize: 12 }}>Down 5% with IV +5: {money(B.scen.down5)} · up 5% in 30 days, IV −3: {money(B.scen.up5_30)} · flat 30 days: {money(B.scen.flat30)} · skew +1 pt: {money(B.skew_tilt1)}</p>
         </Panel>
         <Panel title="History on recorded surfaces" right={<Tag kind="model" />}>

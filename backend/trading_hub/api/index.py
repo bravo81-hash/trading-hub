@@ -190,3 +190,77 @@ def get_pick(account: str | None = None, exit_days: int = Query(14, ge=1, le=60)
         if group:
             c["positions"] = S.decorate(st, group, c["sym"], acct)
     return _clean({"status": "ok", **out, "account": acct, "journal": {"status": J["status"], "why": J["why"]}, **_chain_meta(st, blob)})
+
+
+# ---------------------------------------------------------------------------------------------- C5b: FLY engine
+FLY_STRATS = "^(fly|put_bwb|put_cal|call_cal)$"
+
+
+def _fly_events(store) -> list[dict]:
+    from trading_hub.index.fly import engine as FE
+    return S._cached("fly_events", lambda: FE.market_events(store)[0])
+
+
+@router.post("/fly/chain", dependencies=[Depends(security.require_token)])  # F5/F6 live chain
+async def post_fly_chain(strategy: str = Query("fly", pattern=FLY_STRATS), account: str | None = None) -> dict:
+    """Fetch the SPX expiries and strike windows one FLY scan needs (read-only connection, client 50)."""
+    from trading_hub.core import smsf
+    from trading_hub.index.fly import live
+    from trading_hub.index.fly.settings import load_settings
+    from trading_hub.market.chain import TwsChain
+    st = state.get()
+    store = S.store_of(st)
+    vix = store.dseries("VIX").dropna()
+    if not len(vix):
+        raise HTTPException(409, "VIX history is not loaded yet: run the Market refresh first")
+    acct = "SMSF" if smsf.is_smsf(S.account_mode(st, account)) else "MGN"
+    try:
+        chain = TwsChain(st.tws)
+    except RuntimeError as e:
+        raise HTTPException(503, str(e)) from e
+    try:
+        blob = await live.fetch(chain, strategy, load_settings(st.settings), acct, float(vix.iloc[-1]), clock.now_et())
+    except Exception as e:  # noqa: BLE001  the page shows why
+        st.fresh.failed("index_chain", f"FLY {strategy}: {type(e).__name__}: {e}")
+        raise HTTPException(502, f"chain fetch failed: {e}") from e
+    if not blob["chains"]:
+        raise HTTPException(502, "no usable quotes: " + ("; ".join(blob["notes"]) or "TWS returned nothing"))
+    live.save(store, blob)
+    return {"ts": blob["ts"], "strategy": strategy, "account": acct, "spot": blob["spot"],
+            "quotes": sum(len(v) for v in blob["chains"].values()), "notes": blob["notes"]}
+
+
+@router.get("/fly")  # F5, F6, F9, H6
+def get_fly(strategy: str = Query("fly", pattern=FLY_STRATS), account: str | None = None) -> dict:
+    from trading_hub.index.fly import engine as FE
+    st = state.get()
+    store = S.store_of(st)
+    acct = S.account_mode(st, account)
+    try:
+        out = FE.scan(strategy, store, st.settings, acct, st.extras.get("positions"), events=_fly_events(store))
+    except LookupError as e:
+        return _clean({"status": "missing", "why": str(e), "strategy": strategy, "account": acct})
+    return _clean(out)
+
+
+@router.get("/fly/risk")
+def get_fly_risk(id: str, strategy: str = Query("fly", pattern=FLY_STRATS), account: str | None = None,
+                 iv_shock: float = Query(0.0, ge=-20, le=40)) -> dict:
+    from trading_hub.index.fly import engine as FE
+    st = state.get()
+    store = S.store_of(st)
+    try:
+        out = FE.risk(strategy, id, store, st.settings, S.account_mode(st, account), st.extras.get("positions"),
+                      iv_shock=iv_shock, events=_fly_events(store))
+    except LookupError as e:
+        return {"status": "missing", "why": str(e)}
+    return _clean(out)
+
+
+@router.get("/fly/overview")  # F9 "Scan all strategies"
+def get_fly_overview(account: str | None = None) -> dict:
+    from trading_hub.index.fly import engine as FE
+    st = state.get()
+    store = S.store_of(st)
+    return _clean(FE.overview(store, st.settings, S.account_mode(st, account), st.extras.get("positions"),
+                              events=_fly_events(store)))

@@ -82,5 +82,7 @@ class TwsChain:
                 rows.append(dict(expiry=c.lastTradeDateOrContractMonth, strike=c.strike, right=c.right,
                                  bid=bid, ask=ask, mid=(bid + ask) / 2 if bid is not None and ask is not None else None,
                                  ib_iv=_num(g.impliedVol) if g else None, gamma=g.gamma if g else None,
-                                 vega=g.vega if g else None, theta=g.theta if g else None))
+                                 vega=g.vega if g else None, theta=g.theta if g else None,
+                                 delta=g.delta if g else None, con_id=c.conId, trading_class=c.tradingClass,
+                                 mdt=getattr(t, "marketDataType", None)))
         return rows

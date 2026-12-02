@@ -1,7 +1,8 @@
 // Index tab shared bits: conflict / SMSF badges, check rows, risk-graph chart.
 import { ReactNode } from "react";
 import { Chart } from "../../ui/Chart";
-import { Dot, Pill, Tone } from "../../ui/components";
+import { Column, Dot, Pill, Table, Tone } from "../../ui/components";
+import { num } from "../../ui/fmt";
 import { ok, tok, type J } from "../market/data";
 
 export type Conflict = { kind: "opposite" | "same" | "avoid"; blocking: boolean; text: string };
@@ -62,3 +63,21 @@ export function Curve({ x, series, spot, strikes, height = 220 }: { x: number[];
 }
 
 export const exp8 = (e: string | null | undefined) => (e && e.length === 8 ? `${e.slice(6, 8)}/${e.slice(4, 6)}/${e.slice(2, 4)}` : e ?? "—");
+
+/** Legs of a structure on the shared table: qty, class, expiry, strike; IV, delta and mid when known. */
+export type LegRow = { qty: number; tradingClass?: string; expiry?: string; strike: number; right: string; iv?: number | null; delta?: number | null; mid?: number | null; note?: string; source?: string };
+export function Legs({ legs }: { legs: LegRow[] }) {
+  const has = (k: keyof LegRow) => legs.some((l) => l[k] != null);
+  const cols: Column<LegRow & { i: number }>[] = [
+    { key: "q", label: "Qty", align: "r", render: (l) => `${l.qty > 0 ? "+" : ""}${l.qty}` },
+    ...(has("tradingClass") ? [{ key: "c", label: "Class", render: (l: LegRow) => l.tradingClass ?? "—" }] : []),
+    ...(has("expiry") ? [{ key: "e", label: "Expiry", render: (l: LegRow) => exp8(l.expiry) }] : []),
+    { key: "k", label: "Strike", align: "r", render: (l) => `${l.strike}${l.right}` },
+    ...(has("note") ? [{ key: "n", label: "", render: (l: LegRow) => <span className="muted">{l.note}</span> }] : []),
+    ...(has("mid") ? [{ key: "m", label: "Mid", align: "r" as const, render: (l: LegRow) => num(l.mid, 2) }] : []),
+    ...(has("iv") ? [{ key: "v", label: "IV", align: "r" as const, render: (l: LegRow) => num(l.iv, 1) }] : []),
+    ...(has("delta") ? [{ key: "d", label: "Δ", align: "r" as const, render: (l: LegRow) => num(l.delta, 2) }] : []),
+    ...(has("source") ? [{ key: "s", label: "Source", render: (l: LegRow) => <span className="muted">{l.source}</span> }] : []),
+  ];
+  return <Table columns={cols} rows={legs.map((l, i) => ({ ...l, i }))} rowKey={(l) => String(l.i)} />;
+}
