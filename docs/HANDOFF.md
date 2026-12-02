@@ -102,8 +102,8 @@ Reference: `docs/design/MOCK_DESK_FINAL.html` and `final_1440.png`.
 | C1 Positions & reconciliation, part 1 | Claude | Done: PR #6 merged 2 Dec | Before X (cutover): diff `positions/` against the live TM on Bhavik's PC (ported from the project-folder copy) |
 | C1 part 2: held by ticker (A12, G7c view) | Claude | Done: PR #8 merged 2 Dec; live-TM follow-ups in PR #9 (merged) | `GET /api/positions/held` is ready for C6's "Already held" badge and A13 |
 | C2 part 1: risk book (C1, C2, C3, C4) | Claude | Done: PR #13 merged 2 Dec | Grok reviews and merges. `GET /api/risk` per account: Greeks by ticker/expiry, assignment radar, IV rank, balances. C3's what-ifs add their own sub-tabs to `tabs/risk` |
-| C2 part 2: P&L (B1-B5, B9, K9) | Claude | PR open 2 Dec | Grok reviews and merges. Bhavik: to bring the old NAV history across, set `pnl.seed_od_db` / `pnl.seed_tm_nav_history` in settings.local.yaml; Flex token goes there too |
-| C2 part 3: B7, B8 (ONE performance, broker history; CLI) | Claude | Next | |
+| C2 part 2: P&L (B1-B5, B9, K9) | Claude | Done: PR #14 merged 2 Dec | Grok reviews and merges. Bhavik: to bring the old NAV history across, set `pnl.seed_od_db` / `pnl.seed_tm_nav_history` in settings.local.yaml; Flex token goes there too |
+| C2 part 3: B7, B8 (ONE performance, broker history; CLI) | Claude | PR open 2 Dec | Grok reviews and merges. Command line only: `python -m trading_hub.analysis perf / statement / attribute` |
 
 ## Needs review
 
