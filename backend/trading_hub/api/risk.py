@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from trading_hub import state
 from trading_hub.core import clock, security
-from trading_hub.risk import metrics, service
+from trading_hub.risk import feed, metrics, service
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/risk", tags=["risk"])
@@ -36,7 +36,13 @@ async def check_now() -> dict:
             raise HTTPException(502, f"IBKR risk collection failed: {exc}") from exc
     st.extras["risk"] = res
     st.fresh.ok("ibkr_risk")
-    return res
+    try:  # C3 views: ONE's trades priced with these marks
+        if feed.feed(st, res, clock.now_et()) is None:
+            st.fresh.failed("risk_marks", "no ONE report found: trades can't be grouped")
+    except Exception as exc:
+        log.exception("risk inputs feed failed")
+        st.fresh.failed("risk_marks", f"{type(exc).__name__}: {exc}")
+    return service.public(res)
 
 
 async def loop() -> None:
@@ -58,7 +64,7 @@ def get_risk() -> dict:
     st = state.get()
     return {"status": "ok" if st.extras.get("risk") else "missing",
             "freshness": {s["source"]: s for s in st.fresh.all() if s["source"] in ("ibkr_risk", "tws")},
-            "result": st.extras.get("risk")}
+            "result": service.public(st.extras.get("risk"))}
 
 
 @router.post("/check", dependencies=[Depends(security.require_token)])

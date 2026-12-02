@@ -1,0 +1,171 @@
+"""One open trade as the Risk grid sees it, and the repricing every C3 view shares.
+
+Input is a plain dict per trade (see `normalise`): legs with signed qty, strike, right, expiry
+date, open price and the leg's mark (mid, IV), plus the trade's spot, ONE margin and ONE P&L.
+Account IDs never get here: `account` is an alias (MGN, SMSF).
+"""
+from __future__ import annotations
+
+import math
+from datetime import date, datetime, timedelta, timezone
+
+from trading_hub.core import calendar as nyse
+from trading_hub.core import clock
+from trading_hub.core.pricing import bs_price
+
+MULT = 100
+YEAR_S = 365 * 86400.0
+DAY = timedelta(days=1)
+AM_ROOTS = {"SPX", "RUT", "NDX"}  # from: od desk/risk.py:26 (standard monthlies settle at the open)
+RUT_BETA = 1.2  # from: od desk/risk.py:415 (the Risk grid's default)
+
+
+def ok(x) -> bool:
+    """JS `ok()`: a real, finite number."""
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+
+
+def _aware(x) -> datetime | None:
+    if x is None or isinstance(x, datetime):
+        dtv = x
+    else:
+        dtv = datetime.fromisoformat(str(x))
+    if dtv is not None and dtv.tzinfo is None:
+        raise ValueError("naive datetime: pass a timezone-aware time (ISO with offset)")
+    return dtv
+
+
+def _date(x) -> date:
+    if isinstance(x, datetime):
+        return x.date()
+    if isinstance(x, date):
+        return x
+    s = str(x).strip()
+    return date(int(s[:4]), int(s[4:6]), int(s[6:8])) if len(s) == 8 and s.isdigit() else date.fromisoformat(s[:10])
+
+
+def am_settled(root: str | None, expiry: date) -> bool:
+    """AM-settled: an SPX/RUT/NDX standard monthly (third Friday, root without the W)."""
+    # from: od desk/risk.py:686
+    r = (root or "").upper()
+    return r in AM_ROOTS and expiry == nyse.third_friday(expiry.year, expiry.month)
+
+
+def normalise(t: dict) -> dict:
+    """Validate one trade dict and add each leg's expiry moment (aware, BUG-6 safe)."""
+    out = {**t, "legs": []}
+    out.setdefault("strategy", None)
+    out.setdefault("account", "—")
+    for lg in t.get("legs") or []:
+        exp = _date(lg["expiry"])
+        root = lg.get("root") or t.get("underlying")
+        am = lg["am_settled"] if "am_settled" in lg else am_settled(root, exp)
+        right = str(lg["right"]).upper()[:1]
+        if right not in ("C", "P"):
+            raise ValueError(f"leg right must be C or P, got {lg['right']!r}")
+        out["legs"].append({**lg, "qty": float(lg["qty"]), "strike": float(lg["strike"]), "right": right,
+                            "expiry": exp.isoformat(), "am_settled": am,
+                            "exp_at": nyse.expiry_datetime(exp, am_settled=am)})
+    for k in ("opened", "full_at"):
+        if out.get(k):
+            out[k] = _aware(out[k]).isoformat()
+    return out
+
+
+def _etday(x: datetime) -> date:
+    return clock.us_date(x)
+
+
+def dte_of(when: datetime, now: datetime) -> int:
+    """Calendar days between US dates (like OptionStrat), never negative."""
+    # from: od web/risk.js:109
+    return max(0, (_etday(when) - _etday(now)).days)
+
+
+def prep(t: dict, now: datetime) -> dict:
+    """Per-leg vol fallback and the trade's P&L state, on `now` (aware).
+
+    A leg without a usable IV takes its expiry's average, then 20%. `basis` says whether the
+    P&L is from live marks ("live"), marks that are not live (prior close, delayed, frozen: "snapshot"), this session's last fully priced total ("full") or has
+    unpriced legs counted at their open price ("partial").
+    """
+    # from: od web/risk.js:21 (prep) and od desk/risk.py:430 (_legs)
+    now = _aware(now)
+    t = normalise(t) if not t.get("legs") or "exp_at" not in t["legs"][0] else dict(t)
+    by_exp: dict[str, list[float]] = {}
+    for lg in t["legs"]:
+        iv = (lg.get("mark") or {}).get("iv")
+        if ok(iv) and 0.01 < iv < 3:
+            by_exp.setdefault(lg["expiry"], []).append(iv)
+    legs = []
+    for lg in t["legs"]:
+        mk = lg.get("mark") or {}
+        iv, alt = mk.get("iv"), by_exp.get(lg["expiry"])
+        vol = iv if ok(iv) and 0.01 < iv < 3 else (sum(alt) / len(alt) if alt else 0.2)
+        legs.append({**lg, "vol": vol, "mid": mk.get("mid") if ok(mk.get("mid")) else None,
+                     "iv_src": "TWS" if ok(iv) and 0.01 < iv < 3 else ("expiry average" if alt else "default 20%")})
+    t["legs"] = legs
+    if not legs or not ok(t.get("spot")) or t.get("realized_missing"):
+        # realized_missing: the trade has closed legs whose P&L the inputs don't carry (feed.py),
+        # so its P&L and worst case can't be stated: unpriced, never counted from zero
+        why = ("no legs" if not legs else "no underlying price" if not ok(t.get("spot"))
+               else f"{t.get('closed_legs') or 'some'} closed leg(s): realised P&L not in the ONE report")
+        t.update(priced=False, model0=None, pnl_now=None, basis="partial", marked=False, unpriced_why=why)
+        return t
+    t["priced"] = True
+    t["first_exp"] = min(lg["exp_at"] for lg in legs)
+    t["last_exp"] = max(lg["exp_at"] for lg in legs)
+    t["model0"] = value(t, t["spot"], now, 0.0)
+    t["unreal"] = sum(0.0 if lg["mid"] is None else lg["qty"] * MULT * (lg["mid"] - (lg.get("open_price") or 0.0))
+                      for lg in legs)
+    t["marked"] = all(lg["mid"] is not None for lg in legs)
+    quotes = {(lg.get("mark") or {}).get("quote") for lg in legs} - {None, "live"}
+    t["quotes"] = sorted(quotes)
+    # every leg priced, but some from a prior close / delayed / frozen quote: a snapshot, not live
+    t["basis"] = ("snapshot" if quotes else "live") if t["marked"] else ("full" if ok(t.get("full_pnl")) else "partial")
+    t["pnl_now"] = t["full_pnl"] if t["basis"] == "full" else (t.get("one_pnl") or 0.0) + t["unreal"]
+    last = t.get("last_pnl")
+    t["day_chg"] = (None if not t["marked"] else t["pnl_now"] - last if ok(last)
+                    else t["pnl_now"] if t.get("new_since_close") else None)
+    m = t.get("margin")
+    t["total_pct"] = 100 * t["pnl_now"] / m if ok(m) and m else None
+    t["day_pct"] = 100 * t["day_chg"] / m if ok(m) and m and ok(t["day_chg"]) else None
+    opened = _aware(t.get("opened"))
+    t["dit_now"] = math.floor((now.timestamp() - opened.timestamp()) / 86400) if opened else t.get("dit")
+    held = max(t["dit_now"] or 0, 1)
+    t["per_day"] = t["total_pct"] / held if ok(t["total_pct"]) else None
+    t["dollar_day"] = t["pnl_now"] / held if ok(t["pnl_now"]) else None
+    t["entry_dte"] = (_etday(t["first_exp"]) - _etday(opened)).days if opened else None
+    t["beta"] = t.get("beta") or (RUT_BETA if t.get("underlying") == "RUT" else 1.0)
+    return t
+
+
+def value(t: dict, spot: float, at: datetime, dv: float = 0.0, legs: list | None = None) -> float:
+    """Model value (US$) of the open legs at `spot` on `at`, each leg's vol shifted by `dv`.
+
+    Time is measured on absolute timestamps: two datetimes sharing the ET ZoneInfo subtract as wall
+    clock in Python, which is an hour off across a DST change (an October `at`, a November expiry)."""
+    # from: od web/risk.js:50 (value) == od desk/risk.py:446 (_value)
+    return sum(lg["qty"] * MULT * bs_price(spot, lg["strike"], max(0.0, (lg["exp_at"].timestamp() - at.timestamp()) / YEAR_S),
+                                           0.0, 0.0, max(0.01, lg["vol"] + dv), lg["right"])
+               for lg in (legs or t["legs"]))
+
+
+def pnl_at(t: dict, spot: float, at: datetime, dv: float = 0.0) -> float:
+    """Total trade P&L if spot were `spot` on `at`: today's P&L plus the model change."""
+    # from: od web/risk.js:53
+    return t["pnl_now"] + value(t, spot, at, dv) - t["model0"]
+
+
+def greeks(t: dict, now: datetime) -> dict:
+    """Book-style Greeks of one trade by finite differences (US$): per point, per day, per vol point."""
+    # from: od web/risk.js:54
+    s, h = t["spot"], t["spot"] * 0.001
+    v0, up, dn = value(t, s, now), value(t, s + h, now), value(t, s - h, now)
+    return {"delta": (up - dn) / (2 * h), "gamma": (up - 2 * v0 + dn) / (h * h),
+            "theta": value(t, s, now + DAY) - v0, "vega": value(t, s, now, 0.01) - v0,
+            "dollar_delta_1pct": (up - dn) / (2 * h) * s * 0.01}
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)

@@ -1,0 +1,73 @@
+// C3 Risk trades & what-ifs: API types and the one fetch hook every C3 view uses.
+import { useCallback, useEffect, useState } from "react";
+import { getJSON } from "../../../ui/api";
+import type { FreshState } from "../../../ui/components";
+
+export type Meta = { status: "ok" | "missing"; why?: string; freshness: FreshState; as_of: string | null; source: string | null; demo: boolean; model: true; unmatched_legs?: number; unmapped_one_accounts?: string[]; unclassified_trades?: number };
+export type Leg = { qty: number; strike: number; right: "C" | "P"; expiry: string; am_settled: boolean; open_price: number | null; mid: number | null; vol: number; iv_src: string; exp_at: string };
+export type TradeInfo = {
+  id: string; name: string; account: string; underlying: string; strategy: string | null; spot: number; margin: number | null;
+  one_pnl: number | null; pnl_now: number | null; basis: "live" | "snapshot" | "full" | "partial"; quotes?: string[]; marked: boolean; total_pct: number | null;
+  day_chg: number | null; dit_now: number | null; entry_dte: number | null; beta: number; first_exp: string | null; legs: Leg[];
+};
+export type Greeks = { delta: number; gamma: number; theta: number; vega: number; dollar_delta_1pct: number };
+export type Worst = { pnl: number; move: number };
+export type TradeGraph = {
+  id: string; status: "ok" | "missing"; why?: string; xs: number[]; levels: number[]; spot: number; today: number[]; dated: number[]; expiry: number[];
+  worst: { today: Worst; dated: Worst; expiry: Worst }; at: string; greeks: Greeks; trade: TradeInfo;
+};
+export type TradesResp = Meta & { trades: TradeGraph[] };
+export type WhatIfRow = { account: string; spx_delta: number; worst: number; nav_pct: number | null; excess: number | null; available: number | null; currency: string; excess_after: number | null };
+export type WhatIf = { status: "ok" | "missing"; why?: string; sd_pct: number; horizon_days: number; vix: number; spx: number; sds: number[]; spx_levels: number[]; ivs: { pts: number; label: string }[]; grid: number[][]; accounts: WhatIfRow[] };
+export type BookResp = Meta & {
+  xs: number[]; account: string; total: { today: number[]; dated: number[] }; accounts: Record<string, { today: number[]; dated: number[] }>;
+  n_trades: number; unmarked: number; pnl_now: number; day_chg: number; delta_1pct: number; theta: number; vega: number; worst: Worst | null; skipped: string[]; what_if: WhatIf;
+};
+export type GapGrid = { total: number[][]; accounts: { label: string; cells: number[][] | null; unpriced?: number }[] };
+export type GapResp = Meta & {
+  at: string; rows: string[]; gaps: (number | null)[]; vols: (string | number)[]; joint: number[]; beta: number; futures: Record<string, number> | null; futures_ts: string | null; futures_why?: string | null; no_smile?: string[];
+  slid: string[]; mode: "strike" | "moneyness"; modes: Record<"strike" | "moneyness", GapGrid>; n_trades: number;
+  overnight: { gamma_1pct: number; sd_pct: number; down2: number; up2: number; at: string; vix: number } | null;
+};
+export type CloseAt = { side: "Sell" | "Buy"; px: number; units: number; ratio: string; shape: string; lots: number | null; cash: number; n_legs: number; total: number; now: number | null };
+export type Level = { past?: boolean; dn?: number | null; up?: number | null } | null;
+export type Plan = {
+  act: "exit" | "close" | "decide" | "marks" | "slow" | "hold"; label: string; why: string; pri: number; tp: number; decide: number | null; stop: number | null;
+  dte: number; time_dte: number | null; move: number | null; adj: { ok: string; why: string; vs?: string }; how: string; delta?: number | null; partial?: boolean;
+  lv: { tp: number; decide: number | null; stop: number | null }; band: [number, number] | null; close_at: CloseAt | null; stop_close_at: CloseAt | null;
+  at: { decide: Level; stop: Level; stop_iv: Level }; custom: boolean; notes: string | null; basis: string;
+};
+export type PlanRow = { key: string; id: string; name: string; account: string; underlying: string; strategy: string | null; total_pct: number | null; pnl_now: number; spot: number; plan: Plan };
+export type Saved = { trade_key: string; target_pct: number | null; decide_pct: number | null; stop_pct: number | null; time_dte: number | null; adjust: string | null; notes: string | null; updated_at: string };
+export type PlansResp = Meta & { plans?: PlanRow[]; unpriced?: { id: string; name: string; account: string; strategy: string | null; why: string }[]; cards?: Record<string, Record<string, unknown>>; rule?: Record<string, number | string>; saved: Record<string, Saved> };
+export type Bucket = { bucket: string; n: number; margin: number; share: number; pnl: number; return_pct: number | null; avg_days: number; per_day_so_far: number | null; pace_now: number | null; benchmark: { per_day: number; n: number; dit: number } | null };
+export type Split = { key: string; n: number; margin: number; pnl: number; theta_day: number; share: number };
+export type SlowRow = { id: string; name: string; account: string; entry_dte: number | null; margin: number; dit_now: number | null; usual_hold: number | null; overstay: boolean; total_pct: number | null; per_day: number | null; pace_now: number | null; gap_day: number | null; slow_here: boolean; slow_so_far: boolean; theta_day: number | null };
+export type CapitalResp = Meta & {
+  speed: { target: number; slow: number; source: string }; book_pace: number; theta_day: number; margin: number; slow_margin: number; slow_share: number; slow_n: number; gap_day: number;
+  skipped?: string[]; buckets: Bucket[]; slow: SlowRow[]; by_account: Split[]; by_ticker: Split[]; by_strategy: Split[]; by_expiry: Split[];
+};
+export type Cap = { key: string; pct: number | null; cap: number | null; over: boolean; n: number; open_ended: number; unpriced: number };
+export type A14 = { ids: Record<string, number>; cap: number; lim: number; over: { id: string; name: string; pct: number | null; before: boolean }[]; worst_usd: number | null; worst_pct: number | null; unpriced: number; largest: number | null; alerts: string[] };
+export type LimitAcct = { label: string; checked: boolean; reason: string | null; unchecked_reasons: string[]; nav_usd: number | null; a14: A14 | null; stress: { move: number; down: number | null; up: number | null; pct: number | null; limit: number | null; ten: (number | null)[]; mode: string; strike_pct: number | null }; cap: number | null; caps: Cap[]; over: boolean; alerts: string[] };
+export type LimitChange = { id: number; made: string; key: string; old: number | null; new: number | null; effective: string };
+export type LimitsConfig = { values: Record<string, number | Record<string, number> | null>; pending: LimitChange[]; log: LimitChange[]; names: Record<string, string>; strategies: string[]; move: number; today: string };
+export type LimitsResp = Meta & { config: LimitsConfig; accounts?: LimitAcct[] };
+
+export const ok = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
+
+/** GET a C3 route with query params; re-fetches when the URL or the shell's refresh tick changes. */
+export function useRisk<T>(path: string, params: Record<string, string | number | undefined>, tick: number) {
+  const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => [k, String(v)])).toString();
+  const url = q ? `${path}?${q}` : path;
+  const [data, setData] = useState<T | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const load = useCallback(() => {
+    getJSON<T>(url).then((d) => { setData(d); setErr(null); }).catch((e) => setErr(String(e.message ?? e)));
+  }, [url]);
+  useEffect(() => { load(); const id = window.setInterval(load, 60_000); return () => window.clearInterval(id); }, [load, tick]);
+  return { data, err, reload: load };
+}
+
+/** The shell's account picker ("All" / alias) as the C3 `account` query value. */
+export const acctParam = (a: string) => (a === "All" ? "ALL" : a);
