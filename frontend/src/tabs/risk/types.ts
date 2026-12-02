@@ -28,6 +28,7 @@ export type Balances = {
 };
 
 export type Totals = {
+  currency: string | null; currencies: string[];
   theta: Money; vega: Money; delta_dollars: Money; gamma_dollars: Money; move_up_1pct: Money; move_down_1pct: Money;
   daily_pnl: Money; unrealized_pnl: Money; missing_greeks: string[]; estimated: string[]; non_live: number;
 };

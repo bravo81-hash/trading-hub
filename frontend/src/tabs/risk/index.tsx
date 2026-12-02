@@ -15,6 +15,7 @@ const SUBS: Sub[] = ["book", "greeks", "expiry", "margin"];
 const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const contract = (r: RadarRow) => `${r.underlying} ${r.expiry_label} ${num(r.strike, r.strike != null && r.strike % 1 ? 1 : 0)}${r.right}`;
 const MISSING_GREEKS = "a leg has no Greeks or underlying price";
+const totalWhy = (t: { currency: string | null }) => (t.currency == null ? "options in more than one currency" : MISSING_GREEKS);
 
 export default function RiskTab() {
   const { account, refreshTick } = useHub();
@@ -83,6 +84,7 @@ function Warnings({ r, v }: { r: RiskResult; v: View }) {
       </Banner>}
       {t.non_live > 0 && <Banner tone="a" title="Not live market data">{t.non_live} leg(s) came in frozen or delayed mode. Treat their Greeks as a snapshot.</Banner>}
       {v.radar.unknown.length > 0 && <Banner tone="a" title="Assignment check incomplete">{v.radar.unknown.length} short leg(s) can't be assessed because the underlying price or option price is missing.</Banner>}
+      {t.currency == null && t.currencies.length > 1 && <Banner tone="a" title="Options in more than one currency">Held in {t.currencies.join(", ")}. Book totals are not shown because nothing is converted between currencies; pick one account or read the per-ticker rows.</Banner>}
       {r.missing_accounts.length > 0 && <Banner tone="a" title="Missing balances">IBKR sent no balances for {r.missing_accounts.join(", ")}. NAV for the whole book is unavailable.</Banner>}
     </>
   );
@@ -110,18 +112,18 @@ function AssignmentAlert({ rows, threshold }: { rows: RadarRow[]; threshold: num
 
 function BookView({ r, v }: { r: RiskResult; v: View }) {
   const t = v.totals;
-  const ccy = v.by_ticker[0]?.currency ?? "USD";
+  const ccy = t.currency ?? t.currencies.join(" + ");
   const headroom = v.balances?.headroom_pct ?? (v === r.book ? r.worst_headroom_pct : null);
   return (
     <>
       <div className="tiles">
         <Tile label="Net liquidation" info={`NAV in ${v.nav_currency ?? "account currency"}.`} value={money(v.nav)} why={v.balances_missing ? "IBKR sent no balances" : "balances in different currencies"} />
-        <Tile label="Open options today" info="Sum of IBKR's daily P&L for the open option legs. The full daily P&L report (all contracts, closed ones too) comes with the P&L view." value={pnl(t.daily_pnl)} why="a leg has no daily P&L" valueClass={signClass(t.daily_pnl)} />
-        <Tile label="Theta / day" info="IB model: what one day passing is worth, other inputs fixed. An estimate, not guaranteed income." value={pnl(t.theta)} why={MISSING_GREEKS} valueClass={signClass(t.theta)} sub={<Tag kind="model" />} />
-        <Tile label="Net delta $" info="Delta × underlying price, so an index and a stock compare." value={pnl(t.delta_dollars)} why={MISSING_GREEKS} valueClass={signClass(t.delta_dollars)}
+        <Tile label="Open options today" info="Sum of IBKR's daily P&L for the open option legs. The full daily P&L report (all contracts, closed ones too) comes with the P&L view." value={pnl(t.daily_pnl)} why={t.currency == null ? totalWhy(t) : "a leg has no daily P&L"} valueClass={signClass(t.daily_pnl)} />
+        <Tile label="Theta / day" info="IB model: what one day passing is worth, other inputs fixed. An estimate, not guaranteed income." value={pnl(t.theta)} why={totalWhy(t)} valueClass={signClass(t.theta)} sub={<Tag kind="model" />} />
+        <Tile label="Net delta $" info="Delta × underlying price, so an index and a stock compare." value={pnl(t.delta_dollars)} why={totalWhy(t)} valueClass={signClass(t.delta_dollars)}
           sub={t.move_up_1pct != null ? <>+1%: <span className={signClass(t.move_up_1pct)}>{pnl(t.move_up_1pct)}</span> · −1%: <span className={signClass(t.move_down_1pct)}>{pnl(t.move_down_1pct)}</span></> : undefined} />
-        <Tile label="Gamma $ / 1%" info="How much net delta $ changes for a 1% rise in every underlying." value={pnl(t.gamma_dollars)} why={MISSING_GREEKS} valueClass={signClass(t.gamma_dollars)} />
-        <Tile label="Vega" info="Dollars per 1 vol point." value={pnl(t.vega)} why={MISSING_GREEKS} valueClass={signClass(t.vega)} />
+        <Tile label="Gamma $ / 1%" info="How much net delta $ changes for a 1% rise in every underlying." value={pnl(t.gamma_dollars)} why={totalWhy(t)} valueClass={signClass(t.gamma_dollars)} />
+        <Tile label="Vega" info="Dollars per 1 vol point." value={pnl(t.vega)} why={totalWhy(t)} valueClass={signClass(t.vega)} />
         <Tile label="Liquidity headroom" info={v === r.book ? "Worst account: excess liquidity over NAV." : "Excess liquidity over NAV. Not a loss limit: margin moves with prices and volatility."} value={pct(headroom)} why="IBKR sent no excess liquidity" valueClass={headroom != null && headroom < 25 ? "dn" : ""} />
       </div>
       <p className="muted" style={{ margin: "4px 0 10px" }}>{r.scope} Greeks and P&L in {ccy}; no FX conversion. Collected {timeET(r.captured_at, true)}.</p>

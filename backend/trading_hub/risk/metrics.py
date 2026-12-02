@@ -478,15 +478,27 @@ def complete_total(rows, field):
 
 
 def book_totals(tickers: list[dict]) -> dict:
-    """KPI strip: theta, vega, delta $, gamma $ and the +/-1% move including gamma."""
-    theta, vega = complete_total(tickers, "theta"), complete_total(tickers, "vega")
-    delta, gamma = complete_total(tickers, "delta_dollars"), complete_total(tickers, "gamma_dollars")
+    """KPI strip: theta, vega, delta $, gamma $ and the +/-1% move including gamma.
+
+    Every total is money, so it exists only when all tickers share one currency
+    (no FX conversion; Codex on #13). Otherwise each is missing and
+    ``currencies`` lists what was held.
+    """
+    currencies = sorted({t.get("currency") or "unknown" for t in tickers})
+    one = currencies[0] if len(currencies) == 1 and currencies[0] not in ("mixed", "unknown") else None
+    rows = tickers if one or not tickers else [{f: None for f in FIELDS}]
+
+    def total(f):
+        return complete_total(rows, f)
+
+    theta, vega = total("theta"), total("vega")
+    delta, gamma = total("delta_dollars"), total("gamma_dollars")
     both = delta is not None and gamma is not None
-    return {"theta": theta, "vega": vega, "delta_dollars": delta, "gamma_dollars": gamma,
+    return {"currency": one, "currencies": currencies,
+            "theta": theta, "vega": vega, "delta_dollars": delta, "gamma_dollars": gamma,
             "move_up_1pct": delta / 100 + gamma / 200 if both else None,
             "move_down_1pct": -delta / 100 + gamma / 200 if both else None,
-            "daily_pnl": complete_total(tickers, "daily_pnl"),
-            "unrealized_pnl": complete_total(tickers, "unrealized_pnl"),
+            "daily_pnl": total("daily_pnl"), "unrealized_pnl": total("unrealized_pnl"),
             "missing_greeks": sorted(t["underlying"] for t in tickers if t.get("greeks_missing")),
             "estimated": sorted(t["underlying"] for t in tickers if t.get("estimated_greeks")),
             "non_live": sum(t.get("non_live_greeks") or 0 for t in tickers)}

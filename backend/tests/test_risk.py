@@ -209,3 +209,14 @@ def test_api_missing_then_check_needs_token(tmp_path, monkeypatch):
         assert c.post("/api/risk/check").status_code in (401, 403)
         r = c.post("/api/risk/check", headers={"X-Hub-Token": security.TOKEN})
         assert r.status_code == 503
+
+
+def test_mixed_currency_book_has_no_totals(cache):
+    ib = book()
+    ib._pos[2].contract.currency = "EUR"  # TSLA in another currency
+    res = run(ib, cache)
+    t = res["book"]["totals"]
+    assert t["currency"] is None and t["currencies"] == ["EUR", "USD"]
+    assert t["theta"] is None and t["daily_pnl"] is None and t["move_up_1pct"] is None
+    assert res["per_account"]["MGN"]["totals"]["currency"] == "USD"
+    assert res["per_account"]["MGN"]["totals"]["theta"] is not None
