@@ -118,9 +118,9 @@ def compute_breadth(px: pd.DataFrame, sp: dict[str, str], ndx: list[str]) -> lis
     chg = sub.diff()
     moved = chg.notna().sum(axis=1).replace(0, np.nan)  # names with a valid daily change (a new listing has none)
     net = (100.0 * ((chg > 0).sum(axis=1) - (chg < 0).sum(axis=1)) / moved).iloc[1:]
-    lo = sub.rolling(252, min_periods=200).min()
+    lo = sub.rolling(252, min_periods=252).min()  # a full 52-week window only
     has = (sub.notna() & lo.notna()).sum(axis=1).replace(0, np.nan)  # names with a full 52-week history
-    lows = (100.0 * (sub <= lo).sum(axis=1) / has).iloc[200:]
+    lows = (100.0 * (sub <= lo).sum(axis=1) / has).iloc[251:]
     rows += [("BR.SPX.AD", d.strftime("%Y-%m-%d"), float(v)) for d, v in net.dropna().items()]
     rows += [("BR.SPX.NL", d.strftime("%Y-%m-%d"), float(v)) for d, v in lows.dropna().items()]
     return rows

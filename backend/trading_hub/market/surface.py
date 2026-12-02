@@ -274,6 +274,8 @@ async def record_all(store, chain, now=None, note="scheduled", only: list[str] |
             fit_rows(rows, spot)
             if not any(r.get("iv") is not None for r in rows):  # nothing usable: stay missing, retry later
                 raise RuntimeError(f"{sym}: no usable quotes ({len(rows)} contracts, none with a bid and an IV)")
+            if not summarize(rows, spot):  # IVs, but no expiry with enough of them for a surface
+                raise RuntimeError(f"{sym}: no expiry with enough quotes for a surface ({sum(r.get('iv') is not None for r in rows)} IVs)")
             out[sym] = save_snapshot(store, sym, spot, rows, now, note)
         except Exception as e:  # one symbol failing must not lose the other
             out[sym] = {"error": f"{type(e).__name__}: {e}"}

@@ -202,3 +202,17 @@ def test_readiness_unknown_rut_trend_is_not_called_below_trend(store, monkeypatc
     rut = [s for s in r["strategies"] if s["name"].endswith("RUT")]
     assert all(not any("below its 20-day" in n for n in s["notes"]) for s in rut)
     assert all(any("can't be checked" in n for n in s["notes"]) for s in rut)
+
+
+def test_breadth_new_lows_need_a_full_252_session_window():
+    from trading_hub.market.analytics import compute_breadth
+    idx = pd.date_range("2025-01-01", periods=260)
+    down = [300.0 - i for i in range(260)]
+    px = pd.DataFrame({"OLD": down, "PART": [None] * 40 + down[40:]}, index=idx)  # 220 closes: not a 52-week low yet
+    nl = {d: v for s, d, v in compute_breadth(px, {"OLD": "Tech", "PART": "Tech"}, []) if s == "BR.SPX.NL"}
+    assert nl[idx[-1].strftime("%Y-%m-%d")] == 100.0  # 1 of 1 eligible name, PART left out
+
+
+def test_full_history_covers_the_warning_inputs():
+    from trading_hub.market import service
+    assert {"SPY", "HYG", "ES=F", "XLK", "XLV"} <= set(service.HISTORY)

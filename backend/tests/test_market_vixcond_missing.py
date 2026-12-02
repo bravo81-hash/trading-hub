@@ -231,3 +231,34 @@ def test_recorder_rejects_a_chain_with_no_usable_quotes():
     res = asyncio.run(surface.record_all(s, Chain(), now, only=["SPX"]))
     assert "no usable quotes" in res["SPX"]["error"]
     assert "SPX" in surface.missing_today(s, now)  # nothing saved: the loop retries it
+
+
+def test_recorder_rejects_a_chain_with_too_few_ivs_for_any_expiry(monkeypatch):
+    import asyncio
+    import sqlite3
+    import threading
+    from datetime import datetime
+
+    from trading_hub.core import db
+    from trading_hub.core.clock import ET
+    from trading_hub.market import surface
+    from trading_hub.market.store import Store
+    con = sqlite3.connect(":memory:", check_same_thread=False)
+    con.row_factory = sqlite3.Row
+    db.migrate(con)
+    s = Store(con, threading.RLock())
+    now = datetime(2026, 12, 1, 15, 45, tzinfo=ET)
+
+    class Chain:
+        async def index_spot_and_params(self, sym, exch):
+            return 6000.0, [{"trading_class": "SPXW", "expirations": ["20261218"], "strikes": [5900.0, 6000.0, 6100.0]}]
+
+        async def quotes(self, sym, grid):
+            return [{"expiry": e, "strike": k, "right": r, "bid": 1.0, "ask": 1.2, "mid": 1.1, "ib_iv": None} for e, k, r, _ in grid]
+
+    def one_iv(rows, spot):  # only one contract ends up with an IV
+        for i, r in enumerate(rows):
+            r.update(iv=0.2 if i == 0 else None, delta=None, fwd=spot)
+    monkeypatch.setattr(surface, "fit_rows", one_iv)
+    res = asyncio.run(surface.record_all(s, Chain(), now, only=["SPX"]))
+    assert "enough quotes" in res["SPX"]["error"] and "SPX" in surface.missing_today(s, now)

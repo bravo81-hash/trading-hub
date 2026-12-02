@@ -13,7 +13,10 @@ from trading_hub.sources import cboe, memberships, report, yfinance_src
 
 freshness.register("recorder", "Surface recorder", 26 * 60, market_hours_only=False)
 freshness.register("breadth", "Breadth (member closes)", 26 * 60, market_hours_only=False)
-HISTORY = ["^GSPC", "^RUT", "^NDX", "^DJI"]  # vixcond / seasonality history (full period)
+# Full-period history: vixcond / seasonality (the indexes) and the 2010+ warning statistics
+# (SPY, ES=F, the six sector ETFs) and the HYG-crash condition. The 2-year refresh alone
+# would shrink those windows without saying so.
+HISTORY = ["^GSPC", "^RUT", "^NDX", "^DJI", "SPY", "HYG", "ES=F", "XLK", "XLY", "XLC", "XLP", "XLU", "XLV"]
 
 
 def refresh_cboe(store, fresh=None, get=None, now=None) -> dict:
