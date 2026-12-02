@@ -96,3 +96,15 @@ def test_next_id_needs_backtest_data():
     assert n["expiry"] == EXP and n["tilt"] == 0.2 and n["upper"] > n["short"] > n["lower"]
     assert n["lower"] <= 2 * n["short"] - n["upper"]  # lower wing at least as wide as the upper
     assert n["lots"]["Stand aside"] == 0
+
+
+def test_f49_tent_from_the_chain():
+    from trading_hub.index import f49
+    out = f49.scan(blob(), {"SPX": "Half size"}, 200000)
+    s = out["SPX"]
+    assert s["expiry"] == EXP and s["straddle"] > 0 and len(s["cands"]) == 3
+    rule = next(c for c in s["cands"] if c["rule"])
+    assert rule["short"] < SPOT and rule["L"] >= rule["U"] and rule["quoted"]
+    assert rule["lots"] == int(rule["lots_full"] * 0.5) or rule["lots"] <= rule["lots_full"]
+    assert out["RUT"]["note"].startswith("No chain")
+    assert f49.scan(blob(), {}, 200000)["SPX"]["cands"][0]["lots"] is None  # unknown size: lots missing, not zero
