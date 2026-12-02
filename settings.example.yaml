@@ -33,3 +33,13 @@ positions:                # A16. ONE group names are private: put real ones in s
 staging:
   # Off until cutover: FLY also stages on client ID 77 while the old apps run in parallel.
   enabled: false
+
+risk:                     # C3 Risk trades & what-ifs
+  limits:                 # C10 starting values, % of NAV per account (null = shown, not alerted).
+    cap:A14: null         # A14 worst-case cap; a value may also be {MGN: 20, SMSF: 15}
+    cap:F49: null
+    cap:total: null       # all strategies together
+    stress: null          # loss on a `move` % day with IVs moving with it
+    ids:A14: null         # A14 ids per ticker and account (null = the rule page's 4)
+    move: 5               # % index move for the stress limit
+  # demo_inputs: backend/tests/fixtures/c3_book.json   # synthetic book for demo mode / screenshots only

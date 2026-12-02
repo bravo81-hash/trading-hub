@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 
 from trading_hub import config, state
 from trading_hub.api import positions as positions_api
+from trading_hub.api import risk_trades as risk_trades_api
 from trading_hub.core import clock, security
 from trading_hub.core.single_instance import InstanceLock
 from trading_hub.core.tws import TwsService, port_mode
@@ -37,6 +38,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="trading-hub", version="0.1.0", lifespan=lifespan)
 app.include_router(positions_api.router)
+app.include_router(risk_trades_api.router)
 
 
 @app.middleware("http")
