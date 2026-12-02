@@ -1,0 +1,211 @@
+# from: pv tests/test_options_structures.py (ported for C6: imports point at trading_hub.stocks)
+"""Structure builders on real saved Yahoo chains (QQQ / NVDA / INSM, 23 Nov 2026 close) and synthetic chains."""
+
+import copy
+import json
+from pathlib import Path
+
+import pytest
+
+from pv_compat import load_settings
+from trading_hub.stocks import options_data as OD
+from trading_hub.stocks import options_structures as OB
+from trading_hub.stocks.options_screen import ChartState
+
+FIX = Path(__file__).parent / "fixtures" / "pv" / "chains_2026-11-23.json"
+TIER = {"QQQ": "Index / Liquid ETF", "NVDA": "Mega-Cap Liquid", "INSM": "High-Vol / Mid-Small / Scanner"}
+SUP = {"QQQ": 640.0, "NVDA": 157.0, "INSM": 142.0}
+
+
+@pytest.fixture(scope="module")
+def S():
+    return load_settings()
+
+
+@pytest.fixture(scope="module")
+def raw():
+    return json.loads(FIX.read_text())
+
+
+def cs_for(t, state="Jumped / Extended Today", tier=None, support=None, close=100.0):
+    return ChartState(t, state, ["test"], tier or TIER.get(t, "Mega-Cap Liquid"), close, "2026-11-23", 1.0, None, None, None,
+                      None, None, 30.0, 30.0, support if support is not None else SUP.get(t), None, 1000.0)
+
+
+def chain(raw, S, t):
+    return OD.from_raw_json(raw, t, S)
+
+
+def test_fixture_chain_has_three_expiry_buckets(raw, S):
+    ch = chain(raw, S, "QQQ")
+    assert sorted(v["bucket"] for v in ch["expiries"].values()) == ["far", "mid", "near"]
+    assert ch["after_hours"] and ch["atm_iv"] == pytest.approx(31.4, abs=1.0)
+    for v in ch["expiries"].values():
+        assert 24 <= v["dte"] <= 150 and v["calls"] and v["puts"]
+
+
+def test_qqq_bull_call_debit_pass_and_math(raw, S):
+    ch = chain(raw, S, "QQQ")
+    st, why = OB.bull_call(ch, cs_for("QQQ"), S, "MGN")
+    assert st and st.liquidity == "PASS" and st.kind == "debit"
+    L, Sh = st.legs
+    assert L.qty == 1 and Sh.qty == -1 and Sh.strike > L.strike
+    assert 0.25 <= st.net_mid / st.width <= 0.42
+    assert st.max_loss == pytest.approx(st.net_mid)
+    assert st.max_profit == pytest.approx(st.width - st.net_mid)
+    assert st.breakevens == [pytest.approx(L.strike + st.net_mid, abs=0.01)]
+    assert st.rr >= 1.3 and st.friction_pct_width < 15
+    assert st.tv == "https://www.tradingview.com/chart/?symbol=QQQ"
+    assert any("HALF size" in n for n in st.notes)              # jumped today -> scale in
+
+
+def test_qqq_asymmetric_iron_reversal_is_asymmetric(raw, S):
+    st, why = OB.asym_ir(chain(raw, S, "QQQ"), cs_for("QQQ"), S, "MGN")
+    assert st and st.liquidity == "PASS" and len(st.legs) == 4
+    lc, sc, sp, lp = st.legs
+    assert (sc.strike - lc.strike) >= 2 * (sp.strike - lp.strike)
+    assert st.rr > 1.5 and st.max_profit > st.max_loss
+    assert st.friction_pct_width <= 15
+
+
+def test_four_leg_friction_rejection_and_thin_chain_skip(raw, S):
+    st, why = OB.asym_ir(chain(raw, S, "NVDA"), cs_for("NVDA"), S, "MGN")
+    assert st is None and "bid-ask" in why and "15%" in why
+    st, why = OB.asym_ir(chain(raw, S, "INSM"), cs_for("INSM"), S, "MGN")
+    assert st is None and why.startswith("a 4-leg structure on a thinner chain")
+
+
+def test_insm_liquidity_gate_fails_wide_markets(raw, S):
+    ch = chain(raw, S, "INSM")
+    bp, _ = OB.bull_put(ch, cs_for("INSM"), S, "MGN")
+    assert bp.liquidity == "FAIL" and bp.friction_pct_width > 15 and "Too wide" in bp.liquidity_note
+    bc, _ = OB.bull_call(ch, cs_for("INSM"), S, "MGN")
+    assert bc.liquidity == "FAIL"
+
+
+def test_diagonal_zero_upside_risk_rule(raw, S):
+    st, _ = OB.diagonal(chain(raw, S, "NVDA"), cs_for("NVDA"), S, "MGN")
+    L, Sh = st.legs
+    assert st.zero_upside_risk and (Sh.strike - L.strike) > st.net_mid and st.estimated
+    assert L.dte > Sh.dte and L.delta >= 0.62
+    # make the long call so expensive that no short keeps width > debit -> rejected
+    ch = OD.synthetic_chain("XYZ", 100.0, 30, S)
+    far = OB._exp_for(ch, "far")
+    for r in ch["expiries"][far]["calls"]:
+        r["mid"] = r["mid"] + 60
+    st, why = OB.diagonal(ch, cs_for("XYZ", support=95), S, "MGN")
+    assert st is None and "upside risk" in why
+
+
+def test_smsf_rules_for_diagonals(raw, S):
+    q, _ = OB.diagonal(chain(raw, S, "QQQ"), cs_for("QQQ"), S, "MGN")
+    assert OB.smsf_tag(copy.deepcopy(q), "Index / Liquid ETF", S).smsf == "Allowed"     # v2.4.5: ETFs allowed
+    n, _ = OB.diagonal(chain(raw, S, "NVDA"), cs_for("NVDA"), S, "MGN")
+    assert OB.smsf_tag(n, "Mega-Cap Liquid", S).smsf == "Allowed"
+    far = copy.deepcopy(n)
+    far.legs[0].dte = 400
+    assert OB.smsf_tag(copy.deepcopy(far), "Mega-Cap Liquid", S).smsf == "Allowed"         # far-dated allowed
+    spx = copy.deepcopy(q); spx.ticker = "SPX"
+    assert OB.smsf_tag(spx, "Index / Liquid ETF", S).smsf == "Blocked"                     # cash index stays blocked
+    S2 = copy.deepcopy(S); S2["options"]["smsf_far_dated_diagonals"] = "block"
+    assert OB.smsf_tag(far, "Mega-Cap Liquid", S2).smsf == "Blocked"
+    bc, _ = OB.bull_call(chain(raw, S, "QQQ"), cs_for("QQQ"), S, "MGN")
+    assert OB.smsf_tag(bc, "Index / Liquid ETF", S).smsf == "Allowed"
+
+
+def test_smsf_mode_skips_blocked_structures(raw, S):
+    ch = chain(raw, S, "QQQ")
+    c = cs_for("QQQ", state="Range / Chop")              # plan: diagonal, bull_put
+    iv = {"regime": "Normal"}
+    m = OB.propose(c, ch, iv, "MGN", S)
+    assert "diagonal" in [s.key for s in m["top"]]
+    s = OB.propose(c, ch, iv, "SMSF", S)
+    assert "diagonal" in [x.key for x in s["top"]]                      # v2.4.5: allowed on ETFs by default
+    S2 = copy.deepcopy(S); S2["options"]["smsf_far_dated_diagonals"] = "block"; S2["options"]["smsf_max_diagonal_dte"] = 30
+    s = OB.propose(c, ch, iv, "SMSF", S2)
+    assert all(x.key != "diagonal" for x in s["top"])
+    assert any("SMSF" in why for _, why in s["skipped"])
+
+
+def test_jade_lizard_upside_check(raw, S):
+    st, _ = OB.jade(chain(raw, S, "QQQ"), cs_for("QQQ"), S, "MGN")
+    sp, lp, sc, lc = st.legs
+    assert st.zero_upside_risk is True and -st.net_mid >= lc.strike - sc.strike
+    assert any(n.startswith("Zero upside risk") for n in st.notes)
+    st2, _ = OB.jade(chain(raw, S, "NVDA"), cs_for("NVDA"), S, "MGN")
+    assert st2.zero_upside_risk is False and any("UPSIDE RISK" in n for n in st2.notes)
+
+
+def test_zebra_unlimited_upside_and_extrinsic(raw, S):
+    st, _ = OB.zebra(chain(raw, S, "NVDA"), cs_for("NVDA"), S, "MGN")
+    assert [l.qty for l in st.legs] == [2, -1]
+    assert st.max_profit is None and st.rr is None and st.max_loss == pytest.approx(st.net_mid)
+    assert any("extrinsic" in n for n in st.notes)
+    st, why = OB.zebra(chain(raw, S, "INSM"), cs_for("INSM"), S, "MGN")
+    assert st is None and "liquid" in why
+
+
+def test_bull_put_credit_math(raw, S):
+    st, _ = OB.bull_put(chain(raw, S, "QQQ"), cs_for("QQQ"), S, "MGN")
+    sp, lp = st.legs
+    credit = -st.net_mid
+    assert st.kind == "credit" and sp.qty == -1 and lp.strike < sp.strike <= SUP["QQQ"]
+    assert st.max_profit == pytest.approx(credit) and st.max_loss == pytest.approx(st.width - credit)
+    assert st.breakevens == [pytest.approx(sp.strike - credit, abs=0.01)]
+
+
+def test_bear_iron_reversal_hedge_shape(raw, S):
+    ch = chain(raw, S, "QQQ")
+    st, _ = OB.bear_ir(ch, cs_for("QQQ", state="Hedge Candidate"), S, "MGN")
+    lp, sp, sc, lc = st.legs
+    spot = ch["spot"]
+    assert sp.strike < lp.strike < spot < sc.strike < lc.strike
+    assert st.liquidity == "PASS" and abs(st.net_mid) < 1.0           # roughly zero cost
+    a, b, v = st.flat_zone
+    assert a <= spot <= b and v == pytest.approx(-st.net_mid)
+    assert st.max_profit == pytest.approx(lp.strike - sp.strike - st.net_mid)
+
+
+def test_payoff_curve_matches_expiry_math(raw, S):
+    st, _ = OB.bull_call(chain(raw, S, "QQQ"), cs_for("QQQ"), S, "MGN")
+    xs, ys = OB.payoff_curve(st.to_dict(), S)
+    assert ys[0] == pytest.approx(-st.max_loss * 100, abs=0.5)
+    assert ys[-1] == pytest.approx(st.max_profit * 100, abs=0.5)
+    assert len(xs) == len(ys) == 121
+
+
+def test_plan_matrix_and_no_setup_explanation(raw, S):
+    assert OB.plan("Hedge Candidate", "Normal", "Index / Liquid ETF")[0] == "bear_ir"
+    assert OB.plan("Fresh Breakout", "Rich", "Mega-Cap Liquid")[0] == "diagonal"
+    assert OB.plan("Fresh Breakout", "Cheap", "Mega-Cap Liquid")[0] == "bull_call"
+    assert OB.plan("Range / Chop", "Normal", "Range-Bound Cyclical")[0] == "bull_put"
+    assert OB.plan("Downtrend / Avoid", "Cheap", "Mega-Cap Liquid") == []
+    out = OB.propose(cs_for("NVDA", state="Downtrend / Avoid"), chain(raw, S, "NVDA"), {"regime": "Cheap"}, "MGN", S)
+    assert out["top"] == [] and out["skipped"][0][0] == "All bullish structures"
+
+
+def test_propose_ranks_by_liquidity_and_adds_fda_and_earnings(raw, S):
+    ch = chain(raw, S, "INSM")
+    ch["earnings"] = "2027-01-05"
+    out = OB.propose(cs_for("INSM", state="Fresh Breakout"), ch, {"regime": "Cheap"}, "MGN", S)
+    assert 1 <= len(out["top"]) <= 2
+    ranks = [{"PASS": 0, "CHECK": 1, "FAIL": 2}[s.liquidity] for s in out["top"]]
+    assert ranks == sorted(ranks)
+    assert all(any("FDA" in n for n in s.notes) for s in out["top"])
+    later = [s for s in out["top"] if s.expiry.split(" / ")[-1] >= "2027-01-05"]
+    assert later and all(s.earnings and "2027-01-05" in s.earnings for s in later)
+    q = OB.propose(cs_for("QQQ", state="Hedge Candidate"), chain(raw, S, "QQQ"), {"regime": "Normal"}, "MGN", S)
+    assert not any("FDA" in n for s in q["top"] for n in s.notes)
+
+
+def test_bull_put_rejects_a_pinned_credit(S):
+    ch = OD.synthetic_chain("PIN", 46.0, 30, S)           # takeover-pinned stock: puts bid at almost nothing
+    for e in ch["expiries"].values():
+        for r in e["puts"]:
+            r.update(mid=round(0.002 * r["strike"], 4), bid=round(0.0018 * r["strike"], 4), ask=round(0.0022 * r["strike"], 4))
+    st, why = OB.bull_put(ch, cs_for("PIN", tier="High-Vol / Mid-Small / Scanner", support=45.0), S, "MGN")
+    assert st is None and "under 20%" in why
+    c = cs_for("PIN", state="Fresh Breakout", tier="High-Vol / Mid-Small / Scanner", support=45.0)
+    c.hv20 = 4.0
+    out = OB.propose(c, OD.synthetic_chain("PIN", 46.0, 40, S), {"regime": "Normal"}, "MGN", S)
+    assert out["top"] and any("takeover" in n for n in out["top"][0].notes)

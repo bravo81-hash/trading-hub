@@ -1,0 +1,73 @@
+"""C6 Stocks API: demo-mode scan and structurer, GET routes, POST token (BUG-16)."""
+from __future__ import annotations
+
+from fastapi.testclient import TestClient
+
+from trading_hub.app import app
+from trading_hub.core import security
+
+client = TestClient(app, base_url="http://localhost:8800")
+H = {"X-Hub-Token": security.TOKEN}
+
+
+def test_post_scan_needs_the_token():
+    assert client.post("/api/stocks/scan", json={"demo": True}).status_code == 403
+    assert client.post("/api/stocks/structurer", json={"demo": True}).status_code == 403
+    assert client.post("/api/stocks/refresh").status_code == 403
+    assert client.post("/api/stocks/iv-sweep", json={}).status_code == 403
+
+
+def test_get_routes_before_a_scan_are_missing_not_empty():
+    assert client.get("/api/stocks/universes").status_code == 200
+    scan = client.get("/api/stocks/scan").json()
+    assert scan["status"] == "missing"
+    assert client.get("/api/stocks/structurer").json()["status"] == "missing"
+    assert client.get("/api/stocks/held").json()["status"] == "missing"
+    ev = client.get("/api/stocks/evidence").json()
+    assert ev["status"] in ("ok", "missing")  # shipped evidence seed may already be present
+    assert client.get("/api/stocks/iv").json()["status"] == "ok"
+
+
+def test_demo_scan_structurer_and_get_routes():
+    r = client.post("/api/stocks/scan", headers=H, json={
+        "demo": True, "r2000": False, "use_defaults": False,
+        "pasted": "NVDA AAPL MSFT AMZN INTC QQQ SPY IWM",
+    })
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["status"] == "ok"
+    assert body["primary"] in ("DEMO (synthetic)", "DEMO")
+    assert body["picks"] and {p["ticker"] for p in body["picks"]} >= {"NVDA", "AAPL", "SPY"}
+    assert any(len(p.get("spark") or []) == 60 for p in body["picks"])
+    # a second GET returns the same stored scan
+    again = client.get("/api/stocks/scan").json()
+    assert again["status"] == "ok" and again["n_tickers"] == body["n_tickers"]
+
+    ev = client.get("/api/stocks/evidence").json()
+    assert ev["status"] == "ok"
+
+    tick = next(p["ticker"] for p in body["picks"] if p.get("side") and p["side"] != "INDEX")
+    rep = client.get(f"/api/stocks/replay/{tick}", params={"back": 0}).json()
+    assert rep["status"] == "ok" and rep["ticker"] == tick and rep["bars"]
+    assert client.get(f"/api/stocks/replay/{tick}", params={"back": 31}).status_code == 422
+
+    diag = client.get("/api/stocks/diagonal").json()
+    assert diag["status"] == "ok" and "rows" in diag
+
+    s = client.post("/api/stocks/structurer", headers=H, json={
+        "demo": True, "account": "MGN", "tickers": [tick],
+    })
+    assert s.status_code == 200, s.text
+    st = s.json()
+    assert st["status"] == "ok" and st["rows"]
+    assert any((card.get("payoff") or {}).get("x") for r in st["rows"] for card in r["top"])
+    assert "positions" not in st  # account IDs never leave the service
+    assert client.get("/api/stocks/structurer").json()["status"] == "ok"
+    assert "rows" in client.get("/api/stocks/hedge").json()
+    assert "rows" in client.get("/api/stocks/roll").json()
+
+    q = client.get("/api/stocks/quick", params={"tickers": tick, "demo": True})
+    assert q.status_code == 200 and q.json().get("rows")
+
+    iv = client.get("/api/stocks/iv", params={"ticker": tick}).json()
+    assert iv["status"] == "ok" and iv["ticker"]["ticker"] == tick

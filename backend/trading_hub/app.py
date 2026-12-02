@@ -16,6 +16,7 @@ from trading_hub.api import review as review_api
 from trading_hub.api import risk as risk_api
 from trading_hub.api import stage as stage_api
 from trading_hub.api import risk_trades as risk_trades_api
+from trading_hub.api import stocks as stocks_api
 from trading_hub.core import clock, security
 from trading_hub.core.single_instance import InstanceLock
 from trading_hub.core.tws import TwsService, port_mode
@@ -53,6 +54,7 @@ app.include_router(risk_api.router)
 app.include_router(pnl_api.router)
 app.include_router(review_api.router)
 app.include_router(risk_trades_api.router)  # C3 Risk trades
+app.include_router(stocks_api.router)
 app.include_router(market_api.router)  # C4 Market
 app.include_router(index_api.router)  # C5 Index
 app.include_router(stage_api.router)  # C10 Stage (tickets only; orders are placed by the staging process)

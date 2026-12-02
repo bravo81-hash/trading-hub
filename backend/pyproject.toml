@@ -28,6 +28,7 @@ include = ["trading_hub*"]
 
 [tool.setuptools.package-data]
 "trading_hub.index.fly" = ["defaults.yaml"]
+"trading_hub.stocks" = ["defaults.yaml", "lists/**"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

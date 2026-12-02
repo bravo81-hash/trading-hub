@@ -1,0 +1,199 @@
+"""Stocks tab API (C6: E5, G1-G9, G13, G16, K7, K10). Look-only: nothing here can reach an order path.
+
+Heavy work (bars, chains, IV sweep) runs on a worker thread; TWS reads borrow the app's one read-only
+connection (core/tws.py, client 50) via `stocks.data.TwsReader`. State-changing routes are POST + token.
+"""
+from __future__ import annotations
+
+import asyncio
+import threading
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+
+from trading_hub import state
+from trading_hub.core import security
+from trading_hub.stocks import data as D
+from trading_hub.stocks import iv_auto as IVA
+from trading_hub.stocks import russell
+from trading_hub.stocks import service as SV
+from trading_hub.stocks.paths import parse_pasted
+
+router = APIRouter(prefix="/api/stocks", tags=["stocks"])
+_busy = asyncio.Lock()
+
+
+class ScanIn(BaseModel):
+    mode: str = Field("auto", pattern="^(auto|tws|free)$")      # G13 data-source radio
+    lists: list[str] = []
+    use_defaults: bool = True
+    pasted: str = ""                                               # G13 paste tickers
+    extra_text: dict[str, str] = {}                                # G13 uploaded TradingView export(s)
+    force: bool = False                                            # G13 force full re-download
+    r2000: bool = True
+    asof: str | None = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    refresh_evidence: bool = False
+    demo: bool = False
+
+
+class StructurerIn(BaseModel):
+    account: str = Field("MGN", pattern="^[A-Za-z0-9 ]{1,20}$")
+    tickers: list[str] = []
+    allowed_states: list[str] = []
+    hide_held: bool = False
+    demo: bool = False
+
+
+class SweepIn(BaseModel):
+    force: bool = False   # run now even outside the 10:00-16:00 ET window (quotes after the close are never saved)
+
+
+def _ctx():
+    st = state.get()
+    S = SV.settings_for(st.settings)
+    pos = SV.held_positions(S, st.extras.get("positions"))
+    return st, S, pos, st.extras.setdefault("stocks", {})
+
+
+def _need_scan(box: dict) -> dict:
+    b = box.get("scan")
+    if not b:
+        raise HTTPException(409, "No scan yet: run POST /api/stocks/scan first")
+    return b
+
+
+@router.get("/universes")
+def get_universes() -> dict:
+    _st, S, pos, _box = _ctx()
+    return SV.universes(S, pos)
+
+
+@router.get("/scan")
+def get_scan(list: str = "all") -> dict:  # noqa: A002  (G16 list selector; filtering is in the UI)
+    _st, _S, pos, box = _ctx()
+    out = SV.scan_summary(box.get("scan"), pos)
+    out["list"] = list if list in SV.SCAN_LISTS else "all"
+    return out
+
+
+@router.post("/scan", dependencies=[Depends(security.require_token)])
+async def post_scan(body: ScanIn) -> dict:
+    st, S, pos, box = _ctx()
+    tws = D.reader_from_state(st, asyncio.get_running_loop()) if body.mode != "free" and not body.demo else None
+    async with _busy:
+        try:
+            b = await asyncio.to_thread(SV.run_scan, S, pos, body.model_dump(), tws, st.fresh)
+        except Exception as exc:  # noqa: BLE001  reported, not hidden
+            raise HTTPException(502, f"scan failed: {type(exc).__name__}: {exc}") from exc
+    box["scan"] = b
+    return SV.scan_summary(b, pos)
+
+
+@router.post("/refresh", dependencies=[Depends(security.require_token)])
+async def post_refresh() -> dict:
+    """Rebuild the Russell 2000 liquid slice (K7) now; the next scan uses it."""
+    _st, S, _pos, _box = _ctx()
+    async with _busy:
+        sl, info = await asyncio.to_thread(russell.load_slice, S, True)
+    return {"status": "ok", "n": len(sl.get("tickers") or []), **SV.jsonable(info)}
+
+
+@router.get("/replay/{ticker}")
+def get_replay(ticker: str, back: int = 0) -> dict:
+    """G4: bar replay (0-30 bars back) and per-ticker detail."""
+    _st, S, _pos, box = _ctx()
+    if not 0 <= back <= 30:
+        raise HTTPException(422, "back must be 0-30")
+    return SV.replay(_need_scan(box), S, ticker, back)
+
+
+@router.get("/evidence")
+def get_evidence() -> dict:
+    _st, _S, _pos, box = _ctx()
+    return SV.evidence_table(box.get("scan"))
+
+
+@router.get("/structurer")
+def get_structurer() -> dict:
+    _st, S, _pos, box = _ctx()
+    return SV.structurer_view(box.get("structurer"), S)
+
+
+@router.post("/structurer", dependencies=[Depends(security.require_token)])
+async def post_structurer(body: StructurerIn) -> dict:
+    st, S, pos, box = _ctx()
+    b = _need_scan(box)
+    tws = None if body.demo else D.reader_from_state(st, asyncio.get_running_loop())
+    async with _busy:
+        out = await asyncio.to_thread(SV.run_structurer, b, S, pos, body.model_dump(), tws, st.fresh)
+    box["structurer"] = out
+    return SV.structurer_view(out, S)
+
+
+@router.get("/quick")
+async def get_quick(tickers: str, account: str = "MGN", demo: bool = False) -> dict:
+    """G7a: quick check of 1-5 tickers (read-only chains)."""
+    st, S, pos, box = _ctx()
+    b = box.get("scan") or {}
+    tws = None if demo else D.reader_from_state(st, asyncio.get_running_loop())
+    out = await asyncio.to_thread(SV.run_quick, b, S, pos, tickers, account, tws, demo)
+    return {"status": out.get("status", "ok"), **SV.jsonable({k: v for k, v in out.items() if k != "positions"})}
+
+
+@router.get("/diagonal")
+def get_diagonal(only6: bool = False) -> dict:
+    _st, S, _pos, box = _ctx()
+    return SV.diagonal_finder(box.get("scan"), S, only6)
+
+
+@router.get("/hedge")
+def get_hedge() -> dict:
+    _st, _S, _pos, box = _ctx()
+    return SV.hedge_view(box.get("structurer"))
+
+
+@router.get("/held")
+def get_held() -> dict:
+    """G7c: held positions by ticker (aliases only), from the positions service."""
+    _st, _S, pos, _box = _ctx()
+    return SV.jsonable({k: v for k, v in pos.items()})
+
+
+@router.get("/roll")
+def get_roll() -> dict:
+    _st, _S, _pos, box = _ctx()
+    return SV.roll_view(box.get("structurer"))
+
+
+@router.get("/events")
+async def get_events(tickers: str) -> dict:
+    """G8: earnings / ex-dividend dates (Yahoo, ET)."""
+    _st, S, _pos, _box = _ctx()
+    names = parse_pasted(tickers)[:40]
+    return await asyncio.to_thread(SV.events, S, names)
+
+
+@router.get("/iv")
+def get_iv(ticker: str | None = None) -> dict:
+    _st, S, _pos, box = _ctx()
+    return SV.iv_view(S, box.get("scan"), ticker)
+
+
+@router.post("/iv-sweep", dependencies=[Depends(security.require_token)])
+def post_iv_sweep(body: SweepIn) -> dict:
+    """E5: start today's Yahoo IV sweep in the background (resumable, rate limited)."""
+    st, S, _pos, box = _ctx()
+    b = box.get("scan")
+    if body.force:
+        tickers, hv, spots = IVA.universe(S, b)
+        day = IVA.sweep_day()
+
+        def work():
+            try:
+                r = IVA.run_sweep(S, day, tickers, hv, spots)
+                st.fresh.ok("iv_sweep", f"{r.get('saved', 0)} saved")
+            except Exception as exc:  # noqa: BLE001
+                st.fresh.failed("iv_sweep", f"{type(exc).__name__}: {exc}")
+        threading.Thread(target=work, name="stocks-iv-sweep", daemon=True).start()
+        return {"status": "started", **SV.jsonable(IVA.status(S, b))}
+    return SV.jsonable(IVA.maybe_start(S, b))
