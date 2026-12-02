@@ -1,0 +1,153 @@
+"""Risk tab API, trades and what-ifs (C3: C5-C10). Read-only except plans and limits (POST + token).
+
+Nothing here talks to TWS or an order path; every figure is model-priced from `risk.inputs`.
+The file is `risk_trades.py`, not `risk.py`, so C2 (Risk book + P&L) can own its own router.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
+
+from trading_hub import state
+from trading_hub.core import security
+from trading_hub.risk import capital, gap, graph, inputs, limits, plans
+
+router = APIRouter(prefix="/api/risk", tags=["risk"])
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _inputs() -> tuple[object, dict | None]:
+    st = state.get()
+    try:
+        return st, inputs.current(st)
+    except (OSError, ValueError) as exc:
+        raise HTTPException(500, f"risk inputs unreadable: {exc}") from exc
+
+
+def _meta(st, data: dict | None) -> dict:
+    return {"freshness": st.fresh.status("risk_marks"), "as_of": (data or {}).get("as_of"),
+            "source": (data or {}).get("source"), "demo": bool((data or {}).get("demo")), "model": True}
+
+
+def _missing(st) -> dict:
+    return {"status": "missing", "why": "no option marks yet: the Risk inputs have not been read", **_meta(st, None)}
+
+
+def _account(a: str | None) -> str | None:
+    return None if not a or a.upper() == graph.ALL else a
+
+
+@router.get("/trades")
+def get_trades(days: float = Query(0, ge=0, le=400), dv: float = Query(0, ge=-30, le=60),
+               rng: float = Query(10, gt=0, le=50, alias="range"), account: str | None = None) -> dict:
+    """C5: every open trade's risk graph (T+0, T+days, first expiry) and Greeks. dv in IV points; range in %."""
+    st, data = _inputs()
+    if not data:
+        return _missing(st)
+    now, a = _now(), _account(account)
+    rows = [graph.trade_graph(t, now, days, dv / 100, rng / 100) for t in data["trades"] if not a or t["account"] == a]
+    return {"status": "ok", "trades": rows, **_meta(st, data)}
+
+
+@router.get("/trades/{trade_id}")
+def get_trade(trade_id: str, days: float = Query(0, ge=0, le=400), dv: float = Query(0, ge=-30, le=60),
+              rng: float = Query(10, gt=0, le=50, alias="range")) -> dict:
+    st, data = _inputs()
+    if not data:
+        return _missing(st)
+    t = next((t for t in data["trades"] if str(t.get("id")) == trade_id), None)
+    if t is None:
+        raise HTTPException(404, "no open trade with that id")
+    return {**graph.trade_graph(t, _now(), days, dv / 100, rng / 100), **_meta(st, data)}
+
+
+@router.get("/book")
+def get_book(days: float = Query(0, ge=0, le=400), dv: float = Query(0, ge=-30, le=60),
+             rng: float = Query(10, gt=0, le=50, alias="range"), account: str | None = None,
+             beta: float | None = Query(None, gt=0, le=5), horizon: float = Query(1, gt=0, le=90)) -> dict:
+    """C6: book vs % move (per account and ALL) and the σ what-if grid over `horizon` days."""
+    st, data = _inputs()
+    if not data:
+        return _missing(st)
+    now, a = _now(), _account(account)
+    return {**graph.book_move(data["trades"], now, days, dv / 100, rng / 100, a, beta),
+            "what_if": graph.what_if(data["trades"], now, data.get("vix"), data.get("spx"), horizon,
+                                     data.get("margins"), a, beta), **_meta(st, data)}
+
+
+@router.get("/gap")
+def get_gap(beta: float = Query(gap.RUT_BETA, gt=0, le=5)) -> dict:
+    """C7: gap what-if at the next open, per account, both IV modes, plus the ±2σ overnight figure."""
+    st, data = _inputs()
+    if not data:
+        return _missing(st)
+    now = _now()
+    return {"status": "ok", **gap.gap_grid(data["trades"], now, data.get("futures"), beta, data.get("smiles")),
+            "overnight": gap.overnight_risk(data["trades"], data.get("vix"), now, beta), **_meta(st, data)}
+
+
+@router.get("/plans")
+def get_plans() -> dict:
+    """C8: plan per open trade (card defaults with your saved values on top), most urgent first."""
+    st, data = _inputs()
+    store = plans.PlanStore(st.con, st.lock)
+    if not data:
+        return {**_missing(st), "saved": store.all()}
+    return {"status": "ok", "plans": plans.plans(data["trades"], _now(), store.all(), data.get("stats")),
+            "cards": plans.CARDS, "rule": plans.RULE, "saved": store.all(), **_meta(st, data)}
+
+
+@router.post("/plans/{key}", dependencies=[Depends(security.require_token)])
+def post_plan(key: str, values: dict = Body(...)) -> dict:
+    """Save your plan values for one trade (fields left out keep their value; null = back to the card)."""
+    res = plans.PlanStore(state.get().con, state.get().lock).save(key, values)
+    if "error" in res:
+        raise HTTPException(400, res["error"])
+    return {"status": "ok", "saved": res}
+
+
+@router.post("/plans/{key}/delete", dependencies=[Depends(security.require_token)])
+def delete_plan(key: str) -> dict:
+    return {"status": "ok", "deleted": plans.PlanStore(state.get().con, state.get().lock).delete(key)}
+
+
+@router.get("/capital")
+def get_capital(account: str | None = None) -> dict:
+    """C9: capital use by entry DTE, account, ticker, strategy and expiry, and the slow list."""
+    st, data = _inputs()
+    if not data:
+        return _missing(st)
+    return {**capital.capital_use(data["trades"], _now(), data.get("stats"), _account(account)), **_meta(st, data)}
+
+
+def _limits_store(st) -> limits.Limits:
+    return limits.Limits(st.con, st.lock, st.settings)
+
+
+@router.get("/limits")
+def get_limits() -> dict:
+    """C10: limits in force (with pending changes and log), and each account checked against them."""
+    st, data = _inputs()
+    lm = _limits_store(st)
+    now = _now()
+    cfg = lm.current(now)
+    if not data:
+        return {**_missing(st), "config": cfg}
+    grid = gap.gap_grid(data["trades"], now, data.get("futures"), gap.RUT_BETA, data.get("smiles"))
+    return {"status": "ok", "config": cfg, "accounts": limits.evaluate(data["trades"], data.get("margins"), grid,
+                                                                         cfg["values"], cfg["move"]), **_meta(st, data)}
+
+
+@router.post("/limits", dependencies=[Depends(security.require_token)])
+def post_limit(body: dict = Body(...)) -> dict:
+    """Set one limit: {"key": "stress", "value": 12.5} (value null removes it). Tighter applies now,
+    looser or removed from the next US session."""
+    st = state.get()
+    res = _limits_store(st).save(body.get("key"), body.get("value"))
+    if "error" in res:
+        raise HTTPException(400, res["error"])
+    return {"status": "ok", "config": res}
