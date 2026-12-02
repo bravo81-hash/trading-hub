@@ -14,14 +14,16 @@ from trading_hub.stocks import settings as SET
 from trading_hub.stocks.demo import demo_frames
 from trading_hub.stocks.paths import EVIDENCE_SEED
 
-from tests.fixtures.gen_c6_goldens import (
-    CALM,
-    SEED_N,
-    TICKERS,
-    picks_rows,
-    regime_bits,
-    states_rows,
+# Helpers live in the generator module (imported by path so CI, whose cwd is backend/,
+# does not need a `tests` package).
+import importlib.util
+_spec = importlib.util.spec_from_file_location(
+    "gen_c6_goldens", Path(__file__).parent / "fixtures" / "gen_c6_goldens.py"
 )
+_gen = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_gen)
+CALM, SEED_N, TICKERS = _gen.CALM, _gen.SEED_N, _gen.TICKERS
+picks_rows, regime_bits, states_rows = _gen.picks_rows, _gen.regime_bits, _gen.states_rows
 
 G = json.loads((Path(__file__).parent / "fixtures" / "c6_goldens.json").read_text())
 
