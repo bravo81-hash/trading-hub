@@ -49,3 +49,48 @@ def demo_frames(tickers: list[str], seed: int = 7, calm: tuple = ()) -> dict[str
     if "^VIX" in tickers:
         out["^VIX"] = random_walk(seed=99, start=18, drift=0, vol=0.05, base_volume=0)
     return out
+
+
+# Names for the demo scan: real tickers, synthetic bars. A few get a scripted last bar so every list in the UI has rows.
+DEMO_NAMES = ["NVDA", "AAPL", "MSFT", "AMZN", "GOOGL", "META", "TSLA", "AMD", "AVGO", "NFLX", "CRM", "ORCL", "ADBE", "INTC",
+              "JPM", "BAC", "XOM", "CVX", "UNH", "LLY", "COST", "WMT", "HD", "DIS", "BA", "PLTR", "COIN", "SMCI", "MU", "UBER"]
+_SCRIPT = {"NVDA": "BRK", "AMD": "BRK", "PLTR": "BRK", "AVGO": "BRK_LIGHT", "NFLX": "BRK_LIGHT", "COIN": "WASH", "INTC": "WASH",
+           "BA": "QUIET", "DIS": "QUIET", "SMCI": "HEAVY_LOW"}
+
+
+def _script_last_bar(df: pd.DataFrame, kind: str) -> pd.DataFrame:
+    """Rewrite the last bar so the engine sees a breakout / washout / slide today. Synthetic, DEMO only."""
+    df = df.copy()
+    prior = df.iloc[:-1]
+    hi26 = float(prior["Close"].tail(130).max())
+    lo26 = float(prior["Close"].tail(130).min())
+    avg_v = float(prior["Volume"].tail(50).mean())
+    last = df.index[-1]
+
+    def put(close, rng_lo, rng_hi, vol_mult):
+        df.loc[last, ["Open", "High", "Low", "Close", "Volume"]] = [(rng_lo + rng_hi) / 2, rng_hi, rng_lo, close, avg_v * vol_mult]
+
+    if kind in ("BRK", "BRK_LIGHT"):
+        c = hi26 * 1.03
+        put(c, c * 0.985, c * 1.004, 2.4 if kind == "BRK" else 0.8)
+    elif kind == "WASH":
+        c = lo26 * 0.985
+        put(c * 1.03, c * 0.97, c * 1.045, 2.3)
+    elif kind in ("QUIET", "HEAVY_LOW"):
+        c = lo26 * 0.985
+        put(c, c * 0.99, c * 1.012, 0.85 if kind == "QUIET" else 2.2)
+    return df
+
+
+def demo_showcase(extra: list[str] | None = None, seed: int = 7) -> dict[str, pd.DataFrame]:
+    """A fixed synthetic universe. Per-ticker seeds are stable, so adding a held or pasted name
+    does not rewrite everyone else's bars (and so option strikes still line up)."""
+    catalog = DEMO_NAMES + ["QQQ", "SPY", "IWM", "^VIX"]
+    frames = demo_frames(catalog, seed=seed)
+    for i, t in enumerate(dict.fromkeys(extra or [])):
+        if t not in frames:
+            frames[t] = random_walk(seed=seed + 300 + i, start=50 + 10 * (i % 20))
+    for t, kind in _SCRIPT.items():
+        if t in frames:
+            frames[t] = _script_last_bar(frames[t], kind)
+    return frames

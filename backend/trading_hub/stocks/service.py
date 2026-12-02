@@ -96,14 +96,15 @@ def run_scan(S: dict, pos: dict, params: dict, tws=None, fresh=None, frames_over
     if universe.MY_POSITIONS in lists:
         extra.setdefault(universe.MY_POSITIONS, ",".join(held))
     demo = bool(params.get("demo"))
+    pasted = parse_pasted(params.get("pasted") or "")
+    use_defaults = bool(params.get("use_defaults", True))
     if demo and frames_override is None:
-        from .demo import demo_frames
-        names = list(dict.fromkeys(parse_pasted(params.get("pasted") or "") + held +
-                                   ["NVDA", "AAPL", "MSFT", "AMZN", "INTC", "QQQ", "SPY", "IWM", "^VIX"]))
-        frames_override = demo_frames(names)
+        from .demo import DEMO_NAMES, demo_showcase
+        frames_override = demo_showcase(pasted + held)
+        pasted, use_defaults = list(dict.fromkeys(pasted + DEMO_NAMES)), False   # a fixed synthetic universe, never the live lists
     try:
-        b = pipeline.run(S, params.get("mode") or "auto", lists, bool(params.get("use_defaults", True)),
-                         parse_pasted(params.get("pasted") or ""), extra, bool(params.get("force")),
+        b = pipeline.run(S, params.get("mode") or "auto", lists, use_defaults,
+                         pasted, extra, bool(params.get("force")),
                          frames_override=frames_override, demo=demo, asof=params.get("asof") or None,
                          refresh_evidence=bool(params.get("refresh_evidence")), r2000=bool(params.get("r2000")),
                          tws=tws)
@@ -119,6 +120,14 @@ def run_scan(S: dict, pos: dict, params: dict, tws=None, fresh=None, frames_over
     return b
 
 
+def _spark(entry, n: int = 60) -> list[float]:
+    try:
+        closes = entry[0]["Close"].dropna().tail(n)
+        return [round(float(x), 4) for x in closes]
+    except Exception:  # noqa: BLE001  a missing sparkline is shown as missing, never as flat
+        return []
+
+
 def scan_summary(b: dict | None, pos: dict | None = None) -> dict:
     if not b:
         return {"status": "missing", "note": "No scan yet: run one (POST /api/stocks/scan)."}
@@ -126,9 +135,11 @@ def scan_summary(b: dict | None, pos: dict | None = None) -> dict:
     picks = b["picks"]
     agg = (pos or {}).get("agg") or {}
     rows = jsonable(picks) if picks is not None else []
+    analysed = b.get("analysed") or {}
     for r in rows:
         e = agg.get(r.get("ticker"))
         r["held"] = HELD.badge(e) if e else ("" if (pos or {}).get("status") == "ok" else None)
+        r["spark"] = _spark(analysed.get(r.get("ticker")))   # last 60 daily closes for the table sparkline
     return {"status": "ok", "at": b["at"], "asof": b.get("asof"), "mode": b.get("mode"), "lists": b.get("lists"),
             "primary": res.primary, "sources_used": res.sources_used, "notes": res.notes, "missing": res.missing,
             "projected": b.get("projected"), "last_bar": jsonable(b.get("last_bar")), "secs": round(b["secs"], 1),
@@ -165,7 +176,10 @@ def evidence_table(b: dict | None) -> dict:
 # ---------------------------------------------------------------- G5-G9 Options Structurer
 
 def run_structurer(b: dict, S: dict, pos: dict, params: dict, tws=None, fresh=None) -> dict:
-    out = OP.run(b, S, (params.get("account") or "MGN").upper(), tickers=params.get("tickers") or None,
+    tickers = list(params.get("tickers") or [])
+    if not tickers:      # G9: always price held names so the roll monitor is populated, even when they are not finalists
+        tickers = sorted((pos or {}).get("agg") or {})
+    out = OP.run(b, S, (params.get("account") or "MGN").upper(), tickers=tickers or None,
                  allowed_states=params.get("allowed_states") or None, hide_held=bool(params.get("hide_held")),
                  demo=bool(params.get("demo")), tws=tws, positions=pos)
     if fresh is not None and not out.get("demo"):
@@ -186,10 +200,23 @@ def run_quick(b: dict, S: dict, pos: dict, tickers_text: str, account: str, tws=
     return out
 
 
-def structurer_view(out: dict | None) -> dict:
+def structurer_view(out: dict | None, S: dict | None = None) -> dict:
     if not out:
         return {"status": "missing", "note": "No structurer run yet (POST /api/stocks/structurer)."}
     keep = {k: v for k, v in out.items() if k not in ("positions",)}
+    if S is not None:       # payoff curve per card, so the UI can draw it (at the first expiry; later legs use Black-Scholes)
+        rows = []
+        for r in out.get("rows") or []:
+            top = []
+            for st in r.get("top") or []:
+                try:
+                    xs, ys = OB.payoff_curve(st, S)
+                    st = {**st, "payoff": {"x": xs, "y": ys}}
+                except Exception:  # noqa: BLE001
+                    st = {**st, "payoff": None}
+                top.append(st)
+            rows.append({**r, "top": top})
+        keep["rows"] = rows
     keep["positions_source"] = (out.get("positions") or {}).get("source")
     return {"status": "ok", **jsonable(keep)}
 

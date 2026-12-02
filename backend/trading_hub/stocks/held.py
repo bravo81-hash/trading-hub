@@ -24,6 +24,27 @@ def _captured(res: dict) -> str:
         return str(at or "")
 
 
+def _attach_fills(rows: list[dict], legs: list[dict]) -> None:
+    """PV's rows carry `fill` (per-share average price): the roll monitor needs it for 'time value collected'.
+    C1's rows_from_legs drops it, so it is copied back here by contract key. Missing stays missing (no key)."""
+    fills: dict[tuple, float] = {}
+    for leg in legs:
+        px = leg.get("avg_price")
+        if px is None or (leg.get("secType") or "").upper() not in ("OPT", "FOP"):
+            continue
+        exp = str(leg.get("expiry") or "")
+        if len(exp) == 8 and exp.isdigit():
+            exp = f"{exp[:4]}-{exp[4:6]}-{exp[6:]}"
+        key = (leg.get("account") or "", str(leg.get("underlying") or "").upper().replace(" ", "-"),
+               (leg.get("right") or "")[:1].upper(), float(leg.get("strike") or 0), exp)
+        fills[key] = float(px)
+    for r in rows:
+        if r.get("secType") in ("OPT", "FOP"):
+            k = (r.get("account") or "", r["symbol"], r.get("right") or "", float(r.get("strike") or 0), r.get("expiry") or "")
+            if k in fills:
+                r["fill"] = fills[k]
+
+
 # from: pv scanner/positions.py:290 (load: live -> cache -> manual held_tickers)
 def load(settings: dict, res: dict | None = None) -> dict:
     """{'source', 'saved_at', 'accounts', 'rows', 'agg', 'note'} in PV's shape.
@@ -33,6 +54,7 @@ def load(settings: dict, res: dict | None = None) -> dict:
     """
     if res and res.get("legs") is not None:
         rows = structures.rows_from_legs(res.get("legs") or [])
+        _attach_fills(rows, res.get("legs") or [])
         agg = res.get("held") if res.get("held") is not None else aggregate(rows)
         return {"source": "IBKR (positions service, read-only)", "saved_at": _captured(res),
                 "accounts": sorted({r["account"] for r in rows if r.get("account")}), "rows": rows, "agg": agg,

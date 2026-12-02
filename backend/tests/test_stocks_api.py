@@ -38,6 +38,7 @@ def test_demo_scan_structurer_and_get_routes():
     assert body["status"] == "ok"
     assert body["primary"] in ("DEMO (synthetic)", "DEMO")
     assert body["picks"] and {p["ticker"] for p in body["picks"]} >= {"NVDA", "AAPL", "SPY"}
+    assert any(len(p.get("spark") or []) == 60 for p in body["picks"])
     # a second GET returns the same stored scan
     again = client.get("/api/stocks/scan").json()
     assert again["status"] == "ok" and again["n_tickers"] == body["n_tickers"]
@@ -59,6 +60,7 @@ def test_demo_scan_structurer_and_get_routes():
     assert s.status_code == 200, s.text
     st = s.json()
     assert st["status"] == "ok" and st["rows"]
+    assert any((card.get("payoff") or {}).get("x") for r in st["rows"] for card in r["top"])
     assert "positions" not in st  # account IDs never leave the service
     assert client.get("/api/stocks/structurer").json()["status"] == "ok"
     assert "rows" in client.get("/api/stocks/hedge").json()
