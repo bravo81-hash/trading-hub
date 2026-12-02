@@ -29,6 +29,17 @@ uvicorn trading_hub.app:app --port 8800 --reload
 cd frontend && npm install && npm run dev                        # http://localhost:5173
 ```
 
+## Offline diagnostics (command line, B7 and B8)
+ONE trade performance, IBKR Activity Statement checks, and matching ONE trades to statement fills.
+Results are JSON and use account aliases from your settings.
+```
+cd backend
+python -m trading_hub.analysis perf <ONE Summary/Detail CSVs, oldest first> [--month YYYY-MM]
+python -m trading_hub.analysis statement <Activity Statement CSVs> [--since YYYY-MM]
+python -m trading_hub.analysis attribute --detail <ONE Detail CSV> <Activity Statement CSVs>
+```
+Add `--out result.json` before the command name to write the result to a file.
+
 ## Test
 ```
 cd backend && pytest
