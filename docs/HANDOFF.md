@@ -94,9 +94,10 @@ Reference: `docs/design/MOCK_DESK_FINAL.html` and `final_1440.png`.
 | Merged-app GitHub repo (private) | Claude | Done 2 Dec: `bravo81-hash/trading-hub`, setup PR #1 merged | Done |
 | Phase 2 structure + navigation | Claude, Grok | **Approved 2 Dec** (`PROPOSALS.md`) | Done |
 | Phase 2 UI mock: Desk screen (blind, both) | Claude, Grok | **Decided 2 Dec**: Claude's layout + Grok's detail → `mocks/MOCK_DESK_FINAL.html` | Design reference for every screen |
-| Phase 3 build plan | Claude | PR #2: Grok verdict Approved 2 Dec, nits fixed | Grok merges |
-| P1 Shared maths | Grok | Not started | Start now (branch `grok/p1-shared-maths`) |
-| P2 Backend foundation | Claude | Starting 2 Dec | Draft PR |
+| Phase 3 build plan | Claude | Done: PR #2 merged 2 Dec | Done |
+| P1 Shared maths | Grok | PR #3: Claude verdict Approved 2 Dec (add pre-2012 closures) | Grok marks ready; Claude merges |
+| P2 Backend foundation | Claude | PR open 2 Dec | Grok reviews and merges |
+| P3 UI kit + shell | Claude | Built 2 Dec (local), PR after P2 merges | Grok reviews |
 
 ## Needs review
 

@@ -1,14 +1,35 @@
 """FastAPI entry point. Serves the API; the React frontend is built separately."""
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 
-from trading_hub import config
-from trading_hub.core import clock
+from trading_hub import config, state
+from trading_hub.core import clock, security
+from trading_hub.core.single_instance import InstanceLock
+from trading_hub.core.tws import TwsService, port_mode
 
 TABS = ["desk", "positions", "risk", "market", "index", "stocks", "review"]
 
-app = FastAPI(title="trading-hub", version="0.1.0")
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    st = state.get()
+    lock = InstanceLock(config.root() / "data" / "trading_hub.lock").acquire()  # N4
+    if (st.settings.get("tws", {}) or {}).get("autoconnect", True):
+        st.tws = TwsService(st.settings, on_ok=lambda: st.fresh.ok("tws"),
+                            on_fail=lambda why: st.fresh.failed("tws", why))
+        st.tws.start()
+    try:
+        yield
+    finally:
+        if st.tws:
+            await st.tws.stop()
+        lock.release()
+
+
+app = FastAPI(title="trading-hub", version="0.1.0", lifespan=lifespan)
 
 
 @app.get("/api/health")
@@ -18,11 +39,17 @@ def health() -> dict:
 
 @app.get("/api/shell")
 def shell() -> dict:
-    """What the top bar needs before any data source is connected."""
-    s = config.load_settings()
+    """What the top bar needs. Also hands the page its POST token (BUG-16)."""
+    st = state.get()
+    s = st.settings
     t = clock.now_et()
     accounts = s.get("accounts", {}) or {}
     configured = bool(accounts) and all(v and v != "U0000000" for v in accounts.values())
+    tws_cfg = s.get("tws", {}) or {}
+    tws = st.tws.status.public(accounts) if st.tws else {
+        "port": tws_cfg.get("port"), "connected": False, "mode": port_mode(tws_cfg.get("port")),
+        "readonly": True, "last_error": "not started", "client_id": tws_cfg.get("read_client_id"),
+    }
     return {
         "tabs": TABS,
         "landing": clock.landing_tab(t),
@@ -31,7 +58,23 @@ def shell() -> dict:
         "session": clock.session_phase(t),
         "minutes_to_last_hour": clock.minutes_to_last_hour(t),
         "account": s.get("app", {}).get("default_account", "MGN"),
-        "tws": {"port": s.get("tws", {}).get("port"), "connected": False},
+        "accounts": sorted(accounts),  # aliases only, never IDs
+        "tws": tws,
         "staging_enabled": bool(s.get("staging", {}).get("enabled", False)),
         "configured": configured,  # False until settings.local.yaml has real account IDs
+        "token": security.TOKEN,
     }
+
+
+@app.get("/api/freshness")
+def freshness_all() -> list[dict]:
+    """One row per data source: ok / stale / failed / missing, with age and last error."""
+    return state.get().fresh.all()
+
+
+@app.get("/api/tws")
+def tws_status() -> dict:
+    st = state.get()
+    if not st.tws:
+        return {"connected": False, "last_error": "not started"}
+    return st.tws.status.public(st.settings.get("accounts"))
