@@ -31,13 +31,21 @@ export default function App() {
   const [tab, setTab] = useState<string>(fromHash);
 
   useEffect(() => {
-    fetch("/api/shell")
-      .then((r) => r.json())
-      .then((s: Shell) => {
-        setShell(s);
-        setTab((t) => t || s.landing);
-      })
-      .catch(() => setTab((t) => t || "desk"));
+    // Refresh every 30 s so the clocks, session phase and last-hour countdown stay current.
+    const load = () =>
+      fetch("/api/shell")
+        .then((r) => r.json())
+        .then((s: Shell) => {
+          setShell(s);
+          setTab((t) => t || s.landing);
+        })
+        .catch(() => {
+          setShell(null);
+          setTab((t) => t || "desk");
+        });
+    load();
+    const id = window.setInterval(load, 30_000);
+    return () => window.clearInterval(id);
   }, []);
 
   const go = (id: string) => {

@@ -50,12 +50,26 @@ def test_staging_off_by_default():
     "o.transmit = settings.transmit",
     "setattr(o, 'transmit', True)",
     "setattr(o, name, True)",
+    "Order(action='SELL', totalQuantity=1)",
+    "LimitOrder('SELL', 1, 1.85)",
+    "MarketOrder('BUY', 1)",
+    "StopOrder('SELL', 1, 2100)",
+    "StopLimitOrder('SELL', 1, 2100, 2099)",
+    "from ib_async import Order as O\nO(action='SELL')",
+    "import ib_async\nib_async.Order(action='SELL')",
+    "LimitOrder('SELL', 1, 1.85, **extra)",
+    "ib.bracketOrder('BUY', 1, 10, 11, 9)",
 ])
 def test_staging_guard_catches(src):
     assert staging_problems(src), src
 
 
-@pytest.mark.parametrize("src", ["Order(action='SELL', transmit=False)", "o.transmit = False"])
+@pytest.mark.parametrize("src", [
+    "Order(action='SELL', transmit=False)",
+    "o.transmit = False",
+    "LimitOrder('SELL', 1, 1.85, transmit=False)",
+    "from ib_async import Order as O\nO(action='SELL', transmit=False)",
+])
 def test_staging_guard_allows(src):
     assert staging_problems(src) == [], src
 

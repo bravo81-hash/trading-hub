@@ -34,10 +34,25 @@ def _is_staging_module(name: str | None, level: int) -> bool:
     return name == "trading_hub.staging" or name.startswith("trading_hub.staging.")
 
 
+ORDER_CTORS = {"Order", "LimitOrder", "MarketOrder", "StopOrder", "StopLimitOrder"}
+
+
+def _docstring_ids(tree: ast.AST) -> set[int]:
+    ids = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            body = node.body
+            if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant) \
+                    and isinstance(body[0].value.value, str):
+                ids.add(id(body[0].value))
+    return ids
+
+
 def outside_staging_problems(src: str, path: str = "<src>") -> list[str]:
     """Problems for a file that is NOT in staging/."""
     tree = ast.parse(src, filename=path)
     out: list[str] = []
+    docstrings = _docstring_ids(tree)
 
     def bad(node: ast.AST, why: str) -> None:
         out.append(f"{path}:{getattr(node, 'lineno', '?')}: {why}")
@@ -65,9 +80,11 @@ def outside_staging_problems(src: str, path: str = "<src>") -> list[str]:
                 bad(node, "touches .transmit")
         elif isinstance(node, ast.Name) and node.id in ORDER_METHODS:
             bad(node, f"names order method {node.id}")
-        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docstrings:
             if ORDER_STRING.search(node.value):
                 bad(node, f"order-method name in a string: {node.value!r}")
+            if "trading_hub.staging" in node.value:
+                bad(node, "names trading_hub.staging in a string (dynamic import)")
         elif isinstance(node, ast.keyword) and node.arg == "transmit":
             bad(node, "passes transmit=")
         elif isinstance(node, ast.Call):
@@ -95,7 +112,26 @@ def staging_problems(src: str, path: str = "<src>") -> list[str]:
     def is_false(v: ast.AST) -> bool:
         return isinstance(v, ast.Constant) and v.value is False
 
+    # Names bound to order constructors in this file (resolves `import ... as` aliases).
+    ctor_names = set(ORDER_CTORS)
     for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and _is_ib_module(node.module):
+            for a in node.names:
+                if a.name in ORDER_CTORS:
+                    ctor_names.add(a.asname or a.name)
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            f = node.func
+            name = f.id if isinstance(f, ast.Name) else f.attr if isinstance(f, ast.Attribute) else None
+            if name == "bracketOrder":
+                out.append(f"{path}:{node.lineno}: bracketOrder sets transmit=True on its last child; build orders explicitly")
+            elif name in ctor_names:
+                kws = {k.arg: k.value for k in node.keywords}
+                if None in kws:
+                    out.append(f"{path}:{node.lineno}: {name}(**kwargs): transmit can't be checked")
+                elif "transmit" not in kws:
+                    out.append(f"{path}:{node.lineno}: {name}() without transmit=False (IB defaults to True)")
         if isinstance(node, ast.keyword) and node.arg == "transmit" and not is_false(node.value):
             out.append(f"{path}:{node.value.lineno}: transmit= must be the literal False")
         elif isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)):

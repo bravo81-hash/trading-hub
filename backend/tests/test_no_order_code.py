@@ -44,6 +44,7 @@ BYPASSES = [
     "from trading_hub import staging",
     "import trading_hub.staging.orders",
     "from ..staging import orders",
+    "import importlib\nimportlib.import_module('trading_hub.staging')",
 ]
 
 
@@ -57,7 +58,8 @@ CLEAN = [
     "ib.connect(host, clientId=int(cfg.get('id')), readonly=True)",
     "import sqlite3\ncon = sqlite3.connect('x.db')",
     "trades = ib.openTrades()\norders = ib.reqOpenOrders()",
-    "'''Docstring mentioning placeOrder is fine'''".replace("placeOrder", "place order"),
+    '"""Docstring mentioning placeOrder is fine."""\nx = 1',
+    'def f():\n    """Never calls placeOrder."""\n    return 1',
     "# ib.placeOrder in a comment is fine\nx = 1",
     "label = 'Orders & alerts to have in TWS'",
     "getattr(obj, 'name', None)",
