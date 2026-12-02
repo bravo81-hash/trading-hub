@@ -25,11 +25,19 @@ def _origin_ok(origin: str | None) -> bool:
     return host in ALLOWED_HOSTS
 
 
+def host_ok(host_header: str | None) -> bool:
+    """DNS-rebinding fence: only answer requests addressed to localhost."""
+    if not host_header:
+        return False
+    h = host_header.rsplit(":", 1)[0] if not host_header.endswith("]") else host_header
+    return h in ALLOWED_HOSTS
+
+
 def require_token(request: Request, x_hub_token: str | None = Header(default=None)) -> None:
     """FastAPI dependency: `@router.post(..., dependencies=[Depends(require_token)])`."""
     if request.method in ("GET", "HEAD", "OPTIONS"):
         raise HTTPException(405, "state-changing routes must be POST")
-    if not _origin_ok(request.headers.get("origin")):
+    if not host_ok(request.headers.get("host")) or not _origin_ok(request.headers.get("origin")):
         raise HTTPException(403, "cross-origin request refused")
     if not x_hub_token or not hmac.compare_digest(x_hub_token, TOKEN):
         raise HTTPException(403, "missing or wrong X-Hub-Token")

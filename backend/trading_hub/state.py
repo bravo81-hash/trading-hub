@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import sqlite3
+import threading
 from dataclasses import dataclass, field
 
 from trading_hub import config
@@ -14,6 +15,7 @@ class State:
     settings: dict
     con: sqlite3.Connection
     fresh: freshness.Registry
+    lock: threading.RLock = field(default_factory=threading.RLock)  # hold it for any use of `con`
     tws: TwsService | None = None
     extras: dict = field(default_factory=dict)
 
@@ -26,7 +28,8 @@ def get() -> State:
     if _state is None:
         s = config.load_settings()
         con = db.open_db(db.db_path(s))
-        _state = State(settings=s, con=con, fresh=freshness.Registry(con))
+        lock = threading.RLock()
+        _state = State(settings=s, con=con, fresh=freshness.Registry(con, lock), lock=lock)
     return _state
 
 
