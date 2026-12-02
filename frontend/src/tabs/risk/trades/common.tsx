@@ -1,6 +1,6 @@
 // Small C3-only helpers built on the shared kit (no new styling, token colours only).
 import { ReactNode } from "react";
-import { Banner, FreshChip, Tag } from "../../../ui/components";
+import { Banner, FreshChip, Pill, Tag } from "../../../ui/components";
 import { pnl, signClass } from "../../../ui/fmt";
 import type { Meta } from "./data";
 
@@ -10,6 +10,8 @@ export function Head({ m, extra }: { m: Meta | null; extra?: ReactNode }) {
     <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
       {extra}
       {m?.demo && <span className="tag" title={m.source ?? "demo"}>demo data</span>}
+      {(m?.unmatched_legs ?? 0) > 0 && <span title="ONE legs with no matching IBKR position: those trades are partly priced"><Pill tone="a">{m!.unmatched_legs} leg{m!.unmatched_legs! > 1 ? "s" : ""} without an IBKR mark</Pill></span>}
+      {(m?.unmapped_one_accounts?.length ?? 0) > 0 && <span title={`Add them to positions.one_accounts in settings: ${m!.unmapped_one_accounts!.join(", ")}`}><Pill tone="a">{m!.unmapped_one_accounts!.length} ONE account(s) not mapped</Pill></span>}
       <Tag kind="model" />
       <FreshChip f={m?.freshness} label="Option marks" />
     </span>

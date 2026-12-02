@@ -1,0 +1,133 @@
+"""Live inputs for the C3 views: ONE's open trades priced with IBKR's marks.
+
+ONE gives the grouping (trade ID, name, account, entry prices, margin, open date); IBKR is the
+source of truth for what each leg is worth now (model price and IV from tick 106, else the
+position value from reqPnLSingle) and for the underlying's price. A ONE leg with no matching
+IBKR position keeps no mark, so the model shows that trade as partially priced, never at zero.
+Account IDs stop here: trades and margins are keyed by alias.
+"""
+from __future__ import annotations
+
+from datetime import datetime, time
+from typing import Any
+
+from trading_hub.core import clock
+from trading_hub.positions import one_reader
+from trading_hub.positions.reconcile import _expiry_to_ord, resolve_one_account
+
+from .model import ok
+
+EXPIRY_DAYS = 1  # ONE's OSI expiry is the Saturday for AM monthlies (same window as reconcile)
+
+
+def ibkr_marks(positions, greeks: dict, pnl: dict, alias) -> list[dict]:
+    """One row per open IBKR option position: alias, contract key, qty, mark (mid, iv) and spot."""
+    out = []
+    for p in positions:
+        c = p.contract
+        if c.secType != "OPT" or not p.position:
+            continue
+        g = greeks.get(c.conId) or {}
+        mult = float(c.multiplier or 100) or 100.0
+        mid = g.get("opt_price")
+        if not ok(mid):
+            mv = (pnl.get((p.account, c.conId)) or {}).get("market_value")
+            mid = mv / (float(p.position) * mult) if ok(mv) else None
+        out.append({"account": alias(p.account), "tradingClass": c.tradingClass or c.symbol,
+                    "underlying": c.symbol, "expiry": c.lastTradeDateOrContractMonth, "right": c.right,
+                    "strike": float(c.strike), "qty": float(p.position),
+                    "mid": mid if ok(mid) and mid >= 0 else None,
+                    # an after-hours IV estimated from the close is not TWS's model IV: the views label
+                    # a leg's IV "TWS", so it falls back to the expiry average / default instead
+                    "iv": g.get("iv") if ok(g.get("iv")) and g.get("greeks_source") == "ib" else None,
+                    "spot": g.get("und_price") if ok(g.get("und_price")) and g["und_price"] > 0 else None})
+    return out
+
+
+def _match(leg: dict, alias: str, marks: list[dict]) -> dict | None:
+    want = _expiry_to_ord(leg.get("expiry_listed") or leg.get("expiry"))
+    best, dist = None, None
+    for m in marks:
+        if (m["account"], m["tradingClass"], m["right"], m["strike"]) != (alias, leg["tradingClass"], leg["right"], float(leg["strike"])):
+            continue
+        d = abs((_expiry_to_ord(m["expiry"]) or 0) - (want or 0)) if want else None
+        if d is not None and d <= EXPIRY_DAYS and (dist is None or d < dist):
+            best, dist = m, d
+    return best
+
+
+def _opened(raw: str | None) -> str | None:
+    """ONE's open date (D/M/YYYY) as the ET session open that day, or None."""
+    d = one_reader._parse_dmy(raw or "")
+    if not d:
+        return None
+    day = datetime.strptime(d, "%Y%m%d").replace(tzinfo=clock.ET).date()
+    return datetime.combine(day, time(9, 30), tzinfo=clock.ET).isoformat()
+
+
+def build(one_trades: list[dict], trade_rows: list[dict], marks: list[dict], account_map: dict,
+          balances: dict, now: datetime, one_legs: list[dict] = ()) -> dict:
+    """The `risk.inputs` dict. ``balances`` is {alias: account_values row}; ``one_legs`` all ONE legs.
+
+    `one_pnl` is the P&L already realised by closed legs. ONE's report doesn't break that out, so it
+    is 0 only for a trade with no closed leg; otherwise the trade is flagged `realized_missing`."""
+    heads = {(r["account"], r["trade_id"]): r for r in trade_rows}
+    closed: dict[tuple, int] = {}
+    for lg in one_legs:
+        if not lg.get("is_open"):
+            k = (lg["account"], lg.get("trade_id"))
+            closed[k] = closed.get(k, 0) + 1
+    trades, unmapped, unmatched = [], set(), 0
+    for t in one_trades:
+        alias = resolve_one_account(t["account"], account_map)
+        if not alias:
+            unmapped.add(t["account"])
+            continue
+        head = heads.get((t["account"], t["trade_id"])) or {}
+        legs, spots = [], []
+        for lg in t["legs"]:
+            m = _match(lg, alias, marks)
+            if m is None:
+                unmatched += 1
+            elif m["spot"] is not None:
+                spots.append(m["spot"])
+            legs.append({"qty": lg["qty"], "strike": lg["strike"], "right": lg["right"],
+                         "expiry": lg.get("expiry_listed") or lg["expiry"], "root": lg["tradingClass"],
+                         "open_price": lg.get("open_price"),
+                         "mark": {"mid": m["mid"], "iv": m["iv"]} if m else None})
+        margin = head.get("margin")
+        n_closed = closed.get((t["account"], t["trade_id"]), 0)
+        trades.append({"id": f"{alias}:{t['trade_id']}", "trade_id": t["trade_id"], "name": t["trade_name"],
+                       "account": alias, "underlying": t["underlying"], "strategy": None,
+                       "spot": spots[0] if spots else None,
+                       "margin": margin if ok(margin) and margin > 0 else None,
+                       "opened": _opened(head.get("open_date")), "legs": legs,
+                       "one_pnl": None if n_closed else 0.0, "realized_missing": bool(n_closed), "closed_legs": n_closed})
+    margins = {a: {"nav": b.get("NetLiquidation"), "excess": b.get("ExcessLiquidity"),
+                   "available": b.get("AvailableFunds"), "maint": b.get("MaintMarginReq"),
+                   "currency": b.get("currency")} for a, b in balances.items()}
+    return {"as_of": now.isoformat(), "source": "IBKR marks + ONE trades", "trades": trades, "margins": margins,
+            "unmatched_legs": unmatched, "unmapped_one_accounts": sorted(unmapped)}
+
+
+def read_one(settings: dict, as_of) -> tuple[list[dict], list[dict], list[dict]] | None:
+    """(open ONE trades, trade header rows, every leg) from the newest report, or None when there is none."""
+    from trading_hub.positions.service import config
+    path = one_reader.find_default_csv(config(settings)["one_export_dirs"])
+    if not path:
+        return None
+    rows: list[dict] = []
+    legs = one_reader.read_summary_report(path, collect_trades=rows, as_of=as_of)
+    return one_reader.extract_one_trades(legs), rows, legs
+
+
+def feed(st: Any, cycle: dict, now: datetime) -> dict | None:
+    """Build and store the inputs from a risk cycle's private `_feed` part. None when ONE is missing."""
+    from . import inputs
+    raw = cycle.get("_feed")
+    one = read_one(st.settings, clock.us_date(now)) if raw else None
+    if not one:
+        return None
+    from trading_hub.positions.service import config
+    data = build(one[0], one[1], raw["marks"], config(st.settings)["account_map"], raw["balances"], now, one[2])
+    return inputs.set_inputs(st, data)

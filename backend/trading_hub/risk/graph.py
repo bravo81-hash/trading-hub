@@ -42,7 +42,7 @@ def trade_graph(trade: dict, now: datetime, days: float = 0, dv: float = 0.0, rn
     """C5: one trade's risk graph, Greeks and worst case in range (all model-priced)."""
     t = prep(trade, now)
     if not t["priced"]:
-        return {"id": t.get("id"), "status": "missing", "why": "no spot or no open legs", "trade": _public(t, now)}
+        return {"id": t.get("id"), "status": "missing", "why": t["unpriced_why"], "trade": _public(t, now)}
     xs = xs_pct(rng, n)
     c = curves(t, xs, now, days, dv)
     return {"id": t.get("id"), "status": "ok", "model": True, "xs": xs, "spot": t["spot"],
@@ -99,7 +99,7 @@ def _book(trades: list[dict], now: datetime, account: str | None = None,
         if account not in (None, ALL) and raw.get("account") != account:
             continue
         t = prep(raw if rut_beta is None or raw.get("underlying") != "RUT" else {**raw, "beta": rut_beta}, now)
-        (out if t["priced"] else skipped).append(t if t["priced"] else t.get("id"))
+        (out if t["priced"] else skipped).append(t if t["priced"] else f"{t.get('id')} ({t['unpriced_why']})")
     return out, skipped
 
 

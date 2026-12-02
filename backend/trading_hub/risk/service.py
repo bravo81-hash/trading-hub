@@ -12,7 +12,7 @@ from typing import Any
 from trading_hub.core import clock
 from trading_hub.positions.service import Aliases
 
-from . import metrics
+from . import feed, metrics
 
 SCOPE = "Open options in each account. Stock and ETF holdings and fully closed positions are not in the risk book."
 
@@ -68,4 +68,10 @@ async def run_cycle(ib: Any, settings: dict, iv_cache: metrics.IvCache | None = 
         "captured_at": now.isoformat(), "trade_date": as_of.isoformat(), "scope": SCOPE,
         "accounts": [alias(a) for a in ids], "missing_accounts": missing,
         "worst_headroom_pct": worst, "iv": iv, "book": book, "per_account": per_account,
+        # private (never sent to the page): what risk/feed.py prices ONE's trades with
+        "_feed": {"marks": feed.ibkr_marks(opts, greeks, pnl, alias), "balances": {alias(a): v for a, v in balances.items()}},
     }
+
+
+def public(result: dict | None) -> dict | None:
+    return None if result is None else {k: v for k, v in result.items() if not k.startswith("_")}

@@ -24,4 +24,4 @@ CREATE TABLE IF NOT EXISTS iv_daily (
 freshness.register("ibkr_risk", "IBKR Greeks & margin", 10)
 
 # C3: option marks fed to the model (risk/inputs.py).
-freshness.register("risk_marks", "Option marks (Risk)", 5)
+freshness.register("risk_marks", "Option marks (Risk)", 12)  # fed every 5-minute risk cycle

@@ -105,8 +105,12 @@ def prep(t: dict, now: datetime) -> dict:
         legs.append({**lg, "vol": vol, "mid": mk.get("mid") if ok(mk.get("mid")) else None,
                      "iv_src": "TWS" if ok(iv) and 0.01 < iv < 3 else ("expiry average" if alt else "default 20%")})
     t["legs"] = legs
-    if not legs or not ok(t.get("spot")):
-        t.update(priced=False, model0=None, pnl_now=None, basis="partial", marked=False)
+    if not legs or not ok(t.get("spot")) or t.get("realized_missing"):
+        # realized_missing: the trade has closed legs whose P&L the inputs don't carry (feed.py),
+        # so its P&L and worst case can't be stated: unpriced, never counted from zero
+        why = ("no legs" if not legs else "no underlying price" if not ok(t.get("spot"))
+               else f"{t.get('closed_legs') or 'some'} closed leg(s): realised P&L not in the ONE report")
+        t.update(priced=False, model0=None, pnl_now=None, basis="partial", marked=False, unpriced_why=why)
         return t
     t["priced"] = True
     t["first_exp"] = min(lg["exp_at"] for lg in legs)

@@ -34,7 +34,10 @@ def _inputs() -> tuple[object, dict | None]:
 
 def _meta(st, data: dict | None) -> dict:
     return {"freshness": st.fresh.status("risk_marks"), "as_of": (data or {}).get("as_of"),
-            "source": (data or {}).get("source"), "demo": bool((data or {}).get("demo")), "model": True}
+            "source": (data or {}).get("source"), "demo": bool((data or {}).get("demo")), "model": True,
+            # live feed coverage: ONE legs with no IBKR mark, ONE accounts with no alias (left out)
+            "unmatched_legs": (data or {}).get("unmatched_legs") or 0,
+            "unmapped_one_accounts": (data or {}).get("unmapped_one_accounts") or []}
 
 
 def _missing(st) -> dict:

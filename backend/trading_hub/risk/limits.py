@@ -58,6 +58,8 @@ def id_worst(t: dict) -> float | None:
     # from: od desk/a14rules.py:180
     if any(lg.get("open_price") is None or lg.get("strike") is None for lg in t["legs"]):
         return None
+    if t.get("realized_missing"):  # closed legs with unknown P&L (feed.py): no worst case from zero
+        return None
     pos: dict = {}
     for lg in t["legs"]:
         k = (str(lg["expiry"])[:10], float(lg["strike"]), lg["right"])
