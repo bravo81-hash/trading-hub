@@ -131,3 +131,11 @@ def test_today_pick_ranks_cells_and_keeps_unknowns_unknown():
     rut = [c for c in out["cells"] if c["sym"] == "RUT"]
     assert all(c["best"] is None for c in rut) and rut[0]["checks"][0]["ok"] is None  # no RUT trend: unknown
     assert "error" in pick.today(None, ivts=None, front=None, stats=st, evidence_trades=[], gates={}, rv={})
+
+
+def test_fly_filters_and_skew_test_on_each_candidate():
+    out = a14.scan(blob(), rv={"SPX": 0.12}, symbols=("SPX",), settings={"index": {"bwb_filters": {"max_loss_usd_max": 1.0}}})
+    c = out["candidates"][0]
+    assert set(c["filters"]) == {"delta", "theta", "vega", "debit %", "max loss", "skew"}
+    assert c["filters"]["max loss"]["ok"] is False  # the setting overrides FLY's default
+    assert c["body_rich"] is not None and a14.body_rich([6000, 5900, 5775], [0.15, 0.16, 0.18]) == round(16 - (18 + 125 / 225 * -3), 3)

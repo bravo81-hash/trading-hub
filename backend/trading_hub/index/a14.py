@@ -162,8 +162,10 @@ def trend(closes, on: str | None = None) -> dict | None:
 # from: OD desk/a14.py:193
 def scan(blob: dict | None, *, rv: dict | None = None, typical: dict | None = None, symbols=("SPX", "RUT"),
          dte_min=rules.DTE_LO, dte_max=rules.DTE_HI, exit_days=None, vol_basis="rv20", vol_custom=None,
-         min_credit=-1.0, up_lo=-1.5, up_hi=1.0) -> dict:
-    """Every put BWB on the fetched chain in the DTE window, ranked later by the caller. ``rv``: {sym: 20-day realised}."""
+         min_credit=-1.0, up_lo=-1.5, up_hi=1.0, settings: dict | None = None) -> dict:
+    """Every put BWB on the fetched chain in the DTE window, ranked later by the caller. ``rv``: {sym: 20-day realised}.
+    Each candidate also carries FLY's skew test (`body_rich`) and $-greek filters (F4), from `index.bwb_filters`."""
+    filters = {**BWB_FILTERS, **((settings or {}).get("index", {}) or {}).get("bwb_filters", {})}
     if not blob:
         return {"error": "No chain yet: press Fetch chain (TWS must be connected)."}
     rv = rv or {}
@@ -244,7 +246,9 @@ def scan(blob: dict | None, *, rv: dict | None = None, typical: dict | None = No
                      "upper_pct": 100 * (C[j, 0] / S0 - 1), "short_pct": short_pct, "atm_iv": atm,
                      "short_sd": (C[j, 1] / F0 - 1) / (atm * math.sqrt(T)),
                      "usual": bool(S0 * 0.99 <= C[j, 0] <= S0 * 1.01 and -3.5 <= short_pct <= -0.5),
-                     "rule": in_rule, "legs": legs(sm["cls"] or sym, e, C[j])}
+                     "rule": in_rule, "legs": legs(sm["cls"] or sym, e, C[j]),
+                     "body_rich": body_rich(C[j], ivs[j])}
+                c["filters"] = fly_filters(c, filters)
                 cands.append(c)
                 b = round(short_pct * 2) / 2
                 cur = heat.setdefault((sym, e), {}).get(b)
@@ -257,6 +261,41 @@ def scan(blob: dict | None, *, rv: dict | None = None, typical: dict | None = No
     return {**meta, "candidates": cands, "heat": heat_out,
             "params": {"exit_days": exit_days or "auto", "vol_basis": vol_basis, "hold": typical or {},
                        "stress": {"move": STRESS_MOVE, "vol": STRESS_VOL}}}
+
+
+# F4: FLY's put BWB filters (strategies.py DEFAULTS[put_bwb]), in $ per lot as FLY reads them
+BWB_FILTERS = {"delta_abs_max_usd": 15.0, "theta_min_usd": 5.0, "vega_min_usd": -500.0, "vega_max_usd": 50.0,
+               "debit_pct_max": 25.0, "max_loss_usd_max": 9000.0, "body_rich_min_volpts": -0.3}
+
+
+# from: FLY strategies.py:575 (body_rich_volpts; strikes and smile IVs instead of Leg objects)
+def body_rich(K, ivs) -> float | None:
+    """Shorts' IV minus the straight line between the wings' IVs at the short strike, vol points. Positive: the shorts
+    are rich against the wings (a cheaper butterfly). A skew that tilts evenly leaves it unchanged."""
+    up, sh, lo = (float(x) for x in K)
+    iu, ish, il = (float(x) * 100 for x in ivs)
+    if up <= lo:
+        return None
+    w = (sh - lo) / (up - lo)
+    return round(ish - (il + w * (iu - il)), 3)
+
+
+# from: FLY strategies.py:491 (_check_filters, put BWB side)
+def fly_filters(c: dict, f: dict) -> dict:
+    """{name: {ok, value, rule}}: FLY's filters on one candidate. Heuristic (FLY: no backtest)."""
+    debit_pct = -c["credit"] / c["U"] * 100 if c["U"] else None
+    br = c.get("body_rich")
+    return {
+        "delta": {"ok": abs(c["delta"]) <= f["delta_abs_max_usd"], "value": c["delta"], "rule": f"|Δ| ≤ ${f['delta_abs_max_usd']:.0f}/pt"},
+        "theta": {"ok": c["theta"] >= f["theta_min_usd"], "value": c["theta"], "rule": f"θ ≥ ${f['theta_min_usd']:.0f}/day"},
+        "vega": {"ok": f["vega_min_usd"] <= c["vega"] <= f["vega_max_usd"], "value": c["vega"],
+                 "rule": f"ν in ${f['vega_min_usd']:.0f}..${f['vega_max_usd']:.0f}"},
+        "debit %": {"ok": None if debit_pct is None else debit_pct <= f["debit_pct_max"], "value": debit_pct,
+                    "rule": f"debit ≤ {f['debit_pct_max']:.0f}% of the upper width"},
+        "max loss": {"ok": c["risk"] <= f["max_loss_usd_max"], "value": c["risk"], "rule": f"max loss ≤ ${f['max_loss_usd_max']:,.0f}"},
+        "skew": {"ok": None if br is None else br >= f["body_rich_min_volpts"], "value": br,
+                 "rule": f"shorts' IV ≥ {f['body_rich_min_volpts']:+.1f} vol pts against the line between the wings"},
+    }
 
 
 def legs(cls: str, expiry: str, K) -> list[dict]:
