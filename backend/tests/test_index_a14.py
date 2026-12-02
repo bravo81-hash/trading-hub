@@ -12,6 +12,8 @@ from trading_hub.review.backtest import put_price
 
 NOW = datetime(2026, 12, 2, 11, 0, tzinfo=clock.ET)  # Wednesday
 EXP = "20270122"  # Friday, 51 DTE: inside the rule's 42-56 window
+EXP2 = "20270115"  # 44 DTE: a calendar's front month (lower IV: contango)
+DTES = {EXP: 51, EXP2: 44}
 SPOT = 6000.0
 
 
@@ -26,13 +28,13 @@ class FakeChain:
 
     async def option_params_for(self, sym):
         strikes = [float(k) for k in range(4500, 6600, 5)]
-        return self.spot, {EXP: ("SPXW", strikes, EXP), "20261204": ("SPXW", strikes, "20261204")}
+        return self.spot, {e: ("SPXW", strikes, e) for e in (EXP, EXP2, "20261204")}
 
     async def quotes(self, sym, grid):
-        T = 51 / 365
         rows = []
         for e, k, r, _cls in grid:
-            iv = smile_iv(k)
+            T = DTES[e] / 365
+            iv = smile_iv(k, T=T) - (0.01 if e == EXP2 else 0)
             p = float(put_price(SPOT, k, T, iv))
             if r == "C":
                 p = p + SPOT - k  # parity with zero rates
@@ -47,7 +49,7 @@ def blob():
 def test_fetch_chain_keeps_rule_expiry_and_fits_iv():
     b = blob()
     rows = b["symbols"]["SPX"]["rows"]
-    assert {r["expiry"] for r in rows} == {EXP}  # 2 DTE expiry is outside 7-110
+    assert {r["expiry"] for r in rows} == {EXP, EXP2}  # 2 DTE expiry is outside 7-110
     assert all(r["trading_class"] == "SPXW" for r in rows)
     sm = a14.smiles(b["symbols"]["SPX"])[EXP]
     assert abs(sm["F"] - SPOT) < 1
@@ -61,7 +63,7 @@ def test_scan_ranks_and_labels():
     assert c["rule"] and c["upper"] > c["short"] > c["lower"] and c["L"] >= c["U"]
     assert c["h"] == a14.DEFAULT_HOLD and c["risk"] > 0
     assert [lg["qty"] for lg in c["legs"]] == [1, -2, 1] and c["legs"][0]["tradingClass"] == "SPXW"
-    assert out["heat"] and out["heat"][0]["expiry"] == EXP
+    assert {h["expiry"] for h in out["heat"]} == {EXP, EXP2}
 
 
 def test_scan_without_chain_is_an_error_not_empty():
@@ -108,3 +110,24 @@ def test_f49_tent_from_the_chain():
     assert rule["lots"] == int(rule["lots_full"] * 0.5) or rule["lots"] <= rule["lots_full"]
     assert out["RUT"]["note"].startswith("No chain")
     assert f49.scan(blob(), {}, 200000)["SPX"]["cands"][0]["lots"] is None  # unknown size: lots missing, not zero
+
+
+def test_today_pick_ranks_cells_and_keeps_unknowns_unknown():
+    from trading_hub.index import pick
+    rows = [{"strategy": "A14", "open": False, "ret": 6.0, "dit": 12, "dte0": 49, "vs20": 1.2},
+            {"strategy": "A14", "open": False, "ret": -4.0, "dit": 20, "dte0": 50, "vs20": -0.5},
+            {"strategy": "A14", "open": False, "ret": 8.0, "dit": 16, "dte0": 45, "vs20": 0.4},
+            {"strategy": "TimeEdge", "open": False, "ret": 3.0, "dit": 5, "dte0": 15, "vs20": 0.1}]
+    st = pick.a14_stats(rows, {"SPX": {"vs_sma20": 1.0}})
+    assert st["n"] == 3 and st["by_dte"]["46–70"]["n"] == 2 and pick.typical_hold(st) == {"46–70": 16.0}
+    out = pick.today(blob(), ivts=0.85, front=0.8, stats=st, evidence_trades=[{"vix_vix3m": 0.8, "pnl": 100.0}],
+                     gates={"SPX": [{"name": "TimeEdge", "pass": None, "checks": [{"label": "x", "ok": None, "value": "–"}]}]},
+                     rv={"SPX": 0.12})
+    spx = {c["structure"]: c for c in out["cells"] if c["sym"] == "SPX"}
+    assert spx["bwb"]["best"]["structure"] == "bwb" and spx["bwb"]["checks_ok"]
+    assert spx["calendar"]["best"] and spx["calendar"]["best"]["legs"][0]["qty"] == -1
+    assert not spx["calendar"]["checks_ok"] and "not all known" in spx["calendar"]["checks"][1]["text"]
+    assert out["pick"] == {"sym": "SPX", "structure": "bwb", "checks_ok": True}
+    rut = [c for c in out["cells"] if c["sym"] == "RUT"]
+    assert all(c["best"] is None for c in rut) and rut[0]["checks"][0]["ok"] is None  # no RUT trend: unknown
+    assert "error" in pick.today(None, ivts=None, front=None, stats=st, evidence_trades=[], gates={}, rv={})
