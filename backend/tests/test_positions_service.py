@@ -154,3 +154,10 @@ def test_empty_commission_report_is_pending_not_zero(kv):
     assert res["fills_today"][0]["commission"] is None
     [f] = [x for x in res["import_files"] if x["account"] == "MGN"]
     assert f["commission_pending"] == 1
+
+
+def test_ignored_one_group_is_left_out(kv):
+    settings = {**SETTINGS, "positions": {"one_accounts": {}, "ignore_one_accounts": ["TESTGRP"]}}
+    res = asyncio.run(service.run_cycle(StubIB(), settings, kv, None, now=NOW, one_path=ONE_CSV))
+    assert res["recon"]["unmapped_one_groups"] == {}
+    assert not any(f["status"] == "ONE_ONLY" for fs in res["recon"]["accounts"].values() for f in fs)

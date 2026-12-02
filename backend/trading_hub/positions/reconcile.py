@@ -734,7 +734,12 @@ def reconcile_snapshots(ibkr_snapshot, one_snapshot, cfg, now=None):
 
     fill_map = build_fill_price_map(ibkr_snapshot.get("fills_today", []))
     ibkr_net = net_ibkr(ibkr_snapshot["legs"], fill_map)
-    one_net, unmapped = net_one(one_snapshot["positions"], account_map)
+    # TM only hid ignored groups when printing; here they are left out of the
+    # diff and the unmapped warning so a test group can't raise findings.
+    ignored = set(ignore)
+    one_net, unmapped = net_one(
+        [p for p in one_snapshot["positions"]
+         if normalize_account_name(p["account"]) not in ignored], account_map)
 
     ibkr_by_acct = defaultdict(list)
     for r in ibkr_net:
@@ -775,6 +780,8 @@ def reconcile_snapshots(ibkr_snapshot, one_snapshot, cfg, now=None):
     # they never surface as a finding -- carry them through explicitly.
     ghosts = []
     for g in one_snapshot.get("ghost_trades", []) or []:
+        if normalize_account_name(g["account"]) in ignored:
+            continue
         ghosts.append({**g,
                        "ibkr_account": resolve_one_account(g["account"],
                                                            account_map)})
@@ -784,6 +791,8 @@ def reconcile_snapshots(ibkr_snapshot, one_snapshot, cfg, now=None):
     # finding either.  Carry them through or the day after expiry looks clean.
     unsettled = []
     for t in one_snapshot.get("unsettled_trades", []) or []:
+        if normalize_account_name(t["account"]) in ignored:
+            continue
         unsettled.append({**t,
                           "ibkr_account": resolve_one_account(t["account"],
                                                               account_map)})
