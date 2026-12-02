@@ -15,7 +15,7 @@ from typing import Any
 
 from trading_hub.core import clock
 
-from . import canonical, flex_export, naming_check, one_reader, reconcile, settlement, snapshots
+from . import canonical, flex_export, naming_check, one_reader, reconcile, settlement, snapshots, structures
 
 log = logging.getLogger(__name__)
 
@@ -56,16 +56,31 @@ def config(settings: dict) -> dict:
 
 
 class Aliases:
-    """IBKR account ID -> alias. An ID not in settings shows as 'unmapped …1234'."""
+    """IBKR account ID -> alias. IDs not in settings become "Account 1", "Account 2", ...
 
-    def __init__(self, accounts: dict | None):
-        self.by_id = {str(v): k for k, v in (accounts or {}).items() if v}
+    numbered by sorted ID among ``known`` (every ID in the snapshot), so the
+    labels are stable between cycles and carry no fragment of the ID.
+    """
+
+    def __init__(self, accounts: dict | None, known=()):
+        self.by_id = {str(v): k for k, v in (accounts or {}).items() if v and v != "U0000000"}
+        unmapped = sorted({str(a).strip() for a in known if str(a).strip()} - set(self.by_id))
+        self.extra = {a: f"Account {n}" for n, a in enumerate(unmapped, start=1)}
+
+    @classmethod
+    def for_snapshot(cls, accounts: dict | None, snap: dict) -> "Aliases":
+        ids = list(snap.get("managed_accounts") or [])
+        for key in ("legs", "fills_today", "cancelled_fills"):
+            ids += [r.get("account") for r in snap.get(key) or []]
+        return cls(accounts, [i for i in ids if i])
 
     def __call__(self, account_id: Any) -> str:
         a = str(account_id or "").strip()
         if not a:
             return ""
-        return self.by_id.get(a) or f"unmapped …{a[-4:]}"
+        if a not in self.by_id and a not in self.extra:
+            self.extra[a] = f"Account {len(self.extra) + 1}"
+        return self.by_id.get(a) or self.extra[a]
 
     def snapshot(self, snap: dict) -> dict:
         """Copy of an IBKR snapshot with every account ID replaced by its alias."""
@@ -117,11 +132,11 @@ async def run_cycle(ib: Any, settings: dict, kv: Kv, prints: settlement.PrintCac
                     now: datetime | None = None, one_path: str | None = None) -> dict:
     """Everything the Positions tab shows, in one dict. Raises nothing for missing ONE data."""
     cfg = config(settings)
-    aliases = Aliases(settings.get("accounts"))
     now = now or datetime.now(timezone.utc)
 
     raw = await canonical.build_snapshot(ib, now=now)
     raw, completeness, journal = flex_export.update_execution_journal(raw, kv.get("flex_journal"), now=now)
+    aliases = Aliases.for_snapshot(settings.get("accounts"), raw)
     kv.put("flex_journal", journal)
     ibkr = aliases.snapshot(raw)
 
@@ -156,6 +171,7 @@ async def run_cycle(ib: Any, settings: dict, kv: Kv, prints: settlement.PrintCac
         "one_error": one_error,
         "recon": None,
         "naming": [],
+        "held": structures.aggregate(structures.rows_from_legs(ibkr["legs"])),
     }
     if one is not None:
         recon = reconcile.reconcile_snapshots(ibkr, one, cfg, now=now)

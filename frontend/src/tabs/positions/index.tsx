@@ -5,9 +5,9 @@ import { Banner, Column, FreshChip, Info, Panel, Pill, SubTabs, Table, Tag, Tile
 import { day, num, pnl, signClass, timeET } from "../../ui/fmt";
 import { go, useRoute } from "../../ui/route";
 import { useHub } from "../../shell/context";
-import type { Activity, Finding, Ghost, ImportFile, Leg, Naming, PositionsResponse, Result, Status, Unsettled } from "./types";
+import type { Activity, Finding, Ghost, Held, ImportFile, Leg, Naming, PositionsResponse, Result, Status, Unsettled } from "./types";
 
-type Sub = "recon" | "changes" | "import" | "naming" | "cost" | "legs";
+type Sub = "recon" | "held" | "changes" | "import" | "naming" | "cost" | "legs";
 
 const STATUS: Record<Status, { tone: Tone; text: string; why: string }> = {
   QTY_MISMATCH: { tone: "r", text: "Qty differs", why: "IBKR and ONE hold different quantities of this contract." },
@@ -27,7 +27,7 @@ const inAccount = (acct: string | null | undefined, sel: string) => sel === "All
 export default function PositionsTab() {
   const { account, openDrawer, refreshTick } = useHub();
   const route = useRoute();
-  const sub = (["recon", "changes", "import", "naming", "cost", "legs"].includes(route.sub) ? route.sub : "recon") as Sub;
+  const sub = (["recon", "held", "changes", "import", "naming", "cost", "legs"].includes(route.sub) ? route.sub : "recon") as Sub;
   const [data, setData] = useState<PositionsResponse | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -74,6 +74,7 @@ export default function PositionsTab() {
       <Panel title="Positions" info="IBKR is the source of truth. ONE is checked against it every 30 seconds while the market is open. Nothing on this page can place an order." right={header}>
         <SubTabs<Sub> value={sub} onChange={(s) => go("positions", s)} items={[
           { id: "recon", label: "Reconciliation", badge: actionable?.length },
+          { id: "held", label: "By ticker" },
           { id: "changes", label: "Changes today", badge: changes.length },
           { id: "import", label: "ONE import file", badge: files.filter((f) => f.status !== "COMPLETE").length },
           { id: "naming", label: "Names", badge: badNames },
@@ -88,6 +89,7 @@ export default function PositionsTab() {
       {r && r.unlabelled_exec_times > 0 && <Banner tone="a" title="Fill times without a time zone">TWS sent {r.unlabelled_exec_times} execution time(s) with no zone. Restart TWS before trusting today's fill times.</Banner>}
 
       {r && sub === "recon" && <ReconView r={r} findings={findings} actionable={actionable} unsettled={unsettled} ghosts={ghosts} busted={busted.length} openDrawer={openDrawer} />}
+      {r && sub === "held" && <HeldView held={r.held} account={account} openDrawer={openDrawer} />}
       {r && sub === "changes" && <ChangesView rows={changes} openDrawer={openDrawer} />}
       {r && sub === "import" && <ImportView files={files} />}
       {r && sub === "naming" && <NamingView rows={naming} />}
@@ -249,6 +251,23 @@ function LegsView({ legs }: { legs: Leg[] }) {
         { key: "q", label: "Qty", align: "r", render: (l) => <V v={qty(l.qty)} why="—" className={signClass(l.qty)} /> },
         { key: "p", label: "Avg price", align: "r", render: (l) => <V v={px(l.avg_price)} why="—" /> },
       ]} rows={legs} rowKey={(l) => `${l.account}|${l.label}`} empty="No positions." />
+    </Panel>
+  );
+}
+
+function HeldView({ held, account, openDrawer }: { held: Record<string, Held>; account: string; openDrawer: OpenDrawer }) {
+  const rows = Object.values(held).filter((h) => account === "All" || h.accounts.includes(account));
+  const tone = (b: string): Tone => (b.startsWith("Long") ? "g" : b.startsWith("Short") ? "r" : "n");
+  return (
+    <Panel title="Held by ticker" info="Every position grouped by underlying, with rough structure names per account. The Stocks tab uses this for its Already held badge." right={<Tag kind="heuristic" />}>
+      <Table columns={[
+        { key: "t", label: "Ticker", render: (h: Held) => <b>{h.ticker}</b> },
+        { key: "a", label: "Accounts", render: (h) => h.accounts.join(", ") },
+        { key: "s", label: "Structures", render: (h) => <>{h.structures.join(" · ")}{h.multi && <span className="tag" title="More than one structure on this ticker">multiple</span>}</> },
+        { key: "b", label: "Direction", render: (h) => <Pill tone={tone(h.bias)}>{h.bias}</Pill> },
+        { key: "sh", label: "Shares", align: "r", render: (h) => h.shares ? <span className="num">{num(h.shares)}</span> : <span className="muted">—</span> },
+      ]} rows={rows} rowKey={(h) => h.ticker} empty="No positions."
+        onRowClick={(h) => openDrawer({ title: h.ticker, sub: `${h.bias} · ${h.accounts.join(", ")}`, body: <ul style={{ paddingLeft: 16 }}>{h.legs.map((x) => <li key={x} className="num">{x}</li>)}</ul> })} />
     </Panel>
   );
 }

@@ -31,7 +31,7 @@ from zoneinfo import ZoneInfo
 
 from . import canonical as canonical_engine
 
-DEFAULT_TZ = "Australia/Melbourne"       # ONE runs in Bhavik's local time
+DEFAULT_TZ = "Australia/Sydney"          # ONE runs in local time (same rules as Melbourne); as live TM
 TRADING_TZ = ZoneInfo("America/New_York")
 
 HEADER = ["DateTime", "Buy/Sell", "AssetClass", "Symbol", "Quantity",
@@ -191,6 +191,56 @@ def is_advisor_master(account) -> bool:
     return str(account or "").strip().upper().startswith("F")
 
 
+def drop_covered_master_fills(others: list[dict], master_fills: list[dict]):
+    """Drop advisor-master fills that the client accounts' own fills already cover.
+
+    # from: live TWS Matcher flex_export.py drop_covered_master_fills (2 Dec).
+    A session connected when IBKR allocates the order receives each client's
+    execution as well as the master's, so the master copy is a duplicate. The
+    client copies can carry a different price and time (IBKR re-books them at
+    the order's average price at the end of the day: 1 Dec RUT butterfly,
+    master 19.13/19.14/19.15, clients 19.13875), so the match is by contract
+    and side. Live TM drops the master's fills when the clients' shares reach
+    at least the master's (clients can over-cover: an allocation plus a later
+    client-only fill, or the original executions plus the re-booking). Here
+    only client fills that look like the same allocation count towards that:
+    price inside the master's price range and not earlier than the master's
+    first fill (Codex on #9). Otherwise the master keeps them (and the file
+    stays POSSIBLY_INCOMPLETE unless allocation explains them).
+    Returns ``(others, remaining_master_fills)``.
+    """
+    def side_key(f):
+        return _option_key(f)[1:] + (f.get("side"),)
+
+    masters: dict[tuple, list[dict]] = defaultdict(list)
+    for f in master_fills:
+        masters[side_key(f)].append(f)
+    clients: dict[tuple, list[dict]] = defaultdict(list)
+    for f in others:
+        if _option_key(f) and not is_advisor_master(f.get("account")):
+            clients[side_key(f)].append(f)
+
+    def shares(rows):
+        return sum(abs(float(r.get("shares") or 0)) for r in rows)
+
+    covered = set()
+    for k, ms in masters.items():
+        lo = min(float(m.get("price") or 0) for m in ms) - 1e-6
+        hi = max(float(m.get("price") or 0) for m in ms) + 1e-6
+        first = min((t for t in (_parse_fill_time(m.get("time")) for m in ms) if t), default=None)
+        if first is None:
+            continue
+        def same_allocation(c):
+            t = _parse_fill_time(c.get("time"))
+            return t is not None and t >= first and lo <= float(c.get("price") or 0) <= hi
+
+        same_alloc = [c for c in clients.get(k) or [] if same_allocation(c)]
+        q = shares(ms)
+        if q > 0 and shares(same_alloc) >= q - 1e-9:
+            covered.add(k)
+    return others, [f for f in master_fills if side_key(f) not in covered]
+
+
 def allocate_advisor_fills(fills: list[dict], baseline: dict,
                            positions: dict) -> list[dict]:
     """Move fills booked to an advisor master onto its client accounts.
@@ -210,33 +260,7 @@ def allocate_advisor_fills(fills: list[dict], baseline: dict,
         return fills
     others = [f for f in fills if not any(f is m for m in master_fills)]
 
-    # A session already connected when IBKR allocates the order does receive
-    # each client's execution, a moment after the master's.  The master copy
-    # is then a duplicate: drop it once client fills of the same contract,
-    # side and price, within a minute, add up to it.
-    claimed: set[int] = set()
-    unallocated = []
-    for master in master_fills:
-        contract = _option_key(master)[1:]
-        master_time = _parse_fill_time(master.get("time"))
-        matches = []
-        for i, fill in enumerate(others):
-            key = _option_key(fill)
-            fill_time = _parse_fill_time(fill.get("time"))
-            if (i not in claimed and key and key[1:] == contract and
-                    fill.get("side") == master.get("side") and
-                    abs(float(fill.get("price") or 0) -
-                        float(master.get("price") or 0)) <= 1e-6 and
-                    master_time and fill_time and
-                    abs((fill_time - master_time).total_seconds()) <= 60):
-                matches.append(i)
-        if matches and abs(sum(abs(float(others[i].get("shares") or 0))
-                               for i in matches) -
-                           abs(float(master.get("shares") or 0))) <= 1e-9:
-            claimed.update(matches)
-        else:
-            unallocated.append(master)
-    master_fills = unallocated
+    others, master_fills = drop_covered_master_fills(others, master_fills)
     if not master_fills:
         return others
 
@@ -465,6 +489,16 @@ def update_execution_journal(ibkr_snapshot: dict, journal: dict | None = None,
                                       key=lambda row: str(row.get("time") or ""))}, completeness, state
 
 
+def _num(x: float, places: int = 6) -> str:
+    """Plain decimal without float noise or rounding to 6 significant digits.
+
+    # from: live TWS Matcher flex_export.py _num. ``:g`` wrote 19.13875 as
+    # 19.1388 and NetCash 12345.67 as 12345.7.
+    """
+    s = f"{round(float(x), places):.{places}f}".rstrip("0").rstrip(".")
+    return "0" if s in ("-0", "") else s
+
+
 def fill_to_row(f: dict, tz=None) -> list:
     shares = abs(float(f["shares"]))
     signed = shares if f["side"] == "BOT" else -shares
@@ -478,11 +512,11 @@ def fill_to_row(f: dict, tz=None) -> list:
         "BUY" if signed > 0 else "SELL",
         "OPT",
         osi_symbol(f["tradingClass"], f["expiry"], f["right"], float(f["strike"])),
-        f"{signed:g}",
-        f"{price:g}",
-        ("" if commission is None else f"{comm:g}"),
+        _num(signed),
+        _num(price),
+        ("" if commission is None else _num(comm)),
         f["underlying"],
-        f"{net_cash:g}",
+        _num(net_cash, 2),
     ]
 
 
