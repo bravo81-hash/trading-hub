@@ -1,0 +1,67 @@
+"""Risk & P&L tab API, risk book part (C2). Read-only: nothing here talks to an order path."""
+from __future__ import annotations
+
+import asyncio
+import logging
+
+from fastapi import APIRouter, Depends, HTTPException
+
+from trading_hub import state
+from trading_hub.core import clock, security
+from trading_hub.risk import metrics, service
+
+log = logging.getLogger(__name__)
+router = APIRouter(prefix="/api/risk", tags=["risk"])
+CYCLE_S = 300  # TM collected Greeks every 5 minutes (they need market-data lines)
+_busy = asyncio.Lock()
+
+
+def _ib(st):
+    if not st.tws or not st.tws.status.connected or st.tws.ib is None:
+        return None
+    return st.tws.ib
+
+
+async def check_now() -> dict:
+    """Run one cycle. 503 when TWS isn't connected."""
+    st = state.get()
+    ib = _ib(st)
+    if ib is None:
+        raise HTTPException(503, (st.tws.status.last_error if st.tws else None) or "TWS is not connected")
+    async with _busy:
+        try:
+            res = await service.run_cycle(ib, st.settings, metrics.IvCache(st.con, st.lock))
+        except Exception as exc:
+            st.fresh.failed("ibkr_risk", str(exc))
+            raise HTTPException(502, f"IBKR risk collection failed: {exc}") from exc
+    st.extras["risk"] = res
+    st.fresh.ok("ibkr_risk")
+    return res
+
+
+async def loop() -> None:
+    """Refresh every CYCLE_S while TWS is connected and the US session is open."""
+    while True:
+        try:
+            if _ib(state.get()) is not None and clock.session_phase() in ("open", "last_hour"):
+                await check_now()
+        except HTTPException:
+            pass
+        except Exception:
+            log.exception("risk cycle failed")
+        await asyncio.sleep(CYCLE_S)
+
+
+@router.get("")
+def get_risk() -> dict:
+    """The last cycle's result. Missing until the first cycle runs; never an empty book."""
+    st = state.get()
+    return {"status": "ok" if st.extras.get("risk") else "missing",
+            "freshness": {s["source"]: s for s in st.fresh.all() if s["source"] in ("ibkr_risk", "tws")},
+            "result": st.extras.get("risk")}
+
+
+@router.post("/check", dependencies=[Depends(security.require_token)])
+async def post_check() -> dict:
+    """Refresh risk data now (POST with token)."""
+    return {"status": "ok", "result": await check_now()}
