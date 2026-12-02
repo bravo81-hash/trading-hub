@@ -610,6 +610,11 @@ def readiness_now(store, now=None, events=None, events_feed=None, a14_stats=None
             notes.append(f"{sym} 20-day trend can't be checked (too few closes): sized as if below it")
         elif not up:
             notes.append(f"{sym} below its 20-day average: SPX calendars entered like this lost on average since 2009 (model)")
+        if not events and feed.get("state") != "ok":
+            # no feed: only the built-in dates were checked, so a PCE / GDP release could be missed
+            sz = step_down(sz)
+            notes.append("Release calendar incomplete (" + (feed.get("note") or feed.get("state") or "feed unavailable")
+                         + "): one step down in case a release is within 3 days")
         if events:
             sz = step_down(sz)
             notes.append("High-impact release within 3 days (" + ", ".join(sorted({e['title'] for e in events})) + "): TimeEdge rule says don't enter into it")

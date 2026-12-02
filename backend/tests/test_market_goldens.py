@@ -216,3 +216,13 @@ def test_breadth_new_lows_need_a_full_252_session_window():
 def test_full_history_covers_the_warning_inputs():
     from trading_hub.market import service
     assert {"SPY", "HYG", "ES=F", "XLK", "XLV"} <= set(service.HISTORY)
+
+
+def test_calendar_sizing_steps_down_when_the_release_feed_is_missing(store):
+    ok = vr.readiness_now(store, events=[], events_feed={"state": "ok", "note": ""})
+    no = vr.readiness_now(store, events=[], events_feed={"state": "failed", "note": "ForexFactory down"})
+    for name in ("Calendar SPX", "Calendar RUT"):
+        a = next(s for s in ok["strategies"] if s["name"] == name)
+        b = next(s for s in no["strategies"] if s["name"] == name)
+        assert any("calendar incomplete" in n for n in b["notes"]) and not any("calendar incomplete" in n for n in a["notes"])
+        assert b["size"] == vr.step_down(a["size"])
