@@ -562,7 +562,8 @@ def readiness_now(store, now=None, events=None, events_feed=None, a14_stats=None
     trends = {}
     for s in ("SPX", "RUT"):
         t = trend(store, s) or {}
-        trends[s] = {"short": t.get("vs_sma20"), "short_up": (t.get("vs_sma20") or 0) > 0}
+        v = t.get("vs_sma20")
+        trends[s] = {"short": v, "short_up": None if v is None else v > 0}  # None: too few closes to tell
     trends["SPX"]["long"] = V["readings"].get("vs200")
     ivts = V["readings"].get("ivts")
     band = ivts_band(ivts)
@@ -578,12 +579,14 @@ def readiness_now(store, now=None, events=None, events_feed=None, a14_stats=None
         hist = "entries below the 20-day average have done worse"
     for sym in ("SPX", "RUT"):
         up = trends[sym]["short_up"]
-        sz, notes = apply(size, a14_steps(band["band"], up, front)), []
+        sz, notes = apply(size, a14_steps(band["band"], bool(up), front)), []  # unknown trend sized as below it
         if band["band"] in ("backwardation", "flat"):
             notes.append(f"VIX/VIX3M {ivts:.3f}: {band['a14']}")
         if band["band"] in ("steep", "normal") and front is not None and front >= FRONT_LINE:
             notes.append(f"VIX9D/VIX {front:.3f} (0.90+): one step down: front of the curve elevated; A14s entered like this did worse in every split since 2011 (model)")
-        if not up:
+        if up is None:
+            notes.append(f"{sym} 20-day trend can't be checked (too few closes): sized as if below it")
+        elif not up:
             notes.append(f"{sym} below its 20-day average: " + (f"one step down with the term structure {band['band']}; {hist}"
                          if band["band"] != "normal" else "no step down with a normal term structure: among the model's best A14 cells since 2009"))
         if sym == "RUT" and rvx is not None and rvx <= 3:
@@ -597,10 +600,13 @@ def readiness_now(store, now=None, events=None, events_feed=None, a14_stats=None
                 notes.append(n)
         strat.append({"name": f"A14 {sym}", "size": sz, "notes": notes or ["no strategy-specific flags"]})
     for sym in ("SPX", "RUT"):
-        sz, notes = apply(size, cal_steps(band["band"], trends[sym]["short_up"])), []
+        up = trends[sym]["short_up"]
+        sz, notes = apply(size, cal_steps(band["band"], bool(up))), []  # unknown trend sized as below it
         if band["band"] in ("backwardation", "flat"):
             notes.append(f"VIX/VIX3M {ivts:.3f}: {band['cal']}")
-        if not trends[sym]["short_up"]:
+        if up is None:
+            notes.append(f"{sym} 20-day trend can't be checked (too few closes): sized as if below it")
+        elif not up:
             notes.append(f"{sym} below its 20-day average: SPX calendars entered like this lost on average since 2009 (model)")
         if events:
             sz = step_down(sz)

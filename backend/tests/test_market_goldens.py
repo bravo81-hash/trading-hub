@@ -183,3 +183,22 @@ def test_breadth_net_advancers_ignore_names_without_a_previous_close():
     px = pd.DataFrame({"A": [10, 11, 12], "B": [10, 11, 12], "NEW": [None, None, 5.0]}, index=idx)
     ad = {d: v for s, d, v in compute_breadth(px, {"A": "Tech", "B": "Tech", "NEW": "Tech"}, []) if s == "BR.SPX.AD"}
     assert ad["2026-01-03"] == 100.0  # two advancers out of the two names that could move
+
+
+def test_breadth_new_lows_ignore_names_without_a_year_of_history():
+    from trading_hub.market.analytics import compute_breadth
+    idx = pd.date_range("2025-01-01", periods=260)
+    down = [300.0 - i for i in range(260)]  # makes a new low every day
+    px = pd.DataFrame({"OLD": down, "NEW": [None] * 200 + [50.0] * 60}, index=idx)
+    nl = {d: v for s, d, v in compute_breadth(px, {"OLD": "Tech", "NEW": "Tech"}, []) if s == "BR.SPX.NL"}
+    assert nl[idx[-1].strftime("%Y-%m-%d")] == 100.0  # NEW has no 52-week low yet, so it is not counted
+
+
+def test_readiness_unknown_rut_trend_is_not_called_below_trend(store, monkeypatch):
+    real = vr.trend
+    monkeypatch.setattr(vr, "trend", lambda st, s: None if s == "RUT" else real(st, s))
+    r = vr.readiness_now(store)
+    assert r["trends"]["RUT"]["short_up"] is None
+    rut = [s for s in r["strategies"] if s["name"].endswith("RUT")]
+    assert all(not any("below its 20-day" in n for n in s["notes"]) for s in rut)
+    assert all(any("can't be checked" in n for n in s["notes"]) for s in rut)

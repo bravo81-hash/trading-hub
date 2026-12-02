@@ -115,10 +115,12 @@ def compute_breadth(px: pd.DataFrame, sp: dict[str, str], ndx: list[str]) -> lis
         cols = [t for t, s in sp.items() if s == sec]
         rows += [(f"BR.SPX.{sec}.50", d.strftime("%Y-%m-%d"), float(v)) for d, v in pct_above(cols, 50).items()]
     sub = px[[c for c in sp if c in px.columns]]
-    chg, n = sub.diff(), sub.notna().sum(axis=1).replace(0, np.nan)
+    chg = sub.diff()
     moved = chg.notna().sum(axis=1).replace(0, np.nan)  # names with a valid daily change (a new listing has none)
     net = (100.0 * ((chg > 0).sum(axis=1) - (chg < 0).sum(axis=1)) / moved).iloc[1:]
-    lows = (100.0 * (sub <= sub.rolling(252, min_periods=200).min()).sum(axis=1) / n).iloc[200:]
+    lo = sub.rolling(252, min_periods=200).min()
+    has = (sub.notna() & lo.notna()).sum(axis=1).replace(0, np.nan)  # names with a full 52-week history
+    lows = (100.0 * (sub <= lo).sum(axis=1) / has).iloc[200:]
     rows += [("BR.SPX.AD", d.strftime("%Y-%m-%d"), float(v)) for d, v in net.dropna().items()]
     rows += [("BR.SPX.NL", d.strftime("%Y-%m-%d"), float(v)) for d, v in lows.dropna().items()]
     return rows
