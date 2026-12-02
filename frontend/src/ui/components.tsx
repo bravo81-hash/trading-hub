@@ -1,5 +1,6 @@
 // Shared building blocks (style checklist item 2). Tabs compose these; they don't restyle them.
 import { ReactNode, useEffect } from "react";
+import { age } from "./fmt";
 
 /** Missing data: an em dash with the reason on hover. Never 0, never PASS. */
 export function Missing({ why }: { why: string }) {
@@ -146,4 +147,28 @@ export function Drawer({ title, sub, onClose, children }: { title: ReactNode; su
 /** Read-only text to copy into TWS (orders/alerts are never placed from here). */
 export function TwsText({ text }: { text: string }) {
   return <div><span className="tag">read-only</span><pre className="tws">{text}</pre></div>;
+}
+
+/** Freshness of one source for a panel header (style checklist item 6). */
+export type FreshState = { label: string; state: "ok" | "stale" | "failed" | "missing"; age_min: number | null; error: string | null; last_ok: string | null };
+const freshTone: Record<FreshState["state"], Tone> = { ok: "g", stale: "a", failed: "r", missing: "n" };
+export function FreshChip({ f, label }: { f: FreshState | null | undefined; label?: string }) {
+  const name = label ?? f?.label ?? "source";
+  const cls = f?.state === "stale" ? "chip warn" : f?.state === "failed" ? "chip bad" : "chip";
+  const tip = !f ? "never fetched" : f.error ?? (f.last_ok ? `last update ${f.last_ok}` : "never fetched");
+  return (
+    <span className={cls} title={tip}>
+      <Dot tone={f ? freshTone[f.state] : "n"} />{name}{" "}
+      {!f || f.state === "missing" ? <Missing why="never fetched" /> : f.state === "failed" ? "failed" : age(f.age_min)}
+    </span>
+  );
+}
+
+/** A one-line alert across a panel: red = act now, amber = check, green = all clear, blue = info. */
+export function Banner({ tone, title, children }: { tone: Tone; title: ReactNode; children?: ReactNode }) {
+  return (
+    <div className={`banner b-${tone}`} role={tone === "r" ? "alert" : "status"}>
+      <b>{title}</b>{children && <div className="bb">{children}</div>}
+    </div>
+  );
 }
