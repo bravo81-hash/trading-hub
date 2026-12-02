@@ -137,3 +137,4 @@ tr.sel td:first-child { box-shadow: inset 2px 0 0 var(--blue); }
   td { padding: 5px 6px; }
   .search { width: 170px; }
 }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 10px; }
