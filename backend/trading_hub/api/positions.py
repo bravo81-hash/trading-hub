@@ -9,7 +9,7 @@ from fastapi.responses import PlainTextResponse
 
 from trading_hub import state
 from trading_hub.core import clock, security
-from trading_hub.positions import service, settlement, snapshots
+from trading_hub.positions import service, settlement, snapshots, structures
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/positions", tags=["positions"])
@@ -88,6 +88,16 @@ def import_file(alias: str) -> PlainTextResponse:
         # ONE rejects a header-only file, so none is offered
         raise HTTPException(404, f"No option fills today for {alias}")
     cfg = service.config(st.settings)
-    body = service.import_csv(raw, service.Aliases(st.settings.get("accounts")), alias, cfg["flex_timezone"])
+    body = service.import_csv(raw, service.Aliases.for_snapshot(st.settings.get("accounts"), raw), alias, cfg["flex_timezone"])
     return PlainTextResponse(body, media_type="text/csv",
                              headers={"Content-Disposition": f'attachment; filename="{meta["file_name"]}"'})
+
+
+@router.get("/held")
+def held() -> dict:
+    """Held tickers for other tabs (Stocks "Already held" badge, A13 conflict check). Missing until a cycle runs."""
+    res = state.get().extras.get("positions")
+    if not res:
+        return {"status": "missing", "captured_at": None, "tickers": None}
+    tickers = {t: {**e, "badge": structures.badge(e)} for t, e in res["held"].items()}
+    return {"status": "ok", "captured_at": res["captured_at"], "tickers": tickers}

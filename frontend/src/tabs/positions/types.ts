@@ -33,11 +33,13 @@ export type Recon = {
   tolerances: { price_abs: number; price_pct: number; expiry_days: number };
 };
 
+export type Held = { ticker: string; accounts: string[]; structures: string[]; legs: string[]; bias: string; multi: boolean; shares: number };
+
 export type Result = {
   captured_at: string; accounts: string[]; legs: Leg[]; fills_today: Fill[]; cancelled_fills: Fill[];
   ibkr_errors: string[]; unlabelled_exec_times: number; import_files: ImportFile[];
   one: { file: string; modified_at: string | null; groups: string[]; trades: number } | null; one_error: string | null;
-  recon: Recon | null; naming: Naming[];
+  recon: Recon | null; naming: Naming[]; held: Record<string, Held>;
 };
 
 export type PositionsResponse = { status: "ok" | "missing"; freshness: Record<string, FreshState>; result: Result | null };

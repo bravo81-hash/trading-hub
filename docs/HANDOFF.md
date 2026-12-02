@@ -99,8 +99,9 @@ Reference: `docs/design/MOCK_DESK_FINAL.html` and `final_1440.png`.
 | P2 Backend foundation | Claude | Done: PR #4 merged 2 Dec; review follow-ups ride in the P3 PR | Done |
 | P3 UI kit + shell | Claude | Done: PR #5 merged 2 Dec (Codex chart-theme note fixed in the C1 PR) | Done |
 | C4 Market | Grok | Can start (P1, P2 merged; screens after P3) | Grok |
-| C1 Positions & reconciliation, part 1 | Claude | PR open 2 Dec: TM engine (A1–A6, A9–A11, A16, C11, K2) + Positions tab | Grok reviews; please diff `positions/` against the live TM (ported from the project-folder copy) |
-| C1 part 2: FA positions + structures (A12, G7c view) | Claude | After part 1 merges | Port PV `scanner/positions.py` |
+| C1 Positions & reconciliation, part 1 | Claude | Done: PR #6 merged 2 Dec | Before X (cutover): diff `positions/` against the live TM on Bhavik's PC (ported from the project-folder copy) |
+| C1 part 2: held by ticker (A12, G7c view) | Claude | PR open 2 Dec | Grok reviews and merges. `GET /api/positions/held` is ready for C6's "Already held" badge and A13 |
+| C2 Risk book & P&L | Claude | Next after C1 part 2 | |
 
 ## Needs review
 
