@@ -261,3 +261,22 @@ def test_api_get_and_token_gates():
         assert c.post("/api/pnl/check").status_code in (401, 403)
         assert c.post("/api/pnl/flex").status_code in (401, 403)
         assert c.post("/api/pnl/check", headers={"X-Hub-Token": security.TOKEN}).status_code == 503
+
+
+def test_closed_contract_is_retired_not_counted_twice(st):
+    seed_close(st)
+    ib = book()
+    ib._pos = []  # everything closed or expired today, nothing open to store
+    ib._fills = []
+    ib._singles[("U1111111", 1)] = NS(value=None, dailyPnL=100.0)
+    first = asyncio.run(today.collect(ib, st, alias, THU_2PM))
+    assert first["accounts"]["MGN"]["by_ticker"]["SPX"]["daily"] == pytest.approx((5000 + 200) * 1.5)
+    nxt = asyncio.run(today.collect(ib, st, alias, datetime(2026, 8, 21, 18, 0, tzinfo=UTC)))
+    assert nxt["marks_since"] == "2026-08-20"
+    assert nxt["accounts"]["MGN"]["by_ticker"] == {}
+
+
+def test_config_flow_with_yaml_date(st, monkeypatch):
+    from trading_hub.api import pnl as pnl_api
+    fake = NS(settings={"accounts": ACCTS, "pnl": {"cash_flows": [{"date": date(2026, 8, 18), "account": "MGN", "amount": 5}]}})
+    assert pnl_api._config_flows(fake) == [{"date": "2026-08-18", "account": "U1111111", "amount": 5}]

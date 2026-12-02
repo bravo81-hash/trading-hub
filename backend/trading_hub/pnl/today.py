@@ -107,7 +107,8 @@ async def collect(ib: Any, store: Store, alias, now: datetime | None = None) -> 
             store.q("SELECT * FROM contract_values WHERE date=?", (prev_date,))} if prev_date else {}
     for k, r in prev.items():  # held at the last close, gone now with no fill today (expired / assigned):
         # value 0 now, and IBKR still reports its daily P&L (TM's day universe kept these too)
-        if k not in con and k[0] in accounts:
+        # A row stored at 0 is a contract that closed that session: retired, not re-added.
+        if k not in con and k[0] in accounts and r["value"] != 0:
             con[k] = {"symbol": r["symbol"], "open": False, "qty": 0.0, "cur": r["currency"]}
 
     values: dict[tuple, float | None] = {}
@@ -132,7 +133,10 @@ async def collect(ib: Any, store: Store, alias, now: datetime | None = None) -> 
     store.w("DELETE FROM contract_values WHERE date=? AND updated<?", (sdate, close_capture(sdate)))
     store.w("INSERT OR IGNORE INTO contract_values VALUES (?,?,?,?,?,?,?)",
             [(sdate, k[0], k[1], con[k]["symbol"], v, con[k]["cur"], stamp)
-             for k, v in values.items() if v is not None and con[k]["open"]], many=True)
+             for k, v in values.items() if v is not None], many=True)
+    # Closed and expired contracts are stored at 0 for this session (Codex on #14): otherwise,
+    # on a day with nothing else to store, the next run would pick up the older date as the
+    # last close and count the same close again.
     by_ticker: dict[str, dict] = {}
     for k, info in con.items():
         t = by_ticker.setdefault(alias(k[0]), {}).setdefault(info["symbol"], {

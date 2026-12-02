@@ -115,7 +115,9 @@ def get_pnl(weeks: int = 53) -> dict:
 def _config_flows(st) -> list[dict]:
     """settings pnl.cash_flows use aliases ({date, account: MGN, amount}); stored rows use IDs."""
     ids = {k: str(v) for k, v in (st.settings.get("accounts") or {}).items()}
-    return [{**f, "account": ids.get(f.get("account"), f.get("account"))} for f in (st.settings.get("pnl") or {}).get("cash_flows") or []]
+    # An unquoted YAML date loads as a date object; stored dates are ISO strings (Codex on #14).
+    return [{**f, "date": str(f.get("date")), "account": ids.get(f.get("account"), f.get("account"))}
+            for f in (st.settings.get("pnl") or {}).get("cash_flows") or []]
 
 
 @router.post("/check", dependencies=[Depends(security.require_token)])
