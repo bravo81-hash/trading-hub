@@ -157,3 +157,30 @@ def test_unpriced_account_keeps_a_row_and_is_unchecked():
     assert rows["SMSF"]["cells"] is None and rows["SMSF"]["unpriced"] == 1
     lim = {a["label"]: a for a in limits.evaluate(data["trades"], data["margins"], g, {})}
     assert lim["SMSF"]["checked"] is False
+
+
+def test_unpriced_trades_are_listed_by_plans_not_dropped():
+    from trading_hub.risk import plans
+    raw = cycle()["_feed"]
+    tr = one_trades()[:1]
+    other = {**tr[0], "trade_id": "8", "legs": [one_leg(-1, 5000.0, "P", expiry="20261218")]}
+    data = inputs.validate(feed.build(tr + [other], ROWS, raw["marks"], ONE_MAP, raw["balances"], NOW))
+    data["trades"][1]["spot"] = None
+    u = plans.unpriced(data["trades"], NOW)
+    assert [x["id"] for x in u] == ["MGN:8"] and u[0]["why"]
+
+
+def test_recorded_smiles_and_stated_futures(tmp_path):
+    from types import SimpleNamespace
+    import threading
+    from trading_hub.core import db
+    from trading_hub.market.store import Store
+    con = db.open_db(":memory:")
+    st = SimpleNamespace(con=con, lock=threading.RLock())
+    s = Store(con, st.lock)
+    sid = s.write("INSERT INTO snaps (symbol, ts, date, spot, n_quotes, note) VALUES (?,?,?,?,?,?)", ("SPX", "t", "2026-08-20", 6400, 6, ""))
+    s.write("INSERT INTO quotes VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            [(sid, "20260918", 29, k, "P", 1, 1, 1, 0.2 + (6400 - k) / 20000, -0.3, None, None, None, None, 6400) for k in range(6000, 6600, 100)], many=True)
+    sm = feed.recorded_smiles(st, {"SPX", "RUT"})
+    assert list(sm) == ["SPX"] and len(sm["SPX"]["20260918"][0]) == 6
+    assert feed.recorded_smiles(SimpleNamespace(con=None, lock=threading.RLock()), {"SPX"}) == {}

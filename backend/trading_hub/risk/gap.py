@@ -117,6 +117,7 @@ def gap_grid(trades: list[dict], now: datetime, futures: dict | None = None, bet
     grids = {m: {"total": cells(book, m), "accounts": [acct(a, m) for a in names]} for m in MODES}
     return {"at": at.isoformat(), "rows": [r["label"] for r in R], "gaps": [r["gap"] for r in R], "vols": list(COLS),
             "joint": list(JOINT), "beta": beta, "futures": fut or None, "futures_ts": (futures or {}).get("ts"),
+            "no_smile": sorted({t["underlying"] for t in book if not smiles.get(t["underlying"])}),
             "slid": sorted({t["underlying"] for t in book if smiles.get(t["underlying"])}), "mode": MODE,
             **grids[MODE], "modes": grids, "model": True, "n_trades": len(book)}
 

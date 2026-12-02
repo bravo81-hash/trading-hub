@@ -95,7 +95,8 @@ def get_gap(beta: float = Query(gap.RUT_BETA, gt=0, le=5)) -> dict:
     if not data:
         return _missing(st)
     now = _now(data)
-    return {"status": "ok", **gap.gap_grid(data["trades"], now, data.get("futures"), beta, data.get("smiles")),  # "missing" wins
+    return {"status": "ok", "futures_why": data.get("futures_why"),
+            **gap.gap_grid(data["trades"], now, data.get("futures"), beta, data.get("smiles")),  # "missing" wins
             "overnight": gap.overnight_risk(data["trades"], data.get("vix"), now, beta), **_meta(st, data)}
 
 
@@ -107,6 +108,7 @@ def get_plans() -> dict:
     if not data:
         return {**_missing(st), "saved": store.all()}
     return {"status": "ok", "plans": plans.plans(data["trades"], _now(data), store.all(), data.get("stats")),
+            "unpriced": plans.unpriced(data["trades"], _now(data)),
             "cards": plans.CARDS, "rule": plans.RULE, "saved": store.all(), **_meta(st, data)}
 
 

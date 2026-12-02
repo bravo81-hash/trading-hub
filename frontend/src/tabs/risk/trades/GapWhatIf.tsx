@@ -49,7 +49,7 @@ export default function GapView() {
         <span className="subtabs" style={{ display: "inline-flex", gap: 4 }}>
           {(["moneyness", "strike"] as Mode[]).map((m) => <button key={m} className={m === mode ? "on" : ""} onClick={() => setMode(m)} title={MODE_TEXT[m]}>{m === "moneyness" ? "Sticky moneyness" : "Sticky strike"}</button>)}
         </span>} />}>
-        <div className="muted">{MODE_TEXT[mode]} {ok && ok.slid.length > 0 ? `Smile from the recorder for ${ok.slid.join(", ")}.` : mode === "moneyness" ? "No recorded smile yet: falls back to each strike's IV." : ""}</div>
+        <div className="muted">{MODE_TEXT[mode]} {ok && ok.slid.length > 0 ? `Smile from the recorder for ${ok.slid.join(", ")}.` : ""} {mode === "moneyness" && ok && (ok.no_smile?.length ?? 0) > 0 ? `No recorded smile for ${ok.no_smile!.join(", ")}: those legs keep their own IV.` : ""}</div>
       </Panel>
       <State m={data} err={err} />
       {ok && g && (
@@ -59,7 +59,7 @@ export default function GapView() {
             <Tile label="Book gamma / 1%" value={pnl(on?.gamma_1pct)} why="no VIX in the inputs" valueClass={signClass(on?.gamma_1pct)} />
             <Tile label="−2σ overnight" value={pnl(on?.down2)} why="no VIX in the inputs" valueClass={signClass(on?.down2)} sub={on ? `SPX ${pct(-2 * on.sd_pct, true)} · VIX ${num(on.vix, 1)}` : undefined} />
             <Tile label="+2σ overnight" value={pnl(on?.up2)} why="no VIX in the inputs" valueClass={signClass(on?.up2)} sub={on ? `SPX ${pct(2 * on.sd_pct, true)}` : undefined} />
-            <Tile label="SPX futures now" value={pct(ok.futures?.SPX, true)} why="no overnight futures quote yet" sub={[ok.futures?.RUT != null ? `RUT ${pct(ok.futures.RUT, true)}` : null, ok.futures_ts ? `as of ${timeET(ok.futures_ts)}` : null].filter(Boolean).join(" · ") || undefined} />
+            <Tile label="SPX futures now" value={pct(ok.futures?.SPX, true)} why={ok.futures_why ?? "no overnight futures quote yet"} sub={[ok.futures?.RUT != null ? `RUT ${pct(ok.futures.RUT, true)}` : null, ok.futures_ts ? `as of ${timeET(ok.futures_ts)}` : null].filter(Boolean).join(" · ") || undefined} />
             <Tile label="Trades" value={String(ok.n_trades)} sub={`RUT beta ${num(ok.beta, 1)} · joint +${ok.joint[0]} / −${ok.joint[1]} IV pts per 1%`} />
           </div>
           <div style={grid("minmax(0, 1.15fr) minmax(0, 1fr)")}>

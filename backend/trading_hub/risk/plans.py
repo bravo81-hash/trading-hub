@@ -318,6 +318,17 @@ def plans(trades: list[dict], now: datetime, saved: dict | None = None, stats: d
     return sorted(out, key=lambda r: (r["plan"]["pri"], r["total_pct"] if ok(r["total_pct"]) else 0))
 
 
+def unpriced(trades: list[dict], now: datetime) -> list[dict]:
+    """Open trades the plans can't be computed for, with the reason: shown, never dropped silently."""
+    out = []
+    for raw in trades:
+        t = prep(raw, now)
+        if not t["priced"]:
+            out.append({"id": t.get("id"), "name": t.get("name"), "account": t.get("account"),
+                        "strategy": t.get("strategy"), "why": t.get("unpriced_why")})
+    return out
+
+
 def trade_key(t: dict) -> str:
     """Stable plan key: alias + ONE trade id (or the trade's own id)."""
     return t.get("key") or f"{t.get('account')}#{t.get('trade_id') or t.get('id')}"

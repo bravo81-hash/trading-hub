@@ -199,7 +199,35 @@ def feed(st: Any, cycle: dict, now: datetime) -> dict | None:
     data["spx_source"] = "IBKR mark" if ok(live_spx) else ((closes.get("SPX") or {}).get("date") and f"daily close {closes['SPX']['date']}")
     data["vix"] = (closes.get("VIX") or {}).get("price")
     data["vix_source"] = (closes.get("VIX") or {}).get("date") and f"daily close {closes['VIX']['date']}"
+    # sticky-moneyness gaps slide each leg along C4's latest recorded smile; without one the gap view says so
+    data["smiles"] = recorded_smiles(st, {t["underlying"] for t in data["trades"]})
+    # no overnight futures feed in the hub yet (ES/RTY arrive with the Desk heads-up, C8): stated, not zero
+    data["futures"] = None
+    data["futures_why"] = "no overnight futures feed yet (ES / RTY come with the Desk heads-up)"
     return inputs.set_inputs(st, data)
+
+
+def recorded_smiles(st: Any, symbols) -> dict:
+    """{symbol: {"YYYYMMDD": [[strikes], [ivs]]}} from C4's latest recorded surface (OTM quotes with an IV)."""
+    from trading_hub.market.store import Store
+    out: dict = {}
+    try:
+        store = Store(st.con, st.lock)
+        for s in symbols:
+            snap = store.query("SELECT id FROM snaps WHERE symbol=? ORDER BY date DESC, id DESC LIMIT 1", (s,))
+            if not snap:
+                continue
+            by: dict = {}
+            for r in store.query("SELECT expiry, strike, iv FROM quotes WHERE snap_id=? AND iv IS NOT NULL ORDER BY expiry, strike",
+                                 (snap[0]["id"],)):
+                ks, ivs = by.setdefault(str(r["expiry"])[:8], ([], []))
+                if not ks or r["strike"] != ks[-1]:
+                    ks.append(float(r["strike"]))
+                    ivs.append(float(r["iv"]))
+            out[s] = {e: [ks, ivs] for e, (ks, ivs) in by.items() if len(ks) >= 5}
+    except Exception:  # noqa: BLE001  no recorded surface: legs keep their own IV and the gap view says so
+        return out
+    return {s: v for s, v in out.items() if v}
 
 
 def index_closes(st: Any, symbols) -> dict:

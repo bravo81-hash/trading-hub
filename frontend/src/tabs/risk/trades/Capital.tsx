@@ -2,7 +2,7 @@
 import type * as echarts from "echarts";
 import { useMemo, useState } from "react";
 import { Chart } from "../../../ui/Chart";
-import { Column, Missing, Panel, Pill, Table, Tile, V } from "../../../ui/components";
+import { Banner, Column, Missing, Panel, Pill, Table, Tile, V } from "../../../ui/components";
 import { day, money, num, pct, pnl, signClass } from "../../../ui/fmt";
 import { useHub } from "../../../shell/context";
 import { Head, State, grid, tok } from "./common";
@@ -64,6 +64,7 @@ export default function CapitalView() {
     <>
       <Panel title="Capital use" info={ok ? `Pace = theta per day as % of margin. Target ${pct(ok.speed.target, false, 2)}/day, slow below ${pct(ok.speed.slow, false, 2)}/day (${ok.speed.source}).` : undefined} right={<Head m={data} />}>
         <State m={data} err={err} />
+        {ok && (ok.skipped?.length ?? 0) > 0 && <Banner tone="a" title={`Partial: ${ok.skipped!.length} trade${ok.skipped!.length > 1 ? "s" : ""} not priced and left out of these totals`}>{ok.skipped!.join(" · ")}</Banner>}
         {ok && (
           <div className="tiles">
             <Tile label="Margin in use" value={money(ok.margin)} />

@@ -25,7 +25,7 @@ export type BookResp = Meta & {
 };
 export type GapGrid = { total: number[][]; accounts: { label: string; cells: number[][] | null; unpriced?: number }[] };
 export type GapResp = Meta & {
-  at: string; rows: string[]; gaps: (number | null)[]; vols: (string | number)[]; joint: number[]; beta: number; futures: Record<string, number> | null; futures_ts: string | null;
+  at: string; rows: string[]; gaps: (number | null)[]; vols: (string | number)[]; joint: number[]; beta: number; futures: Record<string, number> | null; futures_ts: string | null; futures_why?: string | null; no_smile?: string[];
   slid: string[]; mode: "strike" | "moneyness"; modes: Record<"strike" | "moneyness", GapGrid>; n_trades: number;
   overnight: { gamma_1pct: number; sd_pct: number; down2: number; up2: number; at: string; vix: number } | null;
 };
@@ -39,13 +39,13 @@ export type Plan = {
 };
 export type PlanRow = { key: string; id: string; name: string; account: string; underlying: string; strategy: string | null; total_pct: number | null; pnl_now: number; spot: number; plan: Plan };
 export type Saved = { trade_key: string; target_pct: number | null; decide_pct: number | null; stop_pct: number | null; time_dte: number | null; adjust: string | null; notes: string | null; updated_at: string };
-export type PlansResp = Meta & { plans?: PlanRow[]; cards?: Record<string, Record<string, unknown>>; rule?: Record<string, number | string>; saved: Record<string, Saved> };
+export type PlansResp = Meta & { plans?: PlanRow[]; unpriced?: { id: string; name: string; account: string; strategy: string | null; why: string }[]; cards?: Record<string, Record<string, unknown>>; rule?: Record<string, number | string>; saved: Record<string, Saved> };
 export type Bucket = { bucket: string; n: number; margin: number; share: number; pnl: number; return_pct: number | null; avg_days: number; per_day_so_far: number | null; pace_now: number | null; benchmark: { per_day: number; n: number; dit: number } | null };
 export type Split = { key: string; n: number; margin: number; pnl: number; theta_day: number; share: number };
 export type SlowRow = { id: string; name: string; account: string; entry_dte: number | null; margin: number; dit_now: number | null; usual_hold: number | null; overstay: boolean; total_pct: number | null; per_day: number | null; pace_now: number | null; gap_day: number | null; slow_here: boolean; slow_so_far: boolean; theta_day: number | null };
 export type CapitalResp = Meta & {
   speed: { target: number; slow: number; source: string }; book_pace: number; theta_day: number; margin: number; slow_margin: number; slow_share: number; slow_n: number; gap_day: number;
-  buckets: Bucket[]; slow: SlowRow[]; by_account: Split[]; by_ticker: Split[]; by_strategy: Split[]; by_expiry: Split[];
+  skipped?: string[]; buckets: Bucket[]; slow: SlowRow[]; by_account: Split[]; by_ticker: Split[]; by_strategy: Split[]; by_expiry: Split[];
 };
 export type Cap = { key: string; pct: number | null; cap: number | null; over: boolean; n: number; open_ended: number; unpriced: number };
 export type A14 = { ids: Record<string, number>; cap: number; lim: number; over: { id: string; name: string; pct: number | null; before: boolean }[]; worst_usd: number | null; worst_pct: number | null; unpriced: number; largest: number | null; alerts: string[] };

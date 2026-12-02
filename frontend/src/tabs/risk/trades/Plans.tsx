@@ -15,6 +15,7 @@ export default function PlansView() {
   const { account, refreshTick, openDrawer, closeDrawer } = useHub();
   const { data, err, reload } = useRisk<PlansResp>("/api/risk/plans", {}, refreshTick);
   const rows = data?.plans?.filter((p) => account === "All" || p.account === account) ?? null;
+  const unpriced = data?.unpriced?.filter((p) => account === "All" || p.account === account) ?? [];
 
   const open = (r: PlanRow) => openDrawer({
     title: r.name, sub: `${r.account} · ${r.underlying} · ${r.strategy ?? "no strategy card"}`,
@@ -39,7 +40,8 @@ export default function PlansView() {
     <>
       <Panel title="Trade plans" info="Each strategy card's exits (target / decide / stop / time stop) applied to every open trade; your saved values win. Click a row to edit its plan." right={<Head m={data} />}>
         <State m={data} err={err} />
-        {rows && <Table columns={cols} rows={rows} rowKey={(r) => r.key} onRowClick={open} empty="No open trades in this account." />}
+        {unpriced.length > 0 && <Banner tone="a" title={`${unpriced.length} open trade${unpriced.length > 1 ? "s" : ""} not priced: no plan shown`}>{unpriced.map((u) => `${u.name} (${u.account}): ${u.why}`).join(" · ")}</Banner>}
+        {rows && <Table columns={cols} rows={rows} rowKey={(r) => r.key} onRowClick={open} empty={unpriced.length ? "No priced trades in this account." : "No open trades in this account."} />}
       </Panel>
       {data?.cards && (
         <Panel title="Strategy cards" info="The exits each strategy's card sets; a trade's saved plan overrides them.">
