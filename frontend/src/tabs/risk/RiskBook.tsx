@@ -1,25 +1,29 @@
 // Risk & P&L (chunk C2, risk book part). Ported from TWS Matcher's Risk & Greeks page. Read-only.
-// Renders the C2 sub-tabs (book, greeks, expiry, margin). index.tsx owns the sub-tab registry and the
-// route; this file keeps C2's data loading and state unchanged.
-import { useCallback, useEffect, useState } from "react";
+// The shell of the Risk tab: one header panel with the pill row for every sub-tab (C2 book, C2 P&L, C3), and the
+// assignment alert above every one of them. It renders C2's four book views and the P&L views itself; for a C3
+// view index.tsx passes it as `children`. index.tsx owns the registry and the route; C2's data loading and state
+// are unchanged.
+import { ReactNode, useCallback, useEffect, useState } from "react";
 import { getJSON, postJSON } from "../../ui/api";
 import { Banner, Column, FreshChip, Panel, Pill, SubTabs, Table, Tag, Tile, V } from "../../ui/components";
 import { Chart } from "../../ui/Chart";
 import { greek, money, num, pct, pnl, signClass, timeET } from "../../ui/fmt";
 import { go } from "../../ui/route";
 import { useHub } from "../../shell/context";
+import { PnlView } from "./pnl";
 import type { Balances, ExpiryRow, RadarRow, RiskResponse, RiskResult, TickerRow, View } from "./types";
 
-export type Sub = "book" | "greeks" | "expiry" | "margin";
-export const C2_SUBS: Sub[] = ["book", "greeks", "expiry", "margin"];
+export type Sub = "book" | "greeks" | "expiry" | "margin" | "today" | "history";
+const PNL_SUBS: string[] = ["today", "history"];
+const BOOK_SUBS: string[] = ["book", "greeks", "expiry", "margin"];
 
 const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const contract = (r: RadarRow) => `${r.underlying} ${r.expiry_label} ${num(r.strike, r.strike != null && r.strike % 1 ? 1 : 0)}${r.right}`;
 const MISSING_GREEKS = "a leg has no Greeks or underlying price";
 const totalWhy = (t: { currency: string | null }) => (t.currency == null ? "options in more than one currency" : MISSING_GREEKS);
 
-/** `sub` is the C2 view to show; `tabs` is the whole Risk sub-tab registry (C2 and C3), so one pill row serves both. */
-export default function RiskBook({ sub, tabs }: { sub: Sub; tabs: { id: string; label: string }[] }) {
+/** `sub` is the current sub-tab id; `tabs` is the whole registry. `children` is the C3 view when `sub` is not a C2 one. */
+export default function RiskBook({ sub, tabs, children }: { sub: string; tabs: { id: string; label: string }[]; children?: ReactNode }) {
   const { account, refreshTick } = useHub();
   const [data, setData] = useState<RiskResponse | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -53,16 +57,20 @@ export default function RiskBook({ sub, tabs }: { sub: Sub; tabs: { id: string; 
         }))} />
       </Panel>
 
-      {err && <Banner tone="r" title="Couldn't load risk">{err}</Banner>}
-      {!r && !err && <Banner tone="n" title="No risk data yet">Press Refresh risk once TWS is connected. It needs option market data, so the first collection takes about 20 seconds.</Banner>}
-      {r && !v && <Banner tone="a" title={`No risk data for ${account}`}>IBKR returned no positions or balances for this account in the last collection.</Banner>}
-      {r && v && <Warnings r={r} v={v} />}
       {r && v && <AssignmentAlert rows={v.radar.assignment_risk} threshold={v.radar.extrinsic_threshold} />}
+      {PNL_SUBS.includes(sub) && <PnlView sub={sub as "today" | "history"} />}
+      {BOOK_SUBS.includes(sub) && <>
+        {err && <Banner tone="r" title="Couldn't load risk">{err}</Banner>}
+        {!r && !err && <Banner tone="n" title="No risk data yet">Press Refresh risk once TWS is connected. It needs option market data, so the first collection takes about 20 seconds.</Banner>}
+        {r && !v && <Banner tone="a" title={`No risk data for ${account}`}>IBKR returned no positions or balances for this account in the last collection.</Banner>}
+        {r && v && <Warnings r={r} v={v} />}
 
-      {r && v && sub === "book" && <BookView r={r} v={v} />}
-      {r && v && sub === "greeks" && <GreeksView rows={v.by_ticker} />}
-      {r && v && sub === "expiry" && <ExpiryView v={v} />}
-      {r && sub === "margin" && <MarginView r={r} />}
+        {r && v && sub === "book" && <BookView r={r} v={v} />}
+        {r && v && sub === "greeks" && <GreeksView rows={v.by_ticker} />}
+        {r && v && sub === "expiry" && <ExpiryView v={v} />}
+        {r && sub === "margin" && <MarginView r={r} />}
+      </>}
+      {children}
     </>
   );
 }

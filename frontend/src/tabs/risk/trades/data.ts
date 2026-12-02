@@ -49,7 +49,7 @@ export type CapitalResp = Meta & {
 };
 export type Cap = { key: string; pct: number | null; cap: number | null; over: boolean; n: number; open_ended: number; unpriced: number };
 export type A14 = { ids: Record<string, number>; cap: number; lim: number; over: { id: string; name: string; pct: number | null; before: boolean }[]; worst_usd: number | null; worst_pct: number | null; unpriced: number; largest: number | null; alerts: string[] };
-export type LimitAcct = { label: string; nav_usd: number | null; a14: A14 | null; stress: { move: number; down: number | null; up: number | null; pct: number | null; limit: number | null; ten: (number | null)[]; mode: string; strike_pct: number | null }; cap: number | null; caps: Cap[]; over: boolean; alerts: string[] };
+export type LimitAcct = { label: string; checked: boolean; reason: string | null; unchecked_reasons: string[]; nav_usd: number | null; a14: A14 | null; stress: { move: number; down: number | null; up: number | null; pct: number | null; limit: number | null; ten: (number | null)[]; mode: string; strike_pct: number | null }; cap: number | null; caps: Cap[]; over: boolean; alerts: string[] };
 export type LimitChange = { id: number; made: string; key: string; old: number | null; new: number | null; effective: string };
 export type LimitsConfig = { values: Record<string, number | Record<string, number> | null>; pending: LimitChange[]; log: LimitChange[]; names: Record<string, string>; strategies: string[]; move: number; today: string };
 export type LimitsResp = Meta & { config: LimitsConfig; accounts?: LimitAcct[] };

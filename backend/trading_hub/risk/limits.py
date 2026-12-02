@@ -171,8 +171,10 @@ def evaluate(trades: list[dict], margins: dict | None, gaps: dict, vals: dict, m
             return -min(v for v in (cell(-move, c), cell(move, c), 0.0) if v is not None)
 
         down, up = cell(-move), cell(move)
-        pct = round(100 * worst_of(acc["cells"]) / nav, 1) if nav else None
-        hard = round(100 * worst_of(strike[a]) / nav, 1) if nav and a in strike and gaps.get("mode") != "strike" else None
+        # Both sides missing is "not known", never a 0% stress day.
+        known = down is not None or up is not None
+        pct = round(100 * worst_of(acc["cells"]) / nav, 1) if nav and known else None
+        hard = round(100 * worst_of(strike[a]) / nav, 1) if nav and known and a in strike and gaps.get("mode") != "strike" else None
         cap = value_for(vals, "stress", a)
         r = rule.get(a) or {}
         alerts = list(r.get("alerts") or [])
@@ -192,7 +194,17 @@ def evaluate(trades: list[dict], margins: dict | None, gaps: dict, vals: dict, m
             caps.append({"key": key, "pct": w["pct"], "cap": lim, "over": over, "n": w["n"],
                          "open_ended": w["open_ended"], "unpriced": w["unpriced"]})
         over = bool((cap is not None and pct is not None and pct > cap) or any(c["over"] for c in caps))
-        out.append({"label": a, "nav_usd": round(nav) if nav else None, "a14": r or None,
+        # Missing is not a pass: with no NAV, no stress figure or an unpriced id the limits could not be checked,
+        # so `over` and an empty `alerts` must not read as "inside".
+        unpriced = max([int(r.get("unpriced") or 0)] + [int(c["unpriced"] or 0) for c in caps])  # "total" repeats the strategy rows
+        unchecked = []
+        if not nav:
+            unchecked.append("no NAV for this account")
+        elif pct is None:
+            unchecked.append("no stress figure: the book could not be priced at the gap")
+        if unpriced:
+            unchecked.append(f"{unpriced} trade id{'s' if unpriced > 1 else ''} not priced")
+        out.append({"label": a, "checked": not unchecked, "reason": "; ".join(unchecked) or None, "unchecked_reasons": unchecked, "nav_usd": round(nav) if nav else None, "a14": r or None,
                     "stress": {"move": move, "down": down, "up": up, "pct": pct, "limit": cap, "ten": [cell(-10.0), cell(10.0)],
                                "mode": gaps.get("mode") or "strike", "strike_pct": hard},
                     "cap": value_for(vals, "cap:A14", a), "caps": caps, "over": over, "alerts": alerts})
@@ -262,14 +274,18 @@ class Limits:
             return {"error": "An id cap must be a whole number."}
         now = now or datetime.now(timezone.utc)
         cur = self.current(now)
-        old = cur["values"].get(key)
-        if isinstance(old, dict):
-            old = max(old.values()) if old else None
+        was = cur["values"].get(key)
+        # A per-account value ({MGN: 20, SMSF: 10}) replaced by one number can tighten one account and loosen
+        # another. The change counts as tighter only when it is no looser for any account (so the lowest old value
+        # decides); a mixed change waits, whole, for the next session. The log shows the highest as the old value.
+        per_account = isinstance(was, dict) and bool(was)
+        old = max(was.values()) if per_account else (None if isinstance(was, dict) else was)
+        floor = min(was.values()) if per_account else old
         today = session_date(now)
         with self.lock:
             self.con.execute("DELETE FROM risk_limit_changes WHERE key=? AND effective>?", (key, today.isoformat()))
-            if new != old:
-                tighter = new is not None and (old is None or new < old)
+            if per_account or new != old:
+                tighter = new is not None and (floor is None or (new <= floor if per_account else new < floor))
                 eff = today if tighter else nyse.next_trading_day(today)
                 self.con.execute("INSERT INTO risk_limit_changes (made, key, old, new, effective) VALUES (?,?,?,?,?)",
                                  (now.astimezone(timezone.utc).isoformat(timespec="seconds"), key, old, new, eff.isoformat()))

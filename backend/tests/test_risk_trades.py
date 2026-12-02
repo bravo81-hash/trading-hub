@@ -123,6 +123,43 @@ def test_stress_without_a_nav_reads_nothing_and_rule_alerts_still_come_through()
     assert L["stress"]["pct"] is None and L["nav_usd"] is None and L["alerts"] == ["5 SPX ids open: the rule's cap is 4"]
 
 
+def test_a_fully_priced_account_with_a_nav_is_checked():
+    L = ev(TR, grid_for(-3000.0, -1000.0), {"stress": 12.5})
+    assert L["checked"] is True and L["reason"] is None and L["unchecked_reasons"] == []
+
+
+def test_no_nav_means_the_account_was_not_checked_not_that_it_passed():
+    L = ev(TR, grid_for(-21000.0, 0.0), {"stress": 10}, margins={})
+    assert L["checked"] is False and L["over"] is False and L["alerts"] == []  # nothing to alert on, and that is not a pass
+    assert L["unchecked_reasons"] == ["no NAV for this account"] and L["reason"] == "no NAV for this account"
+
+
+def test_a_missing_stress_pct_means_not_checked():
+    empty = {"gaps": [], "vols": ["joint"], "accounts": [{"label": "MGN", "cells": []}]}  # book could not be priced at any gap
+    L = ev(TR, empty, {"stress": 10})
+    assert L["nav_usd"] == 100000 and L["stress"]["pct"] is None
+    assert L["checked"] is False and "no stress figure" in L["reason"]
+
+
+def test_an_unpriced_trade_id_means_not_checked_even_with_a_nav_and_a_stress_figure():
+    unpriced = {**bwb(), "legs": [leg(1, 7050, open_price=None)]}
+    L = ev([unpriced], grid_for(-3000.0, -1000.0), {"stress": 12.5})
+    assert L["stress"]["pct"] == 3.0 and L["over"] is False and L["alerts"] == []
+    assert L["checked"] is False and L["reason"] == "1 trade id not priced"
+
+
+def test_every_reason_it_could_not_check_is_listed():
+    unpriced = {**bwb(), "legs": [leg(1, 7050, open_price=None)]}
+    L = ev([unpriced], grid_for(-3000.0, -1000.0), {}, margins={})
+    assert L["checked"] is False and L["unchecked_reasons"] == ["no NAV for this account", "1 trade id not priced"]
+
+
+def test_the_limits_route_reports_checked_per_account():
+    r = client.get("/api/risk/limits").json()
+    if r["status"] == "ok":  # only with demo inputs; the flag must be there for every account
+        assert all(isinstance(a["checked"], bool) and "unchecked_reasons" in a for a in r["accounts"])
+
+
 def test_the_id_cap_limit_changes_the_rule_cap():
     assert ev(TR * 5, grid_for(0.0, 0.0), {"ids:A14": 6})["alerts"] == []
 
@@ -158,6 +195,39 @@ def test_pre_open_belongs_to_the_previous_session(lm):
     assert limits.session_date(datetime(2026, 10, 6, 8, 0, tzinfo=ET)).isoformat() == "2026-10-05"
     assert limits.session_date(datetime(2026, 10, 10, 12, 0, tzinfo=ET)).isoformat() == "2026-10-09"
     assert limits.session_date(datetime(2026, 11, 26, 12, 0, tzinfo=ET)).isoformat() == "2026-11-25"  # Thanksgiving
+
+
+@pytest.fixture
+def lm_mixed():
+    st = state.get()
+    cfg = {"risk": {"limits": {"cap:A14": {"MGN": 20, "SMSF": 10}, "stress": 12.5, "move": 5}}}
+    return limits.Limits(st.con, st.lock, cfg)
+
+
+MON = datetime(2026, 10, 5, 11, 0, tzinfo=ET)
+
+
+def test_a_number_between_two_per_account_limits_tightens_one_and_loosens_the_other_so_it_waits(lm_mixed):
+    # {MGN: 20, SMSF: 10} -> 15 tightens MGN but loosens SMSF: SMSF must not be loosened this session
+    cur = lm_mixed.save("cap:A14", 15, now=MON)
+    assert cur["values"]["cap:A14"] == {"MGN": 20, "SMSF": 10}
+    assert [(p["new"], p["effective"]) for p in cur["pending"]] == [(15.0, "2026-10-06")]
+    assert lm_mixed.current(datetime(2026, 10, 6, 10, 0, tzinfo=ET))["values"]["cap:A14"] == 15.0
+
+
+def test_a_number_equal_to_the_highest_per_account_limit_still_loosens_the_lowest(lm_mixed):
+    cur = lm_mixed.save("cap:A14", 20, now=MON)  # SMSF 10 -> 20
+    assert cur["values"]["cap:A14"] == {"MGN": 20, "SMSF": 10} and cur["pending"][0]["effective"] == "2026-10-06"
+
+
+def test_a_number_at_or_below_every_per_account_limit_applies_now(lm_mixed):
+    cur = lm_mixed.save("cap:A14", 8, now=MON)
+    assert cur["values"]["cap:A14"] == 8.0 and cur["pending"] == []
+
+
+def test_removing_a_per_account_limit_waits(lm_mixed):
+    cur = lm_mixed.save("cap:A14", None, now=MON)
+    assert cur["values"]["cap:A14"] == {"MGN": 20, "SMSF": 10} and cur["pending"][0]["new"] is None
 
 
 @pytest.mark.parametrize("key,val,err", [("nope", 1, "Unknown limit"), ("stress", "x", "is a number"),
