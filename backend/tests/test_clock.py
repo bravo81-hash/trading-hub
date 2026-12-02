@@ -45,7 +45,57 @@ def test_minutes_to_last_hour():
     assert clock.minutes_to_last_hour(datetime(2026, 12, 7, 14, 45, tzinfo=ET)) is None
 
 
-@pytest.mark.xfail(strict=True, reason="TODO(N5): NYSE holidays and early closes not ported yet")
 def test_holiday_and_half_day():
     assert clock.session_phase(datetime(2026, 12, 25, 11, 0, tzinfo=ET)) == "closed"  # Christmas
     assert clock.session_phase(datetime(2026, 11, 27, 13, 30, tzinfo=ET)) == "post"   # 13:00 close
+
+
+# Full matrix: every 2026 NYSE holiday is closed all day; both 2026 early closes end at 13:00.
+HOLIDAYS_2026 = ["2026-01-01", "2026-01-19", "2026-02-16", "2026-04-03", "2026-05-25", "2026-06-19",
+                 "2026-07-03", "2026-09-07", "2026-11-26", "2026-12-25"]
+
+
+@pytest.mark.parametrize("day", HOLIDAYS_2026)
+@pytest.mark.parametrize("hhmm", ["08:00", "10:00", "15:00", "17:00"])
+def test_holidays_closed_all_day(day, hhmm):
+    y, mo, d = map(int, day.split("-"))
+    h, m = map(int, hhmm.split(":"))
+    t = datetime(y, mo, d, h, m, tzinfo=ET)
+    assert clock.session_phase(t) == "closed"
+    assert clock.landing_tab(t) == "desk"
+    assert clock.minutes_to_last_hour(t) is None
+
+
+@pytest.mark.parametrize("day", ["2026-11-27", "2026-12-24"])
+@pytest.mark.parametrize(
+    "hhmm,phase,landing",
+    [("09:00", "pre", "desk"), ("09:30", "open", "desk"), ("11:29", "open", "desk"), ("11:30", "last_hour", "index"),
+     ("12:59", "last_hour", "index"), ("13:00", "post", "desk"), ("14:45", "post", "desk"), ("15:30", "post", "desk")],
+)
+def test_early_close_session(day, hhmm, phase, landing):
+    y, mo, d = map(int, day.split("-"))
+    h, m = map(int, hhmm.split(":"))
+    t = datetime(y, mo, d, h, m, tzinfo=ET)
+    assert clock.session_phase(t) == phase
+    assert clock.landing_tab(t) == landing
+
+
+def test_early_close_minutes_to_last_hour():
+    assert clock.minutes_to_last_hour(datetime(2026, 11, 27, 10, 0, tzinfo=ET)) == 90
+    assert clock.minutes_to_last_hour(datetime(2026, 11, 27, 11, 45, tzinfo=ET)) is None
+    assert clock.last_hour_start(datetime(2026, 11, 27).date()).isoformat() == "11:30:00"
+    assert clock.last_hour_start(datetime(2026, 12, 7).date()).isoformat() == "14:30:00"
+    assert clock.last_hour_start(datetime(2026, 12, 25).date()) is None
+
+
+def test_phase_is_the_same_from_melbourne():
+    # 13:30 ET on the day after Thanksgiving is 05:30 Saturday in Melbourne: still 'post' in New York.
+    t = datetime(2026, 11, 27, 13, 30, tzinfo=ET).astimezone(MEL)
+    assert t.date().isoformat() == "2026-11-28"
+    assert clock.session_phase(t) == "post"
+
+
+def test_day_after_a_holiday_is_normal():
+    assert clock.session_phase(datetime(2026, 12, 28, 15, 0, tzinfo=ET)) == "last_hour"
+    assert clock.close_time(datetime(2026, 12, 28).date()).isoformat() == "16:00:00"
+    assert clock.is_trading_day(datetime(2026, 12, 28).date())
