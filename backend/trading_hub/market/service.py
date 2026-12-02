@@ -35,9 +35,14 @@ INDEX_MIRROR = {"^GSPC": "SPX", "^RUT": "RUT", "^NDX": "NDX", "^DJI": "DJI"}
 
 
 def refresh_yahoo(store, fresh=None, download=None, symbols=None, period="2y") -> int:
-    rows = report(fresh, "yahoo", lambda: yfinance_src.fetch_bars(symbols or analytics.MARKET_SYMBOLS, period, download))
+    missing: list[str] = []
+    rows = report(fresh, "yahoo", lambda: yfinance_src.fetch_bars(symbols or analytics.MARKET_SYMBOLS, period, download, missing))
     n = store.put_bars(rows)
     store.fill_index([(INDEX_MIRROR[r[0]], r[1], r[5]) for r in rows if r[0] in INDEX_MIRROR and r[5] is not None and r[5] == r[5]])
+    if missing:  # a partial batch: those tickers keep old bars, so the Yahoo chip must not read fresh
+        if fresh is not None:
+            fresh.failed("yahoo", f"no bars for {', '.join(missing)} (their last bars kept)")
+        return {"rows": n, "missing": missing, "error": f"no bars for {', '.join(missing)}"}
     return n
 
 
@@ -68,6 +73,9 @@ def refresh_all(store, fresh=None, get=None, download=None, now=None, breadth=Tr
             out[name] = fn()
         except Exception as e:  # one source down must not stop the others
             out[name] = {"error": f"{type(e).__name__}: {e}"}
+    gaps = [t for k in ("yahoo", "history") if isinstance(out.get(k), dict) for t in out[k].get("missing") or []]
+    if gaps and fresh is not None:  # the later Yahoo step must not mark a partial earlier one fresh
+        fresh.failed("yahoo", f"no bars for {', '.join(sorted(set(gaps)))} (their last bars kept)")
     store.set_meta("market_refreshed", clock.now_et(now).isoformat(timespec="seconds"))
     return out
 

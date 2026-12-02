@@ -94,7 +94,8 @@ def regime_summary(frames: dict[str, pd.DataFrame], settings: dict, stock_ticker
     lb = int(cfg.get("dist_lookback", 25))
     drop = float(cfg.get("dist_min_drop_pct", 0.2))
     idx = {}
-    for t in cfg.get("indexes", ["SPY", "QQQ", "IWM"]):
+    wanted = list(cfg.get("indexes", ["SPY", "QQQ", "IWM"]))
+    for t in wanted:
         df = frames.get(t)
         if df is not None and len(df) >= 210:
             idx[t] = index_read(df, lb, drop)
@@ -116,7 +117,11 @@ def regime_summary(frames: dict[str, pd.DataFrame], settings: dict, stock_ticker
     if vix:
         pts += 1 if vix["level"] < 18 else (-2 if vix["level"] >= 30 else (-1 if vix["level"] >= 22 else 0))
     # Distribution days: information only (no points), per the chat.
-    if pts >= 4:
+    lacking = [t for t in wanted if t not in idx]
+    if lacking:  # a partial tally can cross the fixed thresholds: no call until every index is in
+        label, colour = "Incomplete", "amber"
+        lean = f"Not called: needs 210 days of {', '.join(lacking)}. The tally of the others is shown but not labelled."
+    elif pts >= 4:
         label, colour = "Risk-on", "green"
         lean = "Tailwind for long setups."
     elif pts <= -4:

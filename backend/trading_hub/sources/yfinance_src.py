@@ -44,8 +44,9 @@ def _default_download(symbols, period):
 
 
 # from: OD desk/market.py:73 (fetch_yf, row building)
-def fetch_bars(symbols: list[str], period: str = "2y", download=None) -> list[tuple]:
-    """Rows for bars_daily: raw OHLCV plus a `SYM|adj` copy scaled by Adj Close / Close."""
+def fetch_bars(symbols: list[str], period: str = "2y", download=None, missing: list | None = None) -> list[tuple]:
+    """Rows for bars_daily: raw OHLCV plus a `SYM|adj` copy scaled by Adj Close / Close.
+    Tickers that came back absent or empty are appended to `missing` (when given)."""
     if not symbols:
         return []
     try:
@@ -62,6 +63,10 @@ def fetch_bars(symbols: list[str], period: str = "2y", download=None) -> list[tu
                 sub = sub.droplevel(0, axis=1)
             sub = clean(sub.dropna(subset=["Close"]))
         except KeyError:
+            sub = None
+        if sub is None or not len(sub):
+            if missing is not None:
+                missing.append(s)
             continue
         for d, r in sub.iterrows():
             v = float(r["Volume"]) if pd.notna(r.get("Volume")) else 0.0

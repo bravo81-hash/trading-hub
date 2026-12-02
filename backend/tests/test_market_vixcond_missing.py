@@ -262,3 +262,36 @@ def test_recorder_rejects_a_chain_with_too_few_ivs_for_any_expiry(monkeypatch):
     monkeypatch.setattr(surface, "fit_rows", one_iv)
     res = asyncio.run(surface.record_all(s, Chain(), now, only=["SPX"]))
     assert "enough quotes" in res["SPX"]["error"] and "SPX" in surface.missing_today(s, now)
+
+
+def test_partial_yahoo_batch_keeps_the_source_failed(monkeypatch):
+    import sqlite3
+    import threading
+
+    import pandas as pd
+
+    from trading_hub.core import db, freshness
+    from trading_hub.market import service
+    from trading_hub.market.store import Store
+    con = sqlite3.connect(":memory:", check_same_thread=False)
+    con.row_factory = sqlite3.Row
+    db.migrate(con)
+    s, fresh = Store(con, threading.RLock()), freshness.Registry(con)
+    idx = pd.date_range("2026-11-30", periods=2)
+    good = pd.DataFrame({"Open": [1.0, 1.0], "High": [1.0, 1.0], "Low": [1.0, 1.0], "Close": [1.0, 2.0], "Volume": [1, 1]}, index=idx)
+    nan = good.assign(Close=float("nan"))
+
+    def dl(symbols, period):
+        return pd.concat({t: (nan if t == "HYG" else good) for t in symbols}, axis=1)
+    out = service.refresh_all(s, fresh, get=lambda *a, **k: (_ for _ in ()).throw(ConnectionError()), download=dl, breadth=False)
+    assert "HYG" in out["history"]["missing"] and fresh.status("yahoo")["state"] == "failed"
+
+
+def test_regime_is_not_called_without_every_index():
+    from trading_hub.market import regime
+    idx = pd.date_range("2025-01-01", periods=260)
+    c = [100.0 + i for i in range(260)]
+    up = pd.DataFrame({"Open": c, "High": c, "Low": c, "Close": c, "Volume": [1.0] * 260}, index=idx)
+    vix = pd.DataFrame({"Close": [15.0] * 260}, index=idx)
+    r = regime.regime_summary({"SPY": up, "QQQ": up, "^VIX": vix}, {}, [])
+    assert r["label"] == "Incomplete" and "IWM" in r["lean"]
