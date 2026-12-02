@@ -1,100 +1,106 @@
-import { useEffect, useState } from "react";
+import { ReactNode, Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
+import { setToken, getJSON } from "./ui/api";
+import { Drawer, Panel } from "./ui/components";
+import { go, useRoute } from "./ui/route";
+import { CommandPalette, KEY_HELP } from "./shell/CommandPalette";
+import { Hub } from "./shell/context";
+import { StatusBar } from "./shell/StatusBar";
+import { TopBar } from "./shell/TopBar";
+import { KNOWN } from "./shell/tabs";
+import type { Fresh, Shell } from "./shell/types";
+import { useKeys } from "./shell/useKeys";
 
-// Tab order and names approved 2 Dec 2026 (docs/PROPOSALS.md).
-const TABS = [
-  { id: "desk", label: "Desk" },
-  { id: "positions", label: "Positions" },
-  { id: "risk", label: "Risk & P&L" },
-  { id: "market", label: "Market" },
-  { id: "index", label: "Index" },
-  { id: "stocks", label: "Stocks" },
-  { id: "review", label: "Review" },
-] as const;
-
-type Shell = {
-  landing: string;
-  et: string;
-  melbourne: string;
-  session: string;
-  minutes_to_last_hour: number | null;
-  account: string;
-  tws: { port: number | null; connected: boolean };
-  staging_enabled: boolean;
-  configured: boolean;
+const PAGES: Record<string, React.LazyExoticComponent<() => JSX.Element>> = {
+  desk: lazy(() => import("./tabs/desk")),
+  positions: lazy(() => import("./tabs/positions")),
+  risk: lazy(() => import("./tabs/risk")),
+  market: lazy(() => import("./tabs/market")),
+  index: lazy(() => import("./tabs/index")),
+  stocks: lazy(() => import("./tabs/stocks")),
+  review: lazy(() => import("./tabs/review")),
+  stage: lazy(() => import("./tabs/stage")),
+  system: lazy(() => import("./tabs/system")),
+  kit: lazy(() => import("./tabs/kit")),
 };
 
-const KNOWN = new Set<string>([...TABS.map((t) => t.id), "stage"]);
-const fromHash = () => (KNOWN.has(location.hash.slice(1)) ? location.hash.slice(1) : "");
+function useTheme(): [string, () => void] {
+  const [theme, setTheme] = useState(() => { try { return localStorage.getItem("hub.theme") ?? "dark"; } catch { return "dark"; } });
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try { localStorage.setItem("hub.theme", theme); } catch { /* private window */ }
+  }, [theme]);
+  return [theme, () => setTheme((t) => (t === "dark" ? "light" : "dark"))];
+}
 
 export default function App() {
+  const route = useRoute();
   const [shell, setShell] = useState<Shell | null>(null);
-  const [tab, setTab] = useState<string>(fromHash);
+  const [fresh, setFresh] = useState<Fresh[] | null>(null);
+  const [account, setAccount] = useState<string>("");
+  const [drawer, setDrawer] = useState<{ title: ReactNode; sub?: ReactNode; body: ReactNode } | null>(null);
+  const [palette, setPalette] = useState(false);
+  const [help, setHelp] = useState(false);
+  const [tick, setTick] = useState(0);
+  const [, toggleTheme] = useTheme();
 
   useEffect(() => {
-    // Refresh every 30 s so the clocks, session phase and last-hour countdown stay current.
-    const load = () =>
-      fetch("/api/shell")
-        .then((r) => r.json())
-        .then((s: Shell) => {
-          setShell(s);
-          setTab((t) => t || s.landing);
-        })
-        .catch(() => {
-          setShell(null);
-          setTab((t) => t || "desk");
-        });
+    // Every 30 s: clocks, session phase, last-hour countdown, TWS and freshness.
+    const load = () => {
+      getJSON<Shell>("/api/shell").then((s) => {
+        setShell(s);
+        setToken(s.token);
+        setAccount((a) => a || s.account);
+        if (!KNOWN.has(location.hash.replace(/^#/, "").split("/")[0]) && location.hash !== "#kit") go(s.landing);
+      }).catch(() => { setShell(null); if (!location.hash) go("desk"); });
+      getJSON<Fresh[]>("/api/freshness").then(setFresh).catch(() => setFresh(null));
+    };
     load();
     const id = window.setInterval(load, 30_000);
     return () => window.clearInterval(id);
-  }, []);
+  }, [tick]);
 
-  const go = (id: string) => {
-    setTab(id);
-    location.hash = id;
-  };
+  const tab = route.tab && (KNOWN.has(route.tab) || route.tab === "kit") ? route.tab : shell?.landing ?? "desk";
+  const accounts = useMemo(() => (shell?.accounts?.length ? ["All", ...shell.accounts] : []), [shell]);
+  const nextAccount = useCallback(() => {
+    if (accounts.length) setAccount((a) => accounts[(accounts.indexOf(a) + 1) % accounts.length]);
+  }, [accounts]);
 
+  const keys = useMemo(() => ({
+    palette: () => setPalette(true),
+    tab: (id: string) => go(id),
+    nextAccount,
+    refresh: () => setTick((t) => t + 1),
+    help: () => setHelp((h) => !h),
+  }), [nextAccount]);
+  useKeys(keys);
+
+  const ctx = useMemo(() => ({
+    shell, account: account || shell?.account || "MGN", refreshTick: tick,
+    openDrawer: setDrawer, closeDrawer: () => setDrawer(null),
+  }), [shell, account, tick]);
+
+  const Page = PAGES[tab] ?? PAGES.desk;
+  const closeDrawer = useCallback(() => setDrawer(null), []);
   return (
-    <div className="app">
-      <header className="top">
-        <span className="brand">◆ Trading Hub</span>
-        {TABS.map((t) => (
-          <button key={t.id} className={tab === t.id ? "tab on" : "tab"} onClick={() => go(t.id)}>
-            {t.label}
-          </button>
-        ))}
-        <span className="spacer" />
-        <button className={tab === "stage" ? "stage on" : "stage"} onClick={() => go("stage")}>
-          ▲ Stage
-        </button>
-      </header>
-      <div className="status">
-        <span className="chip">{shell?.account ?? "MGN"} ▾</span>
-        <span className="chip">
-          <span className={shell?.tws.connected ? "dot g" : "dot r"} />
-          TWS {shell?.tws.port === 7497 ? "PAPER" : shell?.tws.port === 7496 ? "LIVE" : "port unknown"} 🔒
-          {shell?.tws.connected ? "" : " · not connected"}
-        </span>
-        {shell && !shell.configured && <span className="chip warn">Not configured: add settings.local.yaml</span>}
-        <span className="spacer" />
-        {shell ? (
-          <span>
-            <b>{shell.et} ET</b> · {shell.melbourne} MEL · {shell.session}
-            {shell.minutes_to_last_hour !== null && ` · last hour in ${shell.minutes_to_last_hour} min`}
-          </span>
-        ) : (
-          <span className="muted">backend not reachable</span>
+    <Hub.Provider value={ctx}>
+      <div className="shell">
+        <TopBar tab={tab} badges={{}} onTab={(id) => go(id)} onSearch={() => setPalette(true)} onTheme={toggleTheme} />
+        <StatusBar shell={shell} fresh={fresh} account={ctx.account} setAccount={setAccount} />
+        <div className={drawer ? "wrap with-drawer" : "wrap"}>
+          <main className="page">
+            <Suspense fallback={<span className="muted">Loading…</span>}><Page /></Suspense>
+          </main>
+          {drawer && <Drawer title={drawer.title} sub={drawer.sub} onClose={closeDrawer}>{drawer.body}</Drawer>}
+        </div>
+        {palette && <CommandPalette onClose={() => setPalette(false)} onTab={(id) => go(id)} />}
+        {help && (
+          <div className="overlay" onClick={() => setHelp(false)}>
+            <Panel title="Keys" className="palette">
+              <table><tbody>{KEY_HELP.map(([k, v]) => <tr key={k}><td className="mono">{k}</td><td>{v}</td></tr>)}</tbody></table>
+            </Panel>
+          </div>
         )}
       </div>
-      <main className={tab === "stage" ? "page stage-page" : "page"}>
-        {tab === "stage" ? (
-          <p>
-            ORDER STAGING: nothing transmits.{" "}
-            {shell?.staging_enabled ? "" : "Staging is switched off until cutover."}
-          </p>
-        ) : (
-          <p className="muted">{TABS.find((t) => t.id === tab)?.label} — built in Phase 3.</p>
-        )}
-      </main>
-    </div>
+    </Hub.Provider>
   );
 }

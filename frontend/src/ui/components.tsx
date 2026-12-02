@@ -1,0 +1,149 @@
+// Shared building blocks (style checklist item 2). Tabs compose these; they don't restyle them.
+import { ReactNode, useEffect } from "react";
+
+/** Missing data: an em dash with the reason on hover. Never 0, never PASS. */
+export function Missing({ why }: { why: string }) {
+  return <span className="missing" title={`Missing: ${why}`}>—</span>;
+}
+
+/** Render a formatted value, or <Missing/> when the formatter returned null. */
+export function V({ v, why, className }: { v: string | null | undefined; why: string; className?: string }) {
+  return v == null ? <Missing why={why} /> : <span className={`num ${className ?? ""}`}>{v}</span>;
+}
+
+/** ⓘ with a plain-English explanation on hover. */
+export function Info({ text }: { text: string }) {
+  return <span className="info" title={text} aria-label={text}>ⓘ</span>;
+}
+
+export function Panel(props: { title?: ReactNode; info?: string; link?: { label: string; onClick: () => void }; right?: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <section className={`panel ${props.className ?? ""}`}>
+      {(props.title || props.link || props.right) && (
+        <div className="ph">
+          <h3>{props.title}{props.info && <Info text={props.info} />}</h3>
+          {props.right}
+          {props.link && <button className="link" onClick={props.link.onClick}>{props.link.label}</button>}
+        </div>
+      )}
+      {props.children}
+    </section>
+  );
+}
+
+/** KPI tile. `value` already formatted; null shows as missing with `why`. */
+export function Tile(props: { label: string; info?: string; value: string | null | undefined; why?: string; valueClass?: string; sub?: ReactNode; meter?: { fill: number; tone: Tone; limit?: number }; onClick?: () => void; children?: ReactNode }) {
+  return (
+    <div className={`panel kpi ${props.onClick ? "click" : ""}`} onClick={props.onClick}>
+      <div className="lab">{props.label}{props.info && <Info text={props.info} />}</div>
+      <div className={`val ${props.valueClass ?? ""}`}><V v={props.value} why={props.why ?? "no data yet"} /></div>
+      {props.sub && <div className="sub">{props.sub}</div>}
+      {props.meter && <Meter {...props.meter} />}
+      {props.children}
+    </div>
+  );
+}
+
+export type Tone = "g" | "a" | "r" | "b" | "n";
+const toneVar: Record<Tone, string> = { g: "var(--green)", a: "var(--amber)", r: "var(--red)", b: "var(--blue)", n: "var(--dim)" };
+
+/** 0..1 fill; `limit` (0..1) draws the limit marker. */
+export function Meter({ fill, tone, limit }: { fill: number; tone: Tone; limit?: number }) {
+  const w = Math.max(0, Math.min(1, fill)) * 100;
+  return (
+    <div className="meter">
+      <i style={{ width: `${w}%`, background: toneVar[tone] }} />
+      {limit !== undefined && <b style={{ left: `${Math.min(1, limit) * 100}%` }} />}
+    </div>
+  );
+}
+
+export function Pill({ tone, children }: { tone: Tone; children: ReactNode }) {
+  return <span className={`pill p-${tone}`}>{children}</span>;
+}
+
+/** Evidence label (style checklist item 7). */
+export function Tag({ kind }: { kind: "validated" | "heuristic" | "model" | "live" | "read-only" }) {
+  const cls = kind === "validated" ? "tag validated" : kind === "live" ? "tag live" : "tag";
+  return <span className={cls}>{kind}</span>;
+}
+
+export function RuleId({ id }: { id: string }) {
+  return <span className="rule">{id}</span>;
+}
+
+export function Dot({ tone }: { tone: Tone }) {
+  return <span className={`dot ${tone}`} />;
+}
+
+export function Badge({ n, hot }: { n?: number | null; hot?: boolean }) {
+  if (!n) return null;
+  return <span className={hot ? "badge hot" : "badge"}>{n}</span>;
+}
+
+/** Sub-tabs as pills. The parent keeps the value in the URL hash (see useRoute). */
+export function SubTabs<T extends string>({ items, value, onChange }: { items: { id: T; label: string; badge?: number }[]; value: T; onChange: (id: T) => void }) {
+  return (
+    <div className="subtabs" role="tablist">
+      {items.map((i) => (
+        <button key={i.id} role="tab" aria-selected={i.id === value} className={i.id === value ? "on" : ""} onClick={() => onChange(i.id)}>
+          {i.label}<Badge n={i.badge} />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export type Column<R> = { key: string; label: ReactNode; render: (r: R) => ReactNode; align?: "r"; title?: string };
+
+/** Table: rows open the drawer via onRowClick; `selected` highlights a row. */
+export function Table<R>(props: { columns: Column<R>[]; rows: R[] | null | undefined; rowKey: (r: R) => string; onRowClick?: (r: R) => void; selected?: string | null; empty?: string; missingWhy?: string }) {
+  const { columns, rows } = props;
+  return (
+    <table>
+      <thead>
+        <tr>{columns.map((c) => <th key={c.key} className={c.align} title={c.title}>{c.label}</th>)}</tr>
+      </thead>
+      <tbody>
+        {rows == null ? (
+          <tr><td className="empty" colSpan={columns.length}><Missing why={props.missingWhy ?? "not loaded"} /> {props.missingWhy ?? "Not loaded"}</td></tr>
+        ) : rows.length === 0 ? (
+          <tr><td className="empty" colSpan={columns.length}>{props.empty ?? "Nothing here."}</td></tr>
+        ) : (
+          rows.map((r) => {
+            const k = props.rowKey(r);
+            const cls = [props.onRowClick ? "click" : "", props.selected === k ? "sel" : ""].join(" ").trim();
+            return (
+              <tr key={k} className={cls || undefined} onClick={props.onRowClick ? () => props.onRowClick!(r) : undefined}>
+                {columns.map((c) => <td key={c.key} className={c.align}>{c.render(r)}</td>)}
+              </tr>
+            );
+          })
+        )}
+      </tbody>
+    </table>
+  );
+}
+
+/** Right-hand drawer (372 px). Esc closes it. */
+export function Drawer({ title, sub, onClose, children }: { title: ReactNode; sub?: ReactNode; onClose: () => void; children: ReactNode }) {
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [onClose]);
+  return (
+    <aside className="drawer" aria-label="details">
+      <div className="dh">
+        <div><h2>{title}</h2>{sub && <div className="muted" style={{ fontSize: 11.5, marginTop: 2 }}>{sub}</div>}</div>
+        <button className="x" onClick={onClose} aria-label="close">✕</button>
+      </div>
+      {children}
+    </aside>
+  );
+}
+
+/** Read-only text to copy into TWS (orders/alerts are never placed from here). */
+export function TwsText({ text }: { text: string }) {
+  return <div><span className="tag">read-only</span><pre className="tws">{text}</pre></div>;
+}

@@ -35,6 +35,10 @@ IB_ERRORS = {
 }
 
 
+# IBKR notices that the connection to its servers or a data farm is OK again.
+RESTORED = {1101, 1102, 2104, 2106, 2158}
+
+
 def port_mode(port: int | None) -> str:
     if port in LIVE_PORTS:
         return "live"
@@ -126,6 +130,17 @@ class TwsService:
     def _on_ib_error(self, req_id: int, code: int, msg: str, *_: Any) -> None:
         if code in (326, 502, 504, 1100, 2110):
             self._error(code, msg)
+        elif code in RESTORED and self._is_connected():
+            self._restored()
+
+    def _restored(self) -> None:
+        """TWS is back in touch with IBKR (1101/1102, 2104/2106/2158 farm OK)."""
+        s = self.status
+        if s.last_error_code in (1100, 2110, 504) or not s.connected:
+            s.connected = True
+            s.last_error = s.last_error_code = None
+            if self._on_ok:
+                self._on_ok()
 
     def _on_disconnect(self) -> None:
         self.status.connected = False
@@ -134,7 +149,7 @@ class TwsService:
 
     def _error(self, code: int | None, raw: str) -> None:
         s = self.status
-        s.connected = False if code != 1102 else s.connected
+        s.connected = False
         tmpl = IB_ERRORS.get(code or 0)
         s.last_error = tmpl.format(cid=s.client_id, host=s.host, port=s.port) if tmpl else (raw or "unknown TWS error")
         s.last_error_code = code
@@ -157,8 +172,8 @@ class TwsService:
                     except asyncio.TimeoutError:
                         pass
                     continue
-            elif self._on_ok:
-                self._on_ok()  # heartbeat for the freshness chip
+            elif self._on_ok and self.status.connected:
+                self._on_ok()  # heartbeat; not while TWS reports IBKR's servers lost (1100/2110)
             try:
                 await asyncio.wait_for(self._stop.wait(), timeout=30)
             except asyncio.TimeoutError:

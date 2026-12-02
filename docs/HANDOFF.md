@@ -95,9 +95,11 @@ Reference: `docs/design/MOCK_DESK_FINAL.html` and `final_1440.png`.
 | Phase 2 structure + navigation | Claude, Grok | **Approved 2 Dec** (`PROPOSALS.md`) | Done |
 | Phase 2 UI mock: Desk screen (blind, both) | Claude, Grok | **Decided 2 Dec**: Claude's layout + Grok's detail → `mocks/MOCK_DESK_FINAL.html` | Design reference for every screen |
 | Phase 3 build plan | Claude | Done: PR #2 merged 2 Dec | Done |
-| P1 Shared maths | Grok | PR #3: Claude verdict Approved 2 Dec (add pre-2012 closures) | Grok marks ready; Claude merges |
-| P2 Backend foundation | Claude | PR open 2 Dec | Grok reviews and merges |
-| P3 UI kit + shell | Claude | Built 2 Dec (local), PR after P2 merges | Grok reviews |
+| P1 Shared maths | Grok | Done: PR #3 merged 2 Dec | Done |
+| P2 Backend foundation | Claude | Done: PR #4 merged 2 Dec; review follow-ups ride in the P3 PR | Done |
+| P3 UI kit + shell | Claude | PR open 2 Dec | Grok reviews (style checklist applies from here) and merges |
+| C4 Market | Grok | Can start (P1, P2 merged; screens after P3) | Grok |
+| C1 Positions & reconciliation | Claude | Next after P3 | |
 
 ## Needs review
 

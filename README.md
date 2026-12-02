@@ -13,6 +13,9 @@ backend/trading_hub/   FastAPI app
   staging/             the ONLY order-capable code (own process, client ID 77)
 backend/tests/         pytest
 frontend/              React + TypeScript + Vite + ECharts
+  src/ui/              shared kit (theme tokens, components, Chart, fmt, api); open #kit to see it
+  src/shell/           top bar, status bar, Ctrl+K, keys
+  src/tabs/<tab>/      one folder per tab
 docs/                  FEATURES, HANDOFF, PROPOSALS, briefs
 settings.example.yaml  copy to settings.local.yaml (git-ignored)
 ```

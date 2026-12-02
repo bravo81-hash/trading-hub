@@ -7,6 +7,7 @@ the UI shows it as missing, never as fresh (CLAUDE.md non-negotiable).
 from __future__ import annotations
 
 import sqlite3
+import threading
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -40,12 +41,14 @@ def sources() -> dict[str, Source]:
 class Registry:
     """Freshness state, persisted in the `freshness` table so a restart doesn't read as fresh."""
 
-    def __init__(self, con: sqlite3.Connection):
+    def __init__(self, con: sqlite3.Connection, lock: threading.RLock | None = None):
         self.con = con
+        # The connection is shared by the event loop and FastAPI's thread pool.
+        self.lock = lock or threading.RLock()
 
     def ok(self, name: str, detail: str | None = None, now: datetime | None = None) -> None:
         t = clock.now_et(now).isoformat()
-        with self.con:
+        with self.lock, self.con:
             self.con.execute(
                 "INSERT INTO freshness(source, last_ok, detail) VALUES (?,?,?) "
                 "ON CONFLICT(source) DO UPDATE SET last_ok=excluded.last_ok, detail=excluded.detail",
@@ -54,7 +57,7 @@ class Registry:
 
     def failed(self, name: str, error: str, now: datetime | None = None) -> None:
         t = clock.now_et(now).isoformat()
-        with self.con:
+        with self.lock, self.con:
             self.con.execute(
                 "INSERT INTO freshness(source, last_error, error_at) VALUES (?,?,?) "
                 "ON CONFLICT(source) DO UPDATE SET last_error=excluded.last_error, error_at=excluded.error_at",
@@ -64,7 +67,8 @@ class Registry:
     def status(self, name: str, now: datetime | None = None) -> dict:
         src = _SOURCES.get(name) or Source(name, name, timedelta(minutes=15))
         t = clock.now_et(now)
-        row = self.con.execute("SELECT * FROM freshness WHERE source=?", (name,)).fetchone()
+        with self.lock:
+            row = self.con.execute("SELECT * FROM freshness WHERE source=?", (name,)).fetchone()
         last_ok = datetime.fromisoformat(row["last_ok"]) if row and row["last_ok"] else None
         err_at = datetime.fromisoformat(row["error_at"]) if row and row["error_at"] else None
         out = {
@@ -85,5 +89,7 @@ class Registry:
         return out
 
     def all(self, now: datetime | None = None) -> list[dict]:
-        names = list(_SOURCES) + [r[0] for r in self.con.execute("SELECT source FROM freshness") if r[0] not in _SOURCES]
+        with self.lock:
+            stored = [r[0] for r in self.con.execute("SELECT source FROM freshness")]
+        names = list(_SOURCES) + [n for n in stored if n not in _SOURCES]
         return [self.status(n, now) for n in names]
