@@ -33,6 +33,15 @@ positions:                # A16. ONE group names are private: put real ones in s
 risk:
   expiry_window_days: 7   # expiry radar: legs expiring within this many US days
 
+pnl:
+  # One-off import of the old apps' NAV history (runs once; the options-desk copy wins a day both hold).
+  seed_od_db: ""            # e.g. ~/options-desk/data/desk.db
+  seed_tm_nav_history: ""   # e.g. ~/Downloads/TWS Matcher/nav_history.json
+  cash_flows: []            # deposits outside Flex coverage: [{date: 2026-11-03, account: MGN, amount: 5000}]
+  flex:                     # IBKR Flex Web Service (read-only). Real values only in settings.local.yaml.
+    token: ""
+    query_id: ""
+
 staging:
   # Off until cutover: FLY also stages on client ID 77 while the old apps run in parallel.
   enabled: false

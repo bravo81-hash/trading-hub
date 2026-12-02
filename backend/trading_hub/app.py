@@ -8,6 +8,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from trading_hub import config, state
+from trading_hub.api import pnl as pnl_api
 from trading_hub.api import positions as positions_api
 from trading_hub.api import risk as risk_api
 from trading_hub.core import clock, security
@@ -26,7 +27,8 @@ async def lifespan(_: FastAPI):
                             on_fail=lambda why: st.fresh.failed("tws", why))
         st.tws.start()
     loop = asyncio.get_running_loop()
-    cycles = [loop.create_task(positions_api.loop()), loop.create_task(risk_api.loop())]
+    cycles = [loop.create_task(positions_api.loop()), loop.create_task(risk_api.loop()),
+             loop.create_task(pnl_api.loop())]
     try:
         yield
     finally:
@@ -40,6 +42,7 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="trading-hub", version="0.1.0", lifespan=lifespan)
 app.include_router(positions_api.router)
 app.include_router(risk_api.router)
+app.include_router(pnl_api.router)
 
 
 @app.middleware("http")
