@@ -6,7 +6,7 @@ import { Column, Missing, Panel, Pill, SubTabs, Table, Tag, Tile, V } from "../.
 import { day, num, pct, signClass, timeET } from "../../ui/fmt";
 import { useHub } from "../../shell/context";
 import { ReadinessDetail } from "./Strip";
-import { Fresh, J, kindTone, lineOption, ok, sizeTone, tok, useGet } from "./data";
+import { Fresh, J, kindTone, lineOption, ok, sizeLabel, sizeTone, tok, unknownSize, useGet } from "./data";
 
 export const Grid = ({ cols, children }: { cols: string; children: ReactNode }) => (
   <div style={{ display: "grid", gridTemplateColumns: cols, gap: 12, alignItems: "start", minWidth: 0 }}>{children}</div>
@@ -14,6 +14,8 @@ export const Grid = ({ cols, children }: { cols: string; children: ReactNode }) 
 const Err = ({ e }: { e: string | null }) => <p className="muted"><Missing why={e ?? "no data yet"} /> {e ?? "No data yet."} Use “Refresh market data”.</p>;
 const src = (s: string) => <span className="note">{s}</span>;
 const sp = (x: number | null | undefined, d = 1) => <V v={pct(x, true, d)} why="not enough history" className={signClass(x)} />;
+
+const rank = (c: J) => (c.active ? 2 : c.active === null ? 1 : 0); // active first, then can't-check, then off
 
 // ------------------------------------------------------------------ D4a SPY & warnings
 export function SpyWarnings() {
@@ -32,7 +34,7 @@ export function SpyWarnings() {
           sub={w.data?.total_stats ? <>5% drop odds {pct(w.data.total_stats.dd5, false, 0)} · n {w.data.total_stats.n}</> : undefined} />
         <Tile label="Rotation (20d)" info="Offense (XLK, XLY, XLC) minus defense (XLP, XLU, XLV), 20-session returns." value={w.data?.rotation ? w.data.rotation.state : null} why={w.err ?? "no sector bars"}
           sub={w.data?.rotation ? <>{num(w.data.rotation.value, 1, true)} pts</> : undefined} />
-        <Tile label="VIX conditions size" value={v.data?.size ?? null} why={v.err ?? "no VIX history"} sub={v.data ? <><Tag kind="heuristic" /> {v.data.size_why}</> : undefined} />
+        <Tile label="VIX conditions size" value={sizeLabel(v.data?.size)} why={v.err ?? "no VIX history"} sub={v.data ? <><Tag kind="heuristic" /> {unknownSize(v.data.size) ? <Pill tone="a">can't check</Pill> : null} <span title={v.data.size}>{v.data.size_why}</span></> : undefined} />
         <Tile label="Prefer" info="RVX − VIX spread: rich RUT premium favours RUT, thin favours SPX." value={v.data ? v.data.prefer ?? "either" : null} why={v.err ?? "no RVX"} sub={v.data ? <>RVX − VIX {num(v.data.readings.rvx_spread, 2, true)}</> : undefined} />
       </div>
       <Grid cols="1.4fr 1fr">
@@ -50,15 +52,15 @@ export function SpyWarnings() {
       <Grid cols="1.4fr 1fr">
         <Panel title="VIX conditions" info="Which VIX / SPX / RUT / credit conditions are active, and what followed them since 1990 (21 sessions)." right={<><Tag kind="heuristic" /> <Fresh src="cboe" label="CBOE" /></>}>
           {v.data ? <Table columns={[
-            { key: "a", label: "", render: (c: J) => <Pill tone={c.active ? kindTone(c.kind) : "n"}>{c.active ? c.kind : "off"}</Pill> },
+            { key: "a", label: "", render: (c: J) => (c.active === null ? <Missing why={c.why ?? "input not loaded yet"} /> : <Pill tone={c.active ? kindTone(c.kind) : "n"}>{c.active ? c.kind : "off"}</Pill>) },
             { key: "l", label: "Condition", render: (c: J) => <span title={c.advice}>{c.label}</span> },
             { key: "r", label: "SPX 21d", align: "r", render: (c: J) => sp(c.stats?.ret21) },
             { key: "d", label: "≥5% drop", align: "r", render: (c: J) => <V v={pct(c.stats?.dd5, false, 0)} why="fewer than 5 cases" /> },
             { key: "n", label: "n", align: "r", render: (c: J) => <span className="num">{c.stats?.n ?? "—"}</span> },
-          ] as Column<J>[]} rows={[...v.data.conditions].sort((a: J, c: J) => Number(c.active) - Number(a.active))} rowKey={(c: J) => c.id} /> : <Err e={v.err} />}
+          ] as Column<J>[]} rows={[...v.data.conditions].sort((a: J, c: J) => rank(c) - rank(a))} rowKey={(c: J) => c.id} /> : <Err e={v.err} />}
           {v.data?.timing?.map((t: string) => <div key={t} className="note">{t}</div>)}
         </Panel>
-        <Panel title="Readiness by structure" right={rd.data ? <Pill tone={sizeTone(rd.data.size)}>{rd.data.size}</Pill> : undefined}>
+        <Panel title="Readiness by structure" right={rd.data ? <span title={rd.data.size}><Pill tone={sizeTone(rd.data.size)}>{sizeLabel(rd.data.size)}</Pill></span> : undefined}>
           {rd.data ? <ReadinessDetail r={rd.data} /> : <Err e={rd.err} />}
         </Panel>
       </Grid>

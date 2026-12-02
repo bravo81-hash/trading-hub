@@ -38,6 +38,9 @@ export const toneOf = (t: string | null | undefined): Tone => (t === "green" ? "
 export const kindTone = (k: string): Tone => (k === "sitout" ? "r" : k === "caution" ? "a" : k === "take" ? "g" : "n");
 export const sizeTone = (s: string | null | undefined): Tone =>
   !s ? "n" : s.startsWith("Full") ? "g" : s.startsWith("Stand") ? "r" : "a";
+/** "Unknown: N condition(s) can't be checked" = a size input is missing: shown amber, never as a size. */
+export const unknownSize = (s: string | null | undefined): boolean => !!s && s.startsWith("Unknown");
+export const sizeLabel = (s: string | null | undefined): string | null => (s == null ? null : unknownSize(s) ? "Unknown" : s);
 export const bandTone = (b: string | null | undefined): Tone =>
   b === "backwardation" ? "r" : b === "flat" ? "a" : b === "steep" || b === "normal" ? "g" : "n";
 

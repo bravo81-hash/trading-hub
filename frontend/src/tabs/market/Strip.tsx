@@ -4,7 +4,7 @@ import { postJSON } from "../../ui/api";
 import { Info, Missing, Pill, Tag, Tile } from "../../ui/components";
 import { num, pct } from "../../ui/fmt";
 import { useHub } from "../../shell/context";
-import { J, bandTone, kindTone, sizeTone, toneOf, useGet } from "./data";
+import { J, bandTone, kindTone, sizeLabel, sizeTone, toneOf, unknownSize, useGet } from "./data";
 
 export function Strip({ onRefreshed }: { onRefreshed: () => void }) {
   const { openDrawer } = useHub();
@@ -34,9 +34,10 @@ export function Strip({ onRefreshed }: { onRefreshed: () => void }) {
         sub={big ? <><Tag kind="validated" /> {on.length ? on.map((s: J) => <Pill key={s.id} tone="a">{s.id}</Pill>) : <span>base rate {pct(big.base_rate_pct)}</span>}</> : undefined}
         onClick={big ? () => openDrawer({ title: "Big-move signals", sub: "validated · SPX >3% in 3 sessions", body: <BigMoveDetail b={big} /> }) : undefined} />
       <Tile label="Trade readiness" info="One size call for new premium-selling trades: the highest historical 5% drawdown odds among the inputs (OD)."
-        value={r?.size ?? null} why={rd.err ?? "no VIX conditions yet"}
+        value={sizeLabel(r?.size)} why={rd.err ?? "no VIX conditions yet"}
         valueClass={r ? ({ g: "up", r: "dn", a: "", n: "", b: "" } as Record<string, string>)[sizeTone(r.size)] : undefined}
-        sub={r ? <><Tag kind="heuristic" /> <span title={r.why}>5% drop odds {pct(r.risk, false, 0)} (normally {pct(r.base, false, 0)})</span></> : undefined}
+        sub={r ? <><Tag kind="heuristic" /> {unknownSize(r.size) ? <><Pill tone="a">can't check</Pill> <span title={r.why}>{r.size.replace("Unknown: ", "")}</span></>
+          : <span title={r.why}>5% drop odds {pct(r.risk, false, 0)} (normally {pct(r.base, false, 0)})</span>}</> : undefined}
         onClick={r ? () => openDrawer({ title: "Trade readiness", sub: `as of ${r.date}`, body: <ReadinessDetail r={r} /> }) : undefined} />
       <Tile label="VIX / VIX3M" info="Term-structure band used by every size rule."
         value={num(r?.ivts, 3)} why={rd.err ?? "no VIX3M yet"}
@@ -85,7 +86,7 @@ export function ReadinessDetail({ r }: { r: J }) {
           <tr key={i.name}><td>{i.name}</td><td className="muted">{i.reading}</td><td className="r num">{i.dd5 == null ? <Missing why="too few cases" /> : pct(i.dd5, false, 0)}</td><td className="r num">{i.n ?? "—"}</td></tr>))}</tbody></table>
       <table><thead><tr><th>Structure</th><th>Size</th><th>Why</th></tr></thead>
         <tbody>{r.strategies.map((s: J) => (
-          <tr key={s.name}><td>{s.name}</td><td><Pill tone={sizeTone(s.size)}>{s.size}</Pill></td><td className="note">{s.notes.join(" · ")}</td></tr>))}</tbody></table>
+          <tr key={s.name}><td>{s.name}</td><td><span title={s.size}><Pill tone={sizeTone(s.size)}>{sizeLabel(s.size)}</Pill></span></td><td className="note">{s.notes.join(" · ")}</td></tr>))}</tbody></table>
       {r.opportunities?.length > 0 && <div className="note">Opportunities: {r.opportunities.join("; ")}</div>}
       {r.events?.length > 0 && <div className="note">High-impact releases in 3 days: {r.events.map((e: J) => e.title).join(", ")}</div>}
     </div>
