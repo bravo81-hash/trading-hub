@@ -30,6 +30,9 @@ positions:                # A16. ONE group names are private: put real ones in s
   flex_timezone: Australia/Sydney               # ONE's local time (same rules as Melbourne)
   max_snapshot_age_min: 10                      # older IBKR snapshot: no import file
 
+risk:
+  expiry_window_days: 7   # expiry radar: legs expiring within this many US days
+
 staging:
   # Off until cutover: FLY also stages on client ID 77 while the old apps run in parallel.
   enabled: false
