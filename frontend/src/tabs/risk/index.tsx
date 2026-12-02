@@ -126,7 +126,7 @@ function BookView({ r, v }: { r: RiskResult; v: View }) {
         <Tile label="Vega" info="Dollars per 1 vol point." value={pnl(t.vega)} why={totalWhy(t)} valueClass={signClass(t.vega)} />
         <Tile label="Liquidity headroom" info={v === r.book ? "Worst account: excess liquidity over NAV." : "Excess liquidity over NAV. Not a loss limit: margin moves with prices and volatility."} value={pct(headroom)} why="IBKR sent no excess liquidity" valueClass={headroom != null && headroom < 25 ? "dn" : ""} />
       </div>
-      <p className="muted" style={{ margin: "4px 0 10px" }}>{r.scope} Greeks and P&L in {ccy}; no FX conversion. Collected {timeET(r.captured_at, true)}.</p>
+      <p className="muted" style={{ margin: "4px 0 10px" }}>{r.scope}{ccy ? ` Greeks and P&L in ${ccy}; no FX conversion.` : ""} Collected {timeET(r.captured_at, true)}.</p>
       <div className="grid2">
         <Panel title="Theta per day by ticker" info="IB model sensitivity to one day passing. Missing tickers have a leg without Greeks.">
           <Bars rows={v.by_ticker} field="theta" />

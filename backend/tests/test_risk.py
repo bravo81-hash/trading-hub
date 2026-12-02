@@ -220,3 +220,9 @@ def test_mixed_currency_book_has_no_totals(cache):
     assert t["theta"] is None and t["daily_pnl"] is None and t["move_up_1pct"] is None
     assert res["per_account"]["MGN"]["totals"]["currency"] == "USD"
     assert res["per_account"]["MGN"]["totals"]["theta"] is not None
+
+
+def test_empty_book_totals_are_missing():
+    t = metrics.book_totals([])
+    assert t["currency"] is None and t["currencies"] == []
+    assert t["theta"] is None and t["daily_pnl"] is None

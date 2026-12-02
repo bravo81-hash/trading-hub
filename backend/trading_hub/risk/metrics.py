@@ -486,7 +486,8 @@ def book_totals(tickers: list[dict]) -> dict:
     """
     currencies = sorted({t.get("currency") or "unknown" for t in tickers})
     one = currencies[0] if len(currencies) == 1 and currencies[0] not in ("mixed", "unknown") else None
-    rows = tickers if one or not tickers else [{f: None for f in FIELDS}]
+    # No open options, or more than one currency: every total is missing, never 0 (Grok on #13).
+    rows = tickers if one else [{f: None for f in FIELDS}]
 
     def total(f):
         return complete_total(rows, f)
