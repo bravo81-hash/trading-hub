@@ -59,6 +59,8 @@ Not ported: A7, A8 (OptionStrat). Archived in repo, no UI: G12, I4. Naming clash
 ### Split change (2 Dec 2026, 19:51 UTC)
 Grok is nearly out of weekly usage, so Bhavik moved everything left to **Claude**: finishing C3, C4, C6 and C7 from Grok's open PRs, then C5, C8, C10, C9 and X. Grok does only the smallest parts if any. **Merging:** Claude merges its own PRs once CI is green on the head and every Codex finding is fixed (Bhavik's choice); Grok may spot-check afterwards.
 
+**C5 is split in two PRs.** C5a: F1, F2, F3, F4, F7, F8, H4, A13, F11 rules (`core/smsf.py`), F15 flags, the Index tab. C5b: the FLY engine, F5 (fly + call diagonal, live vs model), F6 call calendars, F9 verdict + alternatives #2..N, H6 plain-English reason, F14 controls, SMSF hedge variants, BUG-2.
+
 ### Order
 1. Now, in parallel: **P1 (Grok)** and **P2 (Claude)**.
 2. Then: **P3 (Claude)**; Grok starts **C4 Market** backend (sources and maths need no UI kit) and does its screens once P3 is merged.
