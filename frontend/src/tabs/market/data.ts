@@ -1,5 +1,6 @@
 // Market tab data helpers: one GET per panel, re-fetched on "r" (refreshTick) or after a POST.
-import { useCallback, useEffect, useState } from "react";
+import { createContext, createElement, useCallback, useContext, useEffect, useState } from "react";
+import { FreshChip, FreshState } from "../../ui/components";
 import { getJSON } from "../../ui/api";
 import { useHub } from "../../shell/context";
 import type { Tone } from "../../ui/components";
@@ -56,4 +57,15 @@ export function lineOption(dates: string[], series: { name: string; data: (numbe
       markLine: i === 0 && opts.marks ? { silent: true, symbol: "none", lineStyle: { color: tok("--dim"), type: "dashed" as const }, label: { show: false }, data: opts.marks.map((y) => ({ yAxis: y })) } : undefined,
     })),
   };
+}
+
+// Freshness of each source (GET /api/freshness), shared by every Market panel's header chip.
+export const FreshCtx = createContext<Record<string, FreshState>>({});
+export function useFreshMap(bump = 0): Record<string, FreshState> {
+  const { data } = useGet("/api/freshness", bump);
+  return Object.fromEntries(((data as (FreshState & { source: string })[]) ?? []).map((f) => [f.source, f]));
+}
+export function Fresh({ src, label }: { src: string; label?: string }) {
+  const m = useContext(FreshCtx);
+  return createElement(FreshChip, { f: m[src], label });
 }

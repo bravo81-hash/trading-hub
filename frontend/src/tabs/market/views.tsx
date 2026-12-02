@@ -6,7 +6,7 @@ import { Column, Missing, Panel, Pill, SubTabs, Table, Tag, Tile, V } from "../.
 import { day, num, pct, signClass, timeET } from "../../ui/fmt";
 import { useHub } from "../../shell/context";
 import { ReadinessDetail } from "./Strip";
-import { J, kindTone, lineOption, ok, sizeTone, tok, useGet } from "./data";
+import { Fresh, J, kindTone, lineOption, ok, sizeTone, tok, useGet } from "./data";
 
 export const Grid = ({ cols, children }: { cols: string; children: ReactNode }) => (
   <div style={{ display: "grid", gridTemplateColumns: cols, gap: 12, alignItems: "start", minWidth: 0 }}>{children}</div>
@@ -36,10 +36,10 @@ export function SpyWarnings() {
         <Tile label="Prefer" info="RVX − VIX spread: rich RUT premium favours RUT, thin favours SPX." value={v.data ? v.data.prefer ?? "either" : null} why={v.err ?? "no RVX"} sub={v.data ? <>RVX − VIX {num(v.data.readings.rvx_spread, 2, true)}</> : undefined} />
       </div>
       <Grid cols="1.4fr 1fr">
-        <Panel title="SPY · 20-day average" right={src("Yahoo · daily")}>
+        <Panel title="SPY · 20-day average" right={<Fresh src="yahoo" label="Yahoo" />}>
           {b ? <Chart style={{ height: 230 }} option={lineOption(b.d, [{ name: "SPY", data: b.c, color: tok("--text") }, { name: "20D SMA", data: sma, color: tok("--blue"), dash: true }])} /> : <Err e={spy.data?.error ?? spy.err} />}
         </Panel>
-        <Panel title="Warnings" info="Same rules as the Market Warnings Pine script (OD).">
+        <Panel title="Warnings" info="Same rules as the Market Warnings Pine script (OD)." right={<Fresh src="yahoo" label="Yahoo" />}>
           {w.data ? <Table columns={[
             { key: "l", label: "Warning", render: (c: J) => c.label },
             { key: "o", label: "Now", render: (c: J) => <Pill tone={c.on ? "a" : "g"}>{c.on ? "on" : "off"}</Pill> },
@@ -48,7 +48,7 @@ export function SpyWarnings() {
         </Panel>
       </Grid>
       <Grid cols="1.4fr 1fr">
-        <Panel title="VIX conditions" info="Which VIX / SPX / RUT / credit conditions are active, and what followed them since 1990 (21 sessions)." right={<Tag kind="heuristic" />}>
+        <Panel title="VIX conditions" info="Which VIX / SPX / RUT / credit conditions are active, and what followed them since 1990 (21 sessions)." right={<><Tag kind="heuristic" /> <Fresh src="cboe" label="CBOE" /></>}>
           {v.data ? <Table columns={[
             { key: "a", label: "", render: (c: J) => <Pill tone={c.active ? kindTone(c.kind) : "n"}>{c.active ? c.kind : "off"}</Pill> },
             { key: "l", label: "Condition", render: (c: J) => <span title={c.advice}>{c.label}</span> },
@@ -85,7 +85,7 @@ export function Breadth() {
             sub={ok(x?.now) && ok(x?.then5) ? <>5 sessions ago {pct(x.then5, false, 0)} <span className={signClass(x.now - x.then5)}>{x.now > x.then5 ? "▲" : x.now < x.then5 ? "▼" : "="}</span></> : undefined} />;
         })}
       </div>
-      <Panel title="% of S&P 500 members above their moving averages" info="Computed from the S&P 500 members (Wikipedia list + Yahoo closes). 80 = stretched, 20 = washed out." right={src(members(data?.members))}>
+      <Panel title="% of S&P 500 members above their moving averages" info="Computed from the S&P 500 members (Wikipedia list + Yahoo closes). 80 = stretched, 20 = washed out." right={<>{src(members(data?.members))} <Fresh src="members" label="Members" /></>}>
         {dates.length ? <Chart style={{ height: 260 }} option={lineOption(dates, [{ name: "> 20D", data: at(k[0]) }, { name: "> 50D", data: at(k[1]) }, { name: "> 200D", data: at(k[2]) }], { yMin: 0, yMax: 100, marks: [20, 80], digits: 1 })} />
           : <Err e={s?.["BR.SPX.50"]?.why ?? err} />}
       </Panel>
@@ -122,7 +122,7 @@ export function Volatility() {
         <Tile label="RUT · RVX − RV20" value={num(d?.rut_vrp, 1, true)} why="no RVX / RUT" valueClass={signClass(d?.rut_vrp)} sub={d ? <>RVX {num(d.rvx, 1)}</> : undefined} />
       </div>
       <Grid cols="1fr 1fr 1fr">
-        <Panel title="Term structure" info="SPX vol indices at fixed maturities (CBOE). E1." right={src("CBOE")}>
+        <Panel title="Term structure" info="SPX vol indices at fixed maturities (CBOE). E1." right={<Fresh src="cboe" label="CBOE" />}>
           {t.data && !t.data.error ? <>
             <Chart style={{ height: 200 }} option={{
               tooltip: { trigger: "axis" }, legend: { top: 0, right: 0, itemWidth: 14, itemHeight: 6 }, grid: { left: 36, right: 10, top: 22, bottom: 22 },
@@ -147,7 +147,7 @@ export function Volatility() {
           </> : <Err e={sk.err} />}
         </Panel>
         <Panel title="Surface recorder" info="SPX and RUT option surface, once per session at 15:40 ET, through the read-only TWS connection (E2)."
-          right={<button className="btn" onClick={() => post("/api/market/record", "Recording")}>Record now</button>}>
+          right={<><Fresh src="recorder" label="Recorder" /> <button className="btn" onClick={() => post("/api/market/record", "Recording")}>Record now</button></>}>
           <div className="note" style={{ marginBottom: 6 }}>Scheduled each session at {timeET(recAt, true)}{rec.data?.last_record ? ` · last ${timeET(rec.data.last_record, true)}` : " · nothing recorded yet"}</div>
           {msg && <div className="note">{msg}</div>}
           <Table columns={[
@@ -159,7 +159,7 @@ export function Volatility() {
         </Panel>
       </Grid>
       <Panel title="Expected moves" info="ATM straddle and IV per expiry for SPX, RUT and every held underlying (E4). 1σ = spot × IV × √(days/365)."
-        right={<button className="btn" onClick={() => post("/api/market/expected/refresh", "Fetching from TWS")}>Refresh from TWS</button>}>
+        right={<><Fresh src="tws" label="TWS" /> <button className="btn" onClick={() => post("/api/market/expected/refresh", "Fetching from TWS")}>Refresh from TWS</button></>}>
         <Table columns={[
           { key: "u", label: "Underlying", render: (r: J) => <b>{r.sym}</b> },
           { key: "e", label: "Expiry", render: (r: J) => (r.e ? <>{day(`${r.e.expiry.slice(0, 4)}-${r.e.expiry.slice(4, 6)}-${r.e.expiry.slice(6)}`)} {r.e.held && <Pill tone="b">held</Pill>}</> : <Missing why={r.error ?? "no expiries"} />) },
@@ -202,7 +202,7 @@ export function Sectors() {
         <Tile label="SPY 20d" value={pct(data.spy20, true)} valueClass={signClass(data.spy20)} />
       </div>
       <Grid cols="1fr 1.3fr">
-        <Panel title="Offense ÷ defense · 90 sessions" info="XLK+XLY+XLC vs XLP+XLU+XLV, rebased to 100. Rising = money moving into risk.">
+        <Panel title="Offense ÷ defense · 90 sessions" info="XLK+XLY+XLC vs XLP+XLU+XLV, rebased to 100. Rising = money moving into risk." right={<Fresh src="yahoo" label="Yahoo" />}>
           {data.ratio.vals ? <Chart style={{ height: 200 }} option={lineOption(data.ratio.dates, [{ name: "Offense ÷ defense", data: data.ratio.vals, color: data.risk_on ? tok("--green") : tok("--amber"), area: true }], { digits: 1 })} /> : <Err e="sector bars missing" />}
           <Chart style={{ height: 230 }} option={{
             tooltip: { trigger: "axis", axisPointer: { type: "shadow" } }, grid: { left: 44, right: 10, top: 6, bottom: 18 },
@@ -238,7 +238,7 @@ export function CrossCalendar() {
   return (
     <>
       <Grid cols="1.2fr 1fr">
-        <Panel title="Cross-asset ratios · 90 sessions" info="Ratio vs its 20-day average: above = the first leg leading.">
+        <Panel title="Cross-asset ratios · 90 sessions" info="Ratio vs its 20-day average: above = the first leg leading." right={<Fresh src="yahoo" label="Yahoo" />}>
           {x.data ? <Grid cols="1fr 1fr 1fr">{x.data.pairs.map((p: J) => (
             <div key={p.pair} className="card">
               <div><b>{p.pair}</b> <span className="note">{p.desc}</span> {p.na ? <Missing why="bars missing" /> : <Pill tone={p.above ? "g" : "r"}>{p.above ? "above" : "below"}</Pill>}</div>
@@ -251,7 +251,7 @@ export function CrossCalendar() {
         </Panel>
       </Grid>
       <Grid cols="1.2fr 1fr">
-        <Panel title="Economic calendar" info="Forex Factory this week, TradingView after it, the official schedule where neither has the event (D6)." right={c.data ? <Pill tone={c.data.feed === "ok" ? "g" : c.data.feed === "partial" ? "a" : "r"}>feed {c.data.feed}</Pill> : undefined}>
+        <Panel title="Economic calendar" info="Forex Factory this week, TradingView after it, the official schedule where neither has the event (D6)." right={<><Fresh src="forexfactory" label="FF" /> <Fresh src="tradingview_cal" label="TV" /> <Fresh src="fed_fomc" label="Fed" /></>}>
           {c.data?.note && <div className="note">{c.data.note}</div>}
           <Table columns={[
             { key: "w", label: "When (ET · Melbourne)", render: (r: J) => <span className="num">{r.zones}</span> },
@@ -297,7 +297,7 @@ export function AccountsWatch() {
   const { data, err } = useGet("/api/market/watchlist");
   return (
     <Grid cols="1.6fr 1fr">
-      <Panel title="Watchlist signals" info="STFS weekly setup + daily trigger, and Bollinger(20,2) + RSI(14) extremes (OD Pine ports)." right={<Tag kind="heuristic" />}>
+      <Panel title="Watchlist signals" info="STFS weekly setup + daily trigger, and Bollinger(20,2) + RSI(14) extremes (OD Pine ports)." right={<><Tag kind="heuristic" /> <Fresh src="yahoo" label="Yahoo" /></>}>
         <Table columns={[
           { key: "s", label: "Symbol", render: (r: J) => <b>{r.sym}</b> },
           { key: "c", label: "Close", align: "r", render: (r: J) => <V v={num(r.close, 2)} why={r.error ?? "no bars"} /> },

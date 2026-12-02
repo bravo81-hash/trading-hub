@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Panel, SubTabs } from "../../ui/components";
 import { go, useRoute } from "../../ui/route";
 import { Strip } from "./Strip";
+import { FreshCtx, useFreshMap } from "./data";
 import { AccountsWatch, Breadth, CrossCalendar, Sectors, SpyWarnings, Volatility } from "./views";
 
 const SUBS = [
@@ -21,11 +22,12 @@ export default function MarketTab() {
   const sub: Sub = (SUBS.find((s) => s.id === route.sub)?.id ?? "spy") as Sub;
   const [gen, setGen] = useState(0);
   const View = VIEWS[sub];
+  const fresh = useFreshMap(gen);
   return (
-    <>
+    <FreshCtx.Provider value={fresh}>
       <Strip onRefreshed={() => setGen((g) => g + 1)} />
       <Panel><SubTabs items={SUBS.map((s) => ({ id: s.id, label: s.label }))} value={sub} onChange={(id) => go("market", id)} /></Panel>
       <View key={`${sub}-${gen}`} />
-    </>
+    </FreshCtx.Provider>
   );
 }
