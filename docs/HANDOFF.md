@@ -1,10 +1,10 @@
 # HANDOFF.md: who owns what right now
 
 Read this first, every session. Keep it short: update your own rows, don't rewrite others'.
-Builders: **Claude** and **Grok** split the build chunks and review each other's PRs; **Bhavik** decides (see "Phase 3 build plan"). Feature IDs refer to `FEATURES.md`; bugs are `BUG-n`.
+Builders: **Claude** and **Grok** split the build chunks and review each other's PRs; **Bhavik** decides trading behaviour (see "Phase 3 build plan"). Feature IDs refer to `FEATURES.md`; bugs are `BUG-n`.
 
 ## Where the shared files live (one copy only)
-Canonical: `docs/` in the private repo `bravo81-hash/trading-hub` (design references in `docs/design/`), once the setup PR (#1) is merged. Until then the project folder `merge-docs/` holds the same files.
+Canonical: `docs/` in the private repo `bravo81-hash/trading-hub` (design references in `docs/design/`). The project folder `merge-docs/` is a frozen snapshot from before PR #1.
 Grok reads the repo directly; Bhavik no longer needs to pass files across after the merge.
 Older versions: `docs/archive/` (reference only, don't edit).
 
@@ -33,38 +33,40 @@ frontend/src/
 
 ### Chunks
 
-Effort: S ≈ half a day, M ≈ 1 day, L ≈ 2 days, XL ≈ 3+ days (for one builder). Split: Claude 7 chunks (about 9.5 days, ~37%), Grok 7 chunks (about 16 days, ~63%).
+Effort: S ≈ half a day, M ≈ 1 day, L ≈ 2 days, XL ≈ 3+ days (for one builder). Split (14 chunks): Claude 7 chunks (about 9.5 days, ~37%), Grok 7 chunks (about 16 days, ~63%).
 
 | # | Chunk | Owner | Reviewer | Feature IDs | Bugs | Effort | Needs |
 |---|---|---|---|---|---|---|---|
-| P1 | **Shared maths**: one NYSE calendar (PV's as base, early closes), one pricing module (BS, Black-76, IV, FLY's VIX skew model), vol helpers; tests reconciled against all 4 apps | Grok | Claude | N5, N6, E6 | BUG-6 | M | nothing (start now) |
+| P1 | **Shared maths**: complete `core/clock.py` (holidays, 13:00 early closes; keep its API, turn the xfail green) with PV's calendar as base; one pricing module (BS, Black-76, IV) with FLY `pricing.py` + VIX skew as base; vol helpers; tests reconciled against all 4 apps | Grok | Claude | N5, N6, E6 | BUG-6 | M | nothing (start now) |
 | P2 | **Backend foundation**: SQLite (WAL) + migrations, read-only TWS service (client 50, `readonly=True`, reconnect, one connection for all reads), freshness registry, POST token, single-instance guard | Claude | Grok | K1 (conn), N4, N1 (loader) | BUG-9, BUG-10, BUG-16 | M | nothing (start now) |
-| P3 | **UI kit + shell**: `ui/` components from `MOCK_DESK_FINAL.html`, ECharts theme, top bar and status bar (chips, clocks, last-hour countdown, account picker), drawer, Ctrl+K, `g`+letter keys, theme toggle | Claude | Grok | D8, F11 (picker), I5 (badge slot), M3 (ⓘ), N7 | | M | P2 |
-| C1 | **Positions & reconciliation**: canonical IBKR snapshot, fills + corrections, ONE reader, recon + banners, adjustment mode, ONE import file with completeness check, naming checker, FA positions/structures, staleness guard, cost-basis panel | Claude | Grok | A1–A6, A9–A12, A16, C11 | BUG-1, BUG-3, BUG-11, BUG-14, BUG-15 | XL | P2, P3 |
-| C2 | **Risk book + P&L**: Greeks per ticker/expiry, assignment, IV rank, accounts/margin, today's P&L (OD method headline, IBKR check column), NAV history + Flex, weekly/monthly grid, equity curve | Claude | Grok | B1–B5, B7, B9, C1–C4 | BUG-7, BUG-8 | L | C1 |
+| P3 | **UI kit + shell**: `ui/` components from `MOCK_DESK_FINAL.html`, ECharts theme, top bar and status bar (chips, clocks, last-hour countdown, account picker defaulting to MGN), opens on Index in the last hour, drawer, Ctrl+K, `g`+letter keys, theme toggle | Claude | Grok | D8, F11 (picker), I5 (badge slot), M3 (ⓘ), N7 | | M | P2 |
+| C1 | **Positions & reconciliation**: canonical IBKR snapshot, fills + corrections, ONE reader, recon + banners, adjustment mode, ONE import file with completeness check, naming checker, FA positions/structures, staleness guard, cost-basis panel | Claude | Grok | A1–A6, A9–A12, A16, C11, K2 (reader) | BUG-1, BUG-3, BUG-11, BUG-14, BUG-15 | XL | P2, P3 |
+| C2 | **Risk book + P&L**: Greeks per ticker/expiry, assignment, IV rank, accounts/margin, today's P&L (OD method headline, IBKR check column), NAV history + Flex, weekly/monthly grid, equity curve | Claude | Grok | B1–B5, B7, B8 (backend/CLI, no UI), B9, C1–C4, K9 (reader) | BUG-7, BUG-8 | L | C1 |
 | C3 | **Risk trades & what-ifs**: per-trade risk graph, book vs % move, gap what-if, trade plans, capital use, limits check + editable limits | Grok | Claude | C5–C10 | BUG-6 (if not in P1) | L | P1, C1 |
-| C4 | **Market**: regime banner, validated big-move signals, VIX conditions/readiness, Market sub-tabs D4a–f, economic calendar, seasonality, term structure, surface recorder, skew, expected moves; sources K4–K6, K8 | Grok | Claude | D1–D4, D6, D7, E1–E4 | BUG-4, BUG-5 | XL | P1, P2, P3 |
-| C5 | **Index scanners**: A14, F49, 130-day, put BWB, fly + diagonal, calendars, gates, Today's pick + verdict + alternatives, plain-English reason, conflict check vs held positions, FLY flags | Grok | Claude | F1–F9, F14, F15, H4, H6, A13 | BUG-2 | XL | P1, C1 (A13), C4 (inputs) |
-| C6 | **Stocks**: PV scan, universes, evidence, replay, Options Structurer + structures, quick check, hedge, held tab, diagonal finder, earnings/ex-div, roll monitor, stock IV sweep, scan inputs and controls; sources K7, K10 | Grok | Claude | E5, G1–G9, G13, G16 | | XL | P1, P2, P3 (C1 for G7c) |
+| C4 | **Market**: regime banner, validated big-move signals, VIX conditions/readiness, Market sub-tabs D4a–f, economic calendar, seasonality, term structure, surface recorder, skew, expected moves; sources K4–K6, K8 | Grok | Claude | D1–D4, D6, D7, E1–E4, K4–K6, K8 | BUG-4, BUG-5 | XL | P1, P2, P3 |
+| C5 | **Index scanners**: F1 (A14 put BWB), F2 (F49), F3 (130-day), F4 put BWB, F5 fly + diagonal, F6/F7 calendars, H4 gates, F8/F9 pick + verdict + alternatives, H6 plain-English reason, A13 conflict check vs held positions, F15 flags, SMSF rules module `core/smsf.py` (merges PV + FLY rules, used by C6 too) | Grok | Claude | F1–F9, F11 (rules), F14, F15, H4, H6, A13 | BUG-2 | XL | P1, C1 (A13), C4 (inputs) |
+| C6 | **Stocks**: PV scan, universes, evidence, replay, Options Structurer + structures, quick check, hedge, held tab, diagonal finder, earnings/ex-div, roll monitor, stock IV sweep, scan inputs and controls; sources K7, K10 | Grok | Claude | E5, G1–G9, G13, G16, K7, K10 | | XL | P1, P2, P3 (C1 for G7c) |
 | C7 | **Review**: trade journal (I1a–j), evidence (I2, incl. one-time OptionStrat import), backtest, PV track records, scoreboard, journal export, Learn/Quiz | Grok | Claude | B6, G10a–d, I1, I2, I3, L5, M2 | BUG-7 (journal.py) | L | P2, P3 |
 | C8 | **Desk (landing)**: KPI tiles, do-today table, regime strip, event ribbon, pick tile, alerts, entry alerts, rules link, TWS order/alert text, tab badges | Claude | Grok | H1–H3, H5, D5, F10, I5, J2 | | M | C1, C2, C4, C5 |
-| C9 | **System (⚙)**: settings UI, scheduler + Check now, routes, CLI, launcher, self-updater, demo mode, TWS diagnostics, sharing (email, public site, encrypted offline file), guide | Grok | Claude | A14, A15, A17, F12, F13, G11, G14, G15, K2, K3 (one-time), K9, K11, L1–L4, M1, N2, N3, N8, N9 | BUG-12 (sweep), BUG-13 | L | most others |
+| C9 | **System (⚙)**: settings UI, scheduler + Check now, routes, CLI, launcher, self-updater, demo mode, TWS diagnostics, sharing (email, public site, encrypted offline file), guide | Grok | Claude | A14 (TM daemon), A15, A17, F12, F13, G11, G14, G15, K2/K9 (settings UI only), K3 (one-time), K11, L1–L4, M1, N2, N3, N8, N9 | BUG-12 (sweep), BUG-13 | L | most others |
 | C10 | **Stage**: Cboe BAG combo staging in its own process, client 77, `transmit=False`, typed-symbol confirm, off switch | Claude | Grok | J1 | | M | P3, C5 |
 | X | **Cutover check**: side-by-side Positions and Risk vs the old apps for a full week; then switch old apps off | Claude | Grok | | | S | C1, C2 |
 
-Not ported: A7, A8 (OptionStrat). Archived in repo, no UI: G12, I4.
+Not ported: A7, A8 (OptionStrat). Archived in repo, no UI: G12, I4. Naming clash: "A14" the strategy is F1; feature ID A14 is TM's daemon.
+
+**Who owns which `core/` file while P1 and P2 run together:** P1 owns `clock.py` (extends it), `calendar.py`, `pricing.py`, `volmath.py`; P2 owns `db.py`, `tws.py`, `freshness.py`, `security.py`, `single_instance.py`. `core/__init__.py`: additive changes only.
 
 ### Order
 1. Now, in parallel: **P1 (Grok)** and **P2 (Claude)**.
 2. Then: **P3 (Claude)**; Grok starts **C4 Market** backend (sources and maths need no UI kit) and does its screens once P3 is merged.
 3. Then in parallel: **C1 → C2 (Claude)** and **C4 → C6 (Grok)**.
-4. Then: **C3, C5, C7 (Grok)**; **C8, C10 (Claude)**.
+4. Then: **C3, C5, C7 (Grok)**; **C8, C10 (Claude)** once C5 is merged.
 5. Last: **C9 (Grok)**, then the cutover week **X**.
 If a chunk is blocked on the other builder, take the next unblocked chunk of your own and say so in "Now".
 
 ### Review pairing and merging
 - The owner opens a **draft PR** early, marks it ready when CI is green, and writes in the PR: feature IDs ticked, BUG-n fixed, what was tested against the old app, and screenshots of any new screen at 1440 px.
-- The other builder reviews within its next session: correctness first, then the style checklist below. Use GitHub review comments; "Request changes" only for real problems, small nits as suggestions.
+- The other builder reviews within its next session: correctness first, then the style checklist below. Both bots post as `bravo81-hash`, so GitHub won't accept a formal Approve: post a review **comment** that starts with `Verdict: Approved` or `Verdict: Changes needed`. That line counts as the approval.
 - Owner fixes, reviewer approves. **The reviewer merges** (squash) once it has approved and CI is green (Bhavik, 2 Dec). Never merge your own PR, and never merge a PR tagged `needs-bhavik`.
 - Each builder updates only its own rows in "Now" and "Needs review".
 - Disagreement you can't settle in two rounds on the PR: write both options in the PR, tag it `needs-bhavik`, and move on.
@@ -78,7 +80,7 @@ Reference: `docs/design/MOCK_DESK_FINAL.html` and `final_1440.png`.
 5. **Missing is missing**: show `—` with a tooltip saying why (source, last update). Never `0`, never PASS, never an empty green.
 6. **Freshness**: every data panel shows its source and age via the freshness chip; amber when stale, red when failed.
 7. **Labels**: validated signals carry a "validated" tag; heuristics say "heuristic"; model-priced vs live gets a "model / live" badge.
-8. **Layout**: 46 px top bar, 34 px status bar, 16 px page padding, panels with 8 px radius and 1 px `--line` border; sub-tabs as pills (remembered and deep-linkable via the URL hash); details open in the right-hand drawer, not new pages.
+8. **Layout**: 46 px top bar, 34 px status bar, 16 px page padding, panels with 10 px radius (inner cards 8 px) and 1 px `--line` border; sub-tabs as pills (remembered and deep-linkable via the URL hash); details open in the right-hand drawer, not new pages.
 9. **Charts**: ECharts through `ui/Chart` with the shared theme (dark, token colours, same tooltip and axis style). No Plotly, no other chart library.
 10. **Words**: plain English, sentence case, no jargon without an ⓘ popover. Tab and sub-tab names as in `PROPOSALS.md`.
 11. **Safety**: no order code outside `staging/`; no `date.today()` / naive `datetime.now()` for trading dates; no account IDs or secrets; state-changing routes are POST with the token.
@@ -92,7 +94,7 @@ Reference: `docs/design/MOCK_DESK_FINAL.html` and `final_1440.png`.
 | Merged-app GitHub repo (private) | Claude | Done 2 Dec: `bravo81-hash/trading-hub`, setup PR #1 merged | Done |
 | Phase 2 structure + navigation | Claude, Grok | **Approved 2 Dec** (`PROPOSALS.md`) | Done |
 | Phase 2 UI mock: Desk screen (blind, both) | Claude, Grok | **Decided 2 Dec**: Claude's layout + Grok's detail → `mocks/MOCK_DESK_FINAL.html` | Design reference for every screen |
-| Phase 3 build plan | Claude | This file, PR open 2 Dec | Grok reviews |
+| Phase 3 build plan | Claude | PR #2: Grok verdict Approved 2 Dec, nits fixed | Grok merges |
 | P1 Shared maths | Grok | Not started | Start now (branch `grok/p1-shared-maths`) |
 | P2 Backend foundation | Claude | Starting 2 Dec | Draft PR |
 
@@ -114,7 +116,7 @@ Reference: `docs/design/MOCK_DESK_FINAL.html` and `final_1440.png`.
 | 2 Dec 2026 | Phase 2 structure approved (`PROPOSALS.md`): FastAPI + React/TS + ECharts; tabs Desk · Positions · Risk & P&L · Market · Index · Stocks · Review, Stage as separate-process tab; one read TWS client ID + 77 staging; L2+L4 merged into one encrypted offline file. |
 | 2 Dec 2026 | Desk design: Claude's layout plus Grok's leg deltas, rule IDs, pick metrics (strikes/credit/max risk/POP), ET+Melbourne event times, read-only suggested TWS order/alert text. `MOCK_DESK_FINAL.html` is the style reference. |
 | 2 Dec 2026 | OptionStrat dropped (no longer used): A7, A8, OptionStrat parts of A6/A10/A17, live K3. Past OptionStrat trades imported once for I2. |
-| 2 Dec 2026 | Phase 3: Claude and Grok split build chunks (Grok ~60% by effort), each reviews the other's PRs and guards style; Bhavik only for merges, trading-behaviour decisions, credentials/access. |
+| 2 Dec 2026 | Phase 3: Claude and Grok split build chunks (Grok ~60% by effort), each reviews the other's PRs and guards style; Bhavik only for trading-behaviour decisions, credentials/access. |
 | 2 Dec 2026 | The reviewing bot merges a PR it approved once CI is green; Bhavik isn't asked to merge. |
 | 2 Dec 2026 | Last hour (14:30–16:00 ET) opens on Index; default account MGN; today's P&L headline = OD method, IBKR figure as check; Stocks stays top-level; old apps run in parallel until Positions and Risk match for a full week. |
 
