@@ -52,3 +52,22 @@ def test_partial_manual_record_is_a_failure(monkeypatch):
     res = client.post("/api/market/record", headers={"X-Hub-Token": security.TOKEN})
     assert res.status_code == 502 and "RUT" in res.json()["detail"] and "recorded SPX" in res.json()["detail"]
     assert state.get().fresh.status("recorder")["state"] != "ok"
+
+
+def test_expected_refresh_includes_held_underlyings(monkeypatch):
+    from trading_hub.api import market as api
+    seen = {}
+
+    async def fake(store, chain, holdings=None, now=None):
+        seen.update(holdings or {})
+        return {"symbols": {}}
+    monkeypatch.setattr(api, "_chain", lambda: object())
+    monkeypatch.setattr(api.surface, "refresh_expected", fake)
+    st = state.get()
+    st.extras["positions"] = {"legs": [{"underlying": "AAPL", "expiry": "20261218", "right": "P", "qty": -1, "label": "AAPL 200P", "account": "MGN"},
+                                       {"underlying": "MSFT", "expiry": None, "right": None, "qty": 100}]}
+    try:
+        assert client.post("/api/market/expected/refresh", headers={"X-Hub-Token": security.TOKEN}).status_code == 200
+    finally:
+        st.extras.pop("positions", None)
+    assert list(seen) == ["AAPL"] and seen["AAPL"]["20261218"][0]["label"] == "AAPL 200P"

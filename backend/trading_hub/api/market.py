@@ -183,6 +183,16 @@ async def post_record() -> dict:
     return _clean(res)
 
 
+def _holdings() -> dict:
+    """{underlying: {expiry: [leg labels]}} of open option legs in the last C1 positions cycle (aliases only)."""
+    out: dict = {}
+    for lg in (state.get().extras.get("positions") or {}).get("legs") or []:
+        if lg.get("right") in ("C", "P") and lg.get("qty") and lg.get("expiry"):
+            out.setdefault(lg["underlying"], {}).setdefault(str(lg["expiry"])[:8], []).append(
+                {"label": lg.get("label"), "qty": lg["qty"], "account": lg.get("account")})
+    return out
+
+
 @router.post("/expected/refresh", dependencies=[Depends(security.require_token)])  # E4
 async def post_expected() -> dict:
-    return _clean(await surface.refresh_expected(store(), _chain()))
+    return _clean(await surface.refresh_expected(store(), _chain(), _holdings()))
