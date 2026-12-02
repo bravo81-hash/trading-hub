@@ -7,6 +7,11 @@ dependencies = [
   "uvicorn>=0.30",
   "pyyaml>=6.0",
   "tzdata>=2024.1",
+  "numpy>=1.26",          # C4 Market: the old apps' studies are pandas code, ported as-is
+  "pandas>=2.2",          # 2.2: the ME / YE resample aliases (season.py)
+  "requests>=2.31",       # sources/: CBOE CSVs, calendars, member lists
+  "lxml>=5.0",            # pandas.read_html for the Wikipedia member lists (K8)
+  "yfinance>=0.2.40",     # K4; imported lazily, never by tests
 ]
 
 [project.optional-dependencies]

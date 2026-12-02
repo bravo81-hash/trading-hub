@@ -1,0 +1,198 @@
+"""Market tab routes (C4): reads are GET, refresh / record are POST with the token (P2 security)."""
+from __future__ import annotations
+
+import math
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.concurrency import run_in_threadpool
+
+from trading_hub import state
+from trading_hub.core import clock, security
+from trading_hub.market import analytics, econ, regime, season, service, surface
+from trading_hub.market import vix_readiness as vr
+from trading_hub.market.store import Store
+
+router = APIRouter(prefix="/api/market", tags=["market"])
+
+
+def _clean(o):
+    """NaN / inf -> None so missing stays missing in JSON (OD app.py:33)."""
+    if isinstance(o, float):
+        return None if math.isnan(o) or math.isinf(o) else o
+    if isinstance(o, dict):
+        return {str(k): _clean(v) for k, v in o.items()}
+    if isinstance(o, (list, tuple)):
+        return [_clean(v) for v in o]
+    if hasattr(o, "item") and not isinstance(o, (str, bytes)):
+        try:
+            return _clean(o.item())
+        except (ValueError, AttributeError):
+            pass
+    return o
+
+
+def store() -> Store:
+    st = state.get()
+    return Store(st.con, st.lock)
+
+
+def _run(fn, *a, **kw):
+    try:
+        return _clean(fn(*a, **kw))
+    except LookupError as e:
+        return {"error": str(e), "missing": True}
+
+
+@router.get("/regime")  # D1 (heuristic) + D2 (validated)
+def get_regime() -> dict:
+    s = store()
+    frames = {}
+    for t in regime.PV_ETFS:
+        b = s.bars(t)
+        if len(b):
+            frames[t] = b.rename(columns={"o": "Open", "h": "High", "l": "Low", "c": "Close", "v": "Volume"})
+    vix = s.dseries("VIX")
+    if len(vix):
+        frames["^VIX"] = vix.to_frame("Close")
+    d1 = regime.regime_summary(frames, {"regime": regime.PV_REGIME, "universe": {"etf": regime.PV_ETFS}}, []) if frames else None
+    spx = s.bars("^GSPC")
+    d2 = None
+    if len(spx) >= 210 and len(vix):
+        spx = spx.rename(columns={"o": "Open", "h": "High", "l": "Low", "c": "Close", "v": "Volume"})
+        reg = regime.analyse_regime(spx, vix, s.dseries("VIX9D"), s.dseries("VIX3M"), s.dseries("VIX6M"),
+                                    regime.FLY_SETTINGS, as_of=spx.index[-1].date().isoformat(), source="yfinance + CBOE")
+        d2 = regime.regime_payload(reg)
+    if d1 is not None and d1.get("breadth") is None:
+        # PV's down-volume panic proxy needs 10+ single stocks' daily bars; the Market refresh loads ETFs only.
+        d1["breadth_why"] = "panic proxy needs the Stocks scan's prices (10+ stocks); not loaded"
+    return _clean({"banner": d1, "big_move": d2, "missing": d1 is None and d2 is None})
+
+
+@router.get("/vix-conditions")  # D3
+def get_vixcond() -> dict:
+    return _run(vr.vixcond_now, store())
+
+
+@router.get("/readiness")  # D3
+def get_readiness() -> dict:
+    s = store()
+    ev, feed = econ.big_events(s)
+    return _run(vr.readiness_now, s, events=ev, events_feed=feed)
+
+
+@router.get("/warnings")  # D4a
+def get_warnings() -> dict:
+    return _run(vr.warnings_now, store())
+
+
+@router.get("/breadth")  # D4b
+def get_breadth() -> dict:
+    return _run(analytics.breadth, store())
+
+
+@router.get("/volatility")  # D4c
+def get_volatility() -> dict:
+    return _run(analytics.volatility, store())
+
+
+@router.get("/sectors")  # D4d
+def get_sectors() -> dict:
+    return _run(analytics.sectors, store())
+
+
+@router.get("/cross-asset")  # D4e (calendar: /calendar)
+def get_cross() -> dict:
+    return _run(analytics.cross_asset, store())
+
+
+@router.get("/watchlist")  # D4f
+def get_watch(symbols: str | None = None) -> dict:
+    syms = [x.strip() for x in symbols.split(",") if x.strip()] if symbols else None
+    return _run(analytics.watchlist, store(), syms)
+
+
+@router.get("/ohlcv")
+def get_ohlcv(symbol: str, interval: str = Query("1D", pattern="^1[DW]$"), count: int = Query(300, ge=1, le=5000), adj: bool = False) -> dict:
+    try:
+        return _clean(analytics.ohlcv(store(), symbol, interval, count, adj))
+    except LookupError as e:
+        return {"success": False, "error": str(e)}
+
+
+@router.get("/calendar")  # D6
+def get_calendar(date_from: str | None = None, date_to: str | None = None) -> dict:
+    return _run(econ.calendar, store(), date_from, date_to)
+
+
+@router.get("/releases-past")  # D6, used by the Index checks
+def get_releases_past(expiry: str) -> dict:
+    s = store()
+    return _clean(econ.releases_past(econ.releases(s), expiry))
+
+
+@router.get("/seasonality")  # D7
+def get_season(sym: str = Query("SPX", pattern="^(SPX|NDX|RUT|DJI|VIX)$"), lookback: int = Query(20, ge=0, le=100),
+               cycle: str = Query("all", pattern="^(all|same)$")) -> dict:
+    return _run(season.compute, store(), sym, lookback, cycle, clock.us_date())
+
+
+@router.get("/term")  # E1
+def get_term() -> dict:
+    return _run(surface.term_structure, store())
+
+
+@router.get("/recorder")  # E2 status
+def get_recorder() -> dict:
+    return _clean(surface.recorder_status(store()))
+
+
+@router.get("/skew")  # E3
+def get_skew(symbol: str = Query("SPX", pattern="^(SPX|RUT)$"), tenor: int = Query(30, ge=7, le=180)) -> dict:
+    return _run(surface.skew_iv, store(), symbol, tenor)
+
+
+@router.get("/expected")  # E4
+def get_expected() -> dict:
+    return _clean(surface.expected_payload(store()))
+
+
+@router.post("/refresh", dependencies=[Depends(security.require_token)])
+async def post_refresh(breadth: bool = True) -> dict:
+    st = state.get()
+    return _clean(await run_in_threadpool(service.refresh_all, store(), st.fresh, breadth=breadth))
+
+
+def _chain():
+    from trading_hub.market.chain import TwsChain
+    try:
+        return TwsChain(state.get().tws)
+    except RuntimeError as e:
+        raise HTTPException(503, str(e)) from e
+
+
+@router.post("/record", dependencies=[Depends(security.require_token)])  # E2, manual
+async def post_record() -> dict:
+    res = await surface.record_all(store(), _chain(), note="manual")
+    bad = {k: v["error"] for k, v in res.items() if isinstance(v, dict) and "error" in v}
+    fresh = state.get().fresh
+    if bad:  # a partial recording is a failure the page must show, not a quiet success
+        why = "; ".join(f"{k}: {v}" for k, v in bad.items())
+        fresh.failed("recorder", why)
+        raise HTTPException(502, f"recorded {', '.join(k for k in res if k not in bad) or 'nothing'}; failed {why}")
+    fresh.ok("recorder")
+    return _clean(res)
+
+
+def _holdings() -> dict:
+    """{underlying: {expiry: [leg labels]}} of open option legs in the last C1 positions cycle (aliases only)."""
+    out: dict = {}
+    for lg in (state.get().extras.get("positions") or {}).get("legs") or []:
+        if lg.get("right") in ("C", "P") and lg.get("qty") and lg.get("expiry"):
+            out.setdefault(lg["underlying"], {}).setdefault(str(lg["expiry"])[:8], []).append(
+                {"label": lg.get("label"), "qty": lg["qty"], "account": lg.get("account")})
+    return out
+
+
+@router.post("/expected/refresh", dependencies=[Depends(security.require_token)])  # E4
+async def post_expected() -> dict:
+    return _clean(await surface.refresh_expected(store(), _chain(), _holdings()))
