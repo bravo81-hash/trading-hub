@@ -308,3 +308,14 @@ def test_demo_inputs_are_read_from_settings_and_labelled(hub_root):
 def test_migration_risk_1_is_applied():
     keys = {r[0] for r in state.get().con.execute("SELECT key FROM schema_migrations")}
     assert "risk:1" in keys
+
+
+def test_a_demo_snapshot_is_priced_at_its_own_as_of_not_the_clock(hub_root):
+    # the demo legs expire in Oct 2026: priced at the clock they would all read as expired (flat, zero theta)
+    fx = json.loads((Path(__file__).parent / "fixtures" / "c3_book.json").read_text())
+    (hub_root / "demo.json").write_text(json.dumps(fx))
+    (hub_root / "settings.local.yaml").write_text("tws:\n  autoconnect: false\nrisk:\n  demo_inputs: demo.json\n")
+    state.reset()
+    t = client.get("/api/risk/trades").json()["trades"]
+    assert any(x["status"] == "ok" and x["greeks"]["theta"] != 0 for x in t)
+    assert client.get("/api/risk/book").json()["theta"] != 0

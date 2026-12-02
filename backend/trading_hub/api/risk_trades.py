@@ -16,7 +16,11 @@ from trading_hub.risk import capital, gap, graph, inputs, limits, plans
 router = APIRouter(prefix="/api/risk", tags=["risk"])
 
 
-def _now() -> datetime:
+def _now(data: dict | None = None) -> datetime:
+    """Pricing time. A demo snapshot is priced at its own as_of (its marks are from then), so a synthetic
+    book stays meaningful whatever the clock says; live inputs are priced now."""
+    if data and data.get("demo") and data.get("as_of"):
+        return datetime.fromisoformat(data["as_of"])
     return datetime.now(timezone.utc)
 
 
@@ -48,7 +52,7 @@ def get_trades(days: float = Query(0, ge=0, le=400), dv: float = Query(0, ge=-30
     st, data = _inputs()
     if not data:
         return _missing(st)
-    now, a = _now(), _account(account)
+    now, a = _now(data), _account(account)
     rows = [graph.trade_graph(t, now, days, dv / 100, rng / 100) for t in data["trades"] if not a or t["account"] == a]
     return {"status": "ok", "trades": rows, **_meta(st, data)}
 
@@ -62,7 +66,7 @@ def get_trade(trade_id: str, days: float = Query(0, ge=0, le=400), dv: float = Q
     t = next((t for t in data["trades"] if str(t.get("id")) == trade_id), None)
     if t is None:
         raise HTTPException(404, "no open trade with that id")
-    return {**graph.trade_graph(t, _now(), days, dv / 100, rng / 100), **_meta(st, data)}
+    return {**graph.trade_graph(t, _now(data), days, dv / 100, rng / 100), **_meta(st, data)}
 
 
 @router.get("/book")
@@ -73,7 +77,7 @@ def get_book(days: float = Query(0, ge=0, le=400), dv: float = Query(0, ge=-30, 
     st, data = _inputs()
     if not data:
         return _missing(st)
-    now, a = _now(), _account(account)
+    now, a = _now(data), _account(account)
     return {**graph.book_move(data["trades"], now, days, dv / 100, rng / 100, a, beta),
             "what_if": graph.what_if(data["trades"], now, data.get("vix"), data.get("spx"), horizon,
                                      data.get("margins"), a, beta), **_meta(st, data)}
@@ -85,7 +89,7 @@ def get_gap(beta: float = Query(gap.RUT_BETA, gt=0, le=5)) -> dict:
     st, data = _inputs()
     if not data:
         return _missing(st)
-    now = _now()
+    now = _now(data)
     return {"status": "ok", **gap.gap_grid(data["trades"], now, data.get("futures"), beta, data.get("smiles")),
             "overnight": gap.overnight_risk(data["trades"], data.get("vix"), now, beta), **_meta(st, data)}
 
@@ -97,7 +101,7 @@ def get_plans() -> dict:
     store = plans.PlanStore(st.con, st.lock)
     if not data:
         return {**_missing(st), "saved": store.all()}
-    return {"status": "ok", "plans": plans.plans(data["trades"], _now(), store.all(), data.get("stats")),
+    return {"status": "ok", "plans": plans.plans(data["trades"], _now(data), store.all(), data.get("stats")),
             "cards": plans.CARDS, "rule": plans.RULE, "saved": store.all(), **_meta(st, data)}
 
 
@@ -121,7 +125,7 @@ def get_capital(account: str | None = None) -> dict:
     st, data = _inputs()
     if not data:
         return _missing(st)
-    return {**capital.capital_use(data["trades"], _now(), data.get("stats"), _account(account)), **_meta(st, data)}
+    return {**capital.capital_use(data["trades"], _now(data), data.get("stats"), _account(account)), **_meta(st, data)}
 
 
 def _limits_store(st) -> limits.Limits:
@@ -137,7 +141,7 @@ def get_limits() -> dict:
     cfg = lm.current(now)
     if not data:
         return {**_missing(st), "config": cfg}
-    grid = gap.gap_grid(data["trades"], now, data.get("futures"), gap.RUT_BETA, data.get("smiles"))
+    grid = gap.gap_grid(data["trades"], _now(data), data.get("futures"), gap.RUT_BETA, data.get("smiles"))
     return {"status": "ok", "config": cfg, "accounts": limits.evaluate(data["trades"], data.get("margins"), grid,
                                                                          cfg["values"], cfg["move"]), **_meta(st, data)}
 
