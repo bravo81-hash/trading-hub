@@ -163,12 +163,15 @@ def real_short(rows: list[dict], ticker: str, today: str, inc: dict | None = Non
         m = [r for r in sh if r["expiry"] == inc["short_expiry"] and abs(r["strike"] - float(inc.get("short_strike") or 0)) < 1e-6]
         pick = m[0] if m else None
     if pick is None:
-        pairs = sorted(((r["expiry"], r) for r in sh if any(l["expiry"] > r["expiry"] and l["strike"] < r["strike"] for l in lg)),
-                       key=lambda x: x[0])
+        # the long must sit in the SAME account as the short (an MGN short is never paired with an SMSF long)
+        pairs = sorted(((r["expiry"], r) for r in sh if any(
+            l.get("account") == r.get("account") and l["expiry"] > r["expiry"] and l["strike"] < r["strike"] for l in lg)),
+            key=lambda x: x[0])
         pick = pairs[0][1] if pairs else None
     if pick is None:
         return None
-    longs = [l for l in lg if l["expiry"] > pick["expiry"] and l["strike"] < pick["strike"]]
+    longs = [l for l in lg if l.get("account") == pick.get("account")
+             and l["expiry"] > pick["expiry"] and l["strike"] < pick["strike"]]
     lp = max(longs, key=lambda l: l["expiry"]) if longs else None
     return {"short_strike": pick["strike"], "short_expiry": pick["expiry"], "fill": pick.get("fill"),
             "leaps_strike": lp["strike"] if lp else None, "leaps_expiry": lp["expiry"] if lp else None}

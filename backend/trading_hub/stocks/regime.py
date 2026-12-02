@@ -101,13 +101,13 @@ def regime_summary(frames: dict[str, pd.DataFrame], settings: dict, stock_ticker
         pts += 1 if vix["level"] < 18 else (-2 if vix["level"] >= 30 else (-1 if vix["level"] >= 22 else 0))
     # Distribution days: information only (no points), per the chat.
     if pts >= 4:
-        label, colour = "Risk-on", "#238636"
+        label, tone = "Risk-on", "g"
         lean = "Tailwind for long setups."
     elif pts <= -4:
-        label, colour = "Risk-off", "#da3633"
+        label, tone = "Risk-off", "r"
         lean = "Headwind for longs: be picky (fresh 50d reclaims and 26w breakouts), smaller size. Washout watch is in play; shorts stay a watch list."
     else:
-        label, colour = "Mixed", "#d29922"
+        label, tone = "Mixed", "a"
         lean = "No strong tailwind either way: let each stock's own volume and weekly bar decide."
     sectors = {}
     spy = frames.get("SPY")
@@ -125,5 +125,5 @@ def regime_summary(frames: dict[str, pd.DataFrame], settings: dict, stock_ticker
     if breadth and breadth.get("panic"):
         notes.insert(0, "Panic-day proxy fired: mildly bullish context. After 90% down-volume days SPY averaged "
                         "+1.0% over 10 days vs +0.4% normal, but 41% of the time it fell another 3% first.")
-    return {"indexes": idx, "vix": vix, "breadth": breadth, "label": label, "colour": colour,
+    return {"indexes": idx, "vix": vix, "breadth": breadth, "label": label, "tone": tone,
             "lean": lean, "points": pts, "notes": notes, "sectors": dict(sorted(sectors.items(), key=lambda kv: -kv[1]))}

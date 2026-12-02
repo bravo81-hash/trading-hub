@@ -40,7 +40,7 @@ def test_no_tws_falls_back_to_yahoo(settings):
 def test_tws_used_when_reachable_and_gaps_filled_by_yahoo(settings):
     res = D.load_universe(settings, ["AAA", "BBB"], fetchers={
         "probe": lambda s: 7497,
-        "tws": lambda s, port, t, prog: ({"AAA": synth.frame([1, 2], [1, 1])}, {"BBB": "no permission"}),
+        "tws": lambda s, port, t, prog, **k: ({"AAA": synth.frame([1, 2], [1, 1])}, {"BBB": "no permission"}),
         "yfinance": lambda s, t, force, prog: (_ok(t), {}),
     })
     assert res.primary == "TWS" and res.tws_port == 7497

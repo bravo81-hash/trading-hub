@@ -18,6 +18,8 @@ import numpy as np
 from .options_data import AFTER_HOURS_NOTE, FDA_NOTE, earnings_cross
 from .options_math import bs_greeks, bs_price
 
+ASSUMED_IV = 0.30      # only ever used with the label "assumed 30% IV (no IV or HV)" (diagonal payoff estimate); never silent
+
 LIQUID_TIERS = ("Index / Liquid ETF", "Mega-Cap Liquid")
 NAMES = {
     "bull_call": "Bull Call Debit Spread",
@@ -95,7 +97,8 @@ class Structure:
     smsf_note: str = ""
     notes: list[str] = field(default_factory=list)
     rules: list[str] = field(default_factory=list)
-    greeks: dict = field(default_factory=dict)
+    greeks: dict = field(default_factory=dict)          # net delta/theta/vega x100; a value is None unless EVERY leg has it
+    greeks_note: str = ""                                # why a net Greek is None (which legs have no value)
     estimated: bool = False
     zero_upside_risk: bool | None = None
     tv: str = ""
@@ -199,7 +202,8 @@ def sells_premium(st: Structure) -> bool:
         return True
     if st.key in DEBIT_KEYS:
         return False
-    return st.net_mid < 0 or (st.greeks or {}).get("vega", 0) < 0
+    vega = (st.greeks or {}).get("vega")        # None (a leg without vega) is unknown, not "net long"
+    return st.net_mid < 0 or (vega is not None and vega < 0)
 
 
 # from: pv scanner/options_structures.py:193
@@ -211,7 +215,15 @@ def _finish(st: Structure, settings: dict, chain: dict, at_expiry: bool = True) 
     st.friction = round(sum(abs(l.qty) * max(l.ask - l.bid, 0) for l in legs), 4)
     st.tv = tv_url(st.ticker)
     pick = {"delta": lambda l: l.delta, "theta": lambda l: l.theta, "vega": lambda l: l.vega}
-    st.greeks = {k: round(sum(l.qty * (f(l) or 0) for l in legs) * 100, 2) for k, f in pick.items()}
+    st.greeks, gaps = {}, []
+    for k, f in pick.items():
+        miss = [l.label() for l in legs if f(l) is None]
+        if miss:        # one leg without the value makes the structure total unknowable: None, never a quiet partial sum
+            st.greeks[k] = None
+            gaps.append(f"net {k} unavailable: no {k} for {', '.join(miss)}")
+        else:
+            st.greeks[k] = round(sum(l.qty * f(l) for l in legs) * 100, 2)
+    st.greeks_note = "; ".join(gaps)
     exps = sorted({l.expiry for l in legs})
     st.expiry = " / ".join(exps)
     st.dte = " / ".join(str(d) for d in sorted({l.dte for l in legs}))
@@ -342,16 +354,28 @@ def _exdiv_check(st: Structure, chain: dict, settings: dict | None = None) -> No
                              "ex-date. Confirm the next ex-date before holding it.")
             st.exdiv_risk = True
             return
-        exd, amt = div.get("ex_div"), float(div.get("amount") or 0)
+        exd = div.get("ex_div")
+        raw = div.get("amount")
+        amt = None if raw is None or raw != raw else float(raw)      # an unknown dividend amount is not a zero dividend
         if not exd or exd > l.expiry:
             continue
+        if amt is None:
+            st.checks.append(f"Ex-dividend {exd} falls before the short {l.strike:g} call expires ({l.expiry}) but the dividend amount "
+                             "is unknown, so early-assignment risk cannot be priced. Confirm the amount before holding it.")
+            st.exdiv_risk = True
+            return
         try:
             left = max((pd_ts(l.expiry) - pd_ts(exd)).days, 0)
         except Exception:
             left = 0
         r = float(cfg(settings or {}).get("rate", 0.04))
         intr = max(st.spot - l.strike, 0.0)
-        ext_at = max(bs_price(st.spot, l.strike, max(left, 0.5) / 365, r, l.iv or 0.3, "C") - intr, 0.0) if left > 0 else 0.0
+        if left > 0 and not l.iv:
+            st.checks.append(f"Ex-dividend {exd} falls before the short {l.strike:g} call expires ({l.expiry}) and the {amt:g} dividend "
+                             "cannot be compared with the extrinsic left: this leg has no implied vol. Check early assignment by hand.")
+            st.exdiv_risk = True
+            return
+        ext_at = max(bs_price(st.spot, l.strike, max(left, 0.5) / 365, r, l.iv, "C") - intr, 0.0) if left > 0 else 0.0
         est = " (estimated date)" if div.get("status") == "estimated" else ""
         if amt > ext_at:
             st.checks.append(f"Ex-dividend {exd}{est} before the short {l.strike:g} call expires ({l.expiry}): the {amt:g} dividend "
@@ -376,7 +400,8 @@ def pd_ts(x):
 
 # from: pv scanner/options_structures.py:361
 def _em(chain, exp, S, cs=None):
-    """One expected move to this expiry: S x ATM IV x sqrt(T) (two-sided ATM quote, else HV20)."""
+    """One expected move to this expiry: S x ATM IV x sqrt(T) (two-sided ATM quote, else HV20). None when neither
+    is available (no assumed 30% IV)."""
     dte = chain["expiries"][exp]["dte"]
     rows = [r for r in _rows(chain, exp, "C") + _rows(chain, exp, "P") if r.get("iv")]
     iv = None
@@ -385,7 +410,9 @@ def _em(chain, exp, S, cs=None):
         iv = atm["iv"]
     if not iv and cs is not None and cs.hv20:
         iv = cs.hv20 / 100
-    return S * (iv or 0.3) * np.sqrt(max(dte, 1) / 365)
+    if not iv:
+        return None
+    return S * iv * np.sqrt(max(dte, 1) / 365)
 
 
 # from: pv scanner/options_structures.py:374
@@ -401,6 +428,8 @@ def bull_call(chain, cs, settings, account):
     S = chain["spot"]
     jumped = cs.state == "Jumped / Extended Today"
     em = _em(chain, exp, S, cs)
+    if em is None:
+        return None, "no implied vol or HV20 to size the expected move (not priceable)"
     dlo, dhi = c.get("bull_call_short_delta", [0.25, 0.30])
     shorts = [r for r in calls if dlo <= r["delta"] <= dhi and r["strike"] > S]
     if shorts:
@@ -481,6 +510,9 @@ def diagonal(chain, cs, settings, account):
 def _diag_payoff(st: Structure, settings):
     r = float(cfg(settings).get("rate", 0.04))
     front = min(l.dte for l in st.legs)
+    unpriced = [l.label() for l in st.legs if l.dte != front and not l.iv]
+    if unpriced:        # the later leg is valued with Black-Scholes; no IV on it means an assumed one, and the card says so
+        st.notes.append(f"Payoff estimate uses assumed 30% IV (no IV or HV) for {', '.join(unpriced)}.")
     grid = np.linspace(st.spot * 0.4, st.spot * 2.0, 600)
     vals = []
     for S in grid:
@@ -489,7 +521,7 @@ def _diag_payoff(st: Structure, settings):
             if l.dte == front:
                 v += l.qty * (max(S - l.strike, 0) if l.right == "C" else max(l.strike - S, 0))
             else:
-                v += l.qty * bs_price(S, l.strike, (l.dte - front) / 365, r, l.iv or 0.3, l.right)
+                v += l.qty * bs_price(S, l.strike, (l.dte - front) / 365, r, l.iv or ASSUMED_IV, l.right)
         vals.append(v - st.net_mid)
     vals = np.array(vals)
     st.max_profit = round(float(vals.max()), 4)
@@ -1354,7 +1386,10 @@ def itm_diagonal(chain, cs, settings, account, iv=None, held: bool = False, held
     moves = []
     for m in ic.get("payoff_moves", [-0.10, -0.05, 0.0, 0.10, 0.20]):
         S1 = S * (1 + m)
-        v = bs_price(S1, L["strike"], max(ld - sd, 1) / 365, r, L.get("iv") or 0.3, "C") - max(S1 - Sh["strike"], 0.0) - debit
+        if not L.get("iv"):      # the LEAPS cannot be priced after the move: missing, not an assumed 30% IV
+            moves.append({"move": round(m * 100), "pnl": None, "pct": None, "why": "no implied vol on the LEAPS"})
+            continue
+        v = bs_price(S1, L["strike"], max(ld - sd, 1) / 365, r, L["iv"], "C") - max(S1 - Sh["strike"], 0.0) - debit
         moves.append({"move": round(m * 100), "pnl": round(v, 2), "pct": round(v / debit * 100, 1) if debit > 0 else None})
     mon = tv_monitor(S, Sh["strike"], Sh["mid"], ext, sd, settings)
     st.extra = {"net_delta": net_d, "net_delta_target": [n_lo, n_hi], "short_intrinsic": round(intr, 2),
@@ -1603,6 +1638,8 @@ def payoff_curve(st: dict, settings: dict, n: int = 121) -> tuple[list[float], l
             if l["dte"] == front:
                 v += l["qty"] * (max(S - l["strike"], 0) if l["right"] == "C" else max(l["strike"] - S, 0))
             else:
-                v += l["qty"] * bs_price(S, l["strike"], (l["dte"] - front) / 365, r, l["iv"] or 0.3, l["right"])
+                if not l.get("iv"):      # a later-dated leg with no IV cannot be valued: no curve (the UI shows it as missing)
+                    raise ValueError(f"no implied vol for the {l['strike']:g}{l['right']} leg: payoff curve not priceable")
+                v += l["qty"] * bs_price(S, l["strike"], (l["dte"] - front) / 365, r, l["iv"], l["right"])
         ys.append(round((v - st["net_mid"]) * 100, 2))
     return [round(x, 2) for x in xs], ys

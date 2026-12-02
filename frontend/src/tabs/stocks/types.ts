@@ -13,7 +13,7 @@ export type Pick = {
 };
 
 export type Regime = {
-  label: string; lean: string; colour: string; points: number; notes: string[];
+  label: string; lean: string; tone?: string; points: number; notes: string[];
   vix: { level: number | null; chg5: number | null; pct_rank_1y: number | null } | null;
   breadth: { pct_above_50?: number | null; pct_above_200?: number | null } | null;
   indexes: Record<string, { close: number; chg_pct: number; vs50: number; vs200: number; dist_days: number; off_high_pct: number }>;
@@ -40,7 +40,7 @@ export type Structure = {
   key: string; name: string; ticker: string; legs: Leg[]; spot: number; expiry: string; dte: string | number; net_mid: number | null; net_nat: number | null;
   width: number | null; friction: number | null; friction_pct_width: number | null; friction_pct_debit: number | null;
   max_profit: number | null; max_loss: number | null; rr: number | null; breakevens: number[]; liquidity: "PASS" | "CHECK" | "FAIL"; liquidity_note: string;
-  smsf: string; smsf_note: string; notes: string[]; rules: string[]; greeks: { delta?: number; theta?: number; vega?: number } | null;
+  smsf: string; smsf_note: string; notes: string[]; rules: string[]; greeks: { delta?: number | null; theta?: number | null; vega?: number | null } | null; greeks_note?: string;
   estimated: boolean; entry_cost_pct: number | null; ok: boolean; reason: string; kind: string; summary: string; tv: string | null;
   payoff: { x: number[]; y: number[] } | null; checks: [string, boolean, string][] | unknown[];
 };

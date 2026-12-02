@@ -95,7 +95,12 @@ export function StructureDetail({ row, account }: { row: StructRow; account: str
                 <div className="card"><div className="note">Max loss</div><V v={pnl(ok(s.max_loss) ? -s.max_loss * 100 : null)} why="no fixed maximum" className="dn" /></div>
                 <div className="card"><div className="note">Max profit</div><V v={pnl(per(s.max_profit))} why="no fixed cap" className="up" /></div>
                 <div className="card"><div className="note">Breakeven</div><V v={s.breakevens?.length ? s.breakevens.map((b) => b.toFixed(2)).join(" / ") : null} why="no breakeven in range" /></div>
-                <div className="card"><div className="note">Net Δ · Θ · ν</div><V v={s.greeks ? `${greek(s.greeks.delta ?? null) ?? "—"} · ${num(s.greeks.theta ?? null, 1) ?? "—"} · ${num(s.greeks.vega ?? null, 1) ?? "—"}` : null} why="no Greeks in the quotes" /></div>
+                <div className="card"><div className="note">Net Δ · Θ · ν</div>
+                  <span style={{ display: "inline-flex", gap: 6 }}>
+                    <V v={greek(s.greeks?.delta ?? null) ?? null} why={s.greeks_note || "no delta in the quotes"} />·
+                    <V v={num(s.greeks?.theta ?? null, 1) ?? null} why={s.greeks_note || "no theta in the quotes"} />·
+                    <V v={num(s.greeks?.vega ?? null, 1) ?? null} why={s.greeks_note || "no vega in the quotes"} />
+                  </span></div>
               </div>
               <div style={{ display: "grid", gap: 4, marginTop: 8 }}>
                 <div className="note">{s.summary} · crossing to the natural price costs {pct(s.entry_cost_pct) ?? "—"} of the width <Info text="Legs, quotes and what to check in TWS. Read-only: nothing is placed from here." /></div>

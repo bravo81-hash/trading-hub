@@ -127,10 +127,12 @@ def bucket_from_cap(cap: float | None, settings: dict) -> str | None:
 
 
 # from: pv scanner/sizing.py:121
-def bucket_from_dollar_volume(df: pd.DataFrame, settings: dict) -> str:
-    """Fallback: 20-day average dollar volume (rough; liquid small caps can look mid)."""
+def bucket_from_dollar_volume(df: pd.DataFrame, settings: dict) -> str | None:
+    """Fallback: 20-day average dollar volume (rough; liquid small caps can look mid). None when volume is missing."""
     c = _cfg(settings)
-    dv = float((df["Close"] * df["Volume"]).tail(20).mean()) if len(df) else 0.0
+    dv = float((df["Close"] * df["Volume"]).tail(20).mean()) if len(df) else float("nan")
+    if dv != dv:
+        return None
     if dv >= float(c.get("dv_large_m", 1000)) * 1e6:
         return "large"
     if dv >= float(c.get("dv_mid_m", 150)) * 1e6:
@@ -152,5 +154,9 @@ def assign_sizes(settings: dict, frames: dict[str, pd.DataFrame], caps: dict | N
         if b:
             out[t] = {"size": b, "cap": cap, "src": "market cap"}
         else:
-            out[t] = {"size": bucket_from_dollar_volume(df, settings), "cap": None, "src": "$ volume (no market cap)"}
+            b = bucket_from_dollar_volume(df, settings)
+            if b is None:       # no cap and no volume: the size is unknown, so the neutral 'small' bucket is used and labelled as assumed
+                out[t] = {"size": "small", "cap": None, "src": "assumed small (no market cap, no volume)"}
+            else:
+                out[t] = {"size": b, "cap": None, "src": "$ volume (no market cap)"}
     return out

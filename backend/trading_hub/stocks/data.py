@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
 from .paths import cache_dir
@@ -102,7 +103,7 @@ def normalise(df: pd.DataFrame) -> pd.DataFrame:
         df["Close"] = df["Adj Close"]
     for c in COLS:
         if c not in df.columns:
-            df[c] = 0.0 if c == "Volume" else pd.NA
+            df[c] = np.nan if c == "Volume" else pd.NA   # a missing Volume column stays missing (never 0)
     df = df[COLS]
     idx = pd.to_datetime(df.index)
     if getattr(idx, "tz", None) is not None:
@@ -112,8 +113,7 @@ def normalise(df: pd.DataFrame) -> pd.DataFrame:
     df = df[~df.index.duplicated(keep="last")].sort_index()
     df = df.apply(pd.to_numeric, errors="coerce")
     df = df.dropna(subset=["Close"])
-    df["Volume"] = df["Volume"].fillna(0.0)
-    return df
+    return df          # NaN volume stays NaN: volume ratios become NaN and every volume predicate is False (suppressed)
 
 
 # from: pv scanner/data.py:115
@@ -175,8 +175,9 @@ def _tws_contract(t: str, Stock, Index):
 
 
 # from: pv scanner/data.py:163
-def _tws_duration(old: pd.DataFrame | None, initial: str) -> str:
-    if old is None or old.empty:
+def _tws_duration(old: pd.DataFrame | None, initial: str, force: bool = False) -> str:
+    """History window to request. `force` ("Re-download all") always asks for the full initial window."""
+    if force or old is None or old.empty:
         return initial
     gap = (pd.Timestamp(now_et().date()) - old.index.max()).days
     if gap <= 25:
@@ -187,7 +188,7 @@ def _tws_duration(old: pd.DataFrame | None, initial: str) -> str:
 
 
 # from: pv scanner/data.py:174
-async def _tws_fetch_async(settings, ib, tickers, olds, progress, classes=None):
+async def _tws_fetch_async(settings, ib, tickers, olds, progress, classes=None, force=False):
     """Daily bars over the shared, already-connected read-only `ib` (never connects or disconnects it)."""
     if classes is None:
         from ib_async import Index, Stock  # noqa: WPS433 (lazy import)
@@ -224,7 +225,7 @@ async def _tws_fetch_async(settings, ib, tickers, olds, progress, classes=None):
                 bars = await asyncio.wait_for(
                     ib.reqHistoricalDataAsync(
                         c, endDateTime="",
-                        durationStr=_tws_duration(olds.get(t), tws.get("initial_duration", "10 Y")),
+                        durationStr=_tws_duration(olds.get(t), tws.get("initial_duration", "10 Y"), force),
                         barSizeSetting="1 day", whatToShow=what,
                         useRTH=bool(tws.get("use_rth", True)), formatDate=1,
                     ),
@@ -234,7 +235,7 @@ async def _tws_fetch_async(settings, ib, tickers, olds, progress, classes=None):
                     raise RuntimeError("no bars returned")
                 df = pd.DataFrame([{
                     "Date": pd.Timestamp(b.date), "Open": b.open, "High": b.high,
-                    "Low": b.low, "Close": b.close, "Volume": max(float(b.volume), 0.0),
+                    "Low": b.low, "Close": b.close, "Volume": (float(b.volume) if b.volume is not None and float(b.volume) >= 0 else np.nan),   # IB sends -1 for "no volume"
                 } for b in bars]).set_index("Date")
                 out[t] = df
             except Exception as exc:  # per-ticker failure -> free-data fallback
@@ -249,15 +250,15 @@ async def _tws_fetch_async(settings, ib, tickers, olds, progress, classes=None):
 
 
 # from: pv scanner/data.py:245
-def fetch_tws(settings: dict, tws: TwsReader, tickers: list[str], progress=None, classes=None):
+def fetch_tws(settings: dict, tws: TwsReader, tickers: list[str], progress=None, classes=None, force: bool = False):
     """Daily bars from the shared read-only TWS connection (scheduled on its event loop)."""
     olds = {t: read_cache(settings, "tws", t) for t in tickers}
     budget = 30 + len(tickers) * float(settings.get("tws", {}).get("history_timeout", 30)) / max(
         1, int(settings.get("tws", {}).get("concurrency", 6)))
-    new, errs = tws.run(_tws_fetch_async(settings, tws.ib, tickers, olds, progress, classes), budget)
+    new, errs = tws.run(_tws_fetch_async(settings, tws.ib, tickers, olds, progress, classes, force), budget)
     frames = {}
     for t, df in new.items():
-        merged = merge_tail(olds.get(t), df)
+        merged = normalise(df) if force else merge_tail(olds.get(t), df)    # a forced full download replaces the cache
         write_cache(settings, "tws", t, merged)
         frames[t] = merged
     return frames, errs
@@ -389,7 +390,7 @@ def load_universe(
         if port:
             res.tws_port = port
             try:
-                frames, errs = (fetchers.get("tws") or fetch_tws)(settings, port, todo, progress)
+                frames, errs = (fetchers.get("tws") or fetch_tws)(settings, port, todo, progress, force=force)
                 for t, df in frames.items():
                     res.frames[t] = df
                     res.source_by_ticker[t] = "TWS"

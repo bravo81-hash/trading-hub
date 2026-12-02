@@ -125,14 +125,22 @@ def norm_row(strike, bid, ask, last, right, spot, dte, settings, iv_hint=None, g
         iv = float(iv_hint)
     g = None
     if greeks and _num(greeks.get("delta")) is not None:
-        g = {"delta": float(greeks["delta"]), "theta": _num(greeks.get("theta")) or 0.0, "vega": _num(greeks.get("vega")) or 0.0,
-             "src": "TWS model"}
+        th, vg = _num(greeks.get("theta")), _num(greeks.get("vega"))
+        src = "TWS model"
+        if (th is None or vg is None) and iv:
+            # a missing broker theta/vega is never 0: fill it from Black-Scholes at the known IV (delta stays the broker's)
+            bs = bs_greeks(spot, strike, T, r, iv, right)
+            th = bs["theta"] if th is None else th
+            vg = bs["vega"] if vg is None else vg
+            src = "TWS model (theta/vega Black-Scholes)"
+        g = {"delta": float(greeks["delta"]), "theta": th, "vega": vg, "src": src}      # theta/vega stay None when unknown
     elif iv:
         g = dict(bs_greeks(spot, strike, T, r, iv, right), src="Black-Scholes")
     return {"strike": float(strike), "bid": round(bid, 4), "ask": round(ask, 4), "mid": None if mid is None else round(mid, 4),
             "mid_src": "bid/ask" if two else ("last" if mid else "none"), "two_sided": two, "stale": not two,
             "iv": None if iv is None else round(iv, 4), "delta": None if not g else round(g["delta"], 4),
-            "theta": None if not g else round(g["theta"], 4), "vega": None if not g else round(g["vega"], 4),
+            "theta": None if not g or g["theta"] is None else round(g["theta"], 4),
+            "vega": None if not g or g["vega"] is None else round(g["vega"], 4),
             "greeks_src": None if not g else g["src"], "oi": _num(oi), "volume": _num(volume)}
 
 
