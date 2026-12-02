@@ -8,6 +8,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from trading_hub import config, state
+from trading_hub.api import index as index_api
 from trading_hub.api import market as market_api
 from trading_hub.api import pnl as pnl_api
 from trading_hub.api import positions as positions_api
@@ -50,6 +51,7 @@ app.include_router(risk_api.router)
 app.include_router(pnl_api.router)
 app.include_router(review_api.router)
 app.include_router(market_api.router)  # C4 Market
+app.include_router(index_api.router)  # C5 Index
 
 
 @app.middleware("http")
