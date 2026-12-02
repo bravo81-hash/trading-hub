@@ -9,6 +9,12 @@ tws:
                           # Live is the default on purpose: every old app but FLY uses it (BUG-10).
   read_client_id: 50      # one read-only ID for every view (unused by the old apps)
   staging_client_id: 77   # Stage only
+  autoconnect: true       # connect on start and reconnect with back-off
+  connect_timeout_s: 8
+  reconnect_backoff_s: [2, 5, 15, 30, 60]
+
+data:
+  db_path: data/trading_hub.db   # the one SQLite file (WAL), relative to the repo root
 
 accounts:                 # alias -> IBKR account ID; put real IDs in settings.local.yaml only
   MGN: U0000000

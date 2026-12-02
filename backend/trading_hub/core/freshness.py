@@ -1,0 +1,89 @@
+"""Freshness of every data source, for the status-bar chips and each panel's age label.
+
+A source reports `ok(name)` after a good fetch and `failed(name, why)` after a bad one.
+`status()` turns that into ok / stale / failed / missing. Missing means "never fetched":
+the UI shows it as missing, never as fresh (CLAUDE.md non-negotiable).
+"""
+from __future__ import annotations
+
+import sqlite3
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+
+from trading_hub.core import clock
+
+
+@dataclass(frozen=True)
+class Source:
+    name: str
+    label: str
+    max_age: timedelta  # older than this during the US session = stale
+    market_hours_only: bool = True  # outside the session, age isn't held against it
+
+
+_SOURCES: dict[str, Source] = {}
+
+
+def register(name: str, label: str, max_age_min: float, market_hours_only: bool = True) -> Source:
+    s = Source(name, label, timedelta(minutes=max_age_min), market_hours_only)
+    _SOURCES[name] = s
+    return s
+
+
+register("tws", "TWS", 2, market_hours_only=False)
+
+
+def sources() -> dict[str, Source]:
+    return dict(_SOURCES)
+
+
+class Registry:
+    """Freshness state, persisted in the `freshness` table so a restart doesn't read as fresh."""
+
+    def __init__(self, con: sqlite3.Connection):
+        self.con = con
+
+    def ok(self, name: str, detail: str | None = None, now: datetime | None = None) -> None:
+        t = clock.now_et(now).isoformat()
+        with self.con:
+            self.con.execute(
+                "INSERT INTO freshness(source, last_ok, detail) VALUES (?,?,?) "
+                "ON CONFLICT(source) DO UPDATE SET last_ok=excluded.last_ok, detail=excluded.detail",
+                (name, t, detail),
+            )
+
+    def failed(self, name: str, error: str, now: datetime | None = None) -> None:
+        t = clock.now_et(now).isoformat()
+        with self.con:
+            self.con.execute(
+                "INSERT INTO freshness(source, last_error, error_at) VALUES (?,?,?) "
+                "ON CONFLICT(source) DO UPDATE SET last_error=excluded.last_error, error_at=excluded.error_at",
+                (name, error[:500], t),
+            )
+
+    def status(self, name: str, now: datetime | None = None) -> dict:
+        src = _SOURCES.get(name) or Source(name, name, timedelta(minutes=15))
+        t = clock.now_et(now)
+        row = self.con.execute("SELECT * FROM freshness WHERE source=?", (name,)).fetchone()
+        last_ok = datetime.fromisoformat(row["last_ok"]) if row and row["last_ok"] else None
+        err_at = datetime.fromisoformat(row["error_at"]) if row and row["error_at"] else None
+        out = {
+            "source": name,
+            "label": src.label,
+            "last_ok": last_ok.isoformat() if last_ok else None,
+            "age_min": round((t - last_ok) / timedelta(minutes=1), 1) if last_ok else None,
+            "error": None,
+        }
+        if err_at and (last_ok is None or err_at > last_ok):
+            out.update(state="failed", error=row["last_error"])
+        elif last_ok is None:
+            out["state"] = "missing"
+        elif t - last_ok > src.max_age and (not src.market_hours_only or clock.session_phase(t) in ("open", "last_hour")):
+            out["state"] = "stale"
+        else:
+            out["state"] = "ok"
+        return out
+
+    def all(self, now: datetime | None = None) -> list[dict]:
+        names = list(_SOURCES) + [r[0] for r in self.con.execute("SELECT source FROM freshness") if r[0] not in _SOURCES]
+        return [self.status(n, now) for n in names]

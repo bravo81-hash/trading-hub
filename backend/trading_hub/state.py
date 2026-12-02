@@ -1,0 +1,38 @@
+"""Process-wide services (database, freshness, TWS), created lazily or by the app's lifespan."""
+from __future__ import annotations
+
+import sqlite3
+from dataclasses import dataclass, field
+
+from trading_hub import config
+from trading_hub.core import db, freshness
+from trading_hub.core.tws import TwsService
+
+
+@dataclass
+class State:
+    settings: dict
+    con: sqlite3.Connection
+    fresh: freshness.Registry
+    tws: TwsService | None = None
+    extras: dict = field(default_factory=dict)
+
+
+_state: State | None = None
+
+
+def get() -> State:
+    global _state
+    if _state is None:
+        s = config.load_settings()
+        con = db.open_db(db.db_path(s))
+        _state = State(settings=s, con=con, fresh=freshness.Registry(con))
+    return _state
+
+
+def reset() -> None:
+    """For tests: drop the cached state so the next get() re-reads settings."""
+    global _state
+    if _state is not None:
+        _state.con.close()
+    _state = None
