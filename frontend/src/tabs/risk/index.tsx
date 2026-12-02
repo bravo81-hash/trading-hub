@@ -7,10 +7,12 @@ import { Chart } from "../../ui/Chart";
 import { greek, money, num, pct, pnl, signClass, timeET } from "../../ui/fmt";
 import { go, useRoute } from "../../ui/route";
 import { useHub } from "../../shell/context";
+import { PnlView } from "./pnl";
 import type { Balances, ExpiryRow, RadarRow, RiskResponse, RiskResult, TickerRow, View } from "./types";
 
-type Sub = "book" | "greeks" | "expiry" | "margin";
-const SUBS: Sub[] = ["book", "greeks", "expiry", "margin"];
+type Sub = "book" | "greeks" | "expiry" | "margin" | "today" | "history";
+const SUBS: Sub[] = ["book", "greeks", "expiry", "margin", "today", "history"];
+const PNL_SUBS: Sub[] = ["today", "history"];
 
 const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const contract = (r: RadarRow) => `${r.underlying} ${r.expiry_label} ${num(r.strike, r.strike != null && r.strike % 1 ? 1 : 0)}${r.right}`;
@@ -53,19 +55,24 @@ export default function RiskTab() {
           { id: "greeks", label: "Greeks by ticker" },
           { id: "expiry", label: "Expiry ladder", badge: v?.radar.expiring.length },
           { id: "margin", label: "Margin & accounts" },
+          { id: "today", label: "Today's P&L" },
+          { id: "history", label: "Weekly & monthly" },
         ]} />
       </Panel>
 
+      {r && v && <AssignmentAlert rows={v.radar.assignment_risk} threshold={v.radar.extrinsic_threshold} />}
+      {PNL_SUBS.includes(sub) && <PnlView sub={sub as "today" | "history"} />}
+      {!PNL_SUBS.includes(sub) && <>
       {err && <Banner tone="r" title="Couldn't load risk">{err}</Banner>}
       {!r && !err && <Banner tone="n" title="No risk data yet">Press Refresh risk once TWS is connected. It needs option market data, so the first collection takes about 20 seconds.</Banner>}
       {r && !v && <Banner tone="a" title={`No risk data for ${account}`}>IBKR returned no positions or balances for this account in the last collection.</Banner>}
       {r && v && <Warnings r={r} v={v} />}
-      {r && v && <AssignmentAlert rows={v.radar.assignment_risk} threshold={v.radar.extrinsic_threshold} />}
 
       {r && v && sub === "book" && <BookView r={r} v={v} />}
       {r && v && sub === "greeks" && <GreeksView rows={v.by_ticker} />}
       {r && v && sub === "expiry" && <ExpiryView v={v} />}
       {r && sub === "margin" && <MarginView r={r} />}
+      </>}
     </>
   );
 }
