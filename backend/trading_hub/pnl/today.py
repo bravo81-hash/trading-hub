@@ -130,6 +130,10 @@ async def collect(ib: Any, store: Store, alias, now: datetime | None = None) -> 
                 ib.cancelPnLSingle(k[0], "", k[1])
 
     stamp = now.isoformat(timespec="seconds")
+    # IBKR's ExchangeRate is base currency per USD: an AUD-based account gives USD per AUD = 1 / rate
+    fx = {"AUDUSD": 1.0 / usd_rate[a] for a in accounts if cur.get(a) == "AUD" and usd_rate.get(a)}
+    if fx:
+        store.w("INSERT OR REPLACE INTO fx_daily VALUES (?,?,?)", [(sdate, p, v) for p, v in fx.items()], many=True)
     store.w("DELETE FROM contract_values WHERE date=? AND updated<?", (sdate, close_capture(sdate)))
     store.w("INSERT OR IGNORE INTO contract_values VALUES (?,?,?,?,?,?,?)",
             [(sdate, k[0], k[1], con[k]["symbol"], v, con[k]["cur"], stamp)

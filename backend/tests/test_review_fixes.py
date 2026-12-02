@@ -67,10 +67,10 @@ def test_scoreboard_api_never_returns_raw_account_ids():
 
 
 # ------------------------------------------------------------------ item 3: NAV lookup
-def test_nav_usd_needs_no_fx_table():
+def test_nav_usd_needs_no_fx_rows():
     db = Db.memory()
     _nav(db, [("2026-11-20", ID, 250000.0, "USD")])
-    assert not db.has_table("fx_daily")
+    assert not db.query("SELECT * FROM fx_daily")
     f = positions.nav_lookup(db, SETTINGS)
     assert f("MGN", "2026-11-20") == 250000.0
     assert f("MGN", "2026-12-02") == 250000.0               # last reading on or before the day
@@ -91,7 +91,7 @@ def test_nav_alias_and_one_group_map_to_the_ibkr_id():
 def test_nav_aud_uses_the_fx_close_on_or_before_never_a_later_one():
     db = Db.memory()
     _nav(db, [("2026-11-20", ID, 100000.0, "AUD")])
-    db.write("CREATE TABLE fx_daily (date TEXT, pair TEXT, close REAL, PRIMARY KEY (date, pair))")
+    db.write("CREATE TABLE IF NOT EXISTS fx_daily (date TEXT, pair TEXT, close REAL, PRIMARY KEY (date, pair))")
     db.write("INSERT INTO fx_daily VALUES ('2026-11-25', 'AUDUSD', 0.70)")   # AFTER the NAV reading: must not be used
     f = positions.nav_lookup(db, SETTINGS)
     assert f("MGN", "2026-11-20") is None and f("MGN", "2026-12-02") is None
