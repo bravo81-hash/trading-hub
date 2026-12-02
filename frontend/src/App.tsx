@@ -20,11 +20,15 @@ type Shell = {
   account: string;
   tws: { port: number | null; connected: boolean };
   staging_enabled: boolean;
+  configured: boolean;
 };
+
+const KNOWN = new Set<string>([...TABS.map((t) => t.id), "stage"]);
+const fromHash = () => (KNOWN.has(location.hash.slice(1)) ? location.hash.slice(1) : "");
 
 export default function App() {
   const [shell, setShell] = useState<Shell | null>(null);
-  const [tab, setTab] = useState<string>(() => location.hash.slice(1) || "");
+  const [tab, setTab] = useState<string>(fromHash);
 
   useEffect(() => {
     fetch("/api/shell")
@@ -59,8 +63,10 @@ export default function App() {
         <span className="chip">{shell?.account ?? "MGN"} ▾</span>
         <span className="chip">
           <span className={shell?.tws.connected ? "dot g" : "dot r"} />
-          TWS {shell?.tws.port === 7497 ? "PAPER" : "LIVE"} {shell?.tws.connected ? "" : "· not connected"}
+          TWS {shell?.tws.port === 7497 ? "PAPER" : shell?.tws.port === 7496 ? "LIVE" : "port unknown"} 🔒
+          {shell?.tws.connected ? "" : " · not connected"}
         </span>
+        {shell && !shell.configured && <span className="chip warn">Not configured: add settings.local.yaml</span>}
         <span className="spacer" />
         {shell ? (
           <span>

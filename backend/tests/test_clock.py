@@ -43,3 +43,9 @@ def test_weekend_closed():
 def test_minutes_to_last_hour():
     assert clock.minutes_to_last_hour(datetime(2026, 12, 7, 11, 12, tzinfo=ET)) == 198
     assert clock.minutes_to_last_hour(datetime(2026, 12, 7, 14, 45, tzinfo=ET)) is None
+
+
+@pytest.mark.xfail(strict=True, reason="TODO(N5): NYSE holidays and early closes not ported yet")
+def test_holiday_and_half_day():
+    assert clock.session_phase(datetime(2026, 12, 25, 11, 0, tzinfo=ET)) == "closed"  # Christmas
+    assert clock.session_phase(datetime(2026, 11, 27, 13, 30, tzinfo=ET)) == "post"   # 13:00 close

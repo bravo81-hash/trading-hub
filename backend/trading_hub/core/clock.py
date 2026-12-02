@@ -37,7 +37,11 @@ def is_weekday(d: date) -> bool:
 
 
 def session_phase(now: datetime | None = None) -> str:
-    """'closed', 'pre', 'open', 'last_hour' or 'post' for the ET session."""
+    """'closed', 'pre', 'open', 'last_hour' or 'post' for the ET session.
+
+    TODO(N5): NYSE holidays and 13:00 early closes. Until then a weekday holiday reads
+    as a normal session and a half-day sends the app to Index at 14:30 after the close.
+    """
     t = now_et(now)
     if not is_weekday(t.date()):
         return "closed"

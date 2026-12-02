@@ -4,9 +4,9 @@ Read this first, every session. Keep it short: update your own rows, don't rewri
 Builders: **Claude** (builds), **Grok** (reviews), **Bhavik** (decides). Feature IDs refer to `FEATURES.md`; bugs are `BUG-n`.
 
 ## Where the shared files live (one copy only)
-Canonical: the project folder `merge-docs/` (`/mnt/project-files/merge-docs/`): `FEATURES.md`, `HANDOFF.md`, `GROK_BRIEF.md`, later `PROPOSALS.md`.
-Grok works on the laptop and can't see that folder, so until the private merged-app repo exists Bhavik passes the latest file across. Any edit made to a laptop copy must come back to the project folder before anyone builds on it. Once the repo exists, `docs/` in the repo becomes the single copy for both bots.
-Older versions: `merge-docs/archive/` (reference only, don't edit).
+Canonical: `docs/` in the private repo `bravo81-hash/trading-hub` (design references in `docs/design/`), once the setup PR (#1) is merged. Until then the project folder `merge-docs/` holds the same files.
+Grok reads the repo directly; Bhavik no longer needs to pass files across after the merge.
+Older versions: `docs/archive/` (reference only, don't edit).
 
 ## Current phase
 Phase 1 (inventory) **done** 2 Dec. Phase 2 structure and navigation **approved** 2 Dec (`PROPOSALS.md`). Desk design reference chosen (`mocks/MOCK_DESK_FINAL.html`). Repo `trading-hub` set up (PR #1). Next: Phase 3.

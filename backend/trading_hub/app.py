@@ -21,6 +21,8 @@ def shell() -> dict:
     """What the top bar needs before any data source is connected."""
     s = config.load_settings()
     t = clock.now_et()
+    accounts = s.get("accounts", {}) or {}
+    configured = bool(accounts) and all(v and v != "U0000000" for v in accounts.values())
     return {
         "tabs": TABS,
         "landing": clock.landing_tab(t),
@@ -31,4 +33,5 @@ def shell() -> dict:
         "account": s.get("app", {}).get("default_account", "MGN"),
         "tws": {"port": s.get("tws", {}).get("port"), "connected": False},
         "staging_enabled": bool(s.get("staging", {}).get("enabled", False)),
+        "configured": configured,  # False until settings.local.yaml has real account IDs
     }

@@ -15,3 +15,7 @@ def test_shell_defaults():
     assert body["landing"] in ("desk", "index")
     assert body["account"] == "MGN"
     assert body["staging_enabled"] is False  # off until cutover
+
+
+def test_not_configured_with_placeholder_accounts():
+    assert client.get("/api/shell").json()["configured"] is False

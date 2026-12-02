@@ -1,5 +1,7 @@
 # PHASE2_UI_BRIEF.md: blind UI mock of the Desk screen
 
+> **Done 2 Dec 2026.** Both mocks and the chosen `MOCK_DESK_FINAL.html` now live in `docs/design/`. Paths below are as written at the time.
+
 Same brief for Claude and Grok. Written 2 Dec 2026.
 
 ## The rule: blind
