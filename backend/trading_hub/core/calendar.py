@@ -33,7 +33,12 @@ INDEX_OPTIONS_EXTRA = timedelta(minutes=15)  # SPX/RUT options trade to 16:15 (1
 JUNETEENTH_FROM = 2022
 
 # Unscheduled full-day closures (NYSE notices). Not rule-based, so not in PV/OD.
+# Pre-2012 dates matter for D2/D3 (sessions since 1990) and I3 (replays since 2009).
 SPECIAL_CLOSURES = frozenset({
+    date(1994, 4, 27),                       # National Day of Mourning, President Nixon
+    date(2001, 9, 11), date(2001, 9, 12), date(2001, 9, 13), date(2001, 9, 14),  # September 11
+    date(2004, 6, 11),                       # National Day of Mourning, President Reagan
+    date(2007, 1, 2),                        # National Day of Mourning, President Ford
     date(2012, 10, 29), date(2012, 10, 30),  # Hurricane Sandy
     date(2018, 12, 5),                       # National Day of Mourning, President G.H.W. Bush
     date(2025, 1, 9),                        # National Day of Mourning, President Carter

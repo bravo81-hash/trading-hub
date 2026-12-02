@@ -73,8 +73,30 @@ def test_pv_known_dates_and_week_sessions():
     assert cal.sessions_in_week(d("2026-11-20")) == 5
 
 
-def test_special_closure_carter_2025():
-    assert cal.is_holiday(d("2025-01-09")) and not cal.is_trading_day(d("2025-01-09"))
+# Unscheduled closures Claude asked for on PR #3, plus the post-2012 ones already in the set.
+SPECIAL_CLOSURE_DAYS = [
+    "1994-04-27",  # Nixon
+    "2001-09-11", "2001-09-12", "2001-09-13", "2001-09-14",  # 9/11
+    "2004-06-11",  # Reagan
+    "2007-01-02",  # Ford
+    "2012-10-29", "2012-10-30",  # Hurricane Sandy
+    "2018-12-05",  # Bush
+    "2025-01-09",  # Carter
+]
+
+
+@pytest.mark.parametrize("day", SPECIAL_CLOSURE_DAYS)
+def test_special_closures(day):
+    assert cal.is_holiday(d(day)) and not cal.is_trading_day(d(day))
+    assert d(day) in cal.SPECIAL_CLOSURES
+
+
+def test_neighbours_of_special_closures_follow_the_usual_rules():
+    # Adjacent weekdays that were normal sessions (or a regular New Year holiday).
+    assert cal.is_trading_day(d("1994-04-26")) and cal.is_trading_day(d("1994-04-28"))
+    assert cal.is_trading_day(d("2001-09-10")) and cal.is_trading_day(d("2001-09-17"))
+    assert cal.is_trading_day(d("2004-06-10")) and cal.is_trading_day(d("2004-06-14"))
+    assert cal.is_holiday(d("2007-01-01")) and cal.is_trading_day(d("2007-01-03"))  # New Year's Day, then Ford
 
 
 def test_juneteenth_from_2022_and_saturday_new_year():
