@@ -1,0 +1,40 @@
+# Private settings and secrets: never commit
+settings.local.yaml
+*.local.yaml
+*.local.json
+.env
+.env.*
+*_key.json
+secrets/
+
+# Data
+data/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.parquet
+cache/
+logs/
+*.log
+exports/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+
+# Node
+node_modules/
+frontend/dist/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,21 @@
+# Copy to settings.local.yaml (git-ignored) and fill in. Never commit real values.
+app:
+  port: 8800              # old apps use 8787, 8502, 8810, 8501
+  default_account: MGN    # alias, not the account ID
+
+tws:
+  host: 127.0.0.1
+  port: 7496              # 7496 live, 7497 paper; the top bar always shows which
+  read_client_id: 50      # one read-only ID for every view (unused by the old apps)
+  staging_client_id: 77   # Stage only
+
+accounts:                 # alias -> IBKR account ID; put real IDs in settings.local.yaml only
+  MGN: U0000000
+  SMSF: U0000000
+
+staging:
+  # Off until cutover: FLY also stages on client ID 77 while the old apps run in parallel.
+  enabled: false
+
+last_hour:
+  start_et: "14:30"       # app opens on Index from here to the close (early-close aware)
