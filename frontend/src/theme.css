@@ -1,0 +1,21 @@
+:root {
+  --bg: #0d1117; --panel: #151b23; --line: #2a3340; --text: #e6edf3; --muted: #8b97a6;
+  --green: #3fb950; --red: #f0605a; --amber: #e3a535; --blue: #58a6ff;
+}
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--bg); color: var(--text); font: 13px/1.35 "Inter", "Segoe UI", system-ui, sans-serif; }
+.top, .status { display: flex; align-items: center; gap: 6px; padding: 0 14px; border-bottom: 1px solid var(--line); background: #0f141b; }
+.top { height: 46px; }
+.status { height: 34px; font-size: 12px; color: var(--muted); }
+.brand { font-weight: 700; color: var(--blue); margin-right: 12px; }
+.tab { background: none; border: 0; color: var(--muted); padding: 13px 10px; font: inherit; cursor: pointer; }
+.tab.on { color: var(--text); box-shadow: inset 0 -2px 0 var(--blue); }
+.spacer { flex: 1; }
+.stage { border: 1px solid var(--amber); color: var(--amber); background: rgba(227,165,53,.08); border-radius: 6px; padding: 6px 12px; font: inherit; font-weight: 600; cursor: pointer; }
+.chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+.dot.g { background: var(--green); } .dot.r { background: var(--red); }
+.muted { color: var(--muted); }
+.page { padding: 16px; }
+.stage-page { margin: 12px; border: 2px solid var(--amber); border-radius: 10px; min-height: 60vh; }
+.chip.warn { border-color: var(--amber); color: var(--amber); }

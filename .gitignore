@@ -1,0 +1,65 @@
+# Private settings and secrets: never commit
+settings.local.yaml
+settings.local.yml
+*.local.yaml
+*.local.yml
+*.local.json
+.env
+.env.*
+*_key.json
+*.pem
+*.key
+*token*.json
+*.token
+*secret*.json
+*secrets*.yaml
+secrets/
+
+# Data and generated outputs (anchored so source folders named data/ etc. are not hidden)
+/data/
+/backend/data/
+/cache/
+/backend/cache/
+/logs/
+/exports/
+/flex_export/
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite3
+*.parquet
+*.log
+canonical_positions.json
+one_positions.json
+nav_history.json
+iv_cache.json
+
+# Hand-made backups (use git instead)
+_backup_*
+*.bak
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+*.egg-info/
+/backend/build/
+/backend/dist/
+
+# Node
+node_modules/
+/frontend/dist/
+*.tsbuildinfo
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
