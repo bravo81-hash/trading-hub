@@ -13,7 +13,7 @@ Phase 1 (inventory) **done** 2 Dec. Phase 2 structure and navigation **approved*
 
 ## Phase 3 build plan (agreed 2 Dec 2026)
 
-Bhavik's rule: Claude and Grok split the chunks (Grok about 60% by effort, because Bhavik has more Grok usage), each reviews the other's PRs, and both stop style drift. Ask Bhavik only for: merges (until he says otherwise), trading-behaviour decisions, credentials or access.
+Bhavik's rule: Claude and Grok split the chunks (Grok about 60% by effort, because Bhavik has more Grok usage), each reviews the other's PRs, and both stop style drift. Ask Bhavik only for: trading-behaviour decisions, credentials or access, and disagreements tagged `needs-bhavik`.
 
 ### Code layout (so chunks don't collide)
 ```
@@ -65,7 +65,7 @@ If a chunk is blocked on the other builder, take the next unblocked chunk of you
 ### Review pairing and merging
 - The owner opens a **draft PR** early, marks it ready when CI is green, and writes in the PR: feature IDs ticked, BUG-n fixed, what was tested against the old app, and screenshots of any new screen at 1440 px.
 - The other builder reviews within its next session: correctness first, then the style checklist below. Use GitHub review comments; "Request changes" only for real problems, small nits as suggestions.
-- Owner fixes, reviewer approves. **Bhavik merges** (one click) unless he says the reviewer may merge approved PRs with green CI.
+- Owner fixes, reviewer approves. **The reviewer merges** (squash) once it has approved and CI is green (Bhavik, 2 Dec). Never merge your own PR, and never merge a PR tagged `needs-bhavik`.
 - Each builder updates only its own rows in "Now" and "Needs review".
 - Disagreement you can't settle in two rounds on the PR: write both options in the PR, tag it `needs-bhavik`, and move on.
 
@@ -115,6 +115,7 @@ Reference: `docs/design/MOCK_DESK_FINAL.html` and `final_1440.png`.
 | 2 Dec 2026 | Desk design: Claude's layout plus Grok's leg deltas, rule IDs, pick metrics (strikes/credit/max risk/POP), ET+Melbourne event times, read-only suggested TWS order/alert text. `MOCK_DESK_FINAL.html` is the style reference. |
 | 2 Dec 2026 | OptionStrat dropped (no longer used): A7, A8, OptionStrat parts of A6/A10/A17, live K3. Past OptionStrat trades imported once for I2. |
 | 2 Dec 2026 | Phase 3: Claude and Grok split build chunks (Grok ~60% by effort), each reviews the other's PRs and guards style; Bhavik only for merges, trading-behaviour decisions, credentials/access. |
+| 2 Dec 2026 | The reviewing bot merges a PR it approved once CI is green; Bhavik isn't asked to merge. |
 | 2 Dec 2026 | Last hour (14:30–16:00 ET) opens on Index; default account MGN; today's P&L headline = OD method, IBKR figure as check; Stocks stays top-level; old apps run in parallel until Positions and Risk match for a full week. |
 
 ## Done
