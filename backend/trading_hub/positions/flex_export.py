@@ -200,11 +200,13 @@ def drop_covered_master_fills(others: list[dict], master_fills: list[dict]):
     client copies can carry a different price and time (IBKR re-books them at
     the order's average price at the end of the day: 1 Dec RUT butterfly,
     master 19.13/19.14/19.15, clients 19.13875), so the match is by contract
-    and side: when the clients' shares add up exactly to the master's, their
-    average price lies inside the master's price range and none of them is
-    earlier than the master's first fill, every master fill of that contract
-    and side is dropped. Otherwise the master keeps them (and the file stays
-    POSSIBLY_INCOMPLETE unless allocation explains them).
+    and side. Live TM drops the master's fills when the clients' shares reach
+    at least the master's (clients can over-cover: an allocation plus a later
+    client-only fill, or the original executions plus the re-booking). Here
+    only client fills that look like the same allocation count towards that:
+    price inside the master's price range and not earlier than the master's
+    first fill (Codex on #9). Otherwise the master keeps them (and the file
+    stays POSSIBLY_INCOMPLETE unless allocation explains them).
     Returns ``(others, remaining_master_fills)``.
     """
     def side_key(f):
@@ -221,27 +223,21 @@ def drop_covered_master_fills(others: list[dict], master_fills: list[dict]):
     def shares(rows):
         return sum(abs(float(r.get("shares") or 0)) for r in rows)
 
-    def avg_price(rows):
-        q = shares(rows)
-        return sum(abs(float(r.get("shares") or 0)) * float(r.get("price") or 0) for r in rows) / q if q else None
-
     covered = set()
     for k, ms in masters.items():
-        cs = clients.get(k) or []
-        if not cs or abs(shares(cs) - shares(ms)) > 1e-9:
-            continue
-        # Evidence it is the same allocation, not an unrelated client trade of
-        # the same size (Codex on #9): the clients' average price sits inside
-        # the master's price range, and no client fill predates the master's.
         lo = min(float(m.get("price") or 0) for m in ms) - 1e-6
         hi = max(float(m.get("price") or 0) for m in ms) + 1e-6
         first = min((t for t in (_parse_fill_time(m.get("time")) for m in ms) if t), default=None)
-        times = [_parse_fill_time(c.get("time")) for c in cs]
-        if not lo <= (avg_price(cs) or 0) <= hi:
+        if first is None:
             continue
-        if first is None or any(t is None or t < first for t in times):
-            continue
-        covered.add(k)
+        def same_allocation(c):
+            t = _parse_fill_time(c.get("time"))
+            return t is not None and t >= first and lo <= float(c.get("price") or 0) <= hi
+
+        same_alloc = [c for c in clients.get(k) or [] if same_allocation(c)]
+        q = shares(ms)
+        if q > 0 and shares(same_alloc) >= q - 1e-9:
+            covered.add(k)
     return others, [f for f in master_fills if side_key(f) not in covered]
 
 

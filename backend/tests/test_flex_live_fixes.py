@@ -36,6 +36,22 @@ def test_unrelated_client_trade_of_same_size_does_not_hide_the_master():
     assert flex_export.drop_covered_master_fills(earlier, master)[1] == master
 
 
+def test_master_dropped_when_clients_over_cover_it():
+    """Grok on #9: live TM drops the master when clients cover at least its shares."""
+    t0, t1 = "2026-12-01 15:00:00+00:00", "2026-12-01 21:30:00+00:00"
+    master = [fill("m.1.01", "F1", "BOT", 2.0, 19.13, t0), fill("m.2.01", "F1", "BOT", 2.0, 19.15, t0)]
+    clients = [fill("c.1.01", "U1", "BOT", 2.0, 19.13, t0), fill("c.2.01", "U2", "BOT", 2.0, 19.15, t0),
+               fill("c.3.01", "U1", "BOT", 2.0, 19.14, t1)]
+    assert flex_export.drop_covered_master_fills(clients, master)[1] == []
+
+
+def test_unrelated_extra_client_fill_does_not_count_towards_cover():
+    t0 = "2026-12-01 15:00:00+00:00"
+    master = [fill("m.1.01", "F1", "BOT", 4.0, 19.13, t0)]
+    clients = [fill("c.1.01", "U1", "BOT", 2.0, 19.13, t0), fill("c.2.01", "U2", "BOT", 2.0, 25.00, t0)]
+    assert flex_export.drop_covered_master_fills(clients, master)[1] == master
+
+
 def test_import_row_keeps_full_precision():
     row = flex_export.fill_to_row({**fill("c", "U1", "BOT", 3.0, 19.13875, "2026-12-01 15:00:00+00:00"),
                                    "commission": -2.345678})
