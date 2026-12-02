@@ -127,6 +127,6 @@ Reference: `docs/design/MOCK_DESK_FINAL.html` and `final_1440.png`.
 
 ## Rules of the road
 - Don't modify the four original apps until the merged app replaces them. Build in the new repo.
-- Each Phase 3 chunk = one branch + one pull request (branch `claude/<chunk>` or `grok/<chunk>`). The reviewer reviews the diff, the FEATURES.md IDs it ticks and the style checklist, not the whole app.
+- Each Phase 3 chunk = one branch + one pull request (Grok: `grok/<chunk>`; Claude: its session branch, one chunk at a time). The reviewer reviews the diff, the FEATURES.md IDs it ticks and the style checklist, not the whole app.
 - Bugs in FEATURES.md section 6 are fixed inside the chunk that ports that code, and ticked there.
 - Never commit secrets (Gmail password, Flex token, snapshot key, account IDs).
