@@ -83,7 +83,7 @@ def test_error_after_ok_is_failed_and_recovers(reg):
 
 def test_freshness_route_lists_tws_as_missing():
     from trading_hub.app import app
-    rows = TestClient(app).get("/api/freshness").json()
+    rows = TestClient(app, base_url="http://localhost:8800").get("/api/freshness").json()
     tws = next(r for r in rows if r["source"] == "tws")
     assert tws["state"] == "missing" and tws["last_ok"] is None
 
@@ -95,7 +95,7 @@ def _token_app():
     @a.post("/do", dependencies=[Depends(security.require_token)])
     def do():
         return {"done": True}
-    return TestClient(a)
+    return TestClient(a, base_url="http://127.0.0.1:8800")
 
 
 def test_post_needs_token():
@@ -115,7 +115,7 @@ def test_cross_origin_refused_even_with_token():
 
 def test_shell_hands_out_token_and_aliases_only():
     from trading_hub.app import app
-    body = TestClient(app).get("/api/shell").json()
+    body = TestClient(app, base_url="http://localhost:8800").get("/api/shell").json()
     assert body["token"] == security.TOKEN
     assert body["accounts"] == ["MGN", "SMSF"]
     assert "U0000000" not in str(body)
@@ -245,6 +245,40 @@ def test_port_mode(port, mode):  # BUG-10: the top bar always knows live vs pape
 
 def test_lifespan_starts_and_stops_cleanly(hub_root):
     from trading_hub.app import app
-    with TestClient(app) as c:
+    with TestClient(app, base_url="http://localhost:8800") as c:
         assert c.get("/api/health").json() == {"ok": True}
         assert (hub_root / "data" / "trading_hub.db").exists()
+
+
+def test_rebinding_host_refused():
+    from trading_hub.app import app
+    c = TestClient(app, base_url="http://evil.example")
+    assert c.get("/api/shell").status_code == 403  # the token never leaves for a foreign Host
+
+
+def test_ib_restored_brings_status_back_and_heartbeat_waits():
+    ib, oks, fails = FakeIB(), [], []
+    svc = TwsService(S, ib_factory=lambda: ib, on_ok=lambda: oks.append(1), on_fail=fails.append)
+    asyncio.run(svc.connect_once())
+    ib.errorEvent.emit(-1, 1100, "Connectivity between IB and TWS has been lost")
+    assert svc.status.connected is False and svc.status.last_error_code == 1100
+    n = len(oks)
+    ib.errorEvent.emit(-1, 1102, "Connectivity restored - data maintained")
+    assert svc.status.connected is True and svc.status.last_error is None and len(oks) == n + 1
+
+
+def test_heartbeat_skipped_while_ibkr_lost():
+    ib, oks = FakeIB(), []
+    s = {"tws": {**S["tws"]}}
+
+    async def go():
+        svc = TwsService(s, ib_factory=lambda: ib, on_ok=lambda: oks.append(1))
+        await svc.connect_once()
+        ib.errorEvent.emit(-1, 2110, "TWS to server broken")
+        n = len(oks)
+        svc.start()
+        await asyncio.sleep(0.05)   # run() sees isConnected() but status says lost: no heartbeat
+        await svc.stop()
+        return n
+    n = asyncio.run(go())
+    assert len(oks) == n
