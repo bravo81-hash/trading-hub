@@ -200,21 +200,48 @@ def drop_covered_master_fills(others: list[dict], master_fills: list[dict]):
     client copies can carry a different price and time (IBKR re-books them at
     the order's average price at the end of the day: 1 Dec RUT butterfly,
     master 19.13/19.14/19.15, clients 19.13875), so the match is by contract
-    and side only: when the clients' shares add up exactly to the master's,
-    every master fill of that contract and side is dropped.
+    and side: when the clients' shares add up exactly to the master's, their
+    average price lies inside the master's price range and none of them is
+    earlier than the master's first fill, every master fill of that contract
+    and side is dropped. Otherwise the master keeps them (and the file stays
+    POSSIBLY_INCOMPLETE unless allocation explains them).
     Returns ``(others, remaining_master_fills)``.
     """
     def side_key(f):
         return _option_key(f)[1:] + (f.get("side"),)
 
-    master_qty: dict[tuple, float] = defaultdict(float)
+    masters: dict[tuple, list[dict]] = defaultdict(list)
     for f in master_fills:
-        master_qty[side_key(f)] += abs(float(f.get("shares") or 0))
-    client_qty: dict[tuple, float] = defaultdict(float)
+        masters[side_key(f)].append(f)
+    clients: dict[tuple, list[dict]] = defaultdict(list)
     for f in others:
         if _option_key(f) and not is_advisor_master(f.get("account")):
-            client_qty[side_key(f)] += abs(float(f.get("shares") or 0))
-    covered = {k for k, q in master_qty.items() if abs(client_qty.get(k, 0.0) - q) <= 1e-9}
+            clients[side_key(f)].append(f)
+
+    def shares(rows):
+        return sum(abs(float(r.get("shares") or 0)) for r in rows)
+
+    def avg_price(rows):
+        q = shares(rows)
+        return sum(abs(float(r.get("shares") or 0)) * float(r.get("price") or 0) for r in rows) / q if q else None
+
+    covered = set()
+    for k, ms in masters.items():
+        cs = clients.get(k) or []
+        if not cs or abs(shares(cs) - shares(ms)) > 1e-9:
+            continue
+        # Evidence it is the same allocation, not an unrelated client trade of
+        # the same size (Codex on #9): the clients' average price sits inside
+        # the master's price range, and no client fill predates the master's.
+        lo = min(float(m.get("price") or 0) for m in ms) - 1e-6
+        hi = max(float(m.get("price") or 0) for m in ms) + 1e-6
+        first = min((t for t in (_parse_fill_time(m.get("time")) for m in ms) if t), default=None)
+        times = [_parse_fill_time(c.get("time")) for c in cs]
+        if not lo <= (avg_price(cs) or 0) <= hi:
+            continue
+        if first is None or any(t is None or t < first for t in times):
+            continue
+        covered.add(k)
     return others, [f for f in master_fills if side_key(f) not in covered]
 
 

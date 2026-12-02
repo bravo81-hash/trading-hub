@@ -26,6 +26,16 @@ def test_master_kept_when_clients_do_not_add_up():
     assert left == master
 
 
+def test_unrelated_client_trade_of_same_size_does_not_hide_the_master():
+    """Codex on #9: same contract, side and size, but a different price, or earlier than the master."""
+    t0, t1 = "2026-12-01 15:00:00+00:00", "2026-12-01 14:00:00+00:00"
+    master = [fill("m.1.01", "F1", "BOT", 2.0, 19.13, t0)]
+    other_price = [fill("c.1.01", "U1", "BOT", 2.0, 21.50, t0)]
+    assert flex_export.drop_covered_master_fills(other_price, master)[1] == master
+    earlier = [fill("c.1.01", "U1", "BOT", 2.0, 19.13, t1)]
+    assert flex_export.drop_covered_master_fills(earlier, master)[1] == master
+
+
 def test_import_row_keeps_full_precision():
     row = flex_export.fill_to_row({**fill("c", "U1", "BOT", 3.0, 19.13875, "2026-12-01 15:00:00+00:00"),
                                    "commission": -2.345678})
