@@ -2,13 +2,14 @@
 
 Every trading decision date uses US Eastern time, never the laptop's local date
 (Bhavik is in Melbourne; BUG-4..BUG-8 and BUG-14 were local-date bugs).
-Holidays and early closes come in a later chunk (N5); until then only weekends are
-treated as non-trading days.
+Holidays and 13:00 early closes come from `trading_hub.core.calendar` (N5).
 """
 from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
+
+from . import calendar as nyse
 
 ET = ZoneInfo("America/New_York")
 MELBOURNE = ZoneInfo("Australia/Melbourne")
@@ -16,6 +17,7 @@ MELBOURNE = ZoneInfo("Australia/Melbourne")
 RTH_OPEN = time(9, 30)
 RTH_CLOSE = time(16, 0)
 LAST_HOUR_START = time(14, 30)
+LAST_HOUR = timedelta(minutes=90)  # 14:30-16:00 on a normal day; 11:30-13:00 on an early close
 
 
 def now_et(now: datetime | None = None) -> datetime:
@@ -36,21 +38,41 @@ def is_weekday(d: date) -> bool:
     return d.weekday() < 5
 
 
+def is_trading_day(d: date) -> bool:
+    """Weekday and not an NYSE holiday."""
+    return nyse.is_trading_day(d)
+
+
+def close_time(d: date) -> time | None:
+    """16:00, 13:00 on an early close, None when the market is shut."""
+    return nyse.close_time(d)
+
+
+def last_hour_start(d: date) -> time | None:
+    """Start of the last-hour window (90 minutes before the close): 14:30, or 11:30 on a 13:00 close."""
+    c = nyse.close_time(d)
+    if c is None:
+        return None
+    return (datetime.combine(d, c) - LAST_HOUR).time()
+
+
 def session_phase(now: datetime | None = None) -> str:
     """'closed', 'pre', 'open', 'last_hour' or 'post' for the ET session.
 
-    TODO(N5): NYSE holidays and 13:00 early closes. Until then a weekday holiday reads
-    as a normal session and a half-day sends the app to Index at 14:30 after the close.
+    Holidays read 'closed'; on an early-close day the session ends at 13:00 and the
+    last hour is 11:30-13:00.
     """
     t = now_et(now)
-    if not is_weekday(t.date()):
+    d = t.date()
+    close = nyse.close_time(d)
+    if close is None:
         return "closed"
     clock = t.time()
     if clock < RTH_OPEN:
         return "pre"
-    if clock < LAST_HOUR_START:
+    if clock < last_hour_start(d):
         return "open"
-    if clock < RTH_CLOSE:
+    if clock < close:
         return "last_hour"
     return "post"
 
@@ -61,11 +83,12 @@ def landing_tab(now: datetime | None = None) -> str:
 
 
 def minutes_to_last_hour(now: datetime | None = None) -> int | None:
-    """Minutes until 14:30 ET today, or None if it has started or it's not a weekday."""
+    """Minutes until the last hour starts today, or None if it has started or it's not a trading day."""
     t = now_et(now)
-    if not is_weekday(t.date()):
+    lh = last_hour_start(t.date())
+    if lh is None:
         return None
-    start = datetime.combine(t.date(), LAST_HOUR_START, tzinfo=ET)
+    start = datetime.combine(t.date(), lh, tzinfo=ET)
     if t >= start:
         return None
     return int((start - t) / timedelta(minutes=1))
