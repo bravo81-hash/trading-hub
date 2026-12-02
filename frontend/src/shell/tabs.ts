@@ -1,0 +1,18 @@
+// Tab order, names and keyboard letters approved 2 Dec 2026 (docs/PROPOSALS.md).
+export const TABS = [
+  { id: "desk", label: "Desk", key: "d" },
+  { id: "positions", label: "Positions", key: "p" },
+  { id: "risk", label: "Risk & P&L", key: "r" },
+  { id: "market", label: "Market", key: "m" },
+  { id: "index", label: "Index", key: "i" },
+  { id: "stocks", label: "Stocks", key: "s" },
+  { id: "review", label: "Review", key: "v" },
+] as const;
+
+export const EXTRA = [
+  { id: "stage", label: "Stage", key: "t" },
+  { id: "system", label: "System", key: "y" },
+] as const;
+
+export const ALL = [...TABS, ...EXTRA];
+export const KNOWN = new Set<string>(ALL.map((t) => t.id));

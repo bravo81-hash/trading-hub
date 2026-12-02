@@ -1,0 +1,16 @@
+export type Shell = {
+  tabs: string[];
+  landing: string;
+  et: string;
+  melbourne: string;
+  session: "closed" | "pre" | "open" | "last_hour" | "post";
+  minutes_to_last_hour: number | null;
+  account: string;
+  accounts: string[];
+  tws: { port: number | null; connected: boolean; mode: "live" | "paper" | "unknown"; readonly: boolean; last_error: string | null; client_id: number | null };
+  staging_enabled: boolean;
+  configured: boolean;
+  token: string;
+};
+
+export type Fresh = { source: string; label: string; state: "ok" | "stale" | "failed" | "missing"; age_min: number | null; last_ok: string | null; error: string | null };
