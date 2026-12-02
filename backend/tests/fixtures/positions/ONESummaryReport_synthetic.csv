@@ -1,0 +1,11 @@
+ONE Summary Report
+
+Date/Time: 20/08/2026 17:31:52
+Filter: [Status] = 'Open'
+Grouping: Account
+,Account,TradeType,Expiration,TradeId,TradeName,Underlying,Status,OpenDate,CloseDate,DaysToExpiration,DaysInTrade,Margin,Comms,PnL,PnLperc
+,,Account,TradeId,OpenDate,Transaction,Qty,Symbol,Expiry,Type,Description,Underlying,AvgOpenPrice,Commission,CloseDate,AvgClosePrice,DIT,PnL
+TESTGRP
+,"TESTGRP",Custom,4/09/2026,7,"MGN.SPX.TE.0904 - 1 LOT",SPX,Open,18/08/2026 5:43 AM,,15,2,6000,2,-2,0
+,,"TESTGRP",7,18/08/2026 5:43:43 AM,Sell,1,SPXW  260904P07400000,4/09/2026,Put,SPX Sep26 7400 Put,SPX,10.00,1.29
+,,"TESTGRP",7,18/08/2026 5:43:43 AM,Buy,1,SPXW  260904P07300000,4/09/2026,Put,SPX Sep26 7300 Put,SPX,6.00,1.29
