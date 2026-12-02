@@ -207,12 +207,19 @@ def extreme_flags(decisions, plans, multiple):
 
 
 # from: OD desk/positions.py:259 (link_tickets)
+def one_local(iso):
+    """An ISO stamp as ONE's naive Sydney-local datetime. Stamps we write carry an offset (US Eastern); ONE's times and a typed
+    ticket time without an offset are already Sydney local. Comparing the two raw raises TypeError (aware vs naive)."""
+    t = dt.datetime.fromisoformat(iso)
+    return t.astimezone(SYDNEY).replace(tzinfo=None) if t.tzinfo else t
+
+
 def link_tickets(decisions, tickets, days=3):
     """{decision: {ticket, before_fill}}: each pre-commit goes to the nearest entry in its ticker and strategy. The desk only sees a
     trade after it fills, so the stamp says whether the pre-commit really came first."""
     out = {}
-    for t in sorted(tickets, key=lambda t: t["created"]):
-        made = dt.datetime.fromisoformat(t["created"])
+    for t in sorted(tickets, key=lambda t: one_local(t["created"])):
+        made = one_local(t["created"])
         gap = lambda d: abs((d["entry"] - made).total_seconds())  # noqa: E731
         near = [d for d in decisions if d["decision"] not in out and d["ticker"] == t["ticker"] and d["strategy"] == t["strategy"] and gap(d) <= days * 86400]
         if near:
@@ -236,7 +243,7 @@ def plan_scores(log, pos, exits):
         p = pos.get(key)
         for e in (p["events"][1:-1] if p and p["flat"] else p["events"][1:] if p else []):
             day = (e - dt.timedelta(hours=14)).date()
-            said = [r for r in rows if r.get("updated") and dt.datetime.fromisoformat(r["updated"]) <= e]
+            said = [r for r in rows if r.get("updated") and one_local(r["updated"]) <= e]
             if said and (day - dt.date.fromisoformat(said[-1]["date"])).days <= 3:
                 if said[-1]["adj"] == "no":
                     against += 1
@@ -289,21 +296,48 @@ def fx_fresh(have: str | None, now=None) -> bool:
 
 
 # from: OD desk/positions.py:117 (nav_lookup; reads C2's account_daily / fx_daily only when they exist)
-def nav_lookup(db):
-    """f(account, iso day) -> NAV in USD at the last close on or before that day, or None if either side is missing."""
-    fx = db.query("SELECT date, close FROM fx_daily WHERE pair='AUDUSD' ORDER BY date") if db.has_table("fx_daily") else []
-    days, rates = [r["date"] for r in fx], [r["close"] for r in fx]
+def nav_ids(settings):
+    """{journal account key -> IBKR account ID}: aliases from settings `accounts`, and ONE group names via positions.one_accounts."""
+    accounts = {k: str(v) for k, v in ((settings or {}).get("accounts") or {}).items() if v and str(v) != "U0000000"}
+    out = dict(accounts)
+    for group, alias in (((settings or {}).get("positions") or {}).get("one_accounts") or {}).items():
+        if alias in accounts:
+            out[group] = accounts[alias]
+    return out
+
+
+def nav_lookup(db, settings=None, live_usd_per_aud=None, now=None):
+    """f(account, iso day) -> NAV in USD from the last account_daily reading on or before that day, or None (missing).
+
+    `account` is the journal's key (alias or ONE group name), mapped to the IBKR ID account_daily uses. A USD account needs no FX.
+    An AUD account is converted with the AUDUSD close in fx_daily (USD per AUD) on or before the reading's date, never a later one.
+    With no such close the live IBKR rate (`live_usd_per_aud`) is used only when asking about today or later; otherwise None.
+    """
+    ids = nav_ids(settings)
+    fx = db.query("SELECT date, close FROM fx_daily WHERE pair='AUDUSD' AND close > 0 ORDER BY date") if db.has_table("fx_daily") else []
+    fdays, rates = [r["date"] for r in fx], [r["close"] for r in fx]
     navs = {}
-    rows = db.query("SELECT date, account, nav FROM account_daily WHERE nav IS NOT NULL ORDER BY date") if db.has_table("account_daily") else []
+    rows = db.query("SELECT date, account, nav, currency FROM account_daily WHERE nav IS NOT NULL ORDER BY date") if db.has_table("account_daily") else []
     for r in rows:
-        n = navs.setdefault(r["account"], ([], []))
-        n[0].append(r["date"])
-        n[1].append(r["nav"])
+        n = navs.setdefault(r["account"], ([], [], []))
+        n[0].append(r["date"]), n[1].append(r["nav"]), n[2].append((r["currency"] or "").upper())
 
     def f(acct, day):
-        a = navs.get(acct)
-        if not a or not rates or not day:
+        a = navs.get(ids.get(acct, ""))
+        if not a or not day:
             return None
-        i, j = bisect.bisect_right(a[0], day) - 1, max(bisect.bisect_right(days, day) - 1, 0)
-        return a[1][i] * rates[j] if i >= 0 else None
+        i = bisect.bisect_right(a[0], day) - 1
+        if i < 0:
+            return None
+        nav, cur = a[1][i], a[2][i]
+        if cur == "USD":
+            return nav
+        if cur != "AUD":
+            return None  # another base currency: not converted, said as missing
+        j = bisect.bisect_right(fdays, a[0][i]) - 1
+        if j >= 0:
+            return nav * rates[j]
+        if live_usd_per_aud and day >= clock.us_date(now).isoformat():
+            return nav * live_usd_per_aud
+        return None
     return f

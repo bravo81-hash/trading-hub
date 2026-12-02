@@ -102,7 +102,7 @@ def journal_payload(db: Db, settings: dict, demo: bool = False, fresh=None, now=
     else:
         d, hs = db, settings
         path, detail = one.report_path(settings), one.detail_path(settings)
-        series, nav = series_from(db), PS.nav_lookup(db)
+        series, nav = series_from(db), PS.nav_lookup(db, settings)
         if fresh is not None:
             (fresh.ok("one_report", os.path.basename(path)) if path else fresh.failed("one_report", "no ONE Summary/Detail report found"))
     meta = _meta(demo, one=_file_meta(path), detail=_file_meta(detail), index=_index_meta(series),
@@ -138,6 +138,8 @@ def optionstrat_import(db: Db, *, path: str | None = None, rows: list | None = N
         raw = [[_iso_dt(v) for v in r] for r in rows or []]
         label = "pasted rows"
     trades = TR.parse_optionstrat_rows(raw)
+    if not trades:  # an empty or wrong sheet must not wipe history that is already imported
+        raise ValueError("no OptionStrat trades found in that file (expected the 'all expired by symbol' sheet); nothing was changed")
     return TR.import_optionstrat(db, trades, label, now)
 
 
@@ -198,7 +200,7 @@ def scoreboard_payload(db: Db, settings: dict, demo: bool = False, now=None) -> 
         d = db
         jp = journal_payload(db, settings, False, now=now)
         J = jp.get("journal") or {}
-        W, closes = SB.weekly_from_db(db), None
+        W, closes = SB.weekly_from_db(db, settings), None
     out = SB.payload(d, J, W, None, None, now, closes)
     return jsonable({**_meta(demo, spx="demo" if demo else ("bars_daily" if db.has_table("bars_daily") else "missing"),
                              nav="demo" if demo else ("account_daily" if W else "missing")), "status": "ok", "scoreboard": out})

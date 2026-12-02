@@ -129,6 +129,8 @@ def read_optionstrat_xlsx(path):
 
 def import_optionstrat(db, trades, file_label: str, now=None) -> dict:
     """Store OptionStrat history once. Re-importing replaces the earlier import (same history, no duplicates)."""
+    if not trades:
+        raise ValueError("no OptionStrat trades to import; the earlier import was left as it was")
     stamp = clock.now_et(now).isoformat(timespec="seconds")
     rows = [(t["group"], t["name"], t["underlying"], t["status"], t["opened"].isoformat() if t["opened"] else None,
              t["closed"].isoformat() if t["closed"] else None, t["pnl"], t["ret_pct"], t["strategy"], file_label, stamp) for t in trades]

@@ -189,30 +189,31 @@ def drawdown(W):
     return out
 
 
-def weekly_from_db(db, weeks=260):
-    """accounts.weekly's shape ({accounts, weeks}) from C2's account_daily: NAV change week over week, or None when absent.
-    Cash flows are C2's (not modelled here); until C2 lands this only feeds the drawdown chart."""
+def _config_flows(settings):
+    """settings pnl.cash_flows use aliases ({date, account: MGN, amount}); stored rows use IDs (same mapping as api/pnl.py)."""
+    ids = {k: str(v) for k, v in (settings.get("accounts") or {}).items()}
+    return [{**f, "date": str(f.get("date")), "account": ids.get(f.get("account"), f.get("account"))}
+            for f in (settings.get("pnl") or {}).get("cash_flows") or []]
+
+
+def weekly_from_db(db, settings=None, weeks=260):
+    """accounts.weekly's shape ({accounts, weeks}) from C2's P&L history, or None when there is no NAV history.
+
+    Uses pnl.history.grid, so deposits, withdrawals and transfers (Flex flows plus settings pnl.cash_flows) are taken out of each
+    week's change, and every account is an alias ("MGN", "Account 1"): an IBKR account ID never leaves this function.
+    """
     if not db.has_table("account_daily"):
         return None
-    rows = db.query("SELECT date, account, nav FROM account_daily WHERE nav IS NOT NULL ORDER BY date")
-    if not rows:
+    from trading_hub.pnl import history
+    from trading_hub.positions.service import Aliases
+    settings = settings or {}
+    ids = [r["account"] for r in db.query("SELECT DISTINCT account FROM account_daily")]
+    alias = Aliases(settings.get("accounts"), ids)
+    g = history.grid(history.Store(db.con, db.lock), alias, _config_flows(settings), weeks=weeks)
+    if not g["accounts"]:
         return None
-    accts = sorted({r["account"] for r in rows})
-    last, wk = {}, {}
-    for r in rows:
-        d = dt.date.fromisoformat(r["date"])
-        mon = (d - dt.timedelta(days=d.weekday())).isoformat()
-        w = wk.setdefault(mon, {"week": mon, "acct": {}})
-        p = last.get(r["account"])
-        if p:
-            c = w["acct"].setdefault(r["account"], {"start": p, "end": None})
-            c["end"] = r["nav"]
-        last[r["account"]] = r["nav"]
-    out = []
-    for mon in sorted(wk, reverse=True)[:weeks]:
-        acct = {a: {"pct": 100 * (c["end"] / c["start"] - 1) if c["start"] else None} for a, c in wk[mon]["acct"].items()}
-        out.append({"week": mon, "acct": acct})
-    return {"accounts": [{"id": a, "label": a} for a in accts], "weeks": out}
+    out = [{"week": w["key"], "acct": {a: {"pct": c["pct"]} for a, c in w["acct"].items()}} for w in g["weeks"]]
+    return {"accounts": [{"id": a, "label": a} for a in g["accounts"]], "weeks": out}
 
 
 # from: OD desk/process.py:181 (payload; journal, weekly NAV and limits injected)
