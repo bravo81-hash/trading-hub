@@ -99,8 +99,9 @@ async def collect(ib: Any, store: Store, alias, now: datetime | None = None) -> 
         sign = -1.0 if e.side == "BOT" else 1.0
         cr = f.commissionReport
         comm = cr.commission if cr and getattr(cr, "execId", "") and _num(cr.commission) is not None else 0.0
-        cash[k] = cash.get(k, 0.0) + sign * e.shares * e.price * mult - comm
-        fill_qty[k] = fill_qty.get(k, 0.0) - sign * e.shares
+        shares, price = float(e.shares), float(e.price)  # ib_async 2+ gives shares as Decimal
+        cash[k] = cash.get(k, 0.0) + sign * shares * price * mult - float(comm)
+        fill_qty[k] = fill_qty.get(k, 0.0) - sign * shares
 
     prev_date = (store.q("SELECT MAX(date) d FROM contract_values WHERE date<?", (sdate,)) or [{}])[0].get("d")
     prev = {(r["account"], r["con_id"]): r for r in

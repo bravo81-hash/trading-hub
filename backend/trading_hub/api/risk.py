@@ -37,7 +37,8 @@ async def check_now() -> dict:
     st.extras["risk"] = res
     st.fresh.ok("ibkr_risk")
     try:  # C3 views: ONE's trades priced with these marks
-        if feed.feed(st, res, clock.now_et()) is None:
+        # reads the ONE report and index history: off the event loop, so the page keeps answering meanwhile
+        if await asyncio.to_thread(feed.feed, st, res, clock.now_et()) is None:
             st.fresh.failed("risk_marks", "no ONE report found: trades can't be grouped")
     except Exception as exc:
         log.exception("risk inputs feed failed")
