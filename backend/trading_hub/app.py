@@ -18,10 +18,12 @@ from trading_hub.api import risk as risk_api
 from trading_hub.api import risk_trades as risk_trades_api
 from trading_hub.api import stage as stage_api
 from trading_hub.api import stocks as stocks_api
+from trading_hub.api import system as system_api
 from trading_hub.core import clock, security
 from trading_hub.core.single_instance import InstanceLock
 from trading_hub.core.tws import TwsService, port_mode
 from trading_hub.market import service as market_service
+from trading_hub.system import update
 
 TABS = ["desk", "positions", "risk", "market", "index", "stocks", "review"]
 
@@ -36,7 +38,8 @@ async def lifespan(_: FastAPI):
         st.tws.start()
     loop = asyncio.get_running_loop()
     cycles = [loop.create_task(positions_api.loop()), loop.create_task(risk_api.loop()),
-              loop.create_task(pnl_api.loop()), loop.create_task(stocks_api.iv_loop())]  # E5 daily IV sweep
+              loop.create_task(pnl_api.loop()), loop.create_task(stocks_api.iv_loop()),  # E5 daily IV sweep
+              loop.create_task(update.loop())]  # N3 timer
     if st.tws:  # surface recorder (E2, 15:40 ET) only runs when TWS is enabled
         cycles.append(loop.create_task(market_service.recorder_loop(st)))
     try:
@@ -59,6 +62,7 @@ app.include_router(stocks_api.router)
 app.include_router(market_api.router)  # C4 Market
 app.include_router(index_api.router)  # C5 Index
 app.include_router(desk_api.router)  # C8 Desk
+app.include_router(system_api.router)  # C9 System
 app.include_router(stage_api.router)  # C10 Stage (tickets only; orders are placed by the staging process)
 
 
@@ -108,6 +112,24 @@ def shell() -> dict:
 def freshness_all() -> list[dict]:
     """One row per data source: ok / stale / failed / missing, with age and last error."""
     return state.get().fresh.all()
+
+
+DIST = config.ROOT / "frontend" / "dist"
+
+
+@app.middleware("http")
+async def page(request: Request, call_next):
+    """Serve the built page (frontend/dist, after `npm run build`) on the same port, so the launcher (N2) needs one
+    process. Only GETs outside /api/; without a build, only the API is served."""
+    path = request.url.path
+    if request.method == "GET" and not path.startswith("/api") and path not in ("/docs", "/redoc", "/openapi.json") \
+            and (DIST / "index.html").exists():
+        from fastapi.responses import FileResponse
+        f = (DIST / path.lstrip("/")).resolve()
+        if not f.is_file() or DIST.resolve() not in f.parents:
+            f = DIST / "index.html"
+        return FileResponse(f)
+    return await call_next(request)
 
 
 @app.get("/api/tws")

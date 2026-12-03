@@ -29,6 +29,17 @@ uvicorn trading_hub.app:app --port 8800 --reload
 cd frontend && npm install && npm run dev                        # http://localhost:5173
 ```
 
+## Command line (C9)
+```
+cd backend
+python -m trading_hub serve            # the hub, serving frontend/dist when built (launcher/ starts it with TWS)
+python -m trading_hub update           # Update all once (web steps; TWS steps need the running hub)
+python -m trading_hub report [--send]  # session e-mail
+python -m trading_hub offline --out F  # encrypted offline file
+python -m trading_hub site             # public market-only page in site/build/
+python -m trading_hub tws-test | check-update [--pull] | scan [PV flags]
+```
+
 ## Offline diagnostics (command line, B7 and B8)
 ONE trade performance, IBKR Activity Statement checks, and matching ONE trades to statement fills.
 Results are JSON and use account aliases from your settings.

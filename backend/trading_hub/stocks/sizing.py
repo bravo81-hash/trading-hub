@@ -11,6 +11,8 @@ in mega caps): small 1.0, mid 0.8, large 0.6, index 0.0.
 
 from __future__ import annotations
 
+import logging
+
 import concurrent.futures
 import json
 import time
@@ -22,6 +24,8 @@ from .paths import cache_dir
 from .universe import is_index_like
 
 DEFAULT_MULT = {"small": 1.0, "mid": 1.0, "large": 1.0, "index": 0.0}   # v2.1: size acts through bucket evidence
+
+log = logging.getLogger(__name__)
 
 
 # from: pv scanner/sizing.py:27
@@ -111,8 +115,8 @@ def refresh_caps(settings: dict, tickers: list[str], force: bool = False, fetche
                 progress(done / len(todo), f"Market caps {done}/{len(todo)}")
     try:
         save_caps(settings, caps)
-    except Exception:
-        pass
+    except Exception:  # noqa: BLE001 - the cap cache is lost, the caps are still returned (BUG-12)
+        log.warning("market-cap cache not written", exc_info=True)
     return caps
 
 

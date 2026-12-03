@@ -196,7 +196,7 @@ def _parse_timestamp_to_epoch(tstr: str | None) -> float:
     try:
         dt = datetime.fromisoformat(s)
         return dt.timestamp()
-    except Exception:
+    except ValueError:
         pass
     for fmt in ("%Y-%m-%d %H:%M:%S%z", "%Y-%m-%d %H:%M:%S", "%Y%m%d  %H:%M:%S", "%Y%m%d %H:%M:%S"):
         try:
@@ -204,7 +204,7 @@ def _parse_timestamp_to_epoch(tstr: str | None) -> float:
             if dt.tzinfo is None:
                 dt = dt.replace(tzinfo=timezone.utc)
             return dt.timestamp()
-        except Exception:
+        except ValueError:
             pass
     return 0.0
 

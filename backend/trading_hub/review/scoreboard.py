@@ -6,6 +6,8 @@ SPX closes come from bars_daily (^GSPC, C4) and weekly NAV changes from C2's acc
 """
 from __future__ import annotations
 
+import logging
+
 import datetime as dt
 import json
 
@@ -19,6 +21,8 @@ WHY = {"aside": "entered with VIX/VIX3M in backwardation", "a14size": "loss at t
        "a14dte": "entered outside the DTE window", "a14day": "entered on a day the entry rule didn't allow", "a14week": "a second id on the ticker in one week", "a14cap": "more ids on the ticker than the cap",
        "a14window": "adjusted on a non-window day", "cap": "risk above the Journal's cap", "stop": "held past the hard stop", "time": "held past the time stop",
        "adjust": "more adjustments than the card allows", "gate": "calendar entered outside its gates", "limits": "the account was over your limits at entry"}
+
+log = logging.getLogger(__name__)
 
 
 # from: OD desk/process.py:26 (_stamp)
@@ -117,8 +121,8 @@ def snap_sizes(db, ready, now=None):
         sizes = {x["name"]: x["size"] for x in (ready or {}).get("strategies") or []}
         if sizes:
             db.write("INSERT OR REPLACE INTO process_sizes VALUES (?,?,?)", (session_date(now).isoformat(), json.dumps(sizes), _stamp()))
-    except Exception:
-        pass
+    except Exception:  # noqa: BLE001 - the day's size record is then missing (shown as missing), but say why (BUG-12)
+        log.warning("process_sizes not recorded", exc_info=True)
 
 
 # from: OD desk/process.py:110 (size_on)

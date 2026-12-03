@@ -1,6 +1,7 @@
 // Fetch helpers. POSTs carry the per-start token from /api/shell (BUG-16).
 let token = "";
 export const setToken = (t: string) => { token = t; };
+export const getToken = () => token;
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
