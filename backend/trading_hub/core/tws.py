@@ -114,6 +114,10 @@ class TwsService:
             return False
         s.connected = True
         s.connected_at = clock.now_et().isoformat()
+        try:  # live in session, frozen (last close) outside it: without this TWS sends stock options nothing off-hours
+            self.ib.reqMarketDataType(2)
+        except Exception:  # noqa: BLE001  the risk step sets it again before it asks
+            pass
         s.last_error = s.last_error_code = None
         try:
             s.accounts = list(self.ib.managedAccounts() or [])

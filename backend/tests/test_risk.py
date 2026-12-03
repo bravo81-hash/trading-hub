@@ -257,3 +257,12 @@ def test_prior_close_waits_for_a_late_underlying_close(monkeypatch):
     out = asyncio.run(metrics.prior_close_greeks(IB(), [(c, 9.5)], date(2026, 12, 3)))
     assert out[9]["und_price"] == 180.0 and out[9]["greeks_source"] == "prior_close_estimate"
     assert sleeps == [0, 0.25, 0.25, 0.25]  # stopped as soon as the close was in, not after the full wait
+
+
+def test_greeks_ask_for_frozen_marks_outside_hours(cache):
+    """Seen live: with no market-data type set, TWS sent stock options nothing off-hours. The risk step asks for 2."""
+    ib = book()
+    types = []
+    ib.reqMarketDataType = types.append
+    asyncio.run(metrics.greeks(ib, ib._pos))
+    assert types == [2]

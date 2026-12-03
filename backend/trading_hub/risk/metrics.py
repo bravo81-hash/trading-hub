@@ -188,6 +188,10 @@ async def greeks(ib: Any, positions, as_of: date | None = None) -> dict:
 
     out: dict[int, dict] = {}
     unquoted: list[tuple] = []
+    # Seen live: with no type set, TWS sent stock options nothing at all outside US hours (index options still
+    # quoted). 2 = live in session, frozen otherwise; frozen marks keep their type and are labelled as such.
+    if callable(getattr(ib, "reqMarketDataType", None)):
+        ib.reqMarketDataType(2)
     for chunk in _chunks(uniq.values(), MKT_DATA_CHUNK):
         live = []
         try:
