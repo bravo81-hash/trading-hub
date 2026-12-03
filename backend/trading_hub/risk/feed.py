@@ -201,9 +201,7 @@ def feed(st: Any, cycle: dict, now: datetime) -> dict | None:
     data["vix_source"] = (closes.get("VIX") or {}).get("date") and f"daily close {closes['VIX']['date']}"
     # sticky-moneyness gaps slide each leg along C4's latest recorded smile; without one the gap view says so
     data["smiles"] = recorded_smiles(st, {t["underlying"] for t in data["trades"]})
-    # no overnight futures feed in the hub yet (ES/RTY arrive with the Desk heads-up, C8): stated, not zero
-    data["futures"] = None
-    data["futures_why"] = "no overnight futures feed yet (ES / RTY come with the Desk heads-up)"
+    data["futures"], data["futures_why"] = live_futures(st, now)
     return inputs.set_inputs(st, data)
 
 
@@ -244,3 +242,23 @@ def index_closes(st: Any, symbols) -> dict:
     except Exception:  # noqa: BLE001  no history: the rule stays unchecked, never passed
         return out
     return out
+
+
+FUTURES_MAX_AGE_MIN = 30
+
+
+def live_futures(st: Any, now: datetime) -> tuple[dict | None, str | None]:
+    """ES/NQ/RTY % since the cash close from the Desk heads-up (C8, desk/heads.py), for the gap what-if's
+    "Futures now" row. Older than 30 minutes, or none, stays missing with the reason."""
+    try:
+        from trading_hub.desk import heads
+        from trading_hub.market.store import Store
+        g = heads.gaps_now(Store(st.con, st.lock))
+    except Exception:  # noqa: BLE001  no heads-up store: missing, with why
+        return None, "futures feed unavailable"
+    if not g.get("ts") or not g.get("chg"):
+        return None, "no futures reading yet: the Desk heads-up fetches ES / NQ / RTY"
+    age = (now - datetime.fromisoformat(g["ts"].replace("Z", "+00:00"))).total_seconds() / 60
+    if age > FUTURES_MAX_AGE_MIN:
+        return None, f"futures reading is {age:.0f} minutes old"
+    return g, None

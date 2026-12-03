@@ -1,0 +1,97 @@
+"""Desk tab routes (C8): heads-up (D5), rule book (H2 + H5), TWS order/alert text (J2) and tab badges (I5).
+
+Reads are GET; the heads-up refresh is POST with the token. The Desk screen itself composes the other tabs' routes
+(risk plans, limits, market regime, index pick, positions) on the client, as OD's Now/Actions pages did.
+"""
+from __future__ import annotations
+
+import logging
+import threading
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends
+from fastapi.concurrency import run_in_threadpool
+
+from trading_hub import state
+from trading_hub.api.market import _clean, store
+from trading_hub.core import security
+from trading_hub.desk import heads, rulebook, tws_text
+
+router = APIRouter(prefix="/api/desk", tags=["desk"])
+log = logging.getLogger(__name__)
+
+
+def _refresh_bg() -> None:
+    def run():
+        try:
+            heads.refresh(store())
+        except Exception:  # noqa: BLE001 - each source records its own failure; this only guards the thread
+            log.exception("heads-up refresh failed")
+    if not heads.running():
+        threading.Thread(target=run, daemon=True).start()
+
+
+@router.get("/heads")  # D5
+def get_heads() -> dict:
+    """Cached copies only. When the futures copy is over 10 minutes old a background refresh starts."""
+    st = store()
+    if heads.stale(st):
+        _refresh_bg()
+    return _clean(heads.payload(st))
+
+
+@router.post("/heads/refresh", dependencies=[Depends(security.require_token)])
+async def post_heads_refresh() -> dict:
+    return await run_in_threadpool(lambda: heads.refresh(store(), force=True))
+
+
+@router.get("/rules")  # H2 + H5
+def get_rules() -> dict:
+    from trading_hub.risk.limits import Limits
+    from trading_hub.stocks import settings as stock_settings
+    st = state.get()
+    lim = Limits(st.con, st.lock, st.settings).current()
+    try:
+        pv = rulebook.stocks(stock_settings.load(st.settings))
+    except Exception as e:  # noqa: BLE001 - the Stocks settings are optional; say why the section is missing
+        pv = {"error": f"Stocks rules unavailable: {type(e).__name__}"}
+    return {**rulebook.book(lim), "limits": lim, "stocks": pv}
+
+
+@router.get("/tws-text")  # J2
+def get_tws_text() -> dict:
+    from trading_hub.api import risk_trades
+    p = risk_trades.get_plans()
+    if p.get("status") != "ok":
+        return {"status": p.get("status"), "why": p.get("why"), "rows": []}
+    return {"status": "ok", **tws_text.payload(p["plans"], p.get("unpriced") or [], datetime.now(timezone.utc)),
+            "demo": p.get("demo", False)}
+
+
+@router.get("/badges")  # I5
+def get_badges() -> dict:
+    """Counts for the tab bar. A count that can't be worked out is None (no badge), never 0 by default."""
+    from trading_hub.api import review, risk_trades
+    out: dict[str, int | None] = {}
+    try:
+        p = risk_trades.get_plans()
+        out["desk"] = sum(1 for r in p.get("plans") or [] if r["plan"].get("pri", 9) <= 2) if p.get("status") == "ok" else None
+    except Exception:  # noqa: BLE001
+        out["desk"] = None
+    try:
+        d = review.get_due()
+        out["review"] = len(d.get("due") or []) if d.get("status") == "ok" else None
+    except Exception:  # noqa: BLE001
+        out["review"] = None
+    try:
+        h = heads.payload(store())
+        out["market"] = len(h["alerts"]) + (1 if h["score"]["level"] == "red" else 0)
+    except Exception:  # noqa: BLE001
+        out["market"] = None
+    try:
+        from trading_hub import tickets
+        st = state.get()
+        out["stage"] = sum(1 for t in tickets.listing(st.con) if t["status"] in ("new", "confirmed"))
+    except Exception:  # noqa: BLE001
+        out["stage"] = None
+    return out

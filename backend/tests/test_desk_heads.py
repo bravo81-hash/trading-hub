@@ -95,3 +95,50 @@ def test_gaps_now_for_the_risk_gap_view(st):
         {"sym": "ES", "index": "SPX", "chg": -0.8}, {"sym": "RTY", "index": "RUT", "chg": None}]}}))
     g = heads.gaps_now(st)
     assert g["chg"] == {"SPX": -0.8}
+
+
+def test_rule_book_and_pv_rules_read_the_code():
+    from trading_hub.desk import rulebook
+    from trading_hub.stocks import settings
+    b = rulebook.book({"values": {"cap:A14": 15.0, "stress": None}, "pending": [], "move": 5})
+    a14 = next(s for s in b["sections"] if s["title"] == "A14")["rules"]
+    assert any("+7%" in r["rule"] for r in a14) and all("Now →" not in (r["where"] or "") for s in b["sections"] for r in s["rules"])
+    lim = next(s for s in b["sections"] if s["title"] == "Your limits")["rules"]
+    assert "not set" in lim[3]["rule"]  # an unset stress limit says so, never 0
+    pv = rulebook.stocks(settings.defaults())
+    assert [r["code"] for r in pv["rules"]][:2] == ["R1", "R2"] and len(pv["itm_diag"]["modes"]) == 3
+
+
+def test_tws_text_is_text_from_the_plan():
+    from trading_hub.desk import tws_text
+    row = {"key": "k", "name": "RUT A14 #3", "account": "MGN", "underlying": "RUT",
+           "plan": {"label": "Hold", "order": {"side": "Sell", "units": 1, "px": 1.85, "ratio": "+1 2185P, -2 2135P, +1 2065P", "now": 1.96},
+                    "at": {"decide": {"dn": 2205.4, "up": None}, "stop": {"past": True}}}}
+    r = tws_text.lines(row)
+    assert r["order"].endswith("SELL 1 LMT 1.85 GTC  (now 1.96 at mid)")
+    assert r["alerts"] == ['ALERT RUT ≤ 2,205 → "RUT A14 #3 decide line"', "RUT A14 #3 stop: already past"]
+    assert tws_text.lines({**row, "plan": {"order": None, "at": {}}})["order"] is None
+
+
+def test_desk_routes():
+    from fastapi.testclient import TestClient
+
+    from trading_hub.app import app
+    c = TestClient(app, base_url="http://localhost:8800")
+    assert c.post("/api/desk/heads/refresh").status_code == 403
+    for path in ("/api/desk/rules", "/api/desk/tws-text", "/api/desk/badges"):
+        assert c.get(path).status_code == 200, path
+
+
+def test_risk_gap_reads_fresh_futures_only(st):
+    from types import SimpleNamespace
+
+    from trading_hub.risk import feed
+    ns = SimpleNamespace(con=st.con, lock=st.lock)
+    assert feed.live_futures(ns, NOW)[0] is None
+    ts = heads._iso(NOW.astimezone(timezone.utc))
+    st.set_meta("heads:futures", json.dumps({"ts": ts, "data": {"rows": [{"sym": "ES", "index": "SPX", "chg": -0.8}]}}))
+    assert feed.live_futures(ns, NOW)[0]["chg"] == {"SPX": -0.8}
+    later = NOW + pd.Timedelta(hours=2)
+    f, why = feed.live_futures(ns, later)
+    assert f is None and "minutes old" in why
