@@ -6,6 +6,9 @@ Nothing here can reach an order path: Stage (C10) reads a candidate's `legs` lat
 """
 from __future__ import annotations
 
+import threading
+import time
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from trading_hub import state
@@ -164,6 +167,36 @@ def get_calendar_curve(symbol: str, front: str = Query(..., pattern=r"^\d{8}$"),
 def get_pick(account: str | None = None, exit_days: int = Query(14, ge=1, le=60),
              vol_basis: str = Query("rv20", pattern="^(rv20|iv)$")) -> dict:
     st = state.get()
+    # One computation at a time, reused for PICK_TTL_S: seen live, re-polls of a slow pick stacked up in worker
+    # threads until every other page waited behind them. Waiting requests get the result the first one made.
+    with _PICK_LOCK:
+        # a new chain fetch or another database (tests) is a new result; journal/positions changes wait out the TTL
+        key = (st.con, exit_days, vol_basis, hash(S.store_of(st).get_meta(a14.META_KEY) or ""))
+        hit = _PICK.get(key)
+        if hit and time.monotonic() - hit[0] < PICK_TTL_S:
+            blob, J, out = hit[1]
+        else:
+            blob, J, out = _pick_compute(st, exit_days, vol_basis)
+            _PICK.clear()  # only the latest result is kept
+            _PICK[key] = (time.monotonic(), (blob, J, out))
+    if "error" in out:
+        return _clean({"status": "missing", "why": out["error"], **_chain_meta(st, blob)})
+    acct = S.account_mode(st, account)
+    cells = [dict(c) for c in out["cells"]]  # decorated per account: never write into the cached result
+    for c in cells:
+        group = [x for x in [c["best"], *c["alts"]] if x]
+        if group:
+            c["positions"] = S.decorate(st, group, c["sym"], acct)
+    return _clean({"status": "ok", **out, "cells": cells, "account": acct, "journal": {"status": J["status"], "why": J["why"]},
+                   **_chain_meta(st, blob)})
+
+
+PICK_TTL_S = 60
+_PICK_LOCK = threading.Lock()
+_PICK: dict = {}
+
+
+def _pick_compute(st, exit_days, vol_basis):
     store = S.store_of(st)
     blob = a14.load_chain(store)
     J = S.journal(st)
@@ -182,14 +215,7 @@ def get_pick(account: str | None = None, exit_days: int = Query(14, ge=1, le=60)
         gates[sym] = cs.get("gates") or []
     out = pick.today(blob, ivts=ivts, front=front, stats=stats, evidence_trades=S.evidence_trades(st), gates=gates,
                      rv=S.rv20(store), backtest=S.backtest_result(st), exit_days=exit_days, vol_basis=vol_basis)
-    if "error" in out:
-        return _clean({"status": "missing", "why": out["error"], **_chain_meta(st, blob)})
-    acct = S.account_mode(st, account)
-    for c in out["cells"]:
-        group = [x for x in [c["best"], *c["alts"]] if x]
-        if group:
-            c["positions"] = S.decorate(st, group, c["sym"], acct)
-    return _clean({"status": "ok", **out, "account": acct, "journal": {"status": J["status"], "why": J["why"]}, **_chain_meta(st, blob)})
+    return blob, J, out
 
 
 # ---------------------------------------------------------------------------------------------- C5b: FLY engine
