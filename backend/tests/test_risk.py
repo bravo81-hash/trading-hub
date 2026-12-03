@@ -44,6 +44,7 @@ class StubIB:
 
     def __init__(self, positions, quotes, closes=None, iv_bars=None, values=(), pnl=None):
         self._pos, self.quotes, self.closes = positions, quotes, closes or {}
+        self.data_type = 1  # TWS's tick 58
         self.iv_bars, self.values, self.pnl = iv_bars or {}, list(values), pnl or {}
         self.open_lines = 0
         self.hist_calls = 0
@@ -61,6 +62,7 @@ class StubIB:
         sym = getattr(c, "symbol", None)
 
         def fill():  # arrives after the caller has reset the ticker, like a real tick
+            t.marketDataType = self.data_type
             if q is not None:
                 t.modelGreeks = q
             if getattr(c, "conId", None) in self.closes:
@@ -266,3 +268,19 @@ def test_greeks_ask_for_frozen_marks_outside_hours(cache):
     ib.reqMarketDataType = types.append
     asyncio.run(metrics.greeks(ib, ib._pos))
     assert types == [2]
+
+
+def test_stock_option_marks_never_live_outside_us_hours(monkeypatch):
+    """Seen live at 03:16 ET: frozen stock-option marks came through as type 1. Only index options trade overnight."""
+    stock, index = opt(1, "NVDA", 180.0, "P"), opt(2, "SPX", 6000.0, "P")
+    monkeypatch.setattr(metrics.clock, "session_phase", lambda now=None: "pre")
+    assert metrics._data_type(stock, 1) == 2 and metrics._data_type(index, 1) == 1 and metrics._data_type(stock, 3) == 3
+    monkeypatch.setattr(metrics.clock, "session_phase", lambda now=None: "open")
+    assert metrics._data_type(stock, 1) == 1
+
+
+def test_data_type_is_reset_so_no_tick_58_is_not_live(cache):
+    ib = book()
+    ib.data_type = None  # TWS sent no market-data-type tick
+    g = asyncio.run(metrics.greeks(ib, ib._pos))
+    assert g and all(v["market_data_type"] is None for v in g.values() if v["greeks_source"] == "ib")
