@@ -138,3 +138,4 @@ tr.sel td:first-child { box-shadow: inset 2px 0 0 var(--blue); }
   .search { width: 170px; }
 }
 .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 10px; }
+.input { background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; color: var(--text); font: inherit; padding: 4px 8px; }
