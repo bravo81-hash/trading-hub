@@ -1,0 +1,45 @@
+{
+  "now": "2026-10-05T14:00:00-04:00",
+  "as_of": "2026-10-05T14:00:00-04:00",
+  "source": "synthetic C3 golden book (no real positions)",
+  "vix": 17.5,
+  "spx": 6700.0,
+  "futures": {"chg": {"SPX": -0.6, "RUT": -0.9}, "ts": "2026-10-05T13:59:00-04:00"},
+  "smiles": {"SPX": {"20261030": [[6200, 6400, 6500, 6600, 6700, 6800, 6900], [0.27, 0.225, 0.205, 0.185, 0.165, 0.15, 0.14]]}},
+  "margins": {"MGN": {"nav": 145000.0, "rate": 1.45, "excess": 90000.0, "available": 85000.0, "currency": "AUD"},
+              "SMSF": {"nav": 75000.0, "rate": 1.5, "excess": 40000.0, "available": 38000.0, "currency": "AUD"}},
+  "stats": {"speed": {"target": 0.4, "slow": 0.2, "source": "synthetic"},
+            "by_dte": {"22–45": {"per_day": 0.31, "n": 12, "dit": 18}, "46–70": {"per_day": 0.22, "n": 9, "dit": 30}}},
+  "trades": [
+    {"id": "MGN#101", "trade_id": "101", "name": "SPX A14 1 LOT", "account": "MGN", "underlying": "SPX", "strategy": "A14",
+     "spot": 6700.0, "margin": 4720.0, "one_pnl": -120.0, "opened": "2026-09-11T10:15:00-04:00", "entry_spot": 6650.0,
+     "legs": [
+       {"qty": 1, "strike": 6600, "right": "P", "expiry": "2026-10-30", "root": "SPXW", "open_price": 60.0, "mark": {"mid": 52.4, "iv": 0.186}},
+       {"qty": -2, "strike": 6500, "right": "P", "expiry": "2026-10-30", "root": "SPXW", "open_price": 40.0, "mark": {"mid": 33.1, "iv": 0.204}},
+       {"qty": 1, "strike": 6350, "right": "P", "expiry": "2026-10-30", "root": "SPXW", "open_price": 17.2, "mark": {"mid": 14.9, "iv": 0.236}}]},
+    {"id": "SMSF#202", "trade_id": "202", "name": "RUT A14 2 LOTS", "account": "SMSF", "underlying": "RUT", "strategy": "A14",
+     "spot": 2450.0, "margin": 3800.0, "one_pnl": 310.0, "opened": "2026-08-28T11:00:00-04:00", "entry_spot": 2380.0,
+     "legs": [
+       {"qty": 2, "strike": 2400, "right": "P", "expiry": "2026-10-16", "root": "RUT", "open_price": 31.0, "mark": {"mid": 14.2, "iv": 0.212}},
+       {"qty": -4, "strike": 2350, "right": "P", "expiry": "2026-10-16", "root": "RUT", "open_price": 19.5, "mark": {"mid": 7.6, "iv": 0.231}},
+       {"qty": 2, "strike": 2280, "right": "P", "expiry": "2026-10-16", "root": "RUT", "open_price": 9.0, "mark": {"mid": 3.1, "iv": 0.262}}]},
+    {"id": "MGN#303", "trade_id": "303", "name": "SPX TimeEdge 1 LOT", "account": "MGN", "underlying": "SPX", "strategy": "TimeEdge",
+     "spot": 6700.0, "margin": 2600.0, "one_pnl": 0.0, "opened": "2026-09-29T12:30:00-04:00", "entry_spot": 6685.0, "adjustments": 0,
+     "legs": [
+       {"qty": -1, "strike": 6700, "right": "P", "expiry": "2026-10-16", "root": "SPXW", "open_price": 61.0, "mark": {"mid": 63.5, "iv": 0.158}},
+       {"qty": 1, "strike": 6700, "right": "P", "expiry": "2026-10-30", "root": "SPXW", "open_price": 88.0, "mark": {"mid": 93.0}}]},
+    {"id": "SMSF#404", "trade_id": "404", "name": "SPX F49 1 LOT", "account": "SMSF", "underlying": "SPX", "strategy": "F49",
+     "spot": 6700.0, "margin": 5200.0, "one_pnl": 45.0, "opened": "2026-08-14T15:00:00-04:00", "entry_spot": 6450.0,
+     "index_close": {"price": 6690.0, "date": "2026-10-02", "source": "daily close"},
+     "legs": [
+       {"qty": 1, "strike": 6300, "right": "P", "expiry": "2026-11-20", "root": "SPX", "am_settled": false, "open_price": 70.0, "mark": {"mid": 38.0, "iv": 0.241}},
+       {"qty": -2, "strike": 6150, "right": "P", "expiry": "2026-11-20", "root": "SPX", "am_settled": false, "open_price": 45.0, "mark": {"iv": 0.262}},
+       {"qty": 1, "strike": 5900, "right": "P", "expiry": "2026-11-20", "root": "SPX", "am_settled": false, "open_price": 21.0, "mark": {"mid": 9.5, "iv": 0.301}}]},
+    {"id": "MGN#505", "trade_id": "505", "name": "SPX HV7 1 LOT", "account": "MGN", "underlying": "SPX", "strategy": "HV7",
+     "spot": 6700.0, "margin": 3000.0, "one_pnl": -380.0, "opened": "2026-09-08T10:00:00-04:00", "entry_spot": 6800.0,
+     "legs": [
+       {"qty": 1, "strike": 6750, "right": "P", "expiry": "2026-10-23", "root": "SPXW", "open_price": 55.0, "mark": {"mid": 98.0, "iv": 0.17}},
+       {"qty": -1, "strike": 6650, "right": "P", "expiry": "2026-10-23", "root": "SPXW", "open_price": 28.0, "mark": {"mid": 52.0, "iv": 0.183}},
+       {"qty": -1, "strike": 6900, "right": "C", "expiry": "2026-10-23", "root": "SPXW", "open_price": 20.0, "mark": {"mid": 9.0, "iv": 0.128}}]}
+  ]
+}
