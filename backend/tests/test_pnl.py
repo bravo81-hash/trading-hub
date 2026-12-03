@@ -80,7 +80,9 @@ class StubIB:
 
 
 def fill(con_id, side, shares, price, when, comm=1.0, exec_id="e1"):
-    return NS(contract=opt(con_id), execution=NS(acctNumber="U1111111", time=when, side=side, shares=shares, price=price),
+    # ib_async gives execution shares as Decimal: the P&L maths must take it (it crashed on a float * Decimal)
+    from decimal import Decimal
+    return NS(contract=opt(con_id), execution=NS(acctNumber="U1111111", time=when, side=side, shares=Decimal(str(shares)), price=price),
               commissionReport=NS(execId=exec_id, commission=comm))
 
 

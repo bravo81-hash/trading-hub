@@ -31,6 +31,7 @@ STEPS = [  # key, label, what it feeds, needs TWS
     ("flex", "IBKR statements (Flex)", "IBKR Flex · P&L history, deposits", False),
 ]
 
+_TWS_KEYS = {k for k, *_, t in STEPS if t}
 _lock = asyncio.Lock()
 status: dict = {"running": False, "source": None, "step": None, "started": None, "finished": None, "steps": []}
 
@@ -137,7 +138,11 @@ def next_auto(st, now: datetime | None = None) -> datetime | None:
         return None
     now = now or datetime.now(UTC)
     every = timedelta(minutes=c["open_min"] if clock.session_phase(now) in ("open", "last_hour") else c["closed_min"])
-    fin = status["finished"] or (_last(st) or {}).get("finished")
+    last = _last(st) or {}
+    fin = status["finished"] or last.get("finished")
+    steps = status["steps"] or last.get("steps") or []
+    if fin and _tws_up(st) and any(s.get("key") in _TWS_KEYS and s.get("state") == "skipped" for s in steps):
+        return now  # the last update ran before TWS was up: update as soon as it connects, not an hour later
     return datetime.fromisoformat(fin) + every if fin else now
 
 

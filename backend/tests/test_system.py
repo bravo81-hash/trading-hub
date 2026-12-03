@@ -54,6 +54,18 @@ def test_update_skips_tws_steps_without_tws_and_records_failures():
     assert by["flex"]["state"] == "skipped" and by["market"]["state"] == "partial" and "cboe" in by["market"]["detail"]
     p = update.payload(state.get())
     assert p["finished"] and p["next_auto"] and p["every"]["open_min"] == 15
+    # once TWS connects, the skipped TWS steps make the next automatic update due now, not an hour later
+    from datetime import UTC, datetime
+    st = state.get()
+    now = datetime.now(UTC)
+    assert update.next_auto(st, now) > now
+    from types import SimpleNamespace
+    old = st.tws
+    try:
+        st.tws = SimpleNamespace(status=SimpleNamespace(connected=True), ib=object())
+        assert update.next_auto(st, now) == now
+    finally:
+        st.tws = old
 
 
 def test_scrub_and_leak_gate():
