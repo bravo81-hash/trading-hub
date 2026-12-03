@@ -223,8 +223,9 @@ def plan_of(t: dict, now: datetime, override: dict | None = None, speed: dict | 
     elif slow:
         act, label, why = "slow", "Slow: exit at green", f"{slow_why}. Close at the next close at or above 0%; no new adjustments."
     else:
-        lo = c["decide"] if ok(c.get("decide")) else c.get("stop") if ok(c.get("stop")) else "–"
-        act, label, why = "hold", "Hold", f"between {lo}% and +{tp:g}%: let it work."
+        lo = c["decide"] if ok(c.get("decide")) else c.get("stop") if ok(c.get("stop")) else None
+        act, label = "hold", "Hold"
+        why = f"between {lo}% and +{tp:g}%: let it work." if lo is not None else f"below the +{tp:g}% target: let it work."
         if close_unchecked:
             label = "Hold: close not checked"
             why += f" The close-below-shorts exit was not checked: no {t['underlying']} daily close or short strike."
