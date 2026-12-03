@@ -37,11 +37,20 @@ def port_open(host: str, port: int, timeout: float = 2.0) -> bool:
 
 
 async def _quote(ib, timeout: float = 8.0) -> dict:
+    """One SPX quote, streamed and polled until a price arrives (a snapshot request could hang off-hours)."""
     from ib_async import Index  # optional dependency
     c = Index("SPX", "CBOE", "USD")
     await asyncio.wait_for(ib.qualifyContractsAsync(c), timeout)
-    t = (await asyncio.wait_for(ib.reqTickersAsync(c), timeout))[0]
-    px = next((x for x in (t.last, t.close, t.marketPrice()) if x is not None and not math.isnan(x)), None)
+    ib.reqMarketDataType(2)  # live in session, frozen (last close) otherwise
+    t = ib.reqMktData(c, "", False, False)
+    try:
+        px, waited = None, 0.0
+        while px is None and waited < timeout:
+            await asyncio.sleep(0.25)
+            waited += 0.25
+            px = next((x for x in (t.last, t.close, t.marketPrice()) if x is not None and not math.isnan(x) and x > 0), None)
+    finally:
+        ib.cancelMktData(c)
     mdt = getattr(t, "marketDataType", None)
     return {"price": px, "market_data_type": MDT.get(mdt, "unknown") if mdt else None}
 

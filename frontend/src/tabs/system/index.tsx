@@ -39,7 +39,9 @@ function Health() {
   useEffect(() => { if (!running) return; const t = setTimeout(() => setGen((g) => g + 1), 2000); return () => clearTimeout(t); }, [running, gen]);
   const start = () => postJSON<J>("/api/system/update").then((r) => { setMsg(r.started ? null : r.detail); setGen((g) => g + 1); }).catch((e) => setMsg(e.message));
   const d = u.data;
-  const bad = ((f.data ?? []) as FreshState[]).filter((x) => x.state !== "ok");
+  // failed or stale is a problem; "missing" is a source that hasn't run yet (it runs from its own page or in US hours)
+  const bad = ((f.data ?? []) as FreshState[]).filter((x) => x.state === "failed" || x.state === "stale");
+  const notRun = ((f.data ?? []) as FreshState[]).filter((x) => x.state === "missing");
   return (
     <>
       {a.data?.demo && <Banner tone="a" title="Demo data">Risk is reading a synthetic book (risk.demo_inputs). Remove it from settings.local.yaml for live data.</Banner>}
@@ -47,7 +49,9 @@ function Health() {
         <Tile label="Last update" value={d?.finished ? timeET(d.finished, true) : null} why="never run" sub={d?.source ? `${d.source} · session ${d.session}` : undefined} />
         <Tile label="Next automatic" value={d?.next_auto ? timeET(d.next_auto, true) : d ? "off" : null} why="not loaded"
           sub={d ? `every ${d.every.open_min} min open · ${d.every.closed_min} min closed` : undefined} />
-        <Tile label="Sources not OK" value={f.data ? String(bad.length) : null} why={f.err ?? "loading"} valueClass={bad.length ? "dn" : "up"} sub={`of ${(f.data ?? []).length}`} />
+        <Tile label="Sources failing" info="Failed or out of date. Sources not run yet are counted apart: they run from their own page (Stocks, Review) or in US market hours (index chain, surface recorder)."
+          value={f.data ? String(bad.length) : null} why={f.err ?? "loading"} valueClass={bad.length ? "dn" : "up"}
+          sub={f.data ? `of ${f.data.length}${notRun.length ? ` · ${notRun.length} not run yet` : ""}` : undefined} />
         <div className="panel kpi">
           <div className="lab">Update all</div>
           <button className="btn" onClick={start} disabled={running} style={{ marginTop: 6 }}>{running ? "Updating…" : "Check now"}</button>
