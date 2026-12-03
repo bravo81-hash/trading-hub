@@ -267,7 +267,10 @@ def live_futures(st: Any, now: datetime) -> tuple[dict | None, str | None]:
         return None, "futures feed unavailable"
     if not g.get("ts") or not g.get("chg"):
         return None, "no futures reading yet: the Desk heads-up fetches ES / NQ / RTY"
-    age = (now - datetime.fromisoformat(g["ts"].replace("Z", "+00:00"))).total_seconds() / 60
+    try:
+        age = (now - datetime.fromisoformat(g["ts"].replace("Z", "+00:00"))).total_seconds() / 60
+    except (TypeError, ValueError):  # an unreadable or naive stamp: the age is unknown, so the reading is not used
+        return None, "futures reading has no usable time stamp"
     if age > FUTURES_MAX_AGE_MIN:
         return None, f"futures reading is {age:.0f} minutes old"
     return g, None
