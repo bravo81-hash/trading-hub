@@ -118,13 +118,19 @@ def build(one_trades: list[dict], trade_rows: list[dict], marks: list[dict], acc
     ``usd_rates`` {alias: account currency per US$} from IBKR (a non-USD account without one keeps no rate).
 
     `one_pnl` is the P&L already realised by closed legs. ONE's report doesn't break that out, so it
-    is 0 only for a trade with no closed leg; otherwise the trade is flagged `realized_missing`."""
+    is 0 only for a trade with no closed leg (or, from a Detail Report, no reducing transaction); otherwise the
+    trade is flagged `realized_missing`."""
     heads = {(r["account"], r["trade_id"]): r for r in trade_rows}
     closed: dict[tuple, int] = {}
+    closed_tx: dict[tuple, int] = {}
     for lg in one_legs:
+        k = (lg["account"], lg.get("trade_id"))
         if not lg.get("is_open"):
-            k = (lg["account"], lg.get("trade_id"))
             closed[k] = closed.get(k, 0) + 1
+        elif lg.get("closed_tx"):  # Detail Report: reducing transactions folded into the open legs (one_reader)
+            closed_tx[k] = lg["closed_tx"]
+    for k, n in closed_tx.items():
+        closed[k] = closed.get(k, 0) + n
     trades, unmapped, unmatched = [], set(), 0
     for t in one_trades:
         alias = resolve_one_account(t["account"], account_map)

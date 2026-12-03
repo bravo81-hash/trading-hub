@@ -323,9 +323,12 @@ def unpriced(trades: list[dict], now: datetime) -> list[dict]:
     out = []
     for raw in trades:
         t = prep(raw, now)
-        if not t["priced"]:
+        why = t.get("unpriced_why") if not t["priced"] else (
+            "no usable margin in the ONE report, so its P&L as a % of margin (and its plan) can't be stated"
+            if card_for(t, None) and not ok(t.get("total_pct")) else None)  # Codex on #17: never dropped silently
+        if why:
             out.append({"id": t.get("id"), "name": t.get("name"), "account": t.get("account"),
-                        "strategy": t.get("strategy"), "why": t.get("unpriced_why")})
+                        "strategy": t.get("strategy"), "why": why})
     return out
 
 

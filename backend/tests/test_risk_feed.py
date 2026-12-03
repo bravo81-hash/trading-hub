@@ -226,3 +226,25 @@ def test_mixed_book_what_if_and_gap_say_partial():
     assert w["status"] == "ok" and w["partial"] and w["accounts"][0]["unpriced"] == 1
     g = gap.gap_grid(data["trades"], NOW)
     assert g["unpriced_total"] == 1 and g["n_trades"] == 1
+
+
+def test_detail_report_reductions_mark_realized_missing_and_no_margin_is_listed():
+    """Codex round 6 on #17: a Detail Report folds closing fills into the open legs; a priced trade without margin
+    has no plan and must still be listed as missing."""
+    from trading_hub.positions import one_reader
+    from trading_hub.risk import plans
+    tx = [{**one_leg(-2, 6500.0, "P"), "account": "Margin", "trade_id": "41", "open_price": 10.0},
+          {**one_leg(1, 6500.0, "P"), "account": "Margin", "trade_id": "41", "open_price": 4.0}]
+    legs = one_reader._collapse_detail_transactions(tx)
+    assert len(legs) == 1 and legs[0]["qty"] == -1 and legs[0]["closed_tx"] == 1
+    raw = cycle()["_feed"]
+    t = feed.build(one_trades(), ROWS, raw["marks"], ONE_MAP, raw["balances"], NOW, legs)["trades"][0]
+    assert t["realized_missing"] and t["one_pnl"] is None
+    assert "closed_tx" not in one_reader._collapse_detail_transactions(tx[:1])[0]
+    tr = one_trades()[:1]
+    tr[0]["trade_name"] = "MGN.SPX.A14-PBWB.0731 - 2 LOTS"
+    data = inputs.validate(feed.build(tr, ROWS, raw["marks"], ONE_MAP, raw["balances"], NOW))
+    data["trades"][0]["margin"] = None
+    assert plans.plans(data["trades"], NOW) == []
+    u = plans.unpriced(data["trades"], NOW)
+    assert [x["id"] for x in u] == [data["trades"][0]["id"]] and "margin" in u[0]["why"]
