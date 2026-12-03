@@ -11,6 +11,7 @@ A check whose input is missing is shown as unknown (`ok: None`), never as a pass
 from __future__ import annotations
 
 import math
+import threading
 
 import numpy as np
 import pandas as pd
@@ -24,6 +25,13 @@ from trading_hub.sources.cboe import CBOE_TENORS
 CAL_STOPS = (0.15, 0.20)  # TimeEdge card: stop at 15-20% of the debit
 _FRAME: dict = {}
 _CACHE: dict = {}
+_BUILD = threading.Lock()  # one rebuild at a time; concurrent requests wait and reuse it
+
+
+def _db_key(store):
+    """Cache key for a store: its connection, not the Store object (the API makes a new Store per request,
+    so keying on id(store) rebuilt the CBOE history on every request: seen live, 15 s per Index pick)."""
+    return getattr(store, "con", store)  # the object itself: held in the key, so its id can't be reused
 
 
 def _iso(yyyymmdd: str) -> str:
@@ -33,14 +41,15 @@ def _iso(yyyymmdd: str) -> str:
 # from: OD desk/analytics.py:69
 def _cboe_interp_frame(store):
     """Arrays for maturity-matched interpolation: rows with the full 9d..1y CBOE curve."""
-    key = (id(store), store.get_meta("cboe_refreshed"))
-    if _FRAME.get("key") != key:
-        df = store.cboe_curve_frame()
-        df = df[[n for n, _ in CBOE_TENORS if n in df]].dropna()
-        _FRAME.update(key=key, dates=df.index.tolist(),
-                      tenors=np.array([t for _, t in CBOE_TENORS], dtype=float) / 365.0,
-                      vals=df.to_numpy(dtype=float) / 100.0 if df.shape[1] == len(CBOE_TENORS) else np.empty((0, len(CBOE_TENORS))))
-    return _FRAME["dates"], _FRAME["tenors"], _FRAME["vals"]
+    key = (_db_key(store), store.get_meta("cboe_refreshed"))
+    with _BUILD:
+        if _FRAME.get("key") != key:
+            df = store.cboe_curve_frame()
+            df = df[[n for n, _ in CBOE_TENORS if n in df]].dropna()
+            _FRAME.update(key=key, dates=df.index.tolist(),
+                          tenors=np.array([t for _, t in CBOE_TENORS], dtype=float) / 365.0,
+                          vals=df.to_numpy(dtype=float) / 100.0 if df.shape[1] == len(CBOE_TENORS) else np.empty((0, len(CBOE_TENORS))))
+        return _FRAME["dates"], _FRAME["tenors"], _FRAME["vals"]
 
 
 # from: OD desk/analytics.py:80
@@ -60,7 +69,7 @@ def _interp_rows(tenors, vals, t):
 # from: OD desk/analytics.py:96
 def cboe_pair_contango(store, front_dte, back_dte) -> pd.Series:
     """Maturity-matched SPX contango history (vol pts) for a front/back DTE pair from CBOE indices."""
-    key = (id(store), int(front_dte), int(back_dte), store.get_meta("cboe_refreshed"))
+    key = (_db_key(store), int(front_dte), int(back_dte), store.get_meta("cboe_refreshed"))
     if key in _CACHE:
         return _CACHE[key]
     dates, tenors, vals = _cboe_interp_frame(store)
@@ -69,6 +78,8 @@ def cboe_pair_contango(store, front_dte, back_dte) -> pd.Series:
     f = _interp_rows(tenors, vals, max(front_dte, 1) / 365.0)
     b = _interp_rows(tenors, vals, back_dte / 365.0)
     s = pd.Series((b - f) * 100.0, index=dates).dropna()
+    if len(_CACHE) > 500:  # pairs of one snapshot are a few dozen; old snapshots' entries go
+        _CACHE.clear()
     _CACHE[key] = s
     return s
 

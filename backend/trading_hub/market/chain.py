@@ -9,7 +9,13 @@ import asyncio
 import math
 from datetime import datetime, timedelta
 
+UNDER_WAIT_S = 10  # longest wait for the underlying's price
+SNAP_WAIT_S = 30  # longest wait for one batch of option snapshots
 INDEX_EXCH = {"SPX": "CBOE", "RUT": "RUSSELL", "NDX": "NASDAQ", "XSP": "CBOE"}
+
+
+class _Empty:  # a contract with no ticker at all: every field missing
+    bid = ask = last = close = modelGreeks = None
 
 
 def _num(v, lo=0.0):
@@ -29,10 +35,16 @@ class TwsChain:
         if not q or not c.conId:
             raise LookupError(f"{sym}: unknown underlying")
         self.ib.reqMarketDataType(2)  # live in session, frozen close otherwise
-        [tk] = await self.ib.reqTickersAsync(c)
-        px = tk.last if _num(tk.last, 1e-9) else tk.marketPrice()
-        if not _num(px, 1e-9):
-            px = tk.close if _num(tk.close, 1e-9) else None
+        # streamed, not reqTickersAsync: a snapshot never completes for an index (no bid/ask) and hung (seen live)
+        tk = self.ib.reqMktData(c, "", False, False)
+        px, waited = None, 0.0
+        try:
+            while px is None and waited < UNDER_WAIT_S:
+                await asyncio.sleep(0.25)
+                waited += 0.25
+                px = next((v for v in (tk.last, tk.marketPrice(), tk.close) if _num(v, 1e-9)), None)
+        finally:
+            self.ib.cancelMktData(c)
         return c, px
 
     async def index_spot_and_params(self, sym, exchange):
@@ -74,7 +86,10 @@ class TwsChain:
         rows = []
         for i in range(0, len(q), batch):
             part = q[i:i + batch]
-            tks = await self.ib.reqTickersAsync(*part)
+            try:  # a snapshot that never ends must not hang the recorder: take what arrived
+                tks = await asyncio.wait_for(self.ib.reqTickersAsync(*part), SNAP_WAIT_S)
+            except asyncio.TimeoutError:
+                tks = [self.ib.ticker(c) or _Empty() for c in part]
             await asyncio.sleep(0)
             for c, t in zip(part, tks):
                 bid, ask = _num(t.bid), _num(t.ask, 1e-12)
