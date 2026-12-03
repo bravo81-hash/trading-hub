@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import io
 import json
+import logging
 import re
 import threading
 from datetime import date, datetime, time, timedelta, timezone
@@ -25,6 +26,8 @@ from trading_hub.core import calendar as nyse
 from trading_hub.core import clock
 from trading_hub.core.clock import ET
 from trading_hub.market import econ
+
+log = logging.getLogger(__name__)
 
 UA = {"User-Agent": "Mozilla/5.0"}
 RED_PCT, AMBER_PCT = 15, 5     # % of the S&P 500 reporting inside the window
@@ -76,6 +79,7 @@ def _source(st, key, fetch, every_min, force=False, now=None):
         box.update(data=fetch(), ts=_iso(t), err=None)
     except Exception as e:  # noqa: BLE001 - any feed failure is recorded, never raised into the page
         box["err"] = f"{type(e).__name__}: {str(e)[:120]}"
+        log.warning("heads-up source %s failed: %s", key, box["err"])  # in hub.log too, not only on the page
     st.set_meta(f"heads:{key}", json.dumps(box))
 
 
