@@ -92,9 +92,11 @@ def test_strategy_from_one_name_and_unclassified_count():
 def test_usd_rate_from_ibkr_never_assumed_parity():
     from types import SimpleNamespace as NS
     vals = [NS(tag="ExchangeRate", currency="USD", value="1.52", account="U1", modelCode=""),
+            NS(tag="$LEDGER-ExchangeRate", currency="USD", value="1.51", account="U2", modelCode=""),
+            NS(tag="$LEDGER-ExchangeRate", currency="AUD", value="1.00", account="U2", modelCode=""),
             NS(tag="ExchangeRate", currency="USD", value="1.6", account="U1", modelCode="M1"),
             NS(tag="ExchangeRate", currency="EUR", value="0.9", account="U1", modelCode="")]
-    assert feed.usd_rates(vals) == {"U1": 1.52}
+    assert feed.usd_rates(vals) == {"U1": 1.52, "U2": 1.51}  # TWS live sends "$LEDGER-ExchangeRate"
     bal = {"MGN": {"NetLiquidation": 1e5, "currency": "USD"}, "SMSF": {"NetLiquidation": 2e5, "currency": "AUD"},
            "X": {"NetLiquidation": 3e5, "currency": "AUD"}}
     m = feed.build([], [], [], ONE_MAP, bal, NOW, usd_rates={"SMSF": 1.52})["margins"]

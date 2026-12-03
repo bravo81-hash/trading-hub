@@ -53,7 +53,7 @@ def balances(values, accounts) -> tuple[dict, dict, dict]:
     for v in values:
         if getattr(v, "modelCode", ""):
             continue
-        if v.tag == "ExchangeRate" and v.currency == "USD" and _num(v.value):
+        if (v.tag or "").removeprefix("$LEDGER-") == "ExchangeRate" and v.currency == "USD" and _num(v.value):
             usd[v.account] = _num(v.value)
         if v.tag == "NetLiquidation" and v.account in accounts and v.currency not in ("", "BASE"):
             nav[v.account], cur[v.account] = _num(v.value), v.currency
