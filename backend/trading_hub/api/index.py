@@ -1,0 +1,266 @@
+"""Index tab routes (C5: A13, F1-F4, F7, F8, F11, F15, H4). Reads are GET; fetching the chain is POST with the token.
+
+Every candidate list carries the A13 conflict check against the C1 positions (and `conflict_check: not_checked` when
+positions were not read) and, for the SMSF, the core/smsf.py status. `?account=` is the account picker's alias.
+Nothing here can reach an order path: Stage (C10) reads a candidate's `legs` later.
+"""
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+
+from trading_hub import state
+from trading_hub.api.market import _clean
+from trading_hub.core import clock, security
+from trading_hub.index import a14, calendars, f49, longdated, pick
+from trading_hub.index import service as S
+
+router = APIRouter(prefix="/api/index", tags=["index"])
+SYMS = ("SPX", "RUT")
+
+
+def _sym(symbol: str) -> str:
+    s = symbol.upper()
+    if s not in SYMS:
+        raise HTTPException(422, f"symbol must be one of {', '.join(SYMS)}")
+    return s
+
+
+def _chain_meta(st, blob) -> dict:
+    return {"chain_ts": (blob or {}).get("ts"), "chain_missing": (blob or {}).get("missing") or [],
+            "freshness": st.fresh.status("index_chain")}
+
+
+@router.post("/chain", dependencies=[Depends(security.require_token)])
+async def post_chain(dte_min: int = Query(7, ge=1, le=60), dte_max: int = Query(110, ge=20, le=200)) -> dict:
+    """Fetch the SPX and RUT chain for the scanners on the shared read-only connection (client 50)."""
+    from trading_hub.market.chain import TwsChain
+    st = state.get()
+    try:
+        chain = TwsChain(st.tws)
+    except RuntimeError as e:
+        raise HTTPException(503, str(e)) from e
+    try:
+        blob = await a14.fetch_chain(chain, SYMS, dte_min, dte_max, clock.now_et())
+    except Exception as e:  # noqa: BLE001  the page shows why
+        st.fresh.failed("index_chain", f"{type(e).__name__}: {e}")
+        raise HTTPException(502, f"chain fetch failed: {e}") from e
+    if not blob["symbols"]:
+        st.fresh.failed("index_chain", "; ".join(blob["missing"]) or "no quotes")
+        raise HTTPException(502, "no usable quotes: " + ("; ".join(blob["missing"]) or "TWS returned nothing"))
+    a14.save_chain(S.store_of(st), blob)
+    (st.fresh.failed("index_chain", "; ".join(blob["missing"])) if blob["missing"] else st.fresh.ok("index_chain"))
+    S.clear_cache()
+    return {"ts": blob["ts"], "symbols": {k: {"spot": v["spot"], "quotes": len(v["rows"])} for k, v in blob["symbols"].items()},
+            "missing": blob["missing"]}
+
+
+@router.get("/a14")  # F1 + F4
+def get_a14(symbol: str = "SPX", account: str | None = None, exit_days: int | None = Query(None, ge=1, le=60),
+            vol_basis: str = Query("rv20", pattern="^(rv20|iv|custom)$"), vol_custom: float | None = Query(None, gt=0, le=150),
+            dte_min: int = Query(a14.rules.DTE_LO, ge=1), dte_max: int = Query(a14.rules.DTE_HI, le=200),
+            top: int = Query(40, ge=1, le=400), sort: str = Query("hist_day", pattern="^(hist_day|exp_day|exp_risk|theta_risk|pop_h)$")) -> dict:
+    st = state.get()
+    sym = _sym(symbol)
+    store = S.store_of(st)
+    blob = a14.load_chain(store)
+    J = S.journal(st)
+    stats = pick.a14_stats(J["rows"], S.trends(store))
+    out = a14.scan(blob, rv=S.rv20(store), typical=pick.typical_hold(stats), symbols=(sym,), dte_min=dte_min, dte_max=dte_max,
+                   exit_days=exit_days, vol_basis=vol_basis, vol_custom=vol_custom, settings=st.settings)
+    meta = _chain_meta(st, blob)
+    if "error" in out:
+        return _clean({"status": "missing", "why": out["error"], **meta})
+    cands = out["candidates"]
+    out["hist"] = a14.hist_scores(cands, S.backtest_data(st))
+    key = sort if any(c.get(sort) is not None for c in cands) else "exp_day"
+    cands.sort(key=lambda c: -(c.get(key) if c.get(key) is not None else float("-inf")))
+    out["candidates"] = cands[:top]
+    out["sorted_by"] = key
+    acct = S.account_mode(st, account)
+    out["positions"] = S.decorate(st, out["candidates"], sym, acct)
+    out["account"] = acct
+    out["stats"] = {k: stats[k] for k in ("by_dte", "by_trend", "n")}
+    out["journal"] = {"status": J["status"], "why": J["why"]}
+    return _clean({"status": "ok", **out, **meta, "model": True})
+
+
+@router.get("/a14/curve")
+def get_a14_curve(symbol: str, expiry: str = Query(..., pattern=r"^\d{8}$"), upper: float = Query(..., gt=0),
+                  short: float = Query(..., gt=0), lower: float = Query(..., gt=0), exit_days: int | None = Query(None, ge=1, le=60)) -> dict:
+    st = state.get()
+    blob = a14.load_chain(S.store_of(st))
+    stats = pick.a14_stats(S.journal(st)["rows"], {})
+    return _clean(a14.curve(blob, _sym(symbol), expiry, upper, short, lower, exit_days, pick.typical_hold(stats)))
+
+
+@router.get("/a14/next")  # the rule's next id per ticker
+def get_a14_next(account: str | None = None) -> dict:
+    st = state.get()
+    store = S.store_of(st)
+    blob = a14.load_chain(store)
+    D, nav, tr = S.backtest_data(st), S.nav_min(st), S.trends(store)
+    acct = S.account_mode(st, account)
+    out = {}
+    for sym in SYMS:
+        n = a14.next_id(sym, blob, D, nav, tr.get(sym))
+        if n:
+            S.decorate(st, [n], sym, acct)
+        out[sym] = n
+    today = clock.us_date()
+    return _clean({"status": "ok" if blob else "missing", "next": out, "nav": nav, "nav_missing": nav is None,
+                   "entry_day": a14.rules.entry_day(today), "entry_next": a14.rules.entry_next(today).isoformat(),
+                   "rule": a14.rules.rule(), **_chain_meta(st, blob)})
+
+
+@router.get("/f49")  # F2
+def get_f49(account: str | None = None) -> dict:
+    st = state.get()
+    store = S.store_of(st)
+    blob = a14.load_chain(store)
+    nav = S.nav_min(st)
+    out = f49.scan(blob, S.readiness_sizes(store), nav)
+    acct = S.account_mode(st, account)
+    for sym, v in out.items():
+        if v.get("cands"):
+            v["positions"] = S.decorate(st, v["cands"], sym, acct)
+    return _clean({"status": "ok" if blob else "missing", "card": f49.card(), "scan": out, "nav": nav, "account": acct,
+                   **_chain_meta(st, blob)})
+
+
+@router.get("/longdated")  # F3 (model, recorded surface)
+def get_longdated() -> dict:
+    st = state.get()
+    out = longdated.state(S.store_of(st))
+    return _clean({"status": "missing", "why": out["error"]} if "error" in out else {"status": "ok", **out, "model": True})
+
+
+@router.get("/calendars")  # F7 + H4
+def get_calendars(symbol: str = "SPX", account: str | None = None, front_min: int = Query(3, ge=1), front_max: int = Query(45, le=200),
+                  gap_min: int = Query(5, ge=1), gap_max: int = Query(60, le=365)) -> dict:
+    st = state.get()
+    sym = _sym(symbol)
+    J = S.journal(st)
+    out = calendars.calendar_scan(S.store_of(st), sym, front_min, front_max, gap_min, gap_max, S.entry_days(J["trades"]))
+    if "error" in out:
+        return _clean({"status": "missing", "why": out["error"]})
+    acct = S.account_mode(st, account)
+    if acct == "SMSF":  # put calendars are allowed in the SMSF; call calendars on an index never are (core/smsf.py)
+        out["smsf_note"] = "SMSF: put calendars are allowed; call calendars on SPX/RUT are blocked."
+    return _clean({"status": "ok", **out, "account": acct})
+
+
+@router.get("/calendars/pair")
+def get_calendar_pair(symbol: str, front: str = Query(..., pattern=r"^\d{8}$"), back: str = Query(..., pattern=r"^\d{8}$")) -> dict:
+    return _clean(calendars.pair_detail(S.store_of(state.get()), _sym(symbol), front, back))
+
+
+@router.get("/calendars/curve")
+def get_calendar_curve(symbol: str, front: str = Query(..., pattern=r"^\d{8}$"), back: str = Query(..., pattern=r"^\d{8}$"),
+                       strike: float | None = Query(None, gt=0)) -> dict:
+    return _clean(calendars.calendar_curve(S.store_of(state.get()), _sym(symbol), front, back, strike))
+
+
+@router.get("/pick")  # F8
+def get_pick(account: str | None = None, exit_days: int = Query(14, ge=1, le=60),
+             vol_basis: str = Query("rv20", pattern="^(rv20|iv)$")) -> dict:
+    st = state.get()
+    store = S.store_of(st)
+    blob = a14.load_chain(store)
+    J = S.journal(st)
+    stats = pick.a14_stats(J["rows"], S.trends(store))
+    ivts = front = None
+    try:
+        from trading_hub.market import vix_readiness
+        r = vix_readiness.vixcond_now(store)["readings"]
+        front = r.get("r9")
+        ivts = r.get("ivts")
+    except LookupError:
+        pass
+    gates = {}
+    for sym in SYMS:
+        cs = calendars.calendar_scan(store, sym, entry_days=S.entry_days(J["trades"]))
+        gates[sym] = cs.get("gates") or []
+    out = pick.today(blob, ivts=ivts, front=front, stats=stats, evidence_trades=S.evidence_trades(st), gates=gates,
+                     rv=S.rv20(store), backtest=S.backtest_result(st), exit_days=exit_days, vol_basis=vol_basis)
+    if "error" in out:
+        return _clean({"status": "missing", "why": out["error"], **_chain_meta(st, blob)})
+    acct = S.account_mode(st, account)
+    for c in out["cells"]:
+        group = [x for x in [c["best"], *c["alts"]] if x]
+        if group:
+            c["positions"] = S.decorate(st, group, c["sym"], acct)
+    return _clean({"status": "ok", **out, "account": acct, "journal": {"status": J["status"], "why": J["why"]}, **_chain_meta(st, blob)})
+
+
+# ---------------------------------------------------------------------------------------------- C5b: FLY engine
+FLY_STRATS = "^(fly|put_bwb|put_cal|call_cal)$"
+
+
+def _fly_events(store) -> list[dict]:
+    from trading_hub.index.fly import engine as FE
+    return S._cached("fly_events", lambda: FE.market_events(store)[0])
+
+
+@router.post("/fly/chain", dependencies=[Depends(security.require_token)])  # F5/F6 live chain
+async def post_fly_chain(strategy: str = Query("fly", pattern=FLY_STRATS), account: str | None = None) -> dict:
+    """Fetch the SPX expiries and strike windows one FLY scan needs (read-only connection, client 50)."""
+    from trading_hub.core import smsf
+    from trading_hub.index.fly import live
+    from trading_hub.index.fly.settings import load_settings
+    from trading_hub.market.chain import TwsChain
+    st = state.get()
+    store = S.store_of(st)
+    vix = store.dseries("VIX").dropna()
+    if not len(vix):
+        raise HTTPException(409, "VIX history is not loaded yet: run the Market refresh first")
+    acct = "SMSF" if smsf.is_smsf(S.account_mode(st, account)) else "MGN"
+    try:
+        chain = TwsChain(st.tws)
+    except RuntimeError as e:
+        raise HTTPException(503, str(e)) from e
+    try:
+        blob = await live.fetch(chain, strategy, load_settings(st.settings), acct, float(vix.iloc[-1]), clock.now_et())
+    except Exception as e:  # noqa: BLE001  the page shows why
+        st.fresh.failed("index_chain", f"FLY {strategy}: {type(e).__name__}: {e}")
+        raise HTTPException(502, f"chain fetch failed: {e}") from e
+    if not blob["chains"]:
+        raise HTTPException(502, "no usable quotes: " + ("; ".join(blob["notes"]) or "TWS returned nothing"))
+    live.save(store, blob)
+    return {"ts": blob["ts"], "strategy": strategy, "account": acct, "spot": blob["spot"],
+            "quotes": sum(len(v) for v in blob["chains"].values()), "notes": blob["notes"]}
+
+
+@router.get("/fly")  # F5, F6, F9, H6
+def get_fly(strategy: str = Query("fly", pattern=FLY_STRATS), account: str | None = None) -> dict:
+    from trading_hub.index.fly import engine as FE
+    st = state.get()
+    store = S.store_of(st)
+    acct = S.account_mode(st, account)
+    try:
+        out = FE.scan(strategy, store, st.settings, acct, st.extras.get("positions"), events=_fly_events(store))
+    except LookupError as e:
+        return _clean({"status": "missing", "why": str(e), "strategy": strategy, "account": acct})
+    return _clean(out)
+
+
+@router.get("/fly/risk")
+def get_fly_risk(id: str, strategy: str = Query("fly", pattern=FLY_STRATS), account: str | None = None,
+                 iv_shock: float = Query(0.0, ge=-20, le=40)) -> dict:
+    from trading_hub.index.fly import engine as FE
+    st = state.get()
+    store = S.store_of(st)
+    try:
+        out = FE.risk(strategy, id, store, st.settings, S.account_mode(st, account), st.extras.get("positions"),
+                      iv_shock=iv_shock, events=_fly_events(store))
+    except LookupError as e:
+        return {"status": "missing", "why": str(e)}
+    return _clean(out)
+
+
+@router.get("/fly/overview")  # F9 "Scan all strategies"
+def get_fly_overview(account: str | None = None) -> dict:
+    from trading_hub.index.fly import engine as FE
+    st = state.get()
+    store = S.store_of(st)
+    return _clean(FE.overview(store, st.settings, S.account_mode(st, account), st.extras.get("positions"),
+                              events=_fly_events(store)))

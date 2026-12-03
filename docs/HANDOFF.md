@@ -59,6 +59,8 @@ Not ported: A7, A8 (OptionStrat). Archived in repo, no UI: G12, I4. Naming clash
 ### Split change (2 Dec 2026, 19:51 UTC)
 Grok is nearly out of weekly usage, so Bhavik moved everything left to **Claude**: finishing C3, C4, C6 and C7 from Grok's open PRs, then C5, C8, C10, C9 and X. Grok does only the smallest parts if any. **Merging:** Claude merges its own PRs once CI is green on the head and every Codex finding is fixed (Bhavik's choice); Grok may spot-check afterwards.
 
+**C5 ships as one PR** (built in two passes). Pass 1: F1, F2, F3, F4, F7, F8, H4, A13, F11 rules (`core/smsf.py`), F15 flags, the Index tab. Pass 2, the FLY engine in `index/fly/`: F5 fly + call diagonal (live chain or labelled model prices), F6 put/call calendars, put BWB, F9 verdict + "Scan all" + alternatives #2..N, H6 reasons, SMSF hedge variants, the IV-shock slider of F14. The rest of F14 goes elsewhere: market-data type and client ID are the hub's one read-only connection (P2), combo mode, lots and limit prices are Stage (C10), the TWS log is System (C9). BUG-2 (FLY's Streamlit UI tests) does not carry over: the hub has no Streamlit UI, and the big-move banner is a red banner by design.
+
 ### Order
 1. Now, in parallel: **P1 (Grok)** and **P2 (Claude)**.
 2. Then: **P3 (Claude)**; Grok starts **C4 Market** backend (sources and maths need no UI kit) and does its screens once P3 is merged.

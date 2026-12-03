@@ -1,0 +1,141 @@
+# FLY engine defaults (from: FLY settings.yaml). Override any key under `index.fly:` in settings.local.yaml.
+# tail_signals / validated_stats live in market/regime.py (FLY_SETTINGS); TWS is the hub's read-only service;
+# position checks use the `index:` flags (skip_same_side, check_live, avoid).
+# Research / education only. Heuristic thresholds, not a trading recommendation.
+
+dte_pairs:
+  - [60, 90]
+  - [70, 90]
+  - [100, 130]
+  - [130, 160]
+  - [160, 190]
+
+bwb_skips: [0, 25, 50]
+
+deltas:
+  upper_put: -0.40
+  short_put: -0.30
+  short_call: 0.30
+
+# Fly-debit / wing-width heuristics from the discussion (not backtested).
+debit_pct:
+  sym_cheap: 8.2        # at or below this, prefer a symmetrical fly when IV is high
+  bwb_expensive: 8.5    # above this, prefer a 25 or 50 pt broken wing in moderate IV
+  bwb_upper: 12.5
+
+vix3m:
+  high: 19.0            # SYM favoured when the fly is also cheap
+  moderate_max: 21.0    # BWB favoured below this when the fly is expensive
+
+# Prefer a flat or slightly inverted 130-vs-160 (front vs back) call IV.
+cal_iv_diff_max: 0.50
+
+# Validated tail-move signals (SPX, close-to-close >3% within the next 3 sessions,
+# sample 1990–6 Nov 2026). Base rate 5.19%. Direction is roughly a coin flip.
+pricing:
+  r: 0.04                 # assumption (FLY read ^IRX from Yahoo; the hub has no rate feed yet)
+  q: 0.013                # long-run SPX dividend yield assumption
+  put_skew: 0.35          # extra IV for a 100% OTM put (10% OTM ≈ +3.5 vol pts)
+  call_skew: 0.10
+  smile: 0.50
+  wing_convexity: 0.15    # extra smile beyond 8% OTM on puts
+
+costs:
+  commission_per_contract: 1.50   # dollars, informational only
+
+# Strike grid. 25 is the default — far SPX monthlies usually have better
+# size on 25- and 50-point strikes than on 5s or 10s. Allowed: 5, 10, 25, 50.
+strike_multiple: 25
+strike_step: 25            # alias of strike_multiple (older configs)
+
+# SMSF / cash-account filters for the same-expiry call hedge (dollars).
+smsf:
+  delta_abs_max_usd: 5.0   # |net delta| in $ per SPX point
+  theta_min_usd: 15.0      # $ per day
+  vega_min_usd: 0.0
+  vega_max_usd: 250.0
+spot_put_band: [0.72, 1.08]  # includes near/above-spot puts for SMSF calendars
+spot_call_band: [0.97, 1.22]
+
+# ---------------------------------------------------------------------------
+# Separate strategy scanners (sidebar "Strategy"). All rules are heuristics
+# with no backtest. Strikes follow strike_multiple (25). Monthlies only unless
+# include_weeklies is true (SPXW expiries are then labelled).
+# ---------------------------------------------------------------------------
+strategies:
+  put_bwb:
+    dte_min: 30
+    dte_max: 150
+    short_deltas: [-0.30, -0.25]
+    upper_widths: [50, 75, 100]      # upper long put = short + width
+    skips: [25, 50]                  # lower long put = short − width − skip
+    include_weeklies: false
+    filters:
+      delta_abs_max_usd: 15.0
+      theta_min_usd: 5.0
+      vega_min_usd: -500.0           # BWBs are short vega
+      vega_max_usd: 50.0
+      debit_pct_max: 25.0            # debit as % of the upper wing width
+      max_loss_usd_max: 9000.0
+    conditions:
+      body_rich_min_volpts: -0.3     # shorts' IV minus the line between the wings' IVs
+      vix_min: 15.0
+      vix_max: 30.0
+      ma200_floor_pct: -10.0
+  put_cal:
+    front_dte_min: 20
+    front_dte_max: 120
+    back_gaps: [1, 2, 3]             # back = front + 1..3 monthlies
+    delta_targets: [-0.50, -0.40, -0.30]
+    back_shifts: [0, 25, 50, 100]    # long put this many points lower (0 = calendar)
+    include_weeklies: false
+    filters:
+      delta_abs_max_usd: 15.0
+      theta_min_usd: 5.0
+      vega_min_usd: -150.0           # time-weighted vega (back leg scaled by sqrt(front DTE / back DTE))
+      vega_max_usd: 250.0
+      raw_vega_max_usd: 600.0        # parallel-shift vega cap (IV collapse in both months)
+      debit_pct_max: 60.0            # debit as % of the long back leg
+      max_loss_usd_max: 7000.0
+    conditions:
+      vix_min: 11.0
+      vix_max: 22.0
+      contango_ratio_max: 1.0        # VIX / VIX3M
+      event_window_days: 7           # with an event calendar loaded: no event this soon after entry
+      ma200_floor_pct: -5.0
+  call_cal:
+    front_dte_min: 20
+    front_dte_max: 120
+    back_gaps: [1, 2, 3]
+    delta_targets: [0.50, 0.40, 0.30]
+    back_shifts: [0, 25, 50, 100]    # long call this many points higher
+    include_weeklies: false
+    filters:
+      delta_abs_max_usd: 15.0
+      theta_min_usd: 5.0
+      vega_min_usd: -150.0
+      vega_max_usd: 250.0
+      raw_vega_max_usd: 600.0
+      debit_pct_max: 60.0
+      max_loss_usd_max: 7000.0
+    conditions:
+      vix_min: 11.0
+      vix_max: 22.0
+      contango_ratio_max: 1.0
+      event_window_days: 7
+      ma200_floor_pct: -5.0
+
+# Optional scheduled events. With dates loaded, calendars get a "no event in the
+# next N days" condition (event_window_days) and a count of events before the
+# front expiry. With none loaded the condition is left out, not passed.
+# The hub adds high-impact US releases from the economic calendar (C4) when its feed is up;
+# dates added here are kept as well, e.g.
+#   - {date: 2026-12-09, name: FOMC}
+event_calendar: []
+
+# ---------------------------------------------------------------------------
+# Ranked alternatives under the pick, and the look-only position check.
+# ---------------------------------------------------------------------------
+alternatives:
+  count: 4                 # alternatives listed under the pick (#2–#5)
+prefer_monthly: true
