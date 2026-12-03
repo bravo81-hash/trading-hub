@@ -64,11 +64,12 @@ export default function CapitalView() {
     <>
       <Panel title="Capital use" info={ok ? `Pace = theta per day as % of margin. Target ${pct(ok.speed.target, false, 2)}/day, slow below ${pct(ok.speed.slow, false, 2)}/day (${ok.speed.source}).` : undefined} right={<Head m={data} />}>
         <State m={data} err={err} />
+        {ok && ok.partial_marks.length > 0 && <Banner tone="a" title={`Partial marks: ${ok.partial_marks.length} trade${ok.partial_marks.length > 1 ? "s have" : " has"} legs with no price, counted as nothing in these P&L totals`}>{ok.partial_marks.join(" · ")}</Banner>}
         {ok && (ok.skipped?.length ?? 0) > 0 && <Banner tone="a" title={`Partial: ${ok.skipped!.length} trade${ok.skipped!.length > 1 ? "s" : ""} not priced and left out of these totals`}>{ok.skipped!.join(" · ")}</Banner>}
         {ok && (
           <div className="tiles">
             <Tile label="Margin in use" value={money(ok.margin)} />
-            <Tile label="Book pace" value={pct(ok.book_pace, false, 2)} sub="θ / margin per day" valueClass={ok.book_pace < ok.speed.slow ? "dn" : ok.book_pace >= ok.speed.target ? "up" : ""} />
+            <Tile label="Book pace" value={pct(ok.book_pace, false, 2)} why="no trade has a pace and a margin" sub={ok.pace_missing.length ? `θ / margin per day · partial: ${ok.pace_missing.length} without a margin or pace` : "θ / margin per day"} valueClass={ok.book_pace == null ? "" : ok.book_pace < ok.speed.slow ? "dn" : ok.book_pace >= ok.speed.target ? "up" : ""} />
             <Tile label="Theta / day" value={pnl(ok.theta_day)} valueClass={signClass(ok.theta_day)} />
             <Tile label="Slow margin" value={money(ok.slow_margin)} sub={`${ok.slow_n} trades · ${pct(100 * ok.slow_share)} of margin`} meter={{ fill: ok.slow_share, tone: ok.slow_share > 0.3 ? "a" : "g" }} />
             <Tile label="$/day short of target" value={money(ok.gap_day)} sub="on the slow trades" />

@@ -123,7 +123,7 @@ export default function Journal({ demo, setDemo, tick }: { demo: boolean; setDem
               </div>
               <div style={{ marginTop: 8, display: "flex", gap: 6, flexWrap: "wrap" }}>
                 {Object.entries(V.discipline.broken as Obj).map(([k, n]) => <Pill key={k} tone="r">{k} broken × {n as number}</Pill>)}
-                {!Object.keys(V.discipline.broken).length && <Pill tone="g">no rule broken</Pill>}
+                {!Object.keys(V.discipline.broken).length && (V.discipline.scored ? <Pill tone="g">no rule broken</Pill> : <Pill tone="n">missing: no trade had a live rule check</Pill>)}
               </div>
             </Panel>
             <Panel title="Risk taken" info="How much of NAV each trade put at risk (worst case at entry) against what your stop planned to lose. Heat = all open trades together.">

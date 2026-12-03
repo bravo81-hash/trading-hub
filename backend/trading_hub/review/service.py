@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 
 from trading_hub.core import clock, freshness
+from trading_hub.risk import limits as LM  # also registers risk_limit_changes, read by _cap_on
 
 from . import backtest as BT
 from . import demo as DM
@@ -110,9 +111,14 @@ def journal_payload(db: Db, settings: dict, demo: bool = False, fresh=None, now=
     if not path:
         return {**meta, "status": "missing", "why": "No ONE report in the export folders (positions.one_export_dirs)."}
     J = JR.build(d, report=path, detail=detail, load=series, hub_settings=hs, nav=nav,
-                 size_on=lambda day, name: SB.size_on(d, day, name), now=now)
+                 size_on=lambda day, name: SB.size_on(d, day, name), cap_on=None if demo else _cap_on(db, settings), now=now)
     J["file"] = os.path.basename(J["file"]) if J.get("file") else None
     return jsonable({**meta, "status": "ok", "journal": J, "views": JS.all_views(J), "due": JR.due(J)})
+
+
+def _cap_on(db: Db, settings: dict):
+    """The limit (e.g. ids:A14) in force on a trade's entry date, from Risk's limit history; None = card default."""
+    return LM.Limits(db.con, db.lock, settings).on
 
 
 def journal_db(db: Db, demo: bool) -> Db:

@@ -184,3 +184,81 @@ def test_recorded_smiles_and_stated_futures(tmp_path):
     sm = feed.recorded_smiles(st, {"SPX", "RUT"})
     assert list(sm) == ["SPX"] and len(sm["SPX"]["20260918"][0]) == 6
     assert feed.recorded_smiles(SimpleNamespace(con=None, lock=threading.RLock()), {"SPX"}) == {}
+
+
+def test_partial_book_figures_stay_missing_or_partial():
+    from trading_hub.risk import capital, graph
+    raw = cycle()["_feed"]
+    tr = one_trades()[:1]
+    other = {**tr[0], "trade_id": "8", "legs": [one_leg(-1, 5000.0, "P", expiry="20261218")]}
+    data = inputs.validate(feed.build(tr + [other], ROWS, raw["marks"], ONE_MAP, raw["balances"], NOW))
+    bm = graph.book_move(data["trades"], NOW)
+    assert bm["day_chg"] is None and bm["day_chg_missing"] >= 1  # unknown for one trade: unknown for the book
+    assert capital.capital_use(data["trades"], NOW)["book_pace"] is not None
+    for t in data["trades"]:
+        t["margin"] = None
+    cap = capital.capital_use(data["trades"], NOW)
+    assert cap["book_pace"] is None and cap["pace_missing"] == ["MGN:41"]  # no margin anywhere: missing, never 0
+
+
+def test_stale_index_closes_are_left_out():
+    import threading
+    from datetime import datetime
+    from types import SimpleNamespace
+
+    from trading_hub.core import clock, db
+    from trading_hub.market.store import Store
+    con = db.open_db(":memory:")
+    st = SimpleNamespace(con=con, lock=threading.RLock())
+    Store(con, st.lock).put_index([("SPX", "2026-11-20", 6500.0), ("VIX", "2026-12-01", 15.0)])
+    now = datetime(2026, 12, 2, 18, 0, tzinfo=clock.ET)  # last completed session 2 Dec; 1 Dec still counts
+    got = feed.index_closes(st, {"SPX", "VIX"}, now)
+    assert "SPX" not in got and got["VIX"]["price"] == 15.0
+
+
+def test_mixed_book_what_if_and_gap_say_partial():
+    from trading_hub.risk import gap, graph
+    raw = cycle()["_feed"]
+    tr = one_trades()[:1]
+    other = {**tr[0], "trade_id": "8", "legs": [one_leg(-1, 5000.0, "P", expiry="20261218")]}
+    data = inputs.validate(feed.build(tr + [other], ROWS, raw["marks"], ONE_MAP, raw["balances"], NOW))
+    w = graph.what_if(data["trades"], NOW, 18.0, 6400.0, margins=data["margins"])
+    assert w["status"] == "ok" and w["partial"] and w["accounts"][0]["unpriced"] == 1
+    g = gap.gap_grid(data["trades"], NOW)
+    assert g["unpriced_total"] == 1 and g["n_trades"] == 1
+
+
+def test_detail_report_reductions_mark_realized_missing_and_no_margin_is_listed():
+    """Codex round 6 on #17: a Detail Report folds closing fills into the open legs; a priced trade without margin
+    has no plan and must still be listed as missing."""
+    from trading_hub.positions import one_reader
+    from trading_hub.risk import plans
+    tx = [{**one_leg(-2, 6500.0, "P"), "account": "Margin", "trade_id": "41", "open_price": 10.0},
+          {**one_leg(1, 6500.0, "P"), "account": "Margin", "trade_id": "41", "open_price": 4.0}]
+    legs = one_reader._collapse_detail_transactions(tx)
+    assert len(legs) == 1 and legs[0]["qty"] == -1 and legs[0]["closed_tx"] == 1
+    raw = cycle()["_feed"]
+    t = feed.build(one_trades(), ROWS, raw["marks"], ONE_MAP, raw["balances"], NOW, legs)["trades"][0]
+    assert t["realized_missing"] and t["one_pnl"] is None
+    assert "closed_tx" not in one_reader._collapse_detail_transactions(tx[:1])[0]
+    tr = one_trades()[:1]
+    tr[0]["trade_name"] = "MGN.SPX.A14-PBWB.0731 - 2 LOTS"
+    data = inputs.validate(feed.build(tr, ROWS, raw["marks"], ONE_MAP, raw["balances"], NOW))
+    data["trades"][0]["margin"] = None
+    assert plans.plans(data["trades"], NOW) == []
+    u = plans.unpriced(data["trades"], NOW)
+    assert [x["id"] for x in u] == [data["trades"][0]["id"]] and "margin" in u[0]["why"]
+
+
+def test_blank_one_entry_price_leaves_the_trade_unpriced():
+    """Codex round 7 on #17: a blank AvgOpenPrice/Price is flagged, not costed at zero."""
+    from trading_hub.risk import plans
+    raw = cycle()["_feed"]
+    tr = one_trades()[:1]
+    data = feed.build(tr, ROWS, raw["marks"], ONE_MAP, raw["balances"], NOW)
+    assert all(lg["open_price"] is not None for lg in data["trades"][0]["legs"])
+    tr[0]["legs"][0] = {**tr[0]["legs"][0], "open_price": 0.0, "open_price_missing": True}
+    data = inputs.validate(feed.build(tr, ROWS, raw["marks"], ONE_MAP, raw["balances"], NOW))
+    t = prep(data["trades"][0], NOW)
+    assert t["priced"] is False and "entry price" in t["unpriced_why"]
+    assert "entry price" in plans.unpriced(data["trades"], NOW)[0]["why"]

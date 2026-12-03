@@ -10,7 +10,7 @@ from trading_hub.core import clock, db
 from trading_hub.staging import orders, runner
 
 NOW = datetime(2026, 12, 2, 15, 0, tzinfo=clock.ET)
-ON = {"staging": {"enabled": True}, "tws": {"port": 7497, "staging_client_id": 77}}
+ON = {"staging": {"enabled": True}, "tws": {"port": 7497, "staging_client_id": 77}, "accounts": {"MGN": "DU1234567"}}
 OFF = {"staging": {"enabled": False}}
 
 
@@ -134,10 +134,10 @@ def test_runner_reports_missing_contracts_and_refuses_when_switched_off(con):
 def test_spec_reduces_ratios_and_refuses_unqualified_legs():
     combo = {"name": "BWB", "limit": 4.0, "legs": [{"qty": 2, "right": "P", "strike": 100, "expiry": "20270115", "tradingClass": "SPXW"},
                                                     {"qty": -4, "right": "P", "strike": 90, "expiry": "20270115", "tradingClass": "SPXW"}]}
-    s = orders.spec_for(combo, "SPX", 3, {("SPXW", "20270115", 100.0, "P"): 1, ("SPXW", "20270115", 90.0, "P"): 2})
+    s = orders.spec_for(combo, "SPX", 3, {("SPXW", "20270115", 100.0, "P"): 1, ("SPXW", "20270115", 90.0, "P"): 2}, "DU1")
     assert [lg.ratio for lg in s.legs] == [1, 2] and s.quantity == 6 and s.limit_price == 2.0
     with pytest.raises(ValueError):
-        orders.spec_for(combo, "SPX", 1, {})
+        orders.spec_for(combo, "SPX", 1, {}, "DU1")
 
 
 def test_routes_need_the_token():
@@ -145,3 +145,30 @@ def test_routes_need_the_token():
     c = TestClient(app, base_url="http://localhost:8800")
     assert c.post("/api/stage/tickets", json=fly_body()).status_code == 403
     assert c.get("/api/stage/tickets").status_code == 200
+
+
+def test_orders_go_to_the_tickets_account_and_a_missing_id_fails(con):
+    t = tickets.create(con, ON, fly_body(), NOW)
+    tickets.confirm(con, ON, t["id"], "SPX", True, NOW)
+    ib = FakeIB()
+    asyncio.run(runner.tick(ib, con, ON))
+    assert ib.placed and all(o.account == "DU1234567" for _, o in ib.placed)
+    no_id = {**ON, "accounts": {"MGN": "U0000000"}}
+    t2 = tickets.create(con, no_id, fly_body(), NOW)
+    tickets.confirm(con, no_id, t2["id"], "SPX", True, NOW)
+    ib2 = FakeIB()
+    asyncio.run(runner.tick(ib2, con, no_id))
+    r = tickets.get(con, t2["id"])
+    assert r["status"] == "failed" and "no IBKR account ID" in r["result"]["messages"][0] and not ib2.placed
+
+
+def test_a_ticket_left_mid_staging_is_never_placed_again(con):
+    t = tickets.create(con, ON, fly_body(), NOW)
+    tickets.confirm(con, ON, t["id"], "SPX", True, NOW)
+    assert runner._claim(con, t["id"]) and not runner._claim(con, t["id"])
+    with pytest.raises(tickets.TicketError):
+        tickets.cancel(con, t["id"])
+    ib = FakeIB()
+    asyncio.run(runner.run(ON, con, lambda: ib, max_loops=1))
+    r = tickets.get(con, t["id"])
+    assert r["status"] == "failed" and "check TWS" in r["result"]["messages"][0] and not ib.placed

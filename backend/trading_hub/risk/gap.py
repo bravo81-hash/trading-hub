@@ -119,7 +119,9 @@ def gap_grid(trades: list[dict], now: datetime, futures: dict | None = None, bet
             "joint": list(JOINT), "beta": beta, "futures": fut or None, "futures_ts": (futures or {}).get("ts"),
             "no_smile": sorted({t["underlying"] for t in book if not smiles.get(t["underlying"])}),
             "slid": sorted({t["underlying"] for t in book if smiles.get(t["underlying"])}), "mode": MODE,
-            **grids[MODE], "modes": grids, "model": True, "n_trades": len(book)}
+            **grids[MODE], "modes": grids, "model": True, "n_trades": len(book),
+            # trades left out of every cell for want of a price: the total covers the rest only
+            "unpriced_total": len(trades) - len(book)}
 
 
 def overnight_risk(trades: list[dict], vix: float | None, now: datetime, beta: float = RUT_BETA) -> dict | None:

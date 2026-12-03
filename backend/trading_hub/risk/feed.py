@@ -118,13 +118,19 @@ def build(one_trades: list[dict], trade_rows: list[dict], marks: list[dict], acc
     ``usd_rates`` {alias: account currency per US$} from IBKR (a non-USD account without one keeps no rate).
 
     `one_pnl` is the P&L already realised by closed legs. ONE's report doesn't break that out, so it
-    is 0 only for a trade with no closed leg; otherwise the trade is flagged `realized_missing`."""
+    is 0 only for a trade with no closed leg (or, from a Detail Report, no reducing transaction); otherwise the
+    trade is flagged `realized_missing`."""
     heads = {(r["account"], r["trade_id"]): r for r in trade_rows}
     closed: dict[tuple, int] = {}
+    closed_tx: dict[tuple, int] = {}
     for lg in one_legs:
+        k = (lg["account"], lg.get("trade_id"))
         if not lg.get("is_open"):
-            k = (lg["account"], lg.get("trade_id"))
             closed[k] = closed.get(k, 0) + 1
+        elif lg.get("closed_tx"):  # Detail Report: reducing transactions folded into the open legs (one_reader)
+            closed_tx[k] = lg["closed_tx"]
+    for k, n in closed_tx.items():
+        closed[k] = closed.get(k, 0) + n
     trades, unmapped, unmatched = [], set(), 0
     for t in one_trades:
         alias = resolve_one_account(t["account"], account_map)
@@ -141,7 +147,7 @@ def build(one_trades: list[dict], trade_rows: list[dict], marks: list[dict], acc
                 spots.append(m["spot"])
             legs.append({"qty": lg["qty"], "strike": lg["strike"], "right": lg["right"],
                          "expiry": lg.get("expiry_listed") or lg["expiry"], "root": lg["tradingClass"],
-                         "open_price": lg.get("open_price"),
+                         "open_price": None if lg.get("open_price_missing") else lg.get("open_price"),
                          "mark": {"mid": m["mid"], "iv": m["iv"], "quote": m.get("quote")} if m else None})
         margin = head.get("margin")
         n_closed = closed.get((t["account"], t["trade_id"]), 0)
@@ -188,7 +194,7 @@ def feed(st: Any, cycle: dict, now: datetime) -> dict | None:
     from trading_hub.positions.service import config
     data = build(one[0], one[1], raw["marks"], config(st.settings)["account_map"], raw["balances"], now, one[2],
                  raw.get("usd_rates"))
-    closes = index_closes(st, {t["underlying"] for t in data["trades"]} | {"SPX", "VIX"})
+    closes = index_closes(st, {t["underlying"] for t in data["trades"]} | {"SPX", "VIX"}, now)
     for t in data["trades"]:
         if t["underlying"] in closes:
             t["index_close"] = closes[t["underlying"]]
@@ -228,16 +234,19 @@ def recorded_smiles(st: Any, symbols) -> dict:
     return {s: v for s, v in out.items() if v}
 
 
-def index_closes(st: Any, symbols) -> dict:
+def index_closes(st: Any, symbols, now: datetime | None = None) -> dict:
     """{symbol: {price, date, source}}: the latest daily close in C4's index history (F49's close-below-shorts
-    exit). A symbol with no history is left out, so the plan reports that rule as unchecked."""
+    exit). A symbol with no history, or whose last close is older than the session before the last completed one
+    (Market data not refreshed), is left out, so the plan reports that rule as unchecked and SPX/VIX stay missing."""
+    from trading_hub.core import calendar as nyse
     from trading_hub.market.store import Store
+    oldest = nyse.previous_trading_day(nyse.last_completed_session(now)).isoformat() if now else None
     out = {}
     try:
         store = Store(st.con, st.lock)
         for s in symbols:
             ser = store.series(s).dropna()
-            if len(ser):
+            if len(ser) and (oldest is None or str(ser.index[-1])[:10] >= oldest):
                 out[s] = {"price": float(ser.iloc[-1]), "date": str(ser.index[-1]), "source": "daily close, index history"}
     except Exception:  # noqa: BLE001  no history: the rule stays unchecked, never passed
         return out
