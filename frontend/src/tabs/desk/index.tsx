@@ -126,7 +126,7 @@ function Today() {
                 valueClass={banner ? ({ green: "up", red: "dn" } as Record<string, string>)[banner.tone] : undefined} />
               <Tile label="Big-move signals" value={big ? `${big.n_on} on` : null} why={reg.err ?? "no SPX/VIX history"} sub={<Tag kind="validated" />} />
               <Tile label="Readiness" value={sizeLabel(r?.size)} why={rd.err ?? "no VIX conditions"} sub={r ? <Pill tone={sizeTone(r.size)}>VIX/VIX3M {num(r.ivts, 3)}</Pill> : undefined} />
-              <Tile label="Event risk" value={heads.data?.score?.level ?? null} why={heads.err ?? "heads-up not read yet"}
+              <Tile label="Event risk" value={heads.data ? heads.data.score.level.charAt(0).toUpperCase() + heads.data.score.level.slice(1) : null} why={heads.err ?? "heads-up not read yet"}
                 valueClass={heads.data ? ({ red: "dn", green: "up" } as Record<string, string>)[heads.data.score.level] : undefined}
                 sub={heads.data ? <span title={heads.data.score.why.join(" · ")}>{heads.data.score.why[0]}</span> : undefined} onClick={() => go("desk", "heads")} />
             </div>

@@ -87,7 +87,8 @@ def test_payload_with_dead_feeds_says_so(st):
     assert not p["feeds"]["scan"]["ok"] and p["overnight"]["futures"] == []
     assert p["stress"]["n"] is not None and p["stress"]["of"] <= 11
     assert "oil" in [s["id"] for s in p["stress"]["signals"] if s["on"] is None]  # no CL=F bars: no data, not off
-    assert "heuristic" in p["validated"]
+    assert "Heuristic" in p["validated"] and p["score"]["pct24"] is None  # earnings feed down: unknown share, not 0%
+    assert next(s for s in p["stress"]["signals"] if s["id"] == "oil")["rate"] is None
 
 
 def test_gaps_now_for_the_risk_gap_view(st):

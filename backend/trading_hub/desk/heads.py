@@ -388,7 +388,8 @@ def event_score(now: datetime, macro: list, earn: list, feeds: dict) -> dict:
     level = "red" if red else "amber" if amber else "unknown" if down else "green"
     why = red or amber or ([f"{' and '.join(down)} feed unavailable, so a quiet reading can't be trusted"] if down
                            else ["no top-tier release or heavy earnings in the next two sessions"])
-    return {"level": level, "why": why, "pct24": round(p24, 1), "pct48": round(p48, 1), "w24": _iso(w24), "w48": _iso(w48), "feeds_down": down}
+    e_up = feeds.get("earnings")  # with the earnings feed down the share reporting is unknown, not 0%
+    return {"level": level, "why": why, "pct24": round(p24, 1) if e_up else None, "pct48": round(p48, 1) if e_up else None, "w24": _iso(w24), "w48": _iso(w48), "feeds_down": down}
 
 
 # from: OD desk/heads.py:366
@@ -573,8 +574,9 @@ def stress(st) -> dict:
     n = fired.sum(axis=1)
     year = n.iloc[-252:]
     rate = fired.iloc[-252:].mean() * 100
-    for s in sig:
-        s["rate"] = round(float(rate[s["id"]]), 1)
+    have_year = read.iloc[-252:].notna().any()
+    for s in sig:  # a signal with no reading all year has no firing rate (missing, never 0%)
+        s["rate"] = round(float(rate[s["id"]]), 1) if bool(have_year[s["id"]]) else None
     now_n = int(n.iloc[-1])
     return {"n": now_n, "of": sum(1 for s in sig if s["on"] is not None), "date": str(fired.index[-1])[:10], "signals": sig,
             "level": "red" if now_n >= STRESS_RED else "amber" if now_n >= STRESS_AMBER else "calm",
@@ -626,4 +628,4 @@ def payload(st, now=None) -> dict:
             "feed_note": cal.get("note") or "", "live_to": cal.get("live_to"), "known_to": cal.get("known_to"),
             "coming_to": nyse.window_end(t, 72).isoformat(), "week_to": week_end(t).isoformat(),
             "weights_asof": (_data(st, "weights") or {}).get("spy_asof"), "alerts": night["alerts"] + sp["alerts"],
-            "validated": "heuristic: event, overnight and stress thresholds are OD's choices and untested"}
+            "validated": "Heuristic: the event, overnight and stress thresholds are OD's choices and untested"}

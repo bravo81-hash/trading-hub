@@ -36,7 +36,7 @@ def book(limits_now: dict) -> dict:
         _r("A14 worst-case cap", f"All open A14 ids, each at its worst case, add to no more than {pc(cap)} of NAV, per account." + soon("cap:A14"),
            "Worst case is what an id loses if the index finishes at the worst possible price, whatever happens to volatility. The cap adds those up.",
            f"Before the cap, the ladder's worst cases could add up to most of an account, and one bad session could take a large part of it. The cap sets the most a bad month can take. At full size it fits {full2} ids." if full2 is not None else "Sets the most a bad month can take.",
-           YOU10 + " (yours to change, above)", "Risk & P&L → Limits"),
+           YOU10 + " (yours to change)", "Risk & P&L → Limits"),
         _r("F49 worst-case cap", f"All open F49 ids, each at its worst case, add to no more than {pc(capf)} of NAV, per account." + soon("cap:F49"),
            "The same measure as the A14 cap, kept apart so each strategy has its own room.",
            "A far-from-the-money tent loses differently from an A14, so you asked for a cap per strategy. Set it before the first F49 trade: while it is not set, nothing limits them.", YOU11, "Risk & P&L → Limits"),
@@ -49,7 +49,7 @@ def book(limits_now: dict) -> dict:
         _r("Over any limit", "No new id while an account is over a cap or the stress limit.", "The ladder shows 0 lots and the ribbon says the book is over your limits.",
            "Both accounts trade the same lots, so one account over its limit stops new ids in both.", YOU10, "Index → A14"),
         _r("Changing a limit", "A tighter limit applies at once. A looser one, or removing one, applies from the next US session. Every change is kept with its date.",
-           "You change them in the panel at the top of this page.",
+           "You change them in Risk & P&L → Limits.",
            "A cap that can be raised in the minute you want to open a trade stops nothing. The one-session wait keeps the decision apart from the trade.", YOU11 + " (the wait was my suggestion)", "Risk & P&L → Limits"),
     ]
 

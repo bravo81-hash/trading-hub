@@ -2,7 +2,7 @@
 // Information only: nothing here sizes, gates or ranks.
 import { useState } from "react";
 import { postJSON } from "../../ui/api";
-import { Banner, Missing, Panel, Pill, Table, Tag, Tile } from "../../ui/components";
+import { Banner, Missing, Panel, Pill, Table, Tag, Tile, V } from "../../ui/components";
 import type { Tone } from "../../ui/components";
 import { day, num, pct, timeET } from "../../ui/fmt";
 import { J, useGet } from "../market/data";
@@ -24,11 +24,11 @@ export function HeadsUp() {
   return (
     <>
       <Banner tone="n" title="Information only">{d.validated}. The size call, gates and today's pick never read this page.</Banner>
-      {down.length > 0 && <Banner tone="a" title={`${down.length} feed(s) down or stale`}>{down.map((f) => `${f.name}${f.err ? ` (${f.err})` : ""}`).join(" · ")}</Banner>}
+      {down.length > 0 && <Banner tone="a" title={`${down.length} feed(s) down or stale`}>{down.map((f, i) => <span key={f.name} title={f.err ?? "no copy yet, or older than its limit"}>{i ? " · " : ""}{f.name}</span>)}</Banner>}
       <div className="tiles">
-        <Tile label="Event risk, next sessions" value={s.level} valueClass={s.level === "red" ? "dn" : s.level === "green" ? "up" : undefined}
-          sub={<span title={s.why.join(" · ")}>{s.why[0]}</span>} />
-        <Tile label="S&P reporting" value={`${pct(s.pct24)} / ${pct(s.pct48)}`} sub="weight in 24 / 48 trading hours" />
+        <Tile label="Event risk, next sessions" value={cap(s.level)} valueClass={s.level === "red" ? "dn" : s.level === "green" ? "up" : undefined}
+          sub={<span title={s.why.join(" · ")}>{s.why[0]}{s.feeds_down.length ? ` · ${s.feeds_down.join(" and ")} feed down` : ""}</span>} />
+        <Tile label="S&P reporting" value={s.pct24 == null ? null : `${pct(s.pct24)} / ${pct(s.pct48)}`} why="earnings feed down" sub="weight in 24 / 48 trading hours" />
         <Tile label="Futures since the cash close" value={n.futures.length ? n.futures.map((f: J) => `${f.sym} ${pct(f.chg, true, 2) ?? "—"}`).join(" · ") : null}
           why={d.feeds.futures.err ?? "no futures reading yet"} sub={n.close ? `vs ${timeET(n.close)} close · ${n.session}` : undefined} />
         <Tile label="VIX futures (settle)" value={n.vx ? `${num(n.vx.front.px, 2)} → ${num(n.vx.second.px, 2)}` : null} why={d.feeds.vx.err ?? "no settlement file yet"}
@@ -50,7 +50,7 @@ export function HeadsUp() {
             { key: "t", label: "Release", render: (e: J) => <>{e.title} {e.kind && ["CPI", "FOMC", "Payrolls", "Election"].includes(e.kind) && <Pill tone="r">top tier</Pill>}</> }]} />
         </Panel>
         <Panel title="Earnings this week" right={d.weights_asof ? <span className="note">S&P weights {day(d.weights_asof)}</span> : <Tag kind="heuristic" />}>
-          <Table rows={d.feeds.scan.ok ? d.earnings.slice(0, 15) : null} rowKey={(e: J) => e.sym} missingWhy={d.feeds.scan.err ?? "earnings feed unavailable"}
+          <Table rows={d.feeds.scan.ok ? d.earnings.slice(0, 15) : null} rowKey={(e: J) => e.sym} missingWhy="earnings feed unavailable (see the feeds banner)"
             empty="No S&P 500 or leader reports in the next week." columns={[
               { key: "s", label: "Name", render: (e: J) => <><b>{e.sym}</b> {e.top && <Pill tone="a">top 10</Pill>}</> },
               { key: "w", label: "When", render: (e: J) => <span className="note">{e.zones} · {e.session}{e.firm ? "" : " (unconfirmed)"}</span> },
@@ -63,7 +63,7 @@ export function HeadsUp() {
             { key: "n", label: "Signal", render: (x: J) => <>{x.on === null ? <Pill tone="n">no data</Pill> : <Pill tone={x.on ? "a" : "n"}>{x.on ? "on" : "off"}</Pill>} <span title={x.rule}>{x.name}</span></> },
             { key: "g", label: "Group", render: (x: J) => <span className="muted">{x.group}</span> },
             { key: "r", label: "Reading", render: (x: J) => <span className="note">{x.reading}</span> },
-            { key: "y", label: "Fired, 1y", align: "r", render: (x: J) => <span className="num">{pct(x.rate)}</span> }]} />
+            { key: "y", label: "Fired, 1y", align: "r", render: (x: J) => <V v={pct(x.rate)} why="no reading in the last year" /> }]} />
         </Panel>
         <Panel title="Leaders, last two sessions" info="A live break (−7% or −3σ) by a top-10 S&P issuer or SMH is an alert; the rest are shown only.">
           <Table rows={d.leaders.rows} rowKey={(x: J) => x.sym} missingWhy="no leader bars yet" empty="No leader bars yet: refresh the heads-up." columns={[
@@ -81,3 +81,5 @@ export function HeadsUp() {
     </>
   );
 }
+
+const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
