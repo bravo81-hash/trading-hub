@@ -8,6 +8,7 @@
   tws-test              port and session checks (F13)
   check-update [--pull] how far behind upstream; --pull fast-forwards (N8)
   scan [PV flags]       Stocks scan (G11/G14): --mode auto/tws/free, --lists, --ticker, --account, --no-r2000 ...
+  cutover [--report]    X: compare with TWS Matcher and log it; --report says if a full week matched
   analysis ...          the offline diagnostics (B7, B8): same as python -m trading_hub.analysis
 """
 from __future__ import annotations
@@ -46,6 +47,8 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("tws-test")
     c = sub.add_parser("check-update")
     c.add_argument("--pull", action="store_true")
+    x = sub.add_parser("cutover", help="X: compare the hub with TWS Matcher now and log it; --report for the week")
+    x.add_argument("--report", action="store_true")
     sub.add_parser("scan", help="Stocks scan; see python -m trading_hub scan --help")
     sub.add_parser("analysis", help="see python -m trading_hub analysis --help")
     a = ap.parse_args(argv)
@@ -96,6 +99,15 @@ def main(argv: list[str] | None = None) -> int:
         from trading_hub.system import diag
         _print(asyncio.run(diag.test(st)))
         return 0
+    if a.cmd == "cutover":
+        from trading_hub import cutover
+        if a.report:
+            _print(cutover.summary())
+            return 0
+        rec = cutover.run(st.settings, cutover.http_get)
+        cutover.log(rec)
+        _print(rec)
+        return 0 if rec["ok"] else 1
     if a.cmd == "check-update":
         from trading_hub.system import updater
         res = updater.update() if a.pull else updater.check()
