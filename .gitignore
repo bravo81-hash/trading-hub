@@ -1,6 +1,7 @@
 # Private settings and secrets: never commit
 settings.local.yaml
 settings.local.yml
+settings.ui.yaml
 *.local.yaml
 *.local.yml
 *.local.json
@@ -22,6 +23,7 @@ secrets/
 /backend/cache/
 /logs/
 /exports/
+/site/build/
 /flex_export/
 *.db
 *.db-wal

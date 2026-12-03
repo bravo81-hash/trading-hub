@@ -12,6 +12,8 @@ reads quotes. It never creates, sends, changes or cancels anything at the broker
 
 from __future__ import annotations
 
+import logging
+
 import asyncio
 import math
 import sqlite3
@@ -28,6 +30,8 @@ FDA_NOTE = ("Free calendars do not carry FDA / clinical readouts, investor days 
             "check the news before selling a short leg across one (critical on biotech).")
 YAHOO_INDEX = {"SPX": "^SPX", "RUT": "^RUT", "NDX": "^NDX", "XSP": "^XSP", "VIX": "^VIX"}
 TWS_INDEX = {"SPX": "CBOE", "RUT": "RUSSELL", "NDX": "NASDAQ", "XSP": "CBOE"}
+
+log = logging.getLogger(__name__)
 
 
 # from: pv scanner/options_data.py:34
@@ -655,8 +659,8 @@ def vol_index_rank(sym: str, settings: dict, today: date | None = None, closes: 
             cache[sym] = {**out, "day": today.isoformat()}
             f.parent.mkdir(parents=True, exist_ok=True)
             f.write_text(json.dumps(cache, indent=1))
-    except Exception:
-        pass
+    except Exception:  # noqa: BLE001 - only the day cache is lost; the result is returned (BUG-12)
+        log.warning("options day cache not written", exc_info=True)
     return out
 
 
@@ -847,7 +851,7 @@ def yahoo_atm_iv(ticker: str, settings: dict, spot: float | None = None, yf_modu
     for e in tk.options or []:
         try:
             exps.append((e, (pd.Timestamp(e).date() - asof).days))
-        except Exception:
+        except (ValueError, TypeError):  # an expiry Yahoo lists that isn't a date is skipped (BUG-12 sweep)
             pass
     exps = [x for x in exps if x[1] >= 7]
     if not exps:

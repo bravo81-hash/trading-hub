@@ -1,4 +1,5 @@
-"""Settings: settings.example.yaml defaults, overridden by settings.local.yaml (git-ignored)."""
+"""Settings: settings.example.yaml defaults, overridden by settings.local.yaml, then by settings.ui.yaml (both
+git-ignored). settings.ui.yaml is written only by System → Settings, and only for the keys listed in system/settings_ui.py."""
 from __future__ import annotations
 
 import os
@@ -8,6 +9,7 @@ from typing import Any
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
+UI_FILE = "settings.ui.yaml"
 
 
 def root() -> Path:
@@ -25,7 +27,7 @@ def _merge(base: dict, over: dict) -> dict:
 def load_settings(root_dir: Path | None = None) -> dict[str, Any]:
     r = root_dir or root()
     settings: dict[str, Any] = {}
-    for name in ("settings.example.yaml", "settings.local.yaml"):
+    for name in ("settings.example.yaml", "settings.local.yaml", UI_FILE):
         p = r / name
         if p.exists():
             settings = _merge(settings, yaml.safe_load(p.read_text(encoding="utf-8")) or {})
