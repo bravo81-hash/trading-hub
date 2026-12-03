@@ -45,13 +45,13 @@ def test_update_skips_tws_steps_without_tws_and_records_failures():
         calls.append(key)
         if key == "heads":
             raise RuntimeError("tradingview down")
-        return {"skipped": "not set up"} if key == "flex" else {"detail": "ok"}
+        return {"skipped": "not set up"} if key == "flex" else {"partial": "not refreshed: cboe"}
     assert asyncio.run(update.run("manual", runner=runner))
     by = {s["key"]: s for s in update.status["steps"]}
     assert calls == ["market", "heads", "flex"]  # positions/risk/pnl never called with TWS down
     assert by["positions"]["state"] == "skipped" and "TWS" in by["positions"]["detail"]
     assert by["heads"]["state"] == "failed" and "tradingview down" in by["heads"]["detail"]
-    assert by["flex"]["state"] == "skipped" and by["market"]["state"] == "done"
+    assert by["flex"]["state"] == "skipped" and by["market"]["state"] == "partial" and "cboe" in by["market"]["detail"]
     p = update.payload(state.get())
     assert p["finished"] and p["next_auto"] and p["every"]["open_min"] == 15
 

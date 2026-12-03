@@ -6,14 +6,17 @@ import { Banner, FreshChip, Missing, Panel, Pill, SubTabs, Table, Tag, Tile } fr
 import type { FreshState, Tone } from "../../ui/components";
 import { timeET } from "../../ui/fmt";
 import { useGet, type J } from "../market/data";
+import { go, useRoute } from "../../ui/route";
 import { Guide } from "./guide";
 import { Settings } from "./settings";
 
 type Part = "health" | "settings" | "sharing" | "guide";
-const ST: Record<string, Tone> = { done: "g", failed: "r", skipped: "n", running: "b", waiting: "n" };
+const ST: Record<string, Tone> = { done: "g", partial: "a", failed: "r", skipped: "n", running: "b", waiting: "n" };
 
 export default function SystemTab() {
-  const [part, setPart] = useState<Part>("health");
+  const { sub } = useRoute();
+  const part: Part = (["health", "settings", "sharing", "guide"] as Part[]).includes(sub as Part) ? (sub as Part) : "health";
+  const setPart = (p: Part) => go("system", p);
   return (
     <>
       <SubTabs items={[{ id: "health", label: "Health & updates" }, { id: "settings", label: "Settings" }, { id: "sharing", label: "Sharing" }, { id: "guide", label: "Guide" }]}

@@ -61,11 +61,15 @@ async def _run_step(key: str) -> dict:
         return {}
     if key == "market":
         st = state.get()
-        await asyncio.to_thread(msvc.refresh_all, market.store(), st.fresh, breadth=True)
+        r = await asyncio.to_thread(msvc.refresh_all, market.store(), st.fresh, breadth=True)
+        bad = sorted(k for k, v in (r or {}).items() if isinstance(v, dict) and v.get("error"))
+        good = [k for k, v in (r or {}).items() if isinstance(v, dict) and not v.get("error")]
+        if bad:
+            return {"failed" if not good else "partial": f"not refreshed: {', '.join(bad)}"}
         return {}
     if key == "heads":
         r = await asyncio.to_thread(heads.refresh, desk.store(), None, True)
-        return {"detail": f"not refreshed: {', '.join(r['failed'])}" if r.get("failed") else ""}
+        return {"partial": f"not refreshed: {', '.join(r['failed'])}"} if r.get("failed") else {}
     if key == "flex":
         from trading_hub.core import calendar as nyse
         from trading_hub.pnl import flex
@@ -102,7 +106,8 @@ async def run(source: str = "manual", only: list[str] | None = None, runner=None
                 t0 = time.monotonic()
                 try:
                     r = await runner(s["key"]) or {}
-                    s.update(state="skipped" if r.get("skipped") else "done", detail=r.get("skipped") or r.get("detail") or "")
+                    st_ = next((k for k in ("failed", "partial", "skipped") if r.get(k)), "done")
+                    s.update(state=st_, detail=r.get(st_) or r.get("detail") or "")
                 except HTTPException as e:
                     s.update(state="failed", detail=str(e.detail)[:200])
                 except Exception as e:  # noqa: BLE001 - shown on the page, step by step (BUG-12)
