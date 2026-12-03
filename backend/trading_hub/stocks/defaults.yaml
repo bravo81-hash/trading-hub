@@ -1,0 +1,390 @@
+# Stocks tab (C6) defaults: ported from PV `settings.yaml` (v2.5.2 shipped copy).
+# Override any key under `stocks:` in settings.local.yaml. TWS host/port/client ID are NOT here:
+# the Stocks tab reads through the app's one read-only connection (core/tws.py, client 50).
+# Account IDs never go here.
+# Price-Volume Scanner v2 settings
+# Research / education only. Thresholds come from the volume tests in the
+# Claude chat (SPY/QQQ/IWM and single stocks, 1993-2026); grade points come
+# from the edge measured on your own cached history (evidence.json).
+
+disclaimer: >
+  Research and education only, not personal financial advice.
+  Look-only app: it never places, stages, transmits or cancels orders.
+
+# ---------------------------------------------------------------- data
+data:
+  mode: auto            # auto = TWS if reachable, else free data | tws | free
+  history_years: 10     # long history feeds the Learn tab; the scan needs ~1.5y
+  free_sources: [yfinance, stooq]   # tried in this order when TWS is not used
+  stooq_apikey: ""      # Stooq is skipped unless a key is set (it now shows scripts a browser check)
+  full_refresh_days: 7  # free data: full re-download after N days (picks up split/div adjustments)
+  cache_dir: cache
+
+tws:
+  connect_timeout: 6
+  history_timeout: 30
+  concurrency: 6       # simultaneous reqHistoricalData requests
+  initial_duration: "10 Y"
+  use_rth: true
+  request_gap_s: 0.25  # v2.2.1 pacing: at least this long between historical-data request starts
+
+# ---------------------------------------------------------------- signal rules
+rules:
+  vol_avg_days: 50
+  heavy_vol: 1.5       # chat rule 1: ignore volume below 1.5x its own 50d average
+  strong_vol: 2.0      # 2x = strong
+  light_vol: 1.0       # "light" = below the 50d average
+  range_days: 126      # 26 weeks
+  near_low_pct: 2.0    # within 2% of the 26w low counts as "at the low"
+  min_close_location: 0.5   # close in the upper half of the day's range for a bullish bar
+  weekly_vol_avg_weeks: 10
+  rs_windows: [63, 126, 252]
+  rally_lookback: 5    # failed-rally watch: look-back for the rally into resistance
+  project_intraday_volume: true   # during US hours, project today's volume to a full day
+  active_daily_bars: 5     # a daily setup keeps counting for 5 bars while price holds its key level
+  active_weekly_bars: 2    # a weekly setup: this week and last week
+  decay_per_bar: 0.15      # 1.0 today, 0.85 one bar ago, 0.70 two bars ago...
+  weekly_weight: 1.0     # v2.1: the weekly up week counts 1x, and only with a daily 26w breakout / 50d reclaim
+  pinned_range: 0.006      # median 10-day range below 0.6% = pinned price (pending takeover): no signal
+  washout_entry: reversal  # reversal = wait for an up close near the day's high (default); crash_day = the 2x+ low day itself
+  dedupe_days: 10      # Learn tab: count instances at least N sessions apart
+  min_dollar_volume_m: 20   # flag names whose 20d avg $ volume is below this ($M)
+
+# Base points per setup = pooled measured 20-day edge (pct pts), shrunk by n/(n+shrink_n),
+# capped at cap_edge, times per_edge_pt. Then x size multiplier. Priors are used only
+# until evidence.json exists.
+points:
+  # v2.1: each setup x size bucket uses its own measured 20d edge, shrunk toward the pooled
+  # (all-size) edge: (n_b*edge_b + eb_k*pooled) / (n_b + eb_k). The pooled edge is itself
+  # shrunk toward 0 by n/(n+shrink_n). Units are % points of 20-day return vs the stock's normal.
+  eb_k: 300
+  shrink_n: 100
+  min_n_size: 50       # bearish watch is dropped when the bucket's own edge is bullish with n >= this
+  prior: {BRK26: 1.5, MA50: 1.0, WASH: 0.5, WKUP: 0.5, QUIET: 0.0, FAIL: 0.0}   # only before evidence.json exists
+
+grades:
+  # v2.1: the grade is the EXPECTED 20d edge vs the stock's normal, taken from the walk-forward
+  # (out-of-sample) record of the app's own calls for that setup x size, shrunk toward the
+  # out-of-sample average of all long calls: (n*e + oos_k*avg)/(n + oos_k).
+  # A >= +2%, B >= +1%, below that = "W". v2.1.1: EXPERIMENTAL only (ranked backwards out of sample):
+  # shown in each call's detail and logged in the journal, never used to filter or sort the list.
+  A: 2.0
+  B: 1.0
+  oos_k: 200
+  min_oos_calls: 100         # fewer out-of-sample long calls than this -> fall back to in-sample points
+  default_reliability: 0.5   # fallback: in-sample points x this (halved until proven out of sample)
+
+# Shorts are a "bearish watch" list. A pattern is promoted to a graded short only if its
+# measured 20-day edge in the short's favour is at least promote_edge pts with n >= promote_min_n.
+shorts:
+  sizes: [small, mid]  # the chat's quiet-slide finding was in small caps; large caps get no bearish watch
+  promote_edge: 1.0
+  promote_min_n: 150
+  promote_t: 2.0         # ...and statistically clear (t <= -2), not noise
+  allow_promote: false   # v2.3: "No new longs" is a filter only (out of sample +0.85% vs normal): never promoted to a short
+
+size:
+  small_max_b: 7       # market cap <= $7B = small (the chat's "small caps" meant Russell 2000; liquid R2K names are mostly $2-7B)
+  large_above_b: 30    # > $30B = large; $7-30B = mid
+  refresh_days: 7      # market caps (Yahoo) are cached for a week
+  dv_large_m: 1000     # fallback when no market cap: 20d avg $ volume
+  dv_mid_m: 150
+  multipliers: {small: 1.0, mid: 1.0, large: 1.0, index: 0.0}   # v2.1: size works through each bucket's own evidence instead
+
+evidence:
+  horizon_days: 20
+  dedupe_days: 10
+  walk_forward_min_years: 3   # each year's out-of-sample points use only earlier years (expanding window)
+
+# Work-PC snapshot: one offline .html file (no internet, no install needed)
+options_theme:
+  dte: 45
+
+# ---------------------------------------------------------------- universe
+# Default list. "etf" names drive the regime banner and sector strip (index volume
+# is regime-only, per the chat). "large"/"small" are just labels: size comes from
+# market cap. Your TradingView lists in watchlists/ can be added from the sidebar.
+default_lists: [Crypto stocks, Liquid 100, My Positions, "Russell 2000 liquid (small caps)", Sector ETFs]   # My Positions = held tickers from the positions service (C1)
+
+# v2.2.1: the price-volume scan adds a liquid Russell 2000 slice (its measured edge is in small caps:
+# 26w breakouts +2.67%, 50d reclaims +1.91% over 20 days vs about +0.3% for large caps).
+# Membership = iShares IWM holdings CSV, cached weekly (cache/meta/), last list / shipped seed if the download fails.
+pv_universe:
+  r2000_slice: true
+  r2000_min_cap_b: 1.0          # market cap >= $1B (Yahoo, cached 7 days)
+  r2000_min_dollar_vol_m: 10    # 20-day average dollar volume >= $10M
+  r2000_max_names: 400          # most liquid first; keeps the whole scan around 500-700 names
+  r2000_refresh_days: 7
+  r2000_cap_per_iwm_dollar: 34  # prefilter only: IWM owns roughly 1/34-1/45 of each member
+  r2000_urls:
+    - https://www.ishares.com/us/products/239710/ishares-russell-2000-etf/latest-holdings.csv
+    - https://www.ishares.com/us/products/239710/ishares-russell-2000-etf/1467271812596.ajax?fileType=csv&fileName=IWM_holdings&dataType=fund
+universe:
+  etf:
+    - SPY
+    - QQQ
+    - IWM
+    - DIA
+    - XLK
+    - XLF
+    - XLV
+    - XLE
+    - XLI
+    - XLY
+    - XLP
+    - XLU
+    - XLB
+    - XLRE
+    - XLC
+    - SMH
+    - XHB
+  large:
+    - AAPL
+    - MSFT
+    - NVDA
+    - AMZN
+    - GOOGL
+    - META
+    - AVGO
+    - TSLA
+    - BRK-B
+    - JPM
+    - LLY
+    - V
+    - MA
+    - UNH
+    - XOM
+    - COST
+    - HD
+    - PG
+    - JNJ
+    - NFLX
+    - ORCL
+    - CRM
+    - AMD
+    - ADBE
+    - WMT
+    - BAC
+    - KO
+    - PEP
+    - MRK
+    - ABBV
+    - CVX
+    - CSCO
+    - INTC
+    - QCOM
+    - TXN
+    - MU
+    - PLTR
+    - UBER
+    - GS
+    - CAT
+  small:
+    - AAON
+    - ACLS
+    - AEO
+    - AFRM
+    - ALKS
+    - ANF
+    - ASAN
+    - ATI
+    - AXSM
+    - BBIO
+    - BE
+    - BOOT
+    - CAVA
+    - CELH
+    - CLSK
+    - CRDO
+    - CROX
+    - CRS
+    - CYTK
+    - ELF
+    - ENPH
+    - ESTC
+    - FIVE
+    - FROG
+    - GAP
+    - HIMS
+    - INSM
+    - IONQ
+    - JOBY
+    - KTOS
+    - LITE
+    - LNTH
+    - M
+    - MARA
+    - MOD
+    - NTNX
+    - NXT
+    - OKTA
+    - OLLI
+    - ONTO
+    - PATH
+    - PLUG
+    - POWL
+    - QS
+    - RIOT
+    - RKLB
+    - RMBS
+    - RIVN
+    - S
+    - SAIA
+    - SFM
+    - SHAK
+    - SMCI
+    - SOFI
+    - SOUN
+    - TMDX
+    - TOST
+    - UPST
+    - VKTX
+    - W
+    - WING
+    - YETI
+
+regime:
+  indexes: [SPY, QQQ, IWM]
+  vix: "^VIX"
+  dist_lookback: 25
+  dist_min_drop_pct: 0.2
+  panic_down_vol_share: 0.90   # watchlist proxy for an NYSE 90% down-volume day
+
+# Paper-trading log (look-only): each live scan appends every long call (with its experimental grade) and bearish-watch
+# names; later scans fill in 5/10/20-day outcomes. Relative paths are inside the app folder.
+journal:
+  # path: the app's one SQLite file (iv_hist lives there; the PV track record moves to C7 Review)
+  min_n: 30            # below this many finished calls a group shows "too few to judge"
+
+# ---------------------------------------------------------------- v2.2 Options Structurer (look-only)
+# Stage 1b chart states run on the whole loaded list (daily bars already fetched, no extra data
+# calls); Stage 2 pulls option chains for the finalists only (TWS OPRA snapshots, else Yahoo).
+options:
+  finalists: 12              # top-N actionable names after the liquidity floor
+  min_dollar_vol_m: 50       # 20-day average $ volume floor for finalists ($M)
+  min_price: 10
+  fresh_bars: 3              # 26w breakout / 50d reclaim within this many bars = "fresh"
+  fresh_min_vol_ratio: 1.5   # v2.3: the breakout/reclaim bar needs >= 1.5x its 50-day average volume
+  fresh_max_ext_atr: 1.5     # ...and not stretched: within 1.5 ATR / 5% of the 20-day MA
+  fresh_max_ext_pct: 5.0
+  jump_day_pct: 3.0          # "Jumped / Extended Today": up >= 3% on the bar
+  extended_atr: 1.5          # ...or > 1.5 ATR / 6% above the 20-day MA in an uptrend
+  extended_pct: 6.0
+  pullback_pct: 1.5          # "Pullback to Support": within 1.5% or 0.75 ATR of the 20d/50d MA
+  pullback_atr: 0.75
+  range_ratio: 0.5           # "Range / Chop": 20-day range <= 0.5 x the 60-day range ...
+  range_slope_pct: 1.5       # ... and the 20-day MA moved < 1.5% over 10 bars
+  hedge_tickers: [SPY, QQQ, IWM, SPX, RUT]
+  hedge_vix: 18
+  mega_cap_b: 150            # tier: market cap >= $150B (or $3B/day traded) = Mega-Cap Liquid
+  mega_dollar_vol_m: 3000
+  cyclical: [AAL, DAL, UAL, LUV, JBLU, CCL, NCLH, RCL, F, GM, X, CLF, AA, FCX]   # range-bound cyclical tier
+  expiry_buckets: {near: [24, 45], mid: [55, 95], far: [110, 150]}
+  strike_window: 0.35        # Yahoo: keep strikes within +/-35% of spot
+  rate: 0.04                 # risk-free rate for Black-Scholes
+  iv_cheap: 0.95             # v2.3: IV / max(HV20, HV60) below this = Cheap (was 0.90 vs HV20)
+  iv_rich: 1.30              # v2.3: above this = Rich (was 1.15)
+  iv_rank_min_days: 20       # "N-day IV percentile" once this many daily ATM IVs are saved (same source family)
+  iv_rank_full_days: 120     # ...and a real IV Rank (last 252 saved days) from this many
+  max_friction_pct_width: 15 # HARD FAIL: total round-trip bid-ask of all legs vs the (risk) wing width
+  max_friction_pct_debit: 25 # HARD FAIL: ...and vs the net debit on debit spreads / ZEBRAs / diagonals
+  check_entry_pct_width: 5   # v2.3 soft CHECK: cost of entering at the natural price (natural - mid) vs the width
+  check_entry_pct_debit: 10  # v2.3 soft CHECK: ...and vs the debit on debit structures
+  zero_risk_price: natural   # v2.3: "zero upside risk" tests (diagonal, jade) at natural | half (mid -/+ half friction)
+  earnings_short_leg: check  # v2.4 (re-review A): a short leg open through earnings -> check (CHECK card) | drop (no card)
+  bull_put_min_credit_pct: 20  # v2.3: bull put needs a mid credit of at least 20% of the width (was 10%)
+  bull_call_short_delta: [0.25, 0.30]  # v2.3: bull call short strike picked first by delta (else ~1 expected move)
+  bull_call_max_width_em: 1.25         # v2.3: ...and the spread is at most 1.25 expected moves wide
+  hedge_panel_max: 3         # v2.3: index/ETF hedge panel (SPY/QQQ/IWM/SPX/RUT on a green day), separate from finalists
+  itm_diag:                  # v2.4.4: ITM diagonal (income), Tom King-style ITM PMCC; Range / Chop mega caps + liquid ETFs only
+    enabled: true            # a separate income tool, not a PV signal (own paper log: income_cards)
+    adx_max: 20              # Wilder ADX(14) under this = no trend
+    atr_pctile_max: 33.3     # ATR(14)% in the bottom third of its own trailing ~1y
+    iv_rank_max: 30          # IV cap (a percentile): SPY/QQQ/IWM use the VIX/VXN/RVX 252-day percentile; stocks their own IV percentile (20+ saved days)
+    short_dte: [14, 21]      # short ITM call expiry
+    leaps_dte: [300, 560]    # v2.4.8: LEAPS 10-18 months (nearest ~14 months). v2.5.2: tested 2022-25, model-priced: slightly better than 180-365 in every slice; longer is marginally better
+    long_delta: [0.80, 0.92] # v2.4.9: Tom King's video uses 0.90-0.95. v2.5.2 test (2022-25, model-priced): a beta dial, not free edge: higher delta earns more AND loses more in a bear (2022 H1); kept
+    short_delta: [0.65, 0.70]
+    net_delta: [0.08, 0.15]  # target net delta per share (fixed bands; the dynamic mode derives its own range, capped by net_delta_max)
+    net_delta_max: 0.30      # v2.5.1: income design cap on net delta; a wider pair (e.g. an 'up'-mode ATM short) is a CHECK
+    short_spread_soft_pct: 5 # v2.4.5: short call natural-vs-mid vs its extrinsic -> CHECK (paid every cycle)
+    short_spread_hard_pct: 15 #        full bid-ask vs its extrinsic -> FAIL
+    roll_left_pct: [10, 20]  # v2.4.5: time-value monitor: roll when this share of the collected extrinsic is left...
+    roll_dte: [5, 7]         #         ...or at these DTE (no fixed-price resting order on the ITM short)
+    payoff_moves: [-0.10, -0.05, 0.0, 0.10, 0.20]   # payoff-at-short-expiry table
+    exit_heavy_vol: 1.5      # v2.4.5: range break on >= this x the 50-day volume -> exit (either way)
+    exit_washout_vol: 2.0    #         close below the range on >= this -> washout exit
+    exit_slide_pos: 0.15     #         light-volume drift into the bottom 15% of the range -> exit
+    # v2.4.8: the ITM diagonal trade plan (Claude's QQQ/SPY/IWM/GLD backtest, Jan-Nov 2026 + Tom King videos).
+    # v2.5.2: these thresholds were tuned on Jan-Nov 2026 and have now been tested on 2022-2025 out of sample (research/pmcc_backtest.py,
+    # results in the review pack): MODEL-PRICED (Black-Scholes from VIX/VXN/realised vol), not real chains. Verdicts per setting below.
+    vol_state_max: 1.3       # ATR10/ATR60 above this = vol EXPANDING: no new entry, exit flag + CHECK on a held one.
+                             # v2.5.2: UNPROVEN. It cut drawdown in 2024, 2025 and 2026 but not in 2022-23 and cost return in every OOS slice
+                             # (fails the 2-of-3-years protocol); the exit half is what costs return. Kept as a warning, not a command
+    iv_gate: check           # v2.5.1: block | check | info. check (default) = IV above the cap keeps the card but makes it a CHECK;
+                             # block = no card; info = a note only (Claude's 2026 test favoured info). Earnings / unknown IV always block
+    min_short_extrinsic_pct: 0.33  # v2.5.1: floor on the short's time value, % of spot (0.33% = about $2 on QQQ). v2.5.2: never binds in model-priced chains (no effect); a flat $2 was clearly worse. Kept as a real-chain guard
+    min_short_extrinsic_abs: 0.30  # ...but never below this ($ per share)
+    weekly_extrinsic_pct: 0.75   # target time value per week as % of spot (note only)
+    pullback_entry: true     # also offer it on Pullback to Support (extra card, never replaces the PV structure): above 200d, weekly EMA 8 > 21, RSI >= 35, no 20d-low break; trend exits
+    rsi_min: 35
+    rsi_ideal_max: 50        # RSI above this (or falling) on a pullback entry = CHECK (entry timing)
+    pullback_short_delta: [0.60, 0.65]   # used ONLY when short_mode: fixed (dynamic mode sets the short band itself)
+    pullback_net_delta: [0.12, 0.25]     # ...same
+    # v2.4.9: Tom King's Dynamic PMCC. The weekly short's delta follows the daily EMA 8 vs 21 trend mode
+    # (fixed = the short_delta / pullback_short_delta bands above). Backtest Jan-Nov 2026, vol stand-aside on:
+    # these ITM-tilted bands beat fixed 0.70 on QQQ/SPY/IWM/GLD with similar drawdowns; Tom's own 0.30/0.50/0.65 earned
+    # more with bigger drawdowns.
+    # v2.5.2 TEST (2022-25 out of sample, model-priced, 8 tickers): the old 0.45-0.55 'up' band lifted average net delta to 0.34 (over the 0.30
+    # income cap; 0.26 without it) and drawdown by 20-22%, for an equal or better return per unit of drawdown without it, with lower drawdown
+    # in 7-8 of 8 tickers in every period, so 'up' now uses the flat band. A fixed 0.65-0.70 short had the lowest drawdown of all (lower than the old dynamic
+    # setting in 7-8 of 8 tickers, every period) and a better return per unit of drawdown than either dynamic setting, at lower absolute return:
+    # short_mode: fixed is the conservative choice. Tom King's 0.30/0.50/0.65 was the worst risk-adjusted. Hysteresis made no measurable difference.
+    short_mode: dynamic      # dynamic | fixed
+    dynamic_short_delta: {up: [0.60, 0.65], flat: [0.60, 0.65], down: [0.65, 0.70]}   # v2.5.2: 'up' was 0.45-0.55; see the note below
+    dynamic_flat_band_pct: 0.5   # |EMA8 - EMA21| under this % of the close = flat
+    dynamic_hysteresis_pct: 0.15 # v2.5.1: leave 'flat' only beyond band+this, return only inside band-this (no daily flapping). A steady 0.5-0.65% gap reads flat; 'up' starts at 0.65%. v2.5.2 test: no measurable P&L difference
+    plan_div_yield_pct: {SPY: 1.1, QQQ: 0.5, IWM: 1.2}   # v2.5.1: approximate dividend yields for the finder's Black-Scholes estimates
+    profit_target_pct: [50, 100] # campaign profit target, % of the LEAPS cost (card rules; tracked by hand)
+    campaign_stop_pct: 30    # v2.5.0: campaign stop, % of the LEAPS cost net of short-call P&L (finder trade plan sizing)
+    pullback_near_pct: 1.5   # Diagonal finder: 'pullback' = close within this % of the 20- or 50-day MA
+  journal: false             # PV paper-log of structurer cards (G10b) moves to C7 Review; off here
+  quick_max: 5               # v2.4.5: ⚡ Quick check takes 1-5 tickers
+  smsf_far_dated_diagonals: allow  # v2.4.5 (your 26 Nov call): allow | block far-dated call diagonals/PMCC/ITM diag on stocks + ETFs
+  smsf_max_diagonal_dte: 180 # ...used only when the line above says block
+  smsf_cash_indexes: [SPX, RUT, XSP, NDX, VIX, DJX, OEX, XEO, MRUT]   # call calendars/diagonals stay blocked on these
+  tws_batch: 25              # TWS snapshot batch size (IBKR caps simultaneous lines at ~100)
+  tws_market_data_type: 2    # 1 live, 2 live then frozen after the close
+  tws_snapshot_wait: 4
+  tws_chain_timeout: 90
+  tws_strike_mults: [0.85, 0.9, 0.94, 0.97, 1.0, 1.03, 1.06, 1.1]   # fallback when no volatility estimate
+  # v2.3: with HV20 known, TWS asks ~12 strikes per expiry at these call deltas (puts mirror them)
+  tws_delta_targets: [0.90, 0.84, 0.77, 0.70, 0.62, 0.55, 0.48, 0.40, 0.32, 0.25, 0.18, 0.12]
+  workers: 4                 # parallel Yahoo chain downloads (TWS runs one at a time)
+  # v2.2.1: the Options Structurer screens its own liquid universe (files in universes/options/, shipped
+  # from your TradingView lists, no TradingView calls at runtime) + these ETFs + PV long candidates.
+  universe_lists: [Liquid 100, Nasdaq 100, My Positions]
+  universe_etfs: [SPY, QQQ, IWM, DIA, SMH, XLF, XLK, XLE, XLV, XLI, XLY]
+  include_pv_longs: true     # PV scan long candidates join (the liquidity gate still applies)
+  universe_mode: options     # options = the list above | scan = every name the volume scan loaded
+
+# Held positions (G7c, "already held" guardrail): read from the positions service (C1), never a second TWS session.
+positions:
+  # cache: none: held positions come from the positions service (C1, /api/positions/held)
+  held_tickers: []           # optional manual list used before TWS has ever connected
+
+# v2.4.1: once-a-day Yahoo IV sweep, run by the app itself (the trading PC is off soon after the close).
+# When the app is open between start_et and end_et (ET; 02:00-08:00 AEDT in the southern summer) on an NYSE trading day
+# and today's sweep is incomplete, a background thread saves the ATM IV of the options universe, resuming where it
+# stopped. The 📈 IV sweep button and `run_scan_cli.py --options --iv-sweep` still work.
+iv_sweep:
+  auto: true
+  start_et: "10:00"
+  end_et: "16:00"
+  pause_s: 2.0          # pause between tickers (rate limit; v2.4.2: was 1.0)
+  busy_poll_s: 5.0      # v2.4.2: wait while an options / finalist run is fetching chains
+  retry_after_s: 600    # v2.4.2: throttled / one-sided tickers are retried by a later start or after 10 min
+  poll_s: 60            # v2.4.3: the status chip re-checks by itself this often on trading days (start + retries)
+  retries: 2            # retries after an exception, with exponential back-off
+  backoff_s: 5.0
+  include_pv_longs: true
