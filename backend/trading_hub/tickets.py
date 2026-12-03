@@ -1,0 +1,172 @@
+"""Stage tickets (J1, hub side): what Index sends to Stage, and the confirm step. No order code here.
+
+A ticket is a row in `stage_tickets`: the combos to stage (legs by class, expiry, strike and right; a signed
+limit per combo, + debit / − credit), lots and the account alias. Only Index creates one (`source: index`).
+It becomes `confirmed` only when staging is switched on, the box is ticked and the symbol is typed. The
+staging process (trading_hub.staging, client 77, its own process) picks up confirmed tickets, places them
+with transmit=False and writes back `staged` or `failed`. The hub never imports the staging package.
+"""
+from __future__ import annotations
+
+import json
+from datetime import datetime
+
+from trading_hub.core import clock, db, smsf
+from trading_hub.core.tws import port_mode
+
+db.migration("stage:1", """
+CREATE TABLE IF NOT EXISTS stage_tickets (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    created     TEXT NOT NULL,
+    source      TEXT NOT NULL,
+    strategy    TEXT,
+    account     TEXT NOT NULL,
+    symbol      TEXT NOT NULL,
+    name        TEXT NOT NULL,
+    quantity    INTEGER NOT NULL,
+    combos      TEXT NOT NULL,
+    status      TEXT NOT NULL DEFAULT 'new',
+    confirmed   TEXT,
+    staged      TEXT,
+    result      TEXT,
+    note        TEXT
+);
+CREATE TABLE IF NOT EXISTS stage_heartbeat (
+    id          INTEGER PRIMARY KEY CHECK (id = 1),
+    ts          TEXT NOT NULL,
+    connected   INTEGER NOT NULL,
+    port        INTEGER,
+    detail      TEXT
+)
+""")
+
+SYMBOLS = {"SPX": {"SPX", "SPXW"}, "RUT": {"RUT", "RUTW"}}
+STATUSES = ("new", "confirmed", "staging", "staged", "failed", "cancelled")
+SOURCES = ("index",)
+MAX_LOTS = 50
+HEARTBEAT_S = 30
+
+
+class TicketError(ValueError):
+    """A ticket that can't be created or confirmed; the message says why."""
+
+
+def enabled(settings: dict | None) -> bool:
+    return bool(((settings or {}).get("staging") or {}).get("enabled", False))
+
+
+def _leg(lg: dict, symbol: str) -> dict:
+    try:
+        out = {"qty": int(lg["qty"]), "right": str(lg["right"]).upper()[:1], "strike": float(lg["strike"]),
+               "expiry": str(lg["expiry"]).replace("-", "")[:8], "tradingClass": str(lg.get("tradingClass") or symbol).upper()}
+    except (KeyError, TypeError, ValueError) as e:
+        raise TicketError(f"bad leg {lg!r}: {e}") from e
+    if out["qty"] == 0 or out["right"] not in ("C", "P") or out["strike"] <= 0 or len(out["expiry"]) != 8:
+        raise TicketError(f"bad leg {lg!r}")
+    if out["tradingClass"] not in SYMBOLS[symbol]:
+        raise TicketError(f"leg class {out['tradingClass']} is not a {symbol} option")
+    if lg.get("conId"):
+        out["conId"] = int(lg["conId"])
+    return out
+
+
+def _combo(c: dict, symbol: str) -> dict:
+    legs = [_leg(lg, symbol) for lg in c.get("legs") or []]
+    if not legs:
+        raise TicketError("a combo needs legs")
+    lim = c.get("limit")
+    if lim is None or not isinstance(lim, (int, float)) or lim != lim:
+        raise TicketError(f"{c.get('name') or 'combo'}: set a limit price (+ debit, − credit)")
+    return {"name": str(c.get("name") or "Combo")[:80], "legs": legs, "limit": round(float(lim), 2)}
+
+
+def create(con, settings: dict, body: dict, now: datetime | None = None) -> dict:
+    """A new ticket from Index. Checks the SMSF rules for the account (core/smsf.guard) up front."""
+    if body.get("source") not in SOURCES:
+        raise TicketError("only Index can send a candidate to Stage")
+    symbol = str(body.get("symbol") or "").upper()
+    if symbol not in SYMBOLS:
+        raise TicketError("Stage builds SPX or RUT combos only")
+    qty = body.get("quantity")
+    if not isinstance(qty, int) or not 1 <= qty <= MAX_LOTS:
+        raise TicketError(f"lots must be a whole number from 1 to {MAX_LOTS}")
+    account = str(body.get("account") or "").upper()
+    if not account or account == "ALL":
+        raise TicketError("pick one account (alias) in the top bar before staging")
+    combos = [_combo(c, symbol) for c in body.get("combos") or []]
+    if not combos:
+        raise TicketError("a ticket needs at least one combo")
+    try:
+        smsf.guard(account, symbol, [lg for c in combos for lg in c["legs"]], settings, today=clock.us_date(now))
+    except ValueError as e:
+        raise TicketError(str(e)) from e
+    cur = con.execute(
+        "INSERT INTO stage_tickets (created, source, strategy, account, symbol, name, quantity, combos, note) VALUES (?,?,?,?,?,?,?,?,?)",
+        (clock.now_et(now).isoformat(timespec="seconds"), body["source"], body.get("strategy"), account, symbol,
+         str(body.get("name") or "Index candidate")[:120], qty, json.dumps(combos), body.get("note")))
+    con.commit()
+    return get(con, cur.lastrowid)
+
+
+def _row(r) -> dict:
+    d = dict(r)
+    d["combos"] = json.loads(d["combos"])
+    d["result"] = json.loads(d["result"]) if d.get("result") else None
+    return d
+
+
+def get(con, tid: int) -> dict:
+    r = con.execute("SELECT * FROM stage_tickets WHERE id=?", (tid,)).fetchone()
+    if r is None:
+        raise KeyError(tid)
+    return _row(r)
+
+
+def listing(con, limit: int = 50) -> list[dict]:
+    return [_row(r) for r in con.execute("SELECT * FROM stage_tickets ORDER BY id DESC LIMIT ?", (limit,))]
+
+
+def confirm(con, settings: dict, tid: int, typed: str, ticked: bool, now: datetime | None = None) -> dict:
+    """new → confirmed, only with staging on, the box ticked and the symbol typed exactly."""
+    t = get(con, tid)
+    if not enabled(settings):
+        raise TicketError("staging is switched off (staging.enabled: false)")
+    if t["status"] != "new":
+        raise TicketError(f"ticket is {t['status']}, not new")
+    if not ticked:
+        raise TicketError("tick the box to confirm")
+    if (typed or "").strip().upper() != t["symbol"]:
+        raise TicketError(f"type {t['symbol']} to confirm")
+    try:  # re-checked at confirm: the account's rules may have changed since the ticket was made
+        smsf.guard(t["account"], t["symbol"], [lg for c in t["combos"] for lg in c["legs"]], settings, today=clock.us_date(now))
+    except ValueError as e:
+        raise TicketError(str(e)) from e
+    con.execute("UPDATE stage_tickets SET status='confirmed', confirmed=? WHERE id=? AND status='new'",
+                (clock.now_et(now).isoformat(timespec="seconds"), tid))
+    con.commit()
+    return get(con, tid)
+
+
+def cancel(con, tid: int) -> dict:
+    t = get(con, tid)
+    if t["status"] not in ("new", "confirmed"):
+        raise TicketError(f"ticket is {t['status']}: cancel staged orders in TWS")
+    cur = con.execute("UPDATE stage_tickets SET status='cancelled' WHERE id=? AND status IN ('new','confirmed')", (tid,))
+    con.commit()
+    if cur.rowcount == 0:  # the staging process claimed it between the read and the update
+        raise TicketError("ticket is being staged now: cancel it in TWS if needed")
+    return get(con, tid)
+
+
+def status(con, settings: dict, now: datetime | None = None) -> dict:
+    """Staging on/off, paper/live from the port, and whether the staging process is alive."""
+    tws = (settings or {}).get("tws") or {}
+    hb = con.execute("SELECT * FROM stage_heartbeat WHERE id=1").fetchone()
+    alive = False
+    if hb is not None:
+        age = (clock.now_et(now) - datetime.fromisoformat(hb["ts"])).total_seconds()
+        alive = age <= 3 * HEARTBEAT_S
+    return {"enabled": enabled(settings), "port": tws.get("port"), "mode": port_mode(tws.get("port")),
+            "client_id": tws.get("staging_client_id", 77), "process": {
+                "alive": alive, "connected": bool(hb["connected"]) if hb is not None and alive else False,
+                "last_seen": hb["ts"] if hb is not None else None, "detail": hb["detail"] if hb is not None else None}}
