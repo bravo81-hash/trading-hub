@@ -143,3 +143,14 @@ def test_risk_gap_reads_fresh_futures_only(st):
     later = NOW + pd.Timedelta(hours=2)
     f, why = feed.live_futures(ns, later)
     assert f is None and "minutes old" in why
+
+
+def test_live_futures_with_a_naive_stamp_is_missing_not_an_error(monkeypatch):
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+
+    from trading_hub.desk import heads
+    from trading_hub.risk import feed
+    monkeypatch.setattr(heads, "gaps_now", lambda st: {"ts": "2026-12-02T14:00:00", "chg": {"SPX": -0.4}})
+    g, why = feed.live_futures(SimpleNamespace(con=None, lock=None), datetime(2026, 12, 2, 14, 5, tzinfo=timezone.utc))
+    assert g is None and "time stamp" in why

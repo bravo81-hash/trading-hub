@@ -37,6 +37,7 @@ class BagOrderSpec:
     currency: str = "USD"
     order_action: str = "BUY"
     tif: str = "DAY"
+    account: str = ""     # the IBKR account the order is for; never left to TWS's default
 
     def __post_init__(self):
         if self.symbol not in SYMBOLS:
@@ -49,6 +50,8 @@ class BagOrderSpec:
             raise ValueError("quantity must be a positive whole number")
         if not self.legs:
             raise ValueError("a combo needs legs")
+        if not self.account:
+            raise ValueError("an order needs its account (TWS would otherwise use its default account)")
         for lg in self.legs:
             if lg.exchange != "CBOE" or lg.ratio <= 0 or lg.action not in ("BUY", "SELL"):
                 raise ValueError(f"bad combo leg {lg}")
@@ -74,7 +77,7 @@ def _gcd_ratio(qtys: list[int]) -> int:
     return g or 1
 
 
-def spec_for(combo: dict, symbol: str, lots: int, con_ids: dict) -> BagOrderSpec:
+def spec_for(combo: dict, symbol: str, lots: int, con_ids: dict, account: str) -> BagOrderSpec:
     """A ticket combo → BagOrderSpec. Leg ratios are reduced (1:2:1), the lot count multiplies the order.
     ``con_ids`` maps (class, expiry, strike, right) → qualified conId."""
     g = _gcd_ratio([lg["qty"] for lg in combo["legs"]])
@@ -86,7 +89,7 @@ def spec_for(combo: dict, symbol: str, lots: int, con_ids: dict) -> BagOrderSpec
                                  strike=float(lg["strike"]), right=lg["right"], expiry=lg["expiry"]))
     # the ticket's limit is for the legs as listed; per combo unit it is divided by the ratio gcd
     return BagOrderSpec(name=combo["name"], symbol=symbol, legs=legs, quantity=lots * g,
-                        limit_price=round(float(combo["limit"]) / g, 2))
+                        limit_price=round(float(combo["limit"]) / g, 2), account=account)
 
 
 def _ib():
@@ -102,6 +105,7 @@ def to_ib(spec: BagOrderSpec):
                               openClose=lg.openClose) for lg in spec.legs]
     order = LimitOrder(spec.order_action, spec.quantity, spec.limit_price, tif=spec.tif, transmit=False)
     order.transmit = False
+    order.account = spec.account
     return bag, order
 
 

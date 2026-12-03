@@ -343,7 +343,7 @@ def build(db, *, report=None, detail=None, load=None, hub_settings=None, nav=Non
 def save_note(db, key, note, now=None):
     note = (note or "").strip()
     if note:
-        db.write("INSERT OR REPLACE INTO journal_notes VALUES (?,?,?)", (key, note[:300], _now(now)))
+        db.write("INSERT OR REPLACE INTO journal_notes VALUES (?,?,?)", (key, note[:2000], _now(now)))
     else:
         db.write("DELETE FROM journal_notes WHERE trade_key=?", (key,))
     return {"ok": True}

@@ -56,6 +56,11 @@ def capital_use(trades: list[dict], now: datetime, stats: dict | None = None, ac
     mg_raw = sum(t.get("margin") or 0 for t in T)
     mg_all = mg_raw or 1
     theta_all = sum(t["pace_now"] * (t.get("margin") or 0) / 100 for t in T if ok(t["pace_now"]))
+    # the pace covers only trades with a known pace and a positive margin: none known is missing, some is partial
+    mg_paced = sum(t["margin"] for t in T if ok(t["pace_now"]) and ok(t.get("margin")) and t["margin"] > 0)
+    no_pace = [t["id"] for t in T if not (ok(t["pace_now"]) and ok(t.get("margin")) and t["margin"] > 0)]
+    # a trade priced with some legs unmarked counts those legs' P&L as nothing: its P&L is partial
+    part = [t["id"] for t in T if t.get("basis") == "partial"]
     slow_t = [t for t in T if t["speed"] == "slow"]
     slow_mg = sum(t.get("margin") or 0 for t in slow_t)
     rows = []
@@ -75,7 +80,8 @@ def capital_use(trades: list[dict], now: datetime, stats: dict | None = None, ac
                      "benchmark": b})
     slow = sorted((t for t in slow_t if t.get("margin")), key=lambda t: -(t["gap_day"] or 0))[:10]
     return {"status": "ok" if T else "missing", "model": True, "speed": sp,
-            "book_pace": 100 * theta_all / mg_all, "theta_day": theta_all, "margin": mg_raw,
+            "book_pace": 100 * theta_all / mg_paced if mg_paced else None, "pace_missing": no_pace,
+            "partial_marks": part, "theta_day": theta_all, "margin": mg_raw,
             "slow_margin": slow_mg, "slow_share": slow_mg / mg_all, "slow_n": len(slow_t),
             "gap_day": sum(max(t["gap_day"] or 0, 0) for t in T), "buckets": rows,
             "slow": [{k: t.get(k) for k in ("id", "name", "account", "entry_dte", "margin", "dit_now", "usual_hold", "overstay",

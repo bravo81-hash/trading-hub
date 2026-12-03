@@ -71,3 +71,55 @@ def test_demo_scan_structurer_and_get_routes():
 
     iv = client.get("/api/stocks/iv", params={"ticker": tick}).json()
     assert iv["status"] == "ok" and iv["ticker"]["ticker"] == tick
+
+
+def test_structurer_and_quick_accept_only_mgn_or_smsf():
+    """Codex on #18: any other account would skip the SMSF filter."""
+    from fastapi.testclient import TestClient
+
+    from trading_hub.app import app
+    from trading_hub.core import security
+    c = TestClient(app, base_url="http://localhost:8800")
+    assert c.get("/api/stocks/quick", params={"tickers": "NVDA", "account": "Other"}).status_code == 422
+    r = c.post("/api/stocks/structurer", json={"account": "Other"}, headers={"X-Hub-Token": security.TOKEN})
+    assert r.status_code == 422
+
+
+def test_iv_loop_ticks_the_sweep(monkeypatch):
+    import asyncio
+
+    from trading_hub.api import stocks as api
+    calls = []
+    monkeypatch.setattr(api.IVA, "tick", lambda S, b: calls.append(b) or {})
+
+    async def stop(_):
+        raise asyncio.CancelledError
+    monkeypatch.setattr(api.asyncio, "sleep", stop)
+    try:
+        asyncio.run(api.iv_loop())
+    except asyncio.CancelledError:
+        pass
+    assert calls == [None]
+
+
+def test_forced_iv_sweep_does_not_start_a_second_worker(monkeypatch):
+    import threading
+
+    from fastapi.testclient import TestClient
+
+    from trading_hub.app import app
+    from trading_hub.api import stocks as api
+    from trading_hub.core import security
+    gate = threading.Event()
+    started = []
+    monkeypatch.setattr(api.IVA, "universe", lambda S, b: (["NVDA"], {}, {}))
+    monkeypatch.setattr(api.IVA, "run_sweep", lambda *a, **k: started.append(1) or gate.wait(5) or {"saved": 0})
+    c = TestClient(app, base_url="http://localhost:8800")
+    H = {"X-Hub-Token": security.TOKEN}
+    try:
+        assert c.post("/api/stocks/iv-sweep", json={"force": True}, headers=H).json()["status"] == "started"
+        assert c.post("/api/stocks/iv-sweep", json={"force": True}, headers=H).json()["status"] == "already running"
+    finally:
+        gate.set()
+        api.IVA._STATE["thread"].join(5)
+    assert started == [1]

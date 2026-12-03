@@ -8,7 +8,7 @@ import { useHub } from "../../shell/context";
 import { useGet, type J } from "../market/data";
 import { Legs } from "../index/common";
 
-const TONE: Record<string, Tone> = { new: "b", confirmed: "a", staged: "g", failed: "r", cancelled: "n" };
+const TONE: Record<string, Tone> = { new: "b", confirmed: "a", staging: "a", staged: "g", failed: "r", cancelled: "n" };
 
 export default function StageTab() {
   const { openDrawer, closeDrawer } = useHub();
@@ -69,6 +69,7 @@ function Ticket({ t, enabled, mode, done }: { t: J; enabled: boolean; mode: JSX.
           {!enabled && <p className="muted">Staging is switched off: confirm is disabled.</p>}
         </div>
       )}
+      {t.status === "staging" && <p className="muted">Being placed in TWS now (not transmitted).</p>}
       {t.status === "confirmed" && <><p className="muted">Waiting for the staging process to pick it up.</p><button onClick={() => act("cancel")}>Cancel ticket</button></>}
       {err && <Banner tone="r" title={err} />}
     </div>
