@@ -188,7 +188,7 @@ def feed(st: Any, cycle: dict, now: datetime) -> dict | None:
     from trading_hub.positions.service import config
     data = build(one[0], one[1], raw["marks"], config(st.settings)["account_map"], raw["balances"], now, one[2],
                  raw.get("usd_rates"))
-    closes = index_closes(st, {t["underlying"] for t in data["trades"]} | {"SPX", "VIX"})
+    closes = index_closes(st, {t["underlying"] for t in data["trades"]} | {"SPX", "VIX"}, now)
     for t in data["trades"]:
         if t["underlying"] in closes:
             t["index_close"] = closes[t["underlying"]]
@@ -230,16 +230,19 @@ def recorded_smiles(st: Any, symbols) -> dict:
     return {s: v for s, v in out.items() if v}
 
 
-def index_closes(st: Any, symbols) -> dict:
+def index_closes(st: Any, symbols, now: datetime | None = None) -> dict:
     """{symbol: {price, date, source}}: the latest daily close in C4's index history (F49's close-below-shorts
-    exit). A symbol with no history is left out, so the plan reports that rule as unchecked."""
+    exit). A symbol with no history, or whose last close is older than the session before the last completed one
+    (Market data not refreshed), is left out, so the plan reports that rule as unchecked and SPX/VIX stay missing."""
+    from trading_hub.core import calendar as nyse
     from trading_hub.market.store import Store
+    oldest = nyse.previous_trading_day(nyse.last_completed_session(now)).isoformat() if now else None
     out = {}
     try:
         store = Store(st.con, st.lock)
         for s in symbols:
             ser = store.series(s).dropna()
-            if len(ser):
+            if len(ser) and (oldest is None or str(ser.index[-1])[:10] >= oldest):
                 out[s] = {"price": float(ser.iloc[-1]), "date": str(ser.index[-1]), "source": "daily close, index history"}
     except Exception:  # noqa: BLE001  no history: the rule stays unchecked, never passed
         return out

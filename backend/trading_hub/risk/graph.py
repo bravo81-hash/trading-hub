@@ -84,7 +84,9 @@ def book_move(trades: list[dict], now: datetime, days: float = 0, dv: float = 0.
             "total": total, "accounts": per, "n_trades": len(T),
             "unmarked": sum(1 for t in T if not t["marked"]),
             "pnl_now": sum(t["pnl_now"] for t in T),
-            "day_chg": sum(t["day_chg"] or 0.0 for t in T),
+            # unknown for any trade = unknown for the book (never counted as 0); `day_chg_missing` says how many
+            "day_chg": sum(t["day_chg"] for t in T) if T and all(ok(t["day_chg"]) for t in T) else None,
+            "day_chg_missing": sum(1 for t in T if not ok(t["day_chg"])),
             "delta_1pct": sum(g["dollar_delta_1pct"] * t["beta"] for g, t in zip(G, T)),
             "theta": sum(g["theta"] for g in G), "vega": sum(g["vega"] for g in G),
             "worst": {"pnl": total["dated"][worst_i], "move": xs[worst_i]} if T else None,

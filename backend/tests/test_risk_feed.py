@@ -184,3 +184,33 @@ def test_recorded_smiles_and_stated_futures(tmp_path):
     sm = feed.recorded_smiles(st, {"SPX", "RUT"})
     assert list(sm) == ["SPX"] and len(sm["SPX"]["20260918"][0]) == 6
     assert feed.recorded_smiles(SimpleNamespace(con=None, lock=threading.RLock()), {"SPX"}) == {}
+
+
+def test_partial_book_figures_stay_missing_or_partial():
+    from trading_hub.risk import capital, graph
+    raw = cycle()["_feed"]
+    tr = one_trades()[:1]
+    other = {**tr[0], "trade_id": "8", "legs": [one_leg(-1, 5000.0, "P", expiry="20261218")]}
+    data = inputs.validate(feed.build(tr + [other], ROWS, raw["marks"], ONE_MAP, raw["balances"], NOW))
+    bm = graph.book_move(data["trades"], NOW)
+    assert bm["day_chg"] is None and bm["day_chg_missing"] >= 1  # unknown for one trade: unknown for the book
+    assert capital.capital_use(data["trades"], NOW)["book_pace"] is not None
+    for t in data["trades"]:
+        t["margin"] = None
+    cap = capital.capital_use(data["trades"], NOW)
+    assert cap["book_pace"] is None and cap["pace_missing"] == ["MGN:41"]  # no margin anywhere: missing, never 0
+
+
+def test_stale_index_closes_are_left_out():
+    import threading
+    from datetime import datetime
+    from types import SimpleNamespace
+
+    from trading_hub.core import clock, db
+    from trading_hub.market.store import Store
+    con = db.open_db(":memory:")
+    st = SimpleNamespace(con=con, lock=threading.RLock())
+    Store(con, st.lock).put_index([("SPX", "2026-11-20", 6500.0), ("VIX", "2026-12-01", 15.0)])
+    now = datetime(2026, 12, 2, 18, 0, tzinfo=clock.ET)  # last completed session 2 Dec; 1 Dec still counts
+    got = feed.index_closes(st, {"SPX", "VIX"}, now)
+    assert "SPX" not in got and got["VIX"]["price"] == 15.0

@@ -67,7 +67,7 @@ export default function BookMoveView() {
         <>
           <div className="tiles">
             <Tile label="P&L now" value={pnl(ok.pnl_now)} valueClass={signClass(ok.pnl_now)} sub={`${ok.n_trades} trades${ok.unmarked ? ` · ${ok.unmarked} partly marked` : ""}`} />
-            <Tile label="Day change" value={pnl(ok.day_chg)} valueClass={signClass(ok.day_chg)} />
+            <Tile label="Day change" value={pnl(ok.day_chg)} why={`not known for ${ok.day_chg_missing} trade${ok.day_chg_missing === 1 ? "" : "s"}`} valueClass={signClass(ok.day_chg)} />
             <Tile label="$ delta per 1%" value={pnl(ok.delta_1pct)} valueClass={signClass(ok.delta_1pct)} />
             <Tile label="Theta / day" value={pnl(ok.theta)} valueClass={signClass(ok.theta)} />
             <Tile label="Vega / IV pt" value={pnl(ok.vega)} valueClass={signClass(ok.vega)} />
