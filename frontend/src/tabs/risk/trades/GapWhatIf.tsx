@@ -2,7 +2,7 @@
 import type * as echarts from "echarts";
 import { useMemo, useState } from "react";
 import { Chart } from "../../../ui/Chart";
-import { HeatTable, Panel, Tile } from "../../../ui/components";
+import { Banner, HeatTable, Panel, Tile } from "../../../ui/components";
 import { day, num, pct, pnl, signClass, timeET } from "../../../ui/fmt";
 import { useHub } from "../../../shell/context";
 import { Head, State, grid, tok } from "./common";
@@ -54,6 +54,7 @@ export default function GapView() {
       <State m={data} err={err} />
       {ok && g && (
         <>
+          {ok.unpriced_total > 0 && <Banner tone="a" title={`Partial: ${ok.unpriced_total} open trade${ok.unpriced_total > 1 ? "s" : ""} not priced and left out of these cells`}>The total and any account with unpriced trades understate the gap risk by those trades.</Banner>}
           <div className="tiles">
             <Tile label="Next open" value={timeET(ok.at)} sub={`${timeET(ok.at, true)?.split(" · ")[1] ?? ""} · ${day(ok.at) ?? ""}`} />
             <Tile label="Book gamma / 1%" value={pnl(on?.gamma_1pct)} why="no VIX in the inputs" valueClass={signClass(on?.gamma_1pct)} />

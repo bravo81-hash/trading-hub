@@ -17,16 +17,17 @@ export type TradeGraph = {
   worst: { today: Worst; dated: Worst; expiry: Worst }; at: string; greeks: Greeks; trade: TradeInfo;
 };
 export type TradesResp = Meta & { trades: TradeGraph[] };
-export type WhatIfRow = { account: string; spx_delta: number; worst: number; nav_pct: number | null; excess: number | null; available: number | null; currency: string; excess_after: number | null };
-export type WhatIf = { status: "ok" | "missing"; why?: string; sd_pct: number; horizon_days: number; vix: number; spx: number; sds: number[]; spx_levels: number[]; ivs: { pts: number; label: string }[]; grid: number[][]; accounts: WhatIfRow[] };
+export type WhatIfRow = { account: string; spx_delta: number; worst: number; nav_pct: number | null; excess: number | null; available: number | null; currency: string; excess_after: number | null; unpriced?: number };
+export type WhatIf = { status: "ok" | "missing"; why?: string; sd_pct: number; horizon_days: number; vix: number; spx: number; sds: number[]; spx_levels: number[]; ivs: { pts: number; label: string }[]; grid: number[][]; accounts: WhatIfRow[]; partial: string[] };
 export type BookResp = Meta & {
   xs: number[]; account: string; total: { today: number[]; dated: number[] }; accounts: Record<string, { today: number[]; dated: number[] }>;
-  n_trades: number; unmarked: number; pnl_now: number; day_chg: number; delta_1pct: number; theta: number; vega: number; worst: Worst | null; skipped: string[]; what_if: WhatIf;
+  n_trades: number; unmarked: number; pnl_now: number; day_chg: number | null; day_chg_missing: number; delta_1pct: number; theta: number; vega: number; worst: Worst | null; skipped: string[]; what_if: WhatIf;
 };
 export type GapGrid = { total: number[][]; accounts: { label: string; cells: number[][] | null; unpriced?: number }[] };
 export type GapResp = Meta & {
   at: string; rows: string[]; gaps: (number | null)[]; vols: (string | number)[]; joint: number[]; beta: number; futures: Record<string, number> | null; futures_ts: string | null; futures_why?: string | null; no_smile?: string[];
   slid: string[]; mode: "strike" | "moneyness"; modes: Record<"strike" | "moneyness", GapGrid>; n_trades: number;
+  unpriced_total: number;
   overnight: { gamma_1pct: number; sd_pct: number; down2: number; up2: number; at: string; vix: number } | null;
 };
 export type CloseAt = { side: "Sell" | "Buy"; px: number; units: number; ratio: string; shape: string; lots: number | null; cash: number; n_legs: number; total: number; now: number | null };
@@ -44,7 +45,7 @@ export type Bucket = { bucket: string; n: number; margin: number; share: number;
 export type Split = { key: string; n: number; margin: number; pnl: number; theta_day: number; share: number };
 export type SlowRow = { id: string; name: string; account: string; entry_dte: number | null; margin: number; dit_now: number | null; usual_hold: number | null; overstay: boolean; total_pct: number | null; per_day: number | null; pace_now: number | null; gap_day: number | null; slow_here: boolean; slow_so_far: boolean; theta_day: number | null };
 export type CapitalResp = Meta & {
-  speed: { target: number; slow: number; source: string }; book_pace: number; theta_day: number; margin: number; slow_margin: number; slow_share: number; slow_n: number; gap_day: number;
+  speed: { target: number; slow: number; source: string }; book_pace: number | null; pace_missing: string[]; partial_marks: string[]; theta_day: number; margin: number; slow_margin: number; slow_share: number; slow_n: number; gap_day: number;
   skipped?: string[]; buckets: Bucket[]; slow: SlowRow[]; by_account: Split[]; by_ticker: Split[]; by_strategy: Split[]; by_expiry: Split[];
 };
 export type Cap = { key: string; pct: number | null; cap: number | null; over: boolean; n: number; open_ended: number; unpriced: number };

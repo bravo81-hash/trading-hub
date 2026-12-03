@@ -149,6 +149,9 @@ def parse_leg_row(row: list[str], cols: dict | None = None,
     # Price; those transactions are collapsed to the remaining open position
     # by _collapse_detail_transactions().
     avg_open = _f(g("AvgOpenPrice") or g("Price"))
+    # a blank or unreadable price stays 0.0 for reconciliation (as TM did) but is flagged so Risk shows the trade's
+    # P&L as missing instead of costing the leg at zero (Codex on #17)
+    price_missing = _f(g("AvgOpenPrice") or g("Price"), None) is None
     close_date = g("CloseDate").strip()
 
     if not symbol or qty == 0:
@@ -183,6 +186,7 @@ def parse_leg_row(row: list[str], cols: dict | None = None,
         "multiplier": DEFAULT_MULTIPLIER,
         "qty": signed,
         "open_price": avg_open,              # ONE's recorded per-share commit price
+        **({"open_price_missing": True} if price_missing else {}),
         "is_open": is_open,
         "is_expired": expired,
         "unsettled_in_one": unsettled,
@@ -197,9 +201,12 @@ def _collapse_detail_transactions(legs: list[dict]) -> list[dict]:
     trade, including transactions that closed earlier legs. Maintain a moving
     average for additions and preserve it for reductions; fully closed legs
     disappear. This produces the same shape downstream code expects from a
-    Summary Report.
+    Summary Report. Every leg of a trade that had a reducing transaction carries
+    ``closed_tx`` (how many), so Risk knows P&L was realised that the open legs
+    don't show (Codex on #17); a trade without one carries no key.
     """
     buckets = {}
+    reduced: dict = {}
     for lg in legs:
         key = (lg["account"], lg["trade_id"], lg["tradingClass"],
                lg["expiry"], lg["strike"], lg["right"])
@@ -219,9 +226,14 @@ def _collapse_detail_transactions(legs: list[dict]) -> list[dict]:
         elif abs(delta) > abs(old_qty):
             # The transaction crossed through flat and opened the other side.
             b["avg"] = lg["open_price"]
+        if abs(old_qty) >= 1e-9 and old_qty * delta < 0:
+            tk = (lg["account"], lg["trade_id"])
+            reduced[tk] = reduced.get(tk, 0) + 1
         # A partial reduction leaves the remaining position's entry unchanged.
         b["qty"] = new_qty
         b["leg"] = {**b["leg"], "trade_name": lg.get("trade_name")}
+        if lg.get("open_price_missing"):
+            b["leg"]["open_price_missing"] = True
 
     out = []
     for b in buckets.values():
@@ -231,6 +243,8 @@ def _collapse_detail_transactions(legs: list[dict]) -> list[dict]:
         lg["qty"] = b["qty"]
         lg["open_price"] = round(b["avg"], 4)
         lg["is_open"] = True
+        if reduced.get((lg["account"], lg["trade_id"])):
+            lg["closed_tx"] = reduced[(lg["account"], lg["trade_id"])]
         out.append(lg)
     return out
 
