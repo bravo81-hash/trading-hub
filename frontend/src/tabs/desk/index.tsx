@@ -10,6 +10,9 @@ import { J, sizeLabel, sizeTone, useGet } from "../market/data";
 import { HeadsUp } from "./heads";
 import { Rules } from "./rules";
 
+/** Why a panel is empty: the request's error, "loading" while the first answer is on its way, else the reason given. */
+const W = (q: { err: string | null; loading: boolean; data: J | null }, why: string) => q.err ?? (q.loading && !q.data ? "loading…" : why);
+
 type Sub = "today" | "heads" | "orders" | "rules";
 const SUBS: { id: Sub; label: string }[] = [
   { id: "today", label: "Today" }, { id: "heads", label: "Heads-up" }, { id: "orders", label: "Orders & alerts" }, { id: "rules", label: "Rules" }];
@@ -102,16 +105,16 @@ function Today() {
           meter={risk && risk.val != null && risk.lim ? { fill: Math.min(risk.val / risk.lim, 1), tone: acctLim.over ? "r" : "a", limit: 1 } : undefined}
           onClick={() => go("risk", "limits")} />
         <Tile label="Today's P&L" info="NAV change since the prior close (P&L tab); IBKR's own daily figure underneath."
-          value={pnl(pnlNow)} why={pnlR.err ?? "no NAV capture today yet"} valueClass={signClass(pnlNow)}
+          value={pnl(pnlNow)} why={W(pnlR, "no NAV capture today yet")} valueClass={signClass(pnlNow)}
           sub={ibkrDay != null ? `IBKR ${pnl(ibkrDay)}` : undefined} onClick={() => go("risk", "today")} />
         <Tile label="Δ 1% / Θ" info="Book dollar delta for a 1% index move, and theta per day (model)."
-          value={book.data?.status === "ok" ? `${pnl(book.data.delta_1pct)} / ${pnl(book.data.theta)}` : null} why={book.data?.why ?? book.err ?? "no option marks yet"}
+          value={book.data?.status === "ok" ? `${pnl(book.data.delta_1pct)} / ${pnl(book.data.theta)}` : null} why={W(book, book.data?.why ?? "no option marks yet")}
           sub={book.data?.status === "ok" ? <><Tag kind="model" /> vega {greek(book.data.vega)}</> : undefined} />
         <Tile label="Due today" info="Open trades whose plan says exit, close or decide."
-          value={plans.data?.status === "ok" ? String(due.length) : null} why={plans.data?.why ?? plans.err ?? "no plans yet"}
+          value={plans.data?.status === "ok" ? String(due.length) : null} why={W(plans, plans.data?.why ?? "no plans yet")}
           sub={plans.data?.status === "ok" ? Object.entries(countBy(due, (x) => x.plan.act)).map(([k, n]) => `${n} ${k}`).join(" · ") || "nothing due" : undefined} />
         <Tile label="Reconciliation" info="IBKR is the source of truth; ONE is checked against it (Positions)."
-          value={recon ? (drift ? `${drift} to check` : "Matched") : null} why={pos.err ?? "positions not checked yet"} valueClass={recon && !drift ? "up" : undefined}
+          value={recon ? (drift ? `${drift} to check` : "Matched") : null} why={W(pos, "positions not checked yet")} valueClass={recon && !drift ? "up" : undefined}
           sub={recon ? <>{recon.ghost_trades?.length ? <Pill tone="a">{recon.ghost_trades.length} ghost</Pill> : <Pill tone="g">0 ghost</Pill>} {recon.unsettled_trades?.length ? <Pill tone="a">{recon.unsettled_trades.length} unsettled</Pill> : null}</> : undefined}
           onClick={() => go("positions")} />
       </div>
@@ -119,17 +122,17 @@ function Today() {
         <Panel title="Do today" link={{ label: "All plans →", onClick: () => go("risk", "plans") }}>
           {plans.data?.unpriced?.length > 0 && <Banner tone="a" title={`${plans.data.unpriced.length} open trade(s) not priced, so not planned`}>{plans.data.unpriced.map((u: J) => u.name).join(" · ")}</Banner>}
           <Table columns={cols} rows={plans.data?.status === "ok" ? rows : null} rowKey={(x) => x.key} onRowClick={open}
-            empty="No open trades with a card in this account." missingWhy={plans.data?.why ?? plans.err ?? "no option marks yet"} />
+            empty="No open trades with a card in this account." missingWhy={W(plans, plans.data?.why ?? "no option marks yet")} />
           <div className="note">Click a row for the plan and the TWS text. <a onClick={() => go("desk", "rules")}>Open the rule book</a></div>
         </Panel>
         <div style={{ display: "grid", gap: 10, alignContent: "start" }}>
           <Panel title="Market" link={{ label: "Market →", onClick: () => go("market") }}>
             <div className="tiles">
-              <Tile label="Regime" value={banner?.label ?? null} why={reg.err ?? "no bars yet"} sub={<Tag kind="heuristic" />}
+              <Tile label="Regime" value={banner?.label ?? null} why={W(reg, "no bars yet")} sub={<Tag kind="heuristic" />}
                 valueClass={banner ? ({ green: "up", red: "dn" } as Record<string, string>)[banner.tone] : undefined} />
-              <Tile label="Big-move signals" value={big ? `${big.n_on} on` : null} why={reg.err ?? "no SPX/VIX history"} sub={<Tag kind="validated" />} />
-              <Tile label="Readiness" value={sizeLabel(r?.size)} why={rd.err ?? "no VIX conditions"} sub={r ? <Pill tone={sizeTone(r.size)}>VIX/VIX3M {num(r.ivts, 3)}</Pill> : undefined} />
-              <Tile label="Event risk" value={heads.data ? heads.data.score.level.charAt(0).toUpperCase() + heads.data.score.level.slice(1) : null} why={heads.err ?? "heads-up not read yet"}
+              <Tile label="Big-move signals" value={big ? `${big.n_on} on` : null} why={W(reg, "no SPX/VIX history")} sub={<Tag kind="validated" />} />
+              <Tile label="Readiness" value={sizeLabel(r?.size)} why={W(rd, "no VIX conditions")} sub={r ? <Pill tone={sizeTone(r.size)}>VIX/VIX3M {num(r.ivts, 3)}</Pill> : undefined} />
+              <Tile label="Event risk" value={heads.data ? heads.data.score.level.charAt(0).toUpperCase() + heads.data.score.level.slice(1) : null} why={W(heads, "heads-up not read yet")}
                 valueClass={heads.data ? ({ red: "dn", green: "up" } as Record<string, string>)[heads.data.score.level] : undefined}
                 sub={heads.data ? <span title={heads.data.score.why.join(" · ")}>{heads.data.score.why[0]}</span> : undefined} onClick={() => go("desk", "heads")} />
             </div>
@@ -137,7 +140,7 @@ function Today() {
           <Panel title="Today's pick" link={{ label: "Open in Index →", onClick: () => go("index") }} right={<Tag kind="heuristic" />}>
             {pick.data?.pick ? <><b>{pick.data.pick.sym} {pick.data.pick.structure === "bwb" ? "put BWB" : "put calendar"}</b>{" "}
               <Pill tone={pick.data.pick.checks_ok ? "g" : "a"}>{pick.data.pick.checks_ok ? "every check passes" : "best partial"}</Pill></>
-              : <Missing why={pick.data?.error ?? pick.err ?? "no candidate on the chain"} />}
+              : <Missing why={pick.data?.error ?? W(pick, "no candidate on the chain")} />}
           </Panel>
         </div>
       </div>
@@ -145,7 +148,7 @@ function Today() {
         <Panel title="Events ahead (ET · Melbourne)" link={{ label: "Heads-up →", onClick: () => go("desk", "heads") }}>
           {heads.data?.feed_note && <div className="note">{heads.data.feed_note}</div>}
           <Table rows={heads.data ? ev : null} rowKey={(e) => `${e.date}${e.title}`} empty="No top-tier release or top-10 earnings in the window."
-            missingWhy={heads.err ?? "calendar not read yet"} columns={[
+            missingWhy={W(heads, "calendar not read yet")} columns={[
               { key: "w", label: "When", render: (e) => <span className="note">{e.zones ?? timeET(e.date, true)}</span> },
               { key: "t", label: "What", render: (e) => <b>{e.title}</b> },
               { key: "k", label: "", render: (e) => <span className="muted">{e.kind ?? ""}</span> }]} />
@@ -167,7 +170,7 @@ function Orders() {
     <Panel title="Orders & alerts to have in TWS" right={<Tag kind="read-only" />} info="One GTC target close and two price alerts for each open trade with card rules. Text to type; nothing is sent.">
       {t.data?.unpriced?.length > 0 && <Banner tone="a" title={`${t.data.unpriced.length} trade(s) not priced: no text for them`}>{t.data.unpriced.map((u: J) => u.name).join(" · ")}</Banner>}
       <Table rows={t.data?.status === "ok" ? rows : null} rowKey={(r) => r.key} empty="No open trades with card rules in this account."
-        missingWhy={t.data?.why ?? t.err ?? "no plans yet"} columns={[
+        missingWhy={W(t, t.data?.why ?? "no plans yet")} columns={[
           { key: "t", label: "Trade", render: (r) => <><b>{r.trade}</b> <span className="muted">{r.account}</span></> },
           { key: "o", label: "GTC target close", render: (r) => r.order ? <TwsText text={r.order} /> : <Missing why="no target price for this trade" /> },
           { key: "a", label: "Alerts", render: (r) => r.alerts.length ? <TwsText text={r.alerts.join("\n")} /> : <Missing why="no decide or stop line on this card" /> }]} />

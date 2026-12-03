@@ -19,7 +19,14 @@ from trading_hub.review import service as SV
 from trading_hub.review import store
 
 router = APIRouter(prefix="/api/review", tags=["review"])
-TOKEN = [Depends(security.require_token)]
+def _fresh_journal():
+    """Every write here drops the cached journal, before and after it runs, so the next read shows the change."""
+    SV.invalidate_journal()
+    yield
+    SV.invalidate_journal()
+
+
+TOKEN = [Depends(security.require_token), Depends(_fresh_journal)]
 
 
 def _ctx():

@@ -6,6 +6,7 @@ Nothing here can reach an order path: Stage (C10) reads a candidate's `legs` lat
 """
 from __future__ import annotations
 
+import logging
 import threading
 import time
 
@@ -169,16 +170,19 @@ def get_pick(account: str | None = None, exit_days: int = Query(14, ge=1, le=60)
     st = state.get()
     # One computation at a time, reused for PICK_TTL_S: seen live, re-polls of a slow pick stacked up in worker
     # threads until every other page waited behind them. Waiting requests get the result the first one made.
-    with _PICK_LOCK:
-        # a new chain fetch or another database (tests) is a new result; journal/positions changes wait out the TTL
-        key = (st.con, exit_days, vol_basis, hash(S.store_of(st).get_meta(a14.META_KEY) or ""))
-        hit = _PICK.get(key)
-        if hit and time.monotonic() - hit[0] < PICK_TTL_S:
-            blob, J, out = hit[1]
-        else:
-            blob, J, out = _pick_compute(st, exit_days, vol_basis)
-            _PICK.clear()  # only the latest result is kept
-            _PICK[key] = (time.monotonic(), (blob, J, out))
+    # a new chain fetch or another database (tests) is a new result; journal/positions changes wait out the TTL
+    key = (st.con, exit_days, vol_basis, hash(S.store_of(st).get_meta(a14.META_KEY) or ""))
+    hit = _PICK.get(key)
+    if hit and time.monotonic() - hit[0] >= PICK_TTL_S and not _PICK_LOCK.locked():
+        # out of date: answer with the last result now and refresh it in the background (it takes seconds)
+        threading.Thread(target=_pick_refresh, args=(st, key, exit_days, vol_basis), daemon=True, name="index-pick").start()
+    if not hit:
+        with _PICK_LOCK:
+            hit = _PICK.get(key)
+            if not hit:
+                _PICK.clear()  # only the latest result is kept
+                hit = _PICK[key] = (time.monotonic(), _pick_compute(st, exit_days, vol_basis))
+    blob, J, out = hit[1]
     if "error" in out:
         return _clean({"status": "missing", "why": out["error"], **_chain_meta(st, blob)})
     acct = S.account_mode(st, account)
@@ -194,6 +198,19 @@ def get_pick(account: str | None = None, exit_days: int = Query(14, ge=1, le=60)
 PICK_TTL_S = 60
 _PICK_LOCK = threading.Lock()
 _PICK: dict = {}
+
+
+def _pick_refresh(st, key, exit_days, vol_basis):
+    if not _PICK_LOCK.acquire(blocking=False):
+        return  # another refresh is running
+    try:
+        res = _pick_compute(st, exit_days, vol_basis)
+        _PICK.clear()
+        _PICK[key] = (time.monotonic(), res)
+    except Exception:  # noqa: BLE001 - the last result stays; the next request tries again
+        logging.getLogger(__name__).exception("index pick refresh failed")
+    finally:
+        _PICK_LOCK.release()
 
 
 def _pick_compute(st, exit_days, vol_basis):
