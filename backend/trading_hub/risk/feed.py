@@ -1,0 +1,255 @@
+"""Live inputs for the C3 views: ONE's open trades priced with IBKR's marks.
+
+ONE gives the grouping (trade ID, name, account, entry prices, margin, open date); IBKR is the
+source of truth for what each leg is worth now (model price and IV from tick 106, else the
+position value from reqPnLSingle) and for the underlying's price. A ONE leg with no matching
+IBKR position keeps no mark, so the model shows that trade as partially priced, never at zero.
+Account IDs stop here: trades and margins are keyed by alias.
+"""
+from __future__ import annotations
+
+import re
+from datetime import datetime, time
+from typing import Any
+
+from trading_hub.core import clock
+from trading_hub.positions import one_reader
+from trading_hub.positions.reconcile import _expiry_to_ord, resolve_one_account
+
+from .model import ok
+
+STRATS = [  # from: OD desk/trades.py:13 (label, patterns matched against group + name, upper-case)
+    ("TimeEdge", [r"\bTE\b", r"TIMEEDGE", r"TIME EDGE", r"DUALCAL", r"DUALDIAG", r"DUALDIAL"]),
+    ("TimeZone", [r"\bTZ\b", r"TIMEZONE", r"TIME ZONE"]),
+    ("Triple Cal", [r"TRIPLE", r"TRIPPLE"]),
+    ("Flyagonal", [r"FLYAGONAL", r"FLYDIAG"]),
+    ("F49", [r"\bF49\b"]),
+    ("A14", [r"\bA14\b"]),
+    ("HV7", [r"\bHV7\b"]),
+    ("Allantis", [r"ALLANTIS"]),
+    ("IF", [r"\bIF\b", r"SPX - IF"]),
+    ("Batman", [r"BATMAN"]),
+    ("M200", [r"M200"]),
+    ("Earnings", [r"EARNINGS", r"^ER "]),
+]
+EXPIRY_DAYS = 1  # ONE's OSI expiry is the Saturday for AM monthlies (same window as reconcile)
+
+
+def ibkr_marks(positions, greeks: dict, pnl: dict, alias) -> list[dict]:
+    """One row per open IBKR option position: alias, contract key, qty, mark (mid, iv) and spot."""
+    out = []
+    for p in positions:
+        c = p.contract
+        if c.secType != "OPT" or not p.position:
+            continue
+        g = greeks.get(c.conId) or {}
+        mult = float(c.multiplier or 100) or 100.0
+        mid = g.get("opt_price")
+        quote = _quote(g) if ok(mid) else None
+        if not ok(mid):
+            mv = (pnl.get((p.account, c.conId)) or {}).get("market_value")
+            mid = mv / (float(p.position) * mult) if ok(mv) else None
+            quote = "position value" if ok(mid) else None
+        out.append({"account": alias(p.account), "tradingClass": c.tradingClass or c.symbol,
+                    "underlying": c.symbol, "expiry": c.lastTradeDateOrContractMonth, "right": c.right,
+                    "strike": float(c.strike), "qty": float(p.position),
+                    "mid": mid if ok(mid) and mid >= 0 else None, "quote": quote,
+                    # an after-hours IV estimated from the close is not TWS's model IV: the views label
+                    # a leg's IV "TWS", so it falls back to the expiry average / default instead
+                    "iv": g.get("iv") if ok(g.get("iv")) and g.get("greeks_source") == "ib" else None,
+                    "spot": g.get("und_price") if ok(g.get("und_price")) and g["und_price"] > 0 else None})
+    return out
+
+
+def _quote(g: dict) -> str:
+    """Where a mark came from: "live" only for TWS's live model price; a prior-close estimate or a
+    delayed/frozen quote is labelled as such so the views never call it live."""
+    if g.get("greeks_source") == "prior_close_estimate":
+        return "prior close"
+    if g.get("market_data_type") == 1:
+        return "live"
+    return {2: "frozen", 3: "delayed", 4: "delayed frozen"}.get(g.get("market_data_type"), "not live")
+
+
+def usd_rates(values) -> dict:
+    """{account: IBKR's ExchangeRate for USD} = account currency per US$ (base-currency totals only)."""
+    out = {}
+    for v in values:
+        if v.tag == "ExchangeRate" and (v.currency or "").upper() == "USD" and not getattr(v, "modelCode", ""):
+            try:
+                r = float(v.value)
+            except (TypeError, ValueError):
+                continue
+            if r > 0:
+                out[v.account] = r
+    return out
+
+
+def _strategy(group: str | None, name: str | None) -> str | None:
+    """The strategy card a ONE trade belongs to, from its group and name; None when nothing matches."""
+    text = f"{group or ''} | {name or ''}".upper().replace(".", " ")
+    return next((label for label, pats in STRATS if any(re.search(p, text) for p in pats)), None)
+
+
+def _match(leg: dict, alias: str, marks: list[dict]) -> dict | None:
+    want = _expiry_to_ord(leg.get("expiry_listed") or leg.get("expiry"))
+    best, dist = None, None
+    for m in marks:
+        if (m["account"], m["tradingClass"], m["right"], m["strike"]) != (alias, leg["tradingClass"], leg["right"], float(leg["strike"])):
+            continue
+        d = abs((_expiry_to_ord(m["expiry"]) or 0) - (want or 0)) if want else None
+        if d is not None and d <= EXPIRY_DAYS and (dist is None or d < dist):
+            best, dist = m, d
+    return best
+
+
+def _opened(raw: str | None) -> str | None:
+    """ONE's open date (D/M/YYYY) as the ET session open that day, or None."""
+    d = one_reader._parse_dmy(raw or "")
+    if not d:
+        return None
+    day = datetime.strptime(d, "%Y%m%d").replace(tzinfo=clock.ET).date()
+    return datetime.combine(day, time(9, 30), tzinfo=clock.ET).isoformat()
+
+
+def build(one_trades: list[dict], trade_rows: list[dict], marks: list[dict], account_map: dict,
+          balances: dict, now: datetime, one_legs: list[dict] = (), usd_rates: dict | None = None) -> dict:
+    """The `risk.inputs` dict. ``balances`` is {alias: account_values row}; ``one_legs`` all ONE legs;
+    ``usd_rates`` {alias: account currency per US$} from IBKR (a non-USD account without one keeps no rate).
+
+    `one_pnl` is the P&L already realised by closed legs. ONE's report doesn't break that out, so it
+    is 0 only for a trade with no closed leg (or, from a Detail Report, no reducing transaction); otherwise the
+    trade is flagged `realized_missing`."""
+    heads = {(r["account"], r["trade_id"]): r for r in trade_rows}
+    closed: dict[tuple, int] = {}
+    closed_tx: dict[tuple, int] = {}
+    for lg in one_legs:
+        k = (lg["account"], lg.get("trade_id"))
+        if not lg.get("is_open"):
+            closed[k] = closed.get(k, 0) + 1
+        elif lg.get("closed_tx"):  # Detail Report: reducing transactions folded into the open legs (one_reader)
+            closed_tx[k] = lg["closed_tx"]
+    for k, n in closed_tx.items():
+        closed[k] = closed.get(k, 0) + n
+    trades, unmapped, unmatched = [], set(), 0
+    for t in one_trades:
+        alias = resolve_one_account(t["account"], account_map)
+        if not alias:
+            unmapped.add(t["account"])
+            continue
+        head = heads.get((t["account"], t["trade_id"])) or {}
+        legs, spots = [], []
+        for lg in t["legs"]:
+            m = _match(lg, alias, marks)
+            if m is None:
+                unmatched += 1
+            elif m["spot"] is not None:
+                spots.append(m["spot"])
+            legs.append({"qty": lg["qty"], "strike": lg["strike"], "right": lg["right"],
+                         "expiry": lg.get("expiry_listed") or lg["expiry"], "root": lg["tradingClass"],
+                         "open_price": None if lg.get("open_price_missing") else lg.get("open_price"),
+                         "mark": {"mid": m["mid"], "iv": m["iv"], "quote": m.get("quote")} if m else None})
+        margin = head.get("margin")
+        n_closed = closed.get((t["account"], t["trade_id"]), 0)
+        trades.append({"id": f"{alias}:{t['trade_id']}", "trade_id": t["trade_id"], "name": t["trade_name"],
+                       "account": alias, "underlying": t["underlying"],
+                       "strategy": _strategy(t["account"], t["trade_name"]),  # None: no card applies (counted below)
+                       "spot": spots[0] if spots else None,
+                       "margin": margin if ok(margin) and margin > 0 else None,
+                       "opened": _opened(head.get("open_date")), "legs": legs,
+                       "one_pnl": None if n_closed else 0.0, "realized_missing": bool(n_closed), "closed_legs": n_closed})
+    margins = {a: {"nav": b.get("NetLiquidation"), "excess": b.get("ExcessLiquidity"),
+                   "available": b.get("AvailableFunds"), "maint": b.get("MaintMarginReq"),
+                   "currency": b.get("currency"), "rate": _rate(b.get("currency"), (usd_rates or {}).get(a))}
+               for a, b in balances.items()}
+    return {"as_of": now.isoformat(), "source": "IBKR marks + ONE trades", "trades": trades, "margins": margins,
+            "unmatched_legs": unmatched, "unmapped_one_accounts": sorted(unmapped),
+            "unclassified_trades": sum(1 for t in trades if t["strategy"] is None)}
+
+
+def _rate(currency: str | None, ibkr: float | None) -> float | None:
+    if (currency or "").upper() == "USD":
+        return 1.0
+    return ibkr if ok(ibkr) and ibkr > 0 else None
+
+
+def read_one(settings: dict, as_of) -> tuple[list[dict], list[dict], list[dict]] | None:
+    """(open ONE trades, trade header rows, every leg) from the newest report, or None when there is none."""
+    from trading_hub.positions.service import config
+    path = one_reader.find_default_csv(config(settings)["one_export_dirs"])
+    if not path:
+        return None
+    rows: list[dict] = []
+    legs = one_reader.read_summary_report(path, collect_trades=rows, as_of=as_of)
+    return one_reader.extract_one_trades(legs), rows, legs
+
+
+def feed(st: Any, cycle: dict, now: datetime) -> dict | None:
+    """Build and store the inputs from a risk cycle's private `_feed` part. None when ONE is missing."""
+    from . import inputs
+    raw = cycle.get("_feed")
+    one = read_one(st.settings, clock.us_date(now)) if raw else None
+    if not one:
+        return None
+    from trading_hub.positions.service import config
+    data = build(one[0], one[1], raw["marks"], config(st.settings)["account_map"], raw["balances"], now, one[2],
+                 raw.get("usd_rates"))
+    closes = index_closes(st, {t["underlying"] for t in data["trades"]} | {"SPX", "VIX"}, now)
+    for t in data["trades"]:
+        if t["underlying"] in closes:
+            t["index_close"] = closes[t["underlying"]]
+    # the what-if sigma grid and overnight ±2σ: SPX from IBKR's mark on an SPX leg, else the last daily close;
+    # VIX is the last daily close (C4's index history). Missing stays missing.
+    live_spx = next((t["spot"] for t in data["trades"] if t["underlying"] == "SPX" and ok(t["spot"])), None)
+    data["spx"] = live_spx if ok(live_spx) else (closes.get("SPX") or {}).get("price")
+    data["spx_source"] = "IBKR mark" if ok(live_spx) else ((closes.get("SPX") or {}).get("date") and f"daily close {closes['SPX']['date']}")
+    data["vix"] = (closes.get("VIX") or {}).get("price")
+    data["vix_source"] = (closes.get("VIX") or {}).get("date") and f"daily close {closes['VIX']['date']}"
+    # sticky-moneyness gaps slide each leg along C4's latest recorded smile; without one the gap view says so
+    data["smiles"] = recorded_smiles(st, {t["underlying"] for t in data["trades"]})
+    # no overnight futures feed in the hub yet (ES/RTY arrive with the Desk heads-up, C8): stated, not zero
+    data["futures"] = None
+    data["futures_why"] = "no overnight futures feed yet (ES / RTY come with the Desk heads-up)"
+    return inputs.set_inputs(st, data)
+
+
+def recorded_smiles(st: Any, symbols) -> dict:
+    """{symbol: {"YYYYMMDD": [[strikes], [ivs]]}} from C4's latest recorded surface (OTM quotes with an IV)."""
+    from trading_hub.market.store import Store
+    out: dict = {}
+    try:
+        store = Store(st.con, st.lock)
+        for s in symbols:
+            snap = store.query("SELECT id FROM snaps WHERE symbol=? ORDER BY date DESC, id DESC LIMIT 1", (s,))
+            if not snap:
+                continue
+            by: dict = {}
+            for r in store.query("SELECT expiry, strike, iv FROM quotes WHERE snap_id=? AND iv IS NOT NULL ORDER BY expiry, strike",
+                                 (snap[0]["id"],)):
+                ks, ivs = by.setdefault(str(r["expiry"])[:8], ([], []))
+                if not ks or r["strike"] != ks[-1]:
+                    ks.append(float(r["strike"]))
+                    ivs.append(float(r["iv"]))
+            out[s] = {e: [ks, ivs] for e, (ks, ivs) in by.items() if len(ks) >= 5}
+    except Exception:  # noqa: BLE001  no recorded surface: legs keep their own IV and the gap view says so
+        return out
+    return {s: v for s, v in out.items() if v}
+
+
+def index_closes(st: Any, symbols, now: datetime | None = None) -> dict:
+    """{symbol: {price, date, source}}: the latest daily close in C4's index history (F49's close-below-shorts
+    exit). A symbol with no history, or whose last close is older than the session before the last completed one
+    (Market data not refreshed), is left out, so the plan reports that rule as unchecked and SPX/VIX stay missing."""
+    from trading_hub.core import calendar as nyse
+    from trading_hub.market.store import Store
+    oldest = nyse.previous_trading_day(nyse.last_completed_session(now)).isoformat() if now else None
+    out = {}
+    try:
+        store = Store(st.con, st.lock)
+        for s in symbols:
+            ser = store.series(s).dropna()
+            if len(ser) and (oldest is None or str(ser.index[-1])[:10] >= oldest):
+                out[s] = {"price": float(ser.iloc[-1]), "date": str(ser.index[-1]), "source": "daily close, index history"}
+    except Exception:  # noqa: BLE001  no history: the rule stays unchecked, never passed
+        return out
+    return out

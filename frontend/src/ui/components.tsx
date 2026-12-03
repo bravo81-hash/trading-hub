@@ -1,6 +1,6 @@
 // Shared building blocks (style checklist item 2). Tabs compose these; they don't restyle them.
 import { ReactNode, useEffect } from "react";
-import { age } from "./fmt";
+import { age, pnl, signClass } from "./fmt";
 
 /** Missing data: an em dash with the reason on hover. Never 0, never PASS. */
 export function Missing({ why }: { why: string }) {
@@ -122,6 +122,27 @@ export function Table<R>(props: { columns: Column<R>[]; rows: R[] | null | undef
           })
         )}
       </tbody>
+    </table>
+  );
+}
+
+/** Heatmap table: P&L cells tinted green/red by size against the largest cell (token colours only). */
+export type HeatRow = { key: string; label: ReactNode; title?: string; strong?: boolean; cells: number[]; cellTitle: (j: number) => string };
+export function HeatTable({ corner, cols, rows }: { corner: ReactNode; cols: { key: string; label: ReactNode; title?: string }[]; rows: HeatRow[] }) {
+  const full = Math.max(1, ...rows.flatMap((r) => r.cells.map(Math.abs)));
+  return (
+    <table className="heat">
+      <thead><tr><th>{corner}</th>{cols.map((c) => <th key={c.key} className="r" title={c.title}>{c.label}</th>)}</tr></thead>
+      <tbody>{rows.map((r) => (
+        <tr key={r.key} style={r.strong ? { fontWeight: 600 } : undefined}>
+          <td className={r.strong ? "" : "muted"} title={r.title}>{r.label}</td>
+          {r.cells.map((v, j) => {
+            const w = Math.round(Math.min(Math.abs(v) / full, 1) * 40);
+            const bg = `color-mix(in srgb, var(${v >= 0 ? "--green" : "--red"}) ${w}%, transparent)`;
+            return <td key={j} className={`r num ${signClass(v)}`} style={{ background: bg }} title={r.cellTitle(j)}>{pnl(v)}</td>;
+          })}
+        </tr>
+      ))}</tbody>
     </table>
   );
 }
