@@ -15,8 +15,8 @@ from trading_hub.api import positions as positions_api
 from trading_hub.api import review as review_api
 from trading_hub.api import risk as risk_api
 from trading_hub.api import risk_trades as risk_trades_api
-from trading_hub.api import stocks as stocks_api
 from trading_hub.api import stage as stage_api
+from trading_hub.api import stocks as stocks_api
 from trading_hub.core import clock, security
 from trading_hub.core.single_instance import InstanceLock
 from trading_hub.core.tws import TwsService, port_mode
