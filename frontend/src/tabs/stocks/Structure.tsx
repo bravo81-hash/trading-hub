@@ -1,0 +1,125 @@
+// G5-G9: structure cards for one chart: comparison table, payoff chart, risk tiles, notes in expanders.
+import { ReactNode, useEffect, useMemo, useState } from "react";
+import { Column, Info, Pill, Table, Tag, Tile, V } from "../../ui/components";
+import { greek, money, num, pct, pnl } from "../../ui/fmt";
+import { useHub } from "../../shell/context";
+import { ivTone, liqTone, ok, smsfTone, stateTone } from "./data";
+import { PayoffChart, grid } from "./parts";
+import type { StructRow, Structure } from "./types";
+
+const per = (x: number | null | undefined) => (ok(x) ? x * 100 : null);   // per-share prices -> $ per structure (x100)
+
+/** Plain-English kind: debit or credit, from the net price. */
+const netText = (s: Structure) => (ok(s.net_mid) ? `${s.net_mid >= 0 ? "debit" : "credit"} ${money(Math.abs(s.net_mid * 100))}` : null);
+
+export function RowsTable({ rows, selected, onSelect, empty, compact }: { rows: StructRow[] | null; selected: string | null; onSelect: (r: StructRow) => void; empty?: string; compact?: boolean }) {
+  const cols: Column<StructRow>[] = [
+    { key: "t", label: "Ticker", render: (r) => <><b>{r.cs.ticker}</b>{r.held && <span className="tag" title="Already held (read-only positions)">held</span>}{r.manual && <span className="tag">manual</span>}</> },
+    { key: "s", label: "Chart state", render: (r) => <Pill tone={stateTone(r.cs.state)}>{r.cs.state}</Pill> },
+    { key: "iv", label: "IV vs HV", title: "ATM implied vol ÷ realised vol. Cheap < 0.95, rich > 1.3.", render: (r) => <><Pill tone={ivTone(r.iv.regime)}>{r.iv.regime}</Pill> <V v={ok(r.iv.ratio) ? r.iv.ratio.toFixed(2) : null} why="no implied vol" /></> },
+    { key: "b", label: "Best structure", render: (r) => r.top[0] ? <span title={r.top[0].summary}>{r.top[0].name}</span> : <span className="muted" title={r.no_trade ?? "no structure passed the checks"}>{r.no_trade ? "No trade" : "none"}</span> },
+    { key: "l", label: "Liquidity", render: (r) => r.top[0] ? <Pill tone={liqTone(r.top[0].liquidity)}>{r.top[0].liquidity}</Pill> : <V v={null} why="no structure built" /> },
+    { key: "sm", label: "SMSF", render: (r) => r.top[0] ? <span title={r.top[0].smsf_note}><Pill tone={smsfTone(r.top[0].smsf)}>{r.top[0].smsf}</Pill></span> : <V v={null} why="no structure built" /> },
+    { key: "ml", label: "Max loss", align: "r", render: (r) => <V v={money(per(r.top[0]?.max_loss))} why="no structure or no fixed maximum" /> },
+    { key: "mp", label: "Max profit", align: "r", render: (r) => <V v={money(per(r.top[0]?.max_profit))} why="no structure, or the profit has no fixed cap" /> },
+    { key: "rr", label: "R : R", align: "r", render: (r) => <V v={ok(r.top[0]?.rr) ? `${r.top[0].rr!.toFixed(1)} : 1` : null} why="reward-to-risk not defined" /> },
+  ];
+  if (compact) cols.splice(cols.findIndex((c) => c.key === "mp"), 1);
+  return <div style={{ overflowX: "auto" }}><Table columns={cols} rows={rows} rowKey={(r) => r.cs.ticker} selected={selected} onRowClick={onSelect} empty={empty ?? "No names passed the screen."} missingWhy="structurer not run yet" /></div>;
+}
+
+function Expander({ title, children }: { title: ReactNode; children: ReactNode }) {
+  return (
+    <details style={{ background: "var(--panel2)", borderRadius: 8, padding: "5px 8px" }}>
+      <summary style={{ cursor: "pointer", fontWeight: 600, fontSize: 12 }}>{title}</summary>
+      <div className="muted" style={{ marginTop: 4, fontSize: 12, display: "grid", gap: 3 }}>{children}</div>
+    </details>
+  );
+}
+
+/** One chart's full set: levels strip, structure table, payoff + risk tiles for the chosen card. */
+export function StructureDetail({ row, account }: { row: StructRow; account: string }) {
+  const [i, setI] = useState(0);
+  useEffect(() => setI(0), [row.cs.ticker]);
+  const s = row.top[Math.min(i, Math.max(0, row.top.length - 1))] as Structure | undefined;
+  const { openDrawer } = useHub();
+  const cs = row.cs;
+  const cols: Column<Structure>[] = useMemo(() => [
+    { key: "n", label: "Structure", render: (x) => <><b>{x.name}</b>{x.estimated && <span className="tag" title="Priced by a model for the later-dated legs, not quotes">model</span>}</> },
+    { key: "e", label: "Expiry", render: (x) => <span className="num">{x.expiry} <span className="dim">{x.dte}d</span></span> },
+    { key: "net", label: "Net", align: "r", render: (x) => <V v={netText(x)} why="no net price" /> },
+    { key: "mp", label: "Max profit", align: "r", render: (x) => <V v={money(per(x.max_profit))} why="no fixed cap" /> },
+    { key: "ml", label: "Max loss", align: "r", render: (x) => <V v={money(per(x.max_loss))} why="no fixed maximum" /> },
+    { key: "rr", label: "R : R", align: "r", render: (x) => <V v={ok(x.rr) ? `${x.rr.toFixed(1)} : 1` : null} why="not defined" /> },
+    { key: "f", label: "Friction", align: "r", title: "Round-trip cost as % of the width (or of the debit when there is no width)", render: (x) => <V v={pct(x.friction_pct_width ?? x.friction_pct_debit)} why="no quotes to price friction" /> },
+    { key: "l", label: "Liquidity", render: (x) => <span title={x.liquidity_note}><Pill tone={liqTone(x.liquidity)}>{x.liquidity}</Pill></span> },
+    { key: "sm", label: account.toUpperCase() === "SMSF" ? "SMSF (this account)" : "SMSF", render: (x) => <span title={x.smsf_note}><Pill tone={smsfTone(x.smsf)}>{x.smsf}</Pill></span> },
+  ], [account]);
+
+  const openContext = () => openDrawer({
+    title: <>{cs.ticker} <Pill tone={stateTone(cs.state)}>{cs.state}</Pill></>,
+    sub: <>{row.chain.source} · fetched {row.chain.fetched ?? "—"}</>,
+    body: (
+      <>
+        <Expander title="Why this chart state">{cs.reasons.map((r) => <div key={r}>{r}</div>)}{cs.also.map((r) => <div key={r}>Also: {r}</div>)}</Expander>
+        <Expander title="Implied vs realised volatility"><div>{row.iv.basis}</div></Expander>
+        <Expander title="Option chain notes">{row.chain.notes.map((n) => <div key={n}>{n}</div>)}</Expander>
+        {row.skipped.length > 0 && <Expander title={`Structures skipped (${row.skipped.length})`}>{row.skipped.map(([n, why]) => <div key={n}><b>{n}</b>: {why}</div>)}</Expander>}
+        {row.plan.length > 0 && <Expander title="Order of preference for this state">{row.plan.map((n, k) => <div key={n}>{k + 1}. {n}</div>)}</Expander>}
+      </>
+    ),
+  });
+
+  return (
+    <div style={{ display: "grid", gap: 10 }}>
+      <div className="tiles">
+        <Tile label="Spot" value={money(cs.close)} why="no close" sub={<>{cs.date} · {cs.tier}</>} onClick={openContext} info="Click for the chart-state reasons, IV basis and chain notes." />
+        <Tile label="Support" info="The level the 'wrong if' rule uses." value={money(cs.support)} why="no support level" sub={<>50d {money(cs.ma50) ?? "—"} · 200d {money(cs.ma200) ?? "—"}</>} />
+        <Tile label="ATR(14)" info="Average true range: a typical daily move." value={money(cs.atr)} why="no ATR" sub={<>{ok(cs.ext_atr) ? `${cs.ext_atr.toFixed(1)} ATR above the 20d` : "—"}</>} />
+        <Tile label="ATM implied vol" value={pct(row.iv.iv)} why="no two-sided quotes for the at-the-money strike" sub={<>HV20 {pct(row.iv.hv20) ?? "—"} · {row.iv.regime}</>} />
+        <Tile label="Earnings" value={row.chain.earnings ?? "none seen"} why="" sub={row.chain.earnings ? "check before holding through" : "none in the chain window"} />
+        <Tile label="Positions" value={row.held || "not held"} why="" sub={row.held_detail.length ? row.held_detail.join(" · ") : "read-only positions"} />
+      </div>
+      {row.no_trade && <div className="note">No trade: {row.no_trade}</div>}
+      {row.top.length > 0 && (
+        <div style={grid("minmax(0, 1.25fr) minmax(0, 1fr)")}>
+          <div className="panel">
+            <div className="ph"><h3>Structures<Info text="Ranked cards for this chart state and IV regime. Prices are mid quotes per 1 structure (100 shares). Click one for its payoff." /></h3></div>
+            <Table columns={cols} rows={row.top} rowKey={(x) => x.key + x.expiry} selected={s ? s.key + s.expiry : null} onRowClick={(x) => setI(row.top.indexOf(x))} />
+          </div>
+          {s && (
+            <div className="panel">
+              <div className="ph"><h3>{s.name} payoff<Info text="Profit or loss at the first expiry across prices. Later-dated legs use Black-Scholes, so diagonals are a model, not a quote." /></h3>{s.estimated && <Tag kind="model" />}</div>
+              {s.payoff ? <PayoffChart x={s.payoff.x} y={s.payoff.y} spot={s.spot} breakevens={s.breakevens ?? []} height={190} /> : <div className="muted">Payoff not available for this card.</div>}
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 6, marginTop: 6 }}>
+                <div className="card"><div className="note">Max loss</div><V v={pnl(ok(s.max_loss) ? -s.max_loss * 100 : null)} why="no fixed maximum" className="dn" /></div>
+                <div className="card"><div className="note">Max profit</div><V v={pnl(per(s.max_profit))} why="no fixed cap" className="up" /></div>
+                <div className="card"><div className="note">Breakeven</div><V v={s.breakevens?.length ? s.breakevens.map((b) => b.toFixed(2)).join(" / ") : null} why="no breakeven in range" /></div>
+                <div className="card"><div className="note">Net Δ · Θ · ν</div>
+                  <span style={{ display: "inline-flex", gap: 6 }}>
+                    <V v={greek(s.greeks?.delta ?? null) ?? null} why={s.greeks_note || "no delta in the quotes"} />·
+                    <V v={num(s.greeks?.theta ?? null, 1) ?? null} why={s.greeks_note || "no theta in the quotes"} />·
+                    <V v={num(s.greeks?.vega ?? null, 1) ?? null} why={s.greeks_note || "no vega in the quotes"} />
+                  </span></div>
+              </div>
+              <div style={{ display: "grid", gap: 4, marginTop: 8 }}>
+                <div className="note">{s.summary} · crossing to the natural price costs {pct(s.entry_cost_pct) ?? "—"} of the width <Info text="Legs, quotes and what to check in TWS. Read-only: nothing is placed from here." /></div>
+                {s.rules?.length > 0 && <Expander title="Rules for this structure">{s.rules.map((r) => <div key={r}>{r}</div>)}</Expander>}
+                {s.notes?.length > 0 && <Expander title={`Notes (${s.notes.length})`}>{s.notes.map((r) => <div key={r}>{r}</div>)}</Expander>}
+                <Expander title="Legs and quotes">
+                  <table><thead><tr><th>Leg</th><th className="r">Bid</th><th className="r">Ask</th><th className="r">Δ</th><th className="r">IV</th></tr></thead>
+                    <tbody>{s.legs.map((l) => (
+                      <tr key={`${l.expiry}${l.strike}${l.right}`}><td>{l.qty > 0 ? "+" : "−"}{Math.abs(l.qty)} {l.expiry} {l.strike}{l.right}{l.stale && <span className="tag" title="One-sided or zero-bid quote">stale</span>}</td>
+                        <td className="r"><V v={num(l.bid, 2)} why="no bid" /></td><td className="r"><V v={num(l.ask, 2)} why="no ask" /></td>
+                        <td className="r"><V v={num(l.delta, 2)} why="no Greeks" /></td><td className="r"><V v={ok(l.iv) ? pct(l.iv * 100) : null} why="no implied vol" /></td></tr>
+                    ))}</tbody></table>
+                  {s.tv && <a className="link" href={s.tv} target="_blank" rel="noreferrer">Open the chart in TradingView ↗</a>}
+                </Expander>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
