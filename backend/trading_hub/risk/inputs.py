@@ -1,0 +1,62 @@
+"""What the C3 views price from: open trades with leg marks, spots, account margin, VIX/SPX, futures
+and the recorded smile. One dict, set by whoever reads the marks (`set_inputs`), or loaded from a
+synthetic file named in settings (`risk.demo_inputs`, for screenshots and demo mode). Missing until
+then: every route says "missing", never an empty or zero book.
+
+Shape (all optional except trades):
+  {"as_of": iso-aware, "source": str,
+   "trades": [{"id", "trade_id", "name", "account" (alias), "underlying", "strategy", "spot", "margin",
+               "one_pnl", "opened" (iso-aware), "entry_spot", "full_pnl", "full_at", "last_pnl",
+               "new_since_close", "adjustments", "index_close": {price, date, source},
+               "legs": [{"qty", "strike", "right", "expiry" (YYYY-MM-DD), "root", "am_settled"?,
+                         "open_price", "mark": {"mid", "iv"}}]}],
+   "margins": {alias: {nav, excess, available, maint, currency, rate}},
+   "vix": float, "spx": float, "futures": {"chg": {"SPX": %, "RUT": %}, "ts": iso},
+   "smiles": {underlying: {"YYYYMMDD": [[strikes], [ivs]]}}, "stats": {"speed": {...}, "by_dte": {...}}}
+"""
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+from trading_hub import config
+
+from .model import normalise
+
+ACCOUNT_ID = re.compile(r"\b(?:DU|DF|U|F)\d{5,}\b")  # IBKR account numbers: never past this point
+
+
+def validate(data: dict) -> dict:
+    """Normalise trades and refuse anything that looks like a raw account ID."""
+    if not isinstance(data, dict) or not isinstance(data.get("trades"), list):
+        raise ValueError("risk inputs need a list of trades")
+    blob = json.dumps(data, default=str)
+    if ACCOUNT_ID.search(blob):
+        raise ValueError("risk inputs carry what looks like an IBKR account ID: map it to an alias first")
+    return {**data, "trades": [normalise(t) for t in data["trades"]]}
+
+
+def set_inputs(st, data: dict) -> dict:
+    """Store new inputs for every C3 view and mark the marks source fresh."""
+    v = validate(data)
+    st.extras["risk_inputs"] = v
+    st.fresh.ok("risk_marks", v.get("source"))
+    return v
+
+
+def current(st) -> dict | None:
+    """The inputs in use, or None (missing). A demo file is read once and labelled as such."""
+    v = st.extras.get("risk_inputs")
+    if v is not None:
+        return v
+    path = ((st.settings.get("risk") or {}).get("demo_inputs"))
+    if not path:
+        return None
+    p = Path(path).expanduser()
+    p = p if p.is_absolute() else config.root() / p
+    v = validate(json.loads(p.read_text(encoding="utf-8")))
+    v["source"] = f"demo: {p.name}"
+    v["demo"] = True
+    st.extras["risk_inputs"] = v
+    return v
