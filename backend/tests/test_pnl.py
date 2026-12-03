@@ -280,3 +280,15 @@ def test_config_flow_with_yaml_date(st, monkeypatch):
     from trading_hub.api import pnl as pnl_api
     fake = NS(settings={"accounts": ACCTS, "pnl": {"cash_flows": [{"date": date(2026, 8, 18), "account": "MGN", "amount": 5}]}})
     assert pnl_api._config_flows(fake) == [{"date": "2026-08-18", "account": "U1111111", "amount": 5}]
+
+
+def test_capture_stores_daily_audusd_from_ibkr_exchange_rate(st):
+    seed_close(st)
+    ib = book()
+    ib._values = [av("U1111111", "NetLiquidation", 101000, "AUD"), av("U1111111", "ExchangeRate", 1.5, "USD")]
+    asyncio.run(today.collect(ib, st, alias, THU_2PM))
+    assert st.q("SELECT * FROM fx_daily") == [{"date": "2026-08-20", "pair": "AUDUSD", "close": pytest.approx(1 / 1.5)}]
+    ib._values = [v for v in ib._values if v.tag != "ExchangeRate"]  # no rate: nothing guessed or kept from elsewhere
+    st.w("DELETE FROM fx_daily")
+    asyncio.run(today.collect(ib, st, alias, THU_2PM))
+    assert st.q("SELECT * FROM fx_daily") == []

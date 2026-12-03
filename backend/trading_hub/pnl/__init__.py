@@ -33,6 +33,17 @@ CREATE TABLE IF NOT EXISTS contract_values (
 );
 CREATE TABLE IF NOT EXISTS pnl_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """)
+# Daily FX from IBKR's own ExchangeRate at each P&L capture (C7 converts AUD NAV with it).
+# pair 'AUDUSD' = US dollars per Australian dollar. The day's last capture wins (the close).
+db.migration("pnl:2", """
+CREATE TABLE IF NOT EXISTS fx_daily (
+    date  TEXT NOT NULL,            -- US session date (YYYY-MM-DD)
+    pair  TEXT NOT NULL,            -- e.g. AUDUSD
+    close REAL NOT NULL,
+    PRIMARY KEY (date, pair)
+);
+""")
+
 
 freshness.register("ibkr_pnl", "IBKR P&L", 10)
 # A day's statement is out the next morning; two days late means something is wrong.

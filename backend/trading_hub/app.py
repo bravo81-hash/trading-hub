@@ -11,6 +11,7 @@ from trading_hub import config, state
 from trading_hub.api import market as market_api
 from trading_hub.api import pnl as pnl_api
 from trading_hub.api import positions as positions_api
+from trading_hub.api import review as review_api
 from trading_hub.api import risk as risk_api
 from trading_hub.api import risk_trades as risk_trades_api
 from trading_hub.api import stocks as stocks_api
@@ -49,6 +50,7 @@ app = FastAPI(title="trading-hub", version="0.1.0", lifespan=lifespan)
 app.include_router(positions_api.router)
 app.include_router(risk_api.router)
 app.include_router(pnl_api.router)
+app.include_router(review_api.router)
 app.include_router(risk_trades_api.router)  # C3 Risk trades
 app.include_router(stocks_api.router)
 app.include_router(market_api.router)  # C4 Market

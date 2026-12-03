@@ -87,9 +87,10 @@ def universes(S: dict, pos: dict) -> dict:
     }
 
 
-def run_scan(S: dict, pos: dict, params: dict, tws=None, fresh=None, frames_override=None) -> dict:
+def run_scan(S: dict, pos: dict, params: dict, tws=None, fresh=None, frames_override=None, journal=None) -> dict:
     """G1/G13: one PV scan. params: mode, lists, use_defaults, pasted (text), extra_text ({name: TradingView export}),
-    force, r2000, asof, refresh_evidence, demo."""
+    force, r2000, asof, refresh_evidence, demo. `journal` is C7's PV paper log (G10a); the pipeline skips it for demo,
+    as-of replays and overridden frames."""
     lists = list(params.get("lists") or [])
     extra = dict(params.get("extra_text") or {})
     held = sorted(pos.get("agg") or {})
@@ -107,7 +108,7 @@ def run_scan(S: dict, pos: dict, params: dict, tws=None, fresh=None, frames_over
                          pasted, extra, bool(params.get("force")),
                          frames_override=frames_override, demo=demo, asof=params.get("asof") or None,
                          refresh_evidence=bool(params.get("refresh_evidence")), r2000=bool(params.get("r2000")),
-                         tws=tws)
+                         tws=tws, journal=journal)
     except Exception as e:
         if fresh is not None:
             fresh.failed("stocks_bars", f"{type(e).__name__}: {e}")
