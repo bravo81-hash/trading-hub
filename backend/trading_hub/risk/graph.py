@@ -110,7 +110,7 @@ def what_if(trades: list[dict], now: datetime, vix: float | None, spx: float | N
     """C6 book what-if: ±1-2σ SPX moves (σ from the VIX over the horizon) by IV shift, and per account
     the worst cell against NAV and excess liquidity. `margins`: {alias: {nav, excess, available, rate, currency}}."""
     # from: od web/risk.js:390 (whatIf)
-    T, _ = _book(trades, now, account, rut_beta)
+    T, skipped = _book(trades, now, account, rut_beta)
     if not ok(vix) or not ok(spx) or not T:
         return {"status": "missing", "why": "no VIX or SPX close to size the moves from, or no open trades"}
     sd = vix / 100 * math.sqrt(horizon_days / 365)
@@ -137,7 +137,10 @@ def what_if(trades: list[dict], now: datetime, vix: float | None, spx: float | N
                      "worst": worst, "nav_pct": 100 * worst * rate / nav if nav and rate else None,
                      "excess": m.get("excess"), "available": m.get("available"), "currency": cur,
                      "excess_after": m["excess"] + worst * rate if ok(m.get("excess")) and rate else None,
-                     "rate_missing": rate is None})
-    return {"status": "ok", "model": True, "sd_pct": 100 * sd, "horizon_days": horizon_days, "vix": vix, "spx": spx,
+                     "rate_missing": rate is None,
+                     # trades of this account left out for want of a price: its row covers only the rest
+                     "unpriced": sum(1 for x in trades if x.get("account") == a) - len(tt)})
+    # the grid covers only priced trades: `partial` names the ones left out, so it is never read as the whole book
+    return {"status": "ok", "model": True, "partial": skipped, "sd_pct": 100 * sd, "horizon_days": horizon_days, "vix": vix, "spx": spx,
             "sds": list(WI_SD), "spx_levels": [spx * (1 + k * sd) for k in WI_SD],
             "ivs": [{"pts": p, "label": lab} for p, lab in WI_IV], "grid": grid(T), "accounts": rows}

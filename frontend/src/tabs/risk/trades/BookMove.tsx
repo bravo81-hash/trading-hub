@@ -2,7 +2,7 @@
 import type * as echarts from "echarts";
 import { useMemo, useState } from "react";
 import { Chart } from "../../../ui/Chart";
-import { Column, HeatTable, Panel, Pill, Table, Tile, V } from "../../../ui/components";
+import { Banner, Column, HeatTable, Panel, Pill, Table, Tile, V } from "../../../ui/components";
 import { money, num, pct, pnl, signClass } from "../../../ui/fmt";
 import { useHub } from "../../../shell/context";
 import { Head, Knob, State, grid, tok } from "./common";
@@ -77,6 +77,7 @@ export default function BookMoveView() {
             <Panel title={`Book curve · ${ok.account}`}>
               <Chart option={option} style={{ height: 320 }} />
             </Panel>
+            {w?.status === "ok" && w.partial.length > 0 && <Banner tone="a" title={`Partial what-if: ${w.partial.length} trade${w.partial.length > 1 ? "s" : ""} not priced and left out`}>{w.partial.join(" · ")}</Banner>}
             <Panel title="What-if: SPX ±2σ × IV" info={w?.status === "ok" ? `σ = VIX ${num(w.vix, 1)} over ${w.horizon_days} day(s) = ${pct(w.sd_pct, false, 2)}. Rows shift IV by points; joint row moves IV with the market.` : undefined}>
               {w?.status !== "ok" ? <State m={null} err={w?.why ?? "no VIX or SPX in the inputs"} /> : (
                 <HeatTable corner="IV"

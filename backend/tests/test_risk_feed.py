@@ -214,3 +214,15 @@ def test_stale_index_closes_are_left_out():
     now = datetime(2026, 12, 2, 18, 0, tzinfo=clock.ET)  # last completed session 2 Dec; 1 Dec still counts
     got = feed.index_closes(st, {"SPX", "VIX"}, now)
     assert "SPX" not in got and got["VIX"]["price"] == 15.0
+
+
+def test_mixed_book_what_if_and_gap_say_partial():
+    from trading_hub.risk import gap, graph
+    raw = cycle()["_feed"]
+    tr = one_trades()[:1]
+    other = {**tr[0], "trade_id": "8", "legs": [one_leg(-1, 5000.0, "P", expiry="20261218")]}
+    data = inputs.validate(feed.build(tr + [other], ROWS, raw["marks"], ONE_MAP, raw["balances"], NOW))
+    w = graph.what_if(data["trades"], NOW, 18.0, 6400.0, margins=data["margins"])
+    assert w["status"] == "ok" and w["partial"] and w["accounts"][0]["unpriced"] == 1
+    g = gap.gap_grid(data["trades"], NOW)
+    assert g["unpriced_total"] == 1 and g["n_trades"] == 1
