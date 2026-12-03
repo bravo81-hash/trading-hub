@@ -1,4 +1,4 @@
-# N2: starts trading-hub when TWS (or IB Gateway) starts, then opens it in the browser.
+# N2: starts trading-hub when TWS, IB Gateway or TradingView starts, then opens it in the browser.
 # Installed at login by install-launcher.ps1 (a shortcut in your Startup folder). Remove with uninstall-launcher.ps1.
 # Ported from options-desk desk-launcher.ps1, TM tws_watcher.pyw and FLY fly-launcher.ps1: one launcher for one app.
 param([int]$Port = 8800)
@@ -6,7 +6,8 @@ param([int]$Port = 8800)
 $root     = Split-Path $PSScriptRoot -Parent
 $backend  = Join-Path $root 'backend'
 $url      = "http://127.0.0.1:$Port/"
-$watch    = @('tws', 'ibgateway')   # process names
+$watch    = @('tws', 'ibgateway', 'TradingView')   # process names (TradingView desktop app)
+$settle   = @{ tws = 90; ibgateway = 90; TradingView = 5 }   # seconds to wait after the app starts
 $interval = 5                       # seconds between checks
 $quiet    = 15                      # minutes: don't reopen the page twice for one start
 
@@ -37,8 +38,9 @@ while ($true) {
         $running = [bool](Get-Process -Name $p -ErrorAction SilentlyContinue)
         if ($running -and -not $was[$p] -and ((Get-Date) - $lastOpen).TotalMinutes -ge $quiet) {
             # TWS needs ~90 s to finish logging in; a client connecting earlier can get fills without a
-            # timezone (TWS Matcher lesson), so wait before the hub talks to it
-            Start-Sleep -Seconds 90
+            # timezone (TWS Matcher lesson), so wait before the hub talks to it. TradingView needs no wait:
+            # the hub starts at once and connects to TWS whenever TWS is up.
+            Start-Sleep -Seconds $settle[$p]
             if (Start-Hub) { Start-Process $url; $lastOpen = Get-Date }
         }
         $was[$p] = $running

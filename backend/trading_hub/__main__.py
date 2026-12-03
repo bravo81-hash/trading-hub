@@ -56,6 +56,11 @@ def main(argv: list[str] | None = None) -> int:
     from trading_hub import config, state
     if a.cmd == "serve":
         import uvicorn
+        if sys.stdout is None or sys.stderr is None:
+            # pythonw (the launcher) has no console: uvicorn's log setup would crash, so log to data/hub.log
+            log = config.root() / "data" / "hub.log"
+            log.parent.mkdir(parents=True, exist_ok=True)
+            sys.stdout = sys.stderr = open(log, "a", encoding="utf-8", buffering=1)  # noqa: SIM115  kept open for the run
         uvicorn.run("trading_hub.app:app", host="127.0.0.1", port=int((config.load_settings().get("app") or {}).get("port", 8800)))
         return 0
     st = state.get()

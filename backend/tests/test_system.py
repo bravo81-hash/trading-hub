@@ -167,3 +167,21 @@ def test_built_page_is_served_outside_api_only(tmp_path, monkeypatch):
     assert c.get("/").text == "<html>hub</html>" and c.get("/a.js").text == "js"
     assert c.get("/%2e%2e/%2e%2e/settings.local.yaml").text == "<html>hub</html>"  # never outside the build folder
     assert c.get("/api/market/refresh").status_code == 405  # API routes unchanged
+
+
+def test_serve_without_a_console_logs_to_a_file(monkeypatch, tmp_path):
+    """pythonw (the launcher) has no stdout/stderr; serve must not crash in uvicorn's log setup."""
+    import sys
+
+    import uvicorn
+
+    from trading_hub import __main__ as cli
+    from trading_hub import config
+    seen = {}
+    monkeypatch.setattr(config, "root", lambda: tmp_path)
+    monkeypatch.setattr(sys, "stdout", None)
+    monkeypatch.setattr(sys, "stderr", None)
+    monkeypatch.setattr(uvicorn, "run", lambda *a, **k: seen.update(out=sys.stdout))
+    assert cli.main(["serve"]) == 0
+    assert seen["out"] is not None and (tmp_path / "data" / "hub.log").exists()
+    seen["out"].close()
