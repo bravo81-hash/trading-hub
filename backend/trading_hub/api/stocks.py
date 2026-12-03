@@ -189,14 +189,22 @@ def post_iv_sweep(body: SweepIn) -> dict:
     if body.force:
         tickers, hv, spots = IVA.universe(S, b)
         day = IVA.sweep_day()
+        with IVA._LOCK:  # one sweep at a time, forced or automatic (Codex on #18)
+            th = IVA._STATE.get("thread")
+            if th is not None and th.is_alive():
+                return {"status": "already running", **SV.jsonable(IVA.status(S, b))}
 
-        def work():
-            try:
-                r = IVA.run_sweep(S, day, tickers, hv, spots)
-                st.fresh.ok("iv_sweep", f"{r.get('saved', 0)} saved")
-            except Exception as exc:  # noqa: BLE001
-                st.fresh.failed("iv_sweep", f"{type(exc).__name__}: {exc}")
-        threading.Thread(target=work, name="stocks-iv-sweep", daemon=True).start()
+            def work():
+                try:
+                    r = IVA.run_sweep(S, day, tickers, hv, spots)
+                    st.fresh.ok("iv_sweep", f"{r.get('saved', 0)} saved")
+                except Exception as exc:  # noqa: BLE001
+                    st.fresh.failed("iv_sweep", f"{type(exc).__name__}: {exc}")
+                finally:
+                    IVA._STATE["running"] = False
+            th = threading.Thread(target=work, name="stocks-iv-sweep", daemon=True)
+            IVA._STATE.update(thread=th, day=day, running=True)
+            th.start()
         return {"status": "started", **SV.jsonable(IVA.status(S, b))}
     return SV.jsonable(IVA.maybe_start(S, b))
 
