@@ -147,7 +147,7 @@ def build(one_trades: list[dict], trade_rows: list[dict], marks: list[dict], acc
                 spots.append(m["spot"])
             legs.append({"qty": lg["qty"], "strike": lg["strike"], "right": lg["right"],
                          "expiry": lg.get("expiry_listed") or lg["expiry"], "root": lg["tradingClass"],
-                         "open_price": lg.get("open_price"),
+                         "open_price": None if lg.get("open_price_missing") else lg.get("open_price"),
                          "mark": {"mid": m["mid"], "iv": m["iv"], "quote": m.get("quote")} if m else None})
         margin = head.get("margin")
         n_closed = closed.get((t["account"], t["trade_id"]), 0)

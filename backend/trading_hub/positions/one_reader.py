@@ -149,6 +149,9 @@ def parse_leg_row(row: list[str], cols: dict | None = None,
     # Price; those transactions are collapsed to the remaining open position
     # by _collapse_detail_transactions().
     avg_open = _f(g("AvgOpenPrice") or g("Price"))
+    # a blank or unreadable price stays 0.0 for reconciliation (as TM did) but is flagged so Risk shows the trade's
+    # P&L as missing instead of costing the leg at zero (Codex on #17)
+    price_missing = _f(g("AvgOpenPrice") or g("Price"), None) is None
     close_date = g("CloseDate").strip()
 
     if not symbol or qty == 0:
@@ -183,6 +186,7 @@ def parse_leg_row(row: list[str], cols: dict | None = None,
         "multiplier": DEFAULT_MULTIPLIER,
         "qty": signed,
         "open_price": avg_open,              # ONE's recorded per-share commit price
+        **({"open_price_missing": True} if price_missing else {}),
         "is_open": is_open,
         "is_expired": expired,
         "unsettled_in_one": unsettled,
@@ -228,6 +232,8 @@ def _collapse_detail_transactions(legs: list[dict]) -> list[dict]:
         # A partial reduction leaves the remaining position's entry unchanged.
         b["qty"] = new_qty
         b["leg"] = {**b["leg"], "trade_name": lg.get("trade_name")}
+        if lg.get("open_price_missing"):
+            b["leg"]["open_price_missing"] = True
 
     out = []
     for b in buckets.values():

@@ -248,3 +248,17 @@ def test_detail_report_reductions_mark_realized_missing_and_no_margin_is_listed(
     assert plans.plans(data["trades"], NOW) == []
     u = plans.unpriced(data["trades"], NOW)
     assert [x["id"] for x in u] == [data["trades"][0]["id"]] and "margin" in u[0]["why"]
+
+
+def test_blank_one_entry_price_leaves_the_trade_unpriced():
+    """Codex round 7 on #17: a blank AvgOpenPrice/Price is flagged, not costed at zero."""
+    from trading_hub.risk import plans
+    raw = cycle()["_feed"]
+    tr = one_trades()[:1]
+    data = feed.build(tr, ROWS, raw["marks"], ONE_MAP, raw["balances"], NOW)
+    assert all(lg["open_price"] is not None for lg in data["trades"][0]["legs"])
+    tr[0]["legs"][0] = {**tr[0]["legs"][0], "open_price": 0.0, "open_price_missing": True}
+    data = inputs.validate(feed.build(tr, ROWS, raw["marks"], ONE_MAP, raw["balances"], NOW))
+    t = prep(data["trades"][0], NOW)
+    assert t["priced"] is False and "entry price" in t["unpriced_why"]
+    assert "entry price" in plans.unpriced(data["trades"], NOW)[0]["why"]
