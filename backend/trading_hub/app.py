@@ -32,7 +32,7 @@ async def lifespan(_: FastAPI):
         st.tws.start()
     loop = asyncio.get_running_loop()
     cycles = [loop.create_task(positions_api.loop()), loop.create_task(risk_api.loop()),
-              loop.create_task(pnl_api.loop())]
+              loop.create_task(pnl_api.loop()), loop.create_task(stocks_api.iv_loop())]  # E5 daily IV sweep
     if st.tws:  # surface recorder (E2, 15:40 ET) only runs when TWS is enabled
         cycles.append(loop.create_task(market_service.recorder_loop(st)))
     try:

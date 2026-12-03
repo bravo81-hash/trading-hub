@@ -6,9 +6,10 @@ connection (core/tws.py, client 50) via `stocks.data.TwsReader`. State-changing 
 from __future__ import annotations
 
 import asyncio
+import logging
 import threading
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from trading_hub import state
@@ -20,6 +21,7 @@ from trading_hub.stocks import service as SV
 from trading_hub.stocks.paths import parse_pasted
 
 router = APIRouter(prefix="/api/stocks", tags=["stocks"])
+log = logging.getLogger(__name__)
 _busy = asyncio.Lock()
 
 
@@ -37,7 +39,7 @@ class ScanIn(BaseModel):
 
 
 class StructurerIn(BaseModel):
-    account: str = Field("MGN", pattern="^[A-Za-z0-9 ]{1,20}$")
+    account: str = Field("MGN", pattern="^(MGN|SMSF)$")  # SMSF rules apply only to "SMSF" (Codex on #18)
     tickers: list[str] = []
     allowed_states: list[str] = []
     hide_held: bool = False
@@ -131,7 +133,7 @@ async def post_structurer(body: StructurerIn) -> dict:
 
 
 @router.get("/quick")
-async def get_quick(tickers: str, account: str = "MGN", demo: bool = False) -> dict:
+async def get_quick(tickers: str, account: str = Query("MGN", pattern="^(MGN|SMSF)$"), demo: bool = False) -> dict:
     """G7a: quick check of 1-5 tickers (read-only chains)."""
     st, S, pos, box = _ctx()
     b = box.get("scan") or {}
@@ -197,3 +199,15 @@ def post_iv_sweep(body: SweepIn) -> dict:
         threading.Thread(target=work, name="stocks-iv-sweep", daemon=True).start()
         return {"status": "started", **SV.jsonable(IVA.status(S, b))}
     return SV.jsonable(IVA.maybe_start(S, b))
+
+
+async def iv_loop() -> None:
+    """E5: the automatic daily IV sweep (PV's status chip did this from the page). Once a minute: start today's sweep
+    when it is due (inside the ET window, nothing running, cool-down over); outside the window nothing starts."""
+    while True:
+        try:
+            _st, S, _pos, box = _ctx()
+            await asyncio.to_thread(IVA.tick, S, box.get("scan"))
+        except Exception:  # noqa: BLE001 - logged; the next minute tries again
+            log.exception("IV sweep tick failed")
+        await asyncio.sleep(60)

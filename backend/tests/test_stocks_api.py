@@ -71,3 +71,32 @@ def test_demo_scan_structurer_and_get_routes():
 
     iv = client.get("/api/stocks/iv", params={"ticker": tick}).json()
     assert iv["status"] == "ok" and iv["ticker"]["ticker"] == tick
+
+
+def test_structurer_and_quick_accept_only_mgn_or_smsf():
+    """Codex on #18: any other account would skip the SMSF filter."""
+    from fastapi.testclient import TestClient
+
+    from trading_hub.app import app
+    from trading_hub.core import security
+    c = TestClient(app, base_url="http://localhost:8800")
+    assert c.get("/api/stocks/quick", params={"tickers": "NVDA", "account": "Other"}).status_code == 422
+    r = c.post("/api/stocks/structurer", json={"account": "Other"}, headers={"X-Hub-Token": security.TOKEN})
+    assert r.status_code == 422
+
+
+def test_iv_loop_ticks_the_sweep(monkeypatch):
+    import asyncio
+
+    from trading_hub.api import stocks as api
+    calls = []
+    monkeypatch.setattr(api.IVA, "tick", lambda S, b: calls.append(b) or {})
+
+    async def stop(_):
+        raise asyncio.CancelledError
+    monkeypatch.setattr(api.asyncio, "sleep", stop)
+    try:
+        asyncio.run(api.iv_loop())
+    except asyncio.CancelledError:
+        pass
+    assert calls == [None]

@@ -8,7 +8,7 @@ import { LISTS, ListId, Fresh, ok, rangePos, regimeTone, signal } from "./data";
 import { Check, Err, Row, Seg, Spark, TextBox } from "./parts";
 import type { Pick, Scan, Universes } from "./types";
 
-export type ScanParams = { mode: string; lists: string[]; use_defaults: boolean; pasted: string; force: boolean; r2000: boolean; demo: boolean };
+export type ScanParams = { mode: string; lists: string[]; use_defaults: boolean; pasted: string; force: boolean; r2000: boolean; demo: boolean; extra_text: Record<string, string> };
 
 type Sort = "signal" | "vol" | "wk" | "az";
 const RANK: Record<string, number> = { long: 0, bear: 1, dc: 2, wash: 3, wk: 4, none: 5, index: 6 };
@@ -23,6 +23,12 @@ export function Scanner(p: {
   const [mode, setMode] = useState("auto");
   const [chosen, setChosen] = useState<Record<string, boolean> | null>(null);
   const [pasted, setPasted] = useState("");
+  const [files, setFiles] = useState<Record<string, string>>({});   // G13: TradingView watchlist exports, name -> text
+  const addFiles = async (fl: FileList | null) => {
+    const add: Record<string, string> = {};
+    for (const f of Array.from(fl ?? []).slice(0, 5)) if (f.size < 500_000) add[f.name.replace(/\.(txt|csv)$/i, "")] = await f.text();
+    setFiles((x) => ({ ...x, ...add }));
+  };
   const [force, setForce] = useState(false);
   const [r2000, setR2000] = useState(true);
   const [q, setQ] = useState("");
@@ -33,7 +39,7 @@ export function Scanner(p: {
 
   const lists = p.universes ? Array.from(new Set([...p.universes.default_lists, ...Object.keys(p.universes.watchlists)])) : [];
   const on = (n: string) => (chosen ? !!chosen[n] : !!p.universes?.default_lists.includes(n));
-  const run = (demo: boolean) => p.onRun({ mode, lists: lists.filter(on), use_defaults: false, pasted, force, r2000, demo });
+  const run = (demo: boolean) => p.onRun({ mode, lists: [...lists.filter(on), ...Object.keys(files)], use_defaults: false, pasted, force, r2000, demo, extra_text: files });
 
   const picks = scan?.picks ?? [];
   const counts = useMemo(() => Object.fromEntries(LISTS.map((l) => [l.id, picks.filter(l.pick).length])) as Record<ListId, number>, [picks]);
@@ -120,6 +126,11 @@ export function Scanner(p: {
             </div>
           </details>
           <TextBox label="paste tickers" value={pasted} onChange={setPasted} placeholder="Paste tickers: NVDA AMD …" width={190} />
+          <label className="btn" title="TradingView watchlist export (.txt or .csv); scanned as its own list">
+            TradingView export…<input type="file" accept=".txt,.csv" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
+          </label>
+          {Object.keys(files).map((n) => <Pill key={n} tone="b">{n} <span role="button" title="Remove" style={{ cursor: "pointer" }}
+            onClick={() => setFiles((x) => { const y = { ...x }; delete y[n]; return y; })}>×</span></Pill>)}
           <Check checked={r2000} onChange={setR2000} title="Add the liquid Russell 2000 slice (rebuilt from iShares)">Russell 2000 slice</Check>
           <Check checked={force} onChange={setForce} title="Ignore cached bars and download everything again">Re-download all</Check>
           <span className="spacer" />
