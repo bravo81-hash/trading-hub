@@ -96,7 +96,7 @@ def seed_close(st, d="2026-08-19"):
 
 def book():
     positions = [NS(account="U1111111", contract=opt(1), position=-2.0)]
-    values = [av("U1111111", "NetLiquidation", 101000), av("U1111111", "ExchangeRate", 1.5, "USD")]
+    values = [av("U1111111", "NetLiquidation", 101000), av("U1111111", "$LEDGER-ExchangeRate", 1.5, "USD")]
     singles = {("U1111111", 1): NS(value=-4600.0, dailyPnL=420.0), ("U1111111", 2): NS(value=None, dailyPnL=-30.0),
                ("U1111111", 3): NS(value=None, dailyPnL=200.0)}
     fills = [fill(2, "BOT", 1, 3.0, datetime(2026, 8, 20, 15, 0, tzinfo=UTC), exec_id="a"),   # opened then closed today
@@ -142,7 +142,7 @@ def test_no_value_at_last_close_is_missing_not_profit(st):
 def test_no_exchange_rate_is_missing_not_one(st):
     seed_close(st)
     ib = book()
-    ib._values = [v for v in ib._values if v.tag != "ExchangeRate"]
+    ib._values = [v for v in ib._values if "ExchangeRate" not in v.tag]
     res = asyncio.run(today.collect(ib, st, alias, THU_2PM))
     assert res["accounts"]["MGN"]["by_ticker"]["SPX"]["daily"] is None
 
@@ -290,7 +290,7 @@ def test_capture_stores_daily_audusd_from_ibkr_exchange_rate(st):
     ib._values = [av("U1111111", "NetLiquidation", 101000, "AUD"), av("U1111111", "ExchangeRate", 1.5, "USD")]
     asyncio.run(today.collect(ib, st, alias, THU_2PM))
     assert st.q("SELECT * FROM fx_daily") == [{"date": "2026-08-20", "pair": "AUDUSD", "close": pytest.approx(1 / 1.5)}]
-    ib._values = [v for v in ib._values if v.tag != "ExchangeRate"]  # no rate: nothing guessed or kept from elsewhere
+    ib._values = [v for v in ib._values if "ExchangeRate" not in v.tag]  # no rate: nothing guessed or kept from elsewhere
     st.w("DELETE FROM fx_daily")
     asyncio.run(today.collect(ib, st, alias, THU_2PM))
     assert st.q("SELECT * FROM fx_daily") == []

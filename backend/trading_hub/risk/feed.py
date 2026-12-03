@@ -72,10 +72,11 @@ def _quote(g: dict) -> str:
 
 
 def usd_rates(values) -> dict:
-    """{account: IBKR's ExchangeRate for USD} = account currency per US$ (base-currency totals only)."""
+    """{account: IBKR's ExchangeRate for USD} = account currency per US$ (base-currency totals only).
+    TWS sends it as "$LEDGER-ExchangeRate" (seen live, ib_async 3.0); the bare tag is accepted too."""
     out = {}
     for v in values:
-        if v.tag == "ExchangeRate" and (v.currency or "").upper() == "USD" and not getattr(v, "modelCode", ""):
+        if (v.tag or "").removeprefix("$LEDGER-") == "ExchangeRate" and (v.currency or "").upper() == "USD" and not getattr(v, "modelCode", ""):
             try:
                 r = float(v.value)
             except (TypeError, ValueError):
