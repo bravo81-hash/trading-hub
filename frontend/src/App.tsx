@@ -41,6 +41,17 @@ export default function App() {
   const [palette, setPalette] = useState(false);
   const [help, setHelp] = useState(false);
   const [tick, setTick] = useState(0);
+  // I5 tab badges: counts from /api/desk/badges; a count that can't be worked out shows no badge
+  const [badges, setBadges] = useState<Record<string, number>>({});
+  useEffect(() => {
+    let live = true;
+    const load = () => getJSON<Record<string, number | null>>("/api/desk/badges")
+      .then((b) => { if (live) setBadges(Object.fromEntries(Object.entries(b).filter(([, v]) => typeof v === "number" && v > 0)) as Record<string, number>); })
+      .catch(() => { /* no badges while the hub is unreachable */ });
+    load();
+    const id = setInterval(load, 60_000);
+    return () => { live = false; clearInterval(id); };
+  }, [tick]);
   const [, toggleTheme] = useTheme();
 
   useEffect(() => {
@@ -84,7 +95,7 @@ export default function App() {
   return (
     <Hub.Provider value={ctx}>
       <div className="shell">
-        <TopBar tab={tab} badges={{}} onTab={(id) => go(id)} onSearch={() => setPalette(true)} onTheme={toggleTheme} />
+        <TopBar tab={tab} badges={badges} onTab={(id) => go(id)} onSearch={() => setPalette(true)} onTheme={toggleTheme} />
         <StatusBar shell={shell} fresh={fresh} account={ctx.account} setAccount={setAccount} />
         <div className={drawer ? "wrap with-drawer" : "wrap"}>
           <main className="page">
