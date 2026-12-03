@@ -14,6 +14,9 @@ from pydantic import BaseModel, Field
 
 from trading_hub import state
 from trading_hub.core import security
+from trading_hub.review import options_journal as OJ
+from trading_hub.review import pv_journal as PJ
+from trading_hub.review import store as review_store
 from trading_hub.stocks import data as D
 from trading_hub.stocks import iv_auto as IVA
 from trading_hub.stocks import russell
@@ -57,6 +60,27 @@ def _ctx():
     return st, S, pos, st.extras.setdefault("stocks", {})
 
 
+def _pv_recorder(st):
+    """G10a: every live scan logs its calls and fills the outcomes that became known (C7 Review reads them)."""
+    def rec(_settings, picks, frames, analysed):
+        return PJ.record(review_store.from_state(st), picks, frames, analysed)
+    return rec
+
+
+def _record_cards(st, out: dict, b: dict) -> dict:
+    """G10b-d: log a live structurer run's cards (and ITM diagonals) and fill outcomes from the scan's bars.
+    Never breaks the run: a failure is logged and reported."""
+    if not out or out.get("demo"):
+        return {}
+    try:
+        db = review_store.from_state(st)
+        return {"cards": OJ.record(db, out), "income": OJ.record_income(db, out),
+                "filled": OJ.fill_outcomes(db, getattr(b.get("res"), "frames", None) or {})}
+    except Exception as exc:  # noqa: BLE001
+        log.exception("structurer track record failed")
+        return {"error": f"{type(exc).__name__}: {exc}"}
+
+
 def _need_scan(box: dict) -> dict:
     b = box.get("scan")
     if not b:
@@ -84,7 +108,8 @@ async def post_scan(body: ScanIn) -> dict:
     tws = D.reader_from_state(st, asyncio.get_running_loop()) if body.mode != "free" and not body.demo else None
     async with _busy:
         try:
-            b = await asyncio.to_thread(SV.run_scan, S, pos, body.model_dump(), tws, st.fresh)
+            b = await asyncio.to_thread(SV.run_scan, S, pos, body.model_dump(), tws, st.fresh, None,
+                                       None if body.demo else _pv_recorder(st))
         except Exception as exc:  # noqa: BLE001  reported, not hidden
             raise HTTPException(502, f"scan failed: {type(exc).__name__}: {exc}") from exc
     box["scan"] = b
@@ -128,6 +153,7 @@ async def post_structurer(body: StructurerIn) -> dict:
     tws = None if body.demo else D.reader_from_state(st, asyncio.get_running_loop())
     async with _busy:
         out = await asyncio.to_thread(SV.run_structurer, b, S, pos, body.model_dump(), tws, st.fresh)
+        out["journal"] = await asyncio.to_thread(_record_cards, st, out, b)
     box["structurer"] = out
     return SV.structurer_view(out, S)
 
