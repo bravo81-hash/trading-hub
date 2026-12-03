@@ -203,6 +203,7 @@ async def greeks(ib: Any, positions, as_of: date | None = None) -> dict:
                 # must not pass for a fresh one.
                 t.modelGreeks = None
                 t.close = float("nan")
+                t.marketDataType = None  # ib_async starts it at 1: "live" only once TWS says so
                 live.append((c, t))
             await asyncio.sleep(GREEKS_WAIT_S)
             for c, t in live:
@@ -219,7 +220,7 @@ async def greeks(ib: Any, positions, as_of: date | None = None) -> dict:
                     "theta": _num(g.theta), "theta_ib": _num(g.theta),
                     "theta_estimate": theta_estimate(spot, _num(c.strike), years, iv, c.right),
                     "theta_source": "ib", "greeks_source": "ib",
-                    "market_data_type": getattr(t, "marketDataType", None),
+                    "market_data_type": _data_type(c, getattr(t, "marketDataType", None)),
                     "opt_price": _num(g.optPrice), "und_price": spot,
                 }
         finally:
@@ -227,6 +228,14 @@ async def greeks(ib: Any, positions, as_of: date | None = None) -> dict:
                 ib.cancelMktData(c)
     out.update(await prior_close_greeks(ib, unquoted, as_of))
     return out
+
+
+def _data_type(c, mdt):
+    """TWS's market-data type for a quote, never "live" (1) for a stock option outside 09:30-16:00 ET: seen live,
+    frozen stock-option marks came through as 1. Index options (SPX, RUT...) do trade overnight."""
+    if mdt == 1 and c.symbol not in INDEX_EXCHANGE and clock.session_phase() not in ("open", "last_hour"):
+        return 2
+    return mdt
 
 
 async def prior_close_greeks(ib: Any, unquoted, as_of: date | None = None) -> dict:
