@@ -20,6 +20,11 @@ accounts:                 # alias -> IBKR account ID; put real IDs in settings.l
   MGN: U0000000
   SMSF: U0000000
 
+legacy:                   # first start: copy account IDs and ONE groups from TWS Matcher / options-desk (legacy.py)
+  enabled: true
+  tm_dirs: []             # extra folders holding TWS Matcher's config.json (home-relative or absolute)
+  od_dirs: []             # extra folders holding options-desk's config.local.json
+
 positions:                # A16. ONE group names are private: put real ones in settings.local.yaml
   one_accounts:           # ONE account/group name -> alias above
     ONE_GROUP_NAME: MGN

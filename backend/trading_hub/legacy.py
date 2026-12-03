@@ -1,0 +1,116 @@
+"""Picks up the account setup the old apps already have, so a new install needs no typing.
+
+TWS Matcher's config.json holds the IBKR account IDs with their codes (MGN, SMSF), the ONE group -> account map,
+the ONE export folders, tolerances and acknowledged findings. options-desk's config.local.json holds the same IDs
+with labels (and any extra account, e.g. a third one). On first start, when settings.local.yaml has no real
+account IDs, this reads whichever of those files exist on this computer and writes the hub's equivalents into
+settings.local.yaml (git-ignored, never committed). Nothing else is copied: no e-mail passwords, no tokens.
+Once settings.local.yaml has real IDs this does nothing, so an edit there always wins.
+"""
+from __future__ import annotations
+
+import json
+import logging
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+log = logging.getLogger(__name__)
+PLACEHOLDER = "U0000000"
+
+# where the old apps live on Bhavik's PCs (home-relative); settings `legacy.tm_dirs` / `legacy.od_dirs` add more
+TM_DIRS = ["TWS-Matcher", "TWS Matcher", "TWS-Matcher-Share", "Downloads/TWS-Matcher", "Downloads/TWS Matcher",
+           "Downloads/TWS-Matcher/TWS-Matcher", "Documents/TWS-Matcher", "Documents/TWS Matcher", "Desktop/TWS-Matcher"]
+OD_DIRS = ["options-desk", "Downloads/options-desk", "Documents/options-desk"]
+
+
+def _read_json(p: Path) -> dict | None:
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _find(home: Path, dirs: list[str], name: str) -> Path | None:
+    for d in dirs:
+        p = (Path(d).expanduser() if d.startswith(("~", "/")) or ":" in d else home / d) / name
+        if p.is_file():
+            return p
+    return None
+
+
+def _real(v: Any) -> bool:
+    return bool(v) and str(v).strip() not in ("", PLACEHOLDER, "IBKR_ACCOUNT_ID")
+
+
+def build(tm: dict | None, od: dict | None) -> dict:
+    """The settings.local.yaml keys the hub needs, from the old apps' configs. {} when nothing usable."""
+    alias_of: dict[str, str] = {}  # IBKR ID -> alias
+    for acct, code in ((tm or {}).get("account_codes") or {}).items():
+        if _real(acct) and code and code != "ACCOUNT_CODE":
+            alias_of[str(acct)] = str(code)
+    for acct, label in (((od or {}).get("risk") or {}).get("account_labels") or {}).items():
+        if _real(acct) and label and str(acct) not in alias_of:
+            alias_of[str(acct)] = str(label)
+    if not alias_of:
+        return {}
+    accounts: dict[str, str] = {}
+    for acct, alias in alias_of.items():  # aliases must be unique: a repeat keeps the first, the next gets a suffix
+        a, n = alias, 2
+        while a in accounts:
+            a, n = f"{alias} {n}", n + 1
+        accounts[a] = acct
+        alias_of[acct] = a
+    groups = dict((tm or {}).get("account_map") or {})
+    groups.update({k: v for k, v in (((od or {}).get("risk") or {}).get("account_map") or {}).items() if k not in groups})
+    pos: dict[str, Any] = {"one_accounts": {g: alias_of[str(i)] for g, i in groups.items()
+                                            if g != "ONE_ACCOUNT_NAME" and str(i) in alias_of}}
+    if tm:
+        for k in ("ignore_one_accounts", "one_export_dirs", "flex_timezone", "tolerances"):
+            if tm.get(k):
+                pos[k] = tm[k]
+        ack = []
+        for a in tm.get("acknowledged") or []:  # TM keys findings by account ID; the hub by alias
+            acct, _, label = str(a).partition("|")
+            if label and acct in alias_of:
+                ack.append(f"{alias_of[acct]}|{label}")
+        if ack:
+            pos["acknowledged"] = ack
+    return {"accounts": accounts, "positions": pos}
+
+
+def import_if_needed(root_dir: Path, settings: dict, home: Path | None = None) -> dict | None:
+    """Write the old apps' account setup into settings.local.yaml when it has no real IDs yet.
+    Returns what was imported (with the sources, no IDs), or None when nothing was done."""
+    local = root_dir / "settings.local.yaml"
+    try:
+        cur = (yaml.safe_load(local.read_text(encoding="utf-8")) or {}) if local.exists() else {}
+    except (OSError, yaml.YAMLError):
+        return None  # a local file we can't read is never overwritten
+    if any(_real(v) for v in (cur.get("accounts") or {}).values()):
+        return None
+    home = home or Path.home()
+    cfg = settings.get("legacy") or {}
+    if cfg.get("enabled") is False:
+        return None
+    tm_p = _find(home, list(cfg.get("tm_dirs") or []) + TM_DIRS, "config.json")
+    od_p = _find(home, list(cfg.get("od_dirs") or []) + OD_DIRS, "config.local.json")
+    tm = _read_json(tm_p) if tm_p else None
+    if tm is not None and "account_codes" not in tm and "account_map" not in tm:
+        tm, tm_p = None, None  # some other app's config.json
+    od = _read_json(od_p) if od_p else None
+    new = build(tm, od)
+    if not new:
+        return None
+    merged = dict(cur)
+    merged["accounts"] = new["accounts"]
+    merged["positions"] = {**(cur.get("positions") or {}), **new["positions"]}
+    note = ("# Account setup imported from the old apps on first start (trading_hub/legacy.py):\n"
+            + "".join(f"#   {p}\n" for p in (tm_p, od_p) if p)
+            + "# Edit freely: once real account IDs are here, nothing is imported again. Never commit this file.\n")
+    local.write_text(note + yaml.safe_dump(merged, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    info = {"from": [str(p) for p in (tm_p, od_p) if p], "aliases": sorted(new["accounts"]),
+            "one_groups": len(new["positions"].get("one_accounts") or {})}
+    log.info("imported account setup from the old apps: %s", info)
+    return info
