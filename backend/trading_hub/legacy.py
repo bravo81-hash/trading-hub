@@ -2,15 +2,18 @@
 
 TWS Matcher's config.json holds the IBKR account IDs with their codes (MGN, SMSF), the ONE group -> account map,
 the ONE export folders, tolerances and acknowledged findings. options-desk's config.local.json holds the same IDs
-with labels (and any extra account, e.g. a third one). On first start, when settings.local.yaml has no real
+with labels (and any extra account, e.g. a third one), and the desk's risk limits: config.local.json's risk.stress
+(limit_pct = stress limit, cap_pct = A14 cap, move) plus every later change made on its Rules page (data/desk.db). On first start, when settings.local.yaml has no real
 account IDs, this reads whichever of those files exist on this computer and writes the hub's equivalents into
 settings.local.yaml (git-ignored, never committed). Nothing else is copied: no e-mail passwords, no tokens.
-Once settings.local.yaml has real IDs this does nothing, so an edit there always wins.
+Accounts are imported while settings.local.yaml has no real IDs; limits while it has no risk.limits values. Once there,
+nothing is imported again, so an edit there always wins.
 """
 from __future__ import annotations
 
 import json
 import logging
+import sqlite3
 from pathlib import Path
 from typing import Any
 
@@ -80,15 +83,52 @@ def build(tm: dict | None, od: dict | None) -> dict:
     return {"accounts": accounts, "positions": pos}
 
 
+def od_limits(od: dict | None, changes: list[dict] = ()) -> dict:
+    """risk.limits from options-desk: its config values, then each change made in the desk in order. {} when none."""
+    st = ((od or {}).get("risk") or {}).get("stress") or {}
+    out: dict[str, Any] = {k: v for k, v in (("stress", st.get("limit_pct")), ("cap:A14", st.get("cap_pct"))) if v is not None}
+    for r in changes:  # oldest first; the hub's own Limits applies tighter/looser timing from here on
+        out[str(r["key"])] = r["new"]
+    out = {k: v for k, v in out.items() if v is not None}
+    if out and st.get("move"):
+        out["move"] = st["move"]
+    return out
+
+
+def _od_changes(od_p: Path | None, today: str) -> list[dict]:
+    """The desk's limit changes in force by `today`, read-only. [] when there's no desk database."""
+    db = od_p.parent / "data" / "desk.db" if od_p else None
+    if not db or not db.is_file():
+        return []
+    try:
+        con = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True)
+        try:
+            con.row_factory = sqlite3.Row
+            return [dict(r) for r in con.execute(
+                "SELECT key, new FROM limit_changes WHERE effective <= ? ORDER BY id", (today,))]
+        finally:
+            con.close()
+    except sqlite3.Error:
+        return []  # no table yet: the config values stand
+
+
+def _has_limits(cur: dict) -> bool:
+    lim = (cur.get("risk") or {}).get("limits") or {}
+    return any(v is not None for k, v in lim.items() if k != "move")
+
+
 def import_if_needed(root_dir: Path, settings: dict, home: Path | None = None) -> dict | None:
-    """Write the old apps' account setup into settings.local.yaml when it has no real IDs yet.
+    """Write the old apps' account setup (while there are no real IDs) and options-desk's risk limits (while there are
+    none) into settings.local.yaml.
     Returns what was imported (with the sources, no IDs), or None when nothing was done."""
     local = root_dir / "settings.local.yaml"
     try:
         cur = (yaml.safe_load(local.read_text(encoding="utf-8")) or {}) if local.exists() else {}
     except (OSError, yaml.YAMLError):
         return None  # a local file we can't read is never overwritten
-    if any(_real(v) for v in (cur.get("accounts") or {}).values()):
+    need_acc = not any(_real(v) for v in (cur.get("accounts") or {}).values())
+    need_lim = not _has_limits(cur)
+    if not (need_acc or need_lim):
         return None
     home = home or Path.home()
     cfg = settings.get("legacy") or {}
@@ -100,17 +140,28 @@ def import_if_needed(root_dir: Path, settings: dict, home: Path | None = None) -
     if tm is not None and "account_codes" not in tm and "account_map" not in tm:
         tm, tm_p = None, None  # some other app's config.json
     od = _read_json(od_p) if od_p else None
-    new = build(tm, od)
-    if not new:
+    new = build(tm, od) if need_acc else {}
+    lim = {}
+    if need_lim and od is not None:
+        from trading_hub.risk.limits import session_date
+        lim = od_limits(od, _od_changes(od_p, session_date().isoformat()))
+    if not new and not lim:
         return None
     merged = dict(cur)
-    merged["accounts"] = new["accounts"]
-    merged["positions"] = {**(cur.get("positions") or {}), **new["positions"]}
-    note = ("# Account setup imported from the old apps on first start (trading_hub/legacy.py):\n"
-            + "".join(f"#   {p}\n" for p in (tm_p, od_p) if p)
-            + "# Edit freely: once real account IDs are here, nothing is imported again. Never commit this file.\n")
-    local.write_text(note + yaml.safe_dump(merged, sort_keys=False, allow_unicode=True), encoding="utf-8")
-    info = {"from": [str(p) for p in (tm_p, od_p) if p], "aliases": sorted(new["accounts"]),
-            "one_groups": len(new["positions"].get("one_accounts") or {})}
-    log.info("imported account setup from the old apps: %s", info)
+    info: dict[str, Any] = {"from": [str(p) for p in ((tm_p, od_p) if new else (od_p,)) if p]}
+    if new:
+        merged["accounts"] = new["accounts"]
+        merged["positions"] = {**(cur.get("positions") or {}), **new["positions"]}
+        info.update(aliases=sorted(new["accounts"]), one_groups=len(new["positions"].get("one_accounts") or {}))
+    if lim:
+        risk = dict(cur.get("risk") or {})
+        risk["limits"] = {**(risk.get("limits") or {}), **lim}
+        merged["risk"] = risk
+        info["limits"] = sorted(k for k in lim if k != "move")
+    note = ("# Setup imported from the old apps (trading_hub/legacy.py):\n"
+            + "".join(f"#   {p}\n" for p in info["from"])
+            + "# Edit freely: what is here is never imported again. Never commit this file.\n")
+    body = yaml.safe_dump(merged, sort_keys=False, allow_unicode=True)
+    local.write_text(note + body, encoding="utf-8")
+    log.info("imported setup from the old apps: %s", info)
     return info

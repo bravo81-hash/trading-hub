@@ -46,3 +46,33 @@ def test_nothing_found_or_switched_off_leaves_the_file_alone(tmp_path):
     assert legacy.import_if_needed(root, {}, home=tmp_path / "empty") is None
     assert legacy.import_if_needed(root, {"legacy": {"enabled": False}}, home=_home(tmp_path)) is None
     assert (root / "settings.local.yaml").read_text() == "app:\n  port: 8800\n"
+
+
+def test_imports_options_desk_limits_with_desk_changes(tmp_path):
+    import sqlite3
+    h = _home(tmp_path)
+    od = {**OD, "risk": {**OD["risk"], "stress": {"limit_pct": 10, "cap_pct": 20, "move": 4}}}
+    (h / "options-desk" / "config.local.json").write_text(json.dumps(od))
+    (h / "options-desk" / "data").mkdir()
+    con = sqlite3.connect(h / "options-desk" / "data" / "desk.db")
+    con.execute("CREATE TABLE limit_changes (id INTEGER PRIMARY KEY AUTOINCREMENT, made TEXT, key TEXT, old REAL, new REAL, effective TEXT)")
+    con.executemany("INSERT INTO limit_changes (made, key, old, new, effective) VALUES (?,?,?,?,?)",
+                    [("2026-01-05", "cap:F49", None, 15, "2026-01-05"), ("2026-01-06", "stress", 10, 8, "2026-01-06"),
+                     ("2099-01-01", "cap:total", None, 30, "2099-01-02")])  # not in force yet: left out
+    con.commit()
+    con.close()
+    root = tmp_path / "hub"
+    root.mkdir()
+    # accounts already imported earlier: only the limits are added, the IDs stay as they are
+    (root / "settings.local.yaml").write_text("accounts:\n  MGN: U1000001\nrisk:\n  expiry_window_days: 7\n")
+    info = legacy.import_if_needed(root, {}, home=h)
+    assert info and info["limits"] == ["cap:A14", "cap:F49", "stress"] and "aliases" not in info
+    s = yaml.safe_load((root / "settings.local.yaml").read_text())
+    assert s["accounts"] == {"MGN": "U1000001"} and s["risk"]["expiry_window_days"] == 7
+    assert s["risk"]["limits"] == {"stress": 8, "cap:A14": 20, "cap:F49": 15, "move": 4}
+    assert legacy.import_if_needed(root, {}, home=h) is None  # there now: never imported again
+
+
+def test_no_desk_limits_imports_none():
+    assert legacy.od_limits({"risk": {"stress": {"limit_pct": None}}}) == {}
+    assert legacy.od_limits(None) == {}
