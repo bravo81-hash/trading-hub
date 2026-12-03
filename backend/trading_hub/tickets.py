@@ -41,7 +41,7 @@ CREATE TABLE IF NOT EXISTS stage_heartbeat (
 """)
 
 SYMBOLS = {"SPX": {"SPX", "SPXW"}, "RUT": {"RUT", "RUTW"}}
-STATUSES = ("new", "confirmed", "staged", "failed", "cancelled")
+STATUSES = ("new", "confirmed", "staging", "staged", "failed", "cancelled")
 SOURCES = ("index",)
 MAX_LOTS = 50
 HEARTBEAT_S = 30
@@ -151,8 +151,10 @@ def cancel(con, tid: int) -> dict:
     t = get(con, tid)
     if t["status"] not in ("new", "confirmed"):
         raise TicketError(f"ticket is {t['status']}: cancel staged orders in TWS")
-    con.execute("UPDATE stage_tickets SET status='cancelled' WHERE id=? AND status IN ('new','confirmed')", (tid,))
+    cur = con.execute("UPDATE stage_tickets SET status='cancelled' WHERE id=? AND status IN ('new','confirmed')", (tid,))
     con.commit()
+    if cur.rowcount == 0:  # the staging process claimed it between the read and the update
+        raise TicketError("ticket is being staged now: cancel it in TWS if needed")
     return get(con, tid)
 
 

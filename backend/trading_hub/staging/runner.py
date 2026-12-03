@@ -54,20 +54,46 @@ async def qualify(ib, symbol: str, legs: list[dict]) -> tuple[dict, list[str]]:
     return out, missing
 
 
-async def stage_ticket(ib, t: dict) -> dict:
-    """Stage one ticket's combos. Returns {"status": staged | failed, "messages": [...]}."""
+def account_id(settings: dict, alias: str) -> str | None:
+    """The IBKR account ID for a ticket's alias, from settings ``accounts`` (settings.local.yaml); None if unset."""
+    v = str(((settings or {}).get("accounts") or {}).get(alias) or "").strip()
+    return v if v and v != "U0000000" else None
+
+
+async def stage_ticket(ib, t: dict, settings: dict | None = None) -> dict:
+    """Stage one ticket's combos in the ticket's account. Returns {"status": staged | failed, "messages": [...]}."""
+    acct = account_id(settings or {}, t["account"])
+    if not acct:
+        return {"status": "failed", "messages": [f"no IBKR account ID for {t['account']} in settings.local.yaml (accounts)"]}
     legs = [lg for c in t["combos"] for lg in c["legs"]]
     con_ids, missing = await qualify(ib, t["symbol"], legs)
     if missing:
         return {"status": "failed", "messages": ["TWS could not find: " + "; ".join(missing)]}
-    specs = [orders.spec_for(c, t["symbol"], int(t["quantity"]), con_ids) for c in t["combos"]]
+    specs = [orders.spec_for(c, t["symbol"], int(t["quantity"]), con_ids, acct) for c in t["combos"]]
     msgs = [orders.place(ib, s) for s in specs]
     await asyncio.sleep(1.0)  # let TWS acknowledge before reporting
     return {"status": "staged", "messages": msgs}
 
 
+def _claim(con, tid: int) -> bool:
+    """confirmed → staging, atomically: a ticket cancelled meanwhile is left alone, and a crash after placing
+    leaves it in `staging` (never re-placed) instead of `confirmed`."""
+    cur = con.execute("UPDATE stage_tickets SET status='staging' WHERE id=? AND status='confirmed'", (tid,))
+    con.commit()
+    return cur.rowcount == 1
+
+
+def recover(con) -> int:
+    """At start-up: tickets left in `staging` by a crash may or may not be in TWS. Mark them failed, never re-place."""
+    cur = con.execute("UPDATE stage_tickets SET status='failed', result=? WHERE status='staging'",
+                      (json.dumps({"status": "failed", "messages": [
+                          "the staging process stopped while placing this ticket: check TWS before sending it again"]}),))
+    con.commit()
+    return cur.rowcount
+
+
 def _finish(con, tid: int, res: dict) -> None:
-    con.execute("UPDATE stage_tickets SET status=?, staged=?, result=? WHERE id=? AND status='confirmed'",
+    con.execute("UPDATE stage_tickets SET status=?, staged=?, result=? WHERE id=? AND status='staging'",
                 (res["status"], clock.now_et().isoformat(timespec="seconds"), json.dumps(res), tid))
     con.commit()
 
@@ -84,11 +110,13 @@ async def tick(ib, con, settings: dict) -> int:
     switched off since. Returns how many tickets were handled."""
     rows = [tickets.get(con, r["id"]) for r in con.execute("SELECT id FROM stage_tickets WHERE status='confirmed' ORDER BY id")]
     for t in rows:
+        if not _claim(con, t["id"]):
+            continue
         if not tickets.enabled(settings):
             _finish(con, t["id"], {"status": "failed", "messages": ["staging was switched off before this ticket was staged"]})
             continue
         try:
-            res = await stage_ticket(ib, t)
+            res = await stage_ticket(ib, t, settings)
         except Exception as e:  # noqa: BLE001  the ticket shows why; the loop keeps the session alive
             res = {"status": "failed", "messages": [f"{type(e).__name__}: {e}"]}
         _finish(con, t["id"], res)
@@ -104,6 +132,8 @@ async def run(settings: dict | None = None, con=None, ib_factory: Callable[[], A
     tws = settings.get("tws") or {}
     host, port, cid = tws.get("host", "127.0.0.1"), int(tws.get("port", 7496)), int(tws.get("staging_client_id", 77))
     con = con or db.open_db(db.db_path(settings))
+    if recover(con):
+        log.warning("tickets left mid-staging by a previous run were marked failed: check TWS")
     ib = ib_factory()
     loops = 0
     while max_loops is None or loops < max_loops:
