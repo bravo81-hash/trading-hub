@@ -101,7 +101,8 @@ Reference: `docs/design/MOCK_DESK_FINAL.html` and `final_1440.png`.
 | P1 Shared maths | Grok | Done: PR #3 merged 2 Dec | Done |
 | P2 Backend foundation | Claude | Done: PR #4 merged 2 Dec; review follow-ups ride in the P3 PR | Done |
 | P3 UI kit + shell | Claude | Done: PR #5 merged 2 Dec (Codex chart-theme note fixed in the C1 PR) | Done |
-| C4 Market | Grok, finished by Claude | Grok's PR #7 carried on by Claude (Codex follow-ups) | Panic proxy (D1) waits for C6's stock prices |
+| C4 Market | Grok, finished by Claude | Done: PR #16 merged 2 Dec (replaced #7; 8 Codex rounds fixed) | Panic proxy (D1) waits for C6's stock prices |
+| C3 Risk trades & what-ifs | Grok, finished by Claude | PR open (replaces #10): Grok's C3 plus the live-inputs feeder (`risk/feed.py`: ONE trades priced with the risk cycle's IBKR marks) | Trades with closed legs show unpriced until realised P&L per trade is available |
 | C1 Positions & reconciliation, part 1 | Claude | Done: PR #6 merged 2 Dec | Before X (cutover): diff `positions/` against the live TM on Bhavik's PC (ported from the project-folder copy) |
 | C1 part 2: held by ticker (A12, G7c view) | Claude | Done: PR #8 merged 2 Dec; live-TM follow-ups in PR #9 (merged) | `GET /api/positions/held` is ready for C6's "Already held" badge and A13 |
 | C2 part 1: risk book (C1, C2, C3, C4) | Claude | Done: PR #13 merged 2 Dec | Grok reviews and merges. `GET /api/risk` per account: Greeks by ticker/expiry, assignment radar, IV rank, balances. C3's what-ifs add their own sub-tabs to `tabs/risk` |

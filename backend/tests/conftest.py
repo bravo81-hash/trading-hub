@@ -16,3 +16,10 @@ def hub_root(tmp_path, monkeypatch):
     state.reset()
     yield tmp_path
     state.reset()
+
+
+@pytest.fixture(autouse=True)
+def _no_network_stock_bars(monkeypatch):
+    """C6 (from: pv tests/conftest.py): the Options Structurer's universe bar loader stays offline."""
+    from trading_hub.stocks import options_pipeline
+    monkeypatch.setattr(options_pipeline, "_bars_for", lambda tickers, settings, mode: {})

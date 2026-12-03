@@ -1,0 +1,146 @@
+"""C5 per-trade risk graph and C6 book vs % move (with the book what-if grid).
+
+Curves are total trade P&L (US$) against the underlying's % move: today (T+0), on a chosen date
+(T+N, frozen at the trade's first expiry) and at the first expiry. RUT moves `beta` x the move.
+"""
+from __future__ import annotations
+
+import math
+from datetime import datetime, timedelta
+
+from .model import DAY, ok, pnl_at, prep, greeks, value
+
+N_POINTS = 81  # from: od web/risk.js:530
+WI_IV = ((-3, "IV −3 pts"), (0, "IV unchanged"), (5, "IV +5 pts"), (10, "IV +10 pts"))  # from: od web/risk.js:388
+WI_SD = (-2, -1, 0, 1, 2)
+ALL = "ALL"
+
+
+def xs_pct(rng: float, n: int = N_POINTS) -> list[float]:
+    """Moves as fractions, -rng..+rng (rng a fraction, e.g. 0.1)."""
+    # from: od web/risk.js:530
+    return [-rng + 2 * rng * i / (n - 1) for i in range(n)]
+
+
+def curves(t: dict, xs: list[float], now: datetime, days: float = 0, dv: float = 0.0) -> dict:
+    """{today, dated, expiry}: P&L at each move for one prepped trade."""
+    # from: od web/risk.js:96
+    at = now + timedelta(days=days)
+    exp, s, b = t["first_exp"], t["spot"], t["beta"]
+    return {"today": [pnl_at(t, s * (1 + x * b), now, dv) for x in xs],
+            "dated": [pnl_at(t, s * (1 + x * b), min(at, exp), dv) for x in xs],
+            "expiry": [pnl_at(t, s * (1 + x * b), exp, dv) for x in xs]}
+
+
+def _worst(ys: list[float], xs: list[float]) -> dict:
+    i = min(range(len(ys)), key=lambda k: ys[k])
+    return {"pnl": ys[i], "move": xs[i]}
+
+
+def trade_graph(trade: dict, now: datetime, days: float = 0, dv: float = 0.0, rng: float = 0.1,
+                n: int = N_POINTS) -> dict:
+    """C5: one trade's risk graph, Greeks and worst case in range (all model-priced)."""
+    t = prep(trade, now)
+    if not t["priced"]:
+        return {"id": t.get("id"), "status": "missing", "why": t["unpriced_why"], "trade": _public(t, now)}
+    xs = xs_pct(rng, n)
+    c = curves(t, xs, now, days, dv)
+    return {"id": t.get("id"), "status": "ok", "model": True, "xs": xs, "spot": t["spot"],
+            "levels": [t["spot"] * (1 + x * t["beta"]) for x in xs], **c,
+            "worst": {k: _worst(c[k], xs) for k in ("today", "dated", "expiry")},
+            "at": min(now + timedelta(days=days), t["first_exp"]).isoformat(),
+            "greeks": greeks(t, now), "trade": _public(t, now)}
+
+
+def _public(t: dict, now: datetime) -> dict:
+    keep = ("id", "name", "account", "underlying", "strategy", "spot", "margin", "one_pnl", "pnl_now", "basis",
+            "marked", "total_pct", "day_chg", "day_pct", "dit_now", "per_day", "entry_dte", "beta")
+    out = {k: t.get(k) for k in keep}
+    out["first_exp"] = t["first_exp"].isoformat() if t.get("first_exp") else None
+    out["legs"] = [{k: lg.get(k) for k in ("qty", "strike", "right", "expiry", "am_settled", "open_price", "mid",
+                                           "vol", "iv_src")} | {"exp_at": lg["exp_at"].isoformat()}
+                   for lg in t["legs"]]
+    return out
+
+
+def _accounts(trades: list[dict]) -> list[str]:
+    return sorted({t["account"] for t in trades})
+
+
+def book_move(trades: list[dict], now: datetime, days: float = 0, dv: float = 0.0, rng: float = 0.1,
+              account: str | None = None, rut_beta: float | None = None, n: int = N_POINTS) -> dict:
+    """C6: the whole book (and each account) against % market moves, today and on the chosen date."""
+    # from: od web/risk.js:528-545 (render: book graph) and :548-556 (strip)
+    T, skipped = _book(trades, now, account, rut_beta)
+    xs = xs_pct(rng, n)
+    per = {}
+    for a in _accounts(T):
+        cs = [curves(t, xs, now, days, dv) for t in T if t["account"] == a]
+        per[a] = {k: [sum(c[k][i] for c in cs) for i in range(len(xs))] for k in ("today", "dated")}
+    total = {k: [sum(per[a][k][i] for a in per) for i in range(len(xs))] for k in ("today", "dated")}
+    G = [greeks(t, now) for t in T]
+    worst_i = min(range(len(xs)), key=lambda i: total["dated"][i]) if T else None
+    return {"status": "ok" if T else "missing", "model": True, "xs": xs, "account": account or ALL,
+            "total": total, "accounts": per, "n_trades": len(T),
+            "unmarked": sum(1 for t in T if not t["marked"]),
+            "pnl_now": sum(t["pnl_now"] for t in T),
+            # unknown for any trade = unknown for the book (never counted as 0); `day_chg_missing` says how many
+            "day_chg": sum(t["day_chg"] for t in T) if T and all(ok(t["day_chg"]) for t in T) else None,
+            "day_chg_missing": sum(1 for t in T if not ok(t["day_chg"])),
+            "delta_1pct": sum(g["dollar_delta_1pct"] * t["beta"] for g, t in zip(G, T)),
+            "theta": sum(g["theta"] for g in G), "vega": sum(g["vega"] for g in G),
+            "worst": {"pnl": total["dated"][worst_i], "move": xs[worst_i]} if T else None,
+            "skipped": skipped}
+
+
+def _book(trades: list[dict], now: datetime, account: str | None = None,
+          rut_beta: float | None = None) -> tuple[list[dict], list]:
+    """Prepped trades for one account (or ALL), and the ids left out for want of a spot or legs."""
+    out, skipped = [], []
+    for raw in trades:
+        if account not in (None, ALL) and raw.get("account") != account:
+            continue
+        t = prep(raw if rut_beta is None or raw.get("underlying") != "RUT" else {**raw, "beta": rut_beta}, now)
+        (out if t["priced"] else skipped).append(t if t["priced"] else f"{t.get('id')} ({t['unpriced_why']})")
+    return out, skipped
+
+
+def what_if(trades: list[dict], now: datetime, vix: float | None, spx: float | None, horizon_days: float = 1,
+            margins: dict | None = None, account: str | None = None, rut_beta: float | None = None) -> dict:
+    """C6 book what-if: ±1-2σ SPX moves (σ from the VIX over the horizon) by IV shift, and per account
+    the worst cell against NAV and excess liquidity. `margins`: {alias: {nav, excess, available, rate, currency}}."""
+    # from: od web/risk.js:390 (whatIf)
+    T, skipped = _book(trades, now, account, rut_beta)
+    if not ok(vix) or not ok(spx) or not T:
+        return {"status": "missing", "why": "no VIX or SPX close to size the moves from, or no open trades"}
+    sd = vix / 100 * math.sqrt(horizon_days / 365)
+    at = now + horizon_days * DAY
+
+    def chg(tt, x, dvv):
+        return sum(value(t, t["spot"] * (1 + x * t["beta"]), min(at, t["first_exp"]), dvv) - t["model0"] for t in tt)
+
+    def grid(tt):
+        return [[chg(tt, k * sd, pts / 100) for k in WI_SD] for pts, _ in WI_IV]
+
+    G = {id(t): greeks(t, now) for t in T}
+    rows = []
+    for a in _accounts(T):
+        tt = [t for t in T if t["account"] == a]
+        m = (margins or {}).get(a) or {}
+        worst = min(min(r) for r in grid(tt))
+        cur = (m.get("currency") or "USD").upper()
+        # account currency per US$: 1 for a USD account; otherwise IBKR's rate or missing (never assumed parity)
+        rate = 1.0 if cur == "USD" else (m["rate"] if ok(m.get("rate")) and m["rate"] > 0 else None)
+        nav = m.get("nav") if ok(m.get("nav")) and m["nav"] > 0 else None
+        rows.append({"account": a,
+                     "spx_delta": sum(G[id(t)]["dollar_delta_1pct"] * t["beta"] for t in tt) / (0.01 * spx),
+                     "worst": worst, "nav_pct": 100 * worst * rate / nav if nav and rate else None,
+                     "excess": m.get("excess"), "available": m.get("available"), "currency": cur,
+                     "excess_after": m["excess"] + worst * rate if ok(m.get("excess")) and rate else None,
+                     "rate_missing": rate is None,
+                     # trades of this account left out for want of a price: its row covers only the rest
+                     "unpriced": sum(1 for x in trades if x.get("account") == a) - len(tt)})
+    # the grid covers only priced trades: `partial` names the ones left out, so it is never read as the whole book
+    return {"status": "ok", "model": True, "partial": skipped, "sd_pct": 100 * sd, "horizon_days": horizon_days, "vix": vix, "spx": spx,
+            "sds": list(WI_SD), "spx_levels": [spx * (1 + k * sd) for k in WI_SD],
+            "ivs": [{"pts": p, "label": lab} for p, lab in WI_IV], "grid": grid(T), "accounts": rows}
