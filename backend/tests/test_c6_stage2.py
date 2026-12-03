@@ -86,10 +86,14 @@ def test_attach_fills_copies_per_share_avg_price_and_leaves_missing_missing():
 
 def test_structurer_prices_held_names_so_the_roll_monitor_has_rows():
     S = SET.load({})
+    # the demo chain lists expiries relative to today (ET), so the held legs must too
+    from trading_hub.stocks.options_data import synthetic_chain
+    exps = sorted(synthetic_chain("SPY", 110.0, 0.2, S)["expiries"])
+    short_exp, long_exp = (e.replace("-", "") for e in (exps[0], exps[-1]))
     legs = [
-        {"account": "MGN", "secType": "OPT", "underlying": "SPY", "expiry": "20270105",
+        {"account": "MGN", "secType": "OPT", "underlying": "SPY", "expiry": short_exp,
          "strike": 112.5, "right": "C", "qty": -1.0, "avg_price": 20.0},
-        {"account": "MGN", "secType": "OPT", "underlying": "SPY", "expiry": "20270411",
+        {"account": "MGN", "secType": "OPT", "underlying": "SPY", "expiry": long_exp,
          "strike": 100.0, "right": "C", "qty": 1.0, "avg_price": 33.0},
     ]
     pos = HELD.load({}, {"legs": legs, "captured_at": "2026-12-03T09:00:00Z"})
