@@ -158,8 +158,16 @@ def import_if_needed(root_dir: Path, settings: dict, home: Path | None = None) -
         risk["limits"] = {**(risk.get("limits") or {}), **lim}
         merged["risk"] = risk
         info["limits"] = sorted(k for k in lim if k != "move")
+    seen = []  # sources named by an earlier import stay named
+    if local.exists():
+        for line in local.read_text(encoding="utf-8").splitlines():
+            if not line.startswith("#"):
+                break
+            if line.startswith("#   "):
+                seen.append(line[4:].strip())
+    sources = list(dict.fromkeys(seen + info["from"]))
     note = ("# Setup imported from the old apps (trading_hub/legacy.py):\n"
-            + "".join(f"#   {p}\n" for p in info["from"])
+            + "".join(f"#   {p}\n" for p in sources)
             + "# Edit freely: what is here is never imported again. Never commit this file.\n")
     body = yaml.safe_dump(merged, sort_keys=False, allow_unicode=True)
     local.write_text(note + body, encoding="utf-8")

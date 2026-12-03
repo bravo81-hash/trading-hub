@@ -64,10 +64,13 @@ def test_imports_options_desk_limits_with_desk_changes(tmp_path):
     root = tmp_path / "hub"
     root.mkdir()
     # accounts already imported earlier: only the limits are added, the IDs stay as they are
-    (root / "settings.local.yaml").write_text("accounts:\n  MGN: U1000001\nrisk:\n  expiry_window_days: 7\n")
+    (root / "settings.local.yaml").write_text("# Setup imported from the old apps:\n#   /old/TWS Matcher/config.json\n"
+                                              "accounts:\n  MGN: U1000001\nrisk:\n  expiry_window_days: 7\n")
     info = legacy.import_if_needed(root, {}, home=h)
     assert info and info["limits"] == ["cap:A14", "cap:F49", "stress"] and "aliases" not in info
-    s = yaml.safe_load((root / "settings.local.yaml").read_text())
+    text = (root / "settings.local.yaml").read_text()
+    assert "#   /old/TWS Matcher/config.json" in text and "options-desk" in text.split("\n", 3)[2]
+    s = yaml.safe_load(text)
     assert s["accounts"] == {"MGN": "U1000001"} and s["risk"]["expiry_window_days"] == 7
     assert s["risk"]["limits"] == {"stress": 8, "cap:A14": 20, "cap:F49": 15, "move": 4}
     assert legacy.import_if_needed(root, {}, home=h) is None  # there now: never imported again

@@ -84,6 +84,9 @@ function Today() {
         <div className="note">Read-only text. <a onClick={() => go("risk", "plans")}>Open the plan in Risk →</a></div>
       </div>) });
   };
+  // A14 worst cases when an A14 id is open; otherwise the whole book on a stress day (both from /api/risk/limits)
+  const risk = acctLim?.a14 ? { val: acctLim.a14.worst_pct, lim: acctLim.a14.lim, what: "A14 worst case" }
+    : acctLim?.stress ? { val: acctLim.stress.pct, lim: acctLim.stress.limit, what: `${acctLim.stress.move}% day` } : null;
   const big = reg.data?.big_move, banner = reg.data?.banner, r = rd.data;
   const ev = [...(heads.data?.macro ?? []).filter((e: J) => (e.importance ?? 0) >= 1 || ["CPI", "FOMC", "Payrolls", "PCE", "GDP"].includes(e.kind)).slice(0, 4),
     ...(heads.data?.earnings ?? []).filter((e: J) => e.top).slice(0, 2).map((e: J) => ({ date: e.when, title: `${e.sym} earnings`, zones: e.zones, kind: e.session }))]
@@ -93,10 +96,10 @@ function Today() {
     <>
       {plans.data?.demo && <Banner tone="a" title="Demo data">Risk inputs are a synthetic book until the live feed has run.</Banner>}
       <div className="tiles">
-        <Tile label="Open risk · % NAV" info="A14 ids at their worst case, added up, against your cap (Risk & P&L → Limits)."
-          value={pct(acctLim?.a14?.worst_pct)} why={limits.err ?? acctLim?.reason ?? "limits not checked yet"}
-          sub={acctLim ? `${acctLim.label} · cap ${pct(acctLim.a14?.lim) ?? "not set"}` : undefined}
-          meter={acctLim?.a14 && acctLim.a14.worst_pct != null && acctLim.a14.lim ? { fill: Math.min(acctLim.a14.worst_pct / acctLim.a14.lim, 1), tone: acctLim.over ? "r" : "a", limit: 1 } : undefined}
+        <Tile label="Open risk · % NAV" info="A14 ids at their worst case, added up, against your cap; with no open A14 trade, the book's loss on a stress day against your stress limit (Risk & P&L → Limits)."
+          value={pct(risk?.val)} why={limits.err ?? acctLim?.reason ?? "limits not checked yet"}
+          sub={acctLim && risk ? `${acctLim.label} · ${risk.what} · ${risk.lim != null ? `limit ${pct(risk.lim)}` : "limit not set"}` : undefined}
+          meter={risk && risk.val != null && risk.lim ? { fill: Math.min(risk.val / risk.lim, 1), tone: acctLim.over ? "r" : "a", limit: 1 } : undefined}
           onClick={() => go("risk", "limits")} />
         <Tile label="Today's P&L" info="NAV change since the prior close (P&L tab); IBKR's own daily figure underneath."
           value={pnl(pnlNow)} why={pnlR.err ?? "no NAV capture today yet"} valueClass={signClass(pnlNow)}
