@@ -6,6 +6,7 @@ import datetime as dt
 import math
 import os
 import threading
+import time
 
 import numpy as np
 import pandas as pd
@@ -96,7 +97,34 @@ def _meta(demo: bool, **src):
 
 
 # ------------------------------------------------------------------ journal (I1, L5)
+JOURNAL_TTL_S = 60
+_J_LOCK = threading.Lock()
+_J_CACHE: dict = {}
+
+
 def journal_payload(db: Db, settings: dict, demo: bool = False, fresh=None, now=None) -> dict:
+    """The journal, built once and reused for JOURNAL_TTL_S while the ONE reports are unchanged: the Review tab and
+    the tab-bar badges both poll it, and concurrent callers wait for the one build instead of each running it."""
+    if now is not None:  # tests and replays: always fresh
+        return _journal_payload(db, settings, demo, fresh, now)
+    paths = (None, None) if demo else (one.report_path(settings), one.detail_path(settings))
+    key = (db.con, demo, *(p and (p, os.path.getmtime(p)) for p in paths))
+    with _J_LOCK:
+        hit = _J_CACHE.get(key)
+        if hit and time.monotonic() - hit[0] < JOURNAL_TTL_S:
+            return hit[1]
+        out = _journal_payload(db, settings, demo, fresh, now)
+        _J_CACHE.clear()
+        _J_CACHE[key] = (time.monotonic(), out)
+        return out
+
+
+def invalidate_journal() -> None:
+    with _J_LOCK:
+        _J_CACHE.clear()
+
+
+def _journal_payload(db: Db, settings: dict, demo: bool = False, fresh=None, now=None) -> dict:
     if demo:
         d, path, series, nav, hs = DM.db(), DM.report_path(), DM.series_loader(), DM.nav_lookup, DM.SETTINGS
         detail = path

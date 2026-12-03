@@ -296,7 +296,10 @@ def build(db, *, report=None, detail=None, load=None, hub_settings=None, nav=Non
     trades, path = parse(report, fixes)
     cfg = settings(db)
     notes = {r["trade_key"]: r["note"] for r in db.query("SELECT * FROM journal_notes")}
-    load = load or (lambda sym: pd.Series(dtype=float))  # no index history yet: no path, never a made-up one
+    raw = load or (lambda sym: pd.Series(dtype=float))  # no index history yet: no path, never a made-up one
+    memo: dict = {}
+    # once per symbol per build: seen live, _context re-read VIX, VIX3M and the index (100k+ rows) for every trade (~55 s)
+    load = lambda sym: memo[sym] if sym in memo else memo.setdefault(sym, raw(sym))  # noqa: E731
     ctxs = {t["key"]: _context(t, load) for t in trades}
     pos = pos if pos is not None else positions.load(detail, now=None)
     bk = book(db, trades, ctxs, cfg, pos, hub_settings=hub_settings, nav=nav, size_on=size_on, cap_on=cap_on, now=now)

@@ -197,3 +197,27 @@ def test_serve_without_a_console_logs_to_a_file(monkeypatch, tmp_path):
     assert cli.main(["serve"]) == 0
     assert seen["out"] is not None and (tmp_path / "data" / "hub.log").exists()
     seen["out"].close()
+
+
+def test_update_due_at_once_after_a_restart_with_tws_up():
+    """Seen live: after a restart Risk stayed empty until the next hourly update. With TWS up and nothing in
+    memory yet, the first automatic update is due now; once it has run, the normal clock applies."""
+    import json
+    from datetime import UTC, datetime, timedelta
+    from types import SimpleNamespace
+    st = state.get()
+    now = datetime.now(UTC)
+    update._meta_store().set_meta(update.META, json.dumps({"finished": (now - timedelta(minutes=5)).isoformat(),
+                                                           "source": "auto", "steps": []}))
+    old, saved = st.tws, dict(update.status)
+    try:
+        update.status.update(finished=None, steps=[])
+        st.tws = SimpleNamespace(status=SimpleNamespace(connected=True), ib=object())
+        assert update.next_auto(st, now) == now
+        st.extras["risk"] = {"as_of": "x"}
+        assert update.next_auto(st, now) > now
+    finally:
+        st.tws = old
+        st.extras.pop("risk", None)
+        update.status.clear()
+        update.status.update(saved)

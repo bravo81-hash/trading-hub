@@ -143,6 +143,8 @@ def next_auto(st, now: datetime | None = None) -> datetime | None:
     steps = status["steps"] or last.get("steps") or []
     if fin and _tws_up(st) and any(s.get("key") in _TWS_KEYS and s.get("state") == "skipped" for s in steps):
         return now  # the last update ran before TWS was up: update as soon as it connects, not an hour later
+    if _tws_up(st) and not status["finished"] and not st.extras.get("risk"):
+        return now  # the hub just started (the last run is from before the restart): nothing in memory to show yet
     return datetime.fromisoformat(fin) + every if fin else now
 
 
