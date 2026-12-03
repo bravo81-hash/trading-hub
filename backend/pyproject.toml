@@ -12,6 +12,7 @@ dependencies = [
   "requests>=2.31",       # sources/: CBOE CSVs, calendars, member lists
   "lxml>=5.0",            # pandas.read_html for the Wikipedia member lists (K8)
   "yfinance>=0.2.40",     # K4; imported lazily, never by tests
+  "cryptography>=42",     # L4/L2 encrypted offline file (AES-GCM)
 ]
 
 [project.optional-dependencies]
