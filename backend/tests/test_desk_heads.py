@@ -112,12 +112,12 @@ def test_rule_book_and_pv_rules_read_the_code():
 def test_tws_text_is_text_from_the_plan():
     from trading_hub.desk import tws_text
     row = {"key": "k", "name": "RUT A14 #3", "account": "MGN", "underlying": "RUT",
-           "plan": {"label": "Hold", "order": {"side": "Sell", "units": 1, "px": 1.85, "ratio": "+1 2185P, -2 2135P, +1 2065P", "now": 1.96},
+           "plan": {"label": "Hold", "close_at": {"side": "Sell", "units": 1, "px": 1.85, "ratio": "+1 2185P, -2 2135P, +1 2065P", "now": 1.96},
                     "at": {"decide": {"dn": 2205.4, "up": None}, "stop": {"past": True}}}}
     r = tws_text.lines(row)
     assert r["order"].endswith("SELL 1 LMT 1.85 GTC  (now 1.96 at mid)")
     assert r["alerts"] == ['ALERT RUT ≤ 2,205 → "RUT A14 #3 decide line"', "RUT A14 #3 stop: already past"]
-    assert tws_text.lines({**row, "plan": {"order": None, "at": {}}})["order"] is None
+    assert tws_text.lines({**row, "plan": {"close_at": None, "at": {}}})["order"] is None
 
 
 def test_desk_routes():

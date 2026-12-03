@@ -1,6 +1,6 @@
 """J2: "orders and alerts to have in TWS" as plain text to read and type by hand. Nothing here builds, stages or
-sends anything: the text comes from each open trade's plan (risk/plans.py `order` and `at`), so it always matches the
-Trade plan. Ported from OD web/actions.js:229 (orders) and risk.js (orderTxt).
+sends anything: the text comes from each open trade's plan (risk/plans.py), so it always matches the
+Trade plan (`close_at` and `at`). Ported from OD web/actions.js:229 (orders) and risk.js (orderTxt).
 """
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ def _alert(underlying: str, level: dict | None, label: str) -> str | None:
 def lines(row: dict) -> dict:
     """Text for one plan row from /api/risk/plans: {trade, order, alerts}. Missing parts stay missing (None)."""
     q, u = row["plan"], row.get("underlying") or ""
-    o = q.get("order")
+    o = q.get("close_at")
     order = None
     if o:
         order = (f"{u} {o['ratio']}\n{o['side'].upper()} {o['units']} LMT {o['px']:.2f} GTC"
@@ -43,7 +43,7 @@ def lines(row: dict) -> dict:
 
 
 def payload(plan_rows: list[dict], unpriced: list[dict], now: datetime) -> dict:
-    rows = [lines(r) for r in plan_rows if (r.get("plan") or {}).get("order") or (r.get("plan") or {}).get("at")]
+    rows = [lines(r) for r in plan_rows if (r.get("plan") or {}).get("close_at") or (r.get("plan") or {}).get("at")]
     return {"rows": sorted(rows, key=lambda r: (r["underlying"], r["trade"] or "")), "unpriced": unpriced, "as_of": now.isoformat(),
             "note": "Read-only text to type in TWS. Target orders are valid until you adjust the trade; re-enter after any "
                     "adjustment. Alert levels assume the move happens today with IVs unchanged."}
