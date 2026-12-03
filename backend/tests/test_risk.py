@@ -220,3 +220,40 @@ def test_mixed_currency_book_has_no_totals(cache):
     assert t["theta"] is None and t["daily_pnl"] is None and t["move_up_1pct"] is None
     assert res["per_account"]["MGN"]["totals"]["currency"] == "USD"
     assert res["per_account"]["MGN"]["totals"]["theta"] is not None
+
+
+def test_prior_close_waits_for_a_late_underlying_close(monkeypatch):
+    """Seen live pre-market: the stock's close tick came after 3 s and 13 trades were dropped. Wait until it is in."""
+    import asyncio
+    monkeypatch.setattr(metrics, "UNDER_WAIT_S", 5)
+    sleeps = []
+
+    class Tick:
+        _close = float("nan")
+
+        @property
+        def close(self):
+            return 180.0 if len(sleeps) >= 4 else self._close  # arrives after 1 s
+
+        @close.setter
+        def close(self, v):
+            self._close = v
+
+    class IB:
+        async def qualifyContractsAsync(self, c):
+            return [c]
+
+        def reqMktData(self, *a):
+            return Tick()
+
+        def cancelMktData(self, c):
+            pass
+
+    async def fake_sleep(s):
+        sleeps.append(s)
+
+    monkeypatch.setattr(metrics.asyncio, "sleep", fake_sleep)
+    c = opt(9, "NVDA", 180.0, "P", expiry="20270115")
+    out = asyncio.run(metrics.prior_close_greeks(IB(), [(c, 9.5)], date(2026, 12, 3)))
+    assert out[9]["und_price"] == 180.0 and out[9]["greeks_source"] == "prior_close_estimate"
+    assert sleeps == [0, 0.25, 0.25, 0.25]  # stopped as soon as the close was in, not after the full wait

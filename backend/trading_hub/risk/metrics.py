@@ -39,7 +39,7 @@ MKT_DATA_CHUNK = 45   # well under the default 100-line allowance
 PNL_CHUNK = 45
 GREEKS_WAIT_S = 8
 PNL_WAIT_S = 4
-UNDER_WAIT_S = 3
+UNDER_WAIT_S = 12  # longest wait for the underlyings' prior closes; it stops as soon as every one is in
 IV_LOOKBACK = "1 Y"
 RISK_FREE_RATE = 0.04
 DIVIDEND_YIELD = 0.0
@@ -252,8 +252,13 @@ async def prior_close_greeks(ib: Any, unquoted, as_of: date | None = None) -> di
             except Exception as exc:  # noqa: BLE001  no underlying, no estimate: stays missing
                 log.warning("underlying close for %s failed: %s", sym, exc)
                 continue
-        if subs:
-            await asyncio.sleep(UNDER_WAIT_S)
+        # wait until every underlying's close tick is in (seen live: 3 s was sometimes not enough pre-market)
+        waited = 0.0
+        if unders:
+            await asyncio.sleep(0)  # let ticks already sent arrive
+        while unders and waited < UNDER_WAIT_S and any(_num(t.close) is None for t in unders.values()):
+            await asyncio.sleep(0.25)
+            waited += 0.25
         for c, opt_close in unquoted:
             t = unders.get(c.symbol)
             spot = _num(getattr(t, "close", None)) if t else None
