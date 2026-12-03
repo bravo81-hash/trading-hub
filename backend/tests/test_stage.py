@@ -112,7 +112,7 @@ def test_runner_stages_confirmed_tickets_untransmitted(con):
     fly_bag, fly_order = ib.placed[0]
     assert fly_bag.secType == "BAG" and fly_bag.exchange == "CBOE"
     assert [lg.ratio for lg in fly_bag.comboLegs] == [1, 2, 1] and [lg.action for lg in fly_bag.comboLegs] == ["BUY", "SELL", "BUY"]
-    assert fly_order.action == "BUY" and fly_order.totalQuantity == 2 and fly_order.lmtPrice == 5.2
+    assert fly_order.action == "BUY" and float(fly_order.totalQuantity) == 2 and float(fly_order.lmtPrice) == 5.2  # ib_async 3 uses Decimal
     assert "not transmitted" in done["result"]["messages"][0]
     assert tickets.status(con, ON)["process"]["alive"]
 
