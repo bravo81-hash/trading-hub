@@ -264,3 +264,13 @@ def test_blank_one_entry_price_leaves_the_trade_unpriced():
     t = prep(data["trades"][0], NOW)
     assert t["priced"] is False and "entry price" in t["unpriced_why"]
     assert "entry price" in plans.unpriced(data["trades"], NOW)[0]["why"]
+
+
+def test_one_open_date_with_a_time_of_day_still_gives_the_entry_date():
+    # newer ONE exports write OpenDate as "D/M/YYYY h:mm AM/PM"; the date part is day-first
+    from trading_hub.positions import one_reader
+    from trading_hub.risk import feed
+    assert one_reader._parse_dmy("4/12/2026 9:41 AM") == "20261204"
+    assert one_reader._parse_dmy("17/07/2026") == "20260717"
+    assert one_reader._parse_dmy("not a date") is None
+    assert feed._opened("4/12/2026 3:05 PM").startswith("2026-12-04T09:30")

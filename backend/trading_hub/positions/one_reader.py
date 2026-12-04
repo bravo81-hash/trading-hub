@@ -47,8 +47,11 @@ def _f(x, default=0.0):
 
 
 def _parse_dmy(s: str):
-    """ONE's D/M/YYYY date (e.g. '17/07/2026') -> 'YYYYMMDD', or None."""
-    s = (s or "").strip()
+    """ONE's D/M/YYYY date (e.g. '17/07/2026', or '17/07/2026 9:41 AM' in newer exports) -> 'YYYYMMDD', or None.
+
+    Only the date part is read: newer ONE exports add a time of day after it.
+    """
+    s = (s or "").strip().split(" ")[0]
     if not s:
         return None
     try:
