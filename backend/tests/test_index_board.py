@@ -37,7 +37,7 @@ def test_board_ranks_every_row_on_one_scale_and_draws_five_lines():
     # no backtest data here: history is missing, shown as None and left out of the total, never scored 0
     assert r["parts"]["history"]["points"] is None and r["parts"]["history"]["raw"] is None
     assert abs(sum(p["out_of"] for p in r["parts"].values() if p["out_of"] is not None) - 100) < 0.5
-    assert r["parts"]["edge"]["basis"] == "model" and r["parts"]["history"]["basis"] == "validated"
+    assert r["parts"]["edge"]["basis"] == "model" and r["parts"]["history"]["basis"] == "model, checked"
     assert r["legs"] and r["max_loss"] > 0 and 0 <= r["pop"] <= 1
     assert b["heat"]["cols"] and all(len(x["cells"]) == len(b["heat"]["cols"]) for x in b["heat"]["rows"])
     assert [p["group"] for p in b["picks"]] == ["a14", "f49", "fly", "cal"]
@@ -116,3 +116,23 @@ def test_regime_alert_when_band_worsens(monkeypatch):
     a = board.regime_alerts(state.get(), D)
     assert [x["name"] for x in a["alerts"]] == ["A14 SPX"] and a["alerts"][0]["to"] == "Backwardation"
     assert board.regime_alerts(state.get(), None)["status"] == "missing"
+
+
+def test_backtest_weights_and_a14_vol_gates():
+    assert board.WEIGHTS == {"edge": 15, "pop": 0, "theta": 30, "history": 35, "fit": 20}
+
+    class St:
+        def __init__(self, d):
+            self.d = d
+
+        def dseries(self, s):
+            import pandas as pd
+            if s not in self.d:
+                raise KeyError(s)
+            return pd.Series([self.d[s]])
+    g = {x["name"]: x for x in board._a14_vol_gates(St({"VIX9D": 15.0, "VIX": 16.0, "SKEW": 125.0}))}
+    assert g["VIX9D/VIX"]["ok"] is True and g["SKEW"]["ok"] is None and g["SKEW"]["warn"] is True
+    g = {x["name"]: x for x in board._a14_vol_gates(St({"VIX9D": 17.0, "VIX": 16.0, "SKEW": 110.0}))}
+    assert g["VIX9D/VIX"]["ok"] is False and g["SKEW"]["warn"] is False
+    g = {x["name"]: x for x in board._a14_vol_gates(St({}))}  # missing is missing, never a pass
+    assert g["VIX9D/VIX"]["ok"] is None and "no VIX9D" in g["VIX9D/VIX"]["rule"] and g["SKEW"]["warn"] is False

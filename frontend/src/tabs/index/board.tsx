@@ -117,7 +117,7 @@ export function BoardView() {
               <span>Page {page + 1} of {pages}</span>
               <button className="chip" disabled={page >= pages - 1} onClick={() => setPage(page + 1)}>›</button>
             </>}
-            <span style={{ marginLeft: "auto" }} title={d.basis}>{rows.length} candidates · score is a heuristic <Tag kind="heuristic" /></span>
+            <span style={{ marginLeft: "auto" }} title={d.basis}>{rows.length} candidates · score orders the shortlist, gates decide whether to trade · weights from the 2009–26 backtest</span>
           </div>
         </div>
         <div className="panel" style={{ display: "flex", flexDirection: "column", gap: 8, minHeight: 0, overflow: "hidden" }}>
@@ -156,7 +156,7 @@ function BoardTable({ rows, sel, onPick }: { rows: J[]; sel: string | null; onPi
             <td style={R}>{usd0(r.max_loss)}</td>
             <td style={{ ...R }} className={r.theta >= 0 ? "up" : "dn"}>{usd0(r.theta)}</td>
             <td style={R}>{pct(100 * r.pop, false, 0)}</td>
-            <td style={td}>{r.gates.length ? r.gates.map((g: J, i: number) => <span key={i} title={`${g.name}: ${g.rule ?? ""}`} style={{ marginRight: 1 }}><Dot tone={g.ok === true ? "g" : g.ok === false ? "r" : "n"} /></span>) : <span className="muted">—</span>}</td>
+            <td style={td}>{r.gates.length ? r.gates.map((g: J, i: number) => <span key={i} title={`${g.name}: ${g.rule ?? ""}`} style={{ marginRight: 1 }}><Dot tone={g.ok === true ? "g" : g.ok === false ? "r" : g.warn ? "a" : "n"} /></span>) : <span className="muted">—</span>}</td>
             <td style={{ ...R, fontWeight: 700 }}><Pill tone={scoreTone(r.score)}>{r.score}</Pill></td>
           </tr>
         ))}
@@ -223,7 +223,7 @@ function ScoreParts({ r }: { r: J }) {
       <div style={{ display: "flex", alignItems: "baseline", gap: 10 }}><span style={{ fontSize: 30, fontWeight: 700 }}>{r.score}</span><span className="muted">of 100 · rank {r.rank}</span></div>
       {parts.map(([k, p]) => (
         <div key={k} style={{ display: "grid", gridTemplateColumns: "190px 1fr 90px", gap: 10, alignItems: "center" }}>
-          <span>{p.label} <Tag kind={p.basis === "validated" ? "validated" : p.basis === "model" ? "model" : "heuristic"} /></span>
+          <span>{p.label} <Tag kind={p.basis === "validated" ? "validated" : String(p.basis).startsWith("model") ? "model" : "heuristic"} />{p.basis === "model, checked" && <span className="muted" style={{ fontSize: 11 }}> checked vs recorded quotes</span>}</span>
           <span style={{ height: 8, background: "var(--panel2)", borderRadius: 4, overflow: "hidden" }}>
             {p.v != null && <span style={{ display: "block", height: 8, width: `${100 * p.v}%`, background: p.v >= 0.66 ? "var(--green)" : p.v >= 0.33 ? "var(--amber)" : "var(--red)" }} />}
           </span>
@@ -234,7 +234,7 @@ function ScoreParts({ r }: { r: J }) {
           </span>
         </div>
       ))}
-      <p className="muted" style={{ fontSize: 11.5 }}>Weights {Object.values(r.parts).map((p: J) => p.weight).join(" / ")} (edge, P(profit), theta, history, fit) are a heuristic. Model parts use the chain's mids and IVs; history is the 2009+ replay.</p>
+      <p className="muted" style={{ fontSize: 11.5 }}>Weights {Object.values(r.parts).map((p: J) => p.weight).join(" / ")} (edge, P(profit), theta, history, fit) come from the 2009–26 backtest, fitted 2009–17 and tested 2018–26. P(profit) predicted returns negatively, so it is shown but weighs 0. Model parts use the chain's mids and IVs; history is the 2009+ replay (model, checked against recorded quotes).</p>
     </div>
   );
 }
@@ -243,7 +243,7 @@ function Gates({ r }: { r: J }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
       {r.gates.length ? r.gates.map((x: J, i: number) => (
-        <div key={i} style={{ display: "flex", gap: 8, fontSize: 13 }}><Dot tone={x.ok === true ? "g" : x.ok === false ? "r" : "n"} /><span>{x.rule ?? x.name}</span>
+        <div key={i} style={{ display: "flex", gap: 8, fontSize: 13 }}><Dot tone={x.ok === true ? "g" : x.ok === false ? "r" : x.warn ? "a" : "n"} /><span>{x.rule ?? x.name}</span>
           <span className="muted" style={{ marginLeft: "auto" }}>{x.value == null ? "" : typeof x.value === "number" ? num(x.value, 2) : String(x.value)}</span></div>
       )) : <p className="muted">This scanner reports no separate gates.</p>}
       {(r.conflicts ?? []).map((c: J, i: number) => <div key={`c${i}`} className={c.blocking ? "dn" : "muted"} style={{ fontSize: 12.5 }}>● {c.text}</div>)}
