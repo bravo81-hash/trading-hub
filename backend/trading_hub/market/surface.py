@@ -428,8 +428,11 @@ async def refresh_expected(store, chain, holdings: dict | None = None, now=None)
             grid = []
             for e in exps:
                 cls, strikes, ib_e = params[e]
-                near = sorted(strikes, key=lambda x: abs(x - spot))[:2]
-                ks = set(near) | {min((x for x in strikes if x % m == 0), key=lambda x: abs(x - spot), default=near[0]) for m in (25, 50)}
+                # the strike list is every expiry's together: a few nearest, so each expiry has some that exist;
+                # round 25/50 strikes only for the indexes (a stock's 25-multiple is usually far from spot)
+                near = sorted(strikes, key=lambda x: abs(x - spot))[:4 if sym in ("SPX", "RUT") else 3]
+                ks = set(near) | ({min((x for x in strikes if x % m == 0), key=lambda x: abs(x - spot), default=near[0])
+                                   for m in (25, 50)} if sym in ("SPX", "RUT") else set())
                 grid += [(ib_e, k, r, cls) for k in ks for r in ("C", "P")]
             back = {params[e][2]: e for e in exps}
             rows = await chain.quotes(sym, grid)

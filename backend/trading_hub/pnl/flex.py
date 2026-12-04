@@ -16,6 +16,7 @@ an error message or the API.
 """
 from __future__ import annotations
 
+import json
 import logging
 import re
 import time
@@ -24,6 +25,7 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from datetime import UTC, datetime
+from pathlib import Path
 
 from trading_hub.positions.settlement import _num
 
@@ -51,6 +53,12 @@ class FlexError(Exception):
 def key(settings: dict) -> dict | None:
     f = ((settings.get("pnl") or {}).get("flex") or {})
     token, qid = str(f.get("token") or "").strip(), str(f.get("query_id") or "").strip()
+    if not (token and qid) and f.get("key_file"):  # options-desk's own key file, read in place (legacy.py)
+        try:
+            k = json.loads(Path(f["key_file"]).expanduser().read_text(encoding="utf-8"))
+            token, qid = str(k.get("token") or "").strip(), str(k.get("query_id") or "").strip()
+        except (OSError, ValueError, AttributeError):
+            return None
     return {"token": token, "query_id": qid} if token and qid else None
 
 

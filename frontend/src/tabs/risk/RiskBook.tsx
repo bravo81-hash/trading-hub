@@ -122,7 +122,7 @@ function BookView({ r, v }: { r: RiskResult; v: View }) {
   return (
     <>
       <div className="tiles">
-        <Tile label="Net liquidation" info={`NAV in ${v.nav_currency ?? "account currency"}.`} value={money(v.nav)} why={v.balances_missing ? "IBKR sent no balances" : "balances in different currencies"} />
+        <Tile label="Net liquidation" info={`NAV in ${v.nav_currency ?? "account currency"}.`} value={money(v.nav)?.replace("$", v.nav_currency && v.nav_currency !== "USD" ? `${v.nav_currency} ` : "$") ?? null} sub={v.nav_currency && v.nav_currency !== "USD" ? "account currency (Greeks and P&L are US$)" : undefined} why={v.balances_missing ? "IBKR sent no balances" : "balances in different currencies"} />
         <Tile label="Open options today" info="Sum of IBKR's daily P&L for the open option legs. The full daily P&L report (all contracts, closed ones too) comes with the P&L view." value={pnl(t.daily_pnl)} why={t.currency == null ? totalWhy(t) : "a leg has no daily P&L"} valueClass={signClass(t.daily_pnl)} />
         <Tile label="Theta / day" info="IB model: what one day passing is worth, other inputs fixed. An estimate, not guaranteed income." value={pnl(t.theta)} why={totalWhy(t)} valueClass={signClass(t.theta)} sub={<Tag kind="model" />} />
         <Tile label="Net delta $" info="Delta × underlying price, so an index and a stock compare." value={pnl(t.delta_dollars)} why={totalWhy(t)} valueClass={signClass(t.delta_dollars)}

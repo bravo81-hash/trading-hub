@@ -102,7 +102,7 @@ def get_a14_next(account: str | None = None) -> dict:
     st = state.get()
     store = S.store_of(st)
     blob = a14.load_chain(store)
-    D, nav, tr = S.backtest_data(st), S.nav_min(st), S.trends(store)
+    D, nav, tr = S.backtest_data(st), S.nav_min(st, account), S.trends(store)
     acct = S.account_mode(st, account)
     out = {}
     for sym in SYMS:
@@ -121,7 +121,7 @@ def get_f49(account: str | None = None) -> dict:
     st = state.get()
     store = S.store_of(st)
     blob = a14.load_chain(store)
-    nav = S.nav_min(st)
+    nav = S.nav_min(st, account)
     out = f49.scan(blob, S.readiness_sizes(store), nav)
     acct = S.account_mode(st, account)
     for sym, v in out.items():

@@ -1,8 +1,8 @@
 // C5: per-trade risk graph (expiry, T+0, T+N) with date / IV / range controls.
 import type * as echarts from "echarts";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Chart } from "../../../ui/Chart";
-import { Column, Panel, Pill, Table, Tile, V } from "../../../ui/components";
+import { Column, Panel, Pill, SubTabs, Table, Tile, V } from "../../../ui/components";
 import { day, greek, money, num, pct, pnl, signClass } from "../../../ui/fmt";
 import { useHub } from "../../../shell/context";
 import { Head, Knob, State, grid, tok } from "./common";
@@ -66,15 +66,38 @@ export default function TradeGraphView() {
   );
 }
 
+const SIZES = { S: 220, M: 300, L: 460 } as const;
+
+/** Axis tooltip: the underlying level, its % distance from spot, then each curve's P&L. */
+function tip(spot: number) {
+  return (ps: unknown) => {
+    const arr = (Array.isArray(ps) ? ps : [ps]) as { value: [number, number]; marker: string; seriesName: string }[];
+    if (!arr.length) return "";
+    const lv = arr[0].value[0];
+    const d = spot ? (100 * (lv - spot)) / spot : null;
+    const head = `<b>${num(lv, 2)}</b> <span style="opacity:.75">${d == null ? "" : `${d >= 0 ? "+" : "−"}${Math.abs(d).toFixed(2)}% from spot`}</span>`;
+    return [head, ...arr.map((p) => `${p.marker} ${p.seriesName} <b style="float:right;margin-left:14px">${pnl(p.value[1]) ?? "—"}</b>`)].join("<br/>");
+  };
+}
+
 export function Graph({ t, days }: { t: TG; days: number }) {
+  const [size, setSize] = useState<keyof typeof SIZES>("M");
+  const [big, setBig] = useState(false);
+  useEffect(() => {
+    if (!big) return;
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); setBig(false); } };
+    window.addEventListener("keydown", k, true);
+    return () => window.removeEventListener("keydown", k, true);
+  }, [big]);
   const option = useMemo<echarts.EChartsOption>(() => {
     if (t.status !== "ok") return {};
     const pts = (ys: number[]) => t.levels.map((x, i) => [x, ys[i]]);
     return {
-      tooltip: { trigger: "axis", valueFormatter: (v) => pnl(v as number) ?? "—" },
+      tooltip: { trigger: "axis", formatter: tip(t.spot) },
       legend: { top: 0, right: 0, data: ["At first expiry", `T+${days}`, "Today"] },
       grid: { left: 56, right: 14, top: 26, bottom: 28 },
-      xAxis: { type: "value", min: "dataMin", max: "dataMax", axisLabel: { formatter: (v: number) => num(v) ?? "" } },
+      xAxis: { type: "value", min: "dataMin", max: "dataMax", axisLabel: { formatter: (v: number) => num(v) ?? "" },
+        axisPointer: { label: { formatter: (p) => { const v = Number(p.value); return `${num(v) ?? ""} (${t.spot ? `${v >= t.spot ? "+" : "−"}${Math.abs((100 * (v - t.spot)) / t.spot).toFixed(1)}%` : "—"})`; } } } },
       yAxis: { type: "value", axisLabel: { formatter: (v: number) => (Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(v)) } },
       series: [
         { name: "At first expiry", type: "line", data: pts(t.expiry), lineStyle: { color: tok("--dim"), type: "dashed" }, itemStyle: { color: tok("--dim") } },
@@ -88,18 +111,40 @@ export function Graph({ t, days }: { t: TG; days: number }) {
   if (t.status !== "ok") return <Panel title={t.id}><State m={null} err={t.why ?? "not priced"} /></Panel>;
   const be = breakevens(t.levels, t.expiry);
   const maxE = Math.max(...t.expiry), minE = Math.min(...t.expiry);
+  const tiles = (
+    <div className="tiles" style={{ marginTop: 8 }}>
+      <Tile label="Breakevens at expiry" value={be.length ? be.map((b) => `${num(b)} (${pct((100 * (b - t.spot)) / t.spot, true, 1)})`).join(" · ") : null} why="no zero crossing inside the range" />
+      <Tile label="Max profit in range" value={pnl(maxE)} valueClass={signClass(maxE)} sub="at first expiry" />
+      <Tile label="Max loss in range" value={pnl(minE)} valueClass={signClass(minE)} sub={`at ${pct(100 * t.worst.expiry.move, true)} move`} />
+      <Tile label={`Worst at T+${days}`} value={pnl(t.worst.dated.pnl)} valueClass={signClass(t.worst.dated.pnl)} sub={`at ${pct(100 * t.worst.dated.move, true)} move`} />
+      <Tile label="Delta / Gamma" value={`${greek(t.greeks.delta)} / ${greek(t.greeks.gamma)}`} sub="$ per point" />
+      <Tile label="Vega / pt" value={pnl(t.greeks.vega)} valueClass={signClass(t.greeks.vega)} sub={`theta ${pnl(t.greeks.theta)} / day`} />
+    </div>
+  );
+  const head = <span className="muted">{t.trade.underlying} {num(t.spot, 2)} · first expiry {day(t.trade.first_exp)}</span>;
+  const controls = (
+    <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
+      {head}
+      <SubTabs items={(["S", "M", "L"] as const).map((id) => ({ id, label: id }))} value={size} onChange={setSize} />
+      <button className="btn" title="Open the graph in a large window (Esc closes)" onClick={() => setBig(true)}>⤢ Expand</button>
+    </span>
+  );
   return (
-    <Panel title={t.trade.name} right={<span className="muted">{t.trade.underlying} {num(t.spot, 2)} · first expiry {day(t.trade.first_exp)}</span>}>
-      <Chart option={option} style={{ height: 300 }} />
-      <div className="tiles" style={{ marginTop: 8 }}>
-        <Tile label="Breakevens at expiry" value={be.length ? be.map((b) => num(b)).join(" · ") : null} why="no zero crossing inside the range" />
-        <Tile label="Max profit in range" value={pnl(maxE)} valueClass={signClass(maxE)} sub="at first expiry" />
-        <Tile label="Max loss in range" value={pnl(minE)} valueClass={signClass(minE)} sub={`at ${pct(100 * t.worst.expiry.move, true)} move`} />
-        <Tile label={`Worst at T+${days}`} value={pnl(t.worst.dated.pnl)} valueClass={signClass(t.worst.dated.pnl)} sub={`at ${pct(100 * t.worst.dated.move, true)} move`} />
-        <Tile label="Delta / Gamma" value={`${greek(t.greeks.delta)} / ${greek(t.greeks.gamma)}`} sub="$ per point" />
-        <Tile label="Vega / pt" value={pnl(t.greeks.vega)} valueClass={signClass(t.greeks.vega)} sub={`theta ${pnl(t.greeks.theta)} / day`} />
-      </div>
-    </Panel>
+    <>
+      <Panel title={t.trade.name} right={controls}>
+        <Chart option={option} style={{ height: SIZES[size] }} />
+        {tiles}
+      </Panel>
+      {big && (
+        <div className="overlay" style={{ placeItems: "center", paddingTop: 0 }} onClick={() => setBig(false)}>
+          <div className="panel" style={{ width: "92vw", height: "88vh", display: "flex", flexDirection: "column", gap: 8 }} onClick={(e) => e.stopPropagation()}>
+            <div className="ph"><h3>{t.trade.name}</h3>{head}<button className="btn" onClick={() => setBig(false)}>Close ✕</button></div>
+            <Chart option={option} style={{ flex: 1, height: "auto", minHeight: 300 }} />
+            {tiles}
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 
