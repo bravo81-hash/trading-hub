@@ -50,9 +50,31 @@ def test_status_routes_are_never_kept():
 
 def test_a_freshness_report_invalidates_kept_answers():
     from trading_hub import state
+    from trading_hub.core import freshness
+    freshness._LAST_BUMP.clear()
     g = respcache.generation()
     state.get().fresh.ok("ibkr_positions")
     assert respcache.generation() > g
     g = respcache.generation()
     state.get().fresh.ok("tws")  # heartbeats don't
     assert respcache.generation() == g
+
+
+def test_a_polled_source_bumps_once_a_minute_unless_its_state_flips(monkeypatch):
+    import time as _t
+    from trading_hub import state
+    from trading_hub.core import freshness
+    freshness._LAST_BUMP.clear()
+    clock = [1000.0]
+    monkeypatch.setattr(_t, "monotonic", lambda: clock[0])
+    f = state.get().fresh
+    g = respcache.generation()
+    f.ok("risk_marks")
+    assert respcache.generation() == g + 1  # first report
+    f.ok("risk_marks"); f.ok("risk_marks")
+    assert respcache.generation() == g + 1  # polled again, same state: kept answers stay
+    f.failed("risk_marks", "down")
+    assert respcache.generation() == g + 2  # state flipped
+    clock[0] += freshness.BUMP_EVERY_S
+    f.failed("risk_marks", "down")
+    assert respcache.generation() == g + 3  # a minute on

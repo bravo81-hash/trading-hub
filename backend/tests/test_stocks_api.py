@@ -110,6 +110,10 @@ def test_forced_iv_sweep_does_not_start_a_second_worker(monkeypatch):
     from trading_hub.app import app
     from trading_hub.api import stocks as api
     from trading_hub.core import security
+    # Inside the ET sweep window the app's own auto-sweep (started by earlier tests' app) can be running: this test gets
+    # its own sweep state and no automatic starts, so it only sees the two forced calls below.
+    monkeypatch.setattr(api.IVA, "_STATE", {**api.IVA._STATE, "thread": None, "running": False, "finished_at": None})
+    monkeypatch.setattr(api.IVA, "in_window", lambda *a, **k: False)
     gate = threading.Event()
     started = []
     monkeypatch.setattr(api.IVA, "universe", lambda S, b: (["NVDA"], {}, {}))
