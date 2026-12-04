@@ -171,15 +171,53 @@ def _last(store, sym):
         return None
 
 
-def _a14_vol_gates(store) -> list[dict]:
+def _a14_vol_gates(store, blob=None) -> list[dict]:
     """Backtest gates for A14 (INDEX_BACKTESTS.md s5): VIX9D/VIX under 0.96 is a gate; SKEW over ~122 only warns
     (ok None: shown amber, not counted in fit). Missing data is shown as missing, never as a pass."""
-    v9, v, sk = _last(store, "VIX9D"), _last(store, "VIX"), _last(store, "SKEW")
+    v9, v, sk = _vol(store, blob, "VIX9D")[0], _vol(store, blob, "VIX")[0], _last(store, "SKEW")
     front = v9 / v if v9 and v else None
     return [{"name": "VIX9D/VIX", "ok": None if front is None else front < FRONT_MAX, "value": None if front is None else round(front, 3),
              "rule": f"under {FRONT_MAX} (backtest 2009-26, held out of sample)" + ("" if front is not None else ": no VIX9D/VIX history")},
             {"name": "SKEW index", "ok": None, "warn": sk is not None and sk >= SKEW_WARN, "value": sk,
              "rule": f"amber at {SKEW_WARN}+ (warning only, backtest 2009-26)" + ("" if sk is not None else ": no SKEW history")}]
+
+
+TS_MAX = 0.90  # every family: VIX/VIX3M below this (backtest 2009-26: no edge without it, INDEX_BACKTESTS.md s5)
+
+
+def _vol(store, blob, sym):
+    """Live level fetched with the chain (TWS) when there is one, else the last daily close. (value, 'live'|'close')."""
+    v = ((blob or {}).get("vol") or {}).get(sym)
+    if v:
+        return float(v), "live"
+    return _last(store, sym), "close"
+
+
+def _ts_gate(store, blob=None) -> dict:
+    (v, src), (v3, _) = _vol(store, blob, "VIX"), _vol(store, blob, "VIX3M")
+    r = v / v3 if v and v3 else None
+    return {"name": "VIX/VIX3M", "ok": None if r is None else r < TS_MAX, "value": None if r is None else round(r, 3),
+            "rule": f"under {TS_MAX} (backtest 2009-26: no edge above it; {'live with the chain' if src == 'live' else 'last close'})"
+                    + ("" if r is not None else ": no VIX/VIX3M history")}
+
+
+def chain_age(ts: str | None, now: datetime) -> dict:
+    """Stale = fetched before the current (or last) session opened. A stale or missing chain is shown but not rated:
+    no score, no 'gates pass', no pick."""
+    if not ts:
+        return {"stale": True, "why": "no chain fetched", "short": "no chain"}
+    try:
+        t = datetime.fromisoformat(ts)
+    except ValueError:
+        return {"stale": True, "why": "chain time unreadable", "short": "chain time unreadable"}
+    d = clock.us_date(now)
+    if clock.session_phase(now) in ("closed", "pre"):  # before today's open, the last session's chain is current
+        d -= timedelta(days=1)
+        while not clock.is_trading_day(d):
+            d -= timedelta(days=1)
+    t_d = (t.astimezone(clock.ET) if t.tzinfo else t).date()
+    return {"stale": t_d < d, "why": f"chain fetched {t_d.isoformat()} ({ts[11:16]} ET), before the {d.isoformat()} session"
+            if t_d < d else None, "short": f"chain from {t_d:%d %b}" if t_d < d else None}
 
 
 def rows_a14(st, blob, now) -> list[dict]:
@@ -196,7 +234,7 @@ def rows_a14(st, blob, now) -> list[dict]:
             continue
         cands = res["candidates"]
         a14.hist_scores(cands, D)
-        extra = _a14_vol_gates(store)
+        extra = _a14_vol_gates(store, blob)
         cands.sort(key=lambda c: -(c.get("exp_day") or -1e9))
         for c in cands[:PER_SOURCE]:
             out.append({"family": "a14", "sym": sym, "spot": sb["spot"], "legs": [_chain_leg(sb, lg) for lg in c["legs"]],
@@ -253,12 +291,18 @@ def rows_fly(st, account, now) -> tuple[list[dict], dict]:
             if isinstance(fl, str) and "/" in fl:
                 a, b = (int(x) for x in fl.split("/"))
                 gates = [{"name": f"filter {i + 1}", "ok": i < a, "value": None, "rule": "FLY filter"} for i in range(b)]
+            vd = r.get("verdict") or {}
+            dec = vd.get("decision")
+            gates.insert(0, {"name": "FLY verdict", "ok": None if dec in (None, "marginal") else dec == "yes",
+                             "warn": dec == "marginal", "value": vd.get("label"),
+                             "rule": f"FLY's own verdict for {r.get('label', strat)}: {vd.get('label') or 'none'}"})
             ml = row.get("Max_Loss_$")
             out.append({"family": strat, "sym": "SPX", "spot": r.get("spot"), "legs": legs, "rule": it.get("id") == r.get("pick_id"),
                         "hist_day": hist, "gates": gates, "max_loss": abs(ml) if isinstance(ml, (int, float)) else None,
                         "source": r.get("source") or "model", "src": {"id": it.get("id"), "fly_score": it.get("score"),
                                                                        "regime_fit": row.get("Regime_Fit")},
-                        "blocked": bool(it.get("blocked")), "notes": [x for x in (it.get("reasons") or [])][:4]})
+                        "blocked": bool(it.get("blocked")), "notes": [x for x in (it.get("reasons") or [])][:4],
+                        "chain_ts": r.get("chain_ts")})
     return out, verdicts
 
 
@@ -273,6 +317,8 @@ def build(st, account: str | None = None, now: datetime | None = None) -> dict:
     fly_rows, verdicts = rows_fly(st, acct, now)
     raw += fly_rows
     rv = S.rv20(store)
+    ts_gate = _ts_gate(store, blob)
+    idx_age = chain_age((blob or {}).get("ts"), now)
     rows, unpriced = [], []
     for i, r in enumerate(raw):
         rid = f"{r['family']}-{r['sym']}-{i}"
@@ -284,6 +330,13 @@ def build(st, account: str | None = None, now: datetime | None = None) -> dict:
         if r["family"] in ("a14", "f49"):
             S.decorate(st, [r["src"]], r["sym"], acct)
             r["blocked"] = bool(r["src"].get("blocked"))
+        r["gates"] = [ts_gate] + r["gates"]
+        if r["family"] in ("a14", "f49"):
+            age = idx_age
+        elif r.get("source") == "live":
+            age = chain_age(r.get("chain_ts"), now)
+        else:
+            age = {"stale": True, "why": "FLY priced this from its model chain, not quotes: fetch chains", "short": "FLY model prices, no quotes"}
         sc = score(m, r.get("hist_day"), r["gates"], bool(r.get("blocked")), w)
         _LAST[rid] = trade
         rows.append({"id": rid, "family": r["family"], "group": GROUPS[r["family"]], "kind": FAMILY[r["family"]],
@@ -295,8 +348,8 @@ def build(st, account: str | None = None, now: datetime | None = None) -> dict:
                      "smsf": (r["src"] or {}).get("smsf"), "source": r["source"], "notes": r.get("notes") or [],
                      "legs": [{k: lg.get(k) for k in ("qty", "right", "strike", "expiry", "tradingClass", "mid")} for lg in r["legs"]],
                      "value": leg_value((blob or {}).get("symbols", {}).get(r["sym"]), r["legs"]) if r["family"] in BWB else None,
-                     **sc})
-    rows.sort(key=lambda x: -x["score"])
+                     **sc, "stale": age["stale"], "stale_why": age["why"], "stale_short": age.get("short")})
+    rows.sort(key=lambda x: (x["stale"], -x["score"]))  # stale rows are shown, below the rated ones, unrated
     for k, x in enumerate(rows):
         x["rank"] = k + 1
     return {"status": "ok" if rows else "missing",
@@ -318,7 +371,7 @@ def heat(rows: list[dict]) -> dict:
     for fam, sym in keys:
         cells = []
         for e in cols:
-            best = max((r for r in rows if r["family"] == fam and r["sym"] == sym and r["first_exp"] == e),
+            best = max((r for r in rows if r["family"] == fam and r["sym"] == sym and r["first_exp"] == e and not r.get("stale")),
                        key=lambda r: r["score"], default=None)
             cells.append({"score": best["score"], "id": best["id"]} if best else None)
         grid.append({"name": f"{FAMILY[fam]} · {sym}", "family": fam, "sym": sym, "cells": cells})
@@ -334,10 +387,20 @@ def picks(rows: list[dict]) -> list[dict]:
             out.append({"group": g, "label": label, "id": None, "verdict": "No candidate"})
             continue
         bad = [x["name"] for x in best["gates"] if x.get("ok") is False]
+        unknown = [x["name"] for x in best["gates"] if x.get("ok") is None and not x.get("warn") and x["name"] != "SKEW index"]
+        checked = any(x.get("ok") is not None for x in best["gates"])
+        if best.get("stale"):
+            tone, verdict = "a", f"Not rated: {best.get('stale_short') or best['stale_why']}"
+        elif best["blocked"]:
+            tone, verdict = "r", "Blocked by an open position"
+        elif bad:
+            tone, verdict = "r", f"Gate fails: {bad[0]}"
+        elif not checked or unknown:
+            tone, verdict = "a", f"Gates not all known: {unknown[0] if unknown else 'none checked'}"
+        else:
+            tone, verdict = "g", f"Score {best['score']} · gates pass"
         out.append({"group": g, "label": label, "id": best["id"], "what": f"{best['sym']} {best['strikes']}",
-                    "score": best["score"], "tone": "r" if best["blocked"] else "a" if bad else "g",
-                    "verdict": "Blocked by an open position" if best["blocked"] else
-                    (f"Gate fails: {bad[0]}" if bad else f"Score {best['score']} · gates pass")})
+                    "score": None if best.get("stale") else best["score"], "tone": tone, "verdict": verdict})
     return out
 
 
@@ -353,12 +416,17 @@ def context(st, blob, now) -> dict:
         iv = sum(r["iv"] for r in atm) / len(atm) if atm else None
         out["symbols"][sym] = {"spot": sb["spot"], "iv": iv,
                                "week_sd": sb["spot"] * iv * math.sqrt(7 / 365) if iv else None}
-    try:
-        vix, v3 = store.dseries("VIX").dropna(), store.dseries("VIX3M").dropna()
-        out["vix"] = float(vix.iloc[-1]) if len(vix) else None
-        out["vix3m"] = float(v3.iloc[-1]) if len(v3) else None
-    except Exception:  # noqa: BLE001
-        out["vix"] = out["vix3m"] = None
+    (out["vix"], out["vix_src"]), (out["vix3m"], _) = _vol(store, blob, "VIX"), _vol(store, blob, "VIX3M")
+    out["vix9d"] = _vol(store, blob, "VIX9D")[0]
+    ts = (blob or {}).get("ts")
+    out["chain_ts"] = ts
+    age = (now - datetime.fromisoformat(ts)).total_seconds() / 60 if ts else None
+    out["chain_age_min"] = None if age is None else round(age, 1)
+    lim = 2 * float(((((st.settings or {}).get("index") or {}).get("auto") or {}).get("chain_min", 5)))
+    live_now = clock.session_phase(now) in ("open", "last_hour")
+    out["chain_behind"] = bool(live_now and (age is None or age > lim))
+    out["chain_behind_why"] = (None if not out["chain_behind"] else "no chain fetched" if age is None else
+                               f"chain is {age:.0f} min old in market hours (refreshes every {lim / 2:g} min while TWS is connected)")
     out["iv_pct"] = {sym: iv_percentile(store, src) for sym, src in (("SPX", "VIX"), ("RUT", "RVX"))}
     out["sizes"] = S.readiness_sizes(store)
     try:
@@ -456,6 +524,7 @@ def leg_value(sb: dict | None, legs: list[dict]) -> dict:
 
 def why_not_bwb(rows: list[dict], unpriced: list[dict], verdicts: dict) -> str | None:
     """One line when the top pick is not a put BWB/fly: the best BWB's gap and its weakest part, or why there is none."""
+    rows = [r for r in rows if not r.get("stale")]
     if not rows or rows[0]["family"] in BWB:
         return None
     top = rows[0]
