@@ -1,0 +1,60 @@
+== 1. Reproduce: plan rule (TP 5/7, stop -20, 7 DTE, pace) ==
+A14 SPX 21                   n= 850 avg  -0.94% win  66% p5  -32.3 worst  -82.3 cvar10  -35.6 /day -0.097% held 10d  95%CI avg [-2.05,+0.07]
+   2009-17                   n= 411 avg  -0.66% win  66% p5  -32.6 worst  -77.0 cvar10  -35.3 /day -0.067% held 10d
+   2018-26                   n= 439 avg  -1.22% win  65% p5  -31.5 worst  -82.3 cvar10  -36.2 /day -0.125% held 10d
+A14 SPX 45                   n= 846 avg  +0.13% win  74% p5  -27.0 worst  -73.0 cvar10  -31.6 /day +0.006% held 21d  95%CI avg [-1.28,+1.50]
+   2009-17                   n= 411 avg  +0.97% win  76% p5  -24.8 worst  -69.0 cvar10  -29.0 /day +0.048% held 20d
+   2018-26                   n= 435 avg  -0.66% win  72% p5  -29.0 worst  -73.0 cvar10  -33.7 /day -0.031% held 21d
+A14 RUT 45                   n= 846 avg  +0.73% win  75% p5  -26.9 worst  -80.5 cvar10  -30.4 /day +0.037% held 20d  95%CI avg [-0.48,+1.79]
+   2009-17                   n= 411 avg  +1.44% win  76% p5  -23.6 worst  -59.8 cvar10  -27.1 /day +0.072% held 20d
+   2018-26                   n= 435 avg  +0.06% win  74% p5  -29.8 worst  -80.5 cvar10  -32.8 /day +0.003% held 19d
+A14 RUT 60                   n= 843 avg  +0.37% win  81% p5  -29.4 worst  -75.1 cvar10  -30.6 /day +0.016% held 24d  95%CI avg [-0.91,+1.59]
+   2009-17                   n= 410 avg  +1.37% win  84% p5  -23.9 worst  -60.2 cvar10  -26.9 /day +0.057% held 24d
+   2018-26                   n= 433 avg  -0.57% win  79% p5  -31.6 worst  -75.1 cvar10  -32.9 /day -0.024% held 24d
+
+== 2. Next-day fill (signal Friday, fill Monday) ==
+A14 SPX 45 lag1              n= 846 avg  -0.79% win  72% p5  -27.8 worst  -71.1 cvar10  -31.2 /day -0.038% held 21d  95%CI avg [-2.20,+0.54]
+   2009-17                   n= 411 avg  -0.24% win  73% p5  -26.1 worst  -60.1 cvar10  -29.8 /day -0.012% held 20d
+   2018-26                   n= 435 avg  -1.31% win  70% p5  -29.6 worst  -71.1 cvar10  -32.5 /day -0.062% held 21d
+A14 RUT 60 lag1              n= 844 avg  +0.33% win  81% p5  -27.0 worst  -97.2 cvar10  -29.8 /day +0.014% held 23d  95%CI avg [-0.87,+1.46]
+   2009-17                   n= 411 avg  +0.62% win  81% p5  -26.2 worst  -48.6 cvar10  -27.0 /day +0.026% held 24d
+   2018-26                   n= 433 avg  +0.05% win  81% p5  -29.5 worst  -97.2 cvar10  -32.2 /day +0.002% held 23d
+
+== 3. Costs: slippage x2, x3 (default $25/combo/side SPX + $1.36/contract) ==
+cost x0 SPX 45: n= 846 avg  +1.95% win  80% p5  -25.3 worst  -72.4 cvar10  -28.9 /day +0.105% held 19d
+cost x0 RUT 60: n= 843 avg  +1.50% win  83% p5  -28.1 worst  -74.1 cvar10  -29.6 /day +0.068% held 22d
+cost x1 SPX 45: n= 846 avg  +0.13% win  74% p5  -27.0 worst  -73.0 cvar10  -31.6 /day +0.006% held 21d
+cost x1 RUT 60: n= 843 avg  +0.37% win  81% p5  -29.4 worst  -75.1 cvar10  -30.6 /day +0.016% held 24d
+cost x2 SPX 45: n= 846 avg  -1.57% win  68% p5  -27.2 worst  -75.1 cvar10  -31.0 /day -0.069% held 23d
+cost x2 RUT 60: n= 843 avg  -0.69% win  79% p5  -30.1 worst  -76.1 cvar10  -31.5 /day -0.027% held 25d
+cost x3 SPX 45: n= 846 avg  -3.53% win  63% p5  -28.9 worst  -75.8 cvar10  -33.7 /day -0.146% held 24d
+cost x3 RUT 60: n= 843 avg  -2.05% win  75% p5  -30.6 worst  -77.0 cvar10  -32.4 /day -0.077% held 27d
+
+== 4. Pricing: ATM level and skew (fitted on Jun-Oct 2026 fills) ==
+ATM -5% (sell cheaper)   SPX 45: n= 846 avg  -0.39% win  72% p5  -28.1 worst  -75.8 cvar10  -31.3 /day -0.019% held 21d credit med -1.29
+ATM -5% (sell cheaper)   RUT 60: n= 843 avg  -0.01% win  79% p5  -28.0 worst  -77.1 cvar10  -31.1 /day -0.000% held 24d credit med -1.91
+ATM +5%                  SPX 45: n= 846 avg  +0.81% win  76% p5  -25.2 worst  -70.2 cvar10  -29.6 /day +0.039% held 21d credit med -1.48
+ATM +5%                  RUT 60: n= 843 avg  +0.90% win  82% p5  -28.4 worst  -64.0 cvar10  -29.5 /day +0.038% held 24d credit med -2.19
+skew slope x0.8          SPX 45: n= 846 avg  +0.21% win  76% p5  -28.5 worst  -72.4 cvar10  -32.3 /day +0.011% held 19d credit med -1.28
+skew slope x0.8          RUT 60: n= 843 avg  +0.54% win  81% p5  -27.7 worst  -54.1 cvar10  -30.2 /day +0.023% held 23d credit med -1.91
+skew slope x1.2          SPX 45: n= 846 avg  +0.21% win  72% p5  -25.4 worst  -75.1 cvar10  -30.3 /day +0.010% held 22d credit med -1.48
+skew slope x1.2          RUT 60: n= 843 avg  +0.70% win  82% p5  -28.0 worst  -75.4 cvar10  -30.3 /day +0.029% held 24d credit med -2.19
+
+== 5. Gate 'VIX/VIX3M < 0.90' (chosen on the full sample): does it hold out of sample? ==
+SPX 45 2009-17: pass n= 265 avg  +1.81% win  81% p5  -24.6 worst  -64.5 cvar10  -28.6 /day +0.093% held 19d
+                fail n= 146 avg  -0.54% win  67% p5  -24.9 worst  -69.0 cvar10  -30.9 /day -0.025% held 22d
+SPX 45 2018-26: pass n= 259 avg  +0.59% win  77% p5  -26.3 worst  -47.6 cvar10  -29.9 /day +0.028% held 21d
+                fail n= 176 avg  -2.51% win  65% p5  -31.2 worst  -73.0 cvar10  -39.5 /day -0.114% held 22d
+RUT 60 2009-17: pass n= 264 avg  +1.99% win  86% p5  -24.2 worst  -40.5 cvar10  -26.4 /day +0.087% held 23d
+                fail n= 146 avg  +0.25% win  79% p5  -23.1 worst  -60.2 cvar10  -28.4 /day +0.010% held 26d
+RUT 60 2018-26: pass n= 257 avg  +1.14% win  83% p5  -25.2 worst  -40.1 cvar10  -28.7 /day +0.050% held 23d
+                fail n= 176 avg  -3.07% win  72% p5  -34.5 worst  -75.1 cvar10  -38.1 /day -0.120% held 26d
+
+== 6. Calendar (TimeEdge 15/22 ATM put, TP5 SL15) and its gate ==
+Calendar SPX all             n=4253 avg  -0.19% win  69% p5  -35.6 worst -101.3 cvar10  -38.0 /day -0.048% held 4d  95%CI avg [-1.33,+0.89]
+   2009-17                   n=2053 avg  +0.32% win  69% p5  -34.2 worst  -73.9 cvar10  -35.8 /day +0.078% held 4d
+   2018-26                   n=2200 avg  -0.66% win  69% p5  -37.1 worst -101.3 cvar10  -39.8 /day -0.166% held 4d
+cal 2009-17: new gate pass n=1085 avg  +3.79% win  79% p5  -29.7 worst  -62.0 cvar10  -32.1 /day +0.912% held 4d
+            fail n= 968 avg  -3.58% win  58% p5  -36.3 worst  -73.9 cvar10  -38.7 /day -0.912% held 4d
+cal 2018-26: new gate pass n=1099 avg  +4.95% win  82% p5  -27.7 worst  -57.1 cvar10  -29.9 /day +1.214% held 4d
+            fail n=1101 avg  -6.27% win  55% p5  -41.6 worst -101.3 cvar10  -45.3 /day -1.600% held 4d
