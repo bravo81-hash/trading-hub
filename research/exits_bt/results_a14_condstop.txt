@@ -1,0 +1,12 @@
+== A14 SPX 49 gated n=442
+  stop -20 always (now)            avg +2.07  09-17 +3.43  18-26 +1.00  p5  -23.6 worst  -45.8 cvar5  -31.7
+  no stop                          avg +4.06  09-17 +4.59  18-26 +3.64  p5  -11.5 worst -101.9 cvar5  -35.9
+  -20 only if VIX/VIX3M >= 0.95    avg +2.36  09-17 +3.61  18-26 +1.37  p5  -23.4 worst  -45.8 cvar5  -31.5
+  -20 only if VIX/VIX3M >= 1.00    avg +2.49  09-17 +3.24  18-26 +1.90  p5  -23.4 worst  -83.4 cvar5  -37.1
+  -30 only if VIX/VIX3M >= 0.95    avg +2.20  09-17 +3.65  18-26 +1.06  p5  -33.3 worst  -83.4 cvar5  -43.7
+== A14 RUT 49 gated n=442
+  stop -20 always (now)            avg +1.77  09-17 +2.83  18-26 +0.94  p5  -28.8 worst  -59.6 cvar5  -36.8
+  no stop                          avg +2.97  09-17 +4.83  18-26 +1.50  p5  -15.2 worst -102.3 cvar5  -63.8
+  -20 only if VIX/VIX3M >= 0.95    avg +1.77  09-17 +2.71  18-26 +1.03  p5  -31.1 worst  -63.9 cvar5  -41.4
+  -20 only if VIX/VIX3M >= 1.00    avg +1.58  09-17 +2.68  18-26 +0.72  p5  -31.6 worst -101.7 cvar5  -55.2
+  -30 only if VIX/VIX3M >= 0.95    avg +2.40  09-17 +3.55  18-26 +1.49  p5  -35.3 worst  -63.9 cvar5  -44.7

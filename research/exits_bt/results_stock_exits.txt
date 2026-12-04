@@ -1,0 +1,49 @@
+events: 16788 on 624 tickers, 2017-10-11 to 2026-11-27
+
+== ALL (n=16788)
+  A  hold 20 sessions (PV evidence horizon)                    avg +2.28% /day +10.8bp win  54% p5  -22.1 avgR +0.24 held   21d | 17-21 +1.69 22-26 +2.69 | time 100%
+  B  -8% stop / +20% target                                    avg +1.05% /day  +3.7bp win  35% p5   -8.9 avgR +0.14 held   29d | 17-21 +0.45 22-26 +1.47 | stop 65%, target 30%, max 5%
+  C  2 ATR stop / 3R target                                    avg +2.34% /day  +9.4bp win  31% p5  -16.1 avgR +0.22 held   25d | 17-21 +2.39 22-26 +2.30 | stop 68%, target 30%, max 2%
+  D  2 ATR stop, exit on close < 50-day                        avg +2.30% /day +11.3bp win  32% p5  -12.3 avgR +0.23 held   20d | 17-21 +2.13 22-26 +2.42 | ma50 65%, stop 34%, max 1%
+  E  2 ATR stop, chandelier 3 ATR                              avg +1.58% /day  +7.8bp win  35% p5  -14.4 avgR +0.15 held   20d | 17-21 +1.27 22-26 +1.80 | stop 100%, max 0%
+  F  structure stop, close < 50-day                            avg +2.14% /day +11.8bp win  27% p5  -11.8 avgR +0.26 held   18d | 17-21 +2.12 22-26 +2.16 | ma50 52%, stop 48%, max 1%
+  G  structure stop (1-2.5 ATR), +1.5R breakeven, chandelier 3 avg +1.42% /day  +8.2bp win  30% p5  -13.0 avgR +0.17 held   17d | 17-21 +1.09 22-26 +1.65 | stop 93%, slow 7%, max 0%
+  H  G + regime: SPY < 50-day and stock < 20-day               avg +0.97% /day  +7.0bp win  31% p5  -11.6 avgR +0.14 held   14d | 17-21 +0.48 22-26 +1.32 | stop 73%, regime 24%, slow 4%, max 0%
+  I  G with a 3R target instead of the chandelier              avg +1.08% /day  +8.2bp win  30% p5  -12.9 avgR +0.13 held   13d | 17-21 +0.96 22-26 +1.16 | stop 68%, target 23%, slow 9%, max 0%
+  J  2 ATR stop, +20 sessions then close < 20-day              avg +1.04% /day  +8.5bp win  37% p5  -11.8 avgR +0.12 held   12d | 17-21 +0.77 22-26 +1.23 | ma20 74%, stop 26%
+
+== BRK26 (n=6545)
+  A  hold 20 sessions (PV evidence horizon)                    avg +2.19% /day +10.4bp win  53% p5  -20.0 avgR +0.24 held   21d | 17-21 +1.83 22-26 +2.47 | time 100%
+  B  -8% stop / +20% target                                    avg +0.98% /day  +3.1bp win  35% p5   -9.1 avgR +0.14 held   31d | 17-21 +0.56 22-26 +1.32 | stop 65%, target 30%, max 6%
+  C  2 ATR stop / 3R target                                    avg +1.64% /day  +7.7bp win  30% p5  -13.5 avgR +0.19 held   21d | 17-21 +1.42 22-26 +1.80 | stop 70%, target 30%, max 1%
+  D  2 ATR stop, exit on close < 50-day                        avg +2.77% /day +10.2bp win  30% p5  -13.2 avgR +0.27 held   27d | 17-21 +1.84 22-26 +3.50 | stop 59%, ma50 40%, max 1%
+  E  2 ATR stop, chandelier 3 ATR                              avg +0.88% /day  +4.7bp win  33% p5  -12.5 avgR +0.09 held   19d | 17-21 +0.22 22-26 +1.39 | stop 100%, max 0%
+  F  structure stop, close < 50-day                            avg +2.13% /day +10.2bp win  22% p5  -11.5 avgR +0.26 held   21d | 17-21 +1.73 22-26 +2.44 | stop 71%, ma50 28%, max 1%
+  G  structure stop (1-2.5 ATR), +1.5R breakeven, chandelier 3 avg +0.59% /day  +4.0bp win  26% p5  -10.7 avgR +0.07 held   15d | 17-21 +0.18 22-26 +0.91 | stop 95%, slow 5%, max 0%
+  H  G + regime: SPY < 50-day and stock < 20-day               avg +0.53% /day  +3.9bp win  26% p5  -10.6 avgR +0.06 held   14d | 17-21 +0.00 22-26 +0.94 | stop 87%, regime 10%, slow 3%, max 0%
+  I  G with a 3R target instead of the chandelier              avg +0.54% /day  +4.9bp win  27% p5  -10.7 avgR +0.07 held   11d | 17-21 +0.46 22-26 +0.60 | stop 72%, target 23%, slow 5%, max 0%
+  J  2 ATR stop, +20 sessions then close < 20-day              avg +1.29% /day  +8.5bp win  36% p5  -12.1 avgR +0.13 held   15d | 17-21 +0.85 22-26 +1.62 | ma20 61%, stop 39%
+
+== MA50 (n=7722)
+  A  hold 20 sessions (PV evidence horizon)                    avg +2.40% /day +11.4bp win  54% p5  -22.7 avgR +0.28 held   21d | 17-21 +1.62 22-26 +2.93 | time 100%
+  B  -8% stop / +20% target                                    avg +1.44% /day  +5.0bp win  36% p5   -8.8 avgR +0.19 held   29d | 17-21 +0.87 22-26 +1.82 | stop 63%, target 31%, max 6%
+  C  2 ATR stop / 3R target                                    avg +2.25% /day  +9.1bp win  32% p5  -15.2 avgR +0.25 held   25d | 17-21 +2.02 22-26 +2.41 | stop 68%, target 31%, max 2%
+  D  2 ATR stop, exit on close < 50-day                        avg +2.79% /day +13.5bp win  28% p5  -12.1 avgR +0.28 held   21d | 17-21 +3.32 22-26 +2.43 | ma50 76%, stop 23%, max 1%
+  E  2 ATR stop, chandelier 3 ATR                              avg +1.93% /day  +9.3bp win  36% p5  -13.9 avgR +0.22 held   21d | 17-21 +1.71 22-26 +2.08 | stop 100%, max 0%
+  F  structure stop, close < 50-day                            avg +2.96% /day +14.0bp win  26% p5  -13.1 avgR +0.34 held   21d | 17-21 +3.32 22-26 +2.71 | ma50 59%, stop 40%, max 1%
+  G  structure stop (1-2.5 ATR), +1.5R breakeven, chandelier 3 avg +2.02% /day +11.1bp win  32% p5  -12.8 avgR +0.28 held   18d | 17-21 +1.69 22-26 +2.24 | stop 92%, slow 8%, max 0%
+  H  G + regime: SPY < 50-day and stock < 20-day               avg +1.62% /day +10.1bp win  33% p5  -12.4 avgR +0.24 held   16d | 17-21 +1.15 22-26 +1.93 | stop 75%, regime 21%, slow 4%, max 0%
+  I  G with a 3R target instead of the chandelier              avg +1.20% /day  +8.9bp win  31% p5  -12.7 avgR +0.18 held   14d | 17-21 +0.91 22-26 +1.39 | stop 66%, target 25%, slow 9%, max 0%
+  J  2 ATR stop, +20 sessions then close < 20-day              avg +1.28% /day  +9.9bp win  36% p5  -12.0 avgR +0.15 held   13d | 17-21 +1.21 22-26 +1.32 | ma20 78%, stop 22%
+
+== WASH (n=2521)
+  A  hold 20 sessions (PV evidence horizon)                    avg +2.12% /day +10.1bp win  55% p5  -25.5 avgR +0.08 held   21d | 17-21 +1.54 22-26 +2.49 | time 100%
+  B  -8% stop / +20% target                                    avg +0.00% /day  +0.0bp win  30% p5   -9.4 avgR +0.01 held   21d | 17-21 -1.22 22-26 +0.78 | stop 69%, target 27%, max 3%
+  C  2 ATR stop / 3R target                                    avg +4.47% /day +12.5bp win  33% p5  -22.6 avgR +0.20 held   36d | 17-21 +6.42 22-26 +3.22 | stop 66%, target 26%, max 8%
+  D  2 ATR stop, exit on close < 50-day                        avg -0.38% /day -18.0bp win  46% p5   -9.2 avgR -0.03 held    2d | 17-21 -0.78 22-26 -0.14 | ma50 98%, stop 2%
+  E  2 ATR stop, chandelier 3 ATR                              avg +2.34% /day  +9.9bp win  36% p5  -19.1 avgR +0.10 held   24d | 17-21 +2.92 22-26 +1.98 | stop 100%, max 0%
+  F  structure stop, close < 50-day                            avg -0.30% /day -14.5bp win  44% p5   -8.2 avgR -0.01 held    2d | 17-21 -0.55 22-26 -0.14 | ma50 91%, stop 9%
+  G  structure stop (1-2.5 ATR), +1.5R breakeven, chandelier 3 avg +1.72% /day  +8.2bp win  32% p5  -16.8 avgR +0.09 held   21d | 17-21 +1.84 22-26 +1.64 | stop 87%, slow 13%, max 0%
+  H  G + regime: SPY < 50-day and stock < 20-day               avg +0.17% /day  +2.0bp win  40% p5  -12.0 avgR +0.01 held    8d | 17-21 -0.27 22-26 +0.44 | regime 67%, stop 29%, slow 4%
+  I  G with a 3R target instead of the chandelier              avg +2.10% /day +11.9bp win  32% p5  -16.8 avgR +0.10 held   18d | 17-21 +2.53 22-26 +1.84 | stop 63%, target 21%, slow 15%, max 1%
+  J  2 ATR stop, +20 sessions then close < 20-day              avg -0.32% /day -12.5bp win  44% p5   -9.2 avgR -0.02 held    3d | 17-21 -0.87 22-26 +0.03 | ma20 98%, stop 2%

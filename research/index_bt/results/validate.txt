@@ -1,0 +1,40 @@
+== 1. Model IV / quoted IV (median ratio; n) by right, moneyness bucket (ln(K/F)/sqrt(T)), DTE ==
+RUT C m   0.1..0.3 dte  31-60: model/quote 1.044 (IQR 1.02-1.07) n=362
+RUT C m   0.1..0.3 dte 61-140: model/quote 1.082 (IQR 1.04-1.10) n=109
+RUT C m   0.1..0.3 dte   7-30: model/quote 0.998 (IQR 0.94-1.06) n=1293
+RUT C m        ATM dte  31-60: model/quote 1.035 (IQR 1.02-1.06) n=342
+RUT C m        ATM dte 61-140: model/quote 1.070 (IQR 1.02-1.09) n=96
+RUT C m        ATM dte   7-30: model/quote 0.997 (IQR 0.95-1.04) n=1253
+RUT P m -0.5..-0.1 dte  31-60: model/quote 1.043 (IQR 1.02-1.08) n=687
+RUT P m -0.5..-0.1 dte 61-140: model/quote 1.060 (IQR 1.04-1.09) n=161
+RUT P m -0.5..-0.1 dte   7-30: model/quote 1.045 (IQR 1.00-1.09) n=2492
+RUT P m        ATM dte  31-60: model/quote 1.031 (IQR 1.01-1.05) n=291
+RUT P m        ATM dte 61-140: model/quote 1.063 (IQR 1.04-1.08) n=89
+RUT P m        ATM dte   7-30: model/quote 1.004 (IQR 0.96-1.04) n=1068
+SPX C m   0.1..0.3 dte  31-60: model/quote 1.071 (IQR 1.04-1.10) n=281
+SPX C m   0.1..0.3 dte 61-140: model/quote 1.121 (IQR 1.09-1.15) n=341
+SPX C m   0.1..0.3 dte   7-30: model/quote 0.990 (IQR 0.94-1.04) n=1117
+SPX C m        ATM dte  31-60: model/quote 1.063 (IQR 1.03-1.09) n=297
+SPX C m        ATM dte 61-140: model/quote 1.110 (IQR 1.08-1.13) n=353
+SPX C m        ATM dte   7-30: model/quote 0.998 (IQR 0.96-1.04) n=1459
+SPX P m -0.5..-0.1 dte  31-60: model/quote 1.025 (IQR 1.00-1.06) n=550
+SPX P m -0.5..-0.1 dte 61-140: model/quote 1.044 (IQR 1.03-1.08) n=711
+SPX P m -0.5..-0.1 dte   7-30: model/quote 1.031 (IQR 0.99-1.08) n=2250
+SPX P m   -1..-0.5 dte 61-140: model/quote 1.188 (IQR 1.15-1.25) n=34
+SPX P m        ATM dte  31-60: model/quote 1.034 (IQR 1.02-1.05) n=287
+SPX P m        ATM dte 61-140: model/quote 1.058 (IQR 1.04-1.08) n=341
+SPX P m        ATM dte   7-30: model/quote 0.995 (IQR 0.97-1.02) n=1242
+
+== 2. Entry price: model - quotes, in % of the structure's max loss (positive = model says you pay more / receive less) ==
+== 3. P&L path: (model P&L - quoted P&L) / max loss, for every later recorded day; and correlation of daily changes ==
+A14 SPX 45               entries 31: entry err median  +0.5% (IQR -4.1..+16.0) | P&L gap median  -0.7% mean  -1.6% n=381 | corr of changes 0.95
+A14 RUT 60               entries 25: entry err median  +1.2% (IQR -0.6..+9.6) | P&L gap median  +1.7% mean  +1.6% n=302 | corr of changes 0.80
+F49 SPX                  entries 31: entry err median  +3.1% (IQR +0.3..+11.4) | P&L gap median  +0.9% mean  +3.0% n=450 | corr of changes 0.95
+Put BWB SPX 60           entries 29: entry err median  +5.8% (IQR -0.7..+24.8) | P&L gap median  +0.0% mean  -7.8% n=419 | corr of changes 0.97
+Put BWB SPX 90           entries 16: entry err median  +0.0% (IQR -4.0..+25.3) | P&L gap median  -1.0% mean  -2.1% n=273 | corr of changes 0.99
+Fly+call diag SPX 60     entries 16: entry err median  +1.1% (IQR -2.2..+4.7) | P&L gap median  +3.3% mean  +2.0% n=184 | corr of changes 0.90
+Put cal SPX 45/75 -40d   entries 20: entry err median +22.7% (IQR +15.1..+27.4) | P&L gap median  +7.0% mean  +4.3% n=252 | corr of changes 0.48
+Put cal SPX 45/75 ATM    entries 20: entry err median +33.2% (IQR +26.4..+36.2) | P&L gap median  +6.4% mean  +8.7% n=233 | corr of changes 0.51
+Call cal SPX 45/75 +30d  entries 19: entry err median  -7.6% (IQR -12.4..-2.7) | P&L gap median  +1.9% mean  -0.8% n=163 | corr of changes 0.86
+TimeEdge put cal SPX 15/22 ATM entries 34: entry err median +11.5% (IQR +0.7..+23.0) | P&L gap median  +1.5% mean  +6.6% n=204 | corr of changes 0.79
+Put cal RUT 45/75 -40d   entries  7: entry err median +17.4% (IQR +8.3..+32.8) | P&L gap median -14.2% mean -1063.3% n=37 | corr of changes 0.43
