@@ -62,3 +62,57 @@ def test_fly_scanners_join_the_same_list(monkeypatch):
 def test_weights_come_from_settings():
     w = board.weights({"index": {"board": {"weights": {"edge": 50}}}})
     assert w["edge"] == 50 and w["pop"] == board.WEIGHTS["pop"]
+
+
+def test_bwb_legs_are_read_against_the_smile():
+    _chain()
+    b = client.get("/api/index/board").json()
+    r = next(r for r in b["rows"] if r["family"] == "a14")
+    v = r["value"]
+    assert v["status"] in ("ok", "missing") and len(v["legs"]) == len(r["legs"]) and "heuristic" in v["basis"]
+    for lg in v["legs"]:
+        assert lg["tag"] in (None, "rich", "cheap", "fair")
+        if lg["tag"] in ("rich", "cheap"):
+            assert lg["good"] == ((lg["tag"] == "rich") == (lg["qty"] < 0))
+    assert all(x["value"] is None for x in b["rows"] if x["family"] not in board.BWB)
+
+
+def test_smile_fit_flags_a_bumped_quote():
+    sb = {"spot": 100.0, "rows": []}
+    for k in range(80, 101, 2):
+        iv = 0.20 + 0.5 * (1 - k / 100) ** 2 + (0.02 if k == 90 else 0)
+        sb["rows"].append({"expiry": "20270115", "strike": float(k), "right": "P", "iv": iv, "dte": 30, "fwd": 100.0})
+    v = board.leg_value(sb, [{"qty": -2, "strike": 90.0, "right": "P", "expiry": "20270115"},
+                             {"qty": 1, "strike": 94.0, "right": "P", "expiry": "20270115"}])
+    assert v["legs"][0]["tag"] == "rich" and v["legs"][0]["good"] is True and v["legs"][0]["diff"] > 1.5
+    assert v["legs"][1]["tag"] == "fair"
+    assert board.leg_value(None, [])["status"] == "missing"
+
+
+def _row(fam, score, kind="x", blocked=False, gates=()):
+    parts = {"edge": {"label": "Expected P&L per day held", "points": score * 0.3, "out_of": 35}}
+    return {"family": fam, "score": score, "kind": kind, "sym": "SPX", "strikes": "1/2/3", "blocked": blocked,
+            "gates": list(gates), "parts": parts}
+
+
+def test_why_not_bwb_names_the_gap_or_the_reason():
+    assert board.why_not_bwb([_row("a14", 80)], [], {}) is None
+    s = board.why_not_bwb([_row("put_cal", 70, "Put calendar"), _row("a14", 60, "A14 put BWB")], [], {})
+    assert "scores 60 vs 70" in s and "expected p&l" in s
+    s = board.why_not_bwb([_row("put_cal", 70), _row("f49", 50, gates=[{"name": "quoted", "ok": False}])], [], {})
+    assert "gate fails: quoted" in s
+    s = board.why_not_bwb([_row("fly", 70)], [{"family": "a14", "why": "no quotes"}], {})
+    assert s.startswith("No BWB today: no quotes")
+
+
+def test_regime_alert_when_band_worsens(monkeypatch):
+    import numpy as np
+    D = {"vix": np.array([20.0]), "vix3m": np.array([19.0])}  # 1.05: backwardation
+    rows = [{"open": True, "strategy": "A14", "ivts": 0.85, "name": "A14 SPX", "ticker": "SPX", "entry_us": "2026-11-20"},
+            {"open": True, "strategy": "A14", "ivts": 1.02, "name": "old", "ticker": "SPX", "entry_us": "2026-11-20"},
+            {"open": False, "strategy": "F49", "ivts": 0.80, "name": "closed"},
+            {"open": True, "strategy": "TimeEdge", "ivts": 0.80, "name": "cal"}]
+    monkeypatch.setattr(S, "journal", lambda st: {"rows": rows, "status": "ok"})
+    a = board.regime_alerts(state.get(), D)
+    assert [x["name"] for x in a["alerts"]] == ["A14 SPX"] and a["alerts"][0]["to"] == "Backwardation"
+    assert board.regime_alerts(state.get(), None)["status"] == "missing"
