@@ -50,3 +50,5 @@ def reset() -> None:
     if _state is not None:
         _state.con.close()
     _state = None
+    from trading_hub.core import respcache
+    respcache.clear()  # kept GET answers belonged to the old state
