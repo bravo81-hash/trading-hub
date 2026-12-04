@@ -1,0 +1,16 @@
+single-expiry put shapes 2009-17: average candidate -0.003 %/day
+   heuristic          rank IC +0.105  top pick +0.019 %/day  over-time IC (mean of structures) +0.016
+   proposed           rank IC +0.214  top pick +0.004 %/day  over-time IC (mean of structures) +0.036
+   proposed, no edge  rank IC +0.227  top pick +0.014 %/day  over-time IC (mean of structures) +0.040
+single-expiry put shapes 2018-26: average candidate -0.129 %/day
+   heuristic          rank IC +0.025  top pick -0.206 %/day  over-time IC (mean of structures) -0.028
+   proposed           rank IC +0.167  top pick -0.216 %/day  over-time IC (mean of structures) +0.000
+   proposed, no edge  rank IC +0.188  top pick -0.197 %/day  over-time IC (mean of structures) -0.032
+all structures 2009-17: average candidate +0.212 %/day
+   heuristic          rank IC +0.267  top pick +0.428 %/day  over-time IC (mean of structures) +0.023
+   proposed           rank IC +0.358  top pick +0.400 %/day  over-time IC (mean of structures) +0.038
+   proposed, no edge  rank IC +0.367  top pick +0.313 %/day  over-time IC (mean of structures) +0.041
+all structures 2018-26: average candidate +0.010 %/day
+   heuristic          rank IC +0.232  top pick +0.314 %/day  over-time IC (mean of structures) +0.076
+   proposed           rank IC +0.297  top pick +0.316 %/day  over-time IC (mean of structures) +0.085
+   proposed, no edge  rank IC +0.312  top pick +0.304 %/day  over-time IC (mean of structures) +0.044
