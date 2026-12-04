@@ -12,6 +12,8 @@ fetched, else FLY's model chain). Each row is re-measured the same way so the st
 - fit = the structure's own gates (A14/F4 filters, FLY's filters) and the A13 position conflicts.
 
 The score weights are a heuristic (settings: index.board.weights). Nothing here places orders.
+Also per row: BWB legs read against the fitted smile (heuristic), a one-line "why not a BWB" when one is not on top,
+and alerts when VIX/VIX3M has moved to a worse band since an open A14/F49 was entered.
 """
 from __future__ import annotations
 
@@ -267,6 +269,7 @@ def build(st, account: str | None = None, now: datetime | None = None) -> dict:
                      "blocked": bool(r.get("blocked")), "conflicts": (r["src"] or {}).get("conflicts") or [],
                      "smsf": (r["src"] or {}).get("smsf"), "source": r["source"], "notes": r.get("notes") or [],
                      "legs": [{k: lg.get(k) for k in ("qty", "right", "strike", "expiry", "tradingClass", "mid")} for lg in r["legs"]],
+                     "value": leg_value((blob or {}).get("symbols", {}).get(r["sym"]), r["legs"]) if r["family"] in BWB else None,
                      **sc})
     rows.sort(key=lambda x: -x["score"])
     for k, x in enumerate(rows):
@@ -274,6 +277,7 @@ def build(st, account: str | None = None, now: datetime | None = None) -> dict:
     return {"status": "ok" if rows else "missing",
             "why": None if rows else "No candidates yet: fetch the chain (TWS) and load the Market history.",
             "rows": rows, "unpriced": unpriced, "heat": heat(rows), "picks": picks(rows), "verdicts": verdicts,
+            "why_not_bwb": why_not_bwb(rows, unpriced, verdicts), "alerts": regime_alerts(st, S.backtest_data(st)),
             "weights": w, "account": acct, "chain_ts": (blob or {}).get("ts"), "context": context(st, blob, now),
             "basis": "Score: heuristic weights. Edge, P(profit), theta: model prices at the chain's mids and IVs. "
                      "History: 2009+ replay (validated), put butterflies only."}
@@ -364,3 +368,101 @@ def graph(rid: str, now: datetime | None = None) -> dict:
     if t is None:
         return {"status": "missing", "why": "That candidate is no longer on the board: reload the list."}
     return G.trade_graph(t, clock.now_et(now), rng=0.08)
+
+
+# ------------------------------------------------------------------ 4 Dec additions (from the Gemini fact-check)
+BWB = ("a14", "f49", "put_bwb")
+RICH_PTS = 0.5  # vol points off the fitted smile before a leg is called rich or cheap (heuristic)
+BAND_ORDER = ("steep", "normal", "flat", "backwardation")
+
+
+def _fit_at(sm: dict, k: float) -> float | None:
+    """The smile's IV at k from a quadratic in log-moneyness through the 8 nearest OTM quotes, k's own quote left out
+    and the worst-fitting neighbour dropped once."""
+    import numpy as np
+    ks, ivs = np.asarray(sm["ks"], float), np.asarray(sm["ivs"], float)
+    keep = np.abs(ks - k) > 1e-9
+    ks, ivs = ks[keep], ivs[keep]
+    if len(ks) < 5:
+        return None
+    near = np.argsort(np.abs(ks - k))[:8]
+    x, y = np.log(ks[near] / sm["F"]), ivs[near]
+    if np.ptp(x) == 0:
+        return None
+    c = np.polyfit(x, y, 2)
+    res = np.abs(y - np.polyval(c, x))
+    if res.max() > 2 * RICH_PTS / 100 and len(x) > 5:  # one bad neighbour quote must not bend the fit
+        keep = res < res.max()
+        c = np.polyfit(x[keep], y[keep], 2)
+    return float(np.polyval(c, math.log(k / sm["F"])))
+
+
+def leg_value(sb: dict | None, legs: list[dict]) -> dict:
+    """Each leg's IV against the smile fitted through its neighbours (vol points). Selling rich and buying cheap
+    is the good side. Heuristic: a mispricing read, not a backtested edge."""
+    if not sb:
+        return {"status": "missing", "why": "no fetched chain for this ticker"}
+    sms = a14.smiles(sb)
+    out = []
+    for lg in legs:
+        sm = sms.get(lg["expiry"])
+        # always the fetched chain's own quote, so the leg and the smile come from the same snapshot
+        # (FLY rows may carry IVs from FLY's model chain, which can't be compared with live quotes)
+        row = next((r for r in sb["rows"] if r["expiry"] == lg["expiry"] and r["strike"] == lg["strike"]
+                    and r["right"] == lg["right"]), None)
+        iv = (row or {}).get("iv")
+        fit = _fit_at(sm, float(lg["strike"])) if sm else None
+        if iv is None or fit is None:
+            out.append({"strike": lg["strike"], "right": lg["right"], "qty": lg["qty"], "diff": None, "tag": None,
+                        "why": "not on the fetched chain" if iv is None else "too few strikes to fit the smile"})
+            continue
+        d = 100 * (iv - fit)
+        tag = "rich" if d > RICH_PTS else "cheap" if d < -RICH_PTS else "fair"
+        good = None if tag == "fair" else (tag == "rich") == (lg["qty"] < 0)
+        out.append({"strike": lg["strike"], "right": lg["right"], "qty": lg["qty"], "iv": round(100 * iv, 2),
+                    "fit": round(100 * fit, 2), "diff": round(d, 2), "tag": tag, "good": good})
+    net = [x["diff"] * (-1 if x["qty"] > 0 else 1) * abs(x["qty"]) for x in out if x["diff"] is not None]
+    return {"status": "ok" if net else "missing", "legs": out, "net_pts": round(sum(net), 2) if net else None,
+            "basis": "heuristic: leg IV minus the smile fitted through its neighbours; + means you sell rich / buy cheap",
+            "why": None if net else "no leg could be compared to the smile"}
+
+
+def why_not_bwb(rows: list[dict], unpriced: list[dict], verdicts: dict) -> str | None:
+    """One line when the top pick is not a put BWB/fly: the best BWB's gap and its weakest part, or why there is none."""
+    if not rows or rows[0]["family"] in BWB:
+        return None
+    top = rows[0]
+    best = next((r for r in rows if r["family"] in BWB), None)
+    if best is None:
+        why = [u["why"] for u in unpriced if u["family"] in BWB][:1] or \
+              [v.get("why") or v.get("headline") for k, v in verdicts.items() if k == "put_bwb" and (v.get("why") or v.get("headline"))]
+        return f"No BWB today: {why[0] if why else 'no scanner produced a BWB candidate'}."
+    bad = [g["name"] for g in best["gates"] if g.get("ok") is False]
+    lost = sorted(((p["out_of"] - p["points"], p["label"]) for p in best["parts"].values() if p.get("points") is not None), reverse=True)
+    reason = "blocked by an open position" if best["blocked"] else f"gate fails: {bad[0]}" if bad else \
+        (f"weakest on {lost[0][1].lower()}" if lost else "lower score")
+    return (f"Not a BWB today: the best one ({best['kind']} {best['sym']} {best['strikes']}) scores {best['score']} "
+            f"vs {top['score']} for the {top['kind']}; {reason}.")
+
+
+def regime_alerts(st, D) -> dict:
+    """Open A14/F49 trades whose VIX/VIX3M band has turned worse since entry (journal entry ratio vs today's)."""
+    from trading_hub.review import backtest as BT
+    if D is None:
+        return {"status": "missing", "why": "Index history not loaded (Market).", "alerts": []}
+    now_v = float(D["vix"][-1] / D["vix3m"][-1])
+    band = BT.ivts_band(now_v)
+    J = S.journal(st)
+    if J.get("status") == "error":
+        return {"status": "missing", "why": J.get("why"), "alerts": [], "band": band["band"], "ivts": now_v}
+    out = []
+    for r in J["rows"]:
+        if not r.get("open") or r.get("strategy") not in ("A14", "F49") or r.get("ivts") is None:
+            continue
+        b0 = BT.ivts_band(float(r["ivts"]))
+        if b0["band"] in BAND_ORDER and band["band"] in BAND_ORDER and BAND_ORDER.index(band["band"]) > BAND_ORDER.index(b0["band"]):
+            out.append({"name": r.get("name"), "strategy": r["strategy"], "ticker": r.get("ticker"), "entry": r.get("entry_us"),
+                        "from": b0["label"], "to": band["label"], "ivts0": round(float(r["ivts"]), 3), "ivts": round(now_v, 3),
+                        "what": band["a14"]})
+    return {"status": "ok", "alerts": out, "band": band["band"], "label": band["label"], "ivts": round(now_v, 3),
+            "basis": "VIX/VIX3M bands (one scale for the app); the band meanings are from the 2009+ replay (model)"}

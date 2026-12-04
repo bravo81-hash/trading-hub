@@ -16,7 +16,7 @@ const GROUPS = [
 type Group = (typeof GROUPS)[number]["id"];
 const TAG: Record<string, string> = { a14: "--blue", f49: "--violet", fly: "--teal", put_bwb: "--blue", put_cal: "--amber", call_cal: "--amber" };
 // rows that fit the screen: the list never scrolls, it pages
-const perPage = () => Math.max(6, Math.min(20, Math.floor((window.innerHeight - 560) / 31)));
+const perPage = () => Math.max(6, Math.min(20, Math.floor((window.innerHeight - 584) / 31)));
 const acctQ = (a: string) => (a && a !== "All" ? `?account=${encodeURIComponent(a)}` : "");
 const usd0 = (x: number | null | undefined) => (x == null || !Number.isFinite(x) ? "—" : `${x < 0 ? "−" : ""}$${num(Math.abs(x), 0)}`);
 const scoreTone = (s: number): Tone => (s >= 75 ? "g" : s >= 60 ? "b" : s >= 45 ? "a" : "r");
@@ -103,6 +103,13 @@ export function BoardView() {
               ))}
             </span>
           </div>
+          {(d.alerts?.alerts?.length || d.why_not_bwb) ? (
+            <div style={{ display: "flex", gap: 12, fontSize: 12, whiteSpace: "nowrap", overflow: "hidden" }}>
+              {d.alerts?.alerts?.length ? <span className="dn" style={{ overflow: "hidden", textOverflow: "ellipsis", flexShrink: 0, maxWidth: "60%" }}
+                title={d.alerts.alerts.map((a: J) => `${a.name}: entered in ${a.from} (${a.ivts0}), now ${a.to} (${a.ivts}). ${a.what}`).join("\n") + `\n${d.alerts.basis}`}>
+                ⚠ Regime worse since entry on {d.alerts.alerts.length} open {d.alerts.alerts.length === 1 ? d.alerts.alerts[0].strategy : "A14/F49"}: now {d.alerts.label}</span> : null}
+              {d.why_not_bwb && <span className="muted" style={{ overflow: "hidden", textOverflow: "ellipsis" }} title={d.why_not_bwb}>{d.why_not_bwb}</span>}
+            </div>) : null}
           {view === "list" ? <BoardTable rows={shown} sel={sel} onPick={setSel} /> : <Heat d={d} group={group} onPick={pick} />}
           <div style={{ marginTop: "auto", display: "flex", gap: 6, alignItems: "center", fontSize: 12 }} className="muted">
             {view === "list" && <>
@@ -142,7 +149,8 @@ function BoardTable({ rows, sel, onPick }: { rows: J[]; sel: string | null; onPi
               <span className="muted">{r.sym}</span>{r.rule && <span className="up" style={{ fontSize: 11 }}> ✓ rule</span>}
               {r.blocked && <span className="dn" style={{ fontSize: 11 }}> conflict</span>}
             </td>
-            <td style={{ ...td, fontWeight: 600 }} title={r.strikes}>{r.strikes}</td>
+            <td style={{ ...td, fontWeight: 600 }} title={valueTitle(r)}>{r.strikes}{r.value?.legs?.some((x: J) => x.tag) &&
+              <span style={{ marginLeft: 5 }}>{r.value.legs.map((x: J, i: number) => <span key={i} style={{ marginRight: 1 }}><Dot tone={x.good === true ? "g" : x.good === false ? "r" : "n"} /></span>)}</span>}</td>
             <td style={td} className="muted" title={`${r.expiry} · ${r.dte} DTE`}>{r.expiry}</td>
             <td style={R}>{usd0(r.cost)}</td>
             <td style={R}>{usd0(r.max_loss)}</td>
@@ -245,6 +253,15 @@ function Gates({ r }: { r: J }) {
   );
 }
 
+/** Hover text for the cheap/rich dots: each leg's IV against the fitted smile (heuristic). */
+function valueTitle(r: J): string {
+  const v = r.value;
+  if (!v) return r.strikes;
+  if (v.status !== "ok") return `${r.strikes}\nLeg value: ${v.why}`;
+  return [r.strikes, ...v.legs.map((x: J) => `${x.qty > 0 ? "+" : ""}${x.qty} ${x.strike}${x.right}: ${x.tag == null ? x.why : `${x.tag} ${x.diff > 0 ? "+" : ""}${x.diff} vol pts`}`),
+    `Net ${v.net_pts > 0 ? "+" : ""}${v.net_pts} pts in your favour. ${v.basis}`].join("\n");
+}
+
 function LegsStage({ r, account }: { r: J; account: string }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
@@ -252,9 +269,13 @@ function LegsStage({ r, account }: { r: J; account: string }) {
         <div key={i} style={{ display: "flex", gap: 10, fontSize: 13 }}>
           <span className={l.qty > 0 ? "up" : "dn"} style={{ width: 28 }}>{l.qty > 0 ? `+${l.qty}` : l.qty}</span>
           <span style={{ width: 80 }}>{num(l.strike, 0)}{l.right}</span><span className="muted">{l.expiry} {l.tradingClass ?? ""}</span>
+          {r.value?.legs?.[i]?.tag ? <span title={`IV ${r.value.legs[i].iv} vs smile ${r.value.legs[i].fit} (heuristic)`}
+            style={{ color: `var(--${r.value.legs[i].good === true ? "green" : r.value.legs[i].good === false ? "red" : "muted"})` }}>
+            {r.value.legs[i].tag} {r.value.legs[i].diff > 0 ? "+" : ""}{r.value.legs[i].diff}</span> : null}
           <span className="muted" style={{ marginLeft: "auto" }}>{l.mid != null ? `mid ${num(l.mid, 2)}` : "no quote"}</span>
         </div>
       ))}
+      {r.value?.status === "ok" && <div className="muted" style={{ fontSize: 12 }}>Leg value vs the smile: net {r.value.net_pts > 0 ? "+" : ""}{r.value.net_pts} vol pts in your favour (+ = selling rich, buying cheap). <Tag kind="heuristic" /></div>}
       <SendToStage combos={combosFor(r.family, r.kind, r.legs)} symbol={r.sym} account={account} strategy={r.family} name={`${r.kind} ${r.sym} ${r.strikes}`} />
     </div>
   );
