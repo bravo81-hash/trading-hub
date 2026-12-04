@@ -7,7 +7,8 @@ fetched, else FLY's model chain). Each row is re-measured the same way so the st
 - every row's legs are priced with the hub's risk model (risk/model.py) at the chain's mids and IVs;
 - expected P&L and P(profit) at the planned exit come from a lognormal spread of the index at the legs' average IV
   (model, not validated), exit = day 14 or a week before the first expiry, whichever is sooner;
-- history = the 2009+ replay of the same 1/-2/1 put shape in today's VIX/VIX3M band (validated, review/backtest),
+- history = the 2009+ replay of the same 1/-2/1 put shape in today's VIX/VIX3M band (model, checked against 36 days of
+  recorded quotes for single-expiry puts; review/backtest),
   only for single-expiry put butterflies; other shapes show it as missing and the score is out of the rest;
 - fit = the structure's own gates (A14/F4 filters, FLY's filters) and the A13 position conflicts.
 
@@ -31,7 +32,11 @@ SYMS = ("SPX", "RUT")
 FAMILY = {"a14": "A14 put BWB", "f49": "F49 put fly", "fly": "Fly + call diagonal", "put_bwb": "Put BWB",
           "put_cal": "Put calendar", "call_cal": "Call calendar"}
 GROUPS = {"a14": "a14", "f49": "f49", "fly": "fly", "put_bwb": "put_bwb", "put_cal": "cal", "call_cal": "cal"}
-WEIGHTS = {"edge": 35, "pop": 20, "theta": 15, "history": 20, "fit": 10}
+# From the 2009-26 Friday-entry backtest (docs/research/INDEX_BACKTESTS.md s4-5): fitted 2009-17, tested 2018-26. Theta ÷ max
+# loss and history predict best; P(profit) predicted negatively, so it is shown but weighs nothing. Same for every family.
+WEIGHTS = {"edge": 15, "pop": 0, "theta": 30, "history": 35, "fit": 20}
+FRONT_MAX = 0.96  # A14 gate: VIX9D/VIX below this (held out of sample)
+SKEW_WARN = 122   # A14 amber warning, not a block
 FULL = {"edge": 0.30, "theta": 0.50, "history": 0.30}  # % of max loss per day that scores full marks
 EXIT_DAYS = 14
 PER_SOURCE = 12  # best rows kept from each scanner and ticker
@@ -115,7 +120,7 @@ def score(m: dict, hist_day: float | None, gates: list[dict], blocked: bool, w: 
                 "v": _clip((m["pop"] - 0.40) / 0.45)},
         "theta": {"label": "Theta ÷ max loss", "raw": theta, "unit": "% / day", "basis": "model", "v": _clip(theta / FULL["theta"])},
         "history": {"label": "History in today's VIX band", "raw": hist_day, "unit": "% of risk / day since 2009",
-                    "basis": "validated", "v": None if hist_day is None else _clip(hist_day / FULL["history"])},
+                    "basis": "model, checked", "v": None if hist_day is None else _clip(hist_day / FULL["history"])},
         "fit": {"label": "Gates and position fit", "raw": 100 * fit, "unit": "% of gates pass", "basis": "rules", "v": fit},
     }
     have = {k: p for k, p in parts.items() if p["v"] is not None}
@@ -158,6 +163,25 @@ def _exp_label(legs: list[dict]) -> str:
     return " / ".join(fmt(e) for e in es)
 
 
+def _last(store, sym):
+    try:
+        x = store.dseries(sym).dropna()
+        return float(x.iloc[-1]) if len(x) else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _a14_vol_gates(store) -> list[dict]:
+    """Backtest gates for A14 (INDEX_BACKTESTS.md s5): VIX9D/VIX under 0.96 is a gate; SKEW over ~122 only warns
+    (ok None: shown amber, not counted in fit). Missing data is shown as missing, never as a pass."""
+    v9, v, sk = _last(store, "VIX9D"), _last(store, "VIX"), _last(store, "SKEW")
+    front = v9 / v if v9 and v else None
+    return [{"name": "VIX9D/VIX", "ok": None if front is None else front < FRONT_MAX, "value": None if front is None else round(front, 3),
+             "rule": f"under {FRONT_MAX} (backtest 2009-26, held out of sample)" + ("" if front is not None else ": no VIX9D/VIX history")},
+            {"name": "SKEW", "ok": None, "warn": sk is not None and sk >= SKEW_WARN, "value": sk,
+             "rule": f"amber at {SKEW_WARN}+ (warning only, backtest 2009-26)" + ("" if sk is not None else ": no SKEW history")}]
+
+
 def rows_a14(st, blob, now) -> list[dict]:
     store = S.store_of(st)
     J = S.journal(st)
@@ -172,10 +196,11 @@ def rows_a14(st, blob, now) -> list[dict]:
             continue
         cands = res["candidates"]
         a14.hist_scores(cands, D)
+        extra = _a14_vol_gates(store)
         cands.sort(key=lambda c: -(c.get("exp_day") or -1e9))
         for c in cands[:PER_SOURCE]:
             out.append({"family": "a14", "sym": sym, "spot": sb["spot"], "legs": [_chain_leg(sb, lg) for lg in c["legs"]],
-                        "rule": bool(c.get("rule")), "hist_day": c.get("hist_day"), "gates": _gates_of(c.get("filters")),
+                        "rule": bool(c.get("rule")), "hist_day": c.get("hist_day"), "gates": _gates_of(c.get("filters")) + extra,
                         "max_loss": c.get("risk"), "source": "model", "src": c,
                         "notes": [f"Shorts {c.get('short_pct', 0):.1f}% below spot, wings {c['U']:g}/{c['L']:g}."]})
     return out
@@ -279,8 +304,10 @@ def build(st, account: str | None = None, now: datetime | None = None) -> dict:
             "rows": rows, "unpriced": unpriced, "heat": heat(rows), "picks": picks(rows), "verdicts": verdicts,
             "why_not_bwb": why_not_bwb(rows, unpriced, verdicts), "alerts": regime_alerts(st, S.backtest_data(st)),
             "weights": w, "account": acct, "chain_ts": (blob or {}).get("ts"), "context": context(st, blob, now),
-            "basis": "Score: heuristic weights. Edge, P(profit), theta: model prices at the chain's mids and IVs. "
-                     "History: 2009+ replay (validated), put butterflies only."}
+            "basis": "Score weights from the 2009-26 backtest (fitted 2009-17, tested 2018-26): the score orders the "
+                     "shortlist, the gates decide whether to trade (the #1 pick did no better than the average candidate out of "
+                     "sample). Edge, P(profit), theta: model prices at the chain's mids and IVs. History: 2009+ replay "
+                     "(model, checked), single-expiry put butterflies only."}
 
 
 def heat(rows: list[dict]) -> dict:
