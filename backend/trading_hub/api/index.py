@@ -307,3 +307,16 @@ def get_fly_overview(account: str | None = None) -> dict:
     store = S.store_of(st)
     return _clean(FE.overview(store, st.settings, S.account_mode(st, account), st.extras.get("positions"),
                               events=_fly_events(store)))
+
+
+# ---------------------------------------------------------------------------------------------- 4 Dec: one board
+@router.get("/board")  # every structure on one score (index/board.py)
+def get_board(account: str | None = None) -> dict:
+    from trading_hub.index import board
+    return _clean(board.build(state.get(), account))
+
+
+@router.get("/board/graph")
+def get_board_graph(id: str) -> dict:
+    from trading_hub.index import board
+    return _clean(board.graph(id))

@@ -245,3 +245,35 @@ async def iv_loop() -> None:
         except Exception:  # noqa: BLE001 - logged; the next minute tries again
             log.exception("IV sweep tick failed")
         await asyncio.sleep(60)
+
+
+# ---------------------------------------------------------------------------------------------- 4 Dec: one ideas list
+def _tws_iv(st):
+    """Latest IBKR 1-year IV stats per ticker from the Risk cycle's iv_daily table (None when never fetched)."""
+    import json as _json
+
+    def get(sym: str) -> dict | None:
+        try:
+            with st.lock:
+                row = st.con.execute("SELECT data FROM iv_daily WHERE symbol=? ORDER BY day DESC LIMIT 1", (sym,)).fetchone()
+        except Exception:  # noqa: BLE001 - table missing before the first Risk cycle
+            return None
+        return _json.loads(row[0]) if row else None
+    return get
+
+
+@router.get("/ideas")
+def get_ideas() -> dict:
+    from trading_hub.stocks import ideas
+    st, _S, pos, box = _ctx()
+    view = SV.scan_summary(box.get("scan"), pos) if box.get("scan") else None
+    return SV.jsonable(ideas.build(box.get("scan"), box.get("structurer"), view, _tws_iv(st)))
+
+
+@router.get("/ideas/graph")
+def get_ideas_graph(ticker: str, i: int = Query(0, ge=0, le=10)) -> dict:
+    from trading_hub.api.market import _clean
+    from trading_hub.stocks import ideas
+    _st, _S, _pos, box = _ctx()
+    return _clean(ideas.graph(box.get("structurer"), ticker.upper(), i))
+

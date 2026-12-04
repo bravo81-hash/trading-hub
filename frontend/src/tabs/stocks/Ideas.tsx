@@ -1,0 +1,198 @@
+// Stocks ideas (4 Dec redesign): the scan and the options structurer in one ranked list. "Find ideas" runs both; each
+// eligible ticker arrives with its best structure already built and priced. Fits one screen: the list pages, the
+// detail uses tabs. Research only: nothing here places an order.
+import { useEffect, useMemo, useState } from "react";
+import { postJSON } from "../../ui/api";
+import { Banner, Missing, Pill, SubTabs, Tag, Tile, type Tone } from "../../ui/components";
+import { num, pct } from "../../ui/fmt";
+import { Graph } from "../risk/trades/TradeGraph";
+import type { TradeGraph as TG } from "../risk/trades/data";
+import { ReplayChart } from "./Detail";
+import { useGet } from "./data";
+import { Spark } from "./parts";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type J = any;
+const FILTERS = [
+  { id: "eligible", label: "Take + Watch" }, { id: "Take", label: "Take" }, { id: "Watch", label: "Watch" },
+  { id: "Held", label: "Held" }, { id: "Skip", label: "No trade" },
+] as const;
+type F = (typeof FILTERS)[number]["id"];
+const VTONE: Record<string, Tone> = { Take: "g", Watch: "a", Held: "b", Skip: "n" };
+const perPage = () => Math.max(6, Math.min(20, Math.floor((window.innerHeight - 440) / 44)));
+const usd = (x: number | null | undefined) => (x == null || !Number.isFinite(x) ? "—" : `${x < 0 ? "−" : ""}$${num(Math.abs(x), 0)}`);
+const errText = (e: unknown) => String((e as Error)?.message ?? e);
+
+export function IdeasView({ account }: { account: string }) {
+  const [bump, setBump] = useState(0);
+  const g = useGet<J>("/api/stocks/ideas", bump);
+  const d: J | null = g.data;
+  const [f, setF] = useState<F>("eligible");
+  const [page, setPage] = useState(0);
+  const [sel, setSel] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [demo, setDemo] = useState(false);
+  const [per, setPer] = useState(perPage);
+  useEffect(() => { const h = () => setPer(perPage()); window.addEventListener("resize", h); return () => window.removeEventListener("resize", h); }, []);
+  const rows: J[] = useMemo(() => (d?.rows ?? []).filter((r: J) => (f === "eligible" ? r.verdict === "Take" || r.verdict === "Watch" : r.verdict === f)), [d, f]);
+  useEffect(() => setPage(0), [f]);
+  useEffect(() => { if (rows.length && !rows.some((r) => r.ticker === sel)) setSel(rows[0].ticker); }, [rows]);
+  const cur = (d?.rows ?? []).find((r: J) => r.ticker === sel) ?? null;
+  const pages = Math.max(1, Math.ceil(rows.length / per));
+  const shown = rows.slice(page * per, (page + 1) * per);
+
+  const find = async () => {
+    setErr(null);
+    try {
+      setBusy("Scanning prices and volume (a minute when bars download)…");
+      await postJSON<J>("/api/stocks/scan", demo ? { demo: true, r2000: false } : {});
+      setBusy("Building structures from read-only option chains…");
+      await postJSON<J>("/api/stocks/structurer", { account, tickers: [], demo });
+      setBump((b) => b + 1);
+    } catch (e) { setErr(errText(e)); } finally { setBusy(null); }
+  };
+
+  const head = (
+    <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+      <button onClick={find} disabled={!!busy}>{busy ? "Working…" : "Find ideas"}</button>
+      <label className="muted" style={{ fontSize: 12 }}><input type="checkbox" checked={demo} onChange={(e) => setDemo(e.target.checked)} /> demo data</label>
+      {busy && <span className="muted" style={{ fontSize: 12 }}>{busy}</span>}
+      {d?.status === "ok" && <span className="muted" style={{ fontSize: 12, marginLeft: "auto" }}>built {d.at?.slice(11, 16) ?? "—"} · {d.data_source ?? ""} · account {d.account}{d.demo && <> · <Tag kind="model" /> demo</>}</span>}
+    </div>
+  );
+  if (!d || d.status !== "ok") return (
+    <div style={{ display: "grid", gap: 10 }}>
+      {head}
+      {err && <Banner tone="r" title={err} />}
+      <p className="muted">{d ? <><Missing why={d.why ?? d.note} /> {d.why ?? d.note}</> : g.err ?? "Loading…"}</p>
+    </div>
+  );
+  const c = d.counts ?? {};
+  const counts: Record<string, number> = { eligible: (c.Take ?? 0) + (c.Watch ?? 0), ...c };
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 10, height: "calc(100vh - 146px)", minHeight: 560 }}>
+      {head}
+      {err && <Banner tone="r" title={err} />}
+      <div className="tiles compact" style={{ gridTemplateColumns: "repeat(6, minmax(0, 1fr))" }}>
+        <Tile label="Market for stocks" value={d.regime?.label ?? d.regime?.state ?? (typeof d.regime === "string" ? d.regime : null)} why="no regime in the scan" sub={d.regime?.detail ?? d.regime?.why ?? undefined} />
+        <Tile label="Worth a trade" value={`${c.Take ?? 0} take · ${c.Watch ?? 0} watch`} sub={`of ${d.rows.length} screened${d.n_scanned ? `, ${d.n_scanned} scanned` : ""}`} />
+        <Tile label="Earnings inside a trade" value={String(d.rows.filter((r: J) => r.best?.earnings_span || r.best?.earnings_short).length)} sub="those are Watch, not Take" />
+        <Tile label="Research only" value="No orders" sub="verify every price in TWS" />
+        <Tile label="Held names" value={String(c.Held ?? 0)} sub="Rolls & hedges has their plans" />
+        <Tile label="IV percentile known" value={`${d.rows.filter((r: J) => r.iv?.pctile != null).length} of ${d.rows.length}`} sub="IV sweep saves a day at a time" />
+      </div>
+      <div style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: "minmax(0, 1.45fr) minmax(0, 1fr)", gap: 10 }}>
+        <div className="panel" style={{ display: "flex", flexDirection: "column", gap: 8, minHeight: 0, overflow: "hidden" }}>
+          <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+            {FILTERS.map((x) => <button key={x.id} className={`chip ${f === x.id ? "on" : ""}`} style={{ borderColor: f === x.id ? "var(--blue)" : undefined }} onClick={() => setF(x.id)}>{x.label} <span className="muted">{counts[x.id] ?? 0}</span></button>)}
+          </div>
+          <IdeasTable rows={shown} sel={sel} onPick={setSel} />
+          <div className="muted" style={{ marginTop: "auto", display: "flex", gap: 6, alignItems: "center", fontSize: 12 }}>
+            <button className="chip" disabled={page === 0} onClick={() => setPage(page - 1)}>‹</button>
+            <span>Page {page + 1} of {pages}</span>
+            <button className="chip" disabled={page >= pages - 1} onClick={() => setPage(page + 1)}>›</button>
+            <span style={{ marginLeft: "auto" }} title={d.basis}>Verdict = rules on the built structure <Tag kind="heuristic" /></span>
+          </div>
+        </div>
+        <div className="panel" style={{ display: "flex", flexDirection: "column", gap: 8, minHeight: 0, overflow: "hidden" }}>
+          {cur ? <IdeaDetail r={cur} /> : <p className="muted">Pick a row.</p>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function IvCell({ iv }: { iv: J }) {
+  if (iv?.pctile == null) return <span className="muted" title={iv?.pct_why ?? ""}>— <span style={{ fontSize: 11 }} title="IV ÷ HV60 while the percentile builds up">{iv?.ratio != null ? `${num(iv.ratio, 2)}×` : ""}</span></span>;
+  return <span title={`IV percentile ${num(iv.pctile, 0)} (${iv.pct_source}); IV rank ${iv.rank != null ? num(iv.rank, 0) : "—"}`}>
+    <b className={iv.pctile >= 70 ? "dn" : iv.pctile <= 30 ? "up" : ""}>{num(iv.pctile, 0)}</b>
+    <span className="muted" style={{ fontSize: 11 }}> rk {iv.rank != null ? num(iv.rank, 0) : "—"}</span></span>;
+}
+
+function IdeasTable({ rows, sel, onPick }: { rows: J[]; sel: string | null; onPick: (t: string) => void }) {
+  const th = { textAlign: "left" as const, fontWeight: 500, color: "var(--muted)", fontSize: 11, textTransform: "uppercase" as const, letterSpacing: ".04em", padding: "6px 6px", borderBottom: "1px solid var(--line)" };
+  const td = { padding: "5px 6px", borderBottom: "1px solid var(--line2)", whiteSpace: "nowrap" as const, overflow: "hidden", textOverflow: "ellipsis" };
+  const R = { ...td, textAlign: "right" as const };
+  return (
+    <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
+      <thead><tr>
+        <th style={{ ...th, width: 74 }}>Ticker</th><th style={{ ...th, width: 92 }}>3 months</th><th style={{ ...th, width: "17%" }}>Chart</th>
+        <th style={{ ...th, width: 70 }} title="IV percentile: share of the past year's days with lower IV (rank as the small number)">IV pctl</th>
+        <th style={th}>Suggested trade</th><th style={{ ...th, textAlign: "right", width: 70 }} title="Net at the mids, US$ per structure: + debit, − credit">Cost</th>
+        <th style={{ ...th, textAlign: "right", width: 70 }}>Max loss</th><th style={{ ...th, textAlign: "right", width: 46 }}>R:R</th><th style={{ ...th, width: 64 }}>Verdict</th>
+      </tr></thead>
+      <tbody>
+        {rows.map((r) => {
+          const b = r.best;
+          return (
+            <tr key={r.ticker} onClick={() => onPick(r.ticker)} style={{ cursor: "pointer", background: r.ticker === sel ? "var(--sel-bg)" : undefined }}>
+              <td style={{ ...td, fontWeight: 650 }}>{r.ticker}{r.held && <span style={{ fontSize: 10, marginLeft: 4 }}><Pill tone="b">held</Pill></span>}</td>
+              <td style={td}><Spark vals={r.signal?.spark} /></td>
+              <td style={td} title={(r.reasons ?? []).join("\n")}>{r.state ?? "—"}<div className="muted" style={{ fontSize: 11, overflow: "hidden", textOverflow: "ellipsis" }}>{r.signal?.one_line ?? r.tier ?? ""}</div></td>
+              <td style={td}><IvCell iv={r.iv} /></td>
+              <td style={td} title={b?.summary ?? r.skip_why ?? ""}>{b ? <><span style={{ padding: "1px 7px", borderRadius: 9, fontSize: 11, border: "1px solid var(--blue)", color: "var(--blue)" }}>{b.name}</span>
+                <div style={{ fontSize: 12, overflow: "hidden", textOverflow: "ellipsis" }}>{b.summary}</div></> : <span className="muted" style={{ fontSize: 12 }}>{r.skip_why}</span>}</td>
+              <td style={R}>{b ? usd(100 * b.net_mid) : "—"}</td>
+              <td style={R}>{b ? usd(100 * b.max_loss) : "—"}</td>
+              <td style={{ ...R, fontWeight: 600 }}>{b?.rr != null ? num(b.rr, 1) : "—"}</td>
+              <td style={td} title={(r.verdict_why ?? []).join("; ")}><Pill tone={VTONE[r.verdict]}>{r.verdict === "Skip" ? "No trade" : r.verdict}</Pill></td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
+function IdeaDetail({ r }: { r: J }) {
+  const [tab, setTab] = useState<"trade" | "chart" | "rules">("trade");
+  const [i, setI] = useState(0);
+  useEffect(() => setI(0), [r.ticker]);
+  const cards: J[] = [r.best, ...(r.alts ?? [])].filter(Boolean);
+  const c = cards[i] ?? null;
+  const gr = useGet<TG>(c ? `/api/stocks/ideas/graph?ticker=${encodeURIComponent(r.ticker)}&i=${i}` : null);
+  return (
+    <>
+      <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
+        <h2 style={{ fontSize: 16, margin: 0 }}>{r.ticker}</h2>
+        <span className="muted" style={{ fontSize: 12 }}>{num(r.close, 2)} · {r.state}{r.signal?.setup ? ` · ${r.signal.setup}` : ""}</span>
+        <span style={{ marginLeft: "auto" }}><Pill tone={VTONE[r.verdict]}>{r.verdict === "Skip" ? "No trade" : r.verdict}</Pill></span>
+      </div>
+      <SubTabs items={[{ id: "trade", label: "Trade and risk" }, { id: "chart", label: "Chart and why" }, { id: "rules", label: "Rules and notes" }]} value={tab} onChange={(v) => setTab(v as typeof tab)} />
+      <div style={{ flex: 1, minHeight: 0, overflow: "hidden", display: "flex", flexDirection: "column", gap: 8 }}>
+        {tab === "trade" && (cards.length ? <>
+          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+            {cards.map((x, k) => (
+              <button key={k} className="chip" onClick={() => setI(k)} style={{ justifyContent: "flex-start", borderRadius: 8, padding: "5px 8px", borderColor: k === i ? "var(--blue)" : undefined, background: k === i ? "var(--sel-bg)" : undefined }}>
+                <b style={{ minWidth: 150, textAlign: "left" }}>{x.name}</b><span className="muted" style={{ fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{x.summary}</span>
+                <span className="muted" style={{ marginLeft: "auto", fontSize: 12, whiteSpace: "nowrap" }}>{usd(100 * x.net_mid)} · max loss {usd(100 * x.max_loss)}{k === 0 ? " · suggested" : ""}</span>
+              </button>
+            ))}
+          </div>
+          {gr.data ? (gr.data.status === "ok" ? <Graph t={gr.data} size0={window.innerHeight > 1000 ? "M" : "S"} compact /> : <p className="muted"><Missing why={(gr.data as J).why} /> {(gr.data as J).why}</p>)
+            : <p className="muted">{gr.err ?? "Loading…"}</p>}
+        </> : <p className="muted">{r.skip_why}</p>)}
+        {tab === "chart" && <>
+          <ReplayChart ticker={r.ticker} back={0} height={Math.max(220, window.innerHeight - 640)} />
+          <div className="tiles compact" style={{ gridTemplateColumns: "repeat(4, minmax(0, 1fr))" }}>
+            <Tile label="20 / 50 / 200 MA" value={[r.ma20, r.ma50, r.ma200].map((x) => num(x, 0) ?? "—").join(" / ")} />
+            <Tile label="Support" value={num(r.support, 2)} why="no support level" sub={r.signal?.invalidation ? `invalid below ${num(r.signal.invalidation, 2)}` : undefined} />
+            <Tile label="IV / HV20" value={r.iv?.iv != null ? `${num(r.iv.iv, 0)} / ${num(r.iv.hv20, 0)}` : null} why="no IV" sub={r.iv?.regime ?? undefined} />
+            <Tile label="IV percentile" value={r.iv?.pctile != null ? num(r.iv.pctile, 0) : null} why={r.iv?.pct_why ?? "no IV history"} sub={r.iv?.pct_source ?? undefined} />
+          </div>
+          {(r.reasons ?? []).slice(0, 3).map((x: string, k: number) => <p key={k} className="muted" style={{ fontSize: 12 }}>• {x}</p>)}
+        </>}
+        {tab === "rules" && c && <div style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 12.5 }}>
+          {(r.verdict_why ?? []).map((x: string, k: number) => <div key={`v${k}`} className="dn">● {x}</div>)}
+          <div><b>Liquidity</b> {c.liquidity ?? "—"} <span className="muted">{c.liquidity_note}</span></div>
+          <div><b>Account</b> {c.smsf ?? "—"} <span className="muted">{c.smsf_note}</span></div>
+          {c.earnings && <div><b>Earnings</b> {String(c.earnings)}</div>}
+          {(c.rules ?? []).map((x: string, k: number) => <div key={`r${k}`}>• {x}</div>)}
+          {(c.notes ?? []).slice(0, 4).map((x: string, k: number) => <div key={`n${k}`} className="muted">• {x}</div>)}
+          <p className="muted">Greeks per structure: Δ {num(c.greeks?.delta, 1)} · θ {num(c.greeks?.theta, 2)} · ν {num(c.greeks?.vega, 2)}. Verify every price in TWS before acting.</p>
+        </div>}
+      </div>
+    </>
+  );
+}

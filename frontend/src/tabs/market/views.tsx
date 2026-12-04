@@ -161,7 +161,6 @@ export function Volatility() {
           ] as Column<J>[]} rows={rec.data?.snaps ?? null} rowKey={(r: J) => r.symbol + r.date} empty="No snapshots yet (TWS must be connected at 15:40 ET)." missingWhy={rec.err ?? "not loaded"} />
         </Panel>
       </Grid>
-      <ExpectedMovesPanel />
     </>
   );
 }
@@ -317,6 +316,11 @@ export function ExpectedMovesPanel() {
   const [bump, setBump] = useState(0);
   const em = useGet("/api/market/expected", bump);
   const [msg, setMsg] = useState<string | null>(null);
+  const [page, setPage] = useState(0);
+  const per = Math.max(6, Math.min(25, Math.floor((window.innerHeight - 360) / 31)));
+  const all: J[] | null = em.data ? Object.entries(em.data.symbols).flatMap(([sym, v]: [string, J]) => (v.expiries?.length ? v.expiries.map((e: J) => ({ sym, e })) : [{ sym, error: v.error }])) : null;
+  const pages = Math.max(1, Math.ceil((all?.length ?? 0) / per));
+  const pg = Math.min(page, pages - 1);
   const post = (url: string, what: string) => {
     setMsg(`${what}… (a few minutes with every held ticker)`);
     postJSON<J>(url).then(() => { setMsg(null); setBump((x) => x + 1); }).catch((e) => setMsg(`${what} failed: ${e.message}`));
@@ -332,11 +336,46 @@ export function ExpectedMovesPanel() {
           { key: "i", label: "IV", align: "r", render: (r: J) => <V v={pct(r.e?.iv != null ? r.e.iv * 100 : null)} why="no IV" /> },
           { key: "1", label: "±1σ", align: "r", render: (r: J) => <V v={num(r.e?.sd, 0)} why="no IV" /> },
           { key: "2", label: "±2σ", align: "r", render: (r: J) => <V v={num(r.e?.sd2, 0)} why="no IV" /> },
-        ] as Column<J>[]} rows={em.data ? Object.entries(em.data.symbols).flatMap(([sym, v]: [string, J]) => (v.expiries?.length ? v.expiries.map((e: J) => ({ sym, e })) : [{ sym, error: v.error }])) : null}
-          rowKey={(r: J) => r.sym + (r.e?.expiry ?? "")} empty="Not fetched yet: needs TWS (read-only)." onRowClick={(r: J) => openDrawer({ title: `${r.sym} expected move`, body: <pre className="mono">{JSON.stringify(r.e ?? r, null, 1)}</pre> })} />
+        ] as Column<J>[]} rows={all ? all.slice(pg * per, (pg + 1) * per) : null}
+          rowKey={(r: J) => r.sym + (r.e?.expiry ?? "")} empty="Not fetched yet: needs TWS (read-only)." onRowClick={(r: J) => r.e && openDrawer({ title: `${r.sym} expected move`, body: <EmDetail sym={r.sym} v={em.data.symbols[r.sym]} e={r.e} /> })} />
+        {pages > 1 && <div style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 6 }}>
+          <button className="chip" disabled={pg === 0} onClick={() => setPage(pg - 1)}>‹</button>
+          <span className="muted" style={{ fontSize: 12 }}>page {pg + 1} of {pages} · {all?.length} expiries</span>
+          <button className="chip" disabled={pg >= pages - 1} onClick={() => setPage(pg + 1)}>›</button>
+        </div>}
         {msg && <div className="note">{msg}</div>}
         <div className="note">{em.data?.ts ? `Fetched ${timeET(em.data.ts, true)}` : "Positions arrive with C1; SPX and RUT always shown."}</div>
       </Panel>
+  );
+}
+
+const emDay = (x: string) => day(`${x.slice(0, 4)}-${x.slice(4, 6)}-${x.slice(6)}`);
+
+/** One expiry's expected move: the price ranges at 1σ and 2σ, and the cone over every fetched expiry. */
+function EmDetail({ sym, v, e }: { sym: string; v: J; e: J }) {
+  const spot: number | null = v?.spot ?? null;
+  const exps: J[] = (v?.expiries ?? []).filter((x: J) => x.sd != null);
+  const lvl = (k: number) => (spot != null && e.sd != null ? spot + k * e.sd : null);
+  const p = (k: number) => (spot ? pct((100 * k * e.sd) / spot, true, 1) : null);
+  const cone = spot != null && exps.length > 1 ? lineOption(exps.map((x: J) => `${x.dte}d`), [
+    { name: "+2σ", data: exps.map((x: J) => spot + x.sd2), color: tok("--dim"), dash: true },
+    { name: "+1σ", data: exps.map((x: J) => spot + x.sd), color: tok("--green") },
+    { name: "spot", data: exps.map(() => spot), color: tok("--amber"), dash: true },
+    { name: "−1σ", data: exps.map((x: J) => spot - x.sd), color: tok("--red") },
+    { name: "−2σ", data: exps.map((x: J) => spot - x.sd2), color: tok("--dim"), dash: true },
+  ], { digits: 0 }) : null;
+  return (
+    <div style={{ display: "grid", gap: 10 }}>
+      <div className="tiles compact" style={{ gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
+        <Tile label="Spot" value={num(spot, 2)} why="no spot" sub={`${emDay(e.expiry)} · ${e.dte} DTE`} />
+        <Tile label="ATM straddle" value={num(e.straddle, 2)} why="no two-sided quote" sub={`strike ${num(e.strike, 0)} · IV ${pct(e.iv != null ? e.iv * 100 : null) ?? "—"}`} />
+        <Tile label="±1σ range (68%)" value={lvl(-1) != null ? `${num(lvl(-1), 0)} – ${num(lvl(1), 0)}` : null} why="no IV" sub={`±${num(e.sd, 0)} pts · ${p(1) ?? "—"}`} />
+        <Tile label="±2σ range (95%)" value={lvl(-2) != null ? `${num(lvl(-2), 0)} – ${num(lvl(2), 0)}` : null} why="no IV" sub={`±${num(e.sd2, 0)} pts · ${p(2) ?? "—"}`} />
+      </div>
+      {cone ? <><h3 className="muted" style={{ fontSize: 12 }}>Expected-move cone, every fetched expiry</h3><Chart option={cone} style={{ height: 220 }} /></> : null}
+      <p className="muted" style={{ fontSize: 12 }}>1σ = spot × IV × √(days ÷ 365), IV from the ATM options ({e.held ? "you hold this expiry" : "not held"}). The straddle alone prices about 0.8σ. Model: assumes a normal spread of returns.</p>
+      {e.legs?.length ? <div style={{ fontSize: 12.5 }}>{e.legs.map((l: J, i: number) => <div key={i}>{l.qty > 0 ? "+" : ""}{l.qty} {num(l.strike, 0)}{l.right}</div>)}</div> : null}
+    </div>
   );
 }
 

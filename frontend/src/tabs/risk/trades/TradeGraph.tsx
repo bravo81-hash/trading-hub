@@ -88,8 +88,8 @@ function curvesOf(t: TG, days: number): { label: string; ys: number[]; worst: { 
     { label: "Expiry", ys: t.expiry, worst: t.worst.expiry }];
 }
 
-export function Graph({ t, days = 0 }: { t: TG; days?: number }) {
-  const [size, setSize] = useState<keyof typeof SIZES>("M");
+export function Graph({ t, days = 0, size0 = "M", compact = false }: { t: TG; days?: number; size0?: keyof typeof SIZES; compact?: boolean }) {
+  const [size, setSize] = useState<keyof typeof SIZES>(size0);
   const [off, setOff] = useState<Set<string>>(new Set());
   const [big, setBig] = useState(false);
   useEffect(() => {
@@ -138,8 +138,9 @@ export function Graph({ t, days = 0 }: { t: TG; days?: number }) {
   const be = breakevens(t.levels, t.expiry);
   const maxE = Math.max(...t.expiry), minE = Math.min(...t.expiry);
   const tiles = (
-    <div className="tiles" style={{ marginTop: 8 }}>
-      <Tile label="Breakevens at expiry" value={be.length ? be.map((b) => `${num(b)} (${pct((100 * (b - t.spot)) / t.spot, true, 1)})`).join(" · ") : null} why="no zero crossing inside the range" />
+    <div className={`tiles${compact ? " compact" : ""}`} style={{ marginTop: 8, ...(compact ? { gridTemplateColumns: "repeat(3, minmax(0, 1fr))" } : {}) }}>
+      <Tile label="Breakevens at expiry" value={be.length ? be.map((b) => (compact ? num(b) : `${num(b)} (${pct((100 * (b - t.spot)) / t.spot, true, 1)})`)).join(" · ") : null} why="no zero crossing inside the range"
+        sub={compact && be.length ? be.map((b) => pct((100 * (b - t.spot)) / t.spot, true, 1)).join(" · ") : undefined} />
       <Tile label="Max profit in range" value={pnl(maxE)} valueClass={signClass(maxE)} sub="at first expiry" />
       <Tile label="Max loss in range" value={pnl(minE)} valueClass={signClass(minE)} sub={`at ${pct(100 * t.worst.expiry.move, true)} move`} />
       {(() => { const m = lines[Math.floor((lines.length - 1) / 2)] ?? { label: `T+${days}`, worst: t.worst.dated };
