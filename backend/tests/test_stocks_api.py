@@ -110,6 +110,9 @@ def test_forced_iv_sweep_does_not_start_a_second_worker(monkeypatch):
     from trading_hub.app import app
     from trading_hub.api import stocks as api
     from trading_hub.core import security
+    prior = api.IVA._STATE.get("thread")  # a sweep an earlier test started (the app's auto-sweep) must finish first
+    if prior is not None:
+        prior.join(30)
     gate = threading.Event()
     started = []
     monkeypatch.setattr(api.IVA, "universe", lambda S, b: (["NVDA"], {}, {}))

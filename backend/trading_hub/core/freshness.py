@@ -38,10 +38,23 @@ def sources() -> dict[str, Source]:
     return dict(_SOURCES)
 
 
-def _changed(name: str) -> None:
-    """Kept GET answers (core.respcache) are stale once a data source reports. TWS heartbeats don't count."""
-    if name != "tws":
-        from trading_hub.core import respcache
+_LAST_BUMP: dict[str, tuple[float, bool]] = {}
+BUMP_EVERY_S = 60.0  # a source that keeps reporting the same state invalidates kept answers at most this often
+
+
+def _changed(name: str, ok: bool = True) -> None:
+    """Kept GET answers (core.respcache) are stale once a data source reports. TWS heartbeats don't count.
+    Polled sources (positions, risk marks, P&L) report on every read, which bumped the cache every few seconds in
+    market hours and left the heavy pages uncached (Index board 11-13 s per load on 4 Dec). So a source bumps at once
+    when its state flips (ok/failed) or on its first report, otherwise at most every BUMP_EVERY_S."""
+    if name == "tws":
+        return
+    import time
+    from trading_hub.core import respcache
+    t = time.monotonic()
+    last = _LAST_BUMP.get(name)
+    if last is None or last[1] != ok or t - last[0] >= BUMP_EVERY_S:
+        _LAST_BUMP[name] = (t, ok)
         respcache.bump()
 
 
@@ -64,7 +77,7 @@ class Registry:
             )
 
     def failed(self, name: str, error: str, now: datetime | None = None) -> None:
-        _changed(name)
+        _changed(name, ok=False)
         t = clock.now_et(now).isoformat()
         with self.lock, self.con:
             self.con.execute(

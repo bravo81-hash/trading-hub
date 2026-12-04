@@ -178,7 +178,7 @@ def _a14_vol_gates(store) -> list[dict]:
     front = v9 / v if v9 and v else None
     return [{"name": "VIX9D/VIX", "ok": None if front is None else front < FRONT_MAX, "value": None if front is None else round(front, 3),
              "rule": f"under {FRONT_MAX} (backtest 2009-26, held out of sample)" + ("" if front is not None else ": no VIX9D/VIX history")},
-            {"name": "SKEW", "ok": None, "warn": sk is not None and sk >= SKEW_WARN, "value": sk,
+            {"name": "SKEW index", "ok": None, "warn": sk is not None and sk >= SKEW_WARN, "value": sk,
              "rule": f"amber at {SKEW_WARN}+ (warning only, backtest 2009-26)" + ("" if sk is not None else ": no SKEW history")}]
 
 
