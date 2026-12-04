@@ -3,7 +3,8 @@ name = "trading-hub"
 version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
-  "fastapi>=0.115,!=0.165.1",  # 0.165.1 (4 Dec 2026) breaks every request: fastapi.telemetry get_logger() TypeError
+  "fastapi>=0.115",
+  "opentelemetry-api<1.46",  # 1.46.0 (Dec 2026) changed get_logger(); fastapi's telemetry middleware then raises TypeError on every request
   "uvicorn>=0.30",
   "pyyaml>=6.0",
   "tzdata>=2024.1",
