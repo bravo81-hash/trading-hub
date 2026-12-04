@@ -6,6 +6,7 @@ Nothing here can reach an order path: Stage (C10) reads a candidate's `legs` lat
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import threading
 import time
@@ -19,6 +20,7 @@ from trading_hub.index import a14, calendars, f49, longdated, pick
 from trading_hub.index import service as S
 
 router = APIRouter(prefix="/api/index", tags=["index"])
+log = logging.getLogger(__name__)
 SYMS = ("SPX", "RUT")
 
 
@@ -34,20 +36,25 @@ def _chain_meta(st, blob) -> dict:
             "freshness": st.fresh.status("index_chain")}
 
 
-@router.post("/chain", dependencies=[Depends(security.require_token)])
-async def post_chain(dte_min: int = Query(7, ge=1, le=60), dte_max: int = Query(110, ge=20, le=200)) -> dict:
-    """Fetch the SPX and RUT chain for the scanners on the shared read-only connection (client 50)."""
+_FETCH_LOCK = asyncio.Lock()  # one chain fetch at a time: the auto-refresh and the button share TWS client 50
+
+
+async def refresh_index_chain(dte_min: int = 7, dte_max: int = 110) -> dict:
+    """Fetch the SPX and RUT chain plus live VIX, VIX9D and VIX3M (read-only, client 50) and save it.
+    Raises HTTPException with the reason; used by the button and by auto_loop."""
     from trading_hub.market.chain import TwsChain
     st = state.get()
     try:
         chain = TwsChain(st.tws)
     except RuntimeError as e:
         raise HTTPException(503, str(e)) from e
-    try:
-        blob = await a14.fetch_chain(chain, SYMS, dte_min, dte_max, clock.now_et())
-    except Exception as e:  # noqa: BLE001  the page shows why
-        st.fresh.failed("index_chain", f"{type(e).__name__}: {e}")
-        raise HTTPException(502, f"chain fetch failed: {e}") from e
+    async with _FETCH_LOCK:
+        try:
+            blob = await a14.fetch_chain(chain, SYMS, dte_min, dte_max, clock.now_et())
+            blob["vol"] = {k: await chain.level(k) for k in ("VIX", "VIX9D", "VIX3M")}
+        except Exception as e:  # noqa: BLE001  the page shows why
+            st.fresh.failed("index_chain", f"{type(e).__name__}: {e}")
+            raise HTTPException(502, f"chain fetch failed: {e}") from e
     if not blob["symbols"]:
         st.fresh.failed("index_chain", "; ".join(blob["missing"]) or "no quotes")
         raise HTTPException(502, "no usable quotes: " + ("; ".join(blob["missing"]) or "TWS returned nothing"))
@@ -55,7 +62,13 @@ async def post_chain(dte_min: int = Query(7, ge=1, le=60), dte_max: int = Query(
     (st.fresh.failed("index_chain", "; ".join(blob["missing"])) if blob["missing"] else st.fresh.ok("index_chain"))
     S.clear_cache()
     return {"ts": blob["ts"], "symbols": {k: {"spot": v["spot"], "quotes": len(v["rows"])} for k, v in blob["symbols"].items()},
-            "missing": blob["missing"]}
+            "missing": blob["missing"], "vol": blob["vol"]}
+
+
+@router.post("/chain", dependencies=[Depends(security.require_token)])
+async def post_chain(dte_min: int = Query(7, ge=1, le=60), dte_max: int = Query(110, ge=20, le=200)) -> dict:
+    """Fetch the SPX and RUT chain for the scanners on the shared read-only connection (client 50)."""
+    return await refresh_index_chain(dte_min, dte_max)
 
 
 @router.get("/a14")  # F1 + F4
@@ -247,6 +260,10 @@ def _fly_events(store) -> list[dict]:
 @router.post("/fly/chain", dependencies=[Depends(security.require_token)])  # F5/F6 live chain
 async def post_fly_chain(strategy: str = Query("fly", pattern=FLY_STRATS), account: str | None = None) -> dict:
     """Fetch the SPX expiries and strike windows one FLY scan needs (read-only connection, client 50)."""
+    return await refresh_fly_chain(strategy, account)
+
+
+async def refresh_fly_chain(strategy: str, account: str | None = None) -> dict:
     from trading_hub.core import smsf
     from trading_hub.index.fly import live
     from trading_hub.index.fly.settings import load_settings
@@ -262,7 +279,8 @@ async def post_fly_chain(strategy: str = Query("fly", pattern=FLY_STRATS), accou
     except RuntimeError as e:
         raise HTTPException(503, str(e)) from e
     try:
-        blob = await live.fetch(chain, strategy, load_settings(st.settings), acct, float(vix.iloc[-1]), clock.now_et())
+        async with _FETCH_LOCK:
+            blob = await live.fetch(chain, strategy, load_settings(st.settings), acct, float(vix.iloc[-1]), clock.now_et())
     except Exception as e:  # noqa: BLE001  the page shows why
         st.fresh.failed("index_chain", f"FLY {strategy}: {type(e).__name__}: {e}")
         raise HTTPException(502, f"chain fetch failed: {e}") from e
@@ -320,3 +338,60 @@ def get_board(account: str | None = None) -> dict:
 def get_board_graph(id: str) -> dict:
     from trading_hub.index import board
     return _clean(board.graph(id))
+
+
+# ------------------------------------------------------------------ live board in market hours (Bhavik 4 Dec)
+def auto_cfg(settings: dict | None) -> dict:
+    """index.auto: chain_min (SPX/RUT chain + VIX levels), fly_min (FLY's four chains), on (default true)."""
+    c = (((settings or {}).get("index") or {}).get("auto") or {})
+    return {"on": c.get("on", True), "chain_min": float(c.get("chain_min", 5)), "fly_min": float(c.get("fly_min", 15))}
+
+
+def _age_min(ts: str | None, now) -> float | None:
+    from datetime import datetime
+    if not ts:
+        return None
+    try:
+        return (now - datetime.fromisoformat(ts)).total_seconds() / 60
+    except (TypeError, ValueError):
+        return None
+
+
+async def auto_tick(now=None) -> list[str]:
+    """One pass: refresh whatever is older than its interval. Returns what it refreshed (for tests and the log)."""
+    from trading_hub.index.fly import live
+    st = state.get()
+    c = auto_cfg(st.settings)
+    now = clock.now_et(now)
+    if not c["on"] or clock.session_phase(now) not in ("open", "last_hour"):
+        return []
+    if st.tws is None or st.tws.ib is None or not st.tws.status.connected:
+        return []
+    store = S.store_of(st)
+    done = []
+    age = _age_min((a14.load_chain(store) or {}).get("ts"), now)
+    if age is None or age >= c["chain_min"]:
+        await refresh_index_chain()
+        done.append("index")
+    acct = "SMSF" if S.account_mode(st, None) == "SMSF" else "MGN"
+    for strat in ("fly", "put_bwb", "put_cal", "call_cal"):
+        a = _age_min((live.load(store, strat, acct) or {}).get("ts"), now)
+        if a is None or a >= c["fly_min"]:
+            try:
+                await refresh_fly_chain(strat, None)
+                done.append(strat)
+            except HTTPException as e:
+                log.warning("auto FLY %s chain: %s", strat, e.detail)
+    return done
+
+
+async def auto_loop() -> None:
+    """Keeps the Index board on live quotes while the US session is open and TWS is connected."""
+    while True:
+        try:
+            await auto_tick()
+        except HTTPException as e:
+            log.warning("auto index chain: %s", e.detail)
+        except Exception:  # noqa: BLE001 - logged; the next minute tries again
+            log.exception("auto index chain failed")
+        await asyncio.sleep(60)

@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 
 UNDER_WAIT_S = 10  # longest wait for the underlying's price
 SNAP_WAIT_S = 30  # longest wait for one batch of option snapshots
-INDEX_EXCH = {"SPX": "CBOE", "RUT": "RUSSELL", "NDX": "NASDAQ", "XSP": "CBOE"}
+INDEX_EXCH = {"SPX": "CBOE", "RUT": "RUSSELL", "NDX": "NASDAQ", "XSP": "CBOE", "VIX": "CBOE", "VIX9D": "CBOE", "VIX3M": "CBOE"}
 
 
 class _Empty:  # a contract with no ticker at all: every field missing
@@ -46,6 +46,13 @@ class TwsChain:
         finally:
             self.ib.cancelMktData(c)
         return c, px
+
+    async def level(self, sym):
+        """Live (in session) or frozen-close level of an index such as VIX; None when TWS sends nothing."""
+        try:
+            return (await self._underlying(sym))[1]
+        except LookupError:
+            return None
 
     async def index_spot_and_params(self, sym, exchange):
         """(spot, [{trading_class, expirations, strikes}]) for the SMART option chain."""

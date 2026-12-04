@@ -71,11 +71,12 @@ export function BoardView() {
               : <span title={`${s === "SPX" ? "VIX" : "RVX"} history under 120 days: Market refresh`}>IV pctl —</span>}</>} />
         ))}
         <Tile label="VIX / VIX3M" value={ok(cx.vix) && ok(cx.vix3m) ? `${num(cx.vix, 1)} / ${num(cx.vix3m, 1)}` : null} why="VIX history not loaded (Market refresh)"
-          sub={ok(cx.vix) && ok(cx.vix3m) ? `ratio ${(cx.vix / cx.vix3m).toFixed(2)}${cx.vix / cx.vix3m >= 0.95 ? ": stress building" : ": contango"}` : undefined} />
+          sub={ok(cx.vix) && ok(cx.vix3m) ? `ratio ${(cx.vix / cx.vix3m).toFixed(2)}${cx.vix / cx.vix3m >= 0.90 ? ": gate fails (0.90+)" : ": contango"} · ${cx.vix_src === "live" ? "live" : "last close"}` : undefined} />
         <Tile label="Size today (A14)" value={cx.sizes && (cx.sizes.SPX || cx.sizes.RUT) ? `${cx.sizes.SPX ?? "—"} · ${cx.sizes.RUT ?? "—"}` : null} why="readiness not computed (Market refresh)" sub="SPX · RUT" />
         <Tile label="Events, next 3 weeks" value={cx.events ? (cx.events.length ? cx.events.slice(0, 2).map((e: J) => e.name.replace(/ \(.*\)/, "").replace(/ decision$/, "")).join(" · ") : "none") : null}
           why="economic calendar not loaded" sub={cx.events?.length ? cx.events.slice(0, 2).map((e: J) => e.date.slice(5)).join(" · ") + " (ET)" : undefined} />
-        <Tile label="A14 entry day" value={cx.entry_day ? "Yes" : "No"} valueClass={cx.entry_day ? "up" : "muted"} sub={`chain ${d.chain_ts ? d.chain_ts.slice(11, 16) + " ET" : "not fetched"}`} />
+        <Tile label="A14 entry day" value={cx.entry_day ? "Yes" : "No"} valueClass={cx.entry_day ? "up" : "muted"}
+          sub={<span className={cx.chain_behind ? "dn" : undefined}>chain {d.chain_ts ? `${d.chain_ts.slice(5, 10)} ${d.chain_ts.slice(11, 16)} ET` : "not fetched"}{ok(cx.chain_age_min) ? ` · ${cx.chain_age_min < 90 ? `${Math.round(cx.chain_age_min)} min` : `${Math.round(cx.chain_age_min / 60)} h`} old` : ""}</span>} />
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 10 }}>
@@ -103,6 +104,10 @@ export function BoardView() {
               ))}
             </span>
           </div>
+          {cx.chain_behind && <div className="dn" style={{ fontSize: 12, fontWeight: 600 }}>⚠ Not live: {cx.chain_behind_why}. Check TWS, or press Fetch chains.</div>}
+          {d.rows.some((r: J) => r.stale) && <div className="dn" style={{ fontSize: 12, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
+            title={[...new Set(d.rows.filter((r: J) => r.stale).map((r: J) => r.stale_why))].join("\n")}>
+            ⚠ {d.rows.filter((r: J) => r.stale).length} of {d.rows.length} rows not rated: chain from before today's session or FLY model prices. Press Fetch chains.</div>}
           {(d.alerts?.alerts?.length || d.why_not_bwb) ? (
             <div style={{ display: "flex", gap: 12, fontSize: 12, whiteSpace: "nowrap", overflow: "hidden" }}>
               {d.alerts?.alerts?.length ? <span className="dn" style={{ overflow: "hidden", textOverflow: "ellipsis", flexShrink: 0, maxWidth: "60%" }}
@@ -143,7 +148,7 @@ function BoardTable({ rows, sel, onPick }: { rows: J[]; sel: string | null; onPi
       </tr></thead>
       <tbody>
         {rows.map((r) => (
-          <tr key={r.id} onClick={() => onPick(r.id)} style={{ cursor: "pointer", background: r.id === sel ? "var(--sel-bg)" : undefined }}>
+          <tr key={r.id} onClick={() => onPick(r.id)} style={{ cursor: "pointer", background: r.id === sel ? "var(--sel-bg)" : undefined, opacity: r.stale ? 0.55 : 1 }}>
             <td style={td}>
               <span style={{ padding: "1px 7px", borderRadius: 9, fontSize: 11, border: `1px solid var(${TAG[r.family]})`, color: `var(${TAG[r.family]})` }}>{r.kind}</span>{" "}
               <span className="muted">{r.sym}</span>{r.rule && <span className="up" style={{ fontSize: 11 }}> ✓ rule</span>}
@@ -157,7 +162,7 @@ function BoardTable({ rows, sel, onPick }: { rows: J[]; sel: string | null; onPi
             <td style={{ ...R }} className={r.theta >= 0 ? "up" : "dn"}>{usd0(r.theta)}</td>
             <td style={R}>{pct(100 * r.pop, false, 0)}</td>
             <td style={td}>{r.gates.length ? r.gates.map((g: J, i: number) => <span key={i} title={`${g.name}: ${g.rule ?? ""}`} style={{ marginRight: 1 }}><Dot tone={g.ok === true ? "g" : g.ok === false ? "r" : g.warn ? "a" : "n"} /></span>) : <span className="muted">—</span>}</td>
-            <td style={{ ...R, fontWeight: 700 }}><Pill tone={scoreTone(r.score)}>{r.score}</Pill></td>
+            <td style={{ ...R, fontWeight: 700 }} title={r.stale ? `Not rated: ${r.stale_why}` : undefined}>{r.stale ? <span className="muted">—</span> : <Pill tone={scoreTone(r.score)}>{r.score}</Pill>}</td>
           </tr>
         ))}
       </tbody>
@@ -201,7 +206,7 @@ function Detail({ r, account }: { r: J; account: string }) {
       <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
         <h2 style={{ fontSize: 16, margin: 0 }}>{r.sym} {r.strikes}</h2>
         <span className="muted" style={{ fontSize: 12 }}>{r.kind} · {r.expiry} · {r.dte} DTE · {r.source === "live" ? "live chain" : "model chain"}</span>
-        <span style={{ marginLeft: "auto" }}><Pill tone={scoreTone(r.score)}>Score {r.score}</Pill></span>
+        <span style={{ marginLeft: "auto" }}>{r.stale ? <Pill tone="a">Not rated</Pill> : <Pill tone={scoreTone(r.score)}>Score {r.score}</Pill>}</span>
       </div>
       <SubTabs items={[{ id: "risk", label: "Risk graph" }, { id: "score", label: "Score" }, { id: "gates", label: "Gates and rules" }, { id: "legs", label: "Legs and Stage" }]}
         value={tab} onChange={(v) => setTab(v as typeof tab)} />
@@ -220,7 +225,7 @@ function ScoreParts({ r }: { r: J }) {
   const parts: [string, J][] = Object.entries(r.parts ?? {});
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-      <div style={{ display: "flex", alignItems: "baseline", gap: 10 }}><span style={{ fontSize: 30, fontWeight: 700 }}>{r.score}</span><span className="muted">of 100 · rank {r.rank}</span></div>
+      <div style={{ display: "flex", alignItems: "baseline", gap: 10 }}><span style={{ fontSize: 30, fontWeight: 700 }}>{r.stale ? "—" : r.score}</span><span className="muted">{r.stale ? `not rated: ${r.stale_why}` : `of 100 · rank ${r.rank}`}</span></div>
       {parts.map(([k, p]) => (
         <div key={k} style={{ display: "grid", gridTemplateColumns: "190px 1fr 90px", gap: 10, alignItems: "center" }}>
           <span>{p.label} <Tag kind={p.basis === "validated" ? "validated" : String(p.basis).startsWith("model") ? "model" : "heuristic"} />{p.basis === "model, checked" && <span className="muted" style={{ fontSize: 11 }}> checked vs recorded quotes</span>}</span>

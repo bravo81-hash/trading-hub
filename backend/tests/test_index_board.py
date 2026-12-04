@@ -136,3 +136,70 @@ def test_backtest_weights_and_a14_vol_gates():
     assert g["VIX9D/VIX"]["ok"] is False and g["SKEW index"]["warn"] is False
     g = {x["name"]: x for x in board._a14_vol_gates(St({}))}  # missing is missing, never a pass
     assert g["VIX9D/VIX"]["ok"] is None and "no VIX9D" in g["VIX9D/VIX"]["rule"] and g["SKEW index"]["warn"] is False
+
+
+def test_chain_age_stale_before_this_session():
+    from datetime import datetime as D
+    from trading_hub.core import clock as C
+    fri_1534 = "2026-12-04T15:34:00-05:00"
+    # Monday 7 Dec in session: Friday's chain is stale, not rated
+    a = board.chain_age(fri_1534, D(2026, 12, 7, 10, 0, tzinfo=C.ET))
+    assert a["stale"] and "2026-12-04" in a["why"]
+    # Monday before the open: Friday's chain is the last session's, still current
+    assert not board.chain_age(fri_1534, D(2026, 12, 7, 8, 0, tzinfo=C.ET))["stale"]
+    # same day: current
+    assert not board.chain_age(fri_1534, D(2026, 12, 4, 15, 50, tzinfo=C.ET))["stale"]
+    assert board.chain_age(None, D(2026, 12, 4, 15, 50, tzinfo=C.ET))["stale"]
+
+
+def test_picks_never_say_gates_pass_when_stale_or_unchecked():
+    base = {"group": "fly", "sym": "SPX", "strikes": "1/2", "score": 67, "blocked": False}
+    p = board.picks([{**base, "id": "a", "stale": True, "stale_why": "chain fetched 2026-12-03", "gates": [{"name": "g", "ok": True}]}])
+    fly = next(x for x in p if x["group"] == "fly")
+    assert fly["verdict"].startswith("Not rated") and fly["score"] is None and fly["tone"] == "a"
+    p = board.picks([{**base, "id": "b", "stale": False, "stale_why": None, "gates": []}])
+    assert next(x for x in p if x["group"] == "fly")["verdict"].startswith("Gates not all known")
+    p = board.picks([{**base, "id": "c", "stale": False, "stale_why": None,
+                      "gates": [{"name": "FLY verdict", "ok": False}, {"name": "VIX/VIX3M", "ok": True}]}])
+    assert next(x for x in p if x["group"] == "fly")["verdict"] == "Gate fails: FLY verdict"
+
+
+def test_every_row_carries_the_term_structure_gate_and_fly_rows_its_verdict(monkeypatch):
+    _chain()
+    real = engine.scan
+    monkeypatch.setattr(engine, "scan", lambda strat, store, *a, **k: real(strat, FakeStore(), {}, "MGN", None, now=FNOW))
+    b = board.build(state.get(), "MGN", now=NOW)
+    assert all(r["gates"][0]["name"] == "VIX/VIX3M" for r in b["rows"])
+    fly = [r for r in b["rows"] if r["family"] in ("fly", "put_bwb", "put_cal", "call_cal")]
+    assert fly and all(any(g["name"] == "FLY verdict" for g in r["gates"]) for r in fly)
+    assert all(r["stale"] for r in fly)  # FLY priced from its model chain here: shown, not rated
+    assert [r["stale"] for r in b["rows"]] == sorted(r["stale"] for r in b["rows"])  # rated rows first
+
+
+def test_auto_refresh_only_in_session_with_tws(monkeypatch):
+    from datetime import datetime as D
+    from trading_hub.api import index as api
+    from trading_hub.core import clock as C
+    calls = []
+
+    async def idx(*a, **k):
+        calls.append("index")
+
+    async def fly(strat, acct=None):
+        calls.append(strat)
+    monkeypatch.setattr(api, "refresh_index_chain", idx)
+    monkeypatch.setattr(api, "refresh_fly_chain", fly)
+    st = state.get()
+
+    class T:
+        ib = object()
+
+        class status:
+            connected = True
+    monkeypatch.setattr(st, "tws", T())
+    open_ = D(2026, 12, 7, 10, 0, tzinfo=C.ET)
+    assert asyncio.run(api.auto_tick(D(2026, 12, 7, 8, 0, tzinfo=C.ET))) == []  # before the open
+    got = asyncio.run(api.auto_tick(open_))
+    assert got[0] == "index" and set(got[1:]) == {"fly", "put_bwb", "put_cal", "call_cal"}
+    T.status.connected = False
+    assert asyncio.run(api.auto_tick(open_)) == []  # no TWS, nothing to do
