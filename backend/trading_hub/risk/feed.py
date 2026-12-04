@@ -104,9 +104,23 @@ def _match(leg: dict, alias: str, marks: list[dict]) -> dict | None:
     return best
 
 
-def _opened(raw: str | None) -> str | None:
-    """ONE's open date (D/M/YYYY) as the ET session open that day, or None."""
-    d = one_reader._parse_dmy(raw or "")
+def _opened(raw: str | None, one_tz: str | None = None) -> str | None:
+    """ONE's open time as an ET datetime, or None.
+
+    Newer exports write "D/M/YYYY h:mm AM/PM" in the computer's local time (positions.flex_timezone, Sydney rules):
+    converted to New York, so a Friday-morning Melbourne fill is Thursday's US session. A bare D/M/YYYY is taken
+    as that US date's 09:30 open."""
+    from zoneinfo import ZoneInfo
+
+    from trading_hub.positions.flex_export import DEFAULT_TZ
+    txt = (raw or "").strip()
+    for fmt in ("%d/%m/%Y %I:%M %p", "%d/%m/%Y %I:%M:%S %p", "%d/%m/%Y %H:%M", "%d/%m/%Y %H:%M:%S"):
+        try:
+            local = datetime.strptime(txt, fmt).replace(tzinfo=ZoneInfo(one_tz or DEFAULT_TZ))
+        except ValueError:
+            continue
+        return local.astimezone(clock.ET).isoformat()
+    d = one_reader._parse_dmy(txt)
     if not d:
         return None
     day = datetime.strptime(d, "%Y%m%d").replace(tzinfo=clock.ET).date()
@@ -114,7 +128,8 @@ def _opened(raw: str | None) -> str | None:
 
 
 def build(one_trades: list[dict], trade_rows: list[dict], marks: list[dict], account_map: dict,
-          balances: dict, now: datetime, one_legs: list[dict] = (), usd_rates: dict | None = None) -> dict:
+          balances: dict, now: datetime, one_legs: list[dict] = (), usd_rates: dict | None = None,
+          one_tz: str | None = None) -> dict:
     """The `risk.inputs` dict. ``balances`` is {alias: account_values row}; ``one_legs`` all ONE legs;
     ``usd_rates`` {alias: account currency per US$} from IBKR (a non-USD account without one keeps no rate).
 
@@ -157,7 +172,7 @@ def build(one_trades: list[dict], trade_rows: list[dict], marks: list[dict], acc
                        "strategy": _strategy(t["account"], t["trade_name"]),  # None: no card applies (counted below)
                        "spot": spots[0] if spots else None,
                        "margin": margin if ok(margin) and margin > 0 else None,
-                       "opened": _opened(head.get("open_date")), "legs": legs,
+                       "opened": _opened(head.get("open_date"), one_tz), "legs": legs,
                        "one_pnl": None if n_closed else 0.0, "realized_missing": bool(n_closed), "closed_legs": n_closed})
     margins = {a: {"nav": b.get("NetLiquidation"), "excess": b.get("ExcessLiquidity"),
                    "available": b.get("AvailableFunds"), "maint": b.get("MaintMarginReq"),
@@ -194,7 +209,7 @@ def feed(st: Any, cycle: dict, now: datetime) -> dict | None:
         return None
     from trading_hub.positions.service import config
     data = build(one[0], one[1], raw["marks"], config(st.settings)["account_map"], raw["balances"], now, one[2],
-                 raw.get("usd_rates"))
+                 raw.get("usd_rates"), config(st.settings)["flex_timezone"])
     closes = index_closes(st, {t["underlying"] for t in data["trades"]} | {"SPX", "VIX"}, now)
     for t in data["trades"]:
         if t["underlying"] in closes:

@@ -273,4 +273,12 @@ def test_one_open_date_with_a_time_of_day_still_gives_the_entry_date():
     assert one_reader._parse_dmy("4/12/2026 9:41 AM") == "20261204"
     assert one_reader._parse_dmy("17/07/2026") == "20260717"
     assert one_reader._parse_dmy("not a date") is None
-    assert feed._opened("4/12/2026 3:05 PM").startswith("2026-12-04T09:30")
+    assert feed._opened("4/12/2026 3:05 PM").startswith("2026-12-03T23:05")  # Sydney time -> New York
+
+
+def test_one_open_time_is_local_and_becomes_the_us_session_it_belongs_to():
+    from trading_hub.risk import feed
+    # Fri 4 Dec 9:41 AM Sydney = Thu 3 Dec 5:41 PM New York
+    assert feed._opened("4/12/2026 9:41 AM").startswith("2026-12-03T17:41")
+    assert feed._opened("4/12/2026 9:41 AM", "America/New_York").startswith("2026-12-04T09:41")
+    assert feed._opened("4/12/2026").startswith("2026-12-04T09:30")
