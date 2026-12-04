@@ -17,7 +17,7 @@ function breakevens(levels: number[], ys: number[]): number[] {
   return out;
 }
 
-const BASIS = { live: "live marks", snapshot: "every leg priced, but not all live (prior close, delayed or frozen)", full: "last fully priced total", partial: "a leg has no price: counted at its open price" };
+export const BASIS = { live: "live marks", snapshot: "every leg priced, but not all live (prior close, delayed or frozen)", full: "last fully priced total", partial: "a leg has no price: counted at its open price" };
 
 export default function TradeGraphView() {
   const { account, refreshTick, openDrawer } = useHub();
@@ -33,6 +33,8 @@ export default function TradeGraphView() {
     { key: "n", label: "Trade", render: (t) => <b>{t.trade.name}</b> },
     { key: "a", label: "Acct", render: (t) => t.trade.account },
     { key: "s", label: "Strategy", render: (t) => t.trade.strategy ?? <span className="dim">—</span> },
+    { key: "en", label: "Entry", render: (t) => <V v={day(t.trade.entered)} why="ONE has no open date for this trade" /> },
+    { key: "dit", label: "DIT", align: "r", render: (t) => <V v={ok(t.trade.dit_now) ? String(t.trade.dit_now) : null} why="ONE has no open date for this trade" /> },
     { key: "p", label: "P&L now", align: "r", render: (t) => <V v={pnl(t.trade.pnl_now)} why="no spot or marks" className={signClass(t.trade.pnl_now)} /> },
     { key: "pc", label: "% margin", align: "r", render: (t) => <V v={pct(t.trade.total_pct, true)} why="no ONE margin for this trade" className={signClass(t.trade.total_pct)} /> },
     { key: "d", label: "Delta / 1%", align: "r", render: (t) => <V v={pnl(t.greeks?.dollar_delta_1pct)} why="not priced" /> },
@@ -64,7 +66,7 @@ export default function TradeGraphView() {
   );
 }
 
-function Graph({ t, days }: { t: TG; days: number }) {
+export function Graph({ t, days }: { t: TG; days: number }) {
   const option = useMemo<echarts.EChartsOption>(() => {
     if (t.status !== "ok") return {};
     const pts = (ys: number[]) => t.levels.map((x, i) => [x, ys[i]]);
@@ -101,7 +103,7 @@ function Graph({ t, days }: { t: TG; days: number }) {
   );
 }
 
-function Legs({ t }: { t: TG }) {
+export function Legs({ t }: { t: TG }) {
   const cols: Column<TG["trade"]["legs"][number]>[] = [
     { key: "q", label: "Qty", align: "r", render: (l) => num(l.qty, 0, true) },
     { key: "k", label: "Strike", align: "r", render: (l) => `${num(l.strike)}${l.right}` },
@@ -115,7 +117,7 @@ function Legs({ t }: { t: TG }) {
     <>
       <div className="tiles">
         <Tile label="ONE margin" value={money(m)} why="ONE report has no margin column" />
-        <Tile label="Days in trade" value={ok(t.trade.dit_now) ? String(t.trade.dit_now) : null} why="no open time" sub={ok(t.trade.entry_dte) ? `entered at ${t.trade.entry_dte} DTE` : undefined} />
+        <Tile label="Days in trade" value={ok(t.trade.dit_now) ? String(t.trade.dit_now) : null} why="no open time" sub={[day(t.trade.entered, true) ? `entered ${day(t.trade.entered, true)} (ET)` : null, ok(t.trade.entry_dte) ? `at ${t.trade.entry_dte} DTE` : null].filter(Boolean).join(" ") || undefined} />
       </div>
       <Table columns={cols} rows={t.trade.legs} rowKey={(l) => `${l.strike}${l.right}${l.expiry}`} />
       <p className="note">* IV not from TWS: the expiry's average IV, else 20%. Values are model-priced, not live.</p>

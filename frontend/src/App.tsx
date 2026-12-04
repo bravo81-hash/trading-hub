@@ -37,7 +37,7 @@ export default function App() {
   const [shell, setShell] = useState<Shell | null>(null);
   const [fresh, setFresh] = useState<Fresh[] | null>(null);
   const [account, setAccount] = useState<string>("");
-  const [drawer, setDrawer] = useState<{ title: ReactNode; sub?: ReactNode; body: ReactNode } | null>(null);
+  const [drawer, setDrawer] = useState<{ title: ReactNode; sub?: ReactNode; body: ReactNode; wide?: boolean } | null>(null);
   const [palette, setPalette] = useState(false);
   const [help, setHelp] = useState(false);
   const [tick, setTick] = useState(0);
@@ -97,7 +97,7 @@ export default function App() {
       <div className="shell">
         <TopBar tab={tab} badges={badges} onTab={(id) => go(id)} onSearch={() => setPalette(true)} onTheme={toggleTheme} />
         <StatusBar shell={shell} fresh={fresh} account={ctx.account} setAccount={setAccount} />
-        <div className={drawer ? "wrap with-drawer" : "wrap"}>
+        <div className={drawer ? `wrap with-drawer${drawer.wide ? " wide" : ""}` : "wrap"}>
           <main className="page">
             <Suspense fallback={<span className="muted">Loading…</span>}><Page /></Suspense>
           </main>

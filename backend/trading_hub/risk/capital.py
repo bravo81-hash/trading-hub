@@ -84,7 +84,7 @@ def capital_use(trades: list[dict], now: datetime, stats: dict | None = None, ac
             "partial_marks": part, "theta_day": theta_all, "margin": mg_raw,
             "slow_margin": slow_mg, "slow_share": slow_mg / mg_all, "slow_n": len(slow_t),
             "gap_day": sum(max(t["gap_day"] or 0, 0) for t in T), "buckets": rows,
-            "slow": [{k: t.get(k) for k in ("id", "name", "account", "entry_dte", "margin", "dit_now", "usual_hold", "overstay",
+            "slow": [{k: t.get(k) for k in ("id", "name", "account", "entry_dte", "entered", "margin", "dit_now", "usual_hold", "overstay",
                                             "total_pct", "per_day", "pace_now", "gap_day", "slow_here", "slow_so_far")}
                      | {"theta_day": t["pace_now"] * t["margin"] / 100 if ok(t["pace_now"]) else None} for t in slow],
             "by_account": _by(T, "account"), "by_ticker": _by(T, "underlying"), "by_strategy": _by(T, "strategy"),

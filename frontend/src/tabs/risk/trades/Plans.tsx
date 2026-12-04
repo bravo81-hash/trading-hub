@@ -26,6 +26,8 @@ export default function PlansView() {
     { key: "a", label: "Do", render: (r) => <span title={r.plan.why}><Pill tone={ACT[r.plan.act]}>{r.plan.label}</Pill></span> },
     { key: "n", label: "Trade", render: (r) => <><b>{r.name}</b>{r.plan.custom && <span className="tag" style={{ marginLeft: 6 }} title="your saved values override the card">custom</span>}</> },
     { key: "ac", label: "Acct", render: (r) => r.account },
+    { key: "en", label: "Entry", render: (r) => <V v={day(r.entered)} why="ONE has no open date for this trade" /> },
+    { key: "dit", label: "DIT", align: "r", render: (r) => <V v={r.dit != null ? String(r.dit) : null} why="ONE has no open date for this trade" /> },
     { key: "p", label: "P&L % margin", align: "r", render: (r) => <V v={pct(r.total_pct, true)} why="no ONE margin" className={signClass(r.total_pct)} /> },
     { key: "t", label: "Target", align: "r", render: (r) => <span className="num">{pct(r.plan.tp, true)}</span> },
     { key: "d", label: "Decide", align: "r", render: (r) => <V v={pct(r.plan.decide, true)} why="this card has no decide line" /> },

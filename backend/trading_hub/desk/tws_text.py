@@ -39,7 +39,7 @@ def lines(row: dict) -> dict:
     name = row.get("name") or row.get("id") or ""
     alerts = [a for a in (_alert(u, at.get("decide"), f"{name} decide line"), _alert(u, at.get("stop"), f"{name} stop")) if a]
     return {"key": row.get("key"), "trade": name, "account": row.get("account"), "underlying": u, "order": order,
-            "alerts": alerts, "action": q.get("label") or q.get("act")}
+            "entered": row.get("entered"), "dit": row.get("dit"), "alerts": alerts, "action": q.get("label") or q.get("act")}
 
 
 def payload(plan_rows: list[dict], unpriced: list[dict], now: datetime) -> dict:

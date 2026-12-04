@@ -4,7 +4,7 @@ import type { Shell } from "./types";
 export type HubCtx = {
   shell: Shell | null;
   account: string; // alias ("MGN", "SMSF") or "All"; never an account ID
-  openDrawer: (d: { title: React.ReactNode; sub?: React.ReactNode; body: React.ReactNode }) => void;
+  openDrawer: (d: { title: React.ReactNode; sub?: React.ReactNode; body: React.ReactNode; wide?: boolean }) => void;
   closeDrawer: () => void;
   refreshTick: number; // bumps on "r"; tabs re-fetch when it changes
 };
