@@ -202,8 +202,9 @@ Allantis (fly + call calendar), TimeEdge, Triple Cal, TimeZone, HV7 and Flyagona
 
 ## Part 3. Open decisions for Bhavik
 
-1. **SPX A14 stop.** Conditional stop (fires only when the term structure is stressed) vs keep −20% always. Tested, but
-   model-only and daily closes only: a gap through −20% intraday in calm structure is not modelled.
+1. **SPX A14 stop. DECIDED 4 Dec 2026 (Bhavik): conditional stop.** The −20% stop fires only when VIX/VIX3M ≥ 0.95 that day;
+   below that a breach shows "Review". RUT keeps −20% always. Model-only and daily closes only: a gap through −20% intraday
+   in a calm term structure is not modelled.
 2. **A14 adjustments.** Stop reshaping (my recommendation, tested) vs keep the delta-band adjustment.
 3. **Stocks.** Adopt the per-setup plan in 1.2 for new scanner passes, and the roadmap in 1.5 for current positions.
 
