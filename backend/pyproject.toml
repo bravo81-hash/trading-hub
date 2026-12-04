@@ -3,7 +3,7 @@ name = "trading-hub"
 version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
-  "fastapi>=0.115",
+  "fastapi>=0.115,!=0.165.1",  # 0.165.1 (4 Dec 2026) breaks every request: fastapi.telemetry get_logger() TypeError
   "uvicorn>=0.30",
   "pyyaml>=6.0",
   "tzdata>=2024.1",
