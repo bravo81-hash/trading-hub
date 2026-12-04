@@ -11,7 +11,9 @@ import { Fresh, J, kindTone, lineOption, ok, sizeLabel, sizeTone, tok, unknownSi
 export const Grid = ({ cols, children }: { cols: string; children: ReactNode }) => (
   <div style={{ display: "grid", gridTemplateColumns: cols, gap: 12, alignItems: "start", minWidth: 0 }}>{children}</div>
 );
-const Err = ({ e }: { e: string | null }) => <p className="muted"><Missing why={e ?? "no data yet"} /> {e ?? "No data yet."} Use “Refresh market data”.</p>;
+// No answer and no error yet = still loading, never "no data".
+const Err = ({ e }: { e: string | null }) => (e === null ? <p className="muted">Loading…</p>
+  : <p className="muted"><Missing why={e} /> {e} Use “Refresh market data”.</p>);
 const src = (s: string) => <span className="note">{s}</span>;
 const sp = (x: number | null | undefined, d = 1) => <V v={pct(x, true, d)} why="not enough history" className={signClass(x)} />;
 
@@ -39,7 +41,7 @@ export function SpyWarnings() {
       </div>
       <Grid cols="1.4fr 1fr">
         <Panel title="SPY · 20-day average" right={<Fresh src="yahoo" label="Yahoo" />}>
-          {b ? <Chart style={{ height: 230 }} option={lineOption(b.d, [{ name: "SPY", data: b.c, color: tok("--text") }, { name: "20D SMA", data: sma, color: tok("--blue"), dash: true }])} /> : <Err e={spy.data?.error ?? spy.err} />}
+          {b ? <Chart style={{ height: 230 }} option={lineOption(b.d, [{ name: "SPY", data: b.c, color: tok("--text") }, { name: "20D SMA", data: sma, color: tok("--blue"), dash: true }])} /> : <Err e={spy.data ? spy.data.error ?? "no SPY bars" : spy.err} />}
         </Panel>
         <Panel title="Warnings" info="Same rules as the Market Warnings Pine script (OD)." right={<Fresh src="yahoo" label="Yahoo" />}>
           {w.data ? <Table columns={[
@@ -89,7 +91,7 @@ export function Breadth() {
       </div>
       <Panel title="% of S&P 500 members above their moving averages" info="Computed from the S&P 500 members (Wikipedia list + Yahoo closes). 80 = stretched, 20 = washed out." right={<>{src(members(data?.members))} <Fresh src="members" label="Members" /> <Fresh src="breadth" label="Prices" /></>}>
         {dates.length ? <Chart style={{ height: 260 }} option={lineOption(dates, [{ name: "> 20D", data: at(k[0]) }, { name: "> 50D", data: at(k[1]) }, { name: "> 200D", data: at(k[2]) }], { yMin: 0, yMax: 100, marks: [20, 80], digits: 1 })} />
-          : <Err e={s?.["BR.SPX.50"]?.why ?? err} />}
+          : <Err e={data ? s?.["BR.SPX.50"]?.why ?? "no breadth series" : err} />}
       </Panel>
     </>
   );
@@ -104,7 +106,6 @@ export function Volatility() {
   const sk = useGet(`/api/market/skew?symbol=${sym}&tenor=30`);
   const [bump, setBump] = useState(0);
   const rec = useGet("/api/market/recorder", bump);
-  const em = useGet("/api/market/expected", bump);
   const [msg, setMsg] = useState<string | null>(null);
   const post = (url: string, what: string) => {
     setMsg(`${what}…`);
@@ -136,7 +137,7 @@ export function Volatility() {
               { key: "n", label: "Now", align: "r", render: (r: J) => <span className="num">{num(r[1].now, 2, true)}</span> },
               { key: "z", label: "z (1y)", align: "r", render: (r: J) => <V v={num(r[1].z, 2, true)} why="under 30 days of history" /> },
             ] as Column<J>[]} rows={Object.entries(t.data.spreads)} rowKey={(r: J) => r[0]} />
-          </> : <Err e={t.data?.error ?? t.err} />}
+          </> : <Err e={t.data ? t.data.error ?? "no term structure" : t.err} />}
         </Panel>
         <Panel title="Skew & IV" info="30-day points from the recorded surface (E3), plus IBKR IV30 and CBOE SKEW / RVX." right={<SubTabs items={[{ id: "SPX", label: "SPX" }, { id: "RUT", label: "RUT" }]} value={sym} onChange={setSym} />}>
           {sk.data ? <>
@@ -160,20 +161,7 @@ export function Volatility() {
           ] as Column<J>[]} rows={rec.data?.snaps ?? null} rowKey={(r: J) => r.symbol + r.date} empty="No snapshots yet (TWS must be connected at 15:40 ET)." missingWhy={rec.err ?? "not loaded"} />
         </Panel>
       </Grid>
-      <Panel title="Expected moves" info="ATM straddle and IV per expiry for SPX, RUT and every held underlying (E4). 1σ = spot × IV × √(days/365)."
-        right={<><Fresh src="tws" label="TWS" /> <button className="btn" onClick={() => post("/api/market/expected/refresh", "Fetching from TWS")}>Refresh from TWS</button></>}>
-        <Table columns={[
-          { key: "u", label: "Underlying", render: (r: J) => <b>{r.sym}</b> },
-          { key: "e", label: "Expiry", render: (r: J) => (r.e ? <>{day(`${r.e.expiry.slice(0, 4)}-${r.e.expiry.slice(4, 6)}-${r.e.expiry.slice(6)}`)} {r.e.held && <Pill tone="b">held</Pill>}</> : <Missing why={r.error ?? "no expiries"} />) },
-          { key: "d", label: "DTE", align: "r", render: (r: J) => <span className="num">{r.e?.dte ?? "—"}</span> },
-          { key: "s", label: "Straddle", align: "r", render: (r: J) => <V v={num(r.e?.straddle, 2)} why="no two-sided quote" /> },
-          { key: "i", label: "IV", align: "r", render: (r: J) => <V v={pct(r.e?.iv != null ? r.e.iv * 100 : null)} why="no IV" /> },
-          { key: "1", label: "±1σ", align: "r", render: (r: J) => <V v={num(r.e?.sd, 0)} why="no IV" /> },
-          { key: "2", label: "±2σ", align: "r", render: (r: J) => <V v={num(r.e?.sd2, 0)} why="no IV" /> },
-        ] as Column<J>[]} rows={em.data ? Object.entries(em.data.symbols).flatMap(([sym, v]: [string, J]) => (v.expiries?.length ? v.expiries.map((e: J) => ({ sym, e })) : [{ sym, error: v.error }])) : null}
-          rowKey={(r: J) => r.sym + (r.e?.expiry ?? "")} empty="Not fetched yet: needs TWS (read-only)." onRowClick={(r: J) => openDrawer({ title: `${r.sym} expected move`, body: <pre className="mono">{JSON.stringify(r.e ?? r, null, 1)}</pre> })} />
-        <div className="note">{em.data?.ts ? `Fetched ${timeET(em.data.ts, true)}` : "Positions arrive with C1; SPX and RUT always shown."}</div>
-      </Panel>
+      <ExpectedMovesPanel />
     </>
   );
 }
@@ -321,4 +309,37 @@ export function AccountsWatch() {
       </Panel>
     </Grid>
   );
+}
+
+// ------------------------------------------------------------------ E4 expected moves (own sub-tab, also under Volatility)
+export function ExpectedMovesPanel() {
+  const { openDrawer } = useHub();
+  const [bump, setBump] = useState(0);
+  const em = useGet("/api/market/expected", bump);
+  const [msg, setMsg] = useState<string | null>(null);
+  const post = (url: string, what: string) => {
+    setMsg(`${what}… (a few minutes with every held ticker)`);
+    postJSON<J>(url).then(() => { setMsg(null); setBump((x) => x + 1); }).catch((e) => setMsg(`${what} failed: ${e.message}`));
+  };
+  return (
+    <Panel title="Expected moves" info="ATM straddle and IV per expiry for SPX, RUT and every held underlying (E4). 1σ = spot × IV × √(days/365)."
+        right={<><Fresh src="tws" label="TWS" /> <button className="btn" onClick={() => post("/api/market/expected/refresh", "Fetching from TWS")}>Refresh from TWS</button></>}>
+        <Table columns={[
+          { key: "u", label: "Underlying", render: (r: J) => <b>{r.sym}</b> },
+          { key: "e", label: "Expiry", render: (r: J) => (r.e ? <>{day(`${r.e.expiry.slice(0, 4)}-${r.e.expiry.slice(4, 6)}-${r.e.expiry.slice(6)}`)} {r.e.held && <Pill tone="b">held</Pill>}</> : <Missing why={r.error ?? "no expiries"} />) },
+          { key: "d", label: "DTE", align: "r", render: (r: J) => <span className="num">{r.e?.dte ?? "—"}</span> },
+          { key: "s", label: "Straddle", align: "r", render: (r: J) => <V v={num(r.e?.straddle, 2)} why="no two-sided quote" /> },
+          { key: "i", label: "IV", align: "r", render: (r: J) => <V v={pct(r.e?.iv != null ? r.e.iv * 100 : null)} why="no IV" /> },
+          { key: "1", label: "±1σ", align: "r", render: (r: J) => <V v={num(r.e?.sd, 0)} why="no IV" /> },
+          { key: "2", label: "±2σ", align: "r", render: (r: J) => <V v={num(r.e?.sd2, 0)} why="no IV" /> },
+        ] as Column<J>[]} rows={em.data ? Object.entries(em.data.symbols).flatMap(([sym, v]: [string, J]) => (v.expiries?.length ? v.expiries.map((e: J) => ({ sym, e })) : [{ sym, error: v.error }])) : null}
+          rowKey={(r: J) => r.sym + (r.e?.expiry ?? "")} empty="Not fetched yet: needs TWS (read-only)." onRowClick={(r: J) => openDrawer({ title: `${r.sym} expected move`, body: <pre className="mono">{JSON.stringify(r.e ?? r, null, 1)}</pre> })} />
+        {msg && <div className="note">{msg}</div>}
+        <div className="note">{em.data?.ts ? `Fetched ${timeET(em.data.ts, true)}` : "Positions arrive with C1; SPX and RUT always shown."}</div>
+      </Panel>
+  );
+}
+
+export function ExpectedMoves() {
+  return <ExpectedMovesPanel />;
 }

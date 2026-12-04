@@ -5,18 +5,22 @@ import { FreshChip, FreshState, Tone } from "../../ui/components";
 import { useHub } from "../../shell/context";
 import type { Pick, Side } from "./types";
 
+/** Last good answer per URL for this page load: a revisited panel shows it at once while the fresh one loads. */
+const memo = new Map<string, unknown>();
+
 export function useGet<J = unknown>(url: string | null, bump: unknown = 0) {
   const { refreshTick } = useHub();
-  const [data, setData] = useState<J | null>(null);
+  const [data, setData] = useState<J | null>(() => (url ? (memo.get(url) as J) ?? null : null));
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [n, setN] = useState(0);
   useEffect(() => {
     if (!url) { setData(null); setErr(null); return; }
     let live = true;
+    if (memo.has(url)) setData(memo.get(url) as J);
     setLoading(true);
     getJSON<J>(url)
-      .then((d) => { if (live) { setData(d); setErr(null); } })
+      .then((d) => { if (live) { memo.set(url, d); setData(d); setErr(null); } })
       .catch((e) => { if (live) { setData(null); setErr(String(e.message ?? e)); } })
       .finally(() => live && setLoading(false));
     return () => { live = false; };

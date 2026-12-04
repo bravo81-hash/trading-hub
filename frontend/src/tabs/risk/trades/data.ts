@@ -15,6 +15,7 @@ export type Worst = { pnl: number; move: number };
 export type TradeGraph = {
   id: string; status: "ok" | "missing"; why?: string; xs: number[]; levels: number[]; spot: number; today: number[]; dated: number[]; expiry: number[];
   worst: { today: Worst; dated: Worst; expiry: Worst }; at: string; greeks: Greeks; trade: TradeInfo;
+  steps?: { label: string; days: number; ys: number[]; worst: Worst }[];
 };
 export type TradesResp = Meta & { trades: TradeGraph[] };
 export type WhatIfRow = { account: string; spx_delta: number; worst: number; nav_pct: number | null; excess: number | null; available: number | null; currency: string; excess_after: number | null; unpriced?: number };

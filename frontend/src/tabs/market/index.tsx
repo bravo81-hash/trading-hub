@@ -4,18 +4,19 @@ import { Panel, SubTabs } from "../../ui/components";
 import { go, useRoute } from "../../ui/route";
 import { Strip } from "./Strip";
 import { FreshCtx, useFreshMap } from "./data";
-import { AccountsWatch, Breadth, CrossCalendar, Sectors, SpyWarnings, Volatility } from "./views";
+import { AccountsWatch, Breadth, CrossCalendar, ExpectedMoves, Sectors, SpyWarnings, Volatility } from "./views";
 
 const SUBS = [
   { id: "spy", label: "SPY & warnings" },
   { id: "breadth", label: "Breadth" },
   { id: "vol", label: "Volatility" },
+  { id: "em", label: "Expected moves" },
   { id: "sectors", label: "Sectors" },
   { id: "cross", label: "Cross-asset & calendar" },
   { id: "watch", label: "Accounts & watchlist" },
 ] as const;
 type Sub = (typeof SUBS)[number]["id"];
-const VIEWS: Record<Sub, () => JSX.Element> = { spy: SpyWarnings, breadth: Breadth, vol: Volatility, sectors: Sectors, cross: CrossCalendar, watch: AccountsWatch };
+const VIEWS: Record<Sub, () => JSX.Element> = { spy: SpyWarnings, breadth: Breadth, vol: Volatility, em: ExpectedMoves, sectors: Sectors, cross: CrossCalendar, watch: AccountsWatch };
 
 export default function MarketTab() {
   const route = useRoute();

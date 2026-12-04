@@ -19,7 +19,7 @@ from trading_hub.api import risk_trades as risk_trades_api
 from trading_hub.api import stage as stage_api
 from trading_hub.api import stocks as stocks_api
 from trading_hub.api import system as system_api
-from trading_hub.core import clock, security
+from trading_hub.core import clock, respcache, security
 from trading_hub.core.single_instance import InstanceLock
 from trading_hub.core.tws import TwsService, port_mode
 from trading_hub.market import service as market_service
@@ -64,6 +64,8 @@ app.include_router(index_api.router)  # C5 Index
 app.include_router(desk_api.router)  # C8 Desk
 app.include_router(system_api.router)  # C9 System
 app.include_router(stage_api.router)  # C10 Stage (tickets only; orders are placed by the staging process)
+# Added first so it sits inside localhost_only: the host check runs before any kept answer is served.
+app.middleware("http")(respcache.middleware)
 
 
 @app.middleware("http")

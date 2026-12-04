@@ -47,7 +47,6 @@ export default function TradeGraphView() {
     <>
       <Panel title="Risk graph per trade" info="Every open ONE trade repriced with Black-Scholes at its legs' own IVs (model). T+N is frozen at the trade's first expiry. RUT moves 1.2 × the % on the axis." right={<Head m={data} />}>
         <div style={{ display: "flex", gap: 18, alignItems: "center", flexWrap: "wrap" }}>
-          <Knob label="Date" v={days} set={setDays} min={0} max={60} fmt={(v) => (v === 0 ? "today" : `+${v}d`)} />
           <Knob label="IV shift" v={dv} set={setDv} min={-10} max={20} fmt={(v) => `${v > 0 ? "+" : ""}${v} pts`} />
           <Knob label="Range" v={range} set={setRange} min={3} max={25} fmt={(v) => `±${v}%`} />
         </div>
@@ -80,8 +79,18 @@ function tip(spot: number) {
   };
 }
 
-export function Graph({ t, days }: { t: TG; days: number }) {
+const STEP_COLORS = ["--teal", "--blue", "--violet", "--amber", "--dim"];
+
+/** The curves to draw: five from today to the first expiry (T+0 … expiry), or the older three-curve shape. */
+function curvesOf(t: TG, days: number): { label: string; ys: number[]; worst: { pnl: number; move: number } }[] {
+  if (t.steps?.length) return t.steps;
+  return [{ label: "Today", ys: t.today, worst: t.worst.today }, { label: `T+${days}`, ys: t.dated, worst: t.worst.dated },
+    { label: "Expiry", ys: t.expiry, worst: t.worst.expiry }];
+}
+
+export function Graph({ t, days = 0 }: { t: TG; days?: number }) {
   const [size, setSize] = useState<keyof typeof SIZES>("M");
+  const [off, setOff] = useState<Set<string>>(new Set());
   const [big, setBig] = useState(false);
   useEffect(() => {
     if (!big) return;
@@ -89,25 +98,42 @@ export function Graph({ t, days }: { t: TG; days: number }) {
     window.addEventListener("keydown", k, true);
     return () => window.removeEventListener("keydown", k, true);
   }, [big]);
+  const lines = t.status === "ok" ? curvesOf(t, days) : [];
   const option = useMemo<echarts.EChartsOption>(() => {
     if (t.status !== "ok") return {};
     const pts = (ys: number[]) => t.levels.map((x, i) => [x, ys[i]]);
+    const shown = lines.map((l, i) => ({ l, i })).filter(({ l }) => !off.has(l.label));
+    const color = (i: number, last: boolean) => tok(last ? "--dim" : STEP_COLORS[i % (STEP_COLORS.length - 1)]);
     return {
       tooltip: { trigger: "axis", formatter: tip(t.spot) },
-      legend: { top: 0, right: 0, data: ["At first expiry", `T+${days}`, "Today"] },
-      grid: { left: 56, right: 14, top: 26, bottom: 28 },
+      grid: { left: 56, right: 14, top: 14, bottom: 28 },
       xAxis: { type: "value", min: "dataMin", max: "dataMax", axisLabel: { formatter: (v: number) => num(v) ?? "" },
         axisPointer: { label: { formatter: (p) => { const v = Number(p.value); return `${num(v) ?? ""} (${t.spot ? `${v >= t.spot ? "+" : "−"}${Math.abs((100 * (v - t.spot)) / t.spot).toFixed(1)}%` : "—"})`; } } } },
       yAxis: { type: "value", axisLabel: { formatter: (v: number) => (Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(v)) } },
       series: [
-        { name: "At first expiry", type: "line", data: pts(t.expiry), lineStyle: { color: tok("--dim"), type: "dashed" }, itemStyle: { color: tok("--dim") } },
-        { name: `T+${days}`, type: "line", data: pts(t.dated), lineStyle: { color: tok("--blue"), width: 2.2 }, itemStyle: { color: tok("--blue") }, areaStyle: { color: tok("--blue-bg") } },
-        { name: "Today", type: "line", data: pts(t.today), lineStyle: { color: tok("--teal"), width: 1.6 }, itemStyle: { color: tok("--teal") },
-          markLine: { symbol: "none", silent: true, lineStyle: { color: tok("--amber"), type: "dotted" }, label: { formatter: "spot", color: tok("--amber") }, data: [{ xAxis: t.spot }] },
+        ...shown.map(({ l, i }) => {
+          const last = i === lines.length - 1;
+          return { name: l.label, type: "line" as const, data: pts(l.ys), lineStyle: { color: color(i, last), width: i === 0 ? 2.2 : 1.6, type: last ? ("dashed" as const) : ("solid" as const) },
+            itemStyle: { color: color(i, last) } };
+        }),
+        { name: "spot", type: "line" as const, data: [], markLine: { symbol: "none", silent: true, lineStyle: { color: tok("--amber"), type: "dotted" as const }, label: { formatter: "spot", color: tok("--amber") }, data: [{ xAxis: t.spot }] },
           markPoint: { symbol: "circle", symbolSize: 8, itemStyle: { color: tok("--amber") }, label: { show: false }, data: t.trade.pnl_now != null ? [{ name: "now", coord: [t.spot, t.trade.pnl_now] }] : [] } },
       ],
     };
-  }, [t, days]);
+  }, [t, days, off]);
+  const toggle = (k: string) => setOff((o) => { const n = new Set(o); if (n.has(k)) n.delete(k); else n.add(k); return n; });
+  const picker = (
+    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", margin: "4px 0" }}>
+      {lines.map((l, i) => {
+        const on = !off.has(l.label), last = i === lines.length - 1;
+        return <button key={l.label} className={`chip ${on ? "on" : ""}`} onClick={() => toggle(l.label)} title={on ? "Hide this line" : "Show this line"}
+          style={{ opacity: on ? 1 : 0.45, borderColor: tok(last ? "--dim" : STEP_COLORS[i % (STEP_COLORS.length - 1)]) }}>
+          <span style={{ display: "inline-block", width: 10, height: 2, background: tok(last ? "--dim" : STEP_COLORS[i % (STEP_COLORS.length - 1)]), marginRight: 6, verticalAlign: "middle" }} />{l.label}</button>;
+      })}
+      <button className="link" onClick={() => setOff(new Set())}>All</button>
+      <button className="link" onClick={() => setOff(new Set(lines.map((l) => l.label)))}>None</button>
+    </div>
+  );
   if (t.status !== "ok") return <Panel title={t.id}><State m={null} err={t.why ?? "not priced"} /></Panel>;
   const be = breakevens(t.levels, t.expiry);
   const maxE = Math.max(...t.expiry), minE = Math.min(...t.expiry);
@@ -116,7 +142,8 @@ export function Graph({ t, days }: { t: TG; days: number }) {
       <Tile label="Breakevens at expiry" value={be.length ? be.map((b) => `${num(b)} (${pct((100 * (b - t.spot)) / t.spot, true, 1)})`).join(" · ") : null} why="no zero crossing inside the range" />
       <Tile label="Max profit in range" value={pnl(maxE)} valueClass={signClass(maxE)} sub="at first expiry" />
       <Tile label="Max loss in range" value={pnl(minE)} valueClass={signClass(minE)} sub={`at ${pct(100 * t.worst.expiry.move, true)} move`} />
-      <Tile label={`Worst at T+${days}`} value={pnl(t.worst.dated.pnl)} valueClass={signClass(t.worst.dated.pnl)} sub={`at ${pct(100 * t.worst.dated.move, true)} move`} />
+      {(() => { const m = lines[Math.floor((lines.length - 1) / 2)] ?? { label: `T+${days}`, worst: t.worst.dated };
+        return <Tile label={`Worst at ${m.label}`} value={pnl(m.worst.pnl)} valueClass={signClass(m.worst.pnl)} sub={`at ${pct(100 * m.worst.move, true)} move`} />; })()}
       <Tile label="Delta / Gamma" value={`${greek(t.greeks.delta)} / ${greek(t.greeks.gamma)}`} sub="$ per point" />
       <Tile label="Vega / pt" value={pnl(t.greeks.vega)} valueClass={signClass(t.greeks.vega)} sub={`theta ${pnl(t.greeks.theta)} / day`} />
     </div>
@@ -132,6 +159,7 @@ export function Graph({ t, days }: { t: TG; days: number }) {
   return (
     <>
       <Panel title={t.trade.name} right={controls}>
+        {picker}
         <Chart option={option} style={{ height: SIZES[size] }} />
         {tiles}
       </Panel>
@@ -139,6 +167,7 @@ export function Graph({ t, days }: { t: TG; days: number }) {
         <div className="overlay" style={{ placeItems: "center", paddingTop: 0 }} onClick={() => setBig(false)}>
           <div className="panel" style={{ width: "92vw", height: "88vh", display: "flex", flexDirection: "column", gap: 8 }} onClick={(e) => e.stopPropagation()}>
             <div className="ph"><h3>{t.trade.name}</h3>{head}<button className="btn" onClick={() => setBig(false)}>Close ✕</button></div>
+            {picker}
             <Chart option={option} style={{ flex: 1, height: "auto", minHeight: 300 }} />
             {tiles}
           </div>

@@ -8,18 +8,22 @@ import type { Tone } from "../../ui/components";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type J = any;
 
+/** Last good answer per URL for this page load: a revisited panel shows it at once while the fresh one loads. */
+const memo = new Map<string, J>();
+
 export function useGet(url: string | null, bump = 0): { data: J | null; err: string | null; loading: boolean; reload: () => void } {
   const { refreshTick } = useHub();
   const [n, setN] = useState(0);
-  const [data, setData] = useState<J | null>(null);
+  const [data, setData] = useState<J | null>(() => (url ? memo.get(url) ?? null : null));
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   useEffect(() => {
     if (!url) return;
     let live = true;
+    if (memo.has(url)) setData(memo.get(url));
     setLoading(true);
     getJSON<J>(url)
-      .then((d) => { if (!live) return; if (d && d.missing === true) { setData(null); setErr(d.error ?? "no data yet"); } else { setData(d); setErr(d?.error ?? null); } })
+      .then((d) => { if (!live) return; if (d && d.missing === true) { memo.delete(url); setData(null); setErr(d.error ?? "no data yet"); } else { memo.set(url, d); setData(d); setErr(d?.error ?? null); } })
       .catch((e) => { if (live) { setData(null); setErr(String(e.message ?? e)); } })
       .finally(() => live && setLoading(false));
     return () => { live = false; };

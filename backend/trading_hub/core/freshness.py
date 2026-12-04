@@ -38,6 +38,13 @@ def sources() -> dict[str, Source]:
     return dict(_SOURCES)
 
 
+def _changed(name: str) -> None:
+    """Kept GET answers (core.respcache) are stale once a data source reports. TWS heartbeats don't count."""
+    if name != "tws":
+        from trading_hub.core import respcache
+        respcache.bump()
+
+
 class Registry:
     """Freshness state, persisted in the `freshness` table so a restart doesn't read as fresh."""
 
@@ -47,6 +54,7 @@ class Registry:
         self.lock = lock or threading.RLock()
 
     def ok(self, name: str, detail: str | None = None, now: datetime | None = None) -> None:
+        _changed(name)
         t = clock.now_et(now).isoformat()
         with self.lock, self.con:
             self.con.execute(
@@ -56,6 +64,7 @@ class Registry:
             )
 
     def failed(self, name: str, error: str, now: datetime | None = None) -> None:
+        _changed(name)
         t = clock.now_et(now).isoformat()
         with self.lock, self.con:
             self.con.execute(

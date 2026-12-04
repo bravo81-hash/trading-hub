@@ -32,6 +32,20 @@ def curves(t: dict, xs: list[float], now: datetime, days: float = 0, dv: float =
             "expiry": [pnl_at(t, s * (1 + x * b), exp, dv) for x in xs]}
 
 
+def steps(t: dict, xs: list[float], now: datetime, dv: float = 0.0, n: int = 5) -> list[dict]:
+    """n curves from today to the first expiry, evenly spaced in whole days: T+0, ..., expiry."""
+    exp, s, b = t["first_exp"], t["spot"], t["beta"]
+    left = max((exp - now).total_seconds() / 86400, 0.0)
+    days = sorted({round(left * i / (n - 1)) for i in range(n - 1)}) + [None]
+    out = []
+    for d in days:
+        at = exp if d is None else min(now + timedelta(days=d), exp)
+        ys = [pnl_at(t, s * (1 + x * b), at, dv) for x in xs]
+        out.append({"label": "Expiry" if d is None else f"T+{d}", "days": round(left, 1) if d is None else d,
+                    "ys": ys, "worst": _worst(ys, xs)})
+    return out
+
+
 def _worst(ys: list[float], xs: list[float]) -> dict:
     i = min(range(len(ys)), key=lambda k: ys[k])
     return {"pnl": ys[i], "move": xs[i]}
@@ -45,7 +59,7 @@ def trade_graph(trade: dict, now: datetime, days: float = 0, dv: float = 0.0, rn
         return {"id": t.get("id"), "status": "missing", "why": t["unpriced_why"], "trade": _public(t, now)}
     xs = xs_pct(rng, n)
     c = curves(t, xs, now, days, dv)
-    return {"id": t.get("id"), "status": "ok", "model": True, "xs": xs, "spot": t["spot"],
+    return {"id": t.get("id"), "status": "ok", "model": True, "xs": xs, "spot": t["spot"], "steps": steps(t, xs, now, dv),
             "levels": [t["spot"] * (1 + x * t["beta"]) for x in xs], **c,
             "worst": {k: _worst(c[k], xs) for k in ("today", "dated", "expiry")},
             "at": min(now + timedelta(days=days), t["first_exp"]).isoformat(),

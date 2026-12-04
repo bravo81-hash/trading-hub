@@ -10,8 +10,10 @@ import { SendToStage } from "./send";
 import { Cand, type Conflict, Check, Curve, exp8, Filters, Flags, Legs, passCount } from "./common";
 
 const acctQ = (a: string) => (a && a !== "All" ? `account=${encodeURIComponent(a)}` : "");
+// No answer and no error yet = still loading (it can take a few seconds), never "no data".
 const Why = ({ d, err }: { d: J | null; err: string | null }) => (
-  <p className="muted"><Missing why={d?.why ?? err ?? "no data yet"} /> {d?.why ?? err ?? "No data yet."}</p>
+  !d && !err ? <p className="muted">Loading…</p>
+    : <p className="muted"><Missing why={d?.why ?? err ?? "no data yet"} /> {d?.why ?? err ?? "No data yet."}</p>
 );
 const pc = (x: unknown, d = 1) => (ok(x) ? `${x.toFixed(d)}%` : null);
 
