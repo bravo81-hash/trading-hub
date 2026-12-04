@@ -232,6 +232,7 @@ export function Sectors() {
 export function CrossCalendar() {
   const x = useGet("/api/market/cross-asset");
   const [calDays, setCalDays] = useState("14");
+  const [calAll, setCalAll] = useState<"key" | "all">("key");
   const c = useGet(`/api/market/calendar?days=${calDays}`);
   const [sym, setSym] = useState("SPX");
   const s = useGet(`/api/market/seasonality?sym=${sym}&lookback=20`);
@@ -254,7 +255,7 @@ export function CrossCalendar() {
         </Panel>
       </Grid>
       <Grid cols="1.2fr 1fr">
-        <Panel title="Economic calendar" info="Forex Factory this week, TradingView after it, the official schedule where neither has the event (D6)." right={<><SubTabs items={[{ id: "7", label: "1 wk" }, { id: "14", label: "2 wks" }, { id: "45", label: "6 wks" }]} value={calDays} onChange={setCalDays} /> <Fresh src="forexfactory" label="FF" /> <Fresh src="tradingview_cal" label="TV" /> <Fresh src="fed_fomc" label="Fed" /></>}>
+        <Panel title="Economic calendar" info="Forex Factory this week, TradingView after it, the official schedule where neither has the event (D6)." right={<><SubTabs items={[{ id: "key", label: "High impact" }, { id: "all", label: "All" }]} value={calAll} onChange={setCalAll} /> <SubTabs items={[{ id: "7", label: "1 wk" }, { id: "14", label: "2 wks" }, { id: "45", label: "6 wks" }]} value={calDays} onChange={setCalDays} /> <Fresh src="forexfactory" label="FF" /> <Fresh src="tradingview_cal" label="TV" /> <Fresh src="fed_fomc" label="Fed" /></>}>
           {c.data?.note && <div className="note">{c.data.note}</div>}
           <Table columns={[
             { key: "w", label: "When (ET · Melbourne)", render: (r: J) => <span className="num">{r.zones}</span> },
@@ -262,7 +263,7 @@ export function CrossCalendar() {
             { key: "f", label: "Forecast", align: "r", render: (r: J) => <V v={r.forecast} why="no forecast in the feed" /> },
             { key: "p", label: "Previous", align: "r", render: (r: J) => <V v={r.previous} why="no previous in the feed" /> },
             { key: "s", label: "Source", render: (r: J) => <span className="note">{r.source}</span> },
-          ] as Column<J>[]} rows={c.data?.result ?? null} rowKey={(r: J) => r.date + r.title} missingWhy={c.err ?? "not loaded"} empty="No events in the window." />
+          ] as Column<J>[]} rows={c.data?.result ? c.data.result.filter((r: J) => calAll === "all" || r.importance === 1 || r.source === "schedule") : null} rowKey={(r: J) => r.date + r.title} missingWhy={c.err ?? "not loaded"} empty="No events in the window." />
           <div style={{ marginTop: 8, display: "flex", gap: 8, alignItems: "center" }}>
             <span className="note">Releases before expiry:</span>
             <input className="chip" type="date" value={exp} onChange={(e) => setExp(e.target.value)} aria-label="expiry date" />
