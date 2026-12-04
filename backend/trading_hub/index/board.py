@@ -152,7 +152,7 @@ def _strikes(legs: list[dict]) -> str:
 
 def _exp_label(legs: list[dict]) -> str:
     es = sorted({lg["expiry"] for lg in legs})
-    fmt = lambda e: datetime.strptime(e, "%Y%m%d").strftime("%-d %b %y")  # noqa: E731
+    fmt = lambda e: (lambda d: f"{d.day} {d:%b %y}")(datetime.strptime(e, "%Y%m%d"))  # noqa: E731  (no %-d: fails on Windows)
     return " / ".join(fmt(e) for e in es)
 
 
