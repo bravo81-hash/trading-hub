@@ -6,6 +6,7 @@ import { Panel, SubTabs, Tag } from "../../ui/components";
 import { go, useRoute } from "../../ui/route";
 import { useHub } from "../../shell/context";
 import { EvidenceView } from "./Evidence";
+import { IdeasView } from "./Ideas";
 import { Rolls } from "./Rolls";
 import { ScanParams, Scanner } from "./Scanner";
 import { StructurerView } from "./Structurer";
@@ -14,20 +15,24 @@ import { Fresh, FreshCtx, LISTS, ListId, useFreshMap, useGet } from "./data";
 import { Row } from "./parts";
 import type { RollRow, Scan, Structurer, Universes } from "./types";
 
+// 4 Dec: "Ideas" joins the scan and the structurer in one list; the raw scanner, ticker and structurer views stay
+// one click away under "Scan detail".
 const SUBS = [
-  { id: "scanner", label: "Scanner" },
-  { id: "ticker", label: "Ticker" },
-  { id: "structurer", label: "Options structurer" },
+  { id: "ideas", label: "Ideas" },
   { id: "rolls", label: "Rolls & hedges" },
   { id: "evidence", label: "Evidence" },
+  { id: "detail", label: "Scan detail" },
 ] as const;
-type SubId = (typeof SUBS)[number]["id"];
+type SubId = (typeof SUBS)[number]["id"] | "scanner" | "ticker" | "structurer";
+const DETAIL = [{ id: "scanner", label: "Scanner" }, { id: "ticker", label: "Ticker" }, { id: "structurer", label: "Options structurer" }] as const;
 
 const errText = (e: unknown) => String((e as Error)?.message ?? e);
 
 export default function StocksTab() {
   const route = useRoute();
-  const sub: SubId = (SUBS.find((s) => s.id === route.sub)?.id ?? "scanner") as SubId;
+  const raw = (route.sub ?? "ideas") as SubId;
+  const sub: SubId = (["ideas", "rolls", "evidence", "scanner", "ticker", "structurer"].includes(raw) ? raw : raw === "detail" ? "scanner" : "ideas") as SubId;
+  const top = ["scanner", "ticker", "structurer"].includes(sub) ? "detail" : sub;
   const { account: hubAccount, refreshTick, closeDrawer } = useHub();
   const fresh = useFreshMap(refreshTick);
 
@@ -71,14 +76,14 @@ export default function StocksTab() {
 
   return (
     <FreshCtx.Provider value={fresh}>
-      <Panel className="stocks-head" right={<span style={{ display: "flex", gap: 6, flexWrap: "wrap" }}><Fresh src="tws" label="TWS" /><Fresh src="stocks_bars" label="Bars" /><Fresh src="yahoo_chains" label="Chains" /><Fresh src="iv_sweep" label="IV sweep" /><Fresh src="ibkr_positions" label="Positions" /></span>}>
-        <Row gap={12}>
-          <SubTabs items={SUBS.map((s) => ({ id: s.id, label: s.label, badge: s.id === "scanner" ? longs : s.id === "rolls" ? rollNow : undefined }))} value={sub} onChange={(id) => { closeDrawer(); go("stocks", id); }} />
-          {demo && <Tag kind="model" />}
-          {demo && <span className="note">demo data</span>}
-        </Row>
-      </Panel>
+      <div className="stocks-head" style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+        <SubTabs items={SUBS.map((s) => ({ id: s.id, label: s.label, badge: s.id === "detail" ? longs : s.id === "rolls" ? rollNow : undefined }))} value={top as (typeof SUBS)[number]["id"]} onChange={(id) => { closeDrawer(); go("stocks", id === "detail" ? "scanner" : id); }} />
+        {top === "detail" && <span style={{ display: "flex", gap: 4 }}>{DETAIL.map((x) => <button key={x.id} className={`chip ${sub === x.id ? "on" : ""}`} style={{ borderColor: sub === x.id ? "var(--blue)" : undefined }} onClick={() => go("stocks", x.id)}>{x.label}</button>)}</span>}
+        {demo && sub !== "ideas" && <><Tag kind="model" /><span className="note">demo data</span></>}
+        <span style={{ marginLeft: "auto", display: "flex", gap: 6, flexWrap: "wrap" }}><Fresh src="tws" label="TWS" /><Fresh src="stocks_bars" label="Bars" /><Fresh src="yahoo_chains" label="Chains" /><Fresh src="iv_sweep" label="IV sweep" /><Fresh src="ibkr_positions" label="Positions" /></span>
+      </div>
 
+      {sub === "ideas" && <IdeasView account={account} />}
       {sub === "scanner" && <Scanner scan={scan} err={err ?? (scanGet.err && !scan ? scanGet.err : null)} universes={uni.data} busy={busy === "scan"} msg={msg} list={list} setList={setList}
         onRun={runScan} selected={ticker} onPick={setTicker} onFull={toFull} />}
       {sub === "ticker" && <TickerView scan={scan} ticker={ticker} setTicker={setTicker} st={st} account={account} setAccount={setAccount} busy={busy === "st"} demo={demo} onBuild={(t) => runStructurer({ tickers: [t], hide_held: false })} />}
@@ -86,7 +91,7 @@ export default function StocksTab() {
       {sub === "rolls" && <Rolls bump={st?.at} />}
       {sub === "evidence" && <EvidenceView bump={scan?.at} />}
 
-      <footer className="note" style={{ padding: "2px 4px" }}>
+      {sub !== "ideas" && <footer className="note" style={{ padding: "2px 4px" }}>
         <b>Research and education only.</b> Not investment advice. This tab reads data and suggests ideas to check; it never places, changes or cancels an order.
         <details style={{ display: "inline", marginLeft: 6 }}>
           <summary style={{ display: "inline", cursor: "pointer" }}>Read more</summary>
@@ -96,7 +101,7 @@ export default function StocksTab() {
             diagonal payoffs use a model for the later-dated legs (<Tag kind="model" />). Verify every price, Greek and position in TWS before acting. SMSF flags are a guide, not compliance advice.
           </div>
         </details>
-      </footer>
+      </footer>}
     </FreshCtx.Provider>
   );
 }
