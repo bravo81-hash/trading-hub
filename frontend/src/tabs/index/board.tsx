@@ -1,0 +1,261 @@
+// Index board (4 Dec redesign): every SPX/RUT structure in one ranked list on one 0-100 score, an edge heatmap, and the
+// chosen trade's risk graph, score, gates and legs on the right. Fits one screen: the list pages, the detail uses tabs.
+import { useEffect, useMemo, useState } from "react";
+import { Dot, Missing, Pill, SubTabs, Tag, Tile, type Tone } from "../../ui/components";
+import { num, pct } from "../../ui/fmt";
+import { useHub } from "../../shell/context";
+import { ok, useGet, type J } from "../market/data";
+import { Graph } from "../risk/trades/TradeGraph";
+import type { TradeGraph as TG } from "../risk/trades/data";
+import { combosFor, SendToStage } from "./send";
+
+const GROUPS = [
+  { id: "all", label: "All" }, { id: "a14", label: "A14 put BWB" }, { id: "f49", label: "F49 put fly" },
+  { id: "fly", label: "Fly + call diagonal" }, { id: "put_bwb", label: "Put BWB" }, { id: "cal", label: "Calendars" },
+] as const;
+type Group = (typeof GROUPS)[number]["id"];
+const TAG: Record<string, string> = { a14: "--blue", f49: "--violet", fly: "--teal", put_bwb: "--blue", put_cal: "--amber", call_cal: "--amber" };
+// rows that fit the screen: the list never scrolls, it pages
+const perPage = () => Math.max(6, Math.min(20, Math.floor((window.innerHeight - 560) / 31)));
+const acctQ = (a: string) => (a && a !== "All" ? `?account=${encodeURIComponent(a)}` : "");
+const usd0 = (x: number | null | undefined) => (x == null || !Number.isFinite(x) ? "—" : `${x < 0 ? "−" : ""}$${num(Math.abs(x), 0)}`);
+const scoreTone = (s: number): Tone => (s >= 75 ? "g" : s >= 60 ? "b" : s >= 45 ? "a" : "r");
+
+function Spark({ r }: { r: J }) {
+  // the expiry shape, drawn from the legs: enough to tell a tent from a calendar at a glance
+  const legs: J[] = r.legs ?? [];
+  if (!legs.length) return null;
+  const ks = legs.map((l) => l.strike as number);
+  const lo = Math.min(...ks) * 0.97, hi = Math.max(...ks) * 1.03;
+  const xs = Array.from({ length: 24 }, (_, i) => lo + ((hi - lo) * i) / 23);
+  const first = legs.map((l) => l.expiry).sort()[0];
+  const ys = xs.map((S) => legs.filter((l) => l.expiry === first).reduce((a, l) => a + l.qty * Math.max(0, l.right === "P" ? l.strike - S : S - l.strike), 0));
+  const mn = Math.min(...ys), mx = Math.max(...ys), span = mx - mn || 1;
+  const d = ys.map((y, i) => `${i ? "L" : "M"}${(i * 56) / 23},${22 - ((y - mn) / span) * 20}`).join(" ");
+  return <svg width="56" height="24" aria-hidden="true"><path d={d} fill="none" stroke="var(--blue)" strokeWidth="1.6" /></svg>;
+}
+
+export function BoardView() {
+  const { account } = useHub();
+  const b = useGet(`/api/index/board${acctQ(account)}`);
+  const d: J | null = b.data;
+  const [group, setGroup] = useState<Group>("all");
+  const [view, setView] = useState<"list" | "heat">("list");
+  const [page, setPage] = useState(0);
+  const [sel, setSel] = useState<string | null>(null);
+  const [PER_PAGE, setPer] = useState(perPage);
+  useEffect(() => { const f = () => setPer(perPage()); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
+  const rows: J[] = useMemo(() => (d?.rows ?? []).filter((r: J) => group === "all" || r.group === group), [d, group]);
+  useEffect(() => setPage(0), [group]);
+  useEffect(() => { if (d?.rows?.length && !d.rows.some((r: J) => r.id === sel)) setSel(d.rows[0].id); }, [d]);
+  const cur: J | null = (d?.rows ?? []).find((r: J) => r.id === sel) ?? null;
+  const pages = Math.max(1, Math.ceil(rows.length / PER_PAGE));
+  const shown = rows.slice(page * PER_PAGE, (page + 1) * PER_PAGE);
+  const pick = (id: string | null) => { if (!id) return; setSel(id); setView("list"); const i = rows.findIndex((r: J) => r.id === id); if (i >= 0) setPage(Math.floor(i / PER_PAGE)); };
+
+  if (!d) return <p className="muted">{b.err ? <><Missing why={b.err} /> {b.err}</> : "Loading the board… (first load after a chain fetch takes a few seconds)"}</p>;
+  if (d.status !== "ok") return <p className="muted"><Missing why={d.why} /> {d.why}</p>;
+  const cx = d.context ?? {};
+  const sym = (s: string) => cx.symbols?.[s];
+  const counts: Record<string, number> = { all: d.rows.length };
+  for (const r of d.rows) counts[r.group] = (counts[r.group] ?? 0) + 1;
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 10, height: "calc(100vh - 144px)", minHeight: 560 }}>
+      <div className="tiles compact" style={{ gridTemplateColumns: "repeat(6, minmax(0, 1fr))" }}>
+        {(["SPX", "RUT"] as const).map((s) => (
+          <Tile key={s} label={s} value={num(sym(s)?.spot, 0)} why="no chain for this ticker"
+            sub={<>{ok(sym(s)?.week_sd) ? `±1σ week ${num(sym(s).week_sd, 0)} pts · ` : ""}{cx.iv_pct?.[s]
+              ? <span title={`${cx.iv_pct[s].source} ${num(cx.iv_pct[s].iv, 1)}: higher than ${cx.iv_pct[s].pct}% of the last ${cx.iv_pct[s].days} days (IV rank ${cx.iv_pct[s].rank ?? "—"})`}>
+                  IV pctl <b className={cx.iv_pct[s].pct >= 50 ? "up" : ""}>{cx.iv_pct[s].pct}</b></span>
+              : <span title={`${s === "SPX" ? "VIX" : "RVX"} history under 120 days: Market refresh`}>IV pctl —</span>}</>} />
+        ))}
+        <Tile label="VIX / VIX3M" value={ok(cx.vix) && ok(cx.vix3m) ? `${num(cx.vix, 1)} / ${num(cx.vix3m, 1)}` : null} why="VIX history not loaded (Market refresh)"
+          sub={ok(cx.vix) && ok(cx.vix3m) ? `ratio ${(cx.vix / cx.vix3m).toFixed(2)}${cx.vix / cx.vix3m >= 0.95 ? ": stress building" : ": contango"}` : undefined} />
+        <Tile label="Size today (A14)" value={cx.sizes && (cx.sizes.SPX || cx.sizes.RUT) ? `${cx.sizes.SPX ?? "—"} · ${cx.sizes.RUT ?? "—"}` : null} why="readiness not computed (Market refresh)" sub="SPX · RUT" />
+        <Tile label="Events, next 3 weeks" value={cx.events ? (cx.events.length ? cx.events.slice(0, 2).map((e: J) => e.name.replace(/ \(.*\)/, "").replace(/ decision$/, "")).join(" · ") : "none") : null}
+          why="economic calendar not loaded" sub={cx.events?.length ? cx.events.slice(0, 2).map((e: J) => e.date.slice(5)).join(" · ") + " (ET)" : undefined} />
+        <Tile label="A14 entry day" value={cx.entry_day ? "Yes" : "No"} valueClass={cx.entry_day ? "up" : "muted"} sub={`chain ${d.chain_ts ? d.chain_ts.slice(11, 16) + " ET" : "not fetched"}`} />
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 10 }}>
+        {(d.picks ?? []).map((p: J) => (
+          <button key={p.group} className="panel" onClick={() => pick(p.id)} disabled={!p.id}
+            style={{ textAlign: "left", display: "flex", gap: 10, alignItems: "center", borderColor: cur && p.id === cur.id ? "var(--blue)" : undefined, cursor: p.id ? "pointer" : "default" }}>
+            {p.id && <Spark r={d.rows.find((r: J) => r.id === p.id)} />}
+            <div style={{ minWidth: 0 }}>
+              <div className="muted" style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: ".04em" }}>{p.label}</div>
+              <div style={{ fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{p.what ?? "—"}</div>
+              <div style={{ fontSize: 12, color: `var(--${p.tone === "g" ? "green" : p.tone === "r" ? "red" : p.tone === "a" ? "amber" : "muted"})` }}>{p.verdict}</div>
+            </div>
+          </button>
+        ))}
+      </div>
+
+      <div style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: "minmax(0, 1.3fr) minmax(0, 1fr)", gap: 10 }}>
+        <div className="panel" style={{ display: "flex", flexDirection: "column", gap: 8, minHeight: 0, overflow: "hidden" }}>
+          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <SubTabs items={[{ id: "list", label: "Ranked list" }, { id: "heat", label: "Edge heatmap" }]} value={view} onChange={(v) => setView(v as "list" | "heat")} />
+            <span style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+              {GROUPS.map((g) => (
+                <button key={g.id} className={`chip ${group === g.id ? "on" : ""}`} onClick={() => setGroup(g.id)}
+                  style={{ borderColor: group === g.id ? "var(--blue)" : undefined }}>{g.label} <span className="muted">{counts[g.id] ?? 0}</span></button>
+              ))}
+            </span>
+          </div>
+          {view === "list" ? <BoardTable rows={shown} sel={sel} onPick={setSel} /> : <Heat d={d} group={group} onPick={pick} />}
+          <div style={{ marginTop: "auto", display: "flex", gap: 6, alignItems: "center", fontSize: 12 }} className="muted">
+            {view === "list" && <>
+              <button className="chip" disabled={page === 0} onClick={() => setPage(page - 1)}>‹</button>
+              <span>Page {page + 1} of {pages}</span>
+              <button className="chip" disabled={page >= pages - 1} onClick={() => setPage(page + 1)}>›</button>
+            </>}
+            <span style={{ marginLeft: "auto" }} title={d.basis}>{rows.length} candidates · score is a heuristic <Tag kind="heuristic" /></span>
+          </div>
+        </div>
+        <div className="panel" style={{ display: "flex", flexDirection: "column", gap: 8, minHeight: 0, overflow: "hidden" }}>
+          {cur ? <Detail r={cur} account={account} /> : <p className="muted">Pick a row.</p>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function BoardTable({ rows, sel, onPick }: { rows: J[]; sel: string | null; onPick: (id: string) => void }) {
+  const th = { textAlign: "left" as const, fontWeight: 500, color: "var(--muted)", fontSize: 11, textTransform: "uppercase" as const, letterSpacing: ".04em", padding: "6px 8px", borderBottom: "1px solid var(--line)" };
+  const td = { padding: "6px 8px", borderBottom: "1px solid var(--line2)", whiteSpace: "nowrap" as const, overflow: "hidden", textOverflow: "ellipsis" };
+  const R = { ...td, textAlign: "right" as const };
+  return (
+    <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
+      <thead><tr>
+        <th style={{ ...th, width: "24%" }}>Structure</th><th style={{ ...th, width: "22%" }}>Strikes</th><th style={th}>Expiry</th>
+        <th style={{ ...th, textAlign: "right" }} title="Net at the mids: + debit you pay, − credit you receive (US$ per lot)">Cost</th>
+        <th style={{ ...th, textAlign: "right" }}>Max loss</th><th style={{ ...th, textAlign: "right" }}>θ / day</th>
+        <th style={{ ...th, textAlign: "right" }} title="Model, at the planned exit">P(profit)</th><th style={{ ...th, width: 70 }}>Gates</th>
+        <th style={{ ...th, textAlign: "right", width: 56 }} title="0 to 100, same scale for every structure">Score</th>
+      </tr></thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr key={r.id} onClick={() => onPick(r.id)} style={{ cursor: "pointer", background: r.id === sel ? "var(--sel-bg)" : undefined }}>
+            <td style={td}>
+              <span style={{ padding: "1px 7px", borderRadius: 9, fontSize: 11, border: `1px solid var(${TAG[r.family]})`, color: `var(${TAG[r.family]})` }}>{r.kind}</span>{" "}
+              <span className="muted">{r.sym}</span>{r.rule && <span className="up" style={{ fontSize: 11 }}> ✓ rule</span>}
+              {r.blocked && <span className="dn" style={{ fontSize: 11 }}> conflict</span>}
+            </td>
+            <td style={{ ...td, fontWeight: 600 }} title={r.strikes}>{r.strikes}</td>
+            <td style={td} className="muted" title={`${r.expiry} · ${r.dte} DTE`}>{r.expiry}</td>
+            <td style={R}>{usd0(r.cost)}</td>
+            <td style={R}>{usd0(r.max_loss)}</td>
+            <td style={{ ...R }} className={r.theta >= 0 ? "up" : "dn"}>{usd0(r.theta)}</td>
+            <td style={R}>{pct(100 * r.pop, false, 0)}</td>
+            <td style={td}>{r.gates.length ? r.gates.map((g: J, i: number) => <span key={i} title={`${g.name}: ${g.rule ?? ""}`} style={{ marginRight: 1 }}><Dot tone={g.ok === true ? "g" : g.ok === false ? "r" : "n"} /></span>) : <span className="muted">—</span>}</td>
+            <td style={{ ...R, fontWeight: 700 }}><Pill tone={scoreTone(r.score)}>{r.score}</Pill></td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function Heat({ d, group, onPick }: { d: J; group: Group; onPick: (id: string) => void }) {
+  const cols: string[] = d.heat?.cols ?? [];
+  const famIn = (f: string) => group === "all" || (group === "cal" ? f.endsWith("_cal") : f === group);
+  const rows: J[] = (d.heat?.rows ?? []).filter((r: J) => famIn(r.family));
+  const bg = (s: number) => (s >= 75 ? "var(--green-bg)" : s >= 60 ? "var(--teal-bg)" : s >= 45 ? "var(--amber-bg)" : "var(--red-bg)");
+  const fg = (s: number) => (s >= 75 ? "var(--green)" : s >= 60 ? "var(--teal)" : s >= 45 ? "var(--amber)" : "var(--red)");
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 6, minHeight: 0 }}>
+      <p className="muted" style={{ fontSize: 12 }}>Best score per structure and first expiry. Click a cell to open that trade.</p>
+      <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
+        <thead><tr><th style={{ width: "28%", textAlign: "left", fontSize: 11, color: "var(--muted)", fontWeight: 500 }}>Structure</th>
+          {cols.map((c) => <th key={c} style={{ fontSize: 11, color: "var(--muted)", fontWeight: 500 }}>{new Date(c + "T12:00:00").toLocaleDateString("en-AU", { day: "numeric", month: "short" })}</th>)}</tr></thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.name}><td style={{ fontSize: 12, padding: "4px 6px" }}>{r.name}</td>
+              {r.cells.map((c: J, j: number) => c ? (
+                <td key={j} onClick={() => onPick(c.id)} style={{ cursor: "pointer", textAlign: "center", fontWeight: 700, padding: "8px 2px", background: bg(c.score), color: fg(c.score), border: "2px solid var(--panel)" }}>{c.score}</td>
+              ) : <td key={j} className="dim" style={{ textAlign: "center" }}>—</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="muted" style={{ fontSize: 11 }}>— = no candidate for that expiry. Green 75+, teal 60+, amber 45+, red below.</p>
+    </div>
+  );
+}
+
+function Detail({ r, account }: { r: J; account: string }) {
+  const [tab, setTab] = useState<"risk" | "score" | "gates" | "legs">("risk");
+  const g = useGet(`/api/index/board/graph?id=${encodeURIComponent(r.id)}`);
+  const t = g.data as TG | null;
+  return (
+    <>
+      <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
+        <h2 style={{ fontSize: 16, margin: 0 }}>{r.sym} {r.strikes}</h2>
+        <span className="muted" style={{ fontSize: 12 }}>{r.kind} · {r.expiry} · {r.dte} DTE · {r.source === "live" ? "live chain" : "model chain"}</span>
+        <span style={{ marginLeft: "auto" }}><Pill tone={scoreTone(r.score)}>Score {r.score}</Pill></span>
+      </div>
+      <SubTabs items={[{ id: "risk", label: "Risk graph" }, { id: "score", label: "Score" }, { id: "gates", label: "Gates and rules" }, { id: "legs", label: "Legs and Stage" }]}
+        value={tab} onChange={(v) => setTab(v as typeof tab)} />
+      <div style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
+        {tab === "risk" && (t ? (t.status === "ok" ? <Graph t={t} size0={window.innerHeight > 1000 ? "M" : "S"} compact /> : <p className="muted"><Missing why={(t as J).why} /> {(t as J).why}</p>)
+          : <p className="muted">{g.err ?? "Loading…"}</p>)}
+        {tab === "score" && <ScoreParts r={r} />}
+        {tab === "gates" && <Gates r={r} />}
+        {tab === "legs" && <LegsStage r={r} account={account} />}
+      </div>
+    </>
+  );
+}
+
+function ScoreParts({ r }: { r: J }) {
+  const parts: [string, J][] = Object.entries(r.parts ?? {});
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <div style={{ display: "flex", alignItems: "baseline", gap: 10 }}><span style={{ fontSize: 30, fontWeight: 700 }}>{r.score}</span><span className="muted">of 100 · rank {r.rank}</span></div>
+      {parts.map(([k, p]) => (
+        <div key={k} style={{ display: "grid", gridTemplateColumns: "190px 1fr 90px", gap: 10, alignItems: "center" }}>
+          <span>{p.label} <Tag kind={p.basis === "validated" ? "validated" : p.basis === "model" ? "model" : "heuristic"} /></span>
+          <span style={{ height: 8, background: "var(--panel2)", borderRadius: 4, overflow: "hidden" }}>
+            {p.v != null && <span style={{ display: "block", height: 8, width: `${100 * p.v}%`, background: p.v >= 0.66 ? "var(--green)" : p.v >= 0.33 ? "var(--amber)" : "var(--red)" }} />}
+          </span>
+          <span className="muted" style={{ textAlign: "right" }}>{p.points == null ? <><Missing why="not measurable for this shape (history covers single-expiry put butterflies)" /> n/a</> : `${p.points} / ${p.out_of}`}</span>
+          <span className="dim" style={{ gridColumn: "1 / -1", fontSize: 11.5, marginTop: -6 }}>
+            {p.raw == null ? "missing: left out of the total, the other parts scale to 100" : `${num(p.raw, 2)} ${p.unit}`}
+            {k === "edge" && ` · exit day ${r.exit_days}, index spread at ${r.move_basis}`}
+          </span>
+        </div>
+      ))}
+      <p className="muted" style={{ fontSize: 11.5 }}>Weights {Object.values(r.parts).map((p: J) => p.weight).join(" / ")} (edge, P(profit), theta, history, fit) are a heuristic. Model parts use the chain's mids and IVs; history is the 2009+ replay.</p>
+    </div>
+  );
+}
+
+function Gates({ r }: { r: J }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+      {r.gates.length ? r.gates.map((x: J, i: number) => (
+        <div key={i} style={{ display: "flex", gap: 8, fontSize: 13 }}><Dot tone={x.ok === true ? "g" : x.ok === false ? "r" : "n"} /><span>{x.rule ?? x.name}</span>
+          <span className="muted" style={{ marginLeft: "auto" }}>{x.value == null ? "" : typeof x.value === "number" ? num(x.value, 2) : String(x.value)}</span></div>
+      )) : <p className="muted">This scanner reports no separate gates.</p>}
+      {(r.conflicts ?? []).map((c: J, i: number) => <div key={`c${i}`} className={c.blocking ? "dn" : "muted"} style={{ fontSize: 12.5 }}>● {c.text}</div>)}
+      {r.smsf && r.smsf.status !== "Allowed" && <div className="dn" style={{ fontSize: 12.5 }}>SMSF {r.smsf.status}: {r.smsf.note}</div>}
+      {(r.notes ?? []).slice(0, 3).map((n: string, i: number) => <p key={`n${i}`} className="muted" style={{ fontSize: 12, lineHeight: 1.4, maxHeight: 64, overflow: "hidden" }} title={n}>{n}</p>)}
+    </div>
+  );
+}
+
+function LegsStage({ r, account }: { r: J; account: string }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+      {r.legs.map((l: J, i: number) => (
+        <div key={i} style={{ display: "flex", gap: 10, fontSize: 13 }}>
+          <span className={l.qty > 0 ? "up" : "dn"} style={{ width: 28 }}>{l.qty > 0 ? `+${l.qty}` : l.qty}</span>
+          <span style={{ width: 80 }}>{num(l.strike, 0)}{l.right}</span><span className="muted">{l.expiry} {l.tradingClass ?? ""}</span>
+          <span className="muted" style={{ marginLeft: "auto" }}>{l.mid != null ? `mid ${num(l.mid, 2)}` : "no quote"}</span>
+        </div>
+      ))}
+      <SendToStage combos={combosFor(r.family, r.kind, r.legs)} symbol={r.sym} account={account} strategy={r.family} name={`${r.kind} ${r.sym} ${r.strikes}`} />
+    </div>
+  );
+}
