@@ -54,7 +54,7 @@ def trade_graph(trade: dict, now: datetime, days: float = 0, dv: float = 0.0, rn
 
 def _public(t: dict, now: datetime) -> dict:
     keep = ("id", "name", "account", "underlying", "strategy", "spot", "margin", "one_pnl", "pnl_now", "basis",
-            "marked", "total_pct", "day_chg", "day_pct", "dit_now", "per_day", "entry_dte", "beta")
+            "marked", "total_pct", "day_chg", "day_pct", "entered", "dit_now", "per_day", "entry_dte", "beta")
     out = {k: t.get(k) for k in keep}
     out["first_exp"] = t["first_exp"].isoformat() if t.get("first_exp") else None
     out["legs"] = [{k: lg.get(k) for k in ("qty", "strike", "right", "expiry", "am_settled", "open_price", "mid",

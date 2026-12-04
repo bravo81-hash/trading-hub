@@ -315,7 +315,8 @@ def plans(trades: list[dict], now: datetime, saved: dict | None = None, stats: d
         if p:
             out.append({"key": key, "id": t.get("id"), "name": t.get("name"), "account": t.get("account"),
                         "underlying": t.get("underlying"), "strategy": t.get("strategy"), "total_pct": t["total_pct"],
-                        "pnl_now": t["pnl_now"], "spot": t["spot"], "plan": p})
+                        "pnl_now": t["pnl_now"], "spot": t["spot"], "entered": t.get("entered"),
+                        "dit": t.get("dit_now"), "plan": p})
     return sorted(out, key=lambda r: (r["plan"]["pri"], r["total_pct"] if ok(r["total_pct"]) else 0))
 
 
@@ -329,7 +330,7 @@ def unpriced(trades: list[dict], now: datetime) -> list[dict]:
             if card_for(t, None) and not ok(t.get("total_pct")) else None)  # Codex on #17: never dropped silently
         if why:
             out.append({"id": t.get("id"), "name": t.get("name"), "account": t.get("account"),
-                        "strategy": t.get("strategy"), "why": why})
+                        "strategy": t.get("strategy"), "entered": t.get("entered"), "dit": t.get("dit_now"), "why": why})
     return out
 
 

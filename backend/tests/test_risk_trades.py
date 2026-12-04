@@ -389,3 +389,17 @@ def test_a_demo_snapshot_is_priced_at_its_own_as_of_not_the_clock(hub_root):
     t = client.get("/api/risk/trades").json()["trades"]
     assert any(x["status"] == "ok" and x["greeks"]["theta"] != 0 for x in t)
     assert client.get("/api/risk/book").json()["theta"] != 0
+
+
+def test_every_trade_row_carries_its_us_entry_date_and_days_in_trade():
+    t = BOOK["trades"][0]
+    row = plans.plans([t], NOW)[0]
+    assert (row["entered"], row["dit"]) == ("2026-09-11", 24)
+    # 23:30 New York is already the 12th in UTC: the entry date stays the US one
+    late = plans.plans([{**t, "opened": "2026-09-11T23:30:00-04:00"}], NOW)[0]
+    assert late["entered"] == "2026-09-11"
+    gone = plans.unpriced([{**t, "spot": None}], NOW)[0]
+    assert (gone["entered"], gone["dit"]) == ("2026-09-11", 24)
+    assert graph.trade_graph(t, NOW, 0, 0, 0.1)["trade"]["entered"] == "2026-09-11"
+    none = plans.plans([{**t, "opened": None}], NOW)[0]
+    assert none["entered"] is None and none["dit"] is None

@@ -92,6 +92,10 @@ def prep(t: dict, now: datetime) -> dict:
     # from: od web/risk.js:21 (prep) and od desk/risk.py:430 (_legs)
     now = _aware(now)
     t = normalise(t) if not t.get("legs") or "exp_at" not in t["legs"][0] else dict(t)
+    # entry date (US Eastern) and days in trade: set for every trade, priced or not
+    opened = _aware(t.get("opened"))
+    t["entered"] = _etday(opened).isoformat() if opened else None
+    t["dit_now"] = math.floor((now.timestamp() - opened.timestamp()) / 86400) if opened else t.get("dit")
     by_exp: dict[str, list[float]] = {}
     for lg in t["legs"]:
         iv = (lg.get("mark") or {}).get("iv")
@@ -132,8 +136,6 @@ def prep(t: dict, now: datetime) -> dict:
     m = t.get("margin")
     t["total_pct"] = 100 * t["pnl_now"] / m if ok(m) and m else None
     t["day_pct"] = 100 * t["day_chg"] / m if ok(m) and m and ok(t["day_chg"]) else None
-    opened = _aware(t.get("opened"))
-    t["dit_now"] = math.floor((now.timestamp() - opened.timestamp()) / 86400) if opened else t.get("dit")
     held = max(t["dit_now"] or 0, 1)
     t["per_day"] = t["total_pct"] / held if ok(t["total_pct"]) else None
     t["dollar_day"] = t["pnl_now"] / held if ok(t["pnl_now"]) else None

@@ -3,12 +3,13 @@
 import { useMemo, useState } from "react";
 import { useHub } from "../../shell/context";
 import { go, useRoute } from "../../ui/route";
-import { Banner, Column, Missing, Panel, Pill, SubTabs, Table, Tag, Tile, TwsText } from "../../ui/components";
+import { Banner, Column, Missing, Panel, Pill, SubTabs, Table, Tag, Tile, TwsText, V } from "../../ui/components";
 import type { Tone } from "../../ui/components";
-import { greek, num, pct, pnl, signClass, timeET } from "../../ui/fmt";
+import { day, greek, num, pct, pnl, signClass, timeET } from "../../ui/fmt";
 import { J, sizeLabel, sizeTone, useGet } from "../market/data";
 import { HeadsUp } from "./heads";
 import { Rules } from "./rules";
+import { DeskTrade } from "./trade";
 
 /** Why a panel is empty: the request's error, "loading" while the first answer is on its way, else the reason given. */
 const W = (q: { err: string | null; loading: boolean; data: J | null }, why: string) => q.err ?? (q.loading && !q.data ? "loading…" : why);
@@ -76,17 +77,11 @@ function Today() {
     { key: "w", label: "Why", render: (r) => <span className="note">{r.plan.why}</span> },
     { key: "p", label: "P&L", align: "r", render: (r) => <span className={`num ${signClass(r.pnl_now)}`}>{pnl(r.pnl_now)}</span> },
     { key: "d", label: "DTE", align: "r", render: (r) => <span className="num">{num(r.plan.dte)}</span> },
+    { key: "en", label: "Entry", render: (r) => <V v={day(r.entered)} why="ONE has no open date for this trade" /> },
+    { key: "dit", label: "DIT", align: "r", render: (r) => <V v={r.dit != null ? String(r.dit) : null} why="ONE has no open date for this trade" /> },
   ];
-  const open = (r: J) => {
-    const t = textByKey[r.key];
-    openDrawer({ title: r.name, sub: `${r.strategy ?? "no card"} · ${r.account} · ${r.plan.label}`, body: (
-      <div style={{ display: "grid", gap: 8 }}>
-        <p>{r.plan.why}</p>
-        <p className="note">{r.plan.how}</p>
-        {t?.order ? <TwsText text={[t.order, ...t.alerts].join("\n")} /> : <Missing why="no target price: a leg has no open price or the trade no margin" />}
-        <div className="note">Read-only text. <a onClick={() => go("risk", "plans")}>Open the plan in Risk →</a></div>
-      </div>) });
-  };
+  const open = (r: J) => openDrawer({ wide: true, title: r.name, sub: `${r.strategy ?? "no card"} · ${r.account} · ${r.plan.label}`,
+    body: <DeskTrade key={r.key} r={r} text={textByKey[r.key]} /> });
   // A14 worst cases when an A14 id is open; otherwise the whole book on a stress day (both from /api/risk/limits)
   const risk = acctLim?.a14 ? { val: acctLim.a14.worst_pct, lim: acctLim.a14.lim, what: "A14 worst case" }
     : acctLim?.stress ? { val: acctLim.stress.pct, lim: acctLim.stress.limit, what: `${acctLim.stress.move}% day` } : null;
@@ -123,7 +118,7 @@ function Today() {
           {plans.data?.unpriced?.length > 0 && <Banner tone="a" title={`${plans.data.unpriced.length} open trade(s) not priced, so not planned`}>{plans.data.unpriced.map((u: J) => u.name).join(" · ")}</Banner>}
           <Table columns={cols} rows={plans.data?.status === "ok" ? rows : null} rowKey={(x) => x.key} onRowClick={open}
             empty="No open trades with a card in this account." missingWhy={W(plans, plans.data?.why ?? "no option marks yet")} />
-          <div className="note">Click a row for the plan and the TWS text. <a onClick={() => go("desk", "rules")}>Open the rule book</a></div>
+          <div className="note">Click a row for its risk graph, plan, legs and TWS text. <a onClick={() => go("desk", "rules")}>Open the rule book</a></div>
         </Panel>
         <div style={{ display: "grid", gap: 10, alignContent: "start" }}>
           <Panel title="Market" link={{ label: "Market →", onClick: () => go("market") }}>
@@ -172,6 +167,8 @@ function Orders() {
       <Table rows={t.data?.status === "ok" ? rows : null} rowKey={(r) => r.key} empty="No open trades with card rules in this account."
         missingWhy={W(t, t.data?.why ?? "no plans yet")} columns={[
           { key: "t", label: "Trade", render: (r) => <><b>{r.trade}</b> <span className="muted">{r.account}</span></> },
+          { key: "en", label: "Entry", render: (r) => <V v={day(r.entered)} why="ONE has no open date for this trade" /> },
+          { key: "dit", label: "DIT", align: "r", render: (r) => <V v={r.dit != null ? String(r.dit) : null} why="ONE has no open date for this trade" /> },
           { key: "o", label: "GTC target close", render: (r) => r.order ? <TwsText text={r.order} /> : <Missing why="no target price for this trade" /> },
           { key: "a", label: "Alerts", render: (r) => r.alerts.length ? <TwsText text={r.alerts.join("\n")} /> : <Missing why="no decide or stop line on this card" /> }]} />
       <div className="note">{t.data?.note}</div>

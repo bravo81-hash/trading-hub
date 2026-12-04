@@ -8,7 +8,7 @@ export type Leg = { qty: number; strike: number; right: "C" | "P"; expiry: strin
 export type TradeInfo = {
   id: string; name: string; account: string; underlying: string; strategy: string | null; spot: number; margin: number | null;
   one_pnl: number | null; pnl_now: number | null; basis: "live" | "snapshot" | "full" | "partial"; quotes?: string[]; marked: boolean; total_pct: number | null;
-  day_chg: number | null; dit_now: number | null; entry_dte: number | null; beta: number; first_exp: string | null; legs: Leg[];
+  day_chg: number | null; entered: string | null; dit_now: number | null; entry_dte: number | null; beta: number; first_exp: string | null; legs: Leg[];
 };
 export type Greeks = { delta: number; gamma: number; theta: number; vega: number; dollar_delta_1pct: number };
 export type Worst = { pnl: number; move: number };
@@ -38,12 +38,12 @@ export type Plan = {
   lv: { tp: number; decide: number | null; stop: number | null }; band: [number, number] | null; close_at: CloseAt | null; stop_close_at: CloseAt | null;
   at: { decide: Level; stop: Level; stop_iv: Level }; custom: boolean; notes: string | null; basis: string;
 };
-export type PlanRow = { key: string; id: string; name: string; account: string; underlying: string; strategy: string | null; total_pct: number | null; pnl_now: number; spot: number; plan: Plan };
+export type PlanRow = { key: string; id: string; name: string; account: string; underlying: string; strategy: string | null; total_pct: number | null; pnl_now: number; spot: number; entered: string | null; dit: number | null; plan: Plan };
 export type Saved = { trade_key: string; target_pct: number | null; decide_pct: number | null; stop_pct: number | null; time_dte: number | null; adjust: string | null; notes: string | null; updated_at: string };
 export type PlansResp = Meta & { plans?: PlanRow[]; unpriced?: { id: string; name: string; account: string; strategy: string | null; why: string }[]; cards?: Record<string, Record<string, unknown>>; rule?: Record<string, number | string>; saved: Record<string, Saved> };
 export type Bucket = { bucket: string; n: number; margin: number; share: number; pnl: number; return_pct: number | null; avg_days: number; per_day_so_far: number | null; pace_now: number | null; benchmark: { per_day: number; n: number; dit: number } | null };
 export type Split = { key: string; n: number; margin: number; pnl: number; theta_day: number; share: number };
-export type SlowRow = { id: string; name: string; account: string; entry_dte: number | null; margin: number; dit_now: number | null; usual_hold: number | null; overstay: boolean; total_pct: number | null; per_day: number | null; pace_now: number | null; gap_day: number | null; slow_here: boolean; slow_so_far: boolean; theta_day: number | null };
+export type SlowRow = { id: string; name: string; account: string; entry_dte: number | null; entered: string | null; margin: number; dit_now: number | null; usual_hold: number | null; overstay: boolean; total_pct: number | null; per_day: number | null; pace_now: number | null; gap_day: number | null; slow_here: boolean; slow_so_far: boolean; theta_day: number | null };
 export type CapitalResp = Meta & {
   speed: { target: number; slow: number; source: string }; book_pace: number | null; pace_missing: string[]; partial_marks: string[]; theta_day: number; margin: number; slow_margin: number; slow_share: number; slow_n: number; gap_day: number;
   skipped?: string[]; buckets: Bucket[]; slow: SlowRow[]; by_account: Split[]; by_ticker: Split[]; by_strategy: Split[]; by_expiry: Split[];
