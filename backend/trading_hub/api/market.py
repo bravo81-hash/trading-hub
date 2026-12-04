@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.concurrency import run_in_threadpool
@@ -120,7 +121,11 @@ def get_ohlcv(symbol: str, interval: str = Query("1D", pattern="^1[DW]$"), count
 
 
 @router.get("/calendar")  # D6
-def get_calendar(date_from: str | None = None, date_to: str | None = None) -> dict:
+def get_calendar(date_from: str | None = None, date_to: str | None = None, days: int = Query(14, ge=1, le=120)) -> dict:
+    """Default window: today (US/ET) and the next `days` days, so the list stays short."""
+    if not date_from and not date_to:
+        d0 = clock.us_date(clock.now_et())
+        date_from, date_to = d0.isoformat(), (d0 + timedelta(days=days)).isoformat()
     return _run(econ.calendar, store(), date_from, date_to)
 
 

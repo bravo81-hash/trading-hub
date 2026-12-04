@@ -117,6 +117,30 @@ def _has_limits(cur: dict) -> bool:
     return any(v is not None for k, v in lim.items() if k != "move")
 
 
+def _has_pnl(cur: dict) -> bool:
+    p = cur.get("pnl") or {}
+    return bool(p.get("seed_od_db") or p.get("seed_tm_nav_history") or (p.get("flex") or {}).get("token")
+                or (p.get("flex") or {}).get("key_file"))
+
+
+def pnl_sources(home: Path, cfg: dict) -> dict:
+    """Paths (never contents) of the old apps' P&L history and options-desk's Flex key file. The history is
+    imported once by api/pnl.seed; the Flex token stays in options-desk's own file and is read from there."""
+    od = list(cfg.get("od_dirs") or []) + OD_DIRS
+    out: dict[str, Any] = {}
+    db = _find(home, od, "data/desk.db")
+    if db:
+        out["seed_od_db"] = str(db)
+    nav = _find(home, list(cfg.get("tm_dirs") or []) + TM_DIRS, "nav_history.json")
+    if nav:
+        out["seed_tm_nav_history"] = str(nav)
+    fk = _find(home, od, "data/flex_key.json")
+    k = _read_json(fk) if fk else None
+    if k and k.get("token") and k.get("query_id"):
+        out["flex"] = {"key_file": str(fk)}
+    return out
+
+
 def import_if_needed(root_dir: Path, settings: dict, home: Path | None = None) -> dict | None:
     """Write the old apps' account setup (while there are no real IDs) and options-desk's risk limits (while there are
     none) into settings.local.yaml.
@@ -128,7 +152,8 @@ def import_if_needed(root_dir: Path, settings: dict, home: Path | None = None) -
         return None  # a local file we can't read is never overwritten
     need_acc = not any(_real(v) for v in (cur.get("accounts") or {}).values())
     need_lim = not _has_limits(cur)
-    if not (need_acc or need_lim):
+    need_pnl = not _has_pnl(cur)
+    if not (need_acc or need_lim or need_pnl):
         return None
     home = home or Path.home()
     cfg = settings.get("legacy") or {}
@@ -145,10 +170,17 @@ def import_if_needed(root_dir: Path, settings: dict, home: Path | None = None) -
     if need_lim and od is not None:
         from trading_hub.risk.limits import session_date
         lim = od_limits(od, _od_changes(od_p, session_date().isoformat()))
-    if not new and not lim:
+    pnl = pnl_sources(home, cfg) if need_pnl else {}
+    if not new and not lim and not pnl:
         return None
     merged = dict(cur)
-    info: dict[str, Any] = {"from": [str(p) for p in ((tm_p, od_p) if new else (od_p,)) if p]}
+    info: dict[str, Any] = {"from": [str(p) for p in ((tm_p, od_p) if new else (od_p,) if lim else ()) if p]}
+    if pnl:
+        merged["pnl"] = {**(cur.get("pnl") or {}), **pnl}
+        if pnl.get("flex"):
+            merged["pnl"]["flex"] = {**((cur.get("pnl") or {}).get("flex") or {}), **pnl["flex"]}
+        info["pnl"] = sorted(k for k in pnl)
+        info["from"] += [v for v in (pnl.get("seed_od_db"), pnl.get("seed_tm_nav_history"), (pnl.get("flex") or {}).get("key_file")) if v]
     if new:
         merged["accounts"] = new["accounts"]
         merged["positions"] = {**(cur.get("positions") or {}), **new["positions"]}

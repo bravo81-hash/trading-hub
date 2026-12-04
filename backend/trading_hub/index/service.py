@@ -152,16 +152,23 @@ def readiness_sizes(store: Store) -> dict:
     return out
 
 
-def nav_min(st) -> float | None:
-    """The smaller NAV of the traded accounts in US$ (both accounts trade the same lots), from the risk cycle."""
+def nav_min(st, account: str | None = None) -> float | None:
+    """The smaller NAV of the traded accounts in US$ (both accounts trade the same lots), from the risk cycle.
+    With an account alias picked (not "All"), that account's NAV only."""
     risk = st.extras.get("risk") or {}
+    rates = (risk.get("_feed") or {}).get("usd_rates") or {}  # account currency per US$, from IBKR
     navs: list[float] = []
-    for _a, v in (risk.get("per_account") or {}).items():
+    per = risk.get("per_account") or {}
+    if account and account in per:
+        per = {account: per[account]}
+    for a, v in per.items():
         nav, cur = v.get("nav"), (v.get("nav_currency") or "").upper()
         if not nav:
             continue
         if cur == "USD":
             navs.append(float(nav))
+        elif rates.get(a):  # e.g. an AUD account: IBKR's own rate, never a guessed one
+            navs.append(float(nav) / float(rates[a]))
         else:  # a non-USD account without IBKR's rate leaves the size missing rather than mixing currencies
             return None
     return min(navs) if navs else None

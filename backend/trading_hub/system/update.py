@@ -29,6 +29,7 @@ STEPS = [  # key, label, what it feeds, needs TWS
     ("market", "Market data, breadth, CBOE, calendar", "Web · Market, Index, Desk", False),
     ("heads", "Heads-up: events, futures, leaders", "Web · Desk → Heads-up", False),
     ("flex", "IBKR statements (Flex)", "IBKR Flex · P&L history, deposits", False),
+    ("expected", "Expected moves (ATM straddles)", "TWS · Market → Volatility", True),  # last: a few minutes
 ]
 
 _TWS_KEYS = {k for k, *_, t in STEPS if t}
@@ -60,6 +61,10 @@ async def _run_step(key: str) -> dict:
     if key == "pnl":
         await pnl.check_now()
         return {}
+    if key == "expected":
+        r = await market.post_expected()
+        bad = sorted(k for k, v in (r.get("symbols") or {}).items() if v.get("error"))
+        return {"partial": f"no expected move for {', '.join(bad)}"} if bad else {}
     if key == "market":
         st = state.get()
         r = await asyncio.to_thread(msvc.refresh_all, market.store(), st.fresh, breadth=True)

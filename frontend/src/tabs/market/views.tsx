@@ -231,7 +231,8 @@ export function Sectors() {
 // ------------------------------------------------------------------ D4e cross-asset + D6 calendar + D7 seasonality
 export function CrossCalendar() {
   const x = useGet("/api/market/cross-asset");
-  const c = useGet("/api/market/calendar");
+  const [calDays, setCalDays] = useState("14");
+  const c = useGet(`/api/market/calendar?days=${calDays}`);
   const [sym, setSym] = useState("SPX");
   const s = useGet(`/api/market/seasonality?sym=${sym}&lookback=20`);
   const [exp, setExp] = useState("");
@@ -253,7 +254,7 @@ export function CrossCalendar() {
         </Panel>
       </Grid>
       <Grid cols="1.2fr 1fr">
-        <Panel title="Economic calendar" info="Forex Factory this week, TradingView after it, the official schedule where neither has the event (D6)." right={<><Fresh src="forexfactory" label="FF" /> <Fresh src="tradingview_cal" label="TV" /> <Fresh src="fed_fomc" label="Fed" /></>}>
+        <Panel title="Economic calendar" info="Forex Factory this week, TradingView after it, the official schedule where neither has the event (D6)." right={<><SubTabs items={[{ id: "7", label: "1 wk" }, { id: "14", label: "2 wks" }, { id: "45", label: "6 wks" }]} value={calDays} onChange={setCalDays} /> <Fresh src="forexfactory" label="FF" /> <Fresh src="tradingview_cal" label="TV" /> <Fresh src="fed_fomc" label="Fed" /></>}>
           {c.data?.note && <div className="note">{c.data.note}</div>}
           <Table columns={[
             { key: "w", label: "When (ET · Melbourne)", render: (r: J) => <span className="num">{r.zones}</span> },

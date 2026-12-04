@@ -79,3 +79,23 @@ def test_imports_options_desk_limits_with_desk_changes(tmp_path):
 def test_no_desk_limits_imports_none():
     assert legacy.od_limits({"risk": {"stress": {"limit_pct": None}}}) == {}
     assert legacy.od_limits(None) == {}
+
+
+def test_points_pnl_history_and_flex_at_the_old_apps_files_without_copying_the_token(tmp_path):
+    h = _home(tmp_path)
+    (h / "options-desk" / "data").mkdir()
+    (h / "options-desk" / "data" / "desk.db").write_bytes(b"")
+    (h / "options-desk" / "data" / "flex_key.json").write_text(json.dumps({"token": "tok-SECRET", "query_id": "42", "set": "x"}))
+    (h / "TWS-Matcher" / "nav_history.json").write_text("[]")
+    root = tmp_path / "hub"
+    root.mkdir()
+    (root / "settings.local.yaml").write_text("accounts:\n  MGN: U1000001\nrisk:\n  limits:\n    stress: 10\n")
+    info = legacy.import_if_needed(root, {}, home=h)
+    text = (root / "settings.local.yaml").read_text()
+    s = yaml.safe_load(text)
+    assert info["pnl"] == ["flex", "seed_od_db", "seed_tm_nav_history"]
+    assert s["pnl"]["seed_od_db"].endswith("desk.db") and s["pnl"]["seed_tm_nav_history"].endswith("nav_history.json")
+    assert "tok-SECRET" not in text and s["accounts"] == {"MGN": "U1000001"}
+    from trading_hub.pnl import flex
+    assert flex.key(s) == {"token": "tok-SECRET", "query_id": "42"}  # read in place from options-desk's file
+    assert legacy.import_if_needed(root, {}, home=h) is None  # once

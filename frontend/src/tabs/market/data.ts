@@ -19,7 +19,7 @@ export function useGet(url: string | null, bump = 0): { data: J | null; err: str
     let live = true;
     setLoading(true);
     getJSON<J>(url)
-      .then((d) => { if (!live) return; if (d && d.missing) { setData(null); setErr(d.error ?? "no data yet"); } else { setData(d); setErr(d?.error ?? null); } })
+      .then((d) => { if (!live) return; if (d && d.missing === true) { setData(null); setErr(d.error ?? "no data yet"); } else { setData(d); setErr(d?.error ?? null); } })
       .catch((e) => { if (live) { setData(null); setErr(String(e.message ?? e)); } })
       .finally(() => live && setLoading(false));
     return () => { live = false; };
