@@ -8,6 +8,8 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from trading_hub import state
 from trading_hub.core import clock, security
+from trading_hub.review import journal
+from trading_hub.review import store as review_store
 from trading_hub.risk import feed, metrics, service
 
 log = logging.getLogger(__name__)
@@ -38,11 +40,18 @@ async def check_now() -> dict:
     st.fresh.ok("ibkr_risk")
     try:  # C3 views: ONE's trades priced with these marks
         # reads the ONE report and index history: off the event loop, so the page keeps answering meanwhile
-        if await asyncio.to_thread(feed.feed, st, res, clock.now_et()) is None:
+        data = await asyncio.to_thread(feed.feed, st, res, clock.now_et())
+        if data is None:
             st.fresh.failed("risk_marks", "no ONE report found: trades can't be grouped")
     except Exception as exc:
+        data = None
         log.exception("risk inputs feed failed")
         st.fresh.failed("risk_marks", f"{type(exc).__name__}: {exc}")
+    if data:
+        try:  # daily mark of each open trade, for the Review journal's MFE/MAE and give-back (LIFECYCLE.md)
+            await asyncio.to_thread(journal.snapshot_open, review_store.from_state(st), data.get("trades"), clock.now_et())
+        except Exception:
+            log.exception("daily trade marks not saved")
     return service.public(res)
 
 

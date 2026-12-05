@@ -22,12 +22,15 @@ RULE = {"target": 7.0, "stop": 20, "time_dte": 7, "cap": 4, "worst_nav": 7.5, "d
 # from: od web/risk.js:203. 5 Dec 2026 (docs/research/EXITS.md, approved by you 5 Dec): A14 reshaping dropped (roll out only),
 # SPX A14 stop fires only in a stressed term structure, RUT A14 and the two-expiry cards exit at VIX/VIX3M >= 1.00,
 # F49 out at 7 DTE, a card for the FLY put BWB, Flyagonal gets a -15% stop.
+# 5 Dec 2026 (docs/research/LIFECYCLE.md, approved by you 5 Dec): RUT A14 target +10% (model and your fills agree),
+# Allantis closes by day 45 in the trade (your fills, 14 trades, one calm stretch).
 CAL_EXIT = {"*": 1.00}  # regime exit for structures short the front month, long the back (judgement, untested)
 CARDS = {
     "A14": {"tp": RULE["target"], "decide": -6, "stop": -RULE["stop"], "time_dte": RULE["time_dte"], "adjust": "gated",
             "pace": True, "hold_past_decide": True, "delta_band": True, "reshape_from": 21, "same_lots": True,
-            "rollout_only": True, "stop_ivts": {"SPX": 0.95}, "regime_exit": {"RUT": 1.00}},
-    "Allantis": {"tp": 7, "decide": -6, "stop": -10, "time_dte": 2, "adjust": "gated", "pace": True, "regime_exit": CAL_EXIT},
+            "rollout_only": True, "stop_ivts": {"SPX": 0.95}, "regime_exit": {"RUT": 1.00}, "tp_by": {"RUT": 10.0}},
+    "Allantis": {"tp": 7, "decide": -6, "stop": -10, "time_dte": 2, "max_days": 45, "adjust": "gated", "pace": True,
+                 "regime_exit": CAL_EXIT},
     "HV7": {"tp": 5, "stop": -10, "time_dte": 2, "adjust": "never", "regime_exit": CAL_EXIT},
     "TimeEdge": {"tp": 5, "stop": -15, "time_dte": 1, "adjust": "one", "regime_exit": CAL_EXIT},
     "Triple Cal": {"tp": 5, "stop": -15, "time_dte": 1, "adjust": "one", "regime_exit": CAL_EXIT},
@@ -148,6 +151,8 @@ def card_for(t: dict, override: dict | None = None) -> dict | None:
     if base is None and "tp" not in ov:
         return None
     c = {"adjust": "never", **(base or {}), **ov}
+    if "tp" not in ov and (c.get("tp_by") or {}).get(t.get("underlying") or "") is not None:
+        c["tp"] = c["tp_by"][t["underlying"]]  # a per-index target (RUT A14 +10%); your saved target still wins
     if "time_dte" in ov:
         c.pop("time_frac", None)
     if ok(c.get("below_shorts_from_dte")):  # long put BWBs only; an unknown entry DTE gets the exit (the safer side)
@@ -195,6 +200,8 @@ def plan_of(t: dict, now: datetime, override: dict | None = None, speed: dict | 
         time_hit = dte <= c["time_dte"]
     else:
         time_hit = ok(c.get("time_frac")) and ok(t.get("entry_dte")) and (t.get("dit_now") or 0) >= c["time_frac"] * t["entry_dte"]
+    days_hit = ok(c.get("max_days")) and ok(t.get("dit_now")) and t["dit_now"] >= c["max_days"]
+    days_why = f"held {t.get('dit_now')} days: the card closes by day {c.get('max_days')} in the trade"
     delta_active = bool(c.get("delta_band")) and clock.us_date(now).isoformat() >= RULE["delta_from"]
     slow = bool(c.get("pace")) and bool(t.get("slow_so_far") or t.get("overstay"))
     win = window_of((1, 3, 5), now) if c.get("delta_band") and not delta_active else None
@@ -211,7 +218,8 @@ def plan_of(t: dict, now: datetime, override: dict | None = None, speed: dict | 
         slow_why = f"{_f(t.get('per_day'), 2)}%/day after {t.get('dit_now')} days, under the {_f(sp['slow'], 2)}% slow line"
     else:
         slow_why = f"held {t.get('dit_now')}d vs {_f(t.get('usual_hold'))}d usual for this entry DTE"
-    common = {"tp": tp, "decide": c.get("decide"), "stop": c.get("stop"), "dte": dte, "time_dte": c.get("time_dte"), "move": move,
+    common = {"tp": tp, "decide": c.get("decide"), "stop": c.get("stop"), "dte": dte, "time_dte": c.get("time_dte"),
+              "max_days": c.get("max_days"), "dit": t.get("dit_now"), "move": move,
               "lv": {"tp": usd(tp), "decide": usd(c["decide"]) if ok(c.get("decide")) else None,
                      "stop": usd(c["stop"]) if ok(c.get("stop")) else None},
               "band": [t["entry_spot"] * 0.985, t["entry_spot"] * 1.015] if ok(t.get("entry_spot")) else None,
@@ -231,6 +239,8 @@ def plan_of(t: dict, now: datetime, override: dict | None = None, speed: dict | 
             tw = (f"{dte} DTE: inside the {c['time_dte']} DTE time stop" if ok(c.get("time_dte"))
                   else f"held {t.get('dit_now')}d of {t.get('entry_dte')}: past 2/3 of the duration")
             act, label, why = "close", "Close: time stop", f"{tw}. Marks incomplete: {miss}."
+        elif days_hit:
+            act, label, why = "close", "Close: days in trade", f"{days_why}. Marks incomplete: {miss}."
         else:
             act, label = "marks", "Marks incomplete"
             why = f"{miss}: no target, stop or adjust call until every leg is priced. Refresh marks with TWS running."
@@ -258,6 +268,9 @@ def plan_of(t: dict, now: datetime, override: dict | None = None, speed: dict | 
     elif time_hit:
         act, label, why = "close", "Close: time stop", (f"{dte} DTE: inside the {c['time_dte']} DTE time stop." if ok(c.get("time_dte"))
                                                         else f"held {t.get('dit_now')}d of {t.get('entry_dte')}: past 2/3 of the duration.")
+    elif days_hit:
+        act, label, why = "close", "Close: days in trade", (f"{days_why}. Your Allantis trades peaked around day 25-30 and "
+                                                            "gave most of it back by day 66.")
     elif slow and p >= 0:
         act, label, why = "close", "Close: slow, green", f"{slow_why}. Free the margin while it's green."
     elif ok(c.get("decide")) and p <= c["decide"] and c.get("rollout_only"):
@@ -320,6 +333,8 @@ def _adjust_gate(t, c, p, dte, move, band, dl, win) -> tuple[dict, str]:
         no.append("past the hard stop")
     if ok(c.get("time_dte")) and dte <= c["time_dte"]:
         no.append("inside the time stop")
+    if ok(c.get("max_days")) and ok(t.get("dit_now")) and t["dit_now"] >= c["max_days"]:
+        no.append(f"past the card's day {c['max_days']} limit: close, don't roll")
     def sgn(x):
         return f"{'+' if x > 0 else ''}{_f(x, 1)}"
     if no:

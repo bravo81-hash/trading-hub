@@ -189,6 +189,7 @@ def parse_leg_row(row: list[str], cols: dict | None = None,
         "multiplier": DEFAULT_MULTIPLIER,
         "qty": signed,
         "open_price": avg_open,              # ONE's recorded per-share commit price
+        "comm": _f(g("Commission")),         # Detail Report: this fill's commission (Summary: 0)
         **({"open_price_missing": True} if price_missing else {}),
         "is_open": is_open,
         "is_expired": expired,
@@ -207,9 +208,16 @@ def _collapse_detail_transactions(legs: list[dict]) -> list[dict]:
     Summary Report. Every leg of a trade that had a reducing transaction carries
     ``closed_tx`` (how many), so Risk knows P&L was realised that the open legs
     don't show (Codex on #17); a trade without one carries no key.
+
+    Every open leg also carries ``realized``: the trade's P&L so far from its reducing fills at the moving
+    average cost, less every commission in the report for that trade (US$, x100). With the open legs at that
+    same average cost, realized + unrealised is the trade's total P&L, ONE's own figure. A trade with an
+    unreadable fill price carries ``realized_missing`` instead.
     """
     buckets = {}
     reduced: dict = {}
+    realized: dict = {}
+    bad: set = set()
     for lg in legs:
         key = (lg["account"], lg["trade_id"], lg["tradingClass"],
                lg["expiry"], lg["strike"], lg["right"])
@@ -221,6 +229,13 @@ def _collapse_detail_transactions(legs: list[dict]) -> list[dict]:
 
         old_qty = b["qty"]
         new_qty = old_qty + delta
+        tk = (lg["account"], lg["trade_id"])
+        realized[tk] = realized.get(tk, 0.0) - (lg.get("comm") or 0.0)
+        if lg.get("open_price_missing"):
+            bad.add(tk)
+        if abs(old_qty) >= 1e-9 and old_qty * delta < 0:
+            closing = -old_qty if abs(delta) > abs(old_qty) else delta  # the part of this fill that reduces
+            realized[tk] += -closing * (lg["open_price"] - b["avg"]) * lg.get("multiplier", DEFAULT_MULTIPLIER)
         if abs(old_qty) < 1e-9 or old_qty * delta > 0:
             total = abs(old_qty) + abs(delta)
             b["avg"] = ((abs(old_qty) * b["avg"] +
@@ -246,8 +261,13 @@ def _collapse_detail_transactions(legs: list[dict]) -> list[dict]:
         lg["qty"] = b["qty"]
         lg["open_price"] = round(b["avg"], 4)
         lg["is_open"] = True
-        if reduced.get((lg["account"], lg["trade_id"])):
-            lg["closed_tx"] = reduced[(lg["account"], lg["trade_id"])]
+        tk = (lg["account"], lg["trade_id"])
+        if reduced.get(tk):
+            lg["closed_tx"] = reduced[tk]
+        if tk in bad:
+            lg["realized_missing"] = True
+        else:
+            lg["realized"] = round(realized.get(tk, 0.0), 2)
         out.append(lg)
     return out
 

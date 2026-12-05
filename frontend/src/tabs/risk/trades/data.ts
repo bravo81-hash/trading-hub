@@ -35,7 +35,7 @@ export type CloseAt = { side: "Sell" | "Buy"; px: number; units: number; ratio: 
 export type Level = { past?: boolean; dn?: number | null; up?: number | null } | null;
 export type Plan = {
   act: "exit" | "close" | "decide" | "review" | "marks" | "slow" | "hold"; label: string; why: string; pri: number; tp: number; decide: number | null; stop: number | null;
-  dte: number; time_dte: number | null; move: number | null; adj: { ok: string; why: string; vs?: string }; how: string; delta?: number | null; partial?: boolean;
+  dte: number; time_dte: number | null; max_days?: number | null; dit?: number | null; move: number | null; adj: { ok: string; why: string; vs?: string }; how: string; delta?: number | null; partial?: boolean;
   lv: { tp: number; decide: number | null; stop: number | null }; band: [number, number] | null; close_at: CloseAt | null; stop_close_at: CloseAt | null;
   at: { decide: Level; stop: Level; stop_iv: Level }; custom: boolean; notes: string | null; basis: string;
 };

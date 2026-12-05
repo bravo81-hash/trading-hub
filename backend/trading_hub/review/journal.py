@@ -174,9 +174,17 @@ def parse(path, name_fixes=None):
 
 
 # from: OD desk/journal.py:113 (_marked_path)
+def mark_key(key: str) -> str:
+    """One spelling for a trade's daily-mark key: ONE's account number prefix ("1.A14+HV7#191") is dropped,
+    so the risk feed (normalised account) and the journal (raw ONE group) read and write the same rows."""
+    return re.sub(r"^\d+\.\s*", "", key or "")
+
+
 def _marked_path(db, key):
-    rows = db.query("SELECT date, pnl FROM trade_pnl WHERE trade_key=? ORDER BY date", (key,))
-    return [{"d": r["date"], "v": r["pnl"]} for r in rows if r["pnl"] is not None]
+    keys = sorted({key, mark_key(key)})
+    rows = db.query(f"SELECT date, pnl FROM trade_pnl WHERE trade_key IN ({','.join('?' * len(keys))}) ORDER BY date", tuple(keys))
+    by_day = {r["date"]: r["pnl"] for r in rows if r["pnl"] is not None}  # both spellings on one day: either is the same mark
+    return [{"d": d, "v": v} for d, v in sorted(by_day.items())]
 
 
 # from: OD desk/journal.py:156 (settings)
@@ -438,16 +446,24 @@ def import_manual(db, body):
 
 # from: OD desk/journal.py:453 (snapshot_open; the risk book's open trades are passed in by C2)
 def snapshot_open(db, open_trades, now=None):
-    """Record every fully marked open trade's P&L for the current session (called after each TWS refresh)."""
+    """Record every fully priced open trade's P&L for the current session (called after each risk refresh).
+
+    P&L = ONE's realised P&L on closed legs (`one_pnl`, from the Detail fills) + open legs at the IBKR mid.
+    A trade with closed legs but no realised figure, or any leg without a mark or entry price, is skipped:
+    a part-priced day would put a wrong point in the path. Later refreshes in a session overwrite earlier ones,
+    so the stored row is the last mark of the day."""
     sess = clock.us_date(now).isoformat()
     stamp = _now(now)
     rows = []
     for t in open_trades or []:
         legs = t.get("legs") or []
-        if not legs or any((lg.get("mark") or {}).get("mid") is None for lg in legs):
+        if not legs or t.get("realized_missing") or t.get("one_pnl") is None:
+            continue
+        if any((lg.get("mark") or {}).get("mid") is None or lg.get("open_price") is None for lg in legs):
             continue  # only fully marked trades: a missing leg would distort the path
-        unreal = sum((lg["mark"]["mid"] - (lg.get("open_price") or 0)) * lg["qty"] * 100 for lg in legs)
-        rows.append((sess, t["id"], t.get("name"), t.get("account"), t.get("underlying"), round((t.get("one_pnl") or 0) + unreal, 2), t.get("margin"), stamp))
+        unreal = sum((lg["mark"]["mid"] - lg["open_price"]) * lg["qty"] * 100 for lg in legs)
+        key = mark_key(t.get("one_key") or t["id"])
+        rows.append((sess, key, t.get("name"), t.get("account"), t.get("underlying"), round(t["one_pnl"] + unreal, 2), t.get("margin"), stamp))
     if rows:
         db.write("INSERT OR REPLACE INTO trade_pnl VALUES (?,?,?,?,?,?,?,?)", rows, many=True)
     return len(rows)

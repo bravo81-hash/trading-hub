@@ -1,0 +1,225 @@
+148 trades, entries 2025-11-24 .. 2026-11-23; split at 2026-07-23
+share of trade-days on real ONE marks: 15%
+
+== Lifecycle by strategy (levels = % of ONE margin)
+ALL                      n 148 win  72% avg   1.2% P&L   -5,158  medMFE  6.7 medMAE  -2.3 days  24 adj  2  up>=3->loss 19  up>=5->loss  7  touched+7  68  med giveback  4.3
+A14 SPX                  n  43 win  77% avg  -0.1% P&L   -7,184  medMFE  5.6 medMAE  -1.9 days  27 adj  6  up>=3->loss  3  up>=5->loss  0  touched+7  16  med giveback  1.9
+A14 RUT                  n  38 win  68% avg   3.3% P&L    2,220  medMFE  8.1 medMAE  -3.1 days  26 adj  8  up>=3->loss  4  up>=5->loss  1  touched+7  20  med giveback  5.8
+TimeEdge/TZ              n  23 win  74% avg   0.3% P&L   -6,794  medMFE  3.6 medMAE  -3.4 days   7 adj  1  up>=3->loss  1  up>=5->loss  0  touched+7   6  med giveback  4.3
+Allantis                 n  14 win  71% avg  -0.4% P&L   -2,036  medMFE 13.9 medMAE  -1.7 days  66 adj  0  up>=3->loss  4  up>=5->loss  2  touched+7  10  med giveback 11.9
+Stock debit spread       n   6 win  17% avg -24.0% P&L   -1,646  medMFE  4.0 medMAE -22.4 days  13 adj  0  up>=3->loss  3  up>=5->loss  3  touched+7   3  med giveback 45.4
+F49                      n   6 win 100% avg   8.5% P&L    3,570  medMFE  7.9 medMAE  -1.0 days  10 adj  0  up>=3->loss  0  up>=5->loss  0  touched+7   4  med giveback -0.8
+CSP                      n   4 win 100% avg   7.1% P&L    3,410  medMFE  6.1 medMAE  -0.0 days  15 adj  0  up>=3->loss  0  up>=5->loss  0  touched+7   2  med giveback  0.5
+Stock credit spread      n   4 win  75% avg   9.9% P&L      625  medMFE 12.3 medMAE  -1.0 days  26 adj  0  up>=3->loss  0  up>=5->loss  0  touched+7   2  med giveback  0.7
+IF                       n   2 win  50% avg  -1.8% P&L     -612  medMFE 12.4 medMAE -12.8 days 118 adj  4  up>=3->loss  1  up>=5->loss  1  touched+7   2  med giveback 14.3
+HV7                      n   2 win 100% avg   5.5% P&L    2,373  medMFE  5.9 medMAE  -0.1 days   4 adj  0  up>=3->loss  0  up>=5->loss  0  touched+7   0  med giveback  0.4
+Long call                n   2 win 100% avg  60.7% P&L    1,418  medMFE 51.2 medMAE -33.9 days  27 adj  0  up>=3->loss  0  up>=5->loss  0  touched+7   2  med giveback -9.4
+Stock IC                 n   2 win   0% avg -10.8% P&L     -516  medMFE  4.1 medMAE -26.3 days  40 adj  4  up>=3->loss  2  up>=5->loss  0  touched+7   0  med giveback 14.9
+Covered call             n   1 win 100% avg  10.9% P&L      400  medMFE 19.1 medMAE  -1.1 days   8 adj  0  up>=3->loss  0  up>=5->loss  0  touched+7   1  med giveback  8.2
+ZEBRA                    n   1 win   0% avg -44.1% P&L     -386  medMFE  3.8 medMAE -42.1 days  13 adj  0  up>=3->loss  1  up>=5->loss  0  touched+7   0  med giveback 47.9
+
+== Trades that were up >= 5% and closed red
+  IF                 DEC '26                                    2025-11-24..2026-06-02 peak   9.1% on 2026-03-30  final  -15.5%  $  -2,953  adj 2
+  Allantis           SMSF.SPY.ALLANTIS.130/160.OCT/NOV.1 - 10 L 2026-06-01..2026-07-22 peak  13.9% on 2026-06-05  final   -1.1%  $     -81  adj 0
+  Stock debit spread SMSF.ANET.CDS.AUG 21.1 - 1 LOT             2026-07-08..2026-08-12 peak  13.1% on 2026-07-10  final  -21.3%  $     -92  adj 1
+  Stock debit spread SMSF.UAL.CDS.AUG 21.1 - 2 LOTS             2026-07-08..2026-08-05 peak   8.0% on 2026-07-09  final  -51.3%  $    -580  adj 2
+  Allantis           NOV/DEC.130/160.ALLANTIS.MGN.SPX.2 - 2 LOT 2026-07-13..2026-08-31 peak  14.6% on 2026-08-19  final   -1.8%  $    -182  adj 0
+  Stock debit spread AUG 21.PDS.SMSF.ADBE.1 - 1 LOT             2026-07-22..2026-07-24 peak  25.0% on 2026-07-23  final  -31.3%  $    -323  adj 0
+  A14 RUT            20 NOV.A14.SMSF.RUT - 4 LOTS               2026-09-16..2026-11-06 peak   6.6% on 2026-10-13  final  -25.1%  $  -3,070  adj 15
+
+== Rule replay (rule acts on the trade as you actually managed it, up to the trigger; exit at that day's mark minus 0.5% spread; 'both' = beats actual in both halves)
+
+-- ALL: n 148 (115 independent), halves split at 2026-07-23 (73/75). avg % of margin a trade
+  actual                 avg   1.16  1st   1.60  2nd   0.74  vs actual  +0.00 (t   nan)  $   -5,158  worst-10% avg  -35.9  
+  target +3              avg   0.63  1st   2.39  2nd  -1.08  vs actual  -0.24 (t  -0.2)  $   -2,351  worst-10% avg  -29.4  
+  target +5              avg   0.18  1st   2.22  2nd  -1.81  vs actual  -0.79 (t  -0.7)  $  -15,294  worst-10% avg  -33.2  
+  target +7              avg   0.63  1st   2.69  2nd  -1.38  vs actual  -0.30 (t  -0.3)  $   -7,696  worst-10% avg  -33.4  
+  target +10             avg   1.34  1st   2.75  2nd  -0.02  vs actual  +0.39 (t   0.4)  $    1,932  worst-10% avg  -35.4  
+  lock 0 after +3        avg   1.47  1st   1.94  2nd   1.01  vs actual  +0.20 (t   0.2)  $    3,009  worst-10% avg  -30.5  BOTH
+  lock 0 after +5        avg   1.26  1st   1.67  2nd   0.87  vs actual  +0.09 (t   0.1)  $   -4,061  worst-10% avg  -33.9  BOTH
+  lock +2 after +5       avg   1.35  1st   1.85  2nd   0.86  vs actual  +0.19 (t   0.3)  $   -3,469  worst-10% avg  -33.9  BOTH
+  trail 3 after +4       avg   1.46  1st   2.32  2nd   0.62  vs actual  +0.17 (t   0.2)  $    4,684  worst-10% avg  -33.7  
+  trail 5 after +5       avg   1.32  1st   1.92  2nd   0.75  vs actual  +0.19 (t   0.3)  $   -1,998  worst-10% avg  -33.9  BOTH
+  +7 or lock 0 after +3  avg   1.05  1st   2.64  2nd  -0.51  vs actual  +0.05 (t   0.0)  $    1,462  worst-10% avg  -29.6  
+  close at 1st adjustment avg  -0.05  1st  -0.36  2nd   0.26  vs actual  -1.34 (t  -1.3)  $    1,501  worst-10% avg  -25.9  
+  close at 4th adjustment avg   1.78  1st   0.79  2nd   2.74  vs actual  +0.02 (t   0.0)  $   25,930  worst-10% avg  -32.9  
+  close at 8th adjustment avg   2.27  1st   1.31  2nd   3.20  vs actual  +0.48 (t   0.8)  $   29,191  worst-10% avg  -32.2  
+  max 21 days            avg   1.63  1st   0.99  2nd   2.24  vs actual  -0.13 (t  -0.1)  $   29,192  worst-10% avg  -29.1  
+  max 30 days            avg   1.42  1st   0.68  2nd   2.14  vs actual  -0.15 (t  -0.1)  $   34,180  worst-10% avg  -34.4  
+  max 45 days            avg   2.64  1st   3.00  2nd   2.29  vs actual  +1.40 (t   2.8)  $   31,683  worst-10% avg  -34.6  BOTH
+  stop -20               avg  -0.81  1st  -1.42  2nd  -0.21  vs actual  -1.76 (t  -1.3)  $  -28,232  worst-10% avg  -35.2  
+  +7 / -20 (card)        avg  -0.92  1st   0.54  2nd  -2.33  vs actual  -1.52 (t  -0.9)  $  -28,622  worst-10% avg  -35.0  
+  +7 / -10               avg  -0.77  1st   0.02  2nd  -1.55  vs actual  -1.59 (t  -1.0)  $  -31,441  worst-10% avg  -31.0  
+
+-- A14 SPX: n 43 (27 independent), halves split at 2026-08-11 (21/22). avg % of margin a trade
+  actual                 avg  -0.07  1st   8.00  2nd  -7.78  vs actual  +0.00 (t   nan)  $   -7,184  worst-10% avg  -33.2  
+  target +3              avg  -1.44  1st   3.38  2nd  -6.04  vs actual  -1.55 (t  -1.2)  $   -7,944  worst-10% avg  -33.0  
+  target +5              avg  -1.63  1st   5.46  2nd  -8.40  vs actual  -1.50 (t  -2.9)  $  -16,093  worst-10% avg  -33.2  
+  target +7              avg  -1.11  1st   6.29  2nd  -8.18  vs actual  -0.99 (t  -2.2)  $  -11,589  worst-10% avg  -33.2  
+  target +10             avg  -0.53  1st   7.39  2nd  -8.09  vs actual  -0.33 (t  -0.8)  $   -8,472  worst-10% avg  -33.2  
+  lock 0 after +3        avg   0.25  1st   8.00  2nd  -7.16  vs actual  +0.25 (t   0.4)  $   -3,760  worst-10% avg  -33.0  
+  lock 0 after +5        avg  -0.39  1st   8.00  2nd  -8.40  vs actual  -0.25 (t  -1.0)  $   -8,175  worst-10% avg  -33.2  
+  lock +2 after +5       avg  -0.39  1st   8.00  2nd  -8.40  vs actual  -0.25 (t  -1.0)  $   -8,175  worst-10% avg  -33.2  
+  trail 3 after +4       avg  -0.71  1st   7.31  2nd  -8.35  vs actual  -0.77 (t  -1.7)  $   -9,517  worst-10% avg  -33.2  
+  trail 5 after +5       avg  -0.77  1st   7.54  2nd  -8.70  vs actual  -0.73 (t  -1.9)  $   -9,177  worst-10% avg  -33.2  
+  +7 or lock 0 after +3  avg  -0.79  1st   6.29  2nd  -7.55  vs actual  -0.74 (t  -1.0)  $   -8,165  worst-10% avg  -33.0  
+  close at 1st adjustment avg  -1.07  1st   1.68  2nd  -3.69  vs actual  -1.47 (t  -0.8)  $   -2,122  worst-10% avg  -18.7  
+  close at 4th adjustment avg   2.52  1st   7.10  2nd  -1.86  vs actual  +1.87 (t   1.3)  $   17,680  worst-10% avg  -21.3  
+  close at 8th adjustment avg   2.44  1st   7.62  2nd  -2.51  vs actual  +1.99 (t   1.6)  $   17,116  worst-10% avg  -23.4  
+  max 21 days            avg   2.66  1st   7.15  2nd  -1.63  vs actual  +2.15 (t   1.5)  $   14,091  worst-10% avg  -18.1  
+  max 30 days            avg   0.94  1st   7.44  2nd  -5.25  vs actual  +0.77 (t   0.5)  $   13,930  worst-10% avg  -33.0  
+  max 45 days            avg   1.36  1st   7.94  2nd  -4.92  vs actual  +1.14 (t   1.1)  $    9,168  worst-10% avg  -33.0  
+  stop -20               avg   0.26  1st   8.00  2nd  -7.12  vs actual  +0.27 (t   0.6)  $   -7,163  worst-10% avg  -31.0  
+  +7 / -20 (card)        avg  -0.78  1st   6.29  2nd  -7.52  vs actual  -0.72 (t  -1.2)  $  -11,568  worst-10% avg  -31.0  
+  +7 / -10               avg  -1.10  1st   6.29  2nd  -8.15  vs actual  -0.98 (t  -0.8)  $  -15,132  worst-10% avg  -25.9  
+
+-- A14 RUT: n 38 (26 independent), halves split at 2026-08-14 (18/20). avg % of margin a trade
+  actual                 avg   3.27  1st  12.39  2nd  -4.94  vs actual  +0.00 (t   nan)  $    2,220  worst-10% avg  -27.0  
+  target +3              avg  -0.92  1st   3.52  2nd  -4.91  vs actual  -5.21 (t  -2.3)  $   -4,534  worst-10% avg  -26.2  
+  target +5              avg  -0.43  1st   4.83  2nd  -5.17  vs actual  -4.63 (t  -2.6)  $   -6,260  worst-10% avg  -26.8  
+  target +7              avg  -0.05  1st   6.54  2nd  -5.97  vs actual  -4.05 (t  -2.5)  $   -6,208  worst-10% avg  -27.0  
+  target +10             avg   2.48  1st  10.78  2nd  -4.99  vs actual  -0.92 (t  -1.0)  $      722  worst-10% avg  -27.0  
+  lock 0 after +3        avg   2.28  1st   7.75  2nd  -2.65  vs actual  -2.05 (t  -1.0)  $    3,624  worst-10% avg  -26.2  
+  lock 0 after +5        avg   3.88  1st  12.39  2nd  -3.78  vs actual  +0.45 (t   1.0)  $    5,062  worst-10% avg  -26.8  
+  lock +2 after +5       avg   3.77  1st  11.98  2nd  -3.61  vs actual  +0.30 (t   0.6)  $    4,610  worst-10% avg  -26.8  
+  trail 3 after +4       avg   4.15  1st  10.77  2nd  -1.80  vs actual  +0.11 (t   0.1)  $    9,464  worst-10% avg  -26.2  
+  trail 5 after +5       avg   3.82  1st  12.10  2nd  -3.63  vs actual  +0.37 (t   0.7)  $    4,758  worst-10% avg  -26.8  
+  +7 or lock 0 after +3  avg   0.14  1st   4.39  2nd  -3.68  vs actual  -4.31 (t  -1.9)  $   -2,146  worst-10% avg  -26.2  
+  close at 1st adjustment avg   0.07  1st   1.02  2nd  -0.78  vs actual  -4.15 (t  -1.3)  $    1,018  worst-10% avg   -4.9  
+  close at 4th adjustment avg   3.91  1st   6.76  2nd   1.34  vs actual  -0.17 (t  -0.1)  $   13,425  worst-10% avg   -3.3  
+  close at 8th adjustment avg   4.74  1st   8.86  2nd   1.04  vs actual  +0.07 (t   0.0)  $   12,268  worst-10% avg  -17.2  
+  max 21 days            avg   3.40  1st   7.28  2nd  -0.09  vs actual  -0.74 (t  -0.3)  $   10,320  worst-10% avg  -14.9  
+  max 30 days            avg   4.96  1st  11.38  2nd  -0.82  vs actual  +1.24 (t   0.9)  $   13,566  worst-10% avg  -20.8  
+  max 45 days            avg   4.71  1st  12.38  2nd  -2.19  vs actual  +1.05 (t   1.1)  $    9,895  worst-10% avg  -26.2  
+  stop -20               avg   0.61  1st  12.39  2nd  -9.99  vs actual  -2.10 (t  -1.3)  $   -7,233  worst-10% avg  -33.4  
+  +7 / -20 (card)        avg  -2.71  1st   6.54  2nd -11.03  vs actual  -6.15 (t  -2.9)  $  -15,661  worst-10% avg  -33.4  
+  +7 / -10               avg  -0.79  1st   6.54  2nd  -7.39  vs actual  -4.75 (t  -2.7)  $   -8,587  worst-10% avg  -26.3  
+
+-- Allantis: n 14 (14 independent), halves split at 2026-06-16 (7/7). avg % of margin a trade
+  actual                 avg  -0.39  1st  -3.52  2nd   2.74  vs actual  +0.00 (t   nan)  $   -2,036  worst-10% avg  -31.9  
+  target +3              avg   4.33  1st   5.00  2nd   3.66  vs actual  +4.72 (t   1.8)  $    6,169  worst-10% avg    2.5  BOTH
+  target +5              avg   3.09  1st   0.13  2nd   6.05  vs actual  +3.48 (t   3.0)  $    2,885  worst-10% avg  -31.9  BOTH
+  target +7              avg   4.12  1st   0.12  2nd   8.12  vs actual  +4.51 (t   3.7)  $    4,546  worst-10% avg  -31.9  BOTH
+  target +10             avg   4.89  1st   0.74  2nd   9.04  vs actual  +5.28 (t   4.1)  $    5,619  worst-10% avg  -31.9  BOTH
+  lock 0 after +3        avg  -0.44  1st  -0.42  2nd  -0.47  vs actual  -0.06 (t  -0.0)  $     -392  worst-10% avg   -5.5  
+  lock 0 after +5        avg  -2.13  1st  -4.52  2nd   0.26  vs actual  -1.74 (t  -1.6)  $   -4,192  worst-10% avg  -31.9  
+  lock +2 after +5       avg  -1.43  1st  -3.58  2nd   0.71  vs actual  -1.04 (t  -1.7)  $   -3,380  worst-10% avg  -31.9  
+  trail 3 after +4       avg   0.39  1st  -1.38  2nd   2.16  vs actual  +0.78 (t   0.7)  $     -696  worst-10% avg  -31.9  
+  trail 5 after +5       avg  -0.37  1st  -2.81  2nd   2.07  vs actual  +0.02 (t   0.0)  $   -2,081  worst-10% avg  -31.9  
+  +7 or lock 0 after +3  avg   4.14  1st   3.22  2nd   5.06  vs actual  +4.53 (t   1.8)  $    5,924  worst-10% avg   -5.5  BOTH
+  close at 1st adjustment avg   1.84  1st   0.95  2nd   2.74  vs actual  +2.23 (t   1.0)  $    2,556  worst-10% avg   -2.8  
+  close at 4th adjustment avg  -0.39  1st  -3.52  2nd   2.74  vs actual  +0.00 (t   nan)  $   -2,036  worst-10% avg  -31.9  
+  close at 8th adjustment avg  -0.39  1st  -3.52  2nd   2.74  vs actual  +0.00 (t   nan)  $   -2,036  worst-10% avg  -31.9  
+  max 21 days            avg   2.09  1st   0.52  2nd   3.66  vs actual  +2.48 (t   0.9)  $    2,902  worst-10% avg  -11.1  BOTH
+  max 30 days            avg   4.24  1st   1.37  2nd   7.10  vs actual  +4.62 (t   1.8)  $    6,494  worst-10% avg   -8.1  BOTH
+  max 45 days            avg   6.25  1st   4.14  2nd   8.36  vs actual  +6.64 (t   2.4)  $    8,957  worst-10% avg  -13.1  BOTH
+  stop -20               avg  -1.67  1st  -6.08  2nd   2.74  vs actual  -1.28 (t  -1.0)  $   -4,195  worst-10% avg  -31.9  
+  +7 / -20 (card)        avg   2.84  1st  -2.43  2nd   8.12  vs actual  +3.23 (t   1.6)  $    2,387  worst-10% avg  -31.9  BOTH
+  +7 / -10               avg   1.82  1st  -1.51  2nd   5.15  vs actual  +2.21 (t   1.1)  $      954  worst-10% avg  -31.9  BOTH
+
+-- TimeEdge/TZ: n 23 (21 independent), halves split at 2026-06-23 (11/12). avg % of margin a trade
+  actual                 avg   0.34  1st  -4.14  2nd   4.45  vs actual  +0.00 (t   nan)  $   -6,794  worst-10% avg  -27.2  
+  target +3              avg   1.21  1st  -3.61  2nd   5.63  vs actual  +1.01 (t   2.3)  $   -4,655  worst-10% avg  -27.2  BOTH
+  target +5              avg   1.13  1st  -3.61  2nd   5.48  vs actual  +0.86 (t   3.0)  $   -4,806  worst-10% avg  -27.2  BOTH
+  target +7              avg   0.82  1st  -3.61  2nd   4.87  vs actual  +0.52 (t   2.6)  $   -5,509  worst-10% avg  -27.2  BOTH
+  target +10             avg   1.72  1st  -2.52  2nd   5.61  vs actual  +1.51 (t   2.7)  $   -3,251  worst-10% avg  -27.2  BOTH
+  lock 0 after +3        avg  -0.41  1st  -5.70  2nd   4.45  vs actual  -0.82 (t  -1.5)  $   -8,202  worst-10% avg  -27.2  
+  lock 0 after +5        avg  -0.41  1st  -5.70  2nd   4.45  vs actual  -0.82 (t  -1.5)  $   -8,202  worst-10% avg  -27.2  
+  lock +2 after +5       avg  -0.41  1st  -5.70  2nd   4.45  vs actual  -0.82 (t  -1.5)  $   -8,202  worst-10% avg  -27.2  
+  trail 3 after +4       avg   0.17  1st  -4.49  2nd   4.45  vs actual  -0.19 (t  -1.4)  $   -7,116  worst-10% avg  -27.2  
+  trail 5 after +5       avg  -0.07  1st  -5.00  2nd   4.45  vs actual  -0.45 (t  -1.4)  $   -7,569  worst-10% avg  -27.2  
+  +7 or lock 0 after +3  avg   0.82  1st  -3.61  2nd   4.87  vs actual  +0.52 (t   2.6)  $   -5,509  worst-10% avg  -27.2  BOTH
+  close at 1st adjustment avg  -1.69  1st  -5.79  2nd   2.06  vs actual  -1.80 (t  -1.4)  $   -7,968  worst-10% avg  -28.1  
+  close at 4th adjustment avg   0.08  1st  -4.70  2nd   4.45  vs actual  -0.29 (t  -0.9)  $   -9,159  worst-10% avg  -27.5  
+  close at 8th adjustment avg   0.34  1st  -4.14  2nd   4.45  vs actual  +0.00 (t   nan)  $   -6,794  worst-10% avg  -27.2  
+  max 21 days            avg   0.34  1st  -4.14  2nd   4.45  vs actual  +0.00 (t   nan)  $   -6,794  worst-10% avg  -27.2  
+  max 30 days            avg   0.34  1st  -4.14  2nd   4.45  vs actual  +0.00 (t   nan)  $   -6,794  worst-10% avg  -27.2  
+  max 45 days            avg   0.34  1st  -4.14  2nd   4.45  vs actual  +0.00 (t   nan)  $   -6,794  worst-10% avg  -27.2  
+  stop -20               avg  -4.53  1st  -5.23  2nd  -3.88  vs actual  -2.95 (t  -1.2)  $  -15,800  worst-10% avg  -47.1  
+  +7 / -20 (card)        avg  -4.05  1st  -4.70  2nd  -3.46  vs actual  -2.44 (t  -1.0)  $  -14,514  worst-10% avg  -47.1  
+  +7 / -10               avg  -4.65  1st  -5.94  2nd  -3.46  vs actual  -3.09 (t  -1.2)  $  -18,115  worst-10% avg  -47.1  
+
+-- Single-name options (all): n 31 (30 independent), halves split at 2026-07-01 (15/16). avg % of margin a trade
+  actual                 avg   1.27  1st   3.85  2nd  -1.15  vs actual  +0.00 (t   nan)  $    5,386  worst-10% avg  -53.4  
+  target +3              avg   4.31  1st   6.13  2nd   2.61  vs actual  +3.15 (t   0.7)  $    7,840  worst-10% avg  -28.4  BOTH
+  target +5              avg   2.24  1st   6.44  2nd  -1.70  vs actual  +1.00 (t   0.2)  $    7,187  worst-10% avg  -41.1  
+  target +7              avg   2.73  1st   6.48  2nd  -0.80  vs actual  +1.51 (t   0.4)  $    8,418  worst-10% avg  -41.1  BOTH
+  target +10             avg   1.47  1st   6.07  2nd  -2.85  vs actual  +0.21 (t   0.1)  $    7,351  worst-10% avg  -53.4  
+  lock 0 after +3        avg   2.64  1st   1.84  2nd   3.39  vs actual  +1.42 (t   0.5)  $    3,156  worst-10% avg  -38.1  
+  lock 0 after +5        avg   1.43  1st   2.01  2nd   0.88  vs actual  +0.17 (t   0.1)  $    3,182  worst-10% avg  -46.8  
+  lock +2 after +5       avg   1.86  1st   2.54  2nd   1.22  vs actual  +0.62 (t   0.3)  $    3,911  worst-10% avg  -46.8  
+  trail 3 after +4       avg   1.51  1st   3.69  2nd  -0.54  vs actual  +0.25 (t   0.1)  $    5,077  worst-10% avg  -46.8  
+  trail 5 after +5       avg   1.82  1st   3.42  2nd   0.32  vs actual  +0.57 (t   0.3)  $    4,748  worst-10% avg  -46.8  
+  +7 or lock 0 after +3  avg   3.38  1st   5.14  2nd   1.72  vs actual  +2.18 (t   0.5)  $    6,534  worst-10% avg  -32.5  BOTH
+  close at 1st adjustment avg   0.70  1st   2.38  2nd  -0.86  vs actual  -0.28 (t  -0.1)  $    4,742  worst-10% avg  -52.2  
+  close at 4th adjustment avg   0.32  1st   3.76  2nd  -2.91  vs actual  -0.98 (t  -1.0)  $    4,474  worst-10% avg  -53.4  
+  close at 8th adjustment avg   1.27  1st   3.85  2nd  -1.15  vs actual  +0.00 (t   nan)  $    5,386  worst-10% avg  -53.4  
+  max 21 days            avg  -2.31  1st   2.84  2nd  -7.15  vs actual  -3.70 (t  -0.9)  $    2,541  worst-10% avg  -51.8  
+  max 30 days            avg  -3.37  1st   3.66  2nd  -9.95  vs actual  -4.79 (t  -1.3)  $    2,626  worst-10% avg  -53.4  
+  max 45 days            avg   1.26  1st   3.83  2nd  -1.15  vs actual  -0.01 (t  -0.0)  $    5,205  worst-10% avg  -53.4  
+  stop -20               avg  -4.69  1st  -4.01  2nd  -5.33  vs actual  -4.49 (t  -0.9)  $   -2,177  worst-10% avg  -43.5  
+  +7 / -20 (card)        avg  -1.48  1st  -1.38  2nd  -1.57  vs actual  -1.17 (t  -0.2)  $    1,379  worst-10% avg  -43.5  
+  +7 / -10               avg  -2.25  1st  -3.01  2nd  -1.53  vs actual  -1.96 (t  -0.3)  $   -1,348  worst-10% avg  -42.6  
+
+-- A14, 0-3 adjustments: n 22 (14 independent), halves split at 2026-08-14 (10/12). avg % of margin a trade
+  actual                 avg   2.84  1st   8.68  2nd  -2.02  vs actual  +0.00 (t   nan)  $   11,856  worst-10% avg  -39.2  
+  target +3              avg   0.17  1st   4.69  2nd  -3.60  vs actual  -2.48 (t  -2.3)  $    6,347  worst-10% avg  -39.2  
+  target +5              avg   1.78  1st   6.37  2nd  -2.04  vs actual  -1.05 (t  -1.4)  $    9,797  worst-10% avg  -39.2  
+  target +7              avg   1.80  1st   6.37  2nd  -2.02  vs actual  -1.04 (t  -1.4)  $    9,967  worst-10% avg  -39.2  
+  target +10             avg   2.00  1st   6.81  2nd  -2.02  vs actual  -0.73 (t  -1.2)  $   10,237  worst-10% avg  -39.2  
+  lock 0 after +3        avg   2.22  1st   8.68  2nd  -3.16  vs actual  -0.49 (t  -1.0)  $   10,866  worst-10% avg  -39.2  
+  lock 0 after +5        avg   2.22  1st   8.68  2nd  -3.16  vs actual  -0.49 (t  -1.0)  $   10,866  worst-10% avg  -39.2  
+  lock +2 after +5       avg   2.22  1st   8.68  2nd  -3.16  vs actual  -0.49 (t  -1.0)  $   10,866  worst-10% avg  -39.2  
+  trail 3 after +4       avg   1.87  1st   7.91  2nd  -3.16  vs actual  -1.03 (t  -1.5)  $   10,397  worst-10% avg  -39.2  
+  trail 5 after +5       avg   1.87  1st   7.91  2nd  -3.16  vs actual  -1.03 (t  -1.5)  $   10,397  worst-10% avg  -39.2  
+  +7 or lock 0 after +3  avg   1.18  1st   6.37  2nd  -3.16  vs actual  -1.53 (t  -1.9)  $    8,976  worst-10% avg  -39.2  
+  close at 1st adjustment avg  -1.03  1st   3.50  2nd  -4.81  vs actual  -3.97 (t  -2.8)  $    2,179  worst-10% avg  -31.9  
+  close at 4th adjustment avg   2.84  1st   8.68  2nd  -2.02  vs actual  +0.00 (t   nan)  $   11,856  worst-10% avg  -39.2  
+  close at 8th adjustment avg   2.84  1st   8.68  2nd  -2.02  vs actual  +0.00 (t   nan)  $   11,856  worst-10% avg  -39.2  
+  max 21 days            avg   3.59  1st   8.68  2nd  -0.64  vs actual  +0.59 (t   0.7)  $   11,847  worst-10% avg  -28.6  
+  max 30 days            avg   1.02  1st   8.68  2nd  -5.37  vs actual  -1.44 (t  -1.0)  $    8,965  worst-10% avg  -39.2  
+  max 45 days            avg   2.84  1st   8.68  2nd  -2.02  vs actual  +0.00 (t   nan)  $   11,856  worst-10% avg  -39.2  
+  stop -20               avg  -0.11  1st   8.68  2nd  -7.44  vs actual  -2.32 (t  -0.7)  $    5,412  worst-10% avg  -33.7  
+  +7 / -20 (card)        avg  -1.16  1st   6.37  2nd  -7.44  vs actual  -3.36 (t  -1.1)  $    3,522  worst-10% avg  -33.7  
+  +7 / -10               avg   0.12  1st   6.37  2nd  -5.10  vs actual  -2.36 (t  -0.9)  $    4,470  worst-10% avg  -17.3  
+
+-- A14, 4+ adjustments: n 59 (39 independent), halves split at 2026-08-11 (27/32). avg % of margin a trade
+  actual                 avg   0.99  1st  10.79  2nd  -7.27  vs actual  +0.00 (t   nan)  $  -16,820  worst-10% avg  -27.4  
+  target +3              avg  -1.70  1st   3.02  2nd  -5.69  vs actual  -3.66 (t  -2.1)  $  -18,825  worst-10% avg  -26.4  
+  target +5              avg  -2.13  1st   4.65  2nd  -7.86  vs actual  -3.75 (t  -3.0)  $  -32,151  worst-10% avg  -27.4  
+  target +7              avg  -1.51  1st   6.28  2nd  -8.08  vs actual  -3.02 (t  -2.8)  $  -27,764  worst-10% avg  -27.4  
+  target +10             avg   0.47  1st   9.62  2nd  -7.26  vs actual  -0.58 (t  -0.9)  $  -17,987  worst-10% avg  -27.4  
+  lock 0 after +3        avg   0.82  1st   8.24  2nd  -5.44  vs actual  -1.01 (t  -0.7)  $  -11,002  worst-10% avg  -26.4  
+  lock 0 after +5        avg   1.39  1st  10.79  2nd  -6.54  vs actual  +0.30 (t   1.0)  $  -13,979  worst-10% avg  -27.4  
+  lock +2 after +5       avg   1.32  1st  10.52  2nd  -6.44  vs actual  +0.20 (t   0.6)  $  -14,430  worst-10% avg  -27.4  
+  trail 3 after +4       avg   1.46  1st   9.45  2nd  -5.28  vs actual  -0.09 (t  -0.1)  $  -10,450  worst-10% avg  -27.4  
+  trail 5 after +5       avg   1.20  1st  10.52  2nd  -6.66  vs actual  +0.11 (t   0.3)  $  -14,816  worst-10% avg  -27.4  
+  +7 or lock 0 after +3  avg  -0.92  1st   5.52  2nd  -6.36  vs actual  -2.84 (t  -1.8)  $  -19,288  worst-10% avg  -26.4  
+  close at 1st adjustment avg  -0.34  1st   0.54  2nd  -1.09  vs actual  -2.36 (t  -1.0)  $   -3,283  worst-10% avg   -4.3  
+  close at 4th adjustment avg   3.29  1st   6.04  2nd   0.97  vs actual  +1.18 (t   0.6)  $   19,249  worst-10% avg   -3.3  
+  close at 8th adjustment avg   3.77  1st   8.13  2nd   0.09  vs actual  +1.42 (t   0.8)  $   17,528  worst-10% avg  -13.7  
+  max 21 days            avg   2.79  1st   6.72  2nd  -0.53  vs actual  +0.78 (t   0.4)  $   12,564  worst-10% avg  -12.2  
+  max 30 days            avg   3.50  1st   9.67  2nd  -1.71  vs actual  +1.87 (t   1.5)  $   18,530  worst-10% avg  -23.1  
+  max 45 days            avg   2.97  1st  10.73  2nd  -3.59  vs actual  +1.49 (t   1.6)  $    7,206  worst-10% avg  -26.4  
+  stop -20               avg   0.63  1st  10.79  2nd  -7.94  vs actual  -0.38 (t  -1.3)  $  -19,808  worst-10% avg  -30.8  
+  +7 / -20 (card)        avg  -1.88  1st   6.28  2nd  -8.76  vs actual  -3.39 (t  -3.1)  $  -30,752  worst-10% avg  -30.8  
+  +7 / -10               avg  -1.36  1st   6.28  2nd  -7.80  vs actual  -3.00 (t  -2.6)  $  -28,190  worst-10% avg  -28.6  
+
+== A14: what happened after the trade first reached +7% (the card target)
+  36 of 81 A14s reached +7% before the close; held a median 9.0 more trading days; final avg 12.3%, 0 closed red, 9 closed under +7
+
+== Time in trade vs result (all trades)
+days 0-7                 n  28 win  79% avg   2.4% P&L    5,041  medMFE  4.3 medMAE  -0.7 days   6 adj  1  up>=3->loss  2  up>=5->loss  1  touched+7   8  med giveback  0.4
+days 8-21                n  41 win  78% avg   1.4% P&L    8,521  medMFE  4.9 medMAE  -2.1 days  13 adj  2  up>=3->loss  1  up>=5->loss  0  touched+7  14  med giveback  1.4
+days 22-45               n  44 win  77% avg   5.5% P&L   20,471  medMFE  8.4 medMAE  -2.8 days  29 adj  6  up>=3->loss  6  up>=5->loss  2  touched+7  26  med giveback  3.8
+days 46-999              n  35 win  51% avg  -5.6% P&L  -39,191  medMFE  9.1 medMAE  -5.1 days  57 adj 11  up>=3->loss 10  up>=5->loss  4  touched+7  20  med giveback 13.2
+
+== Adjustments vs result
+adj 0-0                  n  44 win  80% avg   3.1% P&L   12,516  medMFE  6.8 medMAE  -1.1 days  14 adj  0  up>=3->loss  5  up>=5->loss  3  touched+7  21  med giveback  1.8
+adj 1-3                  n  39 win  77% avg  -0.3% P&L    1,738  medMFE  5.4 medMAE  -4.6 days  10 adj  2  up>=3->loss  6  up>=5->loss  3  touched+7  13  med giveback  3.7
+adj 4-10                 n  45 win  69% avg   4.0% P&L   12,122  medMFE  8.2 medMAE  -1.9 days  26 adj  6  up>=3->loss  3  up>=5->loss  0  touched+7  25  med giveback  4.3
+adj 11-99                n  20 win  50% avg  -6.6% P&L  -31,534  medMFE  6.3 medMAE  -8.5 days  56 adj 16  up>=3->loss  5  up>=5->loss  1  touched+7   9  med giveback 13.2
+
+== Halves
+1st half                 n  73 win  71% avg   1.6% P&L   11,672  medMFE  7.5 medMAE  -1.8 days  18 adj  1  up>=3->loss 13  up>=5->loss  6  touched+7  37  med giveback  5.4
+2nd half                 n  75 win  72% avg   0.7% P&L  -16,831  medMFE  5.4 medMAE  -3.0 days  25 adj  6  up>=3->loss  6  up>=5->loss  1  touched+7  31  med giveback  2.2
