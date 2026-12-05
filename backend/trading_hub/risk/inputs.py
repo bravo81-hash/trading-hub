@@ -7,7 +7,7 @@ Shape (all optional except trades):
   {"as_of": iso-aware, "source": str,
    "trades": [{"id", "trade_id", "name", "account" (alias), "underlying", "strategy", "spot", "margin",
                "one_pnl", "opened" (iso-aware), "entry_spot", "full_pnl", "full_at", "last_pnl",
-               "new_since_close", "adjustments", "index_close": {price, date, source},
+               "new_since_close", "adjustments", "index_close": {price, date, source}, "ivts_close": {value, date} (VIX/VIX3M),
                "legs": [{"qty", "strike", "right", "expiry" (YYYY-MM-DD), "root", "am_settled"?,
                          "open_price", "mark": {"mid", "iv"}}]}],
    "margins": {alias: {nav, excess, available, maint, currency, rate}},

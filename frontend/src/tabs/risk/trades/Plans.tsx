@@ -7,7 +7,7 @@ import { useHub } from "../../../shell/context";
 import { Head, State, grid } from "./common";
 import { CloseAt, Level, PlanRow, PlansResp, Saved, useRisk } from "./data";
 
-const ACT: Record<PlanRow["plan"]["act"], Tone> = { exit: "r", close: "a", decide: "a", marks: "n", slow: "b", hold: "g" };
+const ACT: Record<PlanRow["plan"]["act"], Tone> = { exit: "r", close: "a", decide: "a", review: "a", marks: "n", slow: "b", hold: "g" };
 const lvl = (l: Level) => (!l ? null : l.past ? "already past" : [l.dn != null ? `↓ ${num(l.dn)}` : null, l.up != null ? `↑ ${num(l.up)}` : null].filter(Boolean).join(" · ") || null);
 const closeText = (c: CloseAt) => `${c.side} ${c.lots ?? ""} @ ${num(c.px, 2)}  (≈ ${pnl(c.total)} total)\n${c.ratio.split(", ").join("\n")}`;
 

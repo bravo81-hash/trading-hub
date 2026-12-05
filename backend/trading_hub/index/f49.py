@@ -19,7 +19,7 @@ from . import a14
 
 SHORT_X, UP_X, LOW_X = 1.0, 0.2375, 0.3575  # in straddles: shorts below spot, upper long above the shorts, lower long below
 SHORTS = (0.9, 1.0, 1.1)  # the candidates shown: a little nearer, the rule, a little further
-TARGET, TIME_DTE, CAP = 7.0, 14, 4
+TARGET, TIME_DTE, CAP = 7.0, 7, 4  # time stop 14 -> 7 DTE: 7 beat 14 in both halves (research/exits_bt, 5 Dec 2026)
 WORST_NAV = 7.5  # an id's worst case at full size, % of NAV: the size the test used (the A14 rule's)
 W = np.array([1.0, -2.0, 1.0])
 

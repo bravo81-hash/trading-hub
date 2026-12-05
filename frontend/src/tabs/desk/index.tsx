@@ -19,7 +19,7 @@ const SUBS: { id: Sub; label: string }[] = [
   { id: "today", label: "Today" }, { id: "heads", label: "Heads-up" }, { id: "orders", label: "Orders & alerts" }, { id: "rules", label: "Rules" }];
 
 const ACT: Record<string, { tone: Tone; label: string }> = {
-  exit: { tone: "r", label: "Exit" }, close: { tone: "r", label: "Close" }, decide: { tone: "a", label: "Decide" },
+  exit: { tone: "r", label: "Exit" }, close: { tone: "r", label: "Close" }, decide: { tone: "a", label: "Decide" }, review: { tone: "a", label: "Review" },
   marks: { tone: "a", label: "Marks" }, slow: { tone: "b", label: "Slow" }, hold: { tone: "n", label: "Hold" } };
 const mine = (a: string) => (r: { account?: string }) => a === "All" || r.account === a;
 
@@ -105,7 +105,7 @@ function Today() {
         <Tile label="Δ 1% / Θ" info="Book dollar delta for a 1% index move, and theta per day (model)."
           value={book.data?.status === "ok" ? `${pnl(book.data.delta_1pct)} / ${pnl(book.data.theta)}` : null} why={W(book, book.data?.why ?? "no option marks yet")}
           sub={book.data?.status === "ok" ? <><Tag kind="model" /> vega {greek(book.data.vega)}</> : undefined} />
-        <Tile label="Due today" info="Open trades whose plan says exit, close or decide."
+        <Tile label="Due today" info="Open trades whose plan says exit, close, decide or review."
           value={plans.data?.status === "ok" ? String(due.length) : null} why={W(plans, plans.data?.why ?? "no plans yet")}
           sub={plans.data?.status === "ok" ? Object.entries(countBy(due, (x) => x.plan.act)).map(([k, n]) => `${n} ${k}`).join(" · ") || "nothing due" : undefined} />
         <Tile label="Reconciliation" info="IBKR is the source of truth; ONE is checked against it (Positions)."

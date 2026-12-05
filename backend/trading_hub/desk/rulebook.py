@@ -11,8 +11,10 @@ from trading_hub.market import vix_readiness as readiness
 from trading_hub.review import a14_scoring as a14rules
 from trading_hub.review import scoreboard as process
 from trading_hub.review.positions import CARDS
+from trading_hub.risk.plans import CARDS as PLAN_CARDS
 
 YOU2, YOU10, YOU11, DESK = "You, 2 Nov 2026", "You, 10 Nov 2026", "You, 11 Nov 2026", "Desk default"
+EXITS = "You, 5 Dec 2026 (EXITS.md)"
 DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
 
@@ -62,8 +64,14 @@ def book(limits_now: dict) -> dict:
            "One size authority. No other panel, signal or feeling adds to or cuts the size.", "You, 22 Oct 2026", "Market → Readiness"),
         _r("Target", f"Close at +{R['target']:g}% of margin.", "A resting order can do this while you sleep: the Trade plan gives the price.",
            "Over 17 years the target is what makes the strategy work: with no target the model earns about 1% a year. +7% beat +10% and beat holding longer.", YOU2, "Risk & P&L → Plans"),
-        _r("Hard stop", f"Close at −{R['stop']:g}% of margin.", "Checked every day, not only on adjustment days.",
-           "Checking stops only on window days tripled the trades that lost more than half their margin (0.6% to 1.8%).", YOU2, "Risk & P&L → Plans"),
+        _r("Hard stop", f"RUT: close at −{R['stop']:g}% of margin. SPX: the same stop counts only when VIX ÷ VIX3M closed at {PLAN_CARDS['A14']['stop_ivts']['SPX']:g} or more that day; below it the plan says Review.",
+           "Checked every day, not only on adjustment days. If the term structure is unknown the stop counts. Under Review the time stop and pace exit still apply.",
+           "Checking stops only on window days tripled the trades that lost more than half their margin (0.6% to 1.8%). "
+           "Tested 5 Dec 2026 (model, gated entries since 2009): for SPX the stop was the most expensive rule, +2.1% a trade against +4.1% with none. "
+           "Firing it only when the curve is flattening (0.95+) earned +2.4%, better in both halves, with the same worst trade. For RUT, dropping the stop doubled the bad tail, so it stays.",
+           YOU2 + "; conditional SPX stop " + EXITS, "Risk & P&L → Plans"),
+        _r("Curve exit (RUT)", f"RUT: close when VIX ÷ VIX3M closes at {PLAN_CARDS['A14']['regime_exit']['RUT']:.2f} or more.", "Backwardation: near-term volatility above three-month.",
+           "Tested 5 Dec 2026: better in both halves (+2.2% a trade against +1.8%) with a smaller tail. For SPX the conditional stop covers it.", EXITS + " (tested)", "Risk & P&L → Plans"),
         _r("Time stop", f"Out by {R['time_dte']} days to expiry, whatever the P&L.", "The last week is where a small index move swings the P&L most (gamma).",
            "Leaving at 7 DTE beat 2 DTE at every entry length and halved the big losses.", YOU2 + " (my choice between 7 and 2)", "Risk & P&L → Plans"),
         _r("No added size", "Never add lots to an open id. New risk is always a new id.", "An id keeps the lots it was opened with for its whole life.",
@@ -79,10 +87,11 @@ def book(limits_now: dict) -> dict:
            "Wider and narrower shapes were tested; none beat it per unit of drawdown. Fixing it removes one more decision. The far-from-the-money tent is a separate strategy, F49, with its own section below.", YOU2, "Index → A14"),
         _r("Tilt", f"The tent sits {R['tilt_sd']:g} sd higher when the index is more than {R['tilt_line']:g}% above its 20-day average, {R['tilt_sd']:g} sd lower when more than {R['tilt_line']:g}% below.",
            "A small lean with the short-term trend. Otherwise centred.", "Three separate regime structures added under a point a trade, so the regime acts through size and this small tilt only.", YOU2),
-        _r("Decide line", "At −6% the Trade plan says Decide: adjust if the gates pass, otherwise hold to the stop.", "It is a prompt to look, not an exit.",
-           "In the model, leaving A14 this early cost more than it saved; adjusting helped only under the conditions below.", DESK + " (from your ONE history, 24 Oct)", "Risk & P&L → Plans"),
-        _r("Adjustment gates", f"Adjust only when the id's delta is beyond ±{R['delta_band']:g} a lot, only when the trade is under +3%, and never at 21 days or less.",
-           "Delta a lot is how many dollars one lot gains or loses for a one-point move in the index. Reshaping means moving strikes at the same lots. The Trade plan's Adjust? column reads yes or no from these.",
+        _r("Review line", "At −6% the Trade plan says Review: hold to the target, stop, pace or time exit. No reshaping in the same expiry.", "It is a prompt to look, not an exit.",
+           "In the model, leaving A14 this early cost more than it saved. Re-centring the tent after a move cut the average trade (SPX +2.1% to +1.0%, RUT +1.8% to −0.4%), and moving only the shorts up failed in 2018–26.",
+           DESK + " (from your ONE history, 24 Oct); Review " + EXITS, "Risk & P&L → Plans"),
+        _r("Roll-out gates", f"The only adjustment is a roll out to a later expiry, same lots: only when the id's delta is beyond ±{R['delta_band']:g} a lot, only when the trade is under +3%, and never at 21 days or less.",
+           "Delta a lot is how many dollars one lot gains or loses for a one-point move in the index. The Trade plan's Adjust? column reads 'roll out' or no from these. Roll-outs are untested: the model can't price two expiries yet.",
            f"You asked for a delta trigger in place of fixed weekdays. ±{R['delta_band']:g} a lot is about what a 1.5% index move does to an SPX id; a ±2 band breaks after a 0.8–1.2% fall and would have you adjusting constantly. From your 365 adjustments: on winners they helped 36% of the time, on small moves 44–47%, inside 21 days 38%. Shorts moved down hurt; roll-outs and shorts up helped. The band itself is untested.",
            f"{YOU11} (Monday, Wednesday, Friday until {R['delta_from']})", "Risk & P&L → Plans"),
         _r("Pace exit", "A trade 3 weeks in whose return per day is under half your pace target is flagged 'Exit at next green'.", "It asks you to free the capital at the next close at 0% or better.",
@@ -98,8 +107,9 @@ def book(limits_now: dict) -> dict:
            "Your idea of 9 Nov: stay far enough below the market that an ordinary fall doesn't reach the shorts. Name a trade F49 in ONE and the desk reads it on this card.", "You, 9 and 11 Nov 2026", "Index → F49"),
         _r("Exits", f"Close at +{F.TARGET:g}% of the worst case, on a close below the shorts, or at {F.TIME_DTE} days to expiry, whichever comes first. Never adjusted.",
            "Below the shorts the trade loses until its last two weeks, so the card leaves there.",
-           f"In the model the index closed below the shorts in 20% of trades, with a median loss of about 9% of the worst case at that close; held to expiry instead, the deepest fall was 86%. The target was reached first in only 9% of trades: most end at the {F.TIME_DTE}-day exit with about 4–5%.",
-           "You, 9 Nov 2026 (as tested)", "Risk & P&L → Plans"),
+           "In the model the index closed below the shorts in 20% of trades, with a median loss of about 9% of the worst case at that close; held to expiry instead, the deepest fall was 86%. The target was reached first in only 9% of trades: most end at the time exit. "
+           "Tested 5 Dec 2026: leaving at 7 days beat 14 in both halves (SPX +1.4% a trade against +1.0%, RUT +1.1% against +0.9%), same tail.",
+           "You, 9 Nov 2026 (as tested); 7 days " + EXITS, "Risk & P&L → Plans"),
         _r("Size and entry", f"An id's worst case is {F.WORST_NAV:g}% of NAV at full size, scaled by the readiness bar, the same lots in every account. Fridays only, at most {F.CAP} ids a ticker.",
            "The same sizing as A14, because that is what the test used. The F49 cap in Your limits sits above it.",
            "These are the test's settings carried over, not choices you have made yet: change them if you want different ones. The midweek entry rule is A14's only.", "Carried over from the 9 Nov test (yours to confirm)", "Index → F49"),
@@ -128,12 +138,24 @@ def book(limits_now: dict) -> dict:
 
     cards = []
     how = {"gated": "adjust only on the gates", "one": "one adjustment, then exit", "never": "never adjusted"}
-    for name, c in CARDS.items():
+    for name, c in PLAN_CARDS.items():
         if name in ("A14", "F49"):
             continue
-        bits = [f"stop −{c['stop']}%" if c.get("stop") else "no fixed stop", f"out by {c['time']} DTE" if c.get("time") is not None else "no time stop", how.get(c.get("adjust"), "")]
-        cards.append(_r(name, " · ".join(b for b in bits if b) + ".", "The Trade plan labels each open trade from its card.",
-                        "Set from your own closed trades in ONE on 24 Oct. These haven't had the full review A14 had: they come next, one at a time.", DESK + " (from your ONE history)", "Risk & P&L → Plans"))
+        cal = "*" in (c.get("regime_exit") or {})
+        bits = [f"target +{c['tp']:g}%" if c.get("tp") else "", f"stop −{abs(c['stop']):g}%" if c.get("stop") else "no P&L stop",
+                f"out by {c['time_dte']} DTE" if c.get("time_dte") is not None else "out at 2/3 of the duration" if c.get("time_frac") else "no time stop",
+                "close below the shorts (75+ day entries)" if c.get("below_shorts_from_dte") else "",
+                f"close when VIX ÷ VIX3M ≥ {c['regime_exit']['*']:.2f}" if cal else "", how.get(c.get("adjust"), "")]
+        if name == "Put BWB":
+            why = ("Tested 5 Dec 2026 (model, gated, since 2009): SPX 60-day +1.5% a trade with this card, every P&L stop made it worse. "
+                   "The 90-day lost 72% in its worst 5% of trades in 2018–26; the close-below-shorts exit cut that to 21%. RUT put BWBs showed no edge under any exit: the board marks them.")
+            who = EXITS + " (tested)"
+        else:
+            why = ("Set from your own closed trades in ONE on 24 Oct. The model can't price two expiries well enough to test these. "
+                   "The curve exit is my judgement, untested: backwardation is front volatility rising above back, which is what hurts a structure short the front month."
+                   + (" The −15% stop is my judgement too (it had none)." if name == "Flyagonal" else ""))
+            who = DESK + " (from your ONE history); curve exit " + EXITS + " (untested)"
+        cards.append(_r(name, " · ".join(b for b in bits if b) + ".", "The Trade plan labels each open trade from its card.", why, who, "Risk & P&L → Plans"))
 
     d = {"ahead": process.AHEAD, "quiet": abs(process.QUIET), "rough": abs(process.ROUGH)}
     score = [
