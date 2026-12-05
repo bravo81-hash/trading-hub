@@ -75,7 +75,7 @@ export function StructureDetail({ row, account }: { row: StructRow; account: str
       <div className="tiles">
         <Tile label="Spot" value={money(cs.close)} why="no close" sub={<>{cs.date} · {cs.tier}</>} onClick={openContext} info="Click for the chart-state reasons, IV basis and chain notes." />
         <Tile label="Support" info="The level the 'wrong if' rule uses." value={money(cs.support)} why="no support level" sub={<>50d {money(cs.ma50) ?? "—"} · 200d {money(cs.ma200) ?? "—"}</>} />
-        <Tile label="ATR(14)" info="Average true range: a typical daily move." value={money(cs.atr)} why="no ATR" sub={<>{ok(cs.ext_atr) ? `${cs.ext_atr.toFixed(1)} ATR above the 20d` : "—"}</>} />
+        <Tile label="ATR(20)" info="Average true range: a typical daily move, the simple average of the last 20 days' true range (the ATR the exit rules in EXITS.md and the PV Screener use)." value={money(cs.atr)} why="no ATR" sub={<>{ok(cs.ext_atr) ? `${cs.ext_atr.toFixed(1)} ATR above the 20d` : "—"}</>} />
         <Tile label="ATM implied vol" value={pct(row.iv.iv)} why="no two-sided quotes for the at-the-money strike" sub={<>HV20 {pct(row.iv.hv20) ?? "—"} · {row.iv.regime}</>} />
         <Tile label="Earnings" value={row.chain.earnings ?? "none seen"} why="" sub={row.chain.earnings ? "check before holding through" : "none in the chain window"} />
         <Tile label="Positions" value={row.held || "not held"} why="" sub={row.held_detail.length ? row.held_detail.join(" · ") : "read-only positions"} />
