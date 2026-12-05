@@ -173,6 +173,7 @@ Live vs project copies (Grok, 2 Dec): no live code file is newer than the 2 Dec 
 | H4 | Strategy gates (TimeEdge, Triple Calendar, TimeZone) | OD Term structure + Calendar tabs | OD only. |
 | H5 | PV Rules tab (rules, ITM diagonal trade plan from settings.yaml) | PV Rules tab | PV only. |
 | H6 | Plain-English recommendation per structure | FLY | FLY only. |
+| H7 | Session tab: guided trading workflow in four steps (Check go/no-go verdict, Manage trades due, Enter one best structure per strategy, Stage & wrap with a session log); opens itself at the last-hour window, usable any time in market hours; stale positions, marks or chain block new entries | new (5 Dec 2026, `docs/design/MOCK_SESSION.html`) | Hub only. |
 
 ### I. Journals, evidence and backtests
 

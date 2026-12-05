@@ -1,5 +1,7 @@
-// Tab order, names and keyboard letters approved 2 Dec 2026 (docs/PROPOSALS.md).
+// Tab order, names and keyboard letters approved 2 Dec 2026 (docs/PROPOSALS.md). Session (the guided last-hour
+// workflow) added first on 5 Dec 2026 (docs/design/MOCK_SESSION.html).
 export const TABS = [
+  { id: "session", label: "Session", key: "l" },
   { id: "desk", label: "Desk", key: "d" },
   { id: "positions", label: "Positions", key: "p" },
   { id: "risk", label: "Risk & P&L", key: "r" },

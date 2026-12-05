@@ -23,8 +23,8 @@ def test_naive_datetime_rejected():
 
 @pytest.mark.parametrize(
     "hhmm,phase,landing",
-    [("09:00", "pre", "desk"), ("11:12", "open", "desk"), ("14:30", "last_hour", "index"),
-     ("15:59", "last_hour", "index"), ("16:00", "post", "desk")],
+    [("09:00", "pre", "desk"), ("11:12", "open", "desk"), ("14:30", "last_hour", "session"),
+     ("15:59", "last_hour", "session"), ("16:00", "post", "desk")],
 )
 def test_session_phase_and_landing(hhmm, phase, landing):
     h, m = map(int, hhmm.split(":"))
@@ -69,8 +69,8 @@ def test_holidays_closed_all_day(day, hhmm):
 @pytest.mark.parametrize("day", ["2026-11-27", "2026-12-24"])
 @pytest.mark.parametrize(
     "hhmm,phase,landing",
-    [("09:00", "pre", "desk"), ("09:30", "open", "desk"), ("11:29", "open", "desk"), ("11:30", "last_hour", "index"),
-     ("12:59", "last_hour", "index"), ("13:00", "post", "desk"), ("14:45", "post", "desk"), ("15:30", "post", "desk")],
+    [("09:00", "pre", "desk"), ("09:30", "open", "desk"), ("11:29", "open", "desk"), ("11:30", "last_hour", "session"),
+     ("12:59", "last_hour", "session"), ("13:00", "post", "desk"), ("14:45", "post", "desk"), ("15:30", "post", "desk")],
 )
 def test_early_close_session(day, hhmm, phase, landing):
     y, mo, d = map(int, day.split("-"))

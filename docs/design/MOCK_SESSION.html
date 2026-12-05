@@ -1,0 +1,562 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Session mock: guided last-hour workflow</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+<style>
+:root{
+  --bg:#0d1117; --panel:#151b23; --panel2:#1b222c; --line:#2a3340; --text:#e6edf3; --muted:#8b97a6; --dim:#5d6875;
+  --green:#3fb950; --red:#f0605a; --amber:#e3a535; --blue:#58a6ff; --violet:#b48cff; --teal:#39c5bb;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--text);font:13px/1.35 "Inter","Segoe UI",system-ui,sans-serif;overflow:hidden}
+.num{font-variant-numeric:tabular-nums}
+/* top bar */
+.top{display:flex;align-items:center;height:46px;padding:0 14px;border-bottom:1px solid var(--line);background:#0f141b;gap:4px}
+.brand{font-weight:700;letter-spacing:.3px;margin-right:14px;color:var(--blue)}
+.tab{position:relative;padding:13px 12px;color:var(--muted);cursor:pointer;font-weight:500}
+.tab.on{color:var(--text)}
+.tab.on::after{content:"";position:absolute;left:10px;right:10px;bottom:0;height:2px;background:var(--blue);border-radius:2px}
+.badge{display:inline-block;min-width:16px;padding:0 5px;margin-left:5px;border-radius:8px;background:#30363d;color:var(--text);font-size:10.5px;text-align:center;line-height:16px}
+.badge.hot{background:var(--red);color:#fff}
+.spacer{flex:1}
+.search{width:220px;height:28px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--dim);display:flex;align-items:center;padding:0 9px;gap:6px;font-size:12px}
+.kbd{margin-left:auto;border:1px solid var(--line);border-radius:4px;padding:0 4px;font-size:10.5px}
+.stage{margin-left:10px;padding:6px 12px;border:1px solid var(--amber);color:var(--amber);border-radius:6px;font-weight:600;background:rgba(227,165,53,.08)}
+.gear{margin-left:10px;color:var(--muted);font-size:16px}
+/* status bar */
+.status{display:flex;align-items:center;gap:7px;overflow:hidden;height:34px;padding:0 14px;border-bottom:1px solid var(--line);background:#0f141b;font-size:11.5px;color:var(--muted);white-space:nowrap}
+.chip{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.dot{width:7px;height:7px;border-radius:50%;display:inline-block}
+.g{background:var(--green)}.a{background:var(--amber)}.r{background:var(--red)}
+.up{color:var(--green)}.dn{color:var(--red)}
+.sep{width:1px;height:18px;background:var(--line);margin:0 2px}
+.acct{color:var(--text);font-weight:600}
+.lh{display:flex;align-items:center;gap:6px}
+.lhbar{width:60px;height:5px;background:#30363d;border-radius:3px;overflow:hidden}
+.lhbar i{display:block;height:100%;width:38%;background:var(--amber)}
+/* layout */
+.wrap{display:grid;grid-template-columns:1fr 372px;height:calc(100vh - 80px)}
+main{padding:12px 14px;display:grid;grid-template-rows:auto 1fr auto;gap:12px;min-height:0;overflow:hidden}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}
+.ph{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.ph h3{font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);font-weight:600}
+.ph .link{font-size:11.5px;color:var(--blue)}
+.info{color:var(--dim);font-size:11px;margin-left:5px;cursor:help}
+/* kpis */
+.kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
+.kpi{padding:10px 12px 6px}
+.kpi .lab{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+.kpi .val{font-size:22px;font-weight:650;margin-top:2px}
+.kpi .sub{font-size:11.5px;color:var(--muted);margin-top:1px}
+.kpi .sp{height:30px;margin-top:4px}
+.meter{height:6px;background:#30363d;border-radius:3px;margin-top:10px;position:relative}
+.meter i{position:absolute;left:0;top:0;bottom:0;border-radius:3px}
+.meter b{position:absolute;top:-3px;width:2px;height:12px;background:var(--text)}
+.pill{display:inline-block;padding:1px 8px;border-radius:10px;font-size:11px;font-weight:600}
+.p-g{background:rgba(63,185,80,.15);color:var(--green)}
+.p-a{background:rgba(227,165,53,.15);color:var(--amber)}
+.p-r{background:rgba(240,96,90,.15);color:var(--red)}
+.p-b{background:rgba(88,166,255,.15);color:var(--blue)}
+.p-n{background:#262d37;color:var(--muted)}
+/* middle */
+.mid{display:grid;grid-template-columns:1.55fr 1fr;gap:12px;min-height:0}
+.right{display:grid;grid-template-rows:auto 1fr;gap:12px;min-height:0}
+table{width:100%;border-collapse:collapse}
+th{font-size:11px;color:var(--dim);text-align:left;font-weight:600;padding:5px 6px;border-bottom:1px solid var(--line);text-transform:uppercase;letter-spacing:.4px}
+td{padding:7px 6px;border-bottom:1px solid #20272f}
+tr.sel td{background:rgba(88,166,255,.08)}
+tr.sel td:first-child{box-shadow:inset 2px 0 0 var(--blue)}
+tbody tr{cursor:pointer}
+tbody tr:hover td{background:#1c232d}
+.r-num{text-align:right}
+.muted{color:var(--muted)}
+.regime{display:grid;grid-template-rows:repeat(3,1fr);gap:8px}
+.rg{display:grid;grid-template-columns:118px 1fr 64px;align-items:center;gap:10px;padding:6px 8px;background:var(--panel2);border-radius:8px}
+.rg .t{font-size:11px;color:var(--muted)}
+.rg .v{font-weight:650;margin-top:2px}
+.rg .sp{height:34px}
+.tag{font-size:9.5px;padding:1px 5px;border-radius:4px;background:rgba(57,197,187,.15);color:var(--teal);margin-left:4px;vertical-align:1px}
+.tag.h{background:#262d37;color:var(--muted)}
+.pick{display:grid;grid-template-columns:minmax(0,1fr) 160px;gap:10px;align-items:center}
+.pick .big{font-size:18px;font-weight:650}
+.bars{display:grid;gap:5px;margin-top:8px}
+.bar{display:grid;grid-template-columns:56px minmax(0,1fr) 28px;gap:6px;align-items:center;font-size:11.5px;color:var(--muted)}
+.bar .tr{height:6px;background:#30363d;border-radius:3px;overflow:hidden}
+.bar .tr i{display:block;height:100%;background:var(--blue)}
+/* bottom */
+.bot{display:grid;grid-template-columns:1.55fr 1fr;gap:12px}
+.ribbon{display:flex;gap:8px;overflow:hidden}
+.ev{flex:1;min-width:0;padding:7px 9px;border-radius:8px;background:var(--panel2);border-left:3px solid var(--dim)}
+.ev.hi{border-left-color:var(--red)}.ev.md{border-left-color:var(--amber)}
+.ev .d{font-size:11px;color:var(--muted)}
+.ev .n{font-weight:600;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ev .x{font-size:11px;color:var(--dim)}
+.alerts{display:grid;gap:6px}
+.al{display:flex;gap:8px;align-items:center;font-size:12.5px}
+.al .ic{width:20px;height:20px;border-radius:6px;display:grid;place-items:center;font-size:11px;font-weight:700;flex:none}
+/* drawer */
+aside{border-left:1px solid var(--line);background:#11161d;padding:14px;display:flex;flex-direction:column;gap:10px;overflow:hidden}
+.dh{display:flex;justify-content:space-between;align-items:flex-start}
+.dh h2{font-size:16px}
+.x{color:var(--muted);cursor:pointer;font-size:16px}
+.greeks{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.gk{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+.gk .l{font-size:10.5px;color:var(--muted)}
+.gk .v{font-weight:650}
+.legs td,.legs th{padding:4px 5px;font-size:12px}
+.plan{display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:12px}
+.plan div{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+.plan b{display:block;font-size:10.5px;color:var(--muted);font-weight:500}
+#payoff{height:128px}
+.acts{display:flex;gap:8px;margin-top:auto}
+.btn{flex:1;text-align:center;padding:7px;border:1px solid var(--line);border-radius:7px;color:var(--text);background:var(--panel);font-size:12px}
+.btn.amb{border-color:var(--amber);color:var(--amber)}
+.note{font-size:10.5px;color:var(--dim)}
+.rule{display:inline-block;margin-left:6px;padding:0 5px;border:1px solid var(--line);border-radius:4px;font-size:10px;color:var(--dim);font-family:ui-monospace,Consolas,monospace;vertical-align:1px}
+.pm{display:grid;grid-template-columns:repeat(4,auto);justify-content:start;gap:4px 22px;margin-top:6px;font-size:11.5px}
+.pm b{display:block;font-size:10px;color:var(--dim);font-weight:500;text-transform:uppercase;letter-spacing:.4px}
+.ev .m{font-size:10.5px;color:var(--dim)}
+.tws{font-family:ui-monospace,Consolas,monospace;font-size:11px;line-height:1.45;background:#0b0f14;border:1px solid var(--line);border-radius:8px;padding:6px 8px;color:#c9d4df;white-space:pre}
+.ro{font-size:9.5px;padding:1px 5px;border-radius:4px;background:#262d37;color:var(--muted);margin-left:6px}
+@media (max-width:1380px){
+  body{font-size:12px}
+  .wrap{grid-template-columns:1fr 330px}
+  .mid table th:nth-child(2),.mid table td:nth-child(2){display:none}
+  .pick{grid-template-columns:1fr}.pick .bars{display:none}
+  .kpi .val{font-size:19px}
+  td{padding:5px 6px}
+}
+
+/* ---- Session mock additions (5 Dec 2026) ---- */
+.tab.sess{color:var(--amber);font-weight:650}
+.tab.sess.on{color:var(--text)}
+.tab.sess.on::after{background:var(--amber)}
+.live{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--amber);margin-right:6px;box-shadow:0 0 0 3px rgba(227,165,53,.2)}
+.sx{height:calc(100vh - 80px);padding:10px 14px 12px;display:grid;grid-template-rows:auto 1fr;gap:10px;overflow:hidden}
+/* stepper */
+.stepbar{display:grid;grid-template-columns:repeat(4,1fr) 300px;gap:8px;align-items:stretch}
+.step{display:flex;gap:10px;align-items:center;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);cursor:pointer;min-width:0}
+.step .n{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:12.5px;background:#262d37;color:var(--muted);flex:none}
+.step .t{font-weight:650;white-space:nowrap}
+.step .s{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.step.done .n{background:rgba(63,185,80,.18);color:var(--green)}
+.step.cur{border-color:var(--blue);background:rgba(88,166,255,.07)}
+.step.cur .n{background:var(--blue);color:#0d1117}
+.clock{display:flex;flex-direction:column;justify-content:center;gap:5px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.clock .row{display:flex;justify-content:space-between;align-items:baseline}
+.clock .big{font-size:19px;font-weight:700}
+.wbar{height:6px;background:#30363d;border-radius:3px;position:relative;overflow:hidden}
+.wbar i{position:absolute;left:0;top:0;bottom:0;background:var(--amber)}
+.body{min-height:0;display:none}
+.body.on{display:grid;min-height:0}
+.nextbar{display:flex;align-items:center;gap:10px;padding-top:2px}
+.nextbar .keys{font-size:11px;color:var(--dim)}
+.k{border:1px solid var(--line);border-radius:4px;padding:0 4px;font-size:10.5px;color:var(--muted)}
+.go{padding:8px 18px;border-radius:8px;background:var(--blue);color:#0d1117;font-weight:700;border:none;font-size:13px;cursor:pointer}
+.go.grn{background:var(--green)}
+.ghost{padding:7px 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:12.5px;cursor:pointer}
+.ghost.amb{border-color:var(--amber);color:var(--amber)}
+.ghost[disabled]{opacity:.45;cursor:not-allowed}
+/* step 1 */
+.s1{grid-template-columns:400px 1fr;grid-template-rows:minmax(0,1fr) auto;gap:12px}
+.verdict{display:flex;flex-direction:column;gap:10px}
+.vbig{border-radius:12px;padding:16px;background:rgba(63,185,80,.09);border:1px solid rgba(63,185,80,.45)}
+.vbig .l{font-size:11px;letter-spacing:.6px;text-transform:uppercase;color:var(--muted)}
+.vbig .v{font-size:30px;font-weight:750;color:var(--green);margin-top:2px}
+.vbig .w{margin-top:6px;color:var(--text)}
+.allow{display:grid;gap:6px}
+.al2{display:grid;grid-template-columns:118px 1fr auto;gap:8px;align-items:center;padding:7px 9px;border-radius:8px;background:var(--panel2);font-size:12.5px}
+.checks{display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:auto auto minmax(0,1fr);gap:10px;min-height:0}
+.ck{padding:9px 11px;display:flex;flex-direction:column;gap:3px;min-width:0}
+.ck .h{display:flex;align-items:center;gap:7px;font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted)}
+.ck .h .st{margin-left:auto;font-size:13px;font-weight:700}
+.ck .v{font-size:18px;font-weight:650}
+.ck .x{font-size:11.5px;color:var(--muted)}
+.ck .sp{height:28px;margin-top:2px}
+.ok{color:var(--green)}.no{color:var(--red)}.wa{color:var(--amber)}
+.ck.bad{border-color:rgba(227,165,53,.55)}
+.wide2{grid-column:span 2}
+.chart{width:100%;flex:1;min-height:0}
+.body{overflow:hidden}
+.search{white-space:nowrap;overflow:hidden}
+/* step 2 */
+.s2{grid-template-columns:360px 1fr;gap:12px}
+.queue{display:flex;flex-direction:column;gap:6px;min-height:0}
+.qi{display:grid;grid-template-columns:auto 1fr auto;gap:4px 10px;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:var(--panel);cursor:pointer;align-items:center}
+.qi.sel{border-color:var(--blue);box-shadow:inset 3px 0 0 var(--blue)}
+.qi.done{opacity:.55}
+.qi .nm{font-weight:650}
+.qi .why{grid-column:2 / 4;font-size:11.5px;color:var(--muted)}
+.hold{margin-top:auto;padding:8px 11px;border:1px dashed var(--line);border-radius:9px;color:var(--muted);font-size:12px}
+.work{display:grid;grid-template-columns:1fr 330px;grid-template-rows:auto minmax(0,1fr) auto;gap:10px;min-height:0}
+.wh{grid-column:1 / 3;display:flex;align-items:center;gap:12px;padding:10px 12px}
+.wh .ttl{font-size:17px;font-weight:700}
+.act{font-size:14px;padding:4px 12px;border-radius:8px;font-weight:700}
+.tplus{display:flex;gap:4px;align-items:center}
+.tp{padding:2px 8px;border-radius:10px;border:1px solid var(--line);font-size:11px;color:var(--muted);cursor:pointer}
+.tp.on{color:var(--text)}
+.tp i{display:inline-block;width:10px;height:2px;margin-right:5px;vertical-align:3px}
+.gpanel{display:flex;flex-direction:column;min-height:0}
+.side{display:flex;flex-direction:column;gap:10px;min-height:0}
+.pt{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.pt div{background:var(--panel2);border-radius:8px;padding:6px 8px;font-size:12px}
+.pt b{display:block;font-size:10.5px;color:var(--muted);font-weight:500}
+.prog{height:8px;border-radius:4px;background:#30363d;position:relative;margin:16px 0 4px}
+.prog .z{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--text)}
+.prog .m{position:absolute;top:-13px;font-size:10px;color:var(--dim);transform:translateX(-50%)}
+.prog .now{position:absolute;top:-5px;width:12px;height:18px;border-radius:3px;transform:translateX(-50%);background:var(--red);border:2px solid #0d1117}
+.tws{font-family:ui-monospace,Consolas,monospace;font-size:11px;white-space:normal;overflow-wrap:anywhere;background:#0b0f14;border:1px solid var(--line);border-radius:8px;padding:8px;line-height:1.5;color:#c9d4df}
+.acts2{grid-column:1 / 3;display:flex;gap:8px;align-items:center}
+/* step 3 */
+.s3{grid-template-columns:1fr 470px;grid-template-rows:auto minmax(0,1fr);gap:10px}
+.sizing{grid-column:1 / 3;display:flex;gap:18px;align-items:center;padding:8px 12px;font-size:12.5px}
+.sizing b{font-weight:650}
+.cards{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:1fr;gap:10px;min-height:0}
+.pc{display:flex;flex-direction:column;gap:5px;cursor:pointer;min-height:0}
+.pc.sel{border-color:var(--blue);box-shadow:0 0 0 1px var(--blue)}
+.pc.off{opacity:.55}
+.pc .top2{display:flex;align-items:center;gap:8px}
+.pc .fam{font-weight:700;font-size:14px}
+.pc .sc{margin-left:auto;font-size:18px;font-weight:700}
+.pc .str{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:#c9d4df}
+.pc .nums{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:auto}
+.pc .nums div{font-size:13px;font-weight:650}
+.pc .nums b{display:block;font-size:10px;color:var(--muted);font-weight:500;text-transform:uppercase;letter-spacing:.4px}
+.pc .cs{flex:1;min-height:0}
+.pc .gate{font-size:11.5px;color:var(--muted)}
+.det{display:flex;flex-direction:column;gap:8px;min-height:0}
+.gl{display:grid;grid-template-columns:1fr 1fr;gap:3px 12px;font-size:12px}
+/* step 4 */
+.s4{grid-template-columns:1fr 1fr;grid-template-rows:auto minmax(0,1fr) auto;gap:12px}
+.tk{display:grid;grid-template-columns:auto 1fr auto auto;gap:4px 12px;align-items:center;padding:9px 11px;border-radius:9px;background:var(--panel2);margin-bottom:7px}
+.tk .tws{grid-column:1 / 5;margin-top:4px}
+.log{display:grid;gap:6px;font-size:12.5px}
+.log div{display:grid;grid-template-columns:70px 1fr auto;gap:10px;padding:6px 9px;border-radius:7px;background:var(--panel2);align-items:center}
+.mockbadge{position:fixed;left:50%;transform:translateX(-50%);top:57px;left:auto;right:470px;transform:none;font-size:10.5px;color:var(--dim);background:#0f141b;border:1px solid var(--line);border-radius:6px;padding:2px 7px}
+</style>
+</head>
+<body>
+<header class="top">
+  <span class="brand">trading-hub</span>
+  <span class="tab sess on"><span class="live"></span>Session<span class="badge hot">5</span></span>
+  <span class="tab">Desk<span class="badge hot">3</span></span>
+  <span class="tab">Positions<span class="badge">1</span></span>
+  <span class="tab">Risk &amp; P&amp;L</span>
+  <span class="tab">Market<span class="badge">2</span></span>
+  <span class="tab">Index<span class="badge">1</span></span>
+  <span class="tab">Stocks<span class="badge">4</span></span>
+  <span class="tab">Review<span class="badge">2</span></span>
+  <span class="spacer"></span>
+  <span class="search">⌕ Search trades, tickers, rules <span class="kbd">Ctrl K</span></span>
+  <span class="stage">Stage</span><span class="gear">⚙</span>
+</header>
+<div class="status">
+  <span class="chip"><span class="acct">MGN</span> ▾</span>
+  <span class="chip"><span class="dot g"></span>TWS <b style="color:var(--red)">LIVE</b> 🔒</span>
+  <span class="sep"></span>
+  <span class="chip"><span class="dot g"></span>IBKR 1m · <span class="dot g"></span>ONE 6m · <span class="dot g"></span>Chains 3m · <span class="dot a"></span>Flex 1d</span>
+  <span class="sep"></span>
+  <span class="num">SPY <b>604.12</b> <span class="up">+0.41%</span></span>
+  <span class="num">VIX <b>14.82</b> <span class="dn">−0.31</span></span>
+  <span class="spacer"></span>
+  <span class="num"><b>14:48 ET</b> · 06:48 MEL</span>
+  <span class="chip" style="border-color:var(--amber);color:var(--amber)">Last 90 min</span>
+</div>
+
+<div class="sx">
+  <!-- stepper: always visible, the one place you look to know where you are -->
+  <div class="stepbar">
+    <div class="step done" data-go="1"><span class="n">✓</span><div style="min-width:0"><div class="t">1 · Check</div><div class="s">GO · normal size</div></div></div>
+    <div class="step" data-go="2"><span class="n">2</span><div style="min-width:0"><div class="t">Manage</div><div class="s">3 due · 1 done · 7 hold</div></div></div>
+    <div class="step" data-go="3"><span class="n">3</span><div style="min-width:0"><div class="t">Enter</div><div class="s">2 of 6 strategies pass</div></div></div>
+    <div class="step" data-go="4"><span class="n">4</span><div style="min-width:0"><div class="t">Stage &amp; wrap</div><div class="s">1 ticket · log not saved</div></div></div>
+    <div class="clock">
+      <div class="row"><span class="muted" style="font-size:11px">CLOSE IN</span><span class="big num">1:12</span><span class="muted num" style="font-size:11.5px">16:00 ET · 08:00 MEL</span></div>
+      <div class="wbar"><i style="width:20%"></i></div>
+      <div class="row muted" style="font-size:10.5px"><span>14:30 window opens</span><span>15:45 last entry</span></div>
+    </div>
+  </div>
+
+  <!-- ===================== STEP 1: CHECK ===================== -->
+  <section class="body s1" id="b1">
+    <div class="verdict">
+      <div class="vbig">
+        <div class="l">Today's verdict</div>
+        <div class="v">GO · normal size</div>
+        <div class="w">Every hard gate passes. One warning: CPI tomorrow 08:30 ET, so F49 and calendars wait.</div>
+      </div>
+      <div class="panel" style="flex:1;display:flex;flex-direction:column;gap:8px">
+        <div class="ph"><h3>What the verdict allows today</h3><span class="tag h">rules</span></div>
+        <div class="allow">
+          <div class="al2"><b>Manage</b><span>3 trades due (2 exit, 1 decide)</span><span class="pill p-r">first</span></div>
+          <div class="al2"><b>A14 put BWB</b><span>up to 2 lots · cap room 12% NAV</span><span class="pill p-g">open</span></div>
+          <div class="al2"><b>Fly + diagonal</b><span>1 lot · FLY verdict yes</span><span class="pill p-g">open</span></div>
+          <div class="al2"><b>F49 put fly</b><span>event inside 7 days (CPI)</span><span class="pill p-a">wait</span></div>
+          <div class="al2"><b>Calendars</b><span>event inside the front expiry</span><span class="pill p-a">wait</span></div>
+          <div class="al2"><b>Put BWB</b><span>no structure passes its gates</span><span class="pill p-n">none</span></div>
+        </div>
+        <div class="note" style="margin-top:auto">The verdict is worked out from the checks on the right, never typed in. A check with no data counts as <b>not passed</b>, so it can only make the verdict stricter.</div>
+      </div>
+    </div>
+    <div class="checks">
+      <div class="panel ck"><div class="h">Connection &amp; data<span class="st ok">✓</span></div><div class="v">TWS live · fresh</div><div class="x">IBKR 1m · ONE 6m · chains 14:45</div></div>
+      <div class="panel ck"><div class="h">IBKR ↔ ONE<span class="st ok">✓</span></div><div class="v">Matched</div><div class="x">0 ghost · 0 unsettled</div></div>
+      <div class="panel ck"><div class="h">Big-move signals <span class="tag">validated</span><span class="st ok">✓</span></div><div class="v">0 of 11 on</div><div class="sp" id="sp-big"></div></div>
+      <div class="panel ck"><div class="h">Regime <span class="tag h">heuristic</span><span class="st ok">✓</span></div><div class="v up">Calm uptrend</div><div class="sp" id="sp-reg"></div></div>
+      <div class="panel ck"><div class="h">VIX / VIX3M<span class="st ok">✓</span></div><div class="v">0.88 · full size</div><div class="x">reduce ≥ 0.95 · A14 stop ≥ 0.95</div><div class="sp" id="sp-ivts"></div></div>
+      <div class="panel ck"><div class="h">VIX9D / VIX gate<span class="st ok">✓</span></div><div class="v">0.91</div><div class="x">A14 needs &lt; 0.96</div><div class="sp" id="sp-v9"></div></div>
+      <div class="panel ck bad"><div class="h">Event risk<span class="st wa">!</span></div><div class="v wa">CPI tomorrow</div><div class="x">08:30 ET · 00:30 MEL Sun → F49, calendars wait</div></div>
+      <div class="panel ck"><div class="h">Limits room<span class="st ok">✓</span></div><div class="v">28% of 40%</div><div class="meter"><i style="width:70%;background:var(--amber)"></i><b style="left:100%"></b></div><div class="x" style="margin-top:6px">A14 cap · stress day −6.1% (limit 10%)</div></div>
+      <div class="panel wide2" style="display:flex;flex-direction:column"><div class="ph"><h3>SPX today vs expected move</h3><span class="muted" style="font-size:11.5px">±1σ day 0.62%</span></div><div class="chart" id="c-spx"></div></div>
+      <div class="panel wide2" style="display:flex;flex-direction:column"><div class="ph"><h3>VIX term structure</h3><span class="muted" style="font-size:11.5px">today vs 5 days ago · contango</span></div><div class="chart" id="c-ts"></div></div>
+    </div>
+    <div class="nextbar" style="grid-column:1 / 3">
+      <span class="keys"><span class="k">Enter</span> next · <span class="k">1</span>–<span class="k">4</span> jump to a step · <span class="k">R</span> re-check</span>
+      <span class="spacer"></span>
+      <button class="ghost">Re-check now</button>
+      <button class="go" data-go="2">Next: manage 3 trades due →</button>
+    </div>
+  </section>
+
+  <!-- ===================== STEP 2: MANAGE ===================== -->
+  <section class="body s2" id="b2">
+    <div class="queue">
+      <div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.5px">Due today, most urgent first</div>
+      <div class="qi done"><span class="pill p-r">Exit</span><span class="nm">SPX A14 DEC26 #2</span><span class="up num">+$1,140</span><span class="why">✓ Done 14:41 · hit +7% target</span></div>
+      <div class="qi sel"><span class="pill p-r">Exit</span><span class="nm">RUT A14 JAN27</span><span class="dn num">−$1,310</span><span class="why">P&amp;L −19% of risk · stop at −20%</span></div>
+      <div class="qi"><span class="pill p-a">Decide</span><span class="nm">SPX A14 JAN27 #1</span><span class="dn num">−$620</span><span class="why">Decide line −10% · roll out in time only</span></div>
+      <div class="qi"><span class="pill p-a">Review</span><span class="nm">SPX put BWB FEB27</span><span class="up num">+$240</span><span class="why">21 DTE reached · close or hold to +10%</span></div>
+      <div class="hold"><b style="color:var(--text)">7 on Hold</b>, nothing to do today. Nearest line: SPX F49 JAN27 is $380 from its target. <span style="color:var(--blue)">Show</span></div>
+      <div class="note">Click a trade or press <span class="k">J</span>/<span class="k">K</span>. Done and skipped trades stay here, dimmed, so the list is also your record.</div>
+    </div>
+    <div class="work">
+      <div class="panel wh">
+        <span class="ttl">RUT A14 JAN27</span><span class="muted">MGN · A14 put BWB · 1 lot · 41 DTE · day 19</span>
+        <span class="spacer"></span>
+        <span class="act p-r" style="background:rgba(240,96,90,.15);color:var(--red)">EXIT TODAY</span>
+        <span class="rule" title="RUT A14: stop at −20% of max risk, or exit when VIX/VIX3M ≥ 1.00">EXITS · RUT-2</span>
+      </div>
+      <div class="panel gpanel">
+        <div class="ph"><h3>Risk graph</h3>
+          <div class="tplus" id="tp">
+            <span class="tp on" data-i="0"><i style="background:#58a6ff"></i>T+0</span>
+            <span class="tp on" data-i="1"><i style="background:#39c5bb"></i>T+7</span>
+            <span class="tp on" data-i="2"><i style="background:#b48cff"></i>T+14</span>
+            <span class="tp on" data-i="3"><i style="background:#e3a535"></i>T+28</span>
+            <span class="tp on" data-i="4"><i style="background:#8b97a6"></i>Expiry</span>
+            <span class="tp" data-all="1">All</span><span class="tp" data-none="1">None</span>
+          </div>
+        </div>
+        <div class="chart" id="c-risk"></div>
+      </div>
+      <div class="side">
+        <div class="panel">
+          <div class="ph"><h3>Plan</h3><span class="tag h">card</span></div>
+          <div class="prog"><span class="m" style="left:12%">stop</span><span class="m" style="left:50%">decide</span><span class="m" style="left:88%">target</span>
+            <i style="position:absolute;left:12%;right:12%;top:0;bottom:0;background:linear-gradient(90deg,rgba(240,96,90,.5),#30363d 40%,#30363d 60%,rgba(63,185,80,.5))"></i>
+            <span class="z" style="left:12%;background:var(--red)"></span><span class="z" style="left:88%;background:var(--green)"></span><span class="now" style="left:15%"></span></div>
+          <div class="pt" style="margin-top:10px"><div><b>P&amp;L now</b><span class="dn">−$1,310 (−19%)</span></div><div><b>Stop</b>−$1,380 (−20%)</div><div><b>Target</b>+$690 (+10%)</div><div><b>Time stop</b>21 DTE · in 20 days</div></div>
+        </div>
+        <div class="panel">
+          <div class="ph"><h3>Why exit</h3></div>
+          <div style="font-size:12.5px">Within 1% of the −20% stop with an hour left, and VIX/VIX3M rose 0.84 → 0.93 this week. The rule says exit, no adjustment for RUT A14.</div>
+        </div>
+        <div class="panel" style="flex:1;display:flex;flex-direction:column;gap:6px">
+          <div class="ph"><h3>TWS order</h3><span style="color:var(--blue);font-size:11.5px;cursor:pointer">Copy</span></div>
+          <div class="tws">SELL 1 RUT JAN16'27 BAG<br>&nbsp;+1 P2260 −2 P2210 +1 P2140<br>LMT 4.35 debit · DAY · MGN<br><span style="color:var(--dim)">mid 4.20 · nat 4.60<br>start at mid, walk 0.05</span></div>
+          <div class="note" style="margin-top:auto">Read-only hub: you place it in TWS, or send it to Stage once staging is on after cutover.</div>
+        </div>
+      </div>
+      <div class="acts2">
+        <button class="go grn">✓ Done in TWS <span class="k" style="color:#0d1117;border-color:#0d1117">D</span></button>
+        <button class="ghost amb" disabled title="Staging is off until cutover">Send close to Stage</button>
+        <button class="ghost">Skip, with a note <span class="k">S</span></button>
+        <button class="ghost">Change plan</button>
+        <span class="spacer"></span>
+        <span class="keys" style="font-size:11px;color:var(--dim)">Done or skip moves to the next trade</span>
+        <button class="go" data-go="3">Next: new entries →</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== STEP 3: ENTER ===================== -->
+  <section class="body s3" id="b3">
+    <div class="panel sizing">
+      <span><span class="muted">Size today</span> <b class="up">Full</b> <span class="muted">(VIX/VIX3M 0.88)</span></span>
+      <span><span class="muted">A14 room</span> <b>2 lots</b> <span class="muted">· 12% NAV left of 40%</span></span>
+      <span><span class="muted">Clashes with what you hold</span> <b class="up">none</b></span>
+      <span><span class="muted">Last entry</span> <b>15:45 ET</b></span>
+      <span class="spacer" style="flex:1"></span>
+      <span class="muted" style="font-size:11.5px">One best structure per strategy. Score <span class="tag h">heuristic</span> · gates <span class="tag">backtested</span></span>
+    </div>
+    <div class="cards">
+      <div class="panel pc sel">
+        <div class="top2"><span class="pill p-g">PASS</span><span class="fam">A14 put BWB · SPX</span><span class="sc up">82</span></div>
+        <div class="str">JAN15'27 · +1 P6040 −2 P5980 +1 P5890 · 41 DTE</div>
+        <div class="gate">8 of 8 gates · edge $14/day · fills the A14 slot left by DEC26 #2</div><div class="cs" id="cs1"></div>
+        <div class="nums"><div><b>Credit</b>$1.10</div><div><b>Max risk</b>$5,890</div><div><b>POP</b>76%</div><div><b>Lots</b>2</div></div>
+      </div>
+      <div class="panel pc">
+        <div class="top2"><span class="pill p-g">PASS</span><span class="fam">Fly + call diagonal · RUT</span><span class="sc">71</span></div>
+        <div class="str">FEB20'27 · 40/30 put fly + C2500/C2520 diag · 77 DTE</div>
+        <div class="gate">FLY verdict yes · 5 of 5 filters</div><div class="cs" id="cs2"></div>
+        <div class="nums"><div><b>Debit</b>$6.40</div><div><b>Max risk</b>$640</div><div><b>POP</b>62%</div><div><b>Lots</b>1</div></div>
+      </div>
+      <div class="panel pc off">
+        <div class="top2"><span class="pill p-a">WAIT</span><span class="fam">F49 put fly · SPX</span><span class="sc muted">68</span></div>
+        <div class="str">DEC19'26 · 49 DTE ladder</div>
+        <div class="gate wa">CPI tomorrow is inside 7 days → enter after the release</div><div class="cs" id="cs3"></div>
+        <div class="nums"><div><b>Debit</b>$2.85</div><div><b>Max risk</b>$285</div><div><b>POP</b>41%</div><div><b>Lots</b>—</div></div>
+      </div>
+      <div class="panel pc off">
+        <div class="top2"><span class="pill p-a">WAIT</span><span class="fam">Put calendar · SPX</span><span class="sc muted">59</span></div>
+        <div class="str">DEC19 / JAN16 · P5950</div>
+        <div class="gate wa">Event inside the front expiry</div><div class="cs" id="cs4"></div>
+        <div class="nums"><div><b>Debit</b>$18.20</div><div><b>Max risk</b>$1,820</div><div><b>POP</b>55%</div><div><b>Lots</b>—</div></div>
+      </div>
+      <div class="panel pc off">
+        <div class="top2"><span class="pill p-r">FAIL</span><span class="fam">A14 put BWB · RUT</span><span class="sc muted">54</span></div>
+        <div class="str">You're exiting RUT A14 JAN27 today</div>
+        <div class="gate no">RUT rule: no re-entry on the day of a stop</div><div class="cs" id="cs5"></div>
+        <div class="nums"><div><b>Credit</b>$0.80</div><div><b>Max risk</b>$4,620</div><div><b>POP</b>72%</div><div><b>Lots</b>—</div></div>
+      </div>
+      <div class="panel pc off">
+        <div class="top2"><span class="pill p-n">NONE</span><span class="fam">Put BWB · SPX</span><span class="sc muted">—</span></div>
+        <div class="str">No candidate passes</div>
+        <div class="gate">Best: 42 · fails "credit ≥ $0.50"</div><div class="cs" id="cs6"></div>
+        <div class="nums"><div><b>Credit</b>—</div><div><b>Max risk</b>—</div><div><b>POP</b>—</div><div><b>Lots</b>—</div></div>
+      </div>
+    </div>
+    <div class="det">
+      <div class="panel gpanel" style="flex:1">
+        <div class="ph"><h3>SPX A14 · 2 lots</h3>
+          <div class="tplus"><span class="tp on"><i style="background:#58a6ff"></i>T+0</span><span class="tp on"><i style="background:#39c5bb"></i>T+7</span><span class="tp on"><i style="background:#b48cff"></i>T+14</span><span class="tp on"><i style="background:#e3a535"></i>T+28</span><span class="tp on"><i style="background:#8b97a6"></i>Exp</span></div></div>
+        <div class="chart" id="c-entry"></div>
+      </div>
+      <div class="panel">
+        <div class="ph"><h3>Gates</h3><span class="muted" style="font-size:11.5px">8 of 8</span></div>
+        <div class="gl">
+          <span><span class="ok">✓</span> VIX9D/VIX 0.91 &lt; 0.96</span><span><span class="ok">✓</span> VIX/VIX3M 0.88 &lt; 0.95</span>
+          <span><span class="ok">✓</span> No big-move signal</span><span><span class="ok">✓</span> Term structure in contango</span>
+          <span><span class="ok">✓</span> Credit ≥ $0.75</span><span><span class="ok">✓</span> 35–60 DTE</span>
+          <span><span class="ok">✓</span> Cap room for 2 lots</span><span><span class="ok">✓</span> No clash with held trades</span>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="pt"><div><b>Total max risk</b>$11,780 · 4.6% NAV</div><div><b>Book Δ after</b>+$310 → +$1,020 / 1%</div><div><b>Exit plan</b>+7% target · stop if VIX/VIX3M ≥ 0.95</div><div><b>TWS limit</b>1.10 credit · walk 0.05</div></div>
+      </div>
+      <div style="display:flex;gap:8px">
+        <button class="go grn" style="flex:1">Add to tickets <span class="k" style="color:#0d1117;border-color:#0d1117">A</span></button>
+        <button class="ghost">Not today</button>
+        <button class="go" data-go="4">Next →</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== STEP 4: STAGE & WRAP ===================== -->
+  <section class="body s4" id="b4">
+    <div class="panel" style="grid-column:1 / 3;display:flex;gap:10px;align-items:center;border-color:rgba(227,165,53,.5)">
+      <span class="pill p-a">Staging off</span><span>Until the cutover week ends the hub doesn't send orders. Copy each order into TWS, then tick it here.</span>
+    </div>
+    <div class="panel" style="display:flex;flex-direction:column;min-height:0">
+      <div class="ph"><h3>Orders from this session</h3><span class="muted" style="font-size:11.5px">2 placed · 1 to place</span></div>
+      <div class="tk"><span class="pill p-g">placed</span><b>Close SPX A14 DEC26 #2</b><span class="muted num">14:41</span><span class="up num">+$1,140</span></div>
+      <div class="tk"><span class="pill p-g">placed</span><b>Close RUT A14 JAN27</b><span class="muted num">14:52</span><span class="dn num">−$1,355</span></div>
+      <div class="tk"><span class="pill p-a">to place</span><b>Open SPX A14 JAN15'27 × 2</b><span class="muted num">—</span><span class="ghost" style="padding:3px 10px">Copy</span>
+        <div class="tws">BUY 2 SPX JAN15'27 BAG +1 P6040 −2 P5980 +1 P5890 · LMT 1.10 credit · DAY · MGN</div></div>
+      <div class="ph" style="margin-top:10px"><h3>Before you finish</h3></div>
+      <div class="log">
+        <div><span class="ok">✓</span><span>Every due trade done or skipped with a note</span><span class="pill p-g">3 of 3</span></div>
+        <div><span class="ok">✓</span><span>Placed closes seen as fills in IBKR</span><span class="pill p-g">2 of 2</span></div>
+        <div><span class="wa">…</span><span>New SPX A14 order filled</span><span class="pill p-a">waiting</span></div>
+        <div><span class="ok">✓</span><span>IBKR ↔ ONE re-checked after the fills</span><span class="pill p-g">matched</span></div>
+        <div><span class="wa">!</span><span>ONE: add the new trade with its card name</span><span class="pill p-a">to do</span></div>
+      </div>
+      <div class="note" style="margin-top:auto">After cutover the same list gets a "Send to Stage" button per order (client 77, transmit off, you still press Transmit in TWS).</div>
+    </div>
+    <div class="panel" style="display:flex;flex-direction:column;gap:8px;min-height:0">
+      <div class="ph"><h3>Session log</h3><span class="muted" style="font-size:11.5px">goes to Review → Journal</span></div>
+      <div class="log">
+        <div><span class="muted num">14:32</span><span>Check: <b class="up">GO · normal size</b> · CPI warning</span><span class="pill p-n">auto</span></div>
+        <div><span class="muted num">14:41</span><span>Exit SPX A14 DEC26 #2 · target</span><span class="pill p-g">done</span></div>
+        <div><span class="muted num">14:52</span><span>Exit RUT A14 JAN27 · stop</span><span class="pill p-g">done</span></div>
+        <div><span class="muted num">14:55</span><span>SPX A14 JAN27 #1 · decide</span><span class="pill p-a">skipped</span></div>
+        <div style="grid-template-columns:70px 1fr"><span></span><span class="muted">"Hold to tomorrow's close, CPI first"</span></div>
+        <div><span class="muted num">15:03</span><span>Enter SPX A14 JAN15 × 2</span><span class="pill p-a">to place</span></div>
+        <div><span class="muted num">15:04</span><span>Fly + diag RUT · not today</span><span class="pill p-n">passed</span></div>
+      </div>
+      <div class="ph" style="margin-top:4px"><h3>Book before → after</h3><span class="muted" style="font-size:11.5px">P&amp;L at T+0 vs SPX move</span></div>
+      <div class="pt" style="grid-template-columns:repeat(3,1fr)"><div><b>Θ / day</b>$412 → <span class="up">$468</span></div><div><b>Δ $ per 1%</b>−$350 → <span class="up">+$1,020</span></div><div><b>Max risk</b>$18.4k → $23.2k · 9.1% NAV</div></div>
+      <div class="chart" id="c-book" style="flex:1"></div>
+    </div>
+    <div class="nextbar" style="grid-column:1 / 3">
+      <span class="keys">Nothing left undone: every due trade is done or skipped with a note, every order is placed or dropped.</span>
+      <span class="spacer"></span>
+      <button class="ghost">Back to entries</button>
+      <button class="go grn">Save log &amp; finish session</button>
+    </div>
+  </section>
+</div>
+<span class="mockbadge">MOCK · made-up numbers · 5 Dec 2026</span>
+
+<script>
+const C={blue:'#58a6ff',teal:'#39c5bb',violet:'#b48cff',amber:'#e3a535',grey:'#8b97a6',green:'#3fb950',red:'#f0605a',line:'#2a3340',muted:'#8b97a6'};
+const charts={};
+function mk(id,opt){const el=document.getElementById(id);if(!el||!el.offsetWidth)return;let c=echarts.getInstanceByDom(el)||echarts.init(el);c.setOption(opt,true);charts[id]=c;}
+const ax=(o={})=>Object.assign({axisLine:{lineStyle:{color:C.line}},axisLabel:{color:C.muted,fontSize:10},splitLine:{lineStyle:{color:'#1f2630'}}},o);
+function spark(id,ys,col,ref){mk(id,{animation:false,grid:{left:0,right:0,top:2,bottom:2},xAxis:{type:'category',show:false,data:ys.map((_,i)=>i)},yAxis:{type:'value',show:false,scale:true},
+  series:[{type:'line',data:ys,symbol:'none',lineStyle:{color:col,width:1.6},areaStyle:{color:col+'22'},markLine:ref!=null?{symbol:'none',silent:true,label:{show:false},lineStyle:{color:C.red,type:'dashed'},data:[{yAxis:ref}]}:undefined}]});}
+// a put BWB-ish payoff at several T+ horizons
+function bwb(S,k1,k2,k3,credit,t,vol){const N=x=>{const a=Math.abs(x)/Math.SQRT2,tt=1/(1+.3275911*a),y=1-(((((1.061405429*tt-1.453152027)*tt)+1.421413741)*tt-.284496736)*tt+.254829592)*tt*Math.exp(-a*a);return .5*(1+(x<0?-y:y));};
+  const put=(K)=>{if(t<=0)return Math.max(K-S,0);const sd=vol*Math.sqrt(t),d1=(Math.log(S/K)+.5*sd*sd)/sd;return K*N(-(d1-sd))-S*N(-d1);};
+  return (put(k1)-2*put(k2)+put(k3)+credit)*100;}
+function riskSeries(spot,k,credit,dtes,lots){const xs=[];for(let s=spot*0.9;s<=spot*1.06;s+=spot*0.0025)xs.push(+s.toFixed(0));
+  return dtes.map(d=>xs.map(s=>[s,Math.round(lots*bwb(s,k[0],k[1],k[2],credit,d/365,0.16+(d>0?0:0)))]));}
+let riskOn=[true,true,true,true,true];
+const COLS=[C.blue,C.teal,C.violet,C.amber,C.grey],NAMES=['T+0','T+7','T+14','T+28','Expiry'];
+function riskChart(id,spot,k,credit,dtes,lots,pnlNow,on){let ser=riskSeries(spot,k,credit,dtes,lots);
+  if(typeof pnlNow==='number'){const near=ser[0].reduce((a,b)=>Math.abs(b[0]-spot)<Math.abs(a[0]-spot)?b:a);const off=pnlNow-near[1];ser=ser.map(d=>d.map(([x,y])=>[x,y+off]));}
+  mk(id,{animation:false,grid:{left:58,right:14,top:14,bottom:28},tooltip:{trigger:'axis',backgroundColor:'#151b23',borderColor:C.line,textStyle:{color:'#e6edf3',fontSize:11}},
+    xAxis:ax({type:'value',min:'dataMin',max:'dataMax',splitLine:{show:false}}),yAxis:ax({type:'value',axisLabel:{color:C.muted,fontSize:10,formatter:v=>(v<0?'−$':'$')+Math.abs(v).toLocaleString()}}),
+    series:ser.map((d,i)=>({name:NAMES[i],type:'line',data:on[i]?d:[],symbol:'none',lineStyle:{color:COLS[i],width:i==4?1.4:1.8,type:i==4?'dashed':'solid'},
+      markLine:i==0?{symbol:'none',silent:true,data:[{xAxis:spot,lineStyle:{color:'#e6edf3',type:'dotted'},label:{color:C.muted,fontSize:10,formatter:'now '+spot}},{yAxis:0,lineStyle:{color:'#5d6875'},label:{show:false}}]}:undefined,
+      markPoint:i==0&&pnlNow!=null?{symbol:'circle',symbolSize:9,itemStyle:{color:C.red},label:{show:false},data:[{coord:ser[0].reduce((a,b)=>Math.abs(b[0]-spot)<Math.abs(a[0]-spot)?b:a)}]}:undefined}))});}
+function draw(){
+  spark('sp-big',[2,1,1,0,0,0,1,0,0,0,0,0],C.green);
+  spark('sp-reg',[5880,5902,5895,5930,5948,5940,5975,5990,6001,5996,6020,6031],C.green);
+  spark('sp-ivts',[.84,.85,.83,.86,.88,.87,.9,.91,.89,.88,.87,.88],C.blue,.95);
+  spark('sp-v9',[.86,.9,.88,.93,.95,.92,.9,.94,.92,.9,.89,.91],C.blue,.96);
+  // SPX intraday with expected-move band
+  const t=[],p=[],up=[],dn=[];let x=6006;for(let i=0;i<=63;i++){const h=9.5+i*0.1;t.push(Math.floor(h)+':'+String(Math.round((h%1)*60)).padStart(2,'0'));x+=Math.sin(i/5)*2.2+(Math.random()-.45)*2.4;p.push(i<=53?+x.toFixed(1):null);up.push(6006*1.0062);dn.push(6006*0.9938);}
+  mk('c-spx',{animation:false,grid:{left:46,right:10,top:8,bottom:22},xAxis:ax({type:'category',data:t,axisLabel:{color:C.muted,fontSize:10,interval:9}}),yAxis:ax({type:'value',scale:true}),
+    series:[{type:'line',data:up,symbol:'none',lineStyle:{color:C.amber,type:'dashed',width:1}},{type:'line',data:dn,symbol:'none',lineStyle:{color:C.amber,type:'dashed',width:1}},
+      {type:'line',data:p,symbol:'none',lineStyle:{color:C.blue,width:1.8},areaStyle:{color:'rgba(88,166,255,.08)'},markArea:{silent:true,itemStyle:{color:'rgba(227,165,53,.07)'},data:[[{xAxis:'14:30'},{xAxis:t[t.length-1]}]]}}]});
+  mk('c-ts',{animation:false,grid:{left:34,right:10,top:8,bottom:22},legend:{right:0,top:0,textStyle:{color:C.muted,fontSize:10},itemHeight:2},xAxis:ax({type:'category',data:['VIX9D','VIX','VIX3M','VIX6M','VX F1','VX F2']}),yAxis:ax({type:'value',scale:true}),
+    series:[{name:'today',type:'line',data:[13.5,14.8,16.8,18.1,16.2,17.9],lineStyle:{color:C.blue,width:2},itemStyle:{color:C.blue}},{name:'5d ago',type:'line',data:[15.9,16.4,17.6,18.6,17.1,18.4],lineStyle:{color:C.grey,type:'dashed'},itemStyle:{color:C.grey}}]});
+  riskChart('c-risk',2232,[2260,2210,2140],0.75,[41,34,27,13,0],1,-1310,riskOn);
+  riskChart('c-entry',6052,[6040,5980,5890],1.10,[41,34,27,13,0],2,null,[1,1,1,1,1]);
+  const mv=[];for(let m=-6;m<=4.01;m+=0.25)mv.push(+m.toFixed(2));
+  mk('c-book',{animation:false,grid:{left:56,right:10,top:16,bottom:22},legend:{right:0,top:0,textStyle:{color:C.muted,fontSize:10}},xAxis:ax({type:'category',data:mv.map(m=>m+'%'),axisLabel:{color:C.muted,fontSize:10,interval:7}}),yAxis:ax({type:'value',axisLabel:{color:C.muted,fontSize:10,formatter:v=>(v<0?'−$':'$')+Math.abs(v/1000)+'k'}}),
+    series:[{name:'before',type:'line',symbol:'none',data:mv.map(m=>-350*m-260*m*m),lineStyle:{color:C.grey,type:'dashed'}},{name:'after',type:'line',symbol:'none',data:mv.map(m=>1020*m-330*m*m),lineStyle:{color:C.blue,width:2},markLine:{symbol:'none',silent:true,label:{show:false},lineStyle:{color:'#5d6875'},data:[{yAxis:0}]}}]});
+  const shapes=[[6052,[6040,5980,5890],1.1,1],[2290,[2240,2200,2160],-2.2,1],[6052,[6000,5950,5900],-2.85,1],[6052,[5950,5950,5950],0,1],[2232,[2210,2170,2100],0.8,1],[6052,[6000,5940,5850],0.3,1]];
+  shapes.forEach((sh,j)=>{const xs=[];for(let x=sh[0]*0.93;x<=sh[0]*1.04;x+=sh[0]*0.004)xs.push(x);
+    const ys=j===3?xs.map(x=>Math.round(1600*Math.exp(-Math.pow((x-5950)/90,2))-500)):xs.map(x=>Math.round(bwb(x,sh[1][0],sh[1][1],sh[1][2],sh[2],0,0.16)));
+    const col=j<2?C.blue:C.grey;
+    mk('cs'+(j+1),{animation:false,grid:{left:0,right:0,top:4,bottom:2},xAxis:{type:'category',show:false,data:xs},yAxis:{type:'value',show:false},
+      series:[{type:'line',data:ys,symbol:'none',lineStyle:{color:col,width:1.6},areaStyle:{color:col+'1f'},markLine:{symbol:'none',silent:true,label:{show:false},lineStyle:{color:'#5d6875',type:'dotted'},data:[{yAxis:0}]}}]});});
+}
+function show(n){document.querySelectorAll('.body').forEach(b=>b.classList.toggle('on',b.id==='b'+n));
+  document.querySelectorAll('.step').forEach(s=>{const k=+s.dataset.go;s.classList.toggle('cur',k===n);});
+  requestAnimationFrame(()=>{draw();Object.values(charts).forEach(c=>c.resize());});}
+document.querySelectorAll('[data-go]').forEach(e=>e.addEventListener('click',()=>show(+e.dataset.go)));
+document.querySelectorAll('#tp .tp').forEach(e=>e.addEventListener('click',()=>{if(e.dataset.all)riskOn=[1,1,1,1,1].map(Boolean);else if(e.dataset.none)riskOn=[0,0,0,0,0].map(Boolean);else riskOn[+e.dataset.i]=!riskOn[+e.dataset.i];
+  document.querySelectorAll('#tp .tp[data-i]').forEach(t=>t.classList.toggle('on',riskOn[+t.dataset.i]));draw();}));
+document.addEventListener('keydown',e=>{if(/^[1-4]$/.test(e.key))show(+e.key);});
+show(+(location.hash.replace('#','')||1));
+</script>
+</body>
+</html>

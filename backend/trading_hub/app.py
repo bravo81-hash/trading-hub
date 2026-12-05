@@ -17,6 +17,7 @@ from trading_hub.api import positions as positions_api
 from trading_hub.api import review as review_api
 from trading_hub.api import risk as risk_api
 from trading_hub.api import risk_trades as risk_trades_api
+from trading_hub.api import session as session_api
 from trading_hub.api import stage as stage_api
 from trading_hub.api import stocks as stocks_api
 from trading_hub.api import system as system_api
@@ -26,7 +27,7 @@ from trading_hub.core.tws import TwsService, port_mode
 from trading_hub.market import service as market_service
 from trading_hub.system import update
 
-TABS = ["desk", "positions", "risk", "market", "index", "stocks", "review"]
+TABS = ["session", "desk", "positions", "risk", "market", "index", "stocks", "review"]
 
 
 @asynccontextmanager
@@ -66,6 +67,7 @@ app.include_router(index_api.router)  # C5 Index
 app.include_router(desk_api.router)  # C8 Desk
 app.include_router(system_api.router)  # C9 System
 app.include_router(alerts_api.router)  # TradingView alert inbox (read-only)
+app.include_router(session_api.router)  # Session: guided last-hour workflow
 app.include_router(stage_api.router)  # C10 Stage (tickets only; orders are placed by the staging process)
 # Added first so it sits inside localhost_only: the host check runs before any kept answer is served.
 app.middleware("http")(respcache.middleware)

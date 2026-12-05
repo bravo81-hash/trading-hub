@@ -78,8 +78,8 @@ def session_phase(now: datetime | None = None) -> str:
 
 
 def landing_tab(now: datetime | None = None) -> str:
-    """Bhavik's rule (2 Dec 2026): open on Index in the last hour, otherwise Desk."""
-    return "index" if session_phase(now) == "last_hour" else "desk"
+    """Open on Session in the last-hour window, otherwise Desk (Bhavik 5 Dec 2026; was Index from 2 Dec)."""
+    return "session" if session_phase(now) == "last_hour" else "desk"
 
 
 def minutes_to_last_hour(now: datetime | None = None) -> int | None:
