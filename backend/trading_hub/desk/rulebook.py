@@ -62,8 +62,10 @@ def book(limits_now: dict) -> dict:
            "One decision, one size. Different lots per account made the two books drift apart and doubled the tracking.", YOU2 + " (my choice of the smaller account)"),
         _r("Readiness scales it", "Full, three-quarter, half, quarter or stand aside: only the readiness bar changes the size.", "The lots on the ladder are the full-size lots times the readiness step.",
            "One size authority. No other panel, signal or feeling adds to or cuts the size.", "You, 22 Oct 2026", "Market → Readiness"),
-        _r("Target", f"Close at +{R['target']:g}% of margin.", "A resting order can do this while you sleep: the Trade plan gives the price.",
-           "Over 17 years the target is what makes the strategy work: with no target the model earns about 1% a year. +7% beat +10% and beat holding longer.", YOU2, "Risk & P&L → Plans"),
+        _r("Target", f"SPX: close at +{R['target']:g}% of margin. RUT: +{PLAN_CARDS['A14']['tp_by']['RUT']:g}%.", "A resting order can do this while you sleep: the Trade plan gives the price.",
+           "Over 17 years the target is what makes the strategy work: with no target the model earns about 1% a year. For SPX +7% beat +10% and beat holding longer. "
+           "For RUT +10% was a little better in both halves of the model test, and in both halves of your own 38 closed RUT A14s (5 Dec 2026).",
+           YOU2 + "; RUT +10% approved 5 Dec 2026", "Risk & P&L → Plans"),
         _r("Hard stop", f"RUT: close at −{R['stop']:g}% of margin. SPX: the same stop counts only when VIX ÷ VIX3M closed at {PLAN_CARDS['A14']['stop_ivts']['SPX']:g} or more that day; below it the plan says Review.",
            "Checked every day, not only on adjustment days. If the term structure is unknown the stop counts. Under Review the time stop and pace exit still apply.",
            "Checking stops only on window days tripled the trades that lost more than half their margin (0.6% to 1.8%). "
@@ -144,6 +146,7 @@ def book(limits_now: dict) -> dict:
         cal = "*" in (c.get("regime_exit") or {})
         bits = [f"target +{c['tp']:g}%" if c.get("tp") else "", f"stop −{abs(c['stop']):g}%" if c.get("stop") else "no P&L stop",
                 f"out by {c['time_dte']} DTE" if c.get("time_dte") is not None else "out at 2/3 of the duration" if c.get("time_frac") else "no time stop",
+                f"out by day {c['max_days']} in the trade" if c.get("max_days") else "",
                 "close below the shorts (75+ day entries)" if c.get("below_shorts_from_dte") else "",
                 f"close when VIX ÷ VIX3M ≥ {c['regime_exit']['*']:.2f}" if cal else "", how.get(c.get("adjust"), "")]
         if name == "Put BWB":
@@ -153,7 +156,9 @@ def book(limits_now: dict) -> dict:
         else:
             why = ("Set from your own closed trades in ONE on 24 Oct. The model can't price two expiries well enough to test these. "
                    "The curve exit is my judgement, untested: backwardation is front volatility rising above back, which is what hurts a structure short the front month."
-                   + (" The −15% stop is my judgement too (it had none)." if name == "Flyagonal" else ""))
+                   + (" The −15% stop is my judgement too (it had none)." if name == "Flyagonal" else "")
+                   + (" Day 45 (5 Dec 2026, your 14 closed Allantis trades, one calm stretch): they peaked around +14% near day 25-30 and "
+                      "closed near +2% after 66 days; closing by day 45 was better in both halves." if c.get("max_days") else ""))
             who = DESK + " (from your ONE history); curve exit " + EXITS + " (untested)"
         cards.append(_r(name, " · ".join(b for b in bits if b) + ".", "The Trade plan labels each open trade from its card.", why, who, "Risk & P&L → Plans"))
 

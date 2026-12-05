@@ -150,7 +150,7 @@ after costs. "Both halves" = 2009-17 and 2018-26.
 
 | Rule | Status | Finding | Proposal |
 |---|---|---|---|
-| Target +7% of margin | EXISTING | +5 and +10 were worse for SPX in both halves; for RUT +10 was a little better in both halves (+2.30% vs +1.77%) with a worse tail | **Keep +7** (RUT +10 is a small, optional change) |
+| Target +7% of margin | EXISTING | +5 and +10 were worse for SPX in both halves; for RUT +10 was a little better in both halves (+2.30% vs +1.77%) with a worse tail | **Keep +7** (RUT +10 is a small, optional change). **5 Dec update:** RUT moved to +10 after the replay on your own trades also favoured it in both halves (LIFECYCLE.md) |
 | Hard stop −20% | EXISTING | SPX: **the stop is the most expensive rule.** No stop earned +4.06% a trade vs +2.07% (difference +2.0, 95% range +0.5 to +3.8), better in both halves, with a smaller ladder drawdown in the model. RUT: no stop doubles the bad tail (worst 5% −64% vs −37%) | **SPX: fire the −20% stop only when VIX/VIX3M ≥ 0.95 that day** (NEW, tested: +2.36% vs +2.07%, better in both halves, same worst trade −46%). Below 0.95 a −20% breach shows "Review", and the time stop and pace exit still apply. **RUT: keep −20% always.** |
 | Time stop 7 DTE | EXISTING | 14 and 21 DTE were slightly worse | **Keep** |
 | Pace exit (slow, close at green) | EXISTING (you tested it 11 Nov) | Without it the average is a little higher, per day about the same | **Keep** (it frees margin; your earlier test agreed) |
@@ -221,3 +221,8 @@ Allantis (fly + call calendar), TimeEdge, Triple Cal, TimeZone, HV7 and Flyagona
 - Index: model prices, daily closes; the stop can't see intraday moves; costs as in `review/backtest.py`.
 - The A14 adjustment test approximates the ±3 delta band with a 1.5% index move from the tent's centre.
 - Nothing here was fitted on 2018-26 except where noted: every proposal was checked in both halves.
+
+## Update 5 Dec 2026: lifecycle review
+
+A replay on your 148 closed trades (`docs/research/LIFECYCLE.md`) changed two cards and kept the rest above:
+RUT A14 target +7 → +10% of margin, and Allantis closes by day 45 in the trade. The hub now stores daily trade marks.

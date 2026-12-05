@@ -32,7 +32,7 @@ export default function PlansView() {
     { key: "t", label: "Target", align: "r", render: (r) => <span className="num">{pct(r.plan.tp, true)}</span> },
     { key: "d", label: "Decide", align: "r", render: (r) => <V v={pct(r.plan.decide, true)} why="this card has no decide line" /> },
     { key: "s", label: "Stop", align: "r", render: (r) => <V v={pct(r.plan.stop, true)} why="this card has no stop: watch the time stop" /> },
-    { key: "dte", label: "DTE / time stop", align: "r", render: (r) => <span className="num">{r.plan.dte} / <V v={r.plan.time_dte != null ? String(r.plan.time_dte) : null} why="no time stop on this card" /></span> },
+    { key: "dte", label: "DTE / time stop", align: "r", render: (r) => <span className="num">{r.plan.dte} / <V v={r.plan.time_dte != null ? String(r.plan.time_dte) : null} why="no time stop on this card" />{r.plan.max_days != null && <span className="muted"> · day {r.plan.dit ?? "?"} of {r.plan.max_days}</span>}</span> },
     { key: "c", label: "Close at", align: "r", render: (r) => <V v={r.plan.close_at ? `${r.plan.close_at.side} ${num(r.plan.close_at.px, 2)}` : null} why="needs marks and a ratio" /> },
     { key: "lv", label: "Index at stop", align: "r", render: (r) => <V v={lvl(r.plan.at.stop)} why="no stop, or not reachable in ±25%" /> },
     { key: "adj", label: "Adjust?", render: (r) => <span title={r.plan.adj.why}>{r.plan.adj.ok}</span> },
@@ -52,10 +52,10 @@ export default function PlansView() {
             <div key={k} className="panel" style={{ padding: "7px 9px", background: "var(--panel2)" }}>
               <div className="ph" style={{ marginBottom: 4 }}><h3>{k}</h3><span className="tag">heuristic</span></div>
               <div className="num" style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: "2px 10px", fontSize: 12 }}>
-                <span className="muted">Target</span><span>{pct(Number(c.tp), true)}</span>
+                <span className="muted">Target</span><span>{pct(Number(c.tp), true)}{c.tp_by ? Object.entries(c.tp_by as Record<string, number>).map(([u, v]) => ` · ${u} ${pct(Number(v), true)}`).join("") : ""}</span>
                 <span className="muted">Decide</span><V v={c.decide != null ? pct(Number(c.decide), true) : null} why="no decide line" />
                 <span className="muted">Stop</span><V v={c.stop != null ? pct(Number(c.stop), true) : null} why="no stop on this card" />
-                <span className="muted">Time stop</span><V v={c.time_dte != null ? `${c.time_dte} DTE` : c.time_frac != null ? `${pct(100 * Number(c.time_frac), false, 0)} of DTE` : null} why="none" />
+                <span className="muted">Time stop</span><V v={[c.time_dte != null ? `${c.time_dte} DTE` : c.time_frac != null ? `${pct(100 * Number(c.time_frac), false, 0)} of DTE` : null, c.max_days != null ? `day ${c.max_days}` : null].filter(Boolean).join(" or ") || null} why="none" />
                 <span className="muted">Adjust</span><span>{String(c.adjust ?? "—")}</span>
               </div>
             </div>

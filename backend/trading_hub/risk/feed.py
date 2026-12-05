@@ -135,13 +135,17 @@ def build(one_trades: list[dict], trade_rows: list[dict], marks: list[dict], acc
     ``usd_rates`` {alias: account currency per US$} from IBKR (a non-USD account without one keeps no rate).
 
     `one_pnl` is the P&L already realised by closed legs. ONE's report doesn't break that out, so it
-    is 0 only for a trade with no closed leg (or, from a Detail Report, no reducing transaction); otherwise the
-    trade is flagged `realized_missing`."""
+    is 0 only for a trade with no closed leg; otherwise the trade is flagged `realized_missing`. A Detail Report
+    carries every fill, so there it is the realised P&L of the reducing fills less all commissions
+    (one_reader `realized`) and the trade is priced."""
     heads = {(r["account"], r["trade_id"]): r for r in trade_rows}
     closed: dict[tuple, int] = {}
     closed_tx: dict[tuple, int] = {}
+    realized: dict[tuple, float] = {}
     for lg in one_legs:
         k = (lg["account"], lg.get("trade_id"))
+        if lg.get("is_open") and "realized" in lg:
+            realized[k] = lg["realized"]
         if not lg.get("is_open"):
             closed[k] = closed.get(k, 0) + 1
         elif lg.get("closed_tx"):  # Detail Report: reducing transactions folded into the open legs (one_reader)
@@ -168,13 +172,16 @@ def build(one_trades: list[dict], trade_rows: list[dict], marks: list[dict], acc
                          "mark": {"mid": m["mid"], "iv": m["iv"], "quote": m.get("quote")} if m else None})
         margin = head.get("margin")
         n_closed = closed.get((t["account"], t["trade_id"]), 0)
+        real = realized.get((t["account"], t["trade_id"]))
         trades.append({"id": f"{alias}:{t['trade_id']}", "trade_id": t["trade_id"], "name": t["trade_name"],
                        "account": alias, "underlying": t["underlying"],
                        "strategy": _strategy(t["account"], t["trade_name"]),  # None: no card applies (counted below)
                        "spot": spots[0] if spots else None,
                        "margin": margin if ok(margin) and margin > 0 else None,
                        "opened": _opened(head.get("open_date"), one_tz), "legs": legs,
-                       "one_pnl": None if n_closed else 0.0, "realized_missing": bool(n_closed), "closed_legs": n_closed})
+                       "one_key": f"{t['account']}#{t['trade_id']}",  # the Review journal's key for this trade
+                       "one_pnl": real if real is not None else None if n_closed else 0.0,
+                       "realized_missing": bool(n_closed) and real is None, "closed_legs": n_closed})
     margins = {a: {"nav": b.get("NetLiquidation"), "excess": b.get("ExcessLiquidity"),
                    "available": b.get("AvailableFunds"), "maint": b.get("MaintMarginReq"),
                    "currency": b.get("currency"), "rate": _rate(b.get("currency"), (usd_rates or {}).get(a))}

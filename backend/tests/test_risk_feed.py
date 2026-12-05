@@ -241,6 +241,12 @@ def test_detail_report_reductions_mark_realized_missing_and_no_margin_is_listed(
     assert len(legs) == 1 and legs[0]["qty"] == -1 and legs[0]["closed_tx"] == 1
     raw = cycle()["_feed"]
     t = feed.build(one_trades(), ROWS, raw["marks"], ONE_MAP, raw["balances"], NOW, legs)["trades"][0]
+    # sold 2 at 10, bought 1 back at 4: +$600 realised at the average cost (LIFECYCLE.md: adjusted trades get priced)
+    assert not t["realized_missing"] and t["one_pnl"] == pytest.approx(600.0) and t["closed_legs"] == 1
+    assert t["one_key"] == "Margin#41"
+    bad = [tx[0], {**tx[1], "open_price": 0.0, "open_price_missing": True}]
+    t = feed.build(one_trades(), ROWS, raw["marks"], ONE_MAP, raw["balances"], NOW,
+                   one_reader._collapse_detail_transactions(bad))["trades"][0]
     assert t["realized_missing"] and t["one_pnl"] is None
     assert "closed_tx" not in one_reader._collapse_detail_transactions(tx[:1])[0]
     tr = one_trades()[:1]
