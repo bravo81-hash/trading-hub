@@ -87,13 +87,17 @@ def test_pace_and_plan_match_od(tid):
         return
     assert (p["act"], p["label"], p["pri"], p["adj"]["ok"], p["dte"], bool(p.get("partial"))) == \
         (gp["act"], gp["label"], gp["pri"], gp["adj"], gp["dte"], gp["partial"])
-    assert (p["tp"], p["decide"], p["stop"]) == (gp["tp"], gp["decide"], gp["stop"])
+    # 5 Dec 2026 (LIFECYCLE.md): RUT A14 target +10, where options-desk kept +7
+    want_tp = 10 if (t.get("strategy"), t.get("underlying")) == ("A14", "RUT") and gp["tp"] == 7 else gp["tp"]
+    assert (p["tp"], p["decide"], p["stop"]) == (want_tp, gp["decide"], gp["stop"])
     if gp["delta"] is not None:
         assert p["delta"] == pytest.approx(gp["delta"], rel=1e-4, abs=1e-3)
-    for mine, theirs in ((p["close_at"], gp["order"]), (p["stop_close_at"], gp["stopPx"])):
+    for mine, theirs, same_level in ((p["close_at"], gp["order"], want_tp == gp["tp"]), (p["stop_close_at"], gp["stopPx"], True)):
         assert (mine is None) == (theirs is None)
         if theirs:
             assert (mine["side"], mine["units"], mine["shape"]) == (theirs["side"], theirs["units"], theirs["shape"])
+            if not same_level:  # the target moved, so the target order's price does too
+                continue
             assert mine["px"] == pytest.approx(theirs["px"], abs=1e-9) and mine["total"] == pytest.approx(theirs["total"])
     for k in ("decide", "stop", "stopIv"):
         mk = {"stopIv": "stop_iv"}.get(k, k)
