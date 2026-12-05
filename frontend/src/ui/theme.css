@@ -124,6 +124,7 @@ tr.sel td:first-child { box-shadow: inset 2px 0 0 var(--blue); }
 /* buttons, code */
 .btn { padding: 7px 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); font-size: 12px; text-align: center; }
 .btn.amb { border-color: var(--amber); color: var(--amber); }
+.btn.primary { border-color: var(--blue); background: var(--blue); color: var(--bg); font-weight: 600; }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
 .tws { font-family: ui-monospace, Consolas, monospace; font-size: 11px; line-height: 1.45; background: var(--code); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; color: var(--code-text); white-space: pre; overflow: auto; }
 .note { font-size: 10.5px; color: var(--dim); }

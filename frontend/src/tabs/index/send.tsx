@@ -35,8 +35,8 @@ export function SendToStage({ combos, symbol, account, strategy, name }: { combo
         </div>
       ))}
       <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
-        <button onClick={send} disabled={account === "All"} title={account === "All" ? "Pick one account in the top bar" : undefined}>Send to Stage</button>
-        {msg?.tone === "g" && <button onClick={() => go("stage")}>Open Stage</button>}
+        <button className="btn primary" onClick={send} disabled={account === "All"} title={account === "All" ? "Pick one account in the top bar" : undefined}>Send to Stage</button>
+        {msg?.tone === "g" && <button className="btn" onClick={() => go("stage")}>Open Stage</button>}
       </div>
       {msg && <Banner tone={msg.tone} title={msg.text} />}
     </div>

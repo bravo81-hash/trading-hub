@@ -69,7 +69,7 @@ export default function IndexTab() {
           {msg && <span className="muted" style={{ fontSize: 12 }}>{msg}</span>}
           <FreshChip f={m.freshness} label="Chain" />
           <span className="muted" style={{ fontSize: 12 }}>{m.chain_ts ? `fetched ${m.chain_ts.slice(11, 16)} ET` : "no chain yet"} · account {account}</span>
-          <button onClick={fetchChain}>Fetch chains</button></span>
+          <button className="btn" onClick={fetchChain}>Fetch chains</button></span>
       </div>
       <View key={`${sub}-${gen}-${account}`} />
     </>
