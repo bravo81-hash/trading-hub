@@ -1,0 +1,44 @@
+tickers 614 etfs ['DIA', 'IWM', 'QQQ', 'SMH', 'SPY', 'XHB', 'XLB', 'XLC', 'XLE', 'XLF', 'XLI', 'XLK', 'XLP', 'XLRE', 'XLU', 'XLV', 'XLY']
+
+=== stocks {'ma': 'ma40', 'trend': 'down', 'entry': 'reversal'}
+A full exit at 50w, close-stop   ALL n=2875 mean  +2.20 med  +1.78 win   64% worst5  -21.5 | 17-21 n= 911 mean  +3.65 med  +1.84 win   67% worst5  -20.3 | 22-26 n=1964 mean  +1.53 med  +1.74 win   63% worst5  -21.7 | avgR +0.13 wk 4
+B half at 50w, trail 20w         ALL n=2875 mean  +7.36 med  -1.29 win   44% worst5  -21.5 | 17-21 n= 911 mean  +9.09 med  -1.11 win   45% worst5  -20.4 | 22-26 n=1964 mean  +6.56 med  -1.35 win   44% worst5  -21.7 | avgR +0.65 wk 11
+C B with stop under signal low   ALL n=2875 mean  +8.46 med  -1.35 win   45% worst5  -20.0 | 17-21 n= 911 mean +11.71 med  -1.03 win   47% worst5  -20.6 | 22-26 n=1964 mean  +6.95 med  -1.66 win   44% worst5  -19.6 | avgR +0.47 wk 12
+   ETFs only: n=  24 mean +11.69 med  +0.45 win   54% worst5   -4.6  stocks only: n=2851 mean  +8.43 med  -1.37 win   45% worst5  -20.0
+D no target, trail 20w           ALL n=2875 mean +11.13 med  -4.23 win   35% worst5  -22.9 | 17-21 n= 911 mean +13.68 med  -3.78 win   36% worst5  -22.4 | 22-26 n=1964 mean  +9.94 med  -4.34 win   35% worst5  -23.0 | avgR +1.08 wk 10
+E hold 26w (edge check)          ALL n=2875 mean +11.36 med  -5.81 win   33% worst5  -26.0 | 17-21 n= 911 mean +15.96 med  -5.33 win   36% worst5  -25.1 | 22-26 n=1964 mean  +9.23 med  -6.10 win   32% worst5  -26.2 | avgR +1.10 wk 13
+
+=== stocks {'ma': 'ma40', 'trend': 'up', 'entry': 'reversal'}
+A full exit at 50w, close-stop   ALL n=3190 mean  +4.60 med  -2.37 win   48% worst5  -29.5 | 17-21 n=1230 mean  +4.29 med  -0.10 win   49% worst5  -30.4 | 22-26 n=1960 mean  +4.80 med  -3.31 win   48% worst5  -29.0 | avgR +0.23 wk 9
+B half at 50w, trail 20w         ALL n=3190 mean  +7.08 med  -3.80 win   43% worst5  -29.6 | 17-21 n=1230 mean  +6.58 med  -3.36 win   43% worst5  -30.4 | 22-26 n=1960 mean  +7.40 med  -4.04 win   42% worst5  -29.0 | avgR +0.46 wk 13
+C B with stop under signal low   ALL n=3190 mean  +6.66 med  -5.68 win   40% worst5  -23.2 | 17-21 n=1230 mean  +6.35 med  -5.65 win   40% worst5  -22.2 | 22-26 n=1960 mean  +6.86 med  -5.71 win   39% worst5  -23.7 | avgR +0.37 wk 12
+   ETFs only: n=  14 mean +20.06 med +16.29 win   93% worst5   +4.6  stocks only: n=3176 mean  +6.60 med  -5.79 win   39% worst5  -23.2
+D no target, trail 20w           ALL n=3190 mean  +7.41 med  -3.82 win   38% worst5  -23.5 | 17-21 n=1230 mean  +6.99 med  -3.50 win   38% worst5  -22.9 | 22-26 n=1960 mean  +7.68 med  -4.07 win   37% worst5  -23.7 | avgR +0.60 wk 10
+E hold 26w (edge check)          ALL n=3190 mean +10.48 med  -7.01 win   34% worst5  -30.0 | 17-21 n=1230 mean +11.73 med  -6.89 win   34% worst5  -30.4 | 22-26 n=1960 mean  +9.69 med  -7.16 win   34% worst5  -29.4 | avgR +0.80 wk 14
+
+=== stocks {'ma': 'ma200', 'trend': 'down', 'entry': 'reversal'}
+A full exit at 50w, close-stop   ALL n=1763 mean  +0.98 med  +1.58 win   54% worst5  -25.8 | 17-21 n=  66 mean  -6.25 med  -8.36 win   33% worst5  -25.7 | 22-26 n=1697 mean  +1.27 med  +2.04 win   55% worst5  -25.7 | avgR +0.12 wk 6
+B half at 50w, trail 20w         ALL n=1763 mean  +5.83 med  -1.88 win   47% worst5  -25.8 | 17-21 n=  66 mean  -6.93 med  -8.36 win   27% worst5  -25.7 | 22-26 n=1697 mean  +6.32 med  -1.25 win   47% worst5  -25.7 | avgR +0.55 wk 12
+C B with stop under signal low   ALL n=1763 mean  +6.25 med  -3.02 win   45% worst5  -21.0 | 17-21 n=  66 mean  -6.10 med  -9.47 win   27% worst5  -22.7 | 22-26 n=1697 mean  +6.73 med  -2.56 win   46% worst5  -20.6 | avgR +0.36 wk 12
+   ETFs only: n=  26 mean  +2.92 med  +0.18 win   50% worst5  -12.8  stocks only: n=1737 mean  +6.30 med  -3.24 win   45% worst5  -21.1
+D no target, trail 20w           ALL n=1763 mean  +8.94 med  -3.98 win   38% worst5  -23.5 | 17-21 n=  66 mean  -7.22 med  -8.36 win   21% worst5  -28.0 | 22-26 n=1697 mean  +9.57 med  -3.82 win   39% worst5  -23.1 | avgR +0.82 wk 10
+E hold 26w (edge check)          ALL n=1763 mean  +7.56 med  -6.52 win   35% worst5  -28.3 | 17-21 n=  66 mean  -7.06 med -11.88 win   17% worst5  -28.0 | 22-26 n=1697 mean  +8.13 med  -6.28 win   36% worst5  -28.2 | avgR +0.81 wk 15
+
+=== stocks {'ma': 'ma200', 'trend': 'up', 'entry': 'reversal'}
+A full exit at 50w, close-stop   ALL n= 846 mean  +3.82 med  +2.36 win   61% worst5  -27.2 | 17-21 n= 139 mean  +3.28 med  +1.25 win   58% worst5  -23.1 | 22-26 n= 707 mean  +3.92 med  +2.49 win   61% worst5  -28.4 | avgR +0.39 wk 7
+B half at 50w, trail 20w         ALL n= 846 mean  +6.76 med  +1.66 win   54% worst5  -27.2 | 17-21 n= 139 mean  +5.26 med  -0.22 win   50% worst5  -23.1 | 22-26 n= 707 mean  +7.05 med  +1.79 win   55% worst5  -28.4 | avgR +0.73 wk 11
+C B with stop under signal low   ALL n= 846 mean  +6.38 med  +0.59 win   51% worst5  -19.9 | 17-21 n= 139 mean  +3.79 med  -0.99 win   47% worst5  -20.2 | 22-26 n= 707 mean  +6.89 med  +0.94 win   52% worst5  -19.6 | avgR +0.44 wk 11
+   ETFs only: n=   4 mean +20.23 med +13.69 win  100% worst5   +4.0  stocks only: n= 842 mean  +6.32 med  +0.39 win   51% worst5  -19.9
+D no target, trail 20w           ALL n= 846 mean  +7.94 med  -2.03 win   44% worst5  -24.3 | 17-21 n= 139 mean  -1.72 med  -3.53 win   40% worst5  -24.2 | 22-26 n= 707 mean  +9.83 med  -1.87 win   45% worst5  -24.5 | avgR +1.02 wk 11
+E hold 26w (edge check)          ALL n= 846 mean +10.16 med  -6.44 win   40% worst5  -30.5 | 17-21 n= 139 mean  +4.76 med  -8.23 win   32% worst5  -26.5 | 22-26 n= 707 mean +11.22 med  -5.83 win   42% worst5  -30.8 | avgR +1.09 wk 16
+
+=== stocks {'ma': 'ma40', 'trend': 'down', 'entry': 'reclaim'}
+A full exit at 50w, close-stop   ALL n=2515 mean  +2.44 med  +1.92 win   67% worst5  -21.9 | 17-21 n= 856 mean  +4.48 med  +1.91 win   69% worst5  -20.1 | 22-26 n=1659 mean  +1.38 med  +1.92 win   65% worst5  -22.1 | avgR +0.10 wk 5
+B half at 50w, trail 20w         ALL n=2515 mean  +7.39 med  -1.41 win   43% worst5  -21.9 | 17-21 n= 856 mean  +8.74 med  -1.27 win   44% worst5  -20.1 | 22-26 n=1659 mean  +6.69 med  -1.53 win   43% worst5  -22.1 | avgR +0.51 wk 13
+C B with stop under signal low   ALL n=2515 mean  +7.75 med  -1.97 win   40% worst5  -20.5 | 17-21 n= 856 mean  +9.72 med  -1.77 win   41% worst5  -19.7 | 22-26 n=1659 mean  +6.73 med  -2.05 win   40% worst5  -20.7 | avgR +0.40 wk 13
+   ETFs only: n=  25 mean  +7.43 med  +0.18 win   56% worst5   -6.6  stocks only: n=2490 mean  +7.75 med  -1.99 win   40% worst5  -20.5
+D no target, trail 20w           ALL n=2515 mean +10.48 med  -4.76 win   30% worst5  -22.1 | 17-21 n= 856 mean +10.20 med  -4.36 win   33% worst5  -23.5 | 22-26 n=1659 mean +10.62 med  -4.98 win   29% worst5  -21.6 | avgR +0.84 wk 11
+E hold 26w (edge check)          ALL n=2515 mean +11.75 med  -5.59 win   35% worst5  -27.5 | 17-21 n= 856 mean +15.47 med  -4.67 win   39% worst5  -27.9 | 22-26 n=1659 mean  +9.83 med  -5.95 win   33% worst5  -27.5 | avgR +0.91 wk 13
+
+Unconditional 26w n=58296 mean +14.11 med  +5.82 win   59% worst5  -41.4 | 17-21 n=24493 mean +12.35 med  +4.97 win   57% worst5  -44.3 | 22-26 n=33803 mean +15.38 med  +6.49 win   60% worst5  -39.4
+TREND 40w reclaim n=4772 mean  +4.50 med  -3.32 win   26% worst5  -16.2 | 17-21 n=2002 mean  +2.96 med  -3.46 win   25% worst5  -16.9 | 22-26 n=2770 mean  +5.61 med  -3.24 win   28% worst5  -15.4 wk 12

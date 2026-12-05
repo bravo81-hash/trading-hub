@@ -23,6 +23,7 @@ const SUBS: Entry[] = [
   { id: "gap", label: "Overnight gap", view: lazy(() => import("./trades/GapWhatIf")) },
   { id: "plans", label: "Plans", view: lazy(() => import("./trades/Plans")) },
   { id: "capital", label: "Capital use", view: lazy(() => import("./trades/Capital")) },
+  { id: "concentration", label: "Concentration", view: lazy(() => import("./trades/Concentration")) },
   { id: "limits", label: "Limits", view: lazy(() => import("./trades/Limits")) },
 ];
 

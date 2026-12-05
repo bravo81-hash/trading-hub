@@ -1,0 +1,24 @@
+trend drivers for (>0)       ALL n= 170 mean  +2.92 med  -1.71 win   28% worst5   -8.4 | early n=  75 mean  +5.33 med  -1.63 win   27% worst5   -7.1 | late n=  95 mean  +1.02 med  -1.73 win   28% worst5   -8.9
+trend mixed (=0)             ALL n= 140 mean  +2.73 med  -1.02 win   31% worst5   -6.8 | early n=  66 mean  +1.83 med  -1.07 win   35% worst5   -5.7 | late n=  74 mean  +3.53 med  -0.98 win   28% worst5   -7.2
+trend drivers against (<0)   ALL n= 156 mean  +1.34 med  -1.20 win   26% worst5   -7.9 | early n=  68 mean  +1.32 med  -0.87 win   29% worst5   -6.4 | late n=  88 mean  +1.36 med  -1.58 win   23% worst5   -8.2
+    precious   for n=  38 mean  -1.21 med  -3.35 win   18% worst5  -23.1  against n=  25 mean  +6.09 med  -2.18 win   24% worst5   -8.4
+    industrial for n=  21 mean  +0.23 med  -2.26 win   14% worst5   -6.4  against n=   6 mean  +2.19 med  -1.41 win   33% worst5   -5.1
+    energy     for n=  19 mean  +1.24 med  -0.90 win   37% worst5   -6.7  against n=  23 mean  +2.66 med  -5.22 win   22% worst5  -14.2
+    broad      for n=   3 mean +14.34 med +10.79 win  100% worst5   +5.7  against n=   5 mean  -1.97 med  -2.13 win   20% worst5   -4.0
+    rates      for n=   7 mean  +2.23 med  +4.10 win   57% worst5   -3.7  against n=  44 mean  +0.86 med  -0.62 win   32% worst5   -2.9
+    rate_eq    for n=   9 mean  -3.21 med  -3.54 win   11% worst5   -5.7  against n=   9 mean  -2.00 med  -2.76 win   11% worst5   -4.4
+    usd        for n=   2 mean  -0.57 med  -0.57 win    0% worst5   -0.8  against n=   5 mean  -0.41 med  -0.26 win   40% worst5   -1.7
+    fx         for n=  17 mean  -0.78 med  -0.93 win   24% worst5   -2.3  against n=  15 mean  +0.42 med  -0.44 win   20% worst5   -1.7
+    em         for n=  54 mean  +9.24 med  -1.25 win   33% worst5   -7.7  against n=  24 mean  -1.32 med  -1.73 win   25% worst5   -7.9
+support drivers for (>0)       ALL n=  50 mean  -1.70 med  -2.23 win   30% worst5  -14.4 | early n=  23 mean  -2.74 med  -2.39 win   17% worst5  -13.9 | late n=  27 mean  -0.82 med  -2.01 win   41% worst5  -13.2
+support mixed (=0)             ALL n=  41 mean  -3.45 med  -4.55 win   29% worst5  -12.1 | early n=   9 mean  -6.28 med  -5.41 win    0% worst5  -11.0 | late n=  32 mean  -2.65 med  -3.90 win   38% worst5  -13.5
+support drivers against (<0)   ALL n=  86 mean  +2.42 med  -1.74 win   45% worst5  -11.9 | early n=  40 mean  +2.48 med  -3.04 win   38% worst5  -14.2 | late n=  46 mean  +2.37 med  +1.23 win   52% worst5   -9.5
+    precious   for n=  11 mean  -1.18 med  -2.20 win   45% worst5  -11.3  against n=  22 mean  +4.21 med  +0.37 win   50% worst5   -7.9
+    industrial for n=  10 mean  -2.43 med  -2.79 win   30% worst5   -8.0  against n=  11 mean  -0.64 med  -4.11 win   36% worst5   -6.6
+    energy     for n=  10 mean  -0.93 med  -5.60 win   20% worst5  -12.4  against n=  14 mean  -6.59 med  -9.71 win   21% worst5  -17.4
+    broad      for n=   3 mean  -2.27 med  -2.17 win    0% worst5   -2.7  against n=   4 mean  +3.94 med  +3.26 win  100% worst5   +2.0
+    rates      for n=0  against n=   2 mean  +8.54 med  +8.54 win  100% worst5   +6.9
+    rate_eq    for n=   1 mean  -1.83 med  -1.83 win    0% worst5   -1.8  against n=   4 mean  +0.80 med  -4.50 win   50% worst5  -12.6
+    usd        for n=0  against n=0
+    fx         for n=   1 mean  -2.25 med  -2.25 win    0% worst5   -2.3  against n=   2 mean  -1.84 med  -1.84 win    0% worst5   -2.5
+    em         for n=  14 mean  -1.98 med  -3.94 win   36% worst5  -16.3  against n=  27 mean  +6.75 med  -1.92 win   48% worst5  -11.8

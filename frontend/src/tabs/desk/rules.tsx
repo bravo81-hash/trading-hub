@@ -8,7 +8,7 @@ import { J, useGet } from "../market/data";
 export function Rules() {
   const r = useGet("/api/desk/rules");
   const [q, setQ] = useState("");
-  const [part, setPart] = useState<"book" | "stocks" | "exits">("book");
+  const [part, setPart] = useState<"book" | "stocks" | "exits" | "macro">("book");
   if (!r.data) return <Panel title="Rules"><Missing why={r.err ?? "loading"} /></Panel>;
   const s = q.trim().toLowerCase();
   const hit = (x: J) => !s || [x.name, x.rule, x.what, x.why, x.who].join(" ").toLowerCase().includes(s);
@@ -17,7 +17,7 @@ export function Rules() {
     <>
       <Panel title="Rule book" right={<input className="input" placeholder="Search rules…" value={q} onChange={(e) => setQ(e.target.value)} />}
         link={{ label: "Change your limits →", onClick: () => go("risk", "limits") }}>
-        <SubTabs items={[{ id: "book", label: "Options desk (A14, F49, limits)" }, { id: "stocks", label: "Stocks (PV)" }, { id: "exits", label: "Stock exits" }]} value={part} onChange={setPart} />
+        <SubTabs items={[{ id: "book", label: "Options desk (A14, F49, limits)" }, { id: "stocks", label: "Stocks (PV)" }, { id: "exits", label: "Stock exits" }, { id: "macro", label: "Macro & commodities" }]} value={part} onChange={setPart} />
       </Panel>
       {part === "book" && (r.data.sections as J[]).map((sec) => {
         const rows = (sec.rules as J[]).filter(hit);
@@ -26,6 +26,10 @@ export function Rules() {
       {part === "exits" && (pv.error ? <Banner tone="a" title={pv.error} /> : (
         <Panel title="Stock and ETF exits" info="The plan on every long scanner pass and the status of every held stock. Advice only: the hub never places an exit." right={<span className="note">Labels say tested or judgement</span>}>
           <Cards rows={((pv.exits ?? []) as J[]).filter(hit)} />
+        </Panel>))}
+      {part === "macro" && (pv.error ? <Banner tone="a" title={pv.error} /> : (
+        <Panel title="Macro, commodities and the support pullback" info="Weekly rules for commodity, Treasury, currency and EM ETFs, and how the drivers are used. Advice only." right={<span className="note">Labels say tested or judgement</span>}>
+          <Cards rows={((pv.macro ?? []) as J[]).filter(hit)} />
         </Panel>))}
       {part === "stocks" && (pv.error ? <Banner tone="a" title={pv.error} /> : (
         <>

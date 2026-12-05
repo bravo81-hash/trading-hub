@@ -241,7 +241,20 @@ def stocks(stock_settings: dict) -> dict:
         },
         "survivor_note": SURVIVOR_NOTE,
         "exits": stock_exits(),
+        "macro": macro_rules(),
     }
+
+
+def macro_rules() -> list[dict]:
+    """Macro/commodity ETF rules (docs/research/MACRO.md, 5 Dec 2026), read from stocks/macro.py so the page matches the view."""
+    from trading_hub.stocks import macro as M
+    who = {"tested": "Claude, 5 Dec 2026 (MACRO.md, tested)", "judgement": "Claude, 5 Dec 2026 (MACRO.md, judgement)"}
+    out = [_r(r["title"], r["rule"], r["evidence"], M.EVIDENCE, who[r["tag"]], "Stocks → Macro") for r in M.RULES.values()]
+    out += [_r(f"Drivers: {g['label']}", g["why"], "Watched: " + ", ".join(M.DRIVERS[k][0] + (" (helps when rising)" if sgn > 0 else " (helps when falling)")
+                                                                     for k, sgn in g["drivers"]) + ".",
+               "Standard macro links. Context only: the test found they don't time trades.", who["judgement"], "Stocks → Macro → Drivers")
+            for g in M.GROUPS.values()]
+    return out
 
 
 def stock_exits() -> list[dict]:

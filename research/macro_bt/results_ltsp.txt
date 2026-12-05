@@ -1,0 +1,44 @@
+
+=== support ('either', 'down', 'reversal')
+A full exit at 50w, close-stop   ALL n= 184 mean  -0.82 med  -2.88 win   43% worst5  -16.8 | 06-15 n=  73 mean  -1.88 med  -3.44 win   32% worst5  -16.5 | 16-26 n= 111 mean  -0.13 med  +0.54 win   51% worst5  -15.8 | avgR -0.52 wk 6
+B half at 50w, trail 20w         ALL n= 184 mean  -0.34 med  -2.90 win   38% worst5  -16.8 | 06-15 n=  73 mean  -1.09 med  -3.55 win   26% worst5  -16.5 | 16-26 n= 111 mean  +0.16 med  -0.66 win   46% worst5  -15.8 | avgR -0.61 wk 12
+C B with stop under signal low   ALL n= 184 mean  -0.15 med  -2.64 win   38% worst5  -13.0 | 06-15 n=  73 mean  -0.18 med  -3.37 win   27% worst5  -13.9 | 16-26 n= 111 mean  -0.13 med  -2.01 win   44% worst5  -11.8 | avgR -0.10 wk 11
+D no target, trail 20w           ALL n= 184 mean  -0.90 med  -2.86 win   32% worst5  -15.7 | 06-15 n=  73 mean  -2.31 med  -2.94 win   25% worst5  -14.0 | 16-26 n= 111 mean  +0.03 med  -2.75 win   36% worst5  -14.6 | avgR -0.70 wk 9
+E hold 26w (edge check)          ALL n= 184 mean  -0.79 med  -3.95 win   27% worst5  -17.8 | 06-15 n=  73 mean  -2.83 med  -4.87 win   18% worst5  -17.1 | 16-26 n= 111 mean  +0.56 med  -3.63 win   33% worst5  -18.2 | avgR -0.93 wk 13
+
+=== support ('ma200', 'down', 'reversal')
+A full exit at 50w, close-stop   ALL n=  83 mean  -0.32 med  +0.54 win   52% worst5  -11.8 | 06-15 n=  27 mean  -2.74 med  -2.29 win   41% worst5  -15.3 | 16-26 n=  56 mean  +0.84 med  +1.92 win   57% worst5  -11.6 | avgR +0.01 wk 6
+B half at 50w, trail 20w         ALL n=  83 mean  -0.85 med  -1.80 win   42% worst5  -11.8 | 06-15 n=  27 mean  -3.21 med  -2.29 win   30% worst5  -15.3 | 16-26 n=  56 mean  +0.29 med  -0.16 win   48% worst5  -11.6 | avgR -0.22 wk 10
+C B with stop under signal low   ALL n=  83 mean  -0.97 med  -1.83 win   43% worst5  -10.2 | 06-15 n=  27 mean  -2.89 med  -2.09 win   30% worst5  -11.6 | 16-26 n=  56 mean  -0.04 med  +0.08 win   50% worst5   -9.5 | avgR -0.10 wk 10
+D no target, trail 20w           ALL n=  83 mean  -1.28 med  -1.95 win   35% worst5  -11.7 | 06-15 n=  27 mean  -2.45 med  -1.83 win   30% worst5  -14.9 | 16-26 n=  56 mean  -0.71 med  -2.56 win   38% worst5   -9.7 | avgR -0.57 wk 9
+E hold 26w (edge check)          ALL n=  83 mean  -1.24 med  -2.99 win   30% worst5  -11.8 | 06-15 n=  27 mean  -4.26 med  -4.87 win   15% worst5  -15.2 | 16-26 n=  56 mean  +0.22 med  -2.44 win   38% worst5  -11.6 | avgR -0.82 wk 14
+
+=== support ('prior_low', 'down', 'reversal')
+A full exit at 50w, close-stop   ALL n= 104 mean  -1.51 med  -3.66 win   36% worst5  -18.4 | 06-15 n=  47 mean  -1.86 med  -3.69 win   26% worst5  -17.8 | 16-26 n=  57 mean  -1.22 med  -3.63 win   44% worst5  -18.0 | avgR -0.96 wk 6
+B half at 50w, trail 20w         ALL n= 104 mean  -0.23 med  -3.71 win   34% worst5  -18.4 | 06-15 n=  47 mean  -0.37 med  -4.25 win   23% worst5  -17.8 | 16-26 n=  57 mean  -0.11 med  -3.63 win   42% worst5  -18.0 | avgR -0.93 wk 12
+C B with stop under signal low   ALL n= 104 mean  +0.74 med  -3.70 win   34% worst5  -14.7 | 06-15 n=  47 mean  +1.96 med  -3.54 win   28% worst5  -14.6 | 16-26 n=  57 mean  -0.26 med  -4.14 win   39% worst5  -14.7 | avgR -0.10 wk 13
+D no target, trail 20w           ALL n= 104 mean  -0.88 med  -3.42 win   28% worst5  -17.4 | 06-15 n=  47 mean  -2.73 med  -3.69 win   21% worst5  -13.9 | 16-26 n=  57 mean  +0.64 med  -2.85 win   33% worst5  -18.0 | avgR -0.82 wk 9
+E hold 26w (edge check)          ALL n= 104 mean  -0.51 med  -4.57 win   24% worst5  -18.5 | 06-15 n=  47 mean  -2.02 med  -4.31 win   19% worst5  -17.0 | 16-26 n=  57 mean  +0.73 med  -4.62 win   28% worst5  -18.8 | avgR -1.01 wk 12
+
+=== support ('either', 'down', 'none')
+A full exit at 50w, close-stop   ALL n= 270 mean  -0.64 med  -2.88 win   40% worst5  -16.2 | 06-15 n= 114 mean  -1.29 med  -3.76 win   31% worst5  -16.2 | 16-26 n= 156 mean  -0.17 med  -1.56 win   47% worst5  -15.3 | avgR -0.58 wk 6
+B half at 50w, trail 20w         ALL n= 270 mean  -0.29 med  -2.90 win   36% worst5  -16.2 | 06-15 n= 114 mean  -0.57 med  -3.76 win   27% worst5  -16.2 | 16-26 n= 156 mean  -0.09 med  -2.08 win   42% worst5  -15.3 | avgR -0.60 wk 10
+C B with stop under signal low   ALL n= 270 mean  +0.04 med  -2.25 win   31% worst5  -11.6 | 06-15 n= 114 mean  +0.43 med  -2.37 win   25% worst5  -11.3 | 16-26 n= 156 mean  -0.25 med  -2.10 win   37% worst5  -11.6 | avgR -0.18 wk 9
+D no target, trail 20w           ALL n= 270 mean  -0.45 med  -2.77 win   32% worst5  -15.7 | 06-15 n= 114 mean  -0.92 med  -2.76 win   28% worst5  -16.2 | 16-26 n= 156 mean  -0.11 med  -2.77 win   35% worst5  -14.2 | avgR -0.55 wk 8
+E hold 26w (edge check)          ALL n= 270 mean  -0.35 med  -3.82 win   26% worst5  -16.5 | 06-15 n= 114 mean  -2.25 med  -4.50 win   16% worst5  -16.3 | 16-26 n= 156 mean  +1.04 med  -3.34 win   33% worst5  -17.5 | avgR -0.58 wk 12
+
+=== support ('either', 'any', 'reversal')
+A full exit at 50w, close-stop   ALL n= 232 mean  -0.33 med  -1.91 win   47% worst5  -17.7 | 06-15 n=  89 mean  -0.53 med  -2.93 win   39% worst5  -16.1 | 16-26 n= 143 mean  -0.21 med  +0.12 win   51% worst5  -18.0 | avgR -0.31 wk 7
+B half at 50w, trail 20w         ALL n= 232 mean  -0.15 med  -2.52 win   42% worst5  -17.7 | 06-15 n=  89 mean  -0.14 med  -2.94 win   35% worst5  -16.1 | 16-26 n= 143 mean  -0.15 med  -0.66 win   46% worst5  -18.0 | avgR -0.43 wk 12
+C B with stop under signal low   ALL n= 232 mean  +0.38 med  -2.18 win   42% worst5  -13.4 | 06-15 n=  89 mean  +0.74 med  -2.57 win   35% worst5  -12.9 | 16-26 n= 143 mean  +0.16 med  -1.57 win   46% worst5  -13.6 | avgR -0.01 wk 11
+D no target, trail 20w           ALL n= 232 mean  -0.46 med  -2.78 win   36% worst5  -17.4 | 06-15 n=  89 mean  -1.10 med  -2.86 win   33% worst5  -15.3 | 16-26 n= 143 mean  -0.06 med  -2.77 win   38% worst5  -17.6 | avgR -0.54 wk 9
+E hold 26w (edge check)          ALL n= 232 mean  -0.15 med  -4.05 win   30% worst5  -18.2 | 06-15 n=  89 mean  -0.49 med  -3.69 win   27% worst5  -16.6 | 16-26 n= 143 mean  +0.06 med  -4.09 win   32% worst5  -18.4 | avgR -0.65 wk 13
+
+=== support ('either', 'up', 'reversal')
+A full exit at 50w, close-stop   ALL n=  64 mean  +1.84 med  +1.82 win   61% worst5  -21.5 | 06-15 n=  18 mean  +3.72 med  +5.22 win   72% worst5  -17.3 | 16-26 n=  46 mean  +1.11 med  +1.11 win   57% worst5  -21.1 | avgR +0.47 wk 10
+B half at 50w, trail 20w         ALL n=  64 mean  +0.78 med  +0.91 win   55% worst5  -21.5 | 06-15 n=  18 mean  +2.40 med  +2.61 win   72% worst5  -17.3 | 16-26 n=  46 mean  +0.15 med  -0.34 win   48% worst5  -21.1 | avgR +0.25 wk 13
+C B with stop under signal low   ALL n=  64 mean  +2.00 med  +0.98 win   56% worst5  -16.9 | 06-15 n=  18 mean  +3.21 med  +1.47 win   67% worst5  -13.2 | 16-26 n=  46 mean  +1.53 med  +0.59 win   52% worst5  -16.5 | avgR +0.27 wk 13
+D no target, trail 20w           ALL n=  64 mean  +1.36 med  +0.07 win   52% worst5  -17.0 | 06-15 n=  18 mean  +3.51 med  +2.12 win   72% worst5  -17.3 | 16-26 n=  46 mean  +0.52 med  -2.96 win   43% worst5  -16.2 | avgR +0.20 wk 12
+E hold 26w (edge check)          ALL n=  64 mean  +1.90 med  -3.96 win   42% worst5  -21.9 | 06-15 n=  18 mean  +7.36 med +12.56 win   61% worst5  -17.3 | 16-26 n=  46 mean  -0.23 med  -5.14 win   35% worst5  -21.7 | avgR +0.23 wk 17
+
+Unconditional 26w hold: n=21434 mean  +2.62 med  +1.73 win   57% worst5  -21.2 | 06-15 n=8378 mean  +1.14 med  +1.31 win   55% worst5  -26.0 | 16-26 n=13056 mean  +3.58 med  +1.94 win   58% worst5  -18.4
