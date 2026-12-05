@@ -1,4 +1,4 @@
-import { ReactNode, Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
+import { ReactNode, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { setToken, getJSON } from "./ui/api";
 import { Drawer, Panel } from "./ui/components";
 import { go, useRoute } from "./ui/route";
@@ -11,6 +11,7 @@ import type { Fresh, Shell } from "./shell/types";
 import { useKeys } from "./shell/useKeys";
 
 const PAGES: Record<string, React.LazyExoticComponent<() => JSX.Element>> = {
+  session: lazy(() => import("./tabs/session")),
   desk: lazy(() => import("./tabs/desk")),
   positions: lazy(() => import("./tabs/positions")),
   risk: lazy(() => import("./tabs/risk")),
@@ -53,6 +54,8 @@ export default function App() {
     return () => { live = false; clearInterval(id); };
   }, [tick]);
   const [, toggleTheme] = useTheme();
+  // When the last-hour window opens while the page is open, go to Session once (Bhavik 5 Dec 2026).
+  const phase = useRef<string | null>(null);
 
   useEffect(() => {
     // Every 30 s: clocks, session phase, last-hour countdown, TWS and freshness.
@@ -62,6 +65,8 @@ export default function App() {
         setToken(s.token);
         setAccount((a) => a || s.account);
         if (!KNOWN.has(location.hash.replace(/^#/, "").split("/")[0]) && location.hash !== "#kit") go(s.landing);
+        else if (s.session === "last_hour" && phase.current !== null && phase.current !== "last_hour") go("session");
+        phase.current = s.session;
       }).catch(() => { setShell(null); if (!location.hash) go("desk"); });
       getJSON<Fresh[]>("/api/freshness").then(setFresh).catch(() => setFresh(null));
     };

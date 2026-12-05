@@ -11,8 +11,8 @@ def test_health():
 
 def test_shell_defaults():
     body = client.get("/api/shell").json()
-    assert body["tabs"][0] == "desk"
-    assert body["landing"] in ("desk", "index")
+    assert body["tabs"][:2] == ["session", "desk"]
+    assert body["landing"] in ("desk", "session")
     assert body["account"] == "MGN"
     assert body["staging_enabled"] is False  # off until cutover
 
