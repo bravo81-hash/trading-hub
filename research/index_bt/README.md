@@ -14,6 +14,7 @@ or `DESK_DB=<path>`:
 | `filters.py [--fix]`, `incremental.py [--fix]` | Filter tests, chosen on 2009-17, scored on 2018-26 |
 | `score_weights.py [--fix]`, `score_check.py [--fix]` | Board score parts vs realised returns; weight proposal check |
 | `short_jade.py` | Short-dated SPX jade lizard (tastylive segment): 4/7/10 days, 25/50% targets, put-side-only and VIX/VIX3M gate comparisons |
+| `hv7.py` | HV7 signal put BWB (Live Market Console review, 5 Dec 2026) vs the same BWB every Friday |
 
 `--fix` = with the tenor correction fitted on the recorded quotes (`engine.term_fix`). `data/*.json`: MOVE, IEF, HYG daily closes
 from TradingView (split-adjusted). `results/`: the output these scripts printed for the write-up.
