@@ -81,7 +81,8 @@ function Scan({ strategy, account }: { strategy: Exclude<Strat, "all">; account:
   const open = (x: J) => openDrawer({ wide: true, title: x.id, sub: `${d.label} · ${d.source === "live" ? "TWS chain" : "model prices"}`, body: <Detail x={x} strategy={strategy} account={account} /> });
   const altRank: Record<string, number> = Object.fromEntries((d.alternatives ?? []).map((a: J) => [a.id, a.rank]));
   const differs: Record<string, string> = Object.fromEntries((d.alternatives ?? []).map((a: J) => [a.id, `differs: ${a.differs.join(", ")}`]));
-  const short: J[] = [pick, ...(d.alternatives ?? []).slice(0, 4).map((a: J) => byId[a.id])].filter(Boolean);
+  const picked: J[] = [pick, ...(d.alternatives ?? []).slice(0, 4).map((a: J) => byId[a.id])].filter(Boolean);
+  const short: J[] = picked.length ? picked : items.slice(0, 5);  // no pick (e.g. all conflict): the top five by score
   const cols: Column<J>[] = [
     { key: "rk", label: "#", render: (x) => x.id === d.pick_id ? <Pill tone="g">pick</Pill> : altRank[x.id] ? `#${altRank[x.id]}` : "" },
     { key: "id", label: "Structure", render: (x) => <span title={differs[x.id]}>{x.kind_label ? `${x.kind_label} · ` : ""}{x.row.Structure} <span className="muted">{x.row.DTE_Pair} DTE</span></span> },
