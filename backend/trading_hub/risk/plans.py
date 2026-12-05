@@ -19,19 +19,25 @@ from .model import MULT, dte_of, greeks, ok, pnl_at, prep
 
 # from: od desk/a14rules.py:21-27 (the rule page)
 RULE = {"target": 7.0, "stop": 20, "time_dte": 7, "cap": 4, "worst_nav": 7.5, "delta_band": 3.0, "delta_from": "2026-11-12"}
-# from: od web/risk.js:203
+# from: od web/risk.js:203. 5 Dec 2026 (docs/research/EXITS.md, approved by you 5 Dec): A14 reshaping dropped (roll out only),
+# SPX A14 stop fires only in a stressed term structure, RUT A14 and the two-expiry cards exit at VIX/VIX3M >= 1.00,
+# F49 out at 7 DTE, a card for the FLY put BWB, Flyagonal gets a -15% stop.
+CAL_EXIT = {"*": 1.00}  # regime exit for structures short the front month, long the back (judgement, untested)
 CARDS = {
     "A14": {"tp": RULE["target"], "decide": -6, "stop": -RULE["stop"], "time_dte": RULE["time_dte"], "adjust": "gated",
-            "pace": True, "hold_past_decide": True, "delta_band": True, "reshape_from": 21, "same_lots": True},
-    "Allantis": {"tp": 7, "decide": -6, "stop": -10, "time_dte": 2, "adjust": "gated", "pace": True},
-    "HV7": {"tp": 5, "stop": -10, "time_dte": 2, "adjust": "never"},
-    "TimeEdge": {"tp": 5, "stop": -15, "time_dte": 1, "adjust": "one"},
-    "Triple Cal": {"tp": 5, "stop": -15, "time_dte": 1, "adjust": "one"},
-    "TimeZone": {"tp": 5, "stop": -5, "time_dte": 7, "adjust": "one"},
-    "Flyagonal": {"tp": 10, "time_frac": 2 / 3, "adjust": "one"},
-    "F49": {"tp": 7, "time_dte": 14, "adjust": "never", "below_shorts": True},
+            "pace": True, "hold_past_decide": True, "delta_band": True, "reshape_from": 21, "same_lots": True,
+            "rollout_only": True, "stop_ivts": {"SPX": 0.95}, "regime_exit": {"RUT": 1.00}},
+    "Allantis": {"tp": 7, "decide": -6, "stop": -10, "time_dte": 2, "adjust": "gated", "pace": True, "regime_exit": CAL_EXIT},
+    "HV7": {"tp": 5, "stop": -10, "time_dte": 2, "adjust": "never", "regime_exit": CAL_EXIT},
+    "TimeEdge": {"tp": 5, "stop": -15, "time_dte": 1, "adjust": "one", "regime_exit": CAL_EXIT},
+    "Triple Cal": {"tp": 5, "stop": -15, "time_dte": 1, "adjust": "one", "regime_exit": CAL_EXIT},
+    "TimeZone": {"tp": 5, "stop": -5, "time_dte": 7, "adjust": "one", "regime_exit": CAL_EXIT},
+    "Flyagonal": {"tp": 10, "stop": -15, "time_frac": 2 / 3, "adjust": "one", "regime_exit": CAL_EXIT},
+    "F49": {"tp": 7, "time_dte": 7, "adjust": "never", "below_shorts": True},
+    # the FLY app's put BWB: no P&L stop (every stop tested made it worse); 75+ DTE at entry adds the close-below-shorts exit
+    "Put BWB": {"tp": 10, "time_dte": 21, "adjust": "never", "below_shorts_from_dte": 75},
 }
-PRI = {"exit": 0, "close": 1, "decide": 2, "marks": 3, "slow": 4, "hold": 5}
+PRI = {"exit": 0, "close": 1, "decide": 2, "review": 2, "marks": 3, "slow": 4, "hold": 5}
 COMM_SIDE, TICK = 1.36, 0.05  # from: od web/risk.js:215
 DAYS = ("Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday")
 OVERRIDES = {"target_pct": "tp", "decide_pct": "decide", "stop_pct": "stop", "time_dte": "time_dte", "adjust": "adjust"}
@@ -144,7 +150,31 @@ def card_for(t: dict, override: dict | None = None) -> dict | None:
     c = {"adjust": "never", **(base or {}), **ov}
     if "time_dte" in ov:
         c.pop("time_frac", None)
+    if ok(c.get("below_shorts_from_dte")):  # long put BWBs only; an unknown entry DTE gets the exit (the safer side)
+        e = t.get("entry_dte")
+        c["below_shorts"] = not ok(e) or e >= c["below_shorts_from_dte"]
     return c
+
+
+def _line(rule: dict | None, und: str | None):
+    """A per-underlying line from {"SPX": 0.95} or {"*": 1.0}; None when the card has none for this index."""
+    if not rule:
+        return None
+    return rule.get(und or "", rule.get("*"))
+
+
+def regime_of(t: dict, c: dict) -> dict:
+    """The card's term-structure rules for this trade, read against the last daily VIX/VIX3M close (t["ivts_close"]).
+    stop_on: True = the hard stop is live; False = calm curve, a breach is a Review; None = no conditional stop.
+    exit: True = the regime exit fires today. unknown: a rule that needs the ratio and has none (never treated as passed)."""
+    und, iv = t.get("underlying"), (t.get("ivts_close") or {}).get("value")
+    s_line, x_line = _line(c.get("stop_ivts"), und), _line(c.get("regime_exit"), und)
+    known = ok(iv)
+    return {"ivts": iv if known else None, "date": (t.get("ivts_close") or {}).get("date"),
+            "stop_line": s_line, "exit_line": x_line,
+            "stop_on": None if s_line is None else (True if not known else iv >= s_line),
+            "exit": bool(x_line is not None and known and iv >= x_line),
+            "unknown": (s_line is not None or x_line is not None) and not known}
 
 
 def plan_of(t: dict, now: datetime, override: dict | None = None, speed: dict | None = None) -> dict | None:
@@ -192,8 +222,11 @@ def plan_of(t: dict, now: datetime, override: dict | None = None, speed: dict | 
         n = sum(1 for lg in t["legs"] if lg.get("mid") is None)
         miss = (f"{n} of {len(t['legs'])} legs have no price{'' if nyse.is_rth(now, index_options=True) else ' with the market shut'}"
                 " and this session has no fully priced total yet")
+        rg = regime_of(t, c)
         if below:
             act, label, why = "exit", "Exit: close below shorts", close_why
+        elif rg["exit"]:
+            act, label, why = "exit", "Exit: curve inverted", f"VIX/VIX3M {rg['ivts']:.2f} on {rg['date']}: at or over {rg['exit_line']:.2f}. Marks incomplete: {miss}."
         elif time_hit:
             tw = (f"{dte} DTE: inside the {c['time_dte']} DTE time stop" if ok(c.get("time_dte"))
                   else f"held {t.get('dit_now')}d of {t.get('entry_dte')}: past 2/3 of the duration")
@@ -204,8 +237,20 @@ def plan_of(t: dict, now: datetime, override: dict | None = None, speed: dict | 
         return {"act": act, "label": label, "why": why, "pri": PRI[act], "partial": True, "how": "",
                 "adj": {"ok": "?", "why": "marks incomplete: the gates read the total"},
                 "at": {"decide": None, "stop": None, "stop_iv": None}, "basis": "partial", **common}
-    if ok(c.get("stop")) and p <= c["stop"]:
-        act, label, why = "exit", "Exit: hard stop", f"{_pct(p)} is at or past the {c['stop']}% stop. Exit; no adjustment."
+    rg = regime_of(t, c)
+    iv_txt = f"VIX/VIX3M {rg['ivts']:.2f}" if ok(rg["ivts"]) else "VIX/VIX3M unknown"
+    stop_hit = ok(c.get("stop")) and p <= c["stop"]
+    if stop_hit and rg["stop_on"] is False:
+        act, label = "review", "Review: stop, calm curve"
+        why = (f"{_pct(p)} is past the {c['stop']}% stop, but {iv_txt} is under {rg['stop_line']:.2f}: for {t.get('underlying')} the stop "
+               f"fires only in a stressed term structure. Hold to the target, pace or {c.get('time_dte')} DTE exit; exit if the ratio reaches {rg['stop_line']:.2f}.")
+    elif stop_hit:
+        act, label, why = "exit", "Exit: hard stop", (f"{_pct(p)} is at or past the {c['stop']}% stop. Exit; no adjustment."
+                                                      + (f" {iv_txt}: at or over the {rg['stop_line']:.2f} line." if rg["stop_line"] and ok(rg["ivts"])
+                                                         else " Term structure unknown, so the stop counts." if rg["stop_line"] else ""))
+    elif rg["exit"]:
+        act, label, why = "exit", "Exit: curve inverted", (f"{iv_txt} on {rg['date']}: at or over {rg['exit_line']:.2f}. Backwardation hurts this structure; "
+                                                           "exit at today's marks.")
     elif below:
         act, label, why = "exit", "Exit: close below shorts", close_why
     elif p >= tp:
@@ -215,6 +260,10 @@ def plan_of(t: dict, now: datetime, override: dict | None = None, speed: dict | 
                                                         else f"held {t.get('dit_now')}d of {t.get('entry_dte')}: past 2/3 of the duration.")
     elif slow and p >= 0:
         act, label, why = "close", "Close: slow, green", f"{slow_why}. Free the margin while it's green."
+    elif ok(c.get("decide")) and p <= c["decide"] and c.get("rollout_only"):
+        act, label = "review", "Review"
+        why = (f"{_pct(p)} is past the {c['decide']}% line: hold to the target, the {c.get('stop')}% stop, pace or time. "
+               "No reshaping in this expiry (tested: it lost money); a roll out in time is the only adjustment.")
     elif ok(c.get("decide")) and p <= c["decide"]:
         act, label = "decide", "Decide today"
         why = (f"{_pct(p)} is past the {c['decide']}% line: adjust {when} if the gates pass; "
@@ -226,13 +275,15 @@ def plan_of(t: dict, now: datetime, override: dict | None = None, speed: dict | 
         lo = c["decide"] if ok(c.get("decide")) else c.get("stop") if ok(c.get("stop")) else None
         act, label = "hold", "Hold"
         why = f"between {lo}% and +{tp:g}%: let it work." if lo is not None else f"below the +{tp:g}% target: let it work."
+        if rg["unknown"] and rg["exit_line"] is not None:
+            why += f" The VIX/VIX3M exit ({rg['exit_line']:.2f}) was not checked: no daily VIX and VIX3M close."
         if close_unchecked:
             label = "Hold: close not checked"
             why += f" The close-below-shorts exit was not checked: no {t['underlying']} daily close or short strike."
     if t.get("basis") == "full":
         why = f"As of {t.get('full_at')}, the last time every leg was priced: {why}"
     adj, how = _adjust_gate(t, c, p, dte, move, band, dl, win)
-    return {"act": act, "label": label, "why": why, "pri": PRI[act], "adj": adj, "how": how, "delta": dl, "delta_band": band,
+    return {"act": act, "label": label, "why": why, "pri": PRI[act], "adj": adj, "how": how, "delta": dl, "delta_band": band, "regime": rg,
             "short_k": sk, "basis": t.get("basis"), "as_of": t.get("full_at") if t.get("basis") == "full" else None,
             "at": {"decide": level_at(t, c["decide"], now) if ok(c.get("decide")) else None,
                    "stop": level_at(t, c["stop"], now) if ok(c.get("stop")) else None,
@@ -289,8 +340,12 @@ def _adjust_gate(t, c, p, dte, move, band, dl, win) -> tuple[dict, str]:
     else:
         head = f"delta {sgn(dl)} a lot, beyond ±{band:g}" if band else ("red" if p < 0 else "moved")
         adj = {"ok": "yes", "why": f"{head}{f', {und} {_pct(move)} from entry' if ok(move) else ''}, {dte} DTE"}
+    if c.get("rollout_only") and adj["ok"] == "yes":
+        adj = {"ok": "roll out", "why": adj["why"] + ": roll out to a later expiry, same lots. No reshaping in this expiry (tested 5 Dec: it lost money)"}
     adj["vs"] = f"{_pct(p)}{f', delta {sgn(dl)} a lot' if ok(dl) else ''}" if band else vs
-    if adj["ok"] != "no":
+    if c.get("rollout_only") and adj["ok"] != "no":
+        how = "roll out in time, same lots; never reshape in the same expiry; new risk is a new id"
+    elif adj["ok"] != "no":
         if ok(move) and move >= 1.5:
             how = "roll the shorts up, same lots; new risk is a new id" if c.get("same_lots") else "roll the shorts up or add a call side"
         elif ok(move) and move <= -1.5 and dte > 21:

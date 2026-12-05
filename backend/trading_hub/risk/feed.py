@@ -31,6 +31,7 @@ STRATS = [  # from: OD desk/trades.py:13 (label, patterns matched against group 
     ("Batman", [r"BATMAN"]),
     ("M200", [r"M200"]),
     ("Earnings", [r"EARNINGS", r"^ER "]),
+    ("Put BWB", [r"\bBWB\b", r"PUT ?BWB"]),  # the FLY app's put BWB (A14 names match A14 first)
 ]
 EXPIRY_DAYS = 1  # ONE's OSI expiry is the Saturday for AM monthlies (same window as reconcile)
 
@@ -210,10 +211,16 @@ def feed(st: Any, cycle: dict, now: datetime) -> dict | None:
     from trading_hub.positions.service import config
     data = build(one[0], one[1], raw["marks"], config(st.settings)["account_map"], raw["balances"], now, one[2],
                  raw.get("usd_rates"), config(st.settings)["flex_timezone"])
-    closes = index_closes(st, {t["underlying"] for t in data["trades"]} | {"SPX", "VIX"}, now)
+    closes = index_closes(st, {t["underlying"] for t in data["trades"]} | {"SPX", "VIX", "VIX3M"}, now)
+    # VIX/VIX3M at the last close, for the cards' term-structure rules (both closes from the same session, else missing)
+    v, v3 = closes.get("VIX") or {}, closes.get("VIX3M") or {}
+    ivts = ({"value": v["price"] / v3["price"], "date": v["date"][:10]}
+            if ok(v.get("price")) and ok(v3.get("price")) and v3["price"] > 0 and v.get("date") == v3.get("date") else None)
+    data["ivts_close"] = ivts
     for t in data["trades"]:
         if t["underlying"] in closes:
             t["index_close"] = closes[t["underlying"]]
+        t["ivts_close"] = ivts
     # the what-if sigma grid and overnight ±2σ: SPX from IBKR's mark on an SPX leg, else the last daily close;
     # VIX is the last daily close (C4's index history). Missing stays missing.
     live_spx = next((t["spot"] for t in data["trades"] if t["underlying"] == "SPX" and ok(t["spot"])), None)

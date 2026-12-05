@@ -8,6 +8,7 @@ import { num, pct } from "../../ui/fmt";
 import { Graph } from "../risk/trades/TradeGraph";
 import type { TradeGraph as TG } from "../risk/trades/data";
 import { ReplayChart } from "./Detail";
+import { ExitPlan } from "./Exits";
 import { useGet } from "./data";
 import { Spark } from "./parts";
 
@@ -79,7 +80,7 @@ export function IdeasView({ account }: { account: string }) {
         <Tile label="Worth a trade" value={`${c.Take ?? 0} take · ${c.Watch ?? 0} watch`} sub={`of ${d.rows.length} screened${d.n_scanned ? `, ${d.n_scanned} scanned` : ""}`} />
         <Tile label="Earnings inside a trade" value={String(d.rows.filter((r: J) => r.best?.earnings_span || r.best?.earnings_short).length)} sub="those are Watch, not Take" />
         <Tile label="Research only" value="No orders" sub="verify every price in TWS" />
-        <Tile label="Held names" value={String(c.Held ?? 0)} sub="Rolls & hedges has their plans" />
+        <Tile label="Held names" value={String(c.Held ?? 0)} sub="Held plans has their exit lines" />
         <Tile label="IV percentile known" value={`${d.rows.filter((r: J) => r.iv?.pctile != null).length} of ${d.rows.length}`} sub="IV sweep saves a day at a time" />
       </div>
       <div style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: "minmax(0, 1.45fr) minmax(0, 1fr)", gap: 10 }}>
@@ -146,7 +147,7 @@ function IdeasTable({ rows, sel, onPick }: { rows: J[]; sel: string | null; onPi
 }
 
 function IdeaDetail({ r }: { r: J }) {
-  const [tab, setTab] = useState<"trade" | "chart" | "rules">("trade");
+  const [tab, setTab] = useState<"trade" | "exit" | "chart" | "rules">("trade");
   const [i, setI] = useState(0);
   useEffect(() => setI(0), [r.ticker]);
   const cards: J[] = [r.best, ...(r.alts ?? [])].filter(Boolean);
@@ -159,7 +160,7 @@ function IdeaDetail({ r }: { r: J }) {
         <span className="muted" style={{ fontSize: 12 }}>{num(r.close, 2)} · {r.state}{r.signal?.setup ? ` · ${r.signal.setup}` : ""}</span>
         <span style={{ marginLeft: "auto" }}><Pill tone={VTONE[r.verdict]}>{r.verdict === "Skip" ? "No trade" : r.verdict}</Pill></span>
       </div>
-      <SubTabs items={[{ id: "trade", label: "Trade and risk" }, { id: "chart", label: "Chart and why" }, { id: "rules", label: "Rules and notes" }]} value={tab} onChange={(v) => setTab(v as typeof tab)} />
+      <SubTabs items={[{ id: "trade", label: "Trade and risk" }, { id: "exit", label: "Exit plan" }, { id: "chart", label: "Chart and why" }, { id: "rules", label: "Rules and notes" }]} value={tab} onChange={(v) => setTab(v as typeof tab)} />
       <div style={{ flex: 1, minHeight: 0, overflow: "hidden", display: "flex", flexDirection: "column", gap: 8 }}>
         {tab === "trade" && (cards.length ? <>
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
@@ -173,6 +174,7 @@ function IdeaDetail({ r }: { r: J }) {
           {gr.data ? (gr.data.status === "ok" ? <Graph t={gr.data} size0={window.innerHeight > 1000 ? "M" : "S"} compact /> : <p className="muted"><Missing why={(gr.data as J).why} /> {(gr.data as J).why}</p>)
             : <p className="muted">{gr.err ?? "Loading…"}</p>}
         </> : <p className="muted">{r.skip_why}</p>)}
+        {tab === "exit" && <ExitPlan ticker={r.ticker} state={r.state} />}
         {tab === "chart" && <>
           <ReplayChart ticker={r.ticker} back={0} height={Math.max(220, window.innerHeight - 640)} />
           <div className="tiles compact" style={{ gridTemplateColumns: "repeat(4, minmax(0, 1fr))" }}>

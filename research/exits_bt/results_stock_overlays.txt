@@ -1,0 +1,53 @@
+events: 16788 on 624 tickers, 2017-10-11 to 2026-11-27
+
+== ALL (n=16788)
+  D  2 ATR stop, exit on close < 50-day                        avg +2.30% /day +11.3bp win  32% p5  -12.3 avgR +0.23 held   20d | 17-21 +2.13 22-26 +2.42 | ma50 65%, stop 34%, max 1%
+  F  structure stop, close < 50-day                            avg +2.14% /day +11.8bp win  27% p5  -11.8 avgR +0.26 held   18d | 17-21 +2.12 22-26 +2.16 | ma50 52%, stop 48%, max 1%
+  K  D + exit if VIX/VIX3M >= 1.0 and stock < 20-day           avg +1.85% /day +10.0bp win  33% p5  -12.2 avgR +0.19 held   19d | 17-21 +1.61 22-26 +2.02 | ma50 50%, stop 32%, vix 18%, max 0%
+  L  D + exit if 3-12m RS < 0 and stock < 20-day               avg +2.00% /day +11.0bp win  33% p5  -12.1 avgR +0.20 held   18d | 17-21 +1.75 22-26 +2.17 | ma50 37%, rs 32%, stop 31%, max 1%
+  M  D + 60-session time cap                                   avg +1.99% /day +10.8bp win  32% p5  -12.3 avgR +0.21 held   18d | 17-21 +2.03 22-26 +1.97 | ma50 58%, stop 34%, time 9%
+  N  D with a 3 ATR stop                                       avg +3.00% /day +12.5bp win  35% p5  -15.0 avgR +0.20 held   24d | 17-21 +3.04 22-26 +2.97 | ma50 82%, stop 17%, max 1%
+  O  2 ATR stop / 2R target                                    avg +1.57% /day  +8.8bp win  38% p5  -15.7 avgR +0.15 held   18d | 17-21 +1.61 22-26 +1.54 | stop 61%, target 38%, max 1%
+  C  2 ATR stop / 3R target                                    avg +2.34% /day  +9.4bp win  31% p5  -16.1 avgR +0.22 held   25d | 17-21 +2.39 22-26 +2.30 | stop 68%, target 30%, max 2%
+  P  2 ATR stop / 3R target / 30-session cap                   avg +1.36% /day  +8.1bp win  39% p5  -15.2 avgR +0.14 held   17d | 17-21 +1.20 22-26 +1.48 | stop 56%, time 28%, target 16%
+  E  2 ATR stop, chandelier 3 ATR                              avg +1.58% /day  +7.8bp win  35% p5  -14.4 avgR +0.15 held   20d | 17-21 +1.27 22-26 +1.80 | stop 100%, max 0%
+  A  hold 20 sessions (PV evidence horizon)                    avg +2.28% /day +10.8bp win  54% p5  -22.1 avgR +0.24 held   21d | 17-21 +1.69 22-26 +2.69 | time 100%
+
+== BRK26 (n=6545)
+  D  2 ATR stop, exit on close < 50-day                        avg +2.77% /day +10.2bp win  30% p5  -13.2 avgR +0.27 held   27d | 17-21 +1.84 22-26 +3.50 | stop 59%, ma50 40%, max 1%
+  F  structure stop, close < 50-day                            avg +2.13% /day +10.2bp win  22% p5  -11.5 avgR +0.26 held   21d | 17-21 +1.73 22-26 +2.44 | stop 71%, ma50 28%, max 1%
+  K  D + exit if VIX/VIX3M >= 1.0 and stock < 20-day           avg +2.23% /day  +9.1bp win  31% p5  -13.1 avgR +0.22 held   24d | 17-21 +1.40 22-26 +2.88 | stop 55%, ma50 26%, vix 18%, max 1%
+  L  D + exit if 3-12m RS < 0 and stock < 20-day               avg +2.71% /day +10.3bp win  30% p5  -13.2 avgR +0.26 held   26d | 17-21 +1.76 22-26 +3.45 | stop 56%, ma50 36%, rs 6%, max 1%
+  M  D + 60-session time cap                                   avg +2.48% /day +10.0bp win  30% p5  -13.2 avgR +0.25 held   25d | 17-21 +1.96 22-26 +2.89 | stop 59%, ma50 29%, time 12%
+  N  D with a 3 ATR stop                                       avg +4.19% /day +12.0bp win  36% p5  -17.2 avgR +0.27 held   35d | 17-21 +3.74 22-26 +4.53 | ma50 63%, stop 36%, max 2%
+  O  2 ATR stop / 2R target                                    avg +1.00% /day  +6.6bp win  37% p5  -13.1 avgR +0.12 held   15d | 17-21 +0.93 22-26 +1.05 | stop 63%, target 37%, max 0%
+  C  2 ATR stop / 3R target                                    avg +1.64% /day  +7.7bp win  30% p5  -13.5 avgR +0.19 held   21d | 17-21 +1.42 22-26 +1.80 | stop 70%, target 30%, max 1%
+  P  2 ATR stop / 3R target / 30-session cap                   avg +1.09% /day  +6.9bp win  36% p5  -13.1 avgR +0.12 held   16d | 17-21 +0.72 22-26 +1.38 | stop 60%, time 23%, target 17%
+  E  2 ATR stop, chandelier 3 ATR                              avg +0.88% /day  +4.7bp win  33% p5  -12.5 avgR +0.09 held   19d | 17-21 +0.22 22-26 +1.39 | stop 100%, max 0%
+  A  hold 20 sessions (PV evidence horizon)                    avg +2.19% /day +10.4bp win  53% p5  -20.0 avgR +0.24 held   21d | 17-21 +1.83 22-26 +2.47 | time 100%
+
+== MA50 (n=7722)
+  D  2 ATR stop, exit on close < 50-day                        avg +2.79% /day +13.5bp win  28% p5  -12.1 avgR +0.28 held   21d | 17-21 +3.32 22-26 +2.43 | ma50 76%, stop 23%, max 1%
+  F  structure stop, close < 50-day                            avg +2.96% /day +14.0bp win  26% p5  -13.1 avgR +0.34 held   21d | 17-21 +3.32 22-26 +2.71 | ma50 59%, stop 40%, max 1%
+  K  D + exit if VIX/VIX3M >= 1.0 and stock < 20-day           avg +2.26% /day +11.9bp win  29% p5  -11.9 avgR +0.24 held   19d | 17-21 +2.56 22-26 +2.06 | ma50 63%, stop 22%, vix 15%, max 0%
+  L  D + exit if 3-12m RS < 0 and stock < 20-day               avg +2.17% /day +13.0bp win  31% p5  -11.5 avgR +0.22 held   17d | 17-21 +2.52 22-26 +1.92 | ma50 45%, rs 35%, stop 19%, max 0%
+  M  D + 60-session time cap                                   avg +2.36% /day +12.7bp win  28% p5  -12.0 avgR +0.25 held   19d | 17-21 +2.97 22-26 +1.95 | ma50 68%, stop 23%, time 9%
+  N  D with a 3 ATR stop                                       avg +3.10% /day +13.9bp win  30% p5  -13.6 avgR +0.21 held   22d | 17-21 +3.59 22-26 +2.76 | ma50 92%, stop 8%, max 1%
+  O  2 ATR stop / 2R target                                    avg +1.51% /day  +8.7bp win  39% p5  -15.0 avgR +0.17 held   17d | 17-21 +1.37 22-26 +1.60 | stop 61%, target 39%, max 0%
+  C  2 ATR stop / 3R target                                    avg +2.25% /day  +9.1bp win  32% p5  -15.2 avgR +0.25 held   25d | 17-21 +2.02 22-26 +2.41 | stop 68%, target 31%, max 2%
+  P  2 ATR stop / 3R target / 30-session cap                   avg +1.47% /day  +8.7bp win  40% p5  -14.7 avgR +0.18 held   17d | 17-21 +1.24 22-26 +1.62 | stop 55%, time 28%, target 17%
+  E  2 ATR stop, chandelier 3 ATR                              avg +1.93% /day  +9.3bp win  36% p5  -13.9 avgR +0.22 held   21d | 17-21 +1.71 22-26 +2.08 | stop 100%, max 0%
+  A  hold 20 sessions (PV evidence horizon)                    avg +2.40% /day +11.4bp win  54% p5  -22.7 avgR +0.28 held   21d | 17-21 +1.62 22-26 +2.93 | time 100%
+
+== WASH (n=2521)
+  D  2 ATR stop, exit on close < 50-day                        avg -0.38% /day -18.0bp win  46% p5   -9.2 avgR -0.03 held    2d | 17-21 -0.78 22-26 -0.14 | ma50 98%, stop 2%
+  F  structure stop, close < 50-day                            avg -0.30% /day -14.5bp win  44% p5   -8.2 avgR -0.01 held    2d | 17-21 -0.55 22-26 -0.14 | ma50 91%, stop 9%
+  K  D + exit if VIX/VIX3M >= 1.0 and stock < 20-day           avg -0.37% /day -17.6bp win  46% p5   -9.2 avgR -0.03 held    2d | 17-21 -0.78 22-26 -0.12 | ma50 71%, vix 27%, stop 2%
+  L  D + exit if 3-12m RS < 0 and stock < 20-day               avg -0.37% /day -17.3bp win  46% p5   -9.2 avgR -0.03 held    2d | 17-21 -0.77 22-26 -0.11 | rs 87%, ma50 11%, stop 2%
+  M  D + 60-session time cap                                   avg -0.38% /day -17.7bp win  46% p5   -9.2 avgR -0.03 held    2d | 17-21 -0.78 22-26 -0.13 | ma50 98%, stop 2%, time 0%
+  N  D with a 3 ATR stop                                       avg -0.36% /day -16.6bp win  46% p5   -9.0 avgR -0.02 held    2d | 17-21 -0.79 22-26 -0.09 | ma50 100%, stop 0%
+  O  2 ATR stop / 2R target                                    avg +3.24% /day +12.3bp win  38% p5  -22.1 avgR +0.13 held   26d | 17-21 +4.37 22-26 +2.52 | stop 61%, target 37%, max 3%
+  C  2 ATR stop / 3R target                                    avg +4.47% /day +12.5bp win  33% p5  -22.6 avgR +0.20 held   36d | 17-21 +6.42 22-26 +3.22 | stop 66%, target 26%, max 8%
+  P  2 ATR stop / 3R target / 30-session cap                   avg +1.75% /day  +8.9bp win  42% p5  -20.5 avgR +0.08 held   20d | 17-21 +2.47 22-26 +1.29 | stop 49%, time 42%, target 9%
+  E  2 ATR stop, chandelier 3 ATR                              avg +2.34% /day  +9.9bp win  36% p5  -19.1 avgR +0.10 held   24d | 17-21 +2.92 22-26 +1.98 | stop 100%, max 0%
+  A  hold 20 sessions (PV evidence horizon)                    avg +2.12% /day +10.1bp win  55% p5  -25.5 avgR +0.08 held   21d | 17-21 +1.54 22-26 +2.49 | time 100%

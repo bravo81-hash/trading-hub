@@ -277,3 +277,21 @@ def get_ideas_graph(ticker: str, i: int = Query(0, ge=0, le=10)) -> dict:
     _st, _S, _pos, box = _ctx()
     return _clean(ideas.graph(box.get("structurer"), ticker.upper(), i))
 
+
+
+@router.get("/exit-plan")
+def get_exit_plan(ticker: str = Query(..., pattern=r"^[A-Za-z0-9.\-^=]{1,12}$"), state: str | None = Query(None, max_length=40)) -> dict:
+    """The exit plan (stop, trail or target, size) and the driver map for one scanned ticker. Advice only."""
+    from trading_hub.index.service import store_of
+    from trading_hub.stocks import exits
+    st, S, _pos, box = _ctx()
+    return SV.jsonable(exits.idea_plan(ticker.upper(), box.get("scan"), S, store_of(st), state))
+
+
+@router.get("/held-plans")
+def get_held_plans() -> dict:
+    """One row per held stock/ETF: status (act / review / hold), the exit line, short-put flags and drivers."""
+    from trading_hub.index.service import store_of
+    from trading_hub.stocks import exits
+    st, S, pos, box = _ctx()
+    return SV.jsonable(exits.held_plans(pos, box.get("scan"), S, store_of(st)))

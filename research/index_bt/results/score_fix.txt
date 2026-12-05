@@ -1,0 +1,51 @@
+
+==== single-expiry put shapes (model checked against quotes) (term-corrected) ====
+1. Within each structure over time: rank correlation of each part with realised return/day
+   A14 RUT 60               edge +0.07/+0.03  pop +0.07/-0.01  theta +0.12/+0.01  history +0.10/-0.03  fit +0.12/+0.10
+   A14 SPX 45               edge +0.04/+0.02  pop +0.02/-0.03  theta -0.00/-0.05  history +0.07/-0.03  fit +0.05/+0.04
+   F49 RUT                  edge +0.08/+0.07  pop +0.08/+0.06  theta +0.08/-0.02  history +0.04/+0.16  fit +0.05/+0.17
+   F49 SPX                  edge +0.03/-0.00  pop +0.03/+0.02  theta +0.08/-0.04  history +0.01/+0.18  fit +0.06/+0.16
+   Put BWB SPX 60           edge -0.09/-0.09  pop -0.10/-0.17  theta -0.16/-0.25  history +0.02/-0.01  fit +0.03/-0.02
+   Put BWB SPX 90           edge -0.15/-0.16  pop -0.22/-0.27  theta -0.22/-0.31  history -0.05/-0.16  fit +0.01/-0.09
+2. Across the candidates of each Friday (what the board ranks): mean rank correlation, 2009-17 / 2018-26
+   edge     +0.028 / +0.027   (Fridays 411/440)
+   pop      -0.168 / -0.144   (Fridays 379/432)
+   theta    +0.225 / +0.164   (Fridays 411/440)
+   history  -0.027 / -0.050   (Fridays 264/440)
+   fit      +nan / +nan   (Fridays 0/0)
+3. Whole score: rank correlation across candidates, and the realised return/day of the board's top pick
+   heuristic 35/20/15/20/10                                                                IC +0.105 / +0.022   top pick +0.019 / -0.206 %/day
+   equal                                                                                   IC +0.127 / +0.041   top pick -0.008 / -0.217 %/day
+   fitted on 2009-17          {'edge': 0, 'pop': 0, 'theta': 50, 'history': 50, 'fit': 0}  IC +0.228 / +0.184   top pick +0.015 / -0.209 %/day
+   edge only                                                                               IC +0.021 / +0.034   top pick -0.004 / -0.204 %/day
+   history only                                                                            IC -0.027 / -0.050   top pick +0.029 / -0.019 %/day
+   fit only                                                                                IC +nan / +nan   top pick -0.008 / -0.213 %/day
+   (average candidate: -0.003 / -0.129 %/day)
+
+==== all structures incl. calendars and fly+diagonal (two-expiry model NOT reliable) (term-corrected) ====
+1. Within each structure over time: rank correlation of each part with realised return/day
+   A14 RUT 60               edge +0.07/+0.03  pop +0.07/-0.01  theta +0.12/+0.01  history +0.10/-0.03  fit +0.12/+0.10
+   A14 SPX 45               edge +0.04/+0.02  pop +0.02/-0.03  theta -0.00/-0.05  history +0.07/-0.03  fit +0.05/+0.04
+   Call cal SPX 45/75 +30d  edge -0.04/+0.08  pop -0.02/+0.07  theta +nan/-0.02  history +0.06/+0.05  fit -0.04/+0.08
+   F49 RUT                  edge +0.08/+0.07  pop +0.08/+0.06  theta +0.08/-0.02  history +0.04/+0.16  fit +0.05/+0.17
+   F49 SPX                  edge +0.03/-0.00  pop +0.03/+0.02  theta +0.08/-0.04  history +0.01/+0.18  fit +0.06/+0.16
+   Fly+call diag SPX 60     edge -0.02/+0.17  pop -0.04/+0.15  theta +0.01/-0.11  history +nan/+nan  fit -0.00/+0.15
+   Put BWB SPX 60           edge -0.09/-0.09  pop -0.10/-0.17  theta -0.16/-0.25  history +0.02/-0.01  fit +0.03/-0.02
+   Put BWB SPX 90           edge -0.15/-0.16  pop -0.22/-0.27  theta -0.22/-0.31  history -0.05/-0.16  fit +0.01/-0.09
+   Put cal RUT 45/75 -40d   edge +0.05/+0.12  pop +0.04/+0.11  theta -0.04/-0.03  history +0.03/+0.03  fit +0.04/+0.07
+   Put cal SPX 45/75 -40d   edge +0.04/+0.26  pop +0.01/+0.23  theta +nan/-0.08  history +0.02/+0.17  fit +0.09/+0.16
+   Put cal SPX 45/75 ATM    edge +0.10/+0.34  pop +0.08/+0.32  theta +nan/-0.11  history +0.07/+0.24  fit +0.13/+0.27
+2. Across the candidates of each Friday (what the board ranks): mean rank correlation, 2009-17 / 2018-26
+   edge     +0.135 / +0.147   (Fridays 411/442)
+   pop      -0.173 / -0.085   (Fridays 411/442)
+   theta    +0.372 / +0.309   (Fridays 411/442)
+   history  +0.319 / +0.276   (Fridays 324/442)
+   fit      +nan / +nan   (Fridays 0/0)
+3. Whole score: rank correlation across candidates, and the realised return/day of the board's top pick
+   heuristic 35/20/15/20/10                                                                IC +0.267 / +0.230   top pick +0.428 / +0.314 %/day
+   equal                                                                                   IC +0.288 / +0.244   top pick +0.439 / +0.388 %/day
+   fitted on 2009-17          {'edge': 0, 'pop': 0, 'theta': 100, 'history': 0, 'fit': 0}  IC +0.372 / +0.309   top pick +0.062 / -0.245 %/day
+   edge only                                                                               IC +0.235 / +0.214   top pick +0.245 / -0.131 %/day
+   history only                                                                            IC +0.321 / +0.276   top pick +0.271 / +0.331 %/day
+   fit only                                                                                IC +nan / +nan   top pick -0.008 / -0.211 %/day
+   (average candidate: +0.212 / +0.010 %/day)

@@ -1,0 +1,56 @@
+A14 SPX 45               gated: 09-17 avg +2.29 (n 195), 18-26 avg +1.27 (n 247); ungated 18-26 -0.88
+    + skip low  hyg_ief_20d  : 18-26 gain -0.39  CI skipped-kept [-2.68,+4.14] 
+    + skip low  hyg_ief_vs50 : 18-26 gain -1.05  CI skipped-kept [+0.68,+5.31] 
+    + skip high move         : 18-26 gain +0.14  CI skipped-kept [-4.07,+3.99] 
+    + skip mid  move_pct     : 18-26 gain -0.33  CI skipped-kept [-2.22,+4.36] 
+    + skip high move_20d     : 18-26 gain -0.37  CI skipped-kept [-2.44,+4.52] 
+    + skip low  move_vix     : 18-26 gain -0.71  CI skipped-kept [-2.14,+4.33] 
+A14 RUT 60               gated: 09-17 avg +3.77 (n 195), 18-26 avg +1.60 (n 247); ungated 18-26 -0.62
+    + skip low  hyg_ief_20d  : 18-26 gain -0.40  CI skipped-kept [-3.17,+4.73] 
+    + skip low  hyg_ief_vs50 : 18-26 gain -0.94  CI skipped-kept [-0.65,+5.98] 
+    + skip high move         : 18-26 gain +0.05  CI skipped-kept [-3.82,+4.47] 
+    + skip mid  move_pct     : 18-26 gain -0.03  CI skipped-kept [-2.32,+2.65] 
+    + skip high move_20d     : 18-26 gain -0.60  CI skipped-kept [-1.51,+5.55] 
+    + skip low  move_vix     : 18-26 gain -0.48  CI skipped-kept [-2.64,+4.19] 
+F49 SPX                  gated: 09-17 avg +1.87 (n 195), 18-26 avg +0.37 (n 247); ungated 18-26 -0.17
+    + skip low  hyg_ief_20d  : 18-26 gain -0.73  CI skipped-kept [-0.75,+4.07] 
+    + skip low  hyg_ief_vs50 : 18-26 gain -0.12  CI skipped-kept [-2.42,+2.79] 
+    + skip mid  move         : 18-26 gain -0.18  CI skipped-kept [-2.45,+4.35] 
+    + skip high move_pct     : 18-26 gain +0.52  CI skipped-kept [-4.73,+1.32] 
+    + skip high move_20d     : 18-26 gain +0.26  CI skipped-kept [-4.12,+1.60] 
+    + skip mid  move_vix     : 18-26 gain +0.04  CI skipped-kept [-6.94,+4.15] 
+F49 RUT                  gated: 09-17 avg +1.41 (n 195), 18-26 avg +0.52 (n 247); ungated 18-26 +0.24
+    + skip low  hyg_ief_20d  : 18-26 gain -0.38  CI skipped-kept [-1.75,+3.27] 
+    + skip low  hyg_ief_vs50 : 18-26 gain -0.53  CI skipped-kept [-0.38,+3.42] 
+    + skip low  move         : 18-26 gain +0.43  CI skipped-kept [-5.93,+2.55] 
+    + skip mid  move_pct     : 18-26 gain -0.26  CI skipped-kept [-1.23,+2.76] 
+    + skip high move_20d     : 18-26 gain +0.13  CI skipped-kept [-3.28,+2.01] 
+    + skip mid  move_vix     : 18-26 gain +0.26  CI skipped-kept [-7.91,+1.74] 
+Put BWB SPX 60           gated: 09-17 avg +2.51 (n 195), 18-26 avg +0.79 (n 247); ungated 18-26 +0.13
+    + skip low  hyg_ief_20d  : 18-26 gain -0.55  CI skipped-kept [-3.39,+6.37] 
+    + skip low  hyg_ief_vs50 : 18-26 gain -0.98  CI skipped-kept [-1.09,+7.39] 
+    + skip low  move         : 18-26 gain -0.91  CI skipped-kept [-1.92,+6.81] 
+    + skip mid  move_pct     : 18-26 gain -0.57  CI skipped-kept [-1.04,+5.57] 
+    + skip high move_20d     : 18-26 gain -0.40  CI skipped-kept [-2.92,+5.45] 
+    + skip mid  move_vix     : 18-26 gain -0.33  CI skipped-kept [-2.65,+7.16] 
+Put cal SPX 45/75 ATM    gated: 09-17 avg +8.84 (n 195), 18-26 avg +7.69 (n 247); ungated 18-26 +2.27
+    + skip low  hyg_ief_20d  : 18-26 gain -0.76  CI skipped-kept [-2.94,+6.44] 
+    + skip low  hyg_ief_vs50 : 18-26 gain -0.91  CI skipped-kept [-1.80,+6.75] 
+    + skip low  move         : 18-26 gain -1.24  CI skipped-kept [-2.66,+8.66] 
+    + skip low  move_pct     : 18-26 gain -0.14  CI skipped-kept [-5.25,+5.16] 
+    + skip mid  move_20d     : 18-26 gain +0.26  CI skipped-kept [-4.89,+3.16] 
+    + skip low  move_vix     : 18-26 gain -2.16  CI skipped-kept [-0.56,+8.41] 
+Call cal SPX 45/75 +30d  gated: 09-17 avg +6.38 (n 195), 18-26 avg +6.32 (n 247); ungated 18-26 +4.16
+    + skip low  hyg_ief_20d  : 18-26 gain -0.39  CI skipped-kept [-5.99,+6.60] 
+    + skip low  hyg_ief_vs50 : 18-26 gain -1.21  CI skipped-kept [-1.75,+8.80] 
+    + skip mid  move         : 18-26 gain -0.18  CI skipped-kept [-4.64,+6.88] 
+    + skip high move_pct     : 18-26 gain +3.04  CI skipped-kept [-15.56,-1.58] HOLDS
+    + skip low  move_20d     : 18-26 gain -0.60  CI skipped-kept [-4.07,+6.75] 
+    + skip high move_vix     : 18-26 gain +1.05  CI skipped-kept [-9.01,+2.59] 
+Fly+call diag SPX 60     gated: 09-17 avg +7.75 (n 195), 18-26 avg +6.69 (n 247); ungated 18-26 +3.42
+    + skip low  hyg_ief_20d  : 18-26 gain -0.78  CI skipped-kept [-2.04,+5.44] 
+    + skip low  hyg_ief_vs50 : 18-26 gain -1.00  CI skipped-kept [-0.60,+6.09] 
+    + skip high move         : 18-26 gain +1.99  CI skipped-kept [-7.94,-0.92] HOLDS
+    + skip low  move_pct     : 18-26 gain -0.86  CI skipped-kept [+0.44,+5.67] 
+    + skip low  move_20d     : 18-26 gain -0.45  CI skipped-kept [-1.29,+3.76] 
+    + skip low  move_vix     : 18-26 gain -2.33  CI skipped-kept [+1.46,+8.12] 
