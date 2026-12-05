@@ -49,7 +49,7 @@ def test_2_jade_zero_upside_risk_is_tested_at_the_natural_price(raw, S):
     S2["options"]["zero_risk_price"] = "mid"
     st_mid, _ = OB.jade(chain(raw, S2, "QQQ"), cs_for("QQQ", state="Pullback to Support"), S2, "MGN")
     wc_mid = st_mid.legs[3].strike - st_mid.legs[2].strike
-    assert wc_mid >= wc                                              # mid pricing allowed a wider (riskier) call wing
+    assert -st_mid.net_mid >= wc_mid                                 # mid pricing: covered at mid (5 Dec: 70-30 pick, not widest)
 
 
 def test_2_diagonal_width_beats_the_natural_debit(raw, S):

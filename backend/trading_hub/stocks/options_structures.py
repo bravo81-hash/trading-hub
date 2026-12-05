@@ -555,6 +555,8 @@ def zebra(chain, cs, settings, account):
                     "while it waits; it behaves like ~100 shares above the short strike.")
     st.rules = ["Upside is open-ended like stock; max loss is the debit if it closes below the lower strike.",
                 "Exit or roll down if a daily close breaks the setup's support, or with ~21 DTE left.",
+                "If the stock falls to the long strike with more than 21 DTE left and you still want the position, close it and "
+                "re-open at ~70/50 delta so the long calls stay in the money (judgement).",
                 f"Wrong if: a daily close below {cs.support:.2f}." if cs.support else "Set a chart invalidation level."]
     return st, ""
 
@@ -654,6 +656,9 @@ def asym_ir(chain, cs, settings, account):
 
 
 # from: pv scanner/options_structures.py:601
+JADE_CALL_SHARE = 1 / 3   # call spread credit / its width (tastylive 70-30 rule)
+
+
 def jade(chain, cs, settings, account):
     if cs.tier not in LIQUID_TIERS:
         return None, "Jade Lizard is for liquid names only (4 legs)"
@@ -677,11 +682,21 @@ def jade(chain, cs, settings, account):
         return None, "no OTM short call"
     pick = None
     mode = _zr_mode(settings)
+    best = None
     for Lc in sorted([r for r in calls if r["strike"] > Sc["strike"]], key=lambda r: r["strike"]):
         # v2.3 (review #2): the credit that must cover the call wing is the natural-price credit
-        credit = (_px(Sp, -1, mode) - _px(Lp, 1, mode)) + (_px(Sc, -1, mode) - _px(Lc, 1, mode))
-        if credit >= Lc["strike"] - Sc["strike"]:
-            pick = (Lc, True)          # keep going: the widest call wing still covered by the credit
+        wc = Lc["strike"] - Sc["strike"]
+        cs_cr = _px(Sc, -1, mode) - _px(Lc, 1, mode)
+        credit = (_px(Sp, -1, mode) - _px(Lp, 1, mode)) + cs_cr
+        if credit >= wc:
+            # 5 Dec 2026 (tastylive 70-30 rule, heuristic): the call spread pays about a third of its width, so the
+            # total credit beats the width with room to spare. Was: the widest wing still covered (credit ≈ width,
+            # almost no gain left on a rally).
+            sc = abs(cs_cr / wc - JADE_CALL_SHARE)
+            if best is None or sc < best[0]:
+                best = (sc, Lc)
+    if best is not None:
+        pick = (best[1], True)
     if pick is None:
         up = [r for r in calls if r["strike"] > Sc["strike"]]
         if not up:
@@ -699,7 +714,18 @@ def jade(chain, cs, settings, account):
                     if zero_up else
                     f"UPSIDE RISK: natural-price credit {cr_nat:.2f} (mid {-st.net_mid:.2f}) < call spread width {wc:g}, so a "
                     f"rally above {Lc['strike']:g} loses up to {wc - cr_nat:.2f}/share at a normal fill.")
-    st.rules = ["Best in Rich IV. Take 50% of the credit; the downside risk is the put wing minus the total credit."]
+    if zero_up:
+        cs_nat = _px(Sc, -1, mode) - _px(Lc, 1, mode)
+        st.notes.append(f"70-30 shape: the call spread pays {cs_nat / wc * 100:.0f}% of its {wc:g} width (aim ~33%) and "
+                        f"{cs_nat / cr_nat * 100:.0f}% of the credit (aim ~30%); a rally above {Lc['strike']:g} keeps "
+                        f"{cr_nat - wc:+.2f}/share (heuristic).")
+    if cs.state in ("Jumped / Extended Today", "Fresh Breakout"):
+        st.notes.append("At the top of its range: a jade lizard works best after a pullback, not after a run. "
+                        "Consider waiting for a dip (heuristic).")
+    st.rules = ["Best in Rich IV, after a pullback. Take 50% of the credit; close before the price breaks through the "
+                "call spread (usually a 20-30% winner then).",
+                "If the short put is tested, roll the call spread down for more credit; under 21 DTE roll the put out in time.",
+                "The downside risk is the put wing minus the total credit."]
     return st, ""
 
 
