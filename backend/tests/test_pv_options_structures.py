@@ -209,3 +209,30 @@ def test_bull_put_rejects_a_pinned_credit(S):
     c.hv20 = 4.0
     out = OB.propose(c, OD.synthetic_chain("PIN", 46.0, 40, S), {"regime": "Normal"}, "MGN", S)
     assert out["top"] and any("takeover" in n for n in out["top"][0].notes)
+
+
+def test_jade_lizard_70_30_shape_and_top_of_range_note(raw, S):
+    """5 Dec 2026 (tastylive 70-30 rule, heuristic): of the call wings the natural credit covers, the one whose call
+    spread pays closest to a third of its width; a note when the chart is at the top of its range."""
+    ch = chain(raw, S, "QQQ")
+    st, _ = OB.jade(ch, cs_for("QQQ", state="Pullback to Support"), S, "MGN")
+    sp, lp, sc, lc = st.legs
+    mode = OB._zr_mode(S)
+    assert st.zero_upside_risk is True
+    assert any(n.startswith("70-30 shape") for n in st.notes)
+    assert not any("top of its range" in n for n in st.notes)
+    share = float(next(n for n in st.notes if n.startswith("70-30 shape")).split("pays ")[1].split("%")[0]) / 100
+    # no other covered wing is closer to a third
+    exp = next(e for e, v in ch["expiries"].items() if v["dte"] == sc.dte)
+    calls = OB._rows(ch, exp, "C")
+    Sc = next(r for r in calls if r["strike"] == sc.strike)
+    put_cr = -(st.net_nat) - (OB._px(Sc, -1, mode) - OB._px(next(r for r in calls if r["strike"] == lc.strike), 1, mode))
+    for r in calls:
+        if r["strike"] <= sc.strike:
+            continue
+        w = r["strike"] - sc.strike
+        c = OB._px(Sc, -1, mode) - OB._px(r, 1, mode)
+        if put_cr + c >= w:
+            assert abs(share - 1 / 3) <= abs(c / w - 1 / 3) + 0.006
+    st2, _ = OB.jade(ch, cs_for("QQQ", state="Fresh Breakout"), S, "MGN")
+    assert any("top of its range" in n for n in st2.notes)

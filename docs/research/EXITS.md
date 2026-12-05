@@ -98,7 +98,7 @@ structure rule decides *how* to get out. Structure rules marked EXISTING are PV'
 
 | Structure | Thesis exit (stock) | Structure exits |
 |---|---|---|
-| ZEBRA / 2×1 call ratio (2 long, 1 short call) | setup trail or stop above | EXISTING: exit or roll down on a close below support, or at ~21 DTE. NEW (judgement): when the stock is above the short strike and the position has no extrinsic left, it behaves like 100 shares: manage it as stock. |
+| ZEBRA / 2×1 call ratio (2 long, 1 short call) | setup trail or stop above | EXISTING: exit or roll down on a close below support, or at ~21 DTE. NEW (judgement, tastylive, 5 Dec): if it falls to the long strike with more than 21 DTE left and the thesis holds, close and re-open at ~70/50 delta. NEW (judgement): when the stock is above the short strike and the position has no extrinsic left, it behaves like 100 shares: manage it as stock. |
 | Bull call spread | same | EXISTING: take 50-75% of max; don't hold the last 21 days hoping for the full width. |
 | Short put / cash-secured put | same | EXISTING: take 50% of credit; close or roll **out** (not down for a debit) on a daily close through the short strike. NEW (judgement): never take assignment on a stock whose trend rule already says exit. |
 | ITM call diagonal (PANW-style) | EXISTING (PV v2.5): close below the 20-day low, a heavy-volume close under the 50-day, or any close below the 200-day | EXISTING: roll the short at 80-90% decay or 5-7 DTE; profit at +50-100% of LEAPS cost; campaign stop −30%. |

@@ -58,8 +58,9 @@ NEVER = "Never widen a stop, never average down, never hold a short option leg t
 
 # How each structure gets out once the stock rule says the thesis is over (EXITS.md 1.4).
 STRUCTURE_RULES = [
-    (("ZEBRA",), "ZEBRA: exit or roll down on a close below support, or at about 21 DTE. Above the short strike with no time "
-                 "value left it behaves like 100 shares: manage it as stock (judgement)."),
+    (("ZEBRA",), "ZEBRA: exit or roll down on a close below support, or at about 21 DTE. If it falls to the long strike with "
+                 "more than 21 DTE left and the thesis holds, close and re-open at ~70/50 delta. Above the short strike with "
+                 "no time value left it behaves like 100 shares: manage it as stock (judgement)."),
     (("bull call spread",), "Call spread: take 50-75% of the maximum; don't hold the last 21 days for the full width."),
     (("cash-secured put", "short put"), "Short put: take 50% of the credit; on a daily close through the strike close or roll "
                                         "out for a credit, never down for a debit. Never take assignment where the trend rule says exit (judgement)."),
