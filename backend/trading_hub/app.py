@@ -8,6 +8,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from trading_hub import config, state
+from trading_hub.api import alerts as alerts_api
 from trading_hub.api import desk as desk_api
 from trading_hub.api import index as index_api
 from trading_hub.api import market as market_api
@@ -64,6 +65,7 @@ app.include_router(market_api.router)  # C4 Market
 app.include_router(index_api.router)  # C5 Index
 app.include_router(desk_api.router)  # C8 Desk
 app.include_router(system_api.router)  # C9 System
+app.include_router(alerts_api.router)  # TradingView alert inbox (read-only)
 app.include_router(stage_api.router)  # C10 Stage (tickets only; orders are placed by the staging process)
 # Added first so it sits inside localhost_only: the host check runs before any kept answer is served.
 app.middleware("http")(respcache.middleware)
