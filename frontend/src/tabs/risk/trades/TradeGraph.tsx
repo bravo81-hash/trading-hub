@@ -1,6 +1,6 @@
 // C5: per-trade risk graph (expiry, T+0, T+N) with date / IV / range controls.
 import type * as echarts from "echarts";
-import { useEffect, useMemo, useState } from "react";
+import { ReactNode, useEffect, useMemo, useState } from "react";
 import { Chart } from "../../../ui/Chart";
 import { Column, Panel, Pill, SubTabs, Table, Tile, V } from "../../../ui/components";
 import { day, greek, money, num, pct, pnl, signClass } from "../../../ui/fmt";
@@ -79,6 +79,9 @@ function tip(spot: number) {
   };
 }
 
+/** The $0 line: solid and a step brighter than the dashed grid, so it reads without shouting. */
+export const zeroLine = () => ({ lineStyle: { color: tok("--muted"), type: "solid" as const, width: 1.2, opacity: 0.85 }, label: { show: false } });
+
 const STEP_COLORS = ["--teal", "--blue", "--violet", "--amber", "--dim"];
 
 /** The curves to draw: five from today to the first expiry (T+0 … expiry), or the older three-curve shape. */
@@ -88,7 +91,8 @@ function curvesOf(t: TG, days: number): { label: string; ys: number[]; worst: { 
     { label: "Expiry", ys: t.expiry, worst: t.worst.expiry }];
 }
 
-export function Graph({ t, days = 0, size0 = "M", compact = false }: { t: TG; days?: number; size0?: keyof typeof SIZES; compact?: boolean }) {
+/** `fill`: no panel and no size picker; the chart takes the height its parent leaves (side panels on Index and Stocks). */
+export function Graph({ t, days = 0, size0 = "M", compact = false, fill = false }: { t: TG; days?: number; size0?: keyof typeof SIZES; compact?: boolean; fill?: boolean }) {
   const [size, setSize] = useState<keyof typeof SIZES>(size0);
   const [off, setOff] = useState<Set<string>>(new Set());
   const [big, setBig] = useState(false);
@@ -116,7 +120,8 @@ export function Graph({ t, days = 0, size0 = "M", compact = false }: { t: TG; da
           return { name: l.label, type: "line" as const, data: pts(l.ys), lineStyle: { color: color(i, last), width: i === 0 ? 2.2 : 1.6, type: last ? ("dashed" as const) : ("solid" as const) },
             itemStyle: { color: color(i, last) } };
         }),
-        { name: "spot", type: "line" as const, data: [], markLine: { symbol: "none", silent: true, lineStyle: { color: tok("--amber"), type: "dotted" as const }, label: { formatter: "spot", color: tok("--amber") }, data: [{ xAxis: t.spot }] },
+        { name: "spot", type: "line" as const, data: [], markLine: { symbol: "none", silent: true, lineStyle: { color: tok("--amber"), type: "dotted" as const }, label: { formatter: "spot", color: tok("--amber") },
+          data: [{ xAxis: t.spot }, { yAxis: 0, ...zeroLine() }] },
           markPoint: { symbol: "circle", symbolSize: 8, itemStyle: { color: tok("--amber") }, label: { show: false }, data: t.trade.pnl_now != null ? [{ name: "now", coord: [t.spot, t.trade.pnl_now] }] : [] } },
       ],
     };
@@ -157,6 +162,15 @@ export function Graph({ t, days = 0, size0 = "M", compact = false }: { t: TG; da
       <button className="btn" title="Open the graph in a large window (Esc closes)" onClick={() => setBig(true)}>⤢ Expand</button>
     </span>
   );
+  if (fill) return (
+    <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
+      <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>{picker}<span style={{ marginLeft: "auto" }}>
+        <button className="btn" title="Open the graph in a large window (Esc closes)" onClick={() => setBig(true)}>⤢ Expand</button></span></div>
+      <Chart option={option} style={{ flex: 1, height: "auto", minHeight: 220 }} />
+      {tiles}
+      {big && <Big t={t} head={head} picker={picker} option={option} tiles={tiles} close={() => setBig(false)} />}
+    </div>
+  );
   return (
     <>
       <Panel title={t.trade.name} right={controls}>
@@ -164,17 +178,21 @@ export function Graph({ t, days = 0, size0 = "M", compact = false }: { t: TG; da
         <Chart option={option} style={{ height: SIZES[size] }} />
         {tiles}
       </Panel>
-      {big && (
-        <div className="overlay" style={{ placeItems: "center", paddingTop: 0 }} onClick={() => setBig(false)}>
-          <div className="panel" style={{ width: "92vw", height: "88vh", display: "flex", flexDirection: "column", gap: 8 }} onClick={(e) => e.stopPropagation()}>
-            <div className="ph"><h3>{t.trade.name}</h3>{head}<button className="btn" onClick={() => setBig(false)}>Close ✕</button></div>
-            {picker}
-            <Chart option={option} style={{ flex: 1, height: "auto", minHeight: 300 }} />
-            {tiles}
-          </div>
-        </div>
-      )}
+      {big && <Big t={t} head={head} picker={picker} option={option} tiles={tiles} close={() => setBig(false)} />}
     </>
+  );
+}
+
+function Big({ t, head, picker, option, tiles, close }: { t: TG; head: ReactNode; picker: ReactNode; option: echarts.EChartsOption; tiles: ReactNode; close: () => void }) {
+  return (
+    <div className="overlay" style={{ placeItems: "center", paddingTop: 0 }} onClick={close}>
+      <div className="panel" style={{ width: "92vw", height: "88vh", display: "flex", flexDirection: "column", gap: 8 }} onClick={(e) => e.stopPropagation()}>
+        <div className="ph"><h3>{t.trade.name}</h3>{head}<button className="btn" onClick={close}>Close ✕</button></div>
+        {picker}
+        <Chart option={option} style={{ flex: 1, height: "auto", minHeight: 300 }} />
+        {tiles}
+      </div>
+    </div>
   );
 }
 

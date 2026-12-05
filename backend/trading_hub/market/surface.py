@@ -290,9 +290,31 @@ def latest_snapshot(store, symbol):  # from: OD desk/analytics.py:124
     return s[0], store.query("SELECT * FROM expiry_summary WHERE snap_id=? AND atm_iv IS NOT NULL ORDER BY dte", (s[0]["id"],))
 
 
-def recorder_status(store) -> dict:
+def missed_sessions(store, now: datetime | None = None, limit: int = 30) -> list[str]:
+    """Trading days since the first recording with no snapshot for some symbol, once that day's window (to 16:15 ET)
+    has passed: the recorder runs only while the hub and TWS are up, so a day the PC was off is missed for good."""
+    rows = store.query("SELECT date, symbol FROM snaps")
+    if not rows:
+        return []
+    have: dict[str, set] = {}
+    for r in rows:
+        have.setdefault(r["date"], set()).add(r["symbol"])
+    t = clock.now_et(now)
+    d, end = date.fromisoformat(min(have)), t.date()
+    if t.time() <= time(16, 15):
+        end -= timedelta(days=1)
+    out = []
+    while d <= end:
+        if clock.is_trading_day(d) and not set(SYMBOLS) <= have.get(d.isoformat(), set()):
+            out.append(d.isoformat())
+        d += timedelta(days=1)
+    return out[-limit:]
+
+
+def recorder_status(store, now: datetime | None = None) -> dict:
     snaps = store.query("SELECT symbol, date, ts, spot, n_quotes, note FROM snaps ORDER BY date DESC, id DESC LIMIT 20")
-    return {"last_record": store.get_meta("last_record"), "record_at_et": RECORD_AT.strftime("%H:%M"), "snaps": snaps}
+    return {"last_record": store.get_meta("last_record"), "record_at_et": RECORD_AT.strftime("%H:%M"), "snaps": snaps,
+            "missed": missed_sessions(store, now)}
 
 
 # ------------------------------------------------------------------ E3

@@ -4,6 +4,7 @@ import { Chart } from "../../ui/Chart";
 import { Column, Dot, Pill, Table, Tone } from "../../ui/components";
 import { num } from "../../ui/fmt";
 import { ok, tok, type J } from "../market/data";
+import { zeroLine } from "../risk/trades/TradeGraph";
 
 export type Conflict = { kind: "opposite" | "same" | "avoid"; blocking: boolean; text: string };
 export type Cand = J & { conflicts?: Conflict[]; blocked?: boolean; conflict_check?: string; smsf?: { status: string; note: string } | null };
@@ -43,7 +44,7 @@ export const passCount = (f: Record<string, { ok: boolean | null }> | undefined)
 };
 
 /** P&L curves vs index level ($ per lot), with the spot and strikes marked. */
-export function Curve({ x, series, spot, strikes, height = 220 }: { x: number[]; series: { name: string; data: number[]; dash?: boolean; color?: string }[]; spot?: number; strikes?: number[]; height?: number }) {
+export function Curve({ x, series, spot, strikes, height = 340 }: { x: number[]; series: { name: string; data: number[]; dash?: boolean; color?: string }[]; spot?: number; strikes?: number[]; height?: number | string }) {
   const marks = [...(ok(spot) ? [{ xAxis: spot, name: "spot" }] : []), ...(strikes ?? []).map((k) => ({ xAxis: k, name: String(k) }))];
   return (
     <Chart style={{ height }} option={{
@@ -56,7 +57,7 @@ export function Curve({ x, series, spot, strikes, height = 220 }: { x: number[];
         name: s.name, type: "line", showSymbol: false, data: x.map((v, j) => [v, s.data[j]]),
         lineStyle: { width: i === 0 ? 1.8 : 1.2, type: s.dash ? "dashed" : "solid", color: s.color },
         markLine: i === 0 ? { silent: true, symbol: "none", label: { show: false }, lineStyle: { color: tok("--dim"), type: "dashed" },
-          data: [{ yAxis: 0 }, ...marks] } : undefined,
+          data: [{ yAxis: 0, ...zeroLine() }, ...marks] } : undefined,
       })),
     }} />
   );
