@@ -2,7 +2,7 @@
 // eligible ticker arrives with its best structure already built and priced. Fits one screen: the list pages, the
 // detail uses tabs. Research only: nothing here places an order.
 import { useEffect, useMemo, useState } from "react";
-import { postJSON } from "../../ui/api";
+import { getJSON, postJSON } from "../../ui/api";
 import { Banner, Missing, Pill, SubTabs, Tag, Tile, type Tone } from "../../ui/components";
 import { num, pct } from "../../ui/fmt";
 import { Graph } from "../risk/trades/TradeGraph";
@@ -31,7 +31,6 @@ export function IdeasView({ account }: { account: string }) {
   const [f, setF] = useState<F>("eligible");
   const [page, setPage] = useState(0);
   const [sel, setSel] = useState<string | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [demo, setDemo] = useState(false);
   const [per, setPer] = useState(perPage);
@@ -43,23 +42,41 @@ export function IdeasView({ account }: { account: string }) {
   const pages = Math.max(1, Math.ceil(rows.length / per));
   const shown = rows.slice(page * per, (page + 1) * per);
 
+  // 5 Dec: Find ideas is one job on the hub (scan, then structures). The page only polls it, so a reload or a second
+  // press joins the running job instead of starting over, and the line says how far it has got.
+  const [job, setJob] = useState<J | null>(null);
+  const busy = job?.state === "running";
+  useEffect(() => {
+    let live = true;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const poll = async () => {
+      try {
+        const j = await getJSON<J>("/api/stocks/job");
+        if (!live) return;
+        setJob(j);
+        if (j.state === "running") t = setTimeout(poll, 1500);
+        else if (j.state === "done") setBump((b) => b + 1);
+        else if (j.state === "error") setErr(j.error);
+      } catch (e) { if (live) setErr(errText(e)); }
+    };
+    if (busy || job == null) poll();
+    return () => { live = false; if (t) clearTimeout(t); };
+  }, [busy]);
   const find = async () => {
     setErr(null);
-    try {
-      setBusy("Scanning prices and volume (a minute when bars download)…");
-      await postJSON<J>("/api/stocks/scan", demo ? { demo: true, r2000: false } : {});
-      setBusy("Building structures from read-only option chains…");
-      await postJSON<J>("/api/stocks/structurer", { account, tickers: [], demo });
-      setBump((b) => b + 1);
-    } catch (e) { setErr(errText(e)); } finally { setBusy(null); }
+    try { setJob(await postJSON<J>("/api/stocks/find", { account, demo })); } catch (e) { setErr(errText(e)); }
   };
+  const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s) % 60).padStart(2, "0")}`;
+  const busyText = !busy ? null
+    : `${job.stage === "structures" ? "Building structures from read-only option chains" : job.stage === "queued" ? "Waiting for the last run to finish" : "Scanning prices and volume (about 3 min for ~500 names)"}`
+      + ` · ${Math.round((job.pct ?? 0) * 100)}%${job.msg ? ` · ${job.msg}` : ""} · ${mmss(job.secs ?? 0)}`;
 
   const head = (
     <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
       <button className="btn primary" onClick={find} disabled={!!busy}>{busy ? "Working…" : "Find ideas"}</button>
       <label className="muted" style={{ fontSize: 12 }}><input type="checkbox" checked={demo} onChange={(e) => setDemo(e.target.checked)} /> demo data</label>
-      {busy && <span className="muted" style={{ fontSize: 12 }}>{busy}</span>}
-      {d?.status === "ok" && <span className="muted" style={{ fontSize: 12, marginLeft: "auto" }}>built {d.at?.slice(11, 16) ?? "—"} · {d.data_source ?? ""} · account {d.account}{d.demo && <> · <Tag kind="model" /> demo</>}</span>}
+      {busy && <span className="muted" style={{ fontSize: 12 }}>{busyText}</span>}
+      {d?.status === "ok" && <span className="muted" style={{ fontSize: 12, marginLeft: "auto" }}>{d.restored ? "kept from before the hub restart · " : ""}built {d.at?.slice(11, 16) ?? "—"} · {d.data_source ?? ""} · account {d.account}{d.demo && <> · <Tag kind="model" /> demo</>}</span>}
     </div>
   );
   if (!d || d.status !== "ok") return (

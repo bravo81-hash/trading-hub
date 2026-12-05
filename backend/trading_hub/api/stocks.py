@@ -8,12 +8,13 @@ from __future__ import annotations
 import asyncio
 import logging
 import threading
+import time
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from trading_hub import state
-from trading_hub.core import security
+from trading_hub.core import respcache, security
 from trading_hub.review import options_journal as OJ
 from trading_hub.review import pv_journal as PJ
 from trading_hub.review import store as review_store
@@ -113,7 +114,79 @@ async def post_scan(body: ScanIn) -> dict:
         except Exception as exc:  # noqa: BLE001  reported, not hidden
             raise HTTPException(502, f"scan failed: {type(exc).__name__}: {exc}") from exc
     box["scan"] = b
+    box.pop("restored", None)
     return SV.scan_summary(b, pos)
+
+
+# ------------------------------------------------------------------ 5 Dec: Find ideas as one server-side job
+class FindIn(BaseModel):
+    account: str = Field("MGN", pattern="^(MGN|SMSF)$")
+    demo: bool = False
+
+
+_job: dict = {"state": "idle"}
+_job_task: list = []      # keeps the running task referenced
+
+
+def job_view() -> dict:
+    j = dict(_job)
+    if j.get("started"):
+        j["secs"] = round((j.get("ended") or time.time()) - j["started"])
+    return j
+
+
+async def _run_find(body: FindIn) -> None:
+    st, S, pos, box = _ctx()
+
+    def prog(stage: str):
+        def p(frac=None, msg="", *_a):
+            try:
+                _job.update(stage=stage, pct=max(0.0, min(1.0, float(frac or 0))), msg=str(msg or "")[:80])
+            except (TypeError, ValueError):
+                pass
+        return p
+
+    try:
+        loop = asyncio.get_running_loop()
+        tws = None if body.demo else D.reader_from_state(st, loop)
+        scan_p = ScanIn(demo=body.demo, r2000=not body.demo).model_dump()
+        async with _busy:
+            _job.update(stage="scan", pct=0.0, msg="Reading bars")
+            b = await asyncio.to_thread(SV.run_scan, S, pos, scan_p, tws, st.fresh, None,
+                                        None if body.demo else _pv_recorder(st), prog("scan"))
+        box["scan"] = b
+        respcache.bump()
+        sp = StructurerIn(account=body.account, demo=body.demo).model_dump()
+        async with _busy:
+            _job.update(stage="structures", pct=0.0, msg="Reading option chains")
+            out = await asyncio.to_thread(SV.run_structurer, b, S, pos, sp, tws, st.fresh, prog("structures"))
+            out["journal"] = await asyncio.to_thread(_record_cards, st, out, b)
+        box["structurer"] = out
+        box.pop("restored", None)
+        await asyncio.to_thread(SV.save_last, box)
+        _job.update(state="done", stage="done", pct=1.0, msg="", ended=time.time())
+    except Exception as exc:  # noqa: BLE001 - shown on the page, not hidden
+        log.exception("find ideas failed")
+        _job.update(state="error", error=f"{type(exc).__name__}: {exc}", ended=time.time())
+    finally:
+        respcache.bump()
+
+
+@router.post("/find", dependencies=[Depends(security.require_token)])
+async def post_find(body: FindIn) -> dict:
+    """Find ideas: the scan, then structures, as one job on the hub. Returns at once; poll GET /job.
+    Pressing again while it runs joins the running job, and a page reload does not lose it."""
+    if _job.get("state") != "running":
+        _job.clear()
+        _job.update(state="running", stage="queued", pct=0.0, msg="", started=time.time(), demo=body.demo,
+                    account=body.account)
+        _job_task[:] = [asyncio.get_running_loop().create_task(_run_find(body))]
+    return job_view()
+
+
+@router.get("/job")
+def get_job() -> dict:
+    return job_view()
 
 
 @router.post("/refresh", dependencies=[Depends(security.require_token)])
@@ -155,6 +228,8 @@ async def post_structurer(body: StructurerIn) -> dict:
         out = await asyncio.to_thread(SV.run_structurer, b, S, pos, body.model_dump(), tws, st.fresh)
         out["journal"] = await asyncio.to_thread(_record_cards, st, out, b)
     box["structurer"] = out
+    box.pop("restored", None)
+    await asyncio.to_thread(SV.save_last, box)
     return SV.structurer_view(out, S)
 
 
@@ -237,7 +312,14 @@ def post_iv_sweep(body: SweepIn) -> dict:
 
 async def iv_loop() -> None:
     """E5: the automatic daily IV sweep (PV's status chip did this from the page). Once a minute: start today's sweep
-    when it is due (inside the ET window, nothing running, cool-down over); outside the window nothing starts."""
+    when it is due (inside the ET window, nothing running, cool-down over); outside the window nothing starts.
+    First (5 Dec) it restores the last ideas from disk, so a hub restart does not empty the Ideas tab."""
+    try:
+        box = state.get().extras.setdefault("stocks", {})
+        if await asyncio.to_thread(SV.load_last, box):
+            respcache.bump()
+    except Exception:  # noqa: BLE001 - logged; the tab then waits for Find ideas as before
+        log.exception("restoring the last ideas failed")
     while True:
         try:
             _st, S, _pos, box = _ctx()
@@ -267,7 +349,10 @@ def get_ideas() -> dict:
     from trading_hub.stocks import ideas
     st, _S, pos, box = _ctx()
     view = SV.scan_summary(box.get("scan"), pos) if box.get("scan") else None
-    return SV.jsonable(ideas.build(box.get("scan"), box.get("structurer"), view, _tws_iv(st)))
+    out = SV.jsonable(ideas.build(box.get("scan"), box.get("structurer"), view, _tws_iv(st)))
+    if box.get("restored") and isinstance(out, dict):
+        out["restored"] = True     # kept from before the last hub restart
+    return out
 
 
 @router.get("/ideas/graph")
