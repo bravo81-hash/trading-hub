@@ -15,7 +15,7 @@ from typing import Any
 
 from trading_hub.core import clock
 
-from . import canonical, flex_export, naming_check, one_reader, reconcile, settlement, snapshots, structures
+from . import canonical, flex_export, naming_check, one_reader, reconcile, settlement, snapshots, structures, tv_list
 
 log = logging.getLogger(__name__)
 
@@ -190,6 +190,8 @@ async def run_cycle(ib: Any, settings: dict, kv: Kv, prints: settlement.PrintCac
             "trades": len(one.get("trades") or []),
         }
         result["naming"] = naming_check.report(one.get("raw_legs") or [], cfg["account_map"])
+    if (settings.get("tradingview") or {}).get("positions_list", True):
+        tv_list.write(ibkr["legs"])  # TradingView "Hub · Positions" list (aliases only)
     result["_raw"] = raw  # kept server-side for the import CSV; never sent to the page
     return result
 

@@ -38,9 +38,10 @@ TV-native, no automation needed (fastest at work):
 - Pine Screener, watchlist "Liquid 100" (or an STFS list), indicator *PV Screener (hub v2.5.2)*, filter Long = 1, or DiagReady = 1.
 - Same with *Earnings & Ex-Div Timing (hub)*, filter DaysToEarnings ≤ 14 or DaysToExDiv ≤ 10 for CSP / covered-call timing.
 
-Auto-updating lists (needs a build, see the thread): the hub knows open positions and its own scan passes; TV does not.
-A hub job would write those lists and a daily scheduled push would replace the symbols in dedicated "Hub · …" lists
-(never your own lists).
+Auto-updating positions list (Bhavik chose this, 5 Dec): after each positions cycle the hub writes
+`data/tradingview/positions.txt` (TradingView import format, one section per account alias, no account IDs).
+A daily scheduled Claude run copies it into the "Hub · Positions" watchlist, adding and removing symbols so the list
+matches. Your own "My Positions" list is never touched. Scans stay on demand in TradingView (above).
 
 ## 4. What to move from the hub to TradingView (recommendation, nothing changed)
 
