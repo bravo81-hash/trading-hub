@@ -240,4 +240,34 @@ def stocks(stock_settings: dict) -> dict:
             "manage": OB.itm_rules(ic, None, None, "pullback")[:-1],
         },
         "survivor_note": SURVIVOR_NOTE,
+        "exits": stock_exits(),
     }
+
+
+def stock_exits() -> list[dict]:
+    """Stock/ETF exit rules (EXITS.md part 1, approved 5 Dec 2026), read from stocks/exits.py so the page matches the plans."""
+    from trading_hub.stocks import exits as X
+    T, J = EXITS + " (tested)", EXITS + " (judgement, untested)"
+    out = []
+    for code, s in X.SETUPS.items():
+        stop = f"entry − {s['stop_atr']:g} ATR" if s.get("stop_atr") else "50-day − ½ ATR, kept 1–2.5 ATR from entry"
+        exit_ = "no target; exit on a daily close below the 50-day" if s["trail"] else f"take profit at entry + {s['target_r']:g}R" + (
+            f"; review at {s['review']} sessions" if s.get("review") else "")
+        out.append(_r(f"{code} plan" + (" (chart states)" if s.get("tag") else ""), f"Stop {stop}; {exit_}.", s["entry"], s["tested"],
+                      J if s.get("tag") == "judgement" else T, "Stocks → Ideas → Exit plan"))
+    out += [
+        _r("Size from the stop", f"Risk {X.RISK_PCT[0]:g}–{X.RISK_PCT[1]:g}% of the account at the stop on each stock trade; WASH half of that.",
+           "R is the distance from entry to the stop. The Exit plan shows shares per $1,000 at risk.",
+           "The A14 lesson carried over: size from what the stop can lose, not from conviction.", J, "Stocks → Ideas → Exit plan"),
+        _r("Adds", "Add only after a new close above the entry high, with the stop moved to entry. Never add to a washout.", X.NEVER,
+           "Adding to a loser turns a planned loss into an unplanned one.", J),
+        _r("Held positions", "Above the 50-day: Hold, line at the 50-day − ½ ATR. Below the 50-day but above the 200-day: Review, out on a close below the 20-day low. Below both: Act.",
+           "A position not opened on today's signal is judged on the 50-day trail, the tested rule that fits it. A short put in the money is Act whatever the trend.",
+           "The 50-day trail is tested; the 20-day-low and 200-day lines are judgement.", T + "; lines " + J, "Stocks → Held plans"),
+        _r("Drivers", "Correlation and trend of SPY, the best-matching sector ETF, two peers, the 10-year yield, the dollar, crude and gold. Context and sizing only.",
+           "When the sector ETF and the main macro driver both point against the position: half size for new entries, no adds.",
+           "Exiting on SPY below its 50-day, VIX ÷ VIX3M at 1.0 or a fading relative strength lowered returns in both halves for every setup: "
+           "by the time the macro signal fires, the stock's own price has usually said it.", "Exit triggers tested; half-size rule " + J, "Stocks → Held plans"),
+    ] + [_r(t.split(":")[0], t.split(":", 1)[1].strip()[:1].upper() + t.split(":", 1)[1].strip()[1:], "Once the stock rule says the thesis is over, this is how the structure gets out.",
+            "Structure rules are PV's cards (existing) unless marked judgement.", "PV / " + EXITS) for _, t in X.STRUCTURE_RULES]
+    return out
