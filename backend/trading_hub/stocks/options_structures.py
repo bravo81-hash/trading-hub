@@ -655,10 +655,10 @@ def asym_ir(chain, cs, settings, account):
     return st, ""
 
 
-# from: pv scanner/options_structures.py:601
 JADE_CALL_SHARE = 1 / 3   # call spread credit / its width (tastylive 70-30 rule)
 
 
+# from: pv scanner/options_structures.py:601
 def jade(chain, cs, settings, account):
     if cs.tier not in LIQUID_TIERS:
         return None, "Jade Lizard is for liquid names only (4 legs)"
@@ -715,10 +715,12 @@ def jade(chain, cs, settings, account):
                     f"UPSIDE RISK: natural-price credit {cr_nat:.2f} (mid {-st.net_mid:.2f}) < call spread width {wc:g}, so a "
                     f"rally above {Lc['strike']:g} loses up to {wc - cr_nat:.2f}/share at a normal fill.")
     if zero_up:
-        cs_nat = _px(Sc, -1, mode) - _px(Lc, 1, mode)
-        st.notes.append(f"70-30 shape: the call spread pays {cs_nat / wc * 100:.0f}% of its {wc:g} width (aim ~33%) and "
-                        f"{cs_nat / cr_nat * 100:.0f}% of the credit (aim ~30%); a rally above {Lc['strike']:g} keeps "
-                        f"{cr_nat - wc:+.2f}/share (heuristic).")
+        # same pricing (zero_risk_price mode) as the pick above, so the shares match what was chosen
+        cs_m = _px(Sc, -1, mode) - _px(Lc, 1, mode)
+        tot_m = (_px(Sp, -1, mode) - _px(Lp, 1, mode)) + cs_m
+        st.notes.append(f"70-30 shape: the call spread pays {cs_m / wc * 100:.0f}% of its {wc:g} width (aim ~33%) and "
+                        f"{cs_m / tot_m * 100:.0f}% of the credit (aim ~30%); a rally above {Lc['strike']:g} keeps "
+                        f"{tot_m - wc:+.2f}/share (heuristic).")
     if cs.state in ("Jumped / Extended Today", "Fresh Breakout"):
         st.notes.append("At the top of its range: a jade lizard works best after a pullback, not after a run. "
                         "Consider waiting for a dip (heuristic).")
