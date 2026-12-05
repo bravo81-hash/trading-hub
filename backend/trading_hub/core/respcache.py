@@ -18,11 +18,15 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 PREFIXES = ("/api/market/", "/api/index/", "/api/stocks/", "/api/review/", "/api/desk/")
-NO_CACHE = ("/api/market/recorder", "/api/stocks/iv", "/api/stocks/scan", "/api/stocks/quick",
+NO_CACHE = ("/api/market/recorder", "/api/stocks/iv", "/api/stocks/scan", "/api/stocks/quick", "/api/stocks/job",
             "/api/review/journal/export")
 MAX_AGE_S = 120.0
 MAX_ITEMS = 300
 HEAVY_SLOTS = 3
+# Cheap reads (milliseconds) that must not queue behind heavy pandas views (5 Dec: Held plans sat on "Loading…"
+# while three Market/Index views held the slots during a scan). Still cached; they just skip the slot queue.
+LIGHT = ("/api/stocks/held-plans", "/api/stocks/ideas", "/api/stocks/universes", "/api/stocks/structurer",
+         "/api/stocks/roll", "/api/freshness")
 
 _gen = 0
 _gen_lock = threading.Lock()
@@ -83,9 +87,13 @@ async def middleware(request: Request, call_next):
         if _slots is None:
             _slots = asyncio.Semaphore(HEAVY_SLOTS)
         gen = _gen
-        async with _slots:
+        if request.url.path in LIGHT:
             resp = await call_next(request)
             body = b"".join([chunk async for chunk in resp.body_iterator])
+        else:
+            async with _slots:
+                resp = await call_next(request)
+                body = b"".join([chunk async for chunk in resp.body_iterator])
         out = Response(body, status_code=resp.status_code, headers=dict(resp.headers))
         if resp.status_code == 200 and (resp.headers.get("content-type") or "").startswith("application/json"):
             kept = Response(body, status_code=200, media_type="application/json")

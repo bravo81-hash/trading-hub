@@ -87,7 +87,8 @@ def universes(S: dict, pos: dict) -> dict:
     }
 
 
-def run_scan(S: dict, pos: dict, params: dict, tws=None, fresh=None, frames_override=None, journal=None) -> dict:
+def run_scan(S: dict, pos: dict, params: dict, tws=None, fresh=None, frames_override=None, journal=None,
+             progress=None) -> dict:
     """G1/G13: one PV scan. params: mode, lists, use_defaults, pasted (text), extra_text ({name: TradingView export}),
     force, r2000, asof, refresh_evidence, demo. `journal` is C7's PV paper log (G10a); the pipeline skips it for demo,
     as-of replays and overridden frames."""
@@ -108,7 +109,7 @@ def run_scan(S: dict, pos: dict, params: dict, tws=None, fresh=None, frames_over
                          pasted, extra, bool(params.get("force")),
                          frames_override=frames_override, demo=demo, asof=params.get("asof") or None,
                          refresh_evidence=bool(params.get("refresh_evidence")), r2000=bool(params.get("r2000")),
-                         tws=tws, journal=journal)
+                         tws=tws, journal=journal, progress=progress)
     except Exception as e:
         if fresh is not None:
             fresh.failed("stocks_bars", f"{type(e).__name__}: {e}")
@@ -176,13 +177,13 @@ def evidence_table(b: dict | None) -> dict:
 
 # ---------------------------------------------------------------- G5-G9 Options Structurer
 
-def run_structurer(b: dict, S: dict, pos: dict, params: dict, tws=None, fresh=None) -> dict:
+def run_structurer(b: dict, S: dict, pos: dict, params: dict, tws=None, fresh=None, progress=None) -> dict:
     tickers = list(params.get("tickers") or [])
     if not tickers:      # G9: always price held names so the roll monitor is populated, even when they are not finalists
         tickers = sorted((pos or {}).get("agg") or {})
     out = OP.run(b, S, (params.get("account") or "MGN").upper(), tickers=tickers or None,
                  allowed_states=params.get("allowed_states") or None, hide_held=bool(params.get("hide_held")),
-                 demo=bool(params.get("demo")), tws=tws, positions=pos)
+                 demo=bool(params.get("demo")), tws=tws, positions=pos, progress=progress)
     if fresh is not None and not out.get("demo"):
         if out["rows"] or not out["errors"]:
             fresh.ok("yahoo_chains", out.get("data_source"))
@@ -282,3 +283,57 @@ def iv_view(S: dict, b: dict | None, ticker: str | None = None) -> dict:
         out["ticker"] = {"ticker": t, "n": len(hist), "history": hist[-260:],
                          "regime": jsonable(OD.iv_regime(hist[-1] if hist else None, None, hist[:-1], S))}
     return out
+
+
+# ------------------------------------------------------------------ 5 Dec: ideas survive a hub restart
+def last_path():
+    from .paths import data_dir
+    return data_dir() / "last_ideas.pkl"
+
+
+def save_last(box: dict, path=None) -> bool:
+    """Keep the last live scan + structures on disk so a hub restart does not empty the Ideas tab.
+    The TWS reader is dropped (it belongs to the running hub). Never raises: a failure only means no copy."""
+    import copy
+    import pickle
+
+    b, out = box.get("scan"), box.get("structurer")
+    if not b or not out or b.get("demo") or out.get("demo"):
+        return False
+    try:
+        b = dict(b)
+        if b.get("res") is not None:
+            b["res"] = copy.copy(b["res"])
+            b["res"].tws_port = None
+        out = {k: v for k, v in out.items() if k != "tws"}
+        p = path or last_path()
+        tmp = p.with_suffix(".tmp")
+        with open(tmp, "wb") as fh:
+            pickle.dump({"scan": b, "structurer": out}, fh, protocol=pickle.HIGHEST_PROTOCOL)
+        tmp.replace(p)
+        return True
+    except Exception:  # noqa: BLE001 - the in-memory copy still works
+        import logging
+        logging.getLogger(__name__).exception("could not keep the last ideas on disk")
+        return False
+
+
+def load_last(box: dict, path=None) -> bool:
+    """Fill an empty box from the copy saved by save_last (our own file in data/stocks). False when there is none."""
+    import pickle
+
+    if box.get("scan") or box.get("structurer"):
+        return False
+    p = path or last_path()
+    if not p.exists():
+        return False
+    try:
+        with open(p, "rb") as fh:
+            d = pickle.load(fh)  # noqa: S301 - written by save_last above, never from outside
+    except Exception:  # noqa: BLE001 - an unreadable copy is ignored; the next run replaces it
+        import logging
+        logging.getLogger(__name__).exception("could not read the last ideas")
+        return False
+    box["scan"], box["structurer"] = d.get("scan"), d.get("structurer")
+    box["restored"] = True
+    return True
