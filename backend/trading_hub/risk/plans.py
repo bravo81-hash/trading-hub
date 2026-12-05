@@ -177,6 +177,38 @@ def regime_of(t: dict, c: dict) -> dict:
             "unknown": (s_line is not None or x_line is not None) and not known}
 
 
+def exits_of(c: dict, t: dict) -> dict:
+    """Every exit a card has besides the target, short for the Desk tile and spelled out for its tooltip: F49 has no
+    decide or stop line, so it shows its close-below-shorts and time exits instead of blanks."""
+    short, why = [], []
+    if ok(c.get("decide")):
+        short.append(f"decide {c['decide']:g}%")
+        why.append(f"Decide line {c['decide']:g}% of margin: adjust if the gates pass"
+                   + (", else hold to the stop." if c.get("hold_past_decide") else ", else exit."))
+    if ok(c.get("stop")):
+        lines = ", ".join(f"{u} VIX/VIX3M {v:.2f}+" for u, v in (c.get("stop_ivts") or {}).items())
+        short.append(f"stop {c['stop']:g}%")
+        why.append(f"Hard stop {c['stop']:g}% of margin" + (f" (fires only at {lines})." if lines else "."))
+    if c.get("below_shorts") or c.get("below_shorts_from_dte"):
+        sk = short_k(t)
+        short.append("close below shorts")
+        why.append(f"Exit on a daily close below the short strike{f' ({sk:g})' if ok(sk) else ''}"
+                   + (f", for trades opened at {c['below_shorts_from_dte']}+ DTE." if c.get("below_shorts_from_dte") else "."))
+    if c.get("regime_exit"):
+        lines = ", ".join(f"{v:.2f}" if u == "*" else f"{u} {v:.2f}" for u, v in c["regime_exit"].items())
+        short.append("VIX/VIX3M exit")
+        why.append(f"Exit when VIX/VIX3M reaches {lines}.")
+    if ok(c.get("time_dte")):
+        short.append(f"out at {c['time_dte']} DTE")
+        why.append(f"Time stop: out at {c['time_dte']} DTE.")
+    elif ok(c.get("time_frac")):
+        short.append("out at 2/3 of the time")
+        why.append("Time stop: out after 2/3 of the days to expiry at entry.")
+    if not ok(c.get("stop")):
+        why.append("No P&L stop on this card.")
+    return {"exits": short, "exits_why": [f"Target +{c['tp']:g}% of margin."] + why}
+
+
 def plan_of(t: dict, now: datetime, override: dict | None = None, speed: dict | None = None) -> dict | None:
     """The plan for one prepped (and paced, see capital.pace_of) trade, or None when no card applies."""
     # from: od web/risk.js:263 (planOf)
@@ -217,7 +249,7 @@ def plan_of(t: dict, now: datetime, override: dict | None = None, speed: dict | 
               "band": [t["entry_spot"] * 0.985, t["entry_spot"] * 1.015] if ok(t.get("entry_spot")) else None,
               "close_at": close_at(t, tp), "stop_close_at": close_at(t, c["stop"]) if ok(c.get("stop")) else None,
               "custom": bool(override and any(override.get(k) is not None for k in OVERRIDES)),
-              "notes": (override or {}).get("notes"), "close_unchecked": close_unchecked}
+              "notes": (override or {}).get("notes"), "close_unchecked": close_unchecked, **exits_of(c, t)}
     if t.get("basis") == "partial":
         n = sum(1 for lg in t["legs"] if lg.get("mid") is None)
         miss = (f"{n} of {len(t['legs'])} legs have no price{'' if nyse.is_rth(now, index_options=True) else ' with the market shut'}"

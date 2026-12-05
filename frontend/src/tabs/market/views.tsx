@@ -2,7 +2,7 @@
 import { ReactNode, useMemo, useState } from "react";
 import { postJSON } from "../../ui/api";
 import { Chart } from "../../ui/Chart";
-import { Column, Missing, Panel, Pill, SubTabs, Table, Tag, Tile, V } from "../../ui/components";
+import { Banner, Column, Missing, Panel, Pill, SubTabs, Table, Tag, Tile, V } from "../../ui/components";
 import { day, num, pct, signClass, timeET } from "../../ui/fmt";
 import { useHub } from "../../shell/context";
 import { ReadinessDetail } from "./Strip";
@@ -151,7 +151,9 @@ export function Volatility() {
         </Panel>
         <Panel title="Surface recorder" info="SPX and RUT option surface, once per session at 15:40 ET, through the read-only TWS connection (E2)."
           right={<><Fresh src="recorder" label="Recorder" /> <button className="btn" onClick={() => post("/api/market/record", "Recording")}>Record now</button></>}>
-          <div className="note" style={{ marginBottom: 6 }}>Scheduled each session at {timeET(recAt, true)}{rec.data?.last_record ? ` · last ${timeET(rec.data.last_record, true)}` : " · nothing recorded yet"}</div>
+          <div className="note" style={{ marginBottom: 6 }} title="Automatic: the hub records SPX and RUT by itself each trading day between 15:40 and 16:15 ET, retrying every minute, as long as the hub and TWS are running then. A day the PC is off or asleep is missed for good (option quotes vanish after the close). Record now is only for a missed or failed session.">
+            Automatic each trading day at {timeET(recAt, true)} while the hub and TWS run{rec.data?.last_record ? ` · last ${timeET(rec.data.last_record, true)}` : " · nothing recorded yet"}</div>
+          {rec.data?.missed?.length > 0 && <Banner tone="a" title={`Missed ${rec.data.missed.length} session${rec.data.missed.length > 1 ? "s" : ""}: the hub or TWS was not running at 15:40 ET`}>{rec.data.missed.map((d: string) => day(d)).join(" · ")}</Banner>}
           {msg && <div className="note">{msg}</div>}
           <Table columns={[
             { key: "s", label: "Symbol", render: (r: J) => r.symbol },

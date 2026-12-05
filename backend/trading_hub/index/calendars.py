@@ -184,6 +184,13 @@ def _nearest_pair(pairs, fd, bd):
     return min(pairs, key=lambda p: abs(p["fdte"] - fd) * 2 + abs(p["bdte"] - bd))
 
 
+def _alts(pairs, fd, bd, pick, n=3):
+    """The next pairs nearest the card's DTEs after its pick: a few alternatives instead of every pair on the surface."""
+    rest = [p for p in pairs if p is not pick]
+    rest.sort(key=lambda p: abs(p["fdte"] - fd) * 2 + abs(p["bdte"] - bd))
+    return rest[:n]
+
+
 def _entry_note(entry_days: dict | None) -> str:
     """Your closed calendar-family trades by US entry weekday (C7 journal), best and worst day."""
     d = entry_days or {}
@@ -233,21 +240,24 @@ def strategy_gates(store, symbol, pairs, entry_days: dict | None = None, now=Non
     gates = []
     if symbol == "SPX":
         p = _nearest_pair(pairs, 15, 22)
+        alts = _alts(pairs, 15, 22, p)
         if p:
             checks = [_check("Back IV − front IV ≤ 1.0 pt", p["contango"] <= 1.0, f"{p['contango']:+.2f} pts"), no_back] + common
-            gates.append({"name": "TimeEdge", "pair": p, "checks": checks, "pass": _all(checks),
+            gates.append({"name": "TimeEdge", "pair": p, "alts": alts, "dte": [15, 22], "checks": checks, "pass": _all(checks),
                           "rule": "ATM put calendar, ~15 / 22 DTE, late-session entry (card: Thursday ~3:30 pm ET)" + day
                           + " · stop 15–20% of debit"})
         p = _nearest_pair(pairs, 21, 28)
+        alts = _alts(pairs, 21, 28, p)
         if p:
             checks = [no_back] + common
-            gates.append({"name": "Triple Calendar", "pair": p, "checks": checks, "pass": _all(checks),
+            gates.append({"name": "Triple Calendar", "pair": p, "alts": alts, "dte": [21, 28], "checks": checks, "pass": _all(checks),
                           "rule": "3 put calendars ATM and ±expected move, 21 / 28 DTE" + day})
     if symbol == "RUT":
         p = _nearest_pair(pairs, 15, 43)
+        alts = _alts(pairs, 15, 43, p)
         if p:
             checks = [no_back, _check("Front not above back (calendar in contango)", p["contango"] >= 0, f"{p['contango']:+.2f} pts")] + common
-            gates.append({"name": "TimeZone", "pair": p, "checks": checks, "pass": _all(checks),
+            gates.append({"name": "TimeZone", "pair": p, "alts": alts, "dte": [15, 43], "checks": checks, "pass": _all(checks),
                           "rule": "RUT 14Δ 20-wide PCS + 40Δ put calendar, ~15 / 43 DTE" + day + " · stop ~5%"})
     return gates
 

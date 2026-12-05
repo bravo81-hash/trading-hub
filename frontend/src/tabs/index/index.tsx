@@ -1,5 +1,6 @@
-// Index tab (C5, redesigned 4 Dec): one board of every structure (board.tsx), the calendar pair scanner, and the original
-// per-scanner views kept one click away under "Scanner detail".
+// Index tab (C5, redesigned 4-5 Dec): one board of every structure (board.tsx), one card per calendar strategy, and each
+// strategy's own rule card (pick + a few alternatives) under "Rule cards". 5 Dec: the long per-scanner lists were cut to
+// a pick and alternatives, and the 130-day build moved into FLY's fly + call diagonal view (same family, longer tenor).
 import { useState } from "react";
 import { FreshChip, SubTabs } from "../../ui/components";
 import { postJSON } from "../../ui/api";
@@ -8,14 +9,14 @@ import { useHub } from "../../shell/context";
 import { useGet, type J } from "../market/data";
 import { BoardView } from "./board";
 import { FlyView } from "./fly";
-import { A14View, CalendarView, F49View, LongView, PickView } from "./views";
+import { A14View, CalendarView, F49View, PickView } from "./views";
 
 const DETAIL = [
   { id: "pick", label: "Today's pick" }, { id: "a14", label: "A14 put BWB" }, { id: "f49", label: "F49" },
-  { id: "long", label: "130-day" }, { id: "fly", label: "FLY scanner" },
+  { id: "fly", label: "FLY (fly + call diagonal, BWB, calendars)" },
 ] as const;
 type Det = (typeof DETAIL)[number]["id"];
-const DETAIL_VIEWS: Record<Det, () => JSX.Element> = { pick: PickView, a14: A14View, f49: F49View, long: LongView, fly: FlyView };
+const DETAIL_VIEWS: Record<Det, () => JSX.Element> = { pick: PickView, a14: A14View, f49: F49View, fly: FlyView };
 
 function ScannerDetail() {
   const [d, setD] = useState<Det>("pick");
@@ -30,8 +31,8 @@ function ScannerDetail() {
 
 const SUBS = [
   { id: "board", label: "Trades" },
-  { id: "cal", label: "Calendar pairs" },
-  { id: "detail", label: "Scanner detail" },
+  { id: "cal", label: "Calendars" },
+  { id: "detail", label: "Rule cards" },
 ] as const;
 type Sub = (typeof SUBS)[number]["id"];
 const VIEWS: Record<Sub, () => JSX.Element> = { board: BoardView, cal: CalendarView, detail: ScannerDetail };

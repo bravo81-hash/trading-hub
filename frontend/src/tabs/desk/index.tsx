@@ -1,9 +1,10 @@
-// Desk (C8): the landing page. H1/H3 today (KPIs, do today, regime, pick, events, alerts), D5 heads-up, J2 orders &
-// alerts text, H2 + H5 rules. It composes the other tabs' routes on the client (as OD's Now/Actions did) plus /api/desk/*.
+// Desk (C8): the landing page. H1/H3 today (KPIs, do today, regime, pick, events, alerts), D5 heads-up, H2 + H5 rules.
+// J2's TWS order and alert text lives in each trade's drawer (Do today → click a row); its own sub-tab was dropped 5 Dec
+// because it repeated that text for every trade at once. It composes the other tabs' routes on the client (as OD's Now/Actions did) plus /api/desk/*.
 import { useMemo, useState } from "react";
 import { useHub } from "../../shell/context";
 import { go, useRoute } from "../../ui/route";
-import { Banner, Column, Missing, Panel, Pill, SubTabs, Table, Tag, Tile, TwsText, V } from "../../ui/components";
+import { Banner, Column, Missing, Panel, Pill, SubTabs, Table, Tag, Tile, V } from "../../ui/components";
 import type { Tone } from "../../ui/components";
 import { day, greek, num, pct, pnl, signClass, timeET } from "../../ui/fmt";
 import { J, sizeLabel, sizeTone, useGet } from "../market/data";
@@ -14,9 +15,9 @@ import { DeskTrade } from "./trade";
 /** Why a panel is empty: the request's error, "loading" while the first answer is on its way, else the reason given. */
 const W = (q: { err: string | null; loading: boolean; data: J | null }, why: string) => q.err ?? (q.loading && !q.data ? "loading…" : why);
 
-type Sub = "today" | "heads" | "orders" | "rules";
+type Sub = "today" | "heads" | "rules";
 const SUBS: { id: Sub; label: string }[] = [
-  { id: "today", label: "Today" }, { id: "heads", label: "Heads-up" }, { id: "orders", label: "Orders & alerts" }, { id: "rules", label: "Rules" }];
+  { id: "today", label: "Today" }, { id: "heads", label: "Heads-up" }, { id: "rules", label: "Rules" }];
 
 const ACT: Record<string, { tone: Tone; label: string }> = {
   exit: { tone: "r", label: "Exit" }, close: { tone: "r", label: "Close" }, decide: { tone: "a", label: "Decide" }, review: { tone: "a", label: "Review" },
@@ -31,7 +32,6 @@ export default function DeskTab() {
       <SubTabs items={SUBS} value={s} onChange={(id) => go("desk", id)} />
       {s === "today" && <Today />}
       {s === "heads" && <HeadsUp />}
-      {s === "orders" && <Orders />}
       {s === "rules" && <Rules />}
     </>
   );
@@ -154,25 +154,6 @@ function Today() {
         </Panel>
       </div>
     </>
-  );
-}
-
-function Orders() {
-  const { account } = useHub();
-  const t = useGet("/api/desk/tws-text");
-  const rows: J[] = (t.data?.rows ?? []).filter(mine(account));
-  return (
-    <Panel title="Orders & alerts to have in TWS" right={<Tag kind="read-only" />} info="One GTC target close and two price alerts for each open trade with card rules. Text to type; nothing is sent.">
-      {t.data?.unpriced?.length > 0 && <Banner tone="a" title={`${t.data.unpriced.length} trade(s) not priced: no text for them`}>{t.data.unpriced.map((u: J) => u.name).join(" · ")}</Banner>}
-      <Table rows={t.data?.status === "ok" ? rows : null} rowKey={(r) => r.key} empty="No open trades with card rules in this account."
-        missingWhy={W(t, t.data?.why ?? "no plans yet")} columns={[
-          { key: "t", label: "Trade", render: (r) => <><b>{r.trade}</b> <span className="muted">{r.account}</span></> },
-          { key: "en", label: "Entry", render: (r) => <V v={day(r.entered)} why="ONE has no open date for this trade" /> },
-          { key: "dit", label: "DIT", align: "r", render: (r) => <V v={r.dit != null ? String(r.dit) : null} why="ONE has no open date for this trade" /> },
-          { key: "o", label: "GTC target close", render: (r) => r.order ? <TwsText text={r.order} /> : <Missing why="no target price for this trade" /> },
-          { key: "a", label: "Alerts", render: (r) => r.alerts.length ? <TwsText text={r.alerts.join("\n")} /> : <Missing why="no decide or stop line on this card" /> }]} />
-      <div className="note">{t.data?.note}</div>
-    </Panel>
   );
 }
 

@@ -211,7 +211,7 @@ function Detail({ r, account }: { r: J; account: string }) {
       <SubTabs items={[{ id: "risk", label: "Risk graph" }, { id: "score", label: "Score" }, { id: "gates", label: "Gates and rules" }, { id: "legs", label: "Legs and Stage" }]}
         value={tab} onChange={(v) => setTab(v as typeof tab)} />
       <div style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
-        {tab === "risk" && (t ? (t.status === "ok" ? <Graph t={t} size0={window.innerHeight > 1000 ? "M" : "S"} compact /> : <p className="muted"><Missing why={(t as J).why} /> {(t as J).why}</p>)
+        {tab === "risk" && (t ? (t.status === "ok" ? <Graph t={t} compact fill /> : <p className="muted"><Missing why={(t as J).why} /> {(t as J).why}</p>)
           : <p className="muted">{g.err ?? "Loading…"}</p>)}
         {tab === "score" && <ScoreParts r={r} />}
         {tab === "gates" && <Gates r={r} />}
