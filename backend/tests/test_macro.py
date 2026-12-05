@@ -89,7 +89,7 @@ def test_concentration_beta_weights_converts_nav_and_counts_shares():
     out = macro.concentration(_risk(), pos, c.get)
     assert out["status"] == "ok" and out["nav_usd"] == round(400000 / 1.5)
     nv = next(r for r in out["rows"] if r["ticker"] == "NVDA")
-    assert 1.6 < nv["beta"] < 2.4 and nv["sector"] == "Tech"
+    assert 1.6 < nv["beta"] < 2.4 and nv["sector"] == "Semis"
     spx = next(r for r in out["rows"] if r["ticker"] == "SPX")
     assert spx["proxy"] == "SPY" and spx["beta"] == 1.0
     assert any(r["ticker"] == "EVN" for r in out["rows"])               # shares count too
@@ -112,3 +112,20 @@ def test_build_without_bars_says_so_and_rulebook_lists_the_macro_rules():
     names = [r["name"] for r in rulebook.macro_rules()]
     assert "Macro trend (40-week)" in names and "Long-term support pullback" in names
     assert macro.RULES["support"]["tag"] == "judgement" and macro.RULES["trend"]["tag"] == "tested"
+
+
+def test_nav_borrows_the_rate_of_another_account_in_the_same_currency():
+    r = _risk()
+    r["per_account"]["SMSF"] = {"nav": 150000.0, "nav_currency": "AUD"}      # TWS sent no rate for it
+    assert macro.nav_usd(r) == (400000 + 150000) / 1.5
+    r["per_account"]["X"] = {"nav": 1000.0, "nav_currency": "EUR"}           # no EUR rate anywhere: stays missing
+    assert macro.nav_usd(r) is None
+
+
+def test_sector_uses_the_known_map_before_correlation():
+    c = _closes()
+    c["AAPL"] = c["GLD"]                                                       # uncorrelated with tech
+    r = _risk()
+    r["book"]["by_ticker"].append({"underlying": "AAPL", "delta_dollars": 10000, "gamma_dollars": 0})
+    out = macro.concentration(r, None, c.get)
+    assert next(x for x in out["rows"] if x["ticker"] == "AAPL")["sector"] == "Tech"

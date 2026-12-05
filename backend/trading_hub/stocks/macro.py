@@ -73,6 +73,20 @@ DRIVERS: dict[str, tuple[str, str]] = {
 DRIVER_SYMBOLS = ("DX-Y.NYB", "TIP", "^TNX", "HG=F", "GC=F", "SI=F", "SPY", "QQQ", "IWM")
 SECTORS = {"XLK": "Tech", "SMH": "Semis", "XLC": "Communication", "XLY": "Consumer discr.", "XLP": "Staples", "XLV": "Health care",
            "XLF": "Financials", "XLI": "Industrials", "XLE": "Energy", "XLB": "Materials", "XLU": "Utilities", "XLRE": "Real estate"}
+# Sector for common large caps (correlation alone mislabels idiosyncratic names, e.g. AAPL this year). Others: the
+# best-matching sector ETF by correlation, marked "~".
+KNOWN_SECTOR = {
+    **{t: "Tech" for t in ("AAPL", "MSFT", "ORCL", "CRM", "ADBE", "PANW", "CRWD", "NOW", "PLTR", "CSCO", "IBM", "SNOW", "FTNT", "SHOP")},
+    **{t: "Semis" for t in ("NVDA", "AMD", "INTC", "AVGO", "MU", "QCOM", "TXN", "TSM", "ASML", "AMAT", "LRCX", "KLAC", "ADI", "ARM", "MRVL", "SMCI")},
+    **{t: "Communication" for t in ("GOOGL", "GOOG", "META", "NFLX", "DIS", "CMCSA", "T", "VZ", "TMUS", "SPOT", "RBLX")},
+    **{t: "Consumer discr." for t in ("AMZN", "TSLA", "NKE", "TSCO", "HD", "LOW", "MCD", "SBUX", "BKNG", "CMG", "LULU", "TGT")},
+    **{t: "Staples" for t in ("WMT", "COST", "PG", "KO", "PEP", "PM", "MO", "CL")},
+    **{t: "Health care" for t in ("JNJ", "LLY", "UNH", "MRK", "PFE", "ABBV", "TMO", "ABT", "AMGN", "ISRG", "NVO")},
+    **{t: "Financials" for t in ("JPM", "BAC", "WFC", "GS", "MS", "C", "V", "MA", "AXP", "BRK-B", "BRK.B", "SCHW", "PYPL", "COIN", "HOOD")},
+    **{t: "Energy" for t in ("CVX", "XOM", "COP", "OXY", "SLB", "EOG", "DVN", "HAL", "MPC", "PSX")},
+    **{t: "Industrials" for t in ("CAT", "DE", "GE", "BA", "HON", "UPS", "RTX", "LMT", "UBER")},
+    "EVN": "Muni bonds", "MUB": "Muni bonds", "VTEB": "Muni bonds",
+}
 INDEX_PROXY = {"SPX": "SPY", "SPXW": "SPY", "XSP": "SPY", "ES": "SPY", "MES": "SPY", "RUT": "IWM", "RUTW": "IWM", "MRUT": "IWM",
                "NDX": "QQQ", "NDXP": "QQQ", "XND": "QQQ", "NQ": "QQQ", "DJX": "DIA"}
 INDEX_SECTOR = {"SPY": "US index (S&P 500)", "IWM": "US index (Russell 2000)", "QQQ": "US index (Nasdaq 100)", "DIA": "US index (Dow)"}
@@ -287,19 +301,26 @@ def exposures(risk: dict | None, positions: dict | None, get) -> dict:
 
 
 def nav_usd(risk: dict | None) -> float | None:
-    """Sum of account NAVs in US$, converted with IBKR's own rate per account. None when any piece is missing."""
+    """Sum of account NAVs in US$, converted with IBKR's own rate. TWS reports the rate for some accounts only, so an
+    account without one borrows the rate of another account in the same currency. None when any piece is missing."""
     if not risk:
         return None
     rates = ((risk.get("_feed") or {}).get("usd_rates")) or {}
+    accts = risk.get("per_account") or {}
+    by_cur = {}
+    for a, v in accts.items():
+        if _f(rates.get(a)):
+            by_cur.setdefault((v.get("nav_currency") or "").upper(), float(rates[a]))
     tot = 0.0
-    for a, v in (risk.get("per_account") or {}).items():
+    for a, v in accts.items():
         nav, cur = _f(v.get("nav")), (v.get("nav_currency") or "").upper()
+        rate = _f(rates.get(a)) or by_cur.get(cur)
         if nav is None:
             return None
         if cur == "USD":
             tot += nav
-        elif _f(rates.get(a)):
-            tot += nav / float(rates[a])
+        elif rate:
+            tot += nav / rate
         else:
             return None
     return tot or None
@@ -329,10 +350,12 @@ def concentration(risk: dict | None, positions: dict | None, get) -> dict:
             sector = GROUPS[UNIVERSE[u][1]]["label"]
         elif proxy in INDEX_SECTOR:
             sector = INDEX_SECTOR[proxy]
+        elif u in KNOWN_SECTOR:
+            sector = KNOWN_SECTOR[u]
         else:
             best = max(((s, _beta_corr(r, x)) for s, x in secs.items() if x is not None and r is not None),
                        key=lambda z: z[1][1] if z[1] else -9, default=(None, None))
-            sector = SECTORS.get(best[0]) if best[1] and best[1][1] >= 0.3 else "Other"
+            sector = f"~{SECTORS.get(best[0])}" if best[1] and best[1][1] >= 0.3 else "Other"
         if r is not None:
             rets[u] = r
         beta = bc[0] if bc else None
