@@ -35,7 +35,7 @@ export default function StageTab() {
         <Tile label="Staging process" value={proc ? (proc.alive ? (proc.connected ? "connected" : "not connected") : "not running") : null} why="not loaded"
           sub={proc?.alive ? proc.detail : "start it with: python -m trading_hub.staging (keep it running: TWS drops untransmitted orders when it disconnects)"} />
       </div>
-      <Panel title="Tickets" info="Made only by Index's Send to Stage. Click a new ticket to confirm or cancel it." right={<button onClick={refresh}>Refresh</button>}>
+      <Panel title="Tickets" info="Made only by Index's Send to Stage. Click a new ticket to confirm or cancel it." right={<button className="btn" onClick={refresh}>Refresh</button>}>
         <Table columns={cols} rows={d?.tickets ?? null} rowKey={(t) => String(t.id)} missingWhy={r.err ?? undefined} empty="No tickets yet: send a candidate from Index."
           onRowClick={(t) => openDrawer({ title: `Ticket #${t.id}`, sub: `${t.name} · ${t.account}`, body: <Ticket t={t} enabled={!!d?.enabled} mode={mode} done={() => { closeDrawer(); refresh(); }} /> })} />
       </Panel>
@@ -63,14 +63,14 @@ function Ticket({ t, enabled, mode, done }: { t: J; enabled: boolean; mode: JSX.
           <label style={{ display: "flex", gap: 6 }}><input type="checkbox" checked={ticked} onChange={(e) => setTicked(e.target.checked)} />I have checked the legs, lots and limits. Create these orders in TWS with transmit off.</label>
           <label className="muted" style={{ display: "block", marginTop: 6 }}>Type {t.symbol} to confirm <input value={typed} onChange={(e) => setTyped(e.target.value)} style={{ width: 70 }} /></label>
           <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
-            <button disabled={!enabled || !ticked || typed.trim().toUpperCase() !== t.symbol} onClick={() => act("confirm", { ticked, symbol: typed })}>Confirm</button>
-            <button onClick={() => act("cancel")}>Cancel ticket</button>
+            <button className="btn primary" disabled={!enabled || !ticked || typed.trim().toUpperCase() !== t.symbol} onClick={() => act("confirm", { ticked, symbol: typed })}>Confirm</button>
+            <button className="btn" onClick={() => act("cancel")}>Cancel ticket</button>
           </div>
           {!enabled && <p className="muted">Staging is switched off: confirm is disabled.</p>}
         </div>
       )}
       {t.status === "staging" && <p className="muted">Being placed in TWS now (not transmitted).</p>}
-      {t.status === "confirmed" && <><p className="muted">Waiting for the staging process to pick it up.</p><button onClick={() => act("cancel")}>Cancel ticket</button></>}
+      {t.status === "confirmed" && <><p className="muted">Waiting for the staging process to pick it up.</p><button className="btn" onClick={() => act("cancel")}>Cancel ticket</button></>}
       {err && <Banner tone="r" title={err} />}
     </div>
   );

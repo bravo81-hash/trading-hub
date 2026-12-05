@@ -56,7 +56,7 @@ export function IdeasView({ account }: { account: string }) {
 
   const head = (
     <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-      <button onClick={find} disabled={!!busy}>{busy ? "Working…" : "Find ideas"}</button>
+      <button className="btn primary" onClick={find} disabled={!!busy}>{busy ? "Working…" : "Find ideas"}</button>
       <label className="muted" style={{ fontSize: 12 }}><input type="checkbox" checked={demo} onChange={(e) => setDemo(e.target.checked)} /> demo data</label>
       {busy && <span className="muted" style={{ fontSize: 12 }}>{busy}</span>}
       {d?.status === "ok" && <span className="muted" style={{ fontSize: 12, marginLeft: "auto" }}>built {d.at?.slice(11, 16) ?? "—"} · {d.data_source ?? ""} · account {d.account}{d.demo && <> · <Tag kind="model" /> demo</>}</span>}

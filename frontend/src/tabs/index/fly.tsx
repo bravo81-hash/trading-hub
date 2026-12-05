@@ -69,7 +69,7 @@ function Scan({ strategy, account }: { strategy: Exclude<Strat, "all">; account:
       .then((x) => { setMsg(`Fetched ${x.quotes} quotes${x.notes?.length ? `; ${x.notes.join("; ")}` : ""}`); setGen((g) => g + 1); })
       .catch((e) => setMsg(`Chain fetch failed: ${e.message}`));
   };
-  const fetchBtn = <button onClick={fetchChain}>Fetch chain</button>;
+  const fetchBtn = <button className="btn" onClick={fetchChain}>Fetch chain</button>;
   if (!d) return <Panel title="FLY scan"><p className="muted">{r.err ?? "Loading…"}</p></Panel>;
   if (d.status === "missing") return <Panel title="FLY scan" right={fetchBtn}><p className="muted"><Missing why={d.why} /> {d.why}</p></Panel>;
   const v: J = d.verdict ?? {};
