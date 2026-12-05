@@ -8,6 +8,7 @@ import { useHub } from "../../shell/context";
 import { EvidenceView } from "./Evidence";
 import { HeldPlans } from "./Exits";
 import { IdeasView } from "./Ideas";
+import { MacroView } from "./Macro";
 import { Rolls } from "./Rolls";
 import { ScanParams, Scanner } from "./Scanner";
 import { StructurerView } from "./Structurer";
@@ -21,6 +22,7 @@ import type { RollRow, Scan, Structurer, Universes } from "./types";
 const SUBS = [
   { id: "ideas", label: "Ideas" },
   { id: "held", label: "Held plans" },
+  { id: "macro", label: "Macro" },
   { id: "rolls", label: "Rolls & hedges" },
   { id: "evidence", label: "Evidence" },
   { id: "detail", label: "Scan detail" },
@@ -33,7 +35,7 @@ const errText = (e: unknown) => String((e as Error)?.message ?? e);
 export default function StocksTab() {
   const route = useRoute();
   const raw = (route.sub ?? "ideas") as SubId;
-  const sub: SubId = (["ideas", "held", "rolls", "evidence", "scanner", "ticker", "structurer"].includes(raw) ? raw : raw === "detail" ? "scanner" : "ideas") as SubId;
+  const sub: SubId = (["ideas", "held", "macro", "rolls", "evidence", "scanner", "ticker", "structurer"].includes(raw) ? raw : raw === "detail" ? "scanner" : "ideas") as SubId;
   const top = ["scanner", "ticker", "structurer"].includes(sub) ? "detail" : sub;
   const { account: hubAccount, refreshTick, closeDrawer } = useHub();
   const fresh = useFreshMap(refreshTick);
@@ -91,10 +93,11 @@ export default function StocksTab() {
       {sub === "ticker" && <TickerView scan={scan} ticker={ticker} setTicker={setTicker} st={st} account={account} setAccount={setAccount} busy={busy === "st"} demo={demo} onBuild={(t) => runStructurer({ tickers: [t], hide_held: false })} />}
       {sub === "structurer" && <StructurerView scan={scan} st={st} err={err} busy={busy === "st"} msg={msg} account={account} setAccount={setAccount} demo={demo} onRun={runStructurer} sel={ticker} setSel={setTicker} />}
       {sub === "held" && <HeldPlans />}
+      {sub === "macro" && <MacroView />}
       {sub === "rolls" && <Rolls bump={st?.at} />}
       {sub === "evidence" && <EvidenceView bump={scan?.at} />}
 
-      {sub !== "ideas" && sub !== "held" && <footer className="note" style={{ padding: "2px 4px" }}>
+      {sub !== "ideas" && sub !== "held" && sub !== "macro" && <footer className="note" style={{ padding: "2px 4px" }}>
         <b>Research and education only.</b> Not investment advice. This tab reads data and suggests ideas to check; it never places, changes or cancels an order.
         <details style={{ display: "inline", marginLeft: 6 }}>
           <summary style={{ display: "inline", cursor: "pointer" }}>Read more</summary>

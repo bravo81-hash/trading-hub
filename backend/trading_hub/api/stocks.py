@@ -295,3 +295,48 @@ def get_held_plans() -> dict:
     from trading_hub.stocks import exits
     st, S, pos, box = _ctx()
     return SV.jsonable(exits.held_plans(pos, box.get("scan"), S, store_of(st)))
+
+
+# ------------------------------------------------------------------ macro & commodities (docs/research/MACRO.md)
+def _macro_getter(S, store):
+    from trading_hub.stocks import exits
+    cache: dict = {}
+
+    def get(sym: str):
+        if sym not in cache:
+            df = None
+            for src in ("yfinance", "tws"):
+                df = D.read_cache(S, src, sym)
+                if df is not None and len(df):
+                    break
+            if (df is None or not len(df)) and store is not None:
+                df = exits._bars_from_store(store, sym)
+            cache[sym] = df if df is not None and len(df) else None
+        return cache[sym]
+    return get
+
+
+@router.get("/macro")
+def get_macro() -> dict:
+    """Macro/commodity ETFs on the weekly rules, their drivers, and how concentrated the book is. Advice only."""
+    from trading_hub.index.service import store_of
+    from trading_hub.stocks import macro
+    st, S, _pos, _box = _ctx()
+    out = macro.build(_macro_getter(S, store_of(st)), st.extras.get("risk"), st.extras.get("positions"))
+    return SV.jsonable(out)
+
+
+@router.post("/macro/refresh", dependencies=[Depends(security.require_token)])
+async def post_macro_refresh() -> dict:
+    """Download (or top up) daily bars for the macro universe, its drivers and the sector ETFs from Yahoo."""
+    from trading_hub.stocks import macro
+    st, S, _pos, _box = _ctx()
+    if _busy.locked():
+        raise HTTPException(409, "Another Stocks job is running: try again in a minute")
+    async with _busy:
+        frames, errs = await asyncio.to_thread(D.fetch_yfinance, S, macro.needed())
+    if frames:
+        st.fresh.ok("stocks_bars", "yfinance")
+    else:
+        st.fresh.failed("stocks_bars", "; ".join(f"{k}: {v}" for k, v in list(errs.items())[:3]) or "no bars")
+    return {"status": "ok" if frames else "failed", "got": len(frames), "failed": errs}

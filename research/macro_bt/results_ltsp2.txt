@@ -1,0 +1,21 @@
+
+=== macro {'ma': 'ma200', 'trend': 'down', 'entry': 'reclaim'}
+A full exit at 50w, close-stop   ALL n= 120 mean  -0.76 med  +0.25 win   52% worst5  -15.7 | early n=  47 mean  -2.12 med  -3.75 win   43% worst5  -15.4 | late n=  73 mean  +0.12 med  +0.76 win   58% worst5  -15.4 | avgR -0.35 wk 7
+B half at 50w, trail 20w         ALL n= 120 mean  -0.40 med  -1.14 win   39% worst5  -15.7 | early n=  47 mean  -1.78 med  -3.75 win   30% worst5  -15.4 | late n=  73 mean  +0.50 med  -0.66 win   45% worst5  -15.4 | avgR -0.37 wk 13
+C B with stop under signal low   ALL n= 120 mean  -0.07 med  -1.44 win   38% worst5  -12.8 | early n=  47 mean  -1.55 med  -2.38 win   28% worst5  -12.1 | late n=  73 mean  +0.89 med  -0.67 win   44% worst5  -12.9 | avgR -0.23 wk 12
+D no target, trail 20w           ALL n= 120 mean  -0.37 med  -3.16 win   26% worst5  -12.1 | early n=  47 mean  -3.11 med  -3.96 win   13% worst5  -12.8 | late n=  73 mean  +1.39 med  -2.18 win   34% worst5  -11.7 | avgR -0.35 wk 10
+E hold 26w (edge check)          ALL n= 120 mean  +0.14 med  -4.57 win   31% worst5  -18.0 | early n=  47 mean  -2.98 med  -6.07 win   17% worst5  -16.1 | late n=  73 mean  +2.14 med  -3.89 win   40% worst5  -18.0 | avgR -0.27 wk 15
+
+=== macro {'ma': 'ma200', 'trend': 'up', 'entry': 'reversal'}
+A full exit at 50w, close-stop   ALL n=  43 mean  -0.13 med  +1.47 win   63% worst5  -35.1 | early n=  12 mean  -1.96 med  +5.22 win   67% worst5  -24.1 | late n=  31 mean  +0.58 med  +1.17 win   61% worst5  -32.6 | avgR +0.27 wk 7
+B half at 50w, trail 20w         ALL n=  43 mean  -0.91 med  +0.82 win   56% worst5  -35.1 | early n=  12 mean  -3.22 med  +2.20 win   67% worst5  -24.1 | late n=  31 mean  -0.02 med  +0.39 win   52% worst5  -32.6 | avgR +0.16 wk 10
+C B with stop under signal low   ALL n=  43 mean  +0.78 med  +0.82 win   56% worst5  -21.5 | early n=  12 mean  -2.05 med  +0.91 win   58% worst5  -16.1 | late n=  31 mean  +1.87 med  +0.78 win   55% worst5  -22.5 | avgR +0.15 wk 10
+D no target, trail 20w           ALL n=  43 mean  +0.74 med  +0.12 win   51% worst5  -18.3 | early n=  12 mean  -1.11 med  +1.03 win   67% worst5  -24.1 | late n=  31 mean  +1.45 med  -2.77 win   45% worst5  -18.0 | avgR +0.24 wk 11
+E hold 26w (edge check)          ALL n=  43 mean  +1.04 med  -3.15 win   44% worst5  -35.1 | early n=  12 mean  +2.96 med  +8.31 win   58% worst5  -24.1 | late n=  31 mean  +0.29 med  -5.64 win   39% worst5  -32.6 | avgR +0.49 wk 17
+
+=== macro {'ma': 'ma200', 'trend': 'up', 'entry': 'reversal', 'prior': False}
+A full exit at 50w, close-stop   ALL n=  40 mean  -1.90 med  +1.21 win   60% worst5  -36.9 | early n=  12 mean  -1.96 med  +5.22 win   67% worst5  -24.1 | late n=  28 mean  -1.87 med  +0.85 win   57% worst5  -35.8 | avgR +0.01 wk 7
+B half at 50w, trail 20w         ALL n=  40 mean  -2.88 med  +0.59 win   52% worst5  -36.9 | early n=  12 mean  -3.22 med  +2.20 win   67% worst5  -24.1 | late n=  28 mean  -2.73 med  -1.26 win   46% worst5  -35.8 | avgR -0.20 wk 9
+C B with stop under signal low   ALL n=  40 mean  -1.06 med  +0.59 win   52% worst5  -22.2 | early n=  12 mean  -2.05 med  +0.91 win   58% worst5  -16.1 | late n=  28 mean  -0.64 med  -0.74 win   50% worst5  -24.0 | avgR +0.01 wk 9
+D no target, trail 20w           ALL n=  40 mean  -1.24 med  -2.34 win   48% worst5  -19.2 | early n=  12 mean  -1.11 med  +1.03 win   67% worst5  -24.1 | late n=  28 mean  -1.30 med  -3.19 win   39% worst5  -18.1 | avgR -0.21 wk 10
+E hold 26w (edge check)          ALL n=  40 mean  -0.51 med  -3.62 win   42% worst5  -36.9 | early n=  12 mean  +2.96 med  +8.31 win   58% worst5  -24.1 | late n=  28 mean  -2.00 med  -5.83 win   36% worst5  -35.8 | avgR +0.13 wk 17
