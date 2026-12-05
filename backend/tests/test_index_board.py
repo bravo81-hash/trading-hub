@@ -131,9 +131,10 @@ def test_backtest_weights_and_a14_vol_gates():
                 raise KeyError(s)
             return pd.Series([self.d[s]])
     g = {x["name"]: x for x in board._a14_vol_gates(St({"VIX9D": 15.0, "VIX": 16.0, "SKEW": 125.0}))}
-    assert g["VIX9D/VIX"]["ok"] is True and g["SKEW index"]["ok"] is None and g["SKEW index"]["warn"] is True
+    # SKEW is amber when LOW: the under-122 tercile was the losing one (INDEX_BACKTESTS.md s4)
+    assert g["VIX9D/VIX"]["ok"] is True and g["SKEW index"]["ok"] is None and g["SKEW index"]["warn"] is False
     g = {x["name"]: x for x in board._a14_vol_gates(St({"VIX9D": 17.0, "VIX": 16.0, "SKEW": 110.0}))}
-    assert g["VIX9D/VIX"]["ok"] is False and g["SKEW index"]["warn"] is False
+    assert g["VIX9D/VIX"]["ok"] is False and g["SKEW index"]["warn"] is True
     g = {x["name"]: x for x in board._a14_vol_gates(St({}))}  # missing is missing, never a pass
     assert g["VIX9D/VIX"]["ok"] is None and "no VIX9D" in g["VIX9D/VIX"]["rule"] and g["SKEW index"]["warn"] is False
 

@@ -36,7 +36,7 @@ GROUPS = {"a14": "a14", "f49": "f49", "fly": "fly", "put_bwb": "put_bwb", "put_c
 # loss and history predict best; P(profit) predicted negatively, so it is shown but weighs nothing. Same for every family.
 WEIGHTS = {"edge": 15, "pop": 0, "theta": 30, "history": 35, "fit": 20}
 FRONT_MAX = 0.96  # A14 gate: VIX9D/VIX below this (held out of sample)
-SKEW_WARN = 122   # A14 amber warning, not a block
+SKEW_WARN = 122   # A14 amber warning, not a block: SKEW UNDER this (the low tercile lost, INDEX_BACKTESTS.md s4)
 FULL = {"edge": 0.30, "theta": 0.50, "history": 0.30}  # % of max loss per day that scores full marks
 EXIT_DAYS = 14
 PER_SOURCE = 12  # best rows kept from each scanner and ticker
@@ -172,14 +172,14 @@ def _last(store, sym):
 
 
 def _a14_vol_gates(store, blob=None) -> list[dict]:
-    """Backtest gates for A14 (INDEX_BACKTESTS.md s5): VIX9D/VIX under 0.96 is a gate; SKEW over ~122 only warns
+    """Backtest gates for A14 (INDEX_BACKTESTS.md s5): VIX9D/VIX under 0.96 is a gate; SKEW under ~122 only warns
     (ok None: shown amber, not counted in fit). Missing data is shown as missing, never as a pass."""
     v9, v, sk = _vol(store, blob, "VIX9D")[0], _vol(store, blob, "VIX")[0], _last(store, "SKEW")
     front = v9 / v if v9 and v else None
     return [{"name": "VIX9D/VIX", "ok": None if front is None else front < FRONT_MAX, "value": None if front is None else round(front, 3),
              "rule": f"under {FRONT_MAX} (backtest 2009-26, held out of sample)" + ("" if front is not None else ": no VIX9D/VIX history")},
-            {"name": "SKEW index", "ok": None, "warn": sk is not None and sk >= SKEW_WARN, "value": sk,
-             "rule": f"amber at {SKEW_WARN}+ (warning only, backtest 2009-26)" + ("" if sk is not None else ": no SKEW history")}]
+            {"name": "SKEW index", "ok": None, "warn": sk is not None and sk < SKEW_WARN, "value": sk,
+             "rule": f"amber under {SKEW_WARN} (warning only, backtest 2009-26)" + ("" if sk is not None else ": no SKEW history")}]
 
 
 TS_MAX = 0.90  # every family: VIX/VIX3M below this (backtest 2009-26: no edge without it, INDEX_BACKTESTS.md s5)
