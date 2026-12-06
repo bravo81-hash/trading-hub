@@ -1,6 +1,7 @@
 import { ReactNode, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { setToken, getJSON } from "./ui/api";
 import { Drawer, Panel } from "./ui/components";
+import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { go, useRoute } from "./ui/route";
 import { CommandPalette, KEY_HELP } from "./shell/CommandPalette";
 import { Hub } from "./shell/context";
@@ -104,9 +105,11 @@ export default function App() {
         <StatusBar shell={shell} fresh={fresh} account={ctx.account} setAccount={setAccount} />
         <div className={drawer ? `wrap with-drawer${drawer.wide ? " wide" : ""}` : "wrap"}>
           <main className="page">
-            <Suspense fallback={<span className="muted">Loading…</span>}><Page /></Suspense>
+            <ErrorBoundary resetKey={`${tab}/${route.sub}`} where={`${tab}${route.sub ? ` → ${route.sub}` : ""}`}>
+              <Suspense fallback={<span className="muted">Loading…</span>}><Page /></Suspense>
+            </ErrorBoundary>
           </main>
-          {drawer && <Drawer title={drawer.title} sub={drawer.sub} onClose={closeDrawer}>{drawer.body}</Drawer>}
+          {drawer && <Drawer title={drawer.title} sub={drawer.sub} onClose={closeDrawer}><ErrorBoundary where="drawer">{drawer.body}</ErrorBoundary></Drawer>}
         </div>
         {palette && <CommandPalette onClose={() => setPalette(false)} onTab={(id) => go(id)} />}
         {help && (

@@ -58,5 +58,10 @@ def current(st) -> dict | None:
     v = validate(json.loads(p.read_text(encoding="utf-8")))
     v["source"] = f"demo: {p.name}"
     v["demo"] = True
+    # demo marks are synthetic: label them so no view calls them live (Grok's 6 Dec audit: "marks live" with TWS off)
+    for t in v["trades"]:
+        for lg in t.get("legs") or []:
+            if isinstance(lg.get("mark"), dict) and lg["mark"].get("quote") in (None, "live"):
+                lg["mark"]["quote"] = "demo"
     st.extras["risk_inputs"] = v
     return v

@@ -24,7 +24,7 @@ export function CommandPalette({ onClose, onTab }: { onClose: () => void; onTab:
   return (
     <div className="overlay" onClick={onClose}>
       <div className="palette" onClick={(e) => e.stopPropagation()}>
-        <input ref={input} value={q} placeholder="Ticker, trade, rule or page…" onChange={(e) => { setQ(e.target.value); setI(0); }}
+        <input ref={input} value={q} placeholder="Find a tab…" onChange={(e) => { setQ(e.target.value); setI(0); }}
           onKeyDown={(e) => {
             if (e.key === "Escape") onClose();
             else if (e.key === "ArrowDown") { e.preventDefault(); setI((x) => Math.min(x + 1, hits.length - 1)); }
@@ -45,7 +45,7 @@ export function CommandPalette({ onClose, onTab }: { onClose: () => void; onTab:
 }
 
 export const KEY_HELP = [
-  ["Ctrl K", "Find a ticker, trade, rule or page"],
+  ["Ctrl K", "Find a tab (tickers and trades not searchable yet)"],
   ["g then letter", ALL.map((t) => `${t.key} ${t.label}`).join(" · ")],
   ["a", "Next account"],
   ["r", "Refresh"],

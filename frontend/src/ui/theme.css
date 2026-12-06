@@ -170,7 +170,7 @@ tr.sel td:first-child { box-shadow: inset 2px 0 0 var(--blue); }
 .k { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: 10.5px; color: var(--muted); }
 .go { padding: 8px 18px; border-radius: 8px; background: var(--blue); color: var(--bg); font-weight: 700; border: none; font-size: 13px; }
 .go.grn { background: var(--green); }
-.go:disabled { opacity: .5; cursor: not-allowed; }
+.go:disabled, .go.grn:disabled { background: var(--line); color: var(--muted); cursor: not-allowed; }  /* a blocked action must not look green */
 .sx-verdict { border-radius: 12px; padding: 14px 16px; border: 1px solid var(--line); background: var(--panel); }
 .sx-verdict.g { background: rgba(63,185,80,.09); border-color: rgba(63,185,80,.45); }
 .sx-verdict.a { background: rgba(227,165,53,.08); border-color: rgba(227,165,53,.5); }

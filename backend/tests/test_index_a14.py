@@ -139,3 +139,13 @@ def test_fly_filters_and_skew_test_on_each_candidate():
     assert set(c["filters"]) == {"delta", "theta", "vega", "debit %", "max loss", "skew"}
     assert c["filters"]["max loss"]["ok"] is False  # the setting overrides FLY's default
     assert c["body_rich"] is not None and a14.body_rich([6000, 5900, 5775], [0.15, 0.16, 0.18]) == round(16 - (18 + 125 / 225 * -3), 3)
+
+
+def test_realised_vol_skips_a_bad_index_close():
+    # Grok's 6 Dec audit: one bad print (an 88% "move") must not feed RV20 and with it every model P(profit)
+    import math as _m
+    good = [5000 * _m.exp(0.01 * ((-1) ** i)) for i in range(30)]
+    clean = a14.realised_vol(good)
+    spiked = good[:-5] + [good[-5] * 1.88] + good[-4:]
+    assert clean is not None and abs(a14.realised_vol(spiked) - clean) < 0.05
+    assert a14.realised_vol([5000.0, 9400.0] * 15) is None  # nothing usable left: missing, not a number

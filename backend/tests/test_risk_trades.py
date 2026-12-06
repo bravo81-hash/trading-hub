@@ -373,6 +373,9 @@ def test_demo_inputs_are_read_from_settings_and_labelled(hub_root):
     state.reset()
     r = client.get("/api/risk/book").json()
     assert r["status"] == "ok" and r["demo"] is True and r["source"] == "demo: demo.json"
+    # Grok's 6 Dec audit: synthetic marks are never called live
+    trades = client.get("/api/risk/trades").json()["trades"]
+    assert trades and all(x["trade"]["basis"] != "live" for x in trades)
 
 
 def test_migration_risk_trades_1_is_applied():

@@ -101,23 +101,15 @@ Reference: `docs/design/MOCK_DESK_FINAL.html` and `final_1440.png`.
 
 ## Now
 
+Updated 6 Dec 2026. The Phase 3 chunks (P1–P3, C1–C10, X) are all merged; see "Done" and the PR list on GitHub for detail.
+
 | Item | Owner | Status | Next step |
 |---|---|---|---|
-| FEATURES.md v2 (merged) | Claude | Done 2 Dec | Bhavik skim; Phase 2 uses it |
-| Merged-app GitHub repo (private) | Claude | Done 2 Dec: `bravo81-hash/trading-hub`, setup PR #1 merged | Done |
-| Phase 2 structure + navigation | Claude, Grok | **Approved 2 Dec** (`PROPOSALS.md`) | Done |
-| Phase 2 UI mock: Desk screen (blind, both) | Claude, Grok | **Decided 2 Dec**: Claude's layout + Grok's detail → `mocks/MOCK_DESK_FINAL.html` | Design reference for every screen |
-| Phase 3 build plan | Claude | Done: PR #2 merged 2 Dec | Done |
-| P1 Shared maths | Grok | Done: PR #3 merged 2 Dec | Done |
-| P2 Backend foundation | Claude | Done: PR #4 merged 2 Dec; review follow-ups ride in the P3 PR | Done |
-| P3 UI kit + shell | Claude | Done: PR #5 merged 2 Dec (Codex chart-theme note fixed in the C1 PR) | Done |
-| C4 Market | Grok, finished by Claude | Done: PR #16 merged 2 Dec (replaced #7; 8 Codex rounds fixed) | Panic proxy (D1) waits for C6's stock prices |
-| C3 Risk trades & what-ifs | Grok, finished by Claude | PR open (replaces #10): Grok's C3 plus the live-inputs feeder (`risk/feed.py`: ONE trades priced with the risk cycle's IBKR marks) | Trades with closed legs show unpriced until realised P&L per trade is available |
-| C1 Positions & reconciliation, part 1 | Claude | Done: PR #6 merged 2 Dec | Before X (cutover): diff `positions/` against the live TM on Bhavik's PC (ported from the project-folder copy) |
-| C1 part 2: held by ticker (A12, G7c view) | Claude | Done: PR #8 merged 2 Dec; live-TM follow-ups in PR #9 (merged) | `GET /api/positions/held` is ready for C6's "Already held" badge and A13 |
-| C2 part 1: risk book (C1, C2, C3, C4) | Claude | Done: PR #13 merged 2 Dec | Grok reviews and merges. `GET /api/risk` per account: Greeks by ticker/expiry, assignment radar, IV rank, balances. C3's what-ifs add their own sub-tabs to `tabs/risk` |
-| C2 part 2: P&L (B1-B5, B9, K9) | Claude | Done: PR #14 merged 2 Dec | Grok reviews and merges. Bhavik: to bring the old NAV history across, set `pnl.seed_od_db` / `pnl.seed_tm_nav_history` in settings.local.yaml; Flex token goes there too |
-| C2 part 3: B7, B8 (ONE performance, broker history; CLI) | Claude | Done: PR #15 merged 2 Dec | Command line only: `python -m trading_hub.analysis perf / statement / attribute` |
+| Phase 3 build (P1–P3, C1–C10, cutover check X) | Claude (Grok: P1, parts of C3/C4/C6/C7) | Done 2–3 Dec | X: run `python -m trading_hub cutover` until 5 clean trading days, then switch the old apps off |
+| Follow-ups since (Index/Stocks redesign, exit rules, Session tab, TradingView inbox, macro ETFs, launcher, live-data fixes) | Claude | Merged 3–6 Dec (#16–#60) | — |
+| Research PRs | Claude | Open: #44 (Index backtests), #54 (capital efficiency), #61 (Live Market Console + HV7) | Bhavik reads and merges or closes |
+| Grok's 6 Dec audit | Claude | Bugs fixed in the "audit fixes" PR; layout changes (Desk into Session, fewer Risk sub-tabs, one context strip) wait for Bhavik | Bhavik picks; Grok reviews `staging/`, `risk/`, `core/` PRs when he has usage |
+| Merging | Bhavik | Since 5 Dec merges from sessions are blocked: Bhavik presses Merge once CI is green | — |
 
 ## Needs review
 
