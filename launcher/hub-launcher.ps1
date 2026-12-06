@@ -30,6 +30,16 @@ function Start-Hub {
     return $false
 }
 
+function Start-Staging {
+    # C10: the staging process (client 77) stages confirmed Stage tickets untransmitted. It refuses to start
+    # while staging.enabled is false and holds its own single-instance lock, so starting it every time is safe.
+    # Keep it running while orders are staged: TWS drops untransmitted orders when their client disconnects.
+    $venv = Join-Path $backend '.venv\Scripts\pythonw.exe'
+    $py = if (Test-Path $venv) { $venv } else { (Get-Command pythonw -ErrorAction SilentlyContinue).Source }
+    if (-not $py) { return }
+    Start-Process -FilePath $py -ArgumentList '-m', 'trading_hub.staging' -WorkingDirectory $backend -WindowStyle Hidden
+}
+
 $was = @{}
 foreach ($p in $watch) { $was[$p] = $false }
 $lastOpen = [datetime]::MinValue
@@ -41,7 +51,7 @@ while ($true) {
             # timezone (TWS Matcher lesson), so wait before the hub talks to it. TradingView needs no wait:
             # the hub starts at once and connects to TWS whenever TWS is up.
             Start-Sleep -Seconds $settle[$p]
-            if (Start-Hub) { Start-Process $url; $lastOpen = Get-Date }
+            if (Start-Hub) { Start-Staging; Start-Process $url; $lastOpen = Get-Date }
         }
         $was[$p] = $running
     }
