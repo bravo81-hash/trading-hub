@@ -31,3 +31,17 @@ and the skew is extrapolated from the 45-day fit; the recorded-quote check (§2 
 - The credit never covered the 10-wide call wing at ±1 expected move, so the SPX version is not a "no upside risk" jade.
 - The edge is the size of the costs, the same finding as ungated A14. It would need real fills near mid to be worth trading,
   and it adds another short-put-at-1-EM position to a book that is already short downside.
+
+## Gemini strategy notes (6 Dec 2026)
+
+Bhavik's Gemini "Live Options Playbook" (ZEBRA, jade lizard, IRA jade, Big Lizard, Tom King Dynamic and ITM Lazy PMCC, an
+IV x trend router). Everything was already in the hub except:
+
+- **Big Lizard** (Ross Young): short ATM straddle + long OTM call, credit > call wing. Added as `big_lizard`, an extra card in
+  Rich IV on Pullback to Support and Range / Chop, never the suggested trade, with a "not recommended" verdict in its tooltip.
+  The hub version adds a put wing about one expected move below (defined risk, SMSF-friendly); the video's is a naked put.
+  Heuristic, untested: no stock option history.
+- **Jade 3x credit stop** and the **45-60 DTE** note: added as rule lines on the jade card (judgement, untested). With the
+  hub's put wing the loss is usually capped below 3x the credit, and the card says so.
+- Not taken: the notes' "GTC buy-to-close at $0.20-0.35" on an ITM short call (it fills only after a drop; the hub's
+  no-resting-order rule stands), the OTM 20-30 delta short in an uptrend (tested 2022-25 and dropped).

@@ -145,7 +145,7 @@ Live vs project copies (Grok, 2 Dec): no live code file is newer than the 2 Dec 
 | G3 | Evidence: walk-forward event study per setup × size; evidence on my list | PV `scanner/evidence.py`, Evidence tab | PV only. |
 | G4 | Bar replay (30 bars back) and per-ticker detail (Why / Weekly / Numbers / Edge) | PV Scan tab | PV only. |
 | G5 | Options Structurer: chart states, tiers, finalists, chains (TWS or Yahoo), liquidity gate, PASS/CHECK/FAIL | PV `scanner/options_*`, Options tab | PV only. |
-| G6 | Structures: bull call, call diagonal/PMCC, ZEBRA, bull put, asymmetric iron reversal, jade lizard, iron condor, bearish iron reversal hedge, ITM diagonal (income) with payoff chart | PV `scanner/options_structures.py` | PV only. |
+| G6 | Structures: bull call, call diagonal/PMCC, ZEBRA, bull put, asymmetric iron reversal, jade lizard, iron condor, bearish iron reversal hedge, ITM diagonal (income), defined-risk Big Lizard (extra card, Rich IV, "not recommended", 6 Dec 2026) with payoff chart | PV `scanner/options_structures.py` | PV only. |
 | G7a | Quick check (1–5 tickers) | PV Options sub-tab | PV only. |
 | G7b | Hedge tab (index ETF hedge panel) | PV Options sub-tab | PV only. |
 | G7c | Held positions tab (shows A12) | PV Options sub-tab (`app.py:893`) | Same data as A12. |

@@ -236,3 +236,53 @@ def test_jade_lizard_70_30_shape_and_top_of_range_note(raw, S):
             assert abs(share - 1 / 3) <= abs(c / w - 1 / 3) + 0.006
     st2, _ = OB.jade(ch, cs_for("QQQ", state="Fresh Breakout"), S, "MGN")
     assert any("top of its range" in n for n in st2.notes)
+
+
+def test_jade_has_credit_stop_and_dte_note(raw, S):
+    """6 Dec 2026 (Ross Young / tastylive, judgement): a 3x-credit stop line and the 45-60 DTE note."""
+    st, _ = OB.jade(chain(raw, S, "QQQ"), cs_for("QQQ", state="Pullback to Support"), S, "MGN")
+    assert any(r.startswith("Stop: close at a loss of 3x the credit") for r in st.rules)
+    assert any("45-60 DTE also works" in r for r in st.rules)
+
+
+def test_big_lizard_shape_zero_upside_and_verdict(raw, S):
+    """6 Dec 2026: short ATM straddle + long OTM call (credit >= call wing) + a put wing; defined risk; verdict attached."""
+    ch = chain(raw, S, "QQQ")
+    st, why = OB.big_lizard(ch, cs_for("QQQ", state="Pullback to Support"), S, "MGN")
+    if st is None:
+        pytest.skip(f"fixture quotes build no Big Lizard: {why}")
+    sp, lp, sc, lc = st.legs
+    assert sp.qty == -1 and sc.qty == -1 and sp.strike == sc.strike and sp.right == "P" and sc.right == "C"
+    assert lp.qty == 1 and lp.strike < sp.strike and lc.qty == 1 and lc.strike > sc.strike
+    assert abs(sp.strike - ch["spot"]) <= min(abs(r["strike"] - ch["spot"]) for r in OB._rows(ch, next(
+        e for e, v in ch["expiries"].items() if v["dte"] == sp.dte), "C")) + 1e-9
+    assert st.zero_upside_risk is True and st.max_profit is not None and st.max_loss > 0      # defined risk both ways
+    assert _payoff_above(st) >= 0                                                              # no upside loss at mid
+    assert st.extra["verdict"].startswith("Not recommended")
+    assert any(r.startswith("Stop: close at a loss of 3x") for r in st.rules)
+    assert st.smsf == "Allowed"
+
+
+def _payoff_above(st):
+    far = max(l.strike for l in st.legs) * 2
+    return OB._payoff(st.legs, far) - st.net_mid
+
+
+def test_big_lizard_is_an_extra_card_in_rich_iv_only(raw, S):
+    assert "big_lizard" in OB.plan("Pullback to Support", "Rich", "Index / Liquid ETF")
+    assert "big_lizard" in OB.plan("Range / Chop", "Rich", "Index / Liquid ETF")
+    for st_, rg in (("Pullback to Support", "Normal"), ("Range / Chop", "Cheap"), ("Fresh Breakout", "Rich")):
+        assert "big_lizard" not in OB.plan(st_, rg, "Index / Liquid ETF")
+    assert "big_lizard" not in OB.plan("Pullback to Support", "Earnings", "Index / Liquid ETF")
+    out = OB.propose(cs_for("QQQ", state="Pullback to Support"), chain(raw, S, "QQQ"), {"regime": "Rich"}, "MGN", S)
+    keys = [s.key for s in out["top"]]
+    if "big_lizard" in keys:
+        assert keys[-1] == "big_lizard" and len([k for k in keys if k != "big_lizard"]) <= 2
+
+
+def test_ideas_never_suggest_the_big_lizard():
+    from trading_hub.stocks import ideas
+    card = {"key": "big_lizard", "name": "Defined-Risk Big Lizard", "liquidity": "PASS", "extra": {"verdict": "Not recommended"}}
+    out = ideas.build(None, {"rows": [{"cs": {"ticker": "QQQ", "state": "Range / Chop"}, "top": [card]}]})
+    r = out["rows"][0]
+    assert r["best"] is None and r["alts"][0]["caution"] == "Not recommended"

@@ -18,6 +18,9 @@ from trading_hub.risk import graph as G
 ORDER = {"Take": 0, "Watch": 1, "Held": 2, "Skip": 3}
 
 
+EXTRA_ONLY = {"big_lizard"}
+
+
 def _card_public(c: dict) -> dict:
     keep = ("key", "name", "summary", "kind", "expiry", "dte", "net_mid", "max_profit", "max_loss", "rr", "breakevens",
             "liquidity", "liquidity_note", "earnings", "earnings_span", "earnings_short", "smsf", "smsf_note", "ok", "reason",
@@ -25,6 +28,7 @@ def _card_public(c: dict) -> dict:
     out = {k: c.get(k) for k in keep}
     out["legs"] = [{k: lg.get(k) for k in ("qty", "right", "strike", "expiry", "dte", "mid", "iv", "delta")} for lg in c.get("legs") or []]
     out["payoff"] = c.get("payoff")
+    out["caution"] = (c.get("extra") or {}).get("verdict")     # 6 Dec 2026: e.g. the Big Lizard's "not recommended" verdict
     return out
 
 
@@ -69,7 +73,8 @@ def build(scan_box: dict | None, st_out: dict | None, scan_view: dict | None = N
         cs = r.get("cs") or {}
         t = cs.get("ticker")
         cards = [c for c in (r.get("top") or []) if c]
-        best = cards[0] if cards else None
+        # 6 Dec 2026: the Big Lizard is an extra card with a "not recommended" verdict, never the suggested trade
+        best = cards[0] if cards and cards[0].get("key") not in EXTRA_ONLY else None
         held = bool(r.get("held"))
         verdict, why = _verdict(best, held)
         p = picks.get(t) or {}
@@ -93,7 +98,7 @@ def build(scan_box: dict | None, st_out: dict | None, scan_view: dict | None = N
                        "invalidation": p.get("invalidation_level"), "spark": p.get("spark")} if p else None,
             "iv": _iv(r.get("iv") or {}, tws_iv(t) if tws_iv else None),
             "held": held, "held_public": r.get("held_public"),
-            "best": _card_public(best) if best else None, "alts": [_card_public(c) for c in cards[1:]],
+            "best": _card_public(best) if best else None, "alts": [_card_public(c) for c in (cards[1:] if best else cards)],
             "verdict": verdict, "verdict_why": why, "skip_why": skip_why,
             "spot": (r.get("chain") or {}).get("spot") or cs.get("close"), "chain_source": (r.get("chain") or {}).get("source"),
         })

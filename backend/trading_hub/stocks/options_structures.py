@@ -31,9 +31,10 @@ NAMES = {
     "bear_ir": "Bearish Iron Reversal Hedge",
     "iron_condor": "Iron Condor (neutral, defined risk)",
     "itm_diag": "ITM Diagonal (income)",
+    "big_lizard": "Defined-Risk Big Lizard",
 }
 DEBIT_KEYS = ("bull_call", "zebra", "diagonal")
-SHORT_PREMIUM_KEYS = ("bull_put", "jade", "asym_ir", "iron_condor", "diagonal", "itm_diag")
+SHORT_PREMIUM_KEYS = ("bull_put", "jade", "asym_ir", "iron_condor", "diagonal", "itm_diag", "big_lizard")
 
 
 # from: pv scanner/options_structures.py:37
@@ -183,7 +184,7 @@ def _payoff(legs, S):
     return sum(l.qty * (max(S - l.strike, 0) if l.right == "C" else max(l.strike - S, 0)) for l in legs)
 
 
-CREDIT_KEYS = {"bull_put", "jade", "iron_condor", "asym_ir"}     # sell premium by design
+CREDIT_KEYS = {"bull_put", "jade", "iron_condor", "asym_ir", "big_lizard"}     # sell premium by design
 # v2.4.2 (re-review): the call diagonal's SHORT front-month call sells inflated pre-report IV, so it gets the earnings
 # CHECK when that short leg expires on/after the report (a short leg expiring before earnings is fine). One rule for
 # the earnings check and the "Earnings" regime.
@@ -727,6 +728,86 @@ def jade(chain, cs, settings, account):
     st.rules = ["Best in Rich IV, after a pullback. Take 50% of the credit; close before the price breaks through the "
                 "call spread (usually a 20-30% winner then).",
                 "If the short put is tested, roll the call spread down for more credit; under 21 DTE roll the put out in time.",
+                "The downside risk is the put wing minus the total credit.",
+                _credit_stop(st),
+                "45-60 DTE also works (tastylive / Ross Young); the hub builds 24-45 DTE, its usual premium-selling window "
+                "(heuristic, not tested)."]
+    return st, ""
+
+
+def _credit_stop(st: Structure) -> str:
+    """6 Dec 2026 (Ross Young, judgement, untested): close a lizard when it has lost 3x the credit taken in. With the hub's
+    put wing the loss is capped anyway, so say which comes first."""
+    cr = -st.net_mid
+    if cr <= 0:
+        return "Stop: close at a loss of 3x the credit received (Ross Young; judgement, untested)."
+    stop = 3 * cr
+    tail = (f" The put wing caps the loss at {st.max_loss:.2f}/share, under 3x the credit, so the wing is the stop here."
+            if st.max_loss and st.max_loss <= stop else f" That is {stop:.2f}/share, before the put wing's {st.max_loss:.2f} cap.")
+    return f"Stop: close at a loss of 3x the credit received ({cr:.2f} credit at mid; Ross Young; judgement, untested).{tail}"
+
+
+BIG_LIZARD_VERDICT = ("Not recommended (Claude's review, 6 Dec 2026). It sells the at-the-money put, so it takes far more "
+                      "downside than the jade lizard for the bigger credit, with no room to roll the call spread down. No stock "
+                      "option history to test it; the closest tested trade (short SPX jade) was break-even after costs, and "
+                      "stock premium-selling ranked low on return on capital. Built defined-risk (a put wing) so it fits the SMSF.")
+BIG_LIZARD_FLOOR = 0.10   # keep at least this share of the credit as the guaranteed gain above the call wing
+
+
+def big_lizard(chain, cs, settings, account):
+    """6 Dec 2026 (Ross Young / Theta Profits, Bhavik asked for it): short at-the-money straddle + a long OTM call so the
+    total credit beats the call wing (no upside risk). The hub adds a put wing about one expected move below (defined
+    risk, as with its jade lizard). Shown as an extra card in Rich IV with BIG_LIZARD_VERDICT. Heuristic, untested."""
+    if cs.tier not in LIQUID_TIERS:
+        return None, "Big Lizard is for liquid names only (4 legs)"
+    cands = [(e, v["dte"]) for e, v in chain["expiries"].items() if 24 <= v["dte"] <= 95]
+    if not cands:
+        return None, "no 24-95 DTE expiry"
+    exp, dte = min(cands, key=lambda x: abs(x[1] - 50))          # aim 45-60 DTE (the video's window)
+    puts, calls = _rows(chain, exp, "P"), _rows(chain, exp, "C")
+    S = chain["spot"]
+    both = sorted({r["strike"] for r in puts} & {r["strike"] for r in calls}, key=lambda k: abs(k - S))
+    if not both:
+        return None, "no at-the-money strike quoted for both a put and a call"
+    K = both[0]
+    Sp = next(r for r in puts if r["strike"] == K)
+    Sc = next(r for r in calls if r["strike"] == K)
+    em = _em(chain, exp, S, cs)
+    if em is None:
+        return None, "no implied vol or HV20 to size the put wing (not priceable)"
+    lp_c = [r for r in puts if r["strike"] < K]
+    if not lp_c:
+        return None, "no long put below the at-the-money strike"
+    Lp = min(lp_c, key=lambda r: abs((K - r["strike"]) - max(em, 0.03 * S)))
+    mode = _zr_mode(settings)
+    put_cr = _px(Sp, -1, mode) - _px(Lp, 1, mode)
+    covered = []
+    for Lc in sorted([r for r in calls if r["strike"] > K], key=lambda r: r["strike"]):
+        wc = Lc["strike"] - K
+        credit = put_cr + _px(Sc, -1, mode) - _px(Lc, 1, mode)
+        if credit >= wc:
+            covered.append((Lc, credit, wc))
+    if not covered:
+        return None, "the credit does not cover any call wing: no zero-upside-risk Big Lizard at these quotes"
+    floor_ok = [x for x in covered if x[1] - x[2] >= BIG_LIZARD_FLOOR * x[1]]
+    # widest wing that still keeps a 10% floor (more credit, lower downside breakeven); else the tightest covered wing
+    Lc, credit, wc = max(floor_ok, key=lambda x: x[2]) if floor_ok else min(covered, key=lambda x: x[2])
+    st = Structure("big_lizard", NAMES["big_lizard"], chain["ticker"],
+                   [_leg(Sp, -1, "P", exp, dte), _leg(Lp, 1, "P", exp, dte), _leg(Sc, -1, "C", exp, dte), _leg(Lc, 1, "C", exp, dte)],
+                   S, width=K - Lp["strike"])
+    st = _finish(st, settings, chain)
+    st.zero_upside_risk = True
+    st.extra["verdict"] = BIG_LIZARD_VERDICT
+    st.notes.append(f"Zero upside risk: credit {credit:.2f} ({mode} price) ≥ the {wc:g}-wide call wing, so above "
+                    f"{Lc['strike']:g} it keeps {credit - wc:+.2f}/share. Peak profit is at {K:g} at expiry (heuristic).")
+    st.notes.append(f"Put wing {Lp['strike']:g} is about one expected move (±{em:.2f}) under the short put: the hub's "
+                    "defined-risk version (the video's Big Lizard is a naked put).")
+    st.notes.append(BIG_LIZARD_VERDICT)
+    st.rules = ["Best on an IV spike when you expect a pin or a slow drift up; not in low IV or an accelerating selloff.",
+                "Take 25-30% of the max profit (it behaves like a straddle), or close early on a fast move.",
+                "There is no room to roll the call spread down (it is already at the money). Under 21 DTE with IV still high, "
+                "roll the whole trade out in time.",
+                _credit_stop(st),
                 "The downside risk is the put wing minus the total credit."]
     return st, ""
 
@@ -1509,7 +1590,8 @@ def itm_diagonal(chain, cs, settings, account, iv=None, held: bool = False, held
 
 
 BUILDERS = {"bull_call": bull_call, "diagonal": diagonal, "zebra": zebra, "bull_put": bull_put,
-            "asym_ir": asym_ir, "jade": jade, "bear_ir": bear_ir, "iron_condor": iron_condor, "itm_diag": itm_diagonal}
+            "asym_ir": asym_ir, "jade": jade, "bear_ir": bear_ir, "iron_condor": iron_condor, "itm_diag": itm_diagonal,
+            "big_lizard": big_lizard}
 
 
 # from: pv scanner/options_structures.py:1400
@@ -1524,6 +1606,8 @@ def plan(state: str, regime: str, tier: str) -> list[str]:
         order = ["bull_call", "bull_put", "diagonal", "asym_ir"] if not cheap else ["bull_call", "asym_ir", "diagonal"]
     elif state == "Pullback to Support":
         order = ["bull_put", "jade", "asym_ir"] if rich else (["zebra", "bull_call", "bull_put"] if cheap else ["bull_put", "bull_call", "asym_ir"])
+        if rich:
+            order.append("big_lizard")     # 6 Dec 2026: extra card in Rich IV only, shown with its "not recommended" verdict
         # v2.4.8 (trade plan): Tom King's LEAPS entry is a pullback in an uptrend. v2.5.1 (review R4): the ITM diagonal
         # (income) is last in the plan and propose() adds it as an EXTRA card, so it never displaces the default PV
         # structure (call debit spread / put credit spread). Not offered in Rich IV (expensive LEAPS); its builder applies
@@ -1534,7 +1618,7 @@ def plan(state: str, regime: str, tier: str) -> list[str]:
         # v2.4.4: the ITM diagonal (income) leads when IV is cheap and sits behind the condor in normal IV; its builder
         # applies the ADX / ATR% / IV-rank / tier gates and says why when it does not fit
         # v2.4.5 (review low): Cheap IV only (its IV gate is the Cheap test, so under Normal it was always "not proposed")
-        order = (["iron_condor", "jade", "bull_put"] if rich else
+        order = (["iron_condor", "jade", "bull_put", "big_lizard"] if rich else
                  (["itm_diag", "diagonal", "bull_put"] if cheap else ["iron_condor", "diagonal", "bull_put"]))
     else:
         order = []
@@ -1634,8 +1718,9 @@ def propose(cs, chain: dict, iv: dict, account: str, settings: dict, state_overr
     built.sort(key=lambda s: rank[s.liquidity])          # stable: keeps the plan order within a status
     extra_income = ([s for s in built if s.key == "itm_diag"]
                     if (held_itm or (cs.state if state_override is None else state_override) == "Pullback to Support") else [])
-    core = [s for s in built if s not in extra_income]
-    top = core[:2] + extra_income[:1]     # v2.5.1: on a pullback the income card is an extra third card, never a replacement
+    extra_lizard = [s for s in built if s.key == "big_lizard"]   # 6 Dec 2026: extra card, never a replacement
+    core = [s for s in built if s not in extra_income and s not in extra_lizard]
+    top = core[:2] + extra_income[:1] + extra_lizard[:1]   # v2.5.1: on a pullback the income card is an extra third card
     for s in core[2:]:
         skipped.append((s.name, "lower priority for this chart state / IV (backup)"))
     # v2.3: say it plainly when nothing passes (v2.5.1: judged on the PV structures, not the extra income card)
