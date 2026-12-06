@@ -6,6 +6,8 @@ never guessed. Read-only.
 """
 from __future__ import annotations
 
+from trading_hub.core import smsf
+
 from . import options_data as OD
 from . import options_screen as OS
 from . import options_structures as OB
@@ -19,9 +21,12 @@ ROW_OF[OS.HEDGE] = ROW_OF["Downtrend / Avoid"]
 SHORT = {"bull_call": "Bull call", "diagonal": "Call diagonal", "zebra": "ZEBRA", "bull_put": "Bull put",
          "asym_ir": "Asym iron rev.", "jade": "Jade lizard", "bear_ir": "Bear iron rev.", "iron_condor": "Iron condor",
          "itm_diag": "ITM PMCC", "big_lizard": "Big lizard"}
-TAGS = {"jade": "0 up risk", "itm_diag": "income", "zebra": "stock sub", "big_lizard": "not recommended", "bull_put": "credit",
+TAGS = {"jade": "0 up risk", "itm_diag": "income", "zebra": "stock sub", "big_lizard": "caution", "bull_put": "credit",
         "bull_call": "debit", "diagonal": "PMCC"}
 TRAIL = 4
+# colour family on the map (7 Dec 2026, Grok polish): what the trade is, at a glance
+FAMILY = {"bull_call": "debit", "diagonal": "debit", "zebra": "debit", "itm_diag": "debit", "bull_put": "credit",
+          "iron_condor": "credit", "asym_ir": "combo", "jade": "combo", "bear_ir": "combo", "big_lizard": "combo"}
 
 
 def grid(tier: str = "Mega-Cap Liquid") -> list[list[list[dict]]]:
@@ -35,7 +40,8 @@ def grid(tier: str = "Mega-Cap Liquid") -> list[list[list[dict]]]:
             if state == "Downtrend / Avoid":
                 keys = OB.plan(OS.HEDGE, reg, tier)
             row.append([{"key": k, "name": SHORT.get(k, OB.NAMES.get(k, k)), "full": OB.NAMES.get(k, k), "tag": TAGS.get(k),
-                         "caution": k == "big_lizard", "hedge_only": state == "Downtrend / Avoid"} for k in keys])
+                         "caution": k == "big_lizard", "hedge_only": state == "Downtrend / Avoid",
+                         "family": FAMILY.get(k, "debit"), "smsf": smsf.CHECK if k in smsf.CHECK_KINDS else smsf.ALLOWED} for k in keys])
         out.append(row)
     return out
 
