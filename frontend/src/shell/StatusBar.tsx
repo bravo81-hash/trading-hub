@@ -1,14 +1,62 @@
+import { useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Dot, Missing } from "../ui/components";
-import { age } from "../ui/fmt";
+import { age, num, pct } from "../ui/fmt";
 import type { Fresh, Shell } from "./types";
 
 
 const SESSION: Record<Shell["session"], string> = { closed: "closed", pre: "pre-market", open: "open", last_hour: "last hour", post: "after close" };
 
+type Unconfirmed = NonNullable<Shell["unconfirmed_closes"]>[number];
+
+const UNCONFIRMED_NOTE = "A move this big is either a bad print or a real crash; until the next close confirms it, this day is left out of charts, realised vol and backtests. Check it in TWS.";
+
+/** One line per index, with 2-dp levels and 1-dp percents, then the shared explanation. */
+export function unconfirmedTitle(rows: Unconfirmed[]): string {
+  const lines = rows.map((u) =>
+    `${u.symbol} closed ${num(u.close, 2)} on ${u.date}, ${pct(u.change_pct, true)} from ${num(u.prev, 2)}.`);
+  return [...lines, "", UNCONFIRMED_NOTE].join("\n");
+}
+
+/** Short chip text: one index shows the symbol and move; several collapse to one chip. Detail lives in the tooltip. */
+export function unconfirmedLabel(rows: Unconfirmed[]): string {
+  if (rows.length === 1) {
+    const u = rows[0];
+    return `⚠ ${u.symbol} ${u.change_pct > 0 ? "+" : ""}${u.change_pct.toFixed(1)}%`;
+  }
+  if (rows.length <= 3) return `⚠ ${rows.map((u) => u.symbol).join(", ")} unconfirmed`;
+  return `⚠ ${rows.length} unconfirmed`;
+}
+
+/** Fixed tooltip so the status bar's overflow:hidden does not clip it, and so the type can be 14px (native title is too small). */
+function TipChip({ className, label, tip }: { className: string; label: string; tip: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  function open() {
+    const r = ref.current?.getBoundingClientRect();
+    if (!r) return;
+    const maxW = Math.min(520, window.innerWidth - 16);
+    const left = Math.max(8, Math.min(r.left, window.innerWidth - maxW - 8));
+    setPos({ top: r.bottom + 8, left });
+  }
+  return (
+    <>
+      <span ref={ref} className={className} tabIndex={0} onMouseEnter={open} onMouseLeave={() => setPos(null)} onFocus={open} onBlur={() => setPos(null)} aria-describedby={pos ? "unconfirmed-tip" : undefined}>
+        {label}
+      </span>
+      {pos && createPortal(
+        <div id="unconfirmed-tip" role="tooltip" className="statusbar-tip" style={{ top: pos.top, left: pos.left }}>{tip}</div>,
+        document.body,
+      )}
+    </>
+  );
+}
+
 export function StatusBar({ shell, fresh, account, setAccount }: { shell: Shell | null; fresh: Fresh[] | null; account: string; setAccount: (a: string) => void }) {
   const tws = shell?.tws;
   const mode = tws?.mode === "live" ? "LIVE" : tws?.mode === "paper" ? "PAPER" : "port?";
   const lhPct = shell?.minutes_to_last_hour != null ? Math.max(0, 1 - shell.minutes_to_last_hour / 300) : 1;
+  const unconfirmed = shell?.unconfirmed_closes ?? [];
   return (
     <div className="status">
       <select className="chip" value={account} onChange={(e) => setAccount(e.target.value)} title="Account (a cycles)" aria-label="account">
@@ -18,12 +66,9 @@ export function StatusBar({ shell, fresh, account, setAccount }: { shell: Shell 
         <Dot tone={tws?.connected ? "g" : "r"} />TWS <b style={{ color: tws?.mode === "live" ? "var(--red)" : "var(--amber)" }}>{mode}</b> 🔒
         {tws && !tws.connected && <span> · not connected</span>}
       </span>
-      {shell?.unconfirmed_closes?.map((u) => (
-        <span key={u.symbol + u.date} className="chip bad"
-          title={`${u.symbol} closed ${u.close} on ${u.date}, ${u.change_pct > 0 ? "+" : ""}${u.change_pct}% from ${u.prev}. A move this big is either a bad print or a real crash; until the next close confirms it, this day is left out of charts, realised vol and backtests. Check it in TWS.`}>
-          {u.symbol} {u.change_pct > 0 ? "+" : ""}{u.change_pct.toFixed(1)}% on {u.date.slice(5)} unconfirmed · left out of charts
-        </span>
-      ))}
+      {unconfirmed.length > 0 && (
+        <TipChip className="chip unconfirmed" label={unconfirmedLabel(unconfirmed)} tip={unconfirmedTitle(unconfirmed)} />
+      )}
       {shell && !shell.configured && <span className="chip warn" title="Copy settings.example.yaml to settings.local.yaml and fill in account IDs">Not configured</span>}
       <span className="sep" />
       <Sources fresh={fresh} />
