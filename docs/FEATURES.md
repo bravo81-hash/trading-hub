@@ -162,6 +162,7 @@ Live vs project copies (Grok, 2 Dec): no live code file is newer than the 2 Dec 
 | G14 | CLI flags: mode `auto/tws/free`, `--lists`, `--no-defaults`, `--no-journal`, `--ticker`, `--only-ticker`, `--account MGN/SMSF`, `--no-r2000`, `--hide-held`, `--show-grades` (plus G11's) | PV `run_scan_cli.py:32-50` | |
 | G15 | Behaviour switches: `shorts.allow_promote` (graded SHORT side, off), `rules.project_intraday_volume`, `tws.use_rth`, `options.itm_diag.enabled/pullback_entry/short_mode`, `options.journal`, `options.include_pv_longs`, `iv_sweep.auto/include_pv_longs`, `pv_universe.r2000_slice`, `options.smsf_far_dated_diagonals` | PV `settings.yaml` | Shorts-promotion gate is a real feature of G1. |
 | G16 | Controls: scan list selector (long / bear / dc / wash / wk / all), "step back N bars" slider, Options filter popover (chart states, hide tickers I hold), "only 6+ of 7" toggle | PV `app.py:342,432,836-838,910` | |
+| G17 | Strategy map (6 Dec 2026): stocks = chart state × IV regime from the structurer's own plan(), index = VIX/VIX3M × VIX9D/VIX gates; live marker + 4-session trail; sub-tab on Stocks and Index | new (Gemini notes idea, Bhavik picked the mock) | Heuristic placement; index gates validated. |
 
 ### H. Rules, plans and daily actions
 

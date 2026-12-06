@@ -10,6 +10,7 @@ import { useGet, type J } from "../market/data";
 import { BoardView } from "./board";
 import { FlyView } from "./fly";
 import { A14View, CalendarView, F49View, PickView } from "./views";
+import { StrategyMapView } from "../strategy/StrategyMap";
 
 const DETAIL = [
   { id: "pick", label: "Today's pick" }, { id: "a14", label: "A14 put BWB" }, { id: "f49", label: "F49" },
@@ -33,9 +34,10 @@ const SUBS = [
   { id: "board", label: "Trades" },
   { id: "cal", label: "Calendars" },
   { id: "detail", label: "Rule cards" },
+  { id: "map", label: "Strategy map" },
 ] as const;
 type Sub = (typeof SUBS)[number]["id"];
-const VIEWS: Record<Sub, () => JSX.Element> = { board: BoardView, cal: CalendarView, detail: ScannerDetail };
+const VIEWS: Record<Sub, () => JSX.Element> = { board: BoardView, cal: CalendarView, detail: ScannerDetail, map: () => <StrategyMapView /> };
 
 export default function IndexTab() {
   const route = useRoute();
