@@ -183,7 +183,7 @@ function IdeaDetail({ r }: { r: J }) {
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             {cards.map((x, k) => (
               <button key={k} className="chip" onClick={() => setI(k)} title={x.caution ?? undefined} style={{ justifyContent: "flex-start", borderRadius: 8, padding: "5px 8px", borderColor: k === i ? "var(--blue)" : undefined, background: k === i ? "var(--sel-bg)" : undefined }}>
-                <b style={{ minWidth: 150, textAlign: "left" }}>{x.name}{x.caution && <span className="tag" style={{ marginLeft: 6 }}>not recommended</span>}</b><span className="muted" style={{ fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{x.summary}</span>
+                <b style={{ minWidth: 150, textAlign: "left" }}>{x.name}{x.caution && <span style={{ marginLeft: 6 }}><Pill tone="a">not recommended</Pill></span>}</b><span className="muted" style={{ fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{x.summary}</span>
                 <span className="muted" style={{ marginLeft: "auto", fontSize: 12, whiteSpace: "nowrap" }}>{usd(100 * x.net_mid)} · max loss {usd(100 * x.max_loss)}{k === 0 && r.best ? " · suggested" : ""}</span>
               </button>
             ))}

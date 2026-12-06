@@ -17,7 +17,7 @@ export function RowsTable({ rows, selected, onSelect, empty, compact }: { rows: 
     { key: "t", label: "Ticker", render: (r) => <><b>{r.cs.ticker}</b>{r.held && <span className="tag" title="Already held (read-only positions)">held</span>}{r.manual && <span className="tag">manual</span>}</> },
     { key: "s", label: "Chart state", render: (r) => <Pill tone={stateTone(r.cs.state)}>{r.cs.state}</Pill> },
     { key: "iv", label: "IV vs HV", title: "ATM implied vol ÷ realised vol. Cheap < 0.95, rich > 1.3.", render: (r) => <><Pill tone={ivTone(r.iv.regime)}>{r.iv.regime}</Pill> <V v={ok(r.iv.ratio) ? r.iv.ratio.toFixed(2) : null} why="no implied vol" /></> },
-    { key: "b", label: "Best structure", render: (r) => r.top[0] ? <span title={r.top[0].extra?.verdict ?? r.top[0].summary}>{r.top[0].name}{r.top[0].extra?.verdict && <span className="tag">not recommended</span>}</span> : <span className="muted" title={r.no_trade ?? "no structure passed the checks"}>{r.no_trade ? "No trade" : "none"}</span> },
+    { key: "b", label: "Best structure", render: (r) => r.top[0] ? <span title={r.top[0].extra?.verdict ?? r.top[0].summary}>{r.top[0].name}{r.top[0].extra?.verdict && <span style={{ marginLeft: 6 }}><Pill tone="a">not recommended</Pill></span>}</span> : <span className="muted" title={r.no_trade ?? "no structure passed the checks"}>{r.no_trade ? "No trade" : "none"}</span> },
     { key: "l", label: "Liquidity", render: (r) => r.top[0] ? <Pill tone={liqTone(r.top[0].liquidity)}>{r.top[0].liquidity}</Pill> : <V v={null} why="no structure built" /> },
     { key: "sm", label: "SMSF", render: (r) => r.top[0] ? <span title={r.top[0].smsf_note}><Pill tone={smsfTone(r.top[0].smsf)}>{r.top[0].smsf}</Pill></span> : <V v={null} why="no structure built" /> },
     { key: "ml", label: "Max loss", align: "r", render: (r) => <V v={money(per(r.top[0]?.max_loss))} why="no structure or no fixed maximum" /> },
@@ -45,7 +45,7 @@ export function StructureDetail({ row, account }: { row: StructRow; account: str
   const { openDrawer } = useHub();
   const cs = row.cs;
   const cols: Column<Structure>[] = useMemo(() => [
-    { key: "n", label: "Structure", render: (x) => <><b title={x.extra?.verdict}>{x.name}</b>{x.extra?.verdict && <span className="tag" title={x.extra.verdict}>not recommended</span>}{x.estimated && <span className="tag" title="Priced by a model for the later-dated legs, not quotes">model</span>}</> },
+    { key: "n", label: "Structure", render: (x) => <><b title={x.extra?.verdict}>{x.name}</b>{x.extra?.verdict && <span style={{ marginLeft: 6 }} title={x.extra.verdict}><Pill tone="a">not recommended</Pill></span>}{x.estimated && <span className="tag" title="Priced by a model for the later-dated legs, not quotes">model</span>}</> },
     { key: "e", label: "Expiry", render: (x) => <span className="num">{x.expiry} <span className="dim">{x.dte}d</span></span> },
     { key: "net", label: "Net", align: "r", render: (x) => <V v={netText(x)} why="no net price" /> },
     { key: "mp", label: "Max profit", align: "r", render: (x) => <V v={money(per(x.max_profit))} why="no fixed cap" /> },
