@@ -1,13 +1,15 @@
 // Session step 0, Brief (was the Desk tab's Today page, moved 6 Dec 2026 after Grok's audit; Bhavik chose the mock):
 // the book in KPIs, what is due, alerts, and the heads-up lists. Rules open in a drawer. The regime / readiness / event
 // readings are the shell's context strip, so they are not repeated here. Composes other tabs' routes on the client.
+import type * as echarts from "echarts";
 import { useMemo } from "react";
+import { Chart } from "../../ui/Chart";
 import { useHub } from "../../shell/context";
 import { go } from "../../ui/route";
 import { Banner, Column, Missing, Pill, Table, Tag, Tile, V } from "../../ui/components";
 import type { Tone } from "../../ui/components";
 import { day, greek, num, pct, pnl, signClass } from "../../ui/fmt";
-import { J, useGet } from "../market/data";
+import { J, tok, useGet } from "../market/data";
 import { HeadsUpPanel } from "../desk/heads";
 import { Rules } from "../desk/rules";
 import { DeskTrade } from "../desk/trade";
@@ -68,6 +70,20 @@ export function Brief() {
     : acctLim?.stress ? { val: acctLim.stress.pct, lim: acctLim.stress.limit, what: `${acctLim.stress.move}% day` } : null;
 
   const pk = pick.data?.pick;
+  // The whole book against an index move (today's curve), so the empty half of the panel shows the book's shape.
+  const bk = book.data?.status === "ok" && Array.isArray(book.data.xs) ? book.data : null;
+  const bookOpt = useMemo<echarts.EChartsOption>(() => {
+    if (!bk) return {};
+    const pts = bk.xs.map((x: number, j: number) => [100 * x, bk.total.today[j]]);
+    return {
+      tooltip: { trigger: "axis", valueFormatter: (v) => pnl(v as number) ?? "—" },
+      grid: { left: 52, right: 14, top: 16, bottom: 22 },
+      xAxis: { type: "value", min: "dataMin", max: "dataMax", axisLabel: { formatter: (v: number) => `${v > 0 ? "+" : ""}${v}%` } },
+      yAxis: { type: "value", axisLabel: { formatter: (v: number) => (Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(0)}k` : String(v)) } },
+      series: [{ name: "Book today", type: "line", showSymbol: false, data: pts, lineStyle: { color: tok("--blue"), width: 2 }, itemStyle: { color: tok("--blue") }, areaStyle: { color: tok("--blue-bg") },
+        markLine: { symbol: "none", silent: true, lineStyle: { color: tok("--amber"), type: "dotted" }, label: { formatter: "now", color: tok("--amber") }, data: [{ xAxis: 0 }] } }],
+    };
+  }, [bk]);
   return (
     <div className="sx-body" style={{ gridTemplateRows: "auto minmax(0, 1fr)" }}>
       <div className="tiles compact" style={{ gridTemplateColumns: "repeat(6, minmax(0, 1fr))" }}>
@@ -108,7 +124,10 @@ export function Brief() {
               : <div className="muted">{heads.data && limits.data ? "No alerts." : <Missing why="alert sources not read yet" />}</div>}
             {alerts.length > 5 && <div className="note">+{alerts.length - 5} more</div>}
           </div>
-          <div style={{ flex: 1 }} />
+          <div className="ph" style={{ marginTop: 10 }}><h3>Book against market moves</h3>
+            <span className="muted" style={{ fontSize: 11 }}><Tag kind="model" /> {bk?.worst ? <>worst in range <span className="dn">{pnl(bk.worst.pnl)}</span> · </> : null}<a onClick={() => go("risk", "bookmove")}>What-if →</a></span></div>
+          {bk ? <Chart option={bookOpt} style={{ flex: 1, height: "auto", minHeight: 120 }} />
+            : <div className="muted" style={{ flex: 1 }}><Missing why={W(book, book.data?.why ?? "no option marks yet")} /> No book curve yet.</div>}
           <div style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 8 }}>
             <button className="btn" onClick={() => openDrawer({ wide: true, title: "Rules", sub: "rule book (H2), stock rules (H5), exits", body: <Rules /> })}>Rules</button>
             <span className="note">Click a trade for its risk graph, plan, legs and TWS text.</span>

@@ -1,5 +1,5 @@
 // Small C3-only helpers built on the shared kit (no new styling, token colours only).
-import { ReactNode, useEffect, useState } from "react";
+import { ReactNode } from "react";
 import { Banner, FreshChip, Pill, Tag } from "../../../ui/components";
 import type { Meta } from "./data";
 
@@ -43,29 +43,6 @@ export function Knob({ label, v, set, min, max, fmt }: { label: string; v: numbe
   );
 }
 
-/** Second-level view switch inside a panel (same look as the Risk group views). */
-export function ITabs<T extends string>({ items, value, onChange }: { items: { id: T; label: ReactNode }[]; value: T; onChange: (v: T) => void }) {
-  return (
-    <div className="itabs" role="tablist" style={{ borderBottom: "none" }}>
-      {items.map((x) => <button key={x.id} role="tab" aria-selected={value === x.id} className={value === x.id ? "on" : ""} onClick={() => onChange(x.id)}>{x.label}</button>)}
-    </div>
-  );
-}
+export { ITabs } from "../../../ui/components";
 
-/** Show `n` rows at a time so a table never makes the screen scroll; the pager says how many rows there are in all. */
-export function usePaged<R>(rows: R[] | null | undefined, n: number): [R[] | null | undefined, ReactNode] {
-  const [p, setP] = useState(0);
-  const total = rows?.length ?? 0;
-  const pages = Math.max(1, Math.ceil(total / n));
-  useEffect(() => { if (p > pages - 1) setP(pages - 1); }, [p, pages]);
-  const cur = Math.min(p, pages - 1);
-  const slice = rows ? rows.slice(cur * n, cur * n + n) : rows;
-  const pager = pages > 1 ? (
-    <span style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: 11.5 }} className="muted num">
-      <button className="btn" style={{ padding: "1px 8px" }} disabled={cur === 0} onClick={() => setP(cur - 1)} aria-label="Previous page">‹</button>
-      {cur * n + 1}–{Math.min(total, cur * n + n)} of {total}
-      <button className="btn" style={{ padding: "1px 8px" }} disabled={cur >= pages - 1} onClick={() => setP(cur + 1)} aria-label="Next page">›</button>
-    </span>
-  ) : null;
-  return [slice, pager];
-}
+export { usePaged } from "../../../ui/paged";

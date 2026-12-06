@@ -61,7 +61,7 @@ export function BoardView() {
   for (const r of d.rows) counts[r.group] = (counts[r.group] ?? 0) + 1;
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 10, height: "calc(100vh - 188px)", minHeight: 560 }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 10, height: "calc(100vh - 192px)", minHeight: 560 }}>
       <div className="tiles compact" style={{ gridTemplateColumns: "repeat(6, minmax(0, 1fr))" }}>
         {(["SPX", "RUT"] as const).map((s) => (
           <Tile key={s} label={s} value={num(sym(s)?.spot, 0)} why="no chain for this ticker"
@@ -140,10 +140,10 @@ function BoardTable({ rows, sel, onPick }: { rows: J[]; sel: string | null; onPi
   return (
     <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
       <thead><tr>
-        <th style={{ ...th, width: "20%" }}>Structure</th><th style={{ ...th, width: "18%" }}>Strikes</th><th style={{ ...th, width: "12%" }}>Expiry</th>
+        <th style={{ ...th, width: "21%" }}>Structure</th><th style={{ ...th, width: "16%" }}>Strikes</th><th style={{ ...th, width: "14%" }}>Expiry</th>
         <th style={{ ...th, textAlign: "right" }} title="Net at the mids: + debit you pay, − credit you receive (US$ per lot)">Cost</th>
         <th style={{ ...th, textAlign: "right" }}>Max loss</th><th style={{ ...th, textAlign: "right" }}>θ / day</th>
-        <th style={{ ...th, textAlign: "right" }} title="Model, at the planned exit">P(profit)</th><th style={{ ...th, width: 62 }}>Gates</th>
+        <th style={{ ...th, textAlign: "right" }} title="Model, at the planned exit">P(profit)</th><th style={{ ...th, width: 72 }}>Gates</th>
         <th style={{ ...th, textAlign: "right", width: 48 }} title="0 to 100, same scale for every structure">Score</th>
       </tr></thead>
       <tbody>
@@ -156,7 +156,7 @@ function BoardTable({ rows, sel, onPick }: { rows: J[]; sel: string | null; onPi
             </td>
             <td style={{ ...td, fontWeight: 600 }} title={valueTitle(r)}>{r.strikes}{r.value?.legs?.some((x: J) => x.tag) &&
               <span style={{ marginLeft: 5 }}>{r.value.legs.map((x: J, i: number) => <span key={i} style={{ marginRight: 1 }}><Dot tone={x.good === true ? "g" : x.good === false ? "r" : "n"} /></span>)}</span>}</td>
-            <td style={td} className="muted" title={`${r.expiry} · ${r.dte} DTE`}>{String(r.expiry).replace(/ \d\d(?= \/|$)/g, "")}</td>
+            <td style={td} className="muted" title={`${r.expiry} · ${r.dte} DTE`}>{String(r.expiry).replace(/ \d\d(?= \/|$)/g, "").replace(/ \/ /g, "/")}</td>
             <td style={R}>{usd0(r.cost)}</td>
             <td style={R}>{usd0(r.max_loss)}</td>
             <td style={{ ...R }} className={r.theta >= 0 ? "up" : "dn"}>{usd0(r.theta)}</td>

@@ -62,15 +62,18 @@ def jsonable(x):
 def series_from(db: Db):
     """index_daily (C4) as OD's history.series; empty when the table isn't there yet."""
     has = db.has_table("index_daily")
+    flags = db.has_table("index_suspect")
 
     def series(symbol, start=None):
         if not has:
             return pd.Series(dtype=float)
-        sql, args = "SELECT date, close FROM index_daily WHERE symbol=?", [symbol]
+        # bad prints flagged by market.store.check_closes stay in the table but are left out here too
+        from trading_hub.market.store import SERIES_SQL
+        sql, args = (SERIES_SQL if flags else "SELECT d.date AS date, d.close AS close FROM index_daily d WHERE d.symbol=?"), [symbol]
         if start:
-            sql += " AND date>=?"
+            sql += " AND d.date>=?"
             args.append(start)
-        return pd.Series({r["date"]: r["close"] for r in db.query(sql + " ORDER BY date", args)}, dtype=float)
+        return pd.Series({r["date"]: r["close"] for r in db.query(sql + " ORDER BY d.date", args)}, dtype=float)
     return series
 
 

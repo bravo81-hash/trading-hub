@@ -2,7 +2,8 @@
 import { ReactNode, useMemo, useState } from "react";
 import { postJSON } from "../../ui/api";
 import { Chart } from "../../ui/Chart";
-import { Banner, Column, Missing, Panel, Pill, SubTabs, Table, Tag, Tile, V } from "../../ui/components";
+import { Banner, Column, ITabs, Info, Missing, Panel, Pill, SubTabs, Table, Tag, Tile, V } from "../../ui/components";
+import { usePaged } from "../../ui/paged";
 import { day, num, pct, signClass, timeET } from "../../ui/fmt";
 import { useHub } from "../../shell/context";
 import { ReadinessDetail } from "./Strip";
@@ -28,6 +29,11 @@ export function SpyWarnings() {
   const b = spy.data?.bars;
   const sma = useMemo(() => (b ? b.c.map((_: number, i: number) => (i < 19 ? null : b.c.slice(i - 19, i + 1).reduce((a: number, x: number) => a + x, 0) / 20)) : []), [b]);
   const last = b ? b.c[b.c.length - 1] : null, prev = b ? b.c[b.c.length - 2] : null;
+  const [left, setLeft] = useState<"spy" | "vix">("spy");
+  const [right, setRight] = useState<"warn" | "ready">("warn");
+  const sorted = useMemo(() => (v.data ? [...v.data.conditions].sort((a: J, c: J) => rank(c) - rank(a)) : null), [v.data]);
+  const nActive = sorted?.filter((c: J) => c.active).length ?? 0;
+  const [conds, condPager] = usePaged(sorted, 12);
   return (
     <>
       <div className="tiles">
@@ -39,31 +45,30 @@ export function SpyWarnings() {
         <Tile label="VIX conditions size" value={sizeLabel(v.data?.size)} why={v.err ?? "no VIX history"} sub={v.data ? <><Tag kind="heuristic" /> {unknownSize(v.data.size) ? <Pill tone="a">can't check</Pill> : null} <span title={v.data.size}>{v.data.size_why}</span></> : undefined} />
         <Tile label="Prefer" info="RVX − VIX spread: rich RUT premium favours RUT, thin favours SPX." value={v.data ? v.data.prefer ?? "either" : null} why={v.err ?? "no RVX"} sub={v.data ? <>RVX − VIX {num(v.data.readings.rvx_spread, 2, true)}</> : undefined} />
       </div>
-      <Grid cols="1.4fr 1fr">
-        <Panel title="SPY · 20-day average" right={<Fresh src="yahoo" label="Yahoo" />}>
-          {b ? <Chart style={{ height: 230 }} option={lineOption(b.d, [{ name: "SPY", data: b.c, color: tok("--text") }, { name: "20D SMA", data: sma, color: tok("--blue"), dash: true }])} /> : <Err e={spy.data ? spy.data.error ?? "no SPY bars" : spy.err} />}
+      <Grid cols="minmax(0, 1fr) minmax(0, 1fr)">
+        <Panel title={<ITabs items={[{ id: "spy", label: "SPY · 20-day average" }, { id: "vix", label: <>VIX conditions{nActive > 0 && <> <Pill tone="a">{nActive} active</Pill></>}</> }]} value={left} onChange={setLeft} />}
+          right={left === "spy" ? <Fresh src="yahoo" label="Yahoo" /> : <span style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>{condPager}<Info text="Which VIX / SPX / RUT / credit conditions are active, and what followed them since 1990 (21 sessions)." /><Tag kind="heuristic" /> <Fresh src="cboe" label="CBOE" /></span>}>
+          {left === "spy" && (b ? <Chart style={{ height: 470 }} option={lineOption(b.d, [{ name: "SPY", data: b.c, color: tok("--text") }, { name: "20D SMA", data: sma, color: tok("--blue"), dash: true }])} /> : <Err e={spy.data ? spy.data.error ?? "no SPY bars" : spy.err} />)}
+          {left === "vix" && (v.data ? <>
+            <Table columns={[
+              { key: "a", label: "", render: (c: J) => (c.active === null ? <Missing why={c.why ?? "input not loaded yet"} /> : <Pill tone={c.active ? kindTone(c.kind) : "n"}>{c.active ? c.kind : "off"}</Pill>) },
+              { key: "l", label: "Condition", render: (c: J) => <span title={c.advice}>{c.label}</span> },
+              { key: "r", label: "SPX 21d", align: "r", render: (c: J) => sp(c.stats?.ret21) },
+              { key: "d", label: "≥5% drop", align: "r", render: (c: J) => <V v={pct(c.stats?.dd5, false, 0)} why="fewer than 5 cases" /> },
+              { key: "n", label: "n", align: "r", render: (c: J) => <span className="num">{c.stats?.n ?? "—"}</span> },
+            ] as Column<J>[]} rows={conds} rowKey={(c: J) => c.id} />
+            {v.data.timing?.map((t: string) => <div key={t} className="note">{t}</div>)}
+          </> : <Err e={v.err} />)}
         </Panel>
-        <Panel title="Warnings" info="Same rules as the Market Warnings Pine script (OD)." right={<Fresh src="yahoo" label="Yahoo" />}>
-          {w.data ? <Table columns={[
+        <Panel title={<ITabs items={[{ id: "warn", label: "Warnings" }, { id: "ready", label: "Readiness by structure" }]} value={right} onChange={setRight} />}
+          right={right === "warn" ? <span style={{ display: "inline-flex", gap: 8, alignItems: "center" }}><Info text="Same rules as the Market Warnings Pine script (OD)." /><Fresh src="yahoo" label="Yahoo" /></span>
+            : rd.data ? <span title={rd.data.size}><Pill tone={sizeTone(rd.data.size)}>{sizeLabel(rd.data.size)}</Pill></span> : undefined}>
+          {right === "warn" && (w.data ? <Table columns={[
             { key: "l", label: "Warning", render: (c: J) => c.label },
             { key: "o", label: "Now", render: (c: J) => (c.on === null ? <Missing why={c.why ?? "input not loaded yet"} /> : <Pill tone={c.on ? "a" : "g"}>{c.on ? "on" : "off"}</Pill>) },
             { key: "d", label: "5% drop odds", align: "r", render: (c: J) => <V v={pct(c.stats?.dd5, false, 0)} why="fewer than 10 cases" /> },
-          ] as Column<J>[]} rows={w.data.components} rowKey={(c: J) => c.id} /> : <Err e={w.err} />}
-        </Panel>
-      </Grid>
-      <Grid cols="1.4fr 1fr">
-        <Panel title="VIX conditions" info="Which VIX / SPX / RUT / credit conditions are active, and what followed them since 1990 (21 sessions)." right={<><Tag kind="heuristic" /> <Fresh src="cboe" label="CBOE" /></>}>
-          {v.data ? <Table columns={[
-            { key: "a", label: "", render: (c: J) => (c.active === null ? <Missing why={c.why ?? "input not loaded yet"} /> : <Pill tone={c.active ? kindTone(c.kind) : "n"}>{c.active ? c.kind : "off"}</Pill>) },
-            { key: "l", label: "Condition", render: (c: J) => <span title={c.advice}>{c.label}</span> },
-            { key: "r", label: "SPX 21d", align: "r", render: (c: J) => sp(c.stats?.ret21) },
-            { key: "d", label: "≥5% drop", align: "r", render: (c: J) => <V v={pct(c.stats?.dd5, false, 0)} why="fewer than 5 cases" /> },
-            { key: "n", label: "n", align: "r", render: (c: J) => <span className="num">{c.stats?.n ?? "—"}</span> },
-          ] as Column<J>[]} rows={[...v.data.conditions].sort((a: J, c: J) => rank(c) - rank(a))} rowKey={(c: J) => c.id} /> : <Err e={v.err} />}
-          {v.data?.timing?.map((t: string) => <div key={t} className="note">{t}</div>)}
-        </Panel>
-        <Panel title="Readiness by structure" right={rd.data ? <span title={rd.data.size}><Pill tone={sizeTone(rd.data.size)}>{sizeLabel(rd.data.size)}</Pill></span> : undefined}>
-          {rd.data ? <ReadinessDetail r={rd.data} /> : <Err e={rd.err} />}
+          ] as Column<J>[]} rows={w.data.components} rowKey={(c: J) => c.id} /> : <Err e={w.err} />)}
+          {right === "ready" && (rd.data ? <ReadinessDetail r={rd.data} /> : <Err e={rd.err} />)}
         </Panel>
       </Grid>
     </>
@@ -228,9 +233,12 @@ export function CrossCalendar() {
   const [exp, setExp] = useState("");
   const rp = useGet(exp ? `/api/market/releases-past?expiry=${exp}` : null);
   const cn = x.data?.canary;
+  const [right, setRight] = useState<"cal" | "season">("cal");
+  const calRows = c.data?.result ? c.data.result.filter((r: J) => calAll === "all" || r.importance === 1 || r.source === "schedule") : null;
+  const [cal, calPager] = usePaged(calRows, 12);
   return (
-    <>
-      <Grid cols="1.2fr 1fr">
+    <Grid cols="minmax(0, 0.8fr) minmax(0, 1.2fr)">
+      <div style={{ display: "grid", gap: 12, minWidth: 0 }}>
         <Panel title="Cross-asset ratios · 90 sessions" info="Ratio vs its 20-day average: above = the first leg leading." right={<Fresh src="yahoo" label="Yahoo" />}>
           {x.data ? <Grid cols="1fr 1fr 1fr">{x.data.pairs.map((p: J) => (
             <div key={p.pair} className="card">
@@ -242,40 +250,46 @@ export function CrossCalendar() {
           {cn ? <><div className="tiles">{["EEM", "AGG", "IEF"].map((k) => <Tile key={k} label={k} value={num(cn[k], 3, true)} why="needs a year of bars" valueClass={signClass(cn[k])} />)}</div>
             <div className="note">Protection sleeve: {cn.sleeve ?? "—"}</div></> : <Err e={x.err} />}
         </Panel>
-      </Grid>
-      <Grid cols="1.2fr 1fr">
-        <Panel title="Economic calendar" info="Forex Factory this week, TradingView after it, the official schedule where neither has the event (D6)." right={<><SubTabs items={[{ id: "key", label: "High impact" }, { id: "all", label: "All" }]} value={calAll} onChange={setCalAll} /> <SubTabs items={[{ id: "7", label: "1 wk" }, { id: "14", label: "2 wks" }, { id: "45", label: "6 wks" }]} value={calDays} onChange={setCalDays} /> <Fresh src="forexfactory" label="FF" /> <Fresh src="tradingview_cal" label="TV" /> <Fresh src="fed_fomc" label="Fed" /></>}>
-          {c.data?.note && <div className="note">{c.data.note}</div>}
+      </div>
+      <Panel title={<ITabs items={[{ id: "cal", label: "Economic calendar" }, { id: "season", label: "Seasonality" }]} value={right} onChange={setRight} />}
+        right={right === "cal"
+          ? <span style={{ display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end" }}>{calPager}<SubTabs items={[{ id: "key", label: "High impact" }, { id: "all", label: "All" }]} value={calAll} onChange={setCalAll} /> <SubTabs items={[{ id: "7", label: "1 wk" }, { id: "14", label: "2 wks" }, { id: "45", label: "6 wks" }]} value={calDays} onChange={setCalDays} /></span>
+          : <SubTabs items={["SPX", "NDX", "RUT", "DJI", "VIX"].map((id) => ({ id, label: id }))} value={sym} onChange={setSym} />}>
+        {right === "cal" && <>
+          <div style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 4, minWidth: 0 }}>
+            <Info text="Forex Factory this week, TradingView after it, the official schedule where neither has the event (D6)." />
+            <span className="note" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }} title={c.data?.note || undefined}>{c.data?.note ?? ""}</span>
+            <span style={{ marginLeft: "auto", display: "inline-flex", gap: 6, whiteSpace: "nowrap", flexShrink: 0 }}><Fresh src="forexfactory" label="FF" /> <Fresh src="tradingview_cal" label="TV" /> <Fresh src="fed_fomc" label="Fed" /></span>
+          </div>
           <Table columns={[
-            { key: "w", label: "When (ET · Melbourne)", render: (r: J) => <span className="num">{r.zones}</span> },
+            { key: "w", label: "When (ET · Melbourne)", render: (r: J) => <span className="num" style={{ whiteSpace: "nowrap" }}>{r.zones}</span> },
             { key: "t", label: "Event", render: (r: J) => <>{r.title} {r.kind && <Pill tone={r.importance ? "r" : "a"}>{r.kind}</Pill>}</> },
             { key: "f", label: "Forecast", align: "r", render: (r: J) => <V v={r.forecast} why="no forecast in the feed" /> },
             { key: "p", label: "Previous", align: "r", render: (r: J) => <V v={r.previous} why="no previous in the feed" /> },
             { key: "s", label: "Source", render: (r: J) => <span className="note">{r.source}</span> },
-          ] as Column<J>[]} rows={c.data?.result ? c.data.result.filter((r: J) => calAll === "all" || r.importance === 1 || r.source === "schedule") : null} rowKey={(r: J) => r.date + r.title} missingWhy={c.err ?? "not loaded"} empty="No events in the window." />
+          ] as Column<J>[]} rows={cal} rowKey={(r: J) => r.date + r.title} missingWhy={c.err ?? "not loaded"} empty="No events in the window." />
           <div style={{ marginTop: 8, display: "flex", gap: 8, alignItems: "center" }}>
             <span className="note">Releases before expiry:</span>
             <input className="chip" type="date" value={exp} onChange={(e) => setExp(e.target.value)} aria-label="expiry date" />
             {rp.data && (rp.data.events == null ? <><Missing why="release dates unavailable (feed down or stale)" /> <span className="note">dates unavailable: not a clean window</span></>
               : <span className="note">{rp.data.events.length ? rp.data.events.map((e: J) => `${e.kind} ${day(e.date)}`).join(", ") : "none known"}{rp.data.beyond ? " · runs past the known release dates" : ""}</span>)}
           </div>
-        </Panel>
-        <Panel title="Seasonality" info="Average path of past years vs this year (D7). Descriptive statistics, not a signal." right={<SubTabs items={["SPX", "NDX", "RUT", "DJI", "VIX"].map((id) => ({ id, label: id }))} value={sym} onChange={setSym} />}>
-          {s.data && !s.data.error ? <>
-            <Chart style={{ height: 200 }} option={lineOption(seasonDays(s.data), [
-              { name: `Average (${s.data.n_years}y)`, data: s.data.path.avg, color: tok("--blue") }, { name: "Median", data: s.data.path.median, color: tok("--dim"), dash: true },
-              { name: String(s.data.cur), data: s.data.path.cur, color: tok("--text") }], { digits: 2 })} />
-            <Table columns={[
-              { key: "h", label: "Next", render: (r: J) => `${r.h} sessions` },
-              { key: "m", label: "Mean", align: "r", render: (r: J) => sp(r.mean, 2) },
-              { key: "u", label: "% up", align: "r", render: (r: J) => <span className="num">{pct(r.up, false, 0)}</span> },
-              { key: "w", label: "Worst", align: "r", render: (r: J) => sp(r.worst) },
-            ] as Column<J>[]} rows={s.data.forward} rowKey={(r: J) => String(r.h)} />
-            <div className="note">{s.data.cycle_now} year · {s.data.unit} · history from {day(s.data.history_from, true)}</div>
-          </> : <Err e={s.data?.error ?? s.err} />}
-        </Panel>
-      </Grid>
-    </>
+        </>}
+        {right === "season" && (s.data && !s.data.error ? <>
+          <div className="note">Average path of past years vs this year (D7). Descriptive statistics, not a signal.</div>
+          <Chart style={{ height: 300 }} option={lineOption(seasonDays(s.data), [
+            { name: `Average (${s.data.n_years}y)`, data: s.data.path.avg, color: tok("--blue") }, { name: "Median", data: s.data.path.median, color: tok("--dim"), dash: true },
+            { name: String(s.data.cur), data: s.data.path.cur, color: tok("--text") }], { digits: 2 })} />
+          <Table columns={[
+            { key: "h", label: "Next", render: (r: J) => `${r.h} sessions` },
+            { key: "m", label: "Mean", align: "r", render: (r: J) => sp(r.mean, 2) },
+            { key: "u", label: "% up", align: "r", render: (r: J) => <span className="num">{pct(r.up, false, 0)}</span> },
+            { key: "w", label: "Worst", align: "r", render: (r: J) => sp(r.worst) },
+          ] as Column<J>[]} rows={s.data.forward} rowKey={(r: J) => String(r.h)} />
+          <div className="note">{s.data.cycle_now} year · {s.data.unit} · history from {day(s.data.history_from, true)}</div>
+        </> : <Err e={s.data?.error ?? s.err} />)}
+      </Panel>
+    </Grid>
   );
 }
 
