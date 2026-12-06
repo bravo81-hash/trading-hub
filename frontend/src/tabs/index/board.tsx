@@ -134,17 +134,17 @@ export function BoardView() {
 }
 
 function BoardTable({ rows, sel, onPick }: { rows: J[]; sel: string | null; onPick: (id: string) => void }) {
-  const th = { textAlign: "left" as const, fontWeight: 500, color: "var(--muted)", fontSize: 11, textTransform: "uppercase" as const, letterSpacing: ".04em", padding: "6px 8px", borderBottom: "1px solid var(--line)" };
-  const td = { padding: "6px 8px", borderBottom: "1px solid var(--line2)", whiteSpace: "nowrap" as const, overflow: "hidden", textOverflow: "ellipsis" };
+  const th = { textAlign: "left" as const, fontWeight: 500, color: "var(--muted)", fontSize: 11, textTransform: "uppercase" as const, letterSpacing: ".04em", padding: "6px 5px", borderBottom: "1px solid var(--line)" };
+  const td = { padding: "6px 5px", borderBottom: "1px solid var(--line2)", whiteSpace: "nowrap" as const, overflow: "hidden", textOverflow: "ellipsis" };
   const R = { ...td, textAlign: "right" as const };
   return (
     <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
       <thead><tr>
-        <th style={{ ...th, width: "24%" }}>Structure</th><th style={{ ...th, width: "22%" }}>Strikes</th><th style={th}>Expiry</th>
+        <th style={{ ...th, width: "20%" }}>Structure</th><th style={{ ...th, width: "18%" }}>Strikes</th><th style={{ ...th, width: "12%" }}>Expiry</th>
         <th style={{ ...th, textAlign: "right" }} title="Net at the mids: + debit you pay, − credit you receive (US$ per lot)">Cost</th>
         <th style={{ ...th, textAlign: "right" }}>Max loss</th><th style={{ ...th, textAlign: "right" }}>θ / day</th>
-        <th style={{ ...th, textAlign: "right" }} title="Model, at the planned exit">P(profit)</th><th style={{ ...th, width: 70 }}>Gates</th>
-        <th style={{ ...th, textAlign: "right", width: 56 }} title="0 to 100, same scale for every structure">Score</th>
+        <th style={{ ...th, textAlign: "right" }} title="Model, at the planned exit">P(profit)</th><th style={{ ...th, width: 62 }}>Gates</th>
+        <th style={{ ...th, textAlign: "right", width: 48 }} title="0 to 100, same scale for every structure">Score</th>
       </tr></thead>
       <tbody>
         {rows.map((r) => (
@@ -156,7 +156,7 @@ function BoardTable({ rows, sel, onPick }: { rows: J[]; sel: string | null; onPi
             </td>
             <td style={{ ...td, fontWeight: 600 }} title={valueTitle(r)}>{r.strikes}{r.value?.legs?.some((x: J) => x.tag) &&
               <span style={{ marginLeft: 5 }}>{r.value.legs.map((x: J, i: number) => <span key={i} style={{ marginRight: 1 }}><Dot tone={x.good === true ? "g" : x.good === false ? "r" : "n"} /></span>)}</span>}</td>
-            <td style={td} className="muted" title={`${r.expiry} · ${r.dte} DTE`}>{r.expiry}</td>
+            <td style={td} className="muted" title={`${r.expiry} · ${r.dte} DTE`}>{String(r.expiry).replace(/ \d\d(?= \/|$)/g, "")}</td>
             <td style={R}>{usd0(r.cost)}</td>
             <td style={R}>{usd0(r.max_loss)}</td>
             <td style={{ ...R }} className={r.theta >= 0 ? "up" : "dn"}>{usd0(r.theta)}</td>

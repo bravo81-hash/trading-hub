@@ -125,7 +125,7 @@ function Detail({ c, account, staging, logged, onLogged, openStage }: { c: J; ac
       </div>
       <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
         <button className="go grn" style={{ flex: 1 }} disabled={c.state !== "pass" || !one} onClick={() => log("to_place")}
-          title={!one ? "Pick one account in the top bar" : c.state !== "pass" ? c.why : "Puts the TWS text on step 4"}>{logged && logged.status !== "passed" ? "✓ In today's orders" : "Add to today's orders"}</button>
+          title={!one ? "Pick one account in the top bar" : c.state !== "pass" ? c.why : "Puts the TWS text on step 4"}>{logged && logged.status !== "passed" ? "✓ In today's orders" : c.state !== "pass" ? `Blocked: ${STATE[c.state]?.label ?? c.state}` : !one ? "Pick one account" : "Add to today's orders"}</button>
         {staging && <button className="btn amb" disabled={c.state !== "pass" || !one} onClick={() => openStage(
           <SendToStage combos={combosFor(r.family, r.kind, r.legs)} symbol={r.sym} account={one ?? ""} strategy={r.family} name={`${r.kind} ${r.sym} ${r.strikes}`} />)}>Send to Stage</button>}
         <button className="btn" onClick={() => log("passed")}>Not today</button>

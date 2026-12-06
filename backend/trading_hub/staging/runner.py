@@ -70,9 +70,21 @@ async def stage_ticket(ib, t: dict, settings: dict | None = None) -> dict:
     if missing:
         return {"status": "failed", "messages": ["TWS could not find: " + "; ".join(missing)]}
     specs = [orders.spec_for(c, t["symbol"], int(t["quantity"]), con_ids, acct) for c in t["combos"]]
-    msgs = [orders.place(ib, s) for s in specs]
+    msgs: list[str] = []
+    for k, s in enumerate(specs):
+        try:
+            msgs.append(orders.place(ib, s))
+        except Exception as e:  # noqa: BLE001  report what is already in TWS, never only the error
+            await asyncio.sleep(1.0)
+            left = ", ".join(x.name for x in specs[k + 1:])
+            msgs.append(f"FAILED {s.name}: {type(e).__name__}: {e}")
+            if left:
+                msgs.append(f"not sent: {left}")
+            if k:
+                msgs.append(f"{k} of {len(specs)} combo(s) above ARE staged in TWS (not transmitted): check TWS before sending again")
+            return {"status": "failed", "messages": msgs, "staged": k}
     await asyncio.sleep(1.0)  # let TWS acknowledge before reporting
-    return {"status": "staged", "messages": msgs}
+    return {"status": "staged", "messages": msgs, "staged": len(specs)}
 
 
 def _claim(con, tid: int) -> bool:
@@ -124,8 +136,14 @@ async def tick(ib, con, settings: dict) -> int:
 
 
 async def run(settings: dict | None = None, con=None, ib_factory: Callable[[], Any] = _ib_factory,
-              max_loops: int | None = None) -> str:
-    """Run until stopped (or ``max_loops`` passes, for tests). Returns why it stopped."""
+              max_loops: int | None = None, reload: Callable[[], dict] | None = None) -> str:
+    """Run until stopped (or ``max_loops`` passes, for tests). Returns why it stopped.
+
+    Settings are read again every pass (``reload``, default: the settings files when none were passed in), so
+    switching ``staging.enabled`` off refuses every ticket from the next pass on. The connection stays open while
+    it is off: closing it would make TWS delete orders already staged and not yet transmitted."""
+    if reload is None and settings is None:
+        reload = config.load_settings
     settings = settings or config.load_settings()
     if not tickets.enabled(settings):
         return "staging is switched off (staging.enabled: false)"
@@ -138,6 +156,11 @@ async def run(settings: dict | None = None, con=None, ib_factory: Callable[[], A
     loops = 0
     while max_loops is None or loops < max_loops:
         loops += 1
+        if reload is not None:
+            try:
+                settings = reload()
+            except Exception as e:  # noqa: BLE001  a half-written settings file: keep the last good copy
+                log.warning("could not re-read settings, keeping the last copy: %s", e)
         if not ib.isConnected():
             try:
                 await ib.connectAsync(host, port, clientId=cid, timeout=int(tws.get("connect_timeout_s", 8)))
@@ -146,7 +169,8 @@ async def run(settings: dict | None = None, con=None, ib_factory: Callable[[], A
                 heartbeat(con, False, port, f"connect failed: {type(e).__name__}: {e}")
                 await asyncio.sleep(10)
                 continue
-        heartbeat(con, True, port, f"client {cid}")
+        heartbeat(con, True, port, f"client {cid}" if tickets.enabled(settings) else
+                  f"client {cid} · staging switched off: new tickets are refused, staged orders stay in TWS")
         await tick(ib, con, settings)
         await asyncio.sleep(POLL_S)
     return "stopped"

@@ -11,7 +11,7 @@ export function TopBar({ tab, badges, onTab, onSearch, onTheme }: { tab: string;
         </button>
       ))}
       <span className="spacer" />
-      <button className="search" onClick={onSearch}>⌕ Ticker, trade, page… <span className="kbd">Ctrl K</span></button>
+      <button className="search" onClick={onSearch}>⌕ Find a tab… <span className="kbd">Ctrl K</span></button>
       <button className={tab === "stage" ? "stage on" : "stage"} onClick={() => onTab("stage")}>▲ Stage</button>
       <button className="gear" onClick={() => onTab("system")} title="System: settings, data, sharing, guide">⚙</button>
       <button className="gear" onClick={onTheme} title="Dark / light">◐</button>

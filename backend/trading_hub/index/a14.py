@@ -12,6 +12,7 @@ The chain is read on the shared read-only connection (client 50) and kept in mar
 from __future__ import annotations
 
 import json
+import logging
 import math
 from datetime import date, datetime, timedelta
 
@@ -21,6 +22,8 @@ from trading_hub.core import clock
 from trading_hub.market.surface import fit_rows
 from trading_hub.review import a14_scoring as rules
 from trading_hub.review.backtest import put_price
+
+log = logging.getLogger(__name__)
 
 GRID = {"SPX": {"step": 25, "lo": 0.92, "far": 0.84, "hi": 1.02, "up": [50, 75, 100, 125], "extra": [25, 50, 75]},
         "RUT": {"step": 10, "lo": 0.89, "far": 0.80, "hi": 1.02, "up": [30, 40, 50, 60, 75], "extra": [10, 20, 30, 50]}}
@@ -125,13 +128,25 @@ def iv_at(sm: dict, k):
     return np.interp(k, sm["ks"], sm["ivs"])  # flat beyond the quoted wings
 
 
+# An index close-to-close move this large is a bad print, not a market move: SPX's worst day (19 Oct 1987) was a
+# log return of -0.229. Such returns are left out of realised vol so one bad close can't inflate it.
+MAX_INDEX_LOG_RETURN = 0.25
+
+
 # from: OD desk/a14.py:161
 def realised_vol(closes, n: int = 20) -> float | None:
-    s = [float(x) for x in closes if x is not None and not math.isnan(float(x))]
+    """Annualised close-to-close vol (a fraction) over the last n returns. A return beyond
+    MAX_INDEX_LOG_RETURN is treated as a bad close and skipped (Grok's 6 Dec audit)."""
+    s = [float(x) for x in closes if x is not None and not math.isnan(float(x)) and float(x) > 0]
     if len(s) < n + 1:
         return None
     lr = np.diff(np.log(np.array(s[-(n + 1):])))
-    return float(np.std(lr, ddof=1) * math.sqrt(252))
+    good = lr[np.abs(lr) <= MAX_INDEX_LOG_RETURN]
+    if len(good) < len(lr):
+        log.warning("realised vol: skipped %d index return(s) beyond ±%.0f%% as bad closes", len(lr) - len(good), 100 * MAX_INDEX_LOG_RETURN)
+    if len(good) < max(2, n - 2):
+        return None
+    return float(np.std(good, ddof=1) * math.sqrt(252))
 
 
 def bucket(d):

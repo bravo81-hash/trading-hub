@@ -32,7 +32,10 @@ export default function Scoreboard({ demo, setDemo, tick }: { demo: boolean; set
     { key: "p", label: "Process", render: (r) => r.planned ? <Pill tone="g">as planned</Pill> : <Pill tone="r">differed</Pill> },
     { key: "w", label: "How it differed", render: (r) => (r.why as string[]).length ? <span className="muted">{(r.why as string[]).join("; ")}</span> : <span className="dim">{r.checks} checks passed</span> },
   ];
-  const dd = S ? Object.entries(S.drawdown as Obj) : [];
+  // drawdown is {label: {now, worst, series}} per account, or {status: "missing", why} before any NAV history
+  const ddRaw = (S?.drawdown ?? {}) as Obj;
+  const ddWhy: string = ddRaw.status === "missing" ? ddRaw.why ?? "no NAV history yet" : "account_daily (C2) is not loaded";
+  const dd = ddRaw.status === "missing" ? [] : Object.entries(ddRaw).filter(([, w]) => Array.isArray((w as Obj)?.series));
   return (
     <>
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
@@ -67,7 +70,7 @@ export default function Scoreboard({ demo, setDemo, tick }: { demo: boolean; set
                   <Chart style={{ height: 110 }} option={{ tooltip: { trigger: "axis" }, grid: { left: 40, right: 34, top: 6, bottom: 18 }, xAxis: { type: "category", data: ((w as Obj).series as Obj[]).map((x) => x.d), axisLabel: { hideOverlap: true } }, yAxis: { type: "value", axisLabel: { formatter: "{value}%" } },
                     series: [{ type: "line", data: ((w as Obj).series as Obj[]).map((x) => x.v), color: tok("red"), areaStyle: { opacity: 0.1 } }] }} />
                 </div>
-              )) : <span className="muted"><Missing why="account_daily (C2) is not loaded" /> No drawdown without account history.</span>}
+              )) : <span className="muted"><Missing why={ddWhy} /> No drawdown without account history.</span>}
             </Panel>
           </Grid>
           <Panel title={`Decision log (${S.log.rows.length})`} info="One line per decision, twins in two accounts together: as planned, or how it differed.">

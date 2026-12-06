@@ -172,3 +172,49 @@ def test_a_ticket_left_mid_staging_is_never_placed_again(con):
     asyncio.run(runner.run(ON, con, lambda: ib, max_loops=1))
     r = tickets.get(con, t["id"])
     assert r["status"] == "failed" and "check TWS" in r["result"]["messages"][0] and not ib.placed
+
+
+class FailSecondIB(FakeIB):
+    """TWS takes the first combo and rejects the second."""
+    def placeOrder(self, bag, order):
+        if len(self.placed) == 1:
+            raise RuntimeError("TWS rejected the order")
+        return super().placeOrder(bag, order)
+
+
+def test_a_partial_placement_says_which_combos_are_already_in_tws(con):
+    # Grok's 6 Dec audit: combo 2 failing after combo 1 was placed must not hide combo 1
+    t = tickets.create(con, ON, fly_body(), NOW)
+    tickets.confirm(con, ON, t["id"], "SPX", True, NOW)
+    ib = FailSecondIB()
+    asyncio.run(runner.tick(ib, con, ON))
+    done = tickets.get(con, t["id"])
+    msgs = done["result"]["messages"]
+    assert done["status"] == "failed" and len(ib.placed) == 1
+    assert "STAGED (not transmitted) Put fly" in msgs[0]
+    assert any("FAILED Call diagonal" in m for m in msgs)
+    assert any("1 of 2 combo(s) above ARE staged in TWS" in m for m in msgs)
+    assert done["result"]["staged"] == 1
+
+
+def test_switching_staging_off_refuses_tickets_in_a_running_process(con):
+    # settings are read again every pass: off after start-up still refuses, and the connection stays open
+    # (closing it would delete staged, untransmitted orders in TWS)
+    seen = iter([ON, OFF])
+    ib = FakeIB()
+    t = tickets.create(con, ON, fly_body(), NOW)
+    tickets.confirm(con, ON, t["id"], "SPX", True, NOW)
+    con.execute("UPDATE stage_tickets SET status='new' WHERE id=?", (t["id"],))  # held back until pass 2
+    con.commit()
+
+    def reload():
+        s = next(seen)
+        if s is OFF:
+            con.execute("UPDATE stage_tickets SET status='confirmed' WHERE id=?", (t["id"],))
+            con.commit()
+        return s
+    assert asyncio.run(runner.run(ON, con, lambda: ib, max_loops=2, reload=reload)) == "stopped"
+    done = tickets.get(con, t["id"])
+    assert done["status"] == "failed" and "switched off" in done["result"]["messages"][0]
+    assert ib.placed == [] and ib.connected
+    assert "switched off" in con.execute("SELECT detail FROM stage_heartbeat WHERE id=1").fetchone()[0]

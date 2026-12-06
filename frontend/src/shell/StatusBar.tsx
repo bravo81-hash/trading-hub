@@ -1,13 +1,9 @@
-import { Dot, Missing, Tone } from "../ui/components";
+import { Dot, Missing } from "../ui/components";
 import { age } from "../ui/fmt";
 import type { Fresh, Shell } from "./types";
 
-const tone: Record<Fresh["state"], Tone> = { ok: "g", stale: "a", failed: "r", missing: "n" };
 
 const SESSION: Record<Shell["session"], string> = { closed: "closed", pre: "pre-market", open: "open", last_hour: "last hour", post: "after close" };
-
-// Quotes arrive with chunk C4 (Market). Until then they show as missing, never as 0.
-const QUOTES = ["SPY", "QQQ", "IWM", "VIX"];
 
 export function StatusBar({ shell, fresh, account, setAccount }: { shell: Shell | null; fresh: Fresh[] | null; account: string; setAccount: (a: string) => void }) {
   const tws = shell?.tws;
@@ -24,16 +20,7 @@ export function StatusBar({ shell, fresh, account, setAccount }: { shell: Shell 
       </span>
       {shell && !shell.configured && <span className="chip warn" title="Copy settings.example.yaml to settings.local.yaml and fill in account IDs">Not configured</span>}
       <span className="sep" />
-      <span className="chip" title="Data freshness per source">
-        {fresh == null ? <><Missing why="backend not reachable" /> sources</> :
-          fresh.map((f, i) => (
-            <span key={f.source} title={f.error ?? (f.last_ok ? `last update ${f.last_ok}` : "never fetched")} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-              {i > 0 && " · "}<Dot tone={tone[f.state]} />{f.label} {f.state === "missing" ? <Missing why="never fetched" /> : f.state === "failed" ? "failed" : age(f.age_min)}
-            </span>
-          ))}
-      </span>
-      <span className="sep" />
-      {QUOTES.map((q) => <span key={q} className="num">{q} <Missing why="market data arrives with the Market chunk (C4)" /></span>)}
+      <Sources fresh={fresh} />
       <span className="spacer" />
       {shell ? (
         <>
@@ -48,5 +35,20 @@ export function StatusBar({ shell, fresh, account, setAccount }: { shell: Shell 
         </>
       ) : <span className="dn">Backend not reachable</span>}
     </div>
+  );
+}
+
+/** Data freshness in one chip that never runs off the bar: a count per state, the names of sources that need a look
+ * (stale, failed, never fetched), and every source with its age in the tooltip. */
+function Sources({ fresh }: { fresh: Fresh[] | null }) {
+  if (fresh == null) return <span className="chip"><Missing why="backend not reachable" /> sources</span>;
+  const bad = fresh.filter((f) => f.state !== "ok");
+  const all = fresh.map((f) => `${f.label}: ${f.state === "missing" ? "never fetched" : f.state === "failed" ? `failed${f.error ? ` (${f.error})` : ""}` : age(f.age_min)}`).join("\n");
+  return (
+    <span className="chip" title={all} style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>
+      <Dot tone={bad.some((f) => f.state === "failed") ? "r" : bad.some((f) => f.state === "stale") ? "a" : bad.length ? "n" : "g"} />
+      {fresh.length - bad.length} of {fresh.length} sources fresh
+      {bad.length > 0 && <span> · {bad.map((f) => `${f.label} ${f.state === "missing" ? "never" : f.state}`).join(" · ")}</span>}
+    </span>
   );
 }
