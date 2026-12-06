@@ -18,6 +18,12 @@ export function StatusBar({ shell, fresh, account, setAccount }: { shell: Shell 
         <Dot tone={tws?.connected ? "g" : "r"} />TWS <b style={{ color: tws?.mode === "live" ? "var(--red)" : "var(--amber)" }}>{mode}</b> 🔒
         {tws && !tws.connected && <span> · not connected</span>}
       </span>
+      {shell?.unconfirmed_closes?.map((u) => (
+        <span key={u.symbol + u.date} className="chip bad"
+          title={`${u.symbol} closed ${u.close} on ${u.date}, ${u.change_pct > 0 ? "+" : ""}${u.change_pct}% from ${u.prev}. A move this big is either a bad print or a real crash; until the next close confirms it, this day is left out of charts, realised vol and backtests. Check it in TWS.`}>
+          {u.symbol} {u.change_pct > 0 ? "+" : ""}{u.change_pct.toFixed(1)}% on {u.date.slice(5)} unconfirmed · left out of charts
+        </span>
+      ))}
       {shell && !shell.configured && <span className="chip warn" title="Copy settings.example.yaml to settings.local.yaml and fill in account IDs">Not configured</span>}
       <span className="sep" />
       <Sources fresh={fresh} />
