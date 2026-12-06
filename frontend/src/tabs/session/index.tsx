@@ -1,30 +1,32 @@
-// Session (5 Dec 2026, MOCK_SESSION.html): the guided last-hour workflow, one screen per step, in order:
-// 1 Check (go / no-go), 2 Manage (trades due today), 3 Enter (one best structure per strategy), 4 Stage & wrap.
-// The hub opens here at 14:30 ET. Every screen fits the viewport; Enter moves on, 1-4 jump to a step.
+// Session (5 Dec 2026, MOCK_SESSION.html): the guided workflow, one screen per step, in order: 0 Brief (the old Desk,
+// 6 Dec, MOCK_LAYOUT_6DEC.html), 1 Check (go / no-go), 2 Manage (trades due today), 3 Enter (one best structure per
+// strategy), 4 Stage & wrap. The hub opens here. Every screen fits the viewport; Enter moves on, 0-4 jump to a step.
 import { useHub } from "../../shell/context";
 import { go, useRoute } from "../../ui/route";
 import { useGet, type J } from "../market/data";
+import { Brief } from "./Brief";
 import { Check } from "./Check";
 import { Enter } from "./Enter";
 import { Manage } from "./Manage";
 import { Wrap } from "./Wrap";
 import { acctQ, STEPS, type Step, useStepKeys } from "./common";
 
-const NAMES: Record<Step, string> = { check: "Check", manage: "Manage", enter: "Enter", wrap: "Stage & wrap" };
+const NAMES: Record<Step, string> = { brief: "Brief", check: "Check", manage: "Manage", enter: "Enter", wrap: "Stage & wrap" };
 
 export default function SessionTab() {
   const { sub } = useRoute();
   const { account } = useHub();
-  const step: Step = (STEPS as readonly string[]).includes(sub) ? (sub as Step) : "check";
+  const step: Step = (STEPS as readonly string[]).includes(sub) ? (sub as Step) : "brief";
   const chk = useGet(`/api/session/check${acctQ(account)}`);
   const man = useGet(`/api/session/manage${acctQ(account)}`);
   const wrap = useGet(`/api/session/wrap${acctQ(account)}`);
-  useStepKeys({ "1": () => go("session", "check"), "2": () => go("session", "manage"), "3": () => go("session", "enter"), "4": () => go("session", "wrap") }, []);
+  useStepKeys({ "0": () => go("session", "brief"), "1": () => go("session", "check"), "2": () => go("session", "manage"), "3": () => go("session", "enter"), "4": () => go("session", "wrap") }, []);
   const c: J = chk.data, m: J = man.data, w: J = wrap.data;
   const due: J[] = m?.due ?? [];
   const handled = due.filter((d) => d.log && d.log.status !== "open").length;
   const entries: J[] = (w?.entries ?? []).filter((e: J) => e.kind === "entry");
   const subs: Record<Step, { s: string; tone: "" | "done" | "warn" }> = {
+    brief: { s: m?.status === "ok" ? `book, ${due.length} due, events, alerts` : "book, due, events, alerts", tone: "" },
     check: c ? { s: c.verdict.label, tone: c.verdict.state === "go" ? "done" : "warn" } : { s: chk.err ?? "checking…", tone: "" },
     manage: m?.status === "ok" ? { s: `${due.length} due · ${handled} handled · ${m.hold.length} hold`, tone: due.length && handled === due.length ? "done" : "" }
       : { s: m?.why ?? man.err ?? "loading…", tone: "" },
@@ -35,13 +37,14 @@ export default function SessionTab() {
     <div className="sx">
       <div className="sx-steps">
         {STEPS.map((s, i) => (
-          <button key={s} className={`sx-step ${subs[s].tone} ${s === step ? "cur" : ""}`} onClick={() => go("session", s)} title={`Key ${i + 1}`}>
-            <span className="n">{subs[s].tone === "done" && s !== step ? "✓" : i + 1}</span>
+          <button key={s} className={`sx-step ${subs[s].tone} ${s === step ? "cur" : ""}`} onClick={() => go("session", s)} title={`Key ${i}`}>
+            <span className="n">{subs[s].tone === "done" && s !== step ? "✓" : i}</span>
             <span style={{ minWidth: 0 }}><span className="t" style={{ display: "block" }}>{NAMES[s]}</span><span className="s" style={{ display: "block" }}>{subs[s].s}</span></span>
           </button>
         ))}
         <Clock w={c?.window} />
       </div>
+      {step === "brief" && <Brief />}
       {step === "check" && <Check q={chk} />}
       {step === "manage" && <Manage q={man} onLogged={() => { man.reload(); wrap.reload(); }} />}
       {step === "enter" && <Enter onLogged={() => wrap.reload()} entries={entries} />}

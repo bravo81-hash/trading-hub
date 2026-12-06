@@ -1,5 +1,5 @@
 // Stocks → Macro: commodity, rates, currency and EM ETFs on the weekly rules (docs/research/MACRO.md, 5 Dec 2026).
-// Light on text: one line per decision, the reasoning sits in tooltips and in Desk → Rules → Macro. Advice only.
+// Light on text: one line per decision, the reasoning sits in tooltips and in Session → Brief → Rules → Macro. Advice only.
 import { useEffect, useMemo, useState } from "react";
 import { postJSON } from "../../ui/api";
 import { Chart } from "../../ui/Chart";
@@ -48,7 +48,7 @@ export function MacroView() {
   const cur = all.find((r) => r.ticker === sel) ?? null;
   const conc = d.concentration ?? {};
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 10, height: "calc(100vh - 146px)", minHeight: 520 }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 10, height: "calc(100vh - 190px)", minHeight: 520 }}>
       <div className="tiles compact" style={{ gridTemplateColumns: "repeat(5, minmax(0, 1fr))" }}>
         <Tile label="Trend on" info={d.rules?.trend?.rule + " " + d.rules?.trend?.evidence} value={String(n("trend"))} sub={<>40-week rule <Tag kind="validated" /></>} />
         <Tile label="At support" info={d.rules?.support?.rule + " " + d.rules?.support?.evidence} value={String(n("support"))} sub={<>starter only, no edge alone <Tag kind="heuristic" /></>} />

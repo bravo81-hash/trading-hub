@@ -260,7 +260,7 @@ releases before the front: ${p.events == null ? "unknown" : p.events.map((e: J) 
     </button>
   );
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.3fr)", gap: 10, height: "calc(100vh - 150px)", minHeight: 520 }}>
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.3fr)", gap: 10, height: "calc(100vh - 194px)", minHeight: 520 }}>
       <div style={{ display: "flex", flexDirection: "column", gap: 10, minHeight: 0, overflow: "hidden" }}>
         {cards.map((g) => (
           <div key={g.sym + g.name} className="panel" style={{ display: "flex", flexDirection: "column", gap: 4 }}>

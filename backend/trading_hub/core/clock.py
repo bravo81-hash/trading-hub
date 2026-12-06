@@ -78,8 +78,9 @@ def session_phase(now: datetime | None = None) -> str:
 
 
 def landing_tab(now: datetime | None = None) -> str:
-    """Open on Session in the last-hour window, otherwise Desk (Bhavik 5 Dec 2026; was Index from 2 Dec)."""
-    return "session" if session_phase(now) == "last_hour" else "desk"
+    """Always Session: Desk became Session's first step, Brief (Bhavik 6 Dec 2026). In the last-hour window the page
+    also jumps to Session if it is open elsewhere (App.tsx). `now` is kept for callers and tests."""
+    return "session"
 
 
 def minutes_to_last_hour(now: datetime | None = None) -> int | None:

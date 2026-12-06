@@ -75,9 +75,9 @@ def get_badges() -> dict:
     out: dict[str, int | None] = {}
     try:
         p = risk_trades.get_plans()
-        out["desk"] = sum(1 for r in p.get("plans") or [] if r["plan"].get("pri", 9) <= 2) if p.get("status") == "ok" else None
+        out["session"] = sum(1 for r in p.get("plans") or [] if r["plan"].get("pri", 9) <= 2) if p.get("status") == "ok" else None
     except Exception:  # noqa: BLE001
-        out["desk"] = None
+        out["session"] = None
     try:
         d = review.get_due()
         out["review"] = len(d.get("due") or []) if d.get("status") == "ok" else None

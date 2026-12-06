@@ -7,7 +7,7 @@ export function TopBar({ tab, badges, onTab, onSearch, onTheme }: { tab: string;
       <span className="brand">◆ Trading Hub</span>
       {TABS.map((t) => (
         <button key={t.id} className={tab === t.id ? "tab on" : "tab"} onClick={() => onTab(t.id)} title={`g then ${t.key}`}>
-          {t.label}<Badge n={badges[t.id]} hot={t.id === "desk"} />
+          {t.label}<Badge n={badges[t.id]} hot={t.id === "session"} />
         </button>
       ))}
       <span className="spacer" />

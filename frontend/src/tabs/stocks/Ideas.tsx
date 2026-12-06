@@ -89,7 +89,7 @@ export function IdeasView({ account }: { account: string }) {
   const c = d.counts ?? {};
   const counts: Record<string, number> = { eligible: (c.Take ?? 0) + (c.Watch ?? 0), ...c };
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 10, height: "calc(100vh - 146px)", minHeight: 560 }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 10, height: "calc(100vh - 190px)", minHeight: 560 }}>
       {head}
       {err && <Banner tone="r" title={err} />}
       <div className="tiles compact" style={{ gridTemplateColumns: "repeat(6, minmax(0, 1fr))" }}>

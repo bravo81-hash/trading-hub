@@ -108,7 +108,7 @@ Updated 6 Dec 2026. The Phase 3 chunks (P1–P3, C1–C10, X) are all merged; se
 | Phase 3 build (P1–P3, C1–C10, cutover check X) | Claude (Grok: P1, parts of C3/C4/C6/C7) | Done 2–3 Dec | X: run `python -m trading_hub cutover` until 5 clean trading days, then switch the old apps off |
 | Follow-ups since (Index/Stocks redesign, exit rules, Session tab, TradingView inbox, macro ETFs, launcher, live-data fixes) | Claude | Merged 3–6 Dec (#16–#60) | — |
 | Research PRs | Claude | Open: #44 (Index backtests), #54 (capital efficiency), #61 (Live Market Console + HV7) | Bhavik reads and merges or closes |
-| Grok's 6 Dec audit | Claude | Bugs fixed in the "audit fixes" PR; layout changes (Desk into Session, fewer Risk sub-tabs, one context strip) wait for Bhavik | Bhavik picks; Grok reviews `staging/`, `risk/`, `core/` PRs when he has usage |
+| Grok's 6 Dec audit | Claude | Bugs fixed in PR #62 (merged). Layout (Bhavik chose the mock `design/MOCK_LAYOUT_6DEC.html`): Desk is Session step 0 Brief, Risk has 6 sub-tabs, one context strip in the shell | Grok reviews `staging/`, `risk/`, `core/` PRs when he has usage |
 | Merging | Bhavik | Since 5 Dec merges from sessions are blocked: Bhavik presses Merge once CI is green | — |
 
 ## Needs review

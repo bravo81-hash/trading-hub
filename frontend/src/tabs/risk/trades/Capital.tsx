@@ -5,7 +5,7 @@ import { Chart } from "../../../ui/Chart";
 import { Banner, Column, Missing, Panel, Pill, Table, Tile, V } from "../../../ui/components";
 import { day, money, num, pct, pnl, signClass } from "../../../ui/fmt";
 import { useHub } from "../../../shell/context";
-import { Head, State, grid, tok } from "./common";
+import { Head, ITabs, State, grid, tok, usePaged } from "./common";
 import { Bucket, CapitalResp, SlowRow, Split, acctParam, useRisk } from "./data";
 
 type By = "by_account" | "by_ticker" | "by_strategy" | "by_expiry";
@@ -15,8 +15,11 @@ const BENCH_WHY = "Benchmark pace comes from closed-trade history in Review (C7)
 export default function CapitalView() {
   const { account, refreshTick, openDrawer } = useHub();
   const [by, setBy] = useState<By>("by_strategy");
+  const [view, setView] = useState<"pace" | "slow" | "split">("pace");
   const { data, err } = useRisk<CapitalResp>("/api/risk/capital", { account: acctParam(account) }, refreshTick);
   const ok = data?.status === "ok" ? data : null;
+  const [slow, slowPager] = usePaged(ok?.slow, 12);
+  const [split, splitPager] = usePaged(ok?.[by], 12);
 
   const pie = useMemo<echarts.EChartsOption>(() => {
     if (!ok) return {};
@@ -63,7 +66,8 @@ export default function CapitalView() {
 
   return (
     <>
-      <Panel title="Capital use" info={ok ? `Pace = theta per day as % of margin. Target ${pct(ok.speed.target, false, 2)}/day, slow below ${pct(ok.speed.slow, false, 2)}/day (${ok.speed.source}).` : undefined} right={<Head m={data} />}>
+      <Panel title="Capital use" info={ok ? `Pace = theta per day as % of margin. Target ${pct(ok.speed.target, false, 2)}/day, slow below ${pct(ok.speed.slow, false, 2)}/day (${ok.speed.source}).` : undefined}
+        right={<><ITabs items={[{ id: "pace", label: "Pace by entry DTE" }, { id: "slow", label: <>Slow list{ok && ok.slow.length > 0 && <> <Pill tone="a">{ok.slow.length}</Pill></>}</> }, { id: "split", label: "Margin split" }]} value={view} onChange={setView} /><span style={{ marginLeft: "auto" }}><Head m={data} /></span></>}>
         <State m={data} err={err} />
         {ok && ok.partial_marks.length > 0 && <Banner tone="a" title={`Partial marks: ${ok.partial_marks.length} trade${ok.partial_marks.length > 1 ? "s have" : " has"} legs with no price, counted as nothing in these P&L totals`}>{ok.partial_marks.join(" · ")}</Banner>}
         {ok && (ok.skipped?.length ?? 0) > 0 && <Banner tone="a" title={`Partial: ${ok.skipped!.length} trade${ok.skipped!.length > 1 ? "s" : ""} not priced and left out of these totals`}>{ok.skipped!.join(" · ")}</Banner>}
@@ -77,22 +81,24 @@ export default function CapitalView() {
           </div>
         )}
       </Panel>
-      {ok && (
-        <>
-          <Panel title="Pace by entry DTE">
-            <Table columns={bucketCols} rows={ok.buckets} rowKey={(b) => b.bucket} />
-          </Panel>
-          <div style={grid("minmax(0, 1.35fr) minmax(0, 1fr)")}>
-            <Panel title="Slow list" info="Trades earning below the slow pace now or so far; overstay = past this strategy's usual hold.">
-              <Table columns={slowCols} rows={ok.slow} rowKey={(r) => r.id} empty="Nothing slow."
-                onRowClick={(r) => openDrawer({ title: r.name, sub: `${r.account} · entered at ${r.entry_dte ?? "—"} DTE`, body: <SlowDetail r={r} /> })} />
-            </Panel>
-            <Panel title="Margin split" right={<span className="subtabs" style={{ display: "inline-flex", gap: 4 }}>{BY.map((b) => <button key={b.id} className={b.id === by ? "on" : ""} onClick={() => setBy(b.id)}>{b.label}</button>)}</span>}>
-              <Chart option={pie} style={{ height: 180 }} />
-              <Table columns={splitCols} rows={ok[by]} rowKey={(r) => r.key} />
-            </Panel>
+      {ok && view === "pace" && (
+        <Panel title="Pace by entry DTE">
+          <Table columns={bucketCols} rows={ok.buckets} rowKey={(b) => b.bucket} />
+        </Panel>
+      )}
+      {ok && view === "slow" && (
+        <Panel title="Slow list" info="Trades earning below the slow pace now or so far; overstay = past this strategy's usual hold." right={slowPager}>
+          <Table columns={slowCols} rows={slow} rowKey={(r) => r.id} empty="Nothing slow."
+            onRowClick={(r) => openDrawer({ title: r.name, sub: `${r.account} · entered at ${r.entry_dte ?? "—"} DTE`, body: <SlowDetail r={r} /> })} />
+        </Panel>
+      )}
+      {ok && view === "split" && (
+        <Panel title="Margin split" right={<span style={{ display: "inline-flex", gap: 10, alignItems: "center" }}>{splitPager}<span className="subtabs" style={{ display: "inline-flex", gap: 4 }}>{BY.map((b) => <button key={b.id} className={b.id === by ? "on" : ""} onClick={() => setBy(b.id)}>{b.label}</button>)}</span></span>}>
+          <div style={grid("minmax(0, 1fr) minmax(0, 1.4fr)")}>
+            <Chart option={pie} style={{ height: 300 }} />
+            <Table columns={splitCols} rows={split} rowKey={(r) => r.key} />
           </div>
-        </>
+        </Panel>
       )}
     </>
   );

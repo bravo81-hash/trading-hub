@@ -1,19 +1,21 @@
-// Desk → Heads-up (D5): event risk, overnight futures and VX, leader spillover, the 11 stress signals, feed health.
+// Heads-up (D5), shown in Session → Brief: events, overnight futures and VX, leader spillover, the 11 stress signals, feed health.
 // Information only: nothing here sizes, gates or ranks.
 import { useState } from "react";
 import { postJSON } from "../../ui/api";
-import { Banner, Missing, Panel, Pill, Table, Tag, Tile, V } from "../../ui/components";
+import { Missing, Pill, Table, Tag, V } from "../../ui/components";
 import type { Tone } from "../../ui/components";
 import { day, num, pct, timeET } from "../../ui/fmt";
 import { J, useGet } from "../market/data";
 
 const LV: Record<string, Tone> = { red: "r", amber: "a", green: "g", calm: "g", unknown: "n" };
-// The page fits one screen (no scrolling, Bhavik 4 Dec): the lists below the tiles are three views, one at a time.
+// Fits one panel (no scrolling, Bhavik 4 Dec): three views, one at a time.
 type View = "events" | "stress" | "hours";
 const VIEWS: { id: View; label: string }[] = [{ id: "events", label: "Events" }, { id: "stress", label: "Stress & leaders" }, { id: "hours", label: "Top 10 out of hours" }];
 const TOP = ["CPI", "FOMC", "Payrolls", "Election"];
 
-export function HeadsUp() {
+/** Session → Brief's right panel (was Desk → Heads-up). The event and stress levels are in the shell's context strip;
+ * this panel holds the lists behind them, one view at a time, so the Brief fits one screen. */
+export function HeadsUpPanel() {
   const h = useGet("/api/desk/heads");
   const [busy, setBusy] = useState<string | null>(null);
   const [view, setView] = useState<View>("events");
@@ -24,79 +26,72 @@ export function HeadsUp() {
       .catch((e) => setBusy(`Refresh failed: ${e.message}`));
   };
   const d = h.data;
-  if (!d) return <Panel title="Heads-up"><Missing why={h.err ?? "loading"} /></Panel>;
-  const s = d.score, n = d.overnight, st = d.stress;
+  const tabs = (
+    <div className="itabs" role="tablist" style={{ alignItems: "center" }}>
+      {VIEWS.map((x) => <button key={x.id} role="tab" aria-selected={view === x.id} className={view === x.id ? "on" : ""} onClick={() => setView(x.id)}>{x.label}</button>)}
+      <span style={{ marginLeft: "auto", display: "flex", gap: 8, alignItems: "center", fontSize: 11.5 }} className="muted">
+        {busy ?? (d?.ts ? `as of ${timeET(d.ts, true)}` : "never fetched")}
+        <button className="btn" style={{ padding: "2px 9px" }} onClick={refresh} disabled={busy === "Refreshing…"}>Refresh</button>
+      </span>
+    </div>
+  );
+  if (!d) return <div className="panel" style={{ minHeight: 0 }}>{tabs}<Missing why={h.err ?? "loading"} /> {h.err ?? "Loading the heads-up…"}</div>;
+  const n = d.overnight, st = d.stress, s = d.score;
   const down = Object.values(d.feeds as Record<string, J>).filter((f) => !f.ok);
   // high impact = the feed's importance flag or a top-tier kind; every bill-auction tranche hides behind "All"
   const high: J[] = (d.macro as J[]).filter((e) => (e.importance ?? 0) >= 1 || TOP.includes(e.kind));
   const macro: J[] = allMacro ? d.macro : high;
+  // releases and S&P/leader earnings in one time-ordered list
+  const earn: J[] = (d.feeds.scan.ok ? d.earnings : []).filter((e: J) => allMacro || e.top || (e.weight ?? 0) >= 0.5)
+    .map((e: J) => ({ date: e.when ?? e.date, title: `${e.sym} earnings`, zones: e.zones, earn: e }));
+  const events = [...macro.map((e) => ({ ...e })), ...earn].sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const hidden = d.macro.length - macro.length;
   return (
-    <>
-      <Banner tone="n" title="Information only">{d.validated}. The size call, gates and today's pick never read this page.</Banner>
-      {down.length > 0 && <Banner tone="a" title={`${down.length} feed(s) down or stale`}>{down.map((f, i) => <span key={f.name} title={f.err ?? "no copy yet, or older than its limit"}>{i ? " · " : ""}{f.name}</span>)}</Banner>}
-      <div className="tiles">
-        <Tile label="Event risk, next sessions" value={cap(s.level)} valueClass={s.level === "red" ? "dn" : s.level === "green" ? "up" : undefined}
-          sub={<span title={s.why.join(" · ")}>{s.why[0]}{s.feeds_down.length ? ` · ${s.feeds_down.join(" and ")} feed down` : ""}</span>} />
-        <Tile label="S&P reporting" value={s.pct24 == null ? null : `${pct(s.pct24)} / ${pct(s.pct48)}`} why="earnings feed down" sub="weight in 24 / 48 trading hours" />
-        <Tile label="Futures since the cash close" value={n.futures.length ? n.futures.map((f: J) => `${f.sym} ${pct(f.chg, true, 2) ?? "—"}`).join(" · ") : null}
-          why={d.feeds.futures.err ?? "no futures reading yet"} sub={n.close ? `vs ${timeET(n.close)} close · ${n.session}` : undefined} />
-        <Tile label="VIX futures (settle)" value={n.vx ? `${num(n.vx.front.px, 2)} → ${num(n.vx.second.px, 2)}` : null} why={d.feeds.vx.err ?? "no settlement file yet"}
-          sub={n.vx ? `spread ${num(n.vx.spread, 2, true)} (prev ${num(n.vx.prev_spread, 2, true) ?? "—"}) · ${day(n.vx.date)}` : undefined} />
-        <Tile label="Stress signals" value={st.n == null ? null : `${st.n} of ${st.of}`} why="no SPX history yet"
-          valueClass={st.level === "red" ? "dn" : st.level === "calm" ? "up" : undefined}
-          sub={st.n == null ? undefined : <><Pill tone={LV[st.level] ?? "n"}>{st.level}</Pill> above {st.pct}% of the last year</>} />
-        <div className="panel kpi">
-          <div className="lab">Feeds</div>
-          <button className="btn" onClick={refresh} disabled={busy === "Refreshing…"} style={{ marginTop: 6 }}>Refresh heads-up</button>
-          <div className="sub">{busy ?? (d.ts ? `as of ${timeET(d.ts, true)}` : "never fetched")}</div>
-        </div>
+    <div className="panel" style={{ display: "flex", flexDirection: "column", minHeight: 0, overflow: "hidden" }}>
+      {tabs}
+      {down.length > 0 && <div className="note wa" style={{ marginTop: 6 }} title={down.map((f) => `${f.name}: ${f.err ?? "no copy yet, or too old"}`).join("\n")}>{down.length} feed(s) down or stale: {down.map((f) => f.name).join(", ")}</div>}
+      <div style={{ flex: 1, minHeight: 0, overflow: "hidden", marginTop: 6 }}>
+        {view === "events" && <>
+          <Table rows={events.slice(0, 9)} rowKey={(e: J) => `${e.date}${e.title}`} empty={allMacro ? "No releases in the next two weeks." : "No high-impact releases or large reports in the next two weeks."} columns={[
+            { key: "w", label: "When (ET · Melbourne)", render: (e: J) => <span className="note">{e.zones ?? timeET(e.date, true)}</span> },
+            { key: "t", label: "What", render: (e: J) => e.earn ? <><b>{e.title}</b> <span className="muted">{num(e.earn.weight, 2)}% of S&P · {e.earn.session}{e.earn.firm ? "" : " (unconfirmed)"}</span></> : <>{TOP.includes(e.kind) ? <b>{e.title}</b> : e.title}</> },
+            { key: "k", label: "", render: (e: J) => e.earn ? (e.earn.top ? <Pill tone="a">top 10</Pill> : null) : TOP.includes(e.kind) ? <Pill tone="r">top tier</Pill> : null }]} />
+          <div className="note" style={{ marginTop: 6 }}>
+            {events.length > 9 && <>+{events.length - 9} later · </>}
+            {!d.feeds.scan.ok && <span className="wa">earnings feed unavailable · </span>}
+            <a onClick={() => setAllMacro((a) => !a)}>{allMacro ? "High impact only" : `Show all ${d.macro.length} releases${hidden ? ` (${hidden} lower-impact hidden)` : ""}`}</a>
+            {d.feed_note && <> · {d.feed_note}</>}
+          </div>
+        </>}
+        {view === "stress" && <div className="grid2" style={{ minHeight: 0 }}>
+          <div style={{ minWidth: 0 }}>
+            <div className="note" style={{ marginBottom: 4 }}>Stress signals {st.n == null ? "" : <><Pill tone={LV[st.level] ?? "n"}>{st.n} of {st.of}</Pill> above {st.pct}% of the last year</>} <Tag kind="heuristic" /></div>
+            <Table rows={st.signals} rowKey={(x: J) => x.id} missingWhy="no SPX history yet" columns={[
+              { key: "n", label: "Signal", render: (x: J) => <>{x.on === null ? <Pill tone="n">no data</Pill> : <Pill tone={x.on ? "a" : "n"}>{x.on ? "on" : "off"}</Pill>} <span title={`${x.rule} · ${x.reading}`}>{x.name}</span></> },
+              { key: "y", label: "Fired, 1y", align: "r", render: (x: J) => <V v={pct(x.rate)} why="no reading in the last year" /> }]} />
+          </div>
+          <div style={{ minWidth: 0 }}>
+            <div className="note" style={{ marginBottom: 4 }} title="A live break (−7% or −3σ) by a top-10 S&P issuer or SMH is an alert; the rest are shown only.">Leaders, last two sessions</div>
+            <Table rows={d.leaders.rows} rowKey={(x: J) => x.sym} missingWhy="no leader bars yet" empty="No leader bars yet: refresh." columns={[
+              { key: "s", label: "Name", render: (x: J) => <b title={x.groups.join(", ")}>{x.sym}</b> },
+              { key: "m", label: "Moves", render: (x: J) => <span className="num">{x.moves.map((m: J) => `${pct(m.ret, true)}${m.z != null ? ` (${num(m.z, 1, true)}σ)` : ""}`).join(" · ")}</span> },
+              { key: "a", label: "", render: (x: J) => x.alert ? <Pill tone="r">break</Pill> : x.broke ? <Pill tone="a">break</Pill> : null }]} />
+          </div>
+        </div>}
+        {view === "hours" && <>
+          <div className="note" style={{ marginBottom: 6, display: "grid", gap: 2 }}>
+            <span>Futures since the {n.close ? `${timeET(n.close)} ET` : ""} cash close: {n.futures.length ? n.futures.map((f: J) => `${f.sym} ${pct(f.chg, true, 2) ?? "—"}`).join(" · ") : <Missing why={d.feeds.futures.err ?? "no futures reading yet"} />}</span>
+            <span>VIX futures (settle): {n.vx ? `${num(n.vx.front.px, 2)} → ${num(n.vx.second.px, 2)} · spread ${num(n.vx.spread, 2, true)} (prev ${num(n.vx.prev_spread, 2, true) ?? "—"}) · ${day(n.vx.date)}` : <Missing why={d.feeds.vx.err ?? "no settlement file yet"} />}</span>
+            <span>S&P reporting in 24 / 48 trading hours: {s.pct24 == null ? <Missing why="earnings feed down" /> : `${pct(s.pct24)} / ${pct(s.pct48)}`}</span>
+          </div>
+          <Table rows={n.movers} rowKey={(x: J) => x.sym} missingWhy="earnings feed unavailable" empty="No weights yet." columns={[
+            { key: "s", label: "Top 10", render: (x: J) => <><b>{x.sym}</b> <span className="muted">{x.name}</span></> },
+            { key: "w", label: "% S&P", align: "r", render: (x: J) => <span className="num">{num(x.weight, 2)}</span> },
+            { key: "m", label: n.session, align: "r", render: (x: J) => x.move == null ? <Missing why="no quote this session" /> : <span className={`num ${x.alert ? "dn" : ""}`}>{pct(x.move, true)}</span> }]} />
+        </>}
       </div>
-      {d.alerts.length > 0 && <Banner tone="a" title="Heads-up alerts">{d.alerts.join(" · ")}</Banner>}
-      <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
-        {VIEWS.map((x) => <button key={x.id} className={`chip ${view === x.id ? "on" : ""}`} style={{ borderColor: view === x.id ? "var(--blue)" : undefined }} onClick={() => setView(x.id)}>{x.label}</button>)}
-      </div>
-      {view === "events" && <div className="grid2">
-        <Panel title="Macro releases (ET · Melbourne)" right={<span style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          <span className="note">{d.feed_note}</span>
-          <button className="chip" onClick={() => setAllMacro((a) => !a)} title="High impact: CPI, FOMC, payrolls and anything the calendar marks high">{allMacro ? `All ${d.macro.length}` : `High impact ${high.length} of ${d.macro.length}`}</button></span>}>
-          <Table rows={macro.slice(0, 10)} rowKey={(e: J) => `${e.date}${e.title}`} empty={allMacro ? "No releases in the next two weeks." : "No high-impact releases in the next two weeks."} columns={[
-            { key: "w", label: "When", render: (e: J) => <span className="note">{e.zones ?? timeET(e.date, true)}</span> },
-            { key: "t", label: "Release", render: (e: J) => <>{e.title} {e.kind && TOP.includes(e.kind) && <Pill tone="r">top tier</Pill>}</> }]} />
-          {macro.length > 10 && <p className="note" style={{ marginTop: 4 }}>+{macro.length - 10} later in the next two weeks</p>}
-        </Panel>
-        <Panel title="Earnings this week" right={d.weights_asof ? <span className="note">S&P weights {day(d.weights_asof)}</span> : <Tag kind="heuristic" />}>
-          <Table rows={d.feeds.scan.ok ? d.earnings.slice(0, 10) : null} rowKey={(e: J) => e.sym} missingWhy="earnings feed unavailable (see the feeds banner)"
-            empty="No S&P 500 or leader reports in the next week." columns={[
-              { key: "s", label: "Name", render: (e: J) => <><b>{e.sym}</b> {e.top && <Pill tone="a">top 10</Pill>}</> },
-              { key: "w", label: "When", render: (e: J) => <span className="note">{e.zones} · {e.session}{e.firm ? "" : " (unconfirmed)"}</span> },
-              { key: "p", label: "% S&P", align: "r", render: (e: J) => <span className="num">{num(e.weight, 2)}</span> }]} />
-          {d.feeds.scan.ok && d.earnings.length > 10 && <p className="note" style={{ marginTop: 4 }}>+{d.earnings.length - 10} later this week
-            {(d.earnings as J[]).slice(10).some((e) => e.top) && <b className="wa"> incl. top 10: {(d.earnings as J[]).slice(10).filter((e) => e.top).map((e) => e.sym).join(", ")}</b>}</p>}
-        </Panel>
-      </div>}
-      {view === "stress" && <div className="grid2">
-        <Panel title="Stress signals (11)" right={<Tag kind="heuristic" />} info="Each row's rule and how often it fired over the last year. 'no data' means the input is missing, never off.">
-          <Table rows={st.signals} rowKey={(x: J) => x.id} missingWhy="no SPX history yet" columns={[
-            { key: "n", label: "Signal", render: (x: J) => <>{x.on === null ? <Pill tone="n">no data</Pill> : <Pill tone={x.on ? "a" : "n"}>{x.on ? "on" : "off"}</Pill>} <span title={x.rule}>{x.name}</span></> },
-            { key: "g", label: "Group", render: (x: J) => <span className="muted">{x.group}</span> },
-            { key: "r", label: "Reading", render: (x: J) => <span className="note">{x.reading}</span> },
-            { key: "y", label: "Fired, 1y", align: "r", render: (x: J) => <V v={pct(x.rate)} why="no reading in the last year" /> }]} />
-        </Panel>
-        <Panel title="Leaders, last two sessions" info="A live break (−7% or −3σ) by a top-10 S&P issuer or SMH is an alert; the rest are shown only.">
-          <Table rows={d.leaders.rows} rowKey={(x: J) => x.sym} missingWhy="no leader bars yet" empty="No leader bars yet: refresh the heads-up." columns={[
-            { key: "s", label: "Name", render: (x: J) => <><b>{x.sym}</b> <span className="muted">{x.groups.join(", ")}</span></> },
-            { key: "m", label: "Moves", render: (x: J) => <span className="num">{x.moves.map((m: J) => `${pct(m.ret, true)}${m.z != null ? ` (${num(m.z, 1, true)}σ)` : ""}`).join(" · ")}</span> },
-            { key: "a", label: "", render: (x: J) => x.alert ? <Pill tone="r">break</Pill> : x.broke ? <Pill tone="a">break</Pill> : x.expired ? <span className="muted">expired {x.expired}</span> : null }]} />
-        </Panel>
-      </div>}
-      {view === "hours" && <Panel title="Top 10 out of hours">
-        <Table rows={n.movers} rowKey={(x: J) => x.sym} missingWhy="earnings feed unavailable" empty="No weights yet." columns={[
-          { key: "s", label: "Name", render: (x: J) => <><b>{x.sym}</b> <span className="muted">{x.name}</span></> },
-          { key: "w", label: "% S&P", align: "r", render: (x: J) => <span className="num">{num(x.weight, 2)}</span> },
-          { key: "m", label: n.session, align: "r", render: (x: J) => x.move == null ? <Missing why="no quote this session" /> : <span className={`num ${x.alert ? "dn" : ""}`}>{pct(x.move, true)}</span> }]} />
-      </Panel>}
-    </>
+      <div className="note" style={{ marginTop: 6 }}>{d.validated}. Information only: the size call, gates and pick never read this panel.</div>
+    </div>
   );
 }
 
-const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);

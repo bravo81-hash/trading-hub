@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Layout mock 6 Dec: Desk into Session, Risk in 6 sub-tabs, one context strip</title>
+<style>
+/* Mock only: numbers are made up. Three proposals from Grok's 6 Dec audit, sized for 1440x900, no page scroll.
+   ?v=brief (Session with Desk folded in), ?v=risk (Risk in 6 sub-tabs), ?v=market (one shared context strip). */
+:root{--bg:#0d1117;--panel:#151b23;--panel2:#1b222c;--line:#2a3340;--line2:#20272f;--text:#e6edf3;--muted:#8b97a6;--dim:#5d6875;
+  --green:#3fb950;--red:#f0605a;--amber:#e3a535;--blue:#58a6ff;--violet:#b48cff;--teal:#39c5bb}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--text);font:13px/1.35 "Inter","Segoe UI",system-ui,sans-serif;overflow:hidden}
+.num{font-variant-numeric:tabular-nums}
+.top{display:flex;align-items:center;height:46px;padding:0 14px;border-bottom:1px solid var(--line);background:#0f141b;gap:2px}
+.brand{font-weight:700;color:var(--blue);margin-right:14px}
+.tab{position:relative;padding:13px 11px;color:var(--muted);font-weight:500}
+.tab.on{color:var(--text)}
+.tab.on::after{content:"";position:absolute;left:9px;right:9px;bottom:0;height:2px;background:var(--blue);border-radius:2px}
+.tab s{color:var(--dim)}
+.badge{display:inline-block;min-width:16px;padding:0 5px;margin-left:5px;border-radius:8px;background:var(--red);color:#fff;font-size:10.5px;text-align:center;line-height:16px}
+.spacer{flex:1}
+.search{width:210px;height:28px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--dim);display:flex;align-items:center;padding:0 9px;font-size:12px}
+.stage{margin-left:10px;padding:6px 12px;border:1px solid var(--amber);color:var(--amber);border-radius:6px;font-weight:600}
+.status{display:flex;align-items:center;gap:7px;height:32px;padding:0 14px;border-bottom:1px solid var(--line);background:#0f141b;font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden}
+.chip{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.dot{width:7px;height:7px;border-radius:50%;display:inline-block}
+.g{background:var(--green)}.a{background:var(--amber)}.r{background:var(--red)}.n{background:var(--dim)}
+.up{color:var(--green)}.dn{color:var(--red)}.wa{color:var(--amber)}.muted{color:var(--muted)}.dim{color:var(--dim)}
+/* the ONE shared context strip (proposal 3): under the status bar on every tab, 40 px */
+.ctx{display:grid;grid-template-columns:repeat(6,minmax(0,1fr)) auto;gap:0;height:46px;border-bottom:1px solid var(--line);background:#11171f}
+.ctx .c{display:flex;align-items:center;gap:8px;padding:0 14px;border-right:1px solid var(--line2);min-width:0}
+.ctx .l{font-size:10.5px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted)}
+.ctx .v{font-weight:650;white-space:nowrap}
+.ctx .s{font-size:11px;align-self:flex-end;padding-bottom:7px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ctx .more{color:var(--blue);font-size:11.5px;padding:0 14px;display:flex;align-items:center}
+.tag{font-size:9.5px;padding:0 5px;border-radius:4px;border:1px solid var(--line);color:var(--dim);text-transform:uppercase}
+.new{outline:2px dashed var(--violet);outline-offset:-2px;position:relative}
+.note-new{position:absolute;right:6px;top:-9px;background:var(--violet);color:#0d1117;font-size:10px;font-weight:700;padding:1px 6px;border-radius:6px;z-index:3}
+main{height:calc(100vh - 124px);padding:12px 14px;display:flex;flex-direction:column;gap:10px;overflow:hidden}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0;min-height:0}
+.ph{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;gap:8px}
+.ph h3{font-size:11.5px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);font-weight:600}
+.link{color:var(--blue);font-size:11.5px}
+.pill{display:inline-block;padding:1px 8px;border-radius:10px;font-size:11px;font-weight:600}
+.p-g{background:rgba(63,185,80,.15);color:var(--green)}.p-a{background:rgba(227,165,53,.15);color:var(--amber)}
+.p-r{background:rgba(240,96,90,.15);color:var(--red)}.p-b{background:rgba(88,166,255,.15);color:var(--blue)}.p-n{background:#262d37;color:var(--muted)}
+.subtabs{display:flex;gap:6px;align-items:center}
+.st{padding:4px 12px;border:1px solid var(--line);border-radius:14px;color:var(--muted);font-size:12px;background:var(--panel)}
+.st.on{border-color:var(--blue);color:var(--text);background:rgba(88,166,255,.1)}
+.st small{color:var(--dim);margin-left:4px}
+.itabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin-bottom:8px}
+.it{padding:5px 10px;font-size:12px;color:var(--muted)}
+.it.on{color:var(--text);box-shadow:inset 0 -2px 0 var(--blue)}
+table{width:100%;border-collapse:collapse}
+th{font-size:10.5px;color:var(--dim);text-align:left;font-weight:600;padding:5px 6px;border-bottom:1px solid var(--line);text-transform:uppercase;letter-spacing:.4px}
+td{padding:6px;border-bottom:1px solid var(--line2);white-space:nowrap}
+.rt{text-align:right}
+.kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+.kpi .lab{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+.kpi .val{font-size:21px;font-weight:650;margin-top:2px}
+.kpi .sub{font-size:11.5px;color:var(--muted)}
+.meter{height:5px;background:#30363d;border-radius:3px;margin-top:7px;position:relative}
+.meter i{position:absolute;left:0;top:0;bottom:0;border-radius:3px}
+.stepbar{display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) 260px;gap:8px}
+.step{display:flex;gap:9px;align-items:center;padding:7px 11px;border:1px solid var(--line);border-radius:10px;background:var(--panel);min-width:0}
+.step .nn{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:12px;background:#262d37;color:var(--muted);flex:none}
+.step .t{font-weight:650}
+.step .s{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.step.cur{border-color:var(--blue);background:rgba(88,166,255,.07)}
+.step.cur .nn{background:var(--blue);color:#0d1117}
+.clock{display:flex;flex-direction:column;justify-content:center;padding:7px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.bar{height:6px;background:#30363d;border-radius:3px;overflow:hidden;margin-top:5px}.bar i{display:block;height:100%;background:var(--amber)}
+.grid{display:grid;gap:10px;min-height:0;flex:1}
+.ev td:first-child{color:var(--muted);font-size:11.5px}
+.foot{font-size:11px;color:var(--dim);display:flex;gap:14px;align-items:center}
+.btn{padding:6px 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-weight:600}
+.go{padding:7px 16px;border-radius:8px;background:var(--blue);color:#0d1117;font-weight:700}
+svg text{fill:var(--dim);font-size:10px}
+.legend{display:flex;gap:10px;font-size:11px;color:var(--muted)}
+.legend span::before{content:"";display:inline-block;width:12px;height:2px;margin-right:4px;vertical-align:middle;background:currentColor}
+.callout{position:fixed;right:14px;bottom:12px;max-width:430px;background:#241c3a;border:1px solid var(--violet);color:#e7dcff;border-radius:10px;padding:10px 12px;font-size:12px;line-height:1.45;z-index:9}
+.callout b{color:#fff}
+</style>
+</head>
+<body>
+<div class="top">
+  <span class="brand">◆ Trading Hub</span>
+  <span class="tab" data-t="brief">Session<span class="badge">3</span></span>
+  <span class="tab"><s>Desk</s></span>
+  <span class="tab">Positions</span>
+  <span class="tab" data-t="risk">Risk &amp; P&amp;L</span>
+  <span class="tab" data-t="market">Market</span>
+  <span class="tab">Index</span>
+  <span class="tab">Stocks</span>
+  <span class="tab">Review</span>
+  <span class="spacer"></span>
+  <span class="search">⌕ Find a tab…</span>
+  <span class="stage">▲ Stage</span>
+</div>
+<div class="status">
+  <span class="chip"><b style="color:var(--text)">MGN</b> ▾</span>
+  <span class="chip"><span class="dot g"></span>TWS <b class="dn">LIVE</b> 🔒</span>
+  <span class="chip"><span class="dot g"></span>19 of 21 sources fresh · Surface recorder stale · Breadth never</span>
+  <span class="spacer"></span>
+  <span class="num"><b style="color:var(--text)">14:41 ET</b> · 06:41 MEL · last hour</span>
+  <span class="chip" style="border-color:var(--amber);color:var(--amber)">Last hour · 79 min to close</span>
+</div>
+<div class="ctx new"><span class="note-new">ONE shared strip, every tab</span>
+  <div class="c"><div><div class="l">Regime</div><div class="v dn">Risk-off</div></div><div class="s">−6 pts · headwind for longs</div></div>
+  <div class="c"><div><div class="l">Big-move</div><div class="v dn">3 of 7 on</div></div><div class="s">ma200 deep · rv10 · atr</div></div>
+  <div class="c"><div><div class="l">Readiness</div><div class="v dn">Stand aside</div></div><div class="s">5% drop odds 55% (usual 27%)</div></div>
+  <div class="c"><div><div class="l">VIX / VIX3M</div><div class="v wa">0.96</div></div><div class="s">gate fails at 0.90+</div></div>
+  <div class="c"><div><div class="l">Event risk</div><div class="v up">Green</div></div><div class="s">FOMC Wed 14:00 ET</div></div>
+  <div class="c"><div><div class="l">Stress</div><div class="v wa">3 of 11</div></div><div class="s">above 82% of the year</div></div>
+  <a class="more">Market →</a>
+</div>
+<main id="main"></main>
+<div class="callout" id="callout"></div>
+<script>
+const V = new URLSearchParams(location.search).get("v") || "brief";
+document.querySelectorAll(".tab[data-t]").forEach(t => { if (t.dataset.t === V) t.classList.add("on"); });
+const M = document.getElementById("main"), C = document.getElementById("callout");
+
+function payoff(w, h, pts, color, dashed) {
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = -1, y1 = 1;
+  const d = pts.map((p, i) => `${i ? "L" : "M"}${((p[0]-x0)/(x1-x0)*w).toFixed(1)},${(h/2 - p[1]*h/2.3).toFixed(1)}`).join(" ");
+  return `<path d="${d}" fill="none" stroke="${color}" stroke-width="1.6" ${dashed ? 'stroke-dasharray="4 3"' : ""}/>`;
+}
+function tent(c, wid, top, base) { const p = []; for (let i = 0; i <= 60; i++) { const x = i/60; const y = top*Math.exp(-((x-c)**2)/(2*wid*wid)) + base; p.push([x, y]); } return p; }
+
+if (V === "brief") {
+  C.innerHTML = "<b>Proposal 1: Desk folds into Session.</b> Desk's Today page becomes Session step 0 <b>Brief</b>: KPIs, do-today, events and alerts in one screen. Heads-up details are in-panel tabs (Events / Stress &amp; leaders / Out of hours). Rules move to a <b>Rules</b> button (drawer). The Desk tab and its badge go; the badge moves to Session. One fewer tab (10 → 9).";
+  M.innerHTML = `
+  <div class="stepbar">
+    <div class="step cur new"><span class="note-new">new step 0</span><span class="nn">0</span><div style="min-width:0"><div class="t">Brief</div><div class="s">was Desk · book, due, events</div></div></div>
+    <div class="step"><span class="nn">1</span><div style="min-width:0"><div class="t">Check</div><div class="s">Manage only · no new entries</div></div></div>
+    <div class="step"><span class="nn">2</span><div style="min-width:0"><div class="t">Manage</div><div class="s">2 due · 0 handled · 1 hold</div></div></div>
+    <div class="step"><span class="nn">3</span><div style="min-width:0"><div class="t">Enter</div><div class="s">one best structure per strategy</div></div></div>
+    <div class="step"><span class="nn">4</span><div style="min-width:0"><div class="t">Stage &amp; wrap</div><div class="s">0 to place · log open</div></div></div>
+    <div class="clock"><div style="display:flex;justify-content:space-between"><span class="muted" style="font-size:11px">CLOSE IN</span><b class="num">1h 19m</b></div><div class="bar"><i style="width:56%"></i></div><div class="muted" style="font-size:10.5px;margin-top:3px">last entry 15:45 ET</div></div>
+  </div>
+  <div class="kpis">
+    <div class="panel kpi"><div class="lab">Open risk · % NAV</div><div class="val">4.8%</div><div class="sub">A14 worst case · limit 7.5%</div><div class="meter"><i style="width:64%;background:var(--amber)"></i></div></div>
+    <div class="panel kpi"><div class="lab">Today's P&amp;L</div><div class="val up">+$1,284</div><div class="sub">IBKR check +$1,270</div></div>
+    <div class="panel kpi"><div class="lab">Δ 1% / θ</div><div class="val">−$2,024 / +$215</div><div class="sub">vega −175</div></div>
+    <div class="panel kpi"><div class="lab">Due today</div><div class="val dn">2</div><div class="sub">2 close · 0 decide</div></div>
+    <div class="panel kpi"><div class="lab">Reconciliation</div><div class="val up">Matched</div><div class="sub">IBKR ↔ ONE 14:39 ET</div></div>
+    <div class="panel kpi"><div class="lab">Today's pick <span class="tag">heuristic</span></div><div class="val" style="font-size:15px;margin-top:6px">Wait · gates 0 of 2</div><div class="sub">Fly + call diagonal, 41 DTE</div></div>
+  </div>
+  <div class="grid" style="grid-template-columns:1.25fr 1fr">
+    <div class="panel" style="display:flex;flex-direction:column">
+      <div class="ph"><h3>Do today</h3><span class="link">Manage these in step 2 →</span></div>
+      <table><thead><tr><th>Trade</th><th>Strategy</th><th>Action</th><th>Why</th><th class="rt">P&amp;L</th><th class="rt">DTE</th><th class="rt">DIT</th></tr></thead><tbody>
+        <tr><td><b>SPX TimeEdge 1 lot</b></td><td>TimeEdge</td><td><span class="pill p-r">Close</span></td><td class="muted">+9.8% reached the +5% target</td><td class="rt up">+$250</td><td class="rt">11</td><td class="rt">6</td></tr>
+        <tr><td><b>SPX HV7 1 lot</b></td><td>HV7</td><td><span class="pill p-r">Close</span></td><td class="muted">+67% reached the +5% target</td><td class="rt up">+$2,620</td><td class="rt">18</td><td class="rt">27</td></tr>
+        <tr><td><b>SPX A14 1 lot</b></td><td>A14</td><td><span class="pill p-n">Hold</span></td><td class="muted">between −6% and +7%: let it work</td><td class="rt up">+$270</td><td class="rt">25</td><td class="rt">24</td></tr>
+      </tbody></table>
+      <div class="ph" style="margin-top:12px"><h3>Alerts</h3><span class="muted" style="font-size:11px">2</span></div>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <div><span class="pill p-a">Heads-up</span> NVDA −7.8% on Fri 4 Dec (−1.5σ)</div>
+        <div><span class="pill p-a">Heads-up</span> AVGO −7.8% on Fri 4 Dec (−2.1σ)</div>
+      </div>
+      <div style="flex:1"></div>
+      <div class="foot"><span class="btn">Rules ⓘ</span><span>Rule book (H2) and PV rules open in a drawer</span><span class="spacer"></span><span class="go">Next: Check →</span></div>
+    </div>
+    <div class="panel" style="display:flex;flex-direction:column">
+      <div class="itabs new" style="position:relative"><span class="note-new">was Desk → Heads-up</span><span class="it on">Events</span><span class="it">Stress &amp; leaders</span><span class="it">Top 10 out of hours</span><span class="spacer"></span><span class="it" style="color:var(--blue)">High impact 6 of 41 ▾</span></div>
+      <table class="ev"><thead><tr><th>When (ET · Melbourne)</th><th>What</th><th></th></tr></thead><tbody>
+        <tr><td>Tue 8 Dec 10:00 · Wed 02:00</td><td>JOLTS job openings</td><td></td></tr>
+        <tr><td>Wed 9 Dec 14:00 · Thu 06:00</td><td><b>FOMC decision</b></td><td><span class="pill p-r">top tier</span></td></tr>
+        <tr><td>Wed 9 Dec 16:15 · Thu 08:15</td><td><b>AVGO earnings</b> · 2.56% of S&amp;P</td><td><span class="pill p-a">top 10</span></td></tr>
+        <tr><td>Thu 10 Dec 08:30 · Fri 00:30</td><td><b>CPI</b> and core CPI MoM</td><td><span class="pill p-r">top tier</span></td></tr>
+        <tr><td>Thu 10 Dec 16:15 · Fri 08:15</td><td>COST earnings · 0.76%</td><td></td></tr>
+        <tr><td>Fri 11 Dec 10:00 · Sat 02:00</td><td>UMich sentiment</td><td></td></tr>
+      </tbody></table>
+      <div class="muted" style="font-size:11.5px;margin-top:8px">35 lower-impact releases (bill auctions etc.) hidden · <span class="link">show all</span></div>
+      <div style="flex:1"></div>
+      <div class="foot">Information only: the size call, gates and pick never read this panel.</div>
+    </div>
+  </div>`;
+}
+
+if (V === "risk") {
+  C.innerHTML = "<b>Proposal 2: Risk &amp; P&amp;L in 6 sub-tabs (was 13).</b> Book (+ Margin &amp; accounts, Concentration) · Greeks &amp; expiry (+ Expiry ladder) · Trades &amp; plans (Trade graphs + Plans) · What-if (Book move + Overnight gap) · P&amp;L (Today + Weekly &amp; monthly) · Limits &amp; capital (Limits + Capital use). Nothing is dropped: the folded views become in-panel tabs.";
+  const book = tent(.52, .2, .9, -.55);
+  M.innerHTML = `
+  <div class="subtabs new" style="position:relative;padding:4px"><span class="note-new">6 sub-tabs, was 13</span>
+    <span class="st on">Book</span><span class="st">Greeks &amp; expiry</span><span class="st">Trades &amp; plans<small>2 due</small></span><span class="st">What-if</span><span class="st">P&amp;L</span><span class="st">Limits &amp; capital</span>
+    <span class="spacer"></span><span class="chip"><span class="dot g"></span>Greeks 14:40 ET</span><span class="btn">Refresh risk</span>
+  </div>
+  <div class="kpis">
+    <div class="panel kpi"><div class="lab">Net liq · MGN</div><div class="val">A$412,560</div><div class="sub">US$268,200 at 0.650</div></div>
+    <div class="panel kpi"><div class="lab">Δ $ per 1%</div><div class="val dn">−$2,024</div><div class="sub">SPX −1,610 · RUT −414</div></div>
+    <div class="panel kpi"><div class="lab">θ / day</div><div class="val up">+$215</div><div class="sub">0.05% of NAV</div></div>
+    <div class="panel kpi"><div class="lab">Vega</div><div class="val">−$175</div><div class="sub">per vol point</div></div>
+    <div class="panel kpi"><div class="lab">Margin used</div><div class="val">31%</div><div class="sub">excess A$284,100</div><div class="meter"><i style="width:31%;background:var(--green)"></i></div></div>
+    <div class="panel kpi"><div class="lab">Worst case −8%</div><div class="val dn">−$12,960</div><div class="sub">3.1% of NAV · limit 7.5%</div></div>
+  </div>
+  <div class="grid" style="grid-template-columns:1.3fr 1fr">
+    <div class="panel" style="display:flex;flex-direction:column">
+      <div class="ph"><h3>Book at expiry and T+ lines · SPX</h3><div class="legend"><span style="color:var(--blue)">T+0</span><span style="color:var(--teal)">T+10</span><span style="color:var(--violet)">T+20</span><span style="color:var(--amber)">T+30</span><span style="color:var(--dim)">Expiry</span><span class="link">All · None</span></div></div>
+      <svg viewBox="0 0 640 300" preserveAspectRatio="none" style="flex:1;width:100%">
+        <line x1="0" y1="150" x2="640" y2="150" stroke="#2a3340"/><line x1="320" y1="0" x2="320" y2="300" stroke="#e3a535" stroke-dasharray="3 3"/>
+        <g transform="translate(0,20)">
+        ${payoff(640, 260, tent(.52,.13,1.4,-.7), "#5d6875", true)}
+        ${payoff(640, 260, tent(.52,.2,.75,-.45), "#e3a535")}
+        ${payoff(640, 260, tent(.52,.24,.5,-.35), "#b48cff")}
+        ${payoff(640, 260, tent(.52,.28,.33,-.27), "#39c5bb")}
+        ${payoff(640, 260, tent(.52,.32,.2,-.2), "#58a6ff")}
+        </g>
+        <text x="4" y="296">6,600</text><text x="300" y="296">spot 7,310</text><text x="600" y="296">7,900</text>
+      </svg>
+    </div>
+    <div class="panel" style="display:flex;flex-direction:column">
+      <div class="itabs new" style="position:relative"><span class="note-new">folded in</span><span class="it on">By ticker</span><span class="it">Margin &amp; accounts</span><span class="it">Concentration</span></div>
+      <table><thead><tr><th>Ticker</th><th class="rt">Δ $/1%</th><th class="rt">Γ</th><th class="rt">θ</th><th class="rt">Vega</th><th class="rt">Worst −8%</th></tr></thead><tbody>
+        <tr><td><b>SPX</b> <span class="muted">3 trades</span></td><td class="rt dn">−1,610</td><td class="rt">−0.02</td><td class="rt up">+168</td><td class="rt">−142</td><td class="rt dn">−9,840</td></tr>
+        <tr><td><b>RUT</b> <span class="muted">1 trade</span></td><td class="rt dn">−414</td><td class="rt">−0.01</td><td class="rt up">+47</td><td class="rt">−33</td><td class="rt dn">−3,120</td></tr>
+        <tr><td><b>XLE</b> <span class="muted">CSP</span></td><td class="rt up">+122</td><td class="rt">0.00</td><td class="rt up">+9</td><td class="rt">−6</td><td class="rt dn">−1,040</td></tr>
+        <tr><td><b>GLD</b> <span class="muted">covered call</span></td><td class="rt up">+88</td><td class="rt">0.00</td><td class="rt up">+6</td><td class="rt">−4</td><td class="rt dn">−760</td></tr>
+      </tbody></table>
+      <div style="flex:1"></div>
+      <div class="ph" style="margin-top:8px"><h3>Assignment radar</h3><span class="pill p-g">none within 2%</span></div>
+      <div class="muted" style="font-size:12px">Nearest short strike: SPX 6,975P, 4.6% below spot, 25 DTE.</div>
+    </div>
+  </div>`;
+}
+
+if (V === "market") {
+  C.innerHTML = "<b>Proposal 3: one shared context strip.</b> The regime / big-move / readiness / VIX / event / stress strip shows once, under the status bar, on every tab (the purple band above). Market, Session Check, Desk and Index stop repeating it as tile rows, which frees about 110 px on each of those screens. Click any cell for its detail on Market.";
+  M.innerHTML = `
+  <div class="subtabs"><span class="st">SPY &amp; warnings</span><span class="st">Breadth</span><span class="st on">Volatility</span><span class="st">Expected moves</span><span class="st">Sectors</span><span class="st">Cross-asset &amp; calendar</span><span class="st">Accounts &amp; watchlist</span>
+    <span class="spacer"></span><span class="muted" style="font-size:11.5px">tile row removed here: the strip above carries it</span></div>
+  <div class="grid" style="grid-template-columns:1.4fr 1fr;grid-template-rows:1fr 1fr">
+    <div class="panel" style="grid-row:1 / 3;display:flex;flex-direction:column">
+      <div class="ph"><h3>VIX term structure</h3><div class="legend"><span style="color:var(--blue)">today</span><span style="color:var(--dim)">5 sessions ago</span></div></div>
+      <svg viewBox="0 0 600 360" preserveAspectRatio="none" style="flex:1;width:100%">
+        <line x1="0" y1="330" x2="600" y2="330" stroke="#2a3340"/>
+        <path d="M20,170 L180,150 L340,138 L500,128 L580,124" stroke="#58a6ff" stroke-width="2" fill="none"/>
+        <path d="M20,230 L180,200 L340,176 L500,160 L580,152" stroke="#5d6875" stroke-width="1.6" stroke-dasharray="4 3" fill="none"/>
+        <text x="10" y="350">VIX9D</text><text x="170" y="350">VIX</text><text x="320" y="350">VIX3M</text><text x="480" y="350">VIX6M</text>
+      </svg>
+      <div class="muted" style="font-size:12px">Ratio VIX/VIX3M 0.96: flat, stress building. Gate fails at 0.90+ (backtest 2009–26).</div>
+    </div>
+    <div class="panel"><div class="ph"><h3>SPX realised vs implied</h3><span class="tag">validated</span></div>
+      <table><tbody><tr><td>RV10 / RV20</td><td class="rt">14.2% / 13.1%</td></tr><tr><td>IV 30d (VIX)</td><td class="rt">21.7%</td></tr><tr><td>IV − RV20</td><td class="rt up">+8.6 pts</td></tr><tr><td>IV percentile 1y</td><td class="rt">84</td></tr></tbody></table></div>
+    <div class="panel"><div class="ph"><h3>VIX futures (settle)</h3><span class="muted" style="font-size:11px">Fri 4 Dec</span></div>
+      <table><tbody><tr><td>Front → second</td><td class="rt">20.69 → 21.21</td></tr><tr><td>Spread</td><td class="rt">+0.52 (prev +0.85)</td></tr><tr><td>Roll yield / month</td><td class="rt">2.5%</td></tr></tbody></table></div>
+  </div>`;
+}
+</script>
+</body>
+</html>
