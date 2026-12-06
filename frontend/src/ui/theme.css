@@ -2,7 +2,7 @@
    no new hex values elsewhere (style checklist item 1). */
 :root, :root[data-theme="dark"] {
   --bg: #0d1117; --panel: #151b23; --panel2: #1b222c; --line: #2a3340; --line2: #20272f;
-  --text: #e6edf3; --muted: #8b97a6; --dim: #5d6875;
+  --text: #e6edf3; --muted: #a9b4c2; --dim: #8a96a6; --red-text: #ff7b72; --on-red: #0d1117;
   --green: #3fb950; --red: #f0605a; --amber: #e3a535; --blue: #58a6ff; --violet: #b48cff; --teal: #39c5bb;
   --bar: #0f141b; --side: #11161d; --track: #30363d; --neutral: #262d37; --hover: #1c232d; --code: #0b0f14; --code-text: #c9d4df;
   --green-bg: rgba(63,185,80,.15); --red-bg: rgba(240,96,90,.15); --amber-bg: rgba(227,165,53,.15);
@@ -11,7 +11,7 @@
 }
 :root[data-theme="light"] {
   --bg: #f6f8fa; --panel: #ffffff; --panel2: #f0f3f6; --line: #d0d7de; --line2: #e6eaef;
-  --text: #1f2328; --muted: #59636e; --dim: #818b98;
+  --text: #1f2328; --muted: #4f5964; --dim: #5f6875; --red-text: #a40e26; --on-red: #ffffff;
   --green: #1a7f37; --red: #cf222e; --amber: #9a6700; --blue: #0969da; --violet: #8250df; --teal: #1b7c83;
   --bar: #ffffff; --side: #fbfcfd; --track: #d8dee4; --neutral: #eaeef2; --hover: #f3f6f9; --code: #f6f8fa; --code-text: #1f2328;
   --green-bg: rgba(26,127,55,.12); --red-bg: rgba(207,34,46,.12); --amber-bg: rgba(154,103,0,.12);
@@ -23,7 +23,7 @@
 html, body, #root { height: 100%; }
 body { background: var(--bg); color: var(--text); font: 13px/1.35 "Inter", "Segoe UI", system-ui, sans-serif; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
-.num { font-variant-numeric: tabular-nums; }
+.num, td, .kpi .val, .cx-v { font-variant-numeric: tabular-nums; }
 .mono { font-family: ui-monospace, Consolas, monospace; }
 .muted { color: var(--muted); } .dim { color: var(--dim); }
 .up { color: var(--green); } .dn { color: var(--red); }
@@ -39,7 +39,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .tab.on { color: var(--text); }
 .tab.on::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: 0; height: 2px; background: var(--blue); border-radius: 2px; }
 .badge { display: inline-block; min-width: 16px; padding: 0 5px; margin-left: 5px; border-radius: 8px; background: var(--track); color: var(--text); font-size: 10.5px; text-align: center; line-height: 16px; }
-.badge.hot { background: var(--red); color: #fff; }
+.badge.hot { background: var(--red); color: var(--on-red); font-weight: 650; }
 .search { white-space: nowrap; overflow: hidden; width: 220px; height: 28px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--dim); display: flex; align-items: center; padding: 0 9px; gap: 6px; font-size: 12px; }
 .kbd { margin-left: auto; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: 10.5px; }
 .stage { margin-left: 10px; padding: 6px 12px; border: 1px solid var(--amber); color: var(--amber); border-radius: 6px; font-weight: 600; background: var(--stage-bg); }
@@ -94,7 +94,7 @@ a.link { color: var(--blue); text-decoration: none; }
 /* pills, tags */
 .pill { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
 .p-g { background: var(--green-bg); color: var(--green); } .p-a { background: var(--amber-bg); color: var(--amber); }
-.p-r { background: var(--red-bg); color: var(--red); } .p-b { background: var(--blue-bg); color: var(--blue); }
+.p-r { background: var(--red-bg); color: var(--red-text); } .p-b { background: var(--blue-bg); color: var(--blue); }
 .p-n { background: var(--neutral); color: var(--muted); }
 .tag { font-size: 9.5px; padding: 1px 5px; border-radius: 4px; margin-left: 4px; vertical-align: 1px; background: var(--neutral); color: var(--muted); }
 .tag.validated { background: var(--teal-bg); color: var(--teal); }
@@ -138,10 +138,8 @@ tr.sel td:first-child { box-shadow: inset 2px 0 0 var(--blue); }
 .palette li.on { background: var(--sel-bg); box-shadow: inset 2px 0 0 var(--blue); }
 
 @media (max-width: 1380px) {
-  body { font-size: 12px; }
   .wrap.with-drawer { grid-template-columns: minmax(0, 1fr) 400px; }
   .wrap.with-drawer.wide { grid-template-columns: minmax(0, 1fr) 600px; }
-  .kpi .val { font-size: 19px; }
   td { padding: 5px 6px; }
   .search { width: 170px; }
 }
