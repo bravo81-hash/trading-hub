@@ -31,7 +31,7 @@ function Source({ d }: { d: J }) {
 
 export function FlyView() {
   const { account } = useHub();
-  const [strat, setStrat] = useState<Strat>("fly");
+  const [strat, setStrat] = useState<Strat>(() => { const v = sessionStorage.getItem("idx.fly"); sessionStorage.removeItem("idx.fly"); return (STRATS.some((s) => s.id === v) ? v : "fly") as Strat; });   // preset by the strategy map
   return (
     <>
       <Panel><SubTabs items={STRATS.map((s) => ({ id: s.id, label: s.label }))} value={strat} onChange={setStrat} /></Panel>
