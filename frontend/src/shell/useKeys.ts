@@ -15,6 +15,7 @@ export function useKeys(h: Handlers) {
         gAt = 0;
         const hit = ALL.find((x) => x.key === e.key.toLowerCase());
         if (hit) h.tab(hit.id);
+        else if (e.key.toLowerCase() === "d") h.tab("desk"); // old Desk key: the Brief step of Session
         return;
       }
       if (e.key === "g") gAt = Date.now();

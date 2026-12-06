@@ -1,6 +1,6 @@
 // Exit plans for stocks (docs/research/EXITS.md, approved 5 Dec 2026): the plan on a scanner pass (Ideas → Exit plan) and
 // a status per held ticker (Held plans). Kept light: one line per decision, the reasoning sits in tooltips and in
-// Desk → Rules. Advice only: nothing here places an order.
+// Session → Brief → Rules. Advice only: nothing here places an order.
 import { useEffect, useMemo, useState } from "react";
 import { Info, Missing, Pill, Tag, Tile, type Tone } from "../../ui/components";
 import { num } from "../../ui/fmt";

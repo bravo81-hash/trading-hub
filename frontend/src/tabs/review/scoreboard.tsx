@@ -20,7 +20,7 @@ export default function Scoreboard({ demo, setDemo, tick }: { demo: boolean; set
   const callCols: Column<Obj>[] = [
     { key: "d", label: "Session", render: (r) => <span className="num">{day(r.date)}</span> },
     { key: "m", label: "Your call", render: (r) => r.mine ? <Pill tone={OUT[r.mine]}>{r.mine}</Pill> : <Missing why="you did not make a call that day" /> },
-    { key: "a", label: "Desk's call", render: (r) => r.app ? <Pill tone={OUT[r.app]}>{r.app}</Pill> : <Missing why="readiness bar had no odds that day" /> },
+    { key: "a", label: "Readiness call", render: (r) => r.app ? <Pill tone={OUT[r.app]}>{r.app}</Pill> : <Missing why="readiness bar had no odds that day" /> },
     { key: "w", label: "Worst close", align: "r", render: (r) => r.worst == null ? <Missing why="no index closes after this date yet" /> : <span className={`num ${signClass(r.worst)}`}>{pct(r.worst, true, 2)}</span> },
     { key: "s", label: "Days seen", align: "r", render: (r) => <span className="num">{r.seen}/{C?.defs.ahead}</span> },
     { key: "o", label: "Outcome", render: (r) => r.outcome ? <Pill tone={OUT[r.outcome]}>{r.outcome}</Pill> : <Pill tone="n">pending</Pill> },
@@ -50,7 +50,7 @@ export default function Scoreboard({ demo, setDemo, tick }: { demo: boolean; set
           <div className="tiles">
             <Tile label="As planned" info="Of decisions since the rules began, the share that followed the Journal's own checks. Nothing is typed in; it is built from the fills." value={S.log.n ? rate(S.log.planned / S.log.n) : null} why="no decisions since the rules began" sub={`${S.log.planned} of ${S.log.n} decisions`} />
             <Tile label="Your calls" info="How often your read of the week ahead (quiet, normal or rough) was right." value={sc.mine_n ? `${sc.mine} of ${sc.mine_n}` : null} why="you have no scored calls" sub={sc.mine_n ? rate(sc.mine / sc.mine_n) : undefined} />
-            <Tile label="Desk's calls" info="The readiness bar's odds of a 5% drop turned into the same three calls." value={sc.app_n ? `${sc.app} of ${sc.app_n}` : null} why="no scored desk calls" sub={sc.app_n ? rate(sc.app / sc.app_n) : undefined} />
+            <Tile label="Readiness calls" info="The readiness bar's odds of a 5% drop turned into the same three calls." value={sc.app_n ? `${sc.app} of ${sc.app_n}` : null} why="no scored readiness calls" sub={sc.app_n ? rate(sc.app / sc.app_n) : undefined} />
             <Tile label="Always 'quiet'" info="The bar to beat: saying 'quiet' every time, the commonest week." value={sc.n ? `${sc.quiet} of ${sc.n}` : null} why="no scored weeks" sub={sc.n ? rate(sc.quiet / sc.n) : undefined} />
             <Tile label="Today's call" info={`Your read of the next ${C.defs.ahead} sessions' worst close: quiet is better than ${C.defs.quiet}%, rough is ${C.defs.rough}% or worse. Changeable until the session ends.`} value={C.mine ?? null} why="not made yet" sub={`session ${day(C.today)}`}>
               <div style={{ display: "flex", gap: 6, marginTop: 8 }}>

@@ -77,6 +77,11 @@ export default function App() {
   }, [tick]);
 
   const tab = route.tab && (KNOWN.has(route.tab) || route.tab === "kit") ? route.tab : shell?.landing ?? "session";
+  // The Desk tab became Session step 0 (Brief): old #desk links and bookmarks land there. Other unknown hashes go to the landing tab.
+  useEffect(() => {
+    if (route.tab === "desk") go("session", "brief");
+    else if (route.tab && !KNOWN.has(route.tab) && route.tab !== "kit") go(shell?.landing ?? "session");
+  }, [route.tab, shell?.landing]);
   const accounts = useMemo(() => (shell?.accounts?.length ? ["All", ...shell.accounts] : []), [shell]);
   const nextAccount = useCallback(() => {
     if (accounts.length) setAccount((a) => accounts[(accounts.indexOf(a) + 1) % accounts.length]);

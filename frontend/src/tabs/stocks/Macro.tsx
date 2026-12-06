@@ -1,5 +1,5 @@
 // Stocks → Macro: commodity, rates, currency and EM ETFs on the weekly rules (docs/research/MACRO.md, 5 Dec 2026).
-// Light on text: one line per decision, the reasoning sits in tooltips and in Desk → Rules → Macro. Advice only.
+// Light on text: one line per decision, the reasoning sits in tooltips and in Session → Brief → Rules → Macro. Advice only.
 import { useEffect, useMemo, useState } from "react";
 import { postJSON } from "../../ui/api";
 import { Chart } from "../../ui/Chart";

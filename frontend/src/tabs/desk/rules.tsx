@@ -1,4 +1,4 @@
-// Desk → Rules: H2 rule book (every rule with what, why and who set it, numbers read from the code) and H5 PV's rules,
+// Session → Brief → Rules: H2 rule book (every rule with what, why and who set it, numbers read from the code) and H5 PV's rules,
 // setups and ITM diagonal plan. Limits are changed in Risk & P&L → Limits; this page only reads them.
 import { useState } from "react";
 import { go } from "../../ui/route";

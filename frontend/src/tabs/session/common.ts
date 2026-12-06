@@ -13,7 +13,9 @@ export function useStepKeys(map: Record<string, () => void>, deps: unknown[]) {
   useEffect(() => {
     const f = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (e.ctrlKey || e.metaKey || e.altKey || t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT", "BUTTON"].includes(t.tagName)) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName)) return;
+      // a focused button (e.g. a step just clicked) keeps 0-4 and j/k; only Enter belongs to the button itself
+      if (t.tagName === "BUTTON" && e.key === "Enter") return;
       const h = map[e.key];
       if (h) { e.preventDefault(); h(); }
     };

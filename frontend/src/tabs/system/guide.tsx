@@ -3,9 +3,9 @@
 import { Panel, Table } from "../../ui/components";
 
 const ROUTINE: [string, string][] = [
-  ["Desk", "Opens here (in the last hour it jumps to Index). Do today, today's pick, events ahead and alerts in one place. Heads-up shows event risk, overnight futures and the stress signals."],
+  ["Session", "Opens here. Step 0 Brief: do today, today's pick, events ahead, alerts and the heads-up (event risk, overnight futures, stress). Then 1 Check (go / no-go), 2 Manage, 3 Enter, 4 Stage & wrap. Keys 0-4 jump to a step; rules open from the Brief."],
   ["Positions", "Reconciliation should say every line matches for both accounts. If not, fix ONE (or use the import file) before trusting Risk."],
-  ["Risk", "Check the book move, the gap view and your limits. Plans give each trade's exit lines; each trade on Desk → Today shows them as TWS order and alert text."],
+  ["Risk", "Check the book move, the gap view and your limits. Plans give each trade's exit lines; Session → Manage shows them as TWS order and alert text."],
   ["Market", "The size call and VIX conditions. Each study says whether it is validated or heuristic."],
   ["Index", "A14, F49, calendars and FLY candidates. Send a candidate to Stage to have it staged in TWS with transmit off."],
   ["Stocks", "The PV scan, structurer and IV sweep (look-only)."],
