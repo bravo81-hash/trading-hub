@@ -1,17 +1,16 @@
-// Regime & readiness strip: D1 banner (heuristic), D2 big-move signals (validated), D3 size call.
+// Market refresh control, and the detail views of the context strip: D1 regime (heuristic), D2 big-move (validated), D3 size call.
 import { useState } from "react";
 import { postJSON } from "../../ui/api";
-import { Info, Missing, Pill, Table, Tag, Tile } from "../../ui/components";
+import { Info, Missing, Pill, Table } from "../../ui/components";
 import { num, pct } from "../../ui/fmt";
-import { useHub } from "../../shell/context";
-import { Fresh, J, bandTone, kindTone, sizeLabel, sizeTone, toneOf, unknownSize, useGet } from "./data";
+import { Fresh, J, kindTone, sizeLabel, sizeTone, useGet } from "./data";
 
+/** Market's refresh control. The regime / big-move / readiness / VIX readings themselves are the shell's one context
+ * strip (shell/ContextStrip.tsx) on every tab since 6 Dec; this file keeps their detail views. */
 export function Strip({ onRefreshed }: { onRefreshed: () => void }) {
-  const { openDrawer } = useHub();
-  const reg = useGet("/api/market/regime");
   const rd = useGet("/api/market/readiness");
+  const reg = useGet("/api/market/regime");
   const [busy, setBusy] = useState<string | null>(null);
-  const banner = reg.data?.banner, big = reg.data?.big_move, r = rd.data;
   const refresh = () => {
     setBusy("Refreshing sources…");
     postJSON<J>("/api/market/refresh").then((o) => {
@@ -20,47 +19,17 @@ export function Strip({ onRefreshed }: { onRefreshed: () => void }) {
       reg.reload(); rd.reload(); onRefreshed();
     }).catch((e) => setBusy(`Refresh failed: ${e.message}`));
   };
-  const on = (big?.signals ?? []).filter((s: J) => s.on);
-  const unk = (big?.signals ?? []).filter((s: J) => s.on === null).length;
   return (
-    <div className="tiles" style={{ gridTemplateColumns: "1.3fr 1.5fr 1.2fr 1fr 1fr" }}>
-      <Tile label="Regime" info="SPY/QQQ/IWM vs 50/200-day and VIX level (PV). Context, not timing."
-        value={banner?.label ?? null} why={reg.err ?? "no SPY/QQQ/IWM bars yet"}
-        valueClass={banner ? ({ green: "up", red: "dn", amber: "" } as Record<string, string>)[banner.tone] : undefined}
-        sub={banner ? <><Pill tone={toneOf(banner.tone)}>{banner.points >= 0 ? "+" : ""}{banner.points} pts</Pill> <Tag kind="heuristic" /> <span title={banner.lean}>{banner.lean.split(":")[0]}</span></> : undefined}
-        onClick={banner ? () => openDrawer({ title: "Regime banner", sub: "heuristic tally (PV)", body: <RegimeDetail b={banner} /> }) : undefined}>
-        <div className="sub"><Fresh src="yahoo" label="Yahoo" /></div>
-      </Tile>
-      <Tile label="Big-move signals" info="Seven signals validated out of sample: a >3% SPX session within 3 days (FLY, 1990-2026). Direction is a coin flip."
-        value={big ? `${big.n_on} of ${big.signals.length - unk} on` + (unk ? ` (${unk} can't check)` : "") : null} why={reg.err ?? "no SPX/VIX history yet"}
-        valueClass={big?.strong_cluster ? "dn" : big?.cluster ? "" : undefined}
-        sub={big ? <><Tag kind="validated" /> {on.length ? on.map((s: J) => <Pill key={s.id} tone="a">{s.id}</Pill>) : <span>base rate {pct(big.base_rate_pct)}</span>}</> : undefined}
-        onClick={big ? () => openDrawer({ title: "Big-move signals", sub: "validated · SPX >3% in 3 sessions", body: <BigMoveDetail b={big} /> }) : undefined}>
-        <div className="sub"><Fresh src="cboe" label="CBOE" /></div>
-      </Tile>
-      <Tile label="Trade readiness" info="One size call for new premium-selling trades: the highest historical 5% drawdown odds among the inputs (OD)."
-        value={sizeLabel(r?.size)} why={rd.err ?? "no VIX conditions yet"}
-        valueClass={r ? ({ g: "up", r: "dn", a: "", n: "", b: "" } as Record<string, string>)[sizeTone(r.size)] : undefined}
-        sub={r ? <><Tag kind="heuristic" /> {unknownSize(r.size) ? <><Pill tone="a">can't check</Pill> <span title={r.why}>{r.size.replace("Unknown: ", "")}</span></>
-          : <span title={r.why}>5% drop odds {pct(r.risk, false, 0)} (normally {pct(r.base, false, 0)})</span>}</> : undefined}
-        onClick={r ? () => openDrawer({ title: "Trade readiness", sub: `as of ${r.date}`, body: <ReadinessDetail r={r} /> }) : undefined}>
-        <div className="sub"><Fresh src="cboe" label="CBOE" /> <Fresh src="yahoo" label="Yahoo" /></div>
-      </Tile>
-      <Tile label="VIX / VIX3M" info="Term-structure band used by every size rule."
-        value={num(r?.ivts, 3)} why={rd.err ?? "no VIX3M yet"}
-        sub={r ? <Pill tone={bandTone(r.ivts_band?.band)}>{r.ivts_band?.label}</Pill> : undefined}>
-        <div className="sub"><Fresh src="cboe" label="CBOE" /></div>
-      </Tile>
-      <div className="panel kpi">
-        <div className="lab">Data<Info text="Pulls CBOE, Yahoo, calendars and breadth members. Missing sources stay missing (never zero)." /></div>
-        <button className="btn" onClick={refresh} disabled={!!busy && busy.startsWith("Refreshing")} style={{ marginTop: 6 }}>Refresh market data</button>
-        <div className="sub">{busy ?? (r?.events_feed?.note || "Calendar feed ok")}</div>
-      </div>
-    </div>
+    <span style={{ display: "flex", gap: 8, alignItems: "center", marginLeft: "auto", minWidth: 0 }}>
+      <span className="note" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{busy ?? (rd.data?.events_feed?.note || "")}</span>
+      <Fresh src="cboe" label="CBOE" /> <Fresh src="yahoo" label="Yahoo" />
+      <Info text="Pulls CBOE, Yahoo, calendars and breadth members. Missing sources stay missing (never zero)." />
+      <button className="btn" onClick={refresh} disabled={!!busy && busy.startsWith("Refreshing")}>Refresh market data</button>
+    </span>
   );
 }
 
-function RegimeDetail({ b }: { b: J }) {
+export function RegimeDetail({ b }: { b: J }) {
   return (
     <div style={{ display: "grid", gap: 8 }}>
       <p>{b.lean}</p>
@@ -75,7 +44,7 @@ function RegimeDetail({ b }: { b: J }) {
   );
 }
 
-function BigMoveDetail({ b }: { b: J }) {
+export function BigMoveDetail({ b }: { b: J }) {
   return (
     <div style={{ display: "grid", gap: 8 }}>
       {(b.banners ?? []).map((x: J, i: number) => <div key={i} className="card"><Pill tone={x.level === "danger" ? "r" : x.level === "warn" ? "a" : "b"}>{x.level}</Pill> {x.text}</div>)}

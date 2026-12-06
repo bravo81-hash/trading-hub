@@ -1,4 +1,4 @@
-// Market tab (C4): regime & readiness strip, then sub-tabs D4a-f (with E1-E4, D6, D7 inside).
+// Market tab (C4): sub-tabs and the refresh control (the regime/readiness strip is the shell's, on every tab), then sub-tabs D4a-f (with E1-E4, D6, D7 inside).
 import { useState } from "react";
 import { Panel, SubTabs } from "../../ui/components";
 import { go, useRoute } from "../../ui/route";
@@ -26,8 +26,10 @@ export default function MarketTab() {
   const fresh = useFreshMap(gen);
   return (
     <FreshCtx.Provider value={fresh}>
-      <Strip onRefreshed={() => setGen((g) => g + 1)} />
-      <Panel><SubTabs items={SUBS.map((s) => ({ id: s.id, label: s.label }))} value={sub} onChange={(id) => go("market", id)} /></Panel>
+      <Panel><div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <SubTabs items={SUBS.map((s) => ({ id: s.id, label: s.label }))} value={sub} onChange={(id) => go("market", id)} />
+        <Strip onRefreshed={() => setGen((g) => g + 1)} />
+      </div></Panel>
       <View key={`${sub}-${gen}`} />
     </FreshCtx.Provider>
   );

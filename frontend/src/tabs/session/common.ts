@@ -1,8 +1,8 @@
-// Session tab helpers shared by the four steps.
+// Session tab helpers shared by the five steps (0 Brief, 1 Check, 2 Manage, 3 Enter, 4 Stage & wrap).
 import { useEffect } from "react";
 import { go } from "../../ui/route";
 
-export const STEPS = ["check", "manage", "enter", "wrap"] as const;
+export const STEPS = ["brief", "check", "manage", "enter", "wrap"] as const;
 export type Step = (typeof STEPS)[number];
 
 export const acctQ = (a: string) => (a && a !== "All" ? `?account=${encodeURIComponent(a)}` : "");

@@ -48,7 +48,7 @@ export function MacroView() {
   const cur = all.find((r) => r.ticker === sel) ?? null;
   const conc = d.concentration ?? {};
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 10, height: "calc(100vh - 146px)", minHeight: 520 }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 10, height: "calc(100vh - 190px)", minHeight: 520 }}>
       <div className="tiles compact" style={{ gridTemplateColumns: "repeat(5, minmax(0, 1fr))" }}>
         <Tile label="Trend on" info={d.rules?.trend?.rule + " " + d.rules?.trend?.evidence} value={String(n("trend"))} sub={<>40-week rule <Tag kind="validated" /></>} />
         <Tile label="At support" info={d.rules?.support?.rule + " " + d.rules?.support?.evidence} value={String(n("support"))} sub={<>starter only, no edge alone <Tag kind="heuristic" /></>} />

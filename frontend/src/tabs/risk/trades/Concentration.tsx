@@ -35,7 +35,7 @@ export default function ConcentrationView() {
   const pages = Math.max(1, Math.ceil(rows.length / PER));
   const div: J[] = (g.data.rows ?? []).filter((r: J) => r.role === "diversifier").sort((a: J, b: J) => (a.status === "trend" ? -1 : 0) - (b.status === "trend" ? -1 : 0)).slice(0, 8);
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 10, height: "calc(100vh - 190px)", minHeight: 480 }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 10, height: "calc(100vh - 234px)", minHeight: 480 }}>
       <div className="tiles compact" style={{ gridTemplateColumns: "repeat(5, minmax(0, 1fr))" }}>
         <Tile label="S&P-equivalent" info="Each ticker's delta dollars × its beta to SPY (last year). Above 1× NAV means a 1% S&P move moves the book more than 1% of NAV." value={c.spy_equiv_x_nav == null ? null : `${nn(c.spy_equiv_x_nav, 2)}× NAV`} why="no NAV in US$" sub={money(c.spy_equiv_usd) ?? undefined} />
         <Tile label="S&P explains" info="Share of the book's daily P&L swings (today's deltas, last 252 sessions) that the S&P explains: R² of the regression." value={c.r2_spy == null ? null : `${nn(100 * c.r2_spy)}%`} why="not enough history" sub={`corr S&P ${nn(c.corr_spy, 2)} · Nasdaq ${nn(c.corr_qqq, 2)}`} />

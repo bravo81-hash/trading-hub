@@ -82,7 +82,7 @@ export function HeldPlans() {
   const cur = rows.find((r) => r.ticker === sel) ?? null;
   const c = d.counts ?? {};
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 10, height: "calc(100vh - 146px)", minHeight: 520 }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 10, height: "calc(100vh - 190px)", minHeight: 520 }}>
       <div className="tiles compact" style={{ gridTemplateColumns: "repeat(5, minmax(0, 1fr))" }}>
         <Tile label="Act" info="A rule already fired: below the 50- and 200-day, or a short put in the money." value={String(c.act ?? 0)} valueClass={c.act ? "dn" : undefined} />
         <Tile label="Review" info="Below the 50-day but above the 200-day: hold only with the line." value={String(c.review ?? 0)} />

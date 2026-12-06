@@ -27,7 +27,7 @@ from trading_hub.core.tws import TwsService, port_mode
 from trading_hub.market import service as market_service
 from trading_hub.system import update
 
-TABS = ["session", "desk", "positions", "risk", "market", "index", "stocks", "review"]
+TABS = ["session", "positions", "risk", "market", "index", "stocks", "review"]
 
 
 @asynccontextmanager

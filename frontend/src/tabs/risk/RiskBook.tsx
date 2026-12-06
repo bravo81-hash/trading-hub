@@ -5,7 +5,7 @@
 // are unchanged.
 import { ReactNode, useCallback, useEffect, useState } from "react";
 import { getJSON, postJSON } from "../../ui/api";
-import { Banner, Column, FreshChip, Panel, Pill, SubTabs, Table, Tag, Tile, V } from "../../ui/components";
+import { Banner, Column, FreshChip, Info, Panel, Pill, SubTabs, Table, Tag, Tile, V } from "../../ui/components";
 import { Chart } from "../../ui/Chart";
 import { greek, money, num, pct, pnl, signClass, timeET } from "../../ui/fmt";
 import { go } from "../../ui/route";
@@ -22,8 +22,11 @@ const contract = (r: RadarRow) => `${r.underlying} ${r.expiry_label} ${num(r.str
 const MISSING_GREEKS = "a leg has no Greeks or underlying price";
 const totalWhy = (t: { currency: string | null }) => (t.currency == null ? "options in more than one currency" : MISSING_GREEKS);
 
-/** `sub` is the current sub-tab id; `tabs` is the whole registry. `children` is the C3 view when `sub` is not a C2 one. */
-export default function RiskBook({ sub, tabs, children }: { sub: string; tabs: { id: string; label: string }[]; children?: ReactNode }) {
+type Group = { id: string; label: string; views: { id: string; label: string }[] };
+const lastView = (g: string) => { try { return localStorage.getItem(`hub.risk.${g}`); } catch { return null; } };
+
+/** `sub` is the current view id; `groups` are the six sub-tabs and their views. `children` is the C3 view when `sub` is not a C2 one. */
+export default function RiskBook({ sub, groups, children }: { sub: string; groups: Group[]; children?: ReactNode }) {
   const { account, refreshTick } = useHub();
   const [data, setData] = useState<RiskResponse | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -40,6 +43,7 @@ export default function RiskBook({ sub, tabs, children }: { sub: string; tabs: {
       .catch((e) => setErr(String(e.message ?? e))).finally(() => setBusy(false));
   };
 
+  const group = groups.find((g) => g.views.some((x) => x.id === sub)) ?? groups[0];
   const r = data?.result ?? null;
   const v: View | null = r ? (account === "All" ? r.book : r.per_account[account] ?? null) : null;
   const header = (
@@ -51,11 +55,24 @@ export default function RiskBook({ sub, tabs, children }: { sub: string; tabs: {
 
   return (
     <>
-      <Panel title="Risk & P&L" info="Open options per account, from IBKR. Collected every 5 minutes while the market is open. Nothing on this page can place an order." right={header}>
-        <SubTabs<string> value={sub} onChange={(t) => go("risk", t)} items={tabs.map((t) => ({
-          ...t, badge: t.id === "book" ? v?.radar.assignment_risk.length : t.id === "expiry" ? v?.radar.expiring.length : undefined,
+      {/* one row: the six sub-tabs, the views inside the current one, then freshness and refresh (fits one screen) */}
+      <div className="panel" style={{ display: "flex", alignItems: "center", gap: 14, padding: "7px 12px" }}>
+        <SubTabs<string> value={group.id} onChange={(id) => {
+          const g = groups.find((x) => x.id === id)!;
+          const last = lastView(id);
+          go("risk", g.views.some((x) => x.id === last) ? last! : g.views[0].id);
+        }} items={groups.map((g) => ({
+          id: g.id, label: g.label, badge: g.id === "book" ? v?.radar.assignment_risk.length : g.id === "greeks" ? v?.radar.expiring.length : undefined,
         }))} />
-      </Panel>
+        {group.views.length > 1 && <div className="itabs" role="tablist" style={{ borderBottom: "none", borderLeft: "1px solid var(--line)", paddingLeft: 10 }}>
+          {group.views.map((x) => <button key={x.id} role="tab" aria-selected={x.id === sub} className={x.id === sub ? "on" : ""}
+            onClick={() => { try { localStorage.setItem(`hub.risk.${group.id}`, x.id); } catch { /* private window */ } go("risk", x.id); }}>{x.label}</button>)}
+        </div>}
+        <span style={{ marginLeft: "auto", display: "inline-flex", gap: 6, alignItems: "center" }}>
+          <Info text="Open options per account, from IBKR. Collected every 5 minutes while the market is open. Nothing on this page can place an order." />
+          {header}
+        </span>
+      </div>
 
       {r && v && <AssignmentAlert rows={v.radar.assignment_risk} threshold={v.radar.extrinsic_threshold} />}
       {PNL_SUBS.includes(sub) && <PnlView sub={sub as "today" | "history"} />}

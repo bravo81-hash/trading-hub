@@ -5,6 +5,7 @@ import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { go, useRoute } from "./ui/route";
 import { CommandPalette, KEY_HELP } from "./shell/CommandPalette";
 import { Hub } from "./shell/context";
+import { ContextStrip } from "./shell/ContextStrip";
 import { StatusBar } from "./shell/StatusBar";
 import { TopBar } from "./shell/TopBar";
 import { KNOWN } from "./shell/tabs";
@@ -13,7 +14,6 @@ import { useKeys } from "./shell/useKeys";
 
 const PAGES: Record<string, React.LazyExoticComponent<() => JSX.Element>> = {
   session: lazy(() => import("./tabs/session")),
-  desk: lazy(() => import("./tabs/desk")),
   positions: lazy(() => import("./tabs/positions")),
   risk: lazy(() => import("./tabs/risk")),
   market: lazy(() => import("./tabs/market")),
@@ -68,7 +68,7 @@ export default function App() {
         if (!KNOWN.has(location.hash.replace(/^#/, "").split("/")[0]) && location.hash !== "#kit") go(s.landing);
         else if (s.session === "last_hour" && phase.current !== null && phase.current !== "last_hour") go("session");
         phase.current = s.session;
-      }).catch(() => { setShell(null); if (!location.hash) go("desk"); });
+      }).catch(() => { setShell(null); if (!location.hash) go("session"); });
       getJSON<Fresh[]>("/api/freshness").then(setFresh).catch(() => setFresh(null));
     };
     load();
@@ -76,7 +76,7 @@ export default function App() {
     return () => window.clearInterval(id);
   }, [tick]);
 
-  const tab = route.tab && (KNOWN.has(route.tab) || route.tab === "kit") ? route.tab : shell?.landing ?? "desk";
+  const tab = route.tab && (KNOWN.has(route.tab) || route.tab === "kit") ? route.tab : shell?.landing ?? "session";
   const accounts = useMemo(() => (shell?.accounts?.length ? ["All", ...shell.accounts] : []), [shell]);
   const nextAccount = useCallback(() => {
     if (accounts.length) setAccount((a) => accounts[(accounts.indexOf(a) + 1) % accounts.length]);
@@ -96,13 +96,14 @@ export default function App() {
     openDrawer: setDrawer, closeDrawer: () => setDrawer(null),
   }), [shell, account, tick]);
 
-  const Page = PAGES[tab] ?? PAGES.desk;
+  const Page = PAGES[tab] ?? PAGES.session;
   const closeDrawer = useCallback(() => setDrawer(null), []);
   return (
     <Hub.Provider value={ctx}>
       <div className="shell">
         <TopBar tab={tab} badges={badges} onTab={(id) => go(id)} onSearch={() => setPalette(true)} onTheme={toggleTheme} />
         <StatusBar shell={shell} fresh={fresh} account={ctx.account} setAccount={setAccount} />
+        {tab !== "kit" && <ErrorBoundary where="context strip"><ContextStrip /></ErrorBoundary>}
         <div className={drawer ? `wrap with-drawer${drawer.wide ? " wide" : ""}` : "wrap"}>
           <main className="page">
             <ErrorBoundary resetKey={`${tab}/${route.sub}`} where={`${tab}${route.sub ? ` → ${route.sub}` : ""}`}>

@@ -61,7 +61,7 @@ export function BoardView() {
   for (const r of d.rows) counts[r.group] = (counts[r.group] ?? 0) + 1;
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 10, height: "calc(100vh - 144px)", minHeight: 560 }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 10, height: "calc(100vh - 188px)", minHeight: 560 }}>
       <div className="tiles compact" style={{ gridTemplateColumns: "repeat(6, minmax(0, 1fr))" }}>
         {(["SPX", "RUT"] as const).map((s) => (
           <Tile key={s} label={s} value={num(sym(s)?.spot, 0)} why="no chain for this ticker"
