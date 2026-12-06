@@ -22,7 +22,7 @@ export function unconfirmedTitle(rows: Unconfirmed[]): string {
 export function unconfirmedLabel(rows: Unconfirmed[]): string {
   if (rows.length === 1) {
     const u = rows[0];
-    return `⚠ ${u.symbol} ${u.change_pct > 0 ? "+" : ""}${u.change_pct.toFixed(1)}%`;
+    return `⚠ ${u.symbol} ${pct(u.change_pct, true)} unconfirmed`;
   }
   if (rows.length <= 3) return `⚠ ${rows.map((u) => u.symbol).join(", ")} unconfirmed`;
   return `⚠ ${rows.length} unconfirmed`;
