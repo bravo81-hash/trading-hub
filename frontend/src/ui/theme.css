@@ -23,7 +23,7 @@
 html, body, #root { height: 100%; }
 body { background: var(--bg); color: var(--text); font: 13px/1.35 "Inter", "Segoe UI", system-ui, sans-serif; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
-.num, td, .kpi .val, .cx-v { font-variant-numeric: tabular-nums; }
+.num, .kpi .val, .cx-v { font-variant-numeric: tabular-nums; }
 .mono { font-family: ui-monospace, Consolas, monospace; }
 .muted { color: var(--muted); } .dim { color: var(--dim); }
 .up { color: var(--green); } .dn { color: var(--red); }
@@ -49,7 +49,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .chip.warn { border-color: var(--amber); color: var(--amber); }
 .chip.bad { border-color: var(--red); color: var(--red); }
 /* Unconfirmed-close warning: 13px on the 11.5px status bar, red fill for contrast; short label, detail in the tip. */
-.chip.unconfirmed { font-size: 13px; font-weight: 650; line-height: 1.2; color: var(--red); background: var(--red-bg); border-color: var(--red); cursor: help; }
+.chip.unconfirmed { font-size: 13px; font-weight: 650; line-height: 1.2; color: var(--red-text); background: var(--red-bg); border-color: var(--red); cursor: help; }
 .statusbar-tip { position: fixed; z-index: 60; max-width: min(520px, calc(100vw - 16px)); padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); color: var(--text); font-size: 14px; line-height: 1.45; font-weight: 500; white-space: pre-wrap; box-shadow: 0 8px 24px rgba(0,0,0,.45); pointer-events: none; }
 select.chip { color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
 .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; flex: none; }
