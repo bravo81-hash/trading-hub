@@ -20,7 +20,7 @@ type Det = (typeof DETAIL)[number]["id"];
 const DETAIL_VIEWS: Record<Det, () => JSX.Element> = { pick: PickView, a14: A14View, f49: F49View, fly: FlyView };
 
 function ScannerDetail() {
-  const [d, setD] = useState<Det>("pick");
+  const [d, setD] = useState<Det>(() => { const v = sessionStorage.getItem("idx.detail"); sessionStorage.removeItem("idx.detail"); return (DETAIL.some((x) => x.id === v) ? v : "pick") as Det; });   // the strategy map opens a card
   const View = DETAIL_VIEWS[d];
   return (
     <>

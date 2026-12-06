@@ -92,8 +92,20 @@ function StocksMap({ onOpen }: { onOpen?: (t: string) => void }) {
   );
 }
 
-// index axes: VIX/VIX3M on x (0.70-1.10), VIX9D/VIX on y (0.75-1.15, up = more front stress)
-const X0 = 0.7, X1 = 1.1, Y0 = 0.75, Y1 = 1.15;
+// index axes: VIX/VIX3M on x (0.70-1.05), VIX9D/VIX on y (0.80-1.10, up = more front stress)
+const X0 = 0.7, X1 = 1.05, Y0 = 0.8, Y1 = 1.1;
+// 7 Dec 2026: every index structure, rated by the hub's own rules (board gates + FLY conditions + FLY's Rule-card verdict)
+const ORDER = ["call_cal", "put_cal", "fly", "put_bwb", "f49", "a14"];
+const ST_COL: Record<string, string> = { fit: "var(--green)", wait: "var(--amber)", skip: "var(--dim)", missing: "var(--dim)", locked: "var(--dim)" };
+const ST_WORD: Record<string, string> = { fit: "fits now", wait: "wait", skip: "skip", missing: "data missing", locked: "SMSF lock" };
+
+/** Opens the Rule card for a structure (Index > Rule cards, preset to that card). */
+export function openRuleCard(fam: string) {
+  const det = fam === "a14" || fam === "f49" ? fam : "fly";
+  sessionStorage.setItem("idx.detail", det);
+  if (det === "fly") sessionStorage.setItem("idx.fly", fam);
+  go("index", "detail");
+}
 
 function useSize<T extends HTMLElement>(): [React.RefObject<T>, { w: number; h: number }] {
   const ref = useRef<T>(null);
@@ -108,24 +120,55 @@ function useSize<T extends HTMLElement>(): [React.RefObject<T>, { w: number; h: 
   return [ref, s];
 }
 
+const mark = (ok: boolean | null | undefined) => (ok === true ? "✓" : ok === false ? "✗" : "?");
+const tone = (ok: boolean | null | undefined) => (ok === true ? "var(--green)" : ok === false ? "var(--red-text)" : "var(--dim)");
+
+function HoverCard({ F, x, y, W, H }: { F: J; x: number; y: number; W: number; H: number }) {
+  // pinned to the plot's top-right, clear of the structure column; one line per rule (the full text is in the Rule card)
+  void x; void y;
+  return (
+    <div className="smap-card" style={{ left: Math.max(x + 232, W - 368), width: Math.min(360, W - Math.max(x + 232, W - 368) - 6), top: 6, maxHeight: H - 12 }}>
+      <div className="smap-card-h"><b>{F.label}</b><span className={`smap-st st-${F.state}`}>{ST_WORD[F.state] ?? F.state}</span></div>
+      <div className="smap-card-g">{F.greeks}</div>
+      <div className="smap-card-l">{F.legs}</div>
+      <div className="smap-card-s">Hub rules</div>
+      {(F.rules ?? []).map((r: J, k: number) => (
+        <div key={k} className="smap-card-r"><b style={{ color: tone(r.ok) }}>{mark(r.ok)}</b><span><b>{r.name}</b> <span className="dim">{r.rule}</span></span></div>
+      ))}
+      {F.verdict && <div className="smap-card-r"><b style={{ color: F.verdict.decision === "yes" ? "var(--green)" : F.verdict.decision === "marginal" ? "var(--amber)" : F.verdict.decision === "no" ? "var(--red-text)" : "var(--dim)" }}>●</b><span><b>Rule card:</b> {F.verdict.label}</span></div>}
+      {(F.heuristics ?? []).length > 0 && <>
+        <div className="smap-card-s">Leg-based (heuristic)</div>
+        {F.heuristics.map((h: J, k: number) => <div key={k} className="smap-card-r"><b style={{ color: h.ok === false ? "var(--amber)" : tone(h.ok) }}>{h.ok === false ? "!" : mark(h.ok)}</b><span><b>{h.name}</b> <span className="dim">{h.rule}</span></span></div>)}
+        <div className="smap-card-why">{F.reasoning}</div>
+      </>}
+      {(F.smsf_note || F.locked) && <div className="smap-card-why" style={{ color: "var(--amber)" }}>{F.locked ? F.why : F.smsf_note}</div>}
+    </div>
+  );
+}
+
 function IndexMap() {
   const { account } = useHub();
   const acct = account && account !== "All" ? `?account=${encodeURIComponent(account)}` : "";
   const r = useGet(`/api/index/strategy-map${acct}`);
   const d: J | null = r.data;
   const [box, { w: W, h: H }] = useSize<HTMLDivElement>();
+  const [hov, setHov] = useState<string | null>(null);
   const L = 58, R = W - 14, T = 10, B = H - 46;
   const sx = (v: number) => L + ((Math.min(X1, Math.max(X0, v)) - X0) / (X1 - X0)) * (R - L);
   const sy = (v: number) => B - ((Math.min(Y1, Math.max(Y0, v)) - Y0) / (Y1 - Y0)) * (B - T);
-  const lim = d?.limits ?? { term: 0.9, front: 0.96 };
-  const gx = sx(lim.term), gy = sy(lim.front);
-  const fam = (f: string) => (d?.families ?? []).find((x: J) => x.family === f) ?? {};
-  const cx = L + Math.min(40, (gx - L) * 0.12);
-  const spots: [string, number, number][] = [["a14", cx, gy + (B - gy) * 0.45], ["f49", cx, T + (gy - T) * 0.32], ["put_bwb", cx, T + (gy - T) * 0.68]];
+  const lim = d?.limits ?? { term: 0.9, front: 0.96, front_heur: 1.0 };
+  const gx = sx(lim.term), gy = sy(lim.front), hy = sy(lim.front_heur ?? 1.0);
+  const fams: J[] = ORDER.map((f) => (d?.families ?? []).find((x: J) => x.family === f)).filter(Boolean);
+  // one column inside the go zone: the five FLY/F49 structures between the heuristic line and the bottom, A14 last (both gates)
+  const top = hy + 26, bot = B - 26, step = fams.length > 1 ? (bot - top) / (fams.length - 1) : 0;
+  const cx = L + 26;
+  const pos = (i: number) => ({ x: cx, y: top + i * step });
   const tr = (d?.trail ?? []).filter((p: J) => p.term != null && p.front != null);
   const now = d?.now?.term != null && d?.now?.front != null ? d.now : null;
   const line = [...tr, ...(now ? [now] : [])].map((p: J) => `${sx(p.term)},${sy(p.front)}`).join(" ");
   const nowRight = now ? sx(now.term) > R - 150 : false;
+  const H_F: J | undefined = fams.find((f) => f.family === hov);
+  const nFit = fams.filter((f) => f.state === "fit").length, nWait = fams.filter((f) => f.state === "wait").length;
   return (
     <section className="panel smap">
       <div className="smap-h">
@@ -140,6 +183,7 @@ function IndexMap() {
             </Pill>
           </span>
         ))}
+        <span className={`smap-score ${nFit ? "g" : nWait ? "a" : ""}`} title="Structures the hub's rules pass right now (fit) or would pass but the Rule card says wait">{nFit} fit · {nWait} wait · {fams.length - nFit - nWait} off</span>
         {d?.account && <span className="smap-acct">{d.account}</span>}
       </div>
       {d?.status === "missing" && <div className="note">{d.why}</div>}
@@ -148,7 +192,7 @@ function IndexMap() {
         <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`}>
           <defs>
             <linearGradient id="smapBoth" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stopColor="var(--green)" stopOpacity="0.34" /><stop offset="1" stopColor="var(--green)" stopOpacity="0.12" /></linearGradient>
-            <linearGradient id="smapTerm" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stopColor="var(--green)" stopOpacity="0.14" /><stop offset="1" stopColor="var(--teal)" stopOpacity="0.04" /></linearGradient>
+            <linearGradient id="smapTerm" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stopColor="var(--green)" stopOpacity="0.16" /><stop offset="1" stopColor="var(--teal)" stopOpacity="0.05" /></linearGradient>
             <linearGradient id="smapNo" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stopColor="var(--red)" stopOpacity="0.05" /><stop offset="1" stopColor="var(--red)" stopOpacity="0.2" /></linearGradient>
             <pattern id="smapHatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="10" stroke="var(--red)" strokeOpacity="0.12" strokeWidth="3" /></pattern>
             <filter id="smapGlow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="4" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
@@ -156,30 +200,42 @@ function IndexMap() {
           <rect x={L} y={T} width={R - L} height={B - T} rx="8" fill="var(--bg)" stroke="var(--line)" />
           <rect x={gx} y={T} width={R - gx} height={B - T} fill="url(#smapNo)" />
           <rect x={gx} y={T} width={R - gx} height={B - T} fill="url(#smapHatch)" />
-          <rect x={L} y={T} width={gx - L} height={gy - T} fill="url(#smapTerm)" />
+          <rect x={L} y={T} width={gx - L} height={hy - T} fill="var(--amber)" opacity="0.05" />
+          <rect x={L} y={hy} width={gx - L} height={gy - hy} fill="url(#smapTerm)" />
           <rect x={L} y={gy} width={gx - L} height={B - gy} fill="url(#smapBoth)" stroke="var(--green)" strokeOpacity="0.55" strokeWidth="1.5" />
           {[0.8, 1.0].map((v) => <g key={v}><line x1={sx(v)} y1={T} x2={sx(v)} y2={B} stroke="var(--line2)" /><text x={sx(v)} y={B + 17} className="smap-tx" textAnchor="middle">{v.toFixed(2)}</text></g>)}
           {[0.85, 1.05].map((v) => <g key={v}><line x1={L} y1={sy(v)} x2={R} y2={sy(v)} stroke="var(--line2)" /><text x={L - 7} y={sy(v) + 4} className="smap-tx" textAnchor="end">{v.toFixed(2)}</text></g>)}
           <line x1={gx} y1={T} x2={gx} y2={B} stroke="var(--muted)" strokeWidth="1.5" strokeDasharray="6 5" />
           <line x1={L} y1={gy} x2={R} y2={gy} stroke="var(--muted)" strokeWidth="1.5" strokeDasharray="6 5" />
+          <line x1={L} y1={hy} x2={gx} y2={hy} stroke="var(--amber)" strokeOpacity="0.7" strokeWidth="1.5" strokeDasharray="2 5"><title>VIX9D = VIX: above it FLY's banner calls the front end inverted (leg-based cap for everything but A14, heuristic)</title></line>
           <text x={gx} y={B + 17} className="smap-tx gate" textAnchor="middle">{lim.term}</text>
           <text x={L - 7} y={gy + 4} className="smap-tx gate" textAnchor="end">{lim.front}</text>
+          <text x={L - 7} y={hy + 4} className="smap-tx" textAnchor="end" style={{ fill: "var(--amber)" }}>1.00</text>
           <text x={(L + R) / 2} y={B + 37} className="smap-tx" textAnchor="middle">VIX / VIX3M  →  backwardation</text>
           <text x={16} y={(T + B) / 2} className="smap-tx" textAnchor="middle" transform={`rotate(-90 16 ${(T + B) / 2})`}>VIX9D / VIX  →  front stress</text>
-          <text x={L + 12} y={B - 12} className="smap-zone g">BOTH GATES</text>
-          <text x={L + 12} y={T + 22} className="smap-zone t">TERM GATE</text>
-          <text x={R - 12} y={T + 22} className="smap-zone r" textAnchor="end">NO NEW ENTRIES</text>
-          {spots.map(([f, x, y]) => {
-            const F: J = fam(f);
-            const lit = F.fits === true;
-            const st = lit ? "fits now" : F.fits === false ? "gate fails" : "gate data missing";
+          <text x={gx - 10} y={B - 12} className="smap-zone g" textAnchor="end">BOTH GATES</text>
+          <text x={gx - 10} y={hy + 20} className="smap-zone t" textAnchor="end">TERM GATE</text>
+          <text x={gx - 10} y={T + 20} className="smap-zone a" textAnchor="end">FRONT INVERTED</text>
+          <text x={R - 12} y={T + 20} className="smap-zone r" textAnchor="end">NO NEW ENTRIES</text>
+          {H_F && (() => {
+            const zx = sx(H_F.zone.x_max), zy = sy(H_F.zone.y_max);
+            return <rect x={L + 2} y={zy} width={zx - L - 4} height={B - zy - 2} rx="6" fill="var(--blue)" fillOpacity="0.07" stroke="var(--blue)" strokeWidth="2" strokeDasharray={H_F.zone.y_basis === "rule" ? undefined : "7 5"} pointerEvents="none" />;
+          })()}
+          {fams.map((F, i) => {
+            const { x, y } = pos(i);
+            const col = ST_COL[F.state] ?? "var(--dim)";
+            const lit = F.state === "fit" || F.state === "wait";
             return (
-              <g key={f} className={`smap-fam ${lit ? "lit" : ""}`} opacity={lit ? 1 : 0.5} onClick={() => go("index", "board")} style={{ cursor: "pointer" }}>
-                <title>{`${F.label ?? f}: ${st} (${F.why ?? ""})`}</title>
-                {lit && <circle cx={x} cy={y} r="17" fill="var(--green)" opacity="0.18" />}
-                <circle cx={x} cy={y} r={lit ? 10 : 8} fill={lit ? "var(--green)" : "none"} stroke={lit ? "none" : "var(--dim)"} strokeWidth="2.5" strokeDasharray={F.fits == null ? "3 3" : undefined} filter={lit ? "url(#smapGlow)" : undefined} />
-                <text x={x + 20} y={y + 5} className="smap-nm">{F.label ?? f}</text>
-                {F.tag && <text x={x + 20} y={y + 23} className="smap-tg">{F.tag}</text>}
+              <g key={F.family} className={`smap-fam ${lit ? "lit" : ""} ${hov === F.family ? "hov" : ""}`} opacity={lit || hov === F.family ? 1 : 0.62}
+                onMouseEnter={() => setHov(F.family)} onMouseLeave={() => setHov(null)} onClick={() => openRuleCard(F.family)} style={{ cursor: "pointer" }}>
+                <rect x={x - 18} y={y - 18} width={Math.min(250, gx - x)} height="36" fill="transparent" />
+                {F.state === "fit" && <circle cx={x} cy={y} r="19" fill="var(--green)" opacity="0.16" />}
+                <circle cx={x} cy={y} r="13" fill="none" stroke={lit ? col : "var(--muted)"} strokeWidth="2" strokeDasharray={F.placement === "rule" ? undefined : "4 3"} />
+                <circle cx={x} cy={y} r="7.5" fill={lit ? col : F.state === "missing" ? "var(--neutral)" : "none"} stroke={lit ? "none" : "var(--dim)"} strokeWidth="2" filter={F.state === "fit" ? "url(#smapGlow)" : undefined} />
+                {F.locked && <text x={x} y={y + 5} textAnchor="middle" fontSize="12">🔒</text>}
+                {F.caution && !F.locked && <g><circle cx={x + 11} cy={y - 11} r="7" fill="var(--amber)" /><text x={x + 11} y={y - 7} textAnchor="middle" className="smap-bang">!</text></g>}
+                <text x={x + 24} y={y + 1} className={`smap-nm ${F.locked ? "locked" : ""}`}>{F.label}</text>
+                <text x={x + 24} y={y + 18} className="smap-tg" style={{ fill: lit ? col : F.state === "skip" ? "var(--red-text)" : "var(--muted)", opacity: lit ? 1 : 0.9 }}>{F.short}</text>
               </g>
             );
           })}
@@ -202,10 +258,14 @@ function IndexMap() {
             </g>
           )}
         </svg>
+        {H_F && <HoverCard F={H_F} x={pos(fams.indexOf(H_F)).x} y={pos(fams.indexOf(H_F)).y} W={W} H={H} />}
       </div>
       <div className="smap-leg">
-        <span className="dim" title="The model can't price two expiries reliably (INDEX_BACKTESTS.md s2)">Untested</span>
-        {(d?.untested ?? []).map((u: J) => <span key={u.family} className={`smap-un ${u.locked ? "locked" : ""}`} title={u.why} onClick={() => go("index", "cal")}>{u.locked ? "🔒 " : ""}{u.label}</span>)}
+        <span><i className="lg fit" />fits</span>
+        <span><i className="lg wait" />Rule card: wait</span>
+        <span><i className="lg off" />skip</span>
+        <span title="Ring: solid = placed by the hub's rules on both axes; dashed = rule on VIX/VIX3M, leg-based heuristic on VIX9D/VIX"><i className="lg ring" />rule <i className="lg ring dash" style={{ marginLeft: 6 }} />+ heuristic</span>
+        <span title="Leg-based caution (heuristic): it never overrides a rule"><i className="lg bang">!</i>caution</span>
         <span style={{ marginLeft: "auto" }}><i className="lg now" />now + {tr.length}d</span>
       </div>
     </section>

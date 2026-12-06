@@ -302,3 +302,25 @@ tr.sel td:first-child { box-shadow: inset 2px 0 0 var(--blue); }
 .smap-un { padding: 3px 10px; border: 1px solid var(--line); border-radius: 12px; color: var(--text); font-weight: 600; cursor: pointer; }
 .smap-un:hover { border-color: var(--blue); }
 .smap-un.locked { color: var(--dim); background: var(--neutral); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--dim) 60%, transparent); }
+/* 7 Dec 2026: every index structure on the map, hover card */
+.smap-zone.a { fill: var(--amber); opacity: .75; }
+.smap-nm.locked { fill: var(--dim); text-decoration: line-through; }
+.smap-fam.hov .smap-nm { fill: var(--blue); }
+.smap-bang { fill: var(--bg); font-size: 11px; font-weight: 900; }
+.smap-score { font-size: 13px; font-weight: 700; color: var(--muted); border: 1px solid var(--line); border-radius: 12px; padding: 2px 10px; }
+.smap-score.g { color: var(--green); border-color: color-mix(in srgb, var(--green) 50%, transparent); background: var(--green-bg); }
+.smap-score.a { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 50%, transparent); background: var(--amber-bg); }
+.smap-leg .lg.wait { background: var(--amber); }
+.smap-leg .lg.off { border: 2px solid var(--dim); }
+.smap-leg .lg.ring { border: 2px solid var(--muted); background: none; width: 13px; height: 13px; }
+.smap-leg .lg.ring.dash { border-style: dashed; }
+.smap-leg .lg.bang { background: var(--amber); color: var(--bg); font-style: normal; font-size: 9px; font-weight: 900; text-align: center; line-height: 11px; }
+.smap-card { position: absolute; width: 360px; overflow: hidden; z-index: 5; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; box-shadow: 0 10px 30px rgba(0,0,0,.45); pointer-events: none; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.smap-card-h { display: flex; align-items: center; gap: 8px; } .smap-card-h b { font-size: 16px; }
+.smap-st { margin-left: auto; font-size: 12px; font-weight: 700; border-radius: 10px; padding: 1px 8px; background: var(--neutral); color: var(--muted); }
+.smap-st.st-fit { background: var(--green-bg); color: var(--green); } .smap-st.st-wait { background: var(--amber-bg); color: var(--amber); } .smap-st.st-skip { background: var(--red-bg); color: var(--red-text); }
+.smap-card-g { font-family: ui-monospace, Consolas, monospace; font-size: 13px; color: var(--teal); font-weight: 700; }
+.smap-card-l { color: var(--muted); font-size: 12px; }
+.smap-card-s { margin-top: 4px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
+.smap-card-r { display: grid; grid-template-columns: 14px 1fr; gap: 6px; line-height: 1.35; } .smap-card-r > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .smap-card-r .dim { font-size: 12px; }
+.smap-card-why { font-size: 12px; color: var(--muted); font-style: italic; }
