@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { postJSON } from "../../ui/api";
 import { Panel, SubTabs, Tag } from "../../ui/components";
+import { StrategyMapView } from "../strategy/StrategyMap";
 import { go, useRoute } from "../../ui/route";
 import { useHub } from "../../shell/context";
 import { EvidenceView } from "./Evidence";
@@ -25,6 +26,7 @@ const SUBS = [
   { id: "macro", label: "Macro" },
   { id: "rolls", label: "Rolls & hedges" },
   { id: "evidence", label: "Evidence" },
+  { id: "map", label: "Strategy map" },
   { id: "detail", label: "Scan detail" },
 ] as const;
 type SubId = (typeof SUBS)[number]["id"] | "scanner" | "ticker" | "structurer";
@@ -35,7 +37,7 @@ const errText = (e: unknown) => String((e as Error)?.message ?? e);
 export default function StocksTab() {
   const route = useRoute();
   const raw = (route.sub ?? "ideas") as SubId;
-  const sub: SubId = (["ideas", "held", "macro", "rolls", "evidence", "scanner", "ticker", "structurer"].includes(raw) ? raw : raw === "detail" ? "scanner" : "ideas") as SubId;
+  const sub: SubId = (["ideas", "held", "macro", "rolls", "evidence", "map", "scanner", "ticker", "structurer"].includes(raw) ? raw : raw === "detail" ? "scanner" : "ideas") as SubId;
   const top = ["scanner", "ticker", "structurer"].includes(sub) ? "detail" : sub;
   const { account: hubAccount, refreshTick, closeDrawer } = useHub();
   const fresh = useFreshMap(refreshTick);
@@ -96,8 +98,9 @@ export default function StocksTab() {
       {sub === "macro" && <MacroView />}
       {sub === "rolls" && <Rolls bump={st?.at} />}
       {sub === "evidence" && <EvidenceView bump={scan?.at} />}
+      {sub === "map" && <StrategyMapView onOpenTicker={toFull} />}
 
-      {sub !== "ideas" && sub !== "held" && sub !== "macro" && <footer className="note" style={{ padding: "2px 4px" }}>
+      {sub !== "ideas" && sub !== "held" && sub !== "macro" && sub !== "map" && <footer className="note" style={{ padding: "2px 4px" }}>
         <b>Research and education only.</b> Not investment advice. This tab reads data and suggests ideas to check; it never places, changes or cancels an order.
         <details style={{ display: "inline", marginLeft: 6 }}>
           <summary style={{ display: "inline", cursor: "pointer" }}>Read more</summary>

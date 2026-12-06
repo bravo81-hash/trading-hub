@@ -249,6 +249,14 @@ def get_diagonal(only6: bool = False) -> dict:
     return SV.diagonal_finder(box.get("scan"), S, only6)
 
 
+@router.get("/strategy-map")
+def get_strategy_map(ticker: str | None = None) -> dict:
+    """6 Dec 2026: chart state x IV regime map for one ticker (the structurer's own plan(), plus a causal 4-day trail)."""
+    from trading_hub.stocks import strategy_map
+    _st, S, _pos, box = _ctx()
+    return SV.jsonable(strategy_map.build(box.get("scan"), box.get("structurer"), S, ticker))
+
+
 @router.get("/hedge")
 def get_hedge() -> dict:
     _st, _S, _pos, box = _ctx()

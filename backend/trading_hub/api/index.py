@@ -335,6 +335,12 @@ def get_board(account: str | None = None) -> dict:
     return _clean(board.build(state.get(), account))
 
 
+@router.get("/strategy-map")  # 6 Dec 2026: the two validated vol gates as a map
+def get_strategy_map(account: str | None = None) -> dict:
+    from trading_hub.index import strategy_map
+    return _clean(strategy_map.build(state.get(), account))
+
+
 @router.get("/board/graph")
 def get_board_graph(id: str) -> dict:
     from trading_hub.index import board
