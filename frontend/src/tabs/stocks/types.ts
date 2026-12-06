@@ -43,6 +43,7 @@ export type Structure = {
   smsf: string; smsf_note: string; notes: string[]; rules: string[]; greeks: { delta?: number | null; theta?: number | null; vega?: number | null } | null; greeks_note?: string;
   estimated: boolean; entry_cost_pct: number | null; ok: boolean; reason: string; kind: string; summary: string; tv: string | null;
   payoff: { x: number[]; y: number[] } | null; checks: [string, boolean, string][] | unknown[];
+  extra?: { verdict?: string } & Record<string, unknown>;
 };
 
 export type ChartState = { ticker: string; state: string; reasons: string[]; tier: string; close: number; date: string; ma20: number; ma50: number; ma200: number; atr: number; support: number | null; ext_atr: number | null; rsi14: number | null; hedge: boolean; also: string[]; score: number };
