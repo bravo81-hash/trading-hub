@@ -25,7 +25,7 @@ from trading_hub.core import clock
 from trading_hub.risk import graph as G
 from trading_hub.risk import model as M
 
-from . import a14, f49
+from . import a14, conflicts, f49
 from . import service as S
 
 SYMS = ("SPX", "RUT")
@@ -262,7 +262,7 @@ def rows_f49(st, blob, now) -> list[dict]:
     return out
 
 
-def rows_fly(st, account, now) -> tuple[list[dict], dict]:
+def rows_fly(st, account, now, scope: str | None = None) -> tuple[list[dict], dict]:
     from trading_hub.index.fly import engine as FE
     store = S.store_of(st)
     D = S.backtest_data(st)
@@ -273,7 +273,7 @@ def rows_fly(st, account, now) -> tuple[list[dict], dict]:
         ev = []
     for strat in ("fly", "put_bwb", "put_cal", "call_cal"):
         try:
-            r = FE.scan(strat, store, st.settings, account, st.extras.get("positions"), events=ev)
+            r = FE.scan(strat, store, st.settings, account, st.extras.get("positions"), events=ev, scope=scope)
         except (LookupError, ValueError) as e:
             verdicts[strat] = {"status": "missing", "why": str(e)}
             continue
@@ -307,14 +307,22 @@ def rows_fly(st, account, now) -> tuple[list[dict], dict]:
 
 
 # ------------------------------------------------------------------ the board
+def _clash_label(st, scope: str | None) -> dict:
+    """Whose positions the leg-clash check read, for the "checked: ..." label (SPX and RUT read the same cycle)."""
+    chk = conflicts.position_check(st.extras.get("positions"), st.settings, scope, "SPX")
+    return {"status": chk.status, "scope": chk.scope or ("all accounts" if scope is None else f"account {scope}"),
+            "note": chk.note}
+
+
 def build(st, account: str | None = None, now: datetime | None = None) -> dict:
     now = clock.now_et(now)
     store = S.store_of(st)
     blob = a14.load_chain(store)
     acct = S.account_mode(st, account)
+    scope = S.clash_scope(account)
     w = weights(st.settings)
     raw = rows_a14(st, blob, now) + rows_f49(st, blob, now)
-    fly_rows, verdicts = rows_fly(st, acct, now)
+    fly_rows, verdicts = rows_fly(st, acct, now, scope)
     raw += fly_rows
     rv = S.rv20(store)
     ts_gate = _ts_gate(store, blob)
@@ -328,7 +336,7 @@ def build(st, account: str | None = None, now: datetime | None = None) -> dict:
             unpriced.append({"id": rid, "family": r["family"], "why": m["why"]})
             continue
         if r["family"] in ("a14", "f49"):
-            S.decorate(st, [r["src"]], r["sym"], acct)
+            S.decorate(st, [r["src"]], r["sym"], acct, scope)
             r["blocked"] = bool(r["src"].get("blocked"))
         r["gates"] = [ts_gate] + r["gates"]
         if r["family"] in ("a14", "f49"):
@@ -356,7 +364,7 @@ def build(st, account: str | None = None, now: datetime | None = None) -> dict:
             "why": None if rows else "No candidates yet: fetch the chain (TWS) and load the Market history.",
             "rows": rows, "unpriced": unpriced, "heat": heat(rows), "picks": picks(rows), "verdicts": verdicts,
             "why_not_bwb": why_not_bwb(rows, unpriced, verdicts), "alerts": regime_alerts(st, S.backtest_data(st)),
-            "weights": w, "account": acct, "chain_ts": (blob or {}).get("ts"), "context": context(st, blob, now),
+            "weights": w, "account": acct, "clash_check": _clash_label(st, scope), "chain_ts": (blob or {}).get("ts"), "context": context(st, blob, now),
             "basis": "Score weights from the 2009-26 backtest (fitted 2009-17, tested 2018-26): the score orders the "
                      "shortlist, the gates decide whether to trade (the #1 pick did no better than the average candidate out of "
                      "sample). Edge, P(profit), theta: model prices at the chain's mids and IVs. History: 2009+ replay "

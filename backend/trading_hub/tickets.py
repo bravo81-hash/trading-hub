@@ -13,6 +13,7 @@ from datetime import datetime
 
 from trading_hub.core import clock, db, smsf
 from trading_hub.core.tws import port_mode
+from trading_hub.index import conflicts as clash
 
 db.migration("stage:1", """
 CREATE TABLE IF NOT EXISTS stage_tickets (
@@ -80,8 +81,21 @@ def _combo(c: dict, symbol: str) -> dict:
     return {"name": str(c.get("name") or "Combo")[:80], "legs": legs, "limit": round(float(lim), 2)}
 
 
-def create(con, settings: dict, body: dict, now: datetime | None = None) -> dict:
-    """A new ticket from Index. Checks the SMSF rules for the account (core/smsf.guard) up front."""
+def clash_check(settings: dict | None, account: str, symbol: str, combos: list[dict], positions: dict | None) -> dict:
+    """A13 on the server: the ticket's legs against the account's IBKR positions and the avoid list.
+    Raises TicketError on a blocking clash (opposite side, avoid list, or same side with `index.skip_same_side`)."""
+    chk = clash.position_check(positions, settings, account, symbol)
+    found = clash.find_conflicts([lg for c in combos for lg in c["legs"]], chk,
+                                 bool(clash.cfg(settings).get("skip_same_side", False)))
+    blocking = [c for c in found if c.blocking]
+    if blocking:
+        raise TicketError("leg clash, not staged: " + "; ".join(c.text for c in blocking[:3]))
+    return {"status": chk.status, "scope": chk.scope, "summary": chk.summary, "flags": [c.text for c in found]}
+
+
+def create(con, settings: dict, body: dict, now: datetime | None = None, positions: dict | None = None) -> dict:
+    """A new ticket from Index. Checks the SMSF rules for the account (core/smsf.guard) and the A13 leg clash against
+    that account's IBKR positions (`positions` = the C1 cycle) up front. A clash is refused (422), whatever the UI showed."""
     if body.get("source") not in SOURCES:
         raise TicketError("only Index can send a candidate to Stage")
     symbol = str(body.get("symbol") or "").upper()
@@ -100,12 +114,13 @@ def create(con, settings: dict, body: dict, now: datetime | None = None) -> dict
         smsf.guard(account, symbol, [lg for c in combos for lg in c["legs"]], settings, today=clock.us_date(now))
     except ValueError as e:
         raise TicketError(str(e)) from e
+    check = clash_check(settings, account, symbol, combos, positions)
     cur = con.execute(
         "INSERT INTO stage_tickets (created, source, strategy, account, symbol, name, quantity, combos, note) VALUES (?,?,?,?,?,?,?,?,?)",
         (clock.now_et(now).isoformat(timespec="seconds"), body["source"], body.get("strategy"), account, symbol,
          str(body.get("name") or "Index candidate")[:120], qty, json.dumps(combos), body.get("note")))
     con.commit()
-    return get(con, cur.lastrowid)
+    return {**get(con, cur.lastrowid), "clash_check": check}
 
 
 def _row(r) -> dict:

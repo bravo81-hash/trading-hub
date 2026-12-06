@@ -124,9 +124,17 @@ def account_mode(st, account: str | None) -> str:
     return (account or (st.settings or {}).get("default_account") or "MGN").upper()
 
 
-def decorate(st, cands: list[dict], underlying: str, account: str) -> dict:
-    """A13 conflicts and SMSF status on each candidate (with `legs`); returns the position-check summary."""
-    chk = conflicts.position_check(st.extras.get("positions"), st.settings, account, underlying)
+def clash_scope(account: str | None) -> str | None:
+    """The accounts the A13 leg-clash check reads: the picked alias, or None = every account when "All" (or nothing)
+    is picked. Unlike `account_mode`, never falls back to the default account: FLY read every account TWS could see."""
+    a = (account or "").strip().upper()
+    return None if not a or a == "ALL" else a
+
+
+def decorate(st, cands: list[dict], underlying: str, account: str, scope: str | None) -> dict:
+    """A13 conflicts and SMSF status on each candidate (with `legs`); returns the position-check summary.
+    ``account`` = account_mode (SMSF rules); ``scope`` = clash_scope (whose positions are checked)."""
+    chk = conflicts.position_check(st.extras.get("positions"), st.settings, scope, underlying)
     conflicts.annotate(cands, chk, st.settings)
     for c in cands:
         if smsf.is_smsf(account):
