@@ -40,3 +40,20 @@ def test_zero_or_negative_close_is_flagged_and_flags_refresh_when_corrected():
     assert [s["date"] for s in st.suspects()] == ["d2"]
     st.put_index([("RUT", "d2", 2405.0)])  # a corrected close replaces it: the flag goes away
     assert st.suspects() == []
+
+
+def test_shell_shows_an_unconfirmed_newest_day_jump(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from trading_hub import state
+    from trading_hub.app import app
+
+    st = state.get()
+    s = Store(st.con, st.lock)
+    s.put_index([("XSP", "2026-12-03", 680.0), ("XSP", "2026-12-04", 500.0)])  # -26.5%, nothing after it yet
+    body = TestClient(app, base_url="http://localhost:8800").get("/api/shell").json()
+    u = [x for x in body["unconfirmed_closes"] if x["symbol"] == "XSP"]
+    assert u and u[0]["date"] == "2026-12-04" and u[0]["change_pct"] == -26.47
+    s.put_index([("XSP", "2026-12-05", 505.0)])  # the next close stays down: a real move, no longer flagged
+    body = TestClient(app, base_url="http://localhost:8800").get("/api/shell").json()
+    assert not [x for x in body["unconfirmed_closes"] if x["symbol"] == "XSP"]

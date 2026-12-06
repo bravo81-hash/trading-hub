@@ -117,8 +117,21 @@ def shell() -> dict:
         "tws": tws,
         "staging_enabled": bool(s.get("staging", {}).get("enabled", False)),
         "configured": configured,  # False until settings.local.yaml has real account IDs
+        "unconfirmed_closes": _unconfirmed_closes(st),
         "token": security.TOKEN,
     }
+
+
+def _unconfirmed_closes(st) -> list[dict]:
+    """Newest-day index closes flagged as a >25% jump with no later close yet: maybe a bad print, maybe a real crash.
+    They are left out of every series() read until the next close settles it, so the shell shows them (never silent)."""
+    try:
+        rows = MarketStore(st.con, st.lock).query(
+            "SELECT symbol, date, close, prev FROM index_suspect WHERE next IS NULL AND close > 0 AND prev > 0 ORDER BY date DESC, symbol")
+    except Exception:  # noqa: BLE001 - table missing on a fresh DB, or a read failure: show nothing rather than break the shell
+        return []
+    return [{"symbol": r["symbol"], "date": r["date"], "close": r["close"], "prev": r["prev"],
+             "change_pct": round(100 * (r["close"] / r["prev"] - 1), 2)} for r in rows]
 
 
 @app.get("/api/freshness")

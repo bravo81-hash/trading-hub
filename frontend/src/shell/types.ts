@@ -10,6 +10,8 @@ export type Shell = {
   tws: { port: number | null; connected: boolean; mode: "live" | "paper" | "unknown"; readonly: boolean; last_error: string | null; client_id: number | null };
   staging_enabled: boolean;
   configured: boolean;
+  /** Newest index closes that jumped >25% with no next close yet: left out of charts until confirmed (index_suspect). */
+  unconfirmed_closes?: { symbol: string; date: string; close: number; prev: number; change_pct: number }[];
   token: string;
 };
 
