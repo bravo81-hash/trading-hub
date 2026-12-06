@@ -83,6 +83,15 @@ export function Badge({ n, hot }: { n?: number | null; hot?: boolean }) {
 }
 
 /** Sub-tabs as pills. The parent keeps the value in the URL hash (see useRoute). */
+/** Second-level view switch inside a panel (an underline, lighter than the SubTabs pills). */
+export function ITabs<T extends string>({ items, value, onChange }: { items: { id: T; label: ReactNode }[]; value: T; onChange: (v: T) => void }) {
+  return (
+    <div className="itabs" role="tablist" style={{ borderBottom: "none" }}>
+      {items.map((x) => <button key={x.id} role="tab" aria-selected={value === x.id} className={value === x.id ? "on" : ""} onClick={() => onChange(x.id)}>{x.label}</button>)}
+    </div>
+  );
+}
+
 export function SubTabs<T extends string>({ items, value, onChange }: { items: { id: T; label: string; badge?: number }[]; value: T; onChange: (id: T) => void }) {
   return (
     <div className="subtabs" role="tablist">

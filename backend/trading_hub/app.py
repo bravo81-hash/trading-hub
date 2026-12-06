@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -25,6 +26,7 @@ from trading_hub.core import clock, respcache, security
 from trading_hub.core.single_instance import InstanceLock
 from trading_hub.core.tws import TwsService, port_mode
 from trading_hub.market import service as market_service
+from trading_hub.market.store import Store as MarketStore
 from trading_hub.system import update
 
 TABS = ["session", "positions", "risk", "market", "index", "stocks", "review"]
@@ -34,6 +36,10 @@ TABS = ["session", "positions", "risk", "market", "index", "stocks", "review"]
 async def lifespan(_: FastAPI):
     st = state.get()
     lock = InstanceLock(config.root() / "data" / "trading_hub.lock").acquire()  # N4
+    try:  # flag bad index prints already in the history (kept in index_daily, left out of every series read)
+        MarketStore(st.con, st.lock).check_closes()
+    except Exception:
+        logging.getLogger(__name__).exception("bad-close check at start-up failed")
     if (st.settings.get("tws", {}) or {}).get("autoconnect", True):
         st.tws = TwsService(st.settings, on_ok=lambda: st.fresh.ok("tws"),
                             on_fail=lambda why: st.fresh.failed("tws", why))

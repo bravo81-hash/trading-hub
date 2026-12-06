@@ -7,13 +7,15 @@ expiry_summary / tenor_daily, and a small key-value table for caches and timesta
 """
 from __future__ import annotations
 
+import logging
+import math
 import sqlite3
 import threading
 from collections.abc import Iterable, Sequence
 
 import pandas as pd
 
-from trading_hub.core import db
+from trading_hub.core import clock, db
 
 # from: OD desk/db.py:9 (schema), market.py:59 (bars_daily)
 db.migration("market:1", """
@@ -27,6 +29,44 @@ CREATE TABLE IF NOT EXISTS expiry_summary (snap_id INTEGER, symbol TEXT, date TE
 CREATE INDEX IF NOT EXISTS ix_es ON expiry_summary (symbol, date);
 CREATE TABLE IF NOT EXISTS tenor_daily (symbol TEXT, date TEXT, tenor INTEGER, atm_iv REAL, p25_iv REAL, p10_iv REAL, c25_iv REAL, PRIMARY KEY (symbol, date, tenor))
 """)
+
+
+# Bad-close flags (Grok's 6 Dec audit): a price-index close that jumps more than 25% from the day before and
+# (when the next day is stored) jumps back is a bad print, not a market move (SPX's worst day, Oct 1987, was -20.5%).
+# The row stays in index_daily untouched; the flag only hides it from series() readers, and can be cleared.
+db.migration("market:2", """
+CREATE TABLE IF NOT EXISTS index_suspect (symbol TEXT, date TEXT, close REAL, prev REAL, next REAL, reason TEXT, flagged TEXT,
+  PRIMARY KEY (symbol, date))
+""")
+
+log = logging.getLogger(__name__)
+PRICE_INDEXES = {"SPX", "RUT", "NDX", "DJI", "XSP"}  # vol indices (VIX can double in a day) and breadth % are not checked
+MAX_CLOSE_JUMP = 0.25  # |log return|, same bound as index.a14.MAX_INDEX_LOG_RETURN
+
+
+def find_bad_closes(rows: Sequence[tuple[str, float]]) -> list[dict]:
+    """rows = [(date, close)] in date order -> the closes that look like bad prints.
+
+    A close is bad when it is not a positive number, or when it jumps more than MAX_CLOSE_JUMP from the previous good
+    close and, if a later close exists, that later close is back within MAX_CLOSE_JUMP of the previous good close."""
+    out, prev = [], None
+    for i, (d, c) in enumerate(rows):
+        if c is None or not math.isfinite(c) or c <= 0:
+            out.append({"date": d, "close": c, "prev": prev, "next": None, "reason": "not a positive price"})
+            continue
+        if prev is not None and abs(math.log(c / prev)) > MAX_CLOSE_JUMP:
+            nxt = next((x for _d, x in rows[i + 1:] if x is not None and math.isfinite(x) and x > 0), None)
+            if nxt is None or abs(math.log(nxt / prev)) <= MAX_CLOSE_JUMP:
+                out.append({"date": d, "close": c, "prev": prev, "next": nxt,
+                            "reason": f"{100 * (c / prev - 1):+.1f}% from the day before" + ("" if nxt is None else ", back the next day")})
+                continue
+        prev = c
+    return out
+
+
+# index_daily without the flagged bad prints (index_suspect); every reader of closes goes through this.
+SERIES_SQL = ("SELECT d.date AS date, d.close AS close FROM index_daily d WHERE d.symbol=? "
+              "AND NOT EXISTS (SELECT 1 FROM index_suspect x WHERE x.symbol=d.symbol AND x.date=d.date)")
 
 
 class Store:
@@ -59,13 +99,35 @@ class Store:
     def put_index(self, rows: Iterable[tuple[str, str, float]]) -> int:
         rows = list(rows)
         self.write("INSERT OR REPLACE INTO index_daily (symbol, date, close) VALUES (?,?,?)", rows, many=True)
+        self.check_closes({r[0] for r in rows})
         return len(rows)
 
     def fill_index(self, rows: Iterable[tuple[str, str, float]]) -> int:
         """Like put_index, but never overwrites a close already stored for that date."""
         rows = list(rows)
         self.write("INSERT OR IGNORE INTO index_daily (symbol, date, close) VALUES (?,?,?)", rows, many=True)
+        self.check_closes({r[0] for r in rows})
         return len(rows)
+
+    def check_closes(self, symbols: Iterable[str] | None = None) -> list[dict]:
+        """Re-check stored price-index closes and refresh their bad-close flags. Never changes index_daily."""
+        syms = PRICE_INDEXES if symbols is None else PRICE_INDEXES & set(symbols)
+        found: list[dict] = []
+        for sym in sorted(syms):
+            rows = [(r["date"], r["close"]) for r in self.query("SELECT date, close FROM index_daily WHERE symbol=? ORDER BY date", (sym,))]
+            bad = find_bad_closes(rows)
+            now = clock.now_et().isoformat(timespec="seconds")
+            with self.lock, self.con:
+                self.con.execute("DELETE FROM index_suspect WHERE symbol=?", (sym,))
+                self.con.executemany("INSERT INTO index_suspect VALUES (?,?,?,?,?,?,?)",
+                                     [(sym, b["date"], b["close"], b["prev"], b["next"], b["reason"], now) for b in bad])
+            for b in bad:
+                log.warning("index_daily %s %s close %s flagged as a bad print (%s); kept in the table, left out of series()", sym, b["date"], b["close"], b["reason"])
+            found += [{"symbol": sym, **b} for b in bad]
+        return found
+
+    def suspects(self) -> list[dict]:
+        return self.query("SELECT * FROM index_suspect ORDER BY symbol, date")
 
     def put_bars(self, rows: Iterable[tuple]) -> int:
         rows = list(rows)
@@ -76,11 +138,11 @@ class Store:
     # from: OD desk/history.py:57 (series)
     def series(self, symbol: str, start: str | None = None) -> pd.Series:
         """index_daily closes as a float Series indexed by ISO date string."""
-        sql, args = "SELECT date, close FROM index_daily WHERE symbol=?", [symbol]
+        sql, args = SERIES_SQL, [symbol]
         if start:
-            sql += " AND date>=?"
+            sql += " AND d.date>=?"
             args.append(start)
-        rows = self.query(sql + " ORDER BY date", args)
+        rows = self.query(sql + " ORDER BY d.date", args)
         return pd.Series({r["date"]: r["close"] for r in rows}, dtype=float)
 
     def dseries(self, symbol: str) -> pd.Series:

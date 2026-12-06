@@ -21,10 +21,10 @@ export function Strip({ onRefreshed }: { onRefreshed: () => void }) {
   };
   return (
     <span style={{ display: "flex", gap: 8, alignItems: "center", marginLeft: "auto", minWidth: 0 }}>
-      <span className="note" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{busy ?? (rd.data?.events_feed?.note || "")}</span>
-      <Fresh src="cboe" label="CBOE" /> <Fresh src="yahoo" label="Yahoo" />
+      <span className="note" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }} title={rd.data?.events_feed?.note || undefined}>{busy ?? (rd.data?.events_feed?.note || "")}</span>
+      <span style={{ display: "inline-flex", gap: 6, flexShrink: 0, whiteSpace: "nowrap" }}><Fresh src="cboe" label="CBOE" /> <Fresh src="yahoo" label="Yahoo" /></span>
       <Info text="Pulls CBOE, Yahoo, calendars and breadth members. Missing sources stay missing (never zero)." />
-      <button className="btn" onClick={refresh} disabled={!!busy && busy.startsWith("Refreshing")}>Refresh market data</button>
+      <button className="btn" style={{ whiteSpace: "nowrap" }} onClick={refresh} disabled={!!busy && busy.startsWith("Refreshing")}>Refresh market data</button>
     </span>
   );
 }

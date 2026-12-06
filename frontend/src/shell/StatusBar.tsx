@@ -26,7 +26,7 @@ export function StatusBar({ shell, fresh, account, setAccount }: { shell: Shell 
         <>
           <span className="num"><b>{shell.et} ET</b> · {shell.melbourne} MEL · {SESSION[shell.session]}</span>
           {shell.minutes_to_last_hour != null && (
-            <span className="lh" title="At 14:30 ET the app opens on Index">
+            <span className="lh" title="At 14:30 ET the app opens on Session">
               Last hour in {Math.floor(shell.minutes_to_last_hour / 60)}h{String(shell.minutes_to_last_hour % 60).padStart(2, "0")}m
               <span className="lhbar"><i style={{ width: `${lhPct * 100}%` }} /></span>
             </span>

@@ -27,7 +27,7 @@ export default function MarketTab() {
   return (
     <FreshCtx.Provider value={fresh}>
       <Panel><div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-        <SubTabs items={SUBS.map((s) => ({ id: s.id, label: s.label }))} value={sub} onChange={(id) => go("market", id)} />
+        <div style={{ flexShrink: 0 }}><SubTabs items={SUBS.map((s) => ({ id: s.id, label: s.label }))} value={sub} onChange={(id) => go("market", id)} /></div>
         <Strip onRefreshed={() => setGen((g) => g + 1)} />
       </div></Panel>
       <View key={`${sub}-${gen}`} />
