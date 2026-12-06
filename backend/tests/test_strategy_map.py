@@ -24,6 +24,10 @@ def test_stock_grid_is_the_structurer_plan():
     pull_rich = g[SM.ROW_OF["Pullback to Support"]][2]
     assert "jade" in [x["key"] for x in pull_rich]
     assert [x["caution"] for x in pull_rich if x["key"] == "big_lizard"] == [True]
+    # colour family + SMSF flag ride on each item (same-expiry 4-leg combos are a Check, like the cards)
+    assert all(x["family"] in ("debit", "credit", "combo") for r in g for c in r for x in c)
+    assert {x["key"]: x["smsf"] for x in pull_rich}["jade"] == "Check"
+    assert all(x["smsf"] == "Allowed" for x in g[0][0])
     down = g[SM.ROW_OF["Downtrend / Avoid"]]
     assert all([x["key"] for x in c] == ["bear_ir"] and c[0]["hedge_only"] for c in down)
 
