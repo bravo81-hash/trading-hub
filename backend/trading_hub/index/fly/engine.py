@@ -187,8 +187,9 @@ def market_events(store, now=None, days: int = 120) -> tuple[list[dict], str]:
 
 
 def scan(strategy: str, store, hub_settings: dict, account_mode: str, positions: dict | None,
-         now: datetime | None = None, events: list[dict] | None = None) -> dict:
-    """The payload for /api/index/fly. Raises LookupError when SPX/VIX history is missing."""
+         now: datetime | None = None, events: list[dict] | None = None, scope: str | None = None) -> dict:
+    """The payload for /api/index/fly. Raises LookupError when SPX/VIX history is missing.
+    ``scope``: whose positions the leg-clash check reads (an alias; None = every account, as FLY did)."""
     if strategy not in STRATEGIES:
         raise ValueError(f"strategy must be one of {', '.join(STRATEGIES)}")
     now = clock.now_et(now)
@@ -204,7 +205,7 @@ def scan(strategy: str, store, hub_settings: dict, account_mode: str, positions:
                             as_of=market.as_of, source=market.source)
     mode = "LIVE" if blob else "DEMO"
     notes: list[str] = list((blob or {}).get("notes") or [])
-    pcheck = A.position_check_for(positions, hub_settings, account_mode)
+    pcheck = A.position_check_for(positions, hub_settings, scope)
     base = {"strategy": strategy, "label": S.STRATEGY_LABELS[strategy], "account": account_mode, "account_kind": acct,
             "source": "live" if blob else "model", "chain_ts": (blob or {}).get("ts"), "spot": market.spot,
             "as_of": market.as_of, "banners": [list(b) for b in regime_banners(regime)],
@@ -292,12 +293,13 @@ def _scan_objects(strategy, store, hub_settings, account_mode, now, events) -> d
     return {"items": items, "market": market, "settings": settings}
 
 
-def overview(store, hub_settings: dict, account_mode: str, positions: dict | None, now=None, events=None) -> dict:
+def overview(store, hub_settings: dict, account_mode: str, positions: dict | None, now=None, events=None,
+             scope: str | None = None) -> dict:
     """F9 "Scan all strategies": one row per strategy with its verdict and best pick. from: FLY scan_all_overview."""
     rows = []
     for key in STRATEGIES:
         try:
-            r = scan(key, store, hub_settings, account_mode, positions, now, events)
+            r = scan(key, store, hub_settings, account_mode, positions, now, events, scope=scope)
         except (LookupError, ValueError) as e:
             rows.append({"strategy": key, "label": S.STRATEGY_LABELS[key], "status": "missing", "why": str(e)})
             continue

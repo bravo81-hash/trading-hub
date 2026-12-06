@@ -178,7 +178,7 @@ def held_from_positions(positions: dict | None, account: str | None, underlying:
             continue
         if _root(cls) != underlying.upper() and str(lg.get("underlying") or "").upper() != underlying.upper():
             continue
-        if account and lg.get("account") != account:
+        if account and str(lg.get("account") or "").upper() != account.upper():
             continue
         held.append(HeldContract(expiry=str(lg.get("expiry") or "")[:8], right=lg["right"], strike=float(lg["strike"]),
                                  qty=float(lg["qty"]), account=lg.get("account") or "", trading_class=cls))

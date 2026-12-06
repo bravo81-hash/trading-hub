@@ -33,7 +33,8 @@ def get_tickets() -> dict:
 @router.post("/tickets", dependencies=[Depends(security.require_token)])
 def post_ticket(body: dict = Body(...)) -> dict:
     """Index's "Send to Stage": {source: index, symbol, account, name, strategy, quantity, combos: [{name, legs, limit}]}."""
-    return _run(tickets.create, state.get().settings, body)
+    st = state.get()
+    return _run(tickets.create, st.settings, body, positions=st.extras.get("positions"))
 
 
 @router.post("/tickets/{tid}/confirm", dependencies=[Depends(security.require_token)])

@@ -126,7 +126,7 @@ export function BoardView() {
           </div>
         </div>
         <div className="panel" style={{ display: "flex", flexDirection: "column", gap: 8, minHeight: 0, overflow: "hidden" }}>
-          {cur ? <Detail r={cur} account={account} /> : <p className="muted">Pick a row.</p>}
+          {cur ? <Detail r={cur} account={account} clash={d.clash_check} /> : <p className="muted">Pick a row.</p>}
         </div>
       </div>
     </div>
@@ -197,7 +197,7 @@ function Heat({ d, group, onPick }: { d: J; group: Group; onPick: (id: string) =
   );
 }
 
-function Detail({ r, account }: { r: J; account: string }) {
+function Detail({ r, account, clash }: { r: J; account: string; clash?: J }) {
   const [tab, setTab] = useState<"risk" | "score" | "gates" | "legs">("risk");
   const g = useGet(`/api/index/board/graph?id=${encodeURIComponent(r.id)}`);
   const t = g.data as TG | null;
@@ -215,7 +215,7 @@ function Detail({ r, account }: { r: J; account: string }) {
           : <p className="muted">{g.err ?? "Loading…"}</p>)}
         {tab === "score" && <ScoreParts r={r} />}
         {tab === "gates" && <Gates r={r} />}
-        {tab === "legs" && <LegsStage r={r} account={account} />}
+        {tab === "legs" && <LegsStage r={r} account={account} clash={clash} />}
       </div>
     </>
   );
@@ -267,7 +267,7 @@ function valueTitle(r: J): string {
     `Net ${v.net_pts > 0 ? "+" : ""}${v.net_pts} pts in your favour. ${v.basis}`].join("\n");
 }
 
-function LegsStage({ r, account }: { r: J; account: string }) {
+function LegsStage({ r, account, clash }: { r: J; account: string; clash?: J }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
       {r.legs.map((l: J, i: number) => (
@@ -281,7 +281,13 @@ function LegsStage({ r, account }: { r: J; account: string }) {
         </div>
       ))}
       {r.value?.status === "ok" && <div className="muted" style={{ fontSize: 12 }}>Leg value vs the smile: net {r.value.net_pts > 0 ? "+" : ""}{r.value.net_pts} vol pts in your favour (+ = selling rich, buying cheap). <Tag kind="heuristic" /></div>}
-      <SendToStage combos={combosFor(r.family, r.kind, r.legs)} symbol={r.sym} account={account} strategy={r.family} name={`${r.kind} ${r.sym} ${r.strikes}`} />
+      <div className={clash?.status === "live" ? "muted" : "dn"} style={{ fontSize: 12 }}
+        title="Leg clash check (A13): opposite side of a held contract or the avoid list blocks; Stage refuses it too">
+        Leg clash {clash?.status === "live" ? `checked: ${clash.scope}` : `not checked${clash?.note ? ` (${clash.note})` : ""}`}
+      </div>
+      {r.blocked
+        ? <div className="dn" style={{ fontSize: 13 }}>Can't stage: a leg clashes with a position or the avoid list (see Gates and rules).</div>
+        : <SendToStage combos={combosFor(r.family, r.kind, r.legs)} symbol={r.sym} account={account} strategy={r.family} name={`${r.kind} ${r.sym} ${r.strikes}`} />}
     </div>
   );
 }

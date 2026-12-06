@@ -94,7 +94,7 @@ def get_a14(symbol: str = "SPX", account: str | None = None, exit_days: int | No
     out["candidates"] = cands[:top]
     out["sorted_by"] = key
     acct = S.account_mode(st, account)
-    out["positions"] = S.decorate(st, out["candidates"], sym, acct)
+    out["positions"] = S.decorate(st, out["candidates"], sym, acct, S.clash_scope(account))
     out["account"] = acct
     out["stats"] = {k: stats[k] for k in ("by_dte", "by_trend", "n")}
     out["journal"] = {"status": J["status"], "why": J["why"]}
@@ -121,7 +121,7 @@ def get_a14_next(account: str | None = None) -> dict:
     for sym in SYMS:
         n = a14.next_id(sym, blob, D, nav, tr.get(sym))
         if n:
-            S.decorate(st, [n], sym, acct)
+            S.decorate(st, [n], sym, acct, S.clash_scope(account))
         out[sym] = n
     today = clock.us_date()
     return _clean({"status": "ok" if blob else "missing", "next": out, "nav": nav, "nav_missing": nav is None,
@@ -139,7 +139,7 @@ def get_f49(account: str | None = None) -> dict:
     acct = S.account_mode(st, account)
     for sym, v in out.items():
         if v.get("cands"):
-            v["positions"] = S.decorate(st, v["cands"], sym, acct)
+            v["positions"] = S.decorate(st, v["cands"], sym, acct, S.clash_scope(account))
     return _clean({"status": "ok" if blob else "missing", "card": f49.card(), "scan": out, "nav": nav, "account": acct,
                    **_chain_meta(st, blob)})
 
@@ -203,7 +203,7 @@ def get_pick(account: str | None = None, exit_days: int = Query(14, ge=1, le=60)
     for c in cells:
         group = [x for x in [c["best"], *c["alts"]] if x]
         if group:
-            c["positions"] = S.decorate(st, group, c["sym"], acct)
+            c["positions"] = S.decorate(st, group, c["sym"], acct, S.clash_scope(account))
     return _clean({"status": "ok", **out, "cells": cells, "account": acct, "journal": {"status": J["status"], "why": J["why"]},
                    **_chain_meta(st, blob)})
 
@@ -298,7 +298,8 @@ def get_fly(strategy: str = Query("fly", pattern=FLY_STRATS), account: str | Non
     store = S.store_of(st)
     acct = S.account_mode(st, account)
     try:
-        out = FE.scan(strategy, store, st.settings, acct, st.extras.get("positions"), events=_fly_events(store))
+        out = FE.scan(strategy, store, st.settings, acct, st.extras.get("positions"), events=_fly_events(store),
+                      scope=S.clash_scope(account))
     except LookupError as e:
         return _clean({"status": "missing", "why": str(e), "strategy": strategy, "account": acct})
     return _clean(out)
@@ -323,7 +324,7 @@ def get_fly_overview(account: str | None = None) -> dict:
     from trading_hub.index.fly import engine as FE
     st = state.get()
     store = S.store_of(st)
-    return _clean(FE.overview(store, st.settings, S.account_mode(st, account), st.extras.get("positions"),
+    return _clean(FE.overview(store, st.settings, S.account_mode(st, account), st.extras.get("positions"), scope=S.clash_scope(account),
                               events=_fly_events(store)))
 
 
