@@ -750,7 +750,7 @@ def _credit_stop(st: Structure) -> str:
 BIG_LIZARD_VERDICT = ("Not recommended (Claude's review, 6 Dec 2026). It sells the at-the-money put, so it takes far more "
                       "downside than the jade lizard for the bigger credit, with no room to roll the call spread down. No stock "
                       "option history to test it; the closest tested trade (short SPX jade) was break-even after costs, and "
-                      "stock premium-selling ranked low on return on capital. Built defined-risk (a put wing) so it fits the SMSF.")
+                      "stock premium-selling ranked low on return on capital. Built defined-risk (a put wing); for the SMSF, confirm IBKR accepts the 4-leg combo in its order preview.")
 BIG_LIZARD_FLOOR = 0.10   # keep at least this share of the credit as the guaranteed gain above the call wing
 
 
@@ -1657,7 +1657,7 @@ def smsf_tag(st: Structure, tier: str, settings: dict) -> Structure:
             # v2.4.7: verified by the user via IBKR's order preview on SPY (26 Nov 2026): no 'unverified' flag any more
             if tier == "Index / Liquid ETF" or long_dte > 180:
                 st.extra["smsf_verified"] = "SMSF verified (SPY long-dated ITM diagonal, IBKR order preview, 26 Nov 2026)"
-    elif st.key in ("asym_ir", "jade", "bear_ir", "iron_condor"):
+    elif st.key in ("asym_ir", "jade", "bear_ir", "iron_condor", "big_lizard"):
         st.smsf, st.smsf_note = "Check", "SMSF: confirm IBKR accepts this same-expiry 4-leg combo (its order preview is the final word)."
     else:
         st.smsf, st.smsf_note = "Allowed", "Defined-risk vertical/long calls: fine in both accounts."

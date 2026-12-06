@@ -23,7 +23,7 @@ CASH_INDEXES = ("SPX", "RUT", "XSP", "NDX", "VIX", "DJX", "OEX", "XEO", "MRUT", 
 # index option trading classes that settle on the same index. Explicit, because a prefix test would catch
 # ETFs such as SPXL, SPXU or VIXY, which are physically settled
 CASH_CLASSES = ("SPXW", "SPXPM", "RUTW", "NDXP", "VIXW", "XSPW", "MRUTW")
-CHECK_KINDS = frozenset({"asym_ir", "jade", "bear_ir", "iron_condor"})
+CHECK_KINDS = frozenset({"asym_ir", "jade", "bear_ir", "iron_condor", "big_lizard"})
 
 ALLOWED, BLOCKED, CHECK = "Allowed", "Blocked", "Check"
 

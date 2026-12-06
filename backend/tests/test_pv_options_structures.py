@@ -260,7 +260,8 @@ def test_big_lizard_shape_zero_upside_and_verdict(raw, S):
     assert _payoff_above(st) >= 0                                                              # no upside loss at mid
     assert st.extra["verdict"].startswith("Not recommended")
     assert any(r.startswith("Stop: close at a loss of 3x") for r in st.rules)
-    assert st.smsf == "Allowed"
+    OB.smsf_tag(st, "Index / Liquid ETF", S)
+    assert st.smsf == "Check"          # same-expiry 4-leg combo, like the jade (Grok review, PR 70)
 
 
 def _payoff_above(st):
