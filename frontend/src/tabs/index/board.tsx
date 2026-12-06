@@ -134,24 +134,24 @@ export function BoardView() {
 }
 
 function BoardTable({ rows, sel, onPick }: { rows: J[]; sel: string | null; onPick: (id: string) => void }) {
-  const th = { textAlign: "left" as const, fontWeight: 500, color: "var(--muted)", fontSize: 11, textTransform: "uppercase" as const, letterSpacing: ".04em", padding: "6px 5px", borderBottom: "1px solid var(--line)" };
-  const td = { padding: "6px 5px", borderBottom: "1px solid var(--line2)", whiteSpace: "nowrap" as const, overflow: "hidden", textOverflow: "ellipsis" };
+  const th = { textAlign: "left" as const, fontWeight: 500, color: "var(--muted)", fontSize: 11, textTransform: "uppercase" as const, letterSpacing: ".04em", padding: "6px 4px", borderBottom: "1px solid var(--line)" };
+  const td = { padding: "6px 4px", borderBottom: "1px solid var(--line2)", whiteSpace: "nowrap" as const, overflow: "hidden", textOverflow: "ellipsis" };
   const R = { ...td, textAlign: "right" as const };
   return (
     <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
       <thead><tr>
-        <th style={{ ...th, width: "21%" }}>Structure</th><th style={{ ...th, width: "16%" }}>Strikes</th><th style={{ ...th, width: "14%" }}>Expiry</th>
-        <th style={{ ...th, textAlign: "right" }} title="Net at the mids: + debit you pay, − credit you receive (US$ per lot)">Cost</th>
-        <th style={{ ...th, textAlign: "right" }}>Max loss</th><th style={{ ...th, textAlign: "right" }}>θ / day</th>
-        <th style={{ ...th, textAlign: "right" }} title="Model, at the planned exit">P(profit)</th><th style={{ ...th, width: 72 }}>Gates</th>
-        <th style={{ ...th, textAlign: "right", width: 48 }} title="0 to 100, same scale for every structure">Score</th>
+        <th style={{ ...th, width: "20%" }}>Structure</th><th style={{ ...th, width: "16%" }}>Strikes</th><th style={{ ...th, width: "14%" }}>Expiry</th>
+        <th style={{ ...th, textAlign: "right", width: 66 }} title="Net at the mids: + debit you pay, − credit you receive (US$ per lot)">Cost</th>
+        <th style={{ ...th, textAlign: "right", width: 66 }}>Max loss</th><th style={{ ...th, textAlign: "right", width: 50 }}>θ / day</th>
+        <th style={{ ...th, textAlign: "right", width: 48 }} title="P(profit): model, at the planned exit">POP</th><th style={{ ...th, width: 70 }}>Gates</th>
+        <th style={{ ...th, textAlign: "right", width: 44 }} title="0 to 100, same scale for every structure">Score</th>
       </tr></thead>
       <tbody>
         {rows.map((r) => (
           <tr key={r.id} onClick={() => onPick(r.id)} style={{ cursor: "pointer", background: r.id === sel ? "var(--sel-bg)" : undefined, opacity: r.stale ? 0.55 : 1 }}>
             <td style={td}>
               <span style={{ padding: "1px 7px", borderRadius: 9, fontSize: 11, border: `1px solid var(${TAG[r.family]})`, color: `var(${TAG[r.family]})` }}>{r.kind}</span>{" "}
-              <span className="muted">{r.sym}</span>{r.rule && <span className="up" style={{ fontSize: 11 }}> ✓ rule</span>}
+              <span className="muted">{r.sym}</span>{r.rule && <span className="up" style={{ fontSize: 11 }} title="Matches a rule card"> ✓</span>}
               {r.blocked && <span className="dn" style={{ fontSize: 11 }}> conflict</span>}
             </td>
             <td style={{ ...td, fontWeight: 600 }} title={valueTitle(r)}>{r.strikes}{r.value?.legs?.some((x: J) => x.tag) &&
