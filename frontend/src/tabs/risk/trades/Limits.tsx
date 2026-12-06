@@ -4,7 +4,7 @@ import { postJSON } from "../../../ui/api";
 import { Banner, Column, Panel, Pill, RuleId, Table, Tile, V } from "../../../ui/components";
 import { day, money, num, pct, pnl, signClass, timeET } from "../../../ui/fmt";
 import { useHub } from "../../../shell/context";
-import { Head, State, grid } from "./common";
+import { Head, ITabs, State, grid, usePaged } from "./common";
 import { Cap, LimitAcct, LimitChange, LimitsConfig, LimitsResp, useRisk } from "./data";
 
 const shown = (v: LimitsConfig["values"][string]) => (v == null ? null : typeof v === "number" ? String(v) : Object.entries(v).map(([k, x]) => `${k} ${x}`).join(" · "));
@@ -15,23 +15,26 @@ export default function LimitsView() {
   const accts = data?.accounts?.filter((a) => account === "All" || a.label === account) ?? null;
   const alerts = accts?.flatMap((a) => a.alerts.map((t) => `${a.label}: ${t}`)) ?? [];
   const unchecked = accts?.filter((a) => !a.checked) ?? [];
+  const [view, setView] = useState<"check" | "change">("check");
+  const pend = data?.config?.pending.length ?? 0;
 
   return (
     <>
-      <Panel title="Limits" info="Worst cases are intrinsic (at expiry, any price). Information only: nothing here closes, blocks or sizes a trade." right={<Head m={data} />}>
+      <Panel title="Limits" info="Worst cases are intrinsic (at expiry, any price). Information only: nothing here closes, blocks or sizes a trade."
+        right={<><ITabs items={[{ id: "check", label: "By account" }, { id: "change", label: <>Change limits{pend > 0 && <> <Pill tone="a">{pend} pending</Pill></>}</> }]} value={view} onChange={setView} /><span style={{ marginLeft: "auto" }}><Head m={data} /></span></>}>
         <State m={data} err={err} />
         {alerts.length > 0 && <Banner tone="r" title={`${alerts.length} limit alert${alerts.length > 1 ? "s" : ""}`}>{alerts.join(" · ")}</Banner>}
         {data?.status === "ok" && accts && accts.length === 0 && <Banner tone="n" title="No account was checked">{account === "All" ? "No account has a priced trade in the inputs." : `No priced trade for ${account} in the inputs.`} Nothing is shown as inside its limits.</Banner>}
         {unchecked.length > 0 && <Banner tone="a" title={`Can't check ${unchecked.map((a) => a.label).join(", ")}`}>{unchecked.map((a) => `${a.label}: ${a.reason}`).join(" · ")}. Missing is not a pass.</Banner>}
         {accts && accts.length > 0 && alerts.length === 0 && unchecked.length === 0 && <Banner tone="g" title="Every account is inside its limits" />}
       </Panel>
-      {accts && <div style={grid(`repeat(${Math.max(1, accts.length)}, minmax(0, 1fr))`)}>{accts.map((a) => <Account key={a.label} a={a} />)}</div>}
-      {data?.config && <Form cfg={data.config} onSaved={reload} />}
+      {view === "check" && accts && <div style={grid(`repeat(${Math.max(1, accts.length)}, minmax(0, 1fr))`)}>{accts.map((a) => <Account key={a.label} a={a} narrow={accts.length > 1} />)}</div>}
+      {view === "change" && data?.config && <Form cfg={data.config} onSaved={reload} />}
     </>
   );
 }
 
-function Account({ a }: { a: LimitAcct }) {
+function Account({ a, narrow }: { a: LimitAcct; narrow: boolean }) {
   const s = a.stress;
   const r = a.a14;
   const capCols: Column<Cap>[] = [
@@ -42,9 +45,10 @@ function Account({ a }: { a: LimitAcct }) {
     { key: "o", label: "", render: (c) => <>{c.over && <Pill tone="r">over</Pill>} {c.open_ended > 0 && <Pill tone="a">{c.open_ended} open-ended</Pill>} {c.unpriced > 0 && <Pill tone="n">{c.unpriced} unpriced</Pill>}</> },
   ];
   const stressFill = s.pct != null && s.limit ? s.pct / s.limit : 0;
+  const [caps, capPager] = usePaged(a.caps, narrow ? 5 : 8);
   return (
     <Panel title={a.label} right={<>{a.over ? <Pill tone="r">over a limit</Pill> : a.alerts.length ? <Pill tone="a">{a.alerts.length} alert{a.alerts.length > 1 ? "s" : ""}</Pill> : !a.checked ? <span title={a.unchecked_reasons.join("; ")}><Pill tone="a">can't check: {a.reason}</Pill></span> : <Pill tone="g">inside</Pill>}<span className="muted num" style={{ marginLeft: 8 }}>NAV {money(a.nav_usd) ?? "—"}</span></>}>
-      <div className="tiles">
+      <div className={`tiles${narrow ? " compact" : ""}`}>
         <Tile label={`Stress: ±${num(s.move, 0)}% day`} info={`The worse side of an SPX ±${s.move}% day (RUT ${num(1.2 * s.move, 1)}%), ${s.mode}, as % of NAV. Sticky strike beside it.`}
           value={pct(s.pct)} why="needs NAV" valueClass={s.limit != null && s.pct != null && s.pct > s.limit ? "dn" : ""}
           sub={<>limit <V v={pct(s.limit)} why="no stress limit set" /> · strike {pct(s.strike_pct) ?? "—"}</>} meter={s.limit ? { fill: stressFill, tone: stressFill > 1 ? "r" : stressFill > 0.8 ? "a" : "g", limit: 1 } : undefined} />
@@ -64,8 +68,8 @@ function Account({ a }: { a: LimitAcct }) {
           {r.over.length > 0 && <Banner tone="r" title="Ids over the 7.5% worst case">{r.over.map((o) => `${o.name} ${pct(o.pct) ?? "—"}${o.before ? " (opened before the rule)" : ""}`).join(" · ")}</Banner>}
         </>
       )}
-      <div className="ph" style={{ marginTop: 10 }}><h3>Worst-case caps</h3></div>
-      <Table columns={capCols} rows={a.caps} rowKey={(c) => c.key} empty="No capped strategies open." />
+      <div className="ph" style={{ marginTop: 10 }}><h3>Worst-case caps</h3>{capPager}</div>
+      <Table columns={capCols} rows={caps} rowKey={(c) => c.key} empty="No capped strategies open." />
     </Panel>
   );
 }
@@ -89,6 +93,7 @@ function Form({ cfg, onSaved }: { cfg: LimitsConfig; onSaved: () => void }) {
       setVal(""); onSaved();
     }).catch((e) => setMsg({ ok: false, text: String(e.message ?? e) })).finally(() => setBusy(false));
   };
+  const [log, logPager] = usePaged([...cfg.pending, ...cfg.log.filter((l) => !cfg.pending.some((p) => p.id === l.id))], 12);
   const logCols: Column<LimitChange>[] = [
     { key: "m", label: "Made", render: (c) => `${day(c.made)} ${timeET(c.made) ?? ""}` },
     { key: "k", label: "Limit", render: (c) => cfg.names[c.key] ?? c.key },
@@ -116,8 +121,8 @@ function Form({ cfg, onSaved }: { cfg: LimitsConfig; onSaved: () => void }) {
           {keys.map((k) => <Fragment key={k}><span className="muted">{cfg.names[k]}</span><V v={shown(cfg.values[k])} why="not set" /></Fragment>)}
         </div>
       </Panel>
-      <Panel title="Pending and recent changes">
-        <Table columns={logCols} rows={[...cfg.pending, ...cfg.log.filter((l) => !cfg.pending.some((p) => p.id === l.id))]} rowKey={(c) => String(c.id)} empty="No changes yet." />
+      <Panel title="Pending and recent changes" right={logPager}>
+        <Table columns={logCols} rows={log} rowKey={(c) => String(c.id)} empty="No changes yet." />
       </Panel>
     </div>
   );

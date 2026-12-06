@@ -5,7 +5,7 @@ import { Chart } from "../../../ui/Chart";
 import { Column, Panel, Pill, SubTabs, Table, Tile, V } from "../../../ui/components";
 import { day, greek, money, num, pct, pnl, signClass } from "../../../ui/fmt";
 import { useHub } from "../../../shell/context";
-import { Head, Knob, State, grid, tok } from "./common";
+import { Head, Knob, State, grid, tok, usePaged } from "./common";
 import { TradeGraph as TG, TradesResp, acctParam, ok, useRisk } from "./data";
 
 /** Underlying levels where a curve crosses zero (linear between grid points). */
@@ -28,6 +28,7 @@ export default function TradeGraphView() {
   const { data, err } = useRisk<TradesResp>("/api/risk/trades", { days, dv, range, account: acctParam(account) }, refreshTick);
   const trades = data?.status === "ok" ? data.trades : null;
   const cur = trades?.find((t) => t.id === sel) ?? trades?.[0] ?? null;
+  const [rows, pager] = usePaged(trades, 7);
 
   const cols: Column<TG>[] = [
     { key: "n", label: "Trade", render: (t) => <b>{t.trade.name}</b> },
@@ -45,17 +46,16 @@ export default function TradeGraphView() {
 
   return (
     <>
-      <Panel title="Risk graph per trade" info="Every open ONE trade repriced with Black-Scholes at its legs' own IVs (model). T+N is frozen at the trade's first expiry. RUT moves 1.2 × the % on the axis." right={<Head m={data} />}>
-        <div style={{ display: "flex", gap: 18, alignItems: "center", flexWrap: "wrap" }}>
+      <Panel title="Risk graph per trade" info="Every open ONE trade repriced with Black-Scholes at its legs' own IVs (model). T+N is frozen at the trade's first expiry. RUT moves 1.2 × the % on the axis."
+        right={<><span style={{ display: "inline-flex", gap: 18, alignItems: "center" }}>
           <Knob label="IV shift" v={dv} set={setDv} min={-10} max={20} fmt={(v) => `${v > 0 ? "+" : ""}${v} pts`} />
           <Knob label="Range" v={range} set={setRange} min={3} max={25} fmt={(v) => `±${v}%`} />
-        </div>
-      </Panel>
+        </span><span style={{ marginLeft: "auto" }}><Head m={data} /></span></>}>{null}</Panel>
       <State m={data} err={err} />
       {trades && (
         <div style={grid("minmax(0, 1.25fr) minmax(0, 1fr)")}>
-          <Panel title="Open trades" info="Click a trade to draw it; the ⓘ drawer shows its legs.">
-            <Table columns={cols} rows={trades} rowKey={(t) => t.id} selected={cur?.id ?? null}
+          <Panel title="Open trades" info="Click a trade to draw it; the ⓘ drawer shows its legs." right={pager}>
+            <Table columns={cols} rows={rows} rowKey={(t) => t.id} selected={cur?.id ?? null}
               onRowClick={(t) => { setSel(t.id); openDrawer({ title: t.trade.name, sub: `${t.trade.account} · ${t.trade.underlying} · ${BASIS[t.trade.basis]}`, body: <Legs t={t} /> }); }} />
           </Panel>
           {cur && <Graph t={cur} days={days} />}
