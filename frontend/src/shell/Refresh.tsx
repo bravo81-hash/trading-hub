@@ -16,9 +16,9 @@ export type UpdateStatus = {
 };
 
 /** Which step refreshes a freshness source (status-bar and panel chips). Sources with no step aren't clickable. */
-export const SOURCE_STEP: Record<string, string> = {
+export const SOURCE_STEP: Record<string, string | string[]> = {
   ibkr_positions: "positions", one_report: "positions", ibkr_risk: "risk", risk_marks: "risk", ibkr_pnl: "pnl",
-  ibkr_flex: "flex", index_chain: "index_chain", stocks_bars: "macro", yahoo_chains: "held_chains",
+  ibkr_flex: "flex", index_chain: "index_chain", stocks_bars: "macro", yahoo_chains: ["positions", "held_chains"],
   yahoo: "market", stooq: "market", cboe: "market", members: "market", ishares: "market", breadth: "market",
   forexfactory: "heads", tradingview_cal: "heads", fed_fomc: "heads",
 };
@@ -29,7 +29,7 @@ export function tabScope(tab: string, sub: string): { scope: string; label: stri
   if (tab === "risk") return { scope: "risk", label: "Risk & P&L", tip: "Greeks, margin, today's P&L, Flex if due" };
   if (tab === "market") return { scope: "market", label: "Market", tip: "Market data, breadth, CBOE, events" };
   if (tab === "index") return { scope: "index", label: "Index chains", tip: "SPX/RUT chain + the four FLY chains (TWS)" };
-  if (tab === "stocks" && sub === "held") return { scope: "held", label: "Held chains", tip: "Positions + the held names' option chains (TWS, ~1 min)" };
+  if (tab === "stocks" && sub === "held") return { scope: "held", label: "Held chains", tip: "Positions + the held names' option chains (TWS, ~4 min)" };
   if (tab === "stocks" && sub === "macro") return { scope: "macro", label: "Macro", tip: "Macro ETF and driver bars (Yahoo)" };
   if (tab === "stocks") return { scope: "stocks", label: "Find ideas", tip: "Scan + structures (~18 min, runs on the hub)" };
   return null;
@@ -142,7 +142,7 @@ export function RefreshAll({ account, findAge }: { account: string; findAge?: nu
       {menu && r && createPortal(
         <div className="rfa-menu" style={{ top: r.bottom + 4, left: Math.max(8, r.right - 300) }} onMouseLeave={() => setMenu(false)}>
           <button onClick={() => { setMenu(false); void startRefresh({ scope: "quick", account }); }}>
-            <b>Quick</b><span>Positions, risk, P&L, market, heads-up, Flex, Index + FLY + held-stock chains · ~2-3 min</span></button>
+            <b>Quick</b><span>Positions, risk, P&L, market, heads-up, Flex, Index + FLY + held-stock chains · ~5 min</span></button>
           <button onClick={() => { setMenu(false); void startRefresh({ scope: "all", account }); }}>
             <b>Everything</b><span>Quick + expected moves + macro, then starts Find ideas (~18 min, in the background)
               {fa != null && Number.isFinite(fa) ? <em className={fa > 24 ? "wa" : ""}> · ideas built {age(fa * 60)} ago</em> : <em className="wa"> · no Ideas build yet</em>}</span></button>
@@ -181,6 +181,6 @@ export function TabRefresh({ tab, sub, account }: { tab: string; sub: string; ac
 export function refreshSource(source: string, account?: string): boolean {
   const step = SOURCE_STEP[source];
   if (!step) return false;
-  void startRefresh({ steps: [step], account });
+  void startRefresh({ steps: Array.isArray(step) ? step : [step], account });
   return true;
 }
