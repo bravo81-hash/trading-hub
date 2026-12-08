@@ -281,11 +281,11 @@ def stock_exits() -> list[dict]:
            "Adding to a loser turns a planned loss into an unplanned one.", J),
         _r("Held positions", "Above the 50-day: Hold, line at the 50-day − ½ ATR. Below the 50-day but above the 200-day: Review, out on a close below the 20-day low. Below both: Act.",
            "A position not opened on today's signal is judged on the 50-day trail, the tested rule that fits it. A short put in the money is Act whatever the trend.",
-           "The 50-day trail is tested; the 20-day-low and 200-day lines are judgement.", T + "; lines " + J, "Stocks → Held plans"),
+           "The 50-day trail is tested; the 20-day-low and 200-day lines are judgement.", T + "; lines " + J, "Stocks → Held & rolls"),
         _r("Drivers", "Correlation and trend of SPY, the best-matching sector ETF, two peers, the 10-year yield, the dollar, crude and gold. Context and sizing only.",
            "When the sector ETF and the main macro driver both point against the position: half size for new entries, no adds.",
            "Exiting on SPY below its 50-day, VIX ÷ VIX3M at 1.0 or a fading relative strength lowered returns in both halves for every setup: "
-           "by the time the macro signal fires, the stock's own price has usually said it.", "Exit triggers tested; half-size rule " + J, "Stocks → Held plans"),
+           "by the time the macro signal fires, the stock's own price has usually said it.", "Exit triggers tested; half-size rule " + J, "Stocks → Held & rolls"),
     ] + [_r(t.split(":")[0], t.split(":", 1)[1].strip()[:1].upper() + t.split(":", 1)[1].strip()[1:], "Once the stock rule says the thesis is over, this is how the structure gets out.",
             "Structure rules are PV's cards (existing) unless marked judgement.", "PV / " + EXITS) for _, t in X.STRUCTURE_RULES]
     return out

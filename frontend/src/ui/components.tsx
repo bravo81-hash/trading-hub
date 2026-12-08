@@ -1,6 +1,7 @@
 // Shared building blocks (style checklist item 2). Tabs compose these; they don't restyle them.
 import { ReactNode, useEffect } from "react";
 import { age, pnl, signClass } from "./fmt";
+import { SOURCE_STEP, refreshSource } from "../shell/Refresh";
 
 /** Missing data: an em dash with the reason on hover. Never 0, never PASS. */
 export function Missing({ why }: { why: string }) {
@@ -180,16 +181,19 @@ export function TwsText({ text }: { text: string }) {
 }
 
 /** Freshness of one source for a panel header (style checklist item 6). */
-export type FreshState = { label: string; state: "ok" | "stale" | "failed" | "missing"; age_min: number | null; error: string | null; last_ok: string | null };
-const freshTone: Record<FreshState["state"], Tone> = { ok: "g", stale: "a", failed: "r", missing: "n" };
-export function FreshChip({ f, label }: { f: FreshState | null | undefined; label?: string }) {
+/** 8 Dec: "pending" = asked, the other side isn't ready (IBKR still building a Flex statement): amber, never red. */
+export type FreshState = { label: string; state: "ok" | "stale" | "pending" | "failed" | "missing"; age_min: number | null; error: string | null; last_ok: string | null; note?: string | null; source?: string };
+const freshTone: Record<FreshState["state"], Tone> = { ok: "g", stale: "a", pending: "a", failed: "r", missing: "n" };
+/** A source's freshness. Click it to refresh just that source (when the hub has a step for it). */
+export function FreshChip({ f, label, onRefresh }: { f: FreshState | null | undefined; label?: string; onRefresh?: () => void }) {
   const name = label ?? f?.label ?? "source";
-  const cls = f?.state === "stale" ? "chip warn" : f?.state === "failed" ? "chip bad" : "chip";
-  const tip = !f ? "never fetched" : f.error ?? (f.last_ok ? `last update ${f.last_ok}` : "never fetched");
+  const cls = f?.state === "stale" || f?.state === "pending" ? "chip warn" : f?.state === "failed" ? "chip bad" : "chip";
+  const tip = !f ? "never fetched" : f.state === "pending" ? (f.note ?? "waiting") : f.error ?? (f.last_ok ? `last update ${f.last_ok}` : "never fetched");
+  const click = onRefresh ?? (f?.source && SOURCE_STEP[f.source] ? () => { refreshSource(f.source!); } : undefined);
   return (
-    <span className={cls} title={tip}>
+    <span className={`${cls}${click ? " clickable" : ""}`} title={click ? `${tip}\nClick to refresh this source` : tip} onClick={click} role={click ? "button" : undefined}>
       <Dot tone={f ? freshTone[f.state] : "n"} />{name}{" "}
-      {!f || f.state === "missing" ? <Missing why="never fetched" /> : f.state === "failed" ? "failed" : age(f.age_min)}
+      {!f || f.state === "missing" ? <Missing why="never fetched" /> : f.state === "failed" ? "failed" : f.state === "pending" ? (f.note ?? "waiting") : age(f.age_min)}
     </span>
   );
 }

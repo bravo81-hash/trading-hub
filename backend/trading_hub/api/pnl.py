@@ -61,6 +61,8 @@ async def flex_now() -> dict:
     res = await asyncio.to_thread(flex.run, _store(st), st.settings)
     if res.get("ok"):
         st.fresh.ok("ibkr_flex")
+    elif res.get("pending"):
+        st.fresh.pending("ibkr_flex", res["detail"])
     elif flex.key(st.settings):
         st.fresh.failed("ibkr_flex", res.get("error") or "failed")
     return res

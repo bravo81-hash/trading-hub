@@ -50,6 +50,14 @@ class FlexError(Exception):
     pass
 
 
+class FlexPending(FlexError):
+    """IBKR hasn't finished the statement (a LATER code, e.g. 1019 before the morning build). Not an error."""
+
+    def __init__(self, code: str | None, msg: str | None):
+        self.code = code or ""
+        super().__init__(f"IBKR is still building the statement ({msg or 'no reason given'}, code {self.code or '?'})")
+
+
 def key(settings: dict) -> dict | None:
     f = ((settings.get("pnl") or {}).get("flex") or {})
     token, qid = str(f.get("token") or "").strip(), str(f.get("query_id") or "").strip()
@@ -82,16 +90,20 @@ def fetch(token: str, query_id: str, call=_call, sleep=time.sleep) -> ET.Element
     """Ask IBKR to build the statement, then collect it when ready."""
     first = call("SendRequest", token, query_id)
     if first.findtext("Status") != "Success":
+        if first.findtext("ErrorCode") in LATER:
+            raise FlexPending(first.findtext("ErrorCode"), first.findtext("ErrorMessage"))
         raise FlexError(_why(first))
     ref = first.findtext("ReferenceCode")
+    code = msg = None
     for _ in range(TRIES):
         root = call("GetStatement", token, ref)
         if root.tag == "FlexQueryResponse":
             return root
-        if root.findtext("ErrorCode") not in LATER:
+        code, msg = root.findtext("ErrorCode"), root.findtext("ErrorMessage")
+        if code not in LATER:
             raise FlexError(_why(root))
         sleep(WAIT_S)
-    raise FlexError("IBKR is still building the statement: a later update will try again.")
+    raise FlexPending(code, msg)
 
 
 def _day(s) -> str | None:
@@ -163,6 +175,12 @@ def run(st: Store, settings: dict, call=_call, sleep=time.sleep) -> dict:
         st.set_meta("flex_last", out)
         st.set_meta("flex_try", {"ts": now})
         return {"ok": True, "detail": f"NAV through {out['through']}, {out['flows']} cash flow(s)"}
+    except FlexPending as e:  # IBKR's own "not yet": amber, retried later, keeps the code for the log
+        log.info("flex statement not ready: IBKR code %s", e.code)
+        through = st.meta("flex_last").get("through")
+        st.set_meta("flex_try", {"ts": now, "pending": e.code or "?"})
+        return {"pending": True, "code": e.code, "through": through,
+                "detail": f"Flex waiting on IBKR · through {through or 'no statement yet'}"}
     except Exception as e:  # noqa: BLE001  reported, never with the token
         msg = str(e).replace(k["token"], "(token)")[:240]
         log.warning("flex import failed: %s", msg)
@@ -188,4 +206,4 @@ def info(st: Store, settings: dict) -> dict:
     """Status for the page. Never the token."""
     last, tried = st.meta("flex_last"), st.meta("flex_try")
     return {"configured": bool(key(settings)), "last": last or None, "through": last.get("through"),
-            "tried": tried.get("ts"), "error": tried.get("error")}
+            "tried": tried.get("ts"), "error": tried.get("error"), "pending": tried.get("pending")}

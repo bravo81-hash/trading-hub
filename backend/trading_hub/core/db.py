@@ -42,6 +42,12 @@ CREATE TABLE IF NOT EXISTS freshness (
 );
 """)
 
+# A source can be waiting on someone else (IBKR still building a Flex statement): amber, not failed.
+migration("core:2", """
+ALTER TABLE freshness ADD COLUMN pending_at TEXT;
+ALTER TABLE freshness ADD COLUMN pending_note TEXT
+""")
+
 
 def db_path(settings: dict | None = None) -> Path:
     s = settings if settings is not None else config.load_settings()

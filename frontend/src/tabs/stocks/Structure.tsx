@@ -38,9 +38,11 @@ function Expander({ title, children }: { title: ReactNode; children: ReactNode }
 }
 
 /** One chart's full set: levels strip, structure table, payoff + risk tiles for the chosen card. */
-export function StructureDetail({ row, account }: { row: StructRow; account: string }) {
-  const [i, setI] = useState(0);
-  useEffect(() => setI(0), [row.cs.ticker]);
+export function StructureDetail({ row, account, prefer }: { row: StructRow; account: string; prefer?: string }) {
+  // `prefer`: a structure key to open on (the strategy map's clicked cell), when this ticker has one built.
+  const first = () => Math.max(0, prefer ? row.top.findIndex((x) => (x as Structure).key === prefer) : 0);
+  const [i, setI] = useState(first);
+  useEffect(() => setI(first()), [row.cs.ticker, prefer]);
   const s = row.top[Math.min(i, Math.max(0, row.top.length - 1))] as Structure | undefined;
   const { openDrawer } = useHub();
   const cs = row.cs;

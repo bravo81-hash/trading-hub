@@ -24,7 +24,8 @@ export default function StageTab() {
     { key: "q", label: "Lots", align: "r", render: (t) => t.quantity },
     { key: "c", label: "Created", render: (t) => <span className="muted">{t.created.slice(5, 16).replace("T", " ")} ET</span> },
   ];
-  const mode = d?.mode === "live" ? <Pill tone="r">LIVE TWS</Pill> : d?.mode === "paper" ? <Pill tone="g">PAPER TWS</Pill> : <Pill tone="n">port {d?.port ?? "?"}</Pill>;
+  // 8 Dec: same colours as the status bar: live = green, paper = teal (Pill has no teal tone, so a styled span).
+  const mode = d?.mode === "live" ? <Pill tone="g">LIVE TWS</Pill> : d?.mode === "paper" ? <span className="pill p-teal">PAPER TWS</span> : <Pill tone="n">port {d?.port ?? "?"}</Pill>;
   const proc = d?.process;
   return (
     <div className="stage-page">

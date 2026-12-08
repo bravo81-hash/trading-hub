@@ -4,7 +4,7 @@
 // crosshair, SMSF flags from the account picker, and a full-bleed index plot. Large text, detail in tooltips, one screen.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Missing, Pill } from "../../ui/components";
-import { go } from "../../ui/route";
+import { go, goWith } from "../../ui/route";
 import { useHub } from "../../shell/context";
 import { useGet, type J } from "../market/data";
 import { ivTone, stateTone } from "../stocks/data";
@@ -21,7 +21,16 @@ function stockXY(p: J, nRows: number): { x: number; y: number } | null {
   return { x: ((p.col + 0.8 + 0.13 * f) / 3) * 100, y: ((p.row + 0.86) / nRows) * 100 };   // bottom-right of the cell: clear of the names
 }
 
-function StocksMap({ onOpen }: { onOpen?: (t: string) => void }) {
+/** 8 Dec: a click opens that ticker with that structure on Stocks (#stocks/ticker?t=..&s=..), from any tab. A hedge-only
+ * structure (the Down row) opens Held & rolls on the ticker instead. Before, the Index tab's copy fell back to Ideas with no
+ * ticker and Stocks picked its first row (XLF). */
+export function mapTarget(ticker: string | null | undefined, item: { key: string; hedge_only?: boolean }): { tab: string; sub: string; params: Record<string, string> } | null {
+  if (!ticker) return null;
+  return item.hedge_only ? { tab: "stocks", sub: "held", params: { t: ticker, s: item.key, v: "rolls" } }
+    : { tab: "stocks", sub: "ticker", params: { t: ticker, s: item.key } };
+}
+
+function StocksMap() {
   const { account } = useHub();
   const smsfOn = account === "SMSF";
   const [t, setT] = useState<string | null>(null);
@@ -35,20 +44,24 @@ function StocksMap({ onOpen }: { onOpen?: (t: string) => void }) {
   const now = d?.now ? stockXY(d.now, n) : null;
   const trail: J[] = d?.trail ?? [];
   const pts = [...trail.map((p) => stockXY(p, n)), now].filter(Boolean) as { x: number; y: number }[];
-  const open = () => (onOpen && d?.ticker ? onOpen(d.ticker) : go("stocks", "ideas"));
+  const open = (x: J) => { const g = mapTarget(d?.ticker, x); if (g) goWith(g.tab, g.sub, g.params); else go("stocks", "ideas"); };
   return (
     <section className="panel smap">
       <div className="smap-h">
         <h3>Stocks <span className="dim">· chart × IV</span></h3>
         <span className="smap-sel">
-          {d?.tickers?.length ? <select value={t ?? ""} onChange={(e) => setT(e.target.value)}>{d.tickers.map((x: string) => <option key={x}>{x}</option>)}</select> : null}
+          {d?.tickers?.length || d?.indexes?.length ? (
+            <select value={t ?? ""} onChange={(e) => (e.target.value.startsWith("idx:") ? go("index", "map") : setT(e.target.value))}>
+              {(d.tickers ?? []).map((x: string) => <option key={x}>{x}</option>)}
+              {d.indexes?.length ? <optgroup label="Indexes → Index map">{d.indexes.map((x: string) => <option key={x} value={`idx:${x}`}>{x}</option>)}</optgroup> : null}
+            </select>) : null}
           {d?.now && <span className="smap-chips" title={d.now.basis}>
             <Pill tone={stateTone(d.now.state ?? "")}>{rows[nr] ?? d.now.state}</Pill>
             <Pill tone={d.now.regime ? ivTone(d.now.regime) : "n"}>{d.now.regime ? `${d.now.regime} IV` : "IV ?"}{d.now.pctile != null ? ` ${Math.round(d.now.pctile)}%` : ""}</Pill>
           </span>}
         </span>
       </div>
-      {d?.status === "missing" && <div className="note">{d.why}</div>}
+      {(d?.status === "missing" || d?.status === "index") && <div className="note">{d.why}{d.status === "index" && <> <a onClick={() => go("index", "map")}>Open the Index map →</a></>}</div>}
       {r.err && !d && <div className="note">{r.err}</div>}
       <div className="smap-grid" style={{ gridTemplateRows: `24px repeat(${n}, minmax(0, 1fr))` }}>
         <span />
@@ -64,7 +77,7 @@ function StocksMap({ onOpen }: { onOpen?: (t: string) => void }) {
                 {items.length === 0 ? <span className="smap-none">—</span> : items.slice(0, 4).map((x, k) => (
                   <button key={x.key} className={`smap-it f-${x.family ?? "debit"} ${x.caution ? "caution" : ""} ${here && k === 0 ? "best" : ""}`}
                     title={`${x.full}${here && k === 0 ? " · the structurer's first choice here" : ""}${x.hedge_only ? " · Hedge panel only" : ""}${x.caution ? " · not recommended" : ""}${x.smsf === "Check" ? " · SMSF: confirm IBKR accepts the 4-leg combo in its order preview" : ""}`}
-                    onClick={open}>
+                    onClick={() => open(x)}>
                     <i className="smap-dot" />{x.name}{smsfOn && x.smsf === "Check" && <b className="smap-chk">SMSF?</b>}{x.tag && <em>{x.tag}</em>}
                   </button>
                 ))}
@@ -272,10 +285,10 @@ function IndexMap() {
   );
 }
 
-export function StrategyMapView({ onOpenTicker }: { onOpenTicker?: (t: string) => void }) {
+export function StrategyMapView() {
   return (
     <div className="smap-wrap">
-      <StocksMap onOpen={onOpenTicker} />
+      <StocksMap />
       <IndexMap />
     </div>
   );

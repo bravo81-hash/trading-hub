@@ -87,6 +87,13 @@ export default function App() {
     if (accounts.length) setAccount((a) => accounts[(accounts.indexOf(a) + 1) % accounts.length]);
   }, [accounts]);
 
+  // A Refresh (all, per-tab or one source) finished: reload every page and the status bar.
+  useEffect(() => {
+    const f = () => setTick((t) => t + 1);
+    window.addEventListener("hub:refreshed", f);
+    return () => window.removeEventListener("hub:refreshed", f);
+  }, []);
+
   const keys = useMemo(() => ({
     palette: () => setPalette(true),
     tab: (id: string) => go(id),

@@ -24,7 +24,7 @@ const perPage = () => Math.max(6, Math.min(20, Math.floor((window.innerHeight - 
 const usd = (x: number | null | undefined) => (x == null || !Number.isFinite(x) ? "—" : `${x < 0 ? "−" : ""}$${num(Math.abs(x), 0)}`);
 const errText = (e: unknown) => String((e as Error)?.message ?? e);
 
-export function IdeasView({ account }: { account: string }) {
+export function IdeasView({ account, onOpenTicker }: { account: string; onOpenTicker?: (t: string, prefer?: string | null) => void }) {
   const [bump, setBump] = useState(0);
   const g = useGet<J>("/api/stocks/ideas", bump);
   const d: J | null = g.data;
@@ -67,16 +67,14 @@ export function IdeasView({ account }: { account: string }) {
     try { setJob(await postJSON<J>("/api/stocks/find", { account, demo })); } catch (e) { setErr(errText(e)); }
   };
   const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s) % 60).padStart(2, "0")}`;
-  const busyText = !busy ? null
-    : `${job.stage === "structures" ? "Building structures from read-only option chains" : job.stage === "queued" ? "Waiting for the last run to finish" : "Scanning prices and volume (about 3 min for ~500 names)"}`
-      + ` · ${Math.round((job.pct ?? 0) * 100)}%${job.msg ? ` · ${job.msg}` : ""} · ${mmss(job.secs ?? 0)}`;
-
   const head = (
-    <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-      <button className="btn primary" onClick={find} disabled={!!busy}>{busy ? "Working…" : "Find ideas"}</button>
+    <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+      <button className="btn primary" onClick={find} disabled={!!busy}
+        title={`Scan ~500 names, then build structures from read-only option chains. Runs on the hub (about ${mmss(job?.typical_s ?? 1050)} on the trading PC); a reload joins it.`}>
+        {busy ? "Working…" : "Find ideas"}</button>
       <label className="muted" style={{ fontSize: 12 }}><input type="checkbox" checked={demo} onChange={(e) => setDemo(e.target.checked)} /> demo data</label>
-      {busy && <span className="muted" style={{ fontSize: 12 }}>{busyText}</span>}
-      {d?.status === "ok" && <span className="muted" style={{ fontSize: 12, marginLeft: "auto" }}>{d.restored ? "kept from before the hub restart · " : ""}built {d.at?.slice(11, 16) ?? "—"} · {d.data_source ?? ""} · account {d.account}{d.demo && <> · <Tag kind="model" /> demo</>}</span>}
+      {busy && <FindProgress job={job} mmss={mmss} />}
+      {d?.status === "ok" && <BuiltAt d={d} />}
     </div>
   );
   if (!d || d.status !== "ok") return (
@@ -97,7 +95,7 @@ export function IdeasView({ account }: { account: string }) {
         <Tile label="Worth a trade" value={`${c.Take ?? 0} take · ${c.Watch ?? 0} watch`} sub={`of ${d.rows.length} screened${d.n_scanned ? `, ${d.n_scanned} scanned` : ""}`} />
         <Tile label="Earnings inside a trade" value={String(d.rows.filter((r: J) => r.best?.earnings_span || r.best?.earnings_short).length)} sub="those are Watch, not Take" />
         <Tile label="Research only" value="No orders" sub="verify every price in TWS" />
-        <Tile label="Held names" value={String(c.Held ?? 0)} sub="Held plans has their exit lines" />
+        <Tile label="Held names" value={String(c.Held ?? 0)} sub="Held & rolls has their exit lines" />
         <Tile label="IV percentile known" value={`${d.rows.filter((r: J) => r.iv?.pctile != null).length} of ${d.rows.length}`} sub="IV sweep saves a day at a time" />
       </div>
       <div style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: "minmax(0, 1.45fr) minmax(0, 1fr)", gap: 10 }}>
@@ -105,7 +103,7 @@ export function IdeasView({ account }: { account: string }) {
           <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
             {FILTERS.map((x) => <button key={x.id} className={`chip ${f === x.id ? "on" : ""}`} style={{ borderColor: f === x.id ? "var(--blue)" : undefined }} onClick={() => setF(x.id)}>{x.label} <span className="muted">{counts[x.id] ?? 0}</span></button>)}
           </div>
-          <IdeasTable rows={shown} sel={sel} onPick={setSel} />
+          <IdeasTable rows={shown} sel={sel} onPick={setSel} onOpen={onOpenTicker ? (t) => onOpenTicker(t, (d?.rows ?? []).find((x: J) => x.ticker === t)?.best?.key ?? null) : undefined} />
           <div className="muted" style={{ marginTop: "auto", display: "flex", gap: 6, alignItems: "center", fontSize: 12 }}>
             <button className="chip" disabled={page === 0} onClick={() => setPage(page - 1)}>‹</button>
             <span>Page {page + 1} of {pages}</span>
@@ -114,10 +112,39 @@ export function IdeasView({ account }: { account: string }) {
           </div>
         </div>
         <div className="panel" style={{ display: "flex", flexDirection: "column", gap: 8, minHeight: 0, overflow: "hidden" }}>
-          {cur ? <IdeaDetail r={cur} /> : <p className="muted">Pick a row.</p>}
+          {cur ? <IdeaDetail r={cur} onOpen={onOpenTicker ? () => onOpenTicker(cur.ticker, cur.best?.key ?? null) : undefined} /> : <p className="muted">Pick a row.</p>}
         </div>
       </div>
     </div>
+  );
+}
+
+const STAGES = [{ id: "scan", label: "Scan prices & volume" }, { id: "structures", label: "Build structures" }];
+
+/** 8 Dec: stage, percent and ETA for the Find ideas job (ETA from the last real run's stage times on this PC). */
+function FindProgress({ job, mmss }: { job: J; mmss: (s: number) => string }) {
+  const i = Math.max(0, STAGES.findIndex((x) => x.id === job.stage));
+  const frac = job.stage === "queued" ? 0 : (i + Math.max(0, Math.min(1, job.pct ?? 0))) / STAGES.length;
+  const label = job.stage === "queued" ? "Waiting for the last run to finish" : `${i + 1}/2 · ${STAGES[i]?.label ?? job.stage}`;
+  return (
+    <span className="find-prog" title={job.msg || undefined}>
+      <span className="fp-bar"><i style={{ width: `${Math.round(frac * 100)}%` }} /></span>
+      <b>{label}</b> <span>{Math.round((job.pct ?? 0) * 100)}%</span>
+      <span className="muted">{mmss(job.secs ?? 0)} gone{job.eta_s != null ? ` · ~${mmss(job.eta_s)} left` : ""}</span>
+    </span>
+  );
+}
+
+/** "built Tue 8 Dec 15:42 ET", amber with the reason when it predates the last finished session. */
+function BuiltAt({ d }: { d: J }) {
+  const t = d.built_at ? new Date(d.built_at) : null;
+  const when = t ? t.toLocaleString("en-US", { timeZone: "America/New_York", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false }) + " ET" : null;
+  const why = d.stale ? (d.restored ? "kept from before the hub restart" : `older than the last session (${d.last_session})`) : null;
+  return (
+    <span className={`built-at ${d.stale ? "stale" : ""}`} title={`${d.at ?? ""}${why ? `\nStale: ${why}. Press Find ideas for today's.` : ""}`}>
+      {d.stale && "⚠ "}built {when ?? <Missing why="this build has no time on it" />}{why && <> · {why}</>}
+      <span className="muted"> · {d.data_source ?? ""} · {d.account}{d.demo && <> · <Tag kind="model" /> demo</>}</span>
+    </span>
   );
 }
 
@@ -128,7 +155,7 @@ function IvCell({ iv }: { iv: J }) {
     <span className="muted" style={{ fontSize: 11 }}> rk {iv.rank != null ? num(iv.rank, 0) : "—"}</span></span>;
 }
 
-function IdeasTable({ rows, sel, onPick }: { rows: J[]; sel: string | null; onPick: (t: string) => void }) {
+function IdeasTable({ rows, sel, onPick, onOpen }: { rows: J[]; sel: string | null; onPick: (t: string) => void; onOpen?: (t: string) => void }) {
   const th = { textAlign: "left" as const, fontWeight: 500, color: "var(--muted)", fontSize: 11, textTransform: "uppercase" as const, letterSpacing: ".04em", padding: "6px 6px", borderBottom: "1px solid var(--line)" };
   const td = { padding: "5px 6px", borderBottom: "1px solid var(--line2)", whiteSpace: "nowrap" as const, overflow: "hidden", textOverflow: "ellipsis" };
   const R = { ...td, textAlign: "right" as const };
@@ -144,7 +171,7 @@ function IdeasTable({ rows, sel, onPick }: { rows: J[]; sel: string | null; onPi
         {rows.map((r) => {
           const b = r.best;
           return (
-            <tr key={r.ticker} onClick={() => onPick(r.ticker)} style={{ cursor: "pointer", background: r.ticker === sel ? "var(--sel-bg)" : undefined }}>
+            <tr key={r.ticker} onClick={() => (r.ticker === sel && onOpen ? onOpen(r.ticker) : onPick(r.ticker))} onDoubleClick={() => onOpen?.(r.ticker)} title={onOpen ? "Click: details on the right · click again or double-click: open the ticker" : undefined} style={{ cursor: "pointer", background: r.ticker === sel ? "var(--sel-bg)" : undefined }}>
               <td style={{ ...td, fontWeight: 650 }}>{r.ticker}{r.held && <span style={{ fontSize: 10, marginLeft: 4 }}><Pill tone="b">held</Pill></span>}</td>
               <td style={td}><Spark vals={r.signal?.spark} /></td>
               <td style={td} title={(r.reasons ?? []).join("\n")}>{r.state ?? "—"}<div className="muted" style={{ fontSize: 11, overflow: "hidden", textOverflow: "ellipsis" }}>{r.signal?.one_line ?? r.tier ?? ""}</div></td>
@@ -163,7 +190,7 @@ function IdeasTable({ rows, sel, onPick }: { rows: J[]; sel: string | null; onPi
   );
 }
 
-function IdeaDetail({ r }: { r: J }) {
+function IdeaDetail({ r, onOpen }: { r: J; onOpen?: () => void }) {
   const [tab, setTab] = useState<"trade" | "exit" | "chart" | "rules">("trade");
   const [i, setI] = useState(0);
   useEffect(() => setI(0), [r.ticker]);
@@ -175,7 +202,9 @@ function IdeaDetail({ r }: { r: J }) {
       <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
         <h2 style={{ fontSize: 16, margin: 0 }}>{r.ticker}</h2>
         <span className="muted" style={{ fontSize: 12 }}>{num(r.close, 2)} · {r.state}{r.signal?.setup ? ` · ${r.signal.setup}` : ""}</span>
-        <span style={{ marginLeft: "auto" }}><Pill tone={VTONE[r.verdict]}>{r.verdict === "Skip" ? "No trade" : r.verdict}</Pill></span>
+        <span style={{ marginLeft: "auto", display: "flex", gap: 8, alignItems: "center" }}>
+          {onOpen && <button className="btn" onClick={onOpen} title="Chart with replay, the call, and every structure built for this ticker">Open ticker ⤢</button>}
+          <Pill tone={VTONE[r.verdict]}>{r.verdict === "Skip" ? "No trade" : r.verdict}</Pill></span>
       </div>
       <SubTabs items={[{ id: "trade", label: "Trade and risk" }, { id: "exit", label: "Exit plan" }, { id: "chart", label: "Chart and why" }, { id: "rules", label: "Rules and notes" }]} value={tab} onChange={(v) => setTab(v as typeof tab)} />
       <div style={{ flex: 1, minHeight: 0, overflow: "hidden", display: "flex", flexDirection: "column", gap: 8 }}>

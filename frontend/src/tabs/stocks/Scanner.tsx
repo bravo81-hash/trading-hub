@@ -16,7 +16,7 @@ const PAGE = 60;
 
 export function Scanner(p: {
   scan: Scan | null; err: string | null; universes: Universes | null; busy: boolean; msg: string | null; list: ListId; setList: (l: ListId) => void;
-  onRun: (q: ScanParams) => void; selected: string | null; onPick: (t: string) => void; onFull: (t: string) => void;
+  onRun?: (q: ScanParams) => void; selected: string | null; onPick: (t: string) => void; onFull: (t: string) => void;
 }) {
   const { scan } = p;
   const { openDrawer } = useHub();
@@ -39,7 +39,7 @@ export function Scanner(p: {
 
   const lists = p.universes ? Array.from(new Set([...p.universes.default_lists, ...Object.keys(p.universes.watchlists)])) : [];
   const on = (n: string) => (chosen ? !!chosen[n] : !!p.universes?.default_lists.includes(n));
-  const run = (demo: boolean) => p.onRun({ mode, lists: [...lists.filter(on), ...Object.keys(files)], use_defaults: false, pasted, force, r2000, demo, extra_text: files });
+  const run = (demo: boolean) => p.onRun?.({ mode, lists: [...lists.filter(on), ...Object.keys(files)], use_defaults: false, pasted, force, r2000, demo, extra_text: files });
 
   const picks = scan?.picks ?? [];
   const counts = useMemo(() => Object.fromEntries(LISTS.map((l) => [l.id, picks.filter(l.pick).length])) as Record<ListId, number>, [picks]);
@@ -115,7 +115,7 @@ export function Scanner(p: {
       {scan?.notes?.filter((n) => !/PVS_DEMO/.test(n)).length ? <Banner tone="b" title="Scan notes">{scan.notes.filter((n) => !/PVS_DEMO/.test(n)).join(" · ")}</Banner> : null}
       <Err e={p.err} title="Scan not loaded" />
 
-      <Panel title="Run a scan" info="Reads daily bars (TWS first, free sources as backup) and applies the price-volume rules. Look-only: it reads data and never places an order."
+      {p.onRun && <Panel title="Run a scan" info="Reads daily bars (TWS first, free sources as backup) and applies the price-volume rules. Look-only: it reads data and never places an order."
         right={<span style={{ display: "flex", gap: 6, alignItems: "center" }}><Fresh src="tws" label="TWS" /><Fresh src="stocks_bars" label="Bars" /></span>}>
         <Row gap={14}>
           <Seg items={[{ id: "auto", label: "Auto", title: "TWS if connected, else free sources" }, { id: "tws", label: "TWS only" }, { id: "free", label: "Free sources" }]} value={mode as "auto"} onChange={setMode} />
@@ -139,7 +139,7 @@ export function Scanner(p: {
           <button className="btn amb" disabled={p.busy} onClick={() => run(true)} title="Synthetic bars, no network, no TWS. For trying the screens.">Demo scan</button>
         </Row>
         {p.msg && <div className="note" style={{ marginTop: 6 }}>{p.msg}</div>}
-      </Panel>
+      </Panel>}
 
       <Panel title="Ideas" info="The rules: a heavy-volume 26-week breakout or 50-day reclaim is a long; light-volume breakouts are 'don't chase'; heavy selling into lows is a washout watch, never a short."
         right={<Fresh src="stocks_bars" label="Bars" />}>

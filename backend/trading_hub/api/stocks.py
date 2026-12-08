@@ -6,6 +6,7 @@ connection (core/tws.py, client 50) via `stocks.data.TwsReader`. State-changing 
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import threading
 import time
@@ -14,7 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from trading_hub import state
-from trading_hub.core import respcache, security
+from trading_hub.core import clock, respcache, security
 from trading_hub.review import options_journal as OJ
 from trading_hub.review import pv_journal as PJ
 from trading_hub.review import store as review_store
@@ -128,10 +129,48 @@ _job: dict = {"state": "idle"}
 _job_task: list = []      # keeps the running task referenced
 
 
+# 8 Dec: measured on the trading PC (501 names, workers=1): scan ~605 s, structures ~445 s. Each finished run replaces
+# these with its own times, so the ETA follows the PC.
+STAGE_SECS_DEFAULT = {"scan": 605.0, "structures": 445.0}
+STAGE_ORDER = ("scan", "structures")
+_FIND_META = "stocks:find_secs"
+
+
+def _stage_secs() -> dict:
+    from trading_hub.api.market import store as mstore
+    try:
+        got = json.loads(mstore().get_meta(_FIND_META) or "{}")
+    except (ValueError, TypeError):
+        got = {}
+    return {k: float(got.get(k) or v) for k, v in STAGE_SECS_DEFAULT.items()}
+
+
+def _save_stage_secs(secs: dict) -> None:
+    from trading_hub.api.market import store as mstore
+    try:
+        mstore().set_meta(_FIND_META, json.dumps({k: round(v, 1) for k, v in secs.items()}))
+    except Exception:  # noqa: BLE001 - an ETA hint, never worth failing the job over
+        log.warning("could not save Find ideas stage times", exc_info=True)
+
+
+def eta_secs(stage: str | None, pct: float | None, typical: dict) -> float | None:
+    """Seconds left: the rest of this stage at its typical length, plus the stages after it."""
+    if stage not in STAGE_ORDER:
+        return None if stage != "queued" else sum(typical.values())
+    i = STAGE_ORDER.index(stage)
+    left = typical[stage] * (1.0 - max(0.0, min(1.0, float(pct or 0))))
+    return round(left + sum(typical[s] for s in STAGE_ORDER[i + 1:]))
+
+
 def job_view() -> dict:
     j = dict(_job)
     if j.get("started"):
         j["secs"] = round((j.get("ended") or time.time()) - j["started"])
+    typ = _stage_secs() if j.get("state") == "running" or not j else None
+    if j.get("state") == "running":
+        j["eta_s"] = eta_secs(j.get("stage"), j.get("pct"), typ)
+        j["typical_s"] = round(sum(typ.values()))
+    j.pop("stage_t", None)
     return j
 
 
@@ -150,6 +189,7 @@ async def _run_find(body: FindIn) -> None:
         loop = asyncio.get_running_loop()
         tws = None if body.demo else D.reader_from_state(st, loop)
         scan_p = ScanIn(demo=body.demo, r2000=not body.demo).model_dump()
+        t_scan = time.time()
         async with _busy:
             _job.update(stage="scan", pct=0.0, msg="Reading bars")
             b = await asyncio.to_thread(SV.run_scan, S, pos, scan_p, tws, st.fresh, None,
@@ -157,14 +197,18 @@ async def _run_find(body: FindIn) -> None:
         box["scan"] = b
         respcache.bump()
         sp = StructurerIn(account=body.account, demo=body.demo).model_dump()
+        t_st = time.time()
         async with _busy:
             _job.update(stage="structures", pct=0.0, msg="Reading option chains")
             out = await asyncio.to_thread(SV.run_structurer, b, S, pos, sp, tws, st.fresh, prog("structures"))
+            out["at_iso"] = clock.now_et().isoformat(timespec="seconds")
             out["journal"] = await asyncio.to_thread(_record_cards, st, out, b)
         box["structurer"] = out
         box.pop("restored", None)
         await asyncio.to_thread(SV.save_last, box)
         _job.update(state="done", stage="done", pct=1.0, msg="", ended=time.time())
+        if not body.demo:
+            _save_stage_secs({"scan": t_st - t_scan, "structures": time.time() - t_st})
     except Exception as exc:  # noqa: BLE001 - shown on the page, not hidden
         log.exception("find ideas failed")
         _job.update(state="error", error=f"{type(exc).__name__}: {exc}", ended=time.time())
@@ -226,6 +270,7 @@ async def post_structurer(body: StructurerIn) -> dict:
     tws = None if body.demo else D.reader_from_state(st, asyncio.get_running_loop())
     async with _busy:
         out = await asyncio.to_thread(SV.run_structurer, b, S, pos, body.model_dump(), tws, st.fresh)
+        out["at_iso"] = clock.now_et().isoformat(timespec="seconds")
         out["journal"] = await asyncio.to_thread(_record_cards, st, out, b)
     box["structurer"] = out
     box.pop("restored", None)
@@ -360,7 +405,18 @@ def get_ideas() -> dict:
     out = SV.jsonable(ideas.build(box.get("scan"), box.get("structurer"), view, _tws_iv(st)))
     if box.get("restored") and isinstance(out, dict):
         out["restored"] = True     # kept from before the last hub restart
+    if isinstance(out, dict) and out.get("status") == "ok":
+        out.update(built_freshness((box.get("structurer") or {}).get("at_iso"), bool(box.get("restored"))))
     return out
+
+
+def built_freshness(at_iso: str | None, restored: bool = False, now=None) -> dict:
+    """8 Dec: Ideas built before the last finished US session's date are stale. A build kept from before a restart
+    with no time on it (older builds) counts as stale too: its age can't be shown, so it isn't called fresh."""
+    from trading_hub.core import calendar as nyse
+    last = nyse.last_completed_session(now).isoformat()
+    stale = (at_iso[:10] < last) if at_iso else restored
+    return {"built_at": at_iso, "last_session": last, "stale": stale}
 
 
 @router.get("/ideas/graph")
