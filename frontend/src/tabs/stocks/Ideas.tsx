@@ -73,6 +73,7 @@ export function IdeasView({ account, onOpenTicker }: { account: string; onOpenTi
         title={`Scan ~500 names, then build structures from read-only option chains. Runs on the hub (about ${mmss(job?.typical_s ?? 1050)} on the trading PC); a reload joins it.`}>
         {busy ? "Working…" : "Find ideas"}</button>
       <label className="muted" style={{ fontSize: 12 }}><input type="checkbox" checked={demo} onChange={(e) => setDemo(e.target.checked)} /> demo data</label>
+      {onOpenTicker && <OpenAny onOpen={(t) => onOpenTicker(t, null)} />}
       {busy && <FindProgress job={job} mmss={mmss} />}
       {d?.status === "ok" && <BuiltAt d={d} />}
     </div>
@@ -98,7 +99,7 @@ export function IdeasView({ account, onOpenTicker }: { account: string; onOpenTi
         <Tile label="Held names" value={String(c.Held ?? 0)} sub="Held & rolls has their exit lines" />
         <Tile label="IV percentile known" value={`${d.rows.filter((r: J) => r.iv?.pctile != null).length} of ${d.rows.length}`} sub="IV sweep saves a day at a time" />
       </div>
-      <div style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: "minmax(0, 1.45fr) minmax(0, 1fr)", gap: 10 }}>
+      <div className="ideas-split">
         <div className="panel" style={{ display: "flex", flexDirection: "column", gap: 8, minHeight: 0, overflow: "hidden" }}>
           <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
             {FILTERS.map((x) => <button key={x.id} className={`chip ${f === x.id ? "on" : ""}`} style={{ borderColor: f === x.id ? "var(--blue)" : undefined }} onClick={() => setF(x.id)}>{x.label} <span className="muted">{counts[x.id] ?? 0}</span></button>)}
@@ -111,11 +112,23 @@ export function IdeasView({ account, onOpenTicker }: { account: string; onOpenTi
             <span style={{ marginLeft: "auto" }} title={d.basis}>Verdict = rules on the built structure <Tag kind="heuristic" /></span>
           </div>
         </div>
-        <div className="panel" style={{ display: "flex", flexDirection: "column", gap: 8, minHeight: 0, overflow: "hidden" }}>
+        <div className="panel ideas-detail" style={{ display: "flex", flexDirection: "column", gap: 8, minHeight: 0, overflow: "hidden" }}>
           {cur ? <IdeaDetail r={cur} onOpen={onOpenTicker ? () => onOpenTicker(cur.ticker, cur.best?.key ?? null) : undefined} /> : <p className="muted">Pick a row.</p>}
         </div>
       </div>
     </div>
+  );
+}
+
+/** Grok 8 Dec: open any ticker in the drawer (the old Ticker page's "type a ticker" box). Not a finalist = read-only quick check there. */
+function OpenAny({ onOpen }: { onOpen: (t: string) => void }) {
+  const [v, setV] = useState("");
+  const go = () => { const t = v.trim().toUpperCase(); if (t) { onOpen(t); setV(""); } };
+  return (
+    <span className="open-any">
+      <input value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") go(); }} placeholder="Any ticker…" aria-label="open a ticker" maxLength={12} />
+      <button className="btn" onClick={go} disabled={!v.trim()} title="Open its chart, call and structures in the drawer">Open ⤢</button>
+    </span>
   );
 }
 
