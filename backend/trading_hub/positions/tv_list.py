@@ -22,7 +22,8 @@ SKIP_SECTYPES = {"CASH", "BOND", "FUND"}
 def build(legs: list[dict]) -> str:
     by_acct: dict[str, set[str]] = {}
     for lg in legs or []:
-        if not lg.get("position") or str(lg.get("secType") or "").upper() in SKIP_SECTYPES:
+        qty = lg.get("qty", lg.get("position"))   # canonical legs carry "qty" (BUG fixed 9 Dec: read "position" only)
+        if not qty or str(lg.get("secType") or "").upper() in SKIP_SECTYPES:
             continue
         u = str(lg.get("underlying") or lg.get("symbol") or "").strip().upper()
         if not u:

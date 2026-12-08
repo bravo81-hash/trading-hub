@@ -37,3 +37,19 @@ def test_confirmed_flat_book_clears_after_timeout(tmp_path):
     # legs again: written, and the flat clock resets
     assert tv_list.write(good, root=tmp_path, now=300000.0) == p and tv_list._flat_since[0] is None
     tv_list._flat_since[0] = None
+
+
+def test_real_canonical_legs_are_listed(tmp_path):
+    """Pin the shape: legs come from canonical.normalize_position (field "qty"), not hand-made dicts."""
+    from types import SimpleNamespace as NS
+    from trading_hub.positions import canonical
+
+    def pos(acct, sym, sec, qty):
+        c = NS(conId=1, secType=sec, symbol=sym, tradingClass=sym, lastTradeDateOrContractMonth="20261218",
+               strike=100.0 if sec == "OPT" else 0, right="P" if sec == "OPT" else "", multiplier="100" if sec == "OPT" else "1",
+               localSymbol=sym, currency="USD", exchange="SMART", primaryExchange="")
+        return NS(account=acct, contract=c, position=qty, avgCost=1.0)
+
+    legs = [canonical.normalize_position(p) for p in (pos("SMSF", "SPX", "OPT", -2), pos("MGN", "IWM", "STK", 0),
+                                                       pos("MGN", "JNJ", "STK", 50))]
+    assert tv_list.build(legs) == "###MGN\nJNJ\n###SMSF\nTVC:SPX\n"
