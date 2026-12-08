@@ -31,6 +31,7 @@ STEPS = [  # key, label, what it feeds, needs TWS
     ("flex", "IBKR statements (Flex)", "IBKR Flex · P&L history, deposits", False),
     ("index_chain", "Index chain (SPX, RUT, VIX)", "TWS · Index A14, F49, board", True),
     ("fly_chains", "FLY chains (fly, put BWB, calendars)", "TWS · Index FLY cards, strategy map", True),
+    ("held_chains", "Held stocks' option chains", "TWS · Stocks → Held & rolls, Chains chip", True),  # ~1 min
     ("macro", "Macro bars", "Web · Stocks → Macro", False),
     ("expected", "Expected moves (ATM straddles)", "TWS · Market → Volatility", True),  # a few minutes
     ("find", "Stocks: Find ideas (scan + structures)", "TWS · Stocks → Ideas", True),   # last: ~18 min
@@ -39,7 +40,7 @@ STEPS = [  # key, label, what it feeds, needs TWS
 # 8 Dec 2026: "Refresh all" scopes. Quick = what changes during a session (about a minute or two); Everything adds the
 # slow builds (expected moves ~4 min, Find ideas ~18 min). Per-tab Refresh buttons pass their own steps.
 SCOPES = {
-    "quick": ["positions", "risk", "pnl", "market", "heads", "flex", "index_chain", "fly_chains"],
+    "quick": ["positions", "risk", "pnl", "market", "heads", "flex", "index_chain", "fly_chains", "held_chains"],
     "all": [k for k, *_ in STEPS],
     "legacy": ["positions", "risk", "pnl", "market", "heads", "flex", "expected"],   # the old "Update all"
 }
@@ -49,6 +50,7 @@ TAB_STEPS = {  # each tab's own Refresh button: only what feeds it
     "market": ["market", "heads"],
     "index": ["index_chain", "fly_chains"],
     "stocks": ["find"],
+    "held": ["positions", "held_chains"],
     "macro": ["macro"],
 }
 FLY_STRATS = ("fly", "put_bwb", "put_cal", "call_cal")
@@ -134,19 +136,23 @@ async def _run_step(key: str) -> dict:
         if r.get("status") != "ok":
             raise RuntimeError("no macro bars: " + "; ".join(f"{k}: {v}" for k, v in list((r.get("failed") or {}).items())[:3]))
         return {"partial": f"{len(r['failed'])} name(s) failed"} if r.get("failed") else {"detail": f"{r.get('got')} names"}
-    if key == "find":
+    if key == "held_chains":
         from trading_hub.api import stocks
-        acct = "SMSF" if str(status.get("account") or st_account(state.get())).upper().startswith("SMSF") else "MGN"
-        await stocks.post_find(stocks.FindIn(account=acct))
-        while stocks.job_view().get("state") == "running":
-            j = stocks.job_view()
-            status["sub"] = {"stage": j.get("stage"), "pct": j.get("pct"), "msg": j.get("msg")}
-            await asyncio.sleep(2)
-        status.pop("sub", None)
+        r = await stocks.refresh_held_chains(_acct())
+        if r.get("skipped"):
+            return {"skipped": r["skipped"]}
+        if not r.get("n"):
+            raise RuntimeError("no held chain read: " + ("; ".join(r.get("errors") or [])[:160] or "no reason given"))
+        return ({"partial": f"{r['n']} of {r['of']} names; " + "; ".join(r["errors"])[:140]} if r.get("errors")
+                else {"detail": f"{r['n']} names"})
+    if key == "find":
+        # 8 Dec 2026: Find ideas (~18 min) starts and the update moves on. It used to hold "Refresh all" busy for the
+        # whole run; Ideas shows the run's own progress, and a failure turns the Ideas page and the Chains chip red.
+        from trading_hub.api import stocks
+        await stocks.post_find(stocks.FindIn(account=_acct()))
         j = stocks.job_view()
-        if j.get("state") == "error":
-            raise RuntimeError(j.get("error") or "Find ideas failed")
-        return {"detail": f"{j.get('secs', 0) // 60} min"}
+        mins = round((j.get("typical_s") or 1050) / 60)
+        return {"detail": f"started on the hub, about {mins} min; Stocks → Ideas shows its progress"}
     if key == "flex":
         from trading_hub.core import calendar as nyse
         from trading_hub.pnl import flex
@@ -161,6 +167,10 @@ async def _run_step(key: str) -> dict:
             raise RuntimeError(r["error"])
         return {"detail": r.get("detail") or ""}
     raise KeyError(key)
+
+
+def _acct() -> str:
+    return "SMSF" if str(status.get("account") or st_account(state.get())).upper().startswith("SMSF") else "MGN"
 
 
 def st_account(st) -> str:
@@ -201,6 +211,8 @@ async def run(source: str = "manual", only: list[str] | None = None, runner=None
                 log.exception("update step %s failed", s["key"])
                 s.update(state="failed", detail=f"{type(e).__name__}: {e}"[:200])
             s["secs"] = round(time.monotonic() - t0, 1)
+            (log.warning if s["state"] == "failed" else log.info)("update step %s: %s %s (%.0fs)", s["key"], s["state"],
+                                                                   s.get("detail") or "", s["secs"])
 
         async def tws_chain() -> None:
             for s in status["steps"]:

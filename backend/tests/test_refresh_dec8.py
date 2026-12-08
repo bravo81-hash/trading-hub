@@ -21,7 +21,8 @@ H = {"X-Hub-Token": security.TOKEN}
 
 # ---------------------------------------------------------------- 1. update scopes
 def test_scopes_pick_steps_in_order():
-    assert update.steps_for("quick") == ["positions", "risk", "pnl", "market", "heads", "flex", "index_chain", "fly_chains"]
+    assert update.steps_for("quick") == ["positions", "risk", "pnl", "market", "heads", "flex", "index_chain", "fly_chains",
+                                          "held_chains"]
     every = update.steps_for("all")
     assert every[-1] == "find" and {"expected", "macro", "index_chain", "fly_chains"} <= set(every)
     assert update.steps_for(None) == ["positions", "risk", "pnl", "market", "heads", "flex", "expected"]   # the old Update all
@@ -44,9 +45,9 @@ def test_quick_runs_web_steps_and_skips_tws_steps_when_tws_is_down():
     assert asyncio.run(update.run("manual", runner=runner, scope="quick"))
     by = {s["key"]: s for s in update.status["steps"]}
     assert sorted(calls) == ["flex", "heads", "market"]
-    assert all(by[k]["state"] == "skipped" for k in ("positions", "risk", "pnl", "index_chain", "fly_chains"))
+    assert all(by[k]["state"] == "skipped" for k in ("positions", "risk", "pnl", "index_chain", "fly_chains", "held_chains"))
     p = update.payload(state.get())
-    assert p["progress"] == {"done": 8, "total": 8} and p["scope"] == "quick" and "quick" in p["scopes"]
+    assert p["progress"] == {"done": 9, "total": 9} and p["scope"] == "quick" and "quick" in p["scopes"]
 
 
 def test_tws_steps_run_one_at_a_time_while_web_steps_overlap():

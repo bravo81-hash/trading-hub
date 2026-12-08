@@ -212,6 +212,8 @@ async def _run_find(body: FindIn) -> None:
     except Exception as exc:  # noqa: BLE001 - shown on the page, not hidden
         log.exception("find ideas failed")
         _job.update(state="error", error=f"{type(exc).__name__}: {exc}", ended=time.time())
+        if not body.demo:   # 8 Dec 2026: the Chains chip turns red with the reason instead of quietly ageing
+            st.fresh.failed("yahoo_chains", f"Find ideas failed at {_job.get('stage') or 'start'}: {type(exc).__name__}: {exc}")
     finally:
         respcache.bump()
 
@@ -226,6 +228,19 @@ async def post_find(body: FindIn) -> dict:
                     account=body.account)
         _job_task[:] = [asyncio.get_running_loop().create_task(_run_find(body))]
     return job_view()
+
+
+async def refresh_held_chains(account: str = "MGN") -> dict:
+    """The held names' chains only (update step held_chains). While Find ideas runs it is skipped: that run re-reads
+    every chain, held names included, when it reaches its structures stage."""
+    st, S, pos, box = _ctx()
+    if _job.get("state") == "running":
+        return {"skipped": "Find ideas is running; it refreshes the held chains when it finishes"}
+    tws = D.reader_from_state(st, asyncio.get_running_loop())
+    async with _busy:
+        r = await asyncio.to_thread(SV.refresh_held, box, S, pos, account, tws, st.fresh)
+    respcache.bump()
+    return r
 
 
 @router.get("/job")

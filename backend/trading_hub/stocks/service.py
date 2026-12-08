@@ -12,7 +12,7 @@ from datetime import date, datetime
 import numpy as np
 import pandas as pd
 
-from trading_hub.core import freshness
+from trading_hub.core import clock, freshness
 
 from . import evidence as EV
 from . import held as HELD
@@ -190,6 +190,31 @@ def run_structurer(b: dict, S: dict, pos: dict, params: dict, tws=None, fresh=No
         else:
             fresh.failed("yahoo_chains", "; ".join(out["errors"])[:300])
     return out
+
+
+def refresh_held(box: dict, S: dict, pos: dict, account: str, tws=None, fresh=None) -> dict:
+    """8 Dec 2026: re-read the option chains of held names only (about a minute, not the 18-minute Find ideas) and
+    put the fresh rows into the last structurer run, so Held & rolls and the Chains chip are current in the session.
+    Rows of names not held are kept as they were. Returns {n, errors}, or {skipped} when nothing is held."""
+    held = sorted((pos or {}).get("agg") or {})
+    if not held:
+        return {"skipped": "no held stock positions"}
+    out = OP.quick_check(box.get("scan") or {}, S, held, account.upper(), tws=tws, positions=pos, max_n=len(held))
+    got = {r["cs"]["ticker"] for r in out["rows"]}
+    at = clock.now_et().isoformat(timespec="seconds")
+    prev = box.get("structurer")
+    if prev and not prev.get("demo"):
+        rows = [r for r in prev.get("rows") or [] if r["cs"]["ticker"] not in got] + out["rows"]
+        prev.update(rows=OP.sort_by_status(rows), positions=pos, held_at=at, at=out["at"])
+    else:
+        out.update(at_iso=None, held_at=at)
+        box["structurer"] = out
+    if fresh is not None:
+        if out["rows"]:
+            fresh.ok("yahoo_chains", out.get("data_source"))
+        else:
+            fresh.failed("yahoo_chains", "; ".join(out["errors"])[:300] or "no held chains read")
+    return {"n": len(out["rows"]), "of": len(held), "errors": out["errors"]}
 
 
 def run_quick(b: dict, S: dict, pos: dict, tickers_text: str, account: str, tws=None, demo: bool = False) -> dict:
