@@ -8,6 +8,7 @@ Index underlyings get their TradingView prefix; stocks and ETFs are written bare
 from __future__ import annotations
 
 import logging
+import time
 from pathlib import Path
 
 from trading_hub import config
@@ -35,18 +36,33 @@ def build(legs: list[dict]) -> str:
     return "\n".join(out) + ("\n" if out else "")
 
 
-def write(legs: list[dict], root: Path | None = None) -> Path | None:
+FLAT_AFTER_H = 6   # a book IBKR keeps confirming flat for this long empties the list (Grok, review of #76)
+_flat_since: list[float | None] = [None]   # first confirmed-flat cycle since the hub started (or since the last legs)
+
+
+def write(legs: list[dict], root: Path | None = None, confirmed: bool = False, now: float | None = None) -> Path | None:
     """Best effort: a failure here must never break the positions cycle.
 
-    An empty result is never written: with TWS down or legs not loaded yet the cycle sees no legs, and an
-    empty file would make the daily sync wipe the watchlist. The last good file is kept instead.
+    An empty result is normally not written: with TWS down or legs not loaded yet the cycle sees no legs, and an
+    empty file would make the daily sync wipe the watchlist. The last good file is kept instead. But a genuinely
+    flat book must not keep old symbols forever: once IBKR has answered cycles (`confirmed`: accounts known, no
+    errors) with no legs for FLAT_AFTER_H in a row, in this hub run, the empty list is written. The clock restarts
+    with the hub, so a cycle at start-up before the legs load can never clear it.
     """
     try:
         text = build(legs)
-        if not text:
-            log.info("TradingView positions list: no open legs this cycle, keeping the last file")
-            return None
+        t = now if now is not None else time.time()
         p = (root or config.root()) / "data" / "tradingview" / "positions.txt"
+        if text:
+            _flat_since[0] = None
+        else:
+            if confirmed and _flat_since[0] is None:
+                _flat_since[0] = t
+            flat_h = (t - _flat_since[0]) / 3600 if confirmed and _flat_since[0] is not None else 0.0
+            if flat_h < FLAT_AFTER_H or not p.exists() or not p.stat().st_size:
+                log.info("TradingView positions list: no open legs this cycle, keeping the last file")
+                return None
+            log.info("TradingView positions list: book confirmed flat for %.1f h, clearing the list", flat_h)
         p.parent.mkdir(parents=True, exist_ok=True)
         tmp = p.with_suffix(".tmp")
         tmp.write_text(text, encoding="utf-8")

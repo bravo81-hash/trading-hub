@@ -191,7 +191,8 @@ async def run_cycle(ib: Any, settings: dict, kv: Kv, prints: settlement.PrintCac
         }
         result["naming"] = naming_check.report(one.get("raw_legs") or [], cfg["account_map"])
     if (settings.get("tradingview") or {}).get("positions_list", True):
-        tv_list.write(ibkr["legs"])  # TradingView "Hub · Positions" list (aliases only)
+        confirmed = ib is not None and bool(result["accounts"]) and not result["ibkr_errors"]
+        tv_list.write(ibkr["legs"], confirmed=confirmed)  # TradingView "Hub · Positions" list (aliases only)
     result["_raw"] = raw  # kept server-side for the import CSV; never sent to the page
     return result
 

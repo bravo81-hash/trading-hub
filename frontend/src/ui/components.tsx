@@ -184,6 +184,13 @@ export function TwsText({ text }: { text: string }) {
 /** 8 Dec: "pending" = asked, the other side isn't ready (IBKR still building a Flex statement): amber, never red. */
 export type FreshState = { label: string; state: "ok" | "stale" | "pending" | "failed" | "missing"; age_min: number | null; error: string | null; last_ok: string | null; note?: string | null; source?: string };
 const freshTone: Record<FreshState["state"], Tone> = { ok: "g", stale: "a", pending: "a", failed: "r", missing: "n" };
+/** Grok 8 Dec: a pending chip reads "waiting · to 4 Dec" (the full note is in the tooltip), not "Flex Flex waiting on IBKR · through 2026-12-04". */
+export function pendingShort(note?: string | null): string {
+  const m = /through (\d{4})-(\d{2})-(\d{2})/.exec(note ?? "");
+  if (!m) return "waiting";
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return `waiting · to ${d.getDate()} ${d.toLocaleString("en-AU", { month: "short" })}`;
+}
 /** A source's freshness. Click it to refresh just that source (when the hub has a step for it). */
 export function FreshChip({ f, label, onRefresh }: { f: FreshState | null | undefined; label?: string; onRefresh?: () => void }) {
   const name = label ?? f?.label ?? "source";
@@ -193,7 +200,7 @@ export function FreshChip({ f, label, onRefresh }: { f: FreshState | null | unde
   return (
     <span className={`${cls}${click ? " clickable" : ""}`} title={click ? `${tip}\nClick to refresh this source` : tip} onClick={click} role={click ? "button" : undefined}>
       <Dot tone={f ? freshTone[f.state] : "n"} />{name}{" "}
-      {!f || f.state === "missing" ? <Missing why="never fetched" /> : f.state === "failed" ? "failed" : f.state === "pending" ? (f.note ?? "waiting") : age(f.age_min)}
+      {!f || f.state === "missing" ? <Missing why="never fetched" /> : f.state === "failed" ? "failed" : f.state === "pending" ? pendingShort(f.note) : age(f.age_min)}
     </span>
   );
 }

@@ -361,3 +361,12 @@ tr.sel td:first-child { box-shadow: inset 2px 0 0 var(--blue); }
 .tdrawer { display: flex; flex-direction: column; gap: 10px; }
 .tdrawer-h { display: flex; gap: 10px; align-items: center; }
 .tdrawer-top { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 10px; }
+
+/* Grok 8 Dec polish: Ideas list + detail; with the ticker drawer open the drawer is the detail, so the list gets the room */
+.ideas-split { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 10px; }
+.wrap.with-drawer .ideas-split { grid-template-columns: minmax(0, 1fr); }
+.wrap.with-drawer .ideas-split > .ideas-detail { display: none !important; }
+.open-any { display: inline-flex; gap: 6px; align-items: center; }
+.open-any input { width: 120px; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font: inherit; font-size: 14px; text-transform: uppercase; }
+.open-any input::placeholder { text-transform: none; color: var(--dim); }
+.open-any input:focus { outline: none; border-color: var(--blue); }
