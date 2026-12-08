@@ -19,3 +19,21 @@ def test_empty_cycle_keeps_last_good_file(tmp_path):
     p = tv_list.write(good, root=tmp_path)
     assert tv_list.write([], root=tmp_path) is None
     assert p.read_text(encoding="utf-8") == "###MGN\nSPY\n"
+
+
+def test_confirmed_flat_book_clears_after_timeout(tmp_path):
+    tv_list._flat_since[0] = None
+    good = [{"account": "MGN", "underlying": "SPY", "secType": "OPT", "position": 1}]
+    p = tv_list.write(good, root=tmp_path, now=1000.0)
+    # TWS not answering (not confirmed): kept however long
+    assert tv_list.write([], root=tmp_path, now=1000.0 + 30 * 3600) is None and p.read_text(encoding="utf-8")
+    # confirmed flat: the clock starts now; 5 h later still kept
+    assert tv_list.write([], root=tmp_path, confirmed=True, now=200000.0) is None
+    assert tv_list.write([], root=tmp_path, confirmed=True, now=200000.0 + 5 * 3600) is None
+    # 6 h of confirmed-flat cycles: cleared; an empty file isn't rewritten again
+    assert tv_list.write([], root=tmp_path, confirmed=True, now=200000.0 + 6 * 3600) == p
+    assert p.read_text(encoding="utf-8") == ""
+    assert tv_list.write([], root=tmp_path, confirmed=True, now=200000.0 + 9 * 3600) is None
+    # legs again: written, and the flat clock resets
+    assert tv_list.write(good, root=tmp_path, now=300000.0) == p and tv_list._flat_since[0] is None
+    tv_list._flat_since[0] = None

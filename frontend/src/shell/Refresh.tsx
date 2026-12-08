@@ -121,6 +121,15 @@ export function RefreshAll({ account, findAge }: { account: string; findAge?: nu
   const fa = findAge ?? (s?.find_built ? (Date.now() - Date.parse(s.find_built)) / 3_600_000 : null);
   const frac = running && p?.total ? (p.done + 0.5) / p.total : 0;
   const r = ref.current?.getBoundingClientRect();
+  // Grok 8 Dec: the menu closes on Escape, a click outside it, or a tab change (it used to stay open until hovered off)
+  useEffect(() => {
+    if (!menu) return;
+    const close = () => setMenu(false);
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    const down = (e: MouseEvent) => { const t = e.target as Node; if (!ref.current?.contains(t) && !(t as Element).closest?.(".rfa-menu")) close(); };
+    window.addEventListener("keydown", key); window.addEventListener("mousedown", down); window.addEventListener("hashchange", close);
+    return () => { window.removeEventListener("keydown", key); window.removeEventListener("mousedown", down); window.removeEventListener("hashchange", close); };
+  }, [menu]);
   return (
     <span ref={ref} className="rfa" onMouseEnter={() => setTip(true)} onMouseLeave={() => setTip(false)}>
       <button className="btn rfa-main" disabled={running} onClick={() => startRefresh({ scope: "quick", account })}
