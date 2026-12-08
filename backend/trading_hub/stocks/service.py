@@ -193,7 +193,7 @@ def run_structurer(b: dict, S: dict, pos: dict, params: dict, tws=None, fresh=No
 
 
 def refresh_held(box: dict, S: dict, pos: dict, account: str, tws=None, fresh=None) -> dict:
-    """8 Dec 2026: re-read the option chains of held names only (about a minute, not the 18-minute Find ideas) and
+    """8 Dec 2026: re-read the option chains of held names only (a few minutes, not the 18-minute Find ideas) and
     put the fresh rows into the last structurer run, so Held & rolls and the Chains chip are current in the session.
     Rows of names not held are kept as they were. Returns {n, errors}, or {skipped} when nothing is held."""
     held = sorted((pos or {}).get("agg") or {})

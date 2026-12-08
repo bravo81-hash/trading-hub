@@ -31,7 +31,7 @@ STEPS = [  # key, label, what it feeds, needs TWS
     ("flex", "IBKR statements (Flex)", "IBKR Flex · P&L history, deposits", False),
     ("index_chain", "Index chain (SPX, RUT, VIX)", "TWS · Index A14, F49, board", True),
     ("fly_chains", "FLY chains (fly, put BWB, calendars)", "TWS · Index FLY cards, strategy map", True),
-    ("held_chains", "Held stocks' option chains", "TWS · Stocks → Held & rolls, Chains chip", True),  # ~1 min
+    ("held_chains", "Held stocks' option chains", "TWS · Stocks → Held & rolls, Chains chip", True),  # ~4 min for 14 names on TWS
     ("macro", "Macro bars", "Web · Stocks → Macro", False),
     ("expected", "Expected moves (ATM straddles)", "TWS · Market → Volatility", True),  # a few minutes
     ("find", "Stocks: Find ideas (scan + structures)", "TWS · Stocks → Ideas", True),   # last: ~18 min
