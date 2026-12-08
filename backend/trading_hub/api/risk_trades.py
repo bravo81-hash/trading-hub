@@ -11,7 +11,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query
 
 from trading_hub import state
 from trading_hub.core import security
-from trading_hub.risk import capital, gap, graph, inputs, limits, plans
+from trading_hub.risk import capital, gap, graph, inputs, ivratio, limits, plans
 
 router = APIRouter(prefix="/api/risk", tags=["risk"])
 
@@ -72,6 +72,20 @@ def get_trade(trade_id: str, days: float = Query(0, ge=0, le=400), dv: float = Q
     if t is None:
         raise HTTPException(404, "no open trade with that id")
     return {**graph.trade_graph(t, _now(data), days, dv / 100, rng / 100), **_meta(st, data)}
+
+
+@router.get("/ivratio")
+def get_ivratio(account: str | None = None, id: str | None = None) -> dict:
+    """8 Dec: front/back IV ratio for each held time spread, since entry (recorded SPX/RUT surfaces) and now (leg marks)."""
+    from trading_hub.api.market import store as mstore
+    from trading_hub.core import clock
+    st, data = _inputs()
+    if not data:
+        return _missing(st)
+    rows = ivratio.all_trades(data, mstore(), _account(account), clock.now_et(_now(data)).date().isoformat())
+    if id is not None:
+        rows = [r for r in rows if str(r.get("id")) == id]
+    return {"status": "ok", "trades": rows, "flat": ivratio.FLAT, **_meta(st, data)}
 
 
 @router.get("/book")
