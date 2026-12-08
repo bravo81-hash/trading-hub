@@ -361,6 +361,14 @@ tr.sel td:first-child { box-shadow: inset 2px 0 0 var(--blue); }
 .tdrawer { display: flex; flex-direction: column; gap: 10px; }
 .tdrawer-h { display: flex; gap: 10px; align-items: center; }
 .tdrawer-top { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 10px; }
+/* 8 Dec: Risk → Time spreads (front/back IV ratio) */
+.ivr { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 10px; }
+.ivr-list { display: flex; flex-direction: column; gap: 4px; overflow: hidden; }
+.ivr-row { all: unset; box-sizing: border-box; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 6px; cursor: pointer; border: 1px solid transparent; }
+.ivr-row:hover { background: var(--hover); } .ivr-row.on { border-color: var(--blue); background: var(--sel-bg); }
+.ivr-n { display: flex; flex-direction: column; min-width: 0; font-size: 13.5px; } .ivr-n .muted { font-size: 12px; }
+.ivr-v { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 15px; }
+.ivr-main { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
 
 /* Grok 8 Dec polish: Ideas list + detail; with the ticker drawer open the drawer is the detail, so the list gets the room */
 .ideas-split { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 10px; }

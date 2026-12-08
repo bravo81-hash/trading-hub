@@ -12,6 +12,7 @@ import type { J } from "../market/data";
 import { State } from "../risk/trades/common";
 import { Meta, TradeGraph, useRisk } from "../risk/trades/data";
 import { Graph } from "../risk/trades/TradeGraph";
+import { RatioPill, type IvRatio } from "../risk/trades/TimeSpreads";
 import { next, useStepKeys } from "./common";
 
 const ACT: Record<string, { tone: Tone; label: string }> = {
@@ -107,6 +108,7 @@ function Work({ r, onDone }: { r: J; onDone: () => void }) {
             <div><b>Time stop</b>{p.time_dte != null ? `${p.time_dte} DTE` : "none"}</div>
           </div>
         </div>
+        {r.id != null && <SpreadRatio id={String(r.id)} tick={refreshTick} />}
         <div className="panel"><div className="ph"><h3>Why {(ACT[p.act]?.label ?? p.label).toLowerCase()}</h3></div>
           <div style={{ fontSize: 12.5 }}>{p.why}</div>{p.how && <div className="note" style={{ marginTop: 4 }}>{p.how}</div>}</div>
         <div className="panel" style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
@@ -149,6 +151,23 @@ function PlanBar({ r }: { r: J }) {
       <span className="m" style={{ left: pos(hi) }}>target {pct(hi, true, 0)}</span>
       <span className="z" style={{ left: pos(lo), background: "var(--red)" }} /><span className="z" style={{ left: pos(hi), background: "var(--green)" }} />
       <span className="now" style={{ left: pos(r.total_pct), background: nowTone }} title={`now ${pct(r.total_pct, true)}`} />
+    </div>
+  );
+}
+
+/** 8 Dec: a held calendar/diagonal shows its front/back IV ratio since entry (Risk → Time spreads has the chart). */
+function SpreadRatio({ id, tick }: { id: string; tick: number }) {
+  const g = useRisk<Meta & { trades?: IvRatio[] }>("/api/risk/ivratio", { id }, tick);
+  const x = g.data?.trades?.[0];
+  if (!x) return null;
+  return (
+    <div className="panel" title={x.reading}>
+      <div className="ph"><h3>IV ratio front ÷ back</h3><a style={{ fontSize: 11.5 }} onClick={() => go("risk", "spreads")}>Chart →</a></div>
+      <div className="sx-pt">
+        <div><b>Now</b>{x.now ? `${num(x.now.ratio, 3)} (${num(x.now.front, 1)} / ${num(x.now.back, 1)})` : <Missing why={x.why ?? "no mark"} />}</div>
+        <div><b>Entry</b>{x.entry ? num(x.entry.ratio, 3) : <Missing why={x.why ?? "no recorded surface since entry"} />}</div>
+        <div><b>Reading</b><RatioPill r={x} /></div>
+      </div>
     </div>
   );
 }

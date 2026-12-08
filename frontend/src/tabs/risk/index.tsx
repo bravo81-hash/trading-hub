@@ -23,6 +23,7 @@ const SUBS: Entry[] = [
   { id: "bookmove", label: "Book move", view: lazy(() => import("./trades/BookMove")) },
   { id: "gap", label: "Overnight gap", view: lazy(() => import("./trades/GapWhatIf")) },
   { id: "plans", label: "Plans", view: lazy(() => import("./trades/Plans")) },
+  { id: "spreads", label: "Time spreads", view: lazy(() => import("./trades/TimeSpreads")) },
   { id: "capital", label: "Capital use", view: lazy(() => import("./trades/Capital")) },
   { id: "concentration", label: "Concentration", view: lazy(() => import("./trades/Concentration")) },
   { id: "limits", label: "Limits", view: lazy(() => import("./trades/Limits")) },
@@ -33,7 +34,7 @@ const SUBS: Entry[] = [
 const GROUPS: Group[] = [
   { id: "book", label: "Book", views: ["book", "margin", "concentration"] },
   { id: "greeks", label: "Greeks & expiry", views: ["greeks", "expiry"] },
-  { id: "trades", label: "Trades & plans", views: ["graph", "plans"] },
+  { id: "trades", label: "Trades & plans", views: ["graph", "plans", "spreads"] },
   { id: "whatif", label: "What-if", views: ["bookmove", "gap"] },
   { id: "pnl", label: "P&L", views: ["today", "history"] },
   { id: "limits", label: "Limits & capital", views: ["limits", "capital"] },
