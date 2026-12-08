@@ -21,12 +21,19 @@ def get_update() -> dict:
 
 
 @router.post("/update", dependencies=TOKEN)
-async def post_update() -> dict:
-    """Start "Update all" in the background; the page polls GET /update for each step."""
+async def post_update(scope: str | None = None, steps: str | None = None, account: str | None = None) -> dict:
+    """Start a refresh in the background; the page polls GET /update for each step.
+    scope: quick | all | a tab (positions, risk, market, index, stocks, macro); steps: comma-separated step keys.
+    Neither: the old "Update all" set."""
+    try:
+        keys = update.steps_for(scope, [k.strip() for k in steps.split(",") if k.strip()] if steps else None)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
     if update.status["running"]:
-        return {"started": False, "detail": "an update is already running"}
-    asyncio.get_running_loop().create_task(update.run("manual"))
-    return {"started": True}
+        return {"started": False, "detail": "an update is already running", "step": update.status.get("step")}
+    asyncio.get_running_loop().create_task(update.run("manual", only=keys, scope=scope or ("custom" if steps else None),
+                                                      account=account))
+    return {"started": True, "steps": keys}
 
 
 @router.get("/settings")  # N9, G15

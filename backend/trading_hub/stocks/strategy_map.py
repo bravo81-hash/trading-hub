@@ -60,12 +60,26 @@ def _iv_for(S: dict, ticker: str, day: str, cs) -> dict:
     return OD.iv_regime(v, cs.hv20, OD.iv_series(S, ticker, "Yahoo", before=day), S, hv60=cs.hv60)
 
 
+# 8 Dec: index symbols belong on the Index map (VIX gates, FLY rules), not on the stock chart x IV grid.
+INDEXES = {"SPX", "RUT", "NDX", "XSP", "VIX", "DJX", "OEX", "^SPX", "^RUT", "^NDX", "^GSPC", "^VIX"}
+
+
+def is_index(t: str | None) -> bool:
+    return bool(t) and str(t).upper() in INDEXES
+
+
 def build(scan: dict | None, struct_out: dict | None, S: dict, ticker: str | None = None) -> dict:
     rows = (struct_out or {}).get("rows") or []
-    tickers = [r["cs"]["ticker"] for r in rows if r.get("cs")]
+    every = [r["cs"]["ticker"] for r in rows if r.get("cs")]
+    tickers = [x for x in every if not is_index(x)]
+    indexes = [x for x in every if is_index(x)]
     analysed = (scan or {}).get("analysed") or {}
+    if is_index(ticker):
+        return {"status": "index", "why": f"{ticker.upper()} is an index: its structures are on the Index map.",
+                "rows": [label for _, label in ROWS], "cols": COLS, "tickers": tickers, "indexes": indexes,
+                "ticker": ticker.upper(), "grid": grid()}
     t = (ticker or (tickers[0] if tickers else "")).upper()
-    base = {"rows": [label for _, label in ROWS], "cols": COLS, "tickers": tickers, "ticker": t or None,
+    base = {"rows": [label for _, label in ROWS], "cols": COLS, "tickers": tickers, "indexes": indexes, "ticker": t or None,
             "basis": "Cells = the structurer's own order of preference (plan()); heuristic, except where a card says validated."}
     if not t:
         return {"status": "missing", "why": "No structurer run yet: press Find ideas on Ideas, then come back.",

@@ -13,7 +13,7 @@ export const ACCOUNTS = [{ id: "MGN", label: "MGN", title: "Margin account: any 
 
 export function StructurerView(p: {
   scan: Scan | null; st: Structurer | null; err: string | null; busy: boolean; msg: string | null; account: string; setAccount: (a: string) => void; demo: boolean;
-  onRun: (q: { tickers: string[]; hide_held: boolean }) => void; sel: string | null; setSel: (t: string) => void;
+  onRun?: (q: { tickers: string[]; hide_held: boolean }) => void; sel: string | null; setSel: (t: string) => void;
 }) {
   const { openDrawer } = useHub();
   const [tick, setTick] = useState("");
@@ -58,11 +58,12 @@ export function StructurerView(p: {
         <Row gap={14}>
           <span className="muted" style={{ fontSize: 12 }}>Account <Info text="SMSF blocks naked short options and margin-only structures; MGN allows any defined-risk structure. Only changes the Allowed / Blocked flag and which cards are built." /></span>
           <Seg items={ACCOUNTS} value={p.account as "MGN"} onChange={p.setAccount} />
-          <TextBox label="tickers" value={tick} onChange={setTick} placeholder="Only these (optional): SPY QQQ…" width={210} />
-          <Check checked={hideHeld} onChange={setHideHeld} title="Leave out tickers you already hold (read-only positions)">Hide held</Check>
+          {p.onRun && <TextBox label="tickers" value={tick} onChange={setTick} placeholder="Only these (optional): SPY QQQ…" width={210} />}
+          {p.onRun && <Check checked={hideHeld} onChange={setHideHeld} title="Leave out tickers you already hold (read-only positions)">Hide held</Check>}
           <span className="spacer" />
           {st && <span className="note">{st.data_source} · {st.secs}s · {st.at}</span>}
-          <button className="btn" disabled={p.busy || !p.scan} onClick={() => p.onRun({ tickers, hide_held: hideHeld })} title={p.scan ? "" : "Run a scan first"}>{p.busy ? "Building…" : p.demo ? "Run structurer (demo)" : "Run structurer"}</button>
+          {p.onRun ? <button className="btn" disabled={p.busy || !p.scan} onClick={() => p.onRun?.({ tickers, hide_held: hideHeld })} title={p.scan ? "" : "Run a scan first"}>{p.busy ? "Building…" : p.demo ? "Run structurer (demo)" : "Run structurer"}</button>
+            : <span className="note">Built by Find ideas on Ideas</span>}
         </Row>
         {p.msg && <div className="note" style={{ marginTop: 6 }}>{p.msg}</div>}
       </Panel>

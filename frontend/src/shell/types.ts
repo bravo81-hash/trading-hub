@@ -15,4 +15,4 @@ export type Shell = {
   token: string;
 };
 
-export type Fresh = { source: string; label: string; state: "ok" | "stale" | "failed" | "missing"; age_min: number | null; last_ok: string | null; error: string | null };
+export type Fresh = { source: string; label: string; state: "ok" | "stale" | "pending" | "failed" | "missing"; age_min: number | null; last_ok: string | null; error: string | null; note?: string | null };

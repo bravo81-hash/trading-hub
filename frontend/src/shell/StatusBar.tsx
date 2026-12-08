@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Dot, Missing } from "../ui/components";
+import { RefreshAll, refreshSource } from "./Refresh";
 import { age, num, pct } from "../ui/fmt";
 import type { Fresh, Shell } from "./types";
 
@@ -52,9 +53,20 @@ function TipChip({ className, label, tip }: { className: string; label: string; 
   );
 }
 
-export function StatusBar({ shell, fresh, account, setAccount }: { shell: Shell | null; fresh: Fresh[] | null; account: string; setAccount: (a: string) => void }) {
+/** 8 Dec: connected + live = green LIVE, connected + paper = teal PAPER, not connected = red "TWS offline" (last error in
+ * the tooltip). Live was red before, which read as an alarm on a healthy connection. */
+export function twsBadge(tws: Shell["tws"] | undefined): { text: string; color: string; dot: "g" | "r" | "n"; tip: string } {
+  if (!tws) return { text: "TWS ?", color: "var(--dim)", dot: "n", tip: "Backend not reachable" };
+  if (!tws.connected) return { text: "TWS offline", color: "var(--red)", dot: "r", tip: tws.last_error ? `Last error: ${tws.last_error}` : "Not connected" };
+  const ro = `Read-only connection, client ${tws.client_id ?? "?"}`;
+  if (tws.mode === "live") return { text: "LIVE", color: "var(--green)", dot: "g", tip: `${ro} · live account` };
+  if (tws.mode === "paper") return { text: "PAPER", color: "var(--teal)", dot: "g", tip: `${ro} · paper account` };
+  return { text: `port ${tws.port ?? "?"}`, color: "var(--dim)", dot: "g", tip: `${ro} · live or paper not known from the port` };
+}
+
+export function StatusBar({ shell, fresh, account, setAccount, findAge }: { shell: Shell | null; fresh: Fresh[] | null; account: string; setAccount: (a: string) => void; findAge?: number | null }) {
   const tws = shell?.tws;
-  const mode = tws?.mode === "live" ? "LIVE" : tws?.mode === "paper" ? "PAPER" : "port?";
+  const badge = twsBadge(tws);
   const lhPct = shell?.minutes_to_last_hour != null ? Math.max(0, 1 - shell.minutes_to_last_hour / 300) : 1;
   const unconfirmed = shell?.unconfirmed_closes ?? [];
   return (
@@ -62,10 +74,10 @@ export function StatusBar({ shell, fresh, account, setAccount }: { shell: Shell 
       <select className="chip" value={account} onChange={(e) => setAccount(e.target.value)} title="Account (a cycles)" aria-label="account">
         {(shell?.accounts?.length ? ["All", ...shell.accounts] : [account]).map((a) => <option key={a} value={a}>{a}</option>)}
       </select>
-      <span className={`chip ${tws && !tws.connected ? "bad" : ""}`} title={tws?.last_error ?? `Read-only connection, client ${tws?.client_id ?? "?"}`}>
-        <Dot tone={tws?.connected ? "g" : "r"} />TWS <b style={{ color: tws?.mode === "live" ? "var(--red)" : "var(--amber)" }}>{mode}</b> 🔒
-        {tws && !tws.connected && <span> · not connected</span>}
+      <span className={`chip tws-chip ${tws && !tws.connected ? "bad" : ""}`} title={badge.tip}>
+        <Dot tone={badge.dot} />{tws?.connected && "TWS "}<b style={{ color: badge.color }}>{badge.text}</b> 🔒
       </span>
+      <RefreshAll account={account} findAge={findAge} />
       {unconfirmed.length > 0 && (
         <TipChip className="chip unconfirmed" label={unconfirmedLabel(unconfirmed)} tip={unconfirmedTitle(unconfirmed)} />
       )}
@@ -94,12 +106,15 @@ export function StatusBar({ shell, fresh, account, setAccount }: { shell: Shell 
 function Sources({ fresh }: { fresh: Fresh[] | null }) {
   if (fresh == null) return <span className="chip"><Missing why="backend not reachable" /> sources</span>;
   const bad = fresh.filter((f) => f.state !== "ok");
-  const all = fresh.map((f) => `${f.label}: ${f.state === "missing" ? "never fetched" : f.state === "failed" ? `failed${f.error ? ` (${f.error})` : ""}` : age(f.age_min)}`).join("\n");
+  const all = fresh.map((f) => `${f.label}: ${f.state === "missing" ? "never fetched" : f.state === "failed" ? `failed${f.error ? ` (${f.error})` : ""}` : f.state === "pending" ? (f.note ?? "waiting") : age(f.age_min)}`).join("\n");
   return (
-    <span className="chip" title={all} style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>
-      <Dot tone={bad.some((f) => f.state === "failed") ? "r" : bad.some((f) => f.state === "stale") ? "a" : bad.length ? "n" : "g"} />
+    <span className="chip" title={`${all}\n\nClick a name to refresh just that source.`} style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>
+      <Dot tone={bad.some((f) => f.state === "failed") ? "r" : bad.some((f) => f.state === "stale" || f.state === "pending") ? "a" : bad.length ? "n" : "g"} />
       {fresh.length - bad.length} of {fresh.length} sources fresh
-      {bad.length > 0 && <span> · {bad.map((f) => `${f.label} ${f.state === "missing" ? "never" : f.state}`).join(" · ")}</span>}
+      {bad.length > 0 && <span> · {bad.map((f, i) => (
+        <span key={f.source}>{i > 0 && " · "}<a className={`src-link ${f.state === "failed" ? "dn" : f.state === "missing" ? "" : "wa"}`}
+          onClick={() => refreshSource(f.source)}>{f.state === "pending" ? (f.note ?? `${f.label} waiting`) : `${f.label} ${f.state === "missing" ? "never" : f.state}`}</a></span>
+      ))}</span>}
     </span>
   );
 }

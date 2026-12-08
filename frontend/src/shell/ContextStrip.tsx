@@ -4,7 +4,8 @@
 import type { ReactNode } from "react";
 import { Missing, Tag } from "../ui/components";
 import { num, pct } from "../ui/fmt";
-import { go } from "../ui/route";
+import { go, useRoute } from "../ui/route";
+import { TabRefresh } from "./Refresh";
 import { BigMoveDetail, ReadinessDetail, RegimeDetail } from "../tabs/market/Strip";
 import { J, bandTone, sizeLabel, sizeTone, unknownSize, useGet } from "../tabs/market/data";
 import { useHub } from "./context";
@@ -22,7 +23,8 @@ function Cell({ label, tag, value, cls, sub, why, onClick }: { label: string; ta
 }
 
 export function ContextStrip() {
-  const { openDrawer } = useHub();
+  const { openDrawer, account } = useHub();
+  const route = useRoute();
   const reg = useGet("/api/market/regime");
   const rd = useGet("/api/market/readiness");
   const hd = useGet("/api/desk/heads");
@@ -54,6 +56,7 @@ export function ContextStrip() {
         cls={st ? ({ red: "dn", amber: "wa", calm: "up" } as Record<string, string>)[st.level] : undefined}
         sub={st?.n == null ? undefined : `above ${st.pct}% of the last year`} onClick={() => go("session", "brief")} />
       <a className="cx-more" onClick={() => go("market")}>Market →</a>
+      <span className="cx-rf"><TabRefresh tab={route.tab} sub={route.sub} account={account} /></span>
     </div>
   );
 }

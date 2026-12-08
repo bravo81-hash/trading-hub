@@ -29,12 +29,49 @@ STEPS = [  # key, label, what it feeds, needs TWS
     ("market", "Market data, breadth, CBOE, calendar", "Web · Market, Index, Desk", False),
     ("heads", "Heads-up: events, futures, leaders", "Web · Desk → Heads-up", False),
     ("flex", "IBKR statements (Flex)", "IBKR Flex · P&L history, deposits", False),
-    ("expected", "Expected moves (ATM straddles)", "TWS · Market → Volatility", True),  # last: a few minutes
+    ("index_chain", "Index chain (SPX, RUT, VIX)", "TWS · Index A14, F49, board", True),
+    ("fly_chains", "FLY chains (fly, put BWB, calendars)", "TWS · Index FLY cards, strategy map", True),
+    ("macro", "Macro bars", "Web · Stocks → Macro", False),
+    ("expected", "Expected moves (ATM straddles)", "TWS · Market → Volatility", True),  # a few minutes
+    ("find", "Stocks: Find ideas (scan + structures)", "TWS · Stocks → Ideas", True),   # last: ~18 min
 ]
+
+# 8 Dec 2026: "Refresh all" scopes. Quick = what changes during a session (about a minute or two); Everything adds the
+# slow builds (expected moves ~4 min, Find ideas ~18 min). Per-tab Refresh buttons pass their own steps.
+SCOPES = {
+    "quick": ["positions", "risk", "pnl", "market", "heads", "flex", "index_chain", "fly_chains"],
+    "all": [k for k, *_ in STEPS],
+    "legacy": ["positions", "risk", "pnl", "market", "heads", "flex", "expected"],   # the old "Update all"
+}
+TAB_STEPS = {  # each tab's own Refresh button: only what feeds it
+    "positions": ["positions"],
+    "risk": ["risk", "pnl", "flex"],
+    "market": ["market", "heads"],
+    "index": ["index_chain", "fly_chains"],
+    "stocks": ["find"],
+    "macro": ["macro"],
+}
+FLY_STRATS = ("fly", "put_bwb", "put_cal", "call_cal")
+
+
+def steps_for(scope: str | None = None, steps: list[str] | None = None) -> list[str]:
+    """The step keys to run, in STEPS order. Unknown names raise ValueError (the route answers 422)."""
+    known = [k for k, *_ in STEPS]
+    if steps:
+        bad = [k for k in steps if k not in known]
+        if bad:
+            raise ValueError(f"unknown step(s): {', '.join(bad)}")
+        return [k for k in known if k in steps]
+    if scope and scope in TAB_STEPS:
+        return [k for k in known if k in TAB_STEPS[scope]]
+    if scope not in (None, *SCOPES):
+        raise ValueError(f"unknown scope {scope!r}: use quick, all, or a tab ({', '.join(TAB_STEPS)})")
+    return SCOPES[scope or "legacy"]
 
 _TWS_KEYS = {k for k, *_, t in STEPS if t}
 _lock = asyncio.Lock()
-status: dict = {"running": False, "source": None, "step": None, "started": None, "finished": None, "steps": []}
+status: dict = {"running": False, "source": None, "scope": None, "step": None, "started": None, "finished": None,
+                "steps": []}
 
 
 def cfg(settings: dict) -> dict:
@@ -76,6 +113,40 @@ async def _run_step(key: str) -> dict:
     if key == "heads":
         r = await asyncio.to_thread(heads.refresh, desk.store(), None, True)
         return {"partial": f"not refreshed: {', '.join(r['failed'])}"} if r.get("failed") else {}
+    if key == "index_chain":
+        from trading_hub.api import index
+        r = await index.refresh_index_chain()
+        return {"partial": "; ".join(r["missing"])} if r.get("missing") else {"detail": f"{len(r.get('symbols') or {})} symbols"}
+    if key == "fly_chains":
+        from trading_hub.api import index
+        bad = []
+        for strat in FLY_STRATS:   # one after another on the read-only connection
+            try:
+                await index.refresh_fly_chain(strat)
+            except HTTPException as e:
+                bad.append(f"{strat}: {e.detail}"[:80])
+        if len(bad) == len(FLY_STRATS):
+            raise RuntimeError("; ".join(bad))
+        return {"partial": "; ".join(bad)} if bad else {}
+    if key == "macro":
+        from trading_hub.api import stocks
+        r = await stocks.post_macro_refresh()
+        if r.get("status") != "ok":
+            raise RuntimeError("no macro bars: " + "; ".join(f"{k}: {v}" for k, v in list((r.get("failed") or {}).items())[:3]))
+        return {"partial": f"{len(r['failed'])} name(s) failed"} if r.get("failed") else {"detail": f"{r.get('got')} names"}
+    if key == "find":
+        from trading_hub.api import stocks
+        acct = "SMSF" if str(status.get("account") or st_account(state.get())).upper().startswith("SMSF") else "MGN"
+        await stocks.post_find(stocks.FindIn(account=acct))
+        while stocks.job_view().get("state") == "running":
+            j = stocks.job_view()
+            status["sub"] = {"stage": j.get("stage"), "pct": j.get("pct"), "msg": j.get("msg")}
+            await asyncio.sleep(2)
+        status.pop("sub", None)
+        j = stocks.job_view()
+        if j.get("state") == "error":
+            raise RuntimeError(j.get("error") or "Find ideas failed")
+        return {"detail": f"{j.get('secs', 0) // 60} min"}
     if key == "flex":
         from trading_hub.core import calendar as nyse
         from trading_hub.pnl import flex
@@ -84,45 +155,64 @@ async def _run_step(key: str) -> dict:
         if why:
             return {"skipped": why}
         r = await pnl.flex_now()
+        if r.get("pending"):  # IBKR still building it: not a failure, the loop asks again later
+            return {"skipped": r["detail"]}
         if r.get("error"):
             raise RuntimeError(r["error"])
         return {"detail": r.get("detail") or ""}
     raise KeyError(key)
 
 
-async def run(source: str = "manual", only: list[str] | None = None, runner=None) -> bool:
-    """Run every step in order. False when an update is already running."""
+def st_account(st) -> str:
+    return str(((st.settings.get("app") or {}).get("default_account")) or "MGN")
+
+
+async def run(source: str = "manual", only: list[str] | None = None, runner=None, scope: str | None = None,
+              account: str | None = None) -> bool:
+    """Run the chosen steps. TWS steps go one at a time (one read-only connection); web steps run alongside them,
+    in parallel with each other. False when an update is already running."""
     if _lock.locked():
         return False
     runner = runner or _run_step
+    keys = only if only else steps_for(scope)
     async with _lock:
         st = state.get()
         now = datetime.now(UTC)
-        status.update(running=True, source=source, started=now.isoformat(timespec="seconds"), finished=None,
-                      steps=[{"key": k, "label": lab, "feeds": f, "state": "waiting"} for k, lab, f, _ in STEPS
-                             if not only or k in only])
+        status.update(account=account, running=True, source=source, scope=scope or ("custom" if only else "legacy"),
+                      started=now.isoformat(timespec="seconds"), finished=None,
+                      steps=[{"key": k, "label": lab, "feeds": f, "tws": t, "state": "waiting"}
+                             for k, lab, f, t in STEPS if k in keys])
         tws = {k for k, *_, t in STEPS if t}
-        try:
+
+        async def one(s: dict) -> None:
+            if s["key"] in tws and not _tws_up(st):
+                s.update(state="skipped", detail="TWS is not connected: start TWS, then update again")
+                return
+            s["state"] = "running"
+            status["step"] = s["key"]
+            t0 = time.monotonic()
+            try:
+                r = await runner(s["key"]) or {}
+                st_ = next((k for k in ("failed", "partial", "skipped") if r.get(k)), "done")
+                s.update(state=st_, detail=r.get(st_) or r.get("detail") or "")
+            except HTTPException as e:
+                s.update(state="failed", detail=str(e.detail)[:200])
+            except Exception as e:  # noqa: BLE001 - shown on the page, step by step (BUG-12)
+                log.exception("update step %s failed", s["key"])
+                s.update(state="failed", detail=f"{type(e).__name__}: {e}"[:200])
+            s["secs"] = round(time.monotonic() - t0, 1)
+
+        async def tws_chain() -> None:
             for s in status["steps"]:
-                status["step"] = s["key"]
-                if s["key"] in tws and not _tws_up(st):
-                    s.update(state="skipped", detail="TWS is not connected: start TWS, then update again")
-                    continue
-                s["state"] = "running"
-                t0 = time.monotonic()
-                try:
-                    r = await runner(s["key"]) or {}
-                    st_ = next((k for k in ("failed", "partial", "skipped") if r.get(k)), "done")
-                    s.update(state=st_, detail=r.get(st_) or r.get("detail") or "")
-                except HTTPException as e:
-                    s.update(state="failed", detail=str(e.detail)[:200])
-                except Exception as e:  # noqa: BLE001 - shown on the page, step by step (BUG-12)
-                    log.exception("update step %s failed", s["key"])
-                    s.update(state="failed", detail=f"{type(e).__name__}: {e}"[:200])
-                s["secs"] = round(time.monotonic() - t0, 1)
+                if s["key"] in tws:
+                    await one(s)
+
+        try:
+            await asyncio.gather(tws_chain(), *(one(s) for s in status["steps"] if s["key"] not in tws))
         finally:
             status.update(running=False, step=None, finished=datetime.now(UTC).isoformat(timespec="seconds"))
-            _meta_store().set_meta(META, json.dumps({k: status[k] for k in ("finished", "source", "steps")}))
+            status.pop("sub", None)
+            _meta_store().set_meta(META, json.dumps({k: status[k] for k in ("finished", "source", "scope", "steps")}))
     return True
 
 
@@ -171,6 +261,12 @@ def payload(st) -> dict:
     if not base["steps"]:
         last = _last(st) or {}
         base.update(finished=last.get("finished"), source=last.get("source"), steps=last.get("steps") or [])
+    done = sum(1 for s in base["steps"] if s.get("state") not in ("waiting", "running"))
+    base["progress"] = {"done": done, "total": len(base["steps"])}
+    base["scopes"] = {k: v for k, v in SCOPES.items() if k != "legacy"}
+    base["tab_steps"] = TAB_STEPS
+    built = ((st.extras.get("stocks") or {}).get("structurer") or {}).get("at_iso")
+    base["find_built"] = built   # "Everything" nudges with how old the Ideas build is
     nxt = next_auto(st)
     return {**base, "every": cfg(st.settings), "next_auto": nxt.isoformat(timespec="seconds") if nxt else None,
             "session": clock.session_phase()}

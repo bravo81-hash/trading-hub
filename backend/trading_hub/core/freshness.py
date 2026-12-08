@@ -1,7 +1,8 @@
 """Freshness of every data source, for the status-bar chips and each panel's age label.
 
 A source reports `ok(name)` after a good fetch and `failed(name, why)` after a bad one.
-`status()` turns that into ok / stale / failed / missing. Missing means "never fetched":
+`pending(name, note)` means "asked, the other side isn't ready yet" (IBKR still building a Flex statement):
+amber, never red. `status()` turns that into ok / stale / pending / failed / missing. Missing means "never fetched":
 the UI shows it as missing, never as fresh (CLAUDE.md non-negotiable).
 """
 from __future__ import annotations
@@ -72,7 +73,8 @@ class Registry:
         with self.lock, self.con:
             self.con.execute(
                 "INSERT INTO freshness(source, last_ok, detail) VALUES (?,?,?) "
-                "ON CONFLICT(source) DO UPDATE SET last_ok=excluded.last_ok, detail=excluded.detail",
+                "ON CONFLICT(source) DO UPDATE SET last_ok=excluded.last_ok, detail=excluded.detail, "
+                "pending_at=NULL, pending_note=NULL",
                 (name, t, detail),
             )
 
@@ -82,8 +84,20 @@ class Registry:
         with self.lock, self.con:
             self.con.execute(
                 "INSERT INTO freshness(source, last_error, error_at) VALUES (?,?,?) "
-                "ON CONFLICT(source) DO UPDATE SET last_error=excluded.last_error, error_at=excluded.error_at",
+                "ON CONFLICT(source) DO UPDATE SET last_error=excluded.last_error, error_at=excluded.error_at, "
+                "pending_at=NULL, pending_note=NULL",
                 (name, error[:500], t),
+            )
+
+    def pending(self, name: str, note: str, now: datetime | None = None) -> None:
+        """Asked, but the other side isn't ready (not an error). Cleared by the next ok() or failed()."""
+        _changed(name, ok=True)
+        t = clock.now_et(now).isoformat()
+        with self.lock, self.con:
+            self.con.execute(
+                "INSERT INTO freshness(source, pending_at, pending_note) VALUES (?,?,?) "
+                "ON CONFLICT(source) DO UPDATE SET pending_at=excluded.pending_at, pending_note=excluded.pending_note",
+                (name, t, note[:500]),
             )
 
     def status(self, name: str, now: datetime | None = None) -> dict:
@@ -93,6 +107,7 @@ class Registry:
             row = self.con.execute("SELECT * FROM freshness WHERE source=?", (name,)).fetchone()
         last_ok = datetime.fromisoformat(row["last_ok"]) if row and row["last_ok"] else None
         err_at = datetime.fromisoformat(row["error_at"]) if row and row["error_at"] else None
+        pend_at = datetime.fromisoformat(row["pending_at"]) if row and row["pending_at"] else None
         out = {
             "source": name,
             "label": src.label,
@@ -100,7 +115,9 @@ class Registry:
             "age_min": round((t - last_ok) / timedelta(minutes=1), 1) if last_ok else None,
             "error": None,
         }
-        if err_at and (last_ok is None or err_at > last_ok):
+        if pend_at and (last_ok is None or pend_at > last_ok) and (err_at is None or pend_at > err_at):
+            out.update(state="pending", note=row["pending_note"])
+        elif err_at and (last_ok is None or err_at > last_ok):
             out.update(state="failed", error=row["last_error"])
         elif last_ok is None:
             out["state"] = "missing"
