@@ -36,12 +36,20 @@ def build(legs: list[dict]) -> str:
 
 
 def write(legs: list[dict], root: Path | None = None) -> Path | None:
-    """Best effort: a failure here must never break the positions cycle."""
+    """Best effort: a failure here must never break the positions cycle.
+
+    An empty result is never written: with TWS down or legs not loaded yet the cycle sees no legs, and an
+    empty file would make the daily sync wipe the watchlist. The last good file is kept instead.
+    """
     try:
+        text = build(legs)
+        if not text:
+            log.info("TradingView positions list: no open legs this cycle, keeping the last file")
+            return None
         p = (root or config.root()) / "data" / "tradingview" / "positions.txt"
         p.parent.mkdir(parents=True, exist_ok=True)
         tmp = p.with_suffix(".tmp")
-        tmp.write_text(build(legs), encoding="utf-8")
+        tmp.write_text(text, encoding="utf-8")
         tmp.replace(p)
         return p
     except Exception:  # noqa: BLE001

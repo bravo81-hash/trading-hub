@@ -12,3 +12,10 @@ def test_list_groups_by_alias_maps_indexes_and_skips_closed(tmp_path):
     p = tv_list.write(legs, root=tmp_path)
     assert p.read_text(encoding="utf-8") == txt
     assert tv_list.build([]) == ""
+
+
+def test_empty_cycle_keeps_last_good_file(tmp_path):
+    good = [{"account": "MGN", "underlying": "SPY", "secType": "OPT", "position": 1}]
+    p = tv_list.write(good, root=tmp_path)
+    assert tv_list.write([], root=tmp_path) is None
+    assert p.read_text(encoding="utf-8") == "###MGN\nSPY\n"
