@@ -18,7 +18,7 @@ export type UpdateStatus = {
 /** Which step refreshes a freshness source (status-bar and panel chips). Sources with no step aren't clickable. */
 export const SOURCE_STEP: Record<string, string> = {
   ibkr_positions: "positions", one_report: "positions", ibkr_risk: "risk", risk_marks: "risk", ibkr_pnl: "pnl",
-  ibkr_flex: "flex", index_chain: "index_chain", stocks_bars: "macro", yahoo_chains: "find",
+  ibkr_flex: "flex", index_chain: "index_chain", stocks_bars: "macro", yahoo_chains: "held_chains",
   yahoo: "market", stooq: "market", cboe: "market", members: "market", ishares: "market", breadth: "market",
   forexfactory: "heads", tradingview_cal: "heads", fed_fomc: "heads",
 };
@@ -29,13 +29,14 @@ export function tabScope(tab: string, sub: string): { scope: string; label: stri
   if (tab === "risk") return { scope: "risk", label: "Risk & P&L", tip: "Greeks, margin, today's P&L, Flex if due" };
   if (tab === "market") return { scope: "market", label: "Market", tip: "Market data, breadth, CBOE, events" };
   if (tab === "index") return { scope: "index", label: "Index chains", tip: "SPX/RUT chain + the four FLY chains (TWS)" };
+  if (tab === "stocks" && sub === "held") return { scope: "held", label: "Held chains", tip: "Positions + the held names' option chains (TWS, ~1 min)" };
   if (tab === "stocks" && sub === "macro") return { scope: "macro", label: "Macro", tip: "Macro ETF and driver bars (Yahoo)" };
   if (tab === "stocks") return { scope: "stocks", label: "Find ideas", tip: "Scan + structures (~18 min, runs on the hub)" };
   return null;
 }
 
 const SHORT: Record<string, string> = { positions: "positions", risk: "risk", pnl: "P&L", index_chain: "Index chain",
-  fly_chains: "FLY chains", expected: "expected moves", find: "Find ideas" };
+  fly_chains: "FLY chains", held_chains: "held chains", expected: "expected moves", find: "Find ideas" };
 
 // --- one shared store, so the status bar, the strip button and the chips all see the same run ----------------
 let cur: UpdateStatus | null = null;
@@ -133,7 +134,7 @@ export function RefreshAll({ account, findAge }: { account: string; findAge?: nu
   return (
     <span ref={ref} className="rfa" onMouseEnter={() => setTip(true)} onMouseLeave={() => setTip(false)}>
       <button className="btn rfa-main" disabled={running} onClick={() => startRefresh({ scope: "quick", account })}
-        title="Quick: positions, risk, P&L, market, heads-up, Flex if due, then the Index and FLY chains">
+        title="Quick: positions, risk, P&L, market, heads-up, Flex if due, then the Index, FLY and held-stock chains">
         {running ? "⟳ Refreshing…" : "⟳ Refresh all"}
       </button>
       <button className="btn rfa-more" disabled={running} onClick={() => setMenu((m) => !m)} aria-label="refresh options">▾</button>
@@ -141,9 +142,9 @@ export function RefreshAll({ account, findAge }: { account: string; findAge?: nu
       {menu && r && createPortal(
         <div className="rfa-menu" style={{ top: r.bottom + 4, left: Math.max(8, r.right - 300) }} onMouseLeave={() => setMenu(false)}>
           <button onClick={() => { setMenu(false); void startRefresh({ scope: "quick", account }); }}>
-            <b>Quick</b><span>Positions, risk, P&L, market, heads-up, Flex, Index + FLY chains · ~1-2 min</span></button>
+            <b>Quick</b><span>Positions, risk, P&L, market, heads-up, Flex, Index + FLY + held-stock chains · ~2-3 min</span></button>
           <button onClick={() => { setMenu(false); void startRefresh({ scope: "all", account }); }}>
-            <b>Everything</b><span>Quick + expected moves + macro + Find ideas · ~20 min
+            <b>Everything</b><span>Quick + expected moves + macro, then starts Find ideas (~18 min, in the background)
               {fa != null && Number.isFinite(fa) ? <em className={fa > 24 ? "wa" : ""}> · ideas built {age(fa * 60)} ago</em> : <em className="wa"> · no Ideas build yet</em>}</span></button>
         </div>, document.body)}
       {tip && running && s && r && createPortal(
