@@ -21,8 +21,8 @@ H = {"X-Hub-Token": security.TOKEN}
 
 # ---------------------------------------------------------------- 1. update scopes
 def test_scopes_pick_steps_in_order():
-    assert update.steps_for("quick") == ["positions", "risk", "pnl", "market", "heads", "flex", "index_chain", "fly_chains",
-                                          "held_chains"]
+    assert update.steps_for("quick") == ["positions", "risk", "pnl", "market", "heads", "flex", "index_chain", "held_chains",
+                                          "fly_chains"]
     every = update.steps_for("all")
     assert every[-1] == "find" and {"expected", "macro", "index_chain", "fly_chains"} <= set(every)
     assert update.steps_for(None) == ["positions", "risk", "pnl", "market", "heads", "flex", "expected"]   # the old Update all

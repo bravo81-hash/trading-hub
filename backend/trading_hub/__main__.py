@@ -61,7 +61,8 @@ def main(argv: list[str] | None = None) -> int:
             log = config.root() / "data" / "hub.log"
             log.parent.mkdir(parents=True, exist_ok=True)
             sys.stdout = sys.stderr = open(log, "a", encoding="utf-8", buffering=1)  # noqa: SIM115  kept open for the run
-        uvicorn.run("trading_hub.app:app", host="127.0.0.1", port=int((config.load_settings().get("app") or {}).get("port", 8800)))
+        uvicorn.run("trading_hub.app:app", host="127.0.0.1", port=int((config.load_settings().get("app") or {}).get("port", 8800)),
+                    log_config=log_config())
         return 0
     st = state.get()
     if a.cmd == "update":
@@ -121,5 +122,19 @@ def main(argv: list[str] | None = None) -> int:
     return 2
 
 
+def log_config() -> dict:
+    """9 Dec 2026: hub.log lines carry a timestamp, and the hub's own INFO lines (update steps) are kept."""
+    import copy
+
+    from uvicorn.config import LOGGING_CONFIG
+    c = copy.deepcopy(LOGGING_CONFIG)
+    for f in c["formatters"].values():
+        f["fmt"] = "%(asctime)s " + f["fmt"]
+        f["datefmt"] = "%Y-%m-%d %H:%M:%S%z"
+    c["loggers"]["trading_hub"] = {"handlers": ["default"], "level": "INFO", "propagate": False}
+    return c
+
+
 if __name__ == "__main__":
     raise SystemExit(main())
+
