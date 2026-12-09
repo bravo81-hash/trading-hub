@@ -6,16 +6,20 @@ and refuses to run when TWS is down (callers show the recorder / expected moves 
 from __future__ import annotations
 
 import asyncio
+import logging
 import math
 from datetime import datetime, timedelta
 
 UNDER_WAIT_S = 10  # longest wait for the underlying's price
-SNAP_WAIT_S = 30  # longest wait for one batch of option snapshots
+QUOTE_BATCH = 45     # streamed option lines at once (the account's market-data line limit is shared with the risk feed)
+QUOTE_WAIT_S = 10.0  # longest wait for one batch
+NEARLY_S, NEARLY_FRAC = 4.0, 0.95   # after this long, stop once this share of the batch has its greeks
+POLL_S = 0.2
+QUOTE_TTL_S = 120    # a quote this fresh is reused (the four FLY scans ask for many of the same SPX lines)
+_QUAL: dict = {}     # (sym, expiry, strike, right, class) -> qualified Option, or None when TWS has no such contract
+_QUOTES: dict = {}   # same key -> (monotonic time, row)
+log = logging.getLogger(__name__)
 INDEX_EXCH = {"SPX": "CBOE", "RUT": "RUSSELL", "NDX": "NASDAQ", "XSP": "CBOE", "VIX": "CBOE", "VIX9D": "CBOE", "VIX3M": "CBOE"}
-
-
-class _Empty:  # a contract with no ticker at all: every field missing
-    bid = ask = last = close = modelGreeks = None
 
 
 def _num(v, lo=0.0):
@@ -82,29 +86,86 @@ class TwsChain:
                     out[key] = (p.tradingClass, sorted(p.strikes), e)
         return spot, out
 
-    # from: OD desk/chain.py:79 (snapshot)
-    async def quotes(self, sym, grid, batch=45):
-        """grid [(ib_expiry, strike, right, trading_class)] -> quote rows (bid/ask/mid, IBKR model IV and greeks)."""
+    # from: OD desk/chain.py:79 (snapshot), streamed since 10 Dec 2026
+    async def quotes(self, sym, grid, batch=QUOTE_BATCH):
+        """grid [(ib_expiry, strike, right, trading_class)] -> quote rows (bid/ask/mid, IBKR model IV and greeks).
+
+        10 Dec 2026: the SPX/RUT chain took 6.4 min and the FLY chains 10+ min in a live session. Each batch of 45 was a
+        reqTickersAsync snapshot, and an option snapshot only ends when IBKR closes it (about 11 s, up to the 30 s cap),
+        whatever has already arrived. Now each batch streams and is cancelled as soon as every line has its model greeks
+        (usually 1-3 s), or once nearly all have, or at QUOTE_WAIT_S. Qualified contracts (and strikes TWS says don't
+        exist) are remembered for the day, and quotes for QUOTE_TTL_S, so the four FLY scans and repeat clicks don't
+        re-ask TWS for the same SPX lines."""
+        import time
+
         from ib_async import Option
-        cons = [Option(sym, e, k, r, "SMART", tradingClass=cls) for e, k, r, cls in grid]
-        q = []
-        for i in range(0, len(cons), 50):
-            q += [c for c in await self.ib.qualifyContractsAsync(*cons[i:i + 50]) if c and c.conId]
-        rows = []
+        t0 = time.monotonic()
+        keys = [(sym, e, float(k), r, cls) for e, k, r, cls in grid]
+        now = time.monotonic()
+        rows_by: dict = {}
+        todo = []
+        for key in dict.fromkeys(keys):
+            hit = _QUOTES.get(key)
+            if hit and now - hit[0] <= QUOTE_TTL_S:
+                rows_by[key] = hit[1]
+            else:
+                todo.append(key)
+        cached = len(rows_by)
+        from ..core.clock import us_date
+        day = us_date()
+        if _QUAL.get("day") != day:
+            _QUAL.clear()
+            _QUOTES.clear()
+            _QUAL["day"] = day
+        new = [key for key in todo if key not in _QUAL]
+        for i in range(0, len(new), 50):
+            keys_i = new[i:i + 50]
+            part = [Option(s, e, k, r, "SMART", tradingClass=cls) for s, e, k, r, cls in keys_i]
+            await self.ib.qualifyContractsAsync(*part)     # fills conId in place; unknown ones stay at 0
+            if not any(c.conId for c in part):
+                continue        # nothing qualified: more likely a TWS hiccup than 50 missing strikes, so ask again next time
+            for key, c in zip(keys_i, part):
+                _QUAL[key] = c if c.conId else None          # None: TWS has no such contract (remembered for the day)
+        q = [(key, _QUAL[key]) for key in todo if _QUAL.get(key) is not None]
+        waited = []
         for i in range(0, len(q), batch):
             part = q[i:i + batch]
-            try:  # a snapshot that never ends must not hang the recorder: take what arrived
-                tks = await asyncio.wait_for(self.ib.reqTickersAsync(*part), SNAP_WAIT_S)
-            except asyncio.TimeoutError:
-                tks = [self.ib.ticker(c) or _Empty() for c in part]
-            await asyncio.sleep(0)
-            for c, t in zip(part, tks):
-                bid, ask = _num(t.bid), _num(t.ask, 1e-12)
-                g = t.modelGreeks
-                rows.append(dict(expiry=c.lastTradeDateOrContractMonth, strike=c.strike, right=c.right,
-                                 bid=bid, ask=ask, mid=(bid + ask) / 2 if bid is not None and ask is not None else None,
-                                 ib_iv=_num(g.impliedVol) if g else None, gamma=g.gamma if g else None,
-                                 vega=g.vega if g else None, theta=g.theta if g else None,
-                                 delta=g.delta if g else None, con_id=c.conId, trading_class=c.tradingClass,
-                                 mdt=getattr(t, "marketDataType", None)))
+            tks = [self.ib.reqMktData(c, "", False, False) for _, c in part]
+            t_b = time.monotonic()
+            try:
+                while True:
+                    await asyncio.sleep(POLL_S)
+                    el = time.monotonic() - t_b
+                    done = sum(1 for t in tks if _complete(t))
+                    if done == len(tks) or el >= QUOTE_WAIT_S or (el >= NEARLY_S and done >= NEARLY_FRAC * len(tks)):
+                        break
+            finally:
+                for _, c in part:
+                    self.ib.cancelMktData(c)
+            waited.append(round(time.monotonic() - t_b, 1))
+            stamp = time.monotonic()
+            for (key, c), t in zip(part, tks):
+                row = _row(c, t)
+                rows_by[key] = row
+                _QUOTES[key] = (stamp, row)
+        rows = [rows_by[k] for k in dict.fromkeys(keys) if k in rows_by]
+        log.info("chain quotes %s: %d asked, %d cached, %d read in %d batches (%s s each), %d rows, %.1f s",
+                 sym, len(keys), cached, len(q), len(waited), "/".join(map(str, waited)) or "-", len(rows),
+                 time.monotonic() - t0)
         return rows
+
+
+def _complete(t) -> bool:
+    g = getattr(t, "modelGreeks", None)
+    return g is not None and _num(getattr(g, "impliedVol", None)) is not None
+
+
+def _row(c, t) -> dict:
+    bid, ask = _num(t.bid), _num(t.ask, 1e-12)
+    g = t.modelGreeks
+    return dict(expiry=c.lastTradeDateOrContractMonth, strike=c.strike, right=c.right,
+                bid=bid, ask=ask, mid=(bid + ask) / 2 if bid is not None and ask is not None else None,
+                ib_iv=_num(g.impliedVol) if g else None, gamma=g.gamma if g else None,
+                vega=g.vega if g else None, theta=g.theta if g else None,
+                delta=g.delta if g else None, con_id=c.conId, trading_class=c.tradingClass,
+                mdt=getattr(t, "marketDataType", None))
