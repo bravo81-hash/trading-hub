@@ -15,9 +15,11 @@ QUOTE_BATCH = 45     # streamed option lines at once (the account's market-data 
 QUOTE_WAIT_S = 10.0  # longest wait for one batch
 NEARLY_S, NEARLY_FRAC = 4.0, 0.95   # after this long, stop once this share of the batch has its greeks
 POLL_S = 0.2
+BA_GRACE_S = 0.6     # a line with its greeks waits this long for bid/ask (a no-bid line never gets one) before it counts as done
 QUOTE_TTL_S = 120    # a quote this fresh is reused (the four FLY scans ask for many of the same SPX lines)
+SHORT_TTL_S = 20     # a line that came back without greeks or a price is read again after this long, not after QUOTE_TTL_S
 _QUAL: dict = {}     # (sym, expiry, strike, right, class) -> qualified Option, or None when TWS has no such contract
-_QUOTES: dict = {}   # same key -> (monotonic time, row)
+_QUOTES: dict = {}   # same key -> (monotonic time, row, ttl seconds)
 log = logging.getLogger(__name__)
 INDEX_EXCH = {"SPX": "CBOE", "RUT": "RUSSELL", "NDX": "NASDAQ", "XSP": "CBOE", "VIX": "CBOE", "VIX9D": "CBOE", "VIX3M": "CBOE"}
 
@@ -101,22 +103,22 @@ class TwsChain:
         from ib_async import Option
         t0 = time.monotonic()
         keys = [(sym, e, float(k), r, cls) for e, k, r, cls in grid]
+        from ..core.clock import us_date
+        day = us_date()
+        if _QUAL.get("day") != day:      # before the cache is read: a quote from before midnight ET is never served today
+            _QUAL.clear()
+            _QUOTES.clear()
+            _QUAL["day"] = day
         now = time.monotonic()
         rows_by: dict = {}
         todo = []
         for key in dict.fromkeys(keys):
             hit = _QUOTES.get(key)
-            if hit and now - hit[0] <= QUOTE_TTL_S:
+            if hit and now - hit[0] <= min(hit[2], QUOTE_TTL_S):
                 rows_by[key] = hit[1]
             else:
                 todo.append(key)
         cached = len(rows_by)
-        from ..core.clock import us_date
-        day = us_date()
-        if _QUAL.get("day") != day:
-            _QUAL.clear()
-            _QUOTES.clear()
-            _QUAL["day"] = day
         new = [key for key in todo if key not in _QUAL]
         for i in range(0, len(new), 50):
             keys_i = new[i:i + 50]
@@ -132,11 +134,12 @@ class TwsChain:
             part = q[i:i + batch]
             tks = [self.ib.reqMktData(c, "", False, False) for _, c in part]
             t_b = time.monotonic()
+            seen: dict = {}      # id(ticker) -> when its greeks first showed
             try:
                 while True:
                     await asyncio.sleep(POLL_S)
                     el = time.monotonic() - t_b
-                    done = sum(1 for t in tks if _complete(t))
+                    done = sum(1 for t in tks if _settled(t, seen, time.monotonic()))
                     if done == len(tks) or el >= QUOTE_WAIT_S or (el >= NEARLY_S and done >= NEARLY_FRAC * len(tks)):
                         break
             finally:
@@ -147,7 +150,9 @@ class TwsChain:
             for (key, c), t in zip(part, tks):
                 row = _row(c, t)
                 rows_by[key] = row
-                _QUOTES[key] = (stamp, row)
+                # a line that came back without greeks or a price is read again soon, not poisoned for QUOTE_TTL_S; but
+                # not at once either: a dead line makes its batch wait out QUOTE_WAIT_S every time it is asked for
+                _QUOTES[key] = (stamp, row, QUOTE_TTL_S if _usable(row) else SHORT_TTL_S)
         rows = [rows_by[k] for k in dict.fromkeys(keys) if k in rows_by]
         log.info("chain quotes %s: %d asked, %d cached, %d read in %d batches (%s s each), %d rows, %.1f s",
                  sym, len(keys), cached, len(q), len(waited), "/".join(map(str, waited)) or "-", len(rows),
@@ -158,6 +163,20 @@ class TwsChain:
 def _complete(t) -> bool:
     g = getattr(t, "modelGreeks", None)
     return g is not None and _num(getattr(g, "impliedVol", None)) is not None
+
+
+def _settled(t, seen: dict, now: float) -> bool:
+    """Greeks in, and bid/ask in too (model greeks can land before the quote ticks). A line with no bid never gets one,
+    so BA_GRACE_S after its greeks it counts as done anyway: the wait is bounded, not NEARLY_S."""
+    if not _complete(t):
+        return False
+    if _num(getattr(t, "bid", None)) is not None and _num(getattr(t, "ask", None), 1e-12) is not None:
+        return True
+    return now - seen.setdefault(id(t), now) >= BA_GRACE_S
+
+
+def _usable(row: dict) -> bool:
+    return row["ib_iv"] is not None and (row["mid"] is not None or row["ask"] is not None)
 
 
 def _row(c, t) -> dict:
