@@ -16,6 +16,7 @@ import pytest
 
 from trading_hub.risk import capital, gap, graph, limits, plans
 from trading_hub.risk.model import prep
+from trading_hub.core import calendar as nyse
 
 FIX = Path(__file__).parent / "fixtures"
 BOOK = json.loads((FIX / "c3_book.json").read_text())
@@ -147,10 +148,27 @@ def test_gap_grid_without_smile_or_futures_matches_od():
 
 
 def test_overnight_risk_matches_od():
-    out, g = gap.overnight_risk(TRADES, BOOK["vix"], NOW), PY["overnight"]
+    # OD kept IVs flat: joint=False is OD's figure, and the joint default still carries it as down2_flat / up2_flat
+    out, g = gap.overnight_risk(TRADES, BOOK["vix"], NOW, joint=False), PY["overnight"]
     for k in ("gamma_1pct", "sd_pct", "down2", "up2"):
         assert out[k] == pytest.approx(g[k], rel=1e-7, abs=1e-6)
     assert datetime.fromisoformat(out["at"]) == datetime.fromisoformat(g["at"])
+    j = gap.overnight_risk(TRADES, BOOK["vix"], NOW)
+    assert j["down2_flat"] == pytest.approx(g["down2"], rel=1e-7, abs=1e-6) and j["up2_flat"] == pytest.approx(g["up2"], rel=1e-7, abs=1e-6)
+
+
+def test_overnight_risk_moves_iv_with_the_index_like_the_gap_grid():
+    """Gemini audit (9 Dec): the ±2σ tiles priced the gap with IVs flat while the grid's default cell moves them."""
+    j = gap.overnight_risk(TRADES, BOOK["vix"], NOW)
+    sd = BOOK["vix"] / 100 / 365 ** 0.5
+    assert j["joint"] and j["sd_pct"] == pytest.approx(100 * sd)          # σ stays VIX/√365 (an overnight slice)
+    assert j["dv_down_pts"] == pytest.approx(100 * gap.joint_dv(-2 * sd)) and j["dv_down_pts"] > 0 > j["dv_up_pts"]
+    book = [t for t in (prep(x, NOW) for x in TRADES) if t["priced"]]
+    at = nyse.next_open(NOW)
+    want = sum(gap.change(t, -2 * sd * (gap.RUT_BETA if t["underlying"] == "RUT" else 1),
+                          gap.joint_dv(-2 * sd * (gap.RUT_BETA if t["underlying"] == "RUT" else 1)), at, NOW) for t in book)
+    assert j["down2"] == pytest.approx(want) and j["down2"] != pytest.approx(j["down2_flat"])
+    assert gap.overnight_risk(TRADES, None, NOW) is None                   # no VIX: missing, not zero
 
 
 def test_worst_cases_and_a14_book_match_od():

@@ -9,7 +9,7 @@ fetched, else FLY's model chain). Each row is re-measured the same way so the st
   (model, not validated), exit = day 14 or a week before the first expiry, whichever is sooner;
 - history = the 2009+ replay of the same 1/-2/1 put shape in today's VIX/VIX3M band (model, checked against 36 days of
   recorded quotes for single-expiry puts; review/backtest),
-  only for single-expiry put butterflies; other shapes show it as missing and the score is out of the rest;
+  only for single-expiry put butterflies; other shapes show it as missing, and it counts at half its weight in the total;
 - fit = the structure's own gates (A14/F4 filters, FLY's filters) and the A13 position conflicts.
 
 The score weights are a heuristic (settings: index.board.weights). Nothing here places orders.
@@ -37,6 +37,7 @@ GROUPS = {"a14": "a14", "f49": "f49", "fly": "fly", "put_bwb": "put_bwb", "put_c
 WEIGHTS = {"edge": 15, "pop": 0, "theta": 30, "history": 35, "fit": 20}
 FRONT_MAX = 0.96  # A14 gate: VIX9D/VIX below this (held out of sample)
 SKEW_WARN = 122   # A14 amber warning, not a block: SKEW UNDER this (the low tercile lost, INDEX_BACKTESTS.md s4)
+NEUTRAL = 0.5  # a part we can't measure counts at half its weight: unknown, not good and not bad
 FULL = {"edge": 0.30, "theta": 0.50, "history": 0.30}  # % of max loss per day that scores full marks
 EXIT_DAYS = 14
 PER_SOURCE = 12  # best rows kept from each scanner and ticker
@@ -107,7 +108,8 @@ def _clip(x):
 
 
 def score(m: dict, hist_day: float | None, gates: list[dict], blocked: bool, w: dict) -> dict:
-    """0-100 on the same scale for every structure. A part that can't be measured is left out (never 0)."""
+    """0-100 on the same scale for every structure. A part that can't be measured is shown as missing (never 0) and
+    counts at the midpoint of its weight in the total, so missing data neither lifts nor sinks a row."""
     ml = m["max_loss"]
     edge = 100 * m["exp_pnl"] / ml / m["exit_days"]
     theta = 100 * m["theta"] / ml
@@ -123,13 +125,23 @@ def score(m: dict, hist_day: float | None, gates: list[dict], blocked: bool, w: 
                     "basis": "model, checked", "v": None if hist_day is None else _clip(hist_day / FULL["history"])},
         "fit": {"label": "Gates and position fit", "raw": 100 * fit, "unit": "% of gates pass", "basis": "rules", "v": fit},
     }
+    # 9 Dec (Gemini audit, Grok): a part that can't be measured is shown as missing, but it is not re-weighted away. Spreading
+    # its weight over the measured parts (the old way) scored an untested shape as if its history were as good as its model
+    # parts: an untested calendar beat a tested BWB with the same model numbers and weak history (0.2) by ~21 points.
+    # Counting it as 0 would punish the shape for a gap in our data instead. So a missing part counts at the midpoint of
+    # its weight (neither rewarded nor punished) and the row says so; when every row lacks it, the order is unchanged.
+    full_w = sum(w.values()) or 1.0
     have = {k: p for k, p in parts.items() if p["v"] is not None}
-    tot_w = sum(w[k] for k in have) or 1.0
     for k, p in parts.items():
         p["weight"] = w[k]
-        p["points"] = None if p["v"] is None else round(100 * w[k] / tot_w * p["v"], 1)
-        p["out_of"] = None if p["v"] is None else round(100 * w[k] / tot_w, 1)
-    return {"score": round(sum(p["points"] for p in have.values())), "parts": parts}
+        p["out_of"] = round(100 * w[k] / full_w, 1)
+        p["points"] = None if p["v"] is None else round(100 * w[k] / full_w * p["v"], 1)
+        p["neutral"] = None if p["v"] is not None or not w[k] else round(100 * w[k] / full_w * NEUTRAL, 1)
+    neutral = sum(p["neutral"] or 0.0 for p in parts.values())
+    missing = [k for k, p in parts.items() if p["v"] is None and w[k]]
+    return {"score": round(sum(p["points"] for p in have.values()) + neutral), "parts": parts,
+            "measured_pct": round(100 * sum(w[k] for k in have) / full_w), "unmeasured": missing,
+            "neutral_points": round(neutral, 1)}
 
 
 # ------------------------------------------------------------------ rows from each scanner

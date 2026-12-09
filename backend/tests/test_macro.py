@@ -129,3 +129,37 @@ def test_sector_uses_the_known_map_before_correlation():
     r["book"]["by_ticker"].append({"underlying": "AAPL", "delta_dollars": 10000, "gamma_dollars": 0})
     out = macro.concentration(r, None, c.get)
     assert next(x for x in out["rows"] if x["ticker"] == "AAPL")["sector"] == "Tech"
+
+
+def test_asx_evn_is_evolution_mining_not_the_nyse_muni_fund():
+    """Gemini audit (9 Dec): ASX:EVN (Evolution Mining, gold, AUD) was read as NYSE EVN (a muni-bond fund, US$)."""
+    c = _closes()
+    c["EVN.AX"] = c["GLD"] / 20                                   # A$ closes, own series
+    c["EVN"] = c["GLD"] * 0 + 11.0                                # the NYSE fund: must not be used
+    pos = {"legs": [{"secType": "STK", "underlying": "EVN", "qty": 250, "currency": "AUD", "exchange": "ASX"}]}
+    out = macro.concentration(_risk(), pos, c.get)
+    ev = next(r for r in out["rows"] if r["ticker"].startswith("EVN"))
+    assert ev["ticker"] == "EVN.AX" and ev["sector"] == "Precious metals"
+    assert ev["delta_usd"] == round(250 * float(c["EVN.AX"].iloc[-1]) / 1.5)  # A$ → US$ at IBKR's rate
+    assert out["left_out"] == []
+    # IBKR portfolio rows can carry no exchange: the currency still routes it to the ASX listing
+    assert macro.yahoo_symbol({"underlying": "EVN", "currency": "AUD"}) == ("EVN.AX", "AUD")
+    assert macro.yahoo_symbol({"underlying": "EVN", "currency": "USD", "exchange": "NYSE"}) == ("EVN", "USD")
+    assert macro.yahoo_symbol({"underlying": "VOD", "currency": "GBP", "exchange": "LSE"}) is None   # pence: not guessed
+    assert "EVN.AX" in macro.needed(pos) and "EVN.AX" not in macro.needed()
+
+
+def test_a_share_we_cant_price_is_listed_as_left_out_not_dropped():
+    c = _closes()
+    pos = {"legs": [{"secType": "STK", "underlying": "EVN", "qty": 250, "currency": "AUD", "exchange": "ASX"},
+                    {"secType": "STK", "underlying": "BHP", "qty": 10, "currency": "GBP", "exchange": "LSE"}]}
+    out = macro.concentration(_risk(), pos, c.get)                # no EVN.AX bars yet
+    assert not any(r["ticker"].startswith("EVN") for r in out["rows"])
+    why = {x["ticker"]: x["why"] for x in out["left_out"]}
+    assert "EVN.AX" in why["EVN"] and "refresh" in why["EVN"] and "no price source" in why["BHP"]
+    risk = _risk()
+    risk["per_account"] = {"MGN": {"nav": 100000.0, "nav_currency": "USD"}}
+    risk["_feed"] = {"usd_rates": {}}
+    c["EVN.AX"] = c["GLD"] / 20
+    out = macro.concentration(risk, pos[:1] if isinstance(pos, list) else {"legs": pos["legs"][:1]}, c.get)
+    assert [x["why"] for x in out["left_out"]] == ["no AUD→US$ rate from TWS"]   # never counted as if A$ were US$

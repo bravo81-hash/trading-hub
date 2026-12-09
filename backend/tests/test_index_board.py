@@ -34,8 +34,9 @@ def test_board_ranks_every_row_on_one_scale_and_draws_five_lines():
     scores = [r["score"] for r in b["rows"]]
     assert scores == sorted(scores, reverse=True) and all(0 <= s <= 100 for s in scores)
     r = b["rows"][0]
-    # no backtest data here: history is missing, shown as None and left out of the total, never scored 0
+    # no backtest data here: history is missing, shown as None (never scored 0) and counted at the midpoint of its weight
     assert r["parts"]["history"]["points"] is None and r["parts"]["history"]["raw"] is None
+    assert r["unmeasured"] == ["history"] and r["parts"]["history"]["neutral"] == 17.5 and r["measured_pct"] == 65
     assert abs(sum(p["out_of"] for p in r["parts"].values() if p["out_of"] is not None) - 100) < 0.5
     assert r["parts"]["edge"]["basis"] == "model" and r["parts"]["history"]["basis"] == "model, checked"
     assert r["legs"] and r["max_loss"] > 0 and 0 <= r["pop"] <= 1
@@ -204,3 +205,24 @@ def test_auto_refresh_only_in_session_with_tws(monkeypatch):
     assert got[0] == "index" and set(got[1:]) == {"fly", "put_bwb", "put_cal", "call_cal"}
     T.status.connected = False
     assert asyncio.run(api.auto_tick(open_)) == []  # no TWS, nothing to do
+
+
+def test_missing_history_counts_at_the_midpoint_not_as_the_mean_of_the_rest():
+    """Gemini audit (9 Dec): re-weighting a missing history over the model parts let an untested shape outrank a tested
+    one with the same model numbers. Missing now counts at half its weight: not 0 (missing is not bad), not the mean."""
+    from trading_hub.index import board as B
+    m = {"max_loss": 1000.0, "exp_pnl": 0.24 * 1000 * 10 / 100, "exit_days": 10, "pop": 0.6, "theta": 4.0}
+    gates = [{"ok": True}]
+    weak = B.score(m, 0.06, gates, False, B.WEIGHTS)       # tested, history 0.2 of full
+    good = B.score(m, 0.27, gates, False, B.WEIGHTS)       # tested, history 0.9 of full
+    unk = B.score(m, None, gates, False, B.WEIGHTS)        # untested shape, same model numbers
+    assert weak["score"] < unk["score"] < good["score"]
+    assert unk["parts"]["history"]["points"] is None and unk["parts"]["history"]["neutral"] == 17.5
+    assert unk["unmeasured"] == ["history"] and weak["unmeasured"] == [] and weak["parts"]["history"]["neutral"] is None
+    # a fully-measured row scores exactly as before
+    full = sum(B.WEIGHTS.values())
+    assert good["score"] == round(sum(p["points"] for p in good["parts"].values()))
+    assert abs(sum(p["out_of"] for p in good["parts"].values()) - 100) < 0.5 and full == 100
+    # among rows that all lack history, the order is the same as the old re-weighted score
+    lo = B.score({**m, "theta": 1.0}, None, gates, False, B.WEIGHTS)
+    assert lo["score"] < unk["score"]
