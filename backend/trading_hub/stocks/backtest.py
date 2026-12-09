@@ -8,10 +8,14 @@ For each calendar year Y (after at least `min_years` of history):
     (features are causal, so row i only sees bars <= i);
   * calls are kept at least `dedupe` bars apart per stock, side and setup, and
     scored by the next 20 trading days vs that stock's normal 20-day return
-    (full-history average, the same benchmark the evidence uses) and vs SPY.
-The reliability factor for year Y = realised / predicted edge of all earlier
-out-of-sample long calls (clipped 0..1), so even the grade rescaling uses only
-the past. Live points use the full history; this module supplies the OOS numbers
+    as known on the call's day (expanding: only windows that had closed by then)
+    and vs SPY;
+  * a call feeds later evidence and the reliability only once its 20-day
+    window has closed (a late-December call settles in January: it waits a year).
+The reliability factor for year Y = realised / predicted edge of the earlier
+out-of-sample long calls settled before 1 Jan Y (clipped 0..1), so even the
+grade rescaling uses only the past. 9 Dec (Gemini audit): the normal used to be
+the full-history average, which let later years into earlier calls' excess. Live points use the full history; this module supplies the OOS numbers
 shown beside them.
 
 Survivor bias applies: the stocks are today's lists, with today's market caps.
@@ -142,7 +146,20 @@ def walk_forward(analysed: dict, sizes: dict, settings: dict, index_like=None, m
     spy_fwd = None
     if spy is not None and len(spy):
         spy_fwd = (spy.shift(-horizon) / spy - 1) * 100
-    normal = {t: float(np.nanmean(analysed[t][0][col].to_numpy())) for t in names}
+    # each stock's normal 20-day return as known at the close of bar i: the mean over bars j <= i - horizon, whose
+    # window [j, j + horizon] had closed by then (never the full history, which would lean on later years)
+    known_normal = {}
+    for t in names:
+        v = analysed[t][0][col].to_numpy(dtype=float)
+        fin = np.isfinite(v)
+        known_normal[t] = (np.cumsum(np.where(fin, v, 0.0)), np.cumsum(fin))
+
+    def normal_at(t, i):
+        k = i - horizon
+        if k < 0:
+            return np.nan
+        s_, n_ = known_normal[t][0][k], known_normal[t][1][k]
+        return float(s_ / n_) if n_ else np.nan
     gcfg = settings.get("grades") or {}
     rel = float(gcfg.get("default_reliability", 1.0))
     calls, rel_by_year, ev_n_by_year = [], {}, {}
@@ -151,7 +168,7 @@ def walk_forward(analysed: dict, sizes: dict, settings: dict, index_like=None, m
     for yi, Y in enumerate(years):
         cutoff = pd.Timestamp(year=Y, month=1, day=1)
         ev_y = _evidence_for_year(ev_rows, {t: analysed[t] for t in names}, cutoff, horizon)
-        cells, pool = _cells(calls)                      # only calls from earlier years
+        cells, pool = _cells([c for c in calls if c["settle"] < cutoff])   # earlier calls whose window has closed
         ev_y["oos"] = {"reliability": rel, "cells": cells, "pool": pool}
         evmap = evidence_map(ev_y)
         rel_by_year[Y] = round(rel, 3)
@@ -186,14 +203,17 @@ def walk_forward(analysed: dict, sizes: dict, settings: dict, index_like=None, m
                 if key in last_kept and i - last_kept[key] < dedupe:
                     continue
                 last_kept[key] = i
+                base = normal_at(t, i)
+                if not np.isfinite(base):
+                    continue                 # no settled history for this stock yet: no benchmark, so no score
                 sx = float(spy_fwd.get(d, np.nan)) if spy_fwd is not None else np.nan
                 calls.append({
                     "year": Y, "date": d, "ticker": t, "size": pk.size, "side": pk.side, "setup": pk.setup,
                     "label": label, "grade": pk.grade, "exp": pk.exp_edge, "pred_raw": (pk.exp_edge or 0) / rel if rel > 0 else None,
-                    "fwd": float(fwd[i]), "excess": float(fwd[i] - normal[t]), "vs_spy": float(fwd[i] - sx) if np.isfinite(sx) else np.nan,
+                    "fwd": float(fwd[i]), "excess": float(fwd[i] - base), "settle": idx[min(i + horizon, len(idx) - 1)], "vs_spy": float(fwd[i] - sx) if np.isfinite(sx) else np.nan,
                 })
         # reliability for next year: realised / predicted over all earlier OOS long calls
-        L = [c for c in calls if c["side"] == "LONG" and c["pred_raw"] and c["pred_raw"] > 0]
+        L = [c for c in calls if c["side"] == "LONG" and c["pred_raw"] and c["pred_raw"] > 0 and c["settle"] < y_end]
         if len(L) >= 50:
             pr = float(np.mean([c["pred_raw"] for c in L]))
             rel = float(np.clip(np.mean([c["excess"] for c in L]) / pr, 0, 1)) if pr > 0 else rel

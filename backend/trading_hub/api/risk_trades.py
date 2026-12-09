@@ -111,7 +111,7 @@ def get_gap(beta: float = Query(gap.RUT_BETA, gt=0, le=5)) -> dict:
     now = _now(data)
     return {"status": "ok", "futures_why": data.get("futures_why"),
             **gap.gap_grid(data["trades"], now, data.get("futures"), beta, data.get("smiles")),  # "missing" wins
-            "overnight": gap.overnight_risk(data["trades"], data.get("vix"), now, beta), **_meta(st, data)}
+            "overnight": gap.overnight_risk(data["trades"], data.get("vix"), now, beta, data.get("smiles")), **_meta(st, data)}
 
 
 @router.get("/plans")

@@ -9,6 +9,9 @@ import { Head, State, grid, tok } from "./common";
 import { GapResp, useRisk } from "./data";
 
 type Mode = "strike" | "moneyness";
+// ±2σ tiles (9 Dec): same model as the grid's default cell, IVs move with the index (IV pts in the tooltip) and the smile slides
+const ON_INFO = (flat: number | undefined, dv: number | undefined, joint: boolean | undefined) =>
+  `σ = VIX ÷ √365 (an overnight slice).${joint ? ` IVs move with the index as in the grid's joint column (${num(dv, 1, true)} IV pts at 2σ).` : ""}${flat != null ? ` With IVs flat: ${pnl(flat)}.` : ""}`;
 const MODE_TEXT: Record<Mode, string> = {
   moneyness: "Sticky moneyness: the smile slides with the index (OD's default and the stress check).",
   strike: "Sticky strike: every strike keeps today's IV.",
@@ -58,8 +61,8 @@ export default function GapView() {
           <div className="tiles">
             <Tile label="Next open" value={timeET(ok.at)} sub={`${timeET(ok.at, true)?.split(" · ")[1] ?? ""} · ${day(ok.at) ?? ""}`} />
             <Tile label="Book gamma / 1%" value={pnl(on?.gamma_1pct)} why="no VIX in the inputs" valueClass={signClass(on?.gamma_1pct)} />
-            <Tile label="−2σ overnight" value={pnl(on?.down2)} why="no VIX in the inputs" valueClass={signClass(on?.down2)} sub={on ? `SPX ${pct(-2 * on.sd_pct, true)} · VIX ${num(on.vix, 1)}` : undefined} />
-            <Tile label="+2σ overnight" value={pnl(on?.up2)} why="no VIX in the inputs" valueClass={signClass(on?.up2)} sub={on ? `SPX ${pct(2 * on.sd_pct, true)}` : undefined} />
+            <Tile label="−2σ overnight" info={ON_INFO(on?.down2_flat, on?.dv_down_pts, on?.joint)} value={pnl(on?.down2)} why="no VIX in the inputs" valueClass={signClass(on?.down2)} sub={on ? `SPX ${pct(-2 * on.sd_pct, true)} · VIX ${num(on.vix, 1)}` : undefined} />
+            <Tile label="+2σ overnight" info={ON_INFO(on?.up2_flat, on?.dv_up_pts, on?.joint)} value={pnl(on?.up2)} why="no VIX in the inputs" valueClass={signClass(on?.up2)} sub={on ? `SPX ${pct(2 * on.sd_pct, true)}` : undefined} />
             <Tile label="SPX futures now" value={pct(ok.futures?.SPX, true)} why={ok.futures_why ?? "no overnight futures quote yet"} sub={[ok.futures?.RUT != null ? `RUT ${pct(ok.futures.RUT, true)}` : null, ok.futures_ts ? `as of ${timeET(ok.futures_ts)}` : null].filter(Boolean).join(" · ") || undefined} />
             <Tile label="Trades" value={String(ok.n_trades)} sub={`RUT beta ${num(ok.beta, 1)} · joint +${ok.joint[0]} / −${ok.joint[1]} IV pts per 1%`} />
           </div>

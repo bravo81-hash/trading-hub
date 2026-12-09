@@ -162,7 +162,7 @@ function BoardTable({ rows, sel, onPick }: { rows: J[]; sel: string | null; onPi
             <td style={{ ...R }} className={r.theta >= 0 ? "up" : "dn"}>{usd0(r.theta)}</td>
             <td style={R}>{pct(100 * r.pop, false, 0)}</td>
             <td style={td}>{r.gates.length ? r.gates.map((g: J, i: number) => <span key={i} title={`${g.name}: ${g.rule ?? ""}`} style={{ marginRight: 1 }}><Dot tone={g.ok === true ? "g" : g.ok === false ? "r" : g.warn ? "a" : "n"} /></span>) : <span className="muted">—</span>}</td>
-            <td style={{ ...R, fontWeight: 700 }} title={r.stale ? `Not rated: ${r.stale_why}` : undefined}>{r.stale ? <span className="muted">—</span> : <Pill tone={scoreTone(r.score)}>{r.score}</Pill>}</td>
+            <td style={{ ...R, fontWeight: 700 }} title={r.stale ? `Not rated: ${r.stale_why}` : r.unmeasured?.length ? `Not measured: ${r.unmeasured.join(", ")} (counted at the midpoint, ${r.neutral_points} pts)` : undefined}>{r.stale ? <span className="muted">—</span> : <Pill tone={scoreTone(r.score)}>{r.score}</Pill>}</td>
           </tr>
         ))}
       </tbody>
@@ -232,9 +232,9 @@ function ScoreParts({ r }: { r: J }) {
           <span style={{ height: 8, background: "var(--panel2)", borderRadius: 4, overflow: "hidden" }}>
             {p.v != null && <span style={{ display: "block", height: 8, width: `${100 * p.v}%`, background: p.v >= 0.66 ? "var(--green)" : p.v >= 0.33 ? "var(--amber)" : "var(--red)" }} />}
           </span>
-          <span className="muted" style={{ textAlign: "right" }}>{p.points == null ? <><Missing why="not measurable for this shape (history covers single-expiry put butterflies)" /> n/a</> : `${p.points} / ${p.out_of}`}</span>
+          <span className="muted" style={{ textAlign: "right" }}>{p.points == null ? <><Missing why="not measurable for this shape (history covers single-expiry put butterflies); counted at the midpoint" /> {p.neutral != null ? `~${p.neutral}` : "n/a"} / {p.out_of}</> : `${p.points} / ${p.out_of}`}</span>
           <span className="dim" style={{ gridColumn: "1 / -1", fontSize: 11.5, marginTop: -6 }}>
-            {p.raw == null ? "missing: left out of the total, the other parts scale to 100" : `${num(p.raw, 2)} ${p.unit}`}
+            {p.raw == null ? "missing: counted at the midpoint of its weight, neither rewarded nor punished" : `${num(p.raw, 2)} ${p.unit}`}
             {k === "edge" && ` · exit day ${r.exit_days}, index spread at ${r.move_basis}`}
           </span>
         </div>

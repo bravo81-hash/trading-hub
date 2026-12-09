@@ -498,7 +498,7 @@ async def post_macro_refresh() -> dict:
     if _busy.locked():
         raise HTTPException(409, "Another Stocks job is running: try again in a minute")
     async with _busy:
-        frames, errs = await asyncio.to_thread(D.fetch_yfinance, S, macro.needed())
+        frames, errs = await asyncio.to_thread(D.fetch_yfinance, S, macro.needed(st.extras.get("positions")))
     if frames:
         st.fresh.ok("stocks_bars", "yfinance")
     else:

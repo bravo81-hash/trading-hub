@@ -63,6 +63,7 @@ export default function ConcentrationView() {
             <button className="chip" disabled={page === 0} onClick={() => setPage(page - 1)}>‹</button>
             <span>Page {page + 1} of {pages}</span>
             <button className="chip" disabled={page >= pages - 1} onClick={() => setPage(page + 1)}>›</button>
+            {(c.left_out?.length ?? 0) > 0 && <span style={{ color: "var(--amber)" }} title={(c.left_out as J[]).map((x) => `${x.ticker}: ${x.why}`).join("\n")}>{c.left_out.length} not counted</span>}
             <span style={{ marginLeft: "auto" }}>Snapshot of today's deltas <Tag kind="model" /></span>
           </div>
         </div>

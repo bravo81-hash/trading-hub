@@ -85,16 +85,39 @@ KNOWN_SECTOR = {
     **{t: "Financials" for t in ("JPM", "BAC", "WFC", "GS", "MS", "C", "V", "MA", "AXP", "BRK-B", "BRK.B", "SCHW", "PYPL", "COIN", "HOOD")},
     **{t: "Energy" for t in ("CVX", "XOM", "COP", "OXY", "SLB", "EOG", "DVN", "HAL", "MPC", "PSX")},
     **{t: "Industrials" for t in ("CAT", "DE", "GE", "BA", "HON", "UPS", "RTX", "LMT", "UBER")},
-    "EVN": "Muni bonds", "MUB": "Muni bonds", "VTEB": "Muni bonds",
+    "EVN": "Muni bonds", "MUB": "Muni bonds", "VTEB": "Muni bonds",   # NYSE EVN: Eaton Vance municipal income fund
+    # 9 Dec (Gemini audit): Bhavik's EVN is ASX Evolution Mining (gold), a different company from NYSE EVN above. Shares
+    # listed outside the US are read under their Yahoo symbol (see yahoo_symbol), so the two never mix.
+    "EVN.AX": "Precious metals", "NST.AX": "Precious metals", "NEM.AX": "Precious metals",
 }
+# Shares listed outside the US: IBKR exchange (or, when the position carries none, its currency) -> Yahoo suffix.
+# Only markets whose Yahoo closes are in the listing currency's main unit (London quotes pence, so it is left out).
+YAHOO_SUFFIX = {"ASX": ".AX", "TSE": ".TO", "TSX": ".TO"}
+CURRENCY_SUFFIX = {"AUD": ".AX", "CAD": ".TO"}
 INDEX_PROXY = {"SPX": "SPY", "SPXW": "SPY", "XSP": "SPY", "ES": "SPY", "MES": "SPY", "RUT": "IWM", "RUTW": "IWM", "MRUT": "IWM",
                "NDX": "QQQ", "NDXP": "QQQ", "XND": "QQQ", "NQ": "QQQ", "DJX": "DIA"}
 INDEX_SECTOR = {"SPY": "US index (S&P 500)", "IWM": "US index (Russell 2000)", "QQQ": "US index (Nasdaq 100)", "DIA": "US index (Dow)"}
 
 
-def needed() -> list[str]:
-    """Every ticker the Macro view reads (refresh downloads these)."""
-    return sorted(set(UNIVERSE) | set(DRIVER_SYMBOLS) | set(SECTORS))
+def needed(positions: dict | None = None) -> list[str]:
+    """Every ticker the Macro view reads (refresh downloads these), plus held shares listed outside the US."""
+    held = {y[0] for leg in (positions or {}).get("legs") or [] if (y := yahoo_symbol(leg)) and y[1] != "USD"}
+    return sorted(set(UNIVERSE) | set(DRIVER_SYMBOLS) | set(SECTORS) | held)
+
+
+def yahoo_symbol(leg: dict) -> tuple[str, str] | None:
+    """(Yahoo symbol, currency) for a share leg; None for a non-US listing we can't map (left out, never guessed).
+    A US$ leg keeps its symbol; ASX:EVN in AUD becomes EVN.AX, so it is never read as NYSE EVN."""
+    sym = str(leg.get("underlying") or leg.get("symbol") or "").upper()
+    if not sym:
+        return None
+    cur = str(leg.get("currency") or "USD").upper()
+    if cur == "USD":
+        return sym, "USD"
+    suf = YAHOO_SUFFIX.get(str(leg.get("exchange") or "").upper()) or CURRENCY_SUFFIX.get(cur)
+    if not suf or (cur in CURRENCY_SUFFIX and CURRENCY_SUFFIX[cur] != suf):
+        return None
+    return (sym if sym.endswith(suf) else sym + suf), cur
 
 
 RULES = {
@@ -282,9 +305,22 @@ def _beta_corr(r: pd.Series, m: pd.Series) -> tuple[float, float] | None:
     return float(np.cov(j.iloc[:, 0], j.iloc[:, 1])[0, 1] / j.iloc[:, 1].var()), float(j.corr().iloc[0, 1])
 
 
-def exposures(risk: dict | None, positions: dict | None, get) -> dict:
-    """Delta dollars per underlying: options from the risk book, plus shares from the positions service. USD."""
+def fx_rates(risk: dict | None) -> dict[str, float]:
+    """Units of each NAV currency per US$, from IBKR's own rates (the same ones nav_usd uses)."""
+    rates = (((risk or {}).get("_feed") or {}).get("usd_rates")) or {}
+    out = {"USD": 1.0}
+    for a, v in ((risk or {}).get("per_account") or {}).items():
+        if _f(rates.get(a)):
+            out.setdefault((v.get("nav_currency") or "").upper(), float(rates[a]))
+    return out
+
+
+def exposures(risk: dict | None, positions: dict | None, get, left_out: list | None = None) -> dict:
+    """Delta dollars per underlying: options from the risk book, plus shares from the positions service. USD.
+    Shares listed outside the US are priced from their own listing and converted at IBKR's rate; a share that can't be
+    priced or converted is added to `left_out` with the reason (missing, never counted at a wrong price)."""
     out: dict[str, float] = {}
+    fx = fx_rates(risk)
     book = (risk or {}).get("book") or {}
     for t in book.get("by_ticker") or []:
         d = _f(t.get("delta_dollars"))
@@ -293,10 +329,22 @@ def exposures(risk: dict | None, positions: dict | None, get) -> dict:
     for leg in (positions or {}).get("legs") or []:
         if (leg.get("secType") or "").upper() != "STK" or not leg.get("qty"):
             continue
-        sym = str(leg.get("underlying") or leg.get("symbol") or "").upper()
-        c = get(sym)
-        if sym and c is not None and len(c):
-            out[sym] = out.get(sym, 0.0) + float(leg["qty"]) * float(c.iloc[-1])
+        raw = str(leg.get("underlying") or leg.get("symbol") or "").upper()
+        y = yahoo_symbol(leg)
+        why = None
+        if y is None:
+            why = f"listed in {leg.get('currency')} on {leg.get('exchange') or 'an unknown exchange'}: no price source"
+        else:
+            sym, cur = y
+            c = get(sym)
+            if c is None or not len(c):
+                why = f"no daily bars for {sym}: refresh the macro data"
+            elif not fx.get(cur):
+                why = f"no {cur}→US$ rate from TWS"
+            else:
+                out[sym] = out.get(sym, 0.0) + float(leg["qty"]) * float(c.iloc[-1]) / fx[cur]
+        if why and left_out is not None and raw:
+            left_out.append({"ticker": raw, "qty": _f(leg.get("qty")), "why": why})
     return out
 
 
@@ -331,7 +379,8 @@ def concentration(risk: dict | None, positions: dict | None, get) -> dict:
     the S&P explains. Delta-based (today's Greeks), so it is a snapshot, not a forecast."""
     if not risk:
         return {"status": "missing", "why": "No risk book yet: it fills on the first risk cycle while TWS is connected."}
-    exp = exposures(risk, positions, get)
+    left_out: list[dict] = []
+    exp = exposures(risk, positions, get, left_out)
     if not exp:
         return {"status": "missing", "why": "The risk book has no delta dollars."}
     spy, qqq, iwm = (_rets(get(x)) for x in ("SPY", "QQQ", "IWM"))
@@ -392,10 +441,11 @@ def concentration(risk: dict | None, positions: dict | None, get) -> dict:
             "equity_pct": _r(100 * eq / gross, 1), "top3_pct": _r(100 * top3 / gross, 1), "sectors": sectors, "rows": rows,
             "spx_down10_usd": round(down10), "spx_down10_pct_nav": _r(100 * down10 / nav, 1) if nav else None, **stats,
             "daily_vol_pct_nav": _r(100 * stats["daily_vol_usd"] / nav, 2) if nav and stats.get("daily_vol_usd") else None,
-            "pnl_series": pnl,
+            "pnl_series": pnl, "left_out": left_out,
             "basis": "Delta dollars from the risk book (options) plus shares × last close; SPX/RUT/NDX use SPY/IWM/QQQ. Beta, "
                      "correlation and the daily P&L swing use the last 252 sessions of returns with today's deltas held fixed. "
-                     "S&P −10%: each ticker moves by its beta, delta plus gamma, no vol change. Not in it: futures and vega."}
+                     "S&P −10%: each ticker moves by its beta, delta plus gamma, no vol change. Shares listed outside the US use "
+                     "their own listing (ASX:EVN is EVN.AX) at IBKR's rate. Not in it: futures and vega."}
 
 
 def build(get, risk: dict | None = None, positions: dict | None = None, today: date | None = None) -> dict:

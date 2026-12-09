@@ -29,7 +29,7 @@ export type GapResp = Meta & {
   at: string; rows: string[]; gaps: (number | null)[]; vols: (string | number)[]; joint: number[]; beta: number; futures: Record<string, number> | null; futures_ts: string | null; futures_why?: string | null; no_smile?: string[];
   slid: string[]; mode: "strike" | "moneyness"; modes: Record<"strike" | "moneyness", GapGrid>; n_trades: number;
   unpriced_total: number;
-  overnight: { gamma_1pct: number; sd_pct: number; down2: number; up2: number; at: string; vix: number } | null;
+  overnight: { gamma_1pct: number; sd_pct: number; down2: number; up2: number; at: string; vix: number; down2_flat?: number; up2_flat?: number; joint?: boolean; dv_down_pts?: number; dv_up_pts?: number } | null;
 };
 export type CloseAt = { side: "Sell" | "Buy"; px: number; units: number; ratio: string; shape: string; lots: number | null; cash: number; n_legs: number; total: number; now: number | null };
 export type Level = { past?: boolean; dn?: number | null; up?: number | null } | null;

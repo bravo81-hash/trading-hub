@@ -124,8 +124,15 @@ def gap_grid(trades: list[dict], now: datetime, futures: dict | None = None, bet
             "unpriced_total": len(trades) - len(book)}
 
 
-def overnight_risk(trades: list[dict], vix: float | None, now: datetime, beta: float = RUT_BETA) -> dict | None:
-    """Book gamma and the ±2σ overnight P&L: a one-day move from the VIX, repriced at the next open."""
+def overnight_risk(trades: list[dict], vix: float | None, now: datetime, beta: float = RUT_BETA,
+                   smiles: dict | None = None, joint: bool = True) -> dict | None:
+    """Book gamma and the ±2σ overnight P&L: a one-day move from the VIX, repriced at the next open.
+
+    σ is VIX / √365: an overnight gap is a calendar-day slice, smaller than a full session (VIX/√252 would be a whole
+    trading day, open to close as well, and VIX already carries a variance premium over realised moves).
+    9 Dec (Gemini audit): the ±2σ figures now use the same model as the gap grid's default cell, IVs moving with the
+    index (`joint_dv`) and the smile sliding (sticky moneyness, when a recorded smile exists). OD's figure kept IVs
+    flat; it stays as down2_flat / up2_flat (and is what joint=False returns as down2 / up2)."""
     # from: od desk/risk.py:613
     at = nyse.next_open(now)
     book = [t for t in (prep(x, now) for x in trades) if t["priced"]]
@@ -137,6 +144,20 @@ def overnight_risk(trades: list[dict], vix: float | None, now: datetime, beta: f
         s, h = t["spot"], t["spot"] * 0.001
         gamma += 0.5 * (value(t, s + h, now) - 2 * value(t, s, now) + value(t, s - h, now)) / (h * h) * (0.01 * s) ** 2
 
-    def out(k):
-        return sum(change(t, k * sd * (beta if t["underlying"] == "RUT" else 1), 0.0, at, now) for t in book)
-    return {"gamma_1pct": gamma, "sd_pct": 100 * sd, "down2": out(-2), "up2": out(2), "at": at.isoformat(), "vix": vix}
+    def x_of(t, k):
+        return k * sd * (beta if t["underlying"] == "RUT" else 1)
+
+    def flat(k):
+        return sum(change(t, x_of(t, k), 0.0, at, now) for t in book)
+
+    def moved(k):
+        tot = 0.0
+        for t in book:
+            x = x_of(t, k)
+            tot += change(t, x, joint_dv(x), at, now, slid(t, x, smiles) if MODE == "moneyness" and smiles else None)
+        return tot
+    f_dn, f_up = flat(-2), flat(2)
+    dn, up = (moved(-2), moved(2)) if joint else (f_dn, f_up)
+    return {"gamma_1pct": gamma, "sd_pct": 100 * sd, "down2": dn, "up2": up, "at": at.isoformat(), "vix": vix,
+            "down2_flat": f_dn, "up2_flat": f_up, "joint": joint,
+            "dv_down_pts": 100 * joint_dv(-2 * sd) if joint else 0.0, "dv_up_pts": 100 * joint_dv(2 * sd) if joint else 0.0}
