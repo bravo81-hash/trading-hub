@@ -34,3 +34,25 @@ def test_a_request_while_an_update_runs_joins_it_and_goes_next():
     assert "macro" in order                                                          # an added web step still ran
     assert all(s["state"] == "done" for s in update.status["steps"])
     assert update.enqueue(["held_chains"]) == []                                     # nothing running: nothing queued
+
+
+def test_a_step_queued_after_the_tws_queue_emptied_still_runs():
+    """10 Dec on the PC: held_chains was queued while only web steps were left, and the update ended without it."""
+    order = []
+
+    async def runner(key):
+        order.append(key)
+        if key == "market":
+            await asyncio.sleep(0.05)          # the TWS chain finishes first
+            assert update.enqueue(["held_chains"]) == ["held_chains"]
+        return {}
+
+    st = state.get()
+    old = st.tws
+    try:
+        st.tws = NS(status=NS(connected=True), ib=object())
+        assert asyncio.run(update.run("manual", runner=runner, only=["positions", "market"]))
+    finally:
+        st.tws = old
+    assert order[-1] == "held_chains"
+    assert all(s["state"] == "done" for s in update.status["steps"])
