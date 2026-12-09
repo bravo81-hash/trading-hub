@@ -248,6 +248,8 @@ async def run(source: str = "manual", only: list[str] | None = None, runner=None
 
         try:
             await asyncio.gather(tws_chain(), *(one(s) for s in first_web))
+            # 10 Dec: a step queued after the TWS chain had emptied (web steps still running) would be dropped
+            await tws_chain()
         finally:
             status.update(running=False, step=None, finished=datetime.now(UTC).isoformat(timespec="seconds"))
             status.pop("sub", None)
