@@ -30,8 +30,8 @@ STEPS = [  # key, label, what it feeds, needs TWS
     ("heads", "Heads-up: events, futures, leaders", "Web · Desk → Heads-up", False),
     ("flex", "IBKR statements (Flex)", "IBKR Flex · P&L history, deposits", False),
     ("index_chain", "Index chain (SPX, RUT, VIX)", "TWS · Index A14, F49, board", True),
+    ("held_chains", "Held stocks' option chains", "TWS · Stocks → Held & rolls, Chains chip", True),  # ~4 min, 14 names; 9 Dec: before FLY (10+ min)
     ("fly_chains", "FLY chains (fly, put BWB, calendars)", "TWS · Index FLY cards, strategy map", True),
-    ("held_chains", "Held stocks' option chains", "TWS · Stocks → Held & rolls, Chains chip", True),  # ~4 min for 14 names on TWS
     ("macro", "Macro bars", "Web · Stocks → Macro", False),
     ("expected", "Expected moves (ATM straddles)", "TWS · Market → Volatility", True),  # a few minutes
     ("find", "Stocks: Find ideas (scan + structures)", "TWS · Stocks → Ideas", True),   # last: ~18 min
@@ -40,7 +40,7 @@ STEPS = [  # key, label, what it feeds, needs TWS
 # 8 Dec 2026: "Refresh all" scopes. Quick = what changes during a session (about a minute or two); Everything adds the
 # slow builds (expected moves ~4 min, Find ideas ~18 min). Per-tab Refresh buttons pass their own steps.
 SCOPES = {
-    "quick": ["positions", "risk", "pnl", "market", "heads", "flex", "index_chain", "fly_chains", "held_chains"],
+    "quick": ["positions", "risk", "pnl", "market", "heads", "flex", "index_chain", "held_chains", "fly_chains"],
     "all": [k for k, *_ in STEPS],
     "legacy": ["positions", "risk", "pnl", "market", "heads", "flex", "expected"],   # the old "Update all"
 }
@@ -177,6 +177,27 @@ def st_account(st) -> str:
     return str(((st.settings.get("app") or {}).get("default_account")) or "MGN")
 
 
+def enqueue(keys: list[str]) -> list[str]:
+    """9 Dec 2026: a refresh asked for while an update runs joins it instead of being dropped. Steps still waiting in
+    the running update move to the front of its queue; steps not in it are added and run before it finishes.
+    Returns the keys queued (steps already running or done are left alone)."""
+    if not status["running"]:
+        return []
+    queued = []
+    have = {s["key"]: s for s in status["steps"]}
+    for k, lab, f, t in STEPS:
+        if k not in keys:
+            continue
+        s = have.get(k)
+        if s is None:
+            status["steps"].append({"key": k, "label": lab, "feeds": f, "tws": t, "state": "waiting", "asked": True})
+            queued.append(k)
+        elif s["state"] == "waiting":
+            s["asked"] = True
+            queued.append(k)
+    return queued
+
+
 async def run(source: str = "manual", only: list[str] | None = None, runner=None, scope: str | None = None,
               account: str | None = None) -> bool:
     """Run the chosen steps. TWS steps go one at a time (one read-only connection); web steps run alongside them,
@@ -214,13 +235,19 @@ async def run(source: str = "manual", only: list[str] | None = None, runner=None
             (log.warning if s["state"] == "failed" else log.info)("update step %s: %s %s (%.0fs)", s["key"], s["state"],
                                                                    s.get("detail") or "", s["secs"])
 
+        first_web = [s for s in status["steps"] if s["key"] not in tws]
+
         async def tws_chain() -> None:
-            for s in status["steps"]:
-                if s["key"] in tws:
-                    await one(s)
+            # one TWS step at a time; a step someone asked for while this runs (enqueue) goes next. Steps added by
+            # enqueue that need no TWS also run here, so nothing queued is left waiting when the update ends.
+            while True:
+                todo = [s for s in status["steps"] if s["state"] == "waiting" and (s["key"] in tws or s not in first_web)]
+                if not todo:
+                    return
+                await one(next((s for s in todo if s.get("asked")), todo[0]))
 
         try:
-            await asyncio.gather(tws_chain(), *(one(s) for s in status["steps"] if s["key"] not in tws))
+            await asyncio.gather(tws_chain(), *(one(s) for s in first_web))
         finally:
             status.update(running=False, step=None, finished=datetime.now(UTC).isoformat(timespec="seconds"))
             status.pop("sub", None)

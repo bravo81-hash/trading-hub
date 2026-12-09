@@ -30,7 +30,10 @@ async def post_update(scope: str | None = None, steps: str | None = None, accoun
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
     if update.status["running"]:
-        return {"started": False, "detail": "an update is already running", "step": update.status.get("step")}
+        queued = update.enqueue(keys)   # 9 Dec: join the running update instead of being dropped
+        detail = (f"an update is running: {', '.join(queued)} queued next" if queued
+                  else "an update is running and already covers this")
+        return {"started": False, "queued": queued, "detail": detail, "step": update.status.get("step")}
     asyncio.get_running_loop().create_task(update.run("manual", only=keys, scope=scope or ("custom" if steps else None),
                                                       account=account))
     return {"started": True, "steps": keys}
