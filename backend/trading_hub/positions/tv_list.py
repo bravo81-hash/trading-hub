@@ -17,6 +17,8 @@ log = logging.getLogger(__name__)
 INDEX = {"SPX": "TVC:SPX", "SPXW": "TVC:SPX", "XSP": "CBOE:XSP", "RUT": "TVC:RUT", "RUTW": "TVC:RUT", "MRUT": "TVC:RUT",
          "NDX": "TVC:NDX", "NDXP": "TVC:NDX", "VIX": "TVC:VIX", "VIXW": "TVC:VIX", "DJX": "TVC:DJI"}
 SKIP_SECTYPES = {"CASH", "BOND", "FUND"}
+# non-US listings get their TradingView exchange prefix, so a bare ticker never resolves to a US namesake
+NON_US = {"AUD": "ASX", "CAD": "TSX", "GBP": "LSE", "EUR": "XETR", "HKD": "HKEX", "JPY": "TSE"}
 
 
 def build(legs: list[dict]) -> str:
@@ -29,6 +31,9 @@ def build(legs: list[dict]) -> str:
         if not u:
             continue
         sym = INDEX.get(u) or u.replace(" ", ".")
+        pre = NON_US.get(str(lg.get("currency") or "USD").upper())
+        if pre and u not in INDEX:
+            sym = f"{pre}:{sym}"   # ASX:EVN (Evolution Mining), never NYSE EVN (a muni fund)
         by_acct.setdefault(str(lg.get("account") or "Other"), set()).add(sym)
     out = []
     for acct in sorted(by_acct):

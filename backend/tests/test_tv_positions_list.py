@@ -53,3 +53,9 @@ def test_real_canonical_legs_are_listed(tmp_path):
     legs = [canonical.normalize_position(p) for p in (pos("SMSF", "SPX", "OPT", -2), pos("MGN", "IWM", "STK", 0),
                                                        pos("MGN", "JNJ", "STK", 50))]
     assert tv_list.build(legs) == "###MGN\nJNJ\n###SMSF\nTVC:SPX\n"
+
+
+def test_asx_share_gets_its_exchange_prefix():
+    legs = [{"account": "SMSF", "underlying": "EVN", "secType": "STK", "qty": 250, "currency": "AUD"},
+            {"account": "SMSF", "underlying": "EVN", "secType": "OPT", "qty": 1, "currency": "USD"}]
+    assert tv_list.build(legs) == "###SMSF\nASX:EVN\nEVN\n"
