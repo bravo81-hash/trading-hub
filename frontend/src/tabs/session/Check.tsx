@@ -36,7 +36,7 @@ export function Check({ q }: { q: { data: J | null; err: string | null; loading:
             </div>
           ))}
           {!d.families?.length && <div className="muted"><Missing why="readiness not computed" /> No per-structure sizes (Market readiness).</div>}
-          <div className="note" style={{ marginTop: "auto" }}>Per structure: Readiness's size, then its own gates (A14 and calendars stop at VIX/VIX3M 0.90; F49, put BWB, fly one size down to 1.00). Hover a row for what lifts it. A check with no data counts as not passed, so it can only make the verdict stricter. In market hours, stale IBKR positions, option marks or chain block new entries; daily signals (regime, big-move, readiness) are meant to use the last close and say so. Hover a row for its notes.</div>
+          <div className="note" style={{ marginTop: "auto" }}>Readiness's size, then each structure's own gates. Hover a row for what lifts it. No data never counts as a pass. In market hours, stale IBKR positions, option marks or chain block new entries; daily signals (regime, big-move, readiness) are meant to use the last close and say so. Hover a row for its notes.</div>
         </div>
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gridTemplateRows: "auto auto auto minmax(0, 1fr)", gap: 10, minHeight: 0 }}>

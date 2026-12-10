@@ -6,7 +6,8 @@ Pure functions: `service.py` gathers the inputs from the other tabs' routes. Not
 - big-move signals: Market D2 (validated), the strong cluster's own banner says prefer a symmetrical fly;
 - regime banner: Market D1 (heuristic, shown, never blocks);
 - readiness size: Market D3 (VIX conditions, warnings, events), the size word as the readiness page has it;
-- VIX/VIX3M and VIX9D/VIX: the Index board's backtest gates (index/board.py TS_MAX, FRONT_MAX);
+- VIX/VIX3M and VIX9D/VIX: the Index board's backtest gates per family (index/board.py ts_gate_for, FRONT_MAX): A14 and
+  calendars stop at 0.90, F49 / put BWB / fly one size down to 1.00 and stop there; families() gives each one its size;
 - event risk: Desk heads-up D5 event score;
 - limits: Risk & P&L -> Limits (stress, caps, A14 ids).
 Missing data is a check that has not passed: it can only make the verdict stricter, never read as OK.

@@ -227,7 +227,7 @@ def ts_gate_for(family: str, r: float | None, src: str, vix3m: float | None = No
     where = "live with the chain" if src == "live" else "last close"
     if r is None:
         return {"name": "VIX/VIX3M", "ok": None, "value": None, "family": family,
-                "rule": f"under {TS_HARD if soft else TS_MAX}: no VIX/VIX3M history", "flips": None}
+                "rule": "no VIX/VIX3M history", "flips": None}
     lim = TS_HARD if soft else TS_MAX
     ok = r < lim
     warn = soft and ok and r >= TS_MAX

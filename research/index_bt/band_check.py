@@ -36,3 +36,11 @@ for tag in ("", "_fix"):
             print(f"{f}  by SPX vs 200-day at entry")
             for lab, lo, hi in S200:
                 print(row([x for x in trs if x["cond"]["raw"]["spx200_pct"] is not None and lo <= x["cond"]["raw"]["spx200_pct"] < hi], lab))
+
+    print("\nSPX vs 200-day once both term-structure gates pass (VIX/VIX3M < 0.90, VIX9D/VIX < 0.96)")
+    for f in ("A14 SPX 45", "A14 RUT 60", "F49 SPX", "Put BWB SPX 60"):
+        g = [x for x in res[f]["trades"] if x["cond"]["ivts"] < 0.90 and (x["cond"]["raw"]["front_r"] or 9) < 0.96
+             and x["cond"]["raw"]["spx200_pct"] is not None]
+        print(f)
+        print(row([x for x in g if x["cond"]["raw"]["spx200_pct"] >= 0], "at/above"))
+        print(row([x for x in g if x["cond"]["raw"]["spx200_pct"] < 0], "below"))
