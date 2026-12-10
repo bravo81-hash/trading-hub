@@ -82,3 +82,17 @@ def test_repeat_filter_folds_harmless_repeats():
     t[0] = 700
     r = rec(4)
     assert f.filter(r) and "+2 more" in r.getMessage()
+
+
+def test_header_asof_behind_flags_a_reading_before_the_last_completed_session(monkeypatch):
+    """11 Dec: the header's amber date tags come from /api/market/regime|readiness `asof.behind`."""
+    from trading_hub.api import market as M
+    from trading_hub.core import clock
+    now = datetime(2026, 12, 11, 10, 0, tzinfo=ET)            # Fri 11 Dec, in the session: last finished = Thu 10 Dec
+    real = clock.now_et
+    monkeypatch.setattr(clock, "now_et", lambda n=None: now if n is None else real(n))
+    b = M._behind({"banner": "2026-12-09", "big_move": "2026-12-10", "closes": "2026-12-08", "vol_live": True, "vol": None,
+                   "bad": "not a date"})
+    assert b["banner"] == 1 and b["closes"] == 2          # before the last finished session: flagged behind
+    assert b["big_move"] == 0                             # the last finished session itself: current
+    assert "vol" not in b and "vol_live" not in b and "bad" not in b

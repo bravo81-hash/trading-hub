@@ -179,7 +179,12 @@ tr.sel td:first-child { box-shadow: inset 2px 0 0 var(--blue); }
 .sx-verdict .l { font-size: 11px; letter-spacing: .6px; text-transform: uppercase; color: var(--muted); }
 .sx-verdict .v { font-size: 24px; font-weight: 750; margin-top: 2px; }
 .sx-verdict.g .v { color: var(--green); } .sx-verdict.a .v { color: var(--amber); } .sx-verdict.r .v { color: var(--red); }
-.sx-row { display: grid; grid-template-columns: 130px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 6px 9px; border-radius: 8px; background: var(--panel2); font-size: 12.5px; }
+/* 11 Dec: two columns (structure name · size pills). The "lifts at…" detail lives in the row tooltip, so the names and
+   the SPX / RUT pills are never squeezed to an ellipsis at 1280 or 1440. */
+.sx-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 12px; border-radius: 8px; background: var(--panel2); font-size: 14px; }
+.sx-row > b { font-size: 14.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sx-row .sx-pills { display: flex; gap: 5px; justify-content: flex-end; white-space: nowrap; }
+.sx-row .sx-pills .pill { font-size: 12.5px; padding: 2px 9px; }
 .sx-ck { padding: 9px 11px; display: flex; flex-direction: column; gap: 3px; min-width: 0; cursor: pointer; }
 .sx-ck .h { display: flex; align-items: center; gap: 7px; font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); }
 .sx-ck .h .st { margin-left: auto; font-size: 13px; font-weight: 700; }

@@ -39,22 +39,22 @@ export function Check({ q }: { q: { data: J | null; err: string | null; loading:
         </div>
         <div className="panel" style={{ flex: 1, display: "flex", flexDirection: "column", gap: 6, minHeight: 0, overflow: "hidden" }}>
           <div className="ph"><h3>What it allows today</h3><Tag kind="heuristic" /></div>
-          <div className="sx-row"><b>Manage</b><span>open trades whose plan says act today</span><Pill tone="r">first</Pill></div>
+          <div className="sx-row" title="Manage: open trades whose plan says act today"><b>Manage</b><span className="sx-pills"><Pill tone="r">first</Pill></span></div>
           {(d.families ?? []).map((f: J) => (
             <div key={f.family} className="sx-row" title={[f.why, f.flips ? `Lifts at ${f.flips}` : null].filter(Boolean).join("\n")}>
-              <b>{f.label}</b><span className="muted" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{f.flips ? `lifts at ${f.flips}` : f.why}</span>
+              <b>{f.label}</b>
               {f.by_sym ? (
                 // 11 Dec (guardrails): A14 and calendars are sized per index; RUT has its own steps (its trend, RVX)
-                <span style={{ display: "flex", gap: 4 }}>
+                <span className="sx-pills">
                   {(["SPX", "RUT"] as const).map((sym) => f.by_sym[sym] && (
                     <span key={sym} title={`${sym}: ${f.by_sym[sym].why}`}><FamPill f={f.by_sym[sym]} v={v} sym={sym} /></span>
                   ))}
                 </span>
-              ) : <FamPill f={f} v={v} />}
+              ) : <span className="sx-pills"><FamPill f={f} v={v} /></span>}
             </div>
           ))}
           {!d.families?.length && <div className="muted"><Missing why="readiness not computed" /> No per-structure sizes (Market readiness).</div>}
-          <div className="note" style={{ marginTop: "auto" }}>Readiness's size, then each structure's own gates. Hover a row for what lifts it. No data never counts as a pass. In market hours, stale IBKR positions, option marks or chain block new entries; daily signals (regime, big-move, readiness) are meant to use the last close and say so. Hover a row for its notes.</div>
+          <div className="note" style={{ marginTop: "auto" }}>Readiness's size, then each structure's own gates. Hover a row for what lifts it. No data never counts as a pass. In market hours, stale IBKR positions, option marks or chain block new entries; daily signals (regime, big-move, readiness) are meant to use the last close and say so.</div>
         </div>
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gridTemplateRows: "auto auto auto minmax(0, 1fr)", gap: 10, minHeight: 0 }}>
