@@ -43,7 +43,13 @@ SCOPES = {
     "quick": ["positions", "risk", "pnl", "market", "heads", "flex", "index_chain", "held_chains", "fly_chains"],
     "all": [k for k, *_ in STEPS],
     "legacy": ["positions", "risk", "pnl", "market", "heads", "flex", "expected"],   # the old "Update all"
+    # 11 Dec 2026 (freshness audit): what the hub refreshes by itself on start, on first TWS connect and after the close.
+    # Find ideas joins it only when the ideas' last bar is behind the last finished session (full_keys).
+    "startup": ["positions", "risk", "pnl", "market", "heads", "flex", "index_chain", "held_chains", "fly_chains", "macro"],
 }
+STEP_META = "system:step_last:"   # + step key: {"at", "state", "detail", "secs"} of that step's last run (Data sources)
+CLOSE_RUN_MIN = 5                 # the after-the-close refresh: this many minutes after the bell (16:05 ET; 13:05 early)
+BOOT_WAIT_S = 90                  # on start, wait this long for TWS before refreshing without it
 TAB_STEPS = {  # each tab's own Refresh button: only what feeds it
     "positions": ["positions"],
     "risk": ["risk", "pnl", "flex"],
@@ -232,6 +238,11 @@ async def run(source: str = "manual", only: list[str] | None = None, runner=None
                 log.exception("update step %s failed", s["key"])
                 s.update(state="failed", detail=f"{type(e).__name__}: {e}"[:200])
             s["secs"] = round(time.monotonic() - t0, 1)
+            s["at"] = datetime.now(UTC).isoformat(timespec="seconds")
+            try:   # 11 Dec: each step's last run, for Settings → Data sources
+                _meta_store().set_meta(STEP_META + s["key"], json.dumps({k: s.get(k) for k in ("at", "state", "detail", "secs")}))
+            except Exception:  # noqa: BLE001 - bookkeeping never fails a step
+                log.debug("step meta not saved", exc_info=True)
             (log.warning if s["state"] == "failed" else log.info)("update step %s: %s %s (%.0fs)", s["key"], s["state"],
                                                                    s.get("detail") or "", s["secs"])
 
@@ -284,17 +295,90 @@ def next_auto(st, now: datetime | None = None) -> datetime | None:
     return datetime.fromisoformat(fin) + every if fin else now
 
 
+def ideas_behind(st, now: datetime | None = None) -> bool:
+    """True when Stocks → Ideas is missing or its newest candle is behind the last finished session (11 Dec: on 10 Dec
+    ASO's drawer showed the 9 Dec close all day: Find ideas had run once at 05:32 ET and nothing ran it again)."""
+    from trading_hub.api.stocks import built_freshness
+    box = st.extras.get("stocks") or {}
+    if not box.get("scan"):
+        return True
+    f = built_freshness((box.get("structurer") or {}).get("at_iso"), bool(box.get("restored")), now,
+                        last_bar=(box.get("scan") or {}).get("last_bar"))
+    return bool(f["stale"])
+
+
+def full_keys(st, now: datetime | None = None) -> list[str]:
+    """The automatic full refresh: closes (CBOE / Yahoo), macro, market, index / held / FLY chains, plus Find ideas when
+    the ideas are behind (and nothing is already building them)."""
+    keys = list(SCOPES["startup"])
+    try:
+        from trading_hub.api import stocks
+        running = bool(stocks.job_view().get("running"))
+    except Exception:  # noqa: BLE001
+        running = False
+    if not running and ideas_behind(st, now):
+        keys.append("find")
+    return [k for k, *_ in STEPS if k in keys]
+
+
+_auto: dict = {"booted": None, "boot_done": False, "tws_full": False, "close_day": None}
+
+
+def auto_plan(st, now: datetime | None = None) -> tuple[str, list[str] | None] | None:
+    """11 Dec 2026: what the timer should run now, if anything. (source, step keys; None = the timer's usual set).
+    - start: a full refresh as soon as TWS connects, or after BOOT_WAIT_S without it (web sources first);
+    - first TWS connect after a start without TWS: the full refresh again, so the TWS steps run;
+    - after the close (CLOSE_RUN_MIN past the bell) on a trading day, once: the full refresh with today's closes;
+    - otherwise the usual timer (`next_auto`)."""
+    now = now or datetime.now(UTC)
+    if not cfg(st.settings)["enabled"]:
+        return None
+    t = clock.now_et(now)
+    if _auto["booted"] is None:
+        _auto["booted"] = now
+    up = _tws_up(st)
+    if not _auto["boot_done"]:
+        if not up and (now - _auto["booted"]).total_seconds() < BOOT_WAIT_S:
+            return None
+        _auto.update(boot_done=True, tws_full=up)
+        if _after_close(t):
+            _auto["close_day"] = t.date()     # a start after the bell already has today's closes
+        return "startup", full_keys(st, now)
+    if up and not _auto["tws_full"]:
+        _auto["tws_full"] = True
+        return "tws-connect", full_keys(st, now)
+    if _after_close(t) and _auto["close_day"] != t.date():
+        _auto["close_day"] = t.date()
+        return "after-close", full_keys(st, now)
+    nxt = next_auto(st, now)
+    if nxt and now >= nxt:
+        return "auto", None
+    return None
+
+
+def _after_close(t: datetime) -> bool:
+    c = clock.close_time(t.date())
+    if c is None:
+        return False
+    bell = datetime.combine(t.date(), c, tzinfo=clock.ET) + timedelta(minutes=CLOSE_RUN_MIN)
+    return t >= bell
+
+
 async def loop() -> None:
-    """Checks once a minute whether an automatic update is due."""
+    """Checks every 15 s (the first minutes) then once a minute whether an automatic update is due (auto_plan)."""
     while True:
         try:
             st = state.get()
-            nxt = next_auto(st)
-            if nxt and datetime.now(UTC) >= nxt and not _lock.locked():
-                await run("auto")
+            plan = auto_plan(st) if not _lock.locked() else None
+            if plan:
+                src, keys = plan
+                if keys is None:
+                    await run(src)
+                else:
+                    await run(src, only=keys, scope=src)
         except Exception:  # noqa: BLE001 - logged; the next minute tries again
             log.exception("scheduler tick failed")
-        await asyncio.sleep(60)
+        await asyncio.sleep(15 if not _auto["boot_done"] else 60)
 
 
 def payload(st) -> dict:
@@ -304,7 +388,7 @@ def payload(st) -> dict:
         base.update(finished=last.get("finished"), source=last.get("source"), steps=last.get("steps") or [])
     done = sum(1 for s in base["steps"] if s.get("state") not in ("waiting", "running"))
     base["progress"] = {"done": done, "total": len(base["steps"])}
-    base["scopes"] = {k: v for k, v in SCOPES.items() if k != "legacy"}
+    base["scopes"] = {k: v for k, v in SCOPES.items() if k not in ("legacy", "startup")}
     base["tab_steps"] = TAB_STEPS
     built = ((st.extras.get("stocks") or {}).get("structurer") or {}).get("at_iso")
     base["find_built"] = built   # "Everything" nudges with how old the Ideas build is
