@@ -24,6 +24,7 @@ STEPS = ["Stand aside", "Quarter size", "Half size", "Three-quarter size", "Full
 # 10 Dec (Grok's spec on PR 87): a global Stand aside that is not a hard sit-out blocks only these; the other families
 # show it amber and fall back to their own gates at the smallest size.
 GLOBAL_BLOCKS = ("a14", "f49")
+SHORT = {"a14": "A14", "f49": "F49", "put_bwb": "put BWB", "fly": "fly", "cal": "calendars"}
 FAMILIES = [("a14", "A14 put BWB"), ("f49", "F49 put fly"), ("put_bwb", "Put BWB"), ("fly", "Fly + call diagonal"), ("cal", "Calendars")]
 
 
@@ -278,7 +279,7 @@ def verdict(checks: list[dict], size: str | None, live: bool = True, fams: list[
                 return {"state": "closed", "tone": "n", "label": "Market closed · plan only",
                         "why": "On today's readings it would be GO for " + ", ".join(f"{f['label']} ({f['size'].lower()})" for f in open_)
                                + "; check again in market hours.", "size": sz}
-            return {"state": "go", "tone": "a", "label": "GO · " + ", ".join(f["label"].split(" ")[0] for f in open_) + " only",
+            return {"state": "go", "tone": "a", "label": "GO · " + ", ".join(SHORT[f["family"]] for f in open_) + " only",
                     "why": "Open: " + ", ".join(f"{f['label']} at {f['size'].lower()}" for f in open_) + ". Stopped: "
                            + ", ".join(f["label"] for f in fams if f["state"] not in (OK, WARN)) + ".", "size": sz}
     if not live:
