@@ -192,7 +192,7 @@ def build(st, account: str | None = None) -> dict:
         if fam == "a14":
             rules, heuristics, verdict, zone = [ts_rule, fr_rule], [], None, {"x_max": B.TS_MAX, "y_max": B.FRONT_MAX, "y_basis": "rule"}
         elif fam == "f49":
-            rules, heuristics, verdict, zone = [ts_rule_for(fam)], [heur], None, {"x_max": B.TS_MAX, "y_max": FRONT_HEUR, "y_basis": "heuristic"}
+            rules, heuristics, verdict, zone = [ts_rule_for(fam)], [heur], None, {"x_max": B.TS_HARD, "y_max": FRONT_HEUR, "y_basis": "heuristic"}
         else:
             if fly_why is None:
                 fc = _fly_conditions(fam, reg, ctx, fsettings)
@@ -205,7 +205,7 @@ def build(st, account: str | None = None) -> dict:
                                                if vd.get("status") == "missing" else vd)
             if verdict is None:
                 verdict = {"decision": None, "label": "missing", "reasons": [fly_why or "no FLY scan"]}
-            zone = {"x_max": B.TS_MAX, "y_max": FRONT_HEUR, "y_basis": "heuristic"}
+            zone = {"x_max": B.TS_HARD if fam in B.TS_SOFT else B.TS_MAX, "y_max": FRONT_HEUR, "y_basis": "heuristic"}
         state = "locked" if locked else _state(rules, verdict)
         fail = next((r for r in rules if r["ok"] is False), None)
         amber = next((r for r in rules if r.get("warn")), None)
@@ -230,7 +230,7 @@ def build(st, account: str | None = None) -> dict:
             "gates": [{"name": "VIX/VIX3M", "value": term, "limit": B.TS_MAX, "ok": t_ok},
                       {"name": "VIX9D/VIX", "value": front, "limit": B.FRONT_MAX, "ok": f_ok},
                       {"name": "SKEW", "value": sk, "limit": B.SKEW_WARN, "ok": None, "warn": sk is not None and sk < B.SKEW_WARN}],
-            "limits": {"term": B.TS_MAX, "front": B.FRONT_MAX, "skew": B.SKEW_WARN, "front_heur": FRONT_HEUR},
+            "limits": {"term": B.TS_MAX, "term_hard": B.TS_HARD, "front": B.FRONT_MAX, "skew": B.SKEW_WARN, "front_heur": FRONT_HEUR},
             "families": fams, "untested": [], "trail": _trail(store), "fly_missing": fly_why,
             "basis": "Gates validated by the 2009-26 backtest; FLY's conditions and verdict are its rule-based heuristics "
                      "(the Rule cards); the VIX9D/VIX cap for non-A14 structures is leg-based reasoning (heuristic)."}

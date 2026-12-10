@@ -170,7 +170,7 @@ function IndexMap() {
   const sx = (v: number) => L + ((Math.min(X1, Math.max(X0, v)) - X0) / (X1 - X0)) * (R - L);
   const sy = (v: number) => B - ((Math.min(Y1, Math.max(Y0, v)) - Y0) / (Y1 - Y0)) * (B - T);
   const lim = d?.limits ?? { term: 0.9, front: 0.96, front_heur: 1.0 };
-  const gx = sx(lim.term), gy = sy(lim.front), hy = sy(lim.front_heur ?? 1.0);
+  const gx = sx(lim.term), hx = Math.min(R, sx(lim.term_hard ?? 1.0)), gy = sy(lim.front), hy = sy(lim.front_heur ?? 1.0);
   const fams: J[] = ORDER.map((f) => (d?.families ?? []).find((x: J) => x.family === f)).filter(Boolean);
   // one column inside the go zone: the five FLY/F49 structures between the heuristic line and the bottom, A14 last (both gates)
   const top = hy + 26, bot = B - 26, step = fams.length > 1 ? (bot - top) / (fams.length - 1) : 0;
@@ -211,8 +211,9 @@ function IndexMap() {
             <filter id="smapGlow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="4" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
           </defs>
           <rect x={L} y={T} width={R - L} height={B - T} rx="8" fill="var(--bg)" stroke="var(--line)" />
-          <rect x={gx} y={T} width={R - gx} height={B - T} fill="url(#smapNo)" />
-          <rect x={gx} y={T} width={R - gx} height={B - T} fill="url(#smapHatch)" />
+          <rect x={gx} y={T} width={hx - gx} height={B - T} fill="var(--amber)" opacity="0.06"><title>{`VIX/VIX3M ${lim.term}-${lim.term_hard ?? 1}: A14 and calendars stop; F49, put BWB, fly one size down`}</title></rect>
+          <rect x={hx} y={T} width={R - hx} height={B - T} fill="url(#smapNo)" />
+          <rect x={hx} y={T} width={R - hx} height={B - T} fill="url(#smapHatch)" />
           <rect x={L} y={T} width={gx - L} height={hy - T} fill="var(--amber)" opacity="0.05" />
           <rect x={L} y={hy} width={gx - L} height={gy - hy} fill="url(#smapTerm)" />
           <rect x={L} y={gy} width={gx - L} height={B - gy} fill="url(#smapBoth)" stroke="var(--green)" strokeOpacity="0.55" strokeWidth="1.5" />
@@ -229,6 +230,7 @@ function IndexMap() {
           <text x={gx - 10} y={B - 12} className="smap-zone g" textAnchor="end">BOTH GATES</text>
           <text x={gx - 10} y={hy + 20} className="smap-zone t" textAnchor="end">TERM GATE</text>
           <text x={gx - 10} y={T + 20} className="smap-zone a" textAnchor="end">FRONT INVERTED</text>
+          {hx - gx > 70 && <text x={(gx + hx) / 2} y={B - 12} className="smap-zone a" textAnchor="middle">SIZE DOWN</text>}
           <text x={R - 12} y={T + 20} className="smap-zone r" textAnchor="end">NO NEW ENTRIES</text>
           {H_F && (() => {
             const zx = sx(H_F.zone.x_max), zy = sy(H_F.zone.y_max);

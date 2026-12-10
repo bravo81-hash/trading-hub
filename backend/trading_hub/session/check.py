@@ -183,7 +183,11 @@ def families(rd: dict | None, ts: dict | None, soft: dict | None, front: dict | 
                 flips = (rd or {}).get("flips")
             else:
                 base, state = QUARTER, WARN
-                why.append("readiness says stand aside: this family uses its own gates, at quarter size")
+                cal = next((x for x in (rd or {}).get("strategies") or [] if x["name"] == "Calendar SPX"), None)
+                if fam == "cal" and cal is not None:
+                    # its own steps (term structure, trend, events) still apply from quarter size: never an upgrade
+                    base = STAND_ASIDE if cal.get("steps") is None else _down(QUARTER, cal["steps"], floor=STAND_ASIDE)
+                why.append("readiness says stand aside: this family uses its own gates, at quarter size at most")
         if not g or g.get("ok") is None:
             base, state = None, MISSING
             why.append("VIX/VIX3M not known")

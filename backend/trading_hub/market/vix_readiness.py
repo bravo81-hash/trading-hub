@@ -476,8 +476,9 @@ def flips_for(top: dict | None, readings: dict, sit: list[dict]) -> str | None:
     if name.startswith("SPX below its 200-day") and readings.get("sma200"):
         return f"SPX \u2265 ~{readings['sma200']:,.0f} (its 200-day average)"
     if name.startswith("VIX level"):
-        lo = name.split()[2].split("–")[0]
-        return f"VIX under {lo}"
+        import re
+        m = re.search(r"VIX level (\d+(?:\.\d+)?)", name)  # "VIX level 20–25" / "40–+": the bucket's lower edge
+        return f"VIX under {m.group(1)}" if m else None
     return f"when '{name}' turns off"
 
 
@@ -625,7 +626,8 @@ def readiness_now(store, now=None, events=None, events_feed=None, a14_stats=None
         strat.append({"name": f"A14 {sym}", "size": sz, "notes": notes or ["no strategy-specific flags"]})
     for sym in ("SPX", "RUT"):
         up = trends[sym]["short_up"]
-        sz, notes = apply(size, cal_steps(band["band"], bool(up))), []  # unknown trend sized as below it
+        own = cal_steps(band["band"], bool(up))  # None = stand aside; counted on so Session Check can re-apply them
+        sz, notes = apply(size, own), []  # unknown trend sized as below it
         if band["band"] in ("backwardation", "flat"):
             notes.append(f"VIX/VIX3M {ivts:.3f}: {band['cal']}")
         if up is None:
@@ -635,15 +637,17 @@ def readiness_now(store, now=None, events=None, events_feed=None, a14_stats=None
         if not events and feed.get("state") != "ok":
             # no feed: only the built-in dates were checked, so a PCE / GDP release could be missed
             sz = step_down(sz)
+            own = None if own is None else own + 1
             notes.append("Release calendar incomplete (" + (feed.get("note") or feed.get("state") or "feed unavailable")
                          + "): one step down in case a release is within 3 days")
         if events:
             sz = step_down(sz)
+            own = None if own is None else own + 1
             notes.append("High-impact release within 3 days (" + ", ".join(sorted({e['title'] for e in events})) + "): TimeEdge rule says don't enter into it")
         vv = next((c for c in V["conditions"] if c["id"] == "vvix_calm" and c["active"]), None)
         if vv:
             notes.append("VVIX high with VIX calm: calendars (long vega) fit better than short vega")
-        strat.append({"name": f"Calendar {sym}", "size": sz, "notes": notes or ["no strategy-specific flags"]})
+        strat.append({"name": f"Calendar {sym}", "size": sz, "steps": own, "notes": notes or ["no strategy-specific flags"]})
     opps = [c["label"] for c in V["conditions"] if c["active"] and c["kind"] == "take"]
     return {"size": size, "why": why, "risk": risk, "base": base, "inputs": inputs, "strategies": strat, "opportunities": opps, "unknown": unknown,
             "ivts": ivts, "ivts_band": band, "trends": trends, "matrix": matrix(front), "front": front, "events": events, "events_feed": feed, "date": V["readings"]["date"],

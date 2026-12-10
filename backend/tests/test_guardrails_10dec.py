@@ -78,3 +78,25 @@ def test_missing_gate_is_never_a_pass():
     assert all(f["state"] == C.MISSING for f in fams)
     v = C.verdict([], "Full size", True, fams)
     assert v["state"] == "no_entries"
+
+
+def test_calendar_own_step_down_survives_a_global_stand_aside():
+    """Gemini on PR 88: a calendar stepped down by its own rules must not be upgraded to quarter by a global Stand aside."""
+    g = B.ts_gate_for("a14", 0.85, "close", 22.0)
+    soft = B.ts_gate_for("f49", 0.85, "close", 22.0)
+    front = {"ok": True, "value": 0.9, "rule": ""}
+    rd = _rd("Stand aside")
+    rd["strategies"][1]["steps"] = 1            # e.g. a release within 3 days
+    assert {f["family"]: f for f in C.families(rd, g, soft, front)}["cal"]["size"] == "Stand aside"
+    rd["strategies"][1]["steps"] = 0
+    assert {f["family"]: f for f in C.families(rd, g, soft, front)}["cal"]["size"] == "Quarter size"
+    rd["strategies"][1]["steps"] = None         # its own term-structure rule says stand aside
+    assert {f["family"]: f for f in C.families(rd, g, soft, front)}["cal"]["size"] == "Stand aside"
+
+
+def test_flips_for_vix_buckets():
+    from trading_hub.market import vix_readiness as vr
+    assert vr.flips_for({"name": "VIX level 20–25"}, {}, []) == "VIX under 20"
+    assert vr.flips_for({"name": "VIX level 40–+"}, {}, []) == "VIX under 40"
+    assert vr.flips_for({"name": "VIX level 25+"}, {}, []) == "VIX under 25"
+
