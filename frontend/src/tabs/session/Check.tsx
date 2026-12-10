@@ -13,6 +13,17 @@ import { next, useStepKeys } from "./common";
 const MARK: Record<string, { s: string; c: string }> = { ok: { s: "✓", c: "up" }, warn: { s: "!", c: "wa" }, fail: { s: "✕", c: "dn" }, missing: { s: "?", c: "muted" } };
 const sizeTone = (s: string | null | undefined): Tone => (!s ? "n" : s === "Full size" ? "g" : s === "Stand aside" ? "r" : s.startsWith("Unknown") ? "n" : "a");
 
+function FamPill({ f, v, sym }: { f: J; v: J; sym?: string }) {
+  const txt = f.size == null ? "unknown" : v.state === "closed" ? `${f.size} · plan` : v.state === "go" ? f.size : f.state === "fail" ? "stopped" : "no entries";
+  return <Pill tone={f.state === "missing" ? "n" : v.state === "go" || v.state === "closed" ? sizeTone(f.size) : "r"}>{sym ? <><b style={{ fontWeight: 700 }}>{sym}</b> {SHORT[txt] ?? txt}</> : txt}</Pill>;
+}
+
+/** 11 Dec (guardrails): one account over its limit blocks that account only: "SMSF over limit · Borg, MGN open". */
+const limitsValue = (c: J) => (c.id === "limits" && c.blocked?.length && c.open?.length
+  ? <>{c.blocked.join(", ")} over limit <span style={{ fontSize: 13.5, fontWeight: 600, color: "var(--green)" }}>· {c.open.join(", ")} open</span></>
+  : c.value);
+const SHORT: Record<string, string> = { "Full size": "Full", "Half size": "Half", "Quarter size": "Quarter", "Stand aside": "Aside" };
+
 export function Check({ q }: { q: { data: J | null; err: string | null; loading: boolean; reload: () => void } }) {
   const d: J = q.data;
   useStepKeys({ Enter: () => next("check"), R: q.reload }, [q.reload]);
@@ -32,7 +43,14 @@ export function Check({ q }: { q: { data: J | null; err: string | null; loading:
           {(d.families ?? []).map((f: J) => (
             <div key={f.family} className="sx-row" title={[f.why, f.flips ? `Lifts at ${f.flips}` : null].filter(Boolean).join("\n")}>
               <b>{f.label}</b><span className="muted" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{f.flips ? `lifts at ${f.flips}` : f.why}</span>
-              <Pill tone={f.state === "missing" ? "n" : v.state === "go" || v.state === "closed" ? sizeTone(f.size) : "r"}>{f.size == null ? "unknown" : v.state === "closed" ? `${f.size} · plan` : v.state === "go" ? f.size : f.state === "fail" ? "stopped" : "no entries"}</Pill>
+              {f.by_sym ? (
+                // 11 Dec (guardrails): A14 and calendars are sized per index; RUT has its own steps (its trend, RVX)
+                <span style={{ display: "flex", gap: 4 }}>
+                  {(["SPX", "RUT"] as const).map((sym) => f.by_sym[sym] && (
+                    <span key={sym} title={`${sym}: ${f.by_sym[sym].why}`}><FamPill f={f.by_sym[sym]} v={v} sym={sym} /></span>
+                  ))}
+                </span>
+              ) : <FamPill f={f} v={v} />}
             </div>
           ))}
           {!d.families?.length && <div className="muted"><Missing why="readiness not computed" /> No per-structure sizes (Market readiness).</div>}
@@ -43,7 +61,7 @@ export function Check({ q }: { q: { data: J | null; err: string | null; loading:
         {d.checks.map((c: J) => (
           <div key={c.id} className={`panel sx-ck ${c.state}`} onClick={() => c.link && go(...(c.link.split("/") as [string, string?]))} title={c.sub ?? ""}>
             <div className="h">{c.label}{c.tag && <span className="tag">{c.tag}</span>}<span className={`st ${MARK[c.state].c}`}>{MARK[c.state].s}</span></div>
-            <div className={`v ${c.state === "fail" ? "dn" : c.state === "warn" ? "wa" : ""}`}>{c.value ?? <Missing why={c.sub ?? "no data"} />}</div>
+            <div className={`v ${c.state === "fail" ? "dn" : c.state === "warn" ? "wa" : ""}`}>{limitsValue(c) ?? <Missing why={c.sub ?? "no data"} />}</div>
             <div className="x">{c.sub ?? ""}</div>
             {c.asof && <div className="note" style={{ marginTop: "auto", color: c.asof === "live" || String(c.asof).includes("live") || c.asof === "now" ? "var(--dim)" : "var(--muted)" }}>as of {c.asof}</div>}
           </div>

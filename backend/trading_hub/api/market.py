@@ -68,7 +68,11 @@ def get_regime() -> dict:
     if d1 is not None and d1.get("breadth") is None:
         # PV's down-volume panic proxy needs 10+ single stocks' daily bars; the Market refresh loads ETFs only.
         d1["breadth_why"] = "panic proxy needs the Stocks scan's prices (10+ stocks); not loaded"
-    return _clean({"banner": d1, "big_move": d2, "missing": d1 is None and d2 is None})
+    # 11 Dec (freshness): the header strip labels each reading with the date of its newest daily bar
+    day = lambda f: str(f.index[-1])[:10] if f is not None and len(f) else None  # noqa: E731
+    asof = {"banner": max((day(f) for k, f in frames.items() if k != "^VIX"), default=None) if frames else None,
+            "big_move": day(spx) if d2 is not None else None}
+    return _clean({"banner": d1, "big_move": d2, "missing": d1 is None and d2 is None, "asof": asof})
 
 
 def align_to(frame, ref):
