@@ -228,6 +228,12 @@ async def run(source: str = "manual", only: list[str] | None = None, runner=None
             s["state"] = "running"
             status["step"] = s["key"]
             t0 = time.monotonic()
+            s["t0"] = t0   # 11 Dec: Data sources progress bars (elapsed against the step's last run time)
+            try:
+                prev = json.loads(_meta_store().get_meta(STEP_META + s["key"]) or "null") or {}
+                s["typical"] = float(prev.get("secs") or 0) or None
+            except Exception:  # noqa: BLE001
+                s["typical"] = None
             try:
                 r = await runner(s["key"]) or {}
                 st_ = next((k for k in ("failed", "partial", "skipped") if r.get(k)), "done")
@@ -387,7 +393,8 @@ def payload(st) -> dict:
         last = _last(st) or {}
         base.update(finished=last.get("finished"), source=last.get("source"), steps=last.get("steps") or [])
     done = sum(1 for s in base["steps"] if s.get("state") not in ("waiting", "running"))
-    base["progress"] = {"done": done, "total": len(base["steps"])}
+    from trading_hub.system import sources
+    base["progress"] = {**sources.progress(base), "done": done, "total": len(base["steps"])}
     base["scopes"] = {k: v for k, v in SCOPES.items() if k not in ("legacy", "startup")}
     base["tab_steps"] = TAB_STEPS
     built = ((st.extras.get("stocks") or {}).get("structurer") or {}).get("at_iso")
