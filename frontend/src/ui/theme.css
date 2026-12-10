@@ -412,7 +412,8 @@ tr.sel td:first-child { box-shadow: inset 2px 0 0 var(--blue); }
 .ds-row:not(.ds-head):hover { background: var(--hover); }
 .ds-head { min-height: 26px; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; }
 .ds-src { display: flex; align-items: center; gap: 7px; min-width: 0; }
-.ds-src b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 11 Dec: a long source name wraps to a second line instead of ending in "…" (rows are already two lines tall). */
+.ds-src b { font-weight: 600; line-height: 1.15; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .ds-last { display: grid; line-height: 1.15; font-size: 12px; white-space: nowrap; }
 .ds-asof { font-size: 12.5px; white-space: nowrap; padding-left: 6px; }
 .ds-act { display: flex; justify-content: flex-end; }
