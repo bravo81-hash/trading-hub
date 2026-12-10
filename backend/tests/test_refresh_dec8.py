@@ -47,7 +47,7 @@ def test_quick_runs_web_steps_and_skips_tws_steps_when_tws_is_down():
     assert sorted(calls) == ["flex", "heads", "market"]
     assert all(by[k]["state"] == "skipped" for k in ("positions", "risk", "pnl", "index_chain", "fly_chains", "held_chains"))
     p = update.payload(state.get())
-    assert p["progress"] == {"done": 9, "total": 9} and p["scope"] == "quick" and "quick" in p["scopes"]
+    assert {k: p["progress"][k] for k in ("done", "total")} == {"done": 9, "total": 9} and p["progress"]["pct"] == 1.0 and p["scope"] == "quick" and "quick" in p["scopes"]
 
 
 def test_tws_steps_run_one_at_a_time_while_web_steps_overlap():
