@@ -253,7 +253,7 @@ def run_sweep(settings: dict, day: str, tickers: list[str], hv: dict | None = No
 
 # from: pv scanner/iv_auto.py:237
 def maybe_start(settings: dict, bundle: dict | None = None, now: datetime | None = None, demo: bool = False,
-                fetch=None, sleep=_time.sleep, clock=None, start_thread: bool = True) -> dict:
+                fetch=None, sleep=_time.sleep, clock=None, start_thread: bool = True, on_done=None) -> dict:
     """Start today's sweep in a background thread if it is due. Returns status() either way.
     `clock` (a callable returning the current datetime) lets tests drive the window check inside the thread."""
     if demo or not enabled(settings):
@@ -277,10 +277,14 @@ def maybe_start(settings: dict, bundle: dict | None = None, now: datetime | None
 
                 def _work():
                     try:
-                        run_sweep(settings, day, tickers, hv, spots, fetch=fetch, sleep=sleep, on_step=_step,
-                                  should_stop=lambda: not in_window(settings, (clock or (lambda: None))()), clock=clock)
+                        r = run_sweep(settings, day, tickers, hv, spots, fetch=fetch, sleep=sleep, on_step=_step,
+                                      should_stop=lambda: not in_window(settings, (clock or (lambda: None))()), clock=clock)
+                        if on_done:   # 11 Dec: the automatic sweep records its freshness too (the chip said "never")
+                            on_done(r, None)
                     except Exception as e:  # never break the app
                         _STATE["error"] = type(e).__name__
+                        if on_done:
+                            on_done(None, e)
                     finally:
                         _STATE["running"] = False
                         _STATE["finished_at"] = _time.monotonic()   # transient misses retry after retry_after_s

@@ -366,7 +366,7 @@ def post_iv_sweep(body: SweepIn) -> dict:
             def work():
                 try:
                     r = IVA.run_sweep(S, day, tickers, hv, spots)
-                    st.fresh.ok("iv_sweep", f"{r.get('saved', 0)} saved")
+                    st.fresh.ok("iv_sweep", f"{r.get('saved', 0)} saved", as_of=day)
                 except Exception as exc:  # noqa: BLE001
                     st.fresh.failed("iv_sweep", f"{type(exc).__name__}: {exc}")
                 finally:
@@ -375,7 +375,20 @@ def post_iv_sweep(body: SweepIn) -> dict:
             IVA._STATE.update(thread=th, day=day, running=True)
             th.start()
         return {"status": "started", **SV.jsonable(IVA.status(S, b))}
-    return SV.jsonable(IVA.maybe_start(S, b))
+    return SV.jsonable(IVA.maybe_start(S, b, on_done=_iv_done(st)))
+
+
+def _iv_done(st):
+    """11 Dec: the automatic IV sweep records its freshness like the forced one (the chip said "never" before)."""
+    def done(r, exc):
+        try:
+            if exc is not None:
+                st.fresh.failed("iv_sweep", f"{type(exc).__name__}: {exc}")
+            else:
+                st.fresh.ok("iv_sweep", f"{(r or {}).get('saved', 0)} saved", as_of=IVA.sweep_day())
+        except Exception:  # noqa: BLE001 - freshness never breaks the sweep
+            log.exception("iv_sweep freshness failed")
+    return done
 
 
 async def iv_loop() -> None:
@@ -391,7 +404,7 @@ async def iv_loop() -> None:
     while True:
         try:
             _st, S, _pos, box = _ctx()
-            await asyncio.to_thread(IVA.tick, S, box.get("scan"))
+            await asyncio.to_thread(IVA.tick, S, box.get("scan"), on_done=_iv_done(_st))
         except Exception:  # noqa: BLE001 - logged; the next minute tries again
             log.exception("IV sweep tick failed")
         await asyncio.sleep(60)
@@ -421,17 +434,27 @@ def get_ideas() -> dict:
     if box.get("restored") and isinstance(out, dict):
         out["restored"] = True     # kept from before the last hub restart
     if isinstance(out, dict) and out.get("status") == "ok":
-        out.update(built_freshness((box.get("structurer") or {}).get("at_iso"), bool(box.get("restored"))))
+        out.update(built_freshness((box.get("structurer") or {}).get("at_iso"), bool(box.get("restored")),
+                                   last_bar=(box.get("scan") or {}).get("last_bar")))
     return out
 
 
-def built_freshness(at_iso: str | None, restored: bool = False, now=None) -> dict:
+def built_freshness(at_iso: str | None, restored: bool = False, now=None, last_bar=None) -> dict:
     """8 Dec: Ideas built before the last finished US session's date are stale. A build kept from before a restart
-    with no time on it (older builds) counts as stale too: its age can't be shown, so it isn't called fresh."""
+    with no time on it (older builds) counts as stale too: its age can't be shown, so it isn't called fresh.
+    11 Dec (freshness audit): the build's DATE is not enough. A build at 05:32 ET on 10 Dec has the 9 Dec close as its
+    newest candle, yet its date matched the last session, so it read as fresh all day. With the scan's last bar known,
+    staleness is judged by the bar: behind the last completed session = stale, with how many sessions behind."""
     from trading_hub.core import calendar as nyse
+    from trading_hub.core import clock
     last = nyse.last_completed_session(now).isoformat()
-    stale = (at_iso[:10] < last) if at_iso else restored
-    return {"built_at": at_iso, "last_session": last, "stale": stale}
+    lb = str(last_bar)[:10] if last_bar is not None and str(last_bar) not in ("", "NaT", "None") else None
+    behind = clock.sessions_behind(lb, now) if lb else None
+    if behind is not None:
+        stale = behind > 0
+    else:
+        stale = (at_iso[:10] < last) if at_iso else restored
+    return {"built_at": at_iso, "last_session": last, "stale": stale, "last_bar": lb, "sessions_behind": behind}
 
 
 @router.get("/ideas/graph")
