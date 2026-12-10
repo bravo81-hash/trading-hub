@@ -161,7 +161,7 @@ function BoardTable({ rows, sel, onPick }: { rows: J[]; sel: string | null; onPi
             <td style={R}>{usd0(r.max_loss)}</td>
             <td style={{ ...R }} className={r.theta >= 0 ? "up" : "dn"}>{usd0(r.theta)}</td>
             <td style={R}>{pct(100 * r.pop, false, 0)}</td>
-            <td style={td}>{r.gates.length ? r.gates.map((g: J, i: number) => <span key={i} title={`${g.name}: ${g.rule ?? ""}`} style={{ marginRight: 1 }}><Dot tone={g.ok === true ? "g" : g.ok === false ? "r" : g.warn ? "a" : "n"} /></span>) : <span className="muted">—</span>}</td>
+            <td style={td}>{r.gates.length ? r.gates.map((g: J, i: number) => <span key={i} title={`${g.name}: ${g.rule ?? ""}${g.flips ? ` · clears at ${g.flips}` : ""}`} style={{ marginRight: 1 }}><Dot tone={g.ok === true && !g.warn ? "g" : g.ok === false ? "r" : g.warn ? "a" : "n"} /></span>) : <span className="muted">—</span>}</td>
             <td style={{ ...R, fontWeight: 700 }} title={r.stale ? `Not rated: ${r.stale_why}` : r.unmeasured?.length ? `Not measured: ${r.unmeasured.join(", ")} (counted at a quarter of its weight, ${r.neutral_points} pts)` : undefined}>{r.stale ? <span className="muted">—</span> : <Pill tone={scoreTone(r.score)}>{r.score}</Pill>}</td>
           </tr>
         ))}
@@ -248,7 +248,7 @@ function Gates({ r }: { r: J }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
       {r.gates.length ? r.gates.map((x: J, i: number) => (
-        <div key={i} style={{ display: "flex", gap: 8, fontSize: 13 }}><Dot tone={x.ok === true ? "g" : x.ok === false ? "r" : x.warn ? "a" : "n"} /><span>{x.rule ?? x.name}</span>
+        <div key={i} style={{ display: "flex", gap: 8, fontSize: 13 }} title={x.flips ? `Clears at ${x.flips}` : undefined}><Dot tone={x.ok === true && !x.warn ? "g" : x.ok === false ? "r" : x.warn ? "a" : "n"} /><span>{x.rule ?? x.name}</span>
           <span className="muted" style={{ marginLeft: "auto" }}>{x.value == null ? "" : typeof x.value === "number" ? num(x.value, 2) : String(x.value)}</span></div>
       )) : <p className="muted">This scanner reports no separate gates.</p>}
       {(r.conflicts ?? []).map((c: J, i: number) => <div key={`c${i}`} className={c.blocking ? "dn" : "muted"} style={{ fontSize: 12.5 }}>● {c.text}</div>)}

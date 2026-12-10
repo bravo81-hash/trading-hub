@@ -280,6 +280,7 @@ def _readings(df, last):
                 "vvix": float(last.vvix) if pd.notna(last.vvix) else None, "r9": float(last.v9d / last.vix) if pd.notna(last.v9d) else None,
                 "rvx_spread": float(last.rvx_spread) if pd.notna(last.rvx_spread) else None, "spx_r": float(last.r),
                 "vs200": float(100 * (last.spx / last.sma200 - 1)) if pd.notna(last.sma200) else None,
+                "spx": float(last.spx), "sma200": float(last.sma200) if pd.notna(last.sma200) else None,
                 "hyg_r": float(last.hyg_r) if pd.notna(last.hyg_r) else None}
 
 
@@ -455,8 +456,29 @@ NOT_BIG = ("GDPNow", "Productivity")  # TradingView titles holding a BIG word th
 
 
 # from: OD desk/readiness.py:34
+QUARTER_MAX = 36  # 10 Dec (Grok's spec, PR 87): 30-36% is Quarter size, not Stand aside. The hard sit-outs (VIX 40+, HYG crash)
+#                   still stand aside on their own (readiness_now). Heuristic cut: SPX 3-10% under its 200-day ran 32-33%.
+
+
 def size_for(p):
-    return "Full size" if p < 17 else "Three-quarter size" if p < 23 else "Half size" if p < 30 else "Stand aside"
+    """Size word from the worst 5%-drawdown rate among today's inputs (heuristic)."""
+    return ("Full size" if p < 17 else "Three-quarter size" if p < 23 else "Half size" if p < 30
+            else "Quarter size" if p < QUARTER_MAX else "Stand aside")
+
+
+def flips_for(top: dict | None, readings: dict, sit: list[dict]) -> str | None:
+    """What would lift the size call: the level that clears the input that set it (None when there is no single one)."""
+    if sit:
+        return f"when '{sit[0]['label']}' clears"
+    if not top:
+        return None
+    name = top["name"]
+    if name.startswith("SPX below its 200-day") and readings.get("sma200"):
+        return f"SPX \u2265 ~{readings['sma200']:,.0f} (its 200-day average)"
+    if name.startswith("VIX level"):
+        lo = name.split()[2].split("–")[0]
+        return f"VIX under {lo}"
+    return f"when '{name}' turns off"
 
 
 # from: OD desk/readiness.py:38
@@ -626,4 +648,5 @@ def readiness_now(store, now=None, events=None, events_feed=None, a14_stats=None
     return {"size": size, "why": why, "risk": risk, "base": base, "inputs": inputs, "strategies": strat, "opportunities": opps, "unknown": unknown,
             "ivts": ivts, "ivts_band": band, "trends": trends, "matrix": matrix(front), "front": front, "events": events, "events_feed": feed, "date": V["readings"]["date"],
             "warnings": {"total5": W["total5"], "total6": W["total6"], "stats": W["total_stats"], "all": W["all_totals"]},
-            "rotation": R, "label": "heuristic + historical"}
+            "rotation": R, "label": "heuristic + historical", "sitout": bool(sit),
+            "flips": None if size == "Full size" else flips_for(top, V["readings"], sit)}

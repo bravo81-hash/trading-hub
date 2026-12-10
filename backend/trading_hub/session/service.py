@@ -98,9 +98,10 @@ def _vol_gates():
     st = state.get()
     store = S.store_of(st)
     blob = a14.load_chain(store)
-    ts = board._ts_gate(store, blob)  # the board's own gates, so the Check and the cards never disagree
+    ts = board._ts_gate(store, blob, "a14")  # the board's own gates, so the Check and the cards never disagree
+    soft = board._ts_gate(store, blob, "f49")  # F49 / put BWB / fly: amber 0.90-1.00, blocked at 1.00
     front = next((g for g in board._a14_vol_gates(store, blob) if g["name"] == "VIX9D/VIX"), None)
-    return ts, front, store
+    return ts, soft, front, store
 
 
 def check_payload(account: str = "All", now: datetime | None = None) -> dict:
@@ -114,21 +115,22 @@ def check_payload(account: str = "All", now: datetime | None = None) -> dict:
     lim = _safe(risk_trades.get_limits)
     pos = _safe(positions.get_positions)
     vg = _safe(_vol_gates)
-    ts_g, front_g, store = vg if isinstance(vg, tuple) else (None, None, None)
+    ts_g, soft_g, front_g, store = vg if isinstance(vg, tuple) else (None, None, None, None)
     w = window(now)
     checks = [
         C.connection(tws, st.fresh.all(now), w["open"]), C.recon(pos), C.big_move(reg), C.regime(reg),
-        C.readiness(rd), C.gate("ivts", "VIX / VIX3M", ts_g, "every structure", blocks=True),
+        C.readiness(rd), C.ts_check(ts_g, soft_g),
         C.gate("front", "VIX9D / VIX", front_g, "A14 only"), C.events(heads, rd), C.limits(lim, account),
     ]
     size = rd.get("size") if isinstance(rd, dict) and not rd.get("missing") else None
-    v = C.verdict(checks, size, w["open"])
+    fams = C.families(rd if isinstance(rd, dict) and not rd.get("missing") else None, ts_g, soft_g, front_g)
+    v = C.verdict(checks, size, w["open"], fams)
     book = None
     if w["open"]:
         b = _safe(book_now, account)
         book = b if isinstance(b, dict) and b.get("status") == "ok" else None
         _safe(L.start, st.con, st.lock, v, book, now)
-    return {"window": w, "verdict": v, "checks": checks,
+    return {"window": w, "verdict": v, "checks": checks, "families": fams,
             "strategies": (rd.get("strategies") if isinstance(rd, dict) else None) or [],
             "charts": _safe(charts, store) if store is not None else {"missing": True, "error": "no market store"},
             "day": L.day_row(st.con, st.lock, L.today(now))}

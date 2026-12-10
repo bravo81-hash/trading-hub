@@ -116,6 +116,33 @@ Two cautions for the board:
 - "History" is a model replay, checked against quotes for single-expiry put shapes only. Label it "model, checked" rather than
   "validated", and don't add replay history for calendars or the fly + diagonal until the model prices them (section 2).
 
+## 6. Guardrails by family (10 Dec 2026, Grok's spec on PR 87)
+
+Same model replay (Friday entries 2009-26, `research/index_bt/band_check.py`, output in `results/bands.txt`, desk.db to 22 Oct 2026).
+Average return a trade by VIX/VIX3M at entry, as built / with the tenor correction, and 2018-26 (as built):
+
+| Family | < 0.90 | 0.90-0.95 | 0.95-1.00 | >= 1.00 | Rule now |
+|---|---|---|---|---|---|
+| A14 SPX 45 | +1.15 / +0.49 | **-1.75 / -3.04** | **-3.02 / -3.37** | -2.85 / -4.65 | block at 0.90 (unchanged) |
+| A14 RUT 60 | +2.52 / +1.86 | **-1.30 / -2.46** | **-2.84 / -3.45** | -3.82 / -2.02 | block at 0.90 (unchanged) |
+| Put calendar SPX ATM | +7.63 / +5.91 | -0.37 / -1.72 | -3.89 / -4.61 | -3.93 / -5.49 | block at 0.90 (unchanged; model not reliable) |
+| F49 SPX | +1.10 / +0.50 | -0.36 / -0.66 | -0.09 / -0.32 | +0.84 / +0.37 (2018-26 -3.57) | amber + one size down 0.90-1.00, block at 1.00 |
+| F49 RUT | +1.00 / +0.36 | +0.64 / -0.22 | -0.29 / -0.66 | +1.67 / +1.23 | same |
+| Put BWB SPX 60 | +1.44 / +0.46 | +0.62 / -0.10 | +0.24 / -0.20 | +2.21 / +1.86 | same |
+| Put BWB SPX 90 | +2.01 / +0.97 | +3.51 / +2.52 | +5.13 / +4.57 | +3.00 / +2.51 | same (does better in the band) |
+| Fly + call diag SPX 60 | +7.16 / +7.28 | +4.84 / +4.84 | -1.87 / -2.79 | -5.04 / -4.47 | same (model not reliable) |
+
+Reading: A14 and calendars lose in the 0.90-1.00 band under both models, so their gate stays. F49, put BWB and the fly + diagonal
+have no edge there but do not lose either (tails no worse than under 0.90), so blocking them was too blunt: they are now amber
+with one size step down (never below quarter size) and blocked only in backwardation.
+
+SPX below its 200-day once both term-structure gates pass: A14 SPX +2.10% (n=21), A14 RUT +0.81%, F49 SPX +1.10%: the
+gates already catch the bad below-200 cases for these; put BWB SPX 60 -8.4% (n=21, thin). So the readiness size is now graded
+(< 17% Full, < 23% three-quarter, < 30% half, **30-36% quarter**, 36%+ stand aside, heuristic); a non-sit-out Stand aside stops
+only A14 and F49 in the Session Check, and VIX 40+ / the HYG crash still stand everything aside. Every gate and the size call say
+what level clears them ("VIX <= ~19.9 at VIX3M 22.08", "SPX >= ~7,373"). VIX/VIX3M and VIX9D/VIX now come from one source per
+ratio (both live with the chain, else both last closes). Not done: the optional +-1% hysteresis on the 200-day condition.
+
 ## What would make this stronger
 - Keep the recorder running: ~6 months of daily quotes would let the two-expiry model be fixed and checked properly.
 - Real fill slippage on your BWBs (TWS fills vs mid at the time) would settle whether ungated A14 is positive.

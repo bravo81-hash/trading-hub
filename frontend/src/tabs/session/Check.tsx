@@ -29,14 +29,14 @@ export function Check({ q }: { q: { data: J | null; err: string | null; loading:
         <div className="panel" style={{ flex: 1, display: "flex", flexDirection: "column", gap: 6, minHeight: 0, overflow: "hidden" }}>
           <div className="ph"><h3>What it allows today</h3><Tag kind="heuristic" /></div>
           <div className="sx-row"><b>Manage</b><span>open trades whose plan says act today</span><Pill tone="r">first</Pill></div>
-          {(d.strategies ?? []).map((s: J) => (
-            <div key={s.name} className="sx-row" title={(s.notes ?? []).join("\n")}>
-              <b>{s.name}</b><span className="muted" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{(s.notes ?? [])[0]}</span>
-              <Pill tone={v.state === "go" ? sizeTone(s.size) : "n"}>{v.state === "go" ? s.size : v.state === "closed" ? `${s.size} · plan` : "no entries"}</Pill>
+          {(d.families ?? []).map((f: J) => (
+            <div key={f.family} className="sx-row" title={[f.why, f.flips ? `Lifts at ${f.flips}` : null].filter(Boolean).join("\n")}>
+              <b>{f.label}</b><span className="muted" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{f.flips ? `lifts at ${f.flips}` : f.why}</span>
+              <Pill tone={f.state === "missing" ? "n" : v.state === "go" || v.state === "closed" ? sizeTone(f.size) : "r"}>{f.size == null ? "unknown" : v.state === "closed" ? `${f.size} · plan` : v.state === "go" ? f.size : f.state === "fail" ? "stopped" : "no entries"}</Pill>
             </div>
           ))}
-          {!d.strategies?.length && <div className="muted"><Missing why="readiness not computed" /> No per-strategy sizes (Market readiness).</div>}
-          <div className="note" style={{ marginTop: "auto" }}>Sizes are Market → Readiness's own (VIX conditions, term structure, trend, events). A check with no data counts as not passed, so it can only make the verdict stricter. In market hours, stale IBKR positions, option marks or chain block new entries; daily signals (regime, big-move, readiness) are meant to use the last close and say so. Hover a row for its notes.</div>
+          {!d.families?.length && <div className="muted"><Missing why="readiness not computed" /> No per-structure sizes (Market readiness).</div>}
+          <div className="note" style={{ marginTop: "auto" }}>Readiness's size, then each structure's own gates. Hover a row for what lifts it. No data never counts as a pass. In market hours, stale IBKR positions, option marks or chain block new entries; daily signals (regime, big-move, readiness) are meant to use the last close and say so. Hover a row for its notes.</div>
         </div>
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gridTemplateRows: "auto auto auto minmax(0, 1fr)", gap: 10, minHeight: 0 }}>

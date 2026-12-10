@@ -164,17 +164,22 @@ def _state(rules: list[dict], verdict: dict | None) -> str:
 def build(st, account: str | None = None) -> dict:
     store = S.store_of(st)
     blob = a14.load_chain(store)
-    (v, src), (v3, _), (v9, _) = B._vol(store, blob, "VIX"), B._vol(store, blob, "VIX3M"), B._vol(store, blob, "VIX9D")
+    term, src, v, v3 = B.vol_ratio(store, blob, "VIX", "VIX3M")  # one source per ratio, never live over a close
+    front, _, v9, _ = B.vol_ratio(store, blob, "VIX9D", "VIX")
+    term, front = _ratio(term, 1.0), _ratio(front, 1.0)
     sk = B._last(store, "SKEW")
-    term, front = _ratio(v, v3), _ratio(v9, v)
     t_ok = None if term is None else term < B.TS_MAX
     f_ok = None if front is None else front < B.FRONT_MAX
     acct = S.account_mode(st, account)
     is_smsf = smsf.is_smsf(acct)
-    ts_rule = {"name": "VIX/VIX3M", "ok": t_ok, "value": term, "src": "board gate (backtest 2009-26)",
-               "rule": f"under {B.TS_MAX}: no edge above it, every family"}
+    def ts_rule_for(fam):
+        g = B.ts_gate_for(fam, term, src, v3)
+        return {"name": "VIX/VIX3M", "ok": g["ok"], "warn": g.get("warn", False), "value": term, "src": "board gate (backtest 2009-26)",
+                "rule": g["rule"], "flips": g["flips"]}
+    ts_rule = ts_rule_for("a14")
+    fg = next(g for g in B._a14_vol_gates(store, blob) if g["name"] == "VIX9D/VIX")
     fr_rule = {"name": "VIX9D/VIX", "ok": f_ok, "value": front, "src": "board gate (backtest 2009-26)",
-               "rule": f"under {B.FRONT_MAX}: A14, held out of sample"}
+               "rule": f"under {B.FRONT_MAX}: A14, held out of sample", "flips": fg.get("flips")}
     heur = {"name": "VIX9D/VIX", "ok": None if front is None else front < FRONT_HEUR, "value": front, "src": "heuristic",
             "rule": f"under {FRONT_HEUR}: above it FLY's banner calls the front end inverted, a stress signal"}
 
@@ -187,13 +192,13 @@ def build(st, account: str | None = None) -> dict:
         if fam == "a14":
             rules, heuristics, verdict, zone = [ts_rule, fr_rule], [], None, {"x_max": B.TS_MAX, "y_max": B.FRONT_MAX, "y_basis": "rule"}
         elif fam == "f49":
-            rules, heuristics, verdict, zone = [ts_rule], [heur], None, {"x_max": B.TS_MAX, "y_max": FRONT_HEUR, "y_basis": "heuristic"}
+            rules, heuristics, verdict, zone = [ts_rule_for(fam)], [heur], None, {"x_max": B.TS_MAX, "y_max": FRONT_HEUR, "y_basis": "heuristic"}
         else:
             if fly_why is None:
                 fc = _fly_conditions(fam, reg, ctx, fsettings)
             else:
                 fc = [{"name": "FLY conditions", "ok": None, "value": None, "src": "FLY condition", "rule": fly_why}]
-            rules = [ts_rule] + fc
+            rules = [ts_rule_for(fam)] + fc
             heuristics = [heur]
             vd = verdicts.get(fam)
             verdict = None if vd is None else ({"decision": None, "label": "missing", "reasons": [vd.get("why")]}
@@ -203,12 +208,14 @@ def build(st, account: str | None = None) -> dict:
             zone = {"x_max": B.TS_MAX, "y_max": FRONT_HEUR, "y_basis": "heuristic"}
         state = "locked" if locked else _state(rules, verdict)
         fail = next((r for r in rules if r["ok"] is False), None)
+        amber = next((r for r in rules if r.get("warn")), None)
         short = ("SMSF: not allowed" if locked else f"✗ {fail['name']}" if fail else
+                 f"one size down: {amber['name']}" if amber and state == "fit" else
                  (verdict or {}).get("label") if verdict and state in ("skip", "wait") else
                  "data missing" if state == "missing" else "fits now")
         caution = [h for h in heuristics if h["ok"] is False]
         fams.append({"family": fam, "label": label, "tag": tag, "legs": legs, "greeks": greeks, "reasoning": reasoning,
-                     "zone": zone, "rules": rules, "heuristics": heuristics, "verdict": verdict, "state": state,
+                     "zone": zone, "rules": rules, "flips": next((r["flips"] for r in rules if r.get("flips")), None), "heuristics": heuristics, "verdict": verdict, "state": state,
                      "fits": None if state == "missing" else state == "fit", "short": short, "locked": locked,
                      "caution": bool(caution), "placement": "rule" if zone["y_basis"] == "rule" else "rule + heuristic",
                      "why": (smsf.CASH_INDEX_NOTE if locked else

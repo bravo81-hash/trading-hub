@@ -6,7 +6,8 @@ Pure functions: `service.py` gathers the inputs from the other tabs' routes. Not
 - big-move signals: Market D2 (validated), the strong cluster's own banner says prefer a symmetrical fly;
 - regime banner: Market D1 (heuristic, shown, never blocks);
 - readiness size: Market D3 (VIX conditions, warnings, events), the size word as the readiness page has it;
-- VIX/VIX3M and VIX9D/VIX: the Index board's backtest gates (index/board.py TS_MAX, FRONT_MAX);
+- VIX/VIX3M and VIX9D/VIX: the Index board's backtest gates per family (index/board.py ts_gate_for, FRONT_MAX): A14 and
+  calendars stop at 0.90, F49 / put BWB / fly one size down to 1.00 and stop there; families() gives each one its size;
 - event risk: Desk heads-up D5 event score;
 - limits: Risk & P&L -> Limits (stress, caps, A14 ids).
 Missing data is a check that has not passed: it can only make the verdict stricter, never read as OK.
@@ -17,7 +18,14 @@ OK, WARN, FAIL, MISSING = "ok", "warn", "fail", "missing"
 
 # Readiness size words (market/vix_readiness.size_for) and what they let through
 FULL = "Full size"
+QUARTER = "Quarter size"
 STAND_ASIDE = "Stand aside"
+STEPS = ["Stand aside", "Quarter size", "Half size", "Three-quarter size", "Full size"]
+# 10 Dec (Grok's spec on PR 87): a global Stand aside that is not a hard sit-out blocks only these; the other families
+# show it amber and fall back to their own gates at the smallest size.
+GLOBAL_BLOCKS = ("a14", "f49")
+SHORT = {"a14": "A14", "f49": "F49", "put_bwb": "put BWB", "fly": "fly", "cal": "calendars"}
+FAMILIES = [("a14", "A14 put BWB"), ("f49", "F49 put fly"), ("put_bwb", "Put BWB"), ("fly", "Fly + call diagonal"), ("cal", "Calendars")]
 
 
 def _c(cid: str, label: str, state: str, value: str | None, sub: str | None = None, tag: str | None = None,
@@ -104,21 +112,102 @@ def readiness(rd: dict | None) -> dict:
     size = rd["size"]
     sub = rd.get("why")
     asof = close_of(rd.get("date"))
+    if rd.get("flips"):
+        sub = f"{sub} · lifts at {rd['flips']}" if sub else f"lifts at {rd['flips']}"
     if size == STAND_ASIDE:
-        return _c("size", "Readiness (size)", FAIL, size, sub, tag="heuristic", blocks=True, link="market", asof=asof)
+        hard = rd.get("sitout", True)  # an older payload without the flag: treat as a hard sit-out (stricter)
+        return _c("size", "Readiness (size)", FAIL, size, sub if hard else f"{sub} · blocks A14 and F49; other structures at their own gates",
+                  tag="heuristic", blocks=hard, link="market", asof=asof)
     if size.startswith("Unknown"):
         return _c("size", "Readiness (size)", MISSING, size, sub, tag="heuristic", link="market", asof=asof)
     return _c("size", "Readiness (size)", OK if size == FULL else WARN, size, sub, tag="heuristic", link="market", asof=asof)
 
 
 def gate(cid: str, label: str, g: dict | None, who: str, blocks: bool = False) -> dict:
-    """One of the Index board's backtest gates (VIX/VIX3M for every family, so it blocks entries; VIX9D/VIX for A14)."""
+    """One of the Index board's backtest gates. `g` is the strict family's gate (A14's): a fail blocks the whole session only
+    when `blocks` and every family fails it (VIX/VIX3M at 1.00+); otherwise the per-family rows say who it stops."""
     if not g or g.get("ok") is None:
         return _c(cid, label, MISSING, None, (g or {}).get("rule") or "no history", tag="backtested", link="index")
     v = g.get("value")
+    sub = f"{who}: {g.get('rule')}" + (f" · clears at {g['flips']}" if g.get("flips") else "")
     return _c(cid, label, OK if g["ok"] else FAIL, f"{v:.3f}" if isinstance(v, (int, float)) else None,
-              f"{who}: {g.get('rule')}", tag="backtested", blocks=blocks and not g["ok"], link="index",
+              sub, tag="backtested", blocks=blocks and not g["ok"], link="index",
               asof="live (chain)" if "live with the chain" in str(g.get("rule")) else "last close")
+
+
+def ts_check(strict: dict | None, soft: dict | None) -> dict:
+    """VIX/VIX3M for the session: amber at 0.90 (A14 and calendars stop, F49 / put BWB / fly one size down), blocks every
+    entry at 1.00 (backwardation, every family stops)."""
+    c = gate("ivts", "VIX / VIX3M", soft, "every structure", blocks=True)
+    if c["state"] == OK and strict and strict.get("ok") is False:
+        c["state"] = WARN
+        c["sub"] = (f"A14 and calendars stop at {strict['value']} (they need under 0.90) · F49, put BWB, fly one size down"
+                    + (f" · A14 clears at {strict['flips']}" if strict.get("flips") else ""))
+    return c
+
+
+def _down(size: str, n: int = 1, floor: str = QUARTER) -> str:
+    """n size steps down, never below `floor` (an amber gate trims size; it does not stand the family aside)."""
+    if size not in STEPS:
+        return size
+    return STEPS[max(STEPS.index(floor), STEPS.index(size) - n)]
+
+
+def families(rd: dict | None, ts: dict | None, soft: dict | None, front: dict | None) -> list[dict]:
+    """Per-family entry size for the session. `ts` = VIX/VIX3M gate for A14 and calendars (0.90), `soft` = the same reading
+    for F49, put BWB and fly (amber 0.90-1.00, block at 1.00), `front` = VIX9D/VIX (A14 only). Missing data is never a pass."""
+    size = (rd or {}).get("size")
+    hard = bool((rd or {}).get("sitout"))
+    strat = {x["name"]: x["size"] for x in (rd or {}).get("strategies") or []}
+    out = []
+    for fam, label in FAMILIES:
+        why, flips = [], None
+        g = ts if fam in ("a14", "cal") else soft
+        base = size
+        if fam == "a14" and strat.get("A14 SPX"):
+            base = strat["A14 SPX"]          # readiness's own A14 steps (trend, front of curve)
+        if fam == "cal" and strat.get("Calendar SPX"):
+            base = strat["Calendar SPX"]     # and its calendar steps (events, trend)
+        if not size or size.startswith("Unknown"):
+            out.append({"family": fam, "label": label, "size": None, "state": MISSING, "why": "readiness size not known"})
+            continue
+        if hard:
+            out.append({"family": fam, "label": label, "size": STAND_ASIDE, "state": FAIL, "why": (rd or {}).get("why") or "sit-out rule",
+                        "flips": (rd or {}).get("flips")})
+            continue
+        state = OK if base == FULL else WARN
+        if size == STAND_ASIDE:
+            if fam in GLOBAL_BLOCKS:
+                base, state = STAND_ASIDE, FAIL
+                why.append(f"readiness: stand aside ({(rd or {}).get('why')})")
+                flips = (rd or {}).get("flips")
+            else:
+                base, state = QUARTER, WARN
+                why.append("readiness says stand aside: this family uses its own gates, at quarter size")
+        if not g or g.get("ok") is None:
+            base, state = None, MISSING
+            why.append("VIX/VIX3M not known")
+        elif g["ok"] is False:
+            base, state = STAND_ASIDE, FAIL
+            why.append(f"VIX/VIX3M {g['value']}: {g['rule']}")
+            flips = flips or g.get("flips")
+        elif g.get("step") and base not in (STAND_ASIDE, None):
+            base, state = _down(base, g["step"]), WARN
+            why.append(f"VIX/VIX3M {g['value']}: one size down (amber band)")
+            flips = flips or g.get("flips")
+        if fam == "a14" and base not in (STAND_ASIDE, None):
+            if not front or front.get("ok") is None:
+                base, state = None, MISSING
+                why.append("VIX9D/VIX not known")
+            elif front["ok"] is False:
+                base, state = STAND_ASIDE, FAIL
+                why.append(f"VIX9D/VIX {front['value']}: {front['rule']}")
+                flips = flips or front.get("flips")
+        if base == STAND_ASIDE:
+            state = FAIL
+        out.append({"family": fam, "label": label, "size": base, "state": state,
+                    "why": "; ".join(why) or "no family-specific flags", "flips": flips})
+    return out
 
 
 def events(heads: dict | None, rd: dict | None) -> dict:
@@ -160,7 +249,7 @@ def limits(lim: dict | None, account: str) -> dict:
     return _c("limits", "Limits room", OK, val, sub, link="risk/limits", asof=age(lim.get("freshness")))
 
 
-def verdict(checks: list[dict], size: str | None, live: bool = True) -> dict:
+def verdict(checks: list[dict], size: str | None, live: bool = True, fams: list[dict] | None = None) -> dict:
     """GO (at the readiness size) unless a blocking check fails; a missing deciding check means no new entries until
     it is known. Managing open trades is always allowed. Outside market hours there is no GO: plan only."""
     by = {c["id"]: c for c in checks}
@@ -175,6 +264,24 @@ def verdict(checks: list[dict], size: str | None, live: bool = True) -> dict:
                 "why": "Not known yet: " + ", ".join(c["label"] for c in deciding_missing) + ". Missing never counts as a pass.",
                 "size": None}
     sz = size or by.get("size", {}).get("value")
+    if fams:
+        open_ = [f for f in fams if f["state"] in (OK, WARN)]
+        if not open_:
+            stop = [f for f in fams if f["state"] == FAIL]
+            lift = next((f["flips"] for f in stop if f.get("flips")), None)
+            return {"state": "no_entries", "tone": "r" if stop else "a", "label": "Manage only · no new entries" if stop else "Manage only · data missing",
+                    "why": "Every structure is stopped: " + "; ".join(f"{f['label']}: {f['why']}" for f in fams[:2])
+                           + (f". Lifts at {lift}." if lift else ""), "size": None, "flips": lift}
+        if len(open_) < len(fams):
+            best = max(open_, key=lambda f: STEPS.index(f["size"]) if f["size"] in STEPS else -1)
+            sz = best["size"]
+            if not live:
+                return {"state": "closed", "tone": "n", "label": "Market closed · plan only",
+                        "why": "On today's readings it would be GO for " + ", ".join(f"{f['label']} ({f['size'].lower()})" for f in open_)
+                               + "; check again in market hours.", "size": sz}
+            return {"state": "go", "tone": "a", "label": "GO · " + ", ".join(SHORT[f["family"]] for f in open_) + " only",
+                    "why": "Open: " + ", ".join(f"{f['label']} at {f['size'].lower()}" for f in open_) + ". Stopped: "
+                           + ", ".join(f["label"] for f in fams if f["state"] not in (OK, WARN)) + ".", "size": sz}
     if not live:
         return {"state": "closed", "tone": "n", "label": "Market closed · plan only",
                 "why": f"Prices are from the last session. On today's readings it would be GO at {(sz or 'unknown size').lower()}; check again in market hours.",
