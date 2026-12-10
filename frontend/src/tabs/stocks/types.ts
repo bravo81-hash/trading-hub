@@ -25,8 +25,11 @@ export type Scan = {
   n_tickers: number; picks: Pick[]; evidence: { label: string | null; generated: string | null };
 };
 
-export type Bar = { date: string; open: number; high: number; low: number; close: number; volume: number };
-export type Replay = { status: string; ticker: string; back: number; note?: string; pick: Pick | null; bars: Bar[] };
+export type Bar = { date: string; open: number; high: number; low: number; close: number; volume: number; live?: boolean };
+export type Replay = { status: string; ticker: string; back: number; note?: string; pick: Pick | null; bars: Bar[]; scan_last_bar?: string | null };
+/** 11 Dec 2026: GET /api/stocks/latest-bar/{ticker}: the scan's newest candle vs the last finished session, and TWS's latest bar. */
+export type LatestBar = { status: string; ticker: string; note?: string | null; scan_last_bar?: string | null; last_session?: string | null;
+  sessions_behind?: number | null; stale?: boolean; bar?: Bar | null; newer?: boolean; forming?: boolean; invalidation?: number | null; side?: string | null; beyond?: boolean | null };
 
 export type Universes = {
   watchlists: Record<string, number>; default_lists: string[];
