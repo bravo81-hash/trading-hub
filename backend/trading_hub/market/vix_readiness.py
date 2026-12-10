@@ -476,9 +476,14 @@ def flips_for(top: dict | None, readings: dict, sit: list[dict]) -> str | None:
     if name.startswith("SPX below its 200-day") and readings.get("sma200"):
         return f"SPX \u2265 ~{readings['sma200']:,.0f} (its 200-day average)"
     if name.startswith("VIX level"):
+<<<<<<< HEAD
         import re
         m = re.search(r"VIX level (\d+(?:\.\d+)?)", name)  # "VIX level 20–25" / "40–+": the bucket's lower edge
         return f"VIX under {m.group(1)}" if m else None
+=======
+        lo = name.split()[2].split("–")[0]
+        return f"VIX under {lo}"
+>>>>>>> c209400950ded674083e7b0fab5860d0a0eef380
     return f"when '{name}' turns off"
 
 

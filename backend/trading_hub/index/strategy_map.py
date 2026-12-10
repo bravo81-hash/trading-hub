@@ -192,7 +192,11 @@ def build(st, account: str | None = None) -> dict:
         if fam == "a14":
             rules, heuristics, verdict, zone = [ts_rule, fr_rule], [], None, {"x_max": B.TS_MAX, "y_max": B.FRONT_MAX, "y_basis": "rule"}
         elif fam == "f49":
+<<<<<<< HEAD
             rules, heuristics, verdict, zone = [ts_rule_for(fam)], [heur], None, {"x_max": B.TS_HARD, "y_max": FRONT_HEUR, "y_basis": "heuristic"}
+=======
+            rules, heuristics, verdict, zone = [ts_rule_for(fam)], [heur], None, {"x_max": B.TS_MAX, "y_max": FRONT_HEUR, "y_basis": "heuristic"}
+>>>>>>> c209400950ded674083e7b0fab5860d0a0eef380
         else:
             if fly_why is None:
                 fc = _fly_conditions(fam, reg, ctx, fsettings)

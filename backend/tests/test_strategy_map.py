@@ -162,9 +162,12 @@ def test_index_map_board_term_gate_beats_a_fly_yes(monkeypatch):
     assert all(f[k]["state"] == "skip" and f[k]["short"] == "✗ VIX/VIX3M" for k in ("put_cal", "call_cal"))
     assert all(f[k]["state"] == "fit" and f[k]["short"] == "one size down: VIX/VIX3M" for k in ("put_bwb", "fly"))
     assert f["put_cal"]["flips"].startswith("VIX ≤ ~17.1")
+<<<<<<< HEAD
     # the plotted box matches the rule: soft families reach 1.00, A14 and calendars stop at 0.90 (Gemini on PR 88)
     assert f["fly"]["zone"]["x_max"] == f["put_bwb"]["zone"]["x_max"] == f["f49"]["zone"]["x_max"] == 1.0
     assert f["a14"]["zone"]["x_max"] == f["put_cal"]["zone"]["x_max"] == 0.90
+=======
+>>>>>>> c209400950ded674083e7b0fab5860d0a0eef380
 
 
 def test_index_map_backwardation_stops_every_family(monkeypatch):

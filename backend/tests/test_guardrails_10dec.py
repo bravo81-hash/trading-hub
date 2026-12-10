@@ -78,6 +78,7 @@ def test_missing_gate_is_never_a_pass():
     assert all(f["state"] == C.MISSING for f in fams)
     v = C.verdict([], "Full size", True, fams)
     assert v["state"] == "no_entries"
+<<<<<<< HEAD
 
 
 def test_calendar_own_step_down_survives_a_global_stand_aside():
@@ -100,3 +101,5 @@ def test_flips_for_vix_buckets():
     assert vr.flips_for({"name": "VIX level 40–+"}, {}, []) == "VIX under 40"
     assert vr.flips_for({"name": "VIX level 25+"}, {}, []) == "VIX under 25"
 
+=======
+>>>>>>> c209400950ded674083e7b0fab5860d0a0eef380
