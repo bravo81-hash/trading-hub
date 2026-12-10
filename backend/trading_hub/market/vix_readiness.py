@@ -548,10 +548,28 @@ def matrix(front=None):
 
 
 # from: OD desk/readiness.py:95
-def readiness_now(store, now=None, events=None, events_feed=None, a14_stats=None, skew_note=None):
+def apply_live(V: dict, live: dict | None) -> dict:
+    """11 Dec 2026 (freshness audit): the Index board's gates used the chain's live VIX/VIX3M/VIX9D while readiness used
+    the previous day's CBOE closes, so the same Session Check showed two different term structures. With a live read
+    (index.board.live_vol), the term structure, the front of the curve and the VIX level use it; the history-based
+    conditions stay on daily closes. `asof` says which reading is from when."""
+    r = V["readings"]
+    r["asof"] = {"closes": r.get("date"), "vol": r.get("date"), "vol_live": False}
+    if not live or not live.get("vix") or not live.get("vix3m"):
+        return V
+    r["vix"] = float(live["vix"])
+    r["ivts"] = float(live["vix"]) / float(live["vix3m"])
+    if live.get("vix9d"):
+        r["r9"] = float(live["vix9d"]) / float(live["vix"])
+    r["asof"] = {"closes": r.get("date"), "vol": str(live.get("ts") or ""), "vol_live": True}
+    return V
+
+
+def readiness_now(store, now=None, events=None, events_feed=None, a14_stats=None, skew_note=None, live=None):
     """events / events_feed come from market.econ; a14_stats (C5/C1 journal) and skew_note (backtest) are
-    hooks: None until those chunks land, and the notes fall back to OD's generic wording."""
-    V = vixcond_now(store, now)
+    hooks: None until those chunks land, and the notes fall back to OD's generic wording. `live` (11 Dec): the chain's
+    live VIX levels (index.board.live_vol), used for the term structure and front of the curve."""
+    V = apply_live(vixcond_now(store, now), live)
     W = warnings_now(store, now)
     base = (V["base"] or {}).get("dd5")  # None: fewer than five finished 21-session outcomes
     inputs = []
@@ -651,6 +669,7 @@ def readiness_now(store, now=None, events=None, events_feed=None, a14_stats=None
     opps = [c["label"] for c in V["conditions"] if c["active"] and c["kind"] == "take"]
     return {"size": size, "why": why, "risk": risk, "base": base, "inputs": inputs, "strategies": strat, "opportunities": opps, "unknown": unknown,
             "ivts": ivts, "ivts_band": band, "trends": trends, "matrix": matrix(front), "front": front, "events": events, "events_feed": feed, "date": V["readings"]["date"],
+            "asof": V["readings"].get("asof"),
             "warnings": {"total5": W["total5"], "total6": W["total6"], "stats": W["total_stats"], "all": W["all_totals"]},
             "rotation": R, "label": "heuristic + historical", "sitout": bool(sit),
             "flips": None if size == "Full size" else flips_for(top, V["readings"], sit)}

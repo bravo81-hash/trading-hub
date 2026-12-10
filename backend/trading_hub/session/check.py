@@ -132,7 +132,14 @@ def gate(cid: str, label: str, g: dict | None, who: str, blocks: bool = False) -
     sub = f"{who}: {g.get('rule')}" + (f" · clears at {g['flips']}" if g.get("flips") else "")
     return _c(cid, label, OK if g["ok"] else FAIL, f"{v:.3f}" if isinstance(v, (int, float)) else None,
               sub, tag="backtested", blocks=blocks and not g["ok"], link="index",
-              asof="live (chain)" if "live with the chain" in str(g.get("rule")) else "last close")
+              asof=_gate_asof(g))
+
+
+def _gate_asof(g: dict) -> str:
+    """11 Dec: the board's gates now say their source ('src'); VIX9D/VIX's rule text never said "live with the chain",
+    so it read "last close" while it was live. Older payloads fall back to the rule text."""
+    src = g.get("src") or ("live" if "live with the chain" in str(g.get("rule")) else "close")
+    return "live (chain)" if src == "live" else "last close"
 
 
 def ts_check(strict: dict | None, soft: dict | None) -> dict:
@@ -161,57 +168,69 @@ def families(rd: dict | None, ts: dict | None, soft: dict | None, front: dict | 
     strat = {x["name"]: x["size"] for x in (rd or {}).get("strategies") or []}
     out = []
     for fam, label in FAMILIES:
-        why, flips = [], None
-        g = ts if fam in ("a14", "cal") else soft
-        base = size
-        if fam == "a14" and strat.get("A14 SPX"):
-            base = strat["A14 SPX"]          # readiness's own A14 steps (trend, front of curve)
-        if fam == "cal" and strat.get("Calendar SPX"):
-            base = strat["Calendar SPX"]     # and its calendar steps (events, trend)
-        if not size or size.startswith("Unknown"):
-            out.append({"family": fam, "label": label, "size": None, "state": MISSING, "why": "readiness size not known"})
-            continue
-        if hard:
-            out.append({"family": fam, "label": label, "size": STAND_ASIDE, "state": FAIL, "why": (rd or {}).get("why") or "sit-out rule",
-                        "flips": (rd or {}).get("flips")})
-            continue
-        state = OK if base == FULL else WARN
-        if size == STAND_ASIDE:
-            if fam in GLOBAL_BLOCKS:
-                base, state = STAND_ASIDE, FAIL
-                why.append(f"readiness: stand aside ({(rd or {}).get('why')})")
-                flips = (rd or {}).get("flips")
-            else:
-                base, state = QUARTER, WARN
-                cal = next((x for x in (rd or {}).get("strategies") or [] if x["name"] == "Calendar SPX"), None)
-                if fam == "cal" and cal is not None:
-                    # its own steps (term structure, trend, events) still apply from quarter size: never an upgrade
-                    base = STAND_ASIDE if cal.get("steps") is None else _down(QUARTER, cal["steps"], floor=STAND_ASIDE)
-                why.append("readiness says stand aside: this family uses its own gates, at quarter size at most")
-        if not g or g.get("ok") is None:
-            base, state = None, MISSING
-            why.append("VIX/VIX3M not known")
-        elif g["ok"] is False:
-            base, state = STAND_ASIDE, FAIL
-            why.append(f"VIX/VIX3M {g['value']}: {g['rule']}")
-            flips = flips or g.get("flips")
-        elif g.get("step") and base not in (STAND_ASIDE, None):
-            base, state = _down(base, g["step"]), WARN
-            why.append(f"VIX/VIX3M {g['value']}: one size down (amber band)")
-            flips = flips or g.get("flips")
-        if fam == "a14" and base not in (STAND_ASIDE, None):
-            if not front or front.get("ok") is None:
-                base, state = None, MISSING
-                why.append("VIX9D/VIX not known")
-            elif front["ok"] is False:
-                base, state = STAND_ASIDE, FAIL
-                why.append(f"VIX9D/VIX {front['value']}: {front['rule']}")
-                flips = flips or front.get("flips")
-        if base == STAND_ASIDE:
-            state = FAIL
-        out.append({"family": fam, "label": label, "size": base, "state": state,
-                    "why": "; ".join(why) or "no family-specific flags", "flips": flips})
+        row = _family(fam, label, "SPX", rd, ts, soft, front, size, hard, strat)
+        if fam in PER_SYM:
+            # 11 Dec (guardrails): readiness already sizes A14 and calendars per index (RUT has its own steps: its trend,
+            # thin RVX premium). The family row stays SPX's; each symbol's own verdict rides along for the Check.
+            row["by_sym"] = {sym: {k: r[k] for k in ("size", "state", "why")}
+                             for sym, r in (("SPX", row), ("RUT", _family(fam, label, "RUT", rd, ts, soft, front, size, hard, strat)))}
+        out.append(row)
     return out
+
+
+PER_SYM = ("a14", "cal")
+
+
+def _family(fam, label, sym, rd, ts, soft, front, size, hard, strat) -> dict:
+    """One family's session size for one index (`sym` picks readiness's own A14 / calendar row)."""
+    why, flips = [], None
+    g = ts if fam in ("a14", "cal") else soft
+    base = size
+    if fam == "a14" and strat.get(f"A14 {sym}"):
+        base = strat[f"A14 {sym}"]          # readiness's own A14 steps (trend, front of curve)
+    if fam == "cal" and strat.get(f"Calendar {sym}"):
+        base = strat[f"Calendar {sym}"]     # and its calendar steps (events, trend)
+    if not size or size.startswith("Unknown"):
+        return {"family": fam, "label": label, "size": None, "state": MISSING, "why": "readiness size not known"}
+    if hard:
+        return {"family": fam, "label": label, "size": STAND_ASIDE, "state": FAIL, "why": (rd or {}).get("why") or "sit-out rule",
+                "flips": (rd or {}).get("flips")}
+    state = OK if base == FULL else WARN
+    if size == STAND_ASIDE:
+        if fam in GLOBAL_BLOCKS:
+            base, state = STAND_ASIDE, FAIL
+            why.append(f"readiness: stand aside ({(rd or {}).get('why')})")
+            flips = (rd or {}).get("flips")
+        else:
+            base, state = QUARTER, WARN
+            cal = next((x for x in (rd or {}).get("strategies") or [] if x["name"] == f"Calendar {sym}"), None)
+            if fam == "cal" and cal is not None:
+                # its own steps (term structure, trend, events) still apply from quarter size: never an upgrade
+                base = STAND_ASIDE if cal.get("steps") is None else _down(QUARTER, cal["steps"], floor=STAND_ASIDE)
+            why.append("readiness says stand aside: this family uses its own gates, at quarter size at most")
+    if not g or g.get("ok") is None:
+        base, state = None, MISSING
+        why.append("VIX/VIX3M not known")
+    elif g["ok"] is False:
+        base, state = STAND_ASIDE, FAIL
+        why.append(f"VIX/VIX3M {g['value']}: {g['rule']}")
+        flips = flips or g.get("flips")
+    elif g.get("step") and base not in (STAND_ASIDE, None):
+        base, state = _down(base, g["step"]), WARN
+        why.append(f"VIX/VIX3M {g['value']}: one size down (amber band)")
+        flips = flips or g.get("flips")
+    if fam == "a14" and base not in (STAND_ASIDE, None):
+        if not front or front.get("ok") is None:
+            base, state = None, MISSING
+            why.append("VIX9D/VIX not known")
+        elif front["ok"] is False:
+            base, state = STAND_ASIDE, FAIL
+            why.append(f"VIX9D/VIX {front['value']}: {front['rule']}")
+            flips = flips or front.get("flips")
+    if base == STAND_ASIDE:
+        state = FAIL
+    return {"family": fam, "label": label, "size": base, "state": state,
+            "why": "; ".join(why) or "no family-specific flags", "flips": flips}
 
 
 def events(heads: dict | None, rd: dict | None) -> dict:
@@ -224,10 +243,22 @@ def events(heads: dict | None, rd: dict | None) -> dict:
     sub = why[0] if why else None
     if ev:
         sub = "High-impact release within 3 days: " + ", ".join(sorted({e.get("title", "?") for e in ev})) + " (calendars step down)"
-    asof = f"read {str(heads.get('ts'))[11:16]} ET" if heads.get("ts") else None
+    asof = f"read {et_hhmm(heads.get('ts'))} ET" if heads.get("ts") else None
     if level == "unknown":
         return _c("events", "Event risk", MISSING, "Unknown", sub, link="desk/heads", asof=asof)
     return _c("events", "Event risk", {"green": OK, "amber": WARN, "red": WARN}.get(level, WARN), level.capitalize(), sub, link="desk/heads", asof=asof)
+
+
+def et_hhmm(ts) -> str:
+    """11 Dec: heads-up stamps its read time in UTC; the label sliced the text and called it ET (21:23 'ET' was 16:23)."""
+    from datetime import datetime
+
+    from trading_hub.core import clock
+    try:
+        t = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+        return (t.astimezone(clock.ET) if t.tzinfo else t).strftime("%H:%M")
+    except ValueError:
+        return str(ts)[11:16]
 
 
 def limits(lim: dict | None, account: str) -> dict:
@@ -238,9 +269,22 @@ def limits(lim: dict | None, account: str) -> dict:
     if not rows:
         return _c("limits", "Limits room", MISSING, None, f"no limits row for {account}", link="risk/limits")
     over = [a for a in rows if a.get("over")]
-    if over:
+    if over and len(over) == len(rows):
         a = over[0]
-        return _c("limits", "Limits room", FAIL, f"{a.get('label')} over a limit", (a.get("alerts") or ["over"])[0], blocks=True, link="risk/limits")
+        c = _c("limits", "Limits room", FAIL, f"{a.get('label')} over a limit" if len(rows) == 1 else "every account over a limit",
+               (a.get("alerts") or ["over"])[0], blocks=True, link="risk/limits")
+        c["blocked"] = [x.get("label") for x in over]
+        return c
+    if over:
+        # 11 Dec (guardrails): one account over its limit stops new entries in THAT account only. Under "All" it used to
+        # block the whole session, so SMSF over its 10% day-move limit stopped Borg and MGN too.
+        names = [x.get("label") for x in over]
+        free = [x.get("label") for x in rows if not x.get("over")]
+        c = _c("limits", "Limits room", WARN, f"{', '.join(names)} over a limit",
+               f"no new entries in {', '.join(names)} ({(over[0].get('alerts') or ['over'])[0]}) · open in {', '.join(free)}",
+               link="risk/limits", asof=age(lim.get("freshness")))
+        c.update(blocked=names, open=free)
+        return c
     a = rows[0]
     st = a.get("stress") or {}
     a14 = a.get("a14") or {}
