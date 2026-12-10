@@ -161,8 +161,36 @@ def replay(b: dict, S: dict, ticker: str, back: int) -> dict:
     i = len(f) - 1 - int(back)
     bars = f.iloc[max(0, i - 130):i + 1][["Open", "High", "Low", "Close", "Volume"]].reset_index()
     bars.columns = ["date", "open", "high", "low", "close", "volume"]
+    out_bars = jsonable(bars)
+    live = (b.get("live_bars") or {}).get(t) if int(back) == 0 else None
+    last_day = str(out_bars[-1]["date"])[:10] if out_bars else None
+    if live and last_day and str(live["date"])[:10] > last_day:   # 11 Dec: TWS's newer bar, drawn after the scan's
+        out_bars.append({**live, "live": True})
     return {"status": "ok" if pick is not None else "missing", "ticker": t, "back": int(back),
-            "pick": jsonable(pick), "bars": jsonable(bars)}
+            "pick": jsonable(pick), "bars": out_bars, "scan_last_bar": last_day}
+
+
+def latest_bar_view(scan_last: str | None, bar: dict | None, pick: dict | None, now=None) -> dict:
+    """11 Dec 2026 (ASO drawer): the scan's newest candle against the last finished session, and TWS's latest bar
+    against the call's invalidation. On 10 Dec ASO's drawer said "today" on the 9 Dec close while ASO had already
+    closed at 59.40, below its 59.89 invalidation."""
+    from trading_hub.core import calendar as nyse
+    from trading_hub.core import clock
+    last_session = nyse.last_completed_session(clock.now_et(now)).isoformat()
+    behind = clock.sessions_behind(scan_last, now) if scan_last else None
+    latest, forming = clock.latest_bar_date(now)
+    newer = bool(bar and scan_last and str(bar["date"])[:10] > str(scan_last)[:10])
+    inv = (pick or {}).get("invalidation_level")
+    side = str((pick or {}).get("side") or "").upper()
+    close = (bar or {}).get("close")
+    beyond = None
+    if bar and inv is not None and close is not None:
+        beyond = bool(close < inv) if side == "LONG" else bool(close > inv) if side in ("BEAR", "SHORT") else None
+    bar_day = str(bar["date"])[:10] if bar else None
+    return {"scan_last_bar": scan_last, "last_session": last_session, "sessions_behind": behind,
+            "stale": bool(behind and behind > 0), "bar": bar, "newer": newer,
+            "forming": bool(bar_day and bar_day == latest.isoformat() and forming),
+            "invalidation": inv, "side": side or None, "beyond": beyond}
 
 
 def evidence_table(b: dict | None) -> dict:

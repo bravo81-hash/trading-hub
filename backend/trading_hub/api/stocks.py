@@ -266,6 +266,37 @@ def get_replay(ticker: str, back: int = 0) -> dict:
     return SV.replay(_need_scan(box), S, ticker, back)
 
 
+@router.get("/latest-bar/{ticker}")
+async def get_latest_bar(ticker: str) -> dict:
+    """11 Dec 2026: the ticker drawer asks TWS (read-only client) for the newest daily bar when it opens. A bar newer
+    than the scan's is kept for the chart (replay back=0); its close is checked against the call's invalidation."""
+    import pandas as pd
+    st, S, _pos, box = _ctx()
+    b = _need_scan(box)
+    t = ticker.upper()
+    if t not in (b.get("analysed") or {}):
+        return {"status": "missing", "ticker": t, "note": f"{t} is not in the last scan."}
+    f = b["analysed"][t][0]
+    scan_last = str(pd.Timestamp(f.index[-1]).date()) if len(f) else None
+    bar, note = None, None
+    tws = getattr(st, "tws", None)
+    if tws and getattr(tws.status, "connected", False) and getattr(tws, "ib", None) is not None:
+        try:
+            bar = await D.tws_latest_daily(tws.ib, t)
+        except Exception as e:  # noqa: BLE001 - shown in the drawer, never hidden
+            note = f"TWS bar not read: {type(e).__name__}: {e}"[:160]
+    else:
+        note = "TWS not connected: showing the scan's candles only"
+    try:
+        pick = SV.jsonable(await asyncio.to_thread(SV.pipeline.replay_pick, b, S, t, 0))
+    except Exception:  # noqa: BLE001
+        pick = None
+    v = SV.latest_bar_view(scan_last, bar, pick)
+    if v["newer"]:
+        box["scan"].setdefault("live_bars", {})[t] = bar
+    return {"status": "ok", "ticker": t, "note": note, **SV.jsonable(v)}
+
+
 @router.get("/evidence")
 def get_evidence() -> dict:
     _st, _S, _pos, box = _ctx()

@@ -96,3 +96,46 @@ def test_routes_list_and_refresh_one_source(monkeypatch):
     assert c.post("/api/system/sources/iv_sweep/refresh", headers=H).status_code == 422
     r = c.post("/api/system/sources/cboe/refresh", headers=H).json()
     assert r["started"] is True and r["steps"] == ["market"] and r["source"] == "cboe"
+
+
+# ---------------------------------------------------------------- the ticker drawer's latest TWS bar (ASO, 10 Dec)
+def test_latest_bar_view_flags_a_stale_scan_and_a_close_beyond_invalidation():
+    from trading_hub.stocks import service as SV
+    after = datetime(2026, 12, 10, 18, 0, tzinfo=ET)
+    bar = {"date": "2026-12-10", "open": 62.5, "high": 62.9, "low": 59.1, "close": 59.40, "volume": 1e6}
+    v = SV.latest_bar_view("2026-12-09", bar, {"side": "LONG", "invalidation_level": 59.89}, after)
+    assert v["stale"] and v["sessions_behind"] == 1 and v["newer"] and v["beyond"] is True and not v["forming"]
+    v = SV.latest_bar_view("2026-12-10", {**bar, "close": 61.0}, {"side": "LONG", "invalidation_level": 59.89}, after)
+    assert not v["stale"] and not v["newer"] and v["beyond"] is False
+    assert SV.latest_bar_view("2026-12-09", {**bar, "close": 61}, {"side": "SHORT", "invalidation_level": 60}, after)["beyond"] is True
+
+
+def test_latest_bar_route_reads_tws_keeps_a_newer_bar_and_replay_draws_it(monkeypatch):
+    import pandas as pd
+
+    from trading_hub.api import stocks as api
+    from trading_hub.stocks import data as D
+    from trading_hub.stocks import service as SV
+    idx = pd.to_datetime(["2026-12-08", "2026-12-09"])
+    f = pd.DataFrame({"Open": [63, 62.6], "High": [64, 63], "Low": [62, 62], "Close": [63.1, 62.76], "Volume": [1e6, 1e6]}, index=idx)
+    st = state.get()
+    st.extras["stocks"] = {"scan": {"analysed": {"ASO": (f, None)}}}
+    st.tws = NS(status=NS(connected=True), ib=object())
+    asked = []
+
+    async def fake_bar(ib, t, classes=None, timeout=15.0):
+        asked.append(t)
+        return {"date": "2026-12-10", "open": 62.5, "high": 62.9, "low": 59.1, "close": 59.40, "volume": 1e6}
+
+    monkeypatch.setattr(D, "tws_latest_daily", fake_bar)
+    monkeypatch.setattr(SV.pipeline, "replay_pick", lambda b, S, t, back: {"side": "LONG", "invalidation_level": 59.89})
+    from trading_hub.app import app
+    c = TestClient(app, base_url="http://localhost:8800")
+    j = c.get("/api/stocks/latest-bar/aso").json()
+    assert asked == ["ASO"] and j["scan_last_bar"] == "2026-12-09" and j["newer"] and j["beyond"] is True
+    assert st.extras["stocks"]["scan"]["live_bars"]["ASO"]["close"] == 59.40
+    r = api.SV.replay(st.extras["stocks"]["scan"], {}, "ASO", 0)
+    assert r["bars"][-1]["date"] == "2026-12-10" and r["bars"][-1]["live"] is True and r["scan_last_bar"] == "2026-12-09"
+    assert "live" not in api.SV.replay(st.extras["stocks"]["scan"], {}, "ASO", 1)["bars"][-1]
+    st.tws = NS(status=NS(connected=False), ib=None)
+    assert "not connected" in c.get("/api/stocks/latest-bar/ASO").json()["note"]
