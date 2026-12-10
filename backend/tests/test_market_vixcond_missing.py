@@ -157,7 +157,7 @@ def test_rerecord_with_fewer_tenors_drops_old_tenor_rows():
 
 
 # ------------------------------------------------------------------ Codex on #7 (Claude takeover)
-def test_yahoo_index_bars_fill_index_daily_without_overwriting(monkeypatch):
+def test_yahoo_index_bars_fill_index_daily_and_repair_finished_sessions(monkeypatch):
     import sqlite3
     import threading
 
@@ -168,12 +168,12 @@ def test_yahoo_index_bars_fill_index_daily_without_overwriting(monkeypatch):
     con.row_factory = sqlite3.Row
     db.migrate(con)
     s = Store(con, threading.RLock())
-    s.put_index([("SPX", "2026-11-30", 6000.0)])  # an IBKR close already stored
+    s.put_index([("SPX", "2026-11-30", 6000.0)])  # a 15:50 ET snapshot stored as the close (11 Dec audit)
     rows = [("^GSPC", "2026-11-30", 1, 1, 1, 5990.0, 1), ("^GSPC", "2026-12-01", 1, 1, 1, 6010.0, 1),
             ("^RUT", "2026-12-01", 1, 1, 1, float("nan"), 1), ("SPY", "2026-12-01", 1, 1, 1, 600.0, 1)]
     monkeypatch.setattr(service.yfinance_src, "fetch_bars", lambda *a, **k: rows)
     assert service.refresh_yahoo(s) == 4
-    assert s.series("SPX").to_dict() == {"2026-11-30": 6000.0, "2026-12-01": 6010.0}
+    assert s.series("SPX").to_dict() == {"2026-11-30": 5990.0, "2026-12-01": 6010.0}  # the settled close wins
     assert s.series("RUT").empty
 
 
@@ -295,3 +295,26 @@ def test_regime_is_not_called_without_every_index():
     vix = pd.DataFrame({"Close": [15.0] * 260}, index=idx)
     r = regime.regime_summary({"SPY": up, "QQQ": up, "^VIX": vix}, {}, [])
     assert r["label"] == "Incomplete" and "IWM" in r["lean"]
+
+
+def test_fill_index_repairs_a_stale_snapshot_and_skips_todays_partial_bar():
+    """11 Dec 2026: SPX 9 Dec was stored from a 15:50 ET pull (7208.17); the next pull carries the official close
+    (7258.07) and must replace it. Today's bar during the session is still forming: not stored until the close."""
+    import sqlite3
+    import threading
+    from datetime import datetime
+
+    from trading_hub.core import db
+    from trading_hub.core.clock import ET
+    from trading_hub.market.store import Store
+    con = sqlite3.connect(":memory:", check_same_thread=False)
+    con.row_factory = sqlite3.Row
+    db.migrate(con)
+    s = Store(con, threading.RLock())
+    s.put_index([("SPX", "2026-12-09", 7208.17)])
+    mid = datetime(2026, 12, 10, 14, 0, tzinfo=ET)
+    assert s.fill_index([("SPX", "2026-12-09", 7258.07), ("SPX", "2026-12-10", 7100.0)], now=mid) == 1
+    assert s.series("SPX").to_dict() == {"2026-12-09": 7258.07}
+    after = datetime(2026, 12, 10, 16, 10, tzinfo=ET)
+    assert s.fill_index([("SPX", "2026-12-10", 7120.5)], now=after) == 1
+    assert s.series("SPX").to_dict()["2026-12-10"] == 7120.5
