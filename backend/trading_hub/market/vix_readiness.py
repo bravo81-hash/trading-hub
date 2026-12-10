@@ -246,8 +246,7 @@ def vixcond_now(store, now=None):
         if not known:
             row["why"] = f"can't check yet: needs {NEEDS[cid]}"
         rows.append(row)
-    lo, hi = next((b for b in BUCKETS if b[0] <= last.vix < b[1]), BUCKETS[-1])
-    bucket = {"range": f"{lo}–{hi if hi < 200 else '+'}", "stats": hs["bucket"].get(f"{lo}-{hi}")}
+    bucket = vix_bucket(last.vix, hs["bucket"])
     size, why, unknown = size_call(rows, bucket)
     # timing patterns (whole history): weekday and monthly-expiry week
     tnotes = timing_notes(today)
@@ -256,11 +255,17 @@ def vixcond_now(store, now=None):
     if readings["rvx_spread"] is not None:
         prefer = "RUT" if readings["rvx_spread"] >= 8 else "SPX" if readings["rvx_spread"] <= 3 else None
     return {"readings": readings, "conditions": rows, "bucket": bucket, "base": hs["base"], "size": size, "size_why": why,
-            "unknown": unknown,
+            "unknown": unknown, "bucket_stats": hs["bucket"],
             "timing": tnotes, "prefer": prefer, "label": "heuristic + historical (1990+)"}
 
 
 # from: OD desk/vixcond.py:190 (BUG-5: `today` is the US/ET session date)
+def vix_bucket(vix: float, stats: dict, live: bool = False) -> dict:
+    """The VIX level bucket a reading falls in, with that bucket's drawdown history."""
+    lo, hi = next((b for b in BUCKETS if b[0] <= vix < b[1]), BUCKETS[-1])
+    return {"range": f"{lo}–{hi if hi < 200 else '+'}", "stats": stats.get(f"{lo}-{hi}"), "live": live}
+
+
 def timing_notes(today):
     tnotes = []
     if today.weekday() == 0:
@@ -562,6 +567,12 @@ def apply_live(V: dict, live: dict | None) -> dict:
     if live.get("vix9d"):
         r["r9"] = float(live["vix9d"]) / float(live["vix"])
     r["asof"] = {"closes": r.get("date"), "vol": str(live.get("ts") or ""), "vol_live": True}
+    # Review of #90: the VIX level bucket (and the size it gives) follows the live VIX too, so the "VIX level" row, its
+    # drawdown odds and "what lifts it" never pair a live VIX with the bucket of yesterday's close. The odds themselves
+    # are from daily closes in that bucket (a live read stands in for today's close).
+    if "bucket_stats" in V:
+        V["bucket"] = vix_bucket(r["vix"], V["bucket_stats"], live=True)
+        V["size"], V["size_why"], V["unknown"] = size_call(V["conditions"], V["bucket"])
     return V
 
 
@@ -574,7 +585,8 @@ def readiness_now(store, now=None, events=None, events_feed=None, a14_stats=None
     base = (V["base"] or {}).get("dd5")  # None: fewer than five finished 21-session outcomes
     inputs = []
     b = V["bucket"]["stats"] or {}
-    inputs.append({"name": f"VIX level {V['bucket']['range']}", "reading": f"VIX {V['readings']['vix']:.2f}", "dd5": b.get("dd5"), "n": b.get("n"), "since": b.get("since"), "kind": "level"})
+    inputs.append({"name": f"VIX level {V['bucket']['range']}",
+                   "reading": f"VIX {V['readings']['vix']:.2f}" + (" live" if V["bucket"].get("live") else " (last close)"), "dd5": b.get("dd5"), "n": b.get("n"), "since": b.get("since"), "kind": "level"})
     ts = W["total_stats"] or {}
     inputs.append({"name": f"Market warnings {W['total6']} of 6", "reading": ", ".join(c["label"] for c in W["components"] if c["on"]) or ("none on" if W["total5_complete"] else "some can't be checked"),
                    "dd5": ts.get("dd5"), "n": ts.get("n"), "since": ts.get("since"), "kind": "warnings"})

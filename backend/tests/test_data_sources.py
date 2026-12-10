@@ -33,14 +33,30 @@ def test_every_source_is_listed_with_a_provider_and_never_reads_fresh_when_unfet
 def test_a_fresh_fetch_of_day_old_closes_reads_sessions_behind_with_et_and_melbourne_times():
     from trading_hub.api.market import store
     st = state.get()
-    store().put_index([("^VIX", "2026-12-08", 25.0)])
+    store().put_index([(k, "2026-12-08", 25.0) for k in ("VIX", "VIX3M", "VIX9D")])
     st.fresh.ok("cboe", now=datetime(2026, 12, 11, 9, 0, tzinfo=ET))
     r = _row(sources.payload(st, NOW), "cboe")
     assert r["as_of"] == "2026-12-08"
     assert r["status"]["state"] == "behind" and r["status"]["behind"] == 2 and r["status"]["text"] == "2 sessions behind"
     assert r["last"]["et"].endswith("ET") and r["last"]["mel"].endswith("MEL") and "09:00" in r["last"]["et"]
-    store().put_index([("^VIX", "2026-12-10", 24.0)])
+    store().put_index([("SPX", "2026-12-10", 6800.0)])   # Yahoo's SPX close lands first: CBOE is still behind
+    assert _row(sources.payload(st, NOW), "cboe")["status"]["state"] == "behind"
+    store().put_index([(k, "2026-12-10", 24.0) for k in ("VIX", "VIX3M")])   # VIX9D still a day late: still behind
+    assert _row(sources.payload(st, NOW), "cboe")["as_of"] == "2026-12-08"
+    store().put_index([("VIX9D", "2026-12-10", 24.0)])
     assert _row(sources.payload(st, NOW), "cboe")["status"]["state"] == "fresh"
+
+
+def test_a_shared_step_that_ran_does_not_make_a_never_fetched_sub_source_fresh(monkeypatch):
+    # review of #90: "market" ran done, but the TradingView calendar never wrote its own freshness record
+    last = {"at": "2026-12-11T14:30:00+00:00", "state": "done", "detail": None, "secs": 3}
+    monkeypatch.setattr(sources, "_step_last", lambda key: last if key == "market" else None)
+    p = sources.payload(state.get(), NOW)
+    r = _row(p, "tradingview_cal")
+    assert r["status"]["state"] == "never" and r["last"] is None
+    # a step-only row (no freshness record of its own) still goes by its step
+    monkeypatch.setattr(sources, "_step_last", lambda key: last if key == "macro" else None)
+    assert _row(sources.payload(state.get(), NOW), "macro")["status"]["state"] != "never"
 
 
 def test_progress_comes_from_the_running_update():
