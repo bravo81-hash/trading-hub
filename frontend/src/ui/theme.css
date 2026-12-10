@@ -428,3 +428,5 @@ tr.sel td:first-child { box-shadow: inset 2px 0 0 var(--blue); }
 .prov-file { color: var(--teal); border-color: var(--teal); background: var(--teal-bg); }
 .prov-web { color: var(--muted); border-color: var(--line); background: var(--panel2); }
 @media (max-width: 1360px) { .ds-row { grid-template-columns: minmax(0, 1.4fr) 118px 88px 100px 84px; font-size: 12.5px; } .ds-top { grid-template-columns: repeat(4, minmax(110px, 1fr)) minmax(300px, 2fr); } }
+.src-chip { cursor: pointer; }
+.src-chip:hover { border-color: var(--blue); }

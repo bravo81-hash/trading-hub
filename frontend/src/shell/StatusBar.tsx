@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Dot, Missing } from "../ui/components";
-import { RefreshAll, refreshSource } from "./Refresh";
+import { RefreshAll } from "./Refresh";
+import { go } from "../ui/route";
 import { age, num, pct } from "../ui/fmt";
 import type { Fresh, Shell } from "./types";
 
@@ -107,14 +108,17 @@ function Sources({ fresh }: { fresh: Fresh[] | null }) {
   if (fresh == null) return <span className="chip"><Missing why="backend not reachable" /> sources</span>;
   const bad = fresh.filter((f) => f.state !== "ok");
   const all = fresh.map((f) => `${f.label}: ${f.state === "missing" ? "never fetched" : f.state === "failed" ? `failed${f.error ? ` (${f.error})` : ""}` : f.state === "pending" ? (f.note ?? "waiting") : age(f.age_min)}`).join("\n");
+  // 11 Dec: one count per state ("10 of 21 sources fresh · 7 never · 3 waiting") instead of a list of names that ran
+  // off the bar mid-word. Every source with its age is in the tooltip; a click opens Settings → Data sources.
+  const n = (st: string) => bad.filter((f) => f.state === st).length;
+  const parts = ([["stale", "stale"], ["failed", "failed"], ["pending", "waiting"], ["missing", "never"]] as const)
+    .filter(([st]) => n(st) > 0).map(([st, word]) => <span key={st} className={st === "failed" ? "dn" : st === "missing" ? "" : "wa"}> · {n(st)} {word}</span>);
   return (
-    <span className="chip" title={`${all}\n\nClick a name to refresh just that source.`} style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>
+    <span className="chip src-chip" title={`${all}\n\nClick to open Settings → Data sources.`} onClick={() => go("system", "sources")} role="link" tabIndex={0}
+      onKeyDown={(e) => { if (e.key === "Enter") go("system", "sources"); }}>
       <Dot tone={bad.some((f) => f.state === "failed") ? "r" : bad.some((f) => f.state === "stale" || f.state === "pending") ? "a" : bad.length ? "n" : "g"} />
       {fresh.length - bad.length} of {fresh.length} sources fresh
-      {bad.length > 0 && <span> · {bad.map((f, i) => (
-        <span key={f.source}>{i > 0 && " · "}<a className={`src-link ${f.state === "failed" ? "dn" : f.state === "missing" ? "" : "wa"}`}
-          onClick={() => refreshSource(f.source)}>{f.state === "pending" ? (f.note ?? `${f.label} waiting`) : `${f.label} ${f.state === "missing" ? "never" : f.state}`}</a></span>
-      ))}</span>}
+      {parts}
     </span>
   );
 }
