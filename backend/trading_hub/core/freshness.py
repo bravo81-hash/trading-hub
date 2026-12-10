@@ -21,13 +21,14 @@ class Source:
     label: str
     max_age: timedelta  # older than this during the US session = stale
     market_hours_only: bool = True  # outside the session, age isn't held against it
+    optional: bool = False  # 11 Dec: never fetched is fine (a manual tool, e.g. the Review backtest): "optional", not "never"
 
 
 _SOURCES: dict[str, Source] = {}
 
 
-def register(name: str, label: str, max_age_min: float, market_hours_only: bool = True) -> Source:
-    s = Source(name, label, timedelta(minutes=max_age_min), market_hours_only)
+def register(name: str, label: str, max_age_min: float, market_hours_only: bool = True, optional: bool = False) -> Source:
+    s = Source(name, label, timedelta(minutes=max_age_min), market_hours_only, optional)
     _SOURCES[name] = s
     return s
 
@@ -67,15 +68,17 @@ class Registry:
         # The connection is shared by the event loop and FastAPI's thread pool.
         self.lock = lock or threading.RLock()
 
-    def ok(self, name: str, detail: str | None = None, now: datetime | None = None) -> None:
+    def ok(self, name: str, detail: str | None = None, now: datetime | None = None, as_of: str | None = None) -> None:
+        """A good fetch. `as_of` (11 Dec) is the date (or time) the data itself is for, e.g. the last bar's date: the chips
+        and the Data sources panel show it next to the fetch time, so a fresh fetch of day-old data doesn't read as live."""
         _changed(name)
         t = clock.now_et(now).isoformat()
         with self.lock, self.con:
             self.con.execute(
-                "INSERT INTO freshness(source, last_ok, detail) VALUES (?,?,?) "
+                "INSERT INTO freshness(source, last_ok, detail, as_of) VALUES (?,?,?,?) "
                 "ON CONFLICT(source) DO UPDATE SET last_ok=excluded.last_ok, detail=excluded.detail, "
-                "pending_at=NULL, pending_note=NULL",
-                (name, t, detail),
+                "as_of=COALESCE(excluded.as_of, freshness.as_of), pending_at=NULL, pending_note=NULL",
+                (name, t, detail, None if as_of is None else str(as_of)),
             )
 
     def failed(self, name: str, error: str, now: datetime | None = None) -> None:
@@ -114,13 +117,15 @@ class Registry:
             "last_ok": last_ok.isoformat() if last_ok else None,
             "age_min": round((t - last_ok) / timedelta(minutes=1), 1) if last_ok else None,
             "error": None,
+            "as_of": (row["as_of"] if row and "as_of" in row.keys() else None),
+            "optional": src.optional,
         }
         if pend_at and (last_ok is None or pend_at > last_ok) and (err_at is None or pend_at > err_at):
             out.update(state="pending", note=row["pending_note"])
         elif err_at and (last_ok is None or err_at > last_ok):
             out.update(state="failed", error=row["last_error"])
         elif last_ok is None:
-            out["state"] = "missing"
+            out["state"] = "optional" if src.optional else "missing"
         elif t - last_ok > src.max_age and (not src.market_hours_only or clock.session_phase(t) in ("open", "last_hour")):
             out["state"] = "stale"
         else:
