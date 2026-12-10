@@ -193,9 +193,14 @@ def test_serve_without_a_console_logs_to_a_file(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "root", lambda: tmp_path)
     monkeypatch.setattr(sys, "stdout", None)
     monkeypatch.setattr(sys, "stderr", None)
-    monkeypatch.setattr(uvicorn, "run", lambda *a, **k: seen.update(out=sys.stdout))
+    monkeypatch.setattr(uvicorn, "run", lambda *a, **k: seen.update(out=sys.stdout, cfg=k.get("log_config")))
     assert cli.main(["serve"]) == 0
-    assert seen["out"] is not None and (tmp_path / "data" / "hub.log").exists()
+    # 11 Dec: hub.log is a rotating handler (5 MB x 3) every logger shares; prints go to hub-console.log
+    assert seen["out"] is not None and (tmp_path / "data" / "hub-console.log").exists()
+    fh = seen["cfg"]["handlers"]["file"]
+    assert fh["class"] == "logging.handlers.RotatingFileHandler" and fh["filename"] == str(tmp_path / "data" / "hub.log")
+    assert fh["maxBytes"] == 5 * 1024 * 1024 and fh["backupCount"] == 3
+    assert seen["cfg"]["loggers"]["ib_async"] == {"handlers": ["file"], "level": "WARNING", "propagate": False}
     seen["out"].close()
 
 
