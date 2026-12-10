@@ -119,7 +119,7 @@ export function BoardView() {
           <div style={{ marginTop: "auto", display: "flex", gap: 6, alignItems: "center", fontSize: 12 }} className="muted">
             {view === "list" && <>
               <button className="chip" disabled={page === 0} onClick={() => setPage(page - 1)}>‹</button>
-              <span>Page {page + 1} of {pages}</span>
+              <span style={{ whiteSpace: "nowrap" }}>Page {page + 1} of {pages}</span>
               <button className="chip" disabled={page >= pages - 1} onClick={() => setPage(page + 1)}>›</button>
             </>}
             <span style={{ marginLeft: "auto" }} title={d.basis}>{rows.length} candidates · score orders the shortlist, gates decide whether to trade · weights from the 2009–26 backtest</span>

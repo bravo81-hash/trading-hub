@@ -188,10 +188,10 @@ def _last(store, sym):
 def _a14_vol_gates(store, blob=None) -> list[dict]:
     """Backtest gates for A14 (INDEX_BACKTESTS.md s5): VIX9D/VIX under 0.96 is a gate; SKEW under ~122 only warns
     (ok None: shown amber, not counted in fit). Missing data is shown as missing, never as a pass."""
-    front, _, _, v = vol_ratio(store, blob, "VIX9D", "VIX")  # one source for both levels
+    front, src, _, v = vol_ratio(store, blob, "VIX9D", "VIX")  # one source for both levels
     sk = _last(store, "SKEW")
     ok = None if front is None else front < FRONT_MAX
-    return [{"name": "VIX9D/VIX", "ok": ok, "value": None if front is None else round(front, 3),
+    return [{"name": "VIX9D/VIX", "ok": ok, "value": None if front is None else round(front, 3), "src": src,
              "rule": f"under {FRONT_MAX} (backtest 2009-26, held out of sample)" + ("" if front is not None else ": no VIX9D/VIX history"),
              "flips": f"VIX9D \u2264 ~{FRONT_MAX * v:.1f} (VIX {v:.2f})" if ok is False and v else None},
             {"name": "SKEW index", "ok": None, "warn": sk is not None and sk < SKEW_WARN, "value": sk,
@@ -204,11 +204,30 @@ TS_SOFT = ("f49", "put_bwb", "fly")  # amber and one size step down at TS_MAX..T
 
 
 def _vol(store, blob, sym):
-    """Live level fetched with the chain (TWS) when there is one, else the last daily close. (value, 'live'|'close')."""
+    """Live level fetched with the chain (TWS) when there is one, else the last daily close. (value, 'live'|'close').
+    11 Dec (freshness audit): a level fetched with a chain from before the current session is not "live": a chain
+    left from yesterday fell through as "live with the chain" with no age check. A stale chain falls back to closes."""
     v = ((blob or {}).get("vol") or {}).get(sym)
-    if v:
+    if v and not _vol_chain_stale(blob):
         return float(v), "live"
     return _last(store, sym), "close"
+
+
+def _vol_chain_stale(blob, now: datetime | None = None) -> bool:
+    ts = (blob or {}).get("ts")
+    if not ts:   # an older blob with no fetch time: kept as before (the chain chip already says its age)
+        return False
+    return bool(chain_age(ts, now or datetime.now(clock.ET))["stale"])
+
+
+def live_vol(blob, now: datetime | None = None) -> dict | None:
+    """11 Dec: the chain's live VIX / VIX3M / VIX9D for readiness and the header strip, with the time they were read.
+    None when there is no chain, it is from before the current session, or VIX or VIX3M is missing."""
+    vol = (blob or {}).get("vol") or {}
+    if not vol.get("VIX") or not vol.get("VIX3M") or not (blob or {}).get("ts") or _vol_chain_stale(blob, now):
+        return None
+    return {"vix": float(vol["VIX"]), "vix3m": float(vol["VIX3M"]),
+            "vix9d": float(vol["VIX9D"]) if vol.get("VIX9D") else None, "ts": blob["ts"]}
 
 
 def vol_ratio(store, blob, num: str, den: str):
@@ -237,7 +256,7 @@ def ts_gate_for(family: str, r: float | None, src: str, vix3m: float | None = No
         flips = f"VIX \u2264 ~{lvl:.1f} (VIX3M {vix3m:.2f})"
     rule = (f"amber {TS_MAX}-{TS_HARD}: one size step down; blocks at {TS_HARD} (backtest 2009-26: no edge in the band, no loss)"
             if soft else f"under {TS_MAX} (backtest 2009-26: loses above it)")
-    return {"name": "VIX/VIX3M", "ok": ok, "warn": warn, "step": 1 if warn else 0, "value": round(r, 3), "family": family,
+    return {"name": "VIX/VIX3M", "ok": ok, "warn": warn, "step": 1 if warn else 0, "value": round(r, 3), "family": family, "src": src,
             "rule": f"{rule}; {where}", "flips": flips}
 
 

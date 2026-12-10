@@ -48,6 +48,11 @@ ALTER TABLE freshness ADD COLUMN pending_at TEXT;
 ALTER TABLE freshness ADD COLUMN pending_note TEXT
 """)
 
+# 11 Dec 2026 (freshness audit): the date the data is for (last bar, statement through-date), next to the fetch time.
+migration("core:3", """
+ALTER TABLE freshness ADD COLUMN as_of TEXT
+""")
+
 
 def db_path(settings: dict | None = None) -> Path:
     s = settings if settings is not None else config.load_settings()

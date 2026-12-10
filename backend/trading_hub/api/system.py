@@ -39,6 +39,26 @@ async def post_update(scope: str | None = None, steps: str | None = None, accoun
     return {"started": True, "steps": keys}
 
 
+@router.get("/sources")  # 11 Dec: Settings → System → Data sources
+def get_sources() -> dict:
+    from trading_hub.system import sources
+    return sources.payload(state.get())
+
+
+@router.post("/sources/{source_id}/refresh", dependencies=TOKEN)
+async def post_source_refresh(source_id: str, account: str | None = None) -> dict:
+    """Refresh one source: runs (or queues) the update step that feeds it, the same path as Refresh all."""
+    from trading_hub.system import sources
+    try:
+        step = sources.step_of(source_id)
+    except KeyError as e:
+        raise HTTPException(404, f"unknown source {source_id!r}") from e
+    if not step:
+        raise HTTPException(422, f"{source_id} refreshes by itself; it has no Refresh step")
+    r = await post_update(steps=step, account=account)
+    return {**r, "source": source_id, "step": step}
+
+
 @router.get("/settings")  # N9, G15
 def get_settings() -> dict:
     st = state.get()

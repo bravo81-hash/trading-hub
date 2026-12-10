@@ -32,7 +32,7 @@ const sma = (v: number[], n: number): (number | null)[] => v.map((_, i) => (i + 
 /** Daily candles + volume + 50-day average, with the invalidation level drawn as a line. */
 export function PriceChart({ bars, invalidation, height = 300 }: { bars: Bar[]; invalidation?: number | null; height?: number }) {
   const option = useMemo(() => {
-    const dates = bars.map((b) => b.date.slice(0, 10));
+    const dates = bars.map((b) => (b.live ? `${b.date.slice(0, 10)} · TWS` : b.date.slice(0, 10)));
     const close = bars.map((b) => b.close);
     const up = tok("--green"), dn = tok("--red");
     return {
@@ -50,7 +50,10 @@ export function PriceChart({ bars, invalidation, height = 300 }: { bars: Bar[]; 
       ],
       series: [
         {
-          name: "Price", type: "candlestick" as const, data: bars.map((b) => [b.open, b.close, b.low, b.high]),
+          name: "Price", type: "candlestick" as const, data: bars.map((b) => b.live
+            // 11 Dec: TWS's newer bar (not in the scan yet): same colours, hollow-ish and dashed so it reads as provisional
+            ? { value: [b.open, b.close, b.low, b.high], itemStyle: { opacity: 0.6, borderType: "dashed" as const, borderWidth: 1.5, color: "transparent", color0: "transparent" } }
+            : [b.open, b.close, b.low, b.high]),
           itemStyle: { color: up, color0: dn, borderColor: up, borderColor0: dn },
           markLine: ok(invalidation) ? {
             silent: true, symbol: "none", label: { formatter: `Invalidation ${invalidation.toFixed(2)}`, position: "insideEndTop" as const, color: tok("--amber") },

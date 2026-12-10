@@ -9,19 +9,21 @@ import { useGet, type J } from "../market/data";
 import { go, useRoute } from "../../ui/route";
 import { Guide } from "./guide";
 import { Settings } from "./settings";
+import { DataSources } from "./sources";
 
-type Part = "health" | "settings" | "sharing" | "guide";
+type Part = "health" | "sources" | "settings" | "sharing" | "guide";
 const ST: Record<string, Tone> = { done: "g", partial: "a", failed: "r", skipped: "n", running: "b", waiting: "n" };
 
 export default function SystemTab() {
   const { sub } = useRoute();
-  const part: Part = (["health", "settings", "sharing", "guide"] as Part[]).includes(sub as Part) ? (sub as Part) : "health";
+  const part: Part = (["health", "sources", "settings", "sharing", "guide"] as Part[]).includes(sub as Part) ? (sub as Part) : "health";
   const setPart = (p: Part) => go("system", p);
   return (
     <>
-      <SubTabs items={[{ id: "health", label: "Health & updates" }, { id: "settings", label: "Settings" }, { id: "sharing", label: "Sharing" }, { id: "guide", label: "Guide" }]}
+      <SubTabs items={[{ id: "health", label: "Health & updates" }, { id: "sources", label: "Data sources" }, { id: "settings", label: "Settings" }, { id: "sharing", label: "Sharing" }, { id: "guide", label: "Guide" }]}
         value={part} onChange={setPart} />
       {part === "health" && <Health />}
+      {part === "sources" && <DataSources />}
       {part === "settings" && <Settings />}
       {part === "sharing" && <Sharing />}
       {part === "guide" && <Guide />}
@@ -65,7 +67,7 @@ function Health() {
             { key: "l", label: "Step", render: (s: J) => <><b>{s.label}</b> <span className="muted">{s.feeds}</span></> },
             { key: "d", label: "Detail", render: (s: J) => <span className="note">{s.detail}{s.secs != null ? ` (${s.secs}s)` : ""}</span> }]} />
         </Panel>
-        <Panel title="Data sources" info="Every source the hub reads, with its age and last error. Missing means never fetched, not zero.">
+        <Panel title="Data sources" info="Every source the hub reads, with its age and last error. Missing means never fetched, not zero." link={{ label: "Dates & refresh", onClick: () => go("system", "sources") }}>
           {f.data ? <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>{(f.data as FreshState[]).map((x) => <FreshChip key={x.label} f={x} />)}</div> : <Missing why={f.err ?? "loading"} />}
         </Panel>
       </div>

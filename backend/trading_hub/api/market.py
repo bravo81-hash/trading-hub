@@ -58,6 +58,8 @@ def get_regime() -> dict:
     d1 = regime.regime_summary(frames, {"regime": regime.PV_REGIME, "universe": {"etf": regime.PV_ETFS}}, []) if frames else None
     spx = s.bars("^GSPC")
     d2 = None
+    if len(spx) and len(vix):
+        spx = align_to(spx, vix)   # 11 Dec: SPX 10 Dec was read against VIX 9 Dec (CBOE posts a day later)
     if len(spx) >= 210 and len(vix):
         spx = spx.rename(columns={"o": "Open", "h": "High", "l": "Low", "c": "Close", "v": "Volume"})
         reg = regime.analyse_regime(spx, vix, s.dseries("VIX9D"), s.dseries("VIX3M"), s.dseries("VIX6M"),
@@ -66,7 +68,35 @@ def get_regime() -> dict:
     if d1 is not None and d1.get("breadth") is None:
         # PV's down-volume panic proxy needs 10+ single stocks' daily bars; the Market refresh loads ETFs only.
         d1["breadth_why"] = "panic proxy needs the Stocks scan's prices (10+ stocks); not loaded"
-    return _clean({"banner": d1, "big_move": d2, "missing": d1 is None and d2 is None})
+    # 11 Dec (freshness): the header strip labels each reading with the date of its newest daily bar
+    day = lambda f: str(f.index[-1])[:10] if f is not None and len(f) else None  # noqa: E731
+    asof = {"banner": max((day(f) for k, f in frames.items() if k != "^VIX"), default=None) if frames else None,
+            "big_move": day(spx) if d2 is not None else None}
+    asof["behind"] = _behind(asof)
+    return _clean({"banner": d1, "big_move": d2, "missing": d1 is None and d2 is None, "asof": asof})
+
+
+def _behind(asof: dict) -> dict:
+    """Sessions each daily reading's date is behind the last finished session (0 = current), for the header's amber tags."""
+    from trading_hub.core import clock
+    out = {}
+    for k, v in asof.items():
+        if k in ("behind", "vol_live") or not v or not str(v)[:4].isdigit() or str(v)[4:5] != "-":
+            continue
+        try:
+            out[k] = clock.sessions_behind(str(v)[:10])
+        except ValueError:
+            pass
+    return out
+
+
+def align_to(frame, ref):
+    """`frame` cut to dates up to `ref`'s last date, so a signal never mixes today's SPX with yesterday's VIX."""
+    import pandas as pd
+    last = pd.Timestamp(ref.index[-1]).normalize()
+    idx = pd.DatetimeIndex(frame.index)
+    idx = idx.tz_localize(None) if idx.tz is not None else idx
+    return frame[idx.normalize() <= last]
 
 
 @router.get("/vix-conditions")  # D3
@@ -78,7 +108,21 @@ def get_vixcond() -> dict:
 def get_readiness() -> dict:
     s = store()
     ev, feed = econ.big_events(s)
-    return _run(vr.readiness_now, s, events=ev, events_feed=feed)
+    out = _run(vr.readiness_now, s, events=ev, events_feed=feed, live=_live_vol())
+    if isinstance(out, dict) and isinstance(out.get("asof"), dict):
+        out["asof"] = {**out["asof"], "behind": {k: v for k, v in _behind({"closes": out["asof"].get("closes"),
+                       "vol": None if out["asof"].get("vol_live") else out["asof"].get("vol")}).items()}}
+    return out
+
+
+def _live_vol() -> dict | None:
+    """11 Dec: the index chain's live VIX levels (None outside a current chain), so readiness and the gates agree."""
+    try:
+        from trading_hub.index import a14, board
+        from trading_hub.index import service as IS
+        return board.live_vol(a14.load_chain(IS.store_of(state.get())))
+    except Exception:  # noqa: BLE001 - no chain: readiness uses closes, as before
+        return None
 
 
 @router.get("/warnings")  # D4a

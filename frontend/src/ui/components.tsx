@@ -182,8 +182,15 @@ export function TwsText({ text }: { text: string }) {
 
 /** Freshness of one source for a panel header (style checklist item 6). */
 /** 8 Dec: "pending" = asked, the other side isn't ready (IBKR still building a Flex statement): amber, never red. */
-export type FreshState = { label: string; state: "ok" | "stale" | "pending" | "failed" | "missing"; age_min: number | null; error: string | null; last_ok: string | null; note?: string | null; source?: string };
-const freshTone: Record<FreshState["state"], Tone> = { ok: "g", stale: "a", pending: "a", failed: "r", missing: "n" };
+export type FreshState = { label: string; state: "ok" | "stale" | "pending" | "failed" | "missing" | "optional"; age_min: number | null; error: string | null; last_ok: string | null; note?: string | null; source?: string; as_of?: string | null; optional?: boolean };
+const freshTone: Record<FreshState["state"], Tone> = { ok: "g", stale: "a", pending: "a", failed: "r", missing: "n", optional: "n" };
+/** 11 Dec: the date the data is FOR ("10 Dec"), from a source's as_of (a date or an ISO time). Null when unknown. */
+export function asOfShort(as_of?: string | null): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(as_of ?? "");
+  if (!m) return null;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return `${d.getDate()} ${d.toLocaleString("en-AU", { month: "short" })}`;
+}
 /** Grok 8 Dec: a pending chip reads "waiting · to 4 Dec" (the full note is in the tooltip), not "Flex Flex waiting on IBKR · through 2026-12-04". */
 export function pendingShort(note?: string | null): string {
   const m = /through (\d{4})-(\d{2})-(\d{2})/.exec(note ?? "");
@@ -195,12 +202,15 @@ export function pendingShort(note?: string | null): string {
 export function FreshChip({ f, label, onRefresh }: { f: FreshState | null | undefined; label?: string; onRefresh?: () => void }) {
   const name = label ?? f?.label ?? "source";
   const cls = f?.state === "stale" || f?.state === "pending" ? "chip warn" : f?.state === "failed" ? "chip bad" : "chip";
-  const tip = !f ? "never fetched" : f.state === "pending" ? (f.note ?? "waiting") : f.error ?? (f.last_ok ? `last update ${f.last_ok}` : "never fetched");
+  const asOf = asOfShort(f?.as_of);
+  const tip0 = !f ? "never fetched" : f.state === "optional" ? "optional: a manual tool, never needed" : f.state === "pending" ? (f.note ?? "waiting") : f.error ?? (f.last_ok ? `last update ${f.last_ok}` : "never fetched");
+  const tip = asOf ? `${tip0}\nData as of ${f?.as_of}` : tip0;
   const click = onRefresh ?? (f?.source && SOURCE_STEP[f.source] ? () => { refreshSource(f.source!); } : undefined);
   return (
     <span className={`${cls}${click ? " clickable" : ""}`} title={click ? `${tip}\nClick to refresh this source` : tip} onClick={click} role={click ? "button" : undefined}>
       <Dot tone={f ? freshTone[f.state] : "n"} />{name}{" "}
-      {!f || f.state === "missing" ? <Missing why="never fetched" /> : f.state === "failed" ? "failed" : f.state === "pending" ? pendingShort(f.note) : age(f.age_min)}
+      {!f || f.state === "missing" ? <Missing why="never fetched" /> : f.state === "optional" ? <span className="muted">optional</span> : f.state === "failed" ? "failed" : f.state === "pending" ? pendingShort(f.note) : age(f.age_min)}
+      {asOf && f?.state !== "missing" && <span className="asof" title={`Data as of ${f?.as_of}`}>· {asOf}</span>}
     </span>
   );
 }

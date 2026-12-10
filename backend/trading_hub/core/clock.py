@@ -93,3 +93,37 @@ def minutes_to_last_hour(now: datetime | None = None) -> int | None:
     if t >= start:
         return None
     return int((start - t) / timedelta(minutes=1))
+
+
+def latest_bar_date(now: datetime | None = None) -> tuple[date, bool]:
+    """11 Dec 2026 (freshness audit): the newest daily bar a source can have right now, and whether it is still forming.
+    In the session (09:30 to the close, ET) that is today's partial bar; after the close today's finished bar; before
+    the open, on a weekend or a holiday the last finished session. Daily data older than this is behind."""
+    t = now_et(now)
+    d = t.date()
+    if nyse.is_trading_day(d) and t.time() >= RTH_OPEN:
+        c = nyse.close_time(d)
+        return d, bool(c and t.time() < c)
+    return nyse.last_completed_session(t), False
+
+
+def sessions_behind(as_of: date | str | None, now: datetime | None = None) -> int | None:
+    """Finished sessions between a daily as-of date and the last completed session (0 = current). A partial bar for
+    today counts as current; None when the date is unknown."""
+    if as_of is None:
+        return None
+    d = date.fromisoformat(str(as_of)[:10]) if not isinstance(as_of, date) else as_of
+    last = nyse.last_completed_session(now_et(now))
+    return nyse.trading_days_between(d, last)
+
+
+def et_and_melbourne(ts: str | datetime | None) -> dict | None:
+    """One timestamp as ET and Melbourne words for the Data sources panel: {'et': 'Thu 10 Dec 16:05 ET',
+    'mel': 'Fri 11 Dec 08:05 MEL', 'iso': ...}. None when there is no time."""
+    if not ts:
+        return None
+    t = datetime.fromisoformat(ts) if isinstance(ts, str) else ts
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=ET)
+    e, m = t.astimezone(ET), t.astimezone(MELBOURNE)
+    return {"iso": e.isoformat(timespec="seconds"), "et": f"{e:%a} {e.day} {e:%b %H:%M} ET", "mel": f"{m:%a} {m.day} {m:%b %H:%M} MEL"}

@@ -246,8 +246,7 @@ def vixcond_now(store, now=None):
         if not known:
             row["why"] = f"can't check yet: needs {NEEDS[cid]}"
         rows.append(row)
-    lo, hi = next((b for b in BUCKETS if b[0] <= last.vix < b[1]), BUCKETS[-1])
-    bucket = {"range": f"{lo}–{hi if hi < 200 else '+'}", "stats": hs["bucket"].get(f"{lo}-{hi}")}
+    bucket = vix_bucket(last.vix, hs["bucket"])
     size, why, unknown = size_call(rows, bucket)
     # timing patterns (whole history): weekday and monthly-expiry week
     tnotes = timing_notes(today)
@@ -256,11 +255,17 @@ def vixcond_now(store, now=None):
     if readings["rvx_spread"] is not None:
         prefer = "RUT" if readings["rvx_spread"] >= 8 else "SPX" if readings["rvx_spread"] <= 3 else None
     return {"readings": readings, "conditions": rows, "bucket": bucket, "base": hs["base"], "size": size, "size_why": why,
-            "unknown": unknown,
+            "unknown": unknown, "bucket_stats": hs["bucket"],
             "timing": tnotes, "prefer": prefer, "label": "heuristic + historical (1990+)"}
 
 
 # from: OD desk/vixcond.py:190 (BUG-5: `today` is the US/ET session date)
+def vix_bucket(vix: float, stats: dict, live: bool = False) -> dict:
+    """The VIX level bucket a reading falls in, with that bucket's drawdown history."""
+    lo, hi = next((b for b in BUCKETS if b[0] <= vix < b[1]), BUCKETS[-1])
+    return {"range": f"{lo}–{hi if hi < 200 else '+'}", "stats": stats.get(f"{lo}-{hi}"), "live": live}
+
+
 def timing_notes(today):
     tnotes = []
     if today.weekday() == 0:
@@ -548,15 +553,40 @@ def matrix(front=None):
 
 
 # from: OD desk/readiness.py:95
-def readiness_now(store, now=None, events=None, events_feed=None, a14_stats=None, skew_note=None):
+def apply_live(V: dict, live: dict | None) -> dict:
+    """11 Dec 2026 (freshness audit): the Index board's gates used the chain's live VIX/VIX3M/VIX9D while readiness used
+    the previous day's CBOE closes, so the same Session Check showed two different term structures. With a live read
+    (index.board.live_vol), the term structure, the front of the curve and the VIX level use it; the history-based
+    conditions stay on daily closes. `asof` says which reading is from when."""
+    r = V["readings"]
+    r["asof"] = {"closes": r.get("date"), "vol": r.get("date"), "vol_live": False}
+    if not live or not live.get("vix") or not live.get("vix3m"):
+        return V
+    r["vix"] = float(live["vix"])
+    r["ivts"] = float(live["vix"]) / float(live["vix3m"])
+    if live.get("vix9d"):
+        r["r9"] = float(live["vix9d"]) / float(live["vix"])
+    r["asof"] = {"closes": r.get("date"), "vol": str(live.get("ts") or ""), "vol_live": True}
+    # Review of #90: the VIX level bucket (and the size it gives) follows the live VIX too, so the "VIX level" row, its
+    # drawdown odds and "what lifts it" never pair a live VIX with the bucket of yesterday's close. The odds themselves
+    # are from daily closes in that bucket (a live read stands in for today's close).
+    if "bucket_stats" in V:
+        V["bucket"] = vix_bucket(r["vix"], V["bucket_stats"], live=True)
+        V["size"], V["size_why"], V["unknown"] = size_call(V["conditions"], V["bucket"])
+    return V
+
+
+def readiness_now(store, now=None, events=None, events_feed=None, a14_stats=None, skew_note=None, live=None):
     """events / events_feed come from market.econ; a14_stats (C5/C1 journal) and skew_note (backtest) are
-    hooks: None until those chunks land, and the notes fall back to OD's generic wording."""
-    V = vixcond_now(store, now)
+    hooks: None until those chunks land, and the notes fall back to OD's generic wording. `live` (11 Dec): the chain's
+    live VIX levels (index.board.live_vol), used for the term structure and front of the curve."""
+    V = apply_live(vixcond_now(store, now), live)
     W = warnings_now(store, now)
     base = (V["base"] or {}).get("dd5")  # None: fewer than five finished 21-session outcomes
     inputs = []
     b = V["bucket"]["stats"] or {}
-    inputs.append({"name": f"VIX level {V['bucket']['range']}", "reading": f"VIX {V['readings']['vix']:.2f}", "dd5": b.get("dd5"), "n": b.get("n"), "since": b.get("since"), "kind": "level"})
+    inputs.append({"name": f"VIX level {V['bucket']['range']}",
+                   "reading": f"VIX {V['readings']['vix']:.2f}" + (" live" if V["bucket"].get("live") else " (last close)"), "dd5": b.get("dd5"), "n": b.get("n"), "since": b.get("since"), "kind": "level"})
     ts = W["total_stats"] or {}
     inputs.append({"name": f"Market warnings {W['total6']} of 6", "reading": ", ".join(c["label"] for c in W["components"] if c["on"]) or ("none on" if W["total5_complete"] else "some can't be checked"),
                    "dd5": ts.get("dd5"), "n": ts.get("n"), "since": ts.get("since"), "kind": "warnings"})
@@ -651,6 +681,7 @@ def readiness_now(store, now=None, events=None, events_feed=None, a14_stats=None
     opps = [c["label"] for c in V["conditions"] if c["active"] and c["kind"] == "take"]
     return {"size": size, "why": why, "risk": risk, "base": base, "inputs": inputs, "strategies": strat, "opportunities": opps, "unknown": unknown,
             "ivts": ivts, "ivts_band": band, "trends": trends, "matrix": matrix(front), "front": front, "events": events, "events_feed": feed, "date": V["readings"]["date"],
+            "asof": V["readings"].get("asof"),
             "warnings": {"total5": W["total5"], "total6": W["total6"], "stats": W["total_stats"], "all": W["all_totals"]},
             "rotation": R, "label": "heuristic + historical", "sitout": bool(sit),
             "flips": None if size == "Full size" else flips_for(top, V["readings"], sit)}

@@ -249,6 +249,27 @@ async def _tws_fetch_async(settings, ib, tickers, olds, progress, classes=None, 
     return out, errs
 
 
+async def tws_latest_daily(ib, ticker: str, classes=None, timeout: float = 15.0) -> dict | None:
+    """11 Dec 2026 (ASO drawer): the newest daily bar for one ticker over the shared read-only connection (a few days
+    asked, the last kept). Today's bar is still forming in the session. None when TWS sends nothing."""
+    if classes is None:
+        from ib_async import Index, Stock  # noqa: WPS433 (lazy import)
+    else:
+        Index, Stock = classes
+    c = _tws_contract(ticker, Stock, Index)
+    q = await asyncio.wait_for(ib.qualifyContractsAsync(c), 10)
+    if not q:
+        raise RuntimeError("could not qualify contract")
+    bars = await asyncio.wait_for(ib.reqHistoricalDataAsync(q[0], endDateTime="", durationStr="5 D", barSizeSetting="1 day",
+                                                             whatToShow="TRADES", useRTH=True, formatDate=1), timeout)
+    if not bars:
+        return None
+    b = bars[-1]
+    vol = float(b.volume) if b.volume is not None and float(b.volume) >= 0 else None
+    return {"date": str(pd.Timestamp(b.date).date()), "open": float(b.open), "high": float(b.high), "low": float(b.low),
+            "close": float(b.close), "volume": vol}
+
+
 # from: pv scanner/data.py:245
 def fetch_tws(settings: dict, tws: TwsReader, tickers: list[str], progress=None, classes=None, force: bool = False):
     """Daily bars from the shared read-only TWS connection (scheduled on its event loop)."""

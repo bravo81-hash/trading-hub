@@ -56,13 +56,17 @@ def main(argv: list[str] | None = None) -> int:
     from trading_hub import config, state
     if a.cmd == "serve":
         import uvicorn
+        log_file = None
         if sys.stdout is None or sys.stderr is None:
-            # pythonw (the launcher) has no console: uvicorn's log setup would crash, so log to data/hub.log
+            # pythonw (the launcher) has no console: uvicorn's log setup would crash, so log to data/hub.log.
+            # 11 Dec: hub.log is a rotating log file (5 MB x 3); stray prints and crash tracebacks go to hub-console.log,
+            # started fresh each run (a second open handle on hub.log would stop it rotating on Windows).
             log = config.root() / "data" / "hub.log"
             log.parent.mkdir(parents=True, exist_ok=True)
-            sys.stdout = sys.stderr = open(log, "a", encoding="utf-8", buffering=1)  # noqa: SIM115  kept open for the run
+            log_file = str(log)
+            sys.stdout = sys.stderr = open(log.with_name("hub-console.log"), "w", encoding="utf-8", buffering=1)  # noqa: SIM115
         uvicorn.run("trading_hub.app:app", host="127.0.0.1", port=int((config.load_settings().get("app") or {}).get("port", 8800)),
-                    log_config=log_config())
+                    log_config=log_config(log_file))
         return 0
     st = state.get()
     if a.cmd == "update":
@@ -122,16 +126,31 @@ def main(argv: list[str] | None = None) -> int:
     return 2
 
 
-def log_config() -> dict:
-    """9 Dec 2026: hub.log lines carry a timestamp, and the hub's own INFO lines (update steps) are kept."""
+def log_config(log_file: str | None = None) -> dict:
+    """9 Dec 2026: hub.log lines carry a timestamp, and the hub's own INFO lines (update steps) are kept.
+    11 Dec: ib_async's loggers (and anything else that reached Python's untimestamped last-resort handler) go through
+    the same timestamped handler at WARNING, with harmless repeats folded; with `log_file` (pythonw) every logger writes
+    to one rotating hub.log."""
     import copy
 
     from uvicorn.config import LOGGING_CONFIG
+
+    from trading_hub.core import logsetup
     c = copy.deepcopy(LOGGING_CONFIG)
     for f in c["formatters"].values():
         f["fmt"] = "%(asctime)s " + f["fmt"]
         f["datefmt"] = "%Y-%m-%d %H:%M:%S%z"
+    c["formatters"]["hubfile"] = {"format": logsetup.FMT, "datefmt": logsetup.DATEFMT}
+    c.setdefault("filters", {})["repeats"] = {"()": "trading_hub.core.logsetup.RepeatFilter"}
+    c["handlers"]["other"] = {"class": "logging.StreamHandler", "formatter": "hubfile", "filters": ["repeats"],
+                              "stream": "ext://sys.stderr"}
     c["loggers"]["trading_hub"] = {"handlers": ["default"], "level": "INFO", "propagate": False}
+    c["loggers"]["ib_async"] = {"handlers": ["other"], "level": "WARNING", "propagate": False}
+    c["root"] = {"handlers": ["other"], "level": "WARNING"}
+    if log_file:   # ONE rotating handler (one open handle) shared by every logger
+        c["handlers"]["file"] = logsetup.file_handler_config(log_file)
+        for lg in [*c["loggers"].values(), c["root"]]:
+            lg["handlers"] = ["file"]
     return c
 
 

@@ -90,7 +90,7 @@ def test_iv_loop_ticks_the_sweep(monkeypatch):
 
     from trading_hub.api import stocks as api
     calls = []
-    monkeypatch.setattr(api.IVA, "tick", lambda S, b: calls.append(b) or {})
+    monkeypatch.setattr(api.IVA, "tick", lambda S, b, **kw: calls.append(b) or {})
 
     async def stop(_):
         raise asyncio.CancelledError

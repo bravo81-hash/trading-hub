@@ -102,12 +102,20 @@ class Store:
         self.check_closes({r[0] for r in rows})
         return len(rows)
 
-    def fill_index(self, rows: Iterable[tuple[str, str, float]]) -> int:
-        """Like put_index, but never overwrites a close already stored for that date."""
-        rows = list(rows)
-        self.write("INSERT OR IGNORE INTO index_daily (symbol, date, close) VALUES (?,?,?)", rows, many=True)
-        self.check_closes({r[0] for r in rows})
-        return len(rows)
+    def fill_index(self, rows: Iterable[tuple[str, str, float]], now=None) -> int:
+        """Yahoo's daily index closes (SPX, RUT, NDX, DJI) into index_daily.
+
+        11 Dec 2026 (freshness audit): this was INSERT OR IGNORE, so the first close stored for a date stuck. A pull at
+        15:50 ET stored the 15:50 price as the day's close and the real close never replaced it (SPX 9 Dec stored
+        7208.17 vs 7258.07), which skewed the 200-day average, realised vol and readiness. Now a finished session's
+        close always takes the latest pull (Yahoo's settled close), and today's still-forming bar is not stored until
+        after the close. Returns the rows written."""
+        from trading_hub.core import calendar as nyse
+        last_done = nyse.last_completed_session(clock.now_et(now)).isoformat()
+        keep = [r for r in rows if str(r[1])[:10] <= last_done]
+        self.write("INSERT OR REPLACE INTO index_daily (symbol, date, close) VALUES (?,?,?)", keep, many=True)
+        self.check_closes({r[0] for r in keep})
+        return len(keep)
 
     def check_closes(self, symbols: Iterable[str] | None = None) -> list[dict]:
         """Re-check stored price-index closes and refresh their bad-close flags. Never changes index_daily."""

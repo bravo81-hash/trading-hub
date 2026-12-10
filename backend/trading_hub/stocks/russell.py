@@ -78,6 +78,7 @@ def members(settings: dict, force: bool = False, downloader=None) -> tuple[list[
         except Exception:
             cached = None
     if cached and not force and _age_days(cached.get("ts")) < float(c.get("r2000_refresh_days", 7)):
+        _record_ishares(True, cached.get("as_of", ""), cached_only=True)
         return cached["members"], {"source": "cache", "as_of": cached.get("as_of", ""), "n": len(cached["members"]),
                                    "note": ""}
     errs = []
@@ -85,15 +86,39 @@ def members(settings: dict, force: bool = False, downloader=None) -> tuple[list[
         try:
             rows, as_of = parse_holdings((downloader or _download)(url))
             p.write_text(json.dumps({"ts": time.time(), "as_of": as_of, "url": url, "members": rows}), encoding="utf-8")
+            _record_ishares(True, as_of)
             return rows, {"source": "iShares IWM holdings (downloaded)", "as_of": as_of, "n": len(rows), "note": ""}
         except Exception as e:
             errs.append(f"{type(e).__name__}: {e}"[:120])
     note = "Russell 2000 list download failed (" + "; ".join(errs) + ")"
+    _record_ishares(False, note)
     if cached:
         return cached["members"], {"source": "cache (stale)", "as_of": cached.get("as_of", ""), "n": len(cached["members"]),
                                    "note": note + "; using the last saved list."}
     rows, as_of = load_seed_members()
     return rows, {"source": "shipped seed", "as_of": as_of, "n": len(rows), "note": note + "; using the list shipped with the app."}
+
+
+def _record_ishares(ok: bool, what: str, cached_only: bool = False) -> None:
+    """11 Dec (freshness audit): the Russell slice's weekly list download records the "iShares IWM holdings" source.
+    Only sources/ishares.fetch_holdings recorded it, and nothing on the scan path calls that, so the chip said "never"
+    while the list was downloaded weekly. A list still inside its weekly window is recorded once if nothing is on file."""
+    try:
+        from trading_hub import state
+        st = state._state    # only a running hub's state: never open a database from here (CLI, tests)
+        fresh = st.fresh if st is not None else None
+        if fresh is None:
+            return
+        if cached_only:
+            if fresh.status("ishares").get("last_ok"):
+                return
+            fresh.ok("ishares", "weekly list (cached)", as_of=what or None)
+        elif ok:
+            fresh.ok("ishares", "weekly list downloaded", as_of=what or None)
+        else:
+            fresh.failed("ishares", what[:200])
+    except Exception:  # noqa: BLE001 - no hub state (CLI, tests): nothing to record
+        pass
 
 
 # from: pv scanner/russell.py:138

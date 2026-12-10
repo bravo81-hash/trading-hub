@@ -1,9 +1,9 @@
 // Ticker detail pieces shared by the scanner drawer and the Ticker sub-tab.
-import { Info, Meter, Pill, Tag, Tile, V } from "../../ui/components";
+import { Banner, Info, Meter, Pill, Tag, Tile, V } from "../../ui/components";
 import { money, num, pct, signClass } from "../../ui/fmt";
 import { ok, rangePos, signal, useGet } from "./data";
 import { Err, PriceChart, Row } from "./parts";
-import type { Pick, Replay } from "./types";
+import type { LatestBar, Pick, Replay } from "./types";
 
 export const TV_URL = (p: Pick) => `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(p.tv_symbol || p.ticker)}`;
 
@@ -17,7 +17,7 @@ export function PickTiles({ p, compact = false }: { p: Pick; compact?: boolean }
     <div style={{ display: "grid", gridTemplateColumns: cols, gap: 8 }}>
       <Tile label="Signal" value={s.label} valueClass="" info={p.one_line || undefined}
         sub={<><Pill tone={s.tone}>{p.side === "SKIP" ? "none" : p.side.toLowerCase()}</Pill>{p.tf === "W" && <Tag kind="heuristic" />} {p.when && <span className="muted">{p.when}</span>}</>} />
-      <Tile label="Close" value={money(p.close)} why="no close in the scan" sub={<>{p.date?.slice(0, 10)} · <span className="muted">{p.bars_ago ? `${p.bars_ago} bars ago` : "today"}</span></>} />
+      <Tile label="Close" value={money(p.close)} why="no close in the scan" sub={<>{p.date?.slice(0, 10)} · <span className="muted">{p.bars_ago ? `${p.bars_ago} bars ago` : "scan's last candle"}</span></>} />
       <Tile label="Invalidation" info="The price that proves this call wrong. Close beyond it and the idea is over." value={money(p.invalidation_level)}
         why="this setup has no price level" sub={p.invalidation || undefined} />
       <Tile label="Volume vs average" info="Today's volume ÷ the 50-day average. Heavy is 1.5× or more." value={ok(p.vol_ratio) ? `${p.vol_ratio.toFixed(1)}×` : null} why="no volume ratio"
@@ -50,17 +50,40 @@ export function Why({ p }: { p: Pick }) {
   );
 }
 
-/** Chart with the bar-replay slider (G4: 0-30 bars back, causal). */
+/** Chart with the bar-replay slider (G4: 0-30 bars back, causal).
+ *  11 Dec 2026 (ASO audit): "0" is the scan's newest candle, not "today". On open the drawer asks TWS for the latest
+ *  daily bar: a scan that is behind gets an amber "N sessions behind", TWS's newer bar is drawn (dashed), and a latest
+ *  close past the invalidation gets a red warning. */
 export function ReplayChart({ ticker, back, onBack, height = 300 }: { ticker: string; back: number; onBack?: (n: number) => void; height?: number }) {
-  const { data, err, loading } = useGet<Replay>(`/api/stocks/replay/${encodeURIComponent(ticker)}?back=${back}`);
+  const lbG = useGet<LatestBar>(onBack ? `/api/stocks/latest-bar/${encodeURIComponent(ticker)}` : null);
+  const lb = lbG.data?.status === "ok" ? lbG.data : null;
+  // re-read the replay only when TWS's bar is newer than the scan (the hub just kept it), so it is drawn; an up-to-date
+  // scan keeps the first read (no second replay call on every drawer open)
+  const { data, err, loading } = useGet<Replay>(`/api/stocks/replay/${encodeURIComponent(ticker)}?back=${back}`, lb?.newer ? (lb.bar?.date ?? 1) : 0);
   const inv = data?.pick?.invalidation_level ?? null;
+  const lastDay = data?.scan_last_bar ?? lb?.scan_last_bar ?? null;
+  const liveBar = data?.bars?.find((b) => b.live) ?? (lb?.newer ? lb.bar : null);
+  const behind = lb?.sessions_behind ?? null;
   return (
     <div style={{ display: "grid", gap: 6 }}>
+      {lb?.beyond && lb.bar && (
+        <div title="The call is broken on the newest bar. Re-run Find ideas before acting on it.">
+          <Banner tone="r" title={`Latest close ${lb.bar.close.toFixed(2)} (${lb.bar.date.slice(0, 10)}${lb.forming ? ", forming" : ""}) is past the ${lb.invalidation?.toFixed(2) ?? ""} invalidation`} />
+        </div>
+      )}
+      {lb?.stale && behind != null && behind > 0 && (
+        <div title={`${liveBar ? `TWS's ${liveBar.date.slice(0, 10)} bar is drawn dashed at the right. ` : ""}Last finished session: ${lb.last_session ?? "?"}. Refresh Find ideas for a rebuilt call.`}>
+          <Banner tone="a" title={`Scan candles ${behind} session${behind === 1 ? "" : "s"} behind (last ${lastDay ?? "?"})`} />
+        </div>
+      )}
       {onBack && (
         <Row>
-          <span className="muted" style={{ fontSize: 12 }}>Replay <Info text="See the call exactly as it stood N bars ago, using only the bars up to then. 0 = today." /></span>
+          <span className="muted" style={{ fontSize: 12 }}>Replay <Info text="See the call exactly as it stood N bars ago, using only the bars up to then. 0 = the scan's newest candle (its date is shown), not necessarily today. A dashed candle is TWS's newer bar, not in the scan yet." /></span>
           <input type="range" min={0} max={30} value={back} aria-label="bars back" onChange={(e) => onBack(+e.target.value)} style={{ width: 180 }} />
-          <span className="num">{back === 0 ? "today" : `${back} bars back`}</span>
+          <span className="num">{back === 0 ? (lastDay ? `last candle ${lastDay}` : "last candle") : `${back} bars back`}</span>
+          {back === 0 && lb && !lb.stale && <Pill tone="g">up to date</Pill>}
+          {back === 0 && liveBar && <Pill tone="b">{`TWS ${liveBar.date.slice(0, 10)}${lb?.forming ? " · forming" : ""}`}</Pill>}
+          {back === 0 && lbG.data?.note && <Info text={lbG.data.note} />}
           {data?.pick && back > 0 && <Pill tone={signal(data.pick).tone}>{signal(data.pick).label}</Pill>}
         </Row>
       )}

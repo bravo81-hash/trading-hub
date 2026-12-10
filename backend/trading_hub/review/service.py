@@ -29,7 +29,7 @@ from . import trades as TR
 from .store import Db
 
 freshness.register("one_report", "ONE report", 24 * 60, market_hours_only=False)
-freshness.register("review_backtest", "Backtest (model)", 3 * 24 * 60, market_hours_only=False)
+freshness.register("review_backtest", "Backtest (model)", 3 * 24 * 60, market_hours_only=False, optional=True)  # manual: Review → Backtest
 
 _bt_lock = threading.Lock()
 _bt_state = {"running": False, "error": None}

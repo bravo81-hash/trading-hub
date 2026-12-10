@@ -30,7 +30,7 @@ def refresh_cboe(store, fresh=None, get=None, now=None) -> dict:
 
 
 # Yahoo index bars that also feed index_daily, read by trend(), realized vol (D4c) and the
-# surface's spot history. IBKR closes written there (if any) win: these only fill dates with none.
+# surface's spot history. 11 Dec: a finished session's close takes the latest pull; today's forming bar waits for the close.
 INDEX_MIRROR = {"^GSPC": "SPX", "^RUT": "RUT", "^NDX": "NDX", "^DJI": "DJI"}
 
 
