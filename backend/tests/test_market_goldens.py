@@ -143,7 +143,7 @@ def test_readiness_rules():
     assert vr.ivts_band(1.02)["band"] == "backwardation" and vr.ivts_band(0.84)["band"] == "normal"
     assert vr.a14_steps("backwardation", True) is None and vr.a14_steps("flat", False) == 2
     assert vr.a14_steps("normal", True, front=0.95) == 1 and vr.cal_steps("flat", True) is None
-    assert vr.size_for(16) == "Full size" and vr.size_for(31) == "Stand aside"
+    assert vr.size_for(16) == "Full size" and vr.size_for(31) == "Quarter size" and vr.size_for(36) == "Stand aside"
     assert vr.step_down("Full size", 2) == "Half size"
 
 

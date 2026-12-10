@@ -158,7 +158,17 @@ def test_index_map_board_term_gate_beats_a_fly_yes(monkeypatch):
     _patch(monkeypatch, {"VIX": [18.0] * 5, "VIX3M": [19.0] * 5, "VIX9D": [17.0] * 5})     # term 0.947 > 0.90
     _fly(monkeypatch, 18.0, {"fly": "yes", "put_bwb": "yes", "put_cal": "yes", "call_cal": "yes"})
     f = _fams()
-    assert all(f[k]["state"] == "skip" and f[k]["short"] == "✗ VIX/VIX3M" for k in IM.FLY_KEYS)
+    # 10 Dec: calendars still stop at 0.90; put BWB and fly are amber (one size down) until 1.00
+    assert all(f[k]["state"] == "skip" and f[k]["short"] == "✗ VIX/VIX3M" for k in ("put_cal", "call_cal"))
+    assert all(f[k]["state"] == "fit" and f[k]["short"] == "one size down: VIX/VIX3M" for k in ("put_bwb", "fly"))
+    assert f["put_cal"]["flips"].startswith("VIX ≤ ~17.1")
+
+
+def test_index_map_backwardation_stops_every_family(monkeypatch):
+    _patch(monkeypatch, {"VIX": [20.0] * 5, "VIX3M": [19.0] * 5, "VIX9D": [17.0] * 5})     # term 1.05
+    _fly(monkeypatch, 18.0, {"fly": "yes", "put_bwb": "yes", "put_cal": "yes", "call_cal": "yes"})
+    f = _fams()
+    assert all(f[k]["state"] == "skip" for k in ("a14", "f49") + IM.FLY_KEYS)
 
 
 def test_index_map_verdict_is_flys_scan(monkeypatch):

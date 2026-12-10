@@ -186,15 +186,19 @@ def _last(store, sym):
 def _a14_vol_gates(store, blob=None) -> list[dict]:
     """Backtest gates for A14 (INDEX_BACKTESTS.md s5): VIX9D/VIX under 0.96 is a gate; SKEW under ~122 only warns
     (ok None: shown amber, not counted in fit). Missing data is shown as missing, never as a pass."""
-    v9, v, sk = _vol(store, blob, "VIX9D")[0], _vol(store, blob, "VIX")[0], _last(store, "SKEW")
-    front = v9 / v if v9 and v else None
-    return [{"name": "VIX9D/VIX", "ok": None if front is None else front < FRONT_MAX, "value": None if front is None else round(front, 3),
-             "rule": f"under {FRONT_MAX} (backtest 2009-26, held out of sample)" + ("" if front is not None else ": no VIX9D/VIX history")},
+    front, _, _, v = vol_ratio(store, blob, "VIX9D", "VIX")  # one source for both levels
+    sk = _last(store, "SKEW")
+    ok = None if front is None else front < FRONT_MAX
+    return [{"name": "VIX9D/VIX", "ok": ok, "value": None if front is None else round(front, 3),
+             "rule": f"under {FRONT_MAX} (backtest 2009-26, held out of sample)" + ("" if front is not None else ": no VIX9D/VIX history"),
+             "flips": f"VIX9D \u2264 ~{FRONT_MAX * v:.1f} (VIX {v:.2f})" if ok is False and v else None},
             {"name": "SKEW index", "ok": None, "warn": sk is not None and sk < SKEW_WARN, "value": sk,
              "rule": f"amber under {SKEW_WARN} (warning only, backtest 2009-26)" + ("" if sk is not None else ": no SKEW history")}]
 
 
-TS_MAX = 0.90  # every family: VIX/VIX3M below this (backtest 2009-26: no edge without it, INDEX_BACKTESTS.md s5)
+TS_MAX = 0.90  # A14 and calendars: VIX/VIX3M below this (backtest 2009-26: they lose above it, INDEX_BACKTESTS.md s4, s6)
+TS_HARD = 1.00  # F49, put BWB, fly + call diagonal: blocked only in backwardation (s6: no edge at 0.90-1.00, but no loss either)
+TS_SOFT = ("f49", "put_bwb", "fly")  # amber and one size step down at TS_MAX..TS_HARD
 
 
 def _vol(store, blob, sym):
@@ -205,12 +209,39 @@ def _vol(store, blob, sym):
     return _last(store, sym), "close"
 
 
-def _ts_gate(store, blob=None) -> dict:
-    (v, src), (v3, _) = _vol(store, blob, "VIX"), _vol(store, blob, "VIX3M")
-    r = v / v3 if v and v3 else None
-    return {"name": "VIX/VIX3M", "ok": None if r is None else r < TS_MAX, "value": None if r is None else round(r, 3),
-            "rule": f"under {TS_MAX} (backtest 2009-26: no edge above it; {'live with the chain' if src == 'live' else 'last close'})"
-                    + ("" if r is not None else ": no VIX/VIX3M history")}
+def vol_ratio(store, blob, num: str, den: str):
+    """num/den from ONE source: both live with the chain, else both last closes (never a live VIX over yesterday's VIX3M).
+    (ratio or None, 'live'|'close', num level, den level)."""
+    (a, sa), (b, sb) = _vol(store, blob, num), _vol(store, blob, den)
+    if sa != sb:
+        a, b, sa = _last(store, num), _last(store, den), "close"
+    return (a / b if a and b else None), sa, a, b
+
+
+def ts_gate_for(family: str, r: float | None, src: str, vix3m: float | None = None) -> dict:
+    """VIX/VIX3M gate for one family. A14 and calendars: under 0.90. F49, put BWB, fly: amber (one size step down) at
+    0.90-1.00, blocked at 1.00. `flips` names the VIX level that clears it (at today's VIX3M)."""
+    soft = family in TS_SOFT
+    where = "live with the chain" if src == "live" else "last close"
+    if r is None:
+        return {"name": "VIX/VIX3M", "ok": None, "value": None, "family": family,
+                "rule": f"under {TS_HARD if soft else TS_MAX}: no VIX/VIX3M history", "flips": None}
+    lim = TS_HARD if soft else TS_MAX
+    ok = r < lim
+    warn = soft and ok and r >= TS_MAX
+    flips = None
+    if vix3m and (not ok or warn):
+        lvl = (TS_MAX if warn or not soft else TS_HARD) * vix3m
+        flips = f"VIX \u2264 ~{lvl:.1f} (VIX3M {vix3m:.2f})"
+    rule = (f"amber {TS_MAX}-{TS_HARD}: one size step down; blocks at {TS_HARD} (backtest 2009-26: no edge in the band, no loss)"
+            if soft else f"under {TS_MAX} (backtest 2009-26: loses above it)")
+    return {"name": "VIX/VIX3M", "ok": ok, "warn": warn, "step": 1 if warn else 0, "value": round(r, 3), "family": family,
+            "rule": f"{rule}; {where}", "flips": flips}
+
+
+def _ts_gate(store, blob=None, family: str = "a14") -> dict:
+    r, src, _, v3 = vol_ratio(store, blob, "VIX", "VIX3M")
+    return ts_gate_for(family, r, src, v3)
 
 
 def chain_age(ts: str | None, now: datetime) -> dict:
@@ -337,7 +368,7 @@ def build(st, account: str | None = None, now: datetime | None = None) -> dict:
     fly_rows, verdicts = rows_fly(st, acct, now, scope)
     raw += fly_rows
     rv = S.rv20(store)
-    ts_gate = _ts_gate(store, blob)
+    ts_r, ts_src, _, ts_v3 = vol_ratio(store, blob, "VIX", "VIX3M")
     idx_age = chain_age((blob or {}).get("ts"), now)
     rows, unpriced = [], []
     for i, r in enumerate(raw):
@@ -350,7 +381,7 @@ def build(st, account: str | None = None, now: datetime | None = None) -> dict:
         if r["family"] in ("a14", "f49"):
             S.decorate(st, [r["src"]], r["sym"], acct, scope)
             r["blocked"] = bool(r["src"].get("blocked"))
-        r["gates"] = [ts_gate] + r["gates"]
+        r["gates"] = [ts_gate_for(r["family"], ts_r, ts_src, ts_v3)] + r["gates"]
         if r["family"] in ("a14", "f49"):
             age = idx_age
         elif r.get("source") == "live":
@@ -417,6 +448,9 @@ def picks(rows: list[dict]) -> list[dict]:
             tone, verdict = "r", f"Gate fails: {bad[0]}"
         elif not checked or unknown:
             tone, verdict = "a", f"Gates not all known: {unknown[0] if unknown else 'none checked'}"
+        elif any(x.get("step") for x in best["gates"]):
+            g = next(x for x in best["gates"] if x.get("step"))
+            tone, verdict = "a", f"Score {best['score']} · {g['name']} {g['value']}: one size down"
         else:
             tone, verdict = "g", f"Score {best['score']} · gates pass"
         out.append({"group": g, "label": label, "id": best["id"], "what": f"{best['sym']} {best['strikes']}",

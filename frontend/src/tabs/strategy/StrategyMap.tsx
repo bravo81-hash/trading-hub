@@ -146,7 +146,7 @@ function HoverCard({ F, x, y, W, H }: { F: J; x: number; y: number; W: number; H
       <div className="smap-card-l">{F.legs}</div>
       <div className="smap-card-s">Hub rules</div>
       {(F.rules ?? []).map((r: J, k: number) => (
-        <div key={k} className="smap-card-r"><b style={{ color: tone(r.ok) }}>{mark(r.ok)}</b><span><b>{r.name}</b> <span className="dim">{r.rule}</span></span></div>
+        <div key={k} className="smap-card-r"><b style={{ color: r.warn ? "var(--amber)" : tone(r.ok) }}>{r.warn ? "!" : mark(r.ok)}</b><span><b>{r.name}</b> <span className="dim">{r.rule}</span>{r.flips && <span style={{ color: "var(--amber)" }}> · clears at {r.flips}</span>}</span></div>
       ))}
       {F.verdict && <div className="smap-card-r"><b style={{ color: F.verdict.decision === "yes" ? "var(--green)" : F.verdict.decision === "marginal" ? "var(--amber)" : F.verdict.decision === "no" ? "var(--red-text)" : "var(--dim)" }}>●</b><span><b>Rule card:</b> {F.verdict.label}</span></div>}
       {(F.heuristics ?? []).length > 0 && <>
