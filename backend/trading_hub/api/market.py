@@ -72,7 +72,22 @@ def get_regime() -> dict:
     day = lambda f: str(f.index[-1])[:10] if f is not None and len(f) else None  # noqa: E731
     asof = {"banner": max((day(f) for k, f in frames.items() if k != "^VIX"), default=None) if frames else None,
             "big_move": day(spx) if d2 is not None else None}
+    asof["behind"] = _behind(asof)
     return _clean({"banner": d1, "big_move": d2, "missing": d1 is None and d2 is None, "asof": asof})
+
+
+def _behind(asof: dict) -> dict:
+    """Sessions each daily reading's date is behind the last finished session (0 = current), for the header's amber tags."""
+    from trading_hub.core import clock
+    out = {}
+    for k, v in asof.items():
+        if k in ("behind", "vol_live") or not v or not str(v)[:4].isdigit() or str(v)[4:5] != "-":
+            continue
+        try:
+            out[k] = clock.sessions_behind(str(v)[:10])
+        except ValueError:
+            pass
+    return out
 
 
 def align_to(frame, ref):
@@ -93,7 +108,11 @@ def get_vixcond() -> dict:
 def get_readiness() -> dict:
     s = store()
     ev, feed = econ.big_events(s)
-    return _run(vr.readiness_now, s, events=ev, events_feed=feed, live=_live_vol())
+    out = _run(vr.readiness_now, s, events=ev, events_feed=feed, live=_live_vol())
+    if isinstance(out, dict) and isinstance(out.get("asof"), dict):
+        out["asof"] = {**out["asof"], "behind": {k: v for k, v in _behind({"closes": out["asof"].get("closes"),
+                       "vol": None if out["asof"].get("vol_live") else out["asof"].get("vol")}).items()}}
+    return out
 
 
 def _live_vol() -> dict | None:

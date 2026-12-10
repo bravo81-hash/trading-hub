@@ -223,6 +223,7 @@ tr.sel td:first-child { box-shadow: inset 2px 0 0 var(--blue); }
 .ctx .cx-at { margin-left: 6px; text-transform: none; letter-spacing: 0; color: var(--dim); font-variant-numeric: tabular-nums; }
 .ctx .cx-at::before { content: "· "; color: var(--muted); }
 .ctx .cx-at.live { color: var(--green); font-weight: 600; }
+.ctx .cx-at.late { color: var(--amber); font-weight: 700; }
 .ctx .cx-v { font-weight: 650; font-size: 13px; white-space: nowrap; }
 .ctx .cx-s { font-size: 11px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; align-self: center; }
 .ctx .cx-more { display: flex; align-items: center; padding: 0 14px; font-size: 11.5px; color: var(--blue); cursor: pointer; }
@@ -391,7 +392,6 @@ tr.sel td:first-child { box-shadow: inset 2px 0 0 var(--blue); }
 .ds-allhead { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .ds-btns { display: flex; gap: 6px; }
 .ds-btns .btn { padding: 5px 12px; font-size: 13px; font-weight: 600; }
-.btn.primary { border-color: var(--blue); color: var(--blue); }
 .ds-line { margin-top: 6px; font-size: 12.5px !important; color: var(--text) !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dsbar { position: relative; height: 6px; background: var(--track); border-radius: 3px; overflow: hidden; }
 .dsbar.big { height: 10px; border-radius: 5px; margin-top: 8px; }
@@ -400,7 +400,7 @@ tr.sel td:first-child { box-shadow: inset 2px 0 0 var(--blue); }
 @keyframes dsindet { 0% { left: -35%; } 100% { left: 100%; } }
 .ds-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .ds-col { padding: 4px 8px; }
-.ds-row { display: grid; grid-template-columns: minmax(0, 1.6fr) 118px 78px 104px 86px; align-items: center; gap: 8px; padding: 3px 4px;
+.ds-row { display: grid; grid-template-columns: minmax(0, 1.5fr) 124px 92px 108px 92px; align-items: center; gap: 8px; padding: 3px 4px;
   border-bottom: 1px solid var(--line2); font-size: 13px; min-height: 36px; }
 .ds-row:last-child { border-bottom: 0; }
 .ds-row.on { background: var(--sel-bg); }
@@ -409,7 +409,7 @@ tr.sel td:first-child { box-shadow: inset 2px 0 0 var(--blue); }
 .ds-src { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .ds-src b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ds-last { display: grid; line-height: 1.15; font-size: 12px; white-space: nowrap; }
-.ds-asof { font-size: 12.5px; white-space: nowrap; }
+.ds-asof { font-size: 12.5px; white-space: nowrap; padding-left: 6px; }
 .ds-act { display: flex; justify-content: flex-end; }
 .ds-btn { padding: 3px 10px; font-size: 12px; font-weight: 600; }
 .ds-prog { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 5px; width: 100%; }
@@ -422,4 +422,4 @@ tr.sel td:first-child { box-shadow: inset 2px 0 0 var(--blue); }
 .prov-flex { color: var(--amber); border-color: var(--amber); background: var(--amber-bg); }
 .prov-file { color: var(--teal); border-color: var(--teal); background: var(--teal-bg); }
 .prov-web { color: var(--muted); border-color: var(--line); background: var(--panel2); }
-@media (max-width: 1360px) { .ds-row { grid-template-columns: minmax(0, 1.5fr) 112px 72px 96px 80px; font-size: 12.5px; } .ds-top { grid-template-columns: repeat(4, minmax(110px, 1fr)) minmax(300px, 2fr); } }
+@media (max-width: 1360px) { .ds-row { grid-template-columns: minmax(0, 1.4fr) 118px 88px 100px 84px; font-size: 12.5px; } .ds-top { grid-template-columns: repeat(4, minmax(110px, 1fr)) minmax(300px, 2fr); } }

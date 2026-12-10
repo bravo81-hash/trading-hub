@@ -91,7 +91,7 @@ export function DataSources({ demo }: { demo?: SourcesPayload | null }) {
               <button className="btn primary" disabled={p.running} onClick={() => go({ scope: "all" }, "all")}>Everything</button>
             </div>
           </div>
-          <Bar pct={p.running ? p.pct : p.total ? 1 : 0} tone={p.running ? "b" : "g"} big />
+          <Bar pct={p.running ? p.pct : p.finished ? 1 : 0} tone={p.running ? "b" : "g"} big />
           <div className="sub ds-line">{p.running
             ? <><b className="num">{Math.round(p.pct * 100)}%</b> · step {Math.min(p.done + 1, p.total)}/{p.total}{p.current_label ? ` · ${p.current_label}` : ""}</>
             : p.finished ? <>Last run done · {p.done}/{p.total} steps</> : <>No run yet {asked ? "· starting…" : ""}</>}</div>
@@ -100,7 +100,7 @@ export function DataSources({ demo }: { demo?: SourcesPayload | null }) {
       <div className="ds-grid">
         {[rows.slice(0, half), rows.slice(half)].map((part, k) => (
           <div className="panel ds-col" key={k}>
-            <div className="ds-row ds-head"><span>Source</span><span>Last refresh · ET / MEL</span><span>Data as of</span><span>Status</span><span /></div>
+            <div className="ds-row ds-head"><span>Source</span><span title="Last refresh, in US Eastern time and Melbourne time">Last refresh</span><span>Data as of</span><span>Status</span><span /></div>
             {part.map((r) => <SourceLine key={r.id} r={r} busy={p.running} onRefresh={() => r.step && go({ steps: [r.step] }, r.id)} />)}
           </div>
         ))}

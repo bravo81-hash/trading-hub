@@ -66,14 +66,14 @@ export function ReplayChart({ ticker, back, onBack, height = 300 }: { ticker: st
   return (
     <div style={{ display: "grid", gap: 6 }}>
       {lb?.beyond && lb.bar && (
-        <Banner tone="r" title={`Latest close ${lb.bar.close.toFixed(2)} (${lb.bar.date.slice(0, 10)}${lb.forming ? ", still forming" : ""}) is past the ${lb.invalidation?.toFixed(2) ?? ""} invalidation`}>
-          The call is broken on the newest bar. Re-run Find ideas before acting on it.
-        </Banner>
+        <div title="The call is broken on the newest bar. Re-run Find ideas before acting on it.">
+          <Banner tone="r" title={`Latest close ${lb.bar.close.toFixed(2)} (${lb.bar.date.slice(0, 10)}${lb.forming ? ", forming" : ""}) is past the ${lb.invalidation?.toFixed(2) ?? ""} invalidation`} />
+        </div>
       )}
       {lb?.stale && behind != null && behind > 0 && (
-        <Banner tone="a" title={`Scan candles ${behind} session${behind === 1 ? "" : "s"} behind (last ${lastDay ?? "?"}, session ${lb.last_session ?? "?"})`}>
-          {liveBar ? <>TWS's {liveBar.date.slice(0, 10)} bar is drawn dashed at the right. </> : null}Refresh Find ideas for a rebuilt call.
-        </Banner>
+        <div title={`${liveBar ? `TWS's ${liveBar.date.slice(0, 10)} bar is drawn dashed at the right. ` : ""}Last finished session: ${lb.last_session ?? "?"}. Refresh Find ideas for a rebuilt call.`}>
+          <Banner tone="a" title={`Scan candles ${behind} session${behind === 1 ? "" : "s"} behind (last ${lastDay ?? "?"})`} />
+        </div>
       )}
       {onBack && (
         <Row>
