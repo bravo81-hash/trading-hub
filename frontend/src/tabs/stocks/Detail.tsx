@@ -57,8 +57,9 @@ export function Why({ p }: { p: Pick }) {
 export function ReplayChart({ ticker, back, onBack, height = 300 }: { ticker: string; back: number; onBack?: (n: number) => void; height?: number }) {
   const lbG = useGet<LatestBar>(onBack ? `/api/stocks/latest-bar/${encodeURIComponent(ticker)}` : null);
   const lb = lbG.data?.status === "ok" ? lbG.data : null;
-  // re-read the replay once TWS's bar is known, so a newer bar the hub just kept is drawn
-  const { data, err, loading } = useGet<Replay>(`/api/stocks/replay/${encodeURIComponent(ticker)}?back=${back}`, lb ? `${lb.bar?.date ?? ""}` : 0);
+  // re-read the replay only when TWS's bar is newer than the scan (the hub just kept it), so it is drawn; an up-to-date
+  // scan keeps the first read (no second replay call on every drawer open)
+  const { data, err, loading } = useGet<Replay>(`/api/stocks/replay/${encodeURIComponent(ticker)}?back=${back}`, lb?.newer ? (lb.bar?.date ?? 1) : 0);
   const inv = data?.pick?.invalidation_level ?? null;
   const lastDay = data?.scan_last_bar ?? lb?.scan_last_bar ?? null;
   const liveBar = data?.bars?.find((b) => b.live) ?? (lb?.newer ? lb.bar : null);

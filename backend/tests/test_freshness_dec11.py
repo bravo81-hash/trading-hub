@@ -96,3 +96,19 @@ def test_header_asof_behind_flags_a_reading_before_the_last_completed_session(mo
     assert b["banner"] == 1 and b["closes"] == 2          # before the last finished session: flagged behind
     assert b["big_move"] == 0                             # the last finished session itself: current
     assert "vol" not in b and "vol_live" not in b and "bad" not in b
+
+
+def test_live_vix_moves_the_vix_level_bucket_and_its_size_with_it():
+    # review of #90: VIX closed 19.5 (15-20) and trades 24 live: the "VIX level" row, its odds and what lifts it all use
+    # the 20-25 bucket, never "VIX level 15-20" next to "VIX 24.00"
+    from trading_hub.market import vix_readiness as vr
+    stats = {"15-20": {"dd5": 20.0, "n": 100, "since": "2008-01-02"}, "20-25": {"dd5": 31.0, "n": 50, "since": "2008-01-02"}}
+    V = {"readings": {"date": "2026-12-09", "vix": 19.5, "ivts": 0.9, "r9": 0.9}, "conditions": [],
+         "bucket": vr.vix_bucket(19.5, stats), "bucket_stats": stats, "size": "Full size", "size_why": "", "unknown": []}
+    assert V["bucket"]["range"] == "15–20" and V["bucket"]["live"] is False
+    V = vr.apply_live(V, {"vix": 24.0, "vix3m": 25.0, "vix9d": 23.0, "ts": "2026-12-10T15:20:00-05:00"})
+    assert V["bucket"]["range"] == "20–25" and V["bucket"]["live"] is True and V["bucket"]["stats"]["dd5"] == 31.0
+    assert vr.flips_for({"name": f"VIX level {V['bucket']['range']}"}, V["readings"], []) == "VIX under 20"
+    # no live read: the close's bucket stays
+    W = vr.apply_live({**V, "readings": {"date": "2026-12-09", "vix": 19.5}, "bucket": vr.vix_bucket(19.5, stats)}, None)
+    assert W["bucket"]["range"] == "15–20" and W["bucket"]["live"] is False

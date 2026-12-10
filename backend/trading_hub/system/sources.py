@@ -47,6 +47,7 @@ ROWS: list[tuple[str, str, str, str | None, str | None, str]] = [
 ]
 OPTIONAL = {"review_backtest"}   # manual tools: never fetched reads "optional" even before their module registers
 DAILY = {"yahoo", "cboe", "stocks_bars", "breadth", "macro"}   # daily data: judged by sessions behind
+CBOE_CORE = ("VIX", "VIX3M", "VIX9D")   # the CBOE series readiness and the gates read
 
 
 def _max_date(st, sql: str) -> str | None:
@@ -67,7 +68,10 @@ def _as_of(st, rid: str, fr: dict | None) -> str | None:
     if rid == "yahoo":
         return _max_date(st, "SELECT MAX(date) AS d FROM bars_daily") or (fr or {}).get("as_of")
     if rid == "cboe":
-        return _max_date(st, "SELECT MAX(date) AS d FROM index_daily") or (fr or {}).get("as_of")
+        # index_daily also holds Yahoo's SPX/RUT/NDX/DJI closes and computed breadth, which land a day before CBOE posts
+        # VIX: judge CBOE by its own core series only, and by the one furthest behind (review of #90).
+        return _max_date(st, "SELECT MIN(d) AS d FROM (SELECT MAX(date) AS d FROM index_daily "
+                             f"WHERE symbol IN ({', '.join(repr(x) for x in CBOE_CORE)}) GROUP BY symbol)") or (fr or {}).get("as_of")
     return (fr or {}).get("as_of")
 
 
@@ -90,7 +94,10 @@ def _status(rid: str, fr: dict | None, last: dict | None, as_of: str | None, now
         return {"state": "waiting", "text": "waiting", "tone": "warn", "why": (fr or {}).get("note")}
     if f_state == "optional" and not last:
         return {"state": "optional", "text": "optional", "tone": "dim", "why": "a manual tool; never needed"}
-    if not (fr or {}).get("last_ok") and not (last and last.get("state") in ("done", "partial")):
+    # A row with its own freshness record is judged by it alone: a shared step (market feeds seven sources) that ran
+    # "done" says nothing about a sub-source that never wrote (review of #90). Only step-only rows fall back to the step.
+    own = fr is not None
+    if not (fr or {}).get("last_ok") and (own or not (last and last.get("state") in ("done", "partial"))):
         return {"state": "never", "text": "never", "tone": "bad", "why": "never refreshed on this hub"}
     if as_of and (rid in DAILY or len(as_of) == 10):
         n = clock.sessions_behind(as_of, now)
@@ -102,15 +109,6 @@ def _status(rid: str, fr: dict | None, last: dict | None, as_of: str | None, now
     if (last or {}).get("state") == "partial":
         return {"state": "fresh", "text": "partial", "tone": "warn", "why": last.get("detail")}
     return {"state": "fresh", "text": "fresh", "tone": "ok", "why": None}
-
-
-def _later(a: str | None, b: str | None) -> str | None:
-    if not a or not b:
-        return a or b
-    try:
-        return a if datetime.fromisoformat(a) >= datetime.fromisoformat(b) else b
-    except ValueError:
-        return a
 
 
 def step_progress(s: dict, now_mono: float | None = None) -> float | None:
@@ -159,7 +157,8 @@ def rows(st, now: datetime | None = None) -> list[dict]:
             fr = {"state": "optional" if rid in OPTIONAL else "missing"}
         seen.add(fname)
         last = _step_last(step)
-        when = _later((fr or {}).get("last_ok"), (last or {}).get("at") if (last or {}).get("state") in ("done", "partial") else None)
+        step_at = (last or {}).get("at") if (last or {}).get("state") in ("done", "partial") else None
+        when = (fr or {}).get("last_ok") if fname else step_at   # own record only; step time for step-only rows
         as_of = _as_of(st, rid, fr)
         live = run.get(step) if step else None
         out.append({
