@@ -34,9 +34,9 @@ def test_board_ranks_every_row_on_one_scale_and_draws_five_lines():
     scores = [r["score"] for r in b["rows"]]
     assert scores == sorted(scores, reverse=True) and all(0 <= s <= 100 for s in scores)
     r = b["rows"][0]
-    # no backtest data here: history is missing, shown as None (never scored 0) and counted at the midpoint of its weight
+    # no backtest data here: history is missing, shown as None (never scored 0) and counted at a quarter of its weight
     assert r["parts"]["history"]["points"] is None and r["parts"]["history"]["raw"] is None
-    assert r["unmeasured"] == ["history"] and r["parts"]["history"]["neutral"] == 17.5 and r["measured_pct"] == 65
+    assert r["unmeasured"] == ["history"] and r["parts"]["history"]["neutral"] == 8.75 and r["measured_pct"] == 65
     assert abs(sum(p["out_of"] for p in r["parts"].values() if p["out_of"] is not None) - 100) < 0.5
     assert r["parts"]["edge"]["basis"] == "model" and r["parts"]["history"]["basis"] == "model, checked"
     assert r["legs"] and r["max_loss"] > 0 and 0 <= r["pop"] <= 1
@@ -207,9 +207,10 @@ def test_auto_refresh_only_in_session_with_tws(monkeypatch):
     assert asyncio.run(api.auto_tick(open_)) == []  # no TWS, nothing to do
 
 
-def test_missing_history_counts_at_the_midpoint_not_as_the_mean_of_the_rest():
+def test_missing_history_counts_at_a_quarter_not_as_the_mean_of_the_rest():
     """Gemini audit (9 Dec): re-weighting a missing history over the model parts let an untested shape outrank a tested
-    one with the same model numbers. Missing now counts at half its weight: not 0 (missing is not bad), not the mean."""
+    one with the same model numbers. Missing now counts at a quarter of its weight (10 Dec, was the midpoint): not 0
+    (missing is not bad), not the mean."""
     from trading_hub.index import board as B
     m = {"max_loss": 1000.0, "exp_pnl": 0.24 * 1000 * 10 / 100, "exit_days": 10, "pop": 0.6, "theta": 4.0}
     gates = [{"ok": True}]
@@ -217,7 +218,7 @@ def test_missing_history_counts_at_the_midpoint_not_as_the_mean_of_the_rest():
     good = B.score(m, 0.27, gates, False, B.WEIGHTS)       # tested, history 0.9 of full
     unk = B.score(m, None, gates, False, B.WEIGHTS)        # untested shape, same model numbers
     assert weak["score"] < unk["score"] < good["score"]
-    assert unk["parts"]["history"]["points"] is None and unk["parts"]["history"]["neutral"] == 17.5
+    assert unk["parts"]["history"]["points"] is None and unk["parts"]["history"]["neutral"] == 8.75
     assert unk["unmeasured"] == ["history"] and weak["unmeasured"] == [] and weak["parts"]["history"]["neutral"] is None
     # a fully-measured row scores exactly as before
     full = sum(B.WEIGHTS.values())
@@ -226,3 +227,25 @@ def test_missing_history_counts_at_the_midpoint_not_as_the_mean_of_the_rest():
     # among rows that all lack history, the order is the same as the old re-weighted score
     lo = B.score({**m, "theta": 1.0}, None, gates, False, B.WEIGHTS)
     assert lo["score"] < unk["score"]
+
+
+def test_untested_row_does_not_beat_a_tested_row_with_history_of_0075_a_day():
+    """Bhavik, 10 Dec: untested history counts at a quarter of its weight (8.75 of 35), the same as a tested history of
+    +0.075%/day (0.25 x FULL 0.30). An untested row must not outrank a tested row at or above that, same model numbers."""
+    from trading_hub.index import board as B
+    m = {"max_loss": 1000.0, "exp_pnl": 0.24 * 1000 * 10 / 100, "exit_days": 10, "pop": 0.6, "theta": 4.0}
+    gates = [{"ok": True}]
+    unk = B.score(m, None, gates, False, B.WEIGHTS)
+    assert B.NEUTRAL == 0.25 and B.FULL["history"] == 0.30
+    def exact(s):
+        return sum(p["points"] or 0.0 for p in s["parts"].values()) + s["neutral_points"]
+
+    same = B.score(m, 0.075, gates, False, B.WEIGHTS)
+    assert unk["score"] <= same["score"] and exact(unk) <= exact(same) + 1e-9
+    # before integer rounding the untested row is strictly behind from a little above +0.075%/day; the displayed
+    # integer score can tie (65 = 65 at 0.08) but never leads
+    for h in (0.08, 0.10, 0.15, 0.30):
+        t = B.score(m, h, gates, False, B.WEIGHTS)
+        assert exact(unk) < exact(t) and unk["score"] <= t["score"], h
+    # not a penalty either: a tested row with flat or negative history does not jump ahead of an untested one
+    assert B.score(m, 0.0, gates, False, B.WEIGHTS)["score"] < unk["score"]
