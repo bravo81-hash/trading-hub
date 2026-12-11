@@ -102,7 +102,7 @@ def test_stale_data_blocks_entries_in_market_hours():
 def test_no_go_outside_market_hours():
     v = C.verdict(_all_ok(), "Full size", live=False)
     assert v["state"] == "closed" and "plan only" in v["label"] and "full size" in v["why"]
-    assert S.card(S.CARDS[0], [_row()], v, {})["state"] == "wait"
+    assert S.card(S.CARDS[0], [_row()], v, {}, _fams())["state"] == "wait"
 
 
 def test_unknown_event_feed_is_missing_not_calm():
@@ -118,23 +118,52 @@ def _row(**kw):
 GO = {"state": "go", "size": "Full size", "label": "GO · full size"}
 
 
+def _fams(a14_spx="Full size", a14_rut="Full size", cal_rut="Full size", state="ok"):
+    st = lambda z: "fail" if z == C.STAND_ASIDE else state  # noqa: E731
+    return [{"family": "a14", "size": a14_spx, "state": st(a14_spx), "why": "a14",
+             "by_sym": {"SPX": {"size": a14_spx, "state": st(a14_spx), "why": "spx"}, "RUT": {"size": a14_rut, "state": st(a14_rut), "why": "rut"}}},
+            {"family": "f49", "size": "Quarter size", "state": "warn", "why": "f49"},
+            {"family": "cal", "size": "Full size", "state": "ok", "why": "cal",
+             "by_sym": {"SPX": {"size": "Full size", "state": "ok", "why": "c"}, "RUT": {"size": cal_rut, "state": st(cal_rut), "why": "cal rut"}}}]
+
+
 def test_cards():
+    """11 Dec (one verdict): a card's size is its family's size from the Check (snapshot.families), the same one the
+    header and Index show; stand aside there is a FAIL on the card, not a pass at some other size."""
     a14 = S.CARDS[0]
-    assert S.card(a14, [], GO, {})["state"] == "none"
-    assert S.card(a14, [_row()], GO, {"A14 SPX": {"size": "Half size"}})["state"] == "pass"
-    assert S.card(a14, [_row()], GO, {"A14 SPX": {"size": "Half size"}})["size"] == "Half size"
+    assert S.card(a14, [], GO, {}, _fams())["state"] == "none"
+    c = S.card(a14, [_row()], GO, {}, _fams(a14_spx="Half size"))
+    assert c["state"] == "pass" and c["size"] == "Half size"
     bad = _row(gates=[{"name": "VIX/VIX3M", "ok": False, "value": 0.93, "rule": "under 0.9"}])
-    c = S.card(a14, [bad], GO, {})
+    c = S.card(a14, [bad], GO, {}, _fams())
     assert c["state"] == "fail" and "VIX/VIX3M" in c["why"]
-    assert S.card(a14, [_row(gates=[{"name": "VIX9D/VIX", "ok": None}])], GO, {})["state"] == "wait"
-    assert S.card(a14, [_row(blocked=True, conflicts=[{"why": "same expiry held"}])], GO, {})["state"] == "fail"
-    assert S.card(a14, [_row(stale=True, stale_short="no chain")], GO, {})["state"] == "wait"
-    assert S.card(a14, [_row()], GO, {"A14 SPX": {"size": "Stand aside", "notes": ["backwardation"]}})["state"] == "wait"
-    assert S.card(a14, [_row()], {"state": "no_entries", "label": "Manage only"}, {})["state"] == "wait"
-    # RUT rows don't land on the SPX card; calendars take the per-symbol readiness size
-    assert S.card(a14, [_row(sym="RUT")], GO, {})["state"] == "none"
+    assert S.card(a14, [_row(gates=[{"name": "VIX9D/VIX", "ok": None}])], GO, {}, _fams())["state"] == "wait"
+    assert S.card(a14, [_row(blocked=True, conflicts=[{"why": "same expiry held"}])], GO, {}, _fams())["state"] == "fail"
+    assert S.card(a14, [_row(stale=True, stale_short="no chain")], GO, {}, _fams())["state"] == "wait"
+    c = S.card(a14, [_row()], GO, {}, _fams(a14_spx="Stand aside"))
+    assert c["state"] == "fail" and "stand aside" in c["why"]
+    assert S.card(a14, [_row()], {"state": "no_entries", "label": "Manage only"}, {}, _fams())["state"] == "wait"
+    assert S.card(a14, [_row()], GO, {}, None)["state"] == "wait"          # no family sizes: never a pass
+    # RUT rows don't land on the SPX card; calendars take the per-symbol size
+    assert S.card(a14, [_row(sym="RUT")], GO, {}, _fams())["state"] == "none"
     cal = next(c for c in S.CARDS if c["id"] == "cal")
-    assert S.card(cal, [_row(group="cal", sym="RUT")], GO, {"Calendar RUT": {"size": "Stand aside"}})["state"] == "wait"
+    assert S.card(cal, [_row(group="cal", sym="RUT")], GO, {}, _fams(cal_rut="Stand aside"))["state"] == "fail"
+    f49 = next(c for c in S.CARDS if c["id"] == "f49")
+    assert S.card(f49, [_row(group="f49")], GO, {}, _fams())["size"] == "Quarter size"
+
+
+def test_final_verdict_counts_only_passing_cards():
+    """11 Dec: "GO · F49, put BWB, fly only" over a put BWB card that said FAIL. The day's verdict names only the
+    structures whose card passes, and says No entry when none does."""
+    base = {"state": "go", "tone": "a", "label": "GO · F49, put BWB, fly only", "size": "Quarter size"}
+    cards = [{"id": "f49", "label": "F49 put fly", "state": "pass", "size": "Quarter size", "row": {"id": "f"}, "would_pass": True},
+             {"id": "put_bwb", "label": "Put BWB", "state": "fail", "why": "FLY verdict No", "row": {"id": "p"}}]
+    v = S.final_verdict(base, cards, True)
+    assert v["label"] == "GO · F49 put fly" and v["open"] == ["f49"] and v["size"] == "Quarter size"
+    v = S.final_verdict(base, [cards[1]], True)
+    assert v["state"] == "no_entries" and "FLY verdict No" in v["why"]
+    closed = S.final_verdict({"state": "closed", "label": "Market closed · plan only"}, cards, False)
+    assert closed["state"] == "closed" and "F49 put fly" in closed["why"]
 
 
 def test_log_store():

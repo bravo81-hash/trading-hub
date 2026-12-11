@@ -174,6 +174,7 @@ async def fetch(chain, strategy: str, settings: dict, account_mode: str, vix: fl
 
 def save(store, blob: dict) -> None:
     store.set_meta(META_KEY.format(f"{blob['strategy']}:{blob['account_mode']}"), json.dumps(blob))
+    store.set_meta(f"fly_chain_ts:{blob['strategy']}:{blob['account_mode']}", str(blob.get("ts") or ""))  # decision snapshot key
 
 
 def load(store, strategy: str, account_mode: str) -> dict | None:

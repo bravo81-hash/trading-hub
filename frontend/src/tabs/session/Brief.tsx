@@ -30,7 +30,7 @@ export function Brief() {
   const book = useGet(`/api/risk/book?${aq}`);
   const pnlR = useGet("/api/pnl");
   const pos = useGet("/api/positions");
-  const pick = useGet(`/api/index/pick?${aq}`);
+  const dec = useGet(`/api/decision?${aq}`);   // 11 Dec: the one verdict (same as Check, Enter, Index Trades, header)
   const heads = useGet("/api/desk/heads");
   const text = useGet("/api/desk/tws-text");
   const fly = useGet(`/api/index/fly/overview?${aq}`);
@@ -69,7 +69,7 @@ export function Brief() {
   const risk = acctLim?.a14 ? { val: acctLim.a14.worst_pct, lim: acctLim.a14.lim, what: "A14 worst case" }
     : acctLim?.stress ? { val: acctLim.stress.pct, lim: acctLim.stress.limit, what: `${acctLim.stress.move}% day` } : null;
 
-  const pk = pick.data?.pick;
+  const dv = dec.data?.verdict;
   // The whole book against an index move (today's curve), so the empty half of the panel shows the book's shape.
   const bk = book.data?.status === "ok" && Array.isArray(book.data.xs) ? book.data : null;
   const bookOpt = useMemo<echarts.EChartsOption>(() => {
@@ -106,9 +106,10 @@ export function Brief() {
           value={recon ? (drift ? `${drift} to check` : "Matched") : null} why={W(pos, "positions not checked yet")} valueClass={recon && !drift ? "up" : undefined}
           sub={recon ? <>{recon.ghost_trades?.length ? <Pill tone="a">{recon.ghost_trades.length} ghost</Pill> : <Pill tone="g">0 ghost</Pill>} {recon.unsettled_trades?.length ? <Pill tone="a">{recon.unsettled_trades.length} unsettled</Pill> : null}</> : undefined}
           onClick={() => go("positions")} />
-        <Tile label="Today's pick" info="The Index board's best A14 put BWB or calendar for this account. Heuristic score; the gates decide (Enter step)."
-          value={pk ? `${pk.sym} ${pk.structure === "bwb" ? "put BWB" : "put calendar"}` : null} why={pick.data?.error ?? W(pick, "no candidate on the chain")}
-          sub={pk ? <><Tag kind="heuristic" /> {pk.checks_ok ? "every check passes" : "best partial"}</> : undefined} onClick={() => go("session", "enter")} />
+        <Tile label="Today" info="The day's one verdict: the same cards, sizes and verdict Session Check and Enter, Index Trades and the header show (one decision snapshot)."
+          value={dv?.label ?? null} why={W(dec, "decision not built yet")}
+          valueClass={({ g: "up", r: "dn", a: "wa" } as Record<string, string>)[dv?.tone ?? ""]}
+          sub={dv ? <span title={dv.why}>{dv.why}</span> : undefined} onClick={() => go("session", "enter")} />
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.25fr) minmax(0, 1fr)", gap: 10, minHeight: 0 }}>
         <div className="panel" style={{ display: "flex", flexDirection: "column", minHeight: 0, overflow: "hidden" }}>

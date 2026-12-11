@@ -219,8 +219,9 @@ def _all(checks) -> bool | None:
 def strategy_gates(store, symbol, pairs, entry_days: dict | None = None, now=None) -> list[dict]:
     """Rule checks from Calendar-Scanner's STRATEGIES.md plus VIX/VIX3M below 0.90, the index above its 20-day
     average and no high-impact release within 3 days. Informational only."""
-    df = store.cboe_curve_frame()
-    vix, vix3m = (float(df["VIX"].iloc[-1]), float(df["VIX3M"].iloc[-1])) if len(df) else (None, None)
+    from trading_hub.index import board
+    V = board.vol_now(store, now=now)  # 11 Dec: the one reading (live with the chain, else the newest closes pair)
+    vix, vix3m = V["vix"], V["vix3m"]
     known = vix is not None and vix3m is not None
     backwardation = (vix > vix3m) if known else None
     ivts = vix / vix3m if known and vix3m else None
@@ -229,7 +230,7 @@ def strategy_gates(store, symbol, pairs, entry_days: dict | None = None, now=Non
     tr = (vix_readiness.trend(store, symbol) or {}).get("vs_sma20")
     quiet = False if ev else (True if feed.get("state") == "ok" else None)
     no_back = _check("VIX below VIX3M (no backwardation)", None if backwardation is None else not backwardation,
-                     f"VIX {vix:.2f} / VIX3M {vix3m:.2f}" if known else "–")
+                     f"VIX {vix:.2f} / VIX3M {vix3m:.2f} ({'live' if V['src'] == 'live' else 'close ' + str(V['asof'])})" if known else "–")
     common = [_check("VIX/VIX3M below 0.90 (since 2009, calendars entered at 0.90+ lost on average; model)",
                      None if ivts is None else ivts < 0.90, f"{ivts:.3f} · {band['label']}" if ivts else "–"),
               _check(f"{symbol} above its 20-day average (below it, calendars lost on average since 2009; model)",

@@ -106,21 +106,18 @@ def get_vixcond() -> dict:
 
 @router.get("/readiness")  # D3
 def get_readiness() -> dict:
-    s = store()
-    ev, feed = econ.big_events(s)
-    out = _run(vr.readiness_now, s, events=ev, events_feed=feed, live=_live_vol())
-    if isinstance(out, dict) and isinstance(out.get("asof"), dict):
-        out["asof"] = {**out["asof"], "behind": {k: v for k, v in _behind({"closes": out["asof"].get("closes"),
-                       "vol": None if out["asof"].get("vol_live") else out["asof"].get("vol")}).items()}}
-    return out
+    """11 Dec: the decision snapshot's readiness (the same object Session and Index read), with its id."""
+    from trading_hub import snapshot
+    snap = snapshot.get(state.get())
+    return {**snap.readiness, "snapshot": snap.meta()} if isinstance(snap.readiness, dict) else snap.readiness
 
 
 def _live_vol() -> dict | None:
     """11 Dec: the index chain's live VIX levels (None outside a current chain), so readiness and the gates agree."""
     try:
-        from trading_hub.index import a14, board
+        from trading_hub.index import board
         from trading_hub.index import service as IS
-        return board.live_vol(a14.load_chain(IS.store_of(state.get())))
+        return board.vol_now(IS.store_of(state.get()))
     except Exception:  # noqa: BLE001 - no chain: readiness uses closes, as before
         return None
 

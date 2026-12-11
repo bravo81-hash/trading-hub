@@ -89,8 +89,12 @@ async def fetch_chain(chain, symbols=("SPX", "RUT"), dte_min=7, dte_max=110, now
     return out
 
 
+TS_KEY = "index_chain_ts"  # the chain's fetch time on its own, so the decision snapshot's key needn't parse the blob
+
+
 def save_chain(store, blob: dict) -> None:
     store.set_meta(META_KEY, json.dumps(blob))
+    store.set_meta(TS_KEY, str(blob.get("ts") or ""))
 
 
 def load_chain(store) -> dict | None:
@@ -320,12 +324,14 @@ def legs(cls: str, expiry: str, K) -> list[dict]:
 
 
 # from: OD desk/a14.py:296 (_hist_scores; backtest data passed in)
-def hist_scores(cands: list[dict], D: dict | None) -> dict:
-    """Each candidate replayed since 2009 (review/backtest.shape_score) in today's VIX/VIX3M band. Adds hist_* fields."""
+def hist_scores(cands: list[dict], D: dict | None, ivts: float | None = None) -> dict:
+    """Each candidate replayed since 2009 (review/backtest.shape_score) in today's VIX/VIX3M band. Adds hist_* fields.
+    ``ivts``: today's reading from the snapshot (board.vol_now), so the band is the one every gate uses; without it,
+    the last close in the backtest data."""
     from trading_hub.review import backtest
     if D is None:
         return {"error": "Backtest data not loaded (index history from Market is needed)."}
-    band = backtest.ivts_band(float(D["vix"][-1] / D["vix3m"][-1]))
+    band = backtest.ivts_band(float(ivts if ivts else D["vix"][-1] / D["vix3m"][-1]))
     sds: dict = {}
     for c in cands:
         k = (c["sym"], int(c["dte"]))

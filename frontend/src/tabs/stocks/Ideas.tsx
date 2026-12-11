@@ -152,17 +152,27 @@ function FindProgress({ job, mmss }: { job: J; mmss: (s: number) => string }) {
 function BuiltAt({ d }: { d: J }) {
   const t = d.built_at ? new Date(d.built_at) : null;
   const when = t ? t.toLocaleString("en-US", { timeZone: "America/New_York", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false }) + " ET" : null;
-  const why = d.stale ? (d.restored ? "kept from before the hub restart" : `older than the last session (${d.last_session})`) : null;
+  // 11 Dec: in market hours the ideas must hold today's forming bar; say which bar the list is built on.
+  const bar = d.last_bar ? String(d.last_bar).slice(5, 10) : null;
+  const why = d.stale ? (d.restored ? "kept from before the hub restart"
+    : d.today_missing ? `no bar for today: newest candle ${bar}. The hub re-runs Find ideas in the session`
+    : d.sessions_behind ? `newest candle ${bar}, ${d.sessions_behind} session${d.sessions_behind === 1 ? "" : "s"} behind`
+    : `older than the last session (${d.last_session})`) : null;
   return (
     <span className={`built-at ${d.stale ? "stale" : ""}`} title={`${d.at ?? ""}${why ? `\nStale: ${why}. Press Find ideas for today's.` : ""}`}>
       {d.stale && "⚠ "}built {when ?? <Missing why="this build has no time on it" />}{why && <> · {why}</>}
+      {!d.stale && d.intraday && <> · <span className="wa" title="Today's candle is still forming: high, low, close and volume move until 16:00 ET">intraday · forming bar</span></>}
       <span className="muted"> · {d.data_source ?? ""} · {d.account}{d.demo && <> · <Tag kind="model" /> demo</>}</span>
     </span>
   );
 }
 
 function IvCell({ iv }: { iv: J }) {
-  if (iv?.pctile == null) return <span className="muted" title={iv?.pct_why ?? ""}>— <span style={{ fontSize: 11 }} title="IV ÷ HV60 while the percentile builds up">{iv?.ratio != null ? `${num(iv.ratio, 2)}×` : ""}</span></span>;
+  // 11 Dec: a bare "—" next to a ratio read as a broken percentile. While the percentile builds up, show what IS known
+  // (IV ÷ HV, labelled) and say the percentile is still building; with neither, a plain missing mark with the reason.
+  if (iv?.pctile == null) return iv?.ratio != null
+    ? <span className="muted" title={`IV percentile not known yet: ${iv?.pct_why ?? "too little IV history"}. Showing IV ÷ HV instead.`}>IV/HV <b>{num(iv.ratio, 2)}×</b></span>
+    : <Missing why={iv?.pct_why ?? "no IV history"} />;
   return <span title={`IV percentile ${num(iv.pctile, 0)} (${iv.pct_source}); IV rank ${iv.rank != null ? num(iv.rank, 0) : "—"}`}>
     <b className={iv.pctile >= 70 ? "dn" : iv.pctile <= 30 ? "up" : ""}>{num(iv.pctile, 0)}</b>
     <span className="muted" style={{ fontSize: 11 }}> rk {iv.rank != null ? num(iv.rank, 0) : "—"}</span></span>;

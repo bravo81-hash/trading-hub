@@ -146,10 +146,12 @@ def decorate(st, cands: list[dict], underlying: str, account: str, scope: str | 
 
 def readiness_sizes(store: Store) -> dict:
     """{SPX|RUT: readiness size} from C4's readiness bar (its "A14 SPX" / "A14 RUT" rows); {} when it can't be read."""
+    from trading_hub.index import board
     from trading_hub.market import econ
     try:
         ev, feed = econ.big_events(store)
-        v = vix_readiness.readiness_now(store, events=ev, events_feed=feed)
+        # 11 Dec (one verdict): with the same live VIX reading as the header and the gates (was the last close)
+        v = vix_readiness.readiness_now(store, events=ev, events_feed=feed, live=board.vol_now(store))
     except Exception:  # noqa: BLE001
         return {}
     out = {}

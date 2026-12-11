@@ -16,20 +16,18 @@ def test_ts_gate_by_family():
 
 
 def test_ratio_never_mixes_live_and_close():
+    """vol_now: VIX live without VIX3M live = both closes from one date; the newest date BOTH have (11 Dec)."""
+    import pandas as pd
+
     class St:
-        def series(self, sym):
-            import pandas as pd
-            return pd.Series({"2026-12-08": {"VIX": 20.0, "VIX3M": 21.0}[sym]})
-    import trading_hub.index.board as BB
-    orig = BB._last
-    BB._last = lambda store, sym: {"VIX": 20.0, "VIX3M": 21.0}[sym]
-    try:
-        r, src, a, b = B.vol_ratio(St(), {"vol": {"VIX": 25.0}}, "VIX", "VIX3M")   # VIX live, VIX3M not: use both closes
-        assert src == "close" and (a, b) == (20.0, 21.0)
-        r, src, a, b = B.vol_ratio(St(), {"vol": {"VIX": 25.0, "VIX3M": 26.0}}, "VIX", "VIX3M")
-        assert src == "live" and round(r, 4) == round(25 / 26, 4)
-    finally:
-        BB._last = orig
+        def dseries(self, sym):
+            return {"VIX": pd.Series([19.0, 20.0, 30.0], index=pd.to_datetime(["2026-12-07", "2026-12-08", "2026-12-09"])),
+                    "VIX3M": pd.Series([20.0, 21.0], index=pd.to_datetime(["2026-12-07", "2026-12-08"]))}.get(sym, pd.Series(dtype=float))
+    r, src, a, b = B.vol_ratio(St(), {"vol": {"VIX": 25.0}}, "VIX", "VIX3M")   # VIX live, VIX3M not: use both closes
+    assert src == "close" and (a, b) == (20.0, 21.0)                            # 8 Dec for both, never VIX 9 Dec / VIX3M 8 Dec
+    from trading_hub.core import clock
+    r, src, a, b = B.vol_ratio(St(), {"ts": clock.now_et().isoformat(), "vol": {"VIX": 25.0, "VIX3M": 26.0}}, "VIX", "VIX3M")
+    assert src == "live" and round(r, 4) == round(25 / 26, 4)
 
 
 def _rd(size, sitout=False):

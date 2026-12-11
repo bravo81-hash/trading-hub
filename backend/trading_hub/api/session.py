@@ -33,10 +33,7 @@ async def get_manage(account: str | None = None) -> dict:
 
 @router.get("/enter")  # step 3
 async def get_enter(account: str | None = None) -> dict:
-    def run():
-        c = service.check_payload(_acct(account))
-        return {**service.enter_payload(_acct(account), c["verdict"], c["strategies"]), "verdict": c["verdict"]}
-    return _clean(await run_in_threadpool(run))
+    return _clean(await run_in_threadpool(service.enter_payload, _acct(account)))
 
 
 @router.get("/wrap")  # step 4

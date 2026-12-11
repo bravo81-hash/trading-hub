@@ -9,7 +9,8 @@ import { ContextStrip } from "./shell/ContextStrip";
 import { StatusBar } from "./shell/StatusBar";
 import { TopBar } from "./shell/TopBar";
 import { KNOWN } from "./shell/tabs";
-import type { Fresh, Shell } from "./shell/types";
+import type { Shell } from "./shell/types";
+import type { SourcesPayload } from "./tabs/system/sources";
 import { useKeys } from "./shell/useKeys";
 
 const PAGES: Record<string, React.LazyExoticComponent<() => JSX.Element>> = {
@@ -37,7 +38,7 @@ function useTheme(): [string, () => void] {
 export default function App() {
   const route = useRoute();
   const [shell, setShell] = useState<Shell | null>(null);
-  const [fresh, setFresh] = useState<Fresh[] | null>(null);
+  const [fresh, setFresh] = useState<SourcesPayload | null>(null);
   const [account, setAccount] = useState<string>("");
   const [drawer, setDrawer] = useState<{ title: ReactNode; sub?: ReactNode; body: ReactNode; wide?: boolean } | null>(null);
   const [palette, setPalette] = useState(false);
@@ -57,6 +58,9 @@ export default function App() {
   const [, toggleTheme] = useTheme();
   // When the last-hour window opens while the page is open, go to Session once (Bhavik 5 Dec 2026).
   const phase = useRef<string | null>(null);
+  // 11 Dec 2026 (one verdict): the server builds one decision snapshot per set of inputs. When a new one appears
+  // (a chain fetch, a refresh, positions), every panel reloads together, so no two panels show two different moments.
+  const snapId = useRef<string | null>(null);
 
   useEffect(() => {
     // Every 30 s: clocks, session phase, last-hour countdown, TWS and freshness.
@@ -64,12 +68,15 @@ export default function App() {
       getJSON<Shell>("/api/shell").then((s) => {
         setShell(s);
         setToken(s.token);
+        const sid = s.snapshot?.id ?? null;
+        if (sid && snapId.current && sid !== snapId.current) { snapId.current = sid; setTick((t) => t + 1); return; }
+        if (sid) snapId.current = sid;
         setAccount((a) => a || s.account);
         if (!KNOWN.has(location.hash.replace(/^#/, "").split("/")[0]) && location.hash !== "#kit") go(s.landing);
         else if (s.session === "last_hour" && phase.current !== null && phase.current !== "last_hour") go("session");
         phase.current = s.session;
       }).catch(() => { setShell(null); if (!location.hash) go("session"); });
-      getJSON<Fresh[]>("/api/freshness").then(setFresh).catch(() => setFresh(null));
+      getJSON<SourcesPayload>("/api/system/sources").then(setFresh).catch(() => setFresh(null));
     };
     load();
     const id = window.setInterval(load, 30_000);

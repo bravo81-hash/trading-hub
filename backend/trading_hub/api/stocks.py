@@ -485,7 +485,17 @@ def built_freshness(at_iso: str | None, restored: bool = False, now=None, last_b
         stale = behind > 0
     else:
         stale = (at_iso[:10] < last) if at_iso else restored
-    return {"built_at": at_iso, "last_session": last, "stale": stale, "last_bar": lb, "sessions_behind": behind}
+    # 11 Dec (one verdict): in market hours the ideas must hold TODAY's forming bar. Judged against the last finished
+    # session alone, yesterday's candle read "fresh" all session (XLE showed 10 Dec until after the 11 Dec close).
+    t = clock.now_et(now)
+    live = clock.session_phase(t) in ("open", "last_hour")
+    today = clock.us_date(t).isoformat()
+    no_today = bool(live and lb and lb < today)
+    if no_today or (live and not lb and at_iso and at_iso[:10] < today):
+        stale = True
+    return {"built_at": at_iso, "last_session": last, "stale": stale, "last_bar": lb, "sessions_behind": behind,
+            "expects": "today's forming bar" if live else "the last close", "today_missing": no_today,
+            "intraday": bool(live and lb == today)}
 
 
 @router.get("/ideas/graph")

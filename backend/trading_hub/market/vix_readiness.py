@@ -560,6 +560,20 @@ def apply_live(V: dict, live: dict | None) -> dict:
     conditions stay on daily closes. `asof` says which reading is from when."""
     r = V["readings"]
     r["asof"] = {"closes": r.get("date"), "vol": r.get("date"), "vol_live": False}
+    if live and "term" in live:
+        # 11 Dec (one verdict): a full index.board.vol_now reading, live or closes. Readiness shows exactly that
+        # reading (the closes pair can be a newer date than this frame's last full row), so no tab can show another.
+        if not live.get("vix") or not live.get("vix3m"):
+            return V
+        is_live = live.get("src") == "live"
+        r["vix"], r["ivts"] = float(live["vix"]), float(live["term"])
+        if live.get("front") is not None:
+            r["r9"] = float(live["front"])
+        r["asof"] = {"closes": r.get("date"), "vol": str(live.get("asof") or ""), "vol_live": is_live}
+        if "bucket_stats" in V:
+            V["bucket"] = vix_bucket(r["vix"], V["bucket_stats"], live=is_live)
+            V["size"], V["size_why"], V["unknown"] = size_call(V["conditions"], V["bucket"])
+        return V
     if not live or not live.get("vix") or not live.get("vix3m"):
         return V
     r["vix"] = float(live["vix"])

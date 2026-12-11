@@ -164,8 +164,10 @@ def _state(rules: list[dict], verdict: dict | None) -> str:
 def build(st, account: str | None = None) -> dict:
     store = S.store_of(st)
     blob = a14.load_chain(store)
-    term, src, v, v3 = B.vol_ratio(store, blob, "VIX", "VIX3M")  # one source per ratio, never live over a close
-    front, _, v9, _ = B.vol_ratio(store, blob, "VIX9D", "VIX")
+    from trading_hub import snapshot
+    V = snapshot.get(st).vol or None  # 11 Dec: the decision snapshot's one reading, as every other tab
+    term, src, v, v3 = B.vol_ratio(store, blob, "VIX", "VIX3M", V)  # one source per ratio, never live over a close
+    front, _, v9, _ = B.vol_ratio(store, blob, "VIX9D", "VIX", V)
     term, front = _ratio(term, 1.0), _ratio(front, 1.0)
     sk = B._last(store, "SKEW")
     t_ok = None if term is None else term < B.TS_MAX

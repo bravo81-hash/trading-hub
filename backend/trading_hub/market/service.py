@@ -46,6 +46,16 @@ def refresh_yahoo(store, fresh=None, download=None, symbols=None, period="2y") -
     return n
 
 
+VIX_MIRROR = {"^VIX": "VIX", "^VIX3M": "VIX3M", "^VIX9D": "VIX9D"}
+
+
+def refresh_vix_closes(store, download=None, now=None) -> dict:
+    """11 Dec: Yahoo's VIX-family closes for sessions CBOE hasn't posted yet (store.fill_vix_provisional)."""
+    rows = yfinance_src.fetch_bars(list(VIX_MIRROR), "1mo", download)
+    n = store.fill_vix_provisional([(VIX_MIRROR[r[0]], r[1], r[5]) for r in rows if r[0] in VIX_MIRROR], now)
+    return {"rows": n}
+
+
 def refresh_breadth(store, fresh=None, get=None, download=None, now=None) -> dict:
     sp, ndx = report(fresh, "members", lambda: memberships.fetch_members(get))
 
@@ -65,6 +75,7 @@ def refresh_all(store, fresh=None, get=None, download=None, now=None, breadth=Tr
     steps = [("cboe", lambda: refresh_cboe(store, fresh, get, now)),
              ("yahoo", lambda: refresh_yahoo(store, fresh, download)),
              ("history", lambda: refresh_yahoo(store, fresh, download, HISTORY, "max")),
+             ("vix_closes", lambda: refresh_vix_closes(store, download, now)),
              ("calendar", lambda: econ.refresh(store, fresh, get, now) or "ok")]
     if breadth:
         steps.append(("breadth", lambda: refresh_breadth(store, fresh, get, download, now)))

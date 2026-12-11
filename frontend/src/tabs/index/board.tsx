@@ -72,25 +72,36 @@ export function BoardView() {
         ))}
         <Tile label="VIX / VIX3M" value={ok(cx.vix) && ok(cx.vix3m) ? `${num(cx.vix, 1)} / ${num(cx.vix3m, 1)}` : null} why="VIX history not loaded (Market refresh)"
           sub={ok(cx.vix) && ok(cx.vix3m) ? `ratio ${(cx.vix / cx.vix3m).toFixed(2)}${cx.vix / cx.vix3m >= 0.90 ? ": gate fails (0.90+)" : ": contango"} · ${cx.vix_src === "live" ? "live" : "last close"}` : undefined} />
-        <Tile label="Size today (A14)" value={cx.sizes && (cx.sizes.SPX || cx.sizes.RUT) ? `${cx.sizes.SPX ?? "—"} · ${cx.sizes.RUT ?? "—"}` : null} why="readiness not computed (Market refresh)" sub="SPX · RUT" />
+        <Tile label="Today" value={d.verdict?.label ?? null} why="decision not built yet"
+          valueClass={({ g: "up", r: "dn", a: "wa" } as Record<string, string>)[d.verdict?.tone ?? ""]}
+          sub={<span title={d.verdict?.why}>{d.verdict?.why ?? ""}</span>} />
         <Tile label="Events, next 3 weeks" value={cx.events ? (cx.events.length ? cx.events.slice(0, 2).map((e: J) => e.name.replace(/ \(.*\)/, "").replace(/ decision$/, "")).join(" · ") : "none") : null}
           why="economic calendar not loaded" sub={cx.events?.length ? cx.events.slice(0, 2).map((e: J) => e.date.slice(5)).join(" · ") + " (ET)" : undefined} />
         <Tile label="A14 entry day" value={cx.entry_day ? "Yes" : "No"} valueClass={cx.entry_day ? "up" : "muted"}
           sub={<span className={cx.chain_behind ? "dn" : undefined}>chain {d.chain_ts ? `${d.chain_ts.slice(5, 10)} ${d.chain_ts.slice(11, 16)} ET` : "not fetched"}{ok(cx.chain_age_min) ? ` · ${cx.chain_age_min < 90 ? `${Math.round(cx.chain_age_min)} min` : `${Math.round(cx.chain_age_min / 60)} h`} old` : ""}</span>} />
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 10 }}>
-        {(d.picks ?? []).map((p: J) => (
-          <button key={p.group} className="panel" onClick={() => pick(p.id)} disabled={!p.id}
-            style={{ textAlign: "left", display: "flex", gap: 10, alignItems: "center", borderColor: cur && p.id === cur.id ? "var(--blue)" : undefined, cursor: p.id ? "pointer" : "default" }}>
-            {p.id && <Spark r={d.rows.find((r: J) => r.id === p.id)} />}
-            <div style={{ minWidth: 0 }}>
-              <div className="muted" style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: ".04em" }}>{p.label}</div>
-              <div style={{ fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{p.what ?? "—"}</div>
-              <div style={{ fontSize: 12, color: `var(--${p.tone === "g" ? "green" : p.tone === "r" ? "red" : p.tone === "a" ? "amber" : "muted"})` }}>{p.verdict}</div>
-            </div>
-          </button>
-        ))}
+      {/* 11 Dec 2026 (one verdict): the same six strategy cards, sizes and states Session Check/Enter and the header show
+          (one decision snapshot). The board's own ranking is the list below; it never names a second pick. */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(6, minmax(0, 1fr))", gap: 10 }}>
+        {(d.cards ?? []).map((c: J) => {
+          const r = c.row;
+          const tone = c.state === "pass" ? "green" : c.state === "fail" ? "red" : c.state === "wait" ? "amber" : "muted";
+          return (
+            <button key={c.id} className="panel" onClick={() => pick(r?.id ?? null)} disabled={!r}
+              title={`${c.label}: ${c.why}`}
+              style={{ textAlign: "left", display: "flex", gap: 8, alignItems: "center", minWidth: 0, borderColor: cur && r && r.id === cur.id ? "var(--blue)" : undefined, cursor: r ? "pointer" : "default" }}>
+              {r && <Spark r={d.rows.find((x: J) => x.id === r.id)} />}
+              <div style={{ minWidth: 0 }}>
+                <div className="muted" style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: ".04em", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                  {c.label}{c.size ? ` · ${String(c.size).replace(/ size$/i, "").toLowerCase()}` : ""}</div>
+                <div style={{ fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r ? `${r.sym} ${r.strikes}` : "—"}</div>
+                <div style={{ fontSize: 12, color: `var(--${tone})`, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                  {c.state === "pass" ? "PASS" : c.state === "fail" ? "FAIL" : c.state === "wait" ? "WAIT" : "NONE"} · {c.why}</div>
+              </div>
+            </button>
+          );
+        })}
       </div>
 
       <div style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: "minmax(0, 1.3fr) minmax(0, 1fr)", gap: 10 }}>
@@ -105,6 +116,9 @@ export function BoardView() {
             </span>
           </div>
           {cx.chain_behind && <div className="dn" style={{ fontSize: 12, fontWeight: 600 }}>⚠ Not live: {cx.chain_behind_why}. Check TWS, or press Fetch chains.</div>}
+          {(d.rejected?.length ?? 0) > 0 && <div className="wa" style={{ fontSize: 12, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
+            title={d.rejected.slice(0, 12).map((x: J) => `${x.sym} ${x.strikes ?? ""} ${x.kind ?? x.family ?? ""}: ${x.why}`).join("\n")}>
+            ⚠ {d.rejected.length} quote{d.rejected.length === 1 ? "" : "s"} rejected as impossible (credit calendar, $0 risk or 100% P(profit)): not ranked.</div>}
           {d.rows.some((r: J) => r.stale) && <div className="dn" style={{ fontSize: 12, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
             title={[...new Set(d.rows.filter((r: J) => r.stale).map((r: J) => r.stale_why))].join("\n")}>
             ⚠ {d.rows.filter((r: J) => r.stale).length} of {d.rows.length} rows not rated: chain from before today's session or FLY model prices. Press Fetch chains.</div>}

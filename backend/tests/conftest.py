@@ -12,7 +12,8 @@ def hub_root(tmp_path, monkeypatch):
     shutil.copy(REPO / "settings.example.yaml", tmp_path / "settings.example.yaml")
     (tmp_path / "settings.local.yaml").write_text("tws:\n  autoconnect: false\nlegacy:\n  enabled: false\n")
     monkeypatch.setenv("TRADING_HUB_ROOT", str(tmp_path))
-    from trading_hub import state
+    from trading_hub import snapshot, state
+    monkeypatch.setattr(snapshot, "BACKGROUND", False)
     state.reset()
     yield tmp_path
     state.reset()
