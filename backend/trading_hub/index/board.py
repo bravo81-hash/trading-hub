@@ -18,7 +18,9 @@ and alerts when VIX/VIX3M has moved to a worse band since an open A14/F49 was en
 """
 from __future__ import annotations
 
+import contextlib
 import math
+import threading
 from datetime import datetime, timedelta
 
 from trading_hub.core import clock
@@ -216,6 +218,21 @@ def _close_pair(store, num: str, den: str):
     return float(a[d]), float(b[d]), d.strftime("%Y-%m-%d") if hasattr(d, "strftime") else str(d)[:10]
 
 
+_PIN = threading.local()
+
+
+@contextlib.contextmanager
+def pinned(V: dict | None):
+    """While a decision snapshot is built (snapshot.py), every vol_now() in this thread returns ITS reading, so a chain
+    that lands mid-build can't give the FLY regime, a calendar gate or the board a second VIX (Gemini 12 Dec)."""
+    prev = getattr(_PIN, "V", None)
+    _PIN.V = V
+    try:
+        yield
+    finally:
+        _PIN.V = prev
+
+
 def vol_now(store, blob=None, now: datetime | None = None) -> dict:
     """11 Dec 2026 (one verdict): THE VIX / VIX3M / VIX9D reading for today's decisions. Every gate, size, score band,
     readiness row, FLY regime, calendar rule and the header read this, so no two places can show two term structures.
@@ -223,6 +240,9 @@ def vol_now(store, blob=None, now: datetime | None = None) -> dict:
     Live (levels fetched with the current session's index chain) when there is one; else the newest daily closes,
     with VIX and VIX3M from the same date (never a live VIX over yesterday's VIX3M). VIX9D/VIX follows the same rule:
     live only when the chain read VIX9D too, else the closes pair. Every field says its source and as-of."""
+    pin = getattr(_PIN, "V", None)
+    if pin:
+        return dict(pin)
     if blob is None:
         from . import a14 as _a14
         try:

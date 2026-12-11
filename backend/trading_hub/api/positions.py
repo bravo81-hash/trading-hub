@@ -37,6 +37,8 @@ async def check_now() -> dict:
             st.fresh.failed("ibkr_positions", str(exc))
             raise HTTPException(502, f"IBKR snapshot failed: {exc}") from exc
     st.extras["positions"] = res
+    from trading_hub import snapshot
+    snapshot.bump_input(st, "positions")
     st.fresh.ok("ibkr_positions")
     if res.get("one"):
         st.fresh.ok("one_report", res["one"]["file"])
