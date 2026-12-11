@@ -63,8 +63,10 @@ class MarketSnapshot:
         return VolTerm(vix=last(self.vix), vix9d=last(self.vix9d), vix3m=last(self.vix3m), vix6m=last(self.vix6m))
 
 
-def snapshot_from_store(store, settings: dict, live_spot: float | None = None) -> MarketSnapshot:
-    """SPX bars (^GSPC) and the VIX family from C4's tables. Raises LookupError when SPX or VIX is missing."""
+def snapshot_from_store(store, settings: dict, live_spot: float | None = None, V: dict | None = None) -> MarketSnapshot:
+    """SPX bars (^GSPC) and the VIX family from C4's tables. Raises LookupError when SPX or VIX is missing.
+    ``V``: the decision snapshot's vol_now reading; read here only when a caller has none (a chain landing mid-build
+    must not give FLY a different reading from the board it is part of)."""
     spx = store.bars("^GSPC")
     if len(spx) < 210:
         raise LookupError("SPX daily history (^GSPC, 210+ days) is not loaded yet: run the Market refresh")
@@ -75,7 +77,7 @@ def snapshot_from_store(store, settings: dict, live_spot: float | None = None) -
     p = settings.get("pricing") or {}
     vix9d, vix3m = store.dseries("VIX9D"), store.dseries("VIX3M")
     source, notes = "C4 index history", []
-    V = _vol_now(store)
+    V = V if V is not None else _vol_now(store)
     if V and V.get("src") == "live":
         # 11 Dec 2026 (one verdict): FLY's regime and conditions read today's live VIX levels, the same reading every gate,
         # the header and the Rule cards use (index.board.vol_now), not the last CBOE close (a day behind after the bell).

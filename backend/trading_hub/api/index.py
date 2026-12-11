@@ -181,26 +181,30 @@ def get_calendar_curve(symbol: str, front: str = Query(..., pattern=r"^\d{8}$"),
 def get_pick(account: str | None = None, exit_days: int = Query(14, ge=1, le=60),
              vol_basis: str = Query("rv20", pattern="^(rv20|iv)$")) -> dict:
     st = state.get()
+    from trading_hub import snapshot
+    dec = snapshot.for_account(st, account)  # 11 Dec: the one verdict; this model's ranking is detail under it
+    V = dec["board"].get("vol") or snapshot.get(st).vol or None
     # One computation at a time, reused for PICK_TTL_S: seen live, re-polls of a slow pick stacked up in worker
     # threads until every other page waited behind them. Waiting requests get the result the first one made.
-    # a new chain fetch or another database (tests) is a new result; journal/positions changes wait out the TTL
-    key = (st.con, exit_days, vol_basis, hash(S.store_of(st).get_meta(a14.META_KEY) or ""))
+    # Keyed on the decision snapshot (12 Dec, Gemini on #92): a new chain, a session rollover or new VIX closes is
+    # a new snapshot and so a new pick, never the old pick's vol and gates under the new snapshot's verdict.
+    # Only a TTL refresh of the same snapshot is answered stale-while-revalidate.
+    key = (st.con, exit_days, vol_basis, dec["snapshot"]["id"], hash(S.store_of(st).get_meta(a14.META_KEY) or ""))
     hit = _PICK.get(key)
     if hit and time.monotonic() - hit[0] >= PICK_TTL_S and not _PICK_LOCK.locked():
         # out of date: answer with the last result now and refresh it in the background (it takes seconds)
-        threading.Thread(target=_pick_refresh, args=(st, key, exit_days, vol_basis), daemon=True, name="index-pick").start()
+        threading.Thread(target=_pick_refresh, args=(st, key, exit_days, vol_basis, V), daemon=True,
+                         name="index-pick").start()
     if not hit:
         with _PICK_LOCK:
             hit = _PICK.get(key)
             if not hit:
                 _PICK.clear()  # only the latest result is kept
-                hit = _PICK[key] = (time.monotonic(), _pick_compute(st, exit_days, vol_basis))
+                hit = _PICK[key] = (time.monotonic(), _pick_compute(st, exit_days, vol_basis, V))
     blob, J, out = hit[1]
     if "error" in out:
         return _clean({"status": "missing", "why": out["error"], **_chain_meta(st, blob)})
     acct = S.account_mode(st, account)
-    from trading_hub import snapshot
-    dec = snapshot.for_account(st, account)  # 11 Dec: the one verdict; this model's ranking is detail under it
     cells = [dict(c) for c in out["cells"]]  # decorated per account: never write into the cached result
     for c in cells:
         group = [x for x in [c["best"], *c["alts"]] if x]
@@ -218,11 +222,11 @@ _PICK_LOCK = threading.Lock()
 _PICK: dict = {}
 
 
-def _pick_refresh(st, key, exit_days, vol_basis):
+def _pick_refresh(st, key, exit_days, vol_basis, V=None):
     if not _PICK_LOCK.acquire(blocking=False):
         return  # another refresh is running
     try:
-        res = _pick_compute(st, exit_days, vol_basis)
+        res = _pick_compute(st, exit_days, vol_basis, V)
         _PICK.clear()
         _PICK[key] = (time.monotonic(), res)
     except Exception:  # noqa: BLE001 - the last result stays; the next request tries again
@@ -231,13 +235,13 @@ def _pick_refresh(st, key, exit_days, vol_basis):
         _PICK_LOCK.release()
 
 
-def _pick_compute(st, exit_days, vol_basis):
+def _pick_compute(st, exit_days, vol_basis, V=None):
     store = S.store_of(st)
     blob = a14.load_chain(store)
     J = S.journal(st)
     stats = pick.a14_stats(J["rows"], S.trends(store))
     from trading_hub.index import board
-    V = board.vol_now(store, blob)   # 11 Dec: the one reading every tab shows (was yesterday's CBOE close here)
+    V = V or board.vol_now(store, blob)   # the snapshot's reading (12 Dec); 11 Dec: the one reading every tab shows (was yesterday's CBOE close here)
     ivts, front = V["term"], V["front"]
     gates = {}
     for sym in SYMS:

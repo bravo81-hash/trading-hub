@@ -387,7 +387,7 @@ def rows_fly(st, account, now, scope: str | None = None, V: dict | None = None) 
         ev = []
     for strat in ("fly", "put_bwb", "put_cal", "call_cal"):
         try:
-            r = FE.scan(strat, store, st.settings, account, st.extras.get("positions"), events=ev, scope=scope)
+            r = FE.scan(strat, store, st.settings, account, st.extras.get("positions"), events=ev, scope=scope, V=V)
         except (LookupError, ValueError) as e:
             verdicts[strat] = {"status": "missing", "why": str(e)}
             continue

@@ -65,7 +65,7 @@ def test_every_route_reports_the_same_snapshot(live):
         assert V["vix"] != 99.0 and V["vix3m"] != 50.0
 
     # one snapshot id everywhere it is reported
-    ids = {r: (b.get("snapshot") or {}).get("id") for r, b in out.items() if r != "/api/index/strategy-map"}
+    ids = {r: (b.get("snapshot") or {}).get("id") for r, b in out.items()}  # strategy map included (12 Dec)
     assert len(set(ids.values())) == 1 and None not in ids.values(), ids
 
     # one VIX / VIX3M / term / front
@@ -104,3 +104,31 @@ def test_impossible_quotes_are_rejected():
     assert board.impossible("call_cal", legs, {**m, "cost": -6309.0})
     assert board.impossible("a14", [{"right": "P", "strike": 5900.0, "qty": 1, "mid": -0.5}], {"max_loss": 900.0, "pop": 0.6})
     assert board.impossible("a14", [{"right": "P", "strike": 5900.0, "qty": 1, "mid": 4.0}], {"max_loss": 900.0, "pop": 0.6}) is None
+
+
+def test_snapshot_key_moves_with_each_positions_and_risk_cycle():
+    """12 Dec (Gemini on #92): a counter per cycle, never id() of a dict (in-place changes, reused addresses)."""
+    st = state.get()
+    k0 = snapshot.key(st)
+    st.extras["positions_rev"] = st.extras.get("positions_rev", 0) + 1
+    k1 = snapshot.key(st)
+    st.extras["risk_rev"] = st.extras.get("risk_rev", 0) + 1
+    k2 = snapshot.key(st)
+    assert k0 != k1 != k2 and k0 != k2
+
+
+def test_rule_cards_pick_follows_the_snapshot(monkeypatch):
+    """12 Dec (Gemini on #92): a new snapshot is a new pick, so its vol and gates can't lag the verdict stamped on it."""
+    from trading_hub.api import index as api_index
+    _seed(True)
+    a = _get("/api/index/pick")
+    calls = []
+    real = api_index._pick_compute
+    monkeypatch.setattr(api_index, "_pick_compute", lambda *a_, **k: calls.append(1) or real(*a_, **k))
+    st = state.get()
+    st.extras["risk_rev"] = st.extras.get("risk_rev", 0) + 1   # a new risk cycle: a new snapshot, same chain
+    b = _get("/api/index/pick")
+    assert b["snapshot"]["id"] != a["snapshot"]["id"]
+    assert calls, "the pick was served from the old snapshot's cache"
+    if b.get("status") == "ok":
+        assert _close(b["vol"]["term"], b["snapshot"]["vol"]["term"])

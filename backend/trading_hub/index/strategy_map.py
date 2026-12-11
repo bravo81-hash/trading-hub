@@ -87,7 +87,7 @@ def _events(store) -> list[dict]:
         return []
 
 
-def _fly_regime(st, store):
+def _fly_regime(st, store, V: dict | None = None):
     """FLY's own context (regime + conditions inputs), or (None, None, why) when SPX / VIX history is missing."""
     from trading_hub.index.fly import strategies as FS
     from trading_hub.index.fly.market import snapshot_from_store
@@ -95,7 +95,7 @@ def _fly_regime(st, store):
     from trading_hub.market.regime import analyse_regime
     try:
         settings = load_settings(st.settings, _events(store))     # the economic calendar, as FLY's scan reads it
-        m = snapshot_from_store(store, settings)
+        m = snapshot_from_store(store, settings, V=V)
         if m.term.vix3m is None:
             raise LookupError("VIX3M history is not loaded yet")
         reg = analyse_regime(m.spx, m.vix, m.vix9d, m.vix3m, m.vix6m, settings, as_of=m.as_of, source=m.source)
@@ -127,7 +127,7 @@ def _fly_conditions(key: str, reg, ctx, settings: dict) -> list[dict]:
     return [{"name": n, "ok": bool(ok), "value": None, "src": "FLY condition", "rule": txt} for n, ok, txt in conds]
 
 
-def _fly_verdicts(st, account: str | None) -> dict:
+def _fly_verdicts(st, account: str | None, snap=None) -> dict:
     """FLY's own scan for each structure (the Rule card's verdict), cached briefly: four model scans are not free."""
     from trading_hub.index.fly import engine as FE
     store = S.store_of(st)
@@ -139,7 +139,8 @@ def _fly_verdicts(st, account: str | None) -> dict:
         out = {}
         for k in FLY_KEYS:
             try:
-                r = FE.scan(k, store, st.settings, acct, st.extras.get("positions"), events=ev, scope=scope)
+                r = FE.scan(k, store, st.settings, acct, st.extras.get("positions"), events=ev, scope=scope,
+                            V=(snap.vol or None) if snap else None)
             except Exception as e:  # noqa: BLE001  missing history or a model failure: shown as missing
                 out[k] = {"status": "missing", "why": f"{type(e).__name__}: {e}"}
                 continue
@@ -147,7 +148,7 @@ def _fly_verdicts(st, account: str | None) -> dict:
             out[k] = {"status": r.get("status"), "decision": vd.get("decision"), "label": vd.get("label"),
                       "reasons": list(vd.get("reasons") or [])[:3], "name": vd.get("name"), "source": r.get("source")}
         return out
-    return S._cached(f"smap_fly:{acct}:{scope}", run, ttl=SCAN_TTL)
+    return S._cached(f"smap_fly:{acct}:{scope}:{snap.id if snap else ''}", run, ttl=SCAN_TTL)  # a new snapshot = a new scan
 
 
 def _state(rules: list[dict], verdict: dict | None) -> str:
@@ -165,7 +166,8 @@ def build(st, account: str | None = None) -> dict:
     store = S.store_of(st)
     blob = a14.load_chain(store)
     from trading_hub import snapshot
-    V = snapshot.get(st).vol or None  # 11 Dec: the decision snapshot's one reading, as every other tab
+    snap = snapshot.get(st)
+    V = snap.vol or None  # 11 Dec: the decision snapshot's one reading, as every other tab
     term, src, v, v3 = B.vol_ratio(store, blob, "VIX", "VIX3M", V)  # one source per ratio, never live over a close
     front, _, v9, _ = B.vol_ratio(store, blob, "VIX9D", "VIX", V)
     term, front = _ratio(term, 1.0), _ratio(front, 1.0)
@@ -185,8 +187,8 @@ def build(st, account: str | None = None) -> dict:
     heur = {"name": "VIX9D/VIX", "ok": None if front is None else front < FRONT_HEUR, "value": front, "src": "heuristic",
             "rule": f"under {FRONT_HEUR}: above it FLY's banner calls the front end inverted, a stress signal"}
 
-    reg, ctx, fsettings, fly_why = _fly_regime(st, store)
-    verdicts = _fly_verdicts(st, account) if fly_why is None else {}
+    reg, ctx, fsettings, fly_why = _fly_regime(st, store, V)
+    verdicts = _fly_verdicts(st, account, snap) if fly_why is None else {}
 
     fams = []
     for fam, label, tag, legs, greeks, reasoning in STRUCTS:
@@ -227,7 +229,7 @@ def build(st, account: str | None = None) -> dict:
     ok = term is not None and front is not None
     return {"status": "ok" if ok else "missing",
             "why": None if ok else "no VIX / VIX3M / VIX9D levels yet: run a market update",
-            "account": acct, "source": src,
+            "account": acct, "source": src, "snapshot": snap.meta(),
             "now": {"term": term, "front": front, "vix": v, "skew": sk, "vix3m": v3, "vix9d": v9},
             "gates": [{"name": "VIX/VIX3M", "value": term, "limit": B.TS_MAX, "ok": t_ok},
                       {"name": "VIX9D/VIX", "value": front, "limit": B.FRONT_MAX, "ok": f_ok},

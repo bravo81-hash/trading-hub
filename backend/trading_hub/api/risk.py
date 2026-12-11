@@ -37,6 +37,7 @@ async def check_now() -> dict:
             st.fresh.failed("ibkr_risk", str(exc))
             raise HTTPException(502, f"IBKR risk collection failed: {exc}") from exc
     st.extras["risk"] = res
+    st.extras["risk_rev"] = st.extras.get("risk_rev", 0) + 1  # snapshot.key: a new cycle, never id()
     st.fresh.ok("ibkr_risk")
     try:  # C3 views: ONE's trades priced with these marks
         # reads the ONE report and index history: off the event loop, so the page keeps answering meanwhile

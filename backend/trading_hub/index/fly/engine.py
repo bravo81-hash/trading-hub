@@ -187,7 +187,8 @@ def market_events(store, now=None, days: int = 120) -> tuple[list[dict], str]:
 
 
 def scan(strategy: str, store, hub_settings: dict, account_mode: str, positions: dict | None,
-         now: datetime | None = None, events: list[dict] | None = None, scope: str | None = None) -> dict:
+         now: datetime | None = None, events: list[dict] | None = None, scope: str | None = None,
+         V: dict | None = None) -> dict:
     """The payload for /api/index/fly. Raises LookupError when SPX/VIX history is missing.
     ``scope``: whose positions the leg-clash check reads (an alias; None = every account, as FLY did)."""
     if strategy not in STRATEGIES:
@@ -198,7 +199,7 @@ def scan(strategy: str, store, hub_settings: dict, account_mode: str, positions:
     settings = load_settings(hub_settings, events)
     settings["_hub"] = hub_settings
     blob = live.load(store, strategy, acct)
-    market: MarketSnapshot = snapshot_from_store(store, settings, live_spot=(blob or {}).get("spot"))
+    market: MarketSnapshot = snapshot_from_store(store, settings, live_spot=(blob or {}).get("spot"), V=V)
     if market.term.vix3m is None:
         raise LookupError("VIX3M history is not loaded yet: the FLY scores and calendar conditions need it")
     regime = analyse_regime(market.spx, market.vix, market.vix9d, market.vix3m, market.vix6m, settings,

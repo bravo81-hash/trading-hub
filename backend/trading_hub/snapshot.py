@@ -89,7 +89,7 @@ def key(st, now: datetime | None = None) -> tuple:
         cfg = str(id(st.settings))
     return (clock.us_date(now).isoformat(), clock.session_phase(now), chain_ts, fly,
             _meta(store, "market_refreshed"), _meta(store, "cboe_refreshed"), fr,
-            bool(getattr(tws, "connected", False)), id(st.extras.get("positions")), id(st.extras.get("risk")), cfg,
+            bool(getattr(tws, "connected", False)), st.extras.get("positions_rev", 0), st.extras.get("risk_rev", 0), cfg,
             id(st.con))
 
 

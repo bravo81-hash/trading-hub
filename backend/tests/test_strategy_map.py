@@ -129,8 +129,8 @@ def _fly(monkeypatch, vix, verdicts, vix3m=19.5, cluster=False, ma200=2.0, event
     from trading_hub.index.fly.settings import load_settings
     ctx = FS.Context(spot=6000.0, vix=vix, vix9d=vix - 1, vix3m=vix3m, rv10=10.0, dist_ma200_pct=ma200, cluster=cluster,
                      strong_cluster=False, n_signals=2 if cluster else 0, event_calendar=list(events), today=date(2026, 12, 4))
-    monkeypatch.setattr(IM, "_fly_regime", lambda st, store: (_Reg(vix3m, False, cluster, ctx.n_signals), ctx, load_settings({}), None))
-    monkeypatch.setattr(IM, "_fly_verdicts", lambda st, account: {k: {"status": "ok", "decision": d, "label": d}
+    monkeypatch.setattr(IM, "_fly_regime", lambda st, store, V=None: (_Reg(vix3m, False, cluster, ctx.n_signals), ctx, load_settings({}), None))
+    monkeypatch.setattr(IM, "_fly_verdicts", lambda st, account, snap=None: {k: {"status": "ok", "decision": d, "label": d}
                                                                   for k, d in verdicts.items()})
 
 
