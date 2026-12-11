@@ -147,7 +147,13 @@ def _fly_verdicts(st, account: str | None) -> dict:
             out[k] = {"status": r.get("status"), "decision": vd.get("decision"), "label": vd.get("label"),
                       "reasons": list(vd.get("reasons") or [])[:3], "name": vd.get("name"), "source": r.get("source")}
         return out
-    return S._cached(f"smap_fly:{acct}:{scope}", run, ttl=SCAN_TTL)
+    from trading_hub import snapshot
+    sid = snapshot.get(st).id   # 12 Dec: a new decision snapshot re-runs FLY's verdicts at once (was up to 90 s behind)
+    pre = f"smap_fly:{acct}:{scope}:"
+    with S._LOCK:   # keep only this snapshot's entry
+        for k in [k for k in S._CACHE if isinstance(k, str) and k.startswith(pre) and k != pre + sid]:
+            S._CACHE.pop(k, None)
+    return S._cached(pre + sid, run, ttl=SCAN_TTL)
 
 
 def _state(rules: list[dict], verdict: dict | None) -> str:
