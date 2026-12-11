@@ -13,6 +13,8 @@ export type Shell = {
   /** Newest index closes that jumped >25% with no next close yet: left out of charts until confirmed (index_suspect). */
   unconfirmed_closes?: { symbol: string; date: string; close: number; prev: number; change_pct: number }[];
   token: string;
+  /** 11 Dec 2026: the decision snapshot every tab reads. When its id moves, every panel reloads together. */
+  snapshot?: { id: string; built: string; vol?: Record<string, unknown> } | null;
 };
 
 export type Fresh = { source: string; label: string; state: "ok" | "stale" | "pending" | "failed" | "missing"; age_min: number | null; last_ok: string | null; error: string | null; note?: string | null };

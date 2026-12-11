@@ -219,7 +219,7 @@ tr.sel td:first-child { box-shadow: inset 2px 0 0 var(--blue); }
 .wa { color: var(--amber); }
 
 /* the one context strip under the status bar (shell/ContextStrip.tsx), 44 px, every tab */
-.ctx { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)) auto auto; height: 44px; flex: none; border-bottom: 1px solid var(--line); background: var(--bar); }
+.ctx { display: grid; grid-template-columns: minmax(0, 1.5fr) repeat(6, minmax(0, 1fr)) auto auto; height: 44px; flex: none; border-bottom: 1px solid var(--line); background: var(--bar); }
 .ctx .cx { all: unset; box-sizing: border-box; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 8px; align-content: center;
   padding: 0 12px; border-right: 1px solid var(--line2); min-width: 0; cursor: pointer; }
 .ctx .cx:hover { background: var(--panel); }

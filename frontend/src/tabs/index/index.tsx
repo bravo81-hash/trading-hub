@@ -13,7 +13,7 @@ import { A14View, CalendarView, F49View, PickView } from "./views";
 import { StrategyMapView } from "../strategy/StrategyMap";
 
 const DETAIL = [
-  { id: "pick", label: "Today's pick" }, { id: "a14", label: "A14 put BWB" }, { id: "f49", label: "F49" },
+  { id: "pick", label: "Rule checks" }, { id: "a14", label: "A14 put BWB" }, { id: "f49", label: "F49" },
   { id: "fly", label: "FLY (fly + call diagonal, BWB, calendars)" },
 ] as const;
 type Det = (typeof DETAIL)[number]["id"];

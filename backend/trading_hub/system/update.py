@@ -327,7 +327,42 @@ def full_keys(st, now: datetime | None = None) -> list[str]:
     return [k for k, *_ in STEPS if k in keys]
 
 
-_auto: dict = {"booted": None, "boot_done": False, "tws_full": False, "close_day": None}
+_auto: dict = {"booted": None, "boot_done": False, "tws_full": False, "close_day": None, "find_try": None}
+INTRADAY_FIRST_MIN = 15     # the first in-session Find ideas: this long after the open (today's bar has formed a little)
+INTRADAY_EVERY_MIN = 120    # then again when the build is this old (settings: stocks.intraday_refresh_min)
+
+
+def ideas_intraday_due(st, now: datetime | None = None) -> bool:
+    """11 Dec 2026 (one verdict): in market hours Stocks → Ideas must be built on today's forming bar. XLE showed the
+    10 Dec candle all through the 11 Dec session: Find ideas only ran before the open and after the close. Due when the
+    session has run INTRADAY_FIRST_MIN minutes and the ideas lack today's bar or were built INTRADAY_EVERY_MIN+ ago;
+    never while a build runs, and at most once an hour if a run fails to bring today's bar."""
+    from trading_hub.api.stocks import built_freshness
+    now = now or datetime.now(UTC)
+    t = clock.now_et(now)
+    if clock.session_phase(t) not in ("open", "last_hour"):
+        return False
+    if (t - datetime.combine(t.date(), clock.RTH_OPEN, tzinfo=clock.ET)) < timedelta(minutes=INTRADAY_FIRST_MIN):
+        return False
+    last_try = _auto.get("find_try")
+    if last_try and (now - last_try) < timedelta(minutes=60):
+        return False
+    try:
+        from trading_hub.api import stocks
+        if stocks.job_view().get("running"):
+            return False
+    except Exception:  # noqa: BLE001
+        return False
+    box = st.extras.get("stocks") or {}
+    built = (box.get("structurer") or {}).get("at_iso")
+    f = built_freshness(built, bool(box.get("restored")), now, last_bar=(box.get("scan") or {}).get("last_bar"))
+    if f["stale"] or not built:
+        return True
+    every = float((((st.settings or {}).get("stocks") or {}).get("intraday_refresh_min")) or INTRADAY_EVERY_MIN)
+    try:
+        return (t - datetime.fromisoformat(built)) >= timedelta(minutes=every)
+    except ValueError:
+        return True
 
 
 def auto_plan(st, now: datetime | None = None) -> tuple[str, list[str] | None] | None:
@@ -356,6 +391,9 @@ def auto_plan(st, now: datetime | None = None) -> tuple[str, list[str] | None] |
     if _after_close(t) and _auto["close_day"] != t.date():
         _auto["close_day"] = t.date()
         return "after-close", full_keys(st, now)
+    if up and ideas_intraday_due(st, now):
+        _auto["find_try"] = now
+        return "ideas-intraday", ["find"]
     nxt = next_auto(st, now)
     if nxt and now >= nxt:
         return "auto", None

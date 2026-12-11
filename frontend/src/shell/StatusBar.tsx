@@ -4,7 +4,8 @@ import { Dot, Missing } from "../ui/components";
 import { RefreshAll } from "./Refresh";
 import { go } from "../ui/route";
 import { age, num, pct } from "../ui/fmt";
-import type { Fresh, Shell } from "./types";
+import type { Shell } from "./types";
+import type { SourcesPayload } from "../tabs/system/sources";
 
 
 const SESSION: Record<Shell["session"], string> = { closed: "closed", pre: "pre-market", open: "open", last_hour: "last hour", post: "after close" };
@@ -65,7 +66,7 @@ export function twsBadge(tws: Shell["tws"] | undefined): { text: string; color: 
   return { text: `port ${tws.port ?? "?"}`, color: "var(--dim)", dot: "g", tip: `${ro} · live or paper not known from the port` };
 }
 
-export function StatusBar({ shell, fresh, account, setAccount, findAge }: { shell: Shell | null; fresh: Fresh[] | null; account: string; setAccount: (a: string) => void; findAge?: number | null }) {
+export function StatusBar({ shell, fresh, account, setAccount, findAge }: { shell: Shell | null; fresh: SourcesPayload | null; account: string; setAccount: (a: string) => void; findAge?: number | null }) {
   const tws = shell?.tws;
   const badge = twsBadge(tws);
   const lhPct = shell?.minutes_to_last_hour != null ? Math.max(0, 1 - shell.minutes_to_last_hour / 300) : 1;
@@ -102,22 +103,22 @@ export function StatusBar({ shell, fresh, account, setAccount, findAge }: { shel
   );
 }
 
-/** Data freshness in one chip that never runs off the bar: a count per state, the names of sources that need a look
- * (stale, failed, never fetched), and every source with its age in the tooltip. */
-function Sources({ fresh }: { fresh: Fresh[] | null }) {
+/** Data freshness in one chip that never runs off the bar. 11 Dec 2026: the SAME rows and counts as Settings → Data
+ * sources (/api/system/sources), so the bar and that page can never show two different counts. Every source with its
+ * status is in the tooltip; a click opens Data sources. */
+function Sources({ fresh }: { fresh: SourcesPayload | null }) {
   if (fresh == null) return <span className="chip"><Missing why="backend not reachable" /> sources</span>;
-  const bad = fresh.filter((f) => f.state !== "ok");
-  const all = fresh.map((f) => `${f.label}: ${f.state === "missing" ? "never fetched" : f.state === "failed" ? `failed${f.error ? ` (${f.error})` : ""}` : f.state === "pending" ? (f.note ?? "waiting") : age(f.age_min)}`).join("\n");
-  // 11 Dec: one count per state ("10 of 21 sources fresh · 7 never · 3 waiting") instead of a list of names that ran
-  // off the bar mid-word. Every source with its age is in the tooltip; a click opens Settings → Data sources.
-  const n = (st: string) => bad.filter((f) => f.state === st).length;
-  const parts = ([["stale", "stale"], ["failed", "failed"], ["pending", "waiting"], ["missing", "never"]] as const)
-    .filter(([st]) => n(st) > 0).map(([st, word]) => <span key={st} className={st === "failed" ? "dn" : st === "missing" ? "" : "wa"}> · {n(st)} {word}</span>);
+  const rows = fresh.sources ?? [];
+  const c = fresh.counts ?? {};
+  const all = rows.map((r) => `${r.label}: ${r.status.text}`).join("\n");
+  const parts = ([["behind", "behind", "wa"], ["stale", "stale", "wa"], ["failed", "failed", "dn"], ["waiting", "waiting", "wa"], ["never", "never", ""], ["optional", "optional", "muted"]] as const)
+    .filter(([st]) => (c[st] ?? 0) > 0).map(([st, word, cls]) => <span key={st} className={cls}> · {c[st]} {word}</span>);
+  const tone = (c.failed ?? 0) ? "r" : (c.stale ?? 0) + (c.behind ?? 0) + (c.waiting ?? 0) ? "a" : (c.never ?? 0) ? "n" : "g";
   return (
     <span className="chip src-chip" title={`${all}\n\nClick to open Settings → Data sources.`} onClick={() => go("system", "sources")} role="link" tabIndex={0}
       onKeyDown={(e) => { if (e.key === "Enter") go("system", "sources"); }}>
-      <Dot tone={bad.some((f) => f.state === "failed") ? "r" : bad.some((f) => f.state === "stale" || f.state === "pending") ? "a" : bad.length ? "n" : "g"} />
-      {fresh.length - bad.length} of {fresh.length} sources fresh
+      <Dot tone={tone} />
+      {c.fresh ?? 0} of {rows.length} sources fresh
       {parts}
     </span>
   );

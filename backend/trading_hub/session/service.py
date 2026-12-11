@@ -92,48 +92,51 @@ def charts(store) -> dict:
             "basis": "daily closes (CBOE / Yahoo), not intraday"}
 
 
-def _vol_gates():
-    from trading_hub.index import a14, board
-    from trading_hub.index import service as S
-    st = state.get()
-    store = S.store_of(st)
-    blob = a14.load_chain(store)
-    ts = board._ts_gate(store, blob, "a14")  # the board's own gates, so the Check and the cards never disagree
-    soft = board._ts_gate(store, blob, "f49")  # F49 / put BWB / fly: amber 0.90-1.00, blocked at 1.00
-    front = next((g for g in board._a14_vol_gates(store, blob) if g["name"] == "VIX9D/VIX"), None)
-    return ts, soft, front, store
-
-
-def check_payload(account: str = "All", now: datetime | None = None) -> dict:
+def check_core(account: str, snap, now: datetime) -> dict:
+    """Step 1's checks for one account, from the decision snapshot (trading_hub/snapshot.py): its readiness, its
+    VIX/VIX3M and VIX9D/VIX gates and its family sizes are the very objects the header and Index read."""
     from trading_hub.api import desk, market, positions, risk_trades
+    from trading_hub.index import service as IS
     st = state.get()
     accounts = st.settings.get("accounts", {}) or {}
     tws = st.tws.status.public(accounts) if st.tws else None
     reg = _safe(market.get_regime)
-    rd = _safe(market.get_readiness)
+    rd = snap.readiness if isinstance(snap.readiness, dict) else {"missing": True, "error": "no readiness"}
     heads = _safe(desk.get_heads)
     lim = _safe(risk_trades.get_limits)
     pos = _safe(positions.get_positions)
-    vg = _safe(_vol_gates)
-    ts_g, soft_g, front_g, store = vg if isinstance(vg, tuple) else (None, None, None, None)
+    ts_g, soft_g, front_g = (snap.gates or {}).get("ts"), (snap.gates or {}).get("soft"), (snap.gates or {}).get("front")
     w = window(now)
     checks = [
         C.connection(tws, st.fresh.all(now), w["open"]), C.recon(pos), C.big_move(reg), C.regime(reg),
         C.readiness(rd), C.ts_check(ts_g, soft_g),
         C.gate("front", "VIX9D / VIX", front_g, "A14 only"), C.events(heads, rd), C.limits(lim, account),
     ]
-    size = rd.get("size") if isinstance(rd, dict) and not rd.get("missing") else None
-    fams = C.families(rd if isinstance(rd, dict) and not rd.get("missing") else None, ts_g, soft_g, front_g)
+    size = rd.get("size") if not rd.get("missing") else None
+    fams = snap.families
     v = C.verdict(checks, size, w["open"], fams)
-    book = None
+    store = IS.store_of(st)
+    return {"window": w, "verdict": v, "checks": checks, "families": fams,
+            "strategies": (rd.get("strategies") if not rd.get("missing") else None) or [],
+            "charts": _safe(charts, store)}
+
+
+def check_payload(account: str = "All", now: datetime | None = None) -> dict:
+    """Step 1. The verdict is the snapshot's final one (it counts only structures whose card passes)."""
+    from trading_hub import snapshot
+    st = state.get()
+    snap = snapshot.get(st, now)
+    d = snapshot.for_account(st, account, now, snap)
+    c = d["check"]
+    w = window(now)
+    v = d["verdict"]
     if w["open"]:
         b = _safe(book_now, account)
         book = b if isinstance(b, dict) and b.get("status") == "ok" else None
         _safe(L.start, st.con, st.lock, v, book, now)
-    return {"window": w, "verdict": v, "checks": checks, "families": fams,
-            "strategies": (rd.get("strategies") if isinstance(rd, dict) else None) or [],
-            "charts": _safe(charts, store) if store is not None else {"missing": True, "error": "no market store"},
-            "day": L.day_row(st.con, st.lock, L.today(now))}
+    return {**c, "window": w, "verdict": v,
+            "cards": [{k: x.get(k) for k in ("id", "label", "state", "why", "size")} for x in d["cards"]],
+            "snapshot": snap.meta(), "vol": snap.vol, "day": L.day_row(st.con, st.lock, L.today(now))}
 
 
 def book_now(account: str = "All") -> dict:
@@ -164,36 +167,79 @@ def manage_payload(account: str = "All", now: datetime | None = None) -> dict:
             "marks": p.get("freshness"), "as_of": p.get("as_of")}
 
 
-def enter_payload(account: str = "All", verdict: dict | None = None, strategies: list[dict] | None = None) -> dict:
-    """Step 3: one best structure per strategy from the Index board, marked pass / wait / fail with the reason."""
-    from trading_hub.index import board
+def enter_payload(account: str = "All", now: datetime | None = None) -> dict:
+    """Step 3: one best structure per strategy, marked pass / wait / fail with the reason. The same card objects Index
+    Trades shows above its list (snapshot.for_account)."""
+    from trading_hub import snapshot
     st = state.get()
-    b = _safe(board.build, st, None if account == "All" else account)
+    snap = snapshot.get(st, now)
+    d = snapshot.for_account(st, account, now, snap)
+    b = d["board"]
+    base = {"verdict": d["verdict"], "snapshot": snap.meta(), "vol": snap.vol, "families": snap.families}
     if b.get("status") != "ok":
-        return {"status": "missing", "why": b.get("why") or b.get("error") or "no candidates", "cards": []}
-    rows = b.get("rows") or []
-    sizes = {s["name"]: s for s in strategies or []}
-    return {"status": "ok", "cards": [card(c, rows, verdict, sizes) for c in CARDS], "chain_ts": b.get("chain_ts"),
-            "context": b.get("context"), "why_not_bwb": b.get("why_not_bwb"), "basis": b.get("basis")}
+        return {**base, "status": "missing", "why": b.get("why") or b.get("error") or "no candidates", "cards": d["cards"]}
+    return {**base, "status": "ok", "cards": d["cards"], "chain_ts": b.get("chain_ts"), "context": b.get("context"),
+            "why_not_bwb": b.get("why_not_bwb"), "basis": b.get("basis"), "rejected": b.get("rejected") or []}
 
 
-def card(c: dict, rows: list[dict], verdict: dict | None, sizes: dict) -> dict:
+FAM_OF = {"a14": "a14", "f49": "f49", "fly": "fly", "put_bwb": "put_bwb", "cal": "cal"}
+
+
+def family_size(fams: list[dict] | None, group: str, sym: str | None) -> dict | None:
+    """The family's session size (check.families), per index for A14 and calendars. One size per structure everywhere."""
+    f = next((x for x in fams or [] if x.get("family") == FAM_OF.get(group)), None)
+    if f is None:
+        return None
+    if sym and (f.get("by_sym") or {}).get(sym):
+        return {**f, **f["by_sym"][sym]}
+    return f
+
+
+def cards_for(b: dict, verdict: dict | None, fams: list[dict] | None, readiness: dict | None) -> list[dict]:
+    rows = (b.get("rows") or []) if isinstance(b, dict) else []
+    sizes = {s["name"]: s for s in ((readiness or {}).get("strategies") or []) if isinstance(s, dict) and s.get("name")}
+    return [card(c, rows, verdict, sizes, fams) for c in CARDS]
+
+
+def final_verdict(base: dict, cards: list[dict], live: bool) -> dict:
+    """The day's one verdict: the Check's (data, connection, limits, families) narrowed to the structures whose card
+    passes. 11 Dec: Session said "GO · F49, put BWB, fly only" over a put BWB card that said FAIL."""
+    would = [c for c in cards if c.get("would_pass")]
+    if base.get("state") == "closed":
+        if not would:
+            return {**base, "why": "On the last session's readings no structure passes its gates; check again in market hours.", "open": []}
+        return {**base, "why": "On the last session's readings: " + ", ".join(f"{c['label']} ({(c.get('size') or '').lower()})" for c in would)
+                + " would pass; check again in market hours.", "open": [c["id"] for c in would]}
+    if base.get("state") != "go":
+        return {**base, "open": []}
+    passing = [c for c in cards if c.get("state") == "pass"]
+    if not passing:
+        stop = [c for c in cards if c.get("row")]
+        return {"state": "no_entries", "tone": "a", "label": "No entry · nothing passes its gates",
+                "why": "; ".join(f"{c['label']}: {c['why']}" for c in stop[:3]) or "no candidate on the chain",
+                "size": None, "open": []}
+    best = max(passing, key=lambda c: C.STEPS.index(c["size"]) if c.get("size") in C.STEPS else -1)
+    names = ", ".join(c["label"] + (f" ({c['size'].lower()})" if c.get("size") else "") for c in passing)
+    return {"state": "go", "tone": "g" if all(c.get("size") == C.FULL for c in passing) else "a",
+            "label": "GO · " + ", ".join(c["label"] for c in passing), "size": best.get("size"),
+            "why": f"Passes: {names}. Every other structure is stopped or waiting (see its card).", "open": [c["id"] for c in passing]}
+
+
+def card(c: dict, rows: list[dict], verdict: dict | None, sizes: dict, fams: list[dict] | None = None) -> dict:
     """The best row of a strategy and its state. Order of reasons: none, stale, clash, a failing gate, an unknown gate,
-    readiness says stand aside, the day's verdict says no entries; else pass at the readiness size."""
+    the family's size says stand aside (or isn't known), the day's checks say no entries; else pass at the family's size."""
     cand = [r for r in rows if r.get("group") == c["group"] and (c["sym"] is None or r.get("sym") == c["sym"])]
     best = next((r for r in cand if not r.get("stale")), cand[0] if cand else None)
-    out = {**{k: c[k] for k in ("id", "label", "group")}, "row": best, "n": len(cand)}
+    out = {**{k: c[k] for k in ("id", "label", "group")}, "row": best, "n": len(cand), "would_pass": False}
     if best is None:
         return {**out, "state": "none", "why": "no candidate on the chain"}
-    size = None
+    fam = family_size(fams, c["group"], c["sym"] or best.get("sym"))
+    size = (fam or {}).get("size")
+    notes = []
     if c["size_of"]:
         name = c["size_of"] if c["group"] == "a14" else f"{c['size_of']} {best.get('sym')}"
-        s = sizes.get(name)
-        size = s.get("size") if s else None
-        notes = (s or {}).get("notes") or []
-    else:
-        notes = []
-    size = size or (verdict or {}).get("size")
+        notes = (sizes.get(name) or {}).get("notes") or []
+    out["size"] = size
     bad = [g for g in best.get("gates") or [] if g.get("ok") is False]
     unknown = [g for g in best.get("gates") or [] if g.get("ok") is None and not g.get("warn") and g.get("name") != "SKEW index"]
     if best.get("stale"):
@@ -207,12 +253,15 @@ def card(c: dict, rows: list[dict], verdict: dict | None, sizes: dict) -> dict:
         return {**out, "state": "fail", "why": f"Gate fails: {g['name']}" + (f" {v}" if v is not None else "") + (f" ({g.get('rule')})" if g.get("rule") else "")}
     if unknown:
         return {**out, "state": "wait", "why": f"Gate not known: {unknown[0]['name']}"}
+    if fam is None or fam.get("state") == C.MISSING or size is None:
+        return {**out, "state": "wait", "why": f"Size not known: {(fam or {}).get('why') or 'readiness not computed'}"}
     if size == C.STAND_ASIDE:
-        return {**out, "state": "wait", "why": "Readiness: stand aside" + (f" · {notes[0]}" if notes else ""), "size": size}
+        return {**out, "state": "fail", "why": f"Size: stand aside · {fam.get('why')}" + (f" · {notes[0]}" if notes else "")}
+    out["would_pass"] = True
     if (verdict or {}).get("state") != "go":
-        return {**out, "state": "wait", "why": (verdict or {}).get("label") or "Check step not passed", "size": size}
+        return {**out, "state": "wait", "why": (verdict or {}).get("label") or "Check step not passed"}
     return {**out, "state": "pass", "why": f"{sum(1 for g in best.get('gates') or [] if g.get('ok'))} gates pass · score {best.get('score')}",
-            "size": size, "notes": notes}
+            "notes": notes}
 
 
 def wrap_payload(account: str = "All", now: datetime | None = None) -> dict:

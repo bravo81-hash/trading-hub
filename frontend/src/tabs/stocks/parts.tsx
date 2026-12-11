@@ -29,6 +29,13 @@ export function Spark({ vals }: { vals: number[] | null | undefined }) {
 
 const sma = (v: number[], n: number): (number | null)[] => v.map((_, i) => (i + 1 < n ? null : v.slice(i + 1 - n, i + 1).reduce((a, b) => a + b, 0) / n));
 
+/** A share volume for people: 12.3M, 845K, 9,120. */
+export function volText(v: unknown): string {
+  if (!ok(v)) return "—";
+  const a = Math.abs(v);
+  return a >= 1e9 ? `${(v / 1e9).toFixed(2)}B` : a >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : a >= 1e4 ? `${Math.round(v / 1e3)}K` : Math.round(v).toLocaleString("en-US");
+}
+
 /** Daily candles + volume + 50-day average, with the invalidation level drawn as a line. */
 export function PriceChart({ bars, invalidation, height = 300 }: { bars: Bar[]; invalidation?: number | null; height?: number }) {
   const option = useMemo(() => {
@@ -60,9 +67,11 @@ export function PriceChart({ bars, invalidation, height = 300 }: { bars: Bar[]; 
             lineStyle: { color: tok("--amber"), type: "dashed" as const }, data: [{ yAxis: invalidation }],
           } : undefined,
         },
-        { name: "50-day average", type: "line" as const, data: sma(close, 50), showSymbol: false, lineStyle: { width: 1.2, color: tok("--blue") } },
+        { name: "50-day average", type: "line" as const, data: sma(close, 50), showSymbol: false, lineStyle: { width: 1.2, color: tok("--blue") },
+          tooltip: { valueFormatter: (v: unknown) => (ok(v) ? v.toFixed(2) : "—") } },
         {
-          name: "Volume", type: "bar" as const, xAxisIndex: 1, yAxisIndex: 1, data: bars.map((b) => ({ value: b.volume, itemStyle: { color: b.close >= b.open ? up : dn, opacity: 0.55 } })),
+          // 11 Dec: Yahoo's adjusted volumes are fractional; the tooltip printed them with many decimals
+          name: "Volume", type: "bar" as const, tooltip: { valueFormatter: (v: unknown) => volText(v) }, xAxisIndex: 1, yAxisIndex: 1, data: bars.map((b) => ({ value: b.volume, itemStyle: { color: b.close >= b.open ? up : dn, opacity: 0.55 } })),
         },
       ],
     };

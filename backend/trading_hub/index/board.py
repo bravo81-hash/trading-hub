@@ -147,12 +147,12 @@ def score(m: dict, hist_day: float | None, gates: list[dict], blocked: bool, w: 
 
 
 # ------------------------------------------------------------------ rows from each scanner
-def _bwb_hist(sym: str, spot: float, dte: int, upper: float, short: float, lower: float, D) -> float | None:
+def _bwb_hist(sym: str, spot: float, dte: int, upper: float, short: float, lower: float, D, V: dict | None = None) -> float | None:
     if D is None:
         return None
     c = {"sym": sym, "dte": dte, "upper": upper, "short": short, "lower": lower, "upper_pct": 100 * (upper / spot - 1)}
     try:
-        a14.hist_scores([c], D)
+        a14.hist_scores([c], D, ivts=(V or {}).get("term"))
     except Exception:  # noqa: BLE001 - history is optional; shown as missing
         return None
     return c.get("hist_day")
@@ -185,10 +185,10 @@ def _last(store, sym):
         return None
 
 
-def _a14_vol_gates(store, blob=None) -> list[dict]:
+def _a14_vol_gates(store, blob=None, V: dict | None = None) -> list[dict]:
     """Backtest gates for A14 (INDEX_BACKTESTS.md s5): VIX9D/VIX under 0.96 is a gate; SKEW under ~122 only warns
     (ok None: shown amber, not counted in fit). Missing data is shown as missing, never as a pass."""
-    front, src, _, v = vol_ratio(store, blob, "VIX9D", "VIX")  # one source for both levels
+    front, src, _, v = vol_ratio(store, blob, "VIX9D", "VIX", V)  # one source for both levels
     sk = _last(store, "SKEW")
     ok = None if front is None else front < FRONT_MAX
     return [{"name": "VIX9D/VIX", "ok": ok, "value": None if front is None else round(front, 3), "src": src,
@@ -203,14 +203,55 @@ TS_HARD = 1.00  # F49, put BWB, fly + call diagonal: blocked only in backwardati
 TS_SOFT = ("f49", "put_bwb", "fly")  # amber and one size step down at TS_MAX..TS_HARD
 
 
+def _close_pair(store, num: str, den: str):
+    """num and den daily closes from the SAME date (the newest date both have). (num, den, date) or Nones."""
+    try:
+        a, b = store.dseries(num).dropna(), store.dseries(den).dropna()
+    except Exception:  # noqa: BLE001
+        return None, None, None
+    idx = a.index.intersection(b.index)
+    if not len(idx):
+        return None, None, None
+    d = idx[-1]
+    return float(a[d]), float(b[d]), d.strftime("%Y-%m-%d") if hasattr(d, "strftime") else str(d)[:10]
+
+
+def vol_now(store, blob=None, now: datetime | None = None) -> dict:
+    """11 Dec 2026 (one verdict): THE VIX / VIX3M / VIX9D reading for today's decisions. Every gate, size, score band,
+    readiness row, FLY regime, calendar rule and the header read this, so no two places can show two term structures.
+
+    Live (levels fetched with the current session's index chain) when there is one; else the newest daily closes,
+    with VIX and VIX3M from the same date (never a live VIX over yesterday's VIX3M). VIX9D/VIX follows the same rule:
+    live only when the chain read VIX9D too, else the closes pair. Every field says its source and as-of."""
+    if blob is None:
+        from . import a14 as _a14
+        try:
+            blob = _a14.load_chain(store)
+        except Exception:  # noqa: BLE001 - no meta table (tests' fake stores): closes only
+            blob = None
+    lv = live_vol(blob, now)
+    out = {"vix": None, "vix3m": None, "vix9d": None, "term": None, "front": None, "src": None, "front_src": None,
+           "asof": None, "front_asof": None}
+    if lv:
+        out.update(vix=lv["vix"], vix3m=lv["vix3m"], term=lv["vix"] / lv["vix3m"], src="live", asof=lv["ts"])
+        if lv.get("vix9d"):
+            out.update(vix9d=lv["vix9d"], front=lv["vix9d"] / lv["vix"], front_src="live", front_asof=lv["ts"])
+    else:
+        v, v3, d = _close_pair(store, "VIX", "VIX3M")
+        if v and v3:
+            out.update(vix=v, vix3m=v3, term=v / v3, src="close", asof=d)
+    if out["front"] is None:
+        v9, v, d = _close_pair(store, "VIX9D", "VIX")
+        if v9 and v:
+            out.update(vix9d=v9, front=v9 / v, front_src="close", front_asof=d)
+    return out
+
+
 def _vol(store, blob, sym):
-    """Live level fetched with the chain (TWS) when there is one, else the last daily close. (value, 'live'|'close').
-    11 Dec (freshness audit): a level fetched with a chain from before the current session is not "live": a chain
-    left from yesterday fell through as "live with the chain" with no age check. A stale chain falls back to closes."""
-    v = ((blob or {}).get("vol") or {}).get(sym)
-    if v and not _vol_chain_stale(blob):
-        return float(v), "live"
-    return _last(store, sym), "close"
+    """One level from vol_now: (value, 'live'|'close')."""
+    V = vol_now(store, blob)
+    key = {"VIX": "vix", "VIX3M": "vix3m", "VIX9D": "vix9d"}[sym]
+    return V[key], (V["front_src"] if sym == "VIX9D" else V["src"]) or "close"
 
 
 def _vol_chain_stale(blob, now: datetime | None = None) -> bool:
@@ -221,8 +262,8 @@ def _vol_chain_stale(blob, now: datetime | None = None) -> bool:
 
 
 def live_vol(blob, now: datetime | None = None) -> dict | None:
-    """11 Dec: the chain's live VIX / VIX3M / VIX9D for readiness and the header strip, with the time they were read.
-    None when there is no chain, it is from before the current session, or VIX or VIX3M is missing."""
+    """11 Dec: the chain's live VIX / VIX3M / VIX9D, with the time they were read. None when there is no chain, it is
+    from before the current session, or VIX or VIX3M is missing. Read through vol_now, never on its own."""
     vol = (blob or {}).get("vol") or {}
     if not vol.get("VIX") or not vol.get("VIX3M") or not (blob or {}).get("ts") or _vol_chain_stale(blob, now):
         return None
@@ -230,13 +271,22 @@ def live_vol(blob, now: datetime | None = None) -> dict | None:
             "vix9d": float(vol["VIX9D"]) if vol.get("VIX9D") else None, "ts": blob["ts"]}
 
 
-def vol_ratio(store, blob, num: str, den: str):
-    """num/den from ONE source: both live with the chain, else both last closes (never a live VIX over yesterday's VIX3M).
-    (ratio or None, 'live'|'close', num level, den level)."""
-    (a, sa), (b, sb) = _vol(store, blob, num), _vol(store, blob, den)
-    if sa != sb:
-        a, b, sa = _last(store, num), _last(store, den), "close"
-    return (a / b if a and b else None), sa, a, b
+def live_of(V: dict | None) -> dict | None:
+    """vol_now in the shape readiness takes (`live=`): only the parts that are live, None when nothing is."""
+    if not V or V.get("src") != "live":
+        return None
+    return {"vix": V["vix"], "vix3m": V["vix3m"], "vix9d": V["vix9d"] if V.get("front_src") == "live" else None,
+            "ts": V["asof"]}
+
+
+def vol_ratio(store, blob, num: str, den: str, V: dict | None = None):
+    """VIX/VIX3M or VIX9D/VIX from vol_now: (ratio or None, 'live'|'close', num level, den level)."""
+    V = V or vol_now(store, blob)
+    if (num, den) == ("VIX", "VIX3M"):
+        return V["term"], V["src"] or "close", V["vix"], V["vix3m"]
+    if (num, den) == ("VIX9D", "VIX"):
+        return V["front"], V["front_src"] or "close", V["vix9d"], V["vix"]
+    raise ValueError(f"no vol ratio {num}/{den}")
 
 
 def ts_gate_for(family: str, r: float | None, src: str, vix3m: float | None = None) -> dict:
@@ -260,8 +310,8 @@ def ts_gate_for(family: str, r: float | None, src: str, vix3m: float | None = No
             "rule": f"{rule}; {where}", "flips": flips}
 
 
-def _ts_gate(store, blob=None, family: str = "a14") -> dict:
-    r, src, _, v3 = vol_ratio(store, blob, "VIX", "VIX3M")
+def _ts_gate(store, blob=None, family: str = "a14", V: dict | None = None) -> dict:
+    r, src, _, v3 = vol_ratio(store, blob, "VIX", "VIX3M", V)
     return ts_gate_for(family, r, src, v3)
 
 
@@ -284,7 +334,7 @@ def chain_age(ts: str | None, now: datetime) -> dict:
             if t_d < d else None, "short": f"chain from {t_d:%d %b}" if t_d < d else None}
 
 
-def rows_a14(st, blob, now) -> list[dict]:
+def rows_a14(st, blob, now, V: dict | None = None) -> list[dict]:
     store = S.store_of(st)
     J = S.journal(st)
     from . import pick
@@ -297,8 +347,8 @@ def rows_a14(st, blob, now) -> list[dict]:
         if "error" in res or not sb:
             continue
         cands = res["candidates"]
-        a14.hist_scores(cands, D)
-        extra = _a14_vol_gates(store, blob)
+        a14.hist_scores(cands, D, ivts=(V or {}).get("term"))
+        extra = _a14_vol_gates(store, blob, V)
         cands.sort(key=lambda c: -(c.get("exp_day") or -1e9))
         for c in cands[:PER_SOURCE]:
             out.append({"family": "a14", "sym": sym, "spot": sb["spot"], "legs": [_chain_leg(sb, lg) for lg in c["legs"]],
@@ -308,7 +358,7 @@ def rows_a14(st, blob, now) -> list[dict]:
     return out
 
 
-def rows_f49(st, blob, now) -> list[dict]:
+def rows_f49(st, blob, now, V: dict | None = None) -> list[dict]:
     store = S.store_of(st)
     D = S.backtest_data(st)
     res = f49.scan(blob, S.readiness_sizes(store), S.nav_min(st))
@@ -320,13 +370,13 @@ def rows_f49(st, blob, now) -> list[dict]:
                      {"name": "quoted", "ok": bool(c.get("quoted")), "value": None, "rule": "every leg quoted on the chain"}]
             out.append({"family": "f49", "sym": sym, "spot": sb["spot"] if sb else None,
                         "legs": [_chain_leg(sb, lg) for lg in c["legs"]], "rule": bool(c.get("rule")),
-                        "hist_day": _bwb_hist(sym, sb["spot"], int(c["dte"]), c["upper"], c["short"], c["lower"], D) if sb else None,
+                        "hist_day": _bwb_hist(sym, sb["spot"], int(c["dte"]), c["upper"], c["short"], c["lower"], D, V) if sb else None,
                         "gates": gates, "max_loss": c.get("risk"), "source": "model", "src": c,
                         "notes": [f"Shorts {abs(c.get('below_pct', 0)):.1f}% below spot ({c.get('x')} straddles)."]})
     return out
 
 
-def rows_fly(st, account, now, scope: str | None = None) -> tuple[list[dict], dict]:
+def rows_fly(st, account, now, scope: str | None = None, V: dict | None = None) -> tuple[list[dict], dict]:
     from trading_hub.index.fly import engine as FE
     store = S.store_of(st)
     D = S.backtest_data(st)
@@ -349,7 +399,7 @@ def rows_fly(st, account, now, scope: str | None = None) -> tuple[list[dict], di
             hist = None
             puts = sorted((lg for lg in legs if lg["right"] == "P"), key=lambda lg: -lg["strike"])
             if strat == "put_bwb" and len(puts) == 3 and len({lg["expiry"] for lg in puts}) == 1:
-                hist = _bwb_hist("SPX", r["spot"], int(puts[0].get("dte") or 0), puts[0]["strike"], puts[1]["strike"], puts[2]["strike"], D)
+                hist = _bwb_hist("SPX", r["spot"], int(puts[0].get("dte") or 0), puts[0]["strike"], puts[1]["strike"], puts[2]["strike"], D, V)
             fl = row.get("Filters_OK")
             gates = []
             if isinstance(fl, str) and "/" in fl:
@@ -378,26 +428,34 @@ def _clash_label(st, scope: str | None) -> dict:
             "note": chk.note}
 
 
-def build(st, account: str | None = None, now: datetime | None = None) -> dict:
+def build(st, account: str | None = None, now: datetime | None = None, V: dict | None = None) -> dict:
+    """The ranked board. ``V`` is the snapshot's vol_now reading (trading_hub/snapshot.py), so every gate here is the
+    same reading the header, Session and the Rule cards show."""
     now = clock.now_et(now)
     store = S.store_of(st)
     blob = a14.load_chain(store)
+    V = V or vol_now(store, blob, now)
     acct = S.account_mode(st, account)
     scope = S.clash_scope(account)
     w = weights(st.settings)
-    raw = rows_a14(st, blob, now) + rows_f49(st, blob, now)
-    fly_rows, verdicts = rows_fly(st, acct, now, scope)
+    raw = rows_a14(st, blob, now, V) + rows_f49(st, blob, now, V)
+    fly_rows, verdicts = rows_fly(st, acct, now, scope, V)
     raw += fly_rows
     rv = S.rv20(store)
-    ts_r, ts_src, _, ts_v3 = vol_ratio(store, blob, "VIX", "VIX3M")
+    ts_r, ts_src, _, ts_v3 = vol_ratio(store, blob, "VIX", "VIX3M", V)
     idx_age = chain_age((blob or {}).get("ts"), now)
-    rows, unpriced = [], []
+    rows, unpriced, rejected = [], [], []
     for i, r in enumerate(raw):
         rid = f"{r['family']}-{r['sym']}-{i}"
         trade = trade_of(rid, r["sym"], r["spot"], r["legs"])
         m = measure(trade, now, r.get("max_loss"), rv.get(r["sym"]))
         if not m["priced"]:
             unpriced.append({"id": rid, "family": r["family"], "why": m["why"]})
+            continue
+        bad = impossible(r["family"], r["legs"], m)
+        if bad:  # 11 Dec: a bad quote is dropped before scoring, never ranked (a credit calendar with $1 max loss was #1)
+            rejected.append({"id": rid, "family": r["family"], "kind": FAMILY[r["family"]], "sym": r["sym"],
+                             "strikes": _strikes(r["legs"]), "expiry": _exp_label(r["legs"]), "why": bad})
             continue
         if r["family"] in ("a14", "f49"):
             S.decorate(st, [r["src"]], r["sym"], acct, scope)
@@ -426,13 +484,33 @@ def build(st, account: str | None = None, now: datetime | None = None) -> dict:
         x["rank"] = k + 1
     return {"status": "ok" if rows else "missing",
             "why": None if rows else "No candidates yet: fetch the chain (TWS) and load the Market history.",
-            "rows": rows, "unpriced": unpriced, "heat": heat(rows), "picks": picks(rows), "verdicts": verdicts,
-            "why_not_bwb": why_not_bwb(rows, unpriced, verdicts), "alerts": regime_alerts(st, S.backtest_data(st)),
-            "weights": w, "account": acct, "clash_check": _clash_label(st, scope), "chain_ts": (blob or {}).get("ts"), "context": context(st, blob, now),
+            "rows": rows, "unpriced": unpriced, "rejected": rejected, "heat": heat(rows), "picks": picks(rows), "verdicts": verdicts,
+            "why_not_bwb": why_not_bwb(rows, unpriced, verdicts), "alerts": regime_alerts(st, S.backtest_data(st), V),
+            "weights": w, "account": acct, "clash_check": _clash_label(st, scope), "chain_ts": (blob or {}).get("ts"),
+            "context": context(st, blob, now, V), "vol": V,
             "basis": "Score weights from the 2009-26 backtest (fitted 2009-17, tested 2018-26): the score orders the "
                      "shortlist, the gates decide whether to trade (the #1 pick did no better than the average candidate out of "
                      "sample). Edge, P(profit), theta: model prices at the chain's mids and IVs. History: 2009+ replay "
                      "(model, checked), single-expiry put butterflies only."}
+
+
+CAL = ("put_cal", "call_cal")
+
+
+def impossible(family: str, legs: list[dict], m: dict) -> str | None:
+    """A quote no market would give. Such a row is a data error, not an opportunity: it is dropped before scoring
+    and listed with the reason (11 Dec: a 7425C/7425C call calendar priced at a $6,309 CREDIT with $1 max loss and 100%
+    P(profit) was ranked #1). Calendars and diagonals bought for a debit can't be credits; nothing has ~$0 risk."""
+    cost = m.get("cost")
+    if family in CAL and cost is not None and cost <= 0:
+        return f"calendar priced as a credit ({cost:,.0f}): the back month's quote is below the front's, a bad quote"
+    if (m.get("max_loss") or 0) <= 1.0:
+        return "max loss about $0 at the first expiry: a leg's quote is wrong (no trade is risk-free)"
+    if m.get("pop") is not None and m["pop"] >= 0.995 and (m.get("exp_pnl") or 0) > 0:
+        return "P(profit) 100%: a leg's quote is wrong"
+    if any(lg.get("mid") is not None and lg["mid"] < 0 for lg in legs):
+        return "a leg's mid price is negative"
+    return None
 
 
 def heat(rows: list[dict]) -> dict:
@@ -479,7 +557,7 @@ def picks(rows: list[dict]) -> list[dict]:
     return out
 
 
-def context(st, blob, now) -> dict:
+def context(st, blob, now, V: dict | None = None) -> dict:
     store = S.store_of(st)
     out: dict = {"symbols": {}}
     for sym in SYMS:
@@ -491,8 +569,8 @@ def context(st, blob, now) -> dict:
         iv = sum(r["iv"] for r in atm) / len(atm) if atm else None
         out["symbols"][sym] = {"spot": sb["spot"], "iv": iv,
                                "week_sd": sb["spot"] * iv * math.sqrt(7 / 365) if iv else None}
-    (out["vix"], out["vix_src"]), (out["vix3m"], _) = _vol(store, blob, "VIX"), _vol(store, blob, "VIX3M")
-    out["vix9d"] = _vol(store, blob, "VIX9D")[0]
+    V = V or vol_now(store, blob, now)
+    out.update(vix=V["vix"], vix_src=V["src"], vix3m=V["vix3m"], vix9d=V["vix9d"], term=V["term"], vol_asof=V["asof"])
     ts = (blob or {}).get("ts")
     out["chain_ts"] = ts
     age = (now - datetime.fromisoformat(ts)).total_seconds() / 60 if ts else None
@@ -616,12 +694,12 @@ def why_not_bwb(rows: list[dict], unpriced: list[dict], verdicts: dict) -> str |
             f"vs {top['score']} for the {top['kind']}; {reason}.")
 
 
-def regime_alerts(st, D) -> dict:
+def regime_alerts(st, D, V: dict | None = None) -> dict:
     """Open A14/F49 trades whose VIX/VIX3M band has turned worse since entry (journal entry ratio vs today's)."""
     from trading_hub.review import backtest as BT
     if D is None:
         return {"status": "missing", "why": "Index history not loaded (Market).", "alerts": []}
-    now_v = float(D["vix"][-1] / D["vix3m"][-1])
+    now_v = float((V or {}).get("term") or D["vix"][-1] / D["vix3m"][-1])
     band = BT.ivts_band(now_v)
     J = S.journal(st)
     if J.get("status") == "error":

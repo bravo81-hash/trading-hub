@@ -199,13 +199,18 @@ def get_pick(account: str | None = None, exit_days: int = Query(14, ge=1, le=60)
     if "error" in out:
         return _clean({"status": "missing", "why": out["error"], **_chain_meta(st, blob)})
     acct = S.account_mode(st, account)
+    from trading_hub import snapshot
+    dec = snapshot.for_account(st, account)  # 11 Dec: the one verdict; this model's ranking is detail under it
     cells = [dict(c) for c in out["cells"]]  # decorated per account: never write into the cached result
     for c in cells:
         group = [x for x in [c["best"], *c["alts"]] if x]
         if group:
             c["positions"] = S.decorate(st, group, c["sym"], acct, S.clash_scope(account))
     return _clean({"status": "ok", **out, "cells": cells, "account": acct, "journal": {"status": J["status"], "why": J["why"]},
-                   **_chain_meta(st, blob)})
+                   "verdict": dec["verdict"], "cards": [{k: c.get(k) for k in ("id", "label", "state", "why", "size")}
+                             | {"what": f"{c['row']['sym']} {c['row']['strikes']} · {c['row']['expiry']}" if c.get("row") else None}
+                             for c in dec["cards"]],
+                   "snapshot": dec["snapshot"], "model_pick": out.get("pick"), "pick": None, **_chain_meta(st, blob)})
 
 
 PICK_TTL_S = 60
@@ -231,20 +236,16 @@ def _pick_compute(st, exit_days, vol_basis):
     blob = a14.load_chain(store)
     J = S.journal(st)
     stats = pick.a14_stats(J["rows"], S.trends(store))
-    ivts = front = None
-    try:
-        from trading_hub.market import vix_readiness
-        r = vix_readiness.vixcond_now(store)["readings"]
-        front = r.get("r9")
-        ivts = r.get("ivts")
-    except LookupError:
-        pass
+    from trading_hub.index import board
+    V = board.vol_now(store, blob)   # 11 Dec: the one reading every tab shows (was yesterday's CBOE close here)
+    ivts, front = V["term"], V["front"]
     gates = {}
     for sym in SYMS:
         cs = calendars.calendar_scan(store, sym, entry_days=S.entry_days(J["trades"]))
         gates[sym] = cs.get("gates") or []
     out = pick.today(blob, ivts=ivts, front=front, stats=stats, evidence_trades=S.evidence_trades(st), gates=gates,
                      rv=S.rv20(store), backtest=S.backtest_result(st), exit_days=exit_days, vol_basis=vol_basis)
+    out["vol"] = V
     return blob, J, out
 
 
@@ -331,8 +332,11 @@ def get_fly_overview(account: str | None = None) -> dict:
 # ---------------------------------------------------------------------------------------------- 4 Dec: one board
 @router.get("/board")  # every structure on one score (index/board.py)
 def get_board(account: str | None = None) -> dict:
-    from trading_hub.index import board
-    return _clean(board.build(state.get(), account))
+    """11 Dec: the decision snapshot's board for this account, with the same strategy cards and day verdict Session
+    shows (snapshot.for_account), never a second build of its own."""
+    from trading_hub import snapshot
+    d = snapshot.for_account(state.get(), account)
+    return _clean({**d["board"], "cards": d["cards"], "verdict": d["verdict"], "snapshot": d["snapshot"]})
 
 
 @router.get("/strategy-map")  # 6 Dec 2026: the two validated vol gates as a map

@@ -133,6 +133,7 @@ Updated 6 Dec 2026. The Phase 3 chunks (P1–P3, C1–C10, X) are all merged; se
 | 2 Dec 2026 | OptionStrat dropped (no longer used): A7, A8, OptionStrat parts of A6/A10/A17, live K3. Past OptionStrat trades imported once for I2. |
 | 2 Dec 2026 | Phase 3: Claude and Grok split build chunks (Grok ~60% by effort), each reviews the other's PRs and guards style; Bhavik only for trading-behaviour decisions, credentials/access. |
 | 2 Dec 2026 | The reviewing bot merges a PR it approved once CI is green; Bhavik isn't asked to merge. |
+| 11 Dec 2026 | One decision snapshot (`backend/trading_hub/snapshot.py`): every tab reads one VIX/VIX3M reading, one size per structure family, one card per strategy and one day's verdict. Rule cards' own pick is gone; its checks are labelled detail under the shared verdict. `tests/test_one_verdict.py` fails if two routes disagree. |
 | 2 Dec 2026 | Last hour (14:30–16:00 ET) opens on Index; default account MGN; today's P&L headline = OD method, IBKR figure as check; Stocks stays top-level; old apps run in parallel until Positions and Risk match for a full week. |
 
 ## Done

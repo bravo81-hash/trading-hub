@@ -47,6 +47,8 @@ def get() -> State:
 def reset() -> None:
     """For tests: drop the cached state so the next get() re-reads settings."""
     global _state
+    from trading_hub import snapshot
+    snapshot.reset()   # waits for a background build: it must not read a closed connection
     if _state is not None:
         _state.con.close()
     _state = None

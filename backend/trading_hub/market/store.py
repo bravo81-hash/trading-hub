@@ -7,6 +7,7 @@ expiry_summary / tenor_daily, and a small key-value table for caches and timesta
 """
 from __future__ import annotations
 
+import json
 import logging
 import math
 import sqlite3
@@ -115,6 +116,25 @@ class Store:
         keep = [r for r in rows if str(r[1])[:10] <= last_done]
         self.write("INSERT OR REPLACE INTO index_daily (symbol, date, close) VALUES (?,?,?)", keep, many=True)
         self.check_closes({r[0] for r in keep})
+        return len(keep)
+
+    def fill_vix_provisional(self, rows: Iterable[tuple[str, str, float]], now=None) -> int:
+        """11 Dec 2026 (one verdict): CBOE posts its VIX / VIX3M / VIX9D files a session late, so after the bell the
+        header's big-move signals and readiness sat on the day before while the chain was on today. Yahoo's close for
+        a FINISHED session fills the dates CBOE hasn't posted yet (never earlier history); CBOE's file replaces it when
+        it lands (put_index is INSERT OR REPLACE). meta `vix_provisional` names what is Yahoo's for the as-of labels."""
+        from trading_hub.core import calendar as nyse
+        last_done = nyse.last_completed_session(clock.now_et(now)).isoformat()
+        keep, prov = [], {}
+        for sym, d, close in rows:
+            d = str(d)[:10]
+            through = self.get_meta(f"cboe_through:{sym}") or ""
+            if d <= last_done and d > through and close and close == close:
+                keep.append((sym, d, float(close)))
+                prov[sym] = max(prov.get(sym, ""), d)
+        if keep:
+            self.write("INSERT OR REPLACE INTO index_daily (symbol, date, close) VALUES (?,?,?)", keep, many=True)
+        self.set_meta("vix_provisional", json.dumps(prov))
         return len(keep)
 
     def check_closes(self, symbols: Iterable[str] | None = None) -> list[dict]:

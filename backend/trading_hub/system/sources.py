@@ -47,7 +47,8 @@ ROWS: list[tuple[str, str, str, str | None, str | None, str]] = [
 ]
 OPTIONAL = {"review_backtest"}   # manual tools: never fetched reads "optional" even before their module registers
 DAILY = {"yahoo", "cboe", "stocks_bars", "breadth", "macro"}   # daily data: judged by sessions behind
-CBOE_CORE = ("VIX", "VIX3M", "VIX9D")   # the CBOE series readiness and the gates read
+CBOE_CORE = ("VIX", "VIX3M", "VIX9D")
+INTRADAY = {"stocks_bars"}   # 11 Dec: daily bars that must include today's forming bar during the session   # the CBOE series readiness and the gates read
 
 
 def _max_date(st, sql: str) -> str | None:
@@ -68,8 +69,16 @@ def _as_of(st, rid: str, fr: dict | None) -> str | None:
     if rid == "yahoo":
         return _max_date(st, "SELECT MAX(date) AS d FROM bars_daily") or (fr or {}).get("as_of")
     if rid == "cboe":
-        # index_daily also holds Yahoo's SPX/RUT/NDX/DJI closes and computed breadth, which land a day before CBOE posts
-        # VIX: judge CBOE by its own core series only, and by the one furthest behind (review of #90).
+        # index_daily also holds Yahoo's SPX/RUT/NDX/DJI closes, computed breadth and (11 Dec) Yahoo's provisional VIX
+        # closes until CBOE posts: judge CBOE by what its own files brought (cboe_through), the core series furthest behind.
+        try:
+            from trading_hub.api.market import store
+            s = store()
+            th = [s.get_meta(f"cboe_through:{x}") for x in CBOE_CORE]
+            if all(th):
+                return min(str(x)[:10] for x in th)
+        except Exception:  # noqa: BLE001
+            pass
         return _max_date(st, "SELECT MIN(d) AS d FROM (SELECT MAX(date) AS d FROM index_daily "
                              f"WHERE symbol IN ({', '.join(repr(x) for x in CBOE_CORE)}) GROUP BY symbol)") or (fr or {}).get("as_of")
     return (fr or {}).get("as_of")
@@ -99,6 +108,11 @@ def _status(rid: str, fr: dict | None, last: dict | None, as_of: str | None, now
     own = fr is not None
     if not (fr or {}).get("last_ok") and (own or not (last and last.get("state") in ("done", "partial"))):
         return {"state": "never", "text": "never", "tone": "bad", "why": "never refreshed on this hub"}
+    t = clock.now_et(now)
+    if rid in INTRADAY and as_of and clock.session_phase(t) in ("open", "last_hour") and as_of[:10] < clock.us_date(t).isoformat():
+        # 11 Dec: in market hours these must hold today's forming bar; yesterday's close is not fresh then
+        return {"state": "behind", "behind": 0, "text": "no bar for today", "tone": "warn",
+                "why": f"newest bar is {as_of[:10]}; in market hours the scan should hold today's forming bar"}
     if as_of and (rid in DAILY or len(as_of) == 10):
         n = clock.sessions_behind(as_of, now)
         if n and n > 0:

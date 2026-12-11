@@ -19,6 +19,7 @@ from trading_hub.api import review as review_api
 from trading_hub.api import risk as risk_api
 from trading_hub.api import risk_trades as risk_trades_api
 from trading_hub.api import session as session_api
+from trading_hub.api import decision as decision_api
 from trading_hub.api import stage as stage_api
 from trading_hub.api import stocks as stocks_api
 from trading_hub.api import system as system_api
@@ -74,6 +75,7 @@ app.include_router(desk_api.router)  # C8 Desk
 app.include_router(system_api.router)  # C9 System
 app.include_router(alerts_api.router)  # TradingView alert inbox (read-only)
 app.include_router(session_api.router)  # Session: guided last-hour workflow
+app.include_router(decision_api.router)  # 11 Dec: the one verdict every tab shows (snapshot.py)
 app.include_router(stage_api.router)  # C10 Stage (tickets only; orders are placed by the staging process)
 # Added first so it sits inside localhost_only: the host check runs before any kept answer is served.
 app.middleware("http")(respcache.middleware)
@@ -118,8 +120,17 @@ def shell() -> dict:
         "staging_enabled": bool(s.get("staging", {}).get("enabled", False)),
         "configured": configured,  # False until settings.local.yaml has real account IDs
         "unconfirmed_closes": _unconfirmed_closes(st),
+        "snapshot": _snapshot(st),   # 11 Dec: the decision snapshot's id; the page reloads every panel when it moves
         "token": security.TOKEN,
     }
+
+
+def _snapshot(st) -> dict | None:
+    from trading_hub import snapshot
+    try:
+        return snapshot.peek(st)
+    except Exception:  # noqa: BLE001 - the shell must answer; the panels say what is missing
+        return None
 
 
 def _unconfirmed_closes(st) -> list[dict]:

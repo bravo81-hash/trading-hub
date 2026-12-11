@@ -24,16 +24,22 @@ export function PickView() {
   const [exitDays, setExit] = useState(14);
   const r = useGet(`/api/index/pick?exit_days=${exitDays}&${acctQ(account)}`);
   const d = r.data;
-  if (!d || d.status !== "ok") return <Panel title="Today's pick"><Why d={d} err={r.err} /></Panel>;
+  if (!d || d.status !== "ok") return <Panel title="Rule checks"><Why d={d} err={r.err} /></Panel>;
   const cell = (sym: string, s: string) => d.cells.find((c: J) => c.sym === sym && c.structure === s);
-  const picked = (c: J) => d.pick && d.pick.sym === c.sym && d.pick.structure === c.structure;
+  // 11 Dec 2026 (Bhavik chose "fold into the one verdict"): this view's own pick is gone. The verdict is the shared one
+  // (Session, Index Trades, the header); the rule model's #1 is a labelled detail, never a second pick.
+  const mp = d.model_pick;
+  const modelTop = (c: J) => mp && c && mp.sym === c.sym && mp.structure === c.structure;
+  const cardOf = (sym: string, s: string) => (d.cards ?? []).find((k: J) => k.id === (s === "bwb" ? `a14-${sym}` : "cal"));
+  const V = d.vol ?? {};
   return (
     <>
       <div className="tiles">
-        <Tile label="Pick" value={d.pick ? `${d.pick.sym} ${d.pick.structure === "bwb" ? "put BWB" : "put calendar"}` : null} why="no candidate on the chain"
-          sub={d.pick && !d.pick.checks_ok ? "best partial: not every rule check passes" : "every rule check passes"} />
-        <Tile label="VIX / VIX3M" value={num(d.ivts, 3)} why="no VIX3M" sub="calendars need < 0.90" />
-        <Tile label="VIX9D / VIX" value={num(d.front, 3)} why="no VIX9D" />
+        <Tile label="Today (shared verdict)" value={d.verdict?.label ?? null} why="decision not built yet"
+          valueClass={({ g: "up", r: "dn", a: "wa" } as Record<string, string>)[d.verdict?.tone ?? ""]}
+          sub={<span title={d.verdict?.why}>same as Session and Index Trades</span>} />
+        <Tile label="VIX / VIX3M" value={num(V.term ?? d.ivts, 3)} why="no VIX3M" sub={`calendars need < 0.90 · ${V.src === "live" ? "live" : V.asof ? `close ${V.asof}` : "last close"}`} />
+        <Tile label="VIX9D / VIX" value={num(V.front ?? d.front, 3)} why="no VIX9D" />
         <Tile label="Exit horizon" value={`${exitDays} days`} sub={<select value={exitDays} onChange={(e) => setExit(+e.target.value)}>{[7, 10, 14, 21].map((x) => <option key={x}>{x}</option>)}</select>} />
       </div>
       {d.journal?.status !== "ok" && <Banner tone="a" title="Your own record is not loaded">{d.journal?.why ?? "No ONE report: the A14 and calendar record checks read as unknown."}</Banner>}
@@ -42,8 +48,12 @@ export function PickView() {
           const c = cell(sym, s);
           const b = c?.best;
           return (
-            <Panel key={sym + s} title={<>{sym} · {s === "bwb" ? "A14 put BWB" : "Put calendar"} {c?.rank && <span className="muted">#{c.rank}</span>} {picked(c) && <Pill tone="g">pick</Pill>}</>}
+            <Panel key={sym + s} title={<>{sym} · {s === "bwb" ? "A14 put BWB" : "Put calendar"} {c?.rank && <span className="muted">#{c.rank}</span>} {modelTop(c) && <Pill tone="n">model #1 (detail)</Pill>}
+              {(() => { const k = cardOf(sym, s); return k ? <Pill tone={k.state === "pass" ? "g" : k.state === "fail" ? "r" : "a"}>{`verdict: ${k.state}${k.size ? ` · ${String(k.size).toLowerCase()}` : ""}`}</Pill> : null; })()}</>}
               right={<Tag kind="model" />}>
+              {(() => { const k = cardOf(sym, s); return k?.what ? <div className="muted" style={{ fontSize: 11.5, marginBottom: 4 }}
+                title="The day's verdict uses the Index board's card for this strategy (same as Session and Trades). This rule model ranks shapes its own way; its best is shown below as detail.">
+                Verdict trade: <b>{k.what}</b> · below: this rule model's own ranking (detail)</div> : null; })()}
               {b ? <>
                 <div style={{ display: "flex", justifyContent: "space-between", cursor: "pointer" }} onClick={() => openDrawer({ wide: true, title: b.label, sub: "model at the exit horizon", body: <CandDetail c={b} /> })}>
                   <b>{b.label}</b><span><Flags c={b} /></span>

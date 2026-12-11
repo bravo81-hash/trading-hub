@@ -73,9 +73,34 @@ def snapshot_from_store(store, settings: dict, live_spot: float | None = None) -
     if not len(vix):
         raise LookupError("VIX history is not loaded yet: run the Market refresh")
     p = settings.get("pricing") or {}
-    return MarketSnapshot(spx=spx, vix=vix, vix9d=store.dseries("VIX9D"), vix3m=store.dseries("VIX3M"),
+    vix9d, vix3m = store.dseries("VIX9D"), store.dseries("VIX3M")
+    source, notes = "C4 index history", []
+    V = _vol_now(store)
+    if V and V.get("src") == "live":
+        # 11 Dec 2026 (one verdict): FLY's regime and conditions read today's live VIX levels, the same reading every gate,
+        # the header and the Rule cards use (index.board.vol_now), not the last CBOE close (a day behind after the bell).
+        day = pd.Timestamp(clock.us_date())
+        vix, vix3m = _with_today(vix, day, V["vix"]), _with_today(vix3m, day, V["vix3m"])
+        if V.get("front_src") == "live":
+            vix9d = _with_today(vix9d, day, V["vix9d"])
+        source, notes = "C4 index history + live VIX levels (index chain)", [f"VIX levels live from the index chain ({V.get('asof')})"]
+    return MarketSnapshot(spx=spx, vix=vix, vix9d=vix9d, vix3m=vix3m,
                           vix6m=store.dseries("VIX6M"), r=float(p.get("r", 0.04)), q=float(p.get("q", 0.013)),
-                          as_of=spx.index[-1].date().isoformat(), source="C4 index history", live_spot=live_spot)
+                          as_of=spx.index[-1].date().isoformat(), source=source, live_spot=live_spot, notes=notes)
+
+
+def _vol_now(store) -> dict | None:
+    from trading_hub.index import board
+    try:
+        return board.vol_now(store)
+    except Exception:  # noqa: BLE001 - a store without the chain meta (tests): closes only
+        return None
+
+
+def _with_today(s: pd.Series, day: pd.Timestamp, v: float) -> pd.Series:
+    """The daily series with today's live reading as its last point (replacing a same-day value)."""
+    s = s[s.index < day] if len(s) else s
+    return pd.concat([s, pd.Series([float(v)], index=pd.DatetimeIndex([day]))])
 
 
 def third_friday(year: int, month: int) -> date:
