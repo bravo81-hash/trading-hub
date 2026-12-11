@@ -89,23 +89,31 @@ def key(st, now: datetime | None = None) -> tuple:
         cfg = str(id(st.settings))
     return (clock.us_date(now).isoformat(), clock.session_phase(now), chain_ts, fly,
             _meta(store, "market_refreshed"), _meta(store, "cboe_refreshed"), fr,
-            bool(getattr(tws, "connected", False)), id(st.extras.get("positions")), id(st.extras.get("risk")), cfg,
+            bool(getattr(tws, "connected", False)), id(st.extras.get("positions")), id(st.extras.get("risk")),
+            st.extras.get("positions_gen", 0), st.extras.get("risk_gen", 0), cfg,
             id(st.con))
 
 
 # ------------------------------------------------------------------ build
 def _build(st, k: tuple, now: datetime) -> Snapshot:
-    from trading_hub.api.market import _behind, _run
     from trading_hub.index import a14, board
     from trading_hub.index import service as S
-    from trading_hub.market import econ
-    from trading_hub.market import vix_readiness as vr
-    from trading_hub.session import check as C
     snap = Snapshot(k, now)
     store = S.store_of(st)
     blob = a14.load_chain(store)
     V = board.vol_now(store, blob, now)
     snap.vol = V
+    with board.pinned(V):
+        return _fill(st, snap, store, blob, V, now)
+
+
+def _fill(st, snap: Snapshot, store, blob, V: dict, now: datetime) -> Snapshot:
+    """Readiness, gates and family sizes, all on the one reading V (board.vol_now is pinned to it meanwhile)."""
+    from trading_hub.api.market import _behind, _run
+    from trading_hub.index import board
+    from trading_hub.market import econ
+    from trading_hub.market import vix_readiness as vr
+    from trading_hub.session import check as C
 
     def readiness():
         ev, feed = econ.big_events(store, now)
@@ -212,7 +220,8 @@ def for_account(st, account: str | None, now: datetime | None = None, snap: Snap
         t = clock.now_et(now)
         chk = SV.check_core(a, snap, t)
         try:
-            b = board.build(st, None if a == "All" else a, now=t, V=snap.vol)
+            with board.pinned(snap.vol):
+                b = board.build(st, None if a == "All" else a, now=t, V=snap.vol)
         except Exception as e:  # noqa: BLE001 - the board says why; the checks still stand
             log.exception("board build failed")
             b = {"status": "missing", "why": f"{type(e).__name__}: {e}", "rows": []}
@@ -223,6 +232,11 @@ def for_account(st, account: str | None, now: datetime | None = None, snap: Snap
         out = {"board": b, "check": chk, "cards": cards, "verdict": final, "snapshot": snap.meta()}
         snap._acct[a] = out
         return out
+
+
+def bump_input(st, name: str) -> None:
+    """A new positions / risk cycle: a counter in the key (id() alone can repeat once the old dict is freed)."""
+    st.extras[f"{name}_gen"] = int(st.extras.get(f"{name}_gen", 0)) + 1
 
 
 def public(snap: Snapshot) -> dict[str, Any]:

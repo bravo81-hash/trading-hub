@@ -65,7 +65,7 @@ def test_every_route_reports_the_same_snapshot(live):
         assert V["vix"] != 99.0 and V["vix3m"] != 50.0
 
     # one snapshot id everywhere it is reported
-    ids = {r: (b.get("snapshot") or {}).get("id") for r, b in out.items() if r != "/api/index/strategy-map"}
+    ids = {r: (b.get("snapshot") or {}).get("id") for r, b in out.items()}
     assert len(set(ids.values())) == 1 and None not in ids.values(), ids
 
     # one VIX / VIX3M / term / front
@@ -104,3 +104,34 @@ def test_impossible_quotes_are_rejected():
     assert board.impossible("call_cal", legs, {**m, "cost": -6309.0})
     assert board.impossible("a14", [{"right": "P", "strike": 5900.0, "qty": 1, "mid": -0.5}], {"max_loss": 900.0, "pop": 0.6})
     assert board.impossible("a14", [{"right": "P", "strike": 5900.0, "qty": 1, "mid": 4.0}], {"max_loss": 900.0, "pop": 0.6}) is None
+
+
+def test_pick_cache_follows_the_snapshot():
+    """Gemini 12 Dec: new closes (a new reading) must not leave Rule cards on the last snapshot's VIX."""
+    _seed(False)
+    p1 = _get("/api/index/pick")
+    st = state.get()
+    store = S.store_of(st)
+    d = store.dseries("VIX").index[-1].date().isoformat()
+    store.put_index([("VIX", d, 40.0), ("VIX3M", d, 20.0)])
+    store.set_meta("market_refreshed", "after-new-closes")
+    p2 = _get("/api/index/pick")
+    dec = _get("/api/decision")
+    assert p2["snapshot"]["id"] != p1["snapshot"]["id"] and p2["snapshot"]["id"] == dec["snapshot"]["id"]
+    assert _close(p2["vol"]["term"], 2.0) and _close(dec["vol"]["term"], 2.0)
+
+
+def test_pinned_reading_wins_inside_a_build():
+    _seed(True)
+    store = S.store_of(state.get())
+    V = {"vix": 30.0, "vix3m": 25.0, "term": 1.2, "front": 1.1, "vix9d": 33.0, "src": "live", "front_src": "live", "asof": "x"}
+    with board.pinned(V):
+        assert board.vol_now(store)["term"] == 1.2
+    assert board.vol_now(store)["vix"] == 21.3
+
+
+def test_positions_cycle_moves_the_key():
+    st = state.get()
+    k1 = snapshot.key(st)
+    snapshot.bump_input(st, "positions")
+    assert snapshot.key(st) != k1

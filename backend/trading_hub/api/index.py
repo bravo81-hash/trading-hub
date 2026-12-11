@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from trading_hub import state
 from trading_hub.api.market import _clean
 from trading_hub.core import clock, security
-from trading_hub.index import a14, calendars, f49, longdated, pick
+from trading_hub.index import a14, board, calendars, f49, longdated, pick
 from trading_hub.index import service as S
 
 router = APIRouter(prefix="/api/index", tags=["index"])
@@ -184,23 +184,26 @@ def get_pick(account: str | None = None, exit_days: int = Query(14, ge=1, le=60)
     # One computation at a time, reused for PICK_TTL_S: seen live, re-polls of a slow pick stacked up in worker
     # threads until every other page waited behind them. Waiting requests get the result the first one made.
     # a new chain fetch or another database (tests) is a new result; journal/positions changes wait out the TTL
-    key = (st.con, exit_days, vol_basis, hash(S.store_of(st).get_meta(a14.META_KEY) or ""))
+    # 12 Dec (Gemini on #92): keyed on the decision snapshot too, so a session rollover or new closes (a new VIX
+    # reading) can never serve the last snapshot's vol and gates under the new snapshot's verdict.
+    from trading_hub import snapshot
+    snap = snapshot.get(st)
+    dec = snapshot.for_account(st, account, snap=snap)  # the one verdict; this model's ranking is detail under it
+    key = (st.con, exit_days, vol_basis, hash(S.store_of(st).get_meta(a14.META_KEY) or ""), snap.id)
     hit = _PICK.get(key)
     if hit and time.monotonic() - hit[0] >= PICK_TTL_S and not _PICK_LOCK.locked():
         # out of date: answer with the last result now and refresh it in the background (it takes seconds)
-        threading.Thread(target=_pick_refresh, args=(st, key, exit_days, vol_basis), daemon=True, name="index-pick").start()
+        threading.Thread(target=_pick_refresh, args=(st, key, exit_days, vol_basis, snap.vol), daemon=True, name="index-pick").start()
     if not hit:
         with _PICK_LOCK:
             hit = _PICK.get(key)
             if not hit:
                 _PICK.clear()  # only the latest result is kept
-                hit = _PICK[key] = (time.monotonic(), _pick_compute(st, exit_days, vol_basis))
+                hit = _PICK[key] = (time.monotonic(), _pick_compute(st, exit_days, vol_basis, snap.vol))
     blob, J, out = hit[1]
     if "error" in out:
         return _clean({"status": "missing", "why": out["error"], **_chain_meta(st, blob)})
     acct = S.account_mode(st, account)
-    from trading_hub import snapshot
-    dec = snapshot.for_account(st, account)  # 11 Dec: the one verdict; this model's ranking is detail under it
     cells = [dict(c) for c in out["cells"]]  # decorated per account: never write into the cached result
     for c in cells:
         group = [x for x in [c["best"], *c["alts"]] if x]
@@ -218,11 +221,11 @@ _PICK_LOCK = threading.Lock()
 _PICK: dict = {}
 
 
-def _pick_refresh(st, key, exit_days, vol_basis):
+def _pick_refresh(st, key, exit_days, vol_basis, V=None):
     if not _PICK_LOCK.acquire(blocking=False):
         return  # another refresh is running
     try:
-        res = _pick_compute(st, exit_days, vol_basis)
+        res = _pick_compute(st, exit_days, vol_basis, V)
         _PICK.clear()
         _PICK[key] = (time.monotonic(), res)
     except Exception:  # noqa: BLE001 - the last result stays; the next request tries again
@@ -231,18 +234,18 @@ def _pick_refresh(st, key, exit_days, vol_basis):
         _PICK_LOCK.release()
 
 
-def _pick_compute(st, exit_days, vol_basis):
+def _pick_compute(st, exit_days, vol_basis, V=None):
     store = S.store_of(st)
     blob = a14.load_chain(store)
     J = S.journal(st)
     stats = pick.a14_stats(J["rows"], S.trends(store))
-    from trading_hub.index import board
-    V = board.vol_now(store, blob)   # 11 Dec: the one reading every tab shows (was yesterday's CBOE close here)
+    V = V or board.vol_now(store, blob)   # the snapshot's reading (was yesterday's CBOE close here before 11 Dec)
     ivts, front = V["term"], V["front"]
     gates = {}
-    for sym in SYMS:
-        cs = calendars.calendar_scan(store, sym, entry_days=S.entry_days(J["trades"]))
-        gates[sym] = cs.get("gates") or []
+    with board.pinned(V):   # the calendar gates read the same reading
+        for sym in SYMS:
+            cs = calendars.calendar_scan(store, sym, entry_days=S.entry_days(J["trades"]))
+            gates[sym] = cs.get("gates") or []
     out = pick.today(blob, ivts=ivts, front=front, stats=stats, evidence_trades=S.evidence_trades(st), gates=gates,
                      rv=S.rv20(store), backtest=S.backtest_result(st), exit_days=exit_days, vol_basis=vol_basis)
     out["vol"] = V
@@ -341,8 +344,13 @@ def get_board(account: str | None = None) -> dict:
 
 @router.get("/strategy-map")  # 6 Dec 2026: the two validated vol gates as a map
 def get_strategy_map(account: str | None = None) -> dict:
+    from trading_hub import snapshot
     from trading_hub.index import strategy_map
-    return _clean(strategy_map.build(state.get(), account))
+    st = state.get()
+    snap = snapshot.get(st)
+    with board.pinned(snap.vol):   # FLY regime on the same reading
+        out = strategy_map.build(st, account)
+    return _clean({**out, "snapshot": snap.meta()})
 
 
 @router.get("/board/graph")
