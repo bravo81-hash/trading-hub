@@ -344,6 +344,7 @@ async def get_quick(tickers: str, account: str = Query("MGN", pattern="^(MGN|SMS
     b = box.get("scan") or {}
     tws = None if demo else D.reader_from_state(st, asyncio.get_running_loop())
     out = await asyncio.to_thread(SV.run_quick, b, S, pos, tickers, account, tws, demo)
+    out = await asyncio.to_thread(_gated, st, out)
     return {"status": out.get("status", "ok"), **SV.jsonable({k: v for k, v in out.items() if k != "positions"})}
 
 
