@@ -174,6 +174,28 @@
   differences:
     - The playbook keeps the short at 5-7 DTE every week; the hub's structurer may pick a longer short.
 
+- id: jade
+  name: Jade lizard (defined-risk)
+  where: {stocks: [jade]}
+  hub_rule:
+    status: judgement
+    basis: Stocks structurer card, heuristic (no stock option history). SPX 45 DTE model proxy behind the hub's gates in docs/research/new-strategies.md (12 Dec 2026)
+    entry: Rich IV, pullback to support or a range, liquid names. About 25-delta short put with a 1-EM long put wing, plus a ~22-delta call spread paid about a third of its width so the credit covers it (no upside risk). 39-60 DTE when the chain has it, else 24-45. Shown only while VIX/VIX3M is under 0.90 and VIX9D/VIX under 0.96 (the Index gates, same reading).
+    target: 50% of the credit.
+    defense: If the short put is tested, roll the call spread down for more credit. Close at a loss of 3x the credit (the put wing caps it anyway). Under 21 DTE roll the put out in time or close.
+  playbook:
+    source: tastylive, "Jade lizard"; Ross Young lizard notes
+    entry: 45-60 DTE in high IV rank. Sell an OTM put and an OTM call spread, total credit at least the call spread width (about 70% of the credit from the put side). Naked short put.
+    target: 50% of the credit.
+    defense: Roll the untested call spread down against a falling stock for more credit; roll the put out in time. Close at 3x the credit lost.
+    best_time: High IV after a pullback, a stock you would own at the put strike.
+    worst_time: Before earnings, after a run to the top of the range, or in a falling market.
+  verdict: differs
+  differences:
+    - Wing. The hub buys a long put wing (defined risk, SMSF-friendly); the playbook's put is naked.
+    - Gates. The hub shows it only when the Index term-structure gates pass; the playbook uses IV rank alone, which made the SPX proxy worse.
+    - Window. The hub falls back to 24-45 DTE when no 39-60 DTE expiry is in the chain.
+
 - id: wheel
   name: Wheel (cash-secured puts and covered calls)
   where: {held: [plans]}

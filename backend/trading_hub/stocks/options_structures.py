@@ -659,13 +659,19 @@ def asym_ir(chain, cs, settings, account):
 JADE_CALL_SHARE = 1 / 3   # call spread credit / its width (tastylive 70-30 rule)
 
 
+JADE_DTE = (39, 60)
+
+
 # from: pv scanner/options_structures.py:601
 def jade(chain, cs, settings, account):
     if cs.tier not in LIQUID_TIERS:
         return None, "Jade Lizard is for liquid names only (4 legs)"
-    exp = _exp_for(chain, "near")
+    # 12 Dec 2026 (new-strategies Step 2): 39-60 DTE (the playbook's window, tested on the SPX proxy at 45) when the
+    # chain holds such an expiry, nearest 45; else the usual 24-45 DTE near expiry
+    win = [(e, v["dte"]) for e, v in chain["expiries"].items() if JADE_DTE[0] <= v["dte"] <= JADE_DTE[1]]
+    exp = min(win, key=lambda x: (abs(x[1] - 45), x[0]))[0] if win else _exp_for(chain, "near")
     if not exp:
-        return None, "no 24-45 DTE expiry"
+        return None, f"no {JADE_DTE[0]}-{JADE_DTE[1]} DTE or 24-45 DTE expiry"
     dte = chain["expiries"][exp]["dte"]
     puts, calls = _rows(chain, exp, "P"), _rows(chain, exp, "C")
     S = chain["spot"]
@@ -730,8 +736,9 @@ def jade(chain, cs, settings, account):
                 "If the short put is tested, roll the call spread down for more credit; under 21 DTE roll the put out in time.",
                 "The downside risk is the put wing minus the total credit.",
                 _credit_stop(st),
-                "45-60 DTE also works (tastylive / Ross Young); the hub builds 24-45 DTE, its usual premium-selling window "
-                "(heuristic, not tested)."]
+                f"Built at {JADE_DTE[0]}-{JADE_DTE[1]} DTE (aim 45) when the chain has it, else 24-45 DTE. Shown only while the "
+                "Index regime gates pass (VIX/VIX3M under 0.90, VIX9D/VIX under 0.96): the SPX 45 DTE proxy earned its edge "
+                "there. Heuristic for stocks (no stock option history)."]
     return st, ""
 
 

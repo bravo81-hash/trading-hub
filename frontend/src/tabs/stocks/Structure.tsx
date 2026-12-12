@@ -51,7 +51,7 @@ export function StructureDetail({ row, account, prefer }: { row: StructRow; acco
   const { openDrawer } = useHub();
   const cs = row.cs;
   const cols: Column<Structure>[] = useMemo(() => [
-    { key: "n", label: "Structure", render: (x) => <><b title={x.extra?.verdict}>{x.name}</b>{x.extra?.verdict && <span style={{ marginLeft: 6 }} title={x.extra.verdict}><Pill tone="a">not recommended</Pill></span>}{x.estimated && <span className="tag" title="Priced by a model for the later-dated legs, not quotes">model</span>}</> },
+    { key: "n", label: "Structure", render: (x) => <><b title={x.extra?.verdict}>{x.name}</b>{x.extra?.verdict && <span style={{ marginLeft: 6 }} title={x.extra.verdict}><Pill tone="a">not recommended</Pill></span>}{x.regime_gate && <span style={{ marginLeft: 6 }} title={`${x.regime_gate.text} ${x.regime_gate.basis}.`}><Pill tone={x.regime_gate.status === "pass" ? "g" : "a"}>{x.regime_gate.status === "pass" ? "gates pass" : "gates missing"}</Pill></span>}{x.estimated && <span className="tag" title="Priced by a model for the later-dated legs, not quotes">model</span>}</> },
     { key: "e", label: "Expiry", render: (x) => <span className="num">{x.expiry} <span className="dim">{x.dte}d</span></span> },
     { key: "net", label: "Net", align: "r", render: (x) => <V v={netText(x)} why="no net price" /> },
     { key: "mp", label: "Max profit", align: "r", render: (x) => <V v={money(per(x.max_profit))} why="no fixed cap" /> },
