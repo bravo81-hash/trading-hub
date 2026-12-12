@@ -249,9 +249,27 @@ def run_quick(b: dict, S: dict, pos: dict, tickers_text: str, account: str, tws=
     """G7a: quick check of 1-5 tickers."""
     tickers, bad = OP.parse_tickers(tickers_text, int((S.get("options") or {}).get("quick_max", 5)))
     if not tickers:
-        return {"status": "missing", "rows": [], "rejected": bad, "note": "Enter 1-5 tickers."}
+        return {"status": "missing", "rows": [], "rejected": bad, "rejected_text": rejected_text(bad), "note": "Enter 1-5 tickers."}
     out = OP.quick_check(b, S, tickers, account.upper(), tws=tws, demo=demo, positions=pos)
     out["rejected"] = bad
+    out["rejected_text"] = rejected_text(bad)
+    return out
+
+
+def rejected_text(bad) -> list[str]:
+    """13 Dec (sync audit #13): rejected tickers as readable lines ('XYZ: not a ticker'), whatever shape parse_tickers gave."""
+    if not bad:
+        return []
+    if isinstance(bad, dict):
+        return [f"{k}: {v}" if v else str(k) for k, v in bad.items()]
+    out = []
+    for x in bad if isinstance(bad, (list, tuple)) else [bad]:
+        if isinstance(x, (list, tuple)) and len(x) == 2:
+            out.append(f"{x[0]}: {x[1]}")
+        elif isinstance(x, dict):
+            out.append(": ".join(str(v) for v in x.values() if v))
+        else:
+            out.append(str(x))
     return out
 
 

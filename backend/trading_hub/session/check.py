@@ -216,8 +216,11 @@ def _family(fam, label, sym, rd, ts, soft, front, size, hard, strat) -> dict:
         why.append(f"VIX/VIX3M {g['value']}: {g['rule']}")
         flips = flips or g.get("flips")
     elif g.get("step") and base not in (STAND_ASIDE, None):
-        base, state = _down(base, g["step"]), WARN
-        why.append(f"VIX/VIX3M {g['value']}: one size down (amber band)")
+        new = _down(base, g["step"])
+        # 13 Dec (sync audit #11): already at the floor, the amber band changes nothing; don't claim a step down
+        why.append(f"VIX/VIX3M {g['value']}: one size down (amber band)" if new != base else
+                   f"VIX/VIX3M {g['value']}: at the Quarter floor (amber band; no smaller size)")
+        base, state = new, WARN
         flips = flips or g.get("flips")
     if fam == "a14" and base not in (STAND_ASIDE, None):
         if not front or front.get("ok") is None:
@@ -243,10 +246,23 @@ def events(heads: dict | None, rd: dict | None) -> dict:
     sub = why[0] if why else None
     if ev:
         sub = "High-impact release within 3 days: " + ", ".join(sorted({e.get("title", "?") for e in ev})) + " (calendars step down)"
-    asof = f"read {et_hhmm(heads.get('ts'))} ET" if heads.get("ts") else None
+    asof = f"read {et_stamp(heads.get('ts'))} ET" if heads.get("ts") else None
     if level == "unknown":
         return _c("events", "Event risk", MISSING, "Unknown", sub, link="desk/heads", asof=asof)
     return _c("events", "Event risk", {"green": OK, "amber": WARN, "red": WARN}.get(level, WARN), level.capitalize(), sub, link="desk/heads", asof=asof)
+
+
+def et_stamp(ts) -> str:
+    """13 Dec (sync audit #16): 'Fri 11 Dec 17:27' in ET. A bare 17:27 next to an 08:17 clock read like a future time."""
+    from datetime import datetime
+
+    from trading_hub.core import clock
+    try:
+        t = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+        t = t.astimezone(clock.ET) if t.tzinfo else t
+        return f"{t:%a} {t.day} {t:%b %H:%M}"
+    except ValueError:
+        return str(ts)[:16]
 
 
 def et_hhmm(ts) -> str:

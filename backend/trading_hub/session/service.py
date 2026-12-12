@@ -198,7 +198,8 @@ def family_size(fams: list[dict] | None, group: str, sym: str | None) -> dict | 
 def cards_for(b: dict, verdict: dict | None, fams: list[dict] | None, readiness: dict | None) -> list[dict]:
     rows = (b.get("rows") or []) if isinstance(b, dict) else []
     sizes = {s["name"]: s for s in ((readiness or {}).get("strategies") or []) if isinstance(s, dict) and s.get("name")}
-    return [card(c, rows, verdict, sizes, fams) for c in CARDS]
+    chain = b.get("chain_ts") if isinstance(b, dict) else None
+    return [card(c, rows, verdict, sizes, fams, chain_ts=chain) for c in CARDS]
 
 
 def final_verdict(base: dict, cards: list[dict], live: bool) -> dict:
@@ -216,7 +217,8 @@ def final_verdict(base: dict, cards: list[dict], live: bool) -> dict:
     if not passing:
         stop = [c for c in cards if c.get("row")]
         return {"state": "no_entries", "tone": "a", "label": "No entry · nothing passes its gates",
-                "why": "; ".join(f"{c['label']}: {c['why']}" for c in stop[:3]) or "no candidate on the chain",
+                "why": "; ".join(f"{c['label']}: {c['why']}" for c in stop[:3])
+                or (NO_CHAIN if any(c.get("why") == NO_CHAIN for c in cards) else "no candidate on the chain"),
                 "size": None, "open": []}
     best = max(passing, key=lambda c: C.STEPS.index(c["size"]) if c.get("size") in C.STEPS else -1)
     names = ", ".join(c["label"] + (f" ({c['size'].lower()})" if c.get("size") else "") for c in passing)
@@ -225,14 +227,21 @@ def final_verdict(base: dict, cards: list[dict], live: bool) -> dict:
             "why": f"Passes: {names}. Every other structure is stopped or waiting (see its card).", "open": [c["id"] for c in passing]}
 
 
-def card(c: dict, rows: list[dict], verdict: dict | None, sizes: dict, fams: list[dict] | None = None) -> dict:
+CHAIN_GROUPS = ("a14", "f49")   # cards built from the index chain (Fetch chains); the others come from FLY's scans
+NO_CHAIN = "chain not fetched: press Fetch chains"
+
+
+def card(c: dict, rows: list[dict], verdict: dict | None, sizes: dict, fams: list[dict] | None = None,
+         chain_ts: str | None = "?") -> dict:
     """The best row of a strategy and its state. Order of reasons: none, stale, clash, a failing gate, an unknown gate,
     the family's size says stand aside (or isn't known), the day's checks say no entries; else pass at the family's size."""
     cand = [r for r in rows if r.get("group") == c["group"] and (c["sym"] is None or r.get("sym") == c["sym"])]
     best = next((r for r in cand if not r.get("stale")), cand[0] if cand else None)
     out = {**{k: c[k] for k in ("id", "label", "group")}, "row": best, "n": len(cand), "would_pass": False}
     if best is None:
-        return {**out, "state": "none", "why": "no candidate on the chain"}
+        # 13 Dec (sync audit #8): with no index chain there is nothing to find a candidate on; say so
+        why = NO_CHAIN if c["group"] in CHAIN_GROUPS and not chain_ts else "no candidate on the chain"
+        return {**out, "state": "none", "why": why, "engine": (family_size(fams, c["group"], c["sym"]) or {}).get("engine")}
     fam = family_size(fams, c["group"], c["sym"] or best.get("sym"))
     size = (fam or {}).get("size")
     notes = []
