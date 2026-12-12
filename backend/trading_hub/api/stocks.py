@@ -522,7 +522,8 @@ def get_held_plans() -> dict:
     from trading_hub.index.service import store_of
     from trading_hub.stocks import exits
     st, S, pos, box = _ctx()
-    return SV.jsonable(exits.held_plans(pos, box.get("scan"), S, store_of(st)))
+    return SV.jsonable(exits.held_plans(pos, box.get("scan"), S, store_of(st), risk=st.extras.get("risk"),
+                                        structurer=box.get("structurer")))
 
 
 # ------------------------------------------------------------------ macro & commodities (docs/research/MACRO.md)
