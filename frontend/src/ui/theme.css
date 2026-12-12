@@ -90,6 +90,7 @@ a.link { color: var(--blue); text-decoration: none; }
 .tiles.compact .kpi .val { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* 13 Dec (sync audit #9): with the wide ticker drawer open, Ideas keeps its key columns and three tiles readable (the rest on close) */
 .wrap.with-drawer .ideas-tbl .lp { display: none; }
+.wrap.with-drawer .ideas-tbl th:nth-child(3) { width: 28% !important; }
 .wrap.with-drawer .ideas-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
 .wrap.with-drawer .ideas-kpis > :nth-child(3), .wrap.with-drawer .ideas-kpis > :nth-child(4), .wrap.with-drawer .ideas-kpis > :nth-child(5) { display: none; }
 .tiles.compact .kpi .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

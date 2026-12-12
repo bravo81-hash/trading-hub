@@ -1,7 +1,7 @@
 // Market refresh control, and the detail views of the context strip: D1 regime (heuristic), D2 big-move (validated), D3 size call.
 import { useState } from "react";
 import { postJSON } from "../../ui/api";
-import { Info, Missing, Pill, Table } from "../../ui/components";
+import { Missing, Pill, Table } from "../../ui/components";
 import { num, pct } from "../../ui/fmt";
 import { Fresh, J, kindTone, sizeLabel, sizeTone, useGet } from "./data";
 
@@ -23,8 +23,8 @@ export function Strip({ onRefreshed }: { onRefreshed: () => void }) {
     <span style={{ display: "flex", gap: 8, alignItems: "center", marginLeft: "auto", minWidth: 0 }}>
       <span className="note" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }} title={rd.data?.events_feed?.note || undefined}>{busy ?? (rd.data?.events_feed?.note || "")}</span>
       <span style={{ display: "inline-flex", gap: 6, flexShrink: 0, whiteSpace: "nowrap" }}><Fresh src="cboe" label="CBOE" /> <Fresh src="yahoo" label="Yahoo" /></span>
-      <span style={{ flexShrink: 0 }}><Info text="Pulls CBOE, Yahoo, calendars and breadth members. Missing sources stay missing (never zero)." /></span>
-      <button className="btn" style={{ whiteSpace: "nowrap", flexShrink: 0 }} title="Refresh market data: CBOE, Yahoo, calendars and breadth members" onClick={refresh} disabled={!!busy && busy.startsWith("Refreshing")}>↻ Refresh</button>
+      
+      <button className="btn" style={{ whiteSpace: "nowrap", flexShrink: 0, padding: "4px 10px" }} title="Refresh market data: pulls CBOE, Yahoo, calendars and breadth members. Missing sources stay missing (never zero)." onClick={refresh} disabled={!!busy && busy.startsWith("Refreshing")}>↻ Refresh</button>
     </span>
   );
 }
