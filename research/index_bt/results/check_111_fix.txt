@@ -1,0 +1,9 @@
+recorded SPX days: 41 (2026-10-09 .. 2026-12-10)
+111 SPX 45D entries 20: 12d put model/quote IV median 0.971 (IQR 0.94-1.02)
+   entry credit pts: model median 23.45, quotes 25.33 (model/quote 0.98); entry error +0.07% of Reg-T margin (IQR -0.66..+0.67)
+   P&L gap vs quotes: median -0.27% mean -0.27% of margin, n=133 | corr of daily changes 0.97
+111 SPX 60D entries 28: 12d put model/quote IV median 0.963 (IQR 0.94-1.04)
+   entry credit pts: model median 30.62, quotes 32.52 (model/quote 0.93); entry error +0.33% of Reg-T margin (IQR -2.06..+0.75)
+   P&L gap vs quotes: median -0.09% mean +0.01% of margin, n=222 | corr of daily changes 0.97
+stress 45D on 2026-12-10 (SPX 7046): strikes [6770, 6720, 6055], quoted credit 23.01 pts; -20% gap loss $34,536 a lot (intrinsic only, vol rise adds more before expiry) vs Reg-T margin $62,851. Lots per $100k NAV at a 10% stress cap: 0.29
+stress 60D on 2026-12-10 (SPX 7046): strikes [6740, 6690, 5970], quoted credit 30.53 pts; -20% gap loss $25,284 a lot (intrinsic only, vol rise adds more before expiry) vs Reg-T margin $62,753. Lots per $100k NAV at a 10% stress cap: 0.40

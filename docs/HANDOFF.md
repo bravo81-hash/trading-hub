@@ -113,6 +113,20 @@ Updated 6 Dec 2026. The Phase 3 chunks (P1–P3, C1–C10, X) are all merged; se
 | Grok's 6 Dec audit | Claude | Bugs fixed in PR #62 (merged). Layout (Bhavik chose the mock `design/MOCK_LAYOUT_6DEC.html`): Desk is Session step 0 Brief, Risk has 6 sub-tabs, one context strip in the shell | Grok reviews `staging/`, `risk/`, `core/` PRs when he has usage |
 | Merging | Bhavik | Since 5 Dec merges from sessions are blocked: Bhavik presses Merge once CI is green | — |
 
+### Pick-up list (12 Dec 2026, for whoever has usage: Claude, Grok or Gemini)
+
+Everything up to PR #98 (Jade Lizard on Stocks) is merged and deployed on the trading PC. Deploys happen only when Bhavik
+says "deploy". Merges from bot sessions are blocked: open the PR, get CI green, and Bhavik presses Merge.
+
+| Item | State | What to do |
+|---|---|---|
+| Stand-in VVIX/RVX closes (`market/service.py` `VIX_MIRROR`) | In the PR after #98 | Merge, deploy, then check after a US close that readiness isn't "data missing" |
+| SPX 111 | Checked against recorded quotes: not recommended (`docs/research/new-strategies.md`, top) | Nothing to build. Look again only with more recorded days in 2027 |
+| Monday US session | Watch | All tabs show one snapshot id and verdict while chains refresh. Check `data/hub.log` "chain quotes" timings. Jade cards show a "gates pass" or "gates missing" pill. Held warnings fill in on Exit plans and Rolls & hedges |
+| `data/stocks/last_ideas.pkl` is about 500 MB | Restores fine (checked hub.log 12 Dec) | Optional: save less (drop bar frames the Ideas tab doesn't read) |
+| Cutover check X | Open | `python -m trading_hub cutover` until 5 clean trading days, then the old apps go off (Bhavik's call) |
+| Open threads waiting on Bhavik | — | "Make Desk and Index screens actionable" and "Find winners that turned into losers" are ready for review. "Review Live Market Console for hub ideas" needs his answer |
+
 ## Needs review
 
 | Change | Author | Reviewer | Where | Result |

@@ -46,11 +46,13 @@ def refresh_yahoo(store, fresh=None, download=None, symbols=None, period="2y") -
     return n
 
 
-VIX_MIRROR = {"^VIX": "VIX", "^VIX3M": "VIX3M", "^VIX9D": "VIX9D"}
+# 12 Dec: VVIX and RVX too. Readiness reads them on the same day as VIX, so a session-late CBOE file left its
+# verdict "data missing" after the bell while VIX/VIX3M/VIX9D were already filled.
+VIX_MIRROR = {"^VIX": "VIX", "^VIX3M": "VIX3M", "^VIX9D": "VIX9D", "^VVIX": "VVIX", "^RVX": "RVX"}
 
 
 def refresh_vix_closes(store, download=None, now=None) -> dict:
-    """11 Dec: Yahoo's VIX-family closes for sessions CBOE hasn't posted yet (store.fill_vix_provisional)."""
+    """11 Dec: Yahoo's VIX-family closes (12 Dec: + VVIX, RVX) for sessions CBOE hasn't posted yet (store.fill_vix_provisional)."""
     rows = yfinance_src.fetch_bars(list(VIX_MIRROR), "1mo", download)
     n = store.fill_vix_provisional([(VIX_MIRROR[r[0]], r[1], r[5]) for r in rows if r[0] in VIX_MIRROR], now)
     return {"rows": n}
