@@ -3,7 +3,7 @@
 // 7 Dec 2026 (Grok polish): tinted quadrants, family-coloured dots, a glowing live marker with its trail, row/column
 // crosshair, SMSF flags from the account picker, and a full-bleed index plot. Large text, detail in tooltips, one screen.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Missing, Pill } from "../../ui/components";
+import { EnginePill, engineShort, Missing, Pill } from "../../ui/components";
 import { go, goWith } from "../../ui/route";
 import { useHub } from "../../shell/context";
 import { useGet, type J } from "../market/data";
@@ -28,6 +28,14 @@ export function mapTarget(ticker: string | null | undefined, item: { key: string
   if (!ticker) return null;
   return item.hedge_only ? { tab: "stocks", sub: "held", params: { t: ticker, s: item.key, v: "rolls" } }
     : { tab: "stocks", sub: "ticker", params: { t: ticker, s: item.key } };
+}
+
+// 13 Dec (sync audit #5): a regime-gated structure (jade) shows the snapshot's gate verdict, as the Structure cards do
+const RG_WORD: Record<string, string> = { pass: "gates ✓", block: "blocked", missing: "gates ?" };
+const RG_TONE: Record<string, "g" | "r" | "n"> = { pass: "g", block: "r", missing: "n" };
+function GatePill({ g }: { g: J | null | undefined }) {
+  if (!g) return null;
+  return <span title={`${g.text ?? ""}${g.basis ? ` ${g.basis}.` : ""}`} style={{ marginLeft: 4 }}><Pill tone={RG_TONE[g.status] ?? "n"}>{RG_WORD[g.status] ?? g.status}</Pill></span>;
 }
 
 function StocksMap() {
@@ -59,6 +67,7 @@ function StocksMap() {
             <Pill tone={stateTone(d.now.state ?? "")}>{rows[nr] ?? d.now.state}</Pill>
             <Pill tone={d.now.regime ? ivTone(d.now.regime) : "n"}>{d.now.regime ? `${d.now.regime} IV` : "IV ?"}{d.now.pctile != null ? ` ${Math.round(d.now.pctile)}%` : ""}</Pill>
           </span>}
+          {d?.regime_gate && <span className="smap-chips" title={`Jade lizard regime gates: ${d.regime_gate.text ?? ""}`}><span className="muted" style={{ fontSize: 12 }}>Jade</span><GatePill g={d.regime_gate} /></span>}
         </span>
       </div>
       {(d?.status === "missing" || d?.status === "index") && <div className="note">{d.why}{d.status === "index" && <> <a onClick={() => go("index", "map")}>Open the Index map →</a></>}</div>}
@@ -75,10 +84,10 @@ function StocksMap() {
             return (
               <div key={`${i}${j}`} className={`smap-cell r-${ROW_TINT[i] ?? "blue"} c-${COL_TINT[j]} ${here ? "here" : cross ? "cross" : ""}`}>
                 {items.length === 0 ? <span className="smap-none">—</span> : items.slice(0, 4).map((x, k) => (
-                  <button key={x.key} className={`smap-it f-${x.family ?? "debit"} ${x.caution ? "caution" : ""} ${here && k === 0 ? "best" : ""}`}
-                    title={`${x.full}${here && k === 0 ? " · the structurer's first choice here" : ""}${x.hedge_only ? " · Hedge panel only" : ""}${x.caution ? " · not recommended" : ""}${x.smsf === "Check" ? " · SMSF: confirm IBKR accepts the 4-leg combo in its order preview" : ""}`}
+                  <button key={x.key} className={`smap-it f-${x.family ?? "debit"} ${x.caution ? "caution" : ""} ${x.blocked ? "caution" : ""} ${here && k === 0 ? "best" : ""}`}
+                    title={`${x.full}${x.regime_gate ? ` · ${x.regime_gate.text}` : ""}${here && k === 0 ? " · the structurer's first choice here" : ""}${x.hedge_only ? " · Hedge panel only" : ""}${x.caution ? " · not recommended" : ""}${x.smsf === "Check" ? " · SMSF: confirm IBKR accepts the 4-leg combo in its order preview" : ""}`}
                     onClick={() => open(x)}>
-                    <i className="smap-dot" />{x.name}{smsfOn && x.smsf === "Check" && <b className="smap-chk">SMSF?</b>}{x.tag && <em>{x.tag}</em>}
+                    <i className="smap-dot" />{x.name}{x.regime_gate && <GatePill g={x.regime_gate} />}{smsfOn && x.smsf === "Check" && <b className="smap-chk">SMSF?</b>}{x.tag && <em>{x.tag}</em>}
                   </button>
                 ))}
               </div>
@@ -110,6 +119,7 @@ const X0 = 0.7, X1 = 1.05, Y0 = 0.8, Y1 = 1.1;
 // 7 Dec 2026: every index structure, rated by the hub's own rules (board gates + FLY conditions + FLY's Rule-card verdict)
 const ORDER = ["call_cal", "put_cal", "fly", "put_bwb", "f49", "a14"];
 const ST_COL: Record<string, string> = { fit: "var(--green)", wait: "var(--amber)", skip: "var(--dim)", missing: "var(--dim)", locked: "var(--dim)" };
+const ENG_COL: Record<string, string> = { ok: "var(--green)", wait: "var(--amber)", skip: "var(--red-text)", missing: "var(--dim)" };
 const ST_WORD: Record<string, string> = { fit: "fits now", wait: "wait", skip: "skip", missing: "data missing", locked: "SMSF lock" };
 
 /** Opens the Rule card for a structure (Index > Rule cards, preset to that card). */
@@ -141,7 +151,8 @@ function HoverCard({ F, x, y, W, H }: { F: J; x: number; y: number; W: number; H
   void x; void y;
   return (
     <div className="smap-card" style={{ left: Math.max(x + 232, W - 368), width: Math.min(360, W - Math.max(x + 232, W - 368) - 6), top: 6, maxHeight: H - 12 }}>
-      <div className="smap-card-h"><b>{F.label}</b><span className={`smap-st st-${F.state}`}>{ST_WORD[F.state] ?? F.state}</span></div>
+      <div className="smap-card-h"><b>{F.label}</b><EnginePill e={F.engine} style={{ marginLeft: "auto", marginRight: 6 }} /><span className={`smap-st st-${F.state}`}>{ST_WORD[F.state] ?? F.state}</span></div>
+      {F.engine?.why && <div className="smap-card-why" style={{ color: ENG_COL[F.engine.state] }}>{F.engine.text}</div>}
       <div className="smap-card-g">{F.greeks}</div>
       <div className="smap-card-l">{F.legs}</div>
       <div className="smap-card-s">Hub rules</div>
@@ -250,7 +261,10 @@ function IndexMap() {
                 {F.locked && <text x={x} y={y + 5} textAnchor="middle" fontSize="12">🔒</text>}
                 {F.caution && !F.locked && <g><circle cx={x + 11} cy={y - 11} r="7" fill="var(--amber)" /><text x={x + 11} y={y - 7} textAnchor="middle" className="smap-bang">!</text></g>}
                 <text x={x + 24} y={y + 1} className={`smap-nm ${F.locked ? "locked" : ""}`}>{F.label}</text>
-                <text x={x + 24} y={y + 18} className="smap-tg" style={{ fill: lit ? col : F.state === "skip" ? "var(--red-text)" : "var(--muted)", opacity: lit ? 1 : 0.9 }}>{F.short}</text>
+                <text x={x + 24} y={y + 18} className="smap-tg" style={{ fill: lit ? col : F.state === "skip" ? "var(--red-text)" : "var(--muted)", opacity: lit ? 1 : 0.9 }}>
+                  {F.engine && <tspan style={{ fill: ENG_COL[F.engine.state] ?? "var(--dim)", fontWeight: 700 }}>{engineShort(F.engine)}{F.short && !/^(fits now|data missing)$/.test(F.short) && F.short !== F.engine.label ? " · " : ""}</tspan>}
+                  {F.engine && (F.short === F.engine.label || /^(fits now|data missing)$/.test(F.short)) ? "" : F.short}
+                  {F.engine && <title>{F.engine.text}</title>}</text>
               </g>
             );
           })}

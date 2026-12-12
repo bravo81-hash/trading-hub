@@ -15,6 +15,8 @@ Missing data is missing, never a pass. Read-only.
 """
 from __future__ import annotations
 
+import logging
+
 import math
 
 from trading_hub.core import clock, smsf
@@ -250,6 +252,15 @@ def build(st, account: str | None = None) -> dict:
                              "; ".join(f"{r['name']} {'✓' if r['ok'] else '✗' if r['ok'] is False else '?'}" for r in rules)),
                      "smsf_note": ("SMSF: FLY swaps the call diagonal for a short call vertical, a call debit spread or a "
                                    "put calendar/diagonal" if is_smsf and fam == "fly" else None)})
+    # 13 Dec (sync audit #1): the same FLY pill the Index cards and Session Check show (session.engine_of on the same
+    # scan; both calendars carry the Calendars family's engine, as the cards do)
+    try:
+        from trading_hub.session import service as SSV
+        for f in fams:
+            parent = {"put_cal": "cal", "call_cal": "cal"}.get(f["family"], f["family"])
+            f["engine"] = SSV.engine_of(verdicts, parent) if parent in SSV.ENGINE_OF else None
+    except Exception:  # noqa: BLE001 - the map still shows its own states
+        logging.getLogger(__name__).exception("strategy map engine")
     ok = term is not None and front is not None
     return {"status": "ok" if ok else "missing",
             "why": None if ok else "no VIX / VIX3M / VIX9D levels yet: run a market update",
