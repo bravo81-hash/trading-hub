@@ -135,7 +135,8 @@ def check_payload(account: str = "All", now: datetime | None = None) -> dict:
         book = b if isinstance(b, dict) and b.get("status") == "ok" else None
         _safe(L.start, st.con, st.lock, v, book, now)
     return {**c, "window": w, "verdict": v,
-            "cards": [{k: x.get(k) for k in ("id", "label", "state", "why", "size")} for x in d["cards"]],
+            "cards": [{k: x.get(k) for k in ("id", "label", "state", "why", "size", "engine")} for x in d["cards"]],
+            "gates_now": d.get("gates_now"),
             "snapshot": snap.meta(), "vol": snap.vol, "day": L.day_row(st.con, st.lock, L.today(now))}
 
 
@@ -183,6 +184,52 @@ def enter_payload(account: str = "All", now: datetime | None = None) -> dict:
 
 
 FAM_OF = {"a14": "a14", "f49": "f49", "fly": "fly", "put_bwb": "put_bwb", "cal": "cal"}
+
+# 13 Dec (sync audit #1): FLY's own verdict per family. The map said "No - skip", the Index card "Put BWB · Quarter" and
+# Session "no entries": the engine's answer now rides on the snapshot's families and cards as "engine".
+ENGINE_OF = {"fly": ("fly",), "put_bwb": ("put_bwb",), "cal": ("put_cal", "call_cal")}
+_ENGINE_RANK = {"yes": 3, "marginal": 2, "no": 1}
+ENGINE_STATE = {"yes": "ok", "marginal": "wait", "no": "skip"}
+_ENGINE_WORD = {"ok": "yes", "wait": "marginal", "skip": "skip", "missing": "missing"}
+
+
+def _short(x, n: int = 140) -> str | None:
+    if x is None:
+        return None
+    s = " ".join(str(x).split())
+    return s if len(s) <= n else s[: n - 1].rstrip() + "…"
+
+
+def engine_of(verdicts: dict | None, family: str) -> dict | None:
+    """{source, state: ok | wait | skip | missing, decision, label, why, text, key, by_key} for a FLY-run family, else
+    None (A14, F49 have no engine verdict). Calendars: the better of the put and call calendar scans."""
+    keys = ENGINE_OF.get(family)
+    if not keys:
+        return None
+    vs = [(k, (verdicts or {}).get(k)) for k in keys]
+    vs = [(k, v) for k, v in vs if isinstance(v, dict)]
+
+    def dec(v):
+        return None if v.get("status") == "missing" else v.get("decision")
+    if not vs:
+        return {"source": "FLY", "state": "missing", "decision": None, "label": None, "why": "FLY scan not run",
+                "text": "FLY verdict missing · scan not run", "key": None, "by_key": {}}
+    k, v = max(vs, key=lambda kv: _ENGINE_RANK.get(dec(kv[1]), 0))
+    d = dec(v)
+    reasons = list(v.get("reasons") or [])
+    if not reasons and v.get("why"):
+        reasons = [v["why"]] if isinstance(v["why"], str) else list(v["why"])[:1]
+    why = _short(reasons[0]) if reasons else None
+    state = ENGINE_STATE.get(d, "missing")
+    return {"source": "FLY", "state": state, "decision": d, "label": v.get("label"), "why": why,
+            "text": f"FLY says {_ENGINE_WORD[state]}" + (f" · {why}" if why else ""), "key": k,
+            "by_key": {kk: {"decision": dec(vv), "label": vv.get("label")} for kk, vv in vs}}
+
+
+def with_engine(fams: list[dict] | None, verdicts: dict | None) -> list[dict]:
+    """The snapshot's families, each FLY-run one carrying "engine" (its size and state are unchanged)."""
+    return [{**f, "engine": engine_of(verdicts, f.get("family"))} if f.get("family") in ENGINE_OF else dict(f)
+            for f in fams or []]
 
 
 def family_size(fams: list[dict] | None, group: str, sym: str | None) -> dict | None:
@@ -237,11 +284,12 @@ def card(c: dict, rows: list[dict], verdict: dict | None, sizes: dict, fams: lis
     the family's size says stand aside (or isn't known), the day's checks say no entries; else pass at the family's size."""
     cand = [r for r in rows if r.get("group") == c["group"] and (c["sym"] is None or r.get("sym") == c["sym"])]
     best = next((r for r in cand if not r.get("stale")), cand[0] if cand else None)
-    out = {**{k: c[k] for k in ("id", "label", "group")}, "row": best, "n": len(cand), "would_pass": False}
+    out = {**{k: c[k] for k in ("id", "label", "group")}, "row": best, "n": len(cand), "would_pass": False,
+           "engine": (family_size(fams, c["group"], c["sym"]) or {}).get("engine")}
     if best is None:
         # 13 Dec (sync audit #8): with no index chain there is nothing to find a candidate on; say so
         why = NO_CHAIN if c["group"] in CHAIN_GROUPS and not chain_ts else "no candidate on the chain"
-        return {**out, "state": "none", "why": why, "engine": (family_size(fams, c["group"], c["sym"]) or {}).get("engine")}
+        return {**out, "state": "none", "why": why}
     fam = family_size(fams, c["group"], c["sym"] or best.get("sym"))
     size = (fam or {}).get("size")
     notes = []

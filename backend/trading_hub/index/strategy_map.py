@@ -127,8 +127,28 @@ def _fly_conditions(key: str, reg, ctx, settings: dict) -> list[dict]:
     return [{"name": n, "ok": bool(ok), "value": None, "src": "FLY condition", "rule": txt} for n, ok, txt in conds]
 
 
+def _snapshot_verdicts(st, account: str | None) -> dict | None:
+    """13 Dec (sync audit #1): the decision snapshot's board already ran FLY's scans for this account; read them, so the
+    map, the Index cards and Session Check show the same yes / no. None when that board has none (then scan here)."""
+    try:
+        from trading_hub import snapshot
+        v = (snapshot.for_account(st, account).get("board") or {}).get("verdicts") or {}
+    except Exception:  # noqa: BLE001
+        return None
+    if not v or not all(isinstance(v.get(k), dict) and ("decision" in v[k] or v[k].get("status") == "missing") for k in FLY_KEYS):
+        return None
+    return {k: ({"status": "missing", "why": v[k].get("why")} if v[k].get("status") == "missing" else
+                {"status": v[k].get("status"), "decision": v[k].get("decision"), "label": v[k].get("label"),
+                 "reasons": list(v[k].get("reasons") or [])[:3], "name": v[k].get("name"), "source": v[k].get("source")})
+            for k in FLY_KEYS}
+
+
 def _fly_verdicts(st, account: str | None) -> dict:
-    """FLY's own scan for each structure (the Rule card's verdict), cached briefly: four model scans are not free."""
+    """FLY's own scan for each structure (the Rule card's verdict): the snapshot board's (one scan for every tab), else
+    run here, cached briefly: four model scans are not free."""
+    got = _snapshot_verdicts(st, account)
+    if got is not None:
+        return got
     from trading_hub.index.fly import engine as FE
     store = S.store_of(st)
     acct = S.account_mode(st, account)

@@ -411,8 +411,13 @@ def rows_fly(st, account, now, scope: str | None = None, V: dict | None = None) 
         except (LookupError, ValueError) as e:
             verdicts[strat] = {"status": "missing", "why": str(e)}
             continue
+        vd0 = r.get("verdict") or {}
+        # 13 Dec (sync audit #1): FLY's own yes / marginal / no rides with the board, so the snapshot's families and
+        # cards, Session Check and the strategy map all read this one scan
         verdicts[strat] = {"status": r.get("status"), "headline": r.get("headline"), "why": r.get("why"),
-                           "source": r.get("source"), "banners": r.get("banners"), "pick_id": r.get("pick_id")}
+                           "source": r.get("source"), "banners": r.get("banners"), "pick_id": r.get("pick_id"),
+                           "decision": vd0.get("decision"), "label": vd0.get("label"),
+                           "reasons": list(vd0.get("reasons") or [])[:3], "name": vd0.get("name")}
         for it in (r.get("items") or [])[:PER_SOURCE]:
             legs = it.get("legs") or []
             row = it.get("row") or {}
