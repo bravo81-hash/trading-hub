@@ -47,3 +47,23 @@ def test_missing_gate_is_never_a_pass():
 def test_run_without_a_jade_card_is_returned_as_is():
     src = {"rows": [{"cs": {"ticker": "MSFT"}, "top": [{"key": "bull_put"}], "skipped": []}]}
     assert RG.apply(src, None) is src and RG.apply(None, None) is None
+
+
+def test_quick_endpoint_applies_jade_regime_gate(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+    from trading_hub.api import stocks as api_stocks
+
+    monkeypatch.setattr(api_stocks, "_ctx", lambda: (SimpleNamespace(), {}, {}, {}))
+    monkeypatch.setattr(api_stocks.SV, "run_quick", lambda *a, **kw: _run())
+
+    import trading_hub.snapshot as snap
+    monkeypatch.setattr(snap, "get", lambda _st: SimpleNamespace(gates=_gates(0.93, 0.90)))
+    blocked = asyncio.run(api_stocks.get_quick("QQQ", account="MGN", demo=True))
+    assert [c["key"] for c in blocked["rows"][0]["top"]] == ["bull_put"]
+    assert blocked["rows"][0]["skipped"][-1][0] == "Defined-Risk Jade Lizard"
+    assert blocked["rows"][1]["top"] == [] and blocked["rows"][1]["no_trade"].startswith("Regime gate fails")
+
+    monkeypatch.setattr(snap, "get", lambda _st: SimpleNamespace(gates=_gates(0.85, 0.90)))
+    passed = asyncio.run(api_stocks.get_quick("QQQ", account="MGN", demo=True))
+    assert passed["rows"][0]["top"][1]["regime_gate"]["status"] == "pass"
