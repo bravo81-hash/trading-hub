@@ -16,7 +16,7 @@ const GROUPS = [
 type Group = (typeof GROUPS)[number]["id"];
 const TAG: Record<string, string> = { a14: "--blue", f49: "--violet", fly: "--teal", put_bwb: "--blue", put_cal: "--amber", call_cal: "--amber" };
 // rows that fit the screen: the list never scrolls, it pages
-const perPage = () => Math.max(6, Math.min(20, Math.floor((window.innerHeight - 604) / 31)));
+const perPage = () => Math.max(6, Math.min(20, Math.floor((window.innerHeight - 634) / 31)));
 const acctQ = (a: string) => (a && a !== "All" ? `?account=${encodeURIComponent(a)}` : "");
 const usd0 = (x: number | null | undefined) => (x == null || !Number.isFinite(x) ? "—" : `${x < 0 ? "−" : ""}$${num(Math.abs(x), 0)}`);
 // 13 Dec (sync audit #6): short family names for the snapshot's per-family gate dots
@@ -29,7 +29,7 @@ export function GatesNow({ g }: { g: J | null | undefined }) {
     `VIX9D/VIX ${ok(g.front) ? Number(g.front).toFixed(3) : "—"} (A14 needs < ${g.limits?.front ?? 0.96})`,
     ...fams.map((f) => `${f.label ?? f.family}: ${GATE_LABEL[f.gate] ?? f.gate}${f.flips ? ` · clears at ${f.flips}` : ""}`), `${g.src === "live" ? "live" : "last close"} · snapshot ${g.snapshot_id ?? "—"}`].join("\n");
   return (
-    <span title={tip} style={{ display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "nowrap", whiteSpace: "nowrap" }}>
+    <span title={tip} style={{ display: "inline-flex", gap: 5, alignItems: "center", flexWrap: "nowrap", whiteSpace: "nowrap" }}>
       <b className={ok(g.term) && g.term >= (g.limits?.term ?? 0.9) ? "wa" : "up"}>{ok(g.term) ? Number(g.term).toFixed(3) : "—"}</b>
       {fams.map((f) => <span key={f.family} style={{ display: "inline-flex", alignItems: "center", gap: 2 }}><Dot tone={GATE_TONE[f.gate] ?? "n"} />{FAM_SHORT[f.family] ?? f.family}</span>)}
     </span>
@@ -47,8 +47,8 @@ function Spark({ r }: { r: J }) {
   const first = legs.map((l) => l.expiry).sort()[0];
   const ys = xs.map((S) => legs.filter((l) => l.expiry === first).reduce((a, l) => a + l.qty * Math.max(0, l.right === "P" ? l.strike - S : S - l.strike), 0));
   const mn = Math.min(...ys), mx = Math.max(...ys), span = mx - mn || 1;
-  const d = ys.map((y, i) => `${i ? "L" : "M"}${(i * 56) / 23},${22 - ((y - mn) / span) * 20}`).join(" ");
-  return <svg width="56" height="24" aria-hidden="true"><path d={d} fill="none" stroke="var(--blue)" strokeWidth="1.6" /></svg>;
+  const d = ys.map((y, i) => `${i ? "L" : "M"}${(i * 44) / 23},${22 - ((y - mn) / span) * 20}`).join(" ");
+  return <svg width="44" height="24" aria-hidden="true" style={{ flexShrink: 0 }}><path d={d} fill="none" stroke="var(--blue)" strokeWidth="1.6" /></svg>;
 }
 
 export function BoardView() {
@@ -78,7 +78,7 @@ export function BoardView() {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10, height: "calc(100vh - 192px)", minHeight: 560 }}>
-      <div className="tiles compact" style={{ gridTemplateColumns: "repeat(6, minmax(0, 1fr))" }}>
+      <div className="tiles compact" style={{ gridTemplateColumns: "minmax(0, .8fr) minmax(0, .8fr) minmax(0, 1.35fr) minmax(0, 1.15fr) minmax(0, 1.45fr) minmax(0, .8fr)" }}>
         {(["SPX", "RUT"] as const).map((s) => (
           <Tile key={s} label={s} value={num(sym(s)?.spot, 0)} why="no chain for this ticker"
             sub={<>{ok(sym(s)?.week_sd) ? `±1σ week ${num(sym(s).week_sd, 0)} pts · ` : ""}{cx.iv_pct?.[s]
@@ -89,9 +89,10 @@ export function BoardView() {
         {(() => { const g: J | null = d.gates_now ?? null; const vx = g?.vix ?? cx.vix, v3 = g?.vix3m ?? cx.vix3m;
           return <Tile label="VIX / VIX3M" value={ok(vx) && ok(v3) ? `${num(vx, 1)} / ${num(v3, 1)}` : null} why="VIX history not loaded (Market refresh)"
             sub={<GatesNow g={g} />} />; })()}
-        <Tile label="Today" value={d.verdict?.label ?? null} why="decision not built yet"
+        {/* 13 Dec (sync audit #4): the verdict's head as the value ("Manage only"), its tail and reason underneath; full text on hover */}
+        <Tile label="Today" value={d.verdict?.label ? String(d.verdict.label).split(" · ")[0] : null} why="decision not built yet"
           valueClass={({ g: "up", r: "dn", a: "wa" } as Record<string, string>)[d.verdict?.tone ?? ""]}
-          sub={<span title={d.verdict?.why}>{d.verdict?.why ?? ""}</span>} />
+          sub={<span title={[d.verdict?.label, d.verdict?.why].filter(Boolean).join("\n")}>{[String(d.verdict?.label ?? "").split(" · ").slice(1).join(" · "), d.verdict?.why].filter(Boolean).join(" · ")}</span>} />
         <Tile label="Events, next 3 weeks" value={cx.events ? (cx.events.length ? cx.events.slice(0, 2).map((e: J) => e.name.replace(/ \(.*\)/, "").replace(/ decision$/, "")).join(" · ") : "none") : null}
           why="economic calendar not loaded" sub={cx.events?.length ? cx.events.slice(0, 2).map((e: J) => e.date.slice(5)).join(" · ") + " (ET)" : undefined} />
         <Tile label="A14 entry day" value={cx.entry_day ? "Yes" : "No"} valueClass={cx.entry_day ? "up" : "muted"}
@@ -110,12 +111,12 @@ export function BoardView() {
               style={{ textAlign: "left", display: "flex", gap: 8, alignItems: "center", minWidth: 0, borderColor: cur && r && r.id === cur.id ? "var(--blue)" : undefined, cursor: r ? "pointer" : "default" }}>
               {r && <Spark r={d.rows.find((x: J) => x.id === r.id)} />}
               <div style={{ minWidth: 0 }}>
-                <div className="muted" style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: ".04em", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{c.label}</div>
-                <div style={{ display: "flex", gap: 4, alignItems: "center", margin: "2px 0", minWidth: 0 }}>
+                <div className="muted" style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: ".01em", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{c.label}</div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "2px 4px", alignItems: "center", margin: "2px 0", minWidth: 0 }}>
                   <EnginePill e={c.engine} />
                   {c.size && <span className="muted" style={{ fontSize: 11.5, whiteSpace: "nowrap" }}>{String(c.size).replace(/ size$/i, "").toLowerCase()}</span>}</div>
-                <div style={{ fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r ? `${r.sym} ${r.strikes}` : "—"}</div>
-                <div style={{ fontSize: 12, color: `var(--${tone})`, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                <div style={{ fontWeight: 600, fontSize: 13, lineHeight: 1.25 }}>{r ? `${r.sym} ${r.strikes}` : "—"}</div>
+                <div style={{ fontSize: 12, lineHeight: 1.3, color: `var(--${tone})`, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
                   {c.state === "pass" ? "PASS" : c.state === "fail" ? "FAIL" : c.state === "wait" ? "WAIT" : "NONE"} · {c.why}</div>
               </div>
             </button>

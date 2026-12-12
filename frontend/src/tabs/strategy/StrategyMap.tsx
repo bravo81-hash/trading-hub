@@ -87,7 +87,7 @@ function StocksMap() {
                   <button key={x.key} className={`smap-it f-${x.family ?? "debit"} ${x.caution ? "caution" : ""} ${x.blocked ? "caution" : ""} ${here && k === 0 ? "best" : ""}`}
                     title={`${x.full}${x.regime_gate ? ` · ${x.regime_gate.text}` : ""}${here && k === 0 ? " · the structurer's first choice here" : ""}${x.hedge_only ? " · Hedge panel only" : ""}${x.caution ? " · not recommended" : ""}${x.smsf === "Check" ? " · SMSF: confirm IBKR accepts the 4-leg combo in its order preview" : ""}`}
                     onClick={() => open(x)}>
-                    <i className="smap-dot" />{x.name}{x.regime_gate && <GatePill g={x.regime_gate} />}{smsfOn && x.smsf === "Check" && <b className="smap-chk">SMSF?</b>}{x.tag && <em>{x.tag}</em>}
+                    <i className="smap-dot" />{x.name}{x.regime_gate && <GatePill g={x.regime_gate} />}{smsfOn && x.smsf === "Check" && <b className="smap-chk">SMSF?</b>}{x.tag && !x.regime_gate && <em>{x.tag}</em>}
                   </button>
                 ))}
               </div>

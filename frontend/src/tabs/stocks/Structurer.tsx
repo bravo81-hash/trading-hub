@@ -89,7 +89,8 @@ export function StructurerView(p: {
           <Row>
             <TextBox label="quick tickers" value={qt} onChange={setQt} placeholder="1-5 tickers: AAPL MSFT" width={190} />
             <button className="btn" disabled={qbusy || !qt.trim()} onClick={quick}>{qbusy ? "Checking…" : "Check"}</button>
-            {Array.isArray(qres?.rejected) && qres.rejected.length > 0 && <span className="note">skipped: {JSON.stringify(qres.rejected)}</span>}
+            {(() => { const rt: string[] = Array.isArray(qres?.rejected_text) ? qres!.rejected_text! : [];
+              return rt.length > 0 && <span className="note wa" style={{ fontSize: 12.5 }} title={rt.join("\n")}>⚠ Skipped {rt.length === 1 ? rt[0] : `${rt.length}: ${rt.map((x) => x.split(":")[0]).join(", ")}`}</span>; })()}
           </Row>
           <Err e={qerr} title="Quick check failed" />
           {qres && <div style={{ marginTop: 8 }}><RowsTable compact rows={qres.rows} selected={cur?.cs.ticker ?? null} onSelect={(r) => p.setSel(r.cs.ticker)} /></div>}

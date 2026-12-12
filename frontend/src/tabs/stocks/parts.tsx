@@ -95,7 +95,7 @@ export function PayoffChart({ x, y, spot, breakevens, height = 200 }: { x: numbe
         {
         name: "P&L", type: "line" as const, data: y, showSymbol: false, lineStyle: { width: 1.8, color: tok("--text") }, itemStyle: { color: tok("--text") },
         markLine: {
-          silent: true, symbol: "none", label: { color: tok("--muted"), fontSize: 10 }, lineStyle: { color: tok("--dim"), type: "dashed" as const },
+          silent: true, symbol: "none", label: { color: tok("--muted"), fontSize: 11 }, lineStyle: { color: tok("--dim"), type: "dashed" as const },
           data: [
             { xAxis: String(nearest(x, spot)), label: { formatter: `Now ${spot.toFixed(2)}` } },
             ...breakevens.map((b) => ({ xAxis: String(nearest(x, b)), label: { formatter: `BE ${b.toFixed(2)}` } })),

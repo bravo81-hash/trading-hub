@@ -240,7 +240,7 @@ export function Banner({ tone, title, children }: { tone: Tone; title: ReactNode
  *  and the Index strategy map; the short word shows, the full reason is in the tooltip. Null for A14/F49 (no engine). */
 export type Engine = { source?: string; state: "ok" | "wait" | "skip" | "missing"; decision?: string | null; label?: string | null; why?: string | null; text?: string | null; key?: string | null };
 const engineTone: Record<string, Tone> = { ok: "g", wait: "a", skip: "r", missing: "n" };
-export function engineShort(e: Engine): string { return (e.text ?? `FLY ${e.state}`).split(" · ")[0].replace(/^FLY verdict missing$/, "FLY missing"); }
+export function engineShort(e: Engine): string { return (e.text ?? `FLY says ${e.state}`).split(" · ")[0].replace(/^FLY says /, "FLY: ").replace(/^FLY verdict missing$/, "FLY: missing"); }
 export function EnginePill({ e, style }: { e: Engine | null | undefined; style?: CSSProperties }) {
   if (!e) return null;
   return <span className={`pill p-${engineTone[e.state] ?? "n"}`} style={{ whiteSpace: "nowrap", flexShrink: 0, ...style }}

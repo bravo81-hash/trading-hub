@@ -85,7 +85,7 @@ function Book({ start, now }: { start: J | null; now: J | null }) {
     if (!now?.xs) return null;
     const pts = (b: J) => b.xs.map((x: number, i: number) => [100 * x, b.today[i]]);
     return {
-      grid: { left: 50, right: 10, top: 20, bottom: 22 }, legend: { top: 0, right: 0, itemHeight: 2, textStyle: { fontSize: 10 } }, tooltip: { trigger: "axis" },
+      grid: { left: 50, right: 10, top: 20, bottom: 22 }, legend: { top: 0, right: 0, itemHeight: 2, textStyle: { fontSize: 11 } }, tooltip: { trigger: "axis" },
       xAxis: { type: "value", axisLabel: { formatter: (v: number) => `${v > 0 ? "+" : ""}${v}%` } }, yAxis: { type: "value", axisLabel: { formatter: (v: number) => `${(v / 1000).toFixed(0)}k` } },
       series: [...(start?.xs ? [{ type: "line" as const, name: "session start", data: pts(start), lineStyle: { color: tok("--dim"), type: "dashed" as const } }] : []),
         { type: "line" as const, name: "now", data: pts(now), lineStyle: { color: tok("--blue"), width: 2 },

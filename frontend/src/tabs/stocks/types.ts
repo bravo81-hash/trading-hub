@@ -66,7 +66,7 @@ export type StructRow = {
 export type Structurer = {
   status: "ok" | "missing"; note?: string; at: string; account: string; secs: number; rows: StructRow[]; hedges: Record<string, unknown>[]; errors: string[];
   state_counts: Record<string, number>; n_screened: number; demo: boolean; data_source: string; hide_held: boolean;
-  universe: { mode: string; n_universe: number; n_screened: number }; positions_source: string | null; rejected?: unknown;
+  universe: { mode: string; n_universe: number; n_screened: number }; positions_source: string | null; rejected?: unknown; rejected_text?: string[];
 };
 
 export type RollGate = { status: "ok" | "fail" | "missing"; pct_month?: number | null; text: string; proposal?: string | null; credit?: number | null; risk?: number | null; months?: number | null; tag?: string };
