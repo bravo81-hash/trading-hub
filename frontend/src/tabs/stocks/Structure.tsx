@@ -1,6 +1,7 @@
 // G5-G9: structure cards for one chart: comparison table, payoff chart, risk tiles, notes in expanders.
 import { ReactNode, useEffect, useMemo, useState } from "react";
-import { Column, Info, Pill, Table, Tag, Tile, V } from "../../ui/components";
+import { Column, Info, ITabs, Pill, Table, Tag, Tile, V } from "../../ui/components";
+import { PlaybookView, usePlaybooks } from "../strategy/Playbook";
 import { greek, money, num, pct, pnl } from "../../ui/fmt";
 import { useHub } from "../../shell/context";
 import { ivTone, liqTone, ok, smsfTone, stateTone } from "./data";
@@ -44,6 +45,9 @@ export function StructureDetail({ row, account, prefer }: { row: StructRow; acco
   const [i, setI] = useState(first);
   useEffect(() => setI(first()), [row.cs.ticker, prefer]);
   const s = row.top[Math.min(i, Math.max(0, row.top.length - 1))] as Structure | undefined;
+  // 12 Dec 2026: the structure's outside playbook (reference text) as an in-panel tab beside the payoff
+  const [pane, setPane] = useState<"payoff" | "playbook">("payoff");
+  const hasPb = usePlaybooks("stocks", s?.key).rows.length > 0;
   const { openDrawer } = useHub();
   const cs = row.cs;
   const cols: Column<Structure>[] = useMemo(() => [
@@ -91,7 +95,9 @@ export function StructureDetail({ row, account, prefer }: { row: StructRow; acco
           </div>
           {s && (
             <div className="panel">
-              <div className="ph"><h3>{s.name} payoff<Info text="Profit or loss at the first expiry across prices. Later-dated legs use Black-Scholes, so diagonals are a model, not a quote." /></h3>{s.estimated && <Tag kind="model" />}</div>
+              <div className="ph"><h3>{s.name} {pane === "playbook" && hasPb ? "playbook" : "payoff"}<Info text="Payoff: profit or loss at the first expiry across prices. Later-dated legs use Black-Scholes, so diagonals are a model, not a quote. Playbook: the hub's rule next to an outside teacher's (reference text)." /></h3>
+                <span style={{ display: "flex", gap: 6, alignItems: "center" }}>{hasPb && <ITabs items={[{ id: "payoff", label: "Payoff" }, { id: "playbook", label: "Playbook" }]} value={pane} onChange={setPane} />}{s.estimated && <Tag kind="model" />}</span></div>
+              {pane === "playbook" && hasPb ? <PlaybookView where="stocks" scope={s.key} /> : <>
               {s.payoff ? <PayoffChart x={s.payoff.x} y={s.payoff.y} spot={s.spot} breakevens={s.breakevens ?? []} height={190} /> : <div className="muted">Payoff not available for this card.</div>}
               <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 6, marginTop: 6 }}>
                 <div className="card"><div className="note">Max loss</div><V v={pnl(ok(s.max_loss) ? -s.max_loss * 100 : null)} why="no fixed maximum" className="dn" /></div>
@@ -118,6 +124,7 @@ export function StructureDetail({ row, account, prefer }: { row: StructRow; acco
                   {s.tv && <a className="link" href={s.tv} target="_blank" rel="noreferrer">Open the chart in TradingView ↗</a>}
                 </Expander>
               </div>
+              </>}
             </div>
           )}
         </div>

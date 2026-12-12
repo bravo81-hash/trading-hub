@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { SubTabs, Tag } from "../../ui/components";
 import { StrategyMapView } from "../strategy/StrategyMap";
+import { PlaybookView } from "../strategy/Playbook";
 import { go, useRoute } from "../../ui/route";
 import { useHub } from "../../shell/context";
 import { EvidenceView } from "./Evidence";
@@ -52,7 +53,7 @@ export default function StocksTab() {
 
   const [account, setAccount] = useState(hubAccount === "SMSF" ? "SMSF" : "MGN");
   const [view, setView] = useState<IdeasView_>(r0.view);
-  const [heldView, setHeldView] = useState<"plans" | "rolls">(route.params.v === "rolls" ? "rolls" : r0.held);
+  const [heldView, setHeldView] = useState<"plans" | "rolls" | "playbook">(route.params.v === "rolls" ? "rolls" : r0.held);
   const [ticker, setTicker] = useState<string | null>(null);
   const [list, setList] = useState<ListId>("all");
   useEffect(() => { setView(r0.view); setHeldView(route.params.v === "rolls" ? "rolls" : r0.held); }, [route.sub]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -82,7 +83,7 @@ export default function StocksTab() {
       <div className="stocks-head" style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
         <SubTabs items={SUBS.map((s) => ({ id: s.id, label: s.label, badge: s.id === "held" ? rollNow : undefined }))} value={sub} onChange={(id) => { closeDrawer(); go("stocks", id); }} />
         {sub === "ideas" && <span className="itabs" style={{ borderBottom: "none" }}>{VIEWS.map((x) => <button key={x.id} className={view === x.id ? "on" : ""} onClick={() => setView(x.id)}>{x.label}</button>)}</span>}
-        {sub === "held" && <span className="itabs" style={{ borderBottom: "none" }}>{(["plans", "rolls"] as const).map((x) => <button key={x} className={heldView === x ? "on" : ""} onClick={() => setHeldView(x)}>{x === "plans" ? "Exit plans" : "Rolls & hedges"}</button>)}</span>}
+        {sub === "held" && <span className="itabs" style={{ borderBottom: "none" }}>{(["plans", "rolls", "playbook"] as const).map((x) => <button key={x} className={heldView === x ? "on" : ""} onClick={() => setHeldView(x)}>{x === "plans" ? "Exit plans" : x === "rolls" ? "Rolls & hedges" : "Playbooks"}</button>)}</span>}
         {demo && sub !== "ideas" && <><Tag kind="model" /><span className="note">demo data</span></>}
         <span style={{ marginLeft: "auto", display: "flex", gap: 6, flexWrap: "wrap" }}><Fresh src="tws" label="TWS" /><Fresh src="stocks_bars" label="Bars" /><Fresh src="yahoo_chains" label="Chains" /><Fresh src="iv_sweep" label="IV sweep" /><Fresh src="ibkr_positions" label="Positions" /></span>
       </div>
@@ -93,6 +94,7 @@ export default function StocksTab() {
       {sub === "ideas" && view === "structurer" && <StructurerView scan={scan} st={st} err={null} busy={false} msg={null} account={account} setAccount={setAccount} demo={demo} sel={ticker} setSel={setTicker} />}
       {sub === "held" && heldView === "plans" && <HeldPlans />}
       {sub === "held" && heldView === "rolls" && <Rolls bump={st?.at} />}
+      {sub === "held" && heldView === "playbook" && <PlaybookView where="held" />}
       {sub === "macro" && <MacroView />}
       {sub === "evidence" && <EvidenceView bump={scan?.at} />}
       {sub === "map" && <StrategyMapView />}

@@ -1,0 +1,197 @@
+# Strategy playbooks (12 Dec 2026, Bhavik: "option 1", text only). Read-only reference shown under Index > Rule cards
+# and the matching Stocks structure. Nothing here feeds a verdict, a size, a check or a number anywhere in the hub.
+#
+# Each entry:
+#   hub_rule   - what the hub actually does. status: tested (backtest or your fills), judgement (written, not tested),
+#                or own (the hub's own card, no outside playbook).
+#   playbook   - the outside teacher's version, from the video sources behind Bhavik's study page.
+#   verdict    - agrees: the playbook matches the hub rule closely. differs: the hub rule stays the rule and the playbook
+#                is "reference, not tested". own: no outside playbook.
+#   differences - where they part ways, one line each.
+#   where      - which screens show it: index = Rule-card ids (a14, f49, fly), stocks = structure keys, held = Held & rolls.
+# Edit the text freely; keep the keys. tests/test_playbooks.py checks the shape.
+
+- id: a14
+  name: A14 put BWB (SPX, RUT)
+  where: {index: [a14, pick]}
+  hub_rule:
+    status: tested
+    basis: A14 rule page (approved 2 Nov 2026), exits from EXITS.md and LIFECYCLE.md (approved 5 Dec 2026)
+    entry: Friday entry, 42-56 DTE (49 aimed), only when readiness allows. Size so the card's stop costs 1.5% of NAV at full size. At most 4 open ids per ticker and account.
+    target: +7% of margin (RUT +10%).
+    defense: Decide at -6%. Stop -20% (SPX only when VIX/VIX3M is 0.95 or higher; RUT exits at VIX/VIX3M 1.00 or higher). Adjust only inside the delta band, roll out in time only. Out at 7 DTE.
+  playbook:
+    source: Carl Allen, "Broken Wing Butterfly 10-13% in 2 weeks" (Theta Profits)
+    entry: 21 DTE SPX, final US hour on a red day (-0.5% to -1.5%), VIX 14-25. 1:2:1 put BWB with 2:1 wings, near 32/28/21 delta, for a credit of 12-15% of the narrow wing.
+    target: GTC close at 2% of the narrow wing (about $0.50 on 25 wide).
+    defense: Stop at a loss of 2x the credit, all 4 legs, worked as a mid limit. Never roll (closing the narrow debit spread leaves a wide credit spread with double the risk). Hard exit at 7 DTE.
+    best_time: Final hour of a red pullback day in a bullish or sideways market, VIX 14-25.
+    worst_time: Fresh all-time highs (low IV pulls strikes close) or an accelerating bear market.
+  verdict: differs
+  differences:
+    - Tenor. Playbook enters at 21 DTE; the hub's tested window is 42-56 DTE.
+    - Entry day. Playbook waits for a red day in the last hour; the hub enters on Fridays when readiness allows.
+    - Stop. Playbook stops at 2x credit; the hub's stop is -20%, and on SPX only in a stressed term structure.
+    - Agrees on the 7 DTE exit and on not reshaping the fly.
+
+- id: put_bwb
+  name: Put BWB (FLY)
+  where: {index: [fly]}
+  hub_rule:
+    status: tested
+    basis: FLY put BWB card, EXITS.md (approved 5 Dec 2026)
+    entry: FLY's put BWB scan, with the shared verdict and VIX/VIX3M gates.
+    target: +10%.
+    defense: No P&L stop (every stop tested made it worse). Never adjusted. Out at 21 DTE. Entered at 75+ DTE, it also exits on a close below the shorts.
+  playbook:
+    source: Carl Allen, "Broken Wing Butterfly 10-13% in 2 weeks" (Theta Profits)
+    entry: 21 DTE SPX on a red day's final hour, 2:1 wings, credit 12-15% of the narrow wing.
+    target: GTC close at 2% of the narrow wing.
+    defense: Stop at 2x the credit. Never roll. Hard exit at 7 DTE. Each tranche 1.5-2.5% of NLV, at most 3 staggered tranches.
+    best_time: Red pullback day in a bullish or sideways trend, VIX 14-25.
+    worst_time: Fresh all-time highs, or an accelerating bear market.
+  verdict: differs
+  differences:
+    - Stop. Playbook uses a 2x-credit stop; the hub tested stops and found none that helped, so it has none.
+    - Timing. Playbook holds 21 DTE to 7 DTE; the hub's card is out at 21 DTE.
+    - Agrees on never rolling or adjusting the BWB.
+
+- id: f49
+  name: F49 far-OTM put tent
+  where: {index: [f49]}
+  hub_rule:
+    status: own
+    basis: F49 test of 9 Nov 2026 (SPX 2009-2026, +4.6% a year, 10.5% drawdown; heuristic, thin edge). Time stop moved 14 to 7 DTE on 5 Dec.
+    entry: Friday, the expiry nearest 49 days. Shorts one at-the-money straddle below the index, wings in straddle units. At most 4 ids a ticker, A14 readiness size.
+    target: +7%.
+    defense: Exit on a close below the shorts. Out at 7 DTE. Never adjusted.
+  playbook:
+    source: None. F49 is the hub's own card; no video covers it.
+  verdict: own
+  differences: []
+
+- id: calendars
+  name: Calendars (put and call, double calendar)
+  where: {index: [pick, fly]}
+  hub_rule:
+    status: tested
+    basis: Calendar backtest 2009-2026 (model) for the two gates; card exits are judgement (EXITS.md)
+    entry: VIX/VIX3M below 0.90 and the index above its 20-day average (both validated). No high-impact release within 3 days.
+    target: Per card, +5% (TimeEdge, Triple Cal, TimeZone) to +7% (Allantis).
+    defense: Card stops -5% to -15%. Exit when VIX/VIX3M reaches 1.00 (judgement). Allantis out by day 45.
+  playbook:
+    source: Ravish Ahuja, "100%+ returns with double calendar spreads" (Theta Profits)
+    entry: VIX below 17-20 and contango (VIX/VIX3M below 0.95). Short leg 10-15 DTE, long leg a week further, 20-30 delta. Enter end of day.
+    target: 15-30% of the debit. Close 2-3 DTE before the short expiry.
+    defense: Exit if a short strike is touched. Keep 80% of capital out of these (80/20 split).
+    best_time: Low VIX, contango, quiet calendar.
+    worst_time: VIX above 20, backwardation (VIX/VIX3M above 1.0), the days before FOMC or CPI.
+  verdict: differs
+  differences:
+    - Gate. The hub needs VIX/VIX3M below 0.90 (tested); the playbook allows up to 0.95.
+    - Tenor. Playbook is a 10-15 day weekly trade; the hub's calendars run 20-120 days on the front.
+    - Target. Playbook takes 15-30% of debit; the hub's cards close at +5-7%.
+
+- id: flyagonal
+  name: Fly + call diagonal (Flyagonal)
+  where: {index: [fly]}
+  hub_rule:
+    status: judgement
+    basis: Flyagonal card, EXITS.md (approved 5 Dec 2026)
+    entry: FLY's fly + call diagonal scan, under the shared verdict.
+    target: +10%.
+    defense: Stop -15%. Out after two thirds of the time. One adjustment at most. Exit when VIX/VIX3M reaches 1.00.
+  playbook:
+    source: Steve Ganz and Simon Black, "3 proven weekly options strategies" (Theta Profits)
+    entry: 7-14 DTE, moderate VIX, checked once at end of day.
+    target: 7-10% (4-6% if hit the same day).
+    defense: At -10% end of day flatten the delta; hard stop -25%.
+    best_time: Moderate VIX, range-bound index.
+    worst_time: Sharp sell-offs, when the front month's IV jumps faster than the back's.
+  verdict: differs
+  differences:
+    - Stop. Playbook's hard stop is -25%; the hub's card stops at -15%.
+    - Tenor. Playbook is a 7-14 DTE weekly; the hub's FLY builds are longer.
+    - Agrees on a +7-10% target and on one end-of-day adjustment.
+
+- id: zebra
+  name: ZEBRA (2:1 call back-ratio)
+  where: {stocks: [zebra]}
+  hub_rule:
+    status: judgement
+    basis: Stocks structurer card and EXITS.md 1.4 (approved 5 Dec 2026)
+    entry: Structurer builds 2 ITM long calls and 1 short call for a bullish chart state; debit, friction and liquidity gates apply.
+    target: Manage as stock - exit where you would sell 100 shares.
+    defense: Exit or roll down on a close below support, or at about 21 DTE. At the long strike with more than 21 DTE and the thesis intact, close and re-open at about 70/50 delta.
+  playbook:
+    source: tastylive, "ZEBRA options strategy"
+    entry: 25-45 DTE. Buy 2x 70-delta ITM, sell 1x 50-delta ATM in the same cycle, so net extrinsic is about zero.
+    target: Subjective, like stock. Close all 3 legs as one order.
+    defense: If the price reaches the 70-delta long strike, close and re-centre. Re-centre in the same cycle above 21 DTE, roll to the next monthly below. Never hold a losing ZEBRA into expiry.
+    best_time: Low IV rank with a clear breakout or catalyst; IRA stock replacement or defined-risk hedge.
+    worst_time: High IV or before earnings; choppy ranges that keep drifting to the long strike.
+  verdict: agrees
+  differences:
+    - The hub adds the close-below-support exit from the chart rule.
+
+- id: pmcc
+  name: Call diagonal (PMCC)
+  where: {stocks: [diagonal]}
+  hub_rule:
+    status: judgement
+    basis: Stocks structurer card and EXITS.md 1.4 (approved 5 Dec 2026)
+    entry: Structurer builds a deep ITM long call and a shorter short call near 30 delta; earnings and ex-dividend checks apply.
+    target: +50-100% of the long call's cost over the campaign.
+    defense: Roll the short at 80-90% decay or 5-7 DTE. Campaign stop -30%. Exit on a close below the 20-day low or any close below the 200-day.
+  playbook:
+    source: Tom King, "A smarter poor man's covered call" (Theta Profits); Dale Perryman PMCC notes
+    entry: 80-90 delta LEAPS about 12 months out. Pullbacks to the 21-50 EMA on liquid ETFs above the 200-day.
+    target: Short call at 80-90% of its extrinsic (or 70% inside half a week). Campaign +100%.
+    defense: Campaign stop -30%. Roll on gaps by half steps to avoid whipsaw. Roll for a debit only when intrinsic gained exceeds it.
+    best_time: Steady trends; pullbacks to the 21-50 EMA.
+    worst_time: Violent two-way whipsaw; buying LEAPS at a blow-off high.
+  verdict: agrees
+  differences:
+    - Tom King picks each week's short call with the 8/21 EMA; the hub doesn't use that selector (not traded).
+
+- id: itm_diag
+  name: ITM diagonal (income)
+  where: {stocks: [itm_diag], held: [rolls]}
+  hub_rule:
+    status: judgement
+    basis: Stocks structurer card and the roll monitor (Held & rolls)
+    entry: Structurer builds a LEAPS long call and an ITM short call; friction is gated against the debit; ex-dividend check on the short.
+    target: Collect the short call's time value, roll after roll.
+    defense: Roll the short when 10-20% of the collected time value is left, or at 5-7 DTE (roll monitor).
+  playbook:
+    source: Tom King, "How I trade the ITM lazy trader PMCC"
+    entry: 6-12+ month 80-delta LEAPS, always a 5-7 DTE short call about 65-70 delta ITM, aiming for 1-2% a week in extrinsic.
+    target: 1-2% a week of extrinsic.
+    defense: Roll the short as a spread with 10-20% of its extrinsic left, never at a fixed price. Watch for delta flip in a fast rally.
+    best_time: Choppy or sideways markets with moderate to high IV.
+    worst_time: Parabolic rallies; ex-dividend dates or thin chains that invite early assignment.
+  verdict: agrees
+  differences:
+    - The playbook keeps the short at 5-7 DTE every week; the hub's structurer may pick a longer short.
+
+- id: wheel
+  name: Wheel (cash-secured puts and covered calls)
+  where: {held: [plans]}
+  hub_rule:
+    status: judgement
+    basis: EXITS.md 1.4 short-put rule (approved 5 Dec 2026); CAPITAL_EFFICIENCY.md (5 Dec) for tenor and SMSF
+    entry: No CSP past 60 DTE. In SMSF, a put spread sized to the same dollar risk used less capital than a CSP (model).
+    target: Take 50% of the credit.
+    defense: On a daily close through the strike, close or roll out for a credit; never roll down for a debit. Never take assignment where the trend rule says exit.
+  playbook:
+    source: Paul Gundersen (wheel), Brian Terry (ITM covered calls), Dr Jim Schultz (45 DTE high-IV puts), Theta Profits
+    entry: Liquid stocks (bid/ask 90%+). CSP or CC near 20 delta (about 5% out), 30 DTE or less; or 30-35 delta puts at 45 DTE when IV rank is above 30. ITM buy-write only when extrinsic exceeds the dividend plus $0.05.
+    target: 50% of the credit; roll on Thursday when the option is worth 1% or less of the strike.
+    defense: Debit rolls only up to 50% of intrinsic and within 45 DTE. 8% stop on ITM covered calls. Check ex-dividend early assignment. Stay in cash when SPX is below its 50-day.
+    best_time: Sideways to steady uptrends; IV rank above 30 for the 45 DTE puts.
+    worst_time: Earnings windows, very low delta puts (5-9 delta), thin chains, SPX below its 50-day.
+  verdict: differs
+  differences:
+    - Debit rolls. Paul allows rolling for a debit; the hub never rolls a short put down for a debit.
+    - Assignment. The wheel takes assignment by design; the hub skips it where the trend rule says exit.
+    - The SPX-below-50-day cash filter is not a hub rule (not tested).

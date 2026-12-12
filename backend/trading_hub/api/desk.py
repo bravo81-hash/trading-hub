@@ -15,7 +15,7 @@ from fastapi.concurrency import run_in_threadpool
 from trading_hub import state
 from trading_hub.api.market import _clean, store
 from trading_hub.core import security
-from trading_hub.desk import heads, rulebook, tws_text
+from trading_hub.desk import heads, playbooks, rulebook, tws_text
 
 router = APIRouter(prefix="/api/desk", tags=["desk"])
 log = logging.getLogger(__name__)
@@ -29,6 +29,12 @@ def _refresh_bg() -> None:
             log.exception("heads-up refresh failed")
     if not heads.running():
         threading.Thread(target=run, daemon=True).start()
+
+
+@router.get("/playbooks")
+def get_playbooks() -> dict:
+    """Strategy playbooks next to the hub's own rules: reference text only (desk/playbooks.yaml)."""
+    return {"status": "ok", "rows": playbooks.load()}
 
 
 @router.get("/heads")  # D5
