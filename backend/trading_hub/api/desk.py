@@ -25,7 +25,7 @@ def _refresh_bg() -> None:
     def run():
         try:
             heads.refresh(store())
-        except Exception:
+        except Exception:  # noqa: BLE001 - each source records its own failure; this only guards the thread
             log.exception("heads-up refresh failed")
     if not heads.running():
         threading.Thread(target=run, daemon=True).start()
