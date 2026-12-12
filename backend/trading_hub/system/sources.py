@@ -197,6 +197,21 @@ def rows(st, now: datetime | None = None) -> list[dict]:
     return out
 
 
+def view_by_fresh(st, now: datetime | None = None) -> dict[str, dict]:
+    """13 Dec (sync audit #3): {freshness source name: Data sources status} for the small chips, which read
+    /api/freshness (ok / stale / failed only) and so stayed green while Data sources said '2 sessions behind'."""
+    names = {rid: fname for rid, _l, _p, _s, fname, _f in ROWS}
+    out: dict[str, dict] = {}
+    for r in rows(st, now):
+        key = names.get(r["id"], r["id"])
+        if not key or key in out:
+            continue
+        s = r.get("status") or {}
+        out[key] = {"state": s.get("state"), "text": s.get("text"), "tone": s.get("tone"), "behind": s.get("behind"),
+                    "why": s.get("why"), "as_of": r.get("as_of"), "source_id": r["id"], "label": r.get("label")}
+    return out
+
+
 def payload(st, now: datetime | None = None) -> dict:
     from trading_hub.system import update
     rs = rows(st, now)

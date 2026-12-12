@@ -29,7 +29,17 @@ FAMILY = {"bull_call": "debit", "diagonal": "debit", "zebra": "debit", "itm_diag
           "iron_condor": "credit", "asym_ir": "combo", "jade": "combo", "bear_ir": "combo", "big_lizard": "combo"}
 
 
-def grid(tier: str = "Mega-Cap Liquid") -> list[list[list[dict]]]:
+def _gate_cell(k: str, gate: dict | None) -> dict:
+    """13 Dec (sync audit #5): a gated structure (jade) carries the snapshot's regime-gate verdict, as _gated() does
+    for the structurer, Ideas and Quick check. block -> blocked; missing is tagged, never a pass."""
+    from trading_hub.stocks import regime_gate
+    if k not in regime_gate.GATED or gate is None:
+        return {}
+    return {"regime_gate": {"status": gate["status"], "text": gate["text"], "basis": regime_gate.BASIS},
+            "blocked": gate["status"] == "block"}
+
+
+def grid(tier: str = "Mega-Cap Liquid", gate: dict | None = None) -> list[list[list[dict]]]:
     """rows x cols of the structures plan() offers there, best first. The down row offers no long structure (a hedge-window
     ETF gets the bearish iron reversal from the Hedge panel instead)."""
     out = []
@@ -41,7 +51,8 @@ def grid(tier: str = "Mega-Cap Liquid") -> list[list[list[dict]]]:
                 keys = OB.plan(OS.HEDGE, reg, tier)
             row.append([{"key": k, "name": SHORT.get(k, OB.NAMES.get(k, k)), "full": OB.NAMES.get(k, k), "tag": TAGS.get(k),
                          "caution": k == "big_lizard", "hedge_only": state == "Downtrend / Avoid",
-                         "family": FAMILY.get(k, "debit"), "smsf": smsf.CHECK if k in smsf.CHECK_KINDS else smsf.ALLOWED} for k in keys])
+                         "family": FAMILY.get(k, "debit"), "smsf": smsf.CHECK if k in smsf.CHECK_KINDS else smsf.ALLOWED,
+                         **_gate_cell(k, gate)} for k in keys])
         out.append(row)
     return out
 
@@ -68,7 +79,9 @@ def is_index(t: str | None) -> bool:
     return bool(t) and str(t).upper() in INDEXES
 
 
-def build(scan: dict | None, struct_out: dict | None, S: dict, ticker: str | None = None) -> dict:
+def build(scan: dict | None, struct_out: dict | None, S: dict, ticker: str | None = None, gates: dict | None = None) -> dict:
+    from trading_hub.stocks import regime_gate
+    gate = regime_gate.verdict(gates)   # 13 Dec (sync audit #5): the decision snapshot's gates (None -> missing)
     rows = (struct_out or {}).get("rows") or []
     every = [r["cs"]["ticker"] for r in rows if r.get("cs")]
     tickers = [x for x in every if not is_index(x)]
@@ -77,13 +90,14 @@ def build(scan: dict | None, struct_out: dict | None, S: dict, ticker: str | Non
     if is_index(ticker):
         return {"status": "index", "why": f"{ticker.upper()} is an index: its structures are on the Index map.",
                 "rows": [label for _, label in ROWS], "cols": COLS, "tickers": tickers, "indexes": indexes,
-                "ticker": ticker.upper(), "grid": grid()}
+                "ticker": ticker.upper(), "grid": grid(gate=gate), "regime_gate": gate}
     t = (ticker or (tickers[0] if tickers else "")).upper()
     base = {"rows": [label for _, label in ROWS], "cols": COLS, "tickers": tickers, "indexes": indexes, "ticker": t or None,
+            "regime_gate": gate,
             "basis": "Cells = the structurer's own order of preference (plan()); heuristic, except where a card says validated."}
     if not t:
         return {"status": "missing", "why": "No structurer run yet: press Find ideas on Ideas, then come back.",
-                "grid": grid(), **base}
+                "grid": grid(gate=gate), **base}
     row = next((r for r in rows if r["cs"]["ticker"] == t), None)
     tier = (row or {}).get("cs", {}).get("tier") or "Mega-Cap Liquid"
     now = None
@@ -109,6 +123,6 @@ def build(scan: dict | None, struct_out: dict | None, S: dict, ticker: str | Non
             else:
                 trail.append(p)
     elif now is None:
-        return {"status": "missing", "why": f"{t} is not in the last scan or structurer run.", "grid": grid(), **base}
+        return {"status": "missing", "why": f"{t} is not in the last scan or structurer run.", "grid": grid(gate=gate), **base}
     trail.reverse()       # oldest first
-    return {"status": "ok", "grid": grid(tier), "tier": tier, "now": now, "trail": trail, "trail_missing": missing, **base}
+    return {"status": "ok", "grid": grid(tier, gate), "tier": tier, "now": now, "trail": trail, "trail_missing": missing, **base}
