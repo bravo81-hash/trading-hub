@@ -1,10 +1,38 @@
 > **Status (12 Dec 2026, Bhavik):** Step 2 approved for **Jade Lizard (Stocks) only**, built in the PR that added this file.
-> **SPX 111 is ON HOLD, not approved for Step 2.** Its far-OTM put is naked and every number below is model-priced.
+> **SPX 111: checked 12 Dec, not recommended (see the next section).** Before that it was ON HOLD, not approved for Step 2. Its far-OTM put is naked and every number below is model-priced.
 > Before any build it needs (1) a check of the model's 111 credits and marks against real SPX option quotes, and
 > (2) crash-stress sizing (a −20% SPX move, not Reg-T margin). Big Lizard, Tom King weekly PMCC, Carl Allen 21 DTE BWB
 > and 112 are rejected as below. Report written by Gemini (Step 1), committed as received apart from this note.
 > Gemini's file:line pointers were checked on 12 Dec: `options_structures.py` jade at 663, big_lizard at 757, short_mode
 > at 932 (not 922), and the shared gates live in `trading_hub/snapshot.py` + `index/board.py` (`TS_MAX`, `FRONT_MAX`).
+
+## SPX 111: real-quote check and crash sizing (Claude, 12 Dec 2026)
+
+Script `research/index_bt/check_111.py`, output `results/check_111.txt` and `check_111_fix.txt`. Data: options-desk's
+recorded TWS SPX quotes, 41 days (9 Oct to 10 Dec 2026, 15:40 ET), Gemini's shape (long ~30 delta put, short 50 points
+below, short ~12 delta put). Legs priced from each day's quoted smile, because the recorder keeps only some strikes.
+
+| | 45 DTE | 60 DTE |
+|---|---|---|
+| Entries checked | 19 | 25 |
+| 12-delta put: model IV / quoted IV | 1.02 | 1.01 |
+| Entry credit: model / quotes (median) | 26.1 / 22.4 pts (**model +23%**) | 32.9 / 27.6 pts (**model +17%**) |
+| Entry error, % of Reg-T margin | −0.64% | −0.68% |
+| P&L drift vs quotes afterwards | −0.01% | +0.01% |
+| Daily P&L changes, correlation with quotes | 0.97 | 0.97 |
+| With `term_fix`: credit model / quotes | 0.98 | 0.93 |
+
+- **Prices:** the naked put's vol is right, but the model's whole-trade credit is about a fifth too rich. On Reg-T margin
+  that's about 0.65% a trade, which is about half of Gemini's gated `raw` edge (+1.39%). The `term_fix` run prices the
+  credit about right, so its result is the honest one: **+0.74% a trade, 95% CI −0.44 to +1.52, 2018–26 only +0.13%.**
+  After entry the model tracks quotes well (0.97 correlation, no drift).
+- **Crash sizing:** a −20% SPX gap costs **$25k to $49k a lot** from intrinsic value alone (more with the vol jump
+  before expiry), against about $63k to $67k Reg-T margin. To keep one lot's crash loss within a 10%-of-NAV stress cap,
+  MGN needs **about $250k to $500k NAV per lot**.
+- **Caveat:** these are 41 days from one regime (Oct–Dec 2026), the same days the `term_fix` was fitted on.
+
+**Verdict: don't build SPX 111.** Once the credit is priced honestly, the edge isn't distinguishable from zero in 2018–26,
+and the tail needs a large account per lot. Look again only if more recorded days (2027) show the `term_fix` edge holding.
 
 # New strategies evaluation: Step 1 backtests (12 Dec 2026)
 
