@@ -60,10 +60,11 @@ export function ContextStrip() {
   const etRead = (ts: unknown): AsOf => {   // heads-up stamps UTC; the date shows, "Fri 11 Dec 17:27 ET" is in the tooltip
     const t = ts ? new Date(String(ts)) : null;
     if (!t || isNaN(+t)) return null;
-    const p = Object.fromEntries(new Intl.DateTimeFormat("en-AU", { timeZone: "America/New_York", weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+    const p = Object.fromEntries(new Intl.DateTimeFormat("en-AU", { timeZone: "America/New_York", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
       .formatToParts(t).map((x) => [x.type, x.value]));
-    const mm = String(new Date(`${p.month} 1 2000`).getMonth() + 1).padStart(2, "0");
-    return { date: `${p.year}-${mm}-${String(p.day).padStart(2, "0")}`, stamp: `${p.weekday} ${p.day} ${p.month} ${p.hour}:${p.minute} ET` };
+    const ymd = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" })
+      .formatToParts(t).map((x) => [x.type, x.value]));
+    return { date: `${ymd.year}-${ymd.month}-${ymd.day}`, stamp: `${p.weekday} ${p.day} ${p.month} ${p.hour}:${p.minute} ET` };
   };
   return (
     <div className="ctx">
