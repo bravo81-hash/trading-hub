@@ -117,13 +117,20 @@ export function Volatility() {
     postJSON<J>(url).then(() => { setMsg(null); setBump((x) => x + 1); }).catch((e) => setMsg(`${what} failed: ${e.message}`));
   };
   const d = v.data;
+  // 13 Dec (sync audit #7): VIX9D/VIX and VIX/VIX3M tiles both read the decision snapshot's gates_now so they share one clock
+  const gq = useGet("/api/market/readiness");
+  const gn: J | null = gq.data?.gates_now ?? null;
+  const fr = gn?.front ?? d?.r9, fmax = gn?.limits?.front ?? 0.96, fok: boolean | null | undefined = gn?.front_gate?.ok;
+  const tr = gn?.term ?? d?.ivts, tband = gq.data?.ivts_band ?? d?.ivts_band;
   const recAt = etToday(rec.data?.record_at_et ?? "15:40");
   return (
     <>
       <div className="tiles">
         <Tile label="VIX" value={num(d?.vix, 2)} why={v.err ?? "no VIX"} sub={d ? <>z20 {num(d.vix_z20, 2, true)} · {pct(d.vix_pct_1y, false, 0)} pct 1y</> : undefined} />
-        <Tile label="VIX9D / VIX" value={num(d?.r9, 3)} why={v.err ?? "no VIX9D"} sub={ok(d?.r9) ? (d.r9 >= 1 ? "front inverted: stress" : d.r9 >= 0.9 ? "front elevated (0.90+)" : "near-term calm") : undefined} />
-        <Tile label="VIX / VIX3M" value={num(d?.ivts, 3)} why={v.err ?? "no VIX3M"} sub={d?.ivts_band?.label} />
+        <Tile label="VIX9D / VIX" value={num(fr, 3)} why={v.err ?? "no VIX9D"} valueClass={fok === false ? "dn" : fok ? "up" : undefined}
+          info={`A14's front gate: VIX9D/VIX under ${fmax} (backtest 2009-26, held out of sample). Above 1.00 the front end is inverted.${gn?.front_gate?.flips ? ` Clears at ${gn.front_gate.flips}.` : ""} From the decision snapshot${gn?.snapshot_id ? ` ${gn.snapshot_id}` : ""}.`}
+          sub={ok(fr) ? <span title={gn?.front_gate?.rule ?? undefined}>{fok === false ? `A14 gate fails (${fmax}+)` : fok ? `A14 gate passes (< ${fmax})` : `gate ${fmax} · not known`}{fr >= 1 ? " · inverted" : ""}</span> : undefined} />
+        <Tile label="VIX / VIX3M" value={num(tr, 3)} why={v.err ?? "no VIX3M"} sub={tband?.label} />
         <Tile label="Curve" value={d?.shape ?? null} why={v.err ?? "no curve"} sub={d ? `as of ${day(d.date)}` : undefined} />
         <Tile label="VVIX" value={num(d?.vvix, 1)} why="no VVIX" sub={d ? <>{pct(d.vvix_pct_1y, false, 0)} pct 1y</> : undefined} />
         <Tile label="SPX · VIX − RV20" value={num(d?.spx_vrp, 1, true)} why="no realised vol" valueClass={signClass(d?.spx_vrp)} sub={d ? <>realised {num(d.spx_rv20, 1)}</> : undefined} />

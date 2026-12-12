@@ -1,7 +1,7 @@
 // Index board (4 Dec redesign): every SPX/RUT structure in one ranked list on one 0-100 score, an edge heatmap, and the
 // chosen trade's risk graph, score, gates and legs on the right. Fits one screen: the list pages, the detail uses tabs.
 import { useEffect, useMemo, useState } from "react";
-import { Dot, Missing, Pill, SubTabs, Tag, Tile, type Tone } from "../../ui/components";
+import { Dot, EnginePill, GATE_LABEL, GATE_TONE, Missing, Pill, SubTabs, Tag, Tile, type Tone } from "../../ui/components";
 import { num, pct } from "../../ui/fmt";
 import { useHub } from "../../shell/context";
 import { ok, useGet, type J } from "../market/data";
@@ -16,9 +16,25 @@ const GROUPS = [
 type Group = (typeof GROUPS)[number]["id"];
 const TAG: Record<string, string> = { a14: "--blue", f49: "--violet", fly: "--teal", put_bwb: "--blue", put_cal: "--amber", call_cal: "--amber" };
 // rows that fit the screen: the list never scrolls, it pages
-const perPage = () => Math.max(6, Math.min(20, Math.floor((window.innerHeight - 584) / 31)));
+const perPage = () => Math.max(6, Math.min(20, Math.floor((window.innerHeight - 634) / 31)));
 const acctQ = (a: string) => (a && a !== "All" ? `?account=${encodeURIComponent(a)}` : "");
 const usd0 = (x: number | null | undefined) => (x == null || !Number.isFinite(x) ? "—" : `${x < 0 ? "−" : ""}$${num(Math.abs(x), 0)}`);
+// 13 Dec (sync audit #6): short family names for the snapshot's per-family gate dots
+export const FAM_SHORT: Record<string, string> = { a14: "A14", f49: "F49", put_bwb: "BWB", fly: "Fly", cal: "Cal" };
+/** The snapshot's VIX/VIX3M ratio (3 dp) and each family's gate (pass / one size down / blocked / missing): never recomputed here. */
+export function GatesNow({ g }: { g: J | null | undefined }) {
+  if (!g) return <span className="muted" title="Gates not known yet (decision snapshot not built)">gates —</span>;
+  const fams: J[] = g.families ?? [];
+  const tip = [`VIX/VIX3M ${ok(g.term) ? Number(g.term).toFixed(3) : "—"} (A14 + calendars need < ${g.limits?.term ?? 0.9}; F49, BWB, fly go one size down ${g.limits?.term ?? 0.9}–${g.limits?.term_hard ?? 1}, blocked at ${g.limits?.term_hard ?? 1})`,
+    `VIX9D/VIX ${ok(g.front) ? Number(g.front).toFixed(3) : "—"} (A14 needs < ${g.limits?.front ?? 0.96})`,
+    ...fams.map((f) => `${f.label ?? f.family}: ${GATE_LABEL[f.gate] ?? f.gate}${f.flips ? ` · clears at ${f.flips}` : ""}`), `${g.src === "live" ? "live" : "last close"} · snapshot ${g.snapshot_id ?? "—"}`].join("\n");
+  return (
+    <span title={tip} style={{ display: "inline-flex", gap: 5, alignItems: "center", flexWrap: "nowrap", whiteSpace: "nowrap" }}>
+      <b className={ok(g.term) && g.term >= (g.limits?.term ?? 0.9) ? "wa" : "up"}>{ok(g.term) ? Number(g.term).toFixed(3) : "—"}</b>
+      {fams.map((f) => <span key={f.family} style={{ display: "inline-flex", alignItems: "center", gap: 2 }}><Dot tone={GATE_TONE[f.gate] ?? "n"} />{FAM_SHORT[f.family] ?? f.family}</span>)}
+    </span>
+  );
+}
 const scoreTone = (s: number): Tone => (s >= 75 ? "g" : s >= 60 ? "b" : s >= 45 ? "a" : "r");
 
 function Spark({ r }: { r: J }) {
@@ -31,8 +47,8 @@ function Spark({ r }: { r: J }) {
   const first = legs.map((l) => l.expiry).sort()[0];
   const ys = xs.map((S) => legs.filter((l) => l.expiry === first).reduce((a, l) => a + l.qty * Math.max(0, l.right === "P" ? l.strike - S : S - l.strike), 0));
   const mn = Math.min(...ys), mx = Math.max(...ys), span = mx - mn || 1;
-  const d = ys.map((y, i) => `${i ? "L" : "M"}${(i * 56) / 23},${22 - ((y - mn) / span) * 20}`).join(" ");
-  return <svg width="56" height="24" aria-hidden="true"><path d={d} fill="none" stroke="var(--blue)" strokeWidth="1.6" /></svg>;
+  const d = ys.map((y, i) => `${i ? "L" : "M"}${(i * 44) / 23},${22 - ((y - mn) / span) * 20}`).join(" ");
+  return <svg width="44" height="24" aria-hidden="true" style={{ flexShrink: 0 }}><path d={d} fill="none" stroke="var(--blue)" strokeWidth="1.6" /></svg>;
 }
 
 export function BoardView() {
@@ -62,7 +78,7 @@ export function BoardView() {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10, height: "calc(100vh - 192px)", minHeight: 560 }}>
-      <div className="tiles compact" style={{ gridTemplateColumns: "repeat(6, minmax(0, 1fr))" }}>
+      <div className="tiles compact" style={{ gridTemplateColumns: "minmax(0, .8fr) minmax(0, .8fr) minmax(0, 1.35fr) minmax(0, 1.15fr) minmax(0, 1.45fr) minmax(0, .8fr)" }}>
         {(["SPX", "RUT"] as const).map((s) => (
           <Tile key={s} label={s} value={num(sym(s)?.spot, 0)} why="no chain for this ticker"
             sub={<>{ok(sym(s)?.week_sd) ? `±1σ week ${num(sym(s).week_sd, 0)} pts · ` : ""}{cx.iv_pct?.[s]
@@ -70,11 +86,13 @@ export function BoardView() {
                   IV pctl <b className={cx.iv_pct[s].pct >= 50 ? "up" : ""}>{cx.iv_pct[s].pct}</b></span>
               : <span title={`${s === "SPX" ? "VIX" : "RVX"} history under 120 days: Market refresh`}>IV pctl —</span>}</>} />
         ))}
-        <Tile label="VIX / VIX3M" value={ok(cx.vix) && ok(cx.vix3m) ? `${num(cx.vix, 1)} / ${num(cx.vix3m, 1)}` : null} why="VIX history not loaded (Market refresh)"
-          sub={ok(cx.vix) && ok(cx.vix3m) ? `ratio ${(cx.vix / cx.vix3m).toFixed(2)}${cx.vix / cx.vix3m >= 0.90 ? ": gate fails (0.90+)" : ": contango"} · ${cx.vix_src === "live" ? "live" : "last close"}` : undefined} />
-        <Tile label="Today" value={d.verdict?.label ?? null} why="decision not built yet"
+        {(() => { const g: J | null = d.gates_now ?? null; const vx = g?.vix ?? cx.vix, v3 = g?.vix3m ?? cx.vix3m;
+          return <Tile label="VIX / VIX3M" value={ok(vx) && ok(v3) ? `${num(vx, 1)} / ${num(v3, 1)}` : null} why="VIX history not loaded (Market refresh)"
+            sub={<GatesNow g={g} />} />; })()}
+        {/* 13 Dec (sync audit #4): the verdict's head as the value ("Manage only"), its tail and reason underneath; full text on hover */}
+        <Tile label="Today" value={d.verdict?.label ? String(d.verdict.label).split(" · ")[0] : null} why="decision not built yet"
           valueClass={({ g: "up", r: "dn", a: "wa" } as Record<string, string>)[d.verdict?.tone ?? ""]}
-          sub={<span title={d.verdict?.why}>{d.verdict?.why ?? ""}</span>} />
+          sub={<span title={[d.verdict?.label, d.verdict?.why].filter(Boolean).join("\n")}>{[String(d.verdict?.label ?? "").split(" · ").slice(1).join(" · "), d.verdict?.why].filter(Boolean).join(" · ")}</span>} />
         <Tile label="Events, next 3 weeks" value={cx.events ? (cx.events.length ? cx.events.slice(0, 2).map((e: J) => e.name.replace(/ \(.*\)/, "").replace(/ decision$/, "")).join(" · ") : "none") : null}
           why="economic calendar not loaded" sub={cx.events?.length ? cx.events.slice(0, 2).map((e: J) => e.date.slice(5)).join(" · ") + " (ET)" : undefined} />
         <Tile label="A14 entry day" value={cx.entry_day ? "Yes" : "No"} valueClass={cx.entry_day ? "up" : "muted"}
@@ -89,14 +107,16 @@ export function BoardView() {
           const tone = c.state === "pass" ? "green" : c.state === "fail" ? "red" : c.state === "wait" ? "amber" : "muted";
           return (
             <button key={c.id} className="panel" onClick={() => pick(r?.id ?? null)} disabled={!r}
-              title={`${c.label}: ${c.why}`}
+              title={`${c.label}: ${c.why}${c.engine?.text ? `\n${c.engine.text}` : ""}`}
               style={{ textAlign: "left", display: "flex", gap: 8, alignItems: "center", minWidth: 0, borderColor: cur && r && r.id === cur.id ? "var(--blue)" : undefined, cursor: r ? "pointer" : "default" }}>
               {r && <Spark r={d.rows.find((x: J) => x.id === r.id)} />}
               <div style={{ minWidth: 0 }}>
-                <div className="muted" style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: ".04em", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                  {c.label}{c.size ? ` · ${String(c.size).replace(/ size$/i, "").toLowerCase()}` : ""}</div>
-                <div style={{ fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r ? `${r.sym} ${r.strikes}` : "—"}</div>
-                <div style={{ fontSize: 12, color: `var(--${tone})`, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                <div className="muted" style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: ".01em", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{c.label}</div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "2px 4px", alignItems: "center", margin: "2px 0", minWidth: 0 }}>
+                  <EnginePill e={c.engine} />
+                  {c.size && <span className="muted" style={{ fontSize: 11.5, whiteSpace: "nowrap" }}>{String(c.size).replace(/ size$/i, "").toLowerCase()}</span>}</div>
+                <div style={{ fontWeight: 600, fontSize: 13, lineHeight: 1.25 }}>{r ? `${r.sym} ${r.strikes}` : "—"}</div>
+                <div style={{ fontSize: 12, lineHeight: 1.3, color: `var(--${tone})`, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
                   {c.state === "pass" ? "PASS" : c.state === "fail" ? "FAIL" : c.state === "wait" ? "WAIT" : "NONE"} · {c.why}</div>
               </div>
             </button>

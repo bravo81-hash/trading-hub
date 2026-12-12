@@ -174,6 +174,9 @@ def roll_proposal(src: dict, chain: dict, prop: dict | None, settings: dict | No
     """Gate the roll the held ITM-diagonal card proposes: buy back the current short at its mid, sell the card's new short.
     Capital at risk per share = the diagonal's net debit (LEAPS fill − short fill) from the positions data."""
     K, old_e = _f(src.get("short_strike")), src.get("short_expiry")
+    if K is None:   # 13 Dec (sync audit #12): no held short strike -> nothing to price; never a crash
+        g = roll_gate(None, None, None)
+        return {**g, "proposal": None, "text": "Roll gate not checked: the held short call's strike is unknown."}
     cur = None
     for e, v in (chain.get("expiries") or {}).items():
         if e == old_e:
@@ -193,7 +196,7 @@ def roll_proposal(src: dict, chain: dict, prop: dict | None, settings: dict | No
     months = months_between(old_e, n_e)
     out = roll_gate(credit, risk, months, min_pct)
     out["proposal"] = f"buy back {old_e} {K:g}C" + (f" @ {cur:.2f}" if cur is not None else "") + \
-        f", sell {n_e} {n_k:g}C" + (f" @ {n_mid:.2f}" if n_mid is not None else "")
+        f", sell {n_e} {'?' if n_k is None else f'{n_k:g}'}C" + (f" @ {n_mid:.2f}" if n_mid is not None else "")
     out["credit"] = None if credit is None else round(credit, 2)
     out["risk"] = None if risk is None else round(risk, 2)
     out["months"] = None if months is None else round(months, 2)

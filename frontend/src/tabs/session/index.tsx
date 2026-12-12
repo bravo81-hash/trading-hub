@@ -65,7 +65,7 @@ function Clock({ w }: { w: J | null }) {
         <span className="muted num" style={{ fontSize: 11.5 }}>{w.close ? `${w.close} ET · ${w.close_mel} MEL` : "no session today"}</span>
       </div>
       <div className="sx-bar"><i style={{ width: `${100 * (w.elapsed ?? (left == null && to == null ? 1 : 0))}%` }} /></div>
-      <div className="row muted" style={{ fontSize: 10.5 }}><span>{w.start ? (w.last_hour ? "in the last-hour window" : to != null ? `last hour from ${w.start} ET (in ${hm(to)})` : "") : ""}</span><span>{w.et} ET · {w.melbourne} MEL</span></div>
+      <div className="row muted" style={{ fontSize: 11 }}><span>{w.start ? (w.last_hour ? "in the last-hour window" : to != null ? `last hour from ${w.start} ET (in ${hm(to)})` : "") : ""}</span><span>{w.et} ET · {w.melbourne} MEL</span></div>
     </div>
   );
 }

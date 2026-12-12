@@ -1,5 +1,5 @@
 // Shared building blocks (style checklist item 2). Tabs compose these; they don't restyle them.
-import { ReactNode, useEffect } from "react";
+import { CSSProperties, ReactNode, useEffect } from "react";
 import { age, pnl, signClass } from "./fmt";
 import { SOURCE_STEP, refreshSource } from "../shell/Refresh";
 
@@ -182,8 +182,17 @@ export function TwsText({ text }: { text: string }) {
 
 /** Freshness of one source for a panel header (style checklist item 6). */
 /** 8 Dec: "pending" = asked, the other side isn't ready (IBKR still building a Flex statement): amber, never red. */
-export type FreshState = { label: string; state: "ok" | "stale" | "pending" | "failed" | "missing" | "optional"; age_min: number | null; error: string | null; last_ok: string | null; note?: string | null; source?: string; as_of?: string | null; optional?: boolean };
+/** 13 Dec (sync audit #3): `view` = the Data sources status for the same source (adds "behind"); chips follow it first. */
+export type FreshView = { state: "fresh" | "behind" | "stale" | "never" | "failed" | "waiting" | "optional" | null; text?: string | null; tone?: string | null; behind?: number | null; why?: string | null; as_of?: string | null; source_id?: string; label?: string };
+export type FreshState = { label: string; state: "ok" | "stale" | "pending" | "failed" | "missing" | "optional"; age_min: number | null; error: string | null; last_ok: string | null; note?: string | null; source?: string; as_of?: string | null; optional?: boolean; view?: FreshView | null };
 const freshTone: Record<FreshState["state"], Tone> = { ok: "g", stale: "a", pending: "a", failed: "r", missing: "n", optional: "n" };
+const viewTone: Record<string, Tone> = { fresh: "g", behind: "a", stale: "a", waiting: "a", failed: "r", never: "n", optional: "n" };
+/** The chip's tone: the Data sources view when there is one (behind = amber), else the source's own state. */
+export function freshToneOf(f: FreshState | null | undefined): Tone {
+  if (!f) return "n";
+  const v = f.view?.state;
+  return v && viewTone[v] ? viewTone[v] : freshTone[f.state];
+}
 /** 11 Dec: the date the data is FOR ("10 Dec"), from a source's as_of (a date or an ISO time). Null when unknown. */
 export function asOfShort(as_of?: string | null): string | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(as_of ?? "");
@@ -201,16 +210,19 @@ export function pendingShort(note?: string | null): string {
 /** A source's freshness. Click it to refresh just that source (when the hub has a step for it). */
 export function FreshChip({ f, label, onRefresh }: { f: FreshState | null | undefined; label?: string; onRefresh?: () => void }) {
   const name = label ?? f?.label ?? "source";
-  const cls = f?.state === "stale" || f?.state === "pending" ? "chip warn" : f?.state === "failed" ? "chip bad" : "chip";
-  const asOf = asOfShort(f?.as_of);
+  const tone = freshToneOf(f);
+  const behind = f?.view?.state === "behind";
+  const cls = tone === "a" ? "chip warn" : tone === "r" ? "chip bad" : "chip";
+  const asOf = asOfShort(f?.view?.as_of ?? f?.as_of);
   const tip0 = !f ? "never fetched" : f.state === "optional" ? "optional: a manual tool, never needed" : f.state === "pending" ? (f.note ?? "waiting") : f.error ?? (f.last_ok ? `last update ${f.last_ok}` : "never fetched");
-  const tip = asOf ? `${tip0}\nData as of ${f?.as_of}` : tip0;
+  const tipV = f?.view?.text && f.view.state !== "fresh" ? `Data sources: ${f.view.text}${f.view.why ? ` (${f.view.why})` : ""}\n` : "";
+  const tip = tipV + (asOf ? `${tip0}\nData as of ${f?.view?.as_of ?? f?.as_of}` : tip0);
   const click = onRefresh ?? (f?.source && SOURCE_STEP[f.source] ? () => { refreshSource(f.source!); } : undefined);
   return (
     <span className={`${cls}${click ? " clickable" : ""}`} title={click ? `${tip}\nClick to refresh this source` : tip} onClick={click} role={click ? "button" : undefined}>
-      <Dot tone={f ? freshTone[f.state] : "n"} />{name}{" "}
-      {!f || f.state === "missing" ? <Missing why="never fetched" /> : f.state === "optional" ? <span className="muted">optional</span> : f.state === "failed" ? "failed" : f.state === "pending" ? pendingShort(f.note) : age(f.age_min)}
-      {asOf && f?.state !== "missing" && <span className="asof" title={`Data as of ${f?.as_of}`}>· {asOf}</span>}
+      <Dot tone={tone} />{name}{" "}
+      {!f || f.state === "missing" ? <Missing why="never fetched" /> : f.state === "optional" ? <span className="muted">optional</span> : f.state === "failed" ? "failed" : f.state === "pending" ? pendingShort(f.note) : behind ? (f.view?.behind ? `${f.view.behind} behind` : "behind") : age(f.age_min)}
+      {asOf && f?.state !== "missing" && <span className="asof" title={`Data as of ${f?.view?.as_of ?? f?.as_of}`}>· {asOf}</span>}
     </span>
   );
 }
@@ -223,3 +235,17 @@ export function Banner({ tone, title, children }: { tone: Tone; title: ReactNode
     </div>
   );
 }
+
+/** 13 Dec (sync audit #1): the FLY engine's own yes/no for a family or card. Same pill on the Index board, Session Check
+ *  and the Index strategy map; the short word shows, the full reason is in the tooltip. Null for A14/F49 (no engine). */
+export type Engine = { source?: string; state: "ok" | "wait" | "skip" | "missing"; decision?: string | null; label?: string | null; why?: string | null; text?: string | null; key?: string | null };
+const engineTone: Record<string, Tone> = { ok: "g", wait: "a", skip: "r", missing: "n" };
+export function engineShort(e: Engine): string { return (e.text ?? `FLY says ${e.state}`).split(" · ")[0].replace(/^FLY says /, "FLY: ").replace(/^FLY verdict missing$/, "FLY: missing"); }
+export function EnginePill({ e, style }: { e: Engine | null | undefined; style?: CSSProperties }) {
+  if (!e) return null;
+  return <span className={`pill p-${engineTone[e.state] ?? "n"}`} style={{ whiteSpace: "nowrap", flexShrink: 0, ...style }}
+    title={`${e.text ?? engineShort(e)}${e.label ? `\nFLY label: ${e.label}` : ""}\nThe FLY engine's own verdict (its size and state come from the session gates).`}>{engineShort(e)}</span>;
+}
+/** 13 Dec (sync audit #6): the snapshot's per-family VIX gate: pass | one_size_down | blocked | missing (never a pass). */
+export const GATE_LABEL: Record<string, string> = { pass: "pass", one_size_down: "1 size down", blocked: "blocked", missing: "missing" };
+export const GATE_TONE: Record<string, Tone> = { pass: "g", one_size_down: "a", blocked: "r", missing: "n" };

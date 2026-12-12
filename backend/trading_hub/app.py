@@ -148,7 +148,14 @@ def _unconfirmed_closes(st) -> list[dict]:
 @app.get("/api/freshness")
 def freshness_all() -> list[dict]:
     """One row per data source: ok / stale / failed / missing, with age and last error."""
-    return state.get().fresh.all()
+    st = state.get()
+    rows = st.fresh.all()
+    try:   # 13 Dec (sync audit #3): the same status Data sources shows (adds 'behind'); "state" itself is unchanged
+        from trading_hub.system import sources
+        v = sources.view_by_fresh(st)
+    except Exception:  # noqa: BLE001 - chips fall back to their own state
+        v = {}
+    return [{**r, "view": v.get(r.get("source"))} for r in rows]
 
 
 DIST = config.ROOT / "frontend" / "dist"

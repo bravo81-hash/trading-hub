@@ -48,6 +48,11 @@ ROWS: list[tuple[str, str, str, str | None, str | None, str]] = [
 OPTIONAL = {"review_backtest"}   # manual tools: never fetched reads "optional" even before their module registers
 DAILY = {"yahoo", "cboe", "stocks_bars", "breadth", "macro"}   # daily data: judged by sessions behind
 CBOE_CORE = ("VIX", "VIX3M", "VIX9D")
+# 13 Dec (sync audit #2): the "Index & VIX closes" row is judged by these only. MAX(date) over bars_daily let a
+# 24/7 symbol (BTC-USD) stamp it "Sat 12 Dec · fresh" while VIX stopped on 9 Dec.
+YAHOO_CORE = ("SPX", "RUT", "VIX", "VIX3M", "VIX9D")
+YAHOO_AS_OF_SQL = ("SELECT MIN(d) AS d FROM (SELECT MAX(date) AS d FROM index_daily "
+                   f"WHERE symbol IN ({', '.join(repr(x) for x in YAHOO_CORE)}) GROUP BY symbol)")
 INTRADAY = {"stocks_bars"}   # 11 Dec: daily bars that must include today's forming bar during the session   # the CBOE series readiness and the gates read
 
 
@@ -67,7 +72,7 @@ def _as_of(st, rid: str, fr: dict | None) -> str | None:
         if lb:
             return str(lb)[:10]
     if rid == "yahoo":
-        return _max_date(st, "SELECT MAX(date) AS d FROM bars_daily") or (fr or {}).get("as_of")
+        return _max_date(st, YAHOO_AS_OF_SQL) or (fr or {}).get("as_of")
     if rid == "cboe":
         # index_daily also holds Yahoo's SPX/RUT/NDX/DJI closes, computed breadth and (11 Dec) Yahoo's provisional VIX
         # closes until CBOE posts: judge CBOE by what its own files brought (cboe_through), the core series furthest behind.
@@ -189,6 +194,21 @@ def rows(st, now: datetime | None = None) -> list[dict]:
                     "feeds": "", "last": clock.et_and_melbourne(fr.get("last_ok")), "as_of": fr.get("as_of"),
                     "status": _status(name, fr, None, fr.get("as_of"), now), "detail": fr.get("detail"),
                     "last_step": None, "refreshing": False, "step_state": None, "pct": None})
+    return out
+
+
+def view_by_fresh(st, now: datetime | None = None) -> dict[str, dict]:
+    """13 Dec (sync audit #3): {freshness source name: Data sources status} for the small chips, which read
+    /api/freshness (ok / stale / failed only) and so stayed green while Data sources said '2 sessions behind'."""
+    names = {rid: fname for rid, _l, _p, _s, fname, _f in ROWS}
+    out: dict[str, dict] = {}
+    for r in rows(st, now):
+        key = names.get(r["id"], r["id"])
+        if not key or key in out:
+            continue
+        s = r.get("status") or {}
+        out[key] = {"state": s.get("state"), "text": s.get("text"), "tone": s.get("tone"), "behind": s.get("behind"),
+                    "why": s.get("why"), "as_of": r.get("as_of"), "source_id": r["id"], "label": r.get("label")}
     return out
 
 

@@ -36,7 +36,7 @@ export default function GapView() {
       tooltip: { trigger: "axis", valueFormatter: (v) => pnl(v as number) ?? "—" },
       legend: { top: 0, right: 0 },
       grid: { left: 56, right: 10, top: 26, bottom: 40 },
-      xAxis: { type: "category", data: ok.rows, axisLabel: { rotate: 30, fontSize: 10 } },
+      xAxis: { type: "category", data: ok.rows, axisLabel: { rotate: 30, fontSize: 11 } },
       yAxis: { type: "value", axisLabel: { formatter: (v: number) => `${(v / 1000).toFixed(1)}k` } },
       series: [
         { name: "IV joint", type: "bar", data: idx.map((i) => ({ value: cells[i][joint], itemStyle: { color: tok(cells[i][joint] >= 0 ? "--green" : "--red") } })) },

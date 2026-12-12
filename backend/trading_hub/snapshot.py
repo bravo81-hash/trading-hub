@@ -225,13 +225,54 @@ def for_account(st, account: str | None, now: datetime | None = None, snap: Snap
         except Exception as e:  # noqa: BLE001 - the board says why; the checks still stand
             log.exception("board build failed")
             b = {"status": "missing", "why": f"{type(e).__name__}: {e}", "rows": []}
-        cards = SV.cards_for(b, chk["verdict"], snap.families, snap.readiness)
+        fams = SV.with_engine(snap.families, b.get("verdicts"))   # 13 Dec (sync audit #1): FLY's yes/no on each family
+        chk = {**chk, "families": fams}
+        cards = SV.cards_for(b, chk["verdict"], fams, snap.readiness)
         final = SV.final_verdict(chk["verdict"], cards, chk["window"]["open"])
         if b.get("context") is not None:
-            b["context"]["families"] = snap.families
-        out = {"board": b, "check": chk, "cards": cards, "verdict": final, "snapshot": snap.meta()}
+            b["context"]["families"] = fams
+        gn = gate_summary(snap, fams)
+        b["gates_now"] = gn
+        out = {"board": b, "check": chk, "cards": cards, "verdict": final, "snapshot": snap.meta(), "families": fams,
+               "gates_now": gn}
         snap._acct[a] = out
         return out
+
+
+def family_gate(family: str, gates: dict | None) -> str:
+    """pass | one_size_down | blocked | missing: the VIX/VIX3M gate (A14 + calendars 0.90; F49, put BWB, fly amber
+    0.90-1.00, blocked at 1.00) and, for A14, VIX9D/VIX under 0.96. Missing is never a pass."""
+    gs = gates or {}
+    g = gs.get("ts") if family in ("a14", "cal") else gs.get("soft")
+    if not g or g.get("ok") is None:
+        return "missing"
+    if g.get("ok") is False:
+        return "blocked"
+    if family == "a14":
+        f = gs.get("front")
+        if not f or f.get("ok") is None:
+            return "missing"
+        if f.get("ok") is False:
+            return "blocked"
+    return "one_size_down" if g.get("step") else "pass"
+
+
+def gate_summary(snap: Snapshot, fams: list[dict] | None = None) -> dict:
+    """13 Dec (sync audit #6/#7): the snapshot's ratios, limits and per-family gate states in one block, so Index and
+    Market show them instead of computing their own (Index said 0.94 'gate fails', Market used 0.90/1.0 for VIX9D/VIX)."""
+    from trading_hub.index import board as B
+    v = snap.vol or {}
+    gs = snap.gates or {}
+
+    def g(x):
+        return None if not isinstance(x, dict) else {k: x.get(k) for k in ("name", "ok", "warn", "step", "value", "rule", "flips", "src")}
+    return {"snapshot_id": snap.id, "term": v.get("term"), "front": v.get("front"), "vix": v.get("vix"), "vix3m": v.get("vix3m"),
+            "vix9d": v.get("vix9d"), "src": v.get("src"), "asof": v.get("asof"),
+            "limits": {"term": B.TS_MAX, "term_hard": B.TS_HARD, "front": B.FRONT_MAX},
+            "ts": g(gs.get("ts")), "soft": g(gs.get("soft")), "front_gate": g(gs.get("front")),
+            "families": [{"family": f.get("family"), "label": f.get("label"), "gate": family_gate(f.get("family"), gs),
+                          "size": f.get("size"), "state": f.get("state"), "why": f.get("why"), "flips": f.get("flips"),
+                          "engine": f.get("engine")} for f in (fams if fams is not None else snap.families) or []]}
 
 
 def bump_input(st, name: str) -> None:

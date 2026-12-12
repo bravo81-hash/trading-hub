@@ -358,8 +358,13 @@ def get_diagonal(only6: bool = False) -> dict:
 def get_strategy_map(ticker: str | None = None) -> dict:
     """6 Dec 2026: chart state x IV regime map for one ticker (the structurer's own plan(), plus a causal 4-day trail)."""
     from trading_hub.stocks import strategy_map
-    _st, S, _pos, box = _ctx()
-    return SV.jsonable(strategy_map.build(box.get("scan"), box.get("structurer"), S, ticker))
+    st, S, _pos, box = _ctx()
+    try:   # 13 Dec (sync audit #5): jade cells follow the snapshot's regime gates, as _gated() does elsewhere
+        from trading_hub import snapshot
+        gates = snapshot.get(st).gates
+    except Exception:  # noqa: BLE001 - shown as missing, never as a pass
+        gates = None
+    return SV.jsonable(strategy_map.build(box.get("scan"), box.get("structurer"), S, ticker, gates=gates))
 
 
 @router.get("/hedge")

@@ -91,7 +91,7 @@ export function IdeasView({ account, onOpenTicker }: { account: string; onOpenTi
     <div style={{ display: "flex", flexDirection: "column", gap: 10, height: "calc(100vh - 190px)", minHeight: 560 }}>
       {head}
       {err && <Banner tone="r" title={err} />}
-      <div className="tiles compact" style={{ gridTemplateColumns: "repeat(6, minmax(0, 1fr))" }}>
+      <div className="tiles compact ideas-kpis" style={{ gridTemplateColumns: "repeat(6, minmax(0, 1fr))" }}>
         <Tile label="Market for stocks" value={d.regime?.label ?? d.regime?.state ?? (typeof d.regime === "string" ? d.regime : null)} why="no regime in the scan" sub={d.regime?.detail ?? d.regime?.why ?? undefined} />
         <Tile label="Worth a trade" value={`${c.Take ?? 0} take · ${c.Watch ?? 0} watch`} sub={`of ${d.rows.length} screened${d.n_scanned ? `, ${d.n_scanned} scanned` : ""}`} />
         <Tile label="Earnings inside a trade" value={String(d.rows.filter((r: J) => r.best?.earnings_span || r.best?.earnings_short).length)} sub="those are Watch, not Take" />
@@ -183,26 +183,26 @@ function IdeasTable({ rows, sel, onPick, onOpen }: { rows: J[]; sel: string | nu
   const td = { padding: "5px 6px", borderBottom: "1px solid var(--line2)", whiteSpace: "nowrap" as const, overflow: "hidden", textOverflow: "ellipsis" };
   const R = { ...td, textAlign: "right" as const };
   return (
-    <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
+    <table className="ideas-tbl" style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
       <thead><tr>
-        <th style={{ ...th, width: 74 }}>Ticker</th><th style={{ ...th, width: 92 }}>3 months</th><th style={{ ...th, width: "17%" }}>Chart</th>
-        <th style={{ ...th, width: 70 }} title="IV percentile: share of the past year's days with lower IV (rank as the small number)">IV pctl</th>
+        <th style={{ ...th, width: 74 }}>Ticker</th><th className="lp" style={{ ...th, width: 92 }}>3 months</th><th style={{ ...th, width: "17%" }}>Chart</th>
+        <th className="lp" style={{ ...th, width: 70 }} title="IV percentile: share of the past year's days with lower IV (rank as the small number)">IV pctl</th>
         <th style={th}>Suggested trade</th><th style={{ ...th, textAlign: "right", width: 70 }} title="Net at the mids, US$ per structure: + debit, − credit">Cost</th>
-        <th style={{ ...th, textAlign: "right", width: 70 }}>Max loss</th><th style={{ ...th, textAlign: "right", width: 46 }}>R:R</th><th style={{ ...th, width: 64 }}>Verdict</th>
+        <th className="lp" style={{ ...th, textAlign: "right", width: 70 }}>Max loss</th><th style={{ ...th, textAlign: "right", width: 46 }}>R:R</th><th style={{ ...th, width: 64 }}>Verdict</th>
       </tr></thead>
       <tbody>
         {rows.map((r) => {
           const b = r.best;
           return (
             <tr key={r.ticker} onClick={() => (r.ticker === sel && onOpen ? onOpen(r.ticker) : onPick(r.ticker))} onDoubleClick={() => onOpen?.(r.ticker)} title={onOpen ? "Click: details on the right · click again or double-click: open the ticker" : undefined} style={{ cursor: "pointer", background: r.ticker === sel ? "var(--sel-bg)" : undefined }}>
-              <td style={{ ...td, fontWeight: 650 }}>{r.ticker}{r.held && <span style={{ fontSize: 10, marginLeft: 4 }}><Pill tone="b">held</Pill></span>}</td>
-              <td style={td}><Spark vals={r.signal?.spark} /></td>
+              <td style={{ ...td, fontWeight: 650 }}>{r.ticker}{r.held && <span style={{ fontSize: 11, marginLeft: 4 }}><Pill tone="b">held</Pill></span>}</td>
+              <td className="lp" style={td}><Spark vals={r.signal?.spark} /></td>
               <td style={td} title={(r.reasons ?? []).join("\n")}>{r.state ?? "—"}<div className="muted" style={{ fontSize: 11, overflow: "hidden", textOverflow: "ellipsis" }}>{r.signal?.one_line ?? r.tier ?? ""}</div></td>
-              <td style={td}><IvCell iv={r.iv} /></td>
+              <td className="lp" style={td}><IvCell iv={r.iv} /></td>
               <td style={td} title={b?.summary ?? r.skip_why ?? ""}>{b ? <><span style={{ padding: "1px 7px", borderRadius: 9, fontSize: 11, border: "1px solid var(--blue)", color: "var(--blue)" }}>{b.name}</span>
                 <div style={{ fontSize: 12, overflow: "hidden", textOverflow: "ellipsis" }}>{b.summary}</div></> : <span className="muted" style={{ fontSize: 12 }}>{r.skip_why}</span>}</td>
               <td style={R}>{b ? usd(100 * b.net_mid) : "—"}</td>
-              <td style={R}>{b ? usd(100 * b.max_loss) : "—"}</td>
+              <td className="lp" style={R}>{b ? usd(100 * b.max_loss) : "—"}</td>
               <td style={{ ...R, fontWeight: 600 }}>{b?.rr != null ? num(b.rr, 1) : "—"}</td>
               <td style={td} title={(r.verdict_why ?? []).join("; ")}><Pill tone={VTONE[r.verdict]}>{r.verdict === "Skip" ? "No trade" : r.verdict}</Pill></td>
             </tr>

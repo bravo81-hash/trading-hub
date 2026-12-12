@@ -101,7 +101,14 @@ def align_to(frame, ref):
 
 @router.get("/vix-conditions")  # D3
 def get_vixcond() -> dict:
-    return _run(vr.vixcond_now, store())
+    out = _run(vr.vixcond_now, store())
+    if isinstance(out, dict):   # 13 Dec (sync audit #7): the snapshot's gates, so the VIX9D/VIX tile uses 0.96, not its own cut-offs
+        try:
+            from trading_hub import snapshot
+            out = {**out, "gates_now": snapshot.gate_summary(snapshot.get(state.get()))}
+        except Exception:  # noqa: BLE001 - tiles fall back to "gates not known"
+            out = {**out, "gates_now": None}
+    return out
 
 
 @router.get("/readiness")  # D3
@@ -109,7 +116,8 @@ def get_readiness() -> dict:
     """11 Dec: the decision snapshot's readiness (the same object Session and Index read), with its id."""
     from trading_hub import snapshot
     snap = snapshot.get(state.get())
-    return {**snap.readiness, "snapshot": snap.meta()} if isinstance(snap.readiness, dict) else snap.readiness
+    return ({**snap.readiness, "snapshot": snap.meta(), "gates_now": snapshot.gate_summary(snap)}
+            if isinstance(snap.readiness, dict) else snap.readiness)
 
 
 def _live_vol() -> dict | None:
