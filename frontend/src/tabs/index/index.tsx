@@ -11,13 +11,16 @@ import { BoardView } from "./board";
 import { FlyView } from "./fly";
 import { A14View, CalendarView, F49View, PickView } from "./views";
 import { StrategyMapView } from "../strategy/StrategyMap";
+import { PlaybookView } from "../strategy/Playbook";
 
 const DETAIL = [
   { id: "pick", label: "Rule checks" }, { id: "a14", label: "A14 put BWB" }, { id: "f49", label: "F49" },
   { id: "fly", label: "FLY (fly + call diagonal, BWB, calendars)" },
+  { id: "playbook", label: "Playbooks" },
 ] as const;
 type Det = (typeof DETAIL)[number]["id"];
-const DETAIL_VIEWS: Record<Det, () => JSX.Element> = { pick: PickView, a14: A14View, f49: F49View, fly: FlyView };
+// 12 Dec 2026: each strategy's outside playbook next to the hub's rule (reference text, desk/playbooks.yaml)
+const DETAIL_VIEWS: Record<Det, () => JSX.Element> = { pick: PickView, a14: A14View, f49: F49View, fly: FlyView, playbook: () => <PlaybookView where="index" /> };
 
 function ScannerDetail() {
   const [d, setD] = useState<Det>(() => { const v = sessionStorage.getItem("idx.detail"); sessionStorage.removeItem("idx.detail"); return (DETAIL.some((x) => x.id === v) ? v : "pick") as Det; });   // the strategy map opens a card
