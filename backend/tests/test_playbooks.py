@@ -1,6 +1,5 @@
 """Strategy playbooks (12 Dec 2026): the YAML keeps its shape, and a playbook that differs from the hub is never the rule."""
 from fastapi.testclient import TestClient
-
 from trading_hub.app import app
 from trading_hub.desk import playbooks
 
