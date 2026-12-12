@@ -47,6 +47,8 @@ export type Structure = {
   estimated: boolean; entry_cost_pct: number | null; ok: boolean; reason: string; kind: string; summary: string; tv: string | null;
   payoff: { x: number[]; y: number[] } | null; checks: [string, boolean, string][] | unknown[];
   extra?: { verdict?: string } & Record<string, unknown>;
+  /** 12 Dec 2026: the jade lizard follows the decision snapshot's regime gates (a blocked card is moved to skipped). */
+  regime_gate?: { status: "pass" | "missing"; text: string; basis: string };
 };
 
 export type ChartState = { ticker: string; state: string; reasons: string[]; tier: string; close: number; date: string; ma20: number; ma50: number; ma200: number; atr: number; support: number | null; ext_atr: number | null; rsi14: number | null; hedge: boolean; also: string[]; score: number };

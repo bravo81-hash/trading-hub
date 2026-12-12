@@ -305,8 +305,21 @@ def get_evidence() -> dict:
 
 @router.get("/structurer")
 def get_structurer() -> dict:
-    _st, S, _pos, box = _ctx()
-    return SV.structurer_view(box.get("structurer"), S)
+    st, S, _pos, box = _ctx()
+    return SV.structurer_view(_gated(st, box.get("structurer")), S)
+
+
+def _gated(st, out):
+    """12 Dec 2026: the jade lizard card follows the decision snapshot's regime gates (stocks/regime_gate.py)."""
+    from trading_hub.stocks import regime_gate
+    if not out or not any((c or {}).get("key") in regime_gate.GATED for r in out.get("rows") or [] for c in r.get("top") or []):
+        return out
+    try:
+        from trading_hub import snapshot
+        gates = snapshot.get(st).gates
+    except Exception:  # noqa: BLE001 - shown as missing, never as a pass
+        gates = None
+    return regime_gate.apply(out, gates)
 
 
 @router.post("/structurer", dependencies=[Depends(security.require_token)])
@@ -321,7 +334,7 @@ async def post_structurer(body: StructurerIn) -> dict:
     box["structurer"] = out
     box.pop("restored", None)
     await asyncio.to_thread(SV.save_last, box)
-    return SV.structurer_view(out, S)
+    return SV.structurer_view(await asyncio.to_thread(_gated, st, out), S)
 
 
 @router.get("/quick")
@@ -461,7 +474,7 @@ def get_ideas() -> dict:
     from trading_hub.stocks import ideas
     st, _S, pos, box = _ctx()
     view = SV.scan_summary(box.get("scan"), pos) if box.get("scan") else None
-    out = SV.jsonable(ideas.build(box.get("scan"), box.get("structurer"), view, _tws_iv(st)))
+    out = SV.jsonable(ideas.build(box.get("scan"), _gated(st, box.get("structurer")), view, _tws_iv(st)))
     if box.get("restored") and isinstance(out, dict):
         out["restored"] = True     # kept from before the last hub restart
     if isinstance(out, dict) and out.get("status") == "ok":
@@ -502,8 +515,8 @@ def built_freshness(at_iso: str | None, restored: bool = False, now=None, last_b
 def get_ideas_graph(ticker: str, i: int = Query(0, ge=0, le=10)) -> dict:
     from trading_hub.api.market import _clean
     from trading_hub.stocks import ideas
-    _st, _S, _pos, box = _ctx()
-    return _clean(ideas.graph(box.get("structurer"), ticker.upper(), i))
+    st, _S, _pos, box = _ctx()
+    return _clean(ideas.graph(_gated(st, box.get("structurer")), ticker.upper(), i))
 
 
 

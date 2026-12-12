@@ -242,7 +242,25 @@ def test_jade_has_credit_stop_and_dte_note(raw, S):
     """6 Dec 2026 (Ross Young / tastylive, judgement): a 3x-credit stop line and the 45-60 DTE note."""
     st, _ = OB.jade(chain(raw, S, "QQQ"), cs_for("QQQ", state="Pullback to Support"), S, "MGN")
     assert any(r.startswith("Stop: close at a loss of 3x the credit") for r in st.rules)
-    assert any("45-60 DTE also works" in r for r in st.rules)
+    assert any("Built at 39-60 DTE" in r and "VIX/VIX3M under 0.90" in r for r in st.rules)
+
+
+def test_jade_prefers_a_39_60_dte_expiry_else_the_near_bucket(raw, S):
+    """12 Dec 2026 (new-strategies Step 2): 39-60 DTE nearest 45 when the chain has it, else the 24-45 DTE near expiry."""
+    import copy
+    ch = chain(raw, S, "QQQ")
+    near = next(e for e, v in ch["expiries"].items() if v["bucket"] == "near")
+    win = [v["dte"] for v in ch["expiries"].values() if 39 <= v["dte"] <= 60]
+    st, _ = OB.jade(ch, cs_for("QQQ", state="Pullback to Support"), S, "MGN")
+    assert st is not None
+    if not win:
+        assert st.legs[0].expiry == near
+    ch2 = copy.deepcopy(ch)
+    ch2["expiries"][near]["dte"] = 47           # the near expiry now sits in the window
+    other = next(e for e, v in ch2["expiries"].items() if v["bucket"] == "mid")
+    ch2["expiries"][other]["dte"] = 58          # also in the window, further from 45
+    st2, _ = OB.jade(ch2, cs_for("QQQ", state="Pullback to Support"), S, "MGN")
+    assert st2.legs[0].expiry == near and st2.legs[0].dte == 47
 
 
 def test_big_lizard_shape_zero_upside_and_verdict(raw, S):

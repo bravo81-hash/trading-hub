@@ -4,7 +4,7 @@ from trading_hub.app import app
 from trading_hub.desk import playbooks
 
 INDEX_CARDS = {"a14", "pick", "f49", "fly"}
-STOCK_KEYS = {"zebra", "diagonal", "itm_diag"}
+STOCK_KEYS = {"zebra", "diagonal", "itm_diag", "jade"}
 HELD_VIEWS = {"plans", "rolls"}
 
 
@@ -30,9 +30,11 @@ def test_every_entry_has_its_fields():
 
 
 def test_scope_left_out_strategies():
-    # Bhavik 12 Dec: only what the hub trades; Lizards, 111/112 and the weekly 8/21 EMA PMCC stay in the study page
+    # Bhavik 12 Dec: only what the hub trades; 111/112, the big lizard and the weekly 8/21 EMA PMCC stay in the study
+    # page. The jade lizard joined after its Step 1 backtest (docs/research/new-strategies.md); SPX 111 is on hold.
     names = " ".join(r["name"].lower() for r in playbooks.load())
-    assert "lizard" not in names and "111" not in names
+    assert "big lizard" not in names and "111" not in names
+    assert [r["id"] for r in playbooks.load() if "lizard" in r["name"].lower()] == ["jade"]
 
 
 def test_route():
