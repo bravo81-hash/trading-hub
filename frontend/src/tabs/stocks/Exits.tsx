@@ -83,10 +83,11 @@ export function HeldPlans() {
   const c = d.counts ?? {};
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10, height: "calc(100vh - 190px)", minHeight: 520 }}>
-      <div className="tiles compact" style={{ gridTemplateColumns: "repeat(5, minmax(0, 1fr))" }}>
+      <div className="tiles compact" style={{ gridTemplateColumns: "repeat(6, minmax(0, 1fr))" }}>
         <Tile label="Act" info="A rule already fired: below the 50- and 200-day, or a short put in the money." value={String(c.act ?? 0)} valueClass={c.act ? "dn" : undefined} />
         <Tile label="Review" info="Below the 50-day but above the 200-day: hold only with the line." value={String(c.review ?? 0)} />
         <Tile label="Hold" info="Above the 50-day: hold, exit on a daily close below the line." value={String(c.hold ?? 0)} />
+        <Tile label="Event warnings" info="Short legs with earnings before they expire, or a short call at early-assignment risk before an ex-dividend date (extrinsic below the dividend + $0.05). Warnings only: they don't change the status. Judgement, not backtested." value={String(c.warn ?? 0)} valueClass={c.warn ? "dn" : undefined} />
         <Tile label="No bars" info="No daily bars yet: run a scan that includes My positions." value={String(c.missing ?? 0)} />
         <Tile label="Positions" info={d.basis} value={d.source ? "IBKR" : null} why="not loaded" sub={d.saved_at || d.date} />
       </div>
@@ -100,7 +101,7 @@ export function HeldPlans() {
               const n = (e: string) => dr.filter((x) => x.effect === e).length;
               return (
                 <tr key={r.ticker} className={`click ${sel === r.ticker ? "sel" : ""}`} onClick={() => setSel(r.ticker)} title={r.why}>
-                  <td><b>{r.ticker}</b> <span className="muted">{(r.accounts ?? []).join(", ")}</span></td>
+                  <td><b>{r.ticker}</b> {(r.warnings ?? []).some((w: J) => w.level === "warn") && <span className="dn" title={(r.warnings as J[]).filter((w) => w.level === "warn").map((w) => w.text).join("\n")}>⚠</span>} <span className="muted">{(r.accounts ?? []).join(", ")}</span></td>
                   <td><Pill tone={s.tone}>{r.label ?? s.label}</Pill></td>
                   <td className="r">{px(r.close) ?? "—"}</td>
                   <td className="r" title={r.line_basis}>{px(r.line) ?? "—"}</td>
@@ -136,6 +137,7 @@ function HeldDetail({ r }: { r: J }) {
       </div>
       <div style={{ fontSize: 12.5 }}>{r.why}</div>
       {(r.flags ?? []).map((f: J, k: number) => <div key={k} className="dn" style={{ fontSize: 12.5 }}>● {f.text}</div>)}
+      {(r.warnings ?? []).map((w: J, k: number) => <div key={`w${k}`} className={w.level === "warn" ? "dn" : "muted"} style={{ fontSize: 12 }} title={w.tag}>{w.level === "warn" ? "⚠" : "?"} {w.text}</div>)}
       {r.close != null && <div className="tiles compact" style={{ gridTemplateColumns: "repeat(4, minmax(0, 1fr))" }}>
         <Tile label="Close" value={px(r.close)} sub={r.date} />
         <Tile label="20 / 50 / 200" value={[r.ma20, r.ma50, r.ma200].map((x: number | null) => (x == null ? "—" : num(x, 0))).join(" / ")} />

@@ -23,6 +23,11 @@ export function Rolls({ bump }: { bump: unknown }) {
       const pct = r.monitor?.pct;
       return ok(pct) ? <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><span style={{ width: 70 }}><Meter fill={pct / 100} tone={pct <= 10 ? "r" : pct <= 20 ? "a" : "g"} limit={0.2} /></span><span className="num">{pct}%</span></span> : <V v={null} why={String(r.monitor?.text ?? "short call not in the fetched chain")} />;
     } },
+    { key: "gate", label: "Roll pays?", render: (r) => {
+      const g = r.roll_gate;
+      if (!g || g.status === "missing") return <V v={null} why={g?.text ?? "only checked for real positions with a new short from the structurer"} />;
+      return <span title={g.text}><Pill tone={g.status === "ok" ? "g" : "a"}>{g.status === "ok" ? "Pays" : "Doesn't pay"}</Pill> <span className="num">{num(g.pct_month, 2)}%/mo</span></span>;
+    } },
     { key: "col", label: "Collected", align: "r", render: (r) => <V v={num(r.monitor?.collected, 2)} why="fill price not in the positions data" /> },
     { key: "dte", label: "DTE", align: "r", render: (r) => <V v={num(r.monitor?.dte, 0)} why="short call not in the chain" /> },
     { key: "src", label: "Source", render: (r) => <span className="muted">{r.source ?? "—"}</span> },
@@ -37,7 +42,7 @@ export function Rolls({ bump }: { bump: unknown }) {
         <Tile label="Held tickers" value={heldN ? String(heldN) : null} why={held.data?.note ?? held.err ?? "positions not loaded"} sub={held.data?.status === "ok" ? "from the read-only positions service" : undefined} />
       </div>
       <Err e={roll.err} title="Roll monitor not loaded" />
-      <Panel title="Short-call roll monitor" info="Re-prices each held ITM diagonal's short call: time value left (mid minus intrinsic) against what was collected. Roll at 10-20% left or 5-7 days. Look-only: it tells you when to look, it never places the roll."
+      <Panel title="Short-call roll monitor" info="Re-prices each held ITM diagonal's short call: time value left (mid minus intrinsic) against what was collected. Roll at 10-20% left or 5-7 days. Roll pays? = the structurer's new short as the roll: credit ÷ capital at risk (LEAPS fill − short fill) ÷ months added must be at least 1% a month, else close or hold (judgement, warning only). Look-only: it never places the roll."
         right={<span style={{ display: "flex", gap: 6, alignItems: "center" }}><Tag kind="heuristic" /><Fresh src="ibkr_positions" label="Positions" /><Fresh src="yahoo_chains" label="Chains" /></span>}>
         <Table columns={cols} rows={rows} rowKey={(r) => r.ticker} missingWhy={roll.data?.status === "missing" ? "run the structurer first (Options structurer tab)" : (roll.err ?? "loading")}
           empty="No held ITM-diagonal short calls found in your positions." onRowClick={(r) => openDrawer({
@@ -45,6 +50,7 @@ export function Rolls({ bump }: { bump: unknown }) {
             body: <>
               <div className="muted">{String(r.monitor?.text ?? "")}</div>
               <div className="note">Basis: {r.basis ?? "—"}</div>
+              <div style={{ fontSize: 12.5 }}><b>Roll gate</b> <Tag kind="heuristic" /> {r.roll_gate?.proposal ? <span className="muted">({r.roll_gate.proposal})</span> : null}<div className={r.roll_gate?.status === "fail" ? "dn" : "muted"}>{r.roll_gate?.text ?? "Not checked: only real positions with a new short from the structurer."}</div></div>
               {Array.isArray(r.exit_flags) && r.exit_flags.length > 0 && (
                 <div style={{ display: "grid", gap: 4 }}>{r.exit_flags.map(([c, t]) => <details key={c} style={{ background: "var(--panel2)", borderRadius: 8, padding: "5px 8px" }}><summary style={{ cursor: "pointer", fontWeight: 600, fontSize: 12 }}>{c}</summary><div className="muted" style={{ fontSize: 12 }}>{t}</div></details>)}</div>
               )}

@@ -11,6 +11,7 @@ import time
 from collections import Counter
 
 from . import held as POS
+from . import held_checks as HC
 from . import options_data as OD
 from . import options_screen as OS
 from . import options_structures as OB
@@ -174,7 +175,8 @@ def real_short(rows: list[dict], ticker: str, today: str, inc: dict | None = Non
              and l["expiry"] > pick["expiry"] and l["strike"] < pick["strike"]]
     lp = max(longs, key=lambda l: l["expiry"]) if longs else None
     return {"short_strike": pick["strike"], "short_expiry": pick["expiry"], "fill": pick.get("fill"),
-            "leaps_strike": lp["strike"] if lp else None, "leaps_expiry": lp["expiry"] if lp else None}
+            "leaps_strike": lp["strike"] if lp else None, "leaps_expiry": lp["expiry"] if lp else None,
+            "leaps_fill": lp.get("fill") if lp else None}
 
 
 # from: pv scanner/options_pipeline.py:174
@@ -227,6 +229,12 @@ def price_one(cs, settings: dict, account: str, tws=None, demo: bool = False, lo
     held_entry = str((inc or {}).get("entry") or "range")      # the logged entry kind; a real position with no log: range
     prop = OB.propose(cs, chain, iv, account, settings, state_override=state_override, held_itm=held, held_entry=held_entry)
     watch = income_watch(cs, chain, real, settings, inc) if real else (income_watch(cs, chain, inc, settings) if inc else None)
+    if watch is not None and real is not None:
+        # 12 Dec: the held card's new short is the proposed roll; warn when its credit adds < 1% a month (warning only)
+        try:
+            watch["roll_gate"] = HC.roll_proposal(real, chain, prop, settings)
+        except Exception as e:  # noqa: BLE001  shown as not checked, never as a pass
+            watch["roll_gate"] = {"status": "missing", "text": f"Roll gate not checked: {type(e).__name__}."}
     return cs, chain, iv, prop, watch
 
 

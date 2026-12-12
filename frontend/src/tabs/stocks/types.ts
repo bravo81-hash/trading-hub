@@ -67,7 +67,8 @@ export type Structurer = {
   universe: { mode: string; n_universe: number; n_screened: number }; positions_source: string | null; rejected?: unknown;
 };
 
-export type RollRow = { ticker: string; short?: string; leaps?: string; source?: string; basis?: string; monitor?: Monitor | null; exit_flags?: [string, string][] | null };
+export type RollGate = { status: "ok" | "fail" | "missing"; pct_month?: number | null; text: string; proposal?: string | null; credit?: number | null; risk?: number | null; months?: number | null; tag?: string };
+export type RollRow = { ticker: string; short?: string; leaps?: string; source?: string; basis?: string; monitor?: Monitor | null; exit_flags?: [string, string][] | null; roll_gate?: RollGate | null };
 export type DiagRow = { ticker: string; state: string; checklist: { checks: [string, boolean, string][]; passed: number; total: number; ready: boolean; mode: string }; plan: Record<string, unknown> | null };
 export type EvidenceRow = Record<string, string | number | null>;
 export type Evidence = { status: string; label: string; generated: string; caveat: string; n_tickers: number; rows: EvidenceRow[] };

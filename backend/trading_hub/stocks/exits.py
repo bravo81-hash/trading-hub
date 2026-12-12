@@ -354,8 +354,12 @@ def idea_plan(ticker: str, scan: dict | None, S: dict | None, store, state: str 
     return {"ticker": ticker, "plan": plan, "drivers": dr}
 
 
-def held_plans(pos: dict | None, scan: dict | None, S: dict | None, store, now: datetime | None = None) -> dict:
-    """One row per held stock/ETF ticker (index options left out), with drivers. Missing positions are missing, not empty."""
+def held_plans(pos: dict | None, scan: dict | None, S: dict | None, store, now: datetime | None = None,
+               risk: dict | None = None, structurer: dict | None = None) -> dict:
+    """One row per held stock/ETF ticker (index options left out), with drivers. Missing positions are missing, not empty.
+    12 Dec: each row also carries `warnings` (earnings / ex-dividend on short legs, held_checks.py). Warnings never
+    change the row's status."""
+    from . import held_checks as HC
     if not pos or pos.get("status") not in ("ok", "manual"):
         return {"status": "missing", "why": (pos or {}).get("note") or "Positions not loaded yet."}
     today = clock.us_date(now)
@@ -363,6 +367,7 @@ def held_plans(pos: dict | None, scan: dict | None, S: dict | None, store, now: 
     for r in pos.get("rows") or []:
         by_t.setdefault(r.get("symbol"), []).append(r)
     get, peers = closes_getter(store, scan), _peer_closes(scan, S)
+    ev, divs, marks = HC.events_from_structurer(structurer), HC.cached_dividends(S), HC.marks_by_leg(risk)
     rows = []
     for t, e in sorted((pos.get("agg") or {}).items()):
         if not t or t.upper() in INDEX_OPT:
@@ -370,10 +375,12 @@ def held_plans(pos: dict | None, scan: dict | None, S: dict | None, store, now: 
         df = bars_for(t, scan, S, store)
         row = held_plan(t, e, by_t.get(t, []), levels(df), today)
         row["drivers"] = drivers(t, None if df is None else df["Close"], get, peers, long=not row.get("short"))
+        row["warnings"] = HC.leg_warnings(t, by_t.get(t, []), ev.get(t.upper()), divs, marks, today)
         rows.append(row)
     order = {"act": 0, "review": 1, "hold": 2, "missing": 3}
     rows.sort(key=lambda x: (order.get(x["status"], 9), x["ticker"]))
     counts = {k: sum(1 for x in rows if x["status"] == k) for k in order}
+    counts["warn"] = sum(1 for x in rows if any(w.get("level") == "warn" for w in x.get("warnings") or []))
     return {"status": "ok" if rows else "missing", "why": None if rows else "No stock or ETF positions held.", "rows": rows,
             "counts": counts, "source": pos.get("source"), "saved_at": pos.get("saved_at"), "date": str(today),
             "basis": "A held long is judged on the 50-day trail (tested); the 20-day-low and 200-day lines are judgement. "
