@@ -115,3 +115,10 @@ def test_route_requires_token_and_checks():
     assert r.status_code == 200
     body = r.json()
     assert body["status"] in ("pass", "fail", "warn", "missing") and body["rows"][0]["check"] == "format"
+
+
+def test_no_trade_plan_is_info_and_zero_lots_warns():
+    out = _run(_plan(strat="standdown", legs=[]))
+    assert out["status"] == "info"
+    z = _run(_plan(est={"zero_lots": True}))
+    assert _row(z, "size")["status"] == "warn" and z["status"] == "warn"

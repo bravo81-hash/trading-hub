@@ -180,7 +180,7 @@ def earnings_row(plan: dict, events: dict | None, today: date) -> dict | None:
 
 def check(plan_in, *, gates: dict | None, verdict: dict | None, settings: dict | None, events: dict | None,
           today: date) -> dict:
-    """{status: pass | fail | warn | missing | error, summary, rows: [...], plan: {...}}."""
+    """{status: pass | fail | warn | missing | info | error, summary, rows: [...], plan: {...}}."""
     plan, why = parse(plan_in)
     if plan is None:
         return {"status": "error", "summary": why, "rows": [_row("format", FAIL, why)]}
@@ -197,6 +197,11 @@ def check(plan_in, *, gates: dict | None, verdict: dict | None, settings: dict |
         if lg["expiry"] and lg["expiry"] < today.isoformat():
             rows.append(_row("legs", FAIL, f"A leg expires {lg['expiry']}, which is already past."))
             break
+    if (plan.get("est") or {}).get("zero_lots"):
+        rows.append(_row("size", WARN, "The page sized this at 0 lots (1 lot breaks its 2% cap, or no model credit). Size it in the hub."))
+    if plan["strat"] in ("standdown", "toolarge", "nodata") or not plan["legs"]:
+        return {"status": INFO, "summary": "The page suggests no trade: nothing to check.", "rows": rows,
+                "plan": {k: plan.get(k) for k in ("sym", "strat", "name", "acct", "made", "legs", "est")}}
     sts = [r["status"] for r in rows]   # info rows never change the result
     status = FAIL if FAIL in sts else WARN if WARN in sts else MISSING if MISSING in sts else OK
     summary = {FAIL: "Don't trade this plan: the hub fails it.",
