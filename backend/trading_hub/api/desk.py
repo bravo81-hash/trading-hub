@@ -15,7 +15,7 @@ from fastapi.concurrency import run_in_threadpool
 from trading_hub import state
 from trading_hub.api.market import _clean, store
 from trading_hub.core import security
-from trading_hub.desk import heads, playbooks, rulebook, tws_text
+from trading_hub.desk import heads, plan_check, playbooks, rulebook, tws_text
 
 router = APIRouter(prefix="/api/desk", tags=["desk"])
 log = logging.getLogger(__name__)
@@ -35,6 +35,25 @@ def _refresh_bg() -> None:
 def get_playbooks() -> dict:
     """Strategy playbooks next to the hub's own rules: reference text only (desk/playbooks.yaml)."""
     return {"status": "ok", "rows": playbooks.load()}
+
+
+@router.post("/plan-check", dependencies=[Depends(security.require_token)])
+def post_plan_check(body: dict) -> dict:
+    """Check a plan pasted from the desk page against the hub's own rules (desk/plan_check.py). Read-only: stores nothing."""
+    from trading_hub import snapshot
+    from trading_hub.core import clock
+    from trading_hub.stocks import held_checks
+    st = state.get()
+    gates = verdict = None
+    try:
+        snap = snapshot.get(st)
+        gates = snap.gates
+        verdict = snapshot.for_account(st, body.get("account"), snap=snap).get("verdict")
+    except Exception:  # noqa: BLE001 - shown as missing, never as a pass
+        log.exception("plan check: decision snapshot unavailable")
+    events = held_checks.events_from_structurer((st.extras.get("stocks") or {}).get("structurer"))
+    return _clean(plan_check.check(body.get("plan"), gates=gates, verdict=verdict, settings=st.settings,
+                                   events=events, today=clock.now_et().date()))
 
 
 @router.get("/heads")  # D5

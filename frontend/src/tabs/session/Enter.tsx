@@ -13,6 +13,7 @@ import type { TradeGraph as TG } from "../risk/trades/data";
 import { Graph } from "../risk/trades/TradeGraph";
 import { combosFor, SendToStage } from "../index/send";
 import { acctQ, next, useStepKeys } from "./common";
+import { PlanCheck } from "./PlanCheck";
 
 const STATE: Record<string, { tone: Tone; label: string }> = {
   pass: { tone: "g", label: "PASS" }, wait: { tone: "a", label: "WAIT" }, fail: { tone: "r", label: "FAIL" }, none: { tone: "n", label: "NONE" } };
@@ -47,7 +48,7 @@ export function Enter({ onLogged, entries }: { onLogged: () => void; entries: J[
         <span><span className="muted">Today</span> <b className={v?.state === "go" ? "up" : "wa"}>{v?.label ?? "—"}</b></span>
         <span><span className="muted">Chain</span> <b>{d.chain_ts ? `${String(d.chain_ts).slice(11, 16)} ET` : "not fetched"}</b>{d.context?.chain_behind && <span className="wa"> · {d.context.chain_behind_why}</span>}</span>
         {d.why_not_bwb && <span className="muted" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0, flex: 1 }} title={d.why_not_bwb}>{d.why_not_bwb}</span>}
-        <span style={{ marginLeft: "auto" }} className="muted">Score <Tag kind="heuristic" /> · gates backtested · <a onClick={() => go("index")}>Index →</a></span>
+        <span style={{ marginLeft: "auto" }} className="muted"><a title="Paste a plan copied from the desk study page; the hub checks it with its own rules" onClick={() => openDrawer({ title: "Check a desk-page plan", sub: "read-only · the hub wins", body: <PlanCheck account={account} /> })}>Check a desk plan</a> · Score <Tag kind="heuristic" /> · gates backtested · <a onClick={() => go("index")}>Index →</a></span>
       </div>
       {d.status !== "ok" ? <div className="panel" style={{ gridColumn: "1 / 3" }}><Missing why={d.why} /> {d.why} <a onClick={() => go("index")}>Fetch chains on Index →</a></div> : <>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gridTemplateRows: "repeat(3, minmax(0, 1fr))", gap: 10, minHeight: 0 }}>
