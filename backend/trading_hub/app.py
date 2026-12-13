@@ -81,12 +81,23 @@ app.include_router(stage_api.router)  # C10 Stage (tickets only; orders are plac
 app.middleware("http")(respcache.middleware)
 
 
+# 13 Dec 2026: the desk study page (a local HTML file, so its Origin is "null") may read these market-data GETs and
+# nothing else. Only `Origin: null` is answered, so an ordinary website open in the same browser still can't read the
+# hub. Never the token (/api/shell), accounts, positions or any POST.
+DESK_PAGE_GETS = frozenset({"/api/health", "/api/market/vix-conditions", "/api/market/volatility", "/api/market/ohlcv",
+                            "/api/stocks/iv"})
+
+
 @app.middleware("http")
 async def localhost_only(request: Request, call_next):
     """Refuse requests not addressed to localhost (DNS rebinding could otherwise read the token)."""
     if not security.host_ok(request.headers.get("host")):
         return JSONResponse({"detail": "host not allowed"}, status_code=403)
-    return await call_next(request)
+    resp = await call_next(request)
+    if request.method == "GET" and request.url.path in DESK_PAGE_GETS and request.headers.get("origin") == "null":
+        resp.headers["Access-Control-Allow-Origin"] = "null"
+        resp.headers["Vary"] = "Origin"
+    return resp
 
 
 @app.get("/api/health")

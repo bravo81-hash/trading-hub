@@ -122,3 +122,19 @@ def test_no_trade_plan_is_info_and_zero_lots_warns():
     assert out["status"] == "info"
     z = _run(_plan(est={"zero_lots": True}))
     assert _row(z, "size")["status"] == "warn" and z["status"] == "warn"
+
+
+def test_desk_page_cors_only_for_file_pages_and_market_gets(hub_root):
+    """The desk page (file://, Origin: null) may read a few market GETs; websites and the token route never."""
+    from fastapi.testclient import TestClient
+    from trading_hub.app import app
+    with TestClient(app, base_url="http://localhost:8800") as c:
+        null = {"Origin": "null"}
+        for path in ("/api/health", "/api/market/vix-conditions", "/api/stocks/iv?ticker=AAPL"):
+            assert c.get(path, headers=null).headers.get("access-control-allow-origin") == "null", path
+        assert "access-control-allow-origin" not in c.get("/api/health", headers={"Origin": "https://evil.example"}).headers
+        assert "access-control-allow-origin" not in c.get("/api/health").headers
+        # a kept (cached) answer must not carry the header to the next caller
+        assert "access-control-allow-origin" not in c.get("/api/market/vix-conditions", headers={"Origin": "https://evil.example"}).headers
+        for path in ("/api/shell", "/api/positions", "/api/market/watchlist"):
+            assert "access-control-allow-origin" not in c.get(path, headers=null).headers, path
