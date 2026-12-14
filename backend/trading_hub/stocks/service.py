@@ -351,7 +351,7 @@ def iv_view(S: dict, b: dict | None, ticker: str | None = None) -> dict:
     if ticker:
         t = ticker.upper()
         hist = OD.iv_series(S, t)
-        out["ticker"] = {"ticker": t, "n": len(hist), "history": hist[-260:],
+        out["ticker"] = {"ticker": t, "n": len(hist), "history": hist[-260:], "asof": OD.iv_last_date(S, t),
                          "regime": jsonable(OD.iv_regime(hist[-1] if hist else None, None, hist[:-1], S))}
     return out
 
