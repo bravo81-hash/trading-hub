@@ -742,6 +742,14 @@ def source_family(source: str | None) -> str:
 
 
 # from: pv scanner/options_data.py:717
+def iv_last_date(settings: dict, ticker: str) -> str | None:
+    """Date (YYYY-MM-DD, ET) of the newest saved daily IV for a ticker, or None (14 Dec: the desk page shows how old it is)."""
+    con = _con(settings)
+    row = con.execute("SELECT MAX(date) FROM iv_hist WHERE ticker=? AND atm_iv IS NOT NULL", [ticker.upper()]).fetchone()
+    con.close()
+    return str(row[0])[:10] if row and row[0] else None
+
+
 def iv_series(settings: dict, ticker: str, family: str | None = None, before: str | None = None) -> list[float]:
     """Saved daily ATM IVs (oldest first) of one source family (TWS model IV and Yahoo Black-Scholes IV differ).
     v2.4: no silent fall-back to other families; `before` excludes that day and later (today is the value being ranked)."""

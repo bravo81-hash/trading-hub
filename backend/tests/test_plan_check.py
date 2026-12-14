@@ -138,3 +138,21 @@ def test_desk_page_cors_only_for_file_pages_and_market_gets(hub_root):
         assert "access-control-allow-origin" not in c.get("/api/market/vix-conditions", headers={"Origin": "https://evil.example"}).headers
         for path in ("/api/shell", "/api/positions", "/api/market/watchlist"):
             assert "access-control-allow-origin" not in c.get(path, headers=null).headers, path
+
+
+def test_stale_spot_warns_with_the_hubs_own_session_count():
+    from datetime import datetime
+    from trading_hub.core.clock import ET
+    now = datetime(2026, 12, 14, 10, 0, tzinfo=ET)        # Mon before the close: last completed session = Fri 11 Dec
+    def run(p):
+        return PC.check(p, gates=GATES_OK, verdict=GO, settings={}, events={"AAPL": {"earnings": "2027-02-03",
+                        "earnings_unknown": False}}, today=TODAY, now=now)
+    out = run(_plan(spot_bar="2026-12-09", stale_sessions=7))     # the page's count is ignored when a bar date is sent
+    assert out["status"] == "warn"
+    row = _row(out, "spot")
+    assert row["status"] == "warn" and "2026-12-09" in row["text"] and "2 session(s) behind" in row["text"]
+    fresh = run(_plan(spot_bar="2026-12-11", stale_sessions=0))
+    assert fresh["status"] == "pass" and not any(r["check"] == "spot" for r in fresh["rows"])
+    no_bar = run(_plan(stale_sessions=3))                         # old page copy without a bar date: use its count
+    assert "3 session(s) behind" in _row(no_bar, "spot")["text"]
+    assert not any(r["check"] == "spot" for r in run(_plan())["rows"])

@@ -221,6 +221,7 @@ def test_iv_history_and_regime(S):
     assert OD.iv_regime(48.0, 40.0, h, S)["pctile"] is None                   # 19 < 20: still the ratio
     OD.save_iv(S, "2026-10-20", "NVDA", 49.0, 40.0, 45.0, "Yahoo")
     h = OD.iv_series(S, "NVDA")
+    assert OD.iv_last_date(S, "nvda") == "2026-10-20" and OD.iv_last_date(S, "AAPL") is None   # demo day not counted
     rr = OD.iv_regime(32.0, 40.0, h, S)
     assert rr["pctile"] is not None and rr["rank"] is None and rr["regime"] == "Cheap"
     assert "IV percentile" in rr["basis"] and "IV Rank" not in rr["basis"].split("(")[0]

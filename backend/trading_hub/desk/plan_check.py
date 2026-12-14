@@ -11,12 +11,13 @@ JSON (format below). Pasting it here runs the hub's own checks on it, so a page 
 4. day        - the day's one verdict for the account (the same one Session and Index show).
 5. smsf       - core/smsf.py on the plan's legs when the plan is for the SMSF.
 6. earnings   - earnings on or before the short legs' expiry, from the last structurer run (missing when unknown).
+7. spot       - warns when the page's strikes sit on an old daily bar (the hub counts the NYSE sessions itself).
 
 Read-only: nothing is stored, staged or fetched. The hub stays the single source of truth.
 
 Plan format (v1), all keys optional except sym, strat and legs:
   {"kind": "desk-plan", "v": 1, "sym": "AAPL", "strat": "jade", "name": "Jade Lizard", "acct": "MGN" | "SMSF",
-   "made": "2026-12-13T15:10", "spot": 345.87, "iv": 22.0, "ivr": 41 | null,
+   "made": "2026-12-13T15:10", "spot": 345.87, "spot_bar": "2026-12-11", "stale_sessions": 0, "iv": 22.0, "ivr": 41 | null,
    "gates": {"vix": 15.2, "vix3m": 17.9, "vix9d": 14.1},
    "legs": [{"qty": -1, "right": "P", "strike": 332.5, "expiry": "2027-01-29"}, ...],
    "est": {"net": 6.08, "max_risk": 392, "lots": 1}}
@@ -24,9 +25,9 @@ Plan format (v1), all keys optional except sym, strat and legs:
 from __future__ import annotations
 
 import json
-from datetime import date
+from datetime import date, datetime
 
-from trading_hub.core import smsf
+from trading_hub.core import clock, smsf
 from trading_hub.stocks import held_checks, regime_gate
 
 # Hub status of each desk-page strategy key. Sources: docs/research/new-strategies.md (Step 1, 12 Dec 2026),
@@ -178,8 +179,22 @@ def earnings_row(plan: dict, events: dict | None, today: date) -> dict | None:
     return _row("earnings", OK, f"Earnings {ev.get('earnings')} are after the short legs expire ({last}).")
 
 
+def spot_row(plan: dict, now: datetime | None) -> dict | None:
+    """14 Dec (Gemini/Grok): warn when the page anchored its strikes on an old daily bar. The hub counts the sessions
+    itself from the bar date (NYSE calendar, ET); the page's own count is used only when it sent no bar date."""
+    bar = _iso(plan.get("spot_bar"))
+    behind = clock.sessions_behind(bar, now) if bar else None
+    if behind is None:
+        page_n = _f(plan.get("stale_sessions"))
+        behind = int(page_n) if page_n is not None and page_n > 0 else None
+    if not behind:
+        return None
+    return _row("spot", WARN, f"The page anchored its strikes on the {bar or 'unknown-date'} close, {behind} session(s) behind the "
+                "last completed session. Re-check the live price and strikes in the hub.")
+
+
 def check(plan_in, *, gates: dict | None, verdict: dict | None, settings: dict | None, events: dict | None,
-          today: date) -> dict:
+          today: date, now: datetime | None = None) -> dict:
     """{status: pass | fail | warn | missing | info | error, summary, rows: [...], plan: {...}}."""
     plan, why = parse(plan_in)
     if plan is None:
@@ -197,6 +212,9 @@ def check(plan_in, *, gates: dict | None, verdict: dict | None, settings: dict |
         if lg["expiry"] and lg["expiry"] < today.isoformat():
             rows.append(_row("legs", FAIL, f"A leg expires {lg['expiry']}, which is already past."))
             break
+    spot = spot_row(plan, now)
+    if spot:
+        rows.append(spot)
     if (plan.get("est") or {}).get("zero_lots"):
         rows.append(_row("size", WARN, "The page sized this at 0 lots (1 lot breaks its 2% cap, or no model credit). Size it in the hub."))
     if plan["strat"] in ("standdown", "toolarge", "nodata") or not plan["legs"]:
