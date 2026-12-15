@@ -245,7 +245,9 @@ def family_size(fams: list[dict] | None, group: str, sym: str | None) -> dict | 
 def cards_for(b: dict, verdict: dict | None, fams: list[dict] | None, readiness: dict | None) -> list[dict]:
     rows = (b.get("rows") or []) if isinstance(b, dict) else []
     sizes = {s["name"]: s for s in ((readiness or {}).get("strategies") or []) if isinstance(s, dict) and s.get("name")}
-    chain = b.get("chain_ts") if isinstance(b, dict) else None
+    # a board that failed to build says nothing about the chain: don't blame a missing chain for it (review of #101)
+    built = isinstance(b, dict) and b.get("status") != "missing"
+    chain = b.get("chain_ts") if built else "?"
     return [card(c, rows, verdict, sizes, fams, chain_ts=chain) for c in CARDS]
 
 

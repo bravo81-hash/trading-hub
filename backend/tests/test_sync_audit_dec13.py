@@ -120,6 +120,10 @@ def test_cards_say_chain_not_fetched_without_a_chain():
     cards = [SV.card(c, [], None, {}, [], chain_ts=None) for c in SV.CARDS]
     v = SV.final_verdict({"state": "go"}, cards, True)
     assert v["state"] == "no_entries" and v["why"] == SV.NO_CHAIN
+    # a board that failed to build is not "chain not fetched"
+    failed = SV.cards_for({"status": "missing", "why": "boom", "rows": []}, None, [], None)
+    assert all(c["why"] != SV.NO_CHAIN for c in failed)
+    assert SV.cards_for({"status": "ok", "rows": [], "chain_ts": None}, None, [], None)[0]["why"] == SV.NO_CHAIN
 
 
 # ------------------------------------------------------------------ #11 the Quarter floor
