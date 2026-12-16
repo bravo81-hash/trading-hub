@@ -96,7 +96,7 @@ export function IdeasView({ account, onOpenTicker }: { account: string; onOpenTi
         <Tile label="Market for stocks" value={d.regime?.label ?? d.regime?.state ?? (typeof d.regime === "string" ? d.regime : null)} why="no regime in the scan" sub={d.regime?.detail ?? d.regime?.why ?? undefined} />
         <Tile label="Worth a trade" value={`${c.Take ?? 0} take · ${c.Watch ?? 0} watch`} sub={`of ${d.rows.length} screened${d.n_scanned ? `, ${d.n_scanned} scanned` : ""}`} />
         <Tile label="Earnings inside a trade" value={String(d.rows.filter((r: J) => r.best?.earnings_span || r.best?.earnings_short).length)} sub="those are Watch, not Take" />
-        <Tile label="Research only" value="No orders" sub="verify every price in TWS" />
+        <Tile label="Orders" value="Stage only" sub="transmit off · verify every price in TWS" />
         <Tile label="Held names" value={String(c.Held ?? 0)} sub="Held & rolls has their exit lines" />
         <Tile label="IV percentile known" value={`${d.rows.filter((r: J) => r.iv?.pctile != null).length} of ${d.rows.length}`} sub="IV sweep saves a day at a time" />
       </div>
