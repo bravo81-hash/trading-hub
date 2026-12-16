@@ -92,6 +92,7 @@ function Work({ r, onDone }: { r: J; onDone: () => void }) {
         <span style={{ fontSize: 17, fontWeight: 700 }}>{r.name}</span>
         <span className="muted">{r.account} · {r.strategy ?? "no card"} · {num(p.dte)} DTE{r.dit != null ? ` · day ${r.dit}` : ""}</span>
         <span style={{ flex: 1 }} />
+        {p.unverified && <span title={`legs without a bid/ask quote: ${(r.unquoted ?? []).join("; ")}`}><Pill tone="a">P&L not verified</Pill></span>}
         {p.basis && <span title={MARKS[p.basis]?.why}><Pill tone={MARKS[p.basis]?.tone ?? "n"}>{MARKS[p.basis]?.label ?? p.basis}{p.as_of ? ` · ${String(p.as_of).slice(11, 16)}` : ""}</Pill></span>}
         <Pill tone={ACT[p.act]?.tone ?? "n"}><span style={{ fontSize: 13 }}>{(ACT[p.act]?.label ?? p.label).toUpperCase()} TODAY</span></Pill>
       </div>

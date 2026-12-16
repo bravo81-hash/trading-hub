@@ -58,7 +58,9 @@ export function Brief() {
     { key: "s", label: "Strategy", render: (r) => r.strategy ?? <Missing why="ONE name matches no strategy card" /> },
     { key: "a", label: "Action", render: (r) => <Pill tone={ACT[r.plan.act]?.tone ?? "n"}>{ACT[r.plan.act]?.label ?? r.plan.label}</Pill> },
     { key: "w", label: "Why", render: (r) => <span className="note">{r.plan.why}</span> },
-    { key: "p", label: "P&L", align: "r", render: (r) => <span className={`num ${signClass(r.pnl_now)}`}>{pnl(r.pnl_now)}</span> },
+    { key: "p", label: "P&L", align: "r", render: (r) => r.plan.unverified
+      ? <span className="num muted" title={`Not verified: legs without a bid/ask quote (${(r.unquoted ?? []).join("; ")}). Check in TWS or ONE.`}>{pnl(r.pnl_now)} ?</span>
+      : <span className={`num ${signClass(r.pnl_now)}`}>{pnl(r.pnl_now)}</span> },
     { key: "d", label: "DTE", align: "r", render: (r) => <span className="num">{num(r.plan.dte)}</span> },
     { key: "en", label: "Entry", render: (r) => <V v={day(r.entered)} why="ONE has no open date for this trade" /> },
     { key: "dit", label: "DIT", align: "r", render: (r) => <V v={r.dit != null ? String(r.dit) : null} why="ONE has no open date for this trade" /> },

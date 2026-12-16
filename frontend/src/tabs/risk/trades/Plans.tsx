@@ -92,7 +92,7 @@ function Editor({ r, saved, card, onSaved }: { r: PlanRow; saved: Saved | null; 
     <>
       <Banner tone={ACT[p.act]} title={p.label}>{p.why}</Banner>
       <div className="tiles">
-        <Tile label="P&L now" value={pnl(r.pnl_now)} valueClass={`num ${signClass(r.pnl_now)}`} sub={`${pct(r.total_pct, true) ?? "—"} of margin`} />
+        <Tile label="P&L now" value={pnl(r.pnl_now)} valueClass={`num ${signClass(r.pnl_now)}`} sub={`${pct(r.total_pct, true) ?? "—"} of margin${p.unverified ? " · not verified: a leg has no bid/ask quote" : ""}`} />
         <Tile label="Spot" value={num(r.spot, 2)} valueClass="num" sub={p.band ? `band ${num(p.band[0])}–${num(p.band[1])}` : "no delta band"} />
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: "4px 10px" }} className="num">

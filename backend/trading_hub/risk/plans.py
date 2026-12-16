@@ -258,10 +258,16 @@ def plan_of(t: dict, now: datetime, override: dict | None = None, speed: dict | 
               "close_at": close_at(t, tp), "stop_close_at": close_at(t, c["stop"]) if ok(c.get("stop")) else None,
               "custom": bool(override and any(override.get(k) is not None for k in OVERRIDES)),
               "notes": (override or {}).get("notes"), "close_unchecked": close_unchecked, **exits_of(c, t)}
-    if t.get("basis") == "partial":
+    unverified = t.get("basis") != "partial" and bool(t.get("unquoted"))
+    if t.get("basis") == "partial" or unverified:
         n = sum(1 for lg in t["legs"] if lg.get("mid") is None)
-        miss = (f"{n} of {len(t['legs'])} legs have no price{'' if nyse.is_rth(now, index_options=True) else ' with the market shut'}"
-                " and this session has no fully priced total yet")
+        if unverified:
+            u = t["unquoted"]
+            miss = (f"P&L {_pct(p)} not verified: {len(u)} of {len(t['legs'])} legs have no bid/ask quote "
+                    f"({'; '.join(u[:3])}{'…' if len(u) > 3 else ''})")
+        else:
+            miss = (f"{n} of {len(t['legs'])} legs have no price{'' if nyse.is_rth(now, index_options=True) else ' with the market shut'}"
+                    " and this session has no fully priced total yet")
         rg = regime_of(t, c)
         if below:
             act, label, why = "exit", "Exit: close below shorts", close_why
@@ -273,12 +279,17 @@ def plan_of(t: dict, now: datetime, override: dict | None = None, speed: dict | 
             act, label, why = "close", "Close: time stop", f"{tw}. Marks incomplete: {miss}."
         elif days_hit:
             act, label, why = "close", "Close: days in trade", f"{days_why}. Marks incomplete: {miss}."
+        elif unverified:
+            act, label = "marks", "Check P&L"
+            why = (f"{miss}: no target, stop or adjust call on a model price. Check the trade in TWS or ONE, "
+                   "or refresh marks while the legs are quoted.")
         else:
             act, label = "marks", "Marks incomplete"
             why = f"{miss}: no target, stop or adjust call until every leg is priced. Refresh marks with TWS running."
-        return {"act": act, "label": label, "why": why, "pri": PRI[act], "partial": True, "how": "",
-                "adj": {"ok": "?", "why": "marks incomplete: the gates read the total"},
-                "at": {"decide": None, "stop": None, "stop_iv": None}, "basis": "partial", **common}
+        return {"act": act, "label": label, "why": why, "pri": PRI[act], "partial": not unverified, "unverified": unverified,
+                "how": "", "adj": {"ok": "?", "why": "marks not verified: the gates read the total" if unverified
+                                   else "marks incomplete: the gates read the total"},
+                "at": {"decide": None, "stop": None, "stop_iv": None}, "basis": t.get("basis") if unverified else "partial", **common}
     rg = regime_of(t, c)
     iv_txt = f"VIX/VIX3M {rg['ivts']:.2f}" if ok(rg["ivts"]) else "VIX/VIX3M unknown"
     stop_hit = ok(c.get("stop")) and p <= c["stop"]
@@ -417,7 +428,7 @@ def plans(trades: list[dict], now: datetime, saved: dict | None = None, stats: d
         if p:
             out.append({"key": key, "id": t.get("id"), "name": t.get("name"), "account": t.get("account"),
                         "underlying": t.get("underlying"), "strategy": t.get("strategy"), "total_pct": t["total_pct"],
-                        "pnl_now": t["pnl_now"], "spot": t["spot"], "entered": t.get("entered"),
+                        "pnl_now": t["pnl_now"], "unquoted": t.get("unquoted") or [], "spot": t["spot"], "entered": t.get("entered"),
                         "dit": t.get("dit_now"), "plan": p})
     return sorted(out, key=lambda r: (r["plan"]["pri"], r["total_pct"] if ok(r["total_pct"]) else 0))
 

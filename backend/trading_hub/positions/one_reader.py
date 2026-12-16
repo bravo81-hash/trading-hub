@@ -189,7 +189,7 @@ def parse_leg_row(row: list[str], cols: dict | None = None,
         "multiplier": DEFAULT_MULTIPLIER,
         "qty": signed,
         "open_price": avg_open,              # ONE's recorded per-share commit price
-        "comm": _f(g("Commission")),         # Detail Report: this fill's commission (Summary: 0)
+        "comm": _f(g("Commission")),         # this fill's (Detail) or this leg's opening (Summary) commission
         **({"open_price_missing": True} if price_missing else {}),
         "is_open": is_open,
         "is_expired": expired,
@@ -302,6 +302,9 @@ def parse_trade_row(row: list[str], cols: dict | None) -> dict:
         "open_date": g("OpenDate"),
         "margin": _f(row[cols[margin_col]]) if margin_col else None,
         "has_margin_column": margin_col is not None,
+        # ONE's commissions so far and its own P&L at export time (None when the column is absent or blank)
+        "comms": _f(g("Comms"), None) if "Comms" in cols else None,
+        "one_report_pnl": _f(g("PnL"), None) if "PnL" in cols else None,
     }
 
 

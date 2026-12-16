@@ -203,6 +203,7 @@ async def greeks(ib: Any, positions, as_of: date | None = None) -> dict:
                 # must not pass for a fresh one.
                 t.modelGreeks = None
                 t.close = float("nan")
+                t.bid = t.ask = float("nan")  # a stale quote from an earlier request must not price the leg
                 t.marketDataType = None  # ib_async starts it at 1: "live" only once TWS says so
                 live.append((c, t))
             await asyncio.sleep(GREEKS_WAIT_S)
@@ -222,6 +223,8 @@ async def greeks(ib: Any, positions, as_of: date | None = None) -> dict:
                     "theta_source": "ib", "greeks_source": "ib",
                     "market_data_type": _data_type(c, getattr(t, "marketDataType", None)),
                     "opt_price": _num(g.optPrice), "und_price": spot,
+                    # the market's bid/ask: the risk feed marks a leg at their mid, as ONE does; optPrice is IB's model
+                    "bid": _num(getattr(t, "bid", None)), "ask": _num(getattr(t, "ask", None)),
                 }
         finally:
             for c, _ in live:
