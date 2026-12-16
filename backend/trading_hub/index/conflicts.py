@@ -194,7 +194,7 @@ def position_check(positions: dict | None, settings: dict | None, account: str |
     else:
         chk = PositionCheck(status="not_checked", note="index.check_live is off")
     avoid, bad = parse_avoid_list(c.get("avoid"))
-    chk.avoid = [a for a in avoid if not a.trading_class or _root(a.trading_class) == underlying.upper()]
+    chk.avoid = [a for a in avoid if not a.trading_class or underlying.upper() in (_root(a.trading_class), a.trading_class.upper())]
     chk.bad_lines = bad
     return chk
 

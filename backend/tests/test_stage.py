@@ -218,3 +218,72 @@ def test_switching_staging_off_refuses_tickets_in_a_running_process(con):
     assert done["status"] == "failed" and "switched off" in done["result"]["messages"][0]
     assert ib.placed == [] and ib.connected
     assert "switched off" in con.execute("SELECT detail FROM stage_heartbeat WHERE id=1").fetchone()[0]
+
+
+# 16 Dec 2026: Stocks > Ideas sends single-stock / ETF option structures to Stage (SMART, same confirm and process).
+def stock_body(**kw):
+    legs = [{"qty": 1, "right": "C", "strike": 400, "expiry": "2027-02-19"}, {"qty": -1, "right": "C", "strike": 430, "expiry": "2027-02-19"}]
+    b = {"source": "stocks", "symbol": "AVGO", "account": "MGN", "name": "Bull call debit spread AVGO", "strategy": "bull_call",
+         "quantity": 1, "combos": [{"name": "Bull Call Debit Spread", "legs": legs, "limit": 7.78}]}
+    b.update(kw)
+    return b
+
+
+def test_stock_ticket_rules(con):
+    t = tickets.create(con, ON, stock_body(), NOW)
+    assert t["source"] == "stocks" and t["combos"][0]["legs"][0]["tradingClass"] == "AVGO" and t["combos"][0]["legs"][0]["expiry"] == "20270219"
+    for bad in ({"symbol": "SPX"}, {"symbol": "NDX"}, {"symbol": "AV GO"}, {"symbol": ""}):
+        with pytest.raises(tickets.TicketError):
+            tickets.create(con, ON, stock_body(**bad), NOW)
+    with pytest.raises(tickets.TicketError):  # Index can't send a stock
+        tickets.create(con, ON, stock_body(source="index"), NOW)
+    wrong = stock_body()
+    wrong["combos"][0]["legs"][0]["tradingClass"] = "SPXW"
+    with pytest.raises(tickets.TicketError):
+        tickets.create(con, ON, wrong, NOW)
+    one = stock_body(combos=[{"name": "Short put", "legs": [{"qty": -1, "right": "P", "strike": 300, "expiry": "20270219"}], "limit": 4.1}])
+    with pytest.raises(tickets.TicketError, match="credit"):  # a sold option at a debit limit
+        tickets.create(con, ON, one, NOW)
+
+
+def test_stock_spread_stages_on_smart_untransmitted(con):
+    t = tickets.create(con, ON, stock_body(quantity=2), NOW)
+    tickets.confirm(con, ON, t["id"], "avgo", True, NOW)
+    ib = FakeIB()
+    asyncio.run(runner.tick(ib, con, ON))
+    done = tickets.get(con, t["id"])
+    assert done["status"] == "staged", done["result"]
+    bag, order = ib.placed[0]
+    assert bag.secType == "BAG" and bag.exchange == "SMART" and bag.symbol == "AVGO"
+    assert [lg.exchange for lg in bag.comboLegs] == ["SMART", "SMART"] and [lg.action for lg in bag.comboLegs] == ["BUY", "SELL"]
+    assert order.transmit is False and order.action == "BUY" and float(order.totalQuantity) == 2 and float(order.lmtPrice) == 7.78
+    assert order.account == "DU1234567"
+
+
+def test_a_one_leg_stock_ticket_is_a_plain_option_order(con):
+    b = stock_body(quantity=3, combos=[{"name": "Short put", "legs": [{"qty": -1, "right": "P", "strike": 300, "expiry": "20270219"}], "limit": -4.1}])
+    t = tickets.create(con, ON, b, NOW)
+    tickets.confirm(con, ON, t["id"], "AVGO", True, NOW)
+    ib = FakeIB()
+    asyncio.run(runner.tick(ib, con, ON))
+    assert tickets.get(con, t["id"])["status"] == "staged"
+    opt, order = ib.placed[0]
+    assert opt.secType == "OPT" and opt.exchange == "SMART" and opt.conId
+    assert order.transmit is False and order.action == "SELL" and float(order.totalQuantity) == 3 and float(order.lmtPrice) == 4.1
+
+
+def test_stock_legs_are_never_tried_a_day_early():
+    ib = FakeIB()
+    legs = [{"qty": 1, "right": "C", "strike": 400.0, "expiry": "20270115", "tradingClass": "AVGO"}]  # FakeIB has no "...15" dates
+    ids, missing = asyncio.run(runner.qualify(ib, "AVGO", legs))
+    assert not ids and missing == ["AVGO 20270115 400C"]
+
+
+def test_spec_refuses_bad_routes():
+    leg = {"qty": 1, "right": "C", "strike": 400, "expiry": "20270219", "tradingClass": "AVGO"}
+    with pytest.raises(ValueError):
+        orders.spec_for({"name": "x", "limit": 1.0, "legs": [leg]}, "VIX", 1, {("AVGO", "20270219", 400.0, "C"): 5}, "DU1")
+    s = orders.spec_for({"name": "x", "limit": 1.0, "legs": [leg]}, "AVGO", 1, {("AVGO", "20270219", 400.0, "C"): 5}, "DU1")
+    assert s.exchange == "SMART" and s.single and "not transmitted" in s.summary()
+    with pytest.raises(ValueError):
+        orders.BagOrderSpec(name="x", symbol="AVGO", legs=s.legs, quantity=1, limit_price=1.0, account="DU1", exchange="CBOE")

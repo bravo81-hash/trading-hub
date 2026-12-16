@@ -1,6 +1,6 @@
 """The staging process: one persistent connection on client 77 that stages confirmed Stage tickets.
 
-Loop: heartbeat → pick up `confirmed` tickets → qualify each leg on CBOE → place each combo untransmitted →
+Loop: heartbeat → pick up `confirmed` tickets → qualify each leg (CBOE for SPX/RUT, SMART for stocks) → place each combo untransmitted →
 write `staged` (with TWS order ids) or `failed` (with the reason). Off unless `staging.enabled` is true.
 from: FLY staging_session.py (persistent session) and orders.py.
 """
@@ -30,8 +30,10 @@ async def qualify(ib, symbol: str, legs: list[dict]) -> tuple[dict, list[str]]:
     """{(class, expiry, strike, right): conId} for every leg, and the legs TWS could not find.
 
     The ticket's expiry is the settlement date; an AM monthly is listed by TWS on the Thursday before, so a
-    leg that doesn't qualify on its date is tried once on the day before."""
+    leg that doesn't qualify on its date is tried once on the day before. Stock options are listed on their
+    expiry date and are never tried a day early (that could be a different, real Thursday expiry)."""
     from ib_async import Option
+    route, sym = orders.route_for(symbol), orders.ib_symbol(symbol)
     out, missing = {}, []
     for lg in legs:
         key = (lg["tradingClass"], lg["expiry"], float(lg["strike"]), lg["right"])
@@ -41,8 +43,10 @@ async def qualify(ib, symbol: str, legs: list[dict]) -> tuple[dict, list[str]]:
             out[key] = int(lg["conId"])
             continue
         found = None
-        for exp in (lg["expiry"], (datetime.strptime(lg["expiry"], "%Y%m%d") - timedelta(days=1)).strftime("%Y%m%d")):
-            c = Option(symbol, exp, float(lg["strike"]), lg["right"], "CBOE", tradingClass=lg["tradingClass"])
+        day_before = (datetime.strptime(lg["expiry"], "%Y%m%d") - timedelta(days=1)).strftime("%Y%m%d")
+        for exp in ((lg["expiry"],) if route == "SMART" else (lg["expiry"], day_before)):
+            c = Option(sym, exp, float(lg["strike"]), lg["right"], route, tradingClass=orders.ib_symbol(lg["tradingClass"]),
+                       **({"multiplier": "100", "currency": "USD"} if route == "SMART" else {}))
             q = await ib.qualifyContractsAsync(c)
             if q and getattr(q[0], "conId", 0):
                 found = q[0].conId

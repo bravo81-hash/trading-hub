@@ -1,6 +1,6 @@
 // Stocks ideas (4 Dec redesign): the scan and the options structurer in one ranked list. "Find ideas" runs both; each
 // eligible ticker arrives with its best structure already built and priced. Fits one screen: the list pages, the
-// detail uses tabs. Research only: nothing here places an order.
+// detail uses tabs. Nothing here places an order: the Stage sub-tab (16 Dec 2026) only makes a Stage ticket.
 import { useEffect, useMemo, useState } from "react";
 import { getJSON, postJSON } from "../../ui/api";
 import { Banner, Missing, Pill, SubTabs, Tag, Tile, type Tone } from "../../ui/components";
@@ -11,6 +11,7 @@ import { ReplayChart } from "./Detail";
 import { ExitPlan } from "./Exits";
 import { useGet } from "./data";
 import { Spark } from "./parts";
+import { StageCard } from "./StageCard";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type J = any;
@@ -113,7 +114,7 @@ export function IdeasView({ account, onOpenTicker }: { account: string; onOpenTi
           </div>
         </div>
         <div className="panel ideas-detail" style={{ display: "flex", flexDirection: "column", gap: 8, minHeight: 0, overflow: "hidden" }}>
-          {cur ? <IdeaDetail r={cur} onOpen={onOpenTicker ? () => onOpenTicker(cur.ticker, cur.best?.key ?? null) : undefined} /> : <p className="muted">Pick a row.</p>}
+          {cur ? <IdeaDetail r={cur} account={account} onOpen={onOpenTicker ? () => onOpenTicker(cur.ticker, cur.best?.key ?? null) : undefined} /> : <p className="muted">Pick a row.</p>}
         </div>
       </div>
     </div>
@@ -213,8 +214,8 @@ function IdeasTable({ rows, sel, onPick, onOpen }: { rows: J[]; sel: string | nu
   );
 }
 
-function IdeaDetail({ r, onOpen }: { r: J; onOpen?: () => void }) {
-  const [tab, setTab] = useState<"trade" | "exit" | "chart" | "rules">("trade");
+function IdeaDetail({ r, account, onOpen }: { r: J; account: string; onOpen?: () => void }) {
+  const [tab, setTab] = useState<"trade" | "exit" | "chart" | "rules" | "stage">("trade");
   const [i, setI] = useState(0);
   useEffect(() => setI(0), [r.ticker]);
   const cards: J[] = [r.best, ...(r.alts ?? [])].filter(Boolean);
@@ -229,7 +230,7 @@ function IdeaDetail({ r, onOpen }: { r: J; onOpen?: () => void }) {
           {onOpen && <button className="btn" onClick={onOpen} title="Chart with replay, the call, and every structure built for this ticker">Open ticker ⤢</button>}
           <Pill tone={VTONE[r.verdict]}>{r.verdict === "Skip" ? "No trade" : r.verdict}</Pill></span>
       </div>
-      <SubTabs items={[{ id: "trade", label: "Trade and risk" }, { id: "exit", label: "Exit plan" }, { id: "chart", label: "Chart and why" }, { id: "rules", label: "Rules and notes" }]} value={tab} onChange={(v) => setTab(v as typeof tab)} />
+      <SubTabs items={[{ id: "trade", label: "Trade and risk" }, { id: "exit", label: "Exit plan" }, { id: "chart", label: "Chart and why" }, { id: "rules", label: "Rules and notes" }, ...(cards.length ? [{ id: "stage", label: "Stage" }] : [])]} value={tab} onChange={(v) => setTab(v as typeof tab)} />
       <div style={{ flex: 1, minHeight: 0, overflow: "hidden", display: "flex", flexDirection: "column", gap: 8 }}>
         {tab === "trade" && (cards.length ? <>
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
@@ -243,6 +244,7 @@ function IdeaDetail({ r, onOpen }: { r: J; onOpen?: () => void }) {
           {gr.data ? (gr.data.status === "ok" ? <Graph t={gr.data} size0={window.innerHeight > 1000 ? "M" : "S"} compact /> : <p className="muted"><Missing why={(gr.data as J).why} /> {(gr.data as J).why}</p>)
             : <p className="muted">{gr.err ?? "Loading…"}</p>}
         </> : <p className="muted">{r.skip_why}</p>)}
+        {tab === "stage" && c && <StageCard ticker={r.ticker} card={c} account={account} warn={r.verdict === "Watch" ? r.verdict_why : undefined} />}
         {tab === "exit" && <ExitPlan ticker={r.ticker} state={r.state} />}
         {tab === "chart" && <>
           <ReplayChart ticker={r.ticker} back={0} height={Math.max(220, window.innerHeight - 640)} />

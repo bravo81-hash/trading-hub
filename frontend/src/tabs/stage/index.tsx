@@ -1,4 +1,4 @@
-// Stage tab (C10, J1): tickets sent from Index, the tick-and-type confirm, and what the staging process did.
+// Stage tab (C10, J1): tickets sent from Index or Stocks, the tick-and-type confirm, and what the staging process did.
 // Nothing here places an order: a confirmed ticket is staged by the separate staging process (client 77),
 // always with transmit off.
 import { useState } from "react";
@@ -19,7 +19,7 @@ export default function StageTab() {
   const cols: Column<J>[] = [
     { key: "id", label: "#", align: "r", render: (t) => t.id },
     { key: "st", label: "Status", render: (t) => <Pill tone={TONE[t.status] ?? "n"}>{t.status}</Pill> },
-    { key: "n", label: "Ticket", render: (t) => <span><b>{t.name}</b> <span className="muted">{t.symbol} · {t.combos.length} combo{t.combos.length > 1 ? "s" : ""}</span></span> },
+    { key: "n", label: "Ticket", render: (t) => <span><b>{t.name}</b> <span className="muted">{t.symbol}{t.source === "stocks" ? " · Stocks" : ""} · {t.combos.length} combo{t.combos.length > 1 ? "s" : ""}</span></span> },
     { key: "a", label: "Account", render: (t) => t.account },
     { key: "q", label: "Lots", align: "r", render: (t) => t.quantity },
     { key: "c", label: "Created", render: (t) => <span className="muted">{t.created.slice(5, 16).replace("T", " ")} ET</span> },
@@ -30,14 +30,14 @@ export default function StageTab() {
   return (
     <div className="stage-page">
       <p><b style={{ color: "var(--amber)" }}>ORDER STAGING: nothing transmits.</b> Orders are created in TWS with transmit off; you send them from TWS.</p>
-      {!d?.enabled && <Banner tone="n" title="Staging is switched off (staging.enabled: false)">Tickets can still be made from Index; nothing is staged until it is switched on.</Banner>}
+      {!d?.enabled && <Banner tone="n" title="Staging is switched off (staging.enabled: false)">Tickets can still be made from Index or Stocks; nothing is staged until it is switched on.</Banner>}
       <div className="tiles">
         <Tile label="TWS" value={d?.mode ?? null} why="not loaded" sub={<>{mode} · client {d?.client_id ?? 77}</>} />
         <Tile label="Staging process" value={proc ? (proc.alive ? (proc.connected ? "connected" : "not connected") : "not running") : null} why="not loaded"
           sub={proc?.alive ? proc.detail : "start it with: python -m trading_hub.staging (keep it running: TWS drops untransmitted orders when it disconnects)"} />
       </div>
-      <Panel title="Tickets" info="Made only by Index's Send to Stage. Click a new ticket to confirm or cancel it." right={<button className="btn" onClick={refresh}>Refresh</button>}>
-        <Table columns={cols} rows={d?.tickets ?? null} rowKey={(t) => String(t.id)} missingWhy={r.err ?? undefined} empty="No tickets yet: send a candidate from Index."
+      <Panel title="Tickets" info="Made only by Send to Stage on Index, or the Stage tab of a Stocks idea or structure card. Click a new ticket to confirm or cancel it." right={<button className="btn" onClick={refresh}>Refresh</button>}>
+        <Table columns={cols} rows={d?.tickets ?? null} rowKey={(t) => String(t.id)} missingWhy={r.err ?? undefined} empty="No tickets yet: send a candidate from Index or Stocks."
           onRowClick={(t) => openDrawer({ title: `Ticket #${t.id}`, sub: `${t.name} · ${t.account}`, body: <Ticket t={t} enabled={!!d?.enabled} mode={mode} done={() => { closeDrawer(); refresh(); }} /> })} />
       </Panel>
     </div>
