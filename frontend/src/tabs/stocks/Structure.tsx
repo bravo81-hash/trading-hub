@@ -7,6 +7,7 @@ import { useHub } from "../../shell/context";
 import { ivTone, liqTone, ok, smsfTone, stateTone } from "./data";
 import { PayoffChart, grid } from "./parts";
 import type { StructRow, Structure } from "./types";
+import { StageCard } from "./StageCard";
 
 const per = (x: number | null | undefined) => (ok(x) ? x * 100 : null);   // per-share prices -> $ per structure (x100)
 
@@ -46,7 +47,7 @@ export function StructureDetail({ row, account, prefer }: { row: StructRow; acco
   useEffect(() => setI(first()), [row.cs.ticker, prefer]);
   const s = row.top[Math.min(i, Math.max(0, row.top.length - 1))] as Structure | undefined;
   // 12 Dec 2026: the structure's outside playbook (reference text) as an in-panel tab beside the payoff
-  const [pane, setPane] = useState<"payoff" | "playbook">("payoff");
+  const [pane, setPane] = useState<"payoff" | "playbook" | "stage">("payoff");
   const hasPb = usePlaybooks("stocks", s?.key).rows.length > 0;
   const { openDrawer } = useHub();
   const cs = row.cs;
@@ -95,9 +96,9 @@ export function StructureDetail({ row, account, prefer }: { row: StructRow; acco
           </div>
           {s && (
             <div className="panel">
-              <div className="ph"><h3>{s.name} {pane === "playbook" && hasPb ? "playbook" : "payoff"}<Info text="Payoff: profit or loss at the first expiry across prices. Later-dated legs use Black-Scholes, so diagonals are a model, not a quote. Playbook: the hub's rule next to an outside teacher's (reference text)." /></h3>
-                <span style={{ display: "flex", gap: 6, alignItems: "center" }}>{hasPb && <ITabs items={[{ id: "payoff", label: "Payoff" }, { id: "playbook", label: "Playbook" }]} value={pane} onChange={setPane} />}{s.estimated && <Tag kind="model" />}</span></div>
-              {pane === "playbook" && hasPb ? <PlaybookView where="stocks" scope={s.key} /> : <>
+              <div className="ph"><h3>{s.name} {pane === "playbook" && hasPb ? "playbook" : pane === "stage" ? "to Stage" : "payoff"}<Info text="Payoff: profit or loss at the first expiry across prices. Later-dated legs use Black-Scholes, so diagonals are a model, not a quote. Playbook: the hub's rule next to an outside teacher's (reference text)." /></h3>
+                <span style={{ display: "flex", gap: 6, alignItems: "center" }}><ITabs<"payoff" | "playbook" | "stage"> items={[{ id: "payoff", label: "Payoff" }, ...(hasPb ? [{ id: "playbook" as const, label: "Playbook" }] : []), { id: "stage", label: "Stage" }]} value={pane} onChange={setPane} />{s.estimated && <Tag kind="model" />}</span></div>
+              {pane === "stage" ? <StageCard ticker={row.cs.ticker} card={{ ...s, caution: s.extra?.verdict }} account={account} /> : pane === "playbook" && hasPb ? <PlaybookView where="stocks" scope={s.key} /> : <>
               {s.payoff ? <PayoffChart x={s.payoff.x} y={s.payoff.y} spot={s.spot} breakevens={s.breakevens ?? []} height={190} /> : <div className="muted">Payoff not available for this card.</div>}
               <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 6, marginTop: 6 }}>
                 <div className="card"><div className="note">Max loss</div><V v={pnl(ok(s.max_loss) ? -s.max_loss * 100 : null)} why="no fixed maximum" className="dn" /></div>
@@ -111,7 +112,7 @@ export function StructureDetail({ row, account, prefer }: { row: StructRow; acco
                   </span></div>
               </div>
               <div style={{ display: "grid", gap: 4, marginTop: 8 }}>
-                <div className="note">{s.summary} · crossing to the natural price costs {pct(s.entry_cost_pct) ?? "—"} of the width <Info text="Legs, quotes and what to check in TWS. Read-only: nothing is placed from here." /></div>
+                <div className="note">{s.summary} · crossing to the natural price costs {pct(s.entry_cost_pct) ?? "—"} of the width <Info text="Legs, quotes and what to check in TWS. Nothing is placed from here: the Stage tab above only makes a Stage ticket." /></div>
                 {s.rules?.length > 0 && <Expander title="Rules for this structure">{s.rules.map((r) => <div key={r}>{r}</div>)}</Expander>}
                 {s.notes?.length > 0 && <Expander title={`Notes (${s.notes.length})`}>{s.notes.map((r) => <div key={r}>{r}</div>)}</Expander>}
                 <Expander title="Legs and quotes">

@@ -1,7 +1,8 @@
 """Stage tickets (J1, hub side): what Index sends to Stage, and the confirm step. No order code here.
 
 A ticket is a row in `stage_tickets`: the combos to stage (legs by class, expiry, strike and right; a signed
-limit per combo, + debit / − credit), lots and the account alias. Only Index creates one (`source: index`).
+limit per combo, + debit / − credit), lots and the account alias. Index (`source: index`, SPX/RUT on Cboe) and,
+since 16 Dec 2026, Stocks (`source: stocks`, single-stock/ETF options routed SMART) create one.
 It becomes `confirmed` only when staging is switched on, the box is ticked and the symbol is typed. The
 staging process (trading_hub.staging, client 77, its own process) picks up confirmed tickets, places them
 with transmit=False and writes back `staged` or `failed`. The hub never imports the staging package.
@@ -9,6 +10,7 @@ with transmit=False and writes back `staged` or `failed`. The hub never imports 
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime
 
 from trading_hub.core import clock, db, smsf
@@ -43,7 +45,10 @@ CREATE TABLE IF NOT EXISTS stage_heartbeat (
 
 SYMBOLS = {"SPX": {"SPX", "SPXW"}, "RUT": {"RUT", "RUTW"}}
 STATUSES = ("new", "confirmed", "staging", "staged", "failed", "cancelled")
-SOURCES = ("index",)
+SOURCES = ("index", "stocks")
+# Stocks tickets: a plain US ticker (BRK.B style allowed); cash-settled indexes go through Index, never SMART.
+STOCK_TICKER = re.compile(r"^[A-Z][A-Z0-9]{0,5}(\.[A-Z])?$")
+NOT_STOCKS = {"SPX", "SPXW", "RUT", "RUTW", "NDX", "NDXP", "XSP", "VIX", "DJX", "OEX", "XEO", "MRUT"}
 MAX_LOTS = 50
 HEARTBEAT_S = 30
 
@@ -56,7 +61,20 @@ def enabled(settings: dict | None) -> bool:
     return bool(((settings or {}).get("staging") or {}).get("enabled", False))
 
 
-def _leg(lg: dict, symbol: str) -> dict:
+def classes_for(source: str, symbol: str) -> set[str]:
+    """Option trading classes a ticket's legs may use: SPX/SPXW (or RUT/RUTW) for Index, the ticker for Stocks."""
+    return SYMBOLS[symbol] if source == "index" else {symbol}
+
+
+def check_symbol(source: str, symbol: str) -> None:
+    if source == "index":
+        if symbol not in SYMBOLS:
+            raise TicketError("Index stages SPX or RUT combos only")
+    elif not STOCK_TICKER.match(symbol) or symbol in NOT_STOCKS:
+        raise TicketError(f"{symbol or 'no ticker'}: Stocks stages single-stock or ETF options only")
+
+
+def _leg(lg: dict, symbol: str, classes: set[str]) -> dict:
     try:
         out = {"qty": int(lg["qty"]), "right": str(lg["right"]).upper()[:1], "strike": float(lg["strike"]),
                "expiry": str(lg["expiry"]).replace("-", "")[:8], "tradingClass": str(lg.get("tradingClass") or symbol).upper()}
@@ -64,20 +82,22 @@ def _leg(lg: dict, symbol: str) -> dict:
         raise TicketError(f"bad leg {lg!r}: {e}") from e
     if out["qty"] == 0 or out["right"] not in ("C", "P") or out["strike"] <= 0 or len(out["expiry"]) != 8:
         raise TicketError(f"bad leg {lg!r}")
-    if out["tradingClass"] not in SYMBOLS[symbol]:
+    if out["tradingClass"] not in classes:
         raise TicketError(f"leg class {out['tradingClass']} is not a {symbol} option")
     if lg.get("conId"):
         out["conId"] = int(lg["conId"])
     return out
 
 
-def _combo(c: dict, symbol: str) -> dict:
-    legs = [_leg(lg, symbol) for lg in c.get("legs") or []]
+def _combo(c: dict, symbol: str, classes: set[str]) -> dict:
+    legs = [_leg(lg, symbol, classes) for lg in c.get("legs") or []]
     if not legs:
         raise TicketError("a combo needs legs")
     lim = c.get("limit")
     if lim is None or not isinstance(lim, (int, float)) or lim != lim:
         raise TicketError(f"{c.get('name') or 'combo'}: set a limit price (+ debit, − credit)")
+    if len(legs) == 1 and (legs[0]["qty"] > 0) != (lim > 0):  # one leg is sent as a plain option order
+        raise TicketError(f"{c.get('name') or 'combo'}: a bought option is a debit (+), a sold one a credit (−)")
     return {"name": str(c.get("name") or "Combo")[:80], "legs": legs, "limit": round(float(lim), 2)}
 
 
@@ -94,20 +114,20 @@ def clash_check(settings: dict | None, account: str, symbol: str, combos: list[d
 
 
 def create(con, settings: dict, body: dict, now: datetime | None = None, positions: dict | None = None) -> dict:
-    """A new ticket from Index. Checks the SMSF rules for the account (core/smsf.guard) and the A13 leg clash against
+    """A new ticket from Index or Stocks. Checks the SMSF rules for the account (core/smsf.guard) and the A13 leg clash against
     that account's IBKR positions (`positions` = the C1 cycle) up front. A clash is refused (422), whatever the UI showed."""
     if body.get("source") not in SOURCES:
-        raise TicketError("only Index can send a candidate to Stage")
-    symbol = str(body.get("symbol") or "").upper()
-    if symbol not in SYMBOLS:
-        raise TicketError("Stage builds SPX or RUT combos only")
+        raise TicketError("only Index or Stocks can send a candidate to Stage")
+    source = body["source"]
+    symbol = str(body.get("symbol") or "").strip().upper()
+    check_symbol(source, symbol)
     qty = body.get("quantity")
     if not isinstance(qty, int) or not 1 <= qty <= MAX_LOTS:
         raise TicketError(f"lots must be a whole number from 1 to {MAX_LOTS}")
     account = str(body.get("account") or "").upper()
     if not account or account == "ALL":
         raise TicketError("pick one account (alias) in the top bar before staging")
-    combos = [_combo(c, symbol) for c in body.get("combos") or []]
+    combos = [_combo(c, symbol, classes_for(source, symbol)) for c in body.get("combos") or []]
     if not combos:
         raise TicketError("a ticket needs at least one combo")
     try:
@@ -118,7 +138,7 @@ def create(con, settings: dict, body: dict, now: datetime | None = None, positio
     cur = con.execute(
         "INSERT INTO stage_tickets (created, source, strategy, account, symbol, name, quantity, combos, note) VALUES (?,?,?,?,?,?,?,?,?)",
         (clock.now_et(now).isoformat(timespec="seconds"), body["source"], body.get("strategy"), account, symbol,
-         str(body.get("name") or "Index candidate")[:120], qty, json.dumps(combos), body.get("note")))
+         str(body.get("name") or f"{source.title()} candidate")[:120], qty, json.dumps(combos), body.get("note")))
     con.commit()
     return {**get(con, cur.lastrowid), "clash_check": check}
 
