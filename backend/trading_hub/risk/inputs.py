@@ -9,7 +9,8 @@ Shape (all optional except trades):
                "one_pnl", "one_key" (journal key), "realized_missing", "opened" (iso-aware), "entry_spot", "full_pnl", "full_at", "last_pnl",
                "new_since_close", "adjustments", "index_close": {price, date, source}, "ivts_close": {value, date} (VIX/VIX3M),
                "legs": [{"qty", "strike", "right", "expiry" (YYYY-MM-DD), "root", "am_settled"?,
-                         "open_price", "mark": {"mid", "iv"}}]}],
+                         "open_price", "mark": {"mid", "iv", "quote", "src"}}]}],
+             (mark.src: "bid/ask mid", "IB model", "prior close" or "position value"; one_pnl = realised P&L less commissions)
    "margins": {alias: {nav, excess, available, maint, currency, rate}},
    "vix": float, "spx": float, "futures": {"chg": {"SPX": %, "RUT": %}, "ts": iso},
    "smiles": {underlying: {"YYYYMMDD": [[strikes], [ivs]]}}, "stats": {"speed": {...}, "by_dte": {...}}}

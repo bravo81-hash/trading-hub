@@ -20,6 +20,9 @@ AM_ROOTS = {"SPX", "RUT", "NDX"}  # from: od desk/risk.py:26 (standard monthlies
 RUT_BETA = 1.2  # from: od desk/risk.py:415 (the Risk grid's default)
 
 
+MID_SRC = "bid/ask mid"  # risk/feed.py: a leg marked at the market's bid/ask midpoint
+
+
 def ok(x) -> bool:
     """JS `ok()`: a real, finite number."""
     return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
@@ -125,6 +128,11 @@ def prep(t: dict, now: datetime) -> dict:
     t["unreal"] = sum(0.0 if lg["mid"] is None else lg["qty"] * MULT * (lg["mid"] - (lg.get("open_price") or 0.0))
                       for lg in legs)
     t["marked"] = all(lg["mid"] is not None for lg in legs)
+    # legs priced without a two-sided market quote (IB's model price, the position value or a prior close): the
+    # P&L can sit hundreds of dollars off ONE's (16 Dec 2026: IB's model price on deep ITM SPX puts), so the
+    # plans won't fire a P&L-driven action on it. Marks with no source label (demo, older inputs) are not judged.
+    t["unquoted"] = [f"{lg['strike']:g}{lg['right']} {(lg.get('mark') or {}).get('src')}" for lg in legs
+                     if lg["mid"] is not None and (lg.get("mark") or {}).get("src") not in (None, MID_SRC)]
     quotes = {(lg.get("mark") or {}).get("quote") for lg in legs} - {None, "live"}
     t["quotes"] = sorted(quotes)
     # every leg priced, but some from a prior close / delayed / frozen quote: a snapshot, not live

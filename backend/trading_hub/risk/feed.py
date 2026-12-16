@@ -16,7 +16,7 @@ from trading_hub.core import clock
 from trading_hub.positions import one_reader
 from trading_hub.positions.reconcile import _expiry_to_ord, resolve_one_account
 
-from .model import ok
+from .model import MID_SRC, ok
 
 STRATS = [  # from: OD desk/trades.py:13 (label, patterns matched against group + name, upper-case)
     ("TimeEdge", [r"\bTE\b", r"TIMEEDGE", r"TIME EDGE", r"DUALCAL", r"DUALDIAG", r"DUALDIAL"]),
@@ -45,21 +45,32 @@ def ibkr_marks(positions, greeks: dict, pnl: dict, alias) -> list[dict]:
             continue
         g = greeks.get(c.conId) or {}
         mult = float(c.multiplier or 100) or 100.0
-        mid = g.get("opt_price")
+        mid, src = market_mid(g.get("bid"), g.get("ask")), MID_SRC
+        if not ok(mid):  # no two-sided quote: IB's model price, labelled as one
+            mid, src = g.get("opt_price"), ("prior close" if g.get("greeks_source") == "prior_close_estimate" else "IB model")
         quote = _quote(g) if ok(mid) else None
         if not ok(mid):
             mv = (pnl.get((p.account, c.conId)) or {}).get("market_value")
             mid = mv / (float(p.position) * mult) if ok(mv) else None
-            quote = "position value" if ok(mid) else None
+            quote = src = "position value" if ok(mid) else None
         out.append({"account": alias(p.account), "tradingClass": c.tradingClass or c.symbol,
                     "underlying": c.symbol, "expiry": c.lastTradeDateOrContractMonth, "right": c.right,
                     "strike": float(c.strike), "qty": float(p.position),
-                    "mid": mid if ok(mid) and mid >= 0 else None, "quote": quote,
+                    "mid": mid if ok(mid) and mid >= 0 else None, "quote": quote, "price_src": src if ok(mid) else None,
                     # an after-hours IV estimated from the close is not TWS's model IV: the views label
                     # a leg's IV "TWS", so it falls back to the expiry average / default instead
                     "iv": g.get("iv") if ok(g.get("iv")) and g.get("greeks_source") == "ib" else None,
                     "spot": g.get("und_price") if ok(g.get("und_price")) and g["und_price"] > 0 else None})
     return out
+
+
+def market_mid(bid, ask) -> float | None:
+    """The bid/ask midpoint (what options-desk marked a leg at); None without a usable two-sided quote.
+    IB's model price (tick 106 optPrice) is a theoretical value and can sit dollars away from the market on deep
+    ITM SPX legs: marking with it swung a trade's P&L by hundreds of dollars between refreshes (16 Dec 2026)."""
+    if not (ok(bid) and ok(ask)) or bid < 0 or ask <= 0 or ask < bid:
+        return None
+    return (bid + ask) / 2
 
 
 def _quote(g: dict) -> str:
@@ -134,8 +145,9 @@ def build(one_trades: list[dict], trade_rows: list[dict], marks: list[dict], acc
     """The `risk.inputs` dict. ``balances`` is {alias: account_values row}; ``one_legs`` all ONE legs;
     ``usd_rates`` {alias: account currency per US$} from IBKR (a non-USD account without one keeps no rate).
 
-    `one_pnl` is the P&L already realised by closed legs. ONE's report doesn't break that out, so it
-    is 0 only for a trade with no closed leg; otherwise the trade is flagged `realized_missing`. A Detail Report
+    `one_pnl` is the P&L already realised: commissions paid and closed legs. ONE's Summary Report doesn't break
+    closed legs out, so for a trade with no closed leg it is minus the commissions (the trade's Comms, else its
+    legs' Commission); otherwise the trade is flagged `realized_missing`. A Detail Report
     carries every fill, so there it is the realised P&L of the reducing fills less all commissions
     (one_reader `realized`) and the trade is priced."""
     heads = {(r["account"], r["trade_id"]): r for r in trade_rows}
@@ -169,10 +181,17 @@ def build(one_trades: list[dict], trade_rows: list[dict], marks: list[dict], acc
             legs.append({"qty": lg["qty"], "strike": lg["strike"], "right": lg["right"],
                          "expiry": lg.get("expiry_listed") or lg["expiry"], "root": lg["tradingClass"],
                          "open_price": None if lg.get("open_price_missing") else lg.get("open_price"),
-                         "mark": {"mid": m["mid"], "iv": m["iv"], "quote": m.get("quote")} if m else None})
+                         "mark": {"mid": m["mid"], "iv": m["iv"], "quote": m.get("quote"),
+                                  **({"src": m["price_src"]} if m.get("price_src") else {})} if m else None})
         margin = head.get("margin")
         n_closed = closed.get((t["account"], t["trade_id"]), 0)
         real = realized.get((t["account"], t["trade_id"]))
+        if real is None and not n_closed:
+            # nothing closed yet: the P&L so far is the commissions paid, as in ONE's own figure
+            comms = head.get("comms")
+            if not ok(comms):
+                comms = sum(lg.get("comm") or 0.0 for lg in t["legs"])
+            real = -abs(comms or 0.0)
         trades.append({"id": f"{alias}:{t['trade_id']}", "trade_id": t["trade_id"], "name": t["trade_name"],
                        "account": alias, "underlying": t["underlying"],
                        "strategy": _strategy(t["account"], t["trade_name"]),  # None: no card applies (counted below)
@@ -180,7 +199,7 @@ def build(one_trades: list[dict], trade_rows: list[dict], marks: list[dict], acc
                        "margin": margin if ok(margin) and margin > 0 else None,
                        "opened": _opened(head.get("open_date"), one_tz), "legs": legs,
                        "one_key": f"{t['account']}#{t['trade_id']}",  # the Review journal's key for this trade
-                       "one_pnl": real if real is not None else None if n_closed else 0.0,
+                       "one_pnl": real,
                        "realized_missing": bool(n_closed) and real is None, "closed_legs": n_closed})
     margins = {a: {"nav": b.get("NetLiquidation"), "excess": b.get("ExcessLiquidity"),
                    "available": b.get("AvailableFunds"), "maint": b.get("MaintMarginReq"),

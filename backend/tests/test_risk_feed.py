@@ -45,7 +45,7 @@ def test_one_trades_get_ibkr_marks_and_unmatched_legs_stay_unpriced():
     t = data["trades"][0]
     assert t["id"] == "MGN:41" and t["account"] == "MGN" and t["spot"] == 6380.0 and t["margin"] == 18000.0
     assert t["opened"].startswith("2026-08-03T09:30:00-04:00")
-    assert t["legs"][0]["mark"] == {"mid": 25.0, "iv": 0.3, "quote": "live"} and t["legs"][1]["mark"] is None
+    assert t["legs"][0]["mark"] == {"mid": 25.0, "iv": 0.3, "quote": "live", "src": "IB model"} and t["legs"][1]["mark"] is None
     assert data["margins"]["MGN"]["nav"] == 500000.0
     v = inputs.validate(data)
     p = prep(v["trades"][0], NOW)

@@ -68,11 +68,12 @@ def trade_graph(trade: dict, now: datetime, days: float = 0, dv: float = 0.0, rn
 
 def _public(t: dict, now: datetime) -> dict:
     keep = ("id", "name", "account", "underlying", "strategy", "spot", "margin", "one_pnl", "pnl_now", "basis",
-            "marked", "total_pct", "day_chg", "day_pct", "entered", "dit_now", "per_day", "entry_dte", "beta")
+            "marked", "unquoted", "total_pct", "day_chg", "day_pct", "entered", "dit_now", "per_day", "entry_dte", "beta")
     out = {k: t.get(k) for k in keep}
     out["first_exp"] = t["first_exp"].isoformat() if t.get("first_exp") else None
     out["legs"] = [{k: lg.get(k) for k in ("qty", "strike", "right", "expiry", "am_settled", "open_price", "mid",
-                                           "vol", "iv_src")} | {"exp_at": lg["exp_at"].isoformat()}
+                                           "vol", "iv_src")} | {"exp_at": lg["exp_at"].isoformat(),
+                                                                "price_src": (lg.get("mark") or {}).get("src")}
                    for lg in t["legs"]]
     return out
 
