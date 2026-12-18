@@ -878,6 +878,72 @@ def _chain_mid(chain: dict, lg: dict) -> dict | None:
             "bid": row.get("bid"), "ask": row.get("ask"), "iv": row.get("iv"), "delta": row.get("delta")}
 
 
+def desk_chain_settings(S: dict, OD) -> dict:
+    """Chain settings for the Desk profile: the PV buckets plus the ITM diagonal's short (14-21 DTE) and LEAPS buckets
+    and a ~10-21 DTE bucket for the Double Calendar's front legs, so every Desk strategy finds its own expiry."""
+    S2 = OD.with_itm_buckets(S)
+    b = dict(OD.cfg(S2).get("expiry_buckets") or {"near": [24, 45], "mid": [55, 95], "far": [110, 150]})
+    b.setdefault("desk_short", [10, 21])
+    return {**S2, "options": {**OD.cfg(S2), "expiry_buckets": b}}
+
+
+def _exp8(lg: dict) -> str:
+    return str(lg["expiry"]).replace("-", "")[:8]
+
+
+def structure_problem(key: str, legs: list[dict]) -> str | None:
+    """Why a built Desk strategy is not the trade it claims to be, else None (18 Dec 2026: MU legs all snapped to 900).
+    Duplicate (expiry, strike, right) legs cancel or repeat; calendars / diagonals need front < back expiry; same-expiry
+    spreads, ZEBRAs, ratios and lizards need distinct, correctly ordered strikes."""
+    if not legs:
+        return "no legs"
+    seen = set()
+    for lg in legs:
+        k = (_exp8(lg), float(lg["strike"]), str(lg["right"]).upper()[:1])
+        if k in seen:
+            return (f"two legs share the same contract ({k[1]:g}{k[2]} {k[0]}): they would cancel or repeat, "
+                    "because the chain had no separate strike / expiry for this leg")
+        seen.add(k)
+
+    def pick(right, sign, qty=None):
+        return [lg for lg in legs if lg["right"] == right and (lg["qty"] > 0) == (sign > 0) and (qty is None or abs(lg["qty"]) == qty)]
+
+    exps = {_exp8(lg) for lg in legs}
+    if key in ("calfly", "lazy", "diagonal"):
+        shorts, longs = [lg for lg in legs if lg["qty"] < 0], [lg for lg in legs if lg["qty"] > 0]
+        if not shorts or not longs or max(_exp8(lg) for lg in shorts) >= min(_exp8(lg) for lg in longs):
+            return "the front (short) and back (long) legs are not on different expiries (front must expire before back)"
+        if key == "calfly":
+            for r in ("C", "P"):
+                sh, lo = pick(r, -1), pick(r, +1)
+                if len(sh) != 1 or len(lo) != 1:
+                    return "a double calendar needs one short and one long on each of the call and put side"
+        return None
+    if len(exps) != 1 and key != "collar":
+        return "legs that should share one expiry landed on different expiries"
+    if key in ("bull_call", "bull_zebra"):
+        L, Sh = pick("C", +1), pick("C", -1)
+        if len(L) != 1 or len(Sh) != 1 or not float(L[0]["strike"]) < float(Sh[0]["strike"]):
+            return "the long call must sit below the short call"
+    elif key == "bear_zebra":
+        L, Sh = pick("P", +1), pick("P", -1)
+        if len(L) != 1 or len(Sh) != 1 or not float(L[0]["strike"]) > float(Sh[0]["strike"]):
+            return "the long puts must sit above the short put"
+    elif key == "back_ratio":
+        Sh, L = pick("C", -1), pick("C", +1)
+        if len(L) != 1 or len(Sh) != 1 or not float(Sh[0]["strike"]) < float(L[0]["strike"]):
+            return "the sold call (~40 delta) must sit below the two bought calls (~20 delta)"
+    elif key == "jade":
+        Sc, Lc, P = pick("C", -1), pick("C", +1), pick("P", -1)
+        if len(Sc) != 1 or len(Lc) != 1 or len(P) != 1 or not float(Sc[0]["strike"]) < float(Lc[0]["strike"]):
+            return "the Jade Lizard needs a short call below a long call, plus a short put"
+    elif key == "collar":
+        P, C = pick("P", +1), pick("C", -1)
+        if len(P) != 1 or len(C) != 1 or not float(P[0]["strike"]) < float(C[0]["strike"]):
+            return "the protective put must sit below the covered call"
+    return None
+
+
 def stock_profile(st, ticker: str, strategy: str | None = None, account: str | None = None, chain_mode: str = "auto",
                   loop=None) -> dict:
     """Stage 2: ONE ticker's chain (TWS when connected), else a modelled Black-Scholes chain, clearly badged.
@@ -912,13 +978,14 @@ def stock_profile(st, ticker: str, strategy: str | None = None, account: str | N
             from trading_hub.stocks import data as D
             reader = D.reader_from_state(st, loop) if loop is not None else None
             if reader:
-                chain = OD.tws_chain(ticker, S, reader, spot)
+                chain_S = desk_chain_settings(S, OD)
+                chain = OD.tws_chain(ticker, chain_S, reader, spot, hv=cs.hv20 or sig * 100)
                 badge = {"kind": "live", "text": "TWS live chain (this ticker only)"}
         except Exception as e:  # noqa: BLE001
             chain, badge = None, None
             tws_err = f"{type(e).__name__}: {e}"
     if chain is None:
-        chain = OD.synthetic_chain(ticker, spot, sig * 100, S)
+        chain = OD.synthetic_chain(ticker, spot, sig * 100, desk_chain_settings(S, OD))
         badge = {"kind": "model", "text": "MODELLED prices: Black-Scholes on " + ("saved ATM IV" if ivh else "HV20") +
                  f" {sig * 100:.1f}% (" + (f"live chain failed: {tws_err}" if tws_err else "TWS offline or no chain")
                  + "). Check live quotes in TWS before staging."}
@@ -941,6 +1008,7 @@ def stock_profile(st, ticker: str, strategy: str | None = None, account: str | N
                 quoted += 1
             else:
                 lg["src"] = "model"
+        problem = structure_problem(k, legs)
         entry = sum(lg["qty"] * (lg["mid"] or 0) for lg in legs)
         prof = payoff(legs, spot, entry, shares=shares, share_cost=spot)
         s = smsf.check(ticker, legs, st.settings) if acct == "SMSF" else None
@@ -957,6 +1025,7 @@ def stock_profile(st, ticker: str, strategy: str | None = None, account: str | N
             "regime_status": (fam or {}).get("status"), "regime_why": (fam or {}).get("why"),
             "reference": bool((fam or {}).get("reference")),
             "quoted_legs": quoted,
+            "unavailable": problem is not None, "unavailable_why": problem,
             "stage": {"source": "stocks", "symbol": ticker, "account": acct, "strategy": k, "quantity": 1,
                       "price_source": "LIVE" if badge["kind"] == "live" else "MODELLED",
                       "name": f"{DESK_STRATEGIES[k]} {ticker}",

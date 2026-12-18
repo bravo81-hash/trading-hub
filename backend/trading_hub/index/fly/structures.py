@@ -548,6 +548,7 @@ def _smsf_put_calendar_best(
     back_dte: int,
     settings: dict,
     fly_body_strike: float | None = None,
+    fly_strikes: tuple[float, ...] | list[float] | None = None,
 ) -> tuple[str, float, pd.Series, pd.Series] | None:
     """Best same-grid put calendar/diagonal: short front, long a later monthly.
 
@@ -566,7 +567,8 @@ def _smsf_put_calendar_best(
     best = None
     best_score = -1e18
     for _, short in pf.iterrows():
-        if fly_body_strike is not None and abs(float(short["strike"]) - fly_body_strike) < 1e-9:
+        avoid = list(fly_strikes or ()) + ([fly_body_strike] if fly_body_strike is not None else [])
+        if any(abs(float(short["strike"]) - float(x)) < 1e-9 for x in avoid):   # never on any fly put strike (wing or body)
             # Don't triple the fly body; the calendar is a separate short.
             continue
         sd, stheta, sv = float(short["delta"]), float(short["theta"]), float(short["vega"])
@@ -770,6 +772,7 @@ def build_one(
                 fly_delta, fly_theta, fly_vega,
                 front_exp, back_exp, front_dte, back_dte, settings,
                 fly_body_strike=float(short_p["strike"]),
+                fly_strikes=(float(upper["strike"]), float(short_p["strike"]), float(low["strike"])),
             )
         if put_var is not None:
             kind, cwidth, short_h, long_h = put_var

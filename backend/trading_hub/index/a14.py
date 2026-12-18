@@ -427,6 +427,8 @@ def next_id(sym, blob, D, nav, tr: dict | None, stop_pct=20.0) -> dict | None:
     sm, tr = sms[e], tr or {}
     shift = rules.tilt(tr.get("vs_sma20"))
     K = rule_strikes(sb["spot"], backtest.sd_now(D, sym, sm["dte"]), backtest.GEOM[sym], shift, sm["strikes"])
+    if K is None or not (K[2] < K[1] < K[0]):   # sparse / truncated strikes can snap two legs together: no trade
+        return None
     C, F, T = np.array(K), sm["F"], sm["T"]
     ivs = iv_at(sm, C)
     wts = np.array([1, -2, 1])

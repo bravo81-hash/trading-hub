@@ -138,6 +138,11 @@ def stage(body: dict = Body(...)) -> dict:
                 if eff["state"] == "stand_down":   # "Override: inspect anyway" is for looking, never for opening
                     raise tickets.TicketError(f"STAND DOWN ({src}): new trades are not staged. {eff['why']}. "
                                               "Closing tickets are still allowed.")
+            if src == "stocks" and body.get("closing") is not True and body.get("strategy") in W.DESK_STRATEGIES:
+                for c in body.get("combos") or []:   # degenerate build (duplicate / misordered legs): never staged
+                    problem = W.structure_problem(body["strategy"], c.get("legs") or [])
+                    if problem:
+                        raise tickets.TicketError(f"Unavailable: {problem}")
             guard = W.stage_clash_guard(st, body)
             pos = W.clash_positions(st)[0]
             out = tickets.create(st.con, st.settings, body, positions=pos)

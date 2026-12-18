@@ -76,6 +76,12 @@ class BagOrderSpec:
                 raise ValueError("each leg needs a qualified conId")
             if lg.tradingClass not in SYMBOLS.get(self.symbol, (self.symbol,)):
                 raise ValueError(f"{lg.tradingClass} is not a {self.symbol} option")
+        ids = [lg.conId for lg in self.legs]
+        if len(set(ids)) != len(ids):   # TWS rejects a BAG that lists one contract twice (error 6079)
+            raise ValueError(f"{self.name}: two combo legs are the same contract (duplicate conId): not staged")
+        keys = [(lg.tradingClass, lg.expiry, float(lg.strike), lg.right) for lg in self.legs if lg.expiry]
+        if len(set(keys)) != len(keys):
+            raise ValueError(f"{self.name}: two combo legs are the same contract (expiry, strike, right): not staged")
         if len(self.legs) == 1 and (self.legs[0].action == "BUY") != (self.limit_price > 0):
             raise ValueError("one leg: a bought option needs a debit (+) limit, a sold one a credit (−)")
 

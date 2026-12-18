@@ -93,6 +93,13 @@ def _combo(c: dict, symbol: str, classes: set[str]) -> dict:
     legs = [_leg(lg, symbol, classes) for lg in c.get("legs") or []]
     if not legs:
         raise TicketError("a combo needs legs")
+    seen = set()
+    for lg in legs:   # 18 Dec 2026: MU "-1 900C / +2 900C" reached TWS as a BAG with one conId twice (error 6079)
+        k = (lg["tradingClass"], lg["expiry"], lg["strike"], lg["right"])
+        if k in seen:
+            raise TicketError(f"{c.get('name') or 'combo'}: two legs are the same contract ({lg['tradingClass']} "
+                              f"{lg['expiry']} {lg['strike']:g}{lg['right']}), so they would cancel or repeat: not staged")
+        seen.add(k)
     lim = c.get("limit")
     if lim is None or not isinstance(lim, (int, float)) or lim != lim:
         raise TicketError(f"{c.get('name') or 'combo'}: set a limit price (+ debit, − credit)")

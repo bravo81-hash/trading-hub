@@ -486,7 +486,7 @@ function IndexPage() {
 
 type ScreenRow = { ticker: string; state: string; close: number; score: number; iv: number | null; hv20: number | null; iv_regime: string; iv_basis: string; rs20: number | null; rvol: number | null; pos20: number | null; pick: string | null; pick_label: string | null; backups: { key: string; label: string }[]; why: string; spark: number[]; date: string };
 type Screen = { regime: Eff; rows: ScreenRow[]; eligible: number; screened: number; no_bars_n: number; lists: string[]; available_lists: Record<string, number>; families: Fam[]; clocks: Clocks; tws: { label: string; connected: boolean }; took_ms: number; basis: string; stand_down: boolean };
-type Strat = { key: string; label: string; note: string; legs: Leg[]; shares: number; net: number; net_usd: number; profile: Profile; smsf?: { status: string; note: string } | null; clash_blocked: boolean; clash_status: string; reference?: boolean; regime_status?: string | null; regime_why?: string | null; stage: Record<string, unknown> };
+type Strat = { key: string; label: string; note: string; legs: Leg[]; shares: number; net: number; net_usd: number; profile: Profile; smsf?: { status: string; note: string } | null; clash_blocked: boolean; clash_status: string; reference?: boolean; regime_status?: string | null; regime_why?: string | null; unavailable?: boolean; unavailable_why?: string | null; stage: Record<string, unknown> };
 type StockProf = { status: string; why?: string; ticker: string; spot: number; bar_date: string; chart_state: string; hv20: number | null; iv: number | null; pick: string | null; pick_label: string | null; pick_why: string; selected: string; badge: { kind: string; text: string }; strategies: Strat[]; regime: Eff };
 
 function StocksScreen({ account, onOpen }: { account: string; onOpen: (t: string, s?: string | null) => void }) {
@@ -553,6 +553,11 @@ function StockProfile({ account, ticker, strat, onBack }: { account: string; tic
   const cur = d?.strategies.find((s) => s.key === key) ?? d?.strategies[0];
   const modelled = d?.badge.kind !== "live";
   const stage = async () => { if (cur) setMsg(await stageTicket({ ...cur.stage, account })); };
+  const standDown = d?.regime?.state === "stand_down";
+  const unavailable = !!cur?.unavailable;
+  const stageOff = modelled || standDown || unavailable || !!cur?.clash_blocked || cur?.smsf?.status === "Blocked" || !!cur?.shares;
+  const stageWhy = standDown ? "STAND DOWN: new stock trades are not staged" : unavailable ? "Unavailable: " + (cur?.unavailable_why ?? "the chain cannot build this structure") : modelled ? "MODELLED prices: connect TWS and load the live chain before staging" : cur?.shares ? "Collar includes shares: stage the option legs manually in TWS" : "Create a Stage ticket (transmit off)";
+  const stageText = standDown ? "STAND DOWN: no new trades" : unavailable ? "Unavailable" : modelled ? "Modelled: connect TWS to stage" : cur?.clash_blocked ? "Blocked: clash" : cur?.smsf?.status === "Blocked" ? "Blocked: SMSF" : "Stage (transmit off)";
   return (
     <>
       <div className="ws-strip n">
@@ -566,10 +571,11 @@ function StockProfile({ account, ticker, strat, onBack }: { account: string; tic
       </div>
       {msg && <div className="ws-msg">{msg}</div>}
       {d && d.status !== "ok" && <div className="ws-empty">{d.why}</div>}
+      {d && d.status === "ok" && standDown && <div className="ws-banner r big"><b>STAND DOWN: no new stock trades</b><span>{d.regime.why}</span></div>}
       {d && d.status === "ok" && (
         <div className="ws-split">
           <RiskProfile p={cur?.profile} title={`Risk profile · ${d.ticker} · ${cur?.label ?? ""}`} sub={`spot ${num(d.spot)} (${d.bar_date}) · ${cur ? (cur.net >= 0 ? "debit " : "credit ") + money(Math.abs(cur.net_usd)) : ""}`} legs={cur?.legs} shares={cur?.shares}
-            extra={cur && <button className="ws-btn stage" disabled={modelled || cur.clash_blocked || cur.smsf?.status === "Blocked" || !!cur.shares} onClick={stage} title={modelled ? "MODELLED prices: connect TWS and load the live chain before staging" : cur.shares ? "Collar includes shares: stage the option legs manually in TWS" : "Create a Stage ticket (transmit off)"}>{modelled ? "Modelled — connect TWS to stage" : cur.clash_blocked ? "Blocked: clash" : cur.smsf?.status === "Blocked" ? "Blocked: SMSF" : "Stage (transmit off)"}</button>} />
+            extra={cur && <button className="ws-btn stage" disabled={stageOff} onClick={stage} title={stageWhy}>{stageText}</button>} />
           <section className="ws-card">
             <div className="ws-card-h"><h2>{d.ticker} · Desk strategies</h2><span className="ws-sub">{d.chart_state}</span></div>
             <div className="ws-pad ws-dim">Markets pick: <b>{d.pick_label ?? "none"}</b> · {d.pick_why} · HV20 {num(d.hv20, 0)}%{d.iv != null ? ` · IV ${num(d.iv, 0)}%` : ""}</div>
@@ -577,12 +583,13 @@ function StockProfile({ account, ticker, strat, onBack }: { account: string; tic
               <thead><tr><th>Strategy</th><th>Net</th><th>Max loss</th><th>Regime</th></tr></thead>
               <tbody>{d.strategies.map((s) => (
                 <tr key={s.key} className={cur?.key === s.key ? "sel" : ""} onClick={() => setKey(s.key)} title={s.note}>
-                  <td><b>{s.label}</b>{s.key === d.pick && <Pill tone="b">#1</Pill>}<div className="ws-dim">{s.legs.map((l) => `${l.qty > 0 ? "+" : "−"}${Math.abs(l.qty)} ${num(l.strike, 1)}${l.right}`).join(" ")}</div></td>
+                  <td><b>{s.label}</b>{s.key === d.pick && <Pill tone="b">#1</Pill>}{s.unavailable && <Pill tone="a" title={s.unavailable_why ?? ""}>UNAVAILABLE</Pill>}<div className="ws-dim">{s.legs.map((l) => `${l.qty > 0 ? "+" : "−"}${Math.abs(l.qty)} ${num(l.strike, 1)}${l.right}`).join(" ")}</div></td>
                   <td>{money(s.net_usd)}</td>
                   <td className="dn">{money(s.profile?.max_loss)}</td>
                   <td>{s.regime_status && (s.reference && s.regime_status === "allowed" ? <Pill tone="b" title={"Reference playbook (not hub-tested). " + (s.regime_why ?? "")}>REFERENCE</Pill> : <Pill tone={stateTone(s.regime_status)} title={s.regime_why ?? ""}>{STATE_LABEL[s.regime_status]}</Pill>)}{s.smsf && s.smsf.status !== "Allowed" && <Pill tone="a" title={s.smsf.note}>SMSF {s.smsf.status}</Pill>}</td>
                 </tr>))}</tbody>
             </table>
+            {cur?.unavailable && <div className="ws-banner a"><b>Unavailable on this chain</b><span>{cur.unavailable_why}. Not stageable: the legs shown are not the intended structure.</span></div>}
             {cur && <div className="ws-note">{cur.note}. Clash check (all accounts): {cur.clash_status.replace("_", " ")}.</div>}
           </section>
         </div>

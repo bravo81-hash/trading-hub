@@ -526,6 +526,9 @@ def impossible(family: str, legs: list[dict], m: dict) -> str | None:
     """A quote no market would give. Such a row is a data error, not an opportunity: it is dropped before scoring
     and listed with the reason (11 Dec: a 7425C/7425C call calendar priced at a $6,309 CREDIT with $1 max loss and 100%
     P(profit) was ranked #1). Calendars and diagonals bought for a debit can't be credits; nothing has ~$0 risk."""
+    keys = [(str(lg.get("expiry") or ""), float(lg["strike"]), str(lg.get("right") or "")) for lg in legs if lg.get("strike") is not None]
+    if len(set(keys)) != len(keys):
+        return "two legs are the same contract (same expiry, strike and right): they cancel or repeat"
     cost = m.get("cost")
     if family in CAL and cost is not None and cost <= 0:
         return f"calendar priced as a credit ({cost:,.0f}): the back month's quote is below the front's, a bad quote"
