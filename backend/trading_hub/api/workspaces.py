@@ -107,6 +107,9 @@ def stage(body: dict = Body(...)) -> dict:
     st = state.get()
     with st.lock:
         try:
+            if str(body.get("price_source") or "").upper() == "MODELLED" or str(body.get("source") or "").upper() == "MODELLED":
+                raise tickets.TicketError("MODELLED prices: not staged. Connect TWS and load the live chain first "
+                                          "(synthetic strikes may not exist on the live chain).")
             guard = W.stage_clash_guard(st, body)
             pos = W.clash_positions(st)[0]
             out = tickets.create(st.con, st.settings, body, positions=pos)

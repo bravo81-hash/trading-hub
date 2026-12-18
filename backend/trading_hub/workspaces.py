@@ -77,26 +77,41 @@ def _safe(fn, *a, **kw):
         return None
 
 
-def _index_families(vol: dict) -> list[dict]:
-    from trading_hub.index import board
-    out = []
+def _index_families(st) -> list[dict]:
+    """Index families exactly as the hub's one decision snapshot sizes them (snapshot.for_account): the VIX/VIX3M gate,
+    A14's VIX9D/VIX < 0.96 front gate, and Readiness / Big-move sizing. Never a separate verdict."""
+    from trading_hub import snapshot
     labels = {"a14": "A14 put BWB", "f49": "F49 put fly", "put_bwb": "Put BWB (FLY)", "fly": "Fly + call diagonal",
               "cal": "Calendars"}
-    term, src = vol.get("term"), vol.get("src") or "close"
+    d = _safe(snapshot.for_account, st, None) or {}
+    gn = {f.get("family"): f for f in ((d.get("gates_now") or {}).get("families") or [])}
+    fams = {f.get("family"): f for f in (d.get("families") or [])}
+    out = []
     for fam in ("a14", "f49", "put_bwb", "fly", "cal"):
-        g = board.ts_gate_for(fam, term, src, vol.get("vix3m"))
-        if g.get("ok") is None:
-            status = "missing"
-        elif g.get("ok") is False:
-            status = "stand_down"
-        elif g.get("warn"):
-            status = "caution"
+        g = gn.get(fam) or {}
+        f = fams.get(fam) or {}
+        gate = g.get("gate")
+        size = f.get("size")
+        fstate = f.get("state")
+        if fstate and fstate != "missing":
+            status = {"ok": "allowed", "warn": "caution", "fail": "stand_down"}.get(fstate, "missing")
+            if size == "Stand aside":
+                status = "stand_down"
         else:
-            status = "allowed"
-        size = {"allowed": "Full / normal size", "caution": "Quarter size", "stand_down": "Stand aside",
-                "missing": "Missing"}[status]
-        out.append({"family": fam, "label": labels[fam], "status": status, "size": size, "gate": g.get("name"),
-                    "value": g.get("value"), "why": g.get("rule"), "flips": g.get("flips"),
+            status = {"blocked": "stand_down", "one_size_down": "caution", "pass": "allowed"}.get(gate, "missing")
+        if size:
+            size_txt = size
+        elif status == "stand_down":
+            size_txt = "Stand aside"
+        else:
+            size_txt = "Readiness size not known"
+        why = f.get("why") if fstate and fstate != "missing" else None
+        if not why:
+            why = (f.get("why") or "readiness size not known") + f"; VIX gate: {gate or 'missing'}"
+        eng = (g.get("engine") or f.get("engine") or {})
+        out.append({"family": fam, "label": labels[fam], "status": status, "size": size_txt, "gate": gate,
+                    "value": None, "why": why, "flips": f.get("flips") or g.get("flips"),
+                    "engine": eng.get("text"), "snapshot": True,
                     "basis": "validated" if fam in ("a14", "cal") else "backtest band"})
     return out
 
@@ -114,18 +129,18 @@ def _stock_families(spy: dict, vol: dict, label: str | None) -> tuple[list[dict]
         ("market regime Risk-off" if risk_off else "")
     bull_why = bull_why or "SPY above its 50-day SMA, regime not risk-off"
     rows = [
-        {"key": "bull_zebra", "label": "Bullish ZEBRA", "status": bull, "why": bull_why, "desk": "judgement"},
+        {"key": "bull_zebra", "label": "Bullish ZEBRA", "status": bull, "why": bull_why, "desk": "reference", "reference": True},
         {"key": "bull_call", "label": "Bull Call Debit Spread", "status": bull, "why": bull_why, "desk": "hub"},
-        {"key": "lazy", "label": "ITM Lazy PMCC / Call Diagonal", "status": bull, "why": bull_why, "desk": "judgement"},
-        {"key": "csp", "label": "Cash-Secured Put / Wheel", "status": bull, "why": bull_why, "desk": "judgement"},
+        {"key": "lazy", "label": "ITM Lazy PMCC / Call Diagonal", "status": bull, "why": bull_why, "desk": "reference", "reference": True},
+        {"key": "csp", "label": "Cash-Secured Put / Wheel", "status": bull, "why": bull_why, "desk": "reference", "reference": True},
         {"key": "collar", "label": "Collar (shares + put, short call)", "status": "allowed" if not risk_off else "caution",
          "why": "Protective: fine in any tape; most useful when protecting gains" if not risk_off else "Risk-off: collar suits protecting held shares", "desk": "study"},
-        {"key": "jade", "label": "Jade Lizard", "status": jade["status"] if not below50 else ("stand_down" if jade["status"] == "allowed" else jade["status"]),
-         "why": jade["why"] + (" · SPY below its 50-day SMA" if below50 else ""), "desk": "hub rule"},
+        {"key": "jade", "label": "Jade Lizard", "status": jade["status"],
+         "why": jade["why"], "desk": "hub rule"},
         {"key": "calfly", "label": "Double Calendar / Flyagonal", "status": "allowed" if (term is not None and term < 0.90 and (vol.get("vix") or 99) < 17) else ("missing" if term is None else "stand_down"),
-         "why": "Needs VIX < 17 and VIX/VIX3M < 0.90 (desk rule)" + ("" if vol.get("vix") is None else f"; now VIX {vol['vix']:.1f}, ratio {term:.3f}" if term is not None else ""), "desk": "study"},
+         "reference": True, "why": "Needs VIX < 17 and VIX/VIX3M < 0.90 (desk rule)" + ("" if vol.get("vix") is None else f"; now VIX {vol['vix']:.1f}, ratio {term:.3f}" if term is not None else ""), "desk": "study"},
         {"key": "bear_zebra", "label": "Bearish ZEBRA", "status": "allowed" if (below50 or risk_off) else "caution",
-         "why": "Bearish: fits a weak tape" if (below50 or risk_off) else "Tape not weak: bearish structures are a watch list", "desk": "judgement"},
+         "why": "Bearish: fits a weak tape" if (below50 or risk_off) else "Tape not weak: bearish structures are a watch list", "desk": "reference", "reference": True},
         {"key": "back_ratio", "label": "Call Back-Ratio Hedge", "status": "allowed" if (below50 or risk_off or (vol.get("vix") or 0) >= 18) else "caution",
          "why": "Hedge: cheapest to set up on green days; crash + V-bounce protection", "desk": "study"},
     ]
@@ -151,7 +166,7 @@ def _compute_regime(st) -> dict:
     breadth = _safe(M.get_breadth) or {}
     sectors = _safe(M.get_sectors) or {}
     volp = _safe(M.get_volatility) or {}
-    idx = _index_families(vol)
+    idx = _index_families(st)
     stocks, extra = _stock_families(spy, vol, label)
     open_idx = [f for f in idx if f["status"] in ("allowed", "caution")]
     if vol.get("term") is None:
@@ -470,12 +485,13 @@ def _clash_all_accounts(st, rows: list[dict]) -> dict:
     return summary
 
 
-def index_new(st, account: str | None = None, sym: str | None = None, scanned: bool = False) -> dict:
+def index_new(st, account: str | None = None, sym: str | None = None, scanned: bool = False,
+              inspect: bool = False) -> dict:
     reg = regime(st)
     eff = effective(reg, "index")
     base = {"regime": eff, "families": reg["index"]["families"], "clocks": clocks(), "tws": tws_status(st),
             "account": account or "MGN"}
-    if eff["state"] == "stand_down":
+    if eff["state"] == "stand_down" and not inspect:
         return {**base, "stand_down": True, "scanned": False, "rows": [],
                 "why": "STAND DOWN: " + eff["why"] + ". No option chain scan was run."}
     if not scanned:
@@ -531,7 +547,9 @@ async def index_scan(st, sym: str, account: str | None, override_scan: bool = Fa
             except Exception as e:  # noqa: BLE001
                 errors.append(f"{s}: {getattr(e, 'detail', e)}")
         invalidate()
-    out = index_new(st, account, sym, scanned=True)
+    out = index_new(st, account, sym, scanned=True, inspect=override_scan)
+    if override_scan and eff["state"] == "stand_down":
+        out["inspected"] = True   # Override: inspect anyway. Viewing only; the regime stays STAND DOWN.
     out["fetched"] = fetched
     out["fetch_errors"] = errors
     out["chain_source"] = "TWS (just fetched)" if fetched else "last saved chain build (TWS offline: no fetch)"
@@ -686,6 +704,7 @@ def stocks_screen(st, lists: list[str] | None = None, account: str | None = None
     acct = (account or "MGN").upper()
     rows, missing = [], []
     vix = reg["vol"].get("vix")
+    spy_df = _bars_df(store, "SPY")   # once, not per ticker
     for t in tick:
         df = _bars_df(store, t)
         if df is None:
@@ -704,7 +723,6 @@ def stocks_screen(st, lists: list[str] | None = None, account: str | None = None
         pick, backups, why = _desk_pick(cs, iv_reg, fam, spy_weak)
         c = df["Close"].astype(float)
         rs = None
-        spy_df = _bars_df(store, "SPY")
         if spy_df is not None and len(c) > 21:
             rs = ((c.iloc[-1] / c.iloc[-21] - 1) - (spy_df["Close"].iloc[-1] / spy_df["Close"].iloc[-21] - 1)) * 100
         v = df["Volume"].astype(float)
@@ -826,7 +844,7 @@ def desk_legs(key: str, spot: float, sig: float, today: date) -> tuple[list[dict
         T = b["dte"] / 365
         b["mid"] = round(pricing.bs_price(spot, b["strike"], T, 0.04, 0.0, sig, "C"), 2)
         p1 = leg(-1, "P", 0.30, 14)
-        p1.update(strike=a["strike"], expiry=a["expiry"], dte=a["dte"])
+        p1.update(expiry=a["expiry"], dte=a["dte"])   # keep the ~30-delta PUT strike (a real double calendar)
         p1["mid"] = round(pricing.bs_price(spot, p1["strike"], p1["dte"] / 365, 0.04, 0.0, sig, "P"), 2)
         p2 = leg(1, "P", 0.30, 28)
         p2["strike"] = p1["strike"]
@@ -933,8 +951,10 @@ def stock_profile(st, ticker: str, strategy: str | None = None, account: str | N
             "clash_blocked": any(getattr(c, "blocking", False) for c in found),
             "clash_status": chk.status,
             "regime_status": (fam or {}).get("status"), "regime_why": (fam or {}).get("why"),
+            "reference": bool((fam or {}).get("reference")),
             "quoted_legs": quoted,
             "stage": {"source": "stocks", "symbol": ticker, "account": acct, "strategy": k, "quantity": 1,
+                      "price_source": "LIVE" if badge["kind"] == "live" else "MODELLED",
                       "name": f"{DESK_STRATEGIES[k]} {ticker}",
                       "combos": [{"name": DESK_STRATEGIES[k], "limit": round(entry, 2),
                                   "legs": [{"qty": lg["qty"], "right": lg["right"], "strike": lg["strike"], "expiry": lg["expiry"]} for lg in legs]}]},

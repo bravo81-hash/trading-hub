@@ -227,3 +227,108 @@ def test_clash_falls_back_to_risk_book_when_positions_cycle_missing(client, demo
     clash = W._clash_all_accounts(st, rows)
     assert clash["RUT"]["status"] != "not_checked"
     assert rows[0]["blocked"] is True and rows[0]["conflicts"]
+
+
+# ---------------------------------------------------------------- audit fixes (18 Dec 2026, Gemini + Claude on #107)
+def test_pages_served_without_built_frontend(client, monkeypatch, tmp_path):
+    """CI's backend job has no frontend/dist: /desk still serves, SPA routes may 404, and nothing raises."""
+    from trading_hub import app as A
+    monkeypatch.setattr(A, "DIST", tmp_path / "no-dist")
+    assert client.get("/desk").status_code == 200
+    for p in ("/markets", "/index", "/stocks", "/"):
+        assert client.get(p).status_code in (200, 404), p
+
+
+def test_pages_served_with_built_frontend(client, tmp_path, monkeypatch):
+    from trading_hub import app as A
+    d = tmp_path / "dist"
+    d.mkdir()
+    (d / "index.html").write_text("<!doctype html><title>hub</title>")
+    monkeypatch.setattr(A, "DIST", d)
+    for p in ("/markets", "/index", "/stocks", "/", "/desk"):
+        assert client.get(p).status_code == 200, p
+
+
+def test_double_calendar_uses_distinct_put_and_call_strikes():
+    from datetime import date
+    legs, shares, _ = W.desk_legs("calfly", 100.0, 0.30, date(2026, 12, 18))
+    calls = [lg for lg in legs if lg["right"] == "C"]
+    puts = [lg for lg in legs if lg["right"] == "P"]
+    assert len(calls) == 2 and len(puts) == 2 and shares == 0
+    assert calls[0]["strike"] == calls[1]["strike"] and puts[0]["strike"] == puts[1]["strike"]
+    assert puts[0]["strike"] < 100.0 < calls[0]["strike"]
+    assert puts[0]["strike"] < calls[0]["strike"]
+
+
+def test_index_families_follow_the_snapshot_including_a14_front_gate(client):
+    from trading_hub import snapshot
+    st = state.get()
+    W.invalidate()
+    snap = snapshot.for_account(st, None)
+    gn = {f["family"]: f for f in snap["gates_now"]["families"]}
+    m = client.get("/api/workspaces/markets").json()
+    got = {f["family"]: f for f in m["index"]["families"]}
+    assert set(got) == set(gn)
+    for fam, g in gn.items():
+        assert got[fam]["gate"] == g["gate"], fam
+    front = snap["gates_now"].get("front_gate") or {}
+    if front.get("ok") is False:
+        assert got["a14"]["status"] == "stand_down"
+    for fam, f in {f["family"]: f for f in snap["families"]}.items():
+        if f.get("size"):
+            assert got[fam]["size"] == f["size"]
+
+
+def test_jade_lizard_not_blocked_by_spy_below_50sma():
+    spy = {"above50": False, "close": 90.0, "sma50": 100.0}
+    vol = {"term": 0.85, "front": 0.90, "vix": 15.0}
+    rows, _ = W._stock_families(spy, vol, "Neutral")
+    jade = next(r for r in rows if r["key"] == "jade")
+    assert jade["status"] == "allowed" and "50-day" not in jade["why"]
+    rows, _ = W._stock_families(spy, {"term": 0.95, "front": 0.90, "vix": 15.0}, "Neutral")
+    assert next(r for r in rows if r["key"] == "jade")["status"] == "stand_down"
+    ref = {r["key"] for r in rows if r.get("reference")}
+    assert {"bull_zebra", "bear_zebra", "lazy", "csp", "calfly"} <= ref
+
+
+def test_index_scan_override_inspects_during_stand_down(client):
+    r = client.post("/api/workspaces/regime-override", json={"workspace": "index", "value": "stand_down"}, headers=H)
+    assert r.status_code == 200
+    blocked = client.post("/api/workspaces/index/scan", json={"sym": "SPX"}, headers=H).json()
+    assert blocked["stand_down"] is True and blocked["scanned"] is False
+    shown = client.post("/api/workspaces/index/scan", json={"sym": "SPX", "override": True}, headers=H).json()
+    assert shown["stand_down"] is False and shown["scanned"] is True
+    client.post("/api/workspaces/regime-override", json={"workspace": "index", "value": None}, headers=H)
+
+
+def test_stage_refuses_modelled_prices(client):
+    body = {"source": "stocks", "symbol": "AVGO", "account": "MGN", "name": "Bull call AVGO", "strategy": "bull_call",
+            "quantity": 1, "price_source": "MODELLED", "combos": [{"name": "Bull Call", "limit": 7.78, "legs": [
+                {"qty": 1, "right": "C", "strike": 400, "expiry": "2027-02-19"},
+                {"qty": -1, "right": "C", "strike": 430, "expiry": "2027-02-19"}]}]}
+    bad = client.post("/api/workspaces/stage", json=body, headers=H)
+    assert bad.status_code == 422 and "MODELLED" in bad.text
+    ok = client.post("/api/workspaces/stage", json={**body, "price_source": "LIVE"}, headers=H)
+    assert ok.status_code == 200, ok.text
+
+
+def test_stock_profile_stage_payload_marks_modelled(client):
+    _seed_bars(["AAPL"])
+    d = client.get("/api/workspaces/stocks/profile/AAPL").json()
+    assert d["badge"]["kind"] == "model"
+    assert all(s["stage"]["price_source"] == "MODELLED" for s in d["strategies"])
+
+
+def test_startup_positions_only_refresh_while_chains_stay_off(monkeypatch):
+    from trading_hub.system import update as U
+    st = state.get()
+    assert U.legacy_auto(st.settings) is False
+    monkeypatch.setattr(U, "_tws_up", lambda st: True)
+    U._pos.update(up=False, runs=0)
+    assert U.positions_only_plan(st) == ("startup-positions", ["positions"])
+    assert U.positions_only_plan(st) is None          # stays connected: no repeat
+    monkeypatch.setattr(U, "_tws_up", lambda st: False)
+    assert U.positions_only_plan(st) is None
+    monkeypatch.setattr(U, "_tws_up", lambda st: True)
+    assert U.positions_only_plan(st) == ("tws-connect-positions", ["positions"])
+    assert U.positions_only_plan(st) is None

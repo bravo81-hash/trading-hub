@@ -18,6 +18,11 @@ type Leg = { qty: number; right: string; strike: number; expiry: string; mid?: n
 const STATE_LABEL: Record<string, string> = { allowed: "ALLOWED", caution: "CAUTION", stand_down: "STAND DOWN", missing: "MISSING" };
 const stateTone = (s: string): Tone => (s === "allowed" ? "g" : s === "caution" ? "a" : s === "stand_down" ? "r" : "n");
 
+function FamPill({ f }: { f: Fam }) {
+  if (f.reference && f.status === "allowed") return <Pill tone="b" title={"Reference playbook (not hub-tested). " + f.why}>REFERENCE</Pill>;
+  return <Pill tone={stateTone(f.status)}>{STATE_LABEL[f.status] ?? f.status}</Pill>;
+}
+
 const money = (v: number | null | undefined, d = 0) =>
   v == null || Number.isNaN(v) ? "–" : (v < 0 ? "−$" : "$") + Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: d, minimumFractionDigits: d });
 const num = (v: number | null | undefined, d = 2) => (v == null || Number.isNaN(v) ? "–" : v.toLocaleString("en-US", { maximumFractionDigits: d, minimumFractionDigits: d }));
@@ -162,7 +167,7 @@ async function stageTicket(body: Record<string, unknown>): Promise<string> {
 }
 
 // ------------------------------------------------------------------ markets
-type Fam = { family?: string; key?: string; label: string; status: string; size?: string; why: string; flips?: string | null; desk?: string };
+type Fam = { family?: string; key?: string; label: string; status: string; reference?: boolean; size?: string; why: string; flips?: string | null; desk?: string };
 type Markets = {
   vol: { vix: number | null; vix3m: number | null; vix9d: number | null; term: number | null; front: number | null; src: string; asof: string };
   vol_shape?: string; spy: { close: number | null; sma50: number | null; sma200: number | null; vs50_pct?: number; above50: boolean | null; spark?: number[]; date: string | null; chg_pct?: number | null };
@@ -260,7 +265,7 @@ function MarketsPage() {
               <section className="ws-card">
                 <div className="ws-card-h"><h2>Stock strategies (Desk)</h2><Pill tone={stateTone(d.stocks.state)}>{STATE_LABEL[d.stocks.state]}</Pill></div>
                 <table className="ws-table"><tbody>
-                  {d.stocks.families.map((f) => <tr key={f.key} title={f.why}><td>{f.label}</td><td><Pill tone={stateTone(f.status)}>{STATE_LABEL[f.status]}</Pill></td><td className="ws-dim ws-clip">{f.why}</td></tr>)}
+                  {d.stocks.families.map((f) => <tr key={f.key} title={f.why}><td>{f.label}</td><td><FamPill f={f} /></td><td className="ws-dim ws-clip">{f.why}</td></tr>)}
                   {d.stocks.rejected.map((f) => <tr key={f.key} title={f.why}><td className="ws-dim">{f.label}</td><td><Pill tone="n">REJECTED</Pill></td><td className="ws-dim ws-clip">{f.why}</td></tr>)}
                 </tbody></table>
               </section>
@@ -268,7 +273,7 @@ function MarketsPage() {
                 <div className="ws-card-h"><h2>Exit / manage alerts</h2>{d.positions_demo && <Pill tone="a">DEMO book</Pill>}</div>
                 {d.exit_alerts.length === 0 ? <div className="ws-empty">No open position is at a target, stop or regime exit.</div> : (
                   <table className="ws-table"><tbody>
-                    {d.exit_alerts.map((a) => <tr key={a.id}><td><a href={`/${a.workspace}/${a.workspace === "index" ? "manage" : "manage"}`}>{a.name}</a><div className="ws-dim">{a.account}</div></td>
+                    {d.exit_alerts.map((a) => <tr key={a.id}><td><a href={`/${a.workspace}/manage`}>{a.name}</a><div className="ws-dim">{a.account}</div></td>
                       <td className={((a.total_pct ?? 0) >= 0) ? "up" : "dn"}>{pct(a.total_pct)}</td>
                       <td>{a.flags.map((f, i) => <Pill key={i} tone={f.tone} title={f.text}>{f.kind}</Pill>)}</td></tr>)}
                   </tbody></table>
@@ -333,8 +338,8 @@ function ManageView({ kind, account }: { kind: "index" | "stocks"; account: stri
   const [d, setD] = useState<Manage | null>(null);
   const [sel, setSel] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
-  const load = useCallback(() => getJSON<Manage>(`/api/workspaces/${kind}/manage?account=All`).then(setD).catch((e) => setMsg(String(e.message ?? e))), [kind]);
-  useEffect(() => { void load(); }, [load]);
+  const load = useCallback(() => getJSON<Manage>(`/api/workspaces/${kind}/manage?account=${encodeURIComponent(account || "All")}`).then(setD).catch((e) => setMsg(String(e.message ?? e))), [kind, account]);
+  useEffect(() => { void load(); }, [load, account]);
   const rows = d?.rows ?? [];
   const cur = rows.find((r) => r.id === sel) ?? rows[0];
   const closeStage = async () => {
@@ -409,8 +414,8 @@ function IndexNew({ account }: { account: string }) {
   return (
     <>
       <RegimeStrip eff={d?.regime} ws="index" reload={load} extra={<>
-        <button className="ws-btn primary" disabled={!!busy || !!sd} onClick={() => scan("SPX")}>{busy === "SPX" ? "Scanning…" : "Scan SPX"}</button>
-        <button className="ws-btn primary" disabled={!!busy || !!sd} onClick={() => scan("RUT")}>{busy === "RUT" ? "Scanning…" : "Scan RUT"}</button>
+        <button className="ws-btn primary" disabled={!!busy || !!sd} onClick={() => scan("SPX", inspect)}>{busy === "SPX" ? "Scanning…" : "Scan SPX"}</button>
+        <button className="ws-btn primary" disabled={!!busy || !!sd} onClick={() => scan("RUT", inspect)}>{busy === "RUT" ? "Scanning…" : "Scan RUT"}</button>
       </>} />
       {d?.stand_down && (
         <div className="ws-banner r big">
@@ -471,7 +476,7 @@ function IndexPage() {
 
 type ScreenRow = { ticker: string; state: string; close: number; score: number; iv: number | null; hv20: number | null; iv_regime: string; iv_basis: string; rs20: number | null; rvol: number | null; pos20: number | null; pick: string | null; pick_label: string | null; backups: { key: string; label: string }[]; why: string; spark: number[]; date: string };
 type Screen = { regime: Eff; rows: ScreenRow[]; eligible: number; screened: number; no_bars_n: number; lists: string[]; available_lists: Record<string, number>; families: Fam[]; clocks: Clocks; tws: { label: string; connected: boolean }; took_ms: number; basis: string; stand_down: boolean };
-type Strat = { key: string; label: string; note: string; legs: Leg[]; shares: number; net: number; net_usd: number; profile: Profile; smsf?: { status: string; note: string } | null; clash_blocked: boolean; clash_status: string; regime_status?: string | null; regime_why?: string | null; stage: Record<string, unknown> };
+type Strat = { key: string; label: string; note: string; legs: Leg[]; shares: number; net: number; net_usd: number; profile: Profile; smsf?: { status: string; note: string } | null; clash_blocked: boolean; clash_status: string; reference?: boolean; regime_status?: string | null; regime_why?: string | null; stage: Record<string, unknown> };
 type StockProf = { status: string; why?: string; ticker: string; spot: number; bar_date: string; chart_state: string; hv20: number | null; iv: number | null; pick: string | null; pick_label: string | null; pick_why: string; selected: string; badge: { kind: string; text: string }; strategies: Strat[]; regime: Eff };
 
 function StocksScreen({ account, onOpen }: { account: string; onOpen: (t: string, s?: string | null) => void }) {
@@ -519,7 +524,7 @@ function StocksScreen({ account, onOpen }: { account: string; onOpen: (t: string
         </section>
         <section className="ws-card">
           <div className="ws-card-h"><h2>Desk strategies now</h2></div>
-          <table className="ws-table"><tbody>{(d?.families ?? []).map((f) => <tr key={f.key} title={f.why}><td>{f.label}</td><td><Pill tone={stateTone(f.status)}>{STATE_LABEL[f.status]}</Pill></td></tr>)}</tbody></table>
+          <table className="ws-table"><tbody>{(d?.families ?? []).map((f) => <tr key={f.key} title={f.why}><td>{f.label}</td><td><FamPill f={f} /></td></tr>)}</tbody></table>
         </section>
       </div>
     </>
@@ -536,6 +541,7 @@ function StockProfile({ account, ticker, strat, onBack }: { account: string; tic
     getJSON<StockProf>(`/api/workspaces/stocks/profile/${encodeURIComponent(ticker)}?account=${account}${strat ? "&strategy=" + strat : ""}`).then((x) => { setD(x); setKey(x.selected); }).catch((e) => setMsg(String(e.message ?? e)));
   }, [ticker, strat, account]);
   const cur = d?.strategies.find((s) => s.key === key) ?? d?.strategies[0];
+  const modelled = d?.badge.kind !== "live";
   const stage = async () => { if (cur) setMsg(await stageTicket({ ...cur.stage, account })); };
   return (
     <>
@@ -553,7 +559,7 @@ function StockProfile({ account, ticker, strat, onBack }: { account: string; tic
       {d && d.status === "ok" && (
         <div className="ws-split">
           <RiskProfile p={cur?.profile} title={`Risk profile · ${d.ticker} · ${cur?.label ?? ""}`} sub={`spot ${num(d.spot)} (${d.bar_date}) · ${cur ? (cur.net >= 0 ? "debit " : "credit ") + money(Math.abs(cur.net_usd)) : ""}`} legs={cur?.legs} shares={cur?.shares}
-            extra={cur && <button className="ws-btn stage" disabled={cur.clash_blocked || cur.smsf?.status === "Blocked" || !!cur.shares} onClick={stage} title={cur.shares ? "Collar includes shares: stage the option legs manually in TWS" : "Create a Stage ticket (transmit off)"}>{cur.clash_blocked ? "Blocked: clash" : "Stage (transmit off)"}</button>} />
+            extra={cur && <button className="ws-btn stage" disabled={modelled || cur.clash_blocked || cur.smsf?.status === "Blocked" || !!cur.shares} onClick={stage} title={modelled ? "MODELLED prices: connect TWS and load the live chain before staging" : cur.shares ? "Collar includes shares: stage the option legs manually in TWS" : "Create a Stage ticket (transmit off)"}>{modelled ? "Modelled — connect TWS to stage" : cur.clash_blocked ? "Blocked: clash" : cur.smsf?.status === "Blocked" ? "Blocked: SMSF" : "Stage (transmit off)"}</button>} />
           <section className="ws-card">
             <div className="ws-card-h"><h2>{d.ticker} · Desk strategies</h2><span className="ws-sub">{d.chart_state}</span></div>
             <div className="ws-pad ws-dim">Markets pick: <b>{d.pick_label ?? "none"}</b> · {d.pick_why} · HV20 {num(d.hv20, 0)}%{d.iv != null ? ` · IV ${num(d.iv, 0)}%` : ""}</div>
@@ -564,7 +570,7 @@ function StockProfile({ account, ticker, strat, onBack }: { account: string; tic
                   <td><b>{s.label}</b>{s.key === d.pick && <Pill tone="b">#1</Pill>}<div className="ws-dim">{s.legs.map((l) => `${l.qty > 0 ? "+" : "−"}${Math.abs(l.qty)} ${num(l.strike, 1)}${l.right}`).join(" ")}</div></td>
                   <td>{money(s.net_usd)}</td>
                   <td className="dn">{money(s.profile?.max_loss)}</td>
-                  <td>{s.regime_status && <Pill tone={stateTone(s.regime_status)} title={s.regime_why ?? ""}>{STATE_LABEL[s.regime_status]}</Pill>}{s.smsf && s.smsf.status !== "Allowed" && <Pill tone="a" title={s.smsf.note}>SMSF {s.smsf.status}</Pill>}</td>
+                  <td>{s.regime_status && (s.reference && s.regime_status === "allowed" ? <Pill tone="b" title={"Reference playbook (not hub-tested). " + (s.regime_why ?? "")}>REFERENCE</Pill> : <Pill tone={stateTone(s.regime_status)} title={s.regime_why ?? ""}>{STATE_LABEL[s.regime_status]}</Pill>)}{s.smsf && s.smsf.status !== "Allowed" && <Pill tone="a" title={s.smsf.note}>SMSF {s.smsf.status}</Pill>}</td>
                 </tr>))}</tbody>
             </table>
             {cur && <div className="ws-note">{cur.note}. Clash check (all accounts): {cur.clash_status.replace("_", " ")}.</div>}

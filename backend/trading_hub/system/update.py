@@ -416,12 +416,33 @@ def _after_close(t: datetime) -> bool:
     return t >= bell
 
 
+_pos: dict = {"up": False, "runs": 0, "last": None}
+
+
+def positions_only_plan(st) -> tuple[str, list[str]] | None:
+    """Default mode: ("startup-positions" | "tws-connect-positions", ["positions"]) on the first tick with TWS up and on
+    every reconnect; None otherwise. Never plans chain, FLY, held-chain or idea steps."""
+    up = _tws_up(st)
+    was = _pos["up"]
+    _pos["up"] = up
+    if up and not was:
+        src = "startup-positions" if _pos["runs"] == 0 else "tws-connect-positions"
+        _pos["runs"] += 1
+        return src, ["positions"]
+    return None
+
+
 async def loop() -> None:
     """Checks every 15 s (the first minutes) then once a minute whether an automatic update is due (auto_plan)."""
     while True:
         try:
             st = state.get()
-            plan = auto_plan(st) if not _lock.locked() and legacy_auto(st.settings) else None
+            if legacy_auto(st.settings):
+                plan = auto_plan(st) if not _lock.locked() else None
+            else:
+                # Option A (18 Dec 2026): slow chain steps stay off, but the fast read-only positions cycle runs once
+                # on startup and again each time TWS (re)connects, so positions, risk and clash checks are live.
+                plan = positions_only_plan(st) if not _lock.locked() else None
             if plan:
                 src, keys = plan
                 if keys is None:
