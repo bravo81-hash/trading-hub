@@ -6,6 +6,7 @@ param([int]$Port = 8800)
 $root     = Split-Path $PSScriptRoot -Parent
 $backend  = Join-Path $root 'backend'
 $url      = "http://127.0.0.1:$Port/"
+$openUrl  = "${url}markets"
 $watch    = @('tws', 'ibgateway', 'TradingView')   # process names (TradingView desktop app)
 $settle   = @{ tws = 90; ibgateway = 90; TradingView = 5 }   # seconds to wait after the app starts
 $interval = 5                       # seconds between checks
@@ -51,7 +52,7 @@ while ($true) {
             # timezone (TWS Matcher lesson), so wait before the hub talks to it. TradingView needs no wait:
             # the hub starts at once and connects to TWS whenever TWS is up.
             Start-Sleep -Seconds $settle[$p]
-            if (Start-Hub) { Start-Staging; Start-Process $url; $lastOpen = Get-Date }
+            if (Start-Hub) { Start-Staging; Start-Process $openUrl; $lastOpen = Get-Date }
         }
         $was[$p] = $running
     }

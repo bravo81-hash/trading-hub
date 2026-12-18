@@ -6,6 +6,7 @@ param([int]$Port = 8800)
 $root    = Split-Path $PSScriptRoot -Parent
 $backend = Join-Path $root 'backend'
 $url     = "http://127.0.0.1:$Port/"
+$openUrl = "${url}markets"
 
 function Test-Hub {
     try { (Invoke-WebRequest -UseBasicParsing "${url}api/health" -TimeoutSec 5).StatusCode -eq 200 } catch { $false }
@@ -32,4 +33,4 @@ if (-not (Test-Hub)) {
         exit 1
     }
 }
-Start-Process $url
+Start-Process $openUrl
