@@ -408,7 +408,9 @@ async def auto_loop() -> None:
     """Keeps the Index board on live quotes while the US session is open and TWS is connected."""
     while True:
         try:
-            await auto_tick()
+            from trading_hub.system import update as _upd
+            if _upd.legacy_auto(state.get().settings):   # 18 Dec: off by default (workspaces.legacy_auto_refresh)
+                await auto_tick()
         except HTTPException as e:
             log.warning("auto index chain: %s", e.detail)
         except Exception:  # noqa: BLE001 - logged; the next minute tries again

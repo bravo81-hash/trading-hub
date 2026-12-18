@@ -88,6 +88,14 @@ def cfg(settings: dict) -> dict:
             "closed_min": int(c.get("closed_min", 60))}
 
 
+def legacy_auto(settings: dict | None) -> bool:
+    """18 Dec 2026 (three workspaces): the automatic refreshes on start, on the first TWS connect, after the close and
+    on the timer (and the Index chain auto-loop) are OFF unless settings say workspaces.legacy_auto_refresh: true.
+    They queued TWS chain steps for minutes while Bhavik waited in his last-hour window. Manual Refresh buttons and
+    POST /api/system/update are unchanged. Only the scheduler loop reads this; auto_plan() itself is unchanged."""
+    return bool(((settings or {}).get("workspaces") or {}).get("legacy_auto_refresh", False))
+
+
 def _tws_up(st) -> bool:
     return bool(st.tws and st.tws.status.connected and st.tws.ib is not None)
 
@@ -408,12 +416,33 @@ def _after_close(t: datetime) -> bool:
     return t >= bell
 
 
+_pos: dict = {"up": False, "runs": 0, "last": None}
+
+
+def positions_only_plan(st) -> tuple[str, list[str]] | None:
+    """Default mode: ("startup-positions" | "tws-connect-positions", ["positions"]) on the first tick with TWS up and on
+    every reconnect; None otherwise. Never plans chain, FLY, held-chain or idea steps."""
+    up = _tws_up(st)
+    was = _pos["up"]
+    _pos["up"] = up
+    if up and not was:
+        src = "startup-positions" if _pos["runs"] == 0 else "tws-connect-positions"
+        _pos["runs"] += 1
+        return src, ["positions"]
+    return None
+
+
 async def loop() -> None:
     """Checks every 15 s (the first minutes) then once a minute whether an automatic update is due (auto_plan)."""
     while True:
         try:
             st = state.get()
-            plan = auto_plan(st) if not _lock.locked() else None
+            if legacy_auto(st.settings):
+                plan = auto_plan(st) if not _lock.locked() else None
+            else:
+                # Option A (18 Dec 2026): slow chain steps stay off, but the fast read-only positions cycle runs once
+                # on startup and again each time TWS (re)connects, so positions, risk and clash checks are live.
+                plan = positions_only_plan(st) if not _lock.locked() else None
             if plan:
                 src, keys = plan
                 if keys is None:

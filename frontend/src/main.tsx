@@ -14,8 +14,17 @@ window.addEventListener("vite:preloadError", (e) => {
 });
 window.setTimeout(() => { try { sessionStorage.removeItem("hub:reloaded"); } catch { /* ignore */ } }, 30_000);
 
-ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>,
-);
+// 18 Dec 2026: /markets, /index and /stocks are three separate workspaces (own bundle, no hub shell, no refresh-all).
+const wsPath = window.location.pathname.replace(/\/+$/, "");
+const isWorkspace = ["/markets", "/index", "/stocks"].some((p) => wsPath === p || wsPath.startsWith(p + "/"));
+if (isWorkspace) {
+  void Promise.all([import("./workspaces/Workspaces"), import("@fontsource-variable/inter")]).then(([m]) => {
+    ReactDOM.createRoot(document.getElementById("root")!).render(<m.default path={wsPath} />);
+  });
+} else {
+  ReactDOM.createRoot(document.getElementById("root")!).render(
+    <React.StrictMode>
+      <App />
+    </React.StrictMode>,
+  );
+}
