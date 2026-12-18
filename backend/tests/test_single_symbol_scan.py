@@ -190,3 +190,18 @@ def test_no_target_blank_on_internal_workspace_navigation():
     assert 'target="_blank"' not in top_bar
     assert 'target="_blank"' not in workspaces
     assert "Scan FLY" in workspaces
+
+
+def test_desk_page_has_same_tab_links_back_to_workspaces(client):
+    """/desk is a standalone page: it must link back to Markets, Index, Stocks and the Full Hub in the same tab."""
+    import re
+    html = (REPO / "backend" / "trading_hub" / "static" / "desk.html").read_text(encoding="utf-8")
+    m = re.search(r'<nav class="hub-ws-nav"[^>]*>(.*?)</nav>', html, re.S)
+    assert m, "desk.html has no workspace navigation strip"
+    nav = m.group(1)
+    for href in ("/markets", "/index", "/stocks", "/#session"):
+        assert f'href="{href}"' in nav, href
+    assert 'href="/desk"' in nav and 'aria-current="page"' in nav
+    assert "_blank" not in nav
+    served = client.get("/desk")
+    assert served.status_code == 200 and 'class="hub-ws-nav"' in served.text

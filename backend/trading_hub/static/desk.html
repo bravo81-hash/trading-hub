@@ -53,6 +53,40 @@ html, body {
   min-height: 100vh;
 }
 
+/* Workspace navigation (19 Dec 2026): same-tab links back to the hub workspaces */
+.hub-ws-nav {
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 13px;
+}
+.hub-ws-nav .hub-ws-label {
+  color: var(--mute);
+  font-weight: 700;
+  margin-right: 6px;
+  white-space: nowrap;
+}
+.hub-ws-nav a {
+  color: var(--text-2);
+  text-decoration: none;
+  padding: 5px 11px;
+  border: 1px solid var(--border-hi);
+  border-radius: 8px;
+  background: var(--surface);
+  font-weight: 650;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.hub-ws-nav a:hover { color: var(--text); border-color: var(--sky-bd); }
+.hub-ws-nav a.on {
+  color: var(--text);
+  border-color: var(--sky);
+  background: var(--sky-bg);
+}
+
 /* Sticky Command Header */
 .topbar {
   position: sticky;
@@ -1034,6 +1068,14 @@ a:hover { text-decoration: underline; }
 <body>
 
 <header class="topbar">
+  <nav class="hub-ws-nav" aria-label="Trading Hub workspaces">
+    <span class="hub-ws-label">◆ Trading Hub</span>
+    <a href="/markets">Markets</a>
+    <a href="/index">Index · SPX / RUT</a>
+    <a href="/stocks">Stocks</a>
+    <a href="/desk" class="on" aria-current="page">Desk HTML</a>
+    <a href="/#session">Full Hub</a>
+  </nav>
   <div class="brand">
     <span class="brand-dot"></span>
     <h1>Live Options Playbook</h1>
