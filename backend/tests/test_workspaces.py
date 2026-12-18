@@ -325,12 +325,12 @@ def test_startup_positions_only_refresh_while_chains_stay_off(monkeypatch):
     assert U.legacy_auto(st.settings) is False
     monkeypatch.setattr(U, "_tws_up", lambda st: True)
     U._pos.update(up=False, runs=0)
-    assert U.positions_only_plan(st) == ("startup-positions", ["positions"])
+    assert U.positions_only_plan(st) == ("startup-positions", ["positions", "risk"])
     assert U.positions_only_plan(st) is None          # stays connected: no repeat
     monkeypatch.setattr(U, "_tws_up", lambda st: False)
     assert U.positions_only_plan(st) is None
     monkeypatch.setattr(U, "_tws_up", lambda st: True)
-    assert U.positions_only_plan(st) == ("tws-connect-positions", ["positions"])
+    assert U.positions_only_plan(st) == ("tws-connect-positions", ["positions", "risk"])
     assert U.positions_only_plan(st) is None
 
 
@@ -346,3 +346,50 @@ def test_stage_refuses_new_index_trades_during_stand_down_but_allows_closes(clie
     ok = client.post("/api/workspaces/stage", json={**body, "name": "Close test", "closing": True}, headers=H)
     assert "STAND DOWN" not in ok.text
     client.post("/api/workspaces/regime-override", json={"workspace": "index", "value": None}, headers=H)
+
+
+def test_startup_plan_is_positions_then_risk_and_no_chain_steps(monkeypatch):
+    from trading_hub.system import update as U
+    monkeypatch.setattr(U, "_tws_up", lambda st: True)
+    U._pos.update(up=False, runs=0)
+    src, keys = U.positions_only_plan(state.get())
+    assert keys == ["positions", "risk"]
+    assert not {"index_chain", "held_chains", "fly_chains", "expected", "find"} & set(keys)
+
+
+def test_positions_cache_does_not_stay_missing_after_marks_arrive(client, demo_book, monkeypatch):
+    from trading_hub.risk import inputs
+    st = state.get()
+    real = inputs.current
+    monkeypatch.setattr(inputs, "current", lambda st: None)
+    W.invalidate()
+    assert W.positions(st)["status"] == "missing"
+    monkeypatch.setattr(inputs, "current", real)
+    assert W.positions(st)["status"] == "ok"          # within the TTL, the stale "missing" is dropped
+    d = client.get("/api/workspaces/index/manage?account=All").json()
+    assert d["status"] == "ok" and len(d["rows"]) >= 3
+
+
+def test_manage_refresh_endpoint(client, demo_book, monkeypatch):
+    from trading_hub.api import positions as P
+    from trading_hub.api import risk as R
+    assert client.post("/api/workspaces/manage/refresh").status_code == 403
+    off = client.post("/api/workspaces/manage/refresh?account=All", headers=H).json()
+    assert off["ok"] is False and "TWS is not connected" in off["error"]
+    assert "index" in off and "stocks" in off
+
+    calls = []
+
+    async def pos():
+        calls.append("positions")
+        return {}
+
+    async def risk():
+        calls.append("risk")
+        return {}
+    monkeypatch.setattr(P, "check_now", pos)
+    monkeypatch.setattr(R, "check_now", risk)
+    monkeypatch.setattr(W, "tws_status", lambda st: {"connected": True, "label": "LIVE", "detail": None})
+    on = client.post("/api/workspaces/manage/refresh?account=All", headers=H).json()
+    assert on["ok"] is True and calls == ["positions", "risk"]
+    assert on["index"]["status"] == "ok" and len(on["index"]["rows"]) >= 3

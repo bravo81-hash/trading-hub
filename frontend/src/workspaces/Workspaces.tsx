@@ -340,6 +340,16 @@ function ManageView({ kind, account }: { kind: "index" | "stocks"; account: stri
   const [msg, setMsg] = useState<string | null>(null);
   const load = useCallback(() => getJSON<Manage>(`/api/workspaces/${kind}/manage?account=${encodeURIComponent(account || "All")}`).then(setD).catch((e) => setMsg(String(e.message ?? e))), [kind, account]);
   useEffect(() => { void load(); }, [load, account]);
+  const [refreshing, setRefreshing] = useState(false);
+  const refreshMarks = async () => {
+    setRefreshing(true); setMsg(null);
+    try {
+      const r = await postJSON<{ ok: boolean; error?: string | null; index: Manage; stocks: Manage }>(`/api/workspaces/manage/refresh?account=${encodeURIComponent(account || "All")}`, {});
+      setD(kind === "index" ? r.index : r.stocks);
+      if (!r.ok && r.error) setMsg(r.error);
+    } catch (e) { setMsg("Refresh failed: " + (e as Error).message); await load(); }
+    setRefreshing(false);
+  };
   const rows = d?.rows ?? [];
   const cur = rows.find((r) => r.id === sel) ?? rows[0];
   const closeStage = async () => {
@@ -351,7 +361,7 @@ function ManageView({ kind, account }: { kind: "index" | "stocks"; account: stri
   };
   return (
     <>
-      <RegimeStrip eff={d?.regime} ws={kind} reload={load} extra={<button className="ws-btn" onClick={load}>Reload</button>} />
+      <RegimeStrip eff={d?.regime} ws={kind} reload={load} extra={<button className="ws-btn" disabled={refreshing} onClick={refreshMarks} title="Fetch fresh positions and option marks from TWS (read-only)">{refreshing ? "Refreshing…" : "Reload"}</button>} />
       <div className="ws-split">
         <RiskProfile p={cur?.profile} title={cur ? `Risk profile · ${cur.name}` : "Risk profile"} sub={cur ? `${cur.account} · spot ${num(cur.spot)}${d?.demo ? " · DEMO book" : ""}` : ""} legs={cur?.legs}
           extra={cur && <button className="ws-btn stage" onClick={closeStage} title="Creates a Stage ticket that closes this trade. Nothing is transmitted.">Stage close (transmit off)</button>} />

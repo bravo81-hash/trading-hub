@@ -420,7 +420,7 @@ _pos: dict = {"up": False, "runs": 0, "last": None}
 
 
 def positions_only_plan(st) -> tuple[str, list[str]] | None:
-    """Default mode: ("startup-positions" | "tws-connect-positions", ["positions"]) on the first tick with TWS up and on
+    """Default mode: ("startup-positions" | "tws-connect-positions", ["positions", "risk"]) on the first tick with TWS up and on
     every reconnect; None otherwise. Never plans chain, FLY, held-chain or idea steps."""
     up = _tws_up(st)
     was = _pos["up"]
@@ -428,7 +428,7 @@ def positions_only_plan(st) -> tuple[str, list[str]] | None:
     if up and not was:
         src = "startup-positions" if _pos["runs"] == 0 else "tws-connect-positions"
         _pos["runs"] += 1
-        return src, ["positions"]
+        return src, ["positions", "risk"]   # risk = option marks + Greeks: fills risk_inputs for the Manage views
     return None
 
 

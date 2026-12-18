@@ -255,10 +255,13 @@ def positions(st, refresh: bool = False) -> dict:
     """Shared PositionsCache: the Risk inputs (live marks, or the labelled demo book) priced by the risk model."""
     from trading_hub.api import risk_trades
     from trading_hub.risk import graph, inputs, plans
-    with _LOCK:
-        if not refresh and _POS["data"] is not None and time.time() - _POS["at"] <= POSITIONS_TTL_S:
-            return _POS["data"]
     data = _safe(inputs.current, st)
+    with _LOCK:
+        cached = _POS["data"]
+        if not refresh and cached is not None and time.time() - _POS["at"] <= POSITIONS_TTL_S:
+            # a cached "missing" must not hide marks that arrived since (startup positions + risk refresh)
+            if not (cached.get("status") == "missing" and data):
+                return cached
     if not data:
         out = {"status": "missing", "why": "No option marks yet: connect TWS (read-only) and run Positions / Risk.",
                "trades": [], "demo": False, "plans": {}}
