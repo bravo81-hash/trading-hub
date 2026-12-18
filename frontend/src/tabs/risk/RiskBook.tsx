@@ -35,7 +35,7 @@ export default function RiskBook({ sub, groups, children }: { sub: string; group
   const load = useCallback(() => {
     getJSON<RiskResponse>("/api/risk").then((d) => { setData(d); setErr(null); }).catch((e) => setErr(String(e.message ?? e)));
   }, []);
-  useEffect(() => { load(); const id = window.setInterval(load, 60_000); return () => window.clearInterval(id); }, [load, refreshTick]);
+  useEffect(() => { load(); const id = window.setInterval(() => { if (!document.hidden) load(); }, 60_000); return () => window.clearInterval(id); }, [load, refreshTick]);
 
   const checkNow = () => {
     setBusy(true);

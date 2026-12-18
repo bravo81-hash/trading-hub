@@ -35,7 +35,7 @@ export default function PositionsTab() {
   const load = useCallback(() => {
     getJSON<PositionsResponse>("/api/positions").then((d) => { setData(d); setErr(null); }).catch((e) => setErr(String(e.message ?? e)));
   }, []);
-  useEffect(() => { load(); const id = window.setInterval(load, 30_000); return () => window.clearInterval(id); }, [load, refreshTick]);
+  useEffect(() => { load(); const id = window.setInterval(() => { if (!document.hidden) load(); }, 30_000); return () => window.clearInterval(id); }, [load, refreshTick]);
 
   const checkNow = () => {
     setBusy(true);

@@ -67,7 +67,7 @@ export function useRisk<T>(path: string, params: Record<string, string | number 
   const load = useCallback(() => {
     getJSON<T>(url).then((d) => { setData(d); setErr(null); }).catch((e) => setErr(String(e.message ?? e)));
   }, [url]);
-  useEffect(() => { load(); const id = window.setInterval(load, 60_000); return () => window.clearInterval(id); }, [load, tick]);
+  useEffect(() => { load(); const id = window.setInterval(() => { if (!document.hidden) load(); }, 60_000); return () => window.clearInterval(id); }, [load, tick]);
   return { data, err, reload: load };
 }
 

@@ -34,7 +34,7 @@ export function PnlView({ sub }: { sub: "today" | "history" }) {
   const load = useCallback(() => {
     getJSON<PnlResponse>("/api/pnl").then((d) => { setData(d); setErr(null); }).catch((e) => setErr(String(e.message ?? e)));
   }, []);
-  useEffect(() => { load(); const id = window.setInterval(load, 60_000); return () => window.clearInterval(id); }, [load, refreshTick]);
+  useEffect(() => { load(); const id = window.setInterval(() => { if (!document.hidden) load(); }, 60_000); return () => window.clearInterval(id); }, [load, refreshTick]);
   const run = (what: "check" | "flex") => {
     setBusy(what);
     postJSON(what === "check" ? "/api/pnl/check" : "/api/pnl/flex").then(() => { load(); setErr(null); })

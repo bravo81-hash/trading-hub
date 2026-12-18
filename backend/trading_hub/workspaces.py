@@ -500,12 +500,16 @@ def index_new(st, account: str | None = None, sym: str | None = None, scanned: b
                 "why": "STAND DOWN: " + eff["why"] + ". No option chain scan was run."}
     if not scanned:
         return {**base, "stand_down": False, "scanned": False, "rows": [],
-                "why": "Press Scan SPX or Scan RUT to load candidates from the last chain build."}
+                "why": "Press Scan SPX, Scan RUT, or Scan FLY to load candidates."}
     t0 = time.perf_counter()
     b = _board_rows(st, account)
     rows = [dict(r) for r in (b.get("rows") or [])]
     if sym:
-        rows = [r for r in rows if str(r.get("sym")).upper().startswith(sym.upper())]
+        su = sym.upper()
+        if su == "FLY":
+            rows = [r for r in rows if r.get("family") in FLY_FAMILIES]
+        else:
+            rows = [r for r in rows if str(r.get("sym")).upper().startswith(su)]
     clash = _clash_all_accounts(st, rows)
     fam_status = {f["family"]: f["status"] for f in reg["index"]["families"]}
     acct = (account or "MGN").upper()
@@ -530,33 +534,44 @@ def index_new(st, account: str | None = None, sym: str | None = None, scanned: b
             "why": None if out else "No candidates in the last board build: fetch the SPX/RUT chains (Scan with TWS connected)."}
 
 
+FLY_FAMILIES = ("fly", "put_bwb", "put_cal", "call_cal")
+SCAN_MODES = ("SPX", "RUT", "FLY")
+
+
 async def index_scan(st, sym: str, account: str | None, override_scan: bool = False) -> dict:
-    """On-demand: refresh the SPX/RUT + FLY chains from TWS when connected, then return candidates."""
+    """On-demand single-scope scan: SPX fetches only SPX, RUT fetches only RUT, FLY fetches only SPX FLY chains."""
+    sym = str(sym or "SPX").upper()
     reg = regime(st)
     eff = effective(reg, "index")
     if eff["state"] == "stand_down" and not override_scan:
         return index_new(st, account, sym, scanned=False)
+    t_scan = time.perf_counter()
     fetched, errors = [], []
     if tws_status(st)["connected"]:
         from trading_hub.api import index as I
-        try:
-            await I.refresh_index_chain()
-            fetched.append("index_chain")
-        except Exception as e:  # noqa: BLE001
-            errors.append(f"index chain: {getattr(e, 'detail', e)}")
-        for s in ("fly", "put_bwb", "put_cal", "call_cal"):
+        if sym == "FLY":
+            for s in FLY_FAMILIES:
+                try:
+                    await I.refresh_fly_chain(s, account)
+                    fetched.append(s)
+                except Exception as e:  # noqa: BLE001
+                    errors.append(f"{s}: {getattr(e, 'detail', e)}")
+        else:
             try:
-                await I.refresh_fly_chain(s, None)
-                fetched.append(s)
+                await I.refresh_index_chain(symbols=(sym,))
+                fetched.append(sym)
             except Exception as e:  # noqa: BLE001
-                errors.append(f"{s}: {getattr(e, 'detail', e)}")
+                errors.append(f"{sym} chain: {getattr(e, 'detail', e)}")
         invalidate()
+    scan_s = round(time.perf_counter() - t_scan, 1)
     out = index_new(st, account, sym, scanned=True, inspect=override_scan)
     if override_scan and eff["state"] == "stand_down":
         out["inspected"] = True   # Override: inspect anyway. Viewing only; the regime stays STAND DOWN.
     out["fetched"] = fetched
     out["fetch_errors"] = errors
-    out["chain_source"] = "TWS (just fetched)" if fetched else "last saved chain build (TWS offline: no fetch)"
+    out["scanned_sym"] = sym
+    out["scan_s"] = scan_s
+    out["chain_source"] = f"TWS ({sym} fetched in {scan_s:.1f} s)" if fetched else "last saved chain build (TWS offline: no fetch)"
     return out
 
 

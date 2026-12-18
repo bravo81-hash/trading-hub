@@ -52,8 +52,11 @@ export default function App() {
       .then((b) => { if (live) setBadges(Object.fromEntries(Object.entries(b).filter(([, v]) => typeof v === "number" && v > 0)) as Record<string, number>); })
       .catch(() => { /* no badges while the hub is unreachable */ });
     load();
-    const id = setInterval(load, 60_000);
-    return () => { live = false; clearInterval(id); };
+    const poll = () => { if (!document.hidden) load(); };
+    const id = setInterval(poll, 60_000);
+    const onVis = () => { if (!document.hidden) load(); };
+    document.addEventListener("visibilitychange", onVis);
+    return () => { live = false; clearInterval(id); document.removeEventListener("visibilitychange", onVis); };
   }, [tick]);
   const [, toggleTheme] = useTheme();
   // When the last-hour window opens while the page is open, go to Session once (Bhavik 5 Dec 2026).
@@ -79,8 +82,11 @@ export default function App() {
       getJSON<SourcesPayload>("/api/system/sources").then(setFresh).catch(() => setFresh(null));
     };
     load();
-    const id = window.setInterval(load, 30_000);
-    return () => window.clearInterval(id);
+    const poll = () => { if (!document.hidden) load(); };
+    const id = window.setInterval(poll, 30_000);
+    const onVis = () => { if (!document.hidden) load(); };
+    document.addEventListener("visibilitychange", onVis);
+    return () => { window.clearInterval(id); document.removeEventListener("visibilitychange", onVis); };
   }, [tick]);
 
   const tab = route.tab && (KNOWN.has(route.tab) || route.tab === "kit") ? route.tab : shell?.landing ?? "session";

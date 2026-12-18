@@ -31,7 +31,7 @@ log = logging.getLogger(__name__)
 # The freshness rows that feed a decision. Their state (and last good fetch for the polled-by-refresh ones) is in the key.
 SOURCES = ("index_chain", "cboe", "yahoo", "forexfactory", "tradingview_cal", "fed_fomc", "ibkr_positions", "risk_marks",
            "ibkr_risk", "one_report", "breadth")
-WATCH_OK = ("index_chain", "cboe", "yahoo", "forexfactory", "tradingview_cal", "fed_fomc", "one_report", "breadth")
+WATCH_OK = ("index_chain", "cboe", "yahoo", "forexfactory", "tradingview_cal", "fed_fomc", "breadth")
 FLY = ("fly", "put_bwb", "put_cal", "call_cal")
 
 _LOCK = threading.RLock()          # one build at a time; readers of a finished snapshot never wait on it
@@ -66,6 +66,21 @@ def _meta(store, k: str) -> str | None:
         return None
 
 
+def positions_fingerprint(res: dict | None) -> tuple | None:
+    """Stable content fingerprint of a positions cycle so unchanged 30 s polls do not rebuild the snapshot."""
+    if not isinstance(res, dict):
+        return None
+    legs = tuple(sorted(
+        (str(lg.get("account") or ""), str(lg.get("symbol") or ""), str(lg.get("secType") or lg.get("sec_type") or ""),
+         str(lg.get("expiry") or ""), float(lg.get("strike") or 0), str(lg.get("right") or ""),
+         float(lg.get("qty") if lg.get("qty") is not None else (lg.get("position") or 0)))
+        for lg in (res.get("legs") or []) if isinstance(lg, dict)
+    ))
+    one = res.get("one")
+    one_fp = (one.get("file"), one.get("source_mtime")) if isinstance(one, dict) else (None, res.get("one_error"))
+    return (legs, one_fp, len(res.get("fills_today") or ()))
+
+
 def key(st, now: datetime | None = None) -> tuple:
     """Cheap: what the decision depends on. A new value = a new snapshot."""
     from trading_hub.index import a14
@@ -89,7 +104,7 @@ def key(st, now: datetime | None = None) -> tuple:
         cfg = str(id(st.settings))
     return (clock.us_date(now).isoformat(), clock.session_phase(now), chain_ts, fly,
             _meta(store, "market_refreshed"), _meta(store, "cboe_refreshed"), fr,
-            bool(getattr(tws, "connected", False)), id(st.extras.get("positions")), id(st.extras.get("risk")),
+            bool(getattr(tws, "connected", False)), positions_fingerprint(st.extras.get("positions")), id(st.extras.get("risk")),
             st.extras.get("positions_gen", 0), st.extras.get("risk_gen", 0), cfg,
             id(st.con))
 

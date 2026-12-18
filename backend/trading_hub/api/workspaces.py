@@ -59,8 +59,8 @@ def index_new(account: str | None = None, sym: str | None = Query(None), scanned
 @router.post("/api/workspaces/index/scan", dependencies=TOKEN)
 async def index_scan(body: dict = Body(default={})) -> dict:
     sym = str(body.get("sym") or "SPX").upper()
-    if sym not in W.INDEXES:
-        raise HTTPException(422, "sym must be SPX or RUT")
+    if sym not in W.SCAN_MODES:
+        raise HTTPException(422, "sym must be SPX, RUT, or FLY")
     return await W.index_scan(state.get(), sym, body.get("account"), bool(body.get("override")))
 
 

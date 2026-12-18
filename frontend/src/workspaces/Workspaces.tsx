@@ -54,7 +54,7 @@ const WS = [
 
 function TopBar({ here, clocks, tws, account, setAccount }: { here: string; clocks?: Clocks; tws?: { label: string; connected: boolean; detail?: string | null }; account: string; setAccount: (a: string) => void }) {
   const [tick, setTick] = useState(0);
-  useEffect(() => { const id = window.setInterval(() => setTick((t) => t + 1), 30_000); return () => window.clearInterval(id); }, []);
+  useEffect(() => { const id = window.setInterval(() => { if (!document.hidden) setTick((t) => t + 1); }, 30_000); return () => window.clearInterval(id); }, []);
   const now = useMemo(() => {
     const et = new Date().toLocaleTimeString("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit" });
     const mel = new Date().toLocaleTimeString("en-GB", { timeZone: "Australia/Melbourne", hour: "2-digit", minute: "2-digit" });
@@ -68,10 +68,9 @@ function TopBar({ here, clocks, tws, account, setAccount }: { here: string; cloc
         {WS.map((w) => (
           <span key={w.path} className={`ws-navitem ${here === w.path ? "on" : ""}`}>
             <a href={w.path}>{w.label}</a>
-            <a className="ws-pop" href={w.path} target="_blank" rel="noopener" title={`Open ${w.label} in a new tab / window`} aria-label={`Open ${w.label} in a new tab`}>↗</a>
           </span>
         ))}
-        <span className="ws-navitem"><a href="/desk" target="_blank" rel="noopener">Desk HTML</a><a className="ws-pop" href="/desk" target="_blank" rel="noopener" title="Open the standalone Desk page">↗</a></span>
+        <span className="ws-navitem"><a href="/desk" title="Standalone Desk page">Desk HTML</a></span>
         <span className="ws-navitem"><a href="/#session" title="The full hub (all classic tabs)">Full hub</a></span>
       </nav>
       <span className="ws-spacer" />
@@ -424,8 +423,9 @@ function IndexNew({ account }: { account: string }) {
   return (
     <>
       <RegimeStrip eff={d?.regime} ws="index" reload={load} extra={<>
-        <button className="ws-btn primary" disabled={!!busy || !!sd} onClick={() => scan("SPX", inspect)}>{busy === "SPX" ? "Scanning…" : "Scan SPX"}</button>
-        <button className="ws-btn primary" disabled={!!busy || !!sd} onClick={() => scan("RUT", inspect)}>{busy === "RUT" ? "Scanning…" : "Scan RUT"}</button>
+        <button className="ws-btn primary" disabled={!!busy || !!sd} onClick={() => scan("SPX", inspect)}>{busy === "SPX" ? "Scanning SPX…" : "Scan SPX"}</button>
+        <button className="ws-btn primary" disabled={!!busy || !!sd} onClick={() => scan("RUT", inspect)}>{busy === "RUT" ? "Scanning RUT…" : "Scan RUT"}</button>
+        <button className="ws-btn" disabled={!!busy || !!sd} onClick={() => scan("FLY", inspect)} title="Fetch SPX FLY strategy chains (fly, put BWB, put/call calendars)">{busy === "FLY" ? "Scanning FLY…" : "Scan FLY"}</button>
       </>} />
       {(d?.stand_down || d?.inspected) && (
         <div className="ws-banner r big">
@@ -436,7 +436,7 @@ function IndexNew({ account }: { account: string }) {
       )}
       {msg && <div className="ws-msg">{msg}</div>}
       {!sd && d && !d.scanned && (
-        <div className="ws-card ws-empty tall">Nothing scanned yet. Press <b>Scan SPX</b> or <b>Scan RUT</b>: the scan checks your legs across all linked accounts and reads only the saved chain build (TWS chains refresh only when TWS is connected).</div>
+        <div className="ws-card ws-empty tall">Nothing scanned yet. Press <b>Scan SPX</b>, <b>Scan RUT</b>, or <b>Scan FLY</b>: each button fetches only that symbol or strategy group when TWS is connected, and checks your legs across all linked accounts.</div>
       )}
       {!sd && d?.scanned && (
         <div className="ws-split">

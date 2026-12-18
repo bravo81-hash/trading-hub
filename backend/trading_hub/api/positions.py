@@ -36,9 +36,12 @@ async def check_now() -> dict:
         except Exception as exc:  # noqa: BLE001  reported, not hidden
             st.fresh.failed("ibkr_positions", str(exc))
             raise HTTPException(502, f"IBKR snapshot failed: {exc}") from exc
-    st.extras["positions"] = res
     from trading_hub import snapshot
-    snapshot.bump_input(st, "positions")
+    prev_fp = snapshot.positions_fingerprint(st.extras.get("positions"))
+    new_fp = snapshot.positions_fingerprint(res)
+    st.extras["positions"] = res
+    if prev_fp != new_fp:
+        snapshot.bump_input(st, "positions")
     st.fresh.ok("ibkr_positions")
     if res.get("one"):
         st.fresh.ok("one_report", res["one"]["file"])

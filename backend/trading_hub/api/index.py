@@ -39,10 +39,12 @@ def _chain_meta(st, blob) -> dict:
 _FETCH_LOCK = asyncio.Lock()  # one chain fetch at a time: the auto-refresh and the button share TWS client 50
 
 
-async def refresh_index_chain(dte_min: int = 7, dte_max: int = 110) -> dict:
-    """Fetch the SPX and RUT chain plus live VIX, VIX9D and VIX3M (read-only, client 50) and save it.
-    Raises HTTPException with the reason; used by the button and by auto_loop."""
+async def refresh_index_chain(dte_min: int = 7, dte_max: int = 110,
+                              symbols: tuple[str, ...] | list[str] | None = None) -> dict:
+    """Fetch the requested index chain(s) (default SPX and RUT) plus live VIX, VIX9D and VIX3M (read-only, client 50)
+    and save them, preserving any other already-saved symbol in the stored chain blob."""
     from trading_hub.market.chain import TwsChain
+    syms = tuple(_sym(s) for s in symbols) if symbols else SYMS
     st = state.get()
     try:
         chain = TwsChain(st.tws)
@@ -50,7 +52,7 @@ async def refresh_index_chain(dte_min: int = 7, dte_max: int = 110) -> dict:
         raise HTTPException(503, str(e)) from e
     async with _FETCH_LOCK:
         try:
-            blob = await a14.fetch_chain(chain, SYMS, dte_min, dte_max, clock.now_et())
+            blob = await a14.fetch_chain(chain, syms, dte_min, dte_max, clock.now_et())
             blob["vol"] = {k: await chain.level(k) for k in ("VIX", "VIX9D", "VIX3M")}
         except Exception as e:  # noqa: BLE001  the page shows why
             st.fresh.failed("index_chain", f"{type(e).__name__}: {e}")
@@ -58,10 +60,18 @@ async def refresh_index_chain(dte_min: int = 7, dte_max: int = 110) -> dict:
     if not blob["symbols"]:
         st.fresh.failed("index_chain", "; ".join(blob["missing"]) or "no quotes")
         raise HTTPException(502, "no usable quotes: " + ("; ".join(blob["missing"]) or "TWS returned nothing"))
-    a14.save_chain(S.store_of(st), blob)
+    store = S.store_of(st)
+    fetched_syms = dict(blob["symbols"])
+    if set(syms) != set(SYMS):
+        prev = a14.load_chain(store) or {}
+        for other, data in (prev.get("symbols") or {}).items():
+            if other not in blob["symbols"]:
+                blob["symbols"][other] = data
+    a14.save_chain(store, blob)
     (st.fresh.failed("index_chain", "; ".join(blob["missing"])) if blob["missing"] else st.fresh.ok("index_chain"))
     S.clear_cache()
-    return {"ts": blob["ts"], "symbols": {k: {"spot": v["spot"], "quotes": len(v["rows"])} for k, v in blob["symbols"].items()},
+    return {"ts": blob["ts"], "requested": list(syms),
+            "symbols": {k: {"spot": v["spot"], "quotes": len(v["rows"])} for k, v in fetched_syms.items()},
             "missing": blob["missing"], "vol": blob["vol"]}
 
 
