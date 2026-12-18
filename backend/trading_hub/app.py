@@ -187,6 +187,8 @@ async def page(request: Request, call_next):
             return await call_next(request)
         if not f.is_file() or DIST.resolve() not in f.parents:
             f = DIST / "index.html"
+        if f.name == "index.html":   # 19 Dec: always revalidate the HTML so a deploy shows on a normal refresh
+            return FileResponse(f, headers={"Cache-Control": "no-cache"})
         return FileResponse(f)
     return await call_next(request)
 

@@ -205,3 +205,17 @@ def test_desk_page_has_same_tab_links_back_to_workspaces(client):
     assert "_blank" not in nav
     served = client.get("/desk")
     assert served.status_code == 200 and 'class="hub-ws-nav"' in served.text
+
+
+def test_html_entry_pages_are_not_cached_but_hashed_assets_are(client):
+    """19 Dec: /desk and the SPA index.html revalidate on every load; hashed /assets bundles keep normal caching."""
+    d = client.get("/desk")
+    assert d.status_code == 200 and d.headers.get("cache-control") == "no-cache"
+    if (REPO / "frontend" / "dist" / "index.html").exists():
+        for p in ("/", "/markets", "/index", "/stocks"):
+            r = client.get(p)
+            assert r.status_code == 200 and r.headers.get("cache-control") == "no-cache", p
+        assets = sorted((REPO / "frontend" / "dist" / "assets").glob("*.js"))
+        if assets:
+            a = client.get("/assets/" + assets[0].name)
+            assert a.status_code == 200 and a.headers.get("cache-control") != "no-cache"

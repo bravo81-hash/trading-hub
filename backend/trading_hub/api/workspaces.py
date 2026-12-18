@@ -157,4 +157,4 @@ def stage(body: dict = Body(...)) -> dict:
 def desk_page():
     if not DESK_FILE.exists():
         raise HTTPException(404, "desk page not bundled")
-    return FileResponse(DESK_FILE, media_type="text/html")
+    return FileResponse(DESK_FILE, media_type="text/html", headers={"Cache-Control": "no-cache"})
