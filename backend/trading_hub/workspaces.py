@@ -856,8 +856,10 @@ def _chain_mid(chain: dict, lg: dict) -> dict | None:
             "bid": row.get("bid"), "ask": row.get("ask"), "iv": row.get("iv"), "delta": row.get("delta")}
 
 
-def stock_profile(st, ticker: str, strategy: str | None = None, account: str | None = None, chain_mode: str = "auto") -> dict:
-    """Stage 2: ONE ticker's chain (TWS when connected), else a modelled Black-Scholes chain, clearly badged."""
+def stock_profile(st, ticker: str, strategy: str | None = None, account: str | None = None, chain_mode: str = "auto",
+                  loop=None) -> dict:
+    """Stage 2: ONE ticker's chain (TWS when connected), else a modelled Black-Scholes chain, clearly badged.
+    `loop` is the app's event loop (the one TWS runs on): this runs in a worker thread, which has no loop of its own."""
     from trading_hub.index.service import store_of
     from trading_hub.stocks import options_data as OD
     from trading_hub.stocks import options_screen as OS
@@ -881,13 +883,12 @@ def stock_profile(st, ticker: str, strategy: str | None = None, account: str | N
     key = strategy or pick or "bull_call"
     if key not in DESK_STRATEGIES:
         return {"status": "error", "why": f"unknown strategy {key}", "ticker": ticker}
-    chain, badge = None, None
+    chain, badge, tws_err = None, None, None
     tws_up = tws_status(st)["connected"]
     if chain_mode != "model" and tws_up:
         try:
             from trading_hub.stocks import data as D
-            import asyncio
-            reader = D.reader_from_state(st, asyncio.get_event_loop())
+            reader = D.reader_from_state(st, loop) if loop is not None else None
             if reader:
                 chain = OD.tws_chain(ticker, S, reader, spot)
                 badge = {"kind": "live", "text": "TWS live chain (this ticker only)"}
@@ -897,7 +898,8 @@ def stock_profile(st, ticker: str, strategy: str | None = None, account: str | N
     if chain is None:
         chain = OD.synthetic_chain(ticker, spot, sig * 100, S)
         badge = {"kind": "model", "text": "MODELLED prices: Black-Scholes on " + ("saved ATM IV" if ivh else "HV20") +
-                 f" {sig * 100:.1f}% (TWS offline or no chain). Check live quotes in TWS before staging."}
+                 f" {sig * 100:.1f}% (" + (f"live chain failed: {tws_err}" if tws_err else "TWS offline or no chain")
+                 + "). Check live quotes in TWS before staging."}
     today = clock.us_date()
     acct = (account or "MGN").upper()
     strategies = []

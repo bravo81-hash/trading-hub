@@ -49,9 +49,11 @@ def test_auto_refresh_loops_are_off_by_default_but_helpers_unchanged():
 
 
 def test_workspace_pages_and_desk_are_served(client):
-    for p in ("/markets", "/index", "/index/new", "/stocks", "/stocks/manage", "/"):
-        r = client.get(p)
-        assert r.status_code == 200, p
+    from trading_hub.app import DIST
+    if (DIST / "index.html").exists():   # CI's backend job has no built frontend: the SPA pages 404 there
+        for p in ("/markets", "/index", "/index/new", "/stocks", "/stocks/manage", "/"):
+            r = client.get(p)
+            assert r.status_code == 200, p
     d = client.get("/desk")
     assert d.status_code == 200 and "Options Live Trading Desk" in d.text
 
@@ -150,6 +152,20 @@ def test_stock_profile_modelled_when_tws_offline(client):
     assert bc["profile"]["max_loss"] < 0 < bc["profile"]["max_profit"] and len(bc["profile"]["breakevens"]) == 1
     bz = next(s for s in d["strategies"] if s["key"] == "bear_zebra")
     assert all(lg["right"] == "P" for lg in bz["legs"]) and bz["legs"][0]["strike"] > d["spot"] * 0.98
+
+
+def test_stock_profile_passes_the_app_loop_to_the_tws_reader(client, monkeypatch):
+    """The profile runs in a worker thread: it must use the app's loop, not asyncio.get_event_loop() (RuntimeError)."""
+    from trading_hub.stocks import data as D
+    seen = {}
+
+    def fake_reader(st, loop):
+        seen["loop"] = loop
+    monkeypatch.setattr(D, "reader_from_state", fake_reader)
+    monkeypatch.setattr(W, "tws_status", lambda st: {"connected": True, "label": "LIVE", "detail": None})
+    _seed_bars(["AAPL"])
+    d = client.get("/api/workspaces/stocks/profile/AAPL").json()
+    assert d["status"] == "ok" and seen.get("loop") is not None
 
 
 def test_payoff_breakeven_of_long_call():

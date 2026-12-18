@@ -79,7 +79,8 @@ def stocks_screen(lists: str | None = None, account: str | None = None, limit: i
 async def stocks_profile(ticker: str, strategy: str | None = None, account: str | None = None) -> dict:
     if not ticker.replace(".", "").replace("-", "").isalnum() or len(ticker) > 12:
         raise HTTPException(422, "bad ticker")
-    return await asyncio.to_thread(W.stock_profile, state.get(), ticker, strategy, account)
+    loop = asyncio.get_running_loop()   # the TWS loop: the worker thread has none (get_event_loop() raised there)
+    return await asyncio.to_thread(W.stock_profile, state.get(), ticker, strategy, account, "auto", loop)
 
 
 @router.get("/api/workspaces/stocks/manage")
