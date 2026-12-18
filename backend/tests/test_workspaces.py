@@ -332,3 +332,17 @@ def test_startup_positions_only_refresh_while_chains_stay_off(monkeypatch):
     monkeypatch.setattr(U, "_tws_up", lambda st: True)
     assert U.positions_only_plan(st) == ("tws-connect-positions", ["positions"])
     assert U.positions_only_plan(st) is None
+
+
+def test_stage_refuses_new_index_trades_during_stand_down_but_allows_closes(client):
+    client.post("/api/workspaces/regime-override", json={"workspace": "index", "value": "stand_down"}, headers=H)
+    body = {"source": "index", "symbol": "SPX", "account": "MGN", "name": "inspect test", "strategy": "a14",
+            "quantity": 1, "combos": [{"name": "bwb", "limit": 1.0, "legs": [
+                {"qty": 1, "right": "P", "strike": 5000, "expiry": "2027-03-19"},
+                {"qty": -2, "right": "P", "strike": 4950, "expiry": "2027-03-19"},
+                {"qty": 1, "right": "P", "strike": 4850, "expiry": "2027-03-19"}]}]}
+    bad = client.post("/api/workspaces/stage", json=body, headers=H)
+    assert bad.status_code == 422 and "STAND DOWN" in bad.text
+    ok = client.post("/api/workspaces/stage", json={**body, "name": "Close test", "closing": True}, headers=H)
+    assert "STAND DOWN" not in ok.text
+    client.post("/api/workspaces/regime-override", json={"workspace": "index", "value": None}, headers=H)

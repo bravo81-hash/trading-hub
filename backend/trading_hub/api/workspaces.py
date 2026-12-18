@@ -110,6 +110,12 @@ def stage(body: dict = Body(...)) -> dict:
             if str(body.get("price_source") or "").upper() == "MODELLED" or str(body.get("source") or "").upper() == "MODELLED":
                 raise tickets.TicketError("MODELLED prices: not staged. Connect TWS and load the live chain first "
                                           "(synthetic strikes may not exist on the live chain).")
+            src = str(body.get("source") or "").lower()
+            if src in ("index", "stocks") and body.get("closing") is not True:
+                eff = W.effective(W.regime(st), src)
+                if eff["state"] == "stand_down":   # "Override: inspect anyway" is for looking, never for opening
+                    raise tickets.TicketError(f"STAND DOWN ({src}): new trades are not staged. {eff['why']}. "
+                                              "Closing tickets are still allowed.")
             guard = W.stage_clash_guard(st, body)
             pos = W.clash_positions(st)[0]
             out = tickets.create(st.con, st.settings, body, positions=pos)

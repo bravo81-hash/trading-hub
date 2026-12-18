@@ -309,7 +309,7 @@ type Flag = { kind: string; tone: Tone; text: string };
 type PosRow = { id: string; name: string; account: string; underlying: string; strategy: string; spot: number | null; pnl_now: number | null; total_pct: number | null; dte: number | null; legs: Leg[]; flags: Flag[]; profile: Profile; plan: { label?: string; why?: string } };
 type Manage = { status: string; why?: string; demo: boolean; rows: PosRow[]; regime: Eff; clocks: Clocks; tws: { label: string; connected: boolean } };
 type Cand = { id: string; family: string; kind: string; sym: string; strikes: string; expiry: string; dte: number; cost: number | null; max_loss: number | null; theta: number | null; pop: number | null; score: number | null; source: string; family_status: string | null; conflicts: { text?: string }[] | string[]; clash_blocked: boolean; blocked: boolean; smsf?: { status: string; note: string } | null; legs: Leg[] };
-type NewIdx = { stand_down: boolean; scanned: boolean; why?: string | null; rows: Cand[]; regime: Eff; families: Fam[]; clocks: Clocks; tws: { label: string; connected: boolean }; clash_check?: Record<string, { status: string; source?: string }>; chain_source?: string; fetch_errors?: string[]; took_ms?: number };
+type NewIdx = { stand_down: boolean; inspected?: boolean; scanned: boolean; why?: string | null; rows: Cand[]; regime: Eff; families: Fam[]; clocks: Clocks; tws: { label: string; connected: boolean }; clash_check?: Record<string, { status: string; source?: string }>; chain_source?: string; fetch_errors?: string[]; took_ms?: number };
 
 function SubTabs({ items, value, onChange }: { items: [string, string][]; value: string; onChange: (v: string) => void }) {
   return <div className="ws-subtabs">{items.map(([id, label]) => <button key={id} className={value === id ? "on" : ""} onClick={() => onChange(id)}>{label}</button>)}</div>;
@@ -346,7 +346,7 @@ function ManageView({ kind, account }: { kind: "index" | "stocks"; account: stri
     if (!cur) return;
     const legs = cur.legs.map((l) => ({ qty: -l.qty, right: l.right, strike: l.strike, expiry: l.expiry }));
     const net = cur.legs.reduce((s, l) => s + l.qty * (l.mid ?? 0), 0);
-    setMsg(await stageTicket({ source: kind === "index" ? "index" : "stocks", symbol: cur.underlying, account: cur.account, name: `Close ${cur.name}`, strategy: cur.strategy, quantity: 1,
+    setMsg(await stageTicket({ source: kind === "index" ? "index" : "stocks", symbol: cur.underlying, account: cur.account, name: `Close ${cur.name}`, strategy: cur.strategy, quantity: 1, closing: true,
       combos: [{ name: "Close", legs, limit: Math.round(-net * 100) / 100 }] }));
   };
   return (
@@ -417,10 +417,10 @@ function IndexNew({ account }: { account: string }) {
         <button className="ws-btn primary" disabled={!!busy || !!sd} onClick={() => scan("SPX", inspect)}>{busy === "SPX" ? "Scanning…" : "Scan SPX"}</button>
         <button className="ws-btn primary" disabled={!!busy || !!sd} onClick={() => scan("RUT", inspect)}>{busy === "RUT" ? "Scanning…" : "Scan RUT"}</button>
       </>} />
-      {d?.stand_down && (
+      {(d?.stand_down || d?.inspected) && (
         <div className="ws-banner r big">
           <b>STAND DOWN — no new index trades</b>
-          <span>{d.regime.why}. No option-chain scan was run.</span>
+          <span>{d.regime.why}. {d.inspected ? "Inspecting the scan only: nothing can be staged." : "No option-chain scan was run."}</span>
           {!inspect && <button className="ws-btn" onClick={() => setInspect(true)}>Override: inspect anyway</button>}
         </div>
       )}
@@ -431,7 +431,7 @@ function IndexNew({ account }: { account: string }) {
       {!sd && d?.scanned && (
         <div className="ws-split">
           <RiskProfile p={prof} title={cur ? `Risk profile · ${cur.kind} ${cur.sym}` : "Risk profile"} sub={cur ? `${cur.strikes} · ${cur.expiry} · ${cur.dte} DTE` : ""} legs={cur?.legs}
-            extra={cur && <button className="ws-btn stage" disabled={cur.blocked} onClick={stage} title={cur.blocked ? "Blocked: leg clash or SMSF rule" : "Create a Stage ticket (transmit off)"}>{cur.blocked ? "Blocked" : "Stage (transmit off)"}</button>} />
+            extra={cur && <button className="ws-btn stage" disabled={cur.blocked || !!d.inspected} onClick={stage} title={d.inspected ? "STAND DOWN: inspecting only, new index trades are not staged" : cur.blocked ? "Blocked: leg clash or SMSF rule" : "Create a Stage ticket (transmit off)"}>{d.inspected ? "Inspect only (STAND DOWN)" : cur.blocked ? "Blocked" : "Stage (transmit off)"}</button>} />
           <section className="ws-card">
             <div className="ws-card-h"><h2>Candidates</h2><span className="ws-sub">{rows.length} · {d.chain_source ?? "saved board"}</span></div>
             <div className="ws-dim ws-pad">Clash check (all accounts): {Object.entries(d.clash_check ?? {}).map(([k, v]) => `${k} ${v.status === "not_checked" ? "not checked" : "checked"}${v.source ? ` (${v.source})` : ""}`).join(" · ")}</div>
