@@ -88,6 +88,14 @@ def cfg(settings: dict) -> dict:
             "closed_min": int(c.get("closed_min", 60))}
 
 
+def legacy_auto(settings: dict | None) -> bool:
+    """18 Dec 2026 (three workspaces): the automatic refreshes on start, on the first TWS connect, after the close and
+    on the timer (and the Index chain auto-loop) are OFF unless settings say workspaces.legacy_auto_refresh: true.
+    They queued TWS chain steps for minutes while Bhavik waited in his last-hour window. Manual Refresh buttons and
+    POST /api/system/update are unchanged. Only the scheduler loop reads this; auto_plan() itself is unchanged."""
+    return bool(((settings or {}).get("workspaces") or {}).get("legacy_auto_refresh", False))
+
+
 def _tws_up(st) -> bool:
     return bool(st.tws and st.tws.status.connected and st.tws.ib is not None)
 
@@ -413,7 +421,7 @@ async def loop() -> None:
     while True:
         try:
             st = state.get()
-            plan = auto_plan(st) if not _lock.locked() else None
+            plan = auto_plan(st) if not _lock.locked() and legacy_auto(st.settings) else None
             if plan:
                 src, keys = plan
                 if keys is None:

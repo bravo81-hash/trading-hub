@@ -23,6 +23,7 @@ from trading_hub.api import decision as decision_api
 from trading_hub.api import stage as stage_api
 from trading_hub.api import stocks as stocks_api
 from trading_hub.api import system as system_api
+from trading_hub.api import workspaces as workspaces_api
 from trading_hub.core import clock, respcache, security
 from trading_hub.core.single_instance import InstanceLock
 from trading_hub.core.tws import TwsService, port_mode
@@ -77,6 +78,7 @@ app.include_router(alerts_api.router)  # TradingView alert inbox (read-only)
 app.include_router(session_api.router)  # Session: guided last-hour workflow
 app.include_router(decision_api.router)  # 11 Dec: the one verdict every tab shows (snapshot.py)
 app.include_router(stage_api.router)  # C10 Stage (tickets only; orders are placed by the staging process)
+app.include_router(workspaces_api.router)  # 18 Dec: Markets / Index / Stocks workspaces + /desk
 # Added first so it sits inside localhost_only: the host check runs before any kept answer is served.
 app.middleware("http")(respcache.middleware)
 
@@ -181,6 +183,8 @@ async def page(request: Request, call_next):
             and (DIST / "index.html").exists():
         from fastapi.responses import FileResponse
         f = (DIST / path.lstrip("/")).resolve()
+        if path.rstrip("/") == "/desk":   # 18 Dec: the standalone Options Live Trading Desk page (v17)
+            return await call_next(request)
         if not f.is_file() or DIST.resolve() not in f.parents:
             f = DIST / "index.html"
         return FileResponse(f)
