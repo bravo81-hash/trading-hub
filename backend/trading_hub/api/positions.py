@@ -3,17 +3,22 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import PlainTextResponse
 
 from trading_hub import state
-from trading_hub.core import clock, security
+from trading_hub.core import calendar, clock, security
 from trading_hub.positions import service, settlement, snapshots, structures
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/positions", tags=["positions"])
 CYCLE_S = 30  # TM's daemon cadence
+# Keep cycling this long after the equity close. SPX/RUT options trade to 16:15, commission reports
+# trail the fills, and IBKR's end-of-day advisor allocations land about 16:50 ET. The loop used to stop
+# at 16:00, so 16:13 SPX fills never reached the ONE import file (18 Dec 2026).
+AFTER_CLOSE = timedelta(hours=1)
 _busy = asyncio.Lock()
 
 
@@ -50,11 +55,18 @@ async def check_now() -> dict:
     return res
 
 
+def cycle_due(now: datetime | None = None) -> bool:
+    """True from the 09:30 ET open until AFTER_CLOSE past the close (13:00 on early closes)."""
+    t = clock.now_et(now)
+    op, close = calendar.session_open(t.date()), calendar.session_close(t.date())
+    return op is not None and close is not None and op <= t < close + AFTER_CLOSE
+
+
 async def loop() -> None:
-    """A14: refresh every CYCLE_S while TWS is connected and the US session is open."""
+    """A14: refresh every CYCLE_S while TWS is connected, from the open until AFTER_CLOSE past the close."""
     while True:
         try:
-            if _ib(state.get()) is not None and clock.session_phase() in ("open", "last_hour"):
+            if _ib(state.get()) is not None and cycle_due():
                 await check_now()
         except HTTPException:
             pass

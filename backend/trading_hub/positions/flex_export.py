@@ -49,24 +49,41 @@ JOURNAL_VERSION = 2
 AM_MONTHLY_ROOTS = {"SPX", "RUT", "NDX", "DJX", "OEX", "XSP"}
 
 
+# from: live TWS Matcher flex_export.py actual_expiry / osi_symbol (18 Dec).
 def actual_expiry(tradingClass: str, expiry: str) -> str:
-    """IBKR last-trade date -> real expiration for AM-settled monthlies
-    (Thursday -> Friday). Everything else passes through unchanged."""
+    """IBKR last-trade date -> real expiration for AM-settled monthlies: the
+    next weekday.  Usually Thursday -> Friday, but when the Friday is a market
+    holiday the whole cycle moves a day earlier (Jun-2027 SPX: last trade Wed
+    16th, expiration Thu 17th, Juneteenth observed Fri 18th).  Everything
+    else passes through unchanged."""
     if tradingClass in AM_MONTHLY_ROOTS and len(str(expiry)) == 8:
         try:
             d = datetime.strptime(expiry, "%Y%m%d")
         except ValueError:
             return expiry
-        if d.weekday() == 3:                  # Thursday -> expiration Friday
-            return (d + timedelta(days=1)).strftime("%Y%m%d")
+        d += timedelta(days=1)
+        while d.weekday() >= 5:
+            d += timedelta(days=1)
+        return d.strftime("%Y%m%d")
     return expiry
 
 
-def osi_symbol(tradingClass: str, expiry: str, right: str, strike: float) -> str:
-    """SPXW, 20260702, P, 7350 -> 'SPXW  260702P07350000' (uses real expiration)."""
+def osi_symbol(tradingClass: str, expiry: str, right: str, strike: float,
+               local_symbol: str | None = None) -> str:
+    """SPXW, 20260702, P, 7350 -> 'SPXW  260702P07350000' (uses real expiration).
+
+    IBKR's localSymbol for an option already is this OSI symbol, built from
+    the exchange's real expiration date, so it wins whenever it agrees with
+    the contract's root, right and strike (ONE rejected 'SPX 270616C07750000'
+    for the Juneteenth-shifted Jun-2027 monthly).  The derived date is the fallback.
+    """
     root = tradingClass.ljust(6)              # 6-char, space-padded
-    yymmdd = actual_expiry(tradingClass, expiry)[2:8]
     strike8 = f"{int(round(strike * 1000)):08d}"
+    local = str(local_symbol or "")
+    if (len(local) == 21 and local[:6] == root and local[6:12].isdigit()
+            and local[12] == right and local[13:] == strike8):
+        return local
+    yymmdd = actual_expiry(tradingClass, expiry)[2:8]
     return f"{root}{yymmdd}{right}{strike8}"
 
 
@@ -511,7 +528,8 @@ def fill_to_row(f: dict, tz=None) -> list:
         fmt_datetime(f["time"], tz),
         "BUY" if signed > 0 else "SELL",
         "OPT",
-        osi_symbol(f["tradingClass"], f["expiry"], f["right"], float(f["strike"])),
+        osi_symbol(f["tradingClass"], f["expiry"], f["right"], float(f["strike"]),
+                   f.get("localSymbol")),
         _num(signed),
         _num(price),
         ("" if commission is None else _num(comm)),
