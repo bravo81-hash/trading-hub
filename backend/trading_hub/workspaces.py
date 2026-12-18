@@ -118,10 +118,11 @@ def _index_families(st) -> list[dict]:
 
 def _stock_families(spy: dict, vol: dict, label: str | None) -> tuple[list[dict], dict]:
     term, front = vol.get("term"), vol.get("front")
-    jade_ok = None if term is None or front is None else (term < 0.90 and front < 0.96)
+    from trading_hub.index import board as _B   # the hub's own gate limits (TS_MAX 0.90, FRONT_MAX 0.96): one copy
+    jade_ok = None if term is None or front is None else (term < _B.TS_MAX and front < _B.FRONT_MAX)
     jade = {"status": "missing" if jade_ok is None else ("allowed" if jade_ok else "stand_down"),
             "why": ("VIX gates missing" if jade_ok is None else
-                    f"VIX/VIX3M {term:.3f} (needs < 0.90) and VIX9D/VIX {front:.3f} (needs < 0.96)")}
+                    f"VIX/VIX3M {term:.3f} (needs < {_B.TS_MAX:.2f}) and VIX9D/VIX {front:.3f} (needs < {_B.FRONT_MAX:.2f})")}
     below50 = spy.get("above50") is False
     risk_off = (label or "").lower().startswith("risk-off")
     bull = "caution" if (below50 or risk_off) else "allowed"
