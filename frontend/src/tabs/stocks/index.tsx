@@ -9,6 +9,7 @@ import { useHub } from "../../shell/context";
 import { EvidenceView } from "./Evidence";
 import { HeldPlans } from "./Exits";
 import { IdeasView } from "./Ideas";
+import { BounceView } from "./Bounce";
 import { MacroView } from "./Macro";
 import { Rolls } from "./Rolls";
 import { Scanner } from "./Scanner";
@@ -17,7 +18,8 @@ import { TickerDrawer } from "./TickerDrawer";
 import { Fresh, FreshCtx, ListId, useFreshMap, useGet } from "./data";
 import type { RollRow, Scan, Structurer, Universes } from "./types";
 
-// 8 Dec (Bhavik via Grok's PR 75 spec): Ideas · Held & rolls · Macro · Map · Evidence. Scan detail is gone as a tab:
+// 8 Dec (Bhavik via Grok's PR 75 spec): Ideas · Held & rolls · Macro · Map · Evidence. 19 Dec: + Bounce (SPY/QQQ/IWM
+// triple oversold bounce, docs/research/BOUNCE.md). Scan detail is gone as a tab:
 // scanner → structurer → Ideas is one pipeline, so Find ideas on Ideas is the only run button. The raw Scanner and
 // Structurer tables sit behind "All scanned names" inside Ideas, and a ticker opens in a wide side drawer.
 // Old deep links still work: #stocks/scanner|structurer|detail → Ideas with that table, #stocks/rolls → Held & rolls,
@@ -25,6 +27,7 @@ import type { RollRow, Scan, Structurer, Universes } from "./types";
 const SUBS = [
   { id: "ideas", label: "Ideas" },
   { id: "held", label: "Held & rolls" },
+  { id: "bounce", label: "Bounce" },
   { id: "macro", label: "Macro" },
   { id: "map", label: "Map" },
   { id: "evidence", label: "Evidence" },
@@ -95,6 +98,7 @@ export default function StocksTab() {
       {sub === "held" && heldView === "plans" && <HeldPlans />}
       {sub === "held" && heldView === "rolls" && <Rolls bump={st?.at} />}
       {sub === "held" && heldView === "playbook" && <PlaybookView where="held" />}
+      {sub === "bounce" && <BounceView />}
       {sub === "macro" && <MacroView />}
       {sub === "evidence" && <EvidenceView bump={scan?.at} />}
       {sub === "map" && <StrategyMapView />}

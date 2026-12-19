@@ -259,7 +259,25 @@ def macro_rules() -> list[dict]:
                                                                      for k, sgn in g["drivers"]) + ".",
                "Standard macro links. Context only: the test found they don't time trades.", who["judgement"], "Stocks → Macro → Drivers")
             for g in M.GROUPS.values()]
-    return out
+    return out + bounce_rules()
+
+
+def bounce_rules() -> list[dict]:
+    """Triple oversold bounce on SPY/QQQ/IWM (docs/research/BOUNCE.md, 19 Dec 2026), read from stocks/bounce.py."""
+    from trading_hub.stocks import bounce as B
+    R, who = B.RULES, "Claude + Gemini research, re-checked by Claude 19 Dec 2026 (BOUNCE.md, tested on model prices)"
+    return [
+        _r("Oversold bounce: entry", f"SPY, QQQ or IWM closes above its {R['trend_len']}-day average with %B under {R['pctb_max']:g}, "
+           f"RSI(2) under {R['rsi_in']:g} and Stochastic %K({R['stoch_len']}) under {R['stoch_max']:g}. Decide after 15:30 ET on the "
+           "forming bar.", f"Buy a ~{R['dte']} DTE call debit spread: long the at-the-money call, short the {R['short_delta']:g}-delta call.",
+           B.EVIDENCE, who, "Stocks → Bounce"),
+        _r("Oversold bounce: exit", f"First close with RSI(2) above {R['rsi_out']:g}, or the {R['max_hold']}th trading day. No stop.",
+           "Close the spread in the last hour. The debit is the most it can lose.",
+           "Every other exit tried (close above the 5-day or the middle band) did worse.", who, "Stocks → Bounce"),
+        _r("Oversold bounce: size", "Debit of each trade = 3% of NAV (stocks.bounce.risk_pct). Two or three ETFs firing together split "
+           "one trade's budget.", "One trade per ETF; a repeat signal while it is open is not an add.",
+           "Clusters are one market bet: sharing the budget halved the worst drawdown in the test.", who, "Stocks → Bounce"),
+    ]
 
 
 def stock_exits() -> list[dict]:

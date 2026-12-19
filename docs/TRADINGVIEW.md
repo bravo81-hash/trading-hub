@@ -13,6 +13,7 @@ New, saved next to the old ones (nothing overwritten or deleted):
 | **Hub Vol Gates (A14)** | VIX/VIX3M (gate < 0.90; bands 0.834 / 0.90 / 1.00), VIX9D/VIX (gate < 0.96, readiness step at 0.90), SKEW amber **under** 122. Table with PASS/FAIL/n-a and an A14 verdict; alert conditions for each crossing. Uses CBOE symbols on the chart's timeframe. |
 | **PV Screener (hub v2.5.2)** | Copy of "PV Screener (PA v3)" brought to the hub's Stocks rules: DiagMode with the v2.5.1 hysteresis (no daily flapping), 'up' band now 0.60-0.65d, new DaysToEarnings column. Evidence inputs checked against the hub's seed: unchanged. |
 | **Earnings & Ex-Div Timing (hub)** | Chart lines for the next earnings and ex-dividend date (announced, or estimated from the last four and marked "est."), table with days to each, whether a 45 DTE short leg spans earnings (hub: CHECK), last Friday expiry before earnings, dividend size. Screener columns: DaysToEarnings, EarnInDTE, DaysToExDiv, DivAmount, DivPctOfPrice. |
+| **Triple Oversold Bounce (BB + RSI2 + Stoch)** (19 Dec 2026, v4) | Mirror of Stocks → Bounce (G18): strict/loose switch, BUY only on a new trade (grey dot for a repeat), EXIT on RSI(2) > 70 or 10 days, SPY/QQQ/IWM scanner with a cluster warning, alerts that fire only 15:30-15:48 ET on the live bar (set them "Once per bar"). Early-close days get no alert. |
 
 Old scripts:
 

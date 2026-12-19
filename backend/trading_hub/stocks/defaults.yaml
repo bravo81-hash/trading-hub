@@ -388,3 +388,6 @@ iv_sweep:
   retries: 2            # retries after an exception, with exponential back-off
   backoff_s: 5.0
   include_pv_longs: true
+
+bounce:                 # triple oversold bounce on SPY/QQQ/IWM (docs/research/BOUNCE.md)
+  risk_pct: 3           # debit (= max loss) per trade as % of NAV; ETFs firing together split this one budget

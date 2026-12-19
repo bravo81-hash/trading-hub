@@ -4,7 +4,7 @@ from trading_hub.app import app
 from trading_hub.desk import playbooks
 
 INDEX_CARDS = {"a14", "pick", "f49", "fly"}
-STOCK_KEYS = {"zebra", "diagonal", "itm_diag", "jade"}
+STOCK_KEYS = {"zebra", "diagonal", "itm_diag", "jade", "bounce"}
 HELD_VIEWS = {"plans", "rolls"}
 
 
