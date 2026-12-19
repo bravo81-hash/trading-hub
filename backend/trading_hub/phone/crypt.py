@@ -66,6 +66,10 @@ def secret_set(name: str, value: str | None) -> str:
     else:
         d[name] = value
     f.write_text(json.dumps(d), encoding="utf-8")
+    try:
+        os.chmod(f, 0o600)  # owner only (no effect on Windows, where the keyring is used anyway)
+    except OSError:
+        pass
     return "file"
 
 

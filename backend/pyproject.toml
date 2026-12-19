@@ -3,6 +3,7 @@ name = "trading-hub"
 version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
+  "httpx>=0.27",           # share.collect / phone sync: in-process GETs via TestClient
   "fastapi>=0.115",
   "opentelemetry-api<1.46",  # 1.46.0 (Dec 2026) changed get_logger(); fastapi's telemetry middleware then raises TypeError on every request
   "uvicorn>=0.30",
@@ -19,7 +20,7 @@ dependencies = [
 
 [project.optional-dependencies]
 tws = ["ib_async>=1.0"]
-dev = ["pytest>=8.0", "httpx>=0.27"]
+dev = ["pytest>=8.0"]
 review = []  # kept so `pip install -e .[review]` still works; openpyxl is now a core dependency
 
 [build-system]

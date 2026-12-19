@@ -52,7 +52,8 @@ export function App() {
       setData(r.data); setFrom(r.from); setErr(r.error);
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
-      if (!data) { setData(demo()); setFrom("demo"); }
+      // Keep what is already on screen; only an empty app falls back to the demo.
+      setData((cur: J) => { if (cur) return cur; setFrom("demo"); return demo(); });
     } finally { setBusy(false); }
   }, [pair]); // eslint-disable-line react-hooks/exhaustive-deps
 

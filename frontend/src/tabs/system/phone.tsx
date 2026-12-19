@@ -29,7 +29,11 @@ export function PhoneSync() {
   const d = s.data, c = d?.config, sy = d?.sync;
   const run = (p: Promise<unknown>, ok?: string) => { setBusy(true); p.then((r: J) => { setMsg(ok ?? (r?.error || (r?.pushed ? `Sent (${Math.round((r.bytes ?? 0) / 1024)} kB)` : r?.why) || "Done")); })
     .catch((e) => setMsg(e.message)).finally(() => { setBusy(false); setGen((g) => g + 1); }); };
-  const save = () => run(postJSON("/api/phone/setup", { repo: repo || c?.repo, token: token || undefined }).then(() => setToken("")), "Saved. The token is in the OS keyring.");
+  const save = () => run(postJSON<J>("/api/phone/setup", { repo: repo || c?.repo, token: token || undefined }).then((r) => {
+    setToken("");
+    const where = r?.token_in === "file" ? "data/phone_secrets.json (no OS keyring found)" : r?.token_in === "keyring" ? "the OS keyring" : null;
+    return { why: where ? `Saved. The token is in ${where}.` : "Saved." };
+  }));
   return (
     <>
       <Banner tone="b" title="Phone companion">The hub sends an encrypted copy of what it shows (book, plans, risk graphs, market, journal) to a private GitHub repository every few minutes. The phone app reads it when this PC is off, and its notes come back here. The phone can never trade or change anything on the hub.</Banner>
@@ -61,7 +65,7 @@ export function PhoneSync() {
                 <p>Open the camera on the phone and point it at the code. The app opens already paired.</p>
                 <p style={{ marginTop: 6 }}>Anyone who sees this code can read your phone copy: close it when done.</p>
                 <button className="btn" style={{ marginTop: 8 }} onClick={() => setLink(null)}>Hide code</button>
-                <button className="btn" style={{ marginTop: 8, marginLeft: 6 }} onClick={() => { if (confirm("Make a new key? The phone must be paired again.")) run(postJSON("/api/phone/rotate-key"), "New key made: pair the phone again."); setLink(null); }}>New key</button>
+                <button className="btn" style={{ marginTop: 8, marginLeft: 6 }} onClick={() => { if (confirm("Make a new key? The phone must be paired again.")) { run(postJSON("/api/phone/rotate-key"), "New key made: pair the phone again."); setLink(null); } }}>New key</button>
               </div>
             </div>
           ) : <Missing why={d?.ready ? "Press Pair phone to show the code" : "Set up first"} />}
