@@ -22,7 +22,7 @@ WHY = {"aside": "entered with VIX/VIX3M in backwardation", "a14size": "loss at t
        "a14window": "adjusted on a non-window day", "cap": "risk above the Journal's cap", "stop": "held past the hard stop", "time": "held past the time stop",
        "adjust": "more adjustments than the card allows", "gate": "calendar entered outside its gates", "limits": "the account was over your limits at entry"}
 
-log = logging.getLogger(__name__)
+_log = logging.getLogger(__name__)  # not "log": the decision-log function below has that name
 
 
 # from: OD desk/process.py:26 (_stamp)
@@ -122,7 +122,7 @@ def snap_sizes(db, ready, now=None):
         if sizes:
             db.write("INSERT OR REPLACE INTO process_sizes VALUES (?,?,?)", (session_date(now).isoformat(), json.dumps(sizes), _stamp()))
     except Exception:  # noqa: BLE001 - the day's size record is then missing (shown as missing), but say why (BUG-12)
-        log.warning("process_sizes not recorded", exc_info=True)
+        _log.warning("process_sizes not recorded", exc_info=True)
 
 
 # from: OD desk/process.py:110 (size_on)

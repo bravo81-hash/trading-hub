@@ -24,3 +24,19 @@ def _no_network_stock_bars(monkeypatch):
     """C6 (from: pv tests/conftest.py): the Options Structurer's universe bar loader stays offline."""
     from trading_hub.stocks import options_pipeline
     monkeypatch.setattr(options_pipeline, "_bars_for", lambda tickers, settings, mode: {})
+
+
+@pytest.fixture(autouse=True)
+def _no_internet(monkeypatch):
+    """Tests never reach the internet (19 Dec audit: background heads-up refreshes fetched SSGA, TradingView and Yahoo
+    from CI). A test that needs a web source passes its own fake getter."""
+    import requests.adapters
+
+    real = requests.adapters.HTTPAdapter.send
+
+    def send(self, req, *a, **k):
+        host = (req.url.split("/")[2] if "://" in req.url else req.url).split(":")[0]
+        if host not in ("localhost", "127.0.0.1", "testserver"):
+            raise requests.exceptions.ConnectionError(f"internet is off in tests: {req.url[:80]}")
+        return real(self, req, *a, **k)
+    monkeypatch.setattr(requests.adapters.HTTPAdapter, "send", send)
