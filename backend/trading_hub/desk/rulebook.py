@@ -136,6 +136,10 @@ def book(limits_now: dict) -> dict:
         _r("Thin RUT premium", "RUT A14: one step down when RVX is 3 points or less above VIX.", "RVX is the Russell's VIX.", "RUT moves about 1.2 times SPX; without extra premium for it, SPX is the better trade.", DESK),
         _r("Calendars and releases", "Calendars: one step down below the 20-day average, and one more with CPI, FOMC, payrolls, PCE or GDP inside 3 days.", "Applies to TimeEdge-style calendars only.",
            "Calendars entered under 0.90 and above the 20-day average averaged about +4% a trade in the model; the rest about −0.6%. Your June 2026 calendar losses were entries into a shock.", DESK),
+        _r("Calendars paused", "SPX and RUT short calendars (TimeEdge, TimeZone): no new entries while paused. Held ones are managed as usual.",
+           "Every family row for calendars says Stand aside, paused. Switch: System → Settings → Index.",
+           "Real trades to 1 Dec 2026: −$8.9k over 17 SPX/RUT calendars. The model prices longer-dated vol 4–9% high, so the backtest can't vouch for them either. Revisit with more recorded quotes.",
+           "You, 19 Dec 2026", "System → Settings"),
     ]
 
     cards = []

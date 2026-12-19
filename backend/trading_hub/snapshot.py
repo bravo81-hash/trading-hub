@@ -146,7 +146,8 @@ def _fill(st, snap: Snapshot, store, blob, V: dict, now: datetime) -> Snapshot:
     front = next((g for g in board._a14_vol_gates(store, blob, V) if g["name"] == "VIX9D/VIX"), None)
     snap.gates = {"ts": ts, "soft": soft, "front": front}
     ok_rd = rd if isinstance(rd, dict) and not rd.get("missing") else None
-    snap.families = C.families(ok_rd, ts, soft, front)
+    paused = ("cal",) if ((st.settings or {}).get("index") or {}).get("pause_calendars", True) else ()
+    snap.families = C.families(ok_rd, ts, soft, front, paused)
     return snap
 
 

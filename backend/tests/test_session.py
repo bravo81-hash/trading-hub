@@ -216,3 +216,16 @@ def test_log_route_needs_token_and_a_note_to_skip():
     assert r.status_code == 400 and "note" in r.json()["detail"]
     w = client.get("/api/session/wrap").json()
     assert any(e["key"] == "k1" for e in w["entries"])
+
+
+def test_paused_calendars_stand_aside():
+    """19 Dec 2026 (Bhavik's card): calendars paused -> Stand aside on both indexes, whatever the gates say."""
+    from trading_hub.session import check as C
+    rd = {"size": "Full size", "strategies": []}
+    ok = {"ok": True, "value": 0.85, "rule": "<0.90"}
+    fams = {f["family"]: f for f in C.families(rd, ok, ok, ok, paused=("cal",))}
+    cal = fams["cal"]
+    assert cal["size"] == C.STAND_ASIDE and cal["state"] == C.FAIL and cal["paused"]
+    assert "paused" in cal["why"] and cal["by_sym"]["RUT"]["size"] == C.STAND_ASIDE
+    assert fams["a14"]["size"] != C.STAND_ASIDE          # others unaffected
+    assert C.families(rd, ok, ok, ok)[-1]["size"] != C.STAND_ASIDE   # not paused -> gates decide

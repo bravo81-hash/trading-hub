@@ -48,6 +48,9 @@ staging:
   # Off until cutover: FLY also stages on client ID 77 while the old apps run in parallel.
   enabled: false
 
+index:
+  pause_calendars: true    # 19 Dec 2026: SPX/RUT short calendars paused (no tested edge); System → Settings → Index
+
 risk:
   expiry_window_days: 7   # C2 expiry radar: legs expiring within this many US days
   # C3 Risk trades & what-ifs
