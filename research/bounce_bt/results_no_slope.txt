@@ -1,0 +1,40 @@
+rising 50-day filter: off
+
+== 1. The ETF move alone (close to close, strict rule) ==
+SPY: n=  60  win  80.0%  avg  +0.67%  median  +0.95%  PF  2.41  avg days 4.3
+QQQ: n=  57  win  84.2%  avg  +1.26%  median  +1.51%  PF  5.19  avg days 4.1
+IWM: n=  56  win  73.2%  avg  +0.81%  median  +1.33%  PF  2.42  avg days 4.7
+all: n= 173  win  79.2%  avg  +0.91%  median  +1.23%  PF  3.03
+2000-12: n=  77  win  77.9%  avg  +0.81%  median  +1.23%  PF  2.59   2013-26: n=  96  win  80.2%  avg  +0.99%  median  +1.28%  PF  3.47
+baseline (any uptrend day, 4-day hold): avg +0.15%  win 57.0%
+
+== 2. Call debit spread, 30 DTE, mid costs, IV = 0.9 x vol index ==
+SPY: n=  60  win  75.0%  avg +12.28%  median +17.34%  PF  2.33
+QQQ: n=  57  win  73.7%  avg +15.25%  median +21.49%  PF  3.09
+IWM: n=  52  win  67.3%  avg  +6.72%  median +15.71%  PF  1.54
+all: n= 169  win  72.2%  avg +11.57%  median +18.04%  PF  2.21
+first half (to 2013): n=  81  win  71.6%  avg +10.72%  median +17.39%  PF  2.15
+second half (2014+):  n=  88  win  72.7%  avg +12.36%  median +20.38%  PF  2.26
+last 5 years (2022+): n=  37  win  67.6%  avg  +5.42%  median +16.09%  PF  1.35
+per year (avg % on debit, trades): 2003: +23 (4), 2004: +14 (12), 2005: +9 (12), 2006: +11 (5), 2007: +14 (9), 2009: +29 (4), 2010: +3 (3), 2011: -10 (11), 2012: +4 (13), 2013: +31 (8), 2014: +18 (10), 2015: +33 (8), 2016: +16 (4), 2017: +5 (3), 2018: -29 (6), 2019: +12 (5), 2020: +33 (8), 2021: +30 (7), 2022: -23 (3), 2023: -7 (7), 2024: +24 (11), 2025: -2 (7), 2026: +7 (9)
+worst 5: IWM 2011-07-28 -98%; SPY 2025-02-26 -93%; SPY 2011-07-29 -92%; QQQ 2025-02-27 -91%; IWM 2018-10-02 -82%
+trades a year 7.3; days in a trade a year 32 (summed over ETFs)
+risk 2% of equity per trade: CAGR +1.6%  max drawdown -9.8%   | clusters share one trade's risk: CAGR +1.2%  max drawdown -4.9%
+risk 3% of equity per trade: CAGR +2.4%  max drawdown -14.4%   | clusters share one trade's risk: CAGR +1.7%  max drawdown -7.2%
+risk 5% of equity per trade: CAGR +4.0%  max drawdown -22.8%   | clusters share one trade's risk: CAGR +2.9%  max drawdown -11.8%
+risk 10% of equity per trade: CAGR +7.4%  max drawdown -40.4%   | clusters share one trade's risk: CAGR +5.6%  max drawdown -22.4%
+for scale: SPY price-only buy-and-hold over the same span +9.1% a year (plus ~1.5% dividends), drawdowns to -55%
+
+== 3. Robustness ==
+costs low: n= 169  win  73.4%  avg +13.80%  median +21.54%  PF  2.51
+costs high: n= 169  win  67.5%  avg  +6.44%  median +12.47%  PF  1.60
+IV = 0.8 x index: n= 169  win  72.8%  avg +13.98%  median +20.91%  PF  2.37
+IV = 1.0 x index: n= 169  win  71.6%  avg  +9.51%  median +15.22%  PF  2.05
+IV = 1.1 x index: n= 169  win  69.2%  avg  +7.92%  median +13.26%  PF  1.91
+14 DTE: n= 169  win  71.0%  avg +16.24%  median +28.82%  PF  2.01
+21 DTE: n= 169  win  72.2%  avg +13.91%  median +22.65%  PF  2.16
+45 DTE: n= 169  win  72.2%  avg  +9.23%  median +14.20%  PF  2.22
+60 DTE: n= 169  win  71.6%  avg  +7.74%  median +11.36%  PF  2.21
+enter next day's open (missed the last hour): n= 169  win  69.2%  avg  +9.98%  median +13.66%  PF  1.98
+loose entry (Gemini): n= 325  win  68.3%  avg  +9.77%  median +18.06%  PF  1.85
+long ATM call instead of the spread: n= 169  win  66.9%  avg  +9.89%  median +13.12%  PF  1.84

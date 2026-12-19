@@ -160,7 +160,14 @@ def _down(size: str, n: int = 1, floor: str = QUARTER) -> str:
     return STEPS[max(STEPS.index(floor), STEPS.index(size) - n)]
 
 
-def families(rd: dict | None, ts: dict | None, soft: dict | None, front: dict | None) -> list[dict]:
+# 19 Dec 2026 (Bhavik, decision card): SPX/RUT short calendars paused. Real trades to 1 Dec: -$8.9k over 17, and the
+# model can't price calendars (vol >30 DTE 4-9% high), so no tested edge. Switch: index.pause_calendars (System → Settings).
+PAUSED_WHY = {"cal": "paused by you on 19 Dec: real calendars lost $8.9k over 17 trades and the model can't price them yet "
+                     "(turn off in System → Settings → Index)"}
+
+
+def families(rd: dict | None, ts: dict | None, soft: dict | None, front: dict | None,
+             paused: tuple | list | set = ()) -> list[dict]:
     """Per-family entry size for the session. `ts` = VIX/VIX3M gate for A14 and calendars (0.90), `soft` = the same reading
     for F49, put BWB and fly (amber 0.90-1.00, block at 1.00), `front` = VIX9D/VIX (A14 only). Missing data is never a pass."""
     size = (rd or {}).get("size")
@@ -168,6 +175,13 @@ def families(rd: dict | None, ts: dict | None, soft: dict | None, front: dict | 
     strat = {x["name"]: x["size"] for x in (rd or {}).get("strategies") or []}
     out = []
     for fam, label in FAMILIES:
+        if fam in paused:
+            row = {"family": fam, "label": label, "size": STAND_ASIDE, "state": FAIL, "paused": True,
+                   "why": PAUSED_WHY.get(fam, "paused by you (System → Settings)"), "flips": None}
+            if fam in PER_SYM:
+                row["by_sym"] = {sym: {k: row[k] for k in ("size", "state", "why")} for sym in ("SPX", "RUT")}
+            out.append(row)
+            continue
         row = _family(fam, label, "SPX", rd, ts, soft, front, size, hard, strat)
         if fam in PER_SYM:
             # 11 Dec (guardrails): readiness already sizes A14 and calendars per index (RUT has its own steps: its trend,

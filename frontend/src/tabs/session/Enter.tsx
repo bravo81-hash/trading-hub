@@ -48,6 +48,7 @@ export function Enter({ onLogged, entries }: { onLogged: () => void; entries: J[
         <span><span className="muted">Today</span> <b className={v?.state === "go" ? "up" : "wa"}>{v?.label ?? "—"}</b></span>
         <span><span className="muted">Chain</span> <b>{d.chain_ts ? `${String(d.chain_ts).slice(11, 16)} ET` : "not fetched"}</b>{d.context?.chain_behind && <span className="wa"> · {d.context.chain_behind_why}</span>}</span>
         {d.why_not_bwb && <span className="muted" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0, flex: 1 }} title={d.why_not_bwb}>{d.why_not_bwb}</span>}
+        <BounceChip />
         <span style={{ marginLeft: "auto" }} className="muted"><a title="Paste a plan copied from the desk study page; the hub checks it with its own rules" onClick={() => openDrawer({ title: "Check a desk-page plan", sub: "read-only · the hub wins", body: <PlanCheck account={account} /> })}>Check a desk plan</a> · Score <Tag kind="heuristic" /> · gates backtested · <a onClick={() => go("index")}>Index →</a></span>
       </div>
       {d.status !== "ok" ? <div className="panel" style={{ gridColumn: "1 / 3" }}><Missing why={d.why} /> {d.why} <a onClick={() => go("index")}>Fetch chains on Index →</a></div> : <>
@@ -60,6 +61,16 @@ export function Enter({ onLogged, entries }: { onLogged: () => void; entries: J[
       </>}
     </div>
   );
+}
+
+/** SPY/QQQ/IWM oversold bounce (Stocks → Bounce): a last-hour decision too, so Enter shows today's entries and exits. */
+function BounceChip() {
+  const q = useGet("/api/stocks/bounce");
+  const d: J = q.data;
+  const acts = ((d?.rows ?? []) as J[]).filter((r) => r.action === "enter" || r.action === "exit");
+  const text = !d ? "…" : d.status !== "ok" ? "no bars" : acts.length ? acts.map((r) => `${r.ticker} ${r.action}`).join(" · ") : "nothing today";
+  return <span title="Triple oversold bounce on SPY/QQQ/IWM: call debit spreads, decided on the forming daily bar">
+    <span className="muted">Bounce</span> <a className={acts.some((r) => r.action === "enter") ? "up" : acts.length ? "wa" : ""} onClick={() => go("stocks", "bounce")}>{text}</a></span>;
 }
 
 function Card({ c, sel, onClick, logged }: { c: J; sel: boolean; onClick: () => void; logged: J | undefined }) {

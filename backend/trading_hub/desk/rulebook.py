@@ -136,6 +136,10 @@ def book(limits_now: dict) -> dict:
         _r("Thin RUT premium", "RUT A14: one step down when RVX is 3 points or less above VIX.", "RVX is the Russell's VIX.", "RUT moves about 1.2 times SPX; without extra premium for it, SPX is the better trade.", DESK),
         _r("Calendars and releases", "Calendars: one step down below the 20-day average, and one more with CPI, FOMC, payrolls, PCE or GDP inside 3 days.", "Applies to TimeEdge-style calendars only.",
            "Calendars entered under 0.90 and above the 20-day average averaged about +4% a trade in the model; the rest about −0.6%. Your June 2026 calendar losses were entries into a shock.", DESK),
+        _r("Calendars paused", "SPX and RUT short calendars (TimeEdge, TimeZone): no new entries while paused. Held ones are managed as usual.",
+           "Every family row for calendars says Stand aside, paused. Switch: System → Settings → Index.",
+           "Real trades to 1 Dec 2026: −$8.9k over 17 SPX/RUT calendars. The model prices longer-dated vol 4–9% high, so the backtest can't vouch for them either. Revisit with more recorded quotes.",
+           "You, 19 Dec 2026", "System → Settings"),
     ]
 
     cards = []
@@ -259,7 +263,27 @@ def macro_rules() -> list[dict]:
                                                                      for k, sgn in g["drivers"]) + ".",
                "Standard macro links. Context only: the test found they don't time trades.", who["judgement"], "Stocks → Macro → Drivers")
             for g in M.GROUPS.values()]
-    return out
+    return out + bounce_rules()
+
+
+def bounce_rules() -> list[dict]:
+    """Triple oversold bounce on SPY/QQQ/IWM (docs/research/BOUNCE.md, 19 Dec 2026), read from stocks/bounce.py."""
+    from trading_hub.stocks import bounce as B
+    R, who = B.RULES, "Claude + Gemini research, re-checked by Claude 19 Dec 2026 (BOUNCE.md, tested on model prices)"
+    return [
+        _r("Oversold bounce: entry", f"SPY, QQQ or IWM closes above its {R['trend_len']}-day average, its {R['slope_len']}-day average is higher than "
+           f"{R['slope_bars']} sessions ago, %B under {R['pctb_max']:g}, "
+           f"RSI(2) under {R['rsi_in']:g} and Stochastic %K({R['stoch_len']}) under {R['stoch_max']:g}. Decide after 15:30 ET on the "
+           "forming bar.", f"Buy a ~{R['dte']} DTE call debit spread: long the at-the-money call, short the {R['short_delta']:g}-delta call.",
+           B.EVIDENCE, who, "Stocks → Bounce"),
+        _r("Oversold bounce: exit", f"First close with RSI(2) above {R['rsi_out']:g}, or the {R['max_hold']}th trading day. No stop.",
+           "Close the spread in the last hour. The debit is the most it can lose.",
+           "Every other exit tried (close above the 5-day or the middle band) did worse.", who, "Stocks → Bounce"),
+        _r("Oversold bounce: size", "Debit of each trade = 3% of NAV (stocks.bounce.risk_pct). Two or three ETFs firing together split "
+           "one trade's budget.", "One trade per ETF; a repeat signal while it is open is not an add.",
+           "Clusters are one market bet. Sharing the budget caps a bad day across all three; with the 50-day filter it cut growth "
+           "as much as drawdown, so it is a safety cap, not an edge.", who, "Stocks → Bounce"),
+    ]
 
 
 def stock_exits() -> list[dict]:

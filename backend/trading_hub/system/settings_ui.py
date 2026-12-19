@@ -29,6 +29,8 @@ FIELDS: list[dict] = [
      "why": "Every few minutes the hub pushes an encrypted copy to your private GitHub repository and reads the phone's notes."},
     {"key": "phone.repo", "label": "Private sync repository (owner/name)", "type": "repo", "group": "Phone"},
     {"key": "phone.every_min", "label": "Phone sync every N minutes", "type": "int", "min": 2, "max": 120, "group": "Phone"},
+    {"key": "index.pause_calendars", "label": "Pause SPX/RUT short calendars", "type": "bool", "group": "Index",
+     "why": "On since 19 Dec 2026: real calendars lost $8.9k over 17 trades and the model can't price them. Off = calendars use their gates again."},
     # G15: PV behaviour switches (Stocks)
     {"key": "stocks.shorts.allow_promote", "label": "Promote graded SHORT side", "type": "bool", "group": "Stocks",
      "why": "Off by default: 'No new longs' is a filter only (PV v2.3 out-of-sample result)."},
@@ -44,7 +46,7 @@ FIELDS: list[dict] = [
     {"key": "stocks.iv_sweep.include_pv_longs", "label": "IV sweep includes PV longs", "type": "bool", "group": "Stocks"},
 ]
 BY_KEY = {f["key"]: f for f in FIELDS}
-DEFAULTS = {"phone.enabled": False, "phone.every_min": 10, "phone.repo": "", "scheduler.enabled": True, "scheduler.open_min": 15, "scheduler.closed_min": 60}
+DEFAULTS = {"index.pause_calendars": True, "phone.enabled": False, "phone.every_min": 10, "phone.repo": "", "scheduler.enabled": True, "scheduler.open_min": 15, "scheduler.closed_min": 60}
 
 
 def _get(d: dict, path: str) -> Any:

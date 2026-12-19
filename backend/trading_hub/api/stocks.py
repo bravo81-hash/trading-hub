@@ -545,6 +545,75 @@ def get_held_plans() -> dict:
                                         structurer=box.get("structurer")))
 
 
+# ------------------------------------------------------------------ oversold bounce (docs/research/BOUNCE.md)
+def _bounce_iv(S, store):
+    """Real ATM IV for the ETF when the hub has one from the last 5 days (Yahoo sweep / TWS finalist), else the ETF's
+    vol index x 0.9 (model, labelled), else None (no prices shown)."""
+    import pandas as pd
+
+    from trading_hub.stocks import bounce
+    from trading_hub.stocks import options_data as OD
+
+    def iv_for(t: str):
+        try:
+            day = OD.iv_last_date(S, t)
+            if day and clock.sessions_behind(day) is not None and clock.sessions_behind(day) <= 5:
+                for fam in ("TWS", "Yahoo"):
+                    iv = OD.iv_on(S, day, t, fam)
+                    if iv:
+                        return float(iv), f"{fam} ATM IV {day}"
+        except Exception:  # noqa: BLE001 - no IV table yet: fall through to the vol index
+            log.debug("bounce iv_hist read failed for %s", t, exc_info=True)
+        idx = bounce.VOL_INDEX.get(t)
+        if store is not None and idx:
+            try:
+                s = store.dseries(idx)
+            except Exception:  # noqa: BLE001
+                s = pd.Series(dtype=float)
+            if len(s) and clock.sessions_behind(s.index[-1].date()) is not None and clock.sessions_behind(s.index[-1].date()) <= 5:
+                m = bounce.RULES["iv_from_index"]
+                return m * float(s.iloc[-1]) / 100.0, f"model: {m:g} x {idx} {s.index[-1].date()}"
+        return None
+    return iv_for
+
+
+@router.get("/bounce")
+async def get_bounce(live: bool = Query(True)) -> dict:
+    """Triple oversold bounce on SPY/QQQ/IWM: today's four tests, the open virtual trade, and a model-priced call debit
+    spread. With TWS connected the forming daily bar is added (decide in the last hour). Advice only."""
+    import pandas as pd
+
+    from trading_hub.index.service import store_of
+    from trading_hub.stocks import bounce, macro
+    st, S, _pos, _box = _ctx()
+    store = store_of(st)
+    base = _macro_getter(S, store)
+    frames: dict = {t: base(t) for t in bounce.TICKERS}
+    live_set, notes = set(), []
+    tws = getattr(st, "tws", None)
+    if live and tws and getattr(tws.status, "connected", False) and getattr(tws, "ib", None) is not None:
+        for t, df in frames.items():
+            if df is None or not len(df):
+                continue
+            try:
+                bar = await D.tws_latest_daily(tws.ib, t)
+            except Exception as e:  # noqa: BLE001 - shown, never hidden
+                notes.append(f"{t}: TWS bar not read ({type(e).__name__})")
+                continue
+            if bar and pd.Timestamp(bar["date"]) > df.index[-1]:
+                row = pd.DataFrame({"Open": [bar["open"]], "High": [bar["high"]], "Low": [bar["low"]],
+                                    "Close": [bar["close"]], "Volume": [bar["volume"]]}, index=[pd.Timestamp(bar["date"])])
+                frames[t] = pd.concat([df, row])
+                live_set.add(t)
+    elif live:
+        notes.append("TWS not connected: decided on the last saved close, not today's forming bar")
+    cfg = (S.get("bounce") or {}) if isinstance(S.get("bounce"), dict) else {}
+    out = bounce.build(frames.get, _bounce_iv(S, store), nav_usd=macro.nav_usd(st.extras.get("risk")),
+                       risk_pct=float(cfg.get("risk_pct", 3.0)), live=live_set)
+    out["notes"] = notes
+    return SV.jsonable(out)
+
+
 # ------------------------------------------------------------------ macro & commodities (docs/research/MACRO.md)
 def _macro_getter(S, store):
     from trading_hub.stocks import exits
