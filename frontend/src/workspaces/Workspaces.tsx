@@ -377,7 +377,7 @@ function ManageView({ kind, account }: { kind: "index" | "stocks"; account: stri
                   <td><b>{r.name}</b><div className="ws-dim">{r.account} · {r.legs.map((l) => `${l.qty > 0 ? "+" : "−"}${Math.abs(l.qty)} ${num(l.strike, 0)}${l.right}`).join(" ")}</div></td>
                   <td className={(r.total_pct ?? 0) >= 0 ? "up" : "dn"}>{pct(r.total_pct)}<div className="ws-dim">{money(r.pnl_now)}</div></td>
                   <td>{r.dte ?? "–"}</td>
-                  <td>{r.flags.map((f, i) => <Pill key={i} tone={f.tone} title={f.text}>{f.kind}</Pill>)}</td>
+                  <td>{r.flags.map((f, i) => <Pill key={i} tone={f.tone} title={f.text}>{f.kind}</Pill>)}<div><a className="ws-vislab" href={`/desk?vislab=${encodeURIComponent(r.id)}`} onClick={(e) => e.stopPropagation()} title="Open this trade in the Desk Visual Lab (same tab)">Visual Lab</a></div></td>
                 </tr>))}</tbody>
             </table>
           )}

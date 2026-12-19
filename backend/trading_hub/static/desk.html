@@ -2276,12 +2276,13 @@ a:hover { text-decoration: underline; }
         <div>
           <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#38bdf8;">Interactive Strategy &amp; Position Visual Lab</div>
           <h2 style="margin:2px 0 0 0;font-size:20px;color:#fff;">See Every Strategy's Math, Payoff &amp; Management Visually</h2>
-          <div style="font-size:12px;color:#94a3b8;margin-top:2px;">Load any live trade from your uploaded ONE CSV, or pick a strategy below and drag the sliders.</div>
+          <div style="font-size:12px;color:#94a3b8;margin-top:2px;">Load an open trade from the hub (live TWS marks) or from your uploaded ONE CSV, or pick a strategy below and drag the sliders.</div>
         </div>
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
           <select id="vl-one-select" class="vl-select" aria-label="Select open ONE position">
             <option value="">— Sandbox / Example Mode —</option>
           </select>
+          <button id="vl-sync-hub-btn" type="button" class="vl-btn" style="background:rgba(16,185,129,0.16);color:#6ee7b7;border-color:rgba(16,185,129,0.45);" title="Load your open trades from the Trading Hub (cached TWS / ONE positions, real marks, Greeks and Manage flags). Read-only.">Sync from Hub</button>
           <button id="vl-upload-btn" type="button" class="vl-btn">Upload ONE CSV</button>
           <button id="vl-reset-btn" type="button" class="vl-btn" style="background:rgba(148,163,184,0.12);color:#cbd5e1;border-color:rgba(148,163,184,0.3);">Reset Example</button>
         </div>
@@ -7139,6 +7140,10 @@ a:hover { text-decoration: underline; }
     let vlSelectedTradeId = '';
     let vlExDivAfter = false;
     let vlExDivStep = 2;
+    let vlCsvTrades = [];
+    let vlHubTrades = [];
+    let vlHubInfo = null;
+    let vlPendingDeepLink = null;
 
     // Editable state per strategy
     const VL_DEFAULTS = {
@@ -7162,12 +7167,14 @@ a:hover { text-decoration: underline; }
     function mapTradeToStrat(p) {
       const s = (p.strat || '').toLowerCase();
       const k = (p.stratKey || '').toLowerCase();
-      if (k === 'lazy' || k === 'dpmcc' || s.includes('pmcc') || s.includes('diagonal')) return 'pmcc';
-      if (k === 'bull_zebra' || k === 'bear_zebra' || s.includes('zebra')) return 'zebra';
-      if (k === 'jade' || k === 'big' || s.includes('lizard')) return 'lizards';
-      if (k === 'trap111' || s.includes('111') || s.includes('112') || s.includes('trap')) return 'trap111';
-      if (k === 'bwb' || s.includes('bwb') || s.includes('butterfly')) return 'bwb';
-      if (k === 'dblcal' || k === 'flyag' || k === 'fri6090_cal' || s.includes('calendar') || s.includes('fly') || s.includes('condor')) return 'calfly';
+      // 111 / 112 traps first: they used to fall through to PMCC
+      if (k === '111' || k === 'trap111' || /1-1-[12]|\b11[12]\b|trap/.test(s)) return 'trap111';
+      if (k === 'exdiv' || s.includes('ex-div') || s.includes('exdiv') || s.includes('dividend')) return 'exdiv';
+      if (k === 'lazy' || k === 'dpmcc' || k === 'pmcc' || s.includes('pmcc') || s.includes('diagonal')) return 'pmcc';
+      if (k === 'bull_zebra' || k === 'bear_zebra' || k === 'zebra' || s.includes('zebra')) return 'zebra';
+      if (k === 'jade' || k === 'big' || k === 'lizard' || s.includes('lizard')) return 'lizards';
+      if (k === 'bwb' || s.includes('bwb') || s.includes('butterfly') || /\ba14\b|\bf49\b/.test(s)) return 'bwb';
+      if (k === 'dblcal' || k === 'flyag' || k === 'fri6090_cal' || k === 'calendar' || s.includes('calendar') || s.includes('fly') || s.includes('condor') || s.includes('timeedge')) return 'calfly';
       if (k === 'wheel' || s.includes('csp') || s.includes('short put') || s.includes('covered')) return 'wheel';
       return 'pmcc';
     }
@@ -7251,6 +7258,103 @@ a:hover { text-decoration: underline; }
       });
     }
 
+    function vlGcdLots(legs) {
+      const gcd = (a, b) => b ? gcd(b, a % b) : a;
+      const qs = (legs || []).map(l => Math.abs(Math.round(l.netQty || 0))).filter(q => q > 0);
+      return qs.length ? Math.max(1, qs.reduce(gcd)) : 1;
+    }
+
+    function vlEsc(x) {
+      return String(x == null ? '' : x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function vlMoney(n) {
+      if (n == null || !isFinite(n)) return '–';
+      return (n < 0 ? '−$' : '+$') + Math.abs(n).toLocaleString('en-US', { maximumFractionDigits: 0 });
+    }
+
+    // Hub trades -> the Visual Lab's ONE-trade shape, keeping the hub's real marks, P&L, Greeks and flags
+    function hubToVl(t) {
+      const legs = (t.legs || []).filter(l => l.qty);
+      const lots = Math.max(1, t.lots || vlGcdLots(legs.map(l => ({ netQty: l.qty }))));
+      let estimated = 0;
+      const openLegs = legs.map(l => {
+        const isCall = String(l.right || '').toUpperCase().startsWith('C');
+        let px = (l.mark != null && isFinite(l.mark)) ? Number(l.mark) : undefined;
+        let est = false;
+        if (px === undefined && t.spot > 0 && l.strike && typeof bsPrice === 'function') {
+          try {
+            const T = Math.max(1 / 365, (l.dte || 30) / 365);
+            px = bsPrice(t.spot, l.strike, T, 0.20, isCall).price;
+            est = true; estimated++;
+          } catch (_) { px = undefined; }
+        }
+        return {
+          type: isCall ? 'Call' : 'Put', netQty: Number(l.qty), strike: Number(l.strike), expiry: l.expiry,
+          avgEntry: Number(l.entry || 0), theoPrice: px, legDte: l.dte, estimated: est, markSource: l.mark_source,
+          desc: `${Math.abs(l.strike) < 1000 ? Number(l.strike).toFixed(l.strike % 1 ? 1 : 0) : Math.round(l.strike)}${isCall ? 'C' : 'P'} ${l.expiry || ''}`
+        };
+      });
+      const dtes = openLegs.map(l => l.legDte).filter(d => d != null);
+      return {
+        tradeId: String(t.trade_id), underlying: t.underlying, strat: t.strategy || 'Unclassified', stratKey: t.strategy_key,
+        openLegs, openNetCost: t.open_net != null ? t.open_net : 0,
+        minDte: t.dte != null ? t.dte : (dtes.length ? Math.min(...dtes) : null),
+        live: t.spot ? { spot: t.spot } : null,
+        hub: t, lots, estimated, source: 'hub'
+      };
+    }
+
+    function vlRebuildList() {
+      vlAnalyzed = vlHubTrades.concat(vlCsvTrades);
+      const prev = vlSelectedTradeId || oneSelect.value;
+      const opt = x => {
+        const h = x.hub;
+        if (h) {
+          const fl = (h.flags || []).map(f => f.kind).filter(k => k && k !== 'HOLD').join(' ');
+          return `<option value="${vlEsc(x.tradeId)}">${vlEsc(h.underlying)} · ${vlEsc(h.strategy)} · ${vlEsc(h.account || '')} · ${h.dte != null ? h.dte + ' DTE' : 'DTE –'}${fl ? ' · ' + vlEsc(fl) : ''}</option>`;
+        }
+        return `<option value="${vlEsc(x.tradeId)}">${vlEsc(x.underlying)} #${vlEsc(x.tradeId)} · ${vlEsc(x.strat)} (${x.minDte} DTE)</option>`;
+      };
+      let html = `<option value="">— Sandbox / Example Mode (${vlHubTrades.length} hub · ${vlCsvTrades.length} ONE CSV trades) —</option>`;
+      if (vlHubTrades.length) {
+        const src = vlHubInfo && vlHubInfo.demo ? 'Hub · demo book' : (vlHubInfo && vlHubInfo.spot_live ? 'Live TWS · Hub' : 'Last Close / Saved · Hub');
+        html += `<optgroup label="${vlEsc(src)} (${vlHubTrades.length})">` + vlHubTrades.map(opt).join('') + '</optgroup>';
+      }
+      if (vlCsvTrades.length) html += `<optgroup label="ONE CSV (${vlCsvTrades.length})">` + vlCsvTrades.map(opt).join('') + '</optgroup>';
+      oneSelect.innerHTML = html;
+      if (prev && vlAnalyzed.some(x => String(x.tradeId) === String(prev))) oneSelect.value = prev;
+    }
+
+    const FLAG_COLORS = { PT: '#34d399', SL: '#fb7185', EXIT: '#fbbf24', ADJUST: '#fbbf24', REGIME: '#fb7185', DTE: '#fcd34d', HOLD: '#cbd5e1' };
+
+    function hubBannerHtml(p, spot) {
+      const h = p.hub;
+      const info = vlHubInfo || {};
+      const srcLabel = h.demo ? 'Demo book · Hub' : (h.spot_live ? 'Live TWS · Hub' : 'Last Close / Saved · Hub');
+      const srcColor = h.spot_live && !h.demo ? '#34d399' : '#fbbf24';
+      const pnlCol = (h.pnl_now || 0) >= 0 ? '#34d399' : '#fb7185';
+      const g = h.greeks || {};
+      const gk = k => (g[k] == null ? '–' : (Math.round(g[k] * 100) / 100).toLocaleString('en-US'));
+      const flags = (h.flags || []).map(f => `<span title="${vlEsc(f.text || '')}" style="display:inline-block;padding:1px 7px;border-radius:6px;font-size:12px;font-weight:800;border:1px solid ${FLAG_COLORS[f.kind] || '#94a3b8'};color:${FLAG_COLORS[f.kind] || '#e2e8f0'};margin-right:4px;">${vlEsc(f.kind)}</span>`).join('');
+      const legSummary = p.openLegs.map(l => `${l.netQty > 0 ? '+' : '−'}${Math.abs(l.netQty)}× ${vlEsc(l.desc)}${l.estimated ? ' (est.)' : (l.theoPrice != null ? ' @ $' + Number(l.theoPrice).toFixed(2) : ' (no mark)')}`).join('  |  ');
+      const asOf = info.as_of ? new Date(info.as_of).toLocaleString('en-AU', { timeZone: 'Australia/Melbourne', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' Melb' : '';
+      return `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+          <span style="font-size:12px;font-weight:800;padding:2px 8px;border-radius:6px;border:1px solid ${srcColor};color:${srcColor};">${srcLabel}</span>
+          <strong>${vlEsc(h.underlying)}</strong> · ${vlEsc(h.name || h.strategy)} · ${vlEsc(h.account || '')} · ${p.lots} lot${p.lots > 1 ? 's' : ''} · ${h.dte != null ? h.dte + ' DTE' : 'DTE –'}${h.dit != null ? ' · ' + h.dit + ' DIT' : ''}
+          <span>${flags}</span>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:14px;margin-top:6px;font-size:12.5px;">
+          <span>Spot <strong>$${spot.toFixed(2)}</strong></span>
+          <span>P&amp;L <strong style="color:${pnlCol};">${vlMoney(h.pnl_now)}${h.pnl_pct != null ? ' (' + (h.pnl_pct >= 0 ? '+' : '−') + Math.abs(h.pnl_pct).toFixed(1) + '%)' : ''}</strong></span>
+          <span>Δ <strong>${gk('delta')}</strong></span><span>Γ <strong>${gk('gamma')}</strong></span><span>Θ/day <strong>${gk('theta')}</strong></span><span>Vega <strong>${gk('vega')}</strong></span>
+          ${h.margin != null ? '<span>Margin <strong>$' + Math.round(Math.abs(h.margin)).toLocaleString('en-US') + '</strong></span>' : ''}
+          ${asOf ? '<span style="color:#94a3b8;">Marks as of ' + vlEsc(asOf) + '</span>' : ''}
+        </div>
+        <div style="margin-top:4px;font-family:'JetBrains Mono',monospace;font-size:12px;">Legs: ${legSummary}${p.estimated ? ` · <span style="color:#fbbf24;">${p.estimated} leg${p.estimated > 1 ? 's' : ''} without a real mark: Black-Scholes estimate</span>` : ' · real hub marks'}</div>
+        ${h.plan_summary ? `<div style="margin-top:4px;font-size:12.5px;"><strong>Plan:</strong> ${vlEsc(h.plan_summary)}</div>` : ''}`;
+    }
+
     function loadTradeById(tid) {
       vlSelectedTradeId = tid || '';
       oneSelect.value = vlSelectedTradeId;
@@ -7268,8 +7372,11 @@ a:hover { text-decoration: underline; }
       const longPuts = p.openLegs.filter(l => l.type === 'Put' && l.netQty > 0).sort((a, b) => b.strike - a.strike);
       const shortPuts = p.openLegs.filter(l => l.type === 'Put' && l.netQty < 0).sort((a, b) => b.strike - a.strike);
 
-      const lots = Math.max(1, Math.min(20, Math.abs((shortCalls[0] || shortPuts[0] || longCalls[0] || longPuts[0] || { netQty: 1 }).netQty)));
-      const label = `${p.underlying} #${p.tradeId} · ${p.strat} (${lots} lot${lots > 1 ? 's' : ''}, ${p.minDte} DTE)`;
+      // normalised lots: hub value, else GCD of leg quantities (+1/-2/+1 BWB = 1 lot, not 2)
+      const lots = Math.max(1, Math.min(20, p.lots || vlGcdLots(p.openLegs)));
+      const label = p.hub
+        ? `${p.underlying} · ${p.strat} · ${p.hub.account || ''} (${lots} lot${lots > 1 ? 's' : ''}, ${p.minDte != null ? p.minDte : '–'} DTE)`
+        : `${p.underlying} #${p.tradeId} · ${p.strat} (${lots} lot${lots > 1 ? 's' : ''}, ${p.minDte} DTE)`;
 
       if (targetStrat === 'pmcc' && longCalls.length && shortCalls.length) {
         const lc = longCalls[0], sc = shortCalls[0];
@@ -7288,7 +7395,7 @@ a:hover { text-decoration: underline; }
         const isBull = longCalls.length > 0;
         const lg = isBull ? longCalls[0] : longPuts[0];
         const sh = isBull ? shortCalls[0] : shortPuts[0];
-        const zLots = Math.max(1, Math.abs(sh.netQty));
+        const zLots = Math.max(1, p.lots || Math.abs(sh.netQty));
         st.zebra = {
           lots: zLots, spot, dir: isBull ? 'bull' : 'bear',
           longK: lg.strike, longMark: Number((lg.theoPrice ?? lg.avgEntry).toFixed(2)),
@@ -7299,6 +7406,13 @@ a:hover { text-decoration: underline; }
         st.lizards = {
           lots, spot, putK: shortPuts[0].strike, callShortK: shortCalls[0].strike, callLongK: longCalls[0].strike,
           totalCredit: Number((Math.abs(p.openNetCost) / (lots * 100)).toFixed(2)), label
+        };
+      } else if (targetStrat === 'trap111' && longPuts.length >= 1 && shortPuts.length >= 1) {
+        const shorts = [...shortPuts].sort((a, b) => b.strike - a.strike);
+        const credit = p.hub && p.hub.open_net != null ? -p.hub.open_net : -(p.openNetCost || 0);
+        st.trap111 = {
+          lots, spot, longP: longPuts[0].strike, shortP1: shorts[0].strike, nakedP: shorts[shorts.length - 1].strike,
+          netCredit: Number((credit / (lots * 100)).toFixed(2)), label
         };
       } else if (targetStrat === 'bwb' && longPuts.length >= 2 && shortPuts.length >= 1) {
         st.bwb = {
@@ -7322,9 +7436,13 @@ a:hover { text-decoration: underline; }
         };
       }
 
-      const legSummary = p.openLegs.map(l => `${l.netQty > 0 ? '+' : ''}${l.netQty}× ${l.desc}`).join('  |  ');
       posBanner.style.display = 'block';
-      posBanner.innerHTML = `<strong>Loaded Live ONE Trade:</strong> ${p.underlying} #${p.tradeId} (${p.strat}) · Spot: <strong>$${spot.toFixed(2)}</strong> · ${p.minDte} DTE · Legs: <span style="font-family:'JetBrains Mono',monospace;">${legSummary}</span>`;
+      if (p.hub) {
+        posBanner.innerHTML = hubBannerHtml(p, spot);
+      } else {
+        const legSummary = p.openLegs.map(l => `${l.netQty > 0 ? '+' : ''}${l.netQty}× ${l.desc}`).join('  |  ');
+        posBanner.innerHTML = `<strong>ONE CSV:</strong> ${p.underlying} #${p.tradeId} (${p.strat}) · ${lots} lot${lots > 1 ? 's' : ''} · Spot: <strong>$${spot.toFixed(2)}</strong> · ${p.minDte} DTE · Legs: <span style="font-family:'JetBrains Mono',monospace;">${legSummary}</span> · <span style="color:#fbbf24;">leg prices are Black-Scholes estimates</span>`;
+      }
       setActivePill(targetStrat);
     }
 
@@ -7332,12 +7450,55 @@ a:hover { text-decoration: underline; }
 
     window.__vlLoadTrade = loadTradeById;
     window.__vlSyncOne = function (analyzed) {
-      vlAnalyzed = analyzed || [];
-      const prev = oneSelect.value;
-      oneSelect.innerHTML = `<option value="">— Sandbox / Example Mode (${vlAnalyzed.length} ONE trades ready) —</option>` +
-        vlAnalyzed.map(x => `<option value="${x.tradeId}">${x.underlying} #${x.tradeId} · ${x.strat} (${x.minDte} DTE)</option>`).join('');
-      if (prev && vlAnalyzed.some(x => String(x.tradeId) === String(prev))) oneSelect.value = prev;
+      vlCsvTrades = (analyzed || []).map(x => ({ ...x, source: 'csv' }));
+      vlRebuildList();
     };
+
+    // ---- Hub bridge: GET /api/desk/live-positions (read-only cached positions). Silent when empty/offline.
+    async function vlSyncHub(manual) {
+      const btn = document.getElementById('vl-sync-hub-btn');
+      if (btn && manual) { btn.disabled = true; btn.textContent = 'Syncing…'; }
+      let ok = false;
+      try {
+        const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+        const timer = ctl ? setTimeout(() => ctl.abort(), 8000) : null;
+        const res = await fetch('/api/desk/live-positions', { cache: 'no-store', signal: ctl ? ctl.signal : undefined });
+        if (timer) clearTimeout(timer);
+        if (res.ok) {
+          const j = await res.json();
+          vlHubInfo = j || null;
+          vlHubTrades = (j && Array.isArray(j.trades)) ? j.trades.map(hubToVl) : [];
+          ok = true;
+          vlRebuildList();
+        }
+      } catch (_) { /* offline / hub down: keep whatever is loaded */ }
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'Sync from Hub';
+        if (manual) {
+          btn.textContent = ok ? `Synced · ${vlHubTrades.length} hub trade${vlHubTrades.length === 1 ? '' : 's'}` : 'Hub unavailable';
+          setTimeout(() => { btn.textContent = 'Sync from Hub'; }, 2500);
+        }
+      }
+      if (manual && ok && vlSelectedTradeId && vlHubTrades.some(x => String(x.tradeId) === String(vlSelectedTradeId))) {
+        loadTradeById(vlSelectedTradeId);   // refresh the loaded hub trade with the newest marks
+      }
+      if (vlPendingDeepLink != null) {
+        const want = vlPendingDeepLink;
+        vlPendingDeepLink = null;
+        const hit = vlAnalyzed.find(x => String(x.tradeId) === String(want));
+        if (hit) {
+          loadTradeById(hit.tradeId);
+        } else {
+          posBanner.style.display = 'block';
+          posBanner.innerHTML = `<strong>Visual Lab:</strong> trade <span style="font-family:'JetBrains Mono',monospace;">${vlEsc(want)}</span> is not in the hub's open trades${vlHubTrades.length ? '' : ' (no hub positions loaded)'}. Pick a trade above or use the strategy pills.`;
+        }
+      }
+      return ok;
+    }
+    window.__vlSyncHub = vlSyncHub;
+    const syncHubBtn = document.getElementById('vl-sync-hub-btn');
+    if (syncHubBtn) syncHubBtn.addEventListener('click', () => vlSyncHub(true));
 
     // =========================================================================
     // RENDER EACH STRATEGY VISUALIZER
@@ -7932,6 +8093,14 @@ a:hover { text-decoration: underline; }
     // Initial render + sync with whatever ONE snapshot is already loaded
     if (oneState && Array.isArray(oneState.lastAnalyzed)) window.__vlSyncOne(oneState.lastAnalyzed);
     renderStage();
+    // Deep link /desk?vislab=<trade_id> from Index / Stocks -> Manage: open the Visual Lab on that trade
+    let deep = null;
+    try { deep = new URLSearchParams(location.search).get('vislab'); } catch (_) { deep = null; }
+    if (deep) {
+      vlPendingDeepLink = deep;
+      try { if (typeof openTab === 'function') openTab('vislab'); } catch (_) {}
+    }
+    vlSyncHub(false);
   })();
 
 })();

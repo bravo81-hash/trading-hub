@@ -128,3 +128,6 @@
 .ws-grid3 .ws-table td:first-child { min-width: 118px; }
 .ws-grid3 .ws-table td:nth-child(2) { white-space: nowrap; }
 .ws-grid3 .ws-table td:first-child { white-space: nowrap; }
+/* Visual Lab deep link on Manage rows (19 Dec 2026) */
+.ws-vislab { display: inline-block; margin-top: 4px; padding: 1px 7px; border: 1px solid var(--line); border-radius: 6px; font-size: 12px; font-weight: 650; white-space: nowrap; text-decoration: none; }
+.ws-vislab:hover { background: var(--hover); }
