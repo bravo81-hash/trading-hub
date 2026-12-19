@@ -17,16 +17,18 @@ import time
 from starlette.requests import Request
 from starlette.responses import Response
 
-PREFIXES = ("/api/market/", "/api/index/", "/api/stocks/", "/api/review/", "/api/desk/")
+PREFIXES = ("/api/market/", "/api/index/", "/api/stocks/", "/api/review/", "/api/desk/", "/api/workspaces/")
 NO_CACHE = ("/api/market/recorder", "/api/stocks/iv", "/api/stocks/scan", "/api/stocks/quick", "/api/stocks/job",
-            "/api/review/journal/export")
+            "/api/review/journal/export", "/api/workspaces/stocks/profile/")
 MAX_AGE_S = 120.0
 MAX_ITEMS = 300
 HEAVY_SLOTS = 3
 # Cheap reads (milliseconds) that must not queue behind heavy pandas views (5 Dec: Held plans sat on "Loading…"
 # while three Market/Index views held the slots during a scan). Still cached; they just skip the slot queue.
 LIGHT = ("/api/stocks/held-plans", "/api/stocks/ideas", "/api/stocks/universes", "/api/stocks/structurer",
-         "/api/stocks/roll", "/api/freshness")
+         "/api/stocks/roll", "/api/freshness",
+         "/api/workspaces/markets", "/api/workspaces/index/manage", "/api/workspaces/index/new",
+         "/api/workspaces/stocks/manage")
 
 _gen = 0
 _gen_lock = threading.Lock()
@@ -53,6 +55,8 @@ def clear() -> None:
 
 def cacheable(request: Request) -> bool:
     p = request.url.path
+    if request.query_params.get("refresh", "").lower() in ("1", "true"):
+        return False
     return request.method == "GET" and p.startswith(PREFIXES) and not p.startswith(NO_CACHE)
 
 

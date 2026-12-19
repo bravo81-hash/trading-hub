@@ -131,3 +131,10 @@
 /* Visual Lab deep link on Manage rows (19 Dec 2026) */
 .ws-vislab { display: inline-block; margin-top: 4px; padding: 1px 7px; border: 1px solid var(--line); border-radius: 6px; font-size: 12px; font-weight: 650; white-space: nowrap; text-decoration: none; }
 .ws-vislab:hover { background: var(--hover); }
+/* Sortable table headers & Manage account filter pills */
+.ws-sort { background: none; border: none; color: inherit; font: inherit; font-weight: 650; padding: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 3px; }
+.ws-sort:hover, .ws-sort.on { color: var(--blue); }
+.ws-filter-pills { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; margin-left: auto; }
+.ws-filter-pills button { padding: 2px 8px; border: none; background: transparent; color: var(--muted); font-size: 12px; font-weight: 650; cursor: pointer; }
+.ws-filter-pills button.on { background: var(--blue); color: #0d1117; }
+.ws-search { width: 130px; }

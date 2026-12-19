@@ -1,18 +1,38 @@
 /* Three fast workspaces (18 Dec 2026): /markets, /index, /stocks. Dense, dark, text >= 12px. */
 import { ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { Chart } from "../ui/Chart";
+import { combosFor } from "../tabs/index/send";
 import { getJSON, postJSON, setToken } from "../ui/api";
 import "./workspaces.css";
 
 type Tone = "g" | "a" | "r" | "n" | "b";
 type Eff = { state: string; why: string; override: string | null; base: string };
 type Clocks = { et: string; et_date: string; melbourne: string; melbourne_zone: string; phase: string; last_hour: string };
+type ProfileStep = { label: string; days: number; ys: number[] };
 type Profile = {
   status: string; why?: string; spot: number; x: number[]; t0: number[]; expiry: number[];
+  steps?: ProfileStep[];
   breakevens: number[]; max_profit: number | null; max_loss: number | null; unbounded_up?: boolean;
   greeks?: { delta?: number | null; gamma?: number | null; theta?: number | null; vega?: number | null } | null;
   calendar?: boolean;
 };
+type TwsInfo = { label: string; connected: boolean; detail?: string | null };
+type ShellMeta = { clocks?: Clocks; tws?: TwsInfo };
+
+// In-memory SWR cache so switching between /markets, /index and /stocks paints immediately with zero blank flash.
+const _wsCache = new Map<string, { at: number; data: unknown }>();
+const WS_CACHE_TTL_MS = 60_000;
+function wsPeek<T>(url: string): T | null {
+  const hit = _wsCache.get(url);
+  return hit && Date.now() - hit.at < WS_CACHE_TTL_MS ? (hit.data as T) : null;
+}
+function wsClearCache() { _wsCache.clear(); }
+async function wsGet<T>(url: string, force = false): Promise<T> {
+  const data = await getJSON<T>(url);
+  if (!force) _wsCache.set(url, { at: Date.now(), data });
+  else _wsCache.set(url.replace(/[?&]refresh=true/, ""), { at: Date.now(), data });
+  return data;
+}
 type Leg = { qty: number; right: string; strike: number; expiry: string; mid?: number | null; delta?: number | null; src?: string };
 
 const STATE_LABEL: Record<string, string> = { allowed: "ALLOWED", caution: "CAUTION", stand_down: "STAND DOWN", missing: "MISSING" };
@@ -52,7 +72,12 @@ const WS = [
   { path: "/stocks", label: "Stocks" },
 ];
 
-function TopBar({ here, clocks, tws, account, setAccount }: { here: string; clocks?: Clocks; tws?: { label: string; connected: boolean; detail?: string | null }; account: string; setAccount: (a: string) => void }) {
+function TopBar({ here, clocks, tws, account, setAccount, onNav }: { here: string; clocks?: Clocks; tws?: TwsInfo; account: string; setAccount: (a: string) => void; onNav: (to: string) => void }) {
+  const linkClick = (to: string) => (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    e.preventDefault();
+    onNav(to);
+  };
   const [tick, setTick] = useState(0);
   useEffect(() => { const id = window.setInterval(() => { if (!document.hidden) setTick((t) => t + 1); }, 30_000); return () => window.clearInterval(id); }, []);
   const now = useMemo(() => {
@@ -63,11 +88,11 @@ function TopBar({ here, clocks, tws, account, setAccount }: { here: string; cloc
   }, [tick, clocks]);
   return (
     <header className="ws-top">
-      <a className="ws-brand" href="/markets">Trading Hub <span>workspaces</span></a>
+      <a className="ws-brand" href="/markets" onClick={linkClick("/markets")}>Trading Hub <span>workspaces</span></a>
       <nav className="ws-nav">
         {WS.map((w) => (
           <span key={w.path} className={`ws-navitem ${here === w.path ? "on" : ""}`}>
-            <a href={w.path}>{w.label}</a>
+            <a href={w.path} onClick={linkClick(w.path)}>{w.label}</a>
           </span>
         ))}
         <span className="ws-navitem"><a href="/desk" title="Standalone Desk page">Desk HTML</a></span>
@@ -109,18 +134,32 @@ function RiskProfile({ p, title, sub, legs, shares, extra }: { p: Profile | null
       animation: false,
       grid: { left: 64, right: 18, top: 34, bottom: 36 },
       legend: { top: 2, right: 8, textStyle: { fontSize: 13 } },
-      tooltip: { trigger: "axis", valueFormatter: (v: number) => money(v) },
+      tooltip: {
+        trigger: "axis",
+        formatter: (items: { seriesName: string; color: string; value: [number, number] }[]) => {
+          if (!Array.isArray(items) || !items.length) return "";
+          const px = items[0].value[0];
+          const mv = p.spot ? ((px / p.spot - 1) * 100) : null;
+          const head = `<b>${num(px, px < 1000 ? 2 : 0)}</b>${mv != null ? ` <span style="opacity:.75">(${mv >= 0 ? "+" : ""}${mv.toFixed(1)}%)</span>` : ""}`;
+          return head + "<br/>" + items.map((it) => `<span style="color:${it.color}">●</span> ${it.seriesName}: <b>${money(it.value[1])}</b>`).join("<br/>");
+        },
+      },
       xAxis: { type: "value", min: p.x[0], max: p.x[p.x.length - 1], axisLabel: { fontSize: 12, formatter: (v: number) => v.toLocaleString("en-US", { maximumFractionDigits: 0 }) }, name: "Price", nameLocation: "middle", nameGap: 22, nameTextStyle: { fontSize: 12 } },
       yAxis: { type: "value", axisLabel: { fontSize: 12, formatter: (v: number) => (Math.abs(v) >= 1000 ? (v / 1000).toFixed(1) + "k" : String(Math.round(v))) }, splitLine: { lineStyle: { type: "dashed" } } },
       series: [
-        { name: "Expiration", type: "line", data: xy(p.expiry), lineStyle: { width: 3, color: "#3fb950" }, itemStyle: { color: "#3fb950" },
+        { name: "Expiration", type: "line", showSymbol: false, data: xy(p.expiry), lineStyle: { width: 3, color: "#3fb950" }, itemStyle: { color: "#3fb950" },
           areaStyle: { color: "rgba(63,185,80,0.08)" },
           markLine: { symbol: "none", silent: true, label: { fontSize: 12, color: "#e6edf3" }, data: [
             { yAxis: 0, lineStyle: { color: "#8a96a6", type: "solid", width: 1 }, label: { show: false } },
             { xAxis: p.spot, lineStyle: { color: "#58a6ff", type: "dashed", width: 2 }, label: { formatter: `Spot ${num(p.spot, p.spot < 1000 ? 2 : 0)}`, position: "insideEndTop" } },
             ...(p.breakevens ?? []).slice(0, 4).map((b) => ({ xAxis: b, lineStyle: { color: "#e3a535", type: "dotted", width: 2 }, label: { formatter: `BE ${num(b, b < 1000 ? 1 : 0)}`, position: "insideEndBottom" } })),
           ] } },
-        { name: "T+0", type: "line", data: xy(p.t0), lineStyle: { width: 2.4, color: "#b48cff", type: "dashed" }, itemStyle: { color: "#b48cff" } },
+        { name: "T+0", type: "line", showSymbol: false, data: xy(p.t0), lineStyle: { width: 2.4, color: "#b48cff", type: "dashed" }, itemStyle: { color: "#b48cff" } },
+        ...(p.steps ?? []).slice(0, 3).map((st, idx) => {
+          const colors = ["#58a6ff", "#38bdf8", "#94a3b8"];
+          const col = colors[idx % colors.length];
+          return { name: st.label || `T+${st.days}`, type: "line", showSymbol: false, data: xy(st.ys), lineStyle: { width: 1.6, color: col, type: "dotted" }, itemStyle: { color: col } };
+        }),
       ],
     };
   }, [p]);
@@ -159,7 +198,9 @@ function RiskProfile({ p, title, sub, legs, shares, extra }: { p: Profile | null
 async function stageTicket(body: Record<string, unknown>): Promise<string> {
   try {
     const r = await postJSON<{ id: number; clash_check?: { status?: string } }>("/api/workspaces/stage", body);
-    return `Ticket #${r.id} created for Stage (transmit off). Confirm it on the hub's Stage tab.`;
+    wsClearCache();
+    const nCombos = Array.isArray(body.combos) ? body.combos.length : 1;
+    return `Ticket #${r.id} created for Stage (${nCombos > 1 ? `${nCombos} combos, ` : ""}transmit off). Confirm it on the hub's Stage tab.`;
   } catch (e) {
     return "Not staged: " + (e instanceof Error ? e.message : String(e));
   }
@@ -179,7 +220,7 @@ type Markets = {
 };
 
 function OverrideCtl({ ws, eff, onDone }: { ws: "index" | "stocks"; eff: Eff; onDone: () => void }) {
-  const set = async (value: string | null) => { await postJSON("/api/workspaces/regime-override", { workspace: ws, value }); onDone(); };
+  const set = async (value: string | null) => { await postJSON("/api/workspaces/regime-override", { workspace: ws, value }); wsClearCache(); onDone(); };
   return (
     <span className="ws-override" title="Manual override of the Markets verdict for this workspace only">
       <span>Override:</span>
@@ -190,17 +231,20 @@ function OverrideCtl({ ws, eff, onDone }: { ws: "index" | "stocks"; eff: Eff; on
   );
 }
 
-function MarketsPage() {
-  const [account, setAccount] = useAccount();
-  useShellToken();
-  const [d, setD] = useState<Markets | null>(null);
+function MarketsView({ onNav, onMeta }: { onNav: (to: string) => void; onMeta: (m: ShellMeta) => void }) {
+  const [d, setD] = useState<Markets | null>(() => wsPeek<Markets>("/api/workspaces/markets"));
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const load = useCallback((refresh = false) => getJSON<Markets>(`/api/workspaces/markets${refresh ? "?refresh=true" : ""}`).then((x) => { setD(x); setErr(null); }).catch((e) => setErr(String(e.message ?? e))), []);
+  const load = useCallback((refresh = false) => {
+    if (refresh) wsClearCache();
+    return wsGet<Markets>(`/api/workspaces/markets${refresh ? "?refresh=true" : ""}`, refresh)
+      .then((x) => { setD(x); setErr(null); onMeta({ clocks: x.clocks, tws: x.tws }); })
+      .catch((e) => setErr(String(e.message ?? e)));
+  }, [onMeta]);
   useEffect(() => { void load(); }, [load]);
   const prewarm = async () => {
     setBusy("Pre-warming web data…");
-    try { await postJSON("/api/workspaces/prewarm"); } catch (e) { setBusy("Pre-warm failed: " + (e as Error).message); return; }
+    try { await postJSON("/api/workspaces/prewarm"); wsClearCache(); } catch (e) { setBusy("Pre-warm failed: " + (e as Error).message); return; }
     let n = 0;
     const poll = async () => {
       const s = await getJSON<{ running: boolean }>("/api/system/update").catch(() => ({ running: false }));
@@ -218,16 +262,19 @@ function MarketsPage() {
     series: [{ type: "line", data: term.now, lineStyle: { width: 3 }, symbol: "circle", symbolSize: 8, label: { show: true, fontSize: 12, color: "#e6edf3", formatter: (p: { value: number }) => num(p.value, 1) } }],
   } : null;
   const spy = d?.spy;
+  const navClick = (to: string) => (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    e.preventDefault();
+    onNav(to);
+  };
   return (
-    <div className="ws">
-      <TopBar here="/markets" clocks={d?.clocks} tws={d?.tws} account={account} setAccount={setAccount} />
-      <main className="ws-main">
+    <>
         {err && <div className="ws-banner r">Could not load Markets: {err}</div>}
         {d && (
           <>
             <div className="ws-verdicts">
               {([["Index · SPX / RUT", d.index_effective, "/index"], ["Stocks", d.stocks_effective, "/stocks"]] as const).map(([label, eff, href]) => (
-                <a key={label} href={href} className={`ws-verdict ${stateTone(eff.state)}`}>
+                <a key={label} href={href} onClick={navClick(href)} className={`ws-verdict ${stateTone(eff.state)}`}>
                   <span className="ws-verdict-k">{label}</span>
                   <b>{STATE_LABEL[eff.state] ?? eff.state}</b>
                   <span className="ws-verdict-why">{eff.why}</span>
@@ -272,7 +319,7 @@ function MarketsPage() {
                 <div className="ws-card-h"><h2>Exit / manage alerts</h2>{d.positions_demo && <Pill tone="a">DEMO book</Pill>}</div>
                 {d.exit_alerts.length === 0 ? <div className="ws-empty">No open position is at a target, stop or regime exit.</div> : (
                   <table className="ws-table"><tbody>
-                    {d.exit_alerts.map((a) => <tr key={a.id}><td><a href={`/${a.workspace}/manage`}>{a.name}</a><div className="ws-dim">{a.account}</div></td>
+                    {d.exit_alerts.map((a) => <tr key={a.id}><td><a href={`/${a.workspace}/manage`} onClick={navClick(`/${a.workspace}/manage`)}>{a.name}</a><div className="ws-dim">{a.account}</div></td>
                       <td className={((a.total_pct ?? 0) >= 0) ? "up" : "dn"}>{pct(a.total_pct)}</td>
                       <td>{a.flags.map((f, i) => <Pill key={i} tone={f.tone} title={f.text}>{f.kind}</Pill>)}</td></tr>)}
                   </tbody></table>
@@ -297,9 +344,7 @@ function MarketsPage() {
             </div>
           </>
         )}
-      </main>
-      <Footer />
-    </div>
+    </>
   );
 }
 
@@ -314,12 +359,7 @@ function SubTabs({ items, value, onChange }: { items: [string, string][]; value:
   return <div className="ws-subtabs">{items.map(([id, label]) => <button key={id} className={value === id ? "on" : ""} onClick={() => onChange(id)}>{label}</button>)}</div>;
 }
 
-function subFromPath(def: string) {
-  const p = location.pathname.split("/")[2];
-  return p || def;
-}
-
-function RegimeStrip({ eff, ws, reload, extra }: { eff?: Eff; ws: "index" | "stocks"; reload: () => void; extra?: ReactNode }) {
+function RegimeStrip({ eff, ws, reload, onNav, extra }: { eff?: Eff; ws: "index" | "stocks"; reload: () => void; onNav: (to: string) => void; extra?: ReactNode }) {
   if (!eff) return null;
   return (
     <div className={`ws-strip ${stateTone(eff.state)}`}>
@@ -328,23 +368,32 @@ function RegimeStrip({ eff, ws, reload, extra }: { eff?: Eff; ws: "index" | "sto
       <span className="ws-spacer" />
       {extra}
       <OverrideCtl ws={ws} eff={eff} onDone={reload} />
-      <a className="ws-link" href="/markets" title="Open the Markets workspace">Markets ›</a>
+      <a className="ws-link" href="/markets" onClick={(e) => { if (!e.metaKey && !e.ctrlKey && e.button === 0) { e.preventDefault(); onNav("/markets"); } }} title="Open the Markets workspace">Markets ›</a>
     </div>
   );
 }
 
-function ManageView({ kind, account }: { kind: "index" | "stocks"; account: string }) {
-  const [d, setD] = useState<Manage | null>(null);
+function ManageView({ kind, onNav, onMeta }: { kind: "index" | "stocks"; onNav: (to: string) => void; onMeta: (m: ShellMeta) => void }) {
+  const [acctFilter, setAcctFilter] = useState<"All" | "MGN" | "SMSF">("All");
+  const url = `/api/workspaces/${kind}/manage?account=${encodeURIComponent(acctFilter)}`;
+  const [d, setD] = useState<Manage | null>(() => wsPeek<Manage>(url));
   const [sel, setSel] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
-  const load = useCallback(() => getJSON<Manage>(`/api/workspaces/${kind}/manage?account=${encodeURIComponent(account || "All")}`).then(setD).catch((e) => setMsg(String(e.message ?? e))), [kind, account]);
-  useEffect(() => { void load(); }, [load, account]);
+  const load = useCallback(() => {
+    const cached = wsPeek<Manage>(url);
+    if (cached) setD(cached);
+    return wsGet<Manage>(url).then((x) => { setD(x); onMeta({ clocks: x.clocks, tws: x.tws }); }).catch((e) => setMsg(String(e.message ?? e)));
+  }, [url, onMeta]);
+  useEffect(() => { void load(); }, [load]);
   const [refreshing, setRefreshing] = useState(false);
   const refreshMarks = async () => {
     setRefreshing(true); setMsg(null);
     try {
-      const r = await postJSON<{ ok: boolean; error?: string | null; index: Manage; stocks: Manage }>(`/api/workspaces/manage/refresh?account=${encodeURIComponent(account || "All")}`, {});
-      setD(kind === "index" ? r.index : r.stocks);
+      wsClearCache();
+      const r = await postJSON<{ ok: boolean; error?: string | null; index: Manage; stocks: Manage }>(`/api/workspaces/manage/refresh?account=${encodeURIComponent(acctFilter)}`, {});
+      const next = kind === "index" ? r.index : r.stocks;
+      setD(next);
+      onMeta({ clocks: next.clocks, tws: next.tws });
       if (!r.ok && r.error) setMsg(r.error);
     } catch (e) { setMsg("Refresh failed: " + (e as Error).message); await load(); }
     setRefreshing(false);
@@ -353,19 +402,35 @@ function ManageView({ kind, account }: { kind: "index" | "stocks"; account: stri
   const cur = rows.find((r) => r.id === sel) ?? rows[0];
   const closeStage = async () => {
     if (!cur) return;
-    const legs = cur.legs.map((l) => ({ qty: -l.qty, right: l.right, strike: l.strike, expiry: l.expiry }));
-    const net = cur.legs.reduce((s, l) => s + l.qty * (l.mid ?? 0), 0);
-    setMsg(await stageTicket({ source: kind === "index" ? "index" : "stocks", symbol: cur.underlying, account: cur.account, name: `Close ${cur.name}`, strategy: cur.strategy, quantity: 1, closing: true,
-      combos: [{ name: "Close", legs, limit: Math.round(-net * 100) / 100 }] }));
+    const legs = cur.legs.map((l) => ({ qty: -l.qty, right: l.right, strike: l.strike, expiry: l.expiry, mid: l.mid, tradingClass: (l as Leg & { tradingClass?: string }).tradingClass }));
+    const split = combosFor(cur.strategy, "Close", legs);
+    const combos = split.map((c) => {
+      const lim = c.legs.reduce((s, l) => s + l.qty * (l.mid ?? 0), 0);
+      return {
+        name: split.length > 1 ? `Close ${c.name}` : c.name,
+        legs: c.legs.map((l) => ({ qty: l.qty, right: l.right, strike: l.strike, expiry: l.expiry, tradingClass: l.tradingClass })),
+        limit: Math.round(lim * 100) / 100,
+      };
+    });
+    setMsg(await stageTicket({ source: kind === "index" ? "index" : "stocks", symbol: cur.underlying, account: cur.account, name: `Close ${cur.name}`, strategy: cur.strategy, quantity: 1, closing: true, combos }));
   };
   return (
     <>
-      <RegimeStrip eff={d?.regime} ws={kind} reload={load} extra={<button className="ws-btn" disabled={refreshing} onClick={refreshMarks} title="Fetch fresh positions and option marks from TWS (read-only)">{refreshing ? "Refreshing…" : "Reload"}</button>} />
+      <RegimeStrip eff={d?.regime} ws={kind} reload={load} onNav={onNav} extra={<button className="ws-btn" disabled={refreshing} onClick={refreshMarks} title="Fetch fresh positions and option marks from TWS (read-only)">{refreshing ? "Refreshing…" : "Reload"}</button>} />
       <div className="ws-split">
         <RiskProfile p={cur?.profile} title={cur ? `Risk profile · ${cur.name}` : "Risk profile"} sub={cur ? `${cur.account} · spot ${num(cur.spot)}${d?.demo ? " · DEMO book" : ""}` : ""} legs={cur?.legs}
           extra={cur && <button className="ws-btn stage" onClick={closeStage} title="Creates a Stage ticket that closes this trade. Nothing is transmitted.">Stage close (transmit off)</button>} />
         <section className="ws-card">
-          <div className="ws-card-h"><h2>{kind === "index" ? "Open SPX / RUT trades" : "Open stock / ETF trades"}</h2><span className="ws-sub">{rows.length} trade{rows.length === 1 ? "" : "s"}</span>{d?.demo && <Pill tone="a">DEMO book</Pill>}</div>
+          <div className="ws-card-h">
+            <h2>{kind === "index" ? "Open SPX / RUT trades" : "Open stock / ETF trades"}</h2>
+            <span className="ws-sub">{rows.length} trade{rows.length === 1 ? "" : "s"}</span>
+            {d?.demo && <Pill tone="a">DEMO book</Pill>}
+            <div className="ws-filter-pills" role="group" aria-label="Filter open trades by account">
+              {(["All", "MGN", "SMSF"] as const).map((a) => (
+                <button key={a} className={acctFilter === a ? "on" : ""} onClick={() => setAcctFilter(a)}>{a}</button>
+              ))}
+            </div>
+          </div>
           {msg && <div className="ws-msg">{msg}</div>}
           {d && d.status !== "ok" && <div className="ws-empty">{d.why}</div>}
           {d && d.status === "ok" && rows.length === 0 && <div className="ws-empty">{kind === "stocks" ? "No open stock or ETF option trades in the Risk book. Connect TWS and refresh positions to see live holdings." : "No open index trades."}</div>}
@@ -388,20 +453,23 @@ function ManageView({ kind, account }: { kind: "index" | "stocks"; account: stri
   );
 }
 
-function IndexNew({ account }: { account: string }) {
-  const [d, setD] = useState<NewIdx | null>(null);
+function IndexNew({ account, onNav, onMeta }: { account: string; onNav: (to: string) => void; onMeta: (m: ShellMeta) => void }) {
+  const url = `/api/workspaces/index/new?account=${account}`;
+  const [d, setD] = useState<NewIdx | null>(() => wsPeek<NewIdx>(url));
   const [sel, setSel] = useState<string | null>(null);
   const [prof, setProf] = useState<Profile | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [inspect, setInspect] = useState(false);
-  const load = useCallback(() => getJSON<NewIdx>(`/api/workspaces/index/new?account=${account}`).then(setD).catch((e) => setMsg(String(e.message ?? e))), [account]);
+  const load = useCallback(() => wsGet<NewIdx>(url).then((x) => { setD(x); onMeta({ clocks: x.clocks, tws: x.tws }); }).catch((e) => setMsg(String(e.message ?? e))), [url, onMeta]);
   useEffect(() => { void load(); }, [load]);
   const scan = async (sym: string, override = false) => {
     setBusy(sym); setMsg(null);
     try {
+      wsClearCache();
       const r = await postJSON<NewIdx>("/api/workspaces/index/scan", { sym, account, override });
       setD(r); setSel(null); setProf(null);
+      onMeta({ clocks: r.clocks, tws: r.tws });
     } catch (e) { setMsg("Scan failed: " + (e as Error).message); }
     setBusy(null);
   };
@@ -415,14 +483,21 @@ function IndexNew({ account }: { account: string }) {
   }, [cur?.id, account]);
   const stage = async () => {
     if (!cur) return;
-    const net = cur.legs.reduce((s, l) => s + l.qty * (l.mid ?? 0), 0);
-    setMsg(await stageTicket({ source: "index", symbol: cur.sym, account, name: `${cur.kind} ${cur.sym} ${cur.strikes}`, strategy: cur.family, quantity: 1,
-      combos: [{ name: cur.kind, legs: cur.legs.map((l) => ({ qty: l.qty, right: l.right, strike: l.strike, expiry: l.expiry, tradingClass: (l as Leg & { tradingClass?: string }).tradingClass })), limit: Math.round(net * 100) / 100 }] }));
+    const split = combosFor(cur.family, cur.kind, cur.legs);
+    const combos = split.map((c) => {
+      const lim = c.legs.reduce((s, l) => s + l.qty * (l.mid ?? 0), 0);
+      return {
+        name: c.name,
+        legs: c.legs.map((l) => ({ qty: l.qty, right: l.right, strike: l.strike, expiry: l.expiry, tradingClass: (l as Leg & { tradingClass?: string }).tradingClass })),
+        limit: Math.round(lim * 100) / 100,
+      };
+    });
+    setMsg(await stageTicket({ source: "index", symbol: cur.sym, account, name: `${cur.kind} ${cur.sym} ${cur.strikes}`, strategy: cur.family, quantity: 1, combos }));
   };
   const sd = d?.stand_down && !inspect;
   return (
     <>
-      <RegimeStrip eff={d?.regime} ws="index" reload={load} extra={<>
+      <RegimeStrip eff={d?.regime} ws="index" reload={load} onNav={onNav} extra={<>
         <button className="ws-btn primary" disabled={!!busy || !!sd} onClick={() => scan("SPX", inspect)}>{busy === "SPX" ? "Scanning SPX…" : "Scan SPX"}</button>
         <button className="ws-btn primary" disabled={!!busy || !!sd} onClick={() => scan("RUT", inspect)}>{busy === "RUT" ? "Scanning RUT…" : "Scan RUT"}</button>
         <button className="ws-btn" disabled={!!busy || !!sd} onClick={() => scan("FLY", inspect)} title="Fetch SPX FLY strategy chains (fly, put BWB, put/call calendars)">{busy === "FLY" ? "Scanning FLY…" : "Scan FLY"}</button>
@@ -465,41 +540,61 @@ function IndexNew({ account }: { account: string }) {
   );
 }
 
-function IndexPage() {
-  const [account, setAccount] = useAccount();
-  useShellToken();
-  const [sub, setSub] = useState(() => (subFromPath("manage") === "new" ? "new" : "manage"));
-  const [meta, setMeta] = useState<Markets | null>(null);
-  useEffect(() => { getJSON<Markets>("/api/workspaces/markets").then(setMeta).catch(() => setMeta(null)); }, []);
-  const change = (s: string) => { setSub(s); history.replaceState(null, "", `/index/${s}`); };
+function IndexView({ sub, account, onNav, onMeta }: { sub: string; account: string; onNav: (to: string) => void; onMeta: (m: ShellMeta) => void }) {
+  const active = sub === "new" ? "new" : "manage";
   return (
-    <div className="ws">
-      <TopBar here="/index" clocks={meta?.clocks} tws={meta?.tws} account={account} setAccount={setAccount} />
-      <main className="ws-main">
-        <SubTabs items={[["manage", "Manage existing"], ["new", "New trades"]]} value={sub} onChange={change} />
-        {sub === "manage" ? <ManageView kind="index" account={account} /> : <IndexNew account={account} />}
-      </main>
-      <Footer />
-    </div>
+    <>
+      <SubTabs items={[["manage", "Manage existing"], ["new", "New trades"]]} value={active} onChange={(s) => onNav(`/index/${s}`)} />
+      {active === "manage" ? <ManageView kind="index" onNav={onNav} onMeta={onMeta} /> : <IndexNew account={account} onNav={onNav} onMeta={onMeta} />}
+    </>
   );
 }
 
 type ScreenRow = { ticker: string; state: string; close: number; score: number; iv: number | null; hv20: number | null; iv_regime: string; iv_basis: string; rs20: number | null; rvol: number | null; pos20: number | null; pick: string | null; pick_label: string | null; backups: { key: string; label: string }[]; why: string; spark: number[]; date: string };
-type Screen = { regime: Eff; rows: ScreenRow[]; eligible: number; screened: number; no_bars_n: number; lists: string[]; available_lists: Record<string, number>; families: Fam[]; clocks: Clocks; tws: { label: string; connected: boolean }; took_ms: number; basis: string; stand_down: boolean };
+type Screen = { regime: Eff; rows: ScreenRow[]; eligible: number; screened: number; no_bars_n: number; bars_as_of?: string | null; lists: string[]; available_lists: Record<string, number>; families: Fam[]; clocks: Clocks; tws: TwsInfo; took_ms: number; cached?: boolean; basis: string; stand_down: boolean };
 type Strat = { key: string; label: string; note: string; legs: Leg[]; shares: number; net: number; net_usd: number; profile: Profile; smsf?: { status: string; note: string } | null; clash_blocked: boolean; clash_status: string; reference?: boolean; regime_status?: string | null; regime_why?: string | null; unavailable?: boolean; unavailable_why?: string | null; stage: Record<string, unknown> };
-type StockProf = { status: string; why?: string; ticker: string; spot: number; bar_date: string; chart_state: string; hv20: number | null; iv: number | null; pick: string | null; pick_label: string | null; pick_why: string; selected: string; badge: { kind: string; text: string }; strategies: Strat[]; regime: Eff };
+type StockProf = { status: string; why?: string; ticker: string; spot: number; bar_date: string; chart_state: string; hv20: number | null; iv: number | null; pick: string | null; pick_label: string | null; pick_why: string; selected: string; badge: { kind: string; text: string }; strategies: Strat[]; regime: Eff; clocks?: Clocks; tws?: TwsInfo };
 
-function StocksScreen({ account, onOpen }: { account: string; onOpen: (t: string, s?: string | null) => void }) {
+type SortKey = "score" | "ticker" | "rs20" | "rvol" | "pos20";
+function StocksScreen({ account, onOpen, onNav, onMeta }: { account: string; onOpen: (t: string, s?: string | null) => void; onNav: (to: string) => void; onMeta: (m: ShellMeta) => void }) {
   const [lists, setLists] = useState("Liquid 100,Sector ETFs");
-  const [d, setD] = useState<Screen | null>(null);
+  const url = `/api/workspaces/stocks/screen?account=${account}&lists=${encodeURIComponent(lists)}&limit=60`;
+  const [d, setD] = useState<Screen | null>(() => wsPeek<Screen>(url));
   const [err, setErr] = useState<string | null>(null);
   const [only, setOnly] = useState(true);
-  const load = useCallback(() => getJSON<Screen>(`/api/workspaces/stocks/screen?account=${account}&lists=${encodeURIComponent(lists)}&limit=60`).then((x) => { setD(x); setErr(null); }).catch((e) => setErr(String(e.message ?? e))), [account, lists]);
+  const [query, setQuery] = useState("");
+  const [sortBy, setSortBy] = useState<SortKey>("score");
+  const [sortAsc, setSortAsc] = useState(false);
+  const load = useCallback((force = false) => {
+    if (force) wsClearCache();
+    else { const hit = wsPeek<Screen>(url); if (hit) setD(hit); }
+    return wsGet<Screen>(force ? `${url}&refresh=true` : url, force)
+      .then((x) => { setD(x); setErr(null); onMeta({ clocks: x.clocks, tws: x.tws }); })
+      .catch((e) => setErr(String(e.message ?? e)));
+  }, [url, onMeta]);
   useEffect(() => { void load(); }, [load]);
-  const rows = (d?.rows ?? []).filter((r) => !only || r.pick);
+  const toggleSort = (k: SortKey) => {
+    if (sortBy === k) setSortAsc((a) => !a);
+    else { setSortBy(k); setSortAsc(k === "ticker"); }
+  };
+  const q = query.trim().toUpperCase();
+  const rows = useMemo(() => {
+    const base = (d?.rows ?? []).filter((r) => (!only || r.pick) && (!q || r.ticker.includes(q) || (r.pick_label ?? "").toUpperCase().includes(q)));
+    return [...base].sort((a, b) => {
+      let cmp = 0;
+      if (sortBy === "ticker") cmp = a.ticker.localeCompare(b.ticker);
+      else cmp = (Number(a[sortBy] ?? -1e9) - Number(b[sortBy] ?? -1e9));
+      return sortAsc ? cmp : -cmp;
+    });
+  }, [d?.rows, only, q, sortBy, sortAsc]);
+  const sortHead = (k: SortKey, label: string) => (
+    <button type="button" className={`ws-sort ${sortBy === k ? "on" : ""}`} onClick={() => toggleSort(k)}>
+      {label}{sortBy === k ? (sortAsc ? " ↑" : " ↓") : ""}
+    </button>
+  );
   return (
     <>
-      <RegimeStrip eff={d?.regime} ws="stocks" reload={load} extra={<>
+      <RegimeStrip eff={d?.regime} ws="stocks" reload={() => void load(true)} onNav={onNav} extra={<>
         <select className="ws-select" value={lists} onChange={(e) => setLists(e.target.value)} aria-label="Watchlists">
           <option value="Liquid 100,Sector ETFs">Liquid 100 + Sector ETFs</option>
           <option value="Liquid 100">Liquid 100</option>
@@ -507,16 +602,17 @@ function StocksScreen({ account, onOpen }: { account: string; onOpen: (t: string
           <option value="Russell 2000 liquid (small caps)">Russell 2000 liquid</option>
           <option value="Crypto stocks">Crypto stocks</option>
         </select>
+        <input className="ws-select ws-search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Filter ticker…" aria-label="Filter ticker" />
         <label className="ws-check"><input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} /> eligible only</label>
-        <button className="ws-btn" onClick={load}>Re-screen</button>
+        <button className="ws-btn" onClick={() => void load(true)}>Re-screen</button>
       </>} />
       {err && <div className="ws-banner r">{err}</div>}
       {d?.stand_down && <div className="ws-banner r big"><b>STAND DOWN — no new stock trades</b><span>{d.regime.why}</span></div>}
       <div className="ws-screen">
         <section className="ws-card">
-          <div className="ws-card-h"><h2>Stage 1 · fast screen</h2><span className="ws-sub">{d ? `${d.eligible} eligible of ${d.screened} with bars · ${d.no_bars_n} without saved bars · ${Math.round(d.took_ms)} ms · no option chains` : "loading…"}</span></div>
+          <div className="ws-card-h"><h2>Stage 1 · fast screen</h2><span className="ws-sub">{d ? `${d.eligible} eligible of ${d.screened} with bars${d.bars_as_of ? ` · bars ${d.bars_as_of}` : ""} · ${d.no_bars_n} without saved bars · ${Math.round(d.took_ms)} ms · no option chains` : "loading…"}</span></div>
           <table className="ws-table rows">
-            <thead><tr><th>Ticker</th><th>Chart state</th><th>#1 Desk play</th><th>IV / HV</th><th>RS 20d</th><th>RVOL</th><th>20D range</th><th>30 bars</th><th></th></tr></thead>
+            <thead><tr><th>{sortHead("ticker", "Ticker")}</th><th>Chart state</th><th>{sortHead("score", "#1 Desk play")}</th><th>IV / HV</th><th>{sortHead("rs20", "RS 20d")}</th><th>{sortHead("rvol", "RVOL")}</th><th>{sortHead("pos20", "20D range")}</th><th>30 bars</th><th></th></tr></thead>
             <tbody>{rows.map((r) => (
               <tr key={r.ticker} onClick={() => onOpen(r.ticker, r.pick)}>
                 <td><b>{r.ticker}</b><div className="ws-dim">{num(r.close)}</div></td>
@@ -541,15 +637,18 @@ function StocksScreen({ account, onOpen }: { account: string; onOpen: (t: string
   );
 }
 
-function StockProfile({ account, ticker, strat, onBack }: { account: string; ticker: string; strat: string | null; onBack: () => void }) {
+function StockProfile({ account, ticker, strat, onBack, onNav, onMeta }: { account: string; ticker: string; strat: string | null; onBack: () => void; onNav: (to: string) => void; onMeta: (m: ShellMeta) => void }) {
   const [d, setD] = useState<StockProf | null>(null);
   const [key, setKey] = useState<string | null>(strat);
   const [msg, setMsg] = useState<string | null>(null);
   const [sym, setSym] = useState(ticker);
+  useEffect(() => { setSym(ticker); }, [ticker]);
   useEffect(() => {
     setD(null);
-    getJSON<StockProf>(`/api/workspaces/stocks/profile/${encodeURIComponent(ticker)}?account=${account}${strat ? "&strategy=" + strat : ""}`).then((x) => { setD(x); setKey(x.selected); }).catch((e) => setMsg(String(e.message ?? e)));
-  }, [ticker, strat, account]);
+    getJSON<StockProf>(`/api/workspaces/stocks/profile/${encodeURIComponent(ticker)}?account=${account}${strat ? "&strategy=" + strat : ""}`)
+      .then((x) => { setD(x); setKey(x.selected); if (x.clocks || x.tws) onMeta({ clocks: x.clocks, tws: x.tws }); })
+      .catch((e) => setMsg(String(e.message ?? e)));
+  }, [ticker, strat, account, onMeta]);
   const cur = d?.strategies.find((s) => s.key === key) ?? d?.strategies[0];
   const modelled = d?.badge.kind !== "live";
   const stage = async () => { if (cur) setMsg(await stageTicket({ ...cur.stage, account })); };
@@ -562,7 +661,7 @@ function StockProfile({ account, ticker, strat, onBack }: { account: string; tic
     <>
       <div className="ws-strip n">
         <button className="ws-btn" onClick={onBack}>‹ Back to screen</button>
-        <form onSubmit={(e) => { e.preventDefault(); if (sym.trim()) history.pushState(null, "", `/stocks/profile?t=${sym.trim().toUpperCase()}`); window.dispatchEvent(new PopStateEvent("popstate")); }} className="ws-inline">
+        <form onSubmit={(e) => { e.preventDefault(); if (sym.trim()) onNav(`/stocks/profile?t=${encodeURIComponent(sym.trim().toUpperCase())}`); }} className="ws-inline">
           <input className="ws-select" value={sym} onChange={(e) => setSym(e.target.value)} aria-label="Ticker" style={{ width: 90 }} />
           <button className="ws-btn" type="submit">Load</button>
         </form>
@@ -598,33 +697,51 @@ function StockProfile({ account, ticker, strat, onBack }: { account: string; tic
   );
 }
 
-function StocksPage() {
-  const [account, setAccount] = useAccount();
-  useShellToken();
-  const read = () => ({ sub: subFromPath("screen"), q: new URLSearchParams(location.search) });
-  const [loc, setLoc] = useState(read);
-  useEffect(() => { const f = () => setLoc(read()); window.addEventListener("popstate", f); return () => window.removeEventListener("popstate", f); }, []);
-  const [meta, setMeta] = useState<Markets | null>(null);
-  useEffect(() => { getJSON<Markets>("/api/workspaces/markets").then(setMeta).catch(() => setMeta(null)); }, []);
-  const go = (path: string) => { history.pushState(null, "", path); setLoc(read()); };
-  const sub = loc.sub === "manage" ? "manage" : loc.sub === "profile" ? "profile" : "screen";
+function StocksView({ sub, q, account, onNav, onMeta }: { sub: string; q: URLSearchParams; account: string; onNav: (to: string) => void; onMeta: (m: ShellMeta) => void }) {
+  const active = sub === "manage" ? "manage" : sub === "profile" ? "profile" : "screen";
   return (
-    <div className="ws">
-      <TopBar here="/stocks" clocks={meta?.clocks} tws={meta?.tws} account={account} setAccount={setAccount} />
-      <main className="ws-main">
-        <SubTabs items={[["screen", "Screen & new trades"], ["manage", "Manage existing"]]} value={sub === "manage" ? "manage" : "screen"} onChange={(s) => go(`/stocks/${s}`)} />
-        {sub === "manage" ? <ManageView kind="stocks" account={account} />
-          : sub === "profile" ? <StockProfile account={account} ticker={(loc.q.get("t") ?? "AAPL").toUpperCase()} strat={loc.q.get("s")} onBack={() => go("/stocks/screen")} />
-          : <StocksScreen account={account} onOpen={(t, s) => go(`/stocks/profile?t=${t}${s ? "&s=" + s : ""}`)} />}
-      </main>
-      <Footer />
-    </div>
+    <>
+      <SubTabs items={[["screen", "Screen & new trades"], ["manage", "Manage existing"]]} value={active === "manage" ? "manage" : "screen"} onChange={(s) => onNav(`/stocks/${s}`)} />
+      {active === "manage" ? <ManageView kind="stocks" onNav={onNav} onMeta={onMeta} />
+        : active === "profile" ? <StockProfile account={account} ticker={(q.get("t") ?? "AAPL").toUpperCase()} strat={q.get("s")} onBack={() => onNav("/stocks/screen")} onNav={onNav} onMeta={onMeta} />
+        : <StocksScreen account={account} onOpen={(t, s) => onNav(`/stocks/profile?t=${encodeURIComponent(t)}${s ? "&s=" + encodeURIComponent(s) : ""}`)} onNav={onNav} onMeta={onMeta} />}
+    </>
   );
 }
 
 export default function Workspace({ path }: { path: string }) {
-  useEffect(() => { document.documentElement.dataset.theme = "dark"; document.title = "Trading Hub · " + path.slice(1); }, [path]);
-  if (path.startsWith("/index")) return <IndexPage />;
-  if (path.startsWith("/stocks")) return <StocksPage />;
-  return <MarketsPage />;
+  const [account, setAccount] = useAccount();
+  useShellToken();
+  const readLoc = () => ({ pathname: window.location.pathname.replace(/\/+$/, "") || path, search: window.location.search });
+  const [loc, setLoc] = useState(readLoc);
+  const [meta, setMeta] = useState<ShellMeta>({});
+  const onMeta = useCallback((m: ShellMeta) => setMeta((prev) => ({ clocks: m.clocks ?? prev.clocks, tws: m.tws ?? prev.tws })), []);
+  useEffect(() => {
+    const f = () => setLoc(readLoc());
+    window.addEventListener("popstate", f);
+    return () => window.removeEventListener("popstate", f);
+  }, []);
+  const nav = useCallback((to: string) => {
+    if (to === window.location.pathname + window.location.search) return;
+    history.pushState(null, "", to);
+    setLoc(readLoc());
+  }, []);
+  const here = loc.pathname.startsWith("/index") ? "/index" : loc.pathname.startsWith("/stocks") ? "/stocks" : "/markets";
+  const sub = loc.pathname.split("/")[2] || "";
+  const q = useMemo(() => new URLSearchParams(loc.search), [loc.search]);
+  useEffect(() => {
+    document.documentElement.dataset.theme = "dark";
+    document.title = "Trading Hub · " + (loc.pathname.slice(1) || "markets");
+  }, [loc.pathname]);
+  return (
+    <div className="ws">
+      <TopBar here={here} clocks={meta.clocks} tws={meta.tws} account={account} setAccount={setAccount} onNav={nav} />
+      <main className="ws-main">
+        {here === "/index" ? <IndexView sub={sub} account={account} onNav={nav} onMeta={onMeta} />
+          : here === "/stocks" ? <StocksView sub={sub} q={q} account={account} onNav={nav} onMeta={onMeta} />
+          : <MarketsView onNav={nav} onMeta={onMeta} />}
+      </main>
+      <Footer />
+    </div>
+  );
 }

@@ -118,6 +118,12 @@ def strategy_key(strategy, name, legs: list[dict]) -> str:
         if len(lc) == 1 and len(sc) == 1 and str(lc[0].get("expiry"))[:10] > str(sc[0].get("expiry"))[:10] \
                 and _num(lc[0].get("strike")) != _num(sc[0].get("strike")):
             return "pmcc"
+    # Put diagonal (different strikes across 2 expiries): neither a calendar nor a call PMCC
+    if len(puts) == 2 and not calls and len(exps) == 2:
+        lp_legs = [p for p in puts if q(p) > 0]
+        sp_legs = [p for p in puts if q(p) < 0]
+        if len(lp_legs) == 1 and len(sp_legs) == 1 and _num(lp_legs[0].get("strike")) != _num(sp_legs[0].get("strike")):
+            return "other"
     if len(legs) >= 2 and len(exps) >= 2:
         return "calendar"
     if re.search(r"WHEEL|\bCSP\b|COVERED|SHORT PUT", text):
