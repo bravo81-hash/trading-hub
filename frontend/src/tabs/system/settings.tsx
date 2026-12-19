@@ -47,5 +47,5 @@ function Input({ f, v, on }: { f: J; v: unknown; on: (v: unknown) => void }) {
       {v == null && <option value="">not set</option>}
       {(f.choices as unknown[]).map((c) => <option key={String(c)} value={String(c)}>{String(c)}</option>)}
     </select>);
-  return <input className="input" type="email" value={v == null ? "" : String(v)} onChange={(e) => on(e.target.value)} placeholder="not set" />;
+  return <input className="input" type={f.type === "repo" ? "text" : "email"} value={v == null ? "" : String(v)} onChange={(e) => on(e.target.value)} placeholder="not set" />;
 }

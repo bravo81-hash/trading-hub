@@ -24,6 +24,11 @@ FIELDS: list[dict] = [
     {"key": "email.to", "label": "Report e-mail to", "type": "email", "group": "Sharing"},
     {"key": "email.from", "label": "Report e-mail from (Gmail)", "type": "email", "group": "Sharing",
      "why": "The app password goes in the OS keyring (service trading-hub, user smtp) or TRADING_HUB_SMTP_PASSWORD, never here."},
+    # Phone companion (phone/): the token and key are kept in the OS keyring, never here
+    {"key": "phone.enabled", "label": "Sync the phone copy", "type": "bool", "group": "Phone",
+     "why": "Every few minutes the hub pushes an encrypted copy to your private GitHub repository and reads the phone's notes."},
+    {"key": "phone.repo", "label": "Private sync repository (owner/name)", "type": "repo", "group": "Phone"},
+    {"key": "phone.every_min", "label": "Phone sync every N minutes", "type": "int", "min": 2, "max": 120, "group": "Phone"},
     # G15: PV behaviour switches (Stocks)
     {"key": "stocks.shorts.allow_promote", "label": "Promote graded SHORT side", "type": "bool", "group": "Stocks",
      "why": "Off by default: 'No new longs' is a filter only (PV v2.3 out-of-sample result)."},
@@ -39,7 +44,7 @@ FIELDS: list[dict] = [
     {"key": "stocks.iv_sweep.include_pv_longs", "label": "IV sweep includes PV longs", "type": "bool", "group": "Stocks"},
 ]
 BY_KEY = {f["key"]: f for f in FIELDS}
-DEFAULTS = {"scheduler.enabled": True, "scheduler.open_min": 15, "scheduler.closed_min": 60}
+DEFAULTS = {"phone.enabled": False, "phone.every_min": 10, "phone.repo": "", "scheduler.enabled": True, "scheduler.open_min": 15, "scheduler.closed_min": 60}
 
 
 def _get(d: dict, path: str) -> Any:
@@ -94,6 +99,13 @@ def _check(f: dict, v: Any, settings: dict) -> Any:
         if v not in (settings.get("accounts") or {}):
             raise ValueError("unknown account alias")
         return v
+    if t == "repo":
+        import re
+        if v in ("", None):
+            return ""
+        if not isinstance(v, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", v.strip()):
+            raise ValueError("expected owner/name")
+        return v.strip()
     if t == "email":
         if v in ("", None):
             return ""
