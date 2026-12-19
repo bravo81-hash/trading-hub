@@ -318,6 +318,11 @@ def breakevens(levels: list[float], ys: list[float]) -> list[float]:
     return res
 
 
+def _same_curve(a, b) -> bool:
+    """A T+ step that is the expiry curve (<= 3 DTE graphs list expiry as a step too): don't draw it twice."""
+    return bool(a) and bool(b) and len(a) == len(b) and all(abs(x - y) < 0.005 for x, y in zip(a, b))
+
+
 def profile_from_graph(g: dict) -> dict:
     """Normalised Risk Profile: x = underlying price, T+0 and expiration P&L, breakevens, extremes, Greeks."""
     if not g or g.get("status") != "ok":
@@ -329,7 +334,7 @@ def profile_from_graph(g: dict) -> dict:
     return {"status": "ok", "model": True, "spot": g.get("spot"), "x": [round(v, 2) for v in levels],
             "t0": [round(v, 2) for v in (t0 or [])], "expiry": [round(v, 2) for v in (exp or [])],
             "steps": [{"label": s.get("label"), "days": s.get("days"), "ys": [round(v, 2) for v in s["ys"]]}
-                      for s in steps if s.get("days") not in (0,) and s.get("ys") is not exp][:3],
+                      for s in steps if s.get("days") != 0 and not _same_curve(s.get("ys"), exp)][:3],
             "breakevens": breakevens(levels, exp or []), "breakevens_t0": breakevens(levels, t0 or []),
             "max_profit": round(max(exp), 2) if exp else None, "max_loss": round(min(exp), 2) if exp else None,
             "greeks": g.get("greeks"), "worst": g.get("worst")}

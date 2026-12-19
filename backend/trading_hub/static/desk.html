@@ -7170,6 +7170,8 @@ a:hover { text-decoration: underline; }
       // 111 / 112 traps first: they used to fall through to PMCC
       if (k === '111' || k === 'trap111' || /1-1-[12]|\b11[12]\b|trap/.test(s)) return 'trap111';
       if (k === 'exdiv' || s.includes('ex-div') || s.includes('exdiv') || s.includes('dividend')) return 'exdiv';
+      // hub said "other" (e.g. a put diagonal): no Visual Lab model fits, whatever the trade's name says
+      if (p.source === 'hub' && k === 'other') return null;
       if (k === 'lazy' || k === 'dpmcc' || k === 'pmcc' || s.includes('pmcc') || s.includes('diagonal')) return 'pmcc';
       if (k === 'bull_zebra' || k === 'bear_zebra' || k === 'zebra' || s.includes('zebra')) return 'zebra';
       if (k === 'jade' || k === 'big' || k === 'lizard' || s.includes('lizard')) return 'lizards';
@@ -7427,7 +7429,7 @@ a:hover { text-decoration: underline; }
         const naked = shorts[shorts.length - 1];
         st.trap111 = {
           lots, spot, longP: longPuts[0].strike, shortP1: shorts[0].strike, nakedP: naked.strike,
-          nakedQty: Math.max(1, Math.round(Math.abs(naked.netQty) / lots)),
+          nakedQty: Math.max(1, Math.round(shorts.filter(x => x.strike === naked.strike).reduce((a, x) => a + Math.abs(x.netQty), 0) / lots)),
           netCredit: Number((credit / (lots * 100)).toFixed(2)), label
         };
       } else if (targetStrat === 'bwb' && longPuts.length >= 2 && shortPuts.length >= 1) {
