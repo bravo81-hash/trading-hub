@@ -124,12 +124,23 @@ export function enqueue(n: Note): void {
 }
 
 /** Sends every queued note. A note that fails stays queued for the next try. Returns how many went. */
-export async function flush(p: Pair | null): Promise<number> {
-  if (!p) return 0;
+let flushing: Promise<number> | null = null;
+
+export function flush(p: Pair | null): Promise<number> {
+  if (!p) return Promise.resolve(0);
+  // One flush at a time: overlapping runs would both read the queue and overwrite each other's result.
+  const run = (flushing ?? Promise.resolve(0)).then(() => flushOnce(p));
+  const mine = run.finally(() => { if (flushing === mine) flushing = null; });
+  flushing = mine;
+  return mine;
+}
+
+async function flushOnce(p: Pair): Promise<number> {
   let n = 0;
   const left: Note[] = [];
   const sent = sentLocal();
-  for (const note of queued()) {
+  const batch = queued();
+  for (const note of batch) {
     try {
       const body = JSON.stringify(await encrypt(p, note));
       const r = await gh(p, `/contents/inbox/${note.id}.json`, {
@@ -143,7 +154,9 @@ export async function flush(p: Pair | null): Promise<number> {
       left.push(note);
     }
   }
-  localStorage.setItem(QUEUE, JSON.stringify(left));
+  // Keep notes queued while this ran (they were not in this batch).
+  const later = queued().filter((q) => !batch.some((b) => b.id === q.id));
+  localStorage.setItem(QUEUE, JSON.stringify([...left, ...later]));
   localStorage.setItem(SENT, JSON.stringify(sent.slice(-60)));
   return n;
 }

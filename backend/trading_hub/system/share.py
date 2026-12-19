@@ -30,14 +30,18 @@ PUBLIC = ["market/regime", "market/vix-conditions", "market/readiness", "market/
 def collect(app, paths: list[str]) -> dict:
     """{path: payload or {"missing": reason}} from in-process GETs. A failing view is recorded as missing."""
     from fastapi.testclient import TestClient
+    # Not used as a context manager on purpose: that would run the app's start-up (loops, TWS) a second time.
     c = TestClient(app, base_url="http://localhost:8800")
     out = {}
-    for p in paths:
-        try:
-            r = c.get(f"/api/{p}")
-            out[p] = r.json() if r.status_code == 200 else {"missing": f"HTTP {r.status_code}: {r.text[:160]}"}
-        except Exception as e:  # noqa: BLE001 - one broken view must not stop the export; it says so
-            out[p] = {"missing": f"{type(e).__name__}: {e}"[:200]}
+    try:
+        for p in paths:
+            try:
+                r = c.get(f"/api/{p}")
+                out[p] = r.json() if r.status_code == 200 else {"missing": f"HTTP {r.status_code}: {r.text[:160]}"}
+            except Exception as e:  # noqa: BLE001 - one broken view must not stop the export; it says so
+                out[p] = {"missing": f"{type(e).__name__}: {e}"[:200]}
+    finally:
+        c.close()
     return out
 
 

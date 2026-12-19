@@ -102,14 +102,28 @@ def store_note(n: dict) -> bool:
 
 
 def pull_inbox(repo: Repo, key: str) -> int:
+    """Imports phone notes. A file is removed only once its note is stored, or when it can never be read (wrong key,
+    damaged). A network or database error leaves it in place for the next sync."""
+    from cryptography.exceptions import InvalidTag
     n = 0
     for f in repo.list_inbox()[:100]:
         try:
-            note = crypt.decrypt(json.loads(repo.read(f["path"])), key)
+            text = repo.read(f["path"])
+        except Exception:  # noqa: BLE001 - GitHub/network blip: keep the note for next time
+            log.warning("phone: could not fetch %s, will retry", f["name"], exc_info=True)
+            continue
+        try:
+            note = crypt.decrypt(json.loads(text), key)
+        except (InvalidTag, ValueError, KeyError, TypeError):  # old key or damaged file: it will never read
+            log.warning("phone: %s can't be decrypted (old key or damaged), removing it", f["name"], exc_info=True)
+            repo.delete(f["path"], f["sha"])
+            continue
+        try:
             if store_note(note):
                 n += 1
-        except Exception:  # noqa: BLE001 - a note we can't read (old key, damaged): drop it, log why
-            log.warning("phone: could not read %s, removing it", f["name"], exc_info=True)
+        except Exception:  # noqa: BLE001 - database error: keep the file, try again next sync
+            log.warning("phone: could not store %s, will retry", f["name"], exc_info=True)
+            continue
         repo.delete(f["path"], f["sha"])
     return n
 
@@ -150,7 +164,7 @@ def sync(force: bool = False) -> dict:
             return {"ok": False, "error": status["last_error"]}
         key, repo = crypt.secret_get("phone_key"), Repo(c["repo"], crypt.secret_get("phone_github"))
         info = repo.ensure_ready()
-        if info.get("private") is False:
+        if info.get("private") is not True:  # fail closed: unknown counts as public
             raise GitHubError(f"{c['repo']} is public: the phone copy is only sent to a private repository")
         status["imported"] += pull_inbox(repo, key)
         status["last_inbox"] = datetime.now(UTC).isoformat(timespec="seconds")

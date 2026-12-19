@@ -134,15 +134,36 @@ def test_leak_gate_blocks_account_ids(secrets, monkeypatch):
 def test_public_repo_refused(secrets, monkeypatch):
     from trading_hub import state
 
-    class Public(FakeRepo):
-        def ensure_ready(self):
-            return {"private": False}
-    monkeypatch.setattr(service, "Repo", Public)
-    monkeypatch.setattr(service, "collect", lambda: RAW)
-    state.get().settings["phone"] = {"repo": "me/open"}
-    secrets.update(phone_github="t", phone_key=crypt.new_key())
-    r = service.sync()
-    assert not r["ok"] and "public" in r["error"]
+    for flag in (False, None):  # unknown visibility fails closed too
+        class Public(FakeRepo):
+            def ensure_ready(self, flag=flag):
+                return {"private": flag}
+        monkeypatch.setattr(service, "Repo", Public)
+        monkeypatch.setattr(service, "collect", lambda: RAW)
+        state.get().settings["phone"] = {"repo": "me/open"}
+        secrets.update(phone_github="t", phone_key=crypt.new_key())
+        r = service.sync()
+        assert not r["ok"] and "public" in r["error"]
+
+
+def test_inbox_kept_on_transient_errors(secrets, monkeypatch):
+    key = crypt.new_key()
+    good = json.dumps(crypt.encrypt({"id": "n1", "kind": "note", "text": "hi"}, key))
+
+    class Flaky(FakeRepo):
+        def read(self, path):
+            if path.endswith("net.json"):
+                raise OSError("timeout")
+            return self.files[path]
+    r = Flaky("me/x", "t")
+    r.files = {"inbox/net.json": good, "inbox/bad.json": json.dumps(crypt.encrypt({"id": "n2", "kind": "note", "text": "x"}, crypt.new_key())),
+               "inbox/ok.json": good}
+    assert service.pull_inbox(r, key) == 1
+    assert sorted(r.deleted) == ["inbox/bad.json", "inbox/ok.json"]  # network failure kept, wrong key dropped
+    monkeypatch.setattr(service, "store_note", lambda n: (_ for _ in ()).throw(RuntimeError("db locked")))
+    r.deleted.clear()
+    r.files = {"inbox/ok.json": good}
+    assert service.pull_inbox(r, key) == 0 and r.deleted == []
 
 
 def test_pair_link_carries_secrets_in_fragment(secrets):
