@@ -72,15 +72,27 @@ function pieceLabel(legs: Leg[]): string {
   return legs.length === 1 ? `${side} ${legs[0].strike}` : `${side} side`;
 }
 
+function findFly3(sameExp: Leg[]): Leg[] | null {
+  const k = [...sameExp].sort((a, b) => a.strike - b.strike);
+  for (let i = 0; i < k.length; i++)
+    for (let j = i + 1; j < k.length; j++)
+      for (let m = j + 1; m < k.length; m++)
+        if (k[i].qty === k[m].qty && k[j].qty === -2 * k[i].qty) return [k[i], k[j], k[m]];
+  return null;
+}
+
 /** Split legs so no piece has more than 4 (the Stage/TWS cap). Puts and calls go apart first; a side with more than
- *  4 legs gives up its 3-leg one-expiry fly/BWB; anything left over goes in chunks of 4. */
+ *  4 legs gives up a 1:-2:1 fly/BWB at one expiry; anything left over goes in chunks of 4. */
 function splitLegs(legs: Leg[]): Leg[][] {
   if (legs.length <= 4) return [legs];
   const bySide = ["P", "C"].map((r) => legs.filter((l) => l.right === r)).filter((g) => g.length);
   if (bySide.length > 1) return bySide.flatMap(splitLegs);
-  const exps = [...new Set(legs.map(expKey))];
-  const e3 = exps.find((e) => legs.filter((l) => expKey(l) === e).length === 3);
-  if (e3) return [legs.filter((l) => expKey(l) === e3), ...splitLegs(legs.filter((l) => expKey(l) !== e3))];
+  // A 1:-2:1 fly/BWB at one expiry, even when that expiry holds more legs (SMSF put fly + put calendar puts the
+  // calendar's short put on the fly's expiry: 4 front puts + 1 back put, 19 Dec 2026, Gemini).
+  for (const e of new Set(legs.map(expKey))) {
+    const fly = findFly3(legs.filter((l) => expKey(l) === e));
+    if (fly) return [fly, ...splitLegs(legs.filter((l) => !fly.includes(l)))];
+  }
   const out: Leg[][] = [];
   for (let i = 0; i < legs.length; i += 4) out.push(legs.slice(i, i + 4));
   return out;
