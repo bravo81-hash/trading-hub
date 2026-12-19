@@ -99,6 +99,17 @@ def test_strategy_keys():
     zebra = [{"qty": 2, "right": "C", "strike": 175, "expiry": "2027-01-15"},
              {"qty": -1, "right": "C", "strike": 185, "expiry": "2027-01-15"}]
     assert LP.strategy_key(None, None, zebra) == "zebra"
+    pmcc_nameless = [dict(pmcc[0]), dict(pmcc[1])]
+    assert LP.strategy_key(None, None, pmcc_nameless) == "pmcc"
+    vertical = [{"qty": 1, "right": "C", "strike": 110, "expiry": "2027-01-15"},
+                {"qty": -1, "right": "C", "strike": 120, "expiry": "2027-01-15"}]
+    assert LP.strategy_key(None, None, vertical) == "other"
+    back_ratio = [{"qty": 2, "right": "C", "strike": 195, "expiry": "2027-01-15"},
+                  {"qty": -1, "right": "C", "strike": 185, "expiry": "2027-01-15"}]
+    assert LP.strategy_key(None, None, back_ratio) != "zebra"
+    bear_zebra = [{"qty": 2, "right": "P", "strike": 195, "expiry": "2027-01-15"},
+                  {"qty": -1, "right": "P", "strike": 185, "expiry": "2027-01-15"}]
+    assert LP.strategy_key(None, None, bear_zebra) == "zebra"
     assert LP.strategy_key(None, "X CSP", [{"qty": -1, "right": "P", "strike": 100, "expiry": "2027-01-15"}]) == "wheel"
 
 
@@ -115,6 +126,7 @@ def test_desk_page_bridge_markup_and_same_tab():
     assert html.index('id="vl-sync-hub-btn"') < html.index('id="vl-upload-btn"')
     assert "/api/desk/live-positions" in html and "get('vislab')" in html
     assert "Upload ONE CSV" in html
+    assert "nakedQty" in html and "entryMissing" in html and "real hub marks" not in html
     internal_blank = [a for a in re.findall(r"<a\b[^>]*>", html)
                       if 'target="_blank"' in a and re.search(r'href="/', a)]
     assert internal_blank == [], internal_blank
