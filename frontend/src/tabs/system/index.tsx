@@ -8,24 +8,26 @@ import { timeET } from "../../ui/fmt";
 import { useGet, type J } from "../market/data";
 import { go, useRoute } from "../../ui/route";
 import { Guide } from "./guide";
+import { PhoneSync } from "./phone";
 import { Settings } from "./settings";
 import { DataSources } from "./sources";
 
-type Part = "health" | "sources" | "settings" | "sharing" | "guide";
+type Part = "health" | "sources" | "settings" | "sharing" | "phone" | "guide";
 const ST: Record<string, Tone> = { done: "g", partial: "a", failed: "r", skipped: "n", running: "b", waiting: "n" };
 
 export default function SystemTab() {
   const { sub } = useRoute();
-  const part: Part = (["health", "sources", "settings", "sharing", "guide"] as Part[]).includes(sub as Part) ? (sub as Part) : "health";
+  const part: Part = (["health", "sources", "settings", "sharing", "phone", "guide"] as Part[]).includes(sub as Part) ? (sub as Part) : "health";
   const setPart = (p: Part) => go("system", p);
   return (
     <>
-      <SubTabs items={[{ id: "health", label: "Health & updates" }, { id: "sources", label: "Data sources" }, { id: "settings", label: "Settings" }, { id: "sharing", label: "Sharing" }, { id: "guide", label: "Guide" }]}
+      <SubTabs items={[{ id: "health", label: "Health & updates" }, { id: "sources", label: "Data sources" }, { id: "settings", label: "Settings" }, { id: "sharing", label: "Sharing" }, { id: "phone", label: "Phone" }, { id: "guide", label: "Guide" }]}
         value={part} onChange={setPart} />
       {part === "health" && <Health />}
       {part === "sources" && <DataSources />}
       {part === "settings" && <Settings />}
       {part === "sharing" && <Sharing />}
+      {part === "phone" && <PhoneSync />}
       {part === "guide" && <Guide />}
     </>
   );

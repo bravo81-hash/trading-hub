@@ -54,9 +54,14 @@ def every(xs: Any, n: int) -> list:
     return out
 
 
+def gone(v: Any) -> bool:
+    """A view the collector could not read ({"missing": "why"}). Routes that carry their own `missing: false` are fine."""
+    return isinstance(v, dict) and isinstance(v.get("missing"), str)
+
+
 def ok(raw: dict, path: str) -> dict:
     v = raw.get(path)
-    return v if isinstance(v, dict) and "missing" not in v else {}
+    return v if isinstance(v, dict) and not gone(v) else {}
 
 
 # ------------------------------------------------------------------ sections
@@ -71,8 +76,8 @@ def _hub(raw):
 
 
 def _freshness(raw):
-    f = ok(raw, "freshness")
-    rows = f.get("sources") if isinstance(f.get("sources"), list) else list(f.values()) if f else []
+    f = raw.get("freshness")
+    rows = f if isinstance(f, list) else (f.get("sources") or []) if isinstance(f, dict) and not gone(f) else []
     return [pick(r, "source", "label", "state", "age_min", "error", "last_ok") for r in rows if isinstance(r, dict) and r.get("label")]
 
 
@@ -262,12 +267,13 @@ def _stocks(raw):
                  "ma200", "line", "line_basis", "dist_atr", "line_dist_atr", "tag", "flags", "warnings", "rules")
             for r in hp.get("rows") or []]
     rank = {"Take": 0, "Watch": 1, "Held": 2, "Skip": 3}
-    rows = sorted((r for r in ide.get("rows") or [] if isinstance(r, dict)), key=lambda r: (rank.get(r.get("state"), 9), -(r.get("chart_score") or 0)))
+    rows = sorted((r for r in ide.get("rows") or [] if isinstance(r, dict)),
+                  key=lambda r: (rank.get(str(r.get("verdict") or ""), 9), -(r.get("chart_score") or 0)))
     ideas = []
     for r in rows[:20]:
         best = r.get("best") if isinstance(r.get("best"), dict) else {}
         ideas.append({**pick(r, "ticker", "state", "tier", "close", "date", "chart_score", "signal", "iv", "held", "verdict",
-                             "verdict_why", "skip_why", "ma20", "ma50", "ma200", "rsi14"),
+                             "verdict_why", "skip_why", "ma20", "ma50", "ma200", "rsi14", "support"),
                       "reasons": (r.get("reasons") or [])[:3] if isinstance(r.get("reasons"), list) else r.get("reasons"),
                       "best": pick(best, "name", "label", "structure", "expiry", "dte", "credit", "debit", "max_risk", "pop", "score")})
     return {"held": held, "held_counts": slim(hp.get("counts")), "held_basis": hp.get("basis"), "held_at": hp.get("saved_at"),
@@ -307,7 +313,7 @@ SECTIONS = {"hub": _hub, "freshness": _freshness, "pnl": _pnl, "risk": _risk, "b
 def shape(raw: dict, inbox: list[dict] | None = None) -> dict:
     out: dict = {"schema": SCHEMA, "built": datetime.now(UTC).isoformat(timespec="seconds"),
                  "built_et": clock.now_et().isoformat(timespec="minutes"),
-                 "missing": {k: v["missing"] for k, v in raw.items() if isinstance(v, dict) and "missing" in v}}
+                 "missing": {k: v["missing"] for k, v in raw.items() if gone(v)}}
     for name, fn in SECTIONS.items():
         try:
             out[name] = fn(raw)

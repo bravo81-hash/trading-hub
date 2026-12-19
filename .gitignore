@@ -58,6 +58,7 @@ venv/
 # Node
 node_modules/
 /frontend/dist/
+/frontend/dist-phone/
 *.tsbuildinfo
 
 # OS / editors

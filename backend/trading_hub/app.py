@@ -136,6 +136,7 @@ def shell() -> dict:
         "staging_enabled": bool(s.get("staging", {}).get("enabled", False)),
         "configured": configured,  # False until settings.local.yaml has real account IDs
         "unconfirmed_closes": _unconfirmed_closes(st),
+        "phone_notes": _phone_notes(),  # 19 Dec: open notes written on the phone companion
         "snapshot": _snapshot(st),   # 11 Dec: the decision snapshot's id; the page reloads every panel when it moves
         "token": security.TOKEN,
     }
@@ -147,6 +148,13 @@ def _snapshot(st) -> dict | None:
         return snapshot.peek(st)
     except Exception:  # noqa: BLE001 - the shell must answer; the panels say what is missing
         return None
+
+
+def _phone_notes() -> int:
+    try:
+        return len(phone_api.service.inbox(200, open_only=True))
+    except Exception:  # noqa: BLE001 - the shell must answer
+        return 0
 
 
 def _unconfirmed_closes(st) -> list[dict]:
