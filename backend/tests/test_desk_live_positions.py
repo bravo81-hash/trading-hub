@@ -101,6 +101,9 @@ def test_strategy_keys():
     assert LP.strategy_key(None, None, zebra) == "zebra"
     pmcc_nameless = [dict(pmcc[0]), dict(pmcc[1])]
     assert LP.strategy_key(None, None, pmcc_nameless) == "pmcc"
+    call_cal = [{"qty": 1, "right": "C", "strike": 120, "expiry": "2027-03-19"},
+                {"qty": -1, "right": "C", "strike": 120, "expiry": "2027-01-15"}]
+    assert LP.strategy_key(None, None, call_cal) == "calendar"
     vertical = [{"qty": 1, "right": "C", "strike": 110, "expiry": "2027-01-15"},
                 {"qty": -1, "right": "C", "strike": 120, "expiry": "2027-01-15"}]
     assert LP.strategy_key(None, None, vertical) == "other"
@@ -133,3 +136,8 @@ def test_desk_page_bridge_markup_and_same_tab():
     ws = WS.read_text(encoding="utf-8")
     assert "/desk?vislab=${encodeURIComponent(r.id)}" in ws
     assert 'target="_blank"' not in ws
+
+
+def test_index_split_matches_manage():
+    assert W.INDEX_UNDERLYINGS == ("SPX", "RUT", "SPXW", "RUTW", "XSP")
+    assert not hasattr(LP, "INDEX_UND")

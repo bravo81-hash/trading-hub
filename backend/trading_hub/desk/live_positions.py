@@ -17,7 +17,6 @@ from trading_hub.risk.inputs import ACCOUNT_ID
 
 log = logging.getLogger(__name__)
 
-INDEX_UND = ("SPX", "SPXW", "RUT", "RUTW", "XSP", "NDX", "DJX", "VIX")
 
 
 def _safe_alias(a) -> str | None:
@@ -115,7 +114,9 @@ def strategy_key(strategy, name, legs: list[dict]) -> str:
     if len(calls) == 2 and not puts and len(exps) == 2:
         lc = [c for c in calls if q(c) > 0]
         sc = [c for c in calls if q(c) < 0]
-        if len(lc) == 1 and len(sc) == 1 and str(lc[0].get("expiry"))[:10] > str(sc[0].get("expiry"))[:10]:
+        # different strikes = diagonal (PMCC); the same strike is a calendar
+        if len(lc) == 1 and len(sc) == 1 and str(lc[0].get("expiry"))[:10] > str(sc[0].get("expiry"))[:10] \
+                and _num(lc[0].get("strike")) != _num(sc[0].get("strike")):
             return "pmcc"
     if len(legs) >= 2 and len(exps) >= 2:
         return "calendar"
@@ -181,7 +182,7 @@ def live_positions(st) -> dict:
         if tid is None:
             continue
         und = str(tr.get("underlying") or raw.get("underlying") or "").upper()
-        is_index = und in INDEX_UND
+        is_index = und in W.INDEX_UNDERLYINGS  # same split as Manage
         legs_pub = tr.get("legs") or []
         raw_legs = raw.get("legs") or []
         raw_by = {}
