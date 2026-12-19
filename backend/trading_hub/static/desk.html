@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Options Live Trading Desk v17 — Interactive Risk Profiles, ZEBRA, Lizards &amp; PMCCs</title>
+<title>Options Live Trading Desk v18 — Interactive Risk Profiles, ZEBRA, Lizards &amp; PMCCs</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -1061,7 +1061,44 @@ a:hover { text-decoration: underline; }
 .dk-pop label { display:flex; gap:8px; align-items:flex-start; color:var(--text); font-weight:600; cursor:pointer; margin:6px 0; }
 .dk-pop label input { margin-top:3px; }
 .dk-pop p { margin:6px 0 0; }
-.dk-pop .dk-state { font-family:var(--mono); font-size:11.5px; margin-top:8px; }
+.dk-pop .dk-state { font-family:var(--mono); font-size:12px; margin-top:8px; }
+
+
+  /* --- v18: Interactive Strategy Visual Lab (.vl-*) --- */
+  .vl-wrap { display: flex; flex-direction: column; gap: 16px; }
+  .vl-topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; background: var(--card, #111827); border: 1px solid var(--border, #1f2937); border-radius: 14px; padding: 14px 16px; }
+  .vl-pills { display: flex; flex-wrap: wrap; gap: 7px; }
+  .vl-pill { padding: 7px 12px; border-radius: 9px; font-size: 12px; font-weight: 700; cursor: pointer; background: rgba(15,23,42,0.85); color: #cbd5e1; border: 1px solid rgba(148,163,184,0.22); transition: all .15s; }
+  .vl-pill:hover { border-color: #38bdf8; color: #fff; }
+  .vl-pill.active { background: #38bdf8; color: #0b0f19; border-color: #38bdf8; box-shadow: 0 0 0 2px rgba(56,189,248,0.25); }
+  .vl-card { background: var(--card, #111827); border: 1px solid var(--border, #1f2937); border-radius: 14px; padding: 16px 18px; }
+  .vl-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+  .vl-grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  .vl-grid4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; }
+  .vl-sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; background: rgba(2,6,23,0.55); border: 1px solid rgba(148,163,184,0.16); border-radius: 12px; padding: 13px; }
+  .vl-sl-row { display: flex; justify-content: space-between; font-size:12px; margin-bottom: 6px; color: #94a3b8; }
+  .vl-sl-row strong { color: #f8fafc; font-family: 'JetBrains Mono', monospace; }
+  .vl-range { width: 100%; accent-color: #38bdf8; cursor: pointer; }
+  .vl-bar-track { width: 100%; height: 38px; background: #0f172a; border: 1px solid #334155; border-radius: 10px; overflow: hidden; display: flex; }
+  .vl-bar-seg { height: 100%; display: flex; align-items: center; justify-content: center; font-size:12px; font-weight: 700; white-space: nowrap; overflow: hidden; padding: 0 6px; transition: width .2s ease; }
+  .vl-kpi { background: rgba(2,6,23,0.6); border: 1px solid rgba(148,163,184,0.18); border-radius: 10px; padding: 11px 13px; }
+  .vl-kpi-lbl { font-size:12px; color: #94a3b8; text-transform: uppercase; letter-spacing: .04em; font-weight: 600; }
+  .vl-kpi-val { font-size: 16px; font-weight: 800; color: #f8fafc; font-family: 'JetBrains Mono', monospace; margin-top: 3px; }
+  .vl-kpi-sub { font-size:12px; color: #94a3b8; margin-top: 2px; }
+  .vl-verdict { border-radius: 11px; padding: 12px 14px; border: 1px solid; font-size: 12.5px; line-height: 1.5; }
+  .vl-verdict.green { background: rgba(16,185,129,0.12); border-color: rgba(16,185,129,0.45); color: #d1fae5; }
+  .vl-verdict.amber { background: rgba(245,158,11,0.12); border-color: rgba(245,158,11,0.45); color: #fef3c7; }
+  .vl-verdict.red { background: rgba(244,63,94,0.12); border-color: rgba(244,63,94,0.45); color: #ffe4e6; }
+  .vl-verdict.sky { background: rgba(56,189,248,0.12); border-color: rgba(56,189,248,0.45); color: #e0f2fe; }
+  .vl-select { background: #0f172a; color: #f8fafc; border: 1px solid #334155; border-radius: 9px; padding: 7px 10px; font-size: 12px; font-weight: 600; min-width: 240px; max-width: 100%; }
+  .vl-btn { background: rgba(56,189,248,0.16); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.4); border-radius: 9px; padding: 7px 12px; font-size: 12px; font-weight: 700; cursor: pointer; transition: all .15s; }
+  .vl-btn:hover { background: rgba(56,189,248,0.28); color: #fff; }
+  .vl-svg-box { width: 100%; background: rgba(2,6,23,0.65); border: 1px solid rgba(148,163,184,0.16); border-radius: 12px; padding: 10px; }
+  .vl-svg-box svg { width: 100%; height: auto; display: block; }
+  .vl-rule-box { background: rgba(2,6,23,0.55); border: 1px solid rgba(148,163,184,0.18); border-radius: 10px; padding: 12px; font-size: 12px; line-height: 1.5; color: #cbd5e1; }
+  .vl-rule-box h4 { margin: 0 0 6px 0; font-size:12px; text-transform: uppercase; letter-spacing: .05em; }
+  .vl-tl-btn { text-align: left; padding: 11px 12px; border-radius: 10px; border: 1px solid rgba(148,163,184,0.2); background: rgba(2,6,23,0.6); color: #e2e8f0; cursor: pointer; transition: all .15s; }
+  .vl-tl-btn.active { border-color: #38bdf8; background: rgba(56,189,248,0.14); }
 
 </style>
 </head>
@@ -1102,6 +1139,7 @@ a:hover { text-decoration: underline; }
   <div class="tab-list">
     <button class="tab-btn" data-tab="planner" role="tab" aria-selected="false"><span class="kbd">P</span>Planner</button>
     <button class="tab-btn" data-tab="portfolio" role="tab" aria-selected="false"><span class="kbd">M</span>Portfolio</button>
+    <button class="tab-btn" data-tab="vislab" role="tab" aria-selected="false" title="Interactive Strategy &amp; Position Visual Lab (shortcut V)"><span class="kbd">V</span>Visual Lab</button>
     <button class="tab-btn active" data-tab="router" role="tab" aria-selected="true"><span class="kbd">1</span>Router</button>
     <button class="tab-btn" data-tab="drill" role="tab" aria-selected="false"><span class="kbd">2</span>Drill</button>
     <button class="tab-btn" data-tab="zebra" role="tab" aria-selected="false"><span class="kbd">3</span>ZEBRA</button>
@@ -2230,6 +2268,45 @@ a:hover { text-decoration: underline; }
     </div>
   </section>
 
+  <!-- ===================== VISUAL LAB (v18) ===================== -->
+  <section class="panel" id="tab-vislab" role="tabpanel">
+    <div class="vl-wrap">
+      <!-- Top Bar: ONE Position Loader + Quick Upload -->
+      <div class="vl-topbar">
+        <div>
+          <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#38bdf8;">Interactive Strategy &amp; Position Visual Lab</div>
+          <h2 style="margin:2px 0 0 0;font-size:20px;color:#fff;">See Every Strategy's Math, Payoff &amp; Management Visually</h2>
+          <div style="font-size:12px;color:#94a3b8;margin-top:2px;">Load any live trade from your uploaded ONE CSV, or pick a strategy below and drag the sliders.</div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+          <select id="vl-one-select" class="vl-select" aria-label="Select open ONE position">
+            <option value="">— Sandbox / Example Mode —</option>
+          </select>
+          <button id="vl-upload-btn" type="button" class="vl-btn">Upload ONE CSV</button>
+          <button id="vl-reset-btn" type="button" class="vl-btn" style="background:rgba(148,163,184,0.12);color:#cbd5e1;border-color:rgba(148,163,184,0.3);">Reset Example</button>
+        </div>
+      </div>
+
+      <!-- Active Loaded Position Banner (Hidden in Sandbox mode) -->
+      <div id="vl-pos-banner" class="vl-verdict sky" style="display:none;"></div>
+
+      <!-- Strategy Selector Pills -->
+      <div class="vl-pills" id="vl-strat-pills" role="tablist">
+        <button type="button" class="vl-pill active" data-vl="pmcc">1. PMCC / Diagonal</button>
+        <button type="button" class="vl-pill" data-vl="zebra">2. ZEBRA (2:1)</button>
+        <button type="button" class="vl-pill" data-vl="lizards">3. Jade / Big Lizard</button>
+        <button type="button" class="vl-pill" data-vl="trap111">4. 1-1-1 / 1-1-2 Trap</button>
+        <button type="button" class="vl-pill" data-vl="bwb">5. SPX / RUT Put BWB</button>
+        <button type="button" class="vl-pill" data-vl="calfly">6. Calendar / Fly</button>
+        <button type="button" class="vl-pill" data-vl="wheel">7. Wheel (CSP / CC)</button>
+        <button type="button" class="vl-pill" data-vl="exdiv">8. Ex-Dividend Trap</button>
+      </div>
+
+      <!-- Dynamic Interactive Stage -->
+      <div id="vl-stage"></div>
+    </div>
+  </section>
+
 </main>
 
 <script>
@@ -2407,7 +2484,7 @@ a:hover { text-decoration: underline; }
   // --- Tab Switching + Keyboard Shortcuts (1–7) ---
   const tabBtns = document.querySelectorAll('.tab-btn');
   const panels = document.querySelectorAll('.panel');
-  const keyMap = { 'p':'planner', 'P':'planner', 'm':'portfolio', 'M':'portfolio', 'w':'workflow', 'W':'workflow', '1':'router', '2':'drill', '3':'zebra', '4':'lizards', '5':'pmcc', '6':'trap111', '7':'bwb', '8':'calfly', '9':'wheel', '0':'compare' };
+  const keyMap = { 'p':'planner', 'P':'planner', 'm':'portfolio', 'M':'portfolio', 'v':'vislab', 'V':'vislab', 'w':'workflow', 'W':'workflow', '1':'router', '2':'drill', '3':'zebra', '4':'lizards', '5':'pmcc', '6':'trap111', '7':'bwb', '8':'calfly', '9':'wheel', '0':'compare' };
 
   function openTab(tabId) {
     tabBtns.forEach(b => {
@@ -6656,6 +6733,8 @@ a:hover { text-decoration: underline; }
       });
     });
 
+    oneState.lastAnalyzed = analyzed;
+    if (typeof window.__vlSyncOne === 'function') window.__vlSyncOne(analyzed);
     const sel = visible.find(x => x.tradeId === oneState.selectedId) || visible[0];
     renderPortfolioDetail(sel);
   }
@@ -6719,6 +6798,7 @@ a:hover { text-decoration: underline; }
         <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
           ${spotBadge}
           ${p.wasRolled ? `<span class="badge red">Rolled · Realized: ${fmtSignedUsd(p.pnl)}</span>` : ''}
+          <button type="button" class="vl-btn" id="one-open-vislab" style="padding:4px 10px;font-size:11px;">Open in Visual Lab &rarr;</button>
         </div>
       </div>
 
@@ -6764,6 +6844,13 @@ a:hover { text-decoration: underline; }
         </div>
       </div>
     `;
+    const vlBtn = document.getElementById('one-open-vislab');
+    if (vlBtn && typeof window.__vlLoadTrade === 'function') {
+      vlBtn.addEventListener('click', () => {
+        openTab('vislab');
+        window.__vlLoadTrade(p.tradeId);
+      });
+    }
 
     document.getElementById('one-jump-planner')?.addEventListener('click', () => {
       jumpToPlannerWith(p.underlying, p.stratKey);
@@ -7034,6 +7121,819 @@ a:hover { text-decoration: underline; }
       paintKeyBadges();
     });
   })();
+
+  // =========================================================================
+  // v18: INTERACTIVE STRATEGY & POSITION VISUAL LAB ENGINE
+  // =========================================================================
+  (function initVisualLab() {
+    const stage = document.getElementById('vl-stage');
+    const oneSelect = document.getElementById('vl-one-select');
+    const posBanner = document.getElementById('vl-pos-banner');
+    const pillWrap = document.getElementById('vl-strat-pills');
+    const uploadBtn = document.getElementById('vl-upload-btn');
+    const resetBtn = document.getElementById('vl-reset-btn');
+    if (!stage || !oneSelect || !pillWrap) return;
+
+    let vlStrat = 'pmcc';
+    let vlAnalyzed = [];
+    let vlSelectedTradeId = '';
+    let vlExDivAfter = false;
+    let vlExDivStep = 2;
+
+    // Editable state per strategy
+    const VL_DEFAULTS = {
+      pmcc:    { lots: 2, spot: 129.12, longK: 110, longMark: 29.10, shortK: 125, shortMark: 4.78, origExt: 0.66, adjBasis: 23.56, label: 'DIS #253 Example (Dec \'27 $110C / 31 Dec $125C)' },
+      zebra:   { lots: 1, spot: 185.00, dir: 'bull', longK: 175, longMark: 14.50, shortK: 185, shortMark: 9.00, label: 'Bull Call ZEBRA Example (+2× $175C / −1× $185C)' },
+      lizards: { lots: 1, spot: 100.00, putK: 92, callShortK: 105, callLongK: 110, totalCredit: 5.80, label: 'Jade Lizard Example (−1× $92P / −1× $105C / +1× $110C)' },
+      trap111: { lots: 1, spot: 580.00, longP: 575, shortP1: 570, nakedP: 540, netCredit: 3.40, label: '1-1-1 Put Trap Example (+1× $575P / −1× $570P / −1× $540P)' },
+      bwb:     { lots: 1, spot: 6000, upperK: 5900, bodyK: 5850, lowerK: 5750, netCredit: 4.50, label: 'SPX Put BWB Example (+1× 5900P / −2× 5850P / +1× 5750P)' },
+      calfly:  { lots: 1, spot: 200.00, centerK: 200, frontMark: 4.20, backMark: 7.10, frontDte: 14, backDte: 45, label: 'ATM Call Calendar Example (−1× 14D $200C / +1× 45D $200C)' },
+      wheel:   { lots: 1, spot: 148.00, strike: 145, prem: 3.60, stage: 'csp', dte: 30, label: 'Wheel Cycle Example ($145 CSP / Covered Call)' },
+      exdiv:   { div: 1.00, ext: 0.65, stock: 130.00 }
+    };
+
+    const st = JSON.parse(JSON.stringify(VL_DEFAULTS));
+
+    function fmtUsd(n) {
+      const sign = n < 0 ? '−$' : '$';
+      return sign + Math.round(Math.abs(n)).toLocaleString('en-US');
+    }
+
+    function mapTradeToStrat(p) {
+      const s = (p.strat || '').toLowerCase();
+      const k = (p.stratKey || '').toLowerCase();
+      if (k === 'lazy' || k === 'dpmcc' || s.includes('pmcc') || s.includes('diagonal')) return 'pmcc';
+      if (k === 'bull_zebra' || k === 'bear_zebra' || s.includes('zebra')) return 'zebra';
+      if (k === 'jade' || k === 'big' || s.includes('lizard')) return 'lizards';
+      if (k === 'trap111' || s.includes('111') || s.includes('112') || s.includes('trap')) return 'trap111';
+      if (k === 'bwb' || s.includes('bwb') || s.includes('butterfly')) return 'bwb';
+      if (k === 'dblcal' || k === 'flyag' || k === 'fri6090_cal' || s.includes('calendar') || s.includes('fly') || s.includes('condor')) return 'calfly';
+      if (k === 'wheel' || s.includes('csp') || s.includes('short put') || s.includes('covered')) return 'wheel';
+      return 'pmcc';
+    }
+
+    function buildPayoffSVG(points, spot, markers, title) {
+      const W = 680, H = 210, padL = 56, padR = 22, padT = 24, padB = 34;
+      const xs = points.map(p => p.x), ys = points.map(p => p.y);
+      const minX = Math.min(...xs), maxX = Math.max(...xs);
+      let minY = Math.min(...ys, -100), maxY = Math.max(...ys, 100);
+      const yPad = (maxY - minY) * 0.14 || 100;
+      minY -= yPad; maxY += yPad;
+
+      const sx = x => padL + ((x - minX) / Math.max(0.01, maxX - minX)) * (W - padL - padR);
+      const sy = y => padT + ((maxY - y) / Math.max(0.01, maxY - minY)) * (H - padT - padB);
+      const y0 = sy(0);
+
+      const lineD = points.map((p, i) => (i === 0 ? 'M' : 'L') + sx(p.x).toFixed(1) + ',' + sy(p.y).toFixed(1)).join(' ');
+      const areaPos = `M ${sx(points[0].x).toFixed(1)},${y0.toFixed(1)} ` +
+        points.map(p => `L ${sx(p.x).toFixed(1)},${Math.min(y0, sy(p.y)).toFixed(1)}`).join(' ') +
+        ` L ${sx(points[points.length - 1].x).toFixed(1)},${y0.toFixed(1)} Z`;
+      const areaNeg = `M ${sx(points[0].x).toFixed(1)},${y0.toFixed(1)} ` +
+        points.map(p => `L ${sx(p.x).toFixed(1)},${Math.max(y0, sy(p.y)).toFixed(1)}`).join(' ') +
+        ` L ${sx(points[points.length - 1].x).toFixed(1)},${y0.toFixed(1)} Z`;
+
+      const spotX = sx(Math.max(minX, Math.min(maxX, spot)));
+      const markerSvg = (markers || []).map(m => {
+        const mx = sx(Math.max(minX, Math.min(maxX, m.x)));
+        return `<line x1="${mx.toFixed(1)}" y1="${padT}" x2="${mx.toFixed(1)}" y2="${H - padB}" stroke="${m.color}" stroke-dasharray="3,3" stroke-width="1.2" opacity="0.75"/>
+                <text x="${mx.toFixed(1)}" y="${padT - 6}" text-anchor="middle" fill="${m.color}" font-size="10" font-weight="700">${m.label}</text>`;
+      }).join('');
+
+      const xTicks = [minX, minX + (maxX - minX) * 0.25, (minX + maxX) / 2, minX + (maxX - minX) * 0.75, maxX];
+      const xTickSvg = xTicks.map(v => `<text x="${sx(v).toFixed(1)}" y="${H - 10}" text-anchor="middle" fill="#94a3b8" font-size="10">$${v >= 1000 ? Math.round(v) : v.toFixed(0)}</text>`).join('');
+
+      return `
+        <div class="vl-svg-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:12px;">
+            <strong style="color:#e2e8f0;">${title}</strong>
+            <span style="color:#94a3b8;">Green = Profit Zone · Red = Loss Zone · Yellow Line = Current Spot ($${spot.toFixed(2)})</span>
+          </div>
+          <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">
+            <rect x="${padL}" y="${padT}" width="${W - padL - padR}" height="${H - padT - padB}" fill="#0b1220" rx="6"/>
+            <path d="${areaPos}" fill="rgba(16,185,129,0.22)"/>
+            <path d="${areaNeg}" fill="rgba(244,63,94,0.20)"/>
+            <line x1="${padL}" y1="${y0.toFixed(1)}" x2="${W - padR}" y2="${y0.toFixed(1)}" stroke="#64748b" stroke-width="1.2"/>
+            ${markerSvg}
+            <line x1="${spotX.toFixed(1)}" y1="${padT}" x2="${spotX.toFixed(1)}" y2="${H - padB}" stroke="#fbbf24" stroke-width="2"/>
+            <path d="${lineD}" fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-linejoin="round"/>
+            <text x="${padL - 6}" y="${sy(maxY * 0.85).toFixed(1)}" text-anchor="end" fill="#34d399" font-size="10">${fmtUsd(maxY * 0.85)}</text>
+            <text x="${padL - 6}" y="${(y0 + 3).toFixed(1)}" text-anchor="end" fill="#cbd5e1" font-size="10">$0</text>
+            <text x="${padL - 6}" y="${sy(minY * 0.85).toFixed(1)}" text-anchor="end" fill="#fb7185" font-size="10">${fmtUsd(minY * 0.85)}</text>
+            ${xTickSvg}
+          </svg>
+        </div>`;
+    }
+
+    function setActivePill(key) {
+      vlStrat = key;
+      pillWrap.querySelectorAll('.vl-pill').forEach(b => b.classList.toggle('active', b.dataset.vl === key));
+      renderStage();
+    }
+
+    pillWrap.querySelectorAll('.vl-pill').forEach(b => {
+      b.addEventListener('click', () => setActivePill(b.dataset.vl));
+    });
+
+    if (uploadBtn) {
+      uploadBtn.addEventListener('click', () => {
+        const inp = document.getElementById('one-file-inp');
+        if (inp) inp.click();
+      });
+    }
+
+    if (resetBtn) {
+      resetBtn.addEventListener('click', () => {
+        vlSelectedTradeId = '';
+        oneSelect.value = '';
+        posBanner.style.display = 'none';
+        st[vlStrat] = JSON.parse(JSON.stringify(VL_DEFAULTS[vlStrat]));
+        renderStage();
+      });
+    }
+
+    function loadTradeById(tid) {
+      vlSelectedTradeId = tid || '';
+      oneSelect.value = vlSelectedTradeId;
+      const p = vlAnalyzed.find(x => String(x.tradeId) === String(tid));
+      if (!p) {
+        posBanner.style.display = 'none';
+        renderStage();
+        return;
+      }
+
+      const targetStrat = mapTradeToStrat(p);
+      const spot = (p.live && p.live.spot) ? p.live.spot : (p.openLegs[0] ? p.openLegs[0].strike : 100);
+      const longCalls = p.openLegs.filter(l => l.type === 'Call' && l.netQty > 0).sort((a, b) => a.strike - b.strike);
+      const shortCalls = p.openLegs.filter(l => l.type === 'Call' && l.netQty < 0).sort((a, b) => a.strike - b.strike);
+      const longPuts = p.openLegs.filter(l => l.type === 'Put' && l.netQty > 0).sort((a, b) => b.strike - a.strike);
+      const shortPuts = p.openLegs.filter(l => l.type === 'Put' && l.netQty < 0).sort((a, b) => b.strike - a.strike);
+
+      const lots = Math.max(1, Math.min(20, Math.abs((shortCalls[0] || shortPuts[0] || longCalls[0] || longPuts[0] || { netQty: 1 }).netQty)));
+      const label = `${p.underlying} #${p.tradeId} · ${p.strat} (${lots} lot${lots > 1 ? 's' : ''}, ${p.minDte} DTE)`;
+
+      if (targetStrat === 'pmcc' && longCalls.length && shortCalls.length) {
+        const lc = longCalls[0], sc = shortCalls[0];
+        const sMark = sc.theoPrice !== undefined ? sc.theoPrice : sc.avgEntry;
+        const lMark = lc.theoPrice !== undefined ? lc.theoPrice : lc.avgEntry;
+        const sInt = Math.max(0, spot - sc.strike);
+        const sExt = Math.max(0.05, sMark - sInt);
+        st.pmcc = {
+          lots, spot, longK: lc.strike, longMark: Number(lMark.toFixed(2)),
+          shortK: sc.strike, shortMark: Number(sMark.toFixed(2)),
+          origExt: Number(Math.max(sExt, sc.avgEntry - Math.max(0, spot - sc.strike), 0.50).toFixed(2)),
+          adjBasis: Number((Math.abs(p.openNetCost) / (lots * 100)).toFixed(2)),
+          label
+        };
+      } else if (targetStrat === 'zebra' && ((longCalls.length && shortCalls.length) || (longPuts.length && shortPuts.length))) {
+        const isBull = longCalls.length > 0;
+        const lg = isBull ? longCalls[0] : longPuts[0];
+        const sh = isBull ? shortCalls[0] : shortPuts[0];
+        const zLots = Math.max(1, Math.abs(sh.netQty));
+        st.zebra = {
+          lots: zLots, spot, dir: isBull ? 'bull' : 'bear',
+          longK: lg.strike, longMark: Number((lg.theoPrice ?? lg.avgEntry).toFixed(2)),
+          shortK: sh.strike, shortMark: Number((sh.theoPrice ?? sh.avgEntry).toFixed(2)),
+          label
+        };
+      } else if (targetStrat === 'lizards' && shortPuts.length && shortCalls.length && longCalls.length) {
+        st.lizards = {
+          lots, spot, putK: shortPuts[0].strike, callShortK: shortCalls[0].strike, callLongK: longCalls[0].strike,
+          totalCredit: Number((Math.abs(p.openNetCost) / (lots * 100)).toFixed(2)), label
+        };
+      } else if (targetStrat === 'bwb' && longPuts.length >= 2 && shortPuts.length >= 1) {
+        st.bwb = {
+          lots: Math.max(1, Math.round(Math.abs(shortPuts[0].netQty) / 2)), spot,
+          upperK: longPuts[0].strike, bodyK: shortPuts[0].strike, lowerK: longPuts[longPuts.length - 1].strike,
+          netCredit: Number(((-p.openNetCost) / (Math.max(1, Math.round(Math.abs(shortPuts[0].netQty) / 2)) * 100)).toFixed(2)),
+          label
+        };
+      } else if (targetStrat === 'wheel' && (shortPuts.length || shortCalls.length)) {
+        const leg = shortPuts[0] || shortCalls[0];
+        st.wheel = {
+          lots, spot, strike: leg.strike, prem: Number(leg.avgEntry.toFixed(2)),
+          stage: shortPuts.length ? 'csp' : 'cc', dte: p.minDte || 30, label
+        };
+      } else if (targetStrat === 'calfly' && longCalls.length && shortCalls.length) {
+        st.calfly = {
+          lots, spot, centerK: shortCalls[0].strike,
+          frontMark: Number((shortCalls[0].theoPrice ?? shortCalls[0].avgEntry).toFixed(2)),
+          backMark: Number((longCalls[0].theoPrice ?? longCalls[0].avgEntry).toFixed(2)),
+          frontDte: shortCalls[0].legDte || 14, backDte: longCalls[0].legDte || 45, label
+        };
+      }
+
+      const legSummary = p.openLegs.map(l => `${l.netQty > 0 ? '+' : ''}${l.netQty}× ${l.desc}`).join('  |  ');
+      posBanner.style.display = 'block';
+      posBanner.innerHTML = `<strong>Loaded Live ONE Trade:</strong> ${p.underlying} #${p.tradeId} (${p.strat}) · Spot: <strong>$${spot.toFixed(2)}</strong> · ${p.minDte} DTE · Legs: <span style="font-family:'JetBrains Mono',monospace;">${legSummary}</span>`;
+      setActivePill(targetStrat);
+    }
+
+    oneSelect.addEventListener('change', () => loadTradeById(oneSelect.value));
+
+    window.__vlLoadTrade = loadTradeById;
+    window.__vlSyncOne = function (analyzed) {
+      vlAnalyzed = analyzed || [];
+      const prev = oneSelect.value;
+      oneSelect.innerHTML = `<option value="">— Sandbox / Example Mode (${vlAnalyzed.length} ONE trades ready) —</option>` +
+        vlAnalyzed.map(x => `<option value="${x.tradeId}">${x.underlying} #${x.tradeId} · ${x.strat} (${x.minDte} DTE)</option>`).join('');
+      if (prev && vlAnalyzed.some(x => String(x.tradeId) === String(prev))) oneSelect.value = prev;
+    };
+
+    // =========================================================================
+    // RENDER EACH STRATEGY VISUALIZER
+    // =========================================================================
+    function renderStage() {
+      if (vlStrat === 'pmcc') renderPMCC();
+      else if (vlStrat === 'zebra') renderZebra();
+      else if (vlStrat === 'lizards') renderLizard();
+      else if (vlStrat === 'trap111') renderTrap111();
+      else if (vlStrat === 'bwb') renderBWB();
+      else if (vlStrat === 'calfly') renderCalFly();
+      else if (vlStrat === 'wheel') renderWheel();
+      else if (vlStrat === 'exdiv') renderExDiv();
+    }
+
+    // 1. PMCC / DIAGONAL
+    function renderPMCC() {
+      const d = st.pmcc;
+      const mult = d.lots * 100;
+      const sInt = Math.max(0, d.spot - d.shortK);
+      const sExt = Math.max(0, d.shortMark - sInt);
+      const lInt = Math.max(0, d.spot - d.longK);
+      const lExt = Math.max(0, d.longMark - lInt);
+      const pctLeft = d.origExt > 0 ? Math.min(100, Math.max(0, (sExt / d.origExt) * 100)) : 0;
+
+      const sTot = Math.max(0.01, sInt + sExt);
+      const scaleMax = Math.max(lInt + lExt, sTot, 1);
+
+      let vCls = 'green', vTitle = 'HOLD — Let Theta Work', vDesc = `You still have ${pctLeft.toFixed(0)}% ($${sExt.toFixed(2)}/sh = ${fmtUsd(sExt * mult)}) of time value left. Roll when it hits 10–20% or 1–2 DTE.`;
+      if (d.spot > d.shortK * 1.055) {
+        vCls = 'red'; vTitle = 'DELTA-FLIP DANGER — Stop Rolling Flat!';
+        vDesc = `Spot ($${d.spot.toFixed(2)}) is far above short strike ($${d.shortK}). Short call delta is overtaking your LEAPS delta. Roll UP & OUT or close the whole spread for a profit.`;
+      } else if (pctLeft <= 10) {
+        vCls = 'red'; vTitle = 'ROLL IMMEDIATELY — Cushion Gone (≤10%)';
+        vDesc = `Only $${sExt.toFixed(2)}/sh (${fmtUsd(sExt * mult)}) extrinsic remains. Execute a single combo roll out 1 week (or up & out) right now.`;
+      } else if (pctLeft <= 22) {
+        vCls = 'amber'; vTitle = 'ROLL NOW — 10–20% Trigger Zone';
+        vDesc = `80–90% of extrinsic is captured! Roll as a single spread (BTC old + STO next week) for a net credit.`;
+      }
+
+      const netVal = d.longMark - d.shortMark;
+      const netInt = lInt - sInt;
+      const netExt = lExt - sExt;
+
+      // Approximate payoff at short-call expiry (keeping remaining LEAPS extrinsic ~90%)
+      const lo = Math.max(5, Math.floor(d.longK * 0.90)), hi = Math.ceil(d.shortK * 1.15);
+      const pts = [];
+      for (let x = lo; x <= hi; x += Math.max(0.5, (hi - lo) / 40)) {
+        const expLong = Math.max(0, x - d.longK) + lExt * 0.92 * Math.exp(-Math.pow((x - d.spot) / (d.spot * 0.35), 2));
+        const expShort = Math.max(0, x - d.shortK);
+        pts.push({ x, y: (expLong - expShort - d.adjBasis) * mult });
+      }
+
+      stage.innerHTML = `
+        <div class="vl-card" style="display:flex;flex-direction:column;gap:14px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+            <div>
+              <div style="font-size:12px;font-weight:700;color:#34d399;text-transform:uppercase;">PMCC / ITM Lazy PMCC / Diagonal Visualizer</div>
+              <h3 style="margin:2px 0 0 0;color:#fff;font-size:17px;">${d.label}</h3>
+            </div>
+            <span class="badge sky">${d.lots} Lot${d.lots > 1 ? 's' : ''} = ${mult} shares</span>
+          </div>
+
+          <div class="vl-sliders">
+            <div><div class="vl-sl-row"><span>Lots</span><strong>${d.lots} (${mult} sh)</strong></div><input class="vl-range" id="vl-pmcc-lots" type="range" min="1" max="10" step="1" value="${d.lots}"></div>
+            <div><div class="vl-sl-row"><span>Stock Price</span><strong>$${d.spot.toFixed(2)}</strong></div><input class="vl-range" id="vl-pmcc-spot" type="range" min="${Math.max(5, Math.floor(d.longK * 0.8))}" max="${Math.ceil(d.shortK * 1.25)}" step="0.25" value="${d.spot}"></div>
+            <div><div class="vl-sl-row"><span>Long LEAPS Strike / Mark</span><strong>$${d.longK} @ $${d.longMark.toFixed(2)}</strong></div><input class="vl-range" id="vl-pmcc-lmark" type="range" min="${Math.max(1, Math.floor(d.longMark * 0.4))}" max="${Math.ceil(d.longMark * 1.8)}" step="0.10" value="${d.longMark}"></div>
+            <div><div class="vl-sl-row"><span>Short Strike / Mark</span><strong>$${d.shortK} @ $${d.shortMark.toFixed(2)}</strong></div><input class="vl-range" id="vl-pmcc-smark" type="range" min="0.10" max="${Math.max(20, Math.ceil(d.shortMark * 2.5))}" step="0.05" value="${d.shortMark}"></div>
+          </div>
+
+          <!-- Long vs Short Intrinsic & Extrinsic Bars -->
+          <div class="vl-grid2">
+            <div style="display:flex;flex-direction:column;gap:12px;">
+              <div>
+                <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;">
+                  <strong style="color:#38bdf8;">LONG LEAPS ($${d.longK}C) — Slow Decay</strong>
+                  <span style="font-family:'JetBrains Mono',monospace;color:#cbd5e1;">$${d.longMark.toFixed(2)}/sh (${fmtUsd(d.longMark * mult)})</span>
+                </div>
+                <div class="vl-bar-track">
+                  <div class="vl-bar-seg" style="width:${((lInt / scaleMax) * 100).toFixed(1)}%;background:#0ea5e9;color:#082f49;">Int $${lInt.toFixed(2)} (${fmtUsd(lInt * mult)})</div>
+                  <div class="vl-bar-seg" style="width:${((lExt / scaleMax) * 100).toFixed(1)}%;background:#818cf8;color:#0f172a;">Ext $${lExt.toFixed(2)} (${fmtUsd(lExt * mult)})</div>
+                </div>
+              </div>
+
+              <div>
+                <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;">
+                  <strong style="color:#fb7185;">SHORT CALL ($${d.shortK}C) — Fast Decay (Scaled)</strong>
+                  <span style="font-family:'JetBrains Mono',monospace;color:#cbd5e1;">$${d.shortMark.toFixed(2)}/sh (${fmtUsd(d.shortMark * mult)})</span>
+                </div>
+                <div class="vl-bar-track">
+                  <div class="vl-bar-seg" style="width:${((sInt / scaleMax) * 100).toFixed(1)}%;background:#f43f5e;color:#fff;">${sInt > 0 ? '$' + sInt.toFixed(2) : ''}</div>
+                  <div class="vl-bar-seg" style="width:${Math.max(sExt > 0 ? 3 : 0, (sExt / scaleMax) * 100).toFixed(1)}%;background:#34d399;color:#022c22;">$${sExt.toFixed(2)}</div>
+                </div>
+                <div style="font-size:12px;color:#94a3b8;margin-top:4px;">Short Call Inside: <strong style="color:#fda4af;">$${sInt.toFixed(2)}/sh (${fmtUsd(sInt * mult)}) Intrinsic</strong> + <strong style="color:#6ee7b7;">$${sExt.toFixed(2)}/sh (${fmtUsd(sExt * mult)}) Extrinsic</strong></div>
+              </div>
+            </div>
+
+            <div style="display:flex;flex-direction:column;justify-content:space-between;gap:10px;">
+              <div class="vl-kpi">
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                  <span class="vl-kpi-lbl">Short Call Extrinsic Left vs. 10–20% Roll Zone</span>
+                  <strong style="font-size:15px;color:${pctLeft <= 22 ? '#fbbf24' : '#34d399'};">${pctLeft.toFixed(0)}% Left</strong>
+                </div>
+                <div style="position:relative;height:14px;background:#0f172a;border:1px solid #334155;border-radius:999px;overflow:hidden;margin-top:8px;">
+                  <div style="position:absolute;left:10%;width:10%;top:0;bottom:0;background:rgba(251,191,36,0.35);border-left:1px solid #fbbf24;border-right:1px solid #fbbf24;"></div>
+                  <div style="position:absolute;left:0;top:0;bottom:0;width:${pctLeft.toFixed(1)}%;background:${pctLeft <= 10 ? '#f43f5e' : (pctLeft <= 22 ? '#fbbf24' : '#34d399')};border-radius:999px;"></div>
+                </div>
+                <div style="display:flex;justify-content:space-between;font-size:12px;color:#94a3b8;margin-top:4px;"><span>0%</span><span style="color:#fbbf24;">10–20% ROLL</span><span>50%</span><span>100%</span></div>
+              </div>
+              <div class="vl-verdict ${vCls}"><strong>${vTitle}:</strong> ${vDesc}</div>
+            </div>
+          </div>
+
+          <div class="vl-grid3">
+            <div class="vl-kpi"><div class="vl-kpi-lbl">Net Spread Intrinsic</div><div class="vl-kpi-val" style="color:#38bdf8;">$${netInt.toFixed(2)}/sh (${fmtUsd(netInt * mult)})</div><div class="vl-kpi-sub">Long Intrinsic − Short Intrinsic</div></div>
+            <div class="vl-kpi"><div class="vl-kpi-lbl">Net Spread Extrinsic</div><div class="vl-kpi-val" style="color:#a5b4fc;">$${netExt.toFixed(2)}/sh (${fmtUsd(netExt * mult)})</div><div class="vl-kpi-sub">Remaining LEAPS time cushion</div></div>
+            <div class="vl-kpi"><div class="vl-kpi-lbl">Current Spread Value vs. Basis</div><div class="vl-kpi-val" style="color:#34d399;">$${netVal.toFixed(2)}/sh (${fmtUsd(netVal * mult)})</div><div class="vl-kpi-sub">Adj. Debit Basis: $${d.adjBasis.toFixed(2)}/sh (${fmtUsd(d.adjBasis * mult)})</div></div>
+          </div>
+
+          ${buildPayoffSVG(pts, d.spot, [{ x: d.longK, label: 'Long $' + d.longK, color: '#38bdf8' }, { x: d.shortK, label: 'Short $' + d.shortK, color: '#fb7185' }], 'Estimated PMCC P&L at Short-Call Expiry (Keeping Remaining LEAPS Time Value)')}
+
+          <div class="vl-grid3">
+            <div class="vl-rule-box"><h4 style="color:#38bdf8;">1. Roll Trigger</h4>Roll as a single combo order when remaining extrinsic drops to <strong>10–20%</strong> (or 1–2 DTE). Never leave a fixed GTC buy-back order on an ITM call.</div>
+            <div class="vl-rule-box"><h4 style="color:#fbbf24;">2. Challenged / Delta-Flip</h4>Roll out 1 week for a credit, or up &amp; out (small debit OK only if <code>Debit &lt; LEAPS Intrinsic Gain</code>). If short delta overtakes LEAPS delta, roll up/out or close for a win.</div>
+            <div class="vl-rule-box"><h4 style="color:#f43f5e;">3. Campaign Exits</h4>Hard stop at <strong>−30% combined drawdown</strong>. Close or roll long leg before <strong>60 DTE</strong>. Always check <strong>Ex-Dividend</strong> the day before ex-div!</div>
+          </div>
+        </div>`;
+
+      document.getElementById('vl-pmcc-lots').addEventListener('input', e => { d.lots = +e.target.value; renderPMCC(); });
+      document.getElementById('vl-pmcc-spot').addEventListener('input', e => { d.spot = +e.target.value; renderPMCC(); });
+      document.getElementById('vl-pmcc-lmark').addEventListener('input', e => { d.longMark = +e.target.value; renderPMCC(); });
+      document.getElementById('vl-pmcc-smark').addEventListener('input', e => { d.shortMark = +e.target.value; renderPMCC(); });
+    }
+
+    // 2. ZEBRA (2× 70Δ Long / 1× 50Δ Short)
+    function renderZebra() {
+      const d = st.zebra;
+      const mult = d.lots * 100;
+      const isBull = d.dir === 'bull';
+      const lInt = isBull ? Math.max(0, d.spot - d.longK) : Math.max(0, d.longK - d.spot);
+      const lExt = Math.max(0, d.longMark - lInt);
+      const sInt = isBull ? Math.max(0, d.spot - d.shortK) : Math.max(0, d.shortK - d.spot);
+      const sExt = Math.max(0, d.shortMark - sInt);
+
+      const netDebit = 2 * d.longMark - d.shortMark;
+      const netExt = 2 * lExt - sExt;
+      const netInt = 2 * lInt - sInt;
+      const breakeven = isBull ? (d.longK + (netDebit - (d.shortK - d.longK))) : (d.longK - (netDebit - (d.longK - d.shortK)));
+      const maxLoss = netDebit * mult;
+
+      const lo = Math.max(5, Math.floor(Math.min(d.longK, d.shortK) * 0.85));
+      const hi = Math.ceil(Math.max(d.longK, d.shortK) * 1.15);
+      const pts = [];
+      for (let x = lo; x <= hi; x += Math.max(0.5, (hi - lo) / 40)) {
+        const vL = isBull ? Math.max(0, x - d.longK) : Math.max(0, d.longK - x);
+        const vS = isBull ? Math.max(0, x - d.shortK) : Math.max(0, d.shortK - x);
+        pts.push({ x, y: (2 * vL - vS - netDebit) * mult });
+      }
+
+      const extGood = Math.abs(netExt) <= 1.25;
+      stage.innerHTML = `
+        <div class="vl-card" style="display:flex;flex-direction:column;gap:14px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+            <div>
+              <div style="font-size:12px;font-weight:700;color:#38bdf8;text-transform:uppercase;">ZEBRA — Zero Extrinsic Back Ratio (Synthetic 100 Shares)</div>
+              <h3 style="margin:2px 0 0 0;color:#fff;font-size:17px;">${d.label}</h3>
+            </div>
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="vl-pill ${isBull ? 'active' : ''}" id="vl-z-bull">Bull Call ZEBRA</button>
+              <button type="button" class="vl-pill ${!isBull ? 'active' : ''}" id="vl-z-bear">Bear Put ZEBRA</button>
+            </div>
+          </div>
+
+          <div class="vl-sliders">
+            <div><div class="vl-sl-row"><span>Sets (2:1 Ratio)</span><strong>${d.lots}× (+${d.lots*2} / −${d.lots})</strong></div><input class="vl-range" id="vl-z-lots" type="range" min="1" max="5" step="1" value="${d.lots}"></div>
+            <div><div class="vl-sl-row"><span>Stock Price</span><strong>$${d.spot.toFixed(2)}</strong></div><input class="vl-range" id="vl-z-spot" type="range" min="${lo}" max="${hi}" step="0.5" value="${d.spot}"></div>
+            <div><div class="vl-sl-row"><span>2× Long Mark ($${d.longK})</span><strong>$${d.longMark.toFixed(2)} ea</strong></div><input class="vl-range" id="vl-z-lm" type="range" min="1" max="${Math.max(40, Math.ceil(d.longMark * 2))}" step="0.25" value="${d.longMark}"></div>
+            <div><div class="vl-sl-row"><span>1× Short Mark ($${d.shortK})</span><strong>$${d.shortMark.toFixed(2)}</strong></div><input class="vl-range" id="vl-z-sm" type="range" min="0.5" max="${Math.max(30, Math.ceil(d.shortMark * 2))}" step="0.25" value="${d.shortMark}"></div>
+          </div>
+
+          <div class="vl-grid2">
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              <div>
+                <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;">
+                  <strong style="color:#38bdf8;">2× LONG LEGS EXTRINSIC PAID</strong>
+                  <span style="font-family:'JetBrains Mono',monospace;">2 × $${lExt.toFixed(2)} = $${(2 * lExt).toFixed(2)}/sh (${fmtUsd(2 * lExt * mult)})</span>
+                </div>
+                <div class="vl-bar-track"><div class="vl-bar-seg" style="width:${Math.min(100, (2 * lExt / Math.max(0.1, Math.max(2 * lExt, sExt))) * 100).toFixed(1)}%;background:#818cf8;color:#0f172a;">Paid: $${(2 * lExt).toFixed(2)}/sh</div></div>
+              </div>
+              <div>
+                <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;">
+                  <strong style="color:#34d399;">1× SHORT LEG EXTRINSIC COLLECTED (Cancels It!)</strong>
+                  <span style="font-family:'JetBrains Mono',monospace;">$${sExt.toFixed(2)}/sh (${fmtUsd(sExt * mult)})</span>
+                </div>
+                <div class="vl-bar-track"><div class="vl-bar-seg" style="width:${Math.min(100, (sExt / Math.max(0.1, Math.max(2 * lExt, sExt))) * 100).toFixed(1)}%;background:#34d399;color:#022c22;">Offset: $${sExt.toFixed(2)}/sh</div></div>
+              </div>
+            </div>
+            <div class="vl-verdict ${extGood ? 'green' : 'amber'}">
+              <strong>Net Extrinsic = ${netExt >= 0 ? '$' : '−$'}${Math.abs(netExt).toFixed(2)}/sh (${fmtUsd(netExt * mult)}):</strong><br/>
+              ${extGood ? 'Clean ZEBRA! The 1× short ATM option paid off almost all the time value of your 2× long ITM options — giving you ~100 shares of directional move with near-zero theta drag and defined max loss of ' + fmtUsd(maxLoss) + '.' : 'Net extrinsic is a bit wide. Tighten the strikes (70Δ long / 50Δ short) so the short leg cancels out more of the long legs\' extrinsic.'}
+            </div>
+          </div>
+
+          <div class="vl-grid3">
+            <div class="vl-kpi"><div class="vl-kpi-lbl">Net Debit (Max Risk)</div><div class="vl-kpi-val" style="color:#fb7185;">$${netDebit.toFixed(2)}/sh (${fmtUsd(maxLoss)})</div><div class="vl-kpi-sub">Much cheaper than 100 shares!</div></div>
+            <div class="vl-kpi"><div class="vl-kpi-lbl">Net Intrinsic</div><div class="vl-kpi-val" style="color:#38bdf8;">$${netInt.toFixed(2)}/sh (${fmtUsd(netInt * mult)})</div><div class="vl-kpi-sub">Real value inside the ratio</div></div>
+            <div class="vl-kpi"><div class="vl-kpi-lbl">Approx. Breakeven</div><div class="vl-kpi-val" style="color:#34d399;">$${breakeven.toFixed(2)}</div><div class="vl-kpi-sub">Moves ~1:1 like 100 shares</div></div>
+          </div>
+
+          ${buildPayoffSVG(pts, d.spot, [{ x: d.longK, label: '2× Long $' + d.longK, color: '#38bdf8' }, { x: d.shortK, label: '1× Short $' + d.shortK, color: '#fb7185' }], 'ZEBRA Expiration Payoff — Unlimited Profit Direction, Capped Max Loss')}
+
+          <div class="vl-grid3">
+            <div class="vl-rule-box"><h4 style="color:#34d399;">1. Profit Target</h4>Scale out or close at <strong>+25–50% ROI</strong> on debit, or trail stop below 21 EMA as trend runs.</div>
+            <div class="vl-rule-box"><h4 style="color:#fbbf24;">2. Time Management (21–30 DTE)</h4>Open at 60–90 DTE and <strong>roll or close by 21–30 DTE</strong> so short-strike gamma never destabilizes the ratio.</div>
+            <div class="vl-rule-box"><h4 style="color:#f43f5e;">3. Stop Loss</h4>Exit if stock closes against trend (below 50 EMA for Bull ZEBRA) or loss hits <strong>−35–40% of debit</strong>.</div>
+          </div>
+        </div>`;
+
+      document.getElementById('vl-z-bull').addEventListener('click', () => { d.dir = 'bull'; d.longK = Math.round(d.spot - 10); d.shortK = Math.round(d.spot); renderZebra(); });
+      document.getElementById('vl-z-bear').addEventListener('click', () => { d.dir = 'bear'; d.longK = Math.round(d.spot + 10); d.shortK = Math.round(d.spot); renderZebra(); });
+      document.getElementById('vl-z-lots').addEventListener('input', e => { d.lots = +e.target.value; renderZebra(); });
+      document.getElementById('vl-z-spot').addEventListener('input', e => { d.spot = +e.target.value; renderZebra(); });
+      document.getElementById('vl-z-lm').addEventListener('input', e => { d.longMark = +e.target.value; renderZebra(); });
+      document.getElementById('vl-z-sm').addEventListener('input', e => { d.shortMark = +e.target.value; renderZebra(); });
+    }
+
+    // 3. JADE / BIG LIZARD
+    function renderLizard() {
+      const d = st.lizards;
+      const mult = d.lots * 100;
+      const callW = Math.max(0.5, d.callLongK - d.callShortK);
+      const zeroUpside = d.totalCredit >= callW;
+      const upsideDiff = d.totalCredit - callW;
+      const downBE = d.putK - d.totalCredit;
+
+      const lo = Math.max(5, Math.floor(d.putK * 0.82)), hi = Math.ceil(d.callLongK * 1.12);
+      const pts = [];
+      for (let x = lo; x <= hi; x += Math.max(0.5, (hi - lo) / 40)) {
+        const pLoss = Math.max(0, d.putK - x);
+        const cLoss = Math.min(callW, Math.max(0, x - d.callShortK));
+        pts.push({ x, y: (d.totalCredit - pLoss - cLoss) * mult });
+      }
+
+      stage.innerHTML = `
+        <div class="vl-card" style="display:flex;flex-direction:column;gap:14px;">
+          <div>
+            <div style="font-size:12px;font-weight:700;color:#34d399;text-transform:uppercase;">Jade / Big Lizard — Short Put + Bear Call Spread</div>
+            <h3 style="margin:2px 0 0 0;color:#fff;font-size:17px;">${d.label}</h3>
+          </div>
+          <div class="vl-sliders">
+            <div><div class="vl-sl-row"><span>Lots</span><strong>${d.lots} (${mult} sh)</strong></div><input class="vl-range" id="vl-l-lots" type="range" min="1" max="10" step="1" value="${d.lots}"></div>
+            <div><div class="vl-sl-row"><span>Stock Price</span><strong>$${d.spot.toFixed(2)}</strong></div><input class="vl-range" id="vl-l-spot" type="range" min="${lo}" max="${hi}" step="0.5" value="${d.spot}"></div>
+            <div><div class="vl-sl-row"><span>Call Spread Width</span><strong>$${callW.toFixed(2)} ($${d.callShortK}/$${d.callLongK})</strong></div><input class="vl-range" id="vl-l-cw" type="range" min="1" max="20" step="0.5" value="${callW}"></div>
+            <div><div class="vl-sl-row"><span>Total Credit Collected</span><strong>$${d.totalCredit.toFixed(2)}/sh (${fmtUsd(d.totalCredit * mult)})</strong></div><input class="vl-range" id="vl-l-cr" type="range" min="0.5" max="25" step="0.10" value="${d.totalCredit}"></div>
+          </div>
+
+          <div class="vl-grid2">
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              <div>
+                <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;"><strong style="color:#34d399;">Total Credit Collected</strong><strong>$${d.totalCredit.toFixed(2)}/sh (${fmtUsd(d.totalCredit * mult)})</strong></div>
+                <div class="vl-bar-track"><div class="vl-bar-seg" style="width:${Math.min(100, (d.totalCredit / Math.max(d.totalCredit, callW)) * 100).toFixed(1)}%;background:#10b981;color:#022c22;">Credit $${d.totalCredit.toFixed(2)}</div></div>
+              </div>
+              <div>
+                <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;"><strong style="color:#fb7185;">Call Spread Max Loss (Width)</strong><strong>$${callW.toFixed(2)}/sh (${fmtUsd(callW * mult)})</strong></div>
+                <div class="vl-bar-track"><div class="vl-bar-seg" style="width:${Math.min(100, (callW / Math.max(d.totalCredit, callW)) * 100).toFixed(1)}%;background:#f43f5e;color:#fff;">Width $${callW.toFixed(2)}</div></div>
+              </div>
+            </div>
+            <div class="vl-verdict ${zeroUpside ? 'green' : 'amber'}">
+              <strong>${zeroUpside ? 'ZERO UPSIDE RISK ACHIEVED!' : 'RESIDUAL UPSIDE RISK!'}</strong><br/>
+              ${zeroUpside
+                ? `Because Credit ($${d.totalCredit.toFixed(2)}) ≥ Call Width ($${callW.toFixed(2)}), even if the stock rockets to the moon, you STILL keep <strong>+$${upsideDiff.toFixed(2)}/sh (+${fmtUsd(upsideDiff * mult)})</strong> profit!`
+                : `Credit ($${d.totalCredit.toFixed(2)}) is smaller than Call Width ($${callW.toFixed(2)}). If the stock rallies above $${d.callLongK}, you lose <strong>${fmtUsd(upsideDiff * mult)}</strong>. Narrow the call wing or collect more credit!`}
+            </div>
+          </div>
+
+          <div class="vl-grid3">
+            <div class="vl-kpi"><div class="vl-kpi-lbl">Max Profit (Sweet Spot)</div><div class="vl-kpi-val" style="color:#34d399;">${fmtUsd(d.totalCredit * mult)}</div><div class="vl-kpi-sub">Between $${d.putK} and $${d.callShortK}</div></div>
+            <div class="vl-kpi"><div class="vl-kpi-lbl">Upside Expiration P&amp;L</div><div class="vl-kpi-val" style="color:${zeroUpside ? '#34d399' : '#fb7185'};">${fmtUsd(upsideDiff * mult)}</div><div class="vl-kpi-sub">Above $${d.callLongK}</div></div>
+            <div class="vl-kpi"><div class="vl-kpi-lbl">Downside Breakeven</div><div class="vl-kpi-val" style="color:#fbbf24;">$${downBE.toFixed(2)}</div><div class="vl-kpi-sub">Short Put $${d.putK} − $${d.totalCredit.toFixed(2)}</div></div>
+          </div>
+
+          ${buildPayoffSVG(pts, d.spot, [{ x: d.putK, label: 'Put $' + d.putK, color: '#fbbf24' }, { x: d.callShortK, label: 'Short C $' + d.callShortK, color: '#fb7185' }, { x: d.callLongK, label: 'Long C $' + d.callLongK, color: '#38bdf8' }], 'Jade Lizard Expiration Payoff — Notice the Flat Upside Shelf!')}
+
+          <div class="vl-grid3">
+            <div class="vl-rule-box"><h4 style="color:#34d399;">1. Profit Target</h4>Close the entire Lizard at <strong>50% of max credit</strong> (or when the short put hits 80% decay).</div>
+            <div class="vl-rule-box"><h4 style="color:#fbbf24;">2. Downside Defense</h4>If stock drops toward the short put ($${d.putK}), roll the untested call spread down for extra credit or roll the put out at <strong>21 DTE</strong>.</div>
+            <div class="vl-rule-box"><h4 style="color:#38bdf8;">3. SMSF Cash Rule</h4>In an SMSF cash account, keep <code>$${d.putK} × ${mult} = ${fmtUsd(d.putK * mult)}</code> cash reserved to secure the short put.</div>
+          </div>
+        </div>`;
+
+      document.getElementById('vl-l-lots').addEventListener('input', e => { d.lots = +e.target.value; renderLizard(); });
+      document.getElementById('vl-l-spot').addEventListener('input', e => { d.spot = +e.target.value; renderLizard(); });
+      document.getElementById('vl-l-cw').addEventListener('input', e => { d.callLongK = d.callShortK + +e.target.value; renderLizard(); });
+      document.getElementById('vl-l-cr').addEventListener('input', e => { d.totalCredit = +e.target.value; renderLizard(); });
+    }
+
+    // 4. 1-1-1 / 1-1-2 TRAP
+    function renderTrap111() {
+      const d = st.trap111;
+      const mult = d.lots * 100;
+      const trapW = Math.max(1, d.longP - d.shortP1);
+      const maxTrapProfit = (trapW + d.netCredit) * mult;
+      const downBE = d.nakedP - (trapW + d.netCredit);
+
+      const lo = Math.max(10, Math.floor(d.nakedP * 0.90)), hi = Math.ceil(d.longP * 1.06);
+      const pts = [];
+      for (let x = lo; x <= hi; x += Math.max(1, (hi - lo) / 45)) {
+        const pds = Math.min(trapW, Math.max(0, d.longP - x));
+        const nakedLoss = Math.max(0, d.nakedP - x);
+        pts.push({ x, y: (d.netCredit + pds - nakedLoss) * mult });
+      }
+
+      stage.innerHTML = `
+        <div class="vl-card" style="display:flex;flex-direction:column;gap:14px;">
+          <div>
+            <div style="font-size:12px;font-weight:700;color:#fbbf24;text-transform:uppercase;">1-1-1 / 1-1-2 Put Trap — Put Debit Spread + Far OTM Short Put</div>
+            <h3 style="margin:2px 0 0 0;color:#fff;font-size:17px;">${d.label}</h3>
+          </div>
+          <div class="vl-sliders">
+            <div><div class="vl-sl-row"><span>Lots</span><strong>${d.lots} (${mult} sh)</strong></div><input class="vl-range" id="vl-t-lots" type="range" min="1" max="5" step="1" value="${d.lots}"></div>
+            <div><div class="vl-sl-row"><span>Spot Price</span><strong>$${d.spot.toFixed(2)}</strong></div><input class="vl-range" id="vl-t-spot" type="range" min="${lo}" max="${hi}" step="1" value="${d.spot}"></div>
+            <div><div class="vl-sl-row"><span>Debit Spread "Trap" Width</span><strong>$${trapW} ($${d.longP}/$${d.shortP1}P)</strong></div><input class="vl-range" id="vl-t-tw" type="range" min="2" max="25" step="1" value="${trapW}"></div>
+            <div><div class="vl-sl-row"><span>Net Credit Received</span><strong>+$${d.netCredit.toFixed(2)}/sh (${fmtUsd(d.netCredit * mult)})</strong></div><input class="vl-range" id="vl-t-cr" type="range" min="0.5" max="15" step="0.10" value="${d.netCredit}"></div>
+          </div>
+
+          <div class="vl-grid3">
+            <div class="vl-kpi"><div class="vl-kpi-lbl">Upside Credit Shelf</div><div class="vl-kpi-val" style="color:#34d399;">+${fmtUsd(d.netCredit * mult)}</div><div class="vl-kpi-sub">If stock stays above $${d.longP}</div></div>
+            <div class="vl-kpi"><div class="vl-kpi-lbl">Max "Trap" Profit Zone</div><div class="vl-kpi-val" style="color:#38bdf8;">+${fmtUsd(maxTrapProfit)}</div><div class="vl-kpi-sub">Sweet spot: $${d.nakedP} to $${d.shortP1}</div></div>
+            <div class="vl-kpi"><div class="vl-kpi-lbl">Downside Breakeven</div><div class="vl-kpi-val" style="color:#fb7185;">$${downBE.toFixed(2)}</div><div class="vl-kpi-sub">Large cushion below $${d.nakedP}</div></div>
+          </div>
+
+          ${buildPayoffSVG(pts, d.spot, [{ x: d.nakedP, label: 'Naked P $' + d.nakedP, color: '#fb7185' }, { x: d.shortP1, label: 'Trap $' + d.shortP1, color: '#34d399' }, { x: d.longP, label: 'Long P $' + d.longP, color: '#38bdf8' }], '1-1-1 Put Trap Payoff — Credit on Upside, Bonus "Trap" Hump on Mild Pullback')}
+
+          <div class="vl-grid3">
+            <div class="vl-rule-box"><h4 style="color:#34d399;">1. Profit Target</h4>Close the whole structure at <strong>50–70% of initial credit</strong> (or harvest the debit spread when stock dips into the Trap zone!).</div>
+            <div class="vl-rule-box"><h4 style="color:#fbbf24;">2. Downside Guardrail</h4>Never let the naked short put ($${d.nakedP}) go deep ITM without rolling out or hedging. Close by <strong>21 DTE</strong>.</div>
+            <div class="vl-rule-box"><h4 style="color:#f43f5e;">3. SMSF Note</h4>Naked put requires full cash security; defined-risk 1-1-1 variants showed no edge in hub backtests.</div>
+          </div>
+        </div>`;
+
+      document.getElementById('vl-t-lots').addEventListener('input', e => { d.lots = +e.target.value; renderTrap111(); });
+      document.getElementById('vl-t-spot').addEventListener('input', e => { d.spot = +e.target.value; renderTrap111(); });
+      document.getElementById('vl-t-tw').addEventListener('input', e => { d.shortP1 = d.longP - +e.target.value; renderTrap111(); });
+      document.getElementById('vl-t-cr').addEventListener('input', e => { d.netCredit = +e.target.value; renderTrap111(); });
+    }
+
+    // 5. SPX / RUT PUT BWB
+    function renderBWB() {
+      const d = st.bwb;
+      const mult = d.lots * 100;
+      const upperW = Math.max(5, d.upperK - d.bodyK);
+      const lowerW = Math.max(upperW + 5, d.bodyK - d.lowerK);
+      const maxProfit = (upperW + d.netCredit) * mult;
+      const maxLoss = (lowerW - upperW - d.netCredit) * mult;
+      const downBE = d.bodyK - (upperW + d.netCredit);
+
+      const lo = d.lowerK - 60, hi = d.upperK + 120;
+      const pts = [];
+      for (let x = lo; x <= hi; x += Math.max(5, (hi - lo) / 48)) {
+        const pU = Math.max(0, d.upperK - x);
+        const pB = Math.max(0, d.bodyK - x);
+        const pL = Math.max(0, d.lowerK - x);
+        pts.push({ x, y: (d.netCredit + pU - 2 * pB + pL) * mult });
+      }
+
+      stage.innerHTML = `
+        <div class="vl-card" style="display:flex;flex-direction:column;gap:14px;">
+          <div>
+            <div style="font-size:12px;font-weight:700;color:#38bdf8;text-transform:uppercase;">SPX / RUT Put Broken Wing Butterfly (+1 Upper / −2 Body / +1 Wider Lower)</div>
+            <h3 style="margin:2px 0 0 0;color:#fff;font-size:17px;">${d.label}</h3>
+          </div>
+          <div class="vl-sliders">
+            <div><div class="vl-sl-row"><span>Lots</span><strong>${d.lots}× (+${d.lots}/−${d.lots*2}/+${d.lots})</strong></div><input class="vl-range" id="vl-b-lots" type="range" min="1" max="5" step="1" value="${d.lots}"></div>
+            <div><div class="vl-sl-row"><span>Index Spot</span><strong>$${d.spot.toFixed(0)}</strong></div><input class="vl-range" id="vl-b-spot" type="range" min="${lo}" max="${hi}" step="5" value="${d.spot}"></div>
+            <div><div class="vl-sl-row"><span>Upper / Lower Wing Widths</span><strong>${upperW}pt / ${lowerW}pt</strong></div><input class="vl-range" id="vl-b-lw" type="range" min="${upperW + 10}" max="${upperW + 150}" step="5" value="${lowerW}"></div>
+            <div><div class="vl-sl-row"><span>Net Credit (+) / Debit (−)</span><strong>${d.netCredit >= 0 ? '+' : ''}$${d.netCredit.toFixed(2)}</strong></div><input class="vl-range" id="vl-b-cr" type="range" min="-5" max="15" step="0.25" value="${d.netCredit}"></div>
+          </div>
+
+          <div class="vl-grid4">
+            <div class="vl-kpi"><div class="vl-kpi-lbl">Upside P&amp;L (Above ${d.upperK})</div><div class="vl-kpi-val" style="color:${d.netCredit >= 0 ? '#34d399' : '#fb7185'};">${fmtUsd(d.netCredit * mult)}</div><div class="vl-kpi-sub">${d.netCredit >= 0 ? 'Zero upside risk!' : 'Small upside debit'}</div></div>
+            <div class="vl-kpi"><div class="vl-kpi-lbl">Peak Tent Profit (At ${d.bodyK})</div><div class="vl-kpi-val" style="color:#38bdf8;">+${fmtUsd(maxProfit)}</div><div class="vl-kpi-sub">Pin at 2× short puts</div></div>
+            <div class="vl-kpi"><div class="vl-kpi-lbl">Downside Breakeven</div><div class="vl-kpi-val" style="color:#fbbf24;">${downBE.toFixed(0)}</div><div class="vl-kpi-sub">${((d.spot - downBE) / d.spot * 100).toFixed(1)}% below spot</div></div>
+            <div class="vl-kpi"><div class="vl-kpi-lbl">Max Defined Risk</div><div class="vl-kpi-val" style="color:#fb7185;">${fmtUsd(-maxLoss)}</div><div class="vl-kpi-sub">Below ${d.lowerK} wing</div></div>
+          </div>
+
+          ${buildPayoffSVG(pts, d.spot, [{ x: d.lowerK, label: '+1 ' + d.lowerK, color: '#94a3b8' }, { x: d.bodyK, label: '−2 ' + d.bodyK, color: '#34d399' }, { x: d.upperK, label: '+1 ' + d.upperK, color: '#38bdf8' }], 'Put BWB Expiration Payoff — Zero Upside Risk Tent with Wide Downside Cushion')}
+
+          <div class="vl-grid3">
+            <div class="vl-rule-box"><h4 style="color:#34d399;">1. Profit Target</h4>Don't hold for the pin! Take <strong>15–25% of max profit</strong> (or 50% of credit if market drifts up) cleanly.</div>
+            <div class="vl-rule-box"><h4 style="color:#fbbf24;">2. Time Exit</h4>Close or roll by <strong>21 DTE</strong> (or 7 DTE on 21-DTE BWBs) before gamma whipsaws the short body strikes.</div>
+            <div class="vl-rule-box"><h4 style="color:#f43f5e;">3. Downside Stop</h4>Exit or adjust if index breaches the <strong>−2 body strike (${d.bodyK})</strong> with >10% risk loss, well before lower breakeven (${downBE.toFixed(0)}).</div>
+          </div>
+        </div>`;
+
+      document.getElementById('vl-b-lots').addEventListener('input', e => { d.lots = +e.target.value; renderBWB(); });
+      document.getElementById('vl-b-spot').addEventListener('input', e => { d.spot = +e.target.value; renderBWB(); });
+      document.getElementById('vl-b-lw').addEventListener('input', e => { d.lowerK = d.bodyK - +e.target.value; renderBWB(); });
+      document.getElementById('vl-b-cr').addEventListener('input', e => { d.netCredit = +e.target.value; renderBWB(); });
+    }
+
+    // 6. CALENDAR / FLYAGONAL
+    function renderCalFly() {
+      const d = st.calfly;
+      const mult = d.lots * 100;
+      const debit = Math.max(0.10, d.backMark - d.frontMark);
+      const fInt = Math.max(0, d.spot - d.centerK), fExt = Math.max(0, d.frontMark - fInt);
+      const bInt = Math.max(0, d.spot - d.centerK), bExt = Math.max(0, d.backMark - bInt);
+      const scaleMax = Math.max(d.backMark, d.frontMark, 1);
+
+      // Stylized tent payoff at front expiry
+      const lo = Math.max(5, Math.floor(d.centerK * 0.86)), hi = Math.ceil(d.centerK * 1.14);
+      const width = d.centerK * 0.06;
+      const pts = [];
+      for (let x = lo; x <= hi; x += Math.max(0.5, (hi - lo) / 44)) {
+        const backRem = bExt * 0.85 * Math.exp(-Math.pow((x - d.centerK) / width, 2));
+        pts.push({ x, y: (backRem - debit) * mult });
+      }
+
+      stage.innerHTML = `
+        <div class="vl-card" style="display:flex;flex-direction:column;gap:14px;">
+          <div>
+            <div style="font-size:12px;font-weight:700;color:#a5b4fc;text-transform:uppercase;">Calendar / Double Calendar / Flyagonal — Fast Front Decay vs. Slow Back Decay</div>
+            <h3 style="margin:2px 0 0 0;color:#fff;font-size:17px;">${d.label}</h3>
+          </div>
+          <div class="vl-sliders">
+            <div><div class="vl-sl-row"><span>Lots</span><strong>${d.lots} (${mult} sh)</strong></div><input class="vl-range" id="vl-c-lots" type="range" min="1" max="10" step="1" value="${d.lots}"></div>
+            <div><div class="vl-sl-row"><span>Spot Price</span><strong>$${d.spot.toFixed(2)}</strong></div><input class="vl-range" id="vl-c-spot" type="range" min="${lo}" max="${hi}" step="0.5" value="${d.spot}"></div>
+            <div><div class="vl-sl-row"><span>Front Short (${d.frontDte}D) Mark</span><strong>$${d.frontMark.toFixed(2)}</strong></div><input class="vl-range" id="vl-c-fm" type="range" min="0.2" max="20" step="0.1" value="${d.frontMark}"></div>
+            <div><div class="vl-sl-row"><span>Back Long (${d.backDte}D) Mark</span><strong>$${d.backMark.toFixed(2)}</strong></div><input class="vl-range" id="vl-c-bm" type="range" min="0.5" max="30" step="0.1" value="${d.backMark}"></div>
+          </div>
+
+          <div class="vl-grid2">
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              <div>
+                <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;"><strong style="color:#818cf8;">Back Long Leg (${d.backDte} DTE — Slow Decay + Long Vega)</strong><strong>$${d.backMark.toFixed(2)}/sh (${fmtUsd(d.backMark * mult)})</strong></div>
+                <div class="vl-bar-track"><div class="vl-bar-seg" style="width:${((bInt / scaleMax) * 100).toFixed(1)}%;background:#0ea5e9;color:#082f49;">${bInt > 0 ? '$' + bInt.toFixed(2) : ''}</div><div class="vl-bar-seg" style="width:${((bExt / scaleMax) * 100).toFixed(1)}%;background:#818cf8;color:#0f172a;">Ext $${bExt.toFixed(2)}</div></div>
+              </div>
+              <div>
+                <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;"><strong style="color:#34d399;">Front Short Leg (${d.frontDte} DTE — Fast Decay Into Your Pocket)</strong><strong>$${d.frontMark.toFixed(2)}/sh (${fmtUsd(d.frontMark * mult)})</strong></div>
+                <div class="vl-bar-track"><div class="vl-bar-seg" style="width:${((fInt / scaleMax) * 100).toFixed(1)}%;background:#f43f5e;color:#fff;">${fInt > 0 ? '$' + fInt.toFixed(2) : ''}</div><div class="vl-bar-seg" style="width:${((fExt / scaleMax) * 100).toFixed(1)}%;background:#34d399;color:#022c22;">Ext $${fExt.toFixed(2)}</div></div>
+              </div>
+            </div>
+            <div class="vl-verdict sky">
+              <strong>Net Debit (Max Risk): $${debit.toFixed(2)}/sh (${fmtUsd(debit * mult)})</strong><br/>
+              Calendars win in two ways: (1) stock stays near <strong>$${d.centerK}</strong> while the front short leg melts faster than the back leg, AND (2) if IV rises (positive vega), the longer back leg inflates more than the front leg!
+            </div>
+          </div>
+
+          ${buildPayoffSVG(pts, d.spot, [{ x: d.centerK, label: 'Center $' + d.centerK, color: '#34d399' }], 'Calendar Profit Tent at Front-Leg Expiration — Stay Inside the Tent!')}
+
+          <div class="vl-grid3">
+            <div class="vl-rule-box"><h4 style="color:#34d399;">1. Profit Target</h4>Take <strong>+15–25% ROI on debit</strong> cleanly — never hold a short front leg into expiration afternoon.</div>
+            <div class="vl-rule-box"><h4 style="color:#fbbf24;">2. IV Regime</h4>Best opened in <strong>low IVR (&lt;30%)</strong> so a volatility bounce gives you a free vega tailwind.</div>
+            <div class="vl-rule-box"><h4 style="color:#f43f5e;">3. Tent Exit / Stop</h4>Close if spot breaches the tent breakevens or drawdown hits <strong>−25–30% of debit</strong>.</div>
+          </div>
+        </div>`;
+
+      document.getElementById('vl-c-lots').addEventListener('input', e => { d.lots = +e.target.value; renderCalFly(); });
+      document.getElementById('vl-c-spot').addEventListener('input', e => { d.spot = +e.target.value; renderCalFly(); });
+      document.getElementById('vl-c-fm').addEventListener('input', e => { d.frontMark = +e.target.value; renderCalFly(); });
+      document.getElementById('vl-c-bm').addEventListener('input', e => { d.backMark = +e.target.value; renderCalFly(); });
+    }
+
+    // 7. WHEEL (CSP -> ASSIGNED -> COVERED CALL)
+    function renderWheel() {
+      const d = st.wheel;
+      const mult = d.lots * 100;
+      const adjBasis = d.strike - d.prem;
+      const cashReq = d.strike * mult;
+      const annYield = d.dte > 0 ? ((d.prem / d.strike) * (365 / d.dte) * 100) : 0;
+      const intr = d.stage === 'csp' ? Math.max(0, d.strike - d.spot) : Math.max(0, d.spot - d.strike);
+      const extr = Math.max(0, d.prem - intr);
+
+      const lo = Math.max(5, Math.floor(d.strike * 0.80)), hi = Math.ceil(d.strike * 1.20);
+      const pts = [];
+      for (let x = lo; x <= hi; x += Math.max(0.5, (hi - lo) / 40)) {
+        const y = d.stage === 'csp' ? (d.prem - Math.max(0, d.strike - x)) * mult : ((Math.min(x, d.strike) - adjBasis) * mult);
+        pts.push({ x, y });
+      }
+
+      stage.innerHTML = `
+        <div class="vl-card" style="display:flex;flex-direction:column;gap:14px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+            <div>
+              <div style="font-size:12px;font-weight:700;color:#34d399;text-transform:uppercase;">The Wheel — Cash-Secured Put &rarr; Shares &rarr; Covered Call</div>
+              <h3 style="margin:2px 0 0 0;color:#fff;font-size:17px;">${d.label}</h3>
+            </div>
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="vl-pill ${d.stage === 'csp' ? 'active' : ''}" id="vl-w-csp">Stage 1: Cash-Secured Put</button>
+              <button type="button" class="vl-pill ${d.stage === 'cc' ? 'active' : ''}" id="vl-w-cc">Stage 2: Covered Call</button>
+            </div>
+          </div>
+
+          <div class="vl-sliders">
+            <div><div class="vl-sl-row"><span>Lots</span><strong>${d.lots} (${mult} sh)</strong></div><input class="vl-range" id="vl-w-lots" type="range" min="1" max="10" step="1" value="${d.lots}"></div>
+            <div><div class="vl-sl-row"><span>Stock Price</span><strong>$${d.spot.toFixed(2)}</strong></div><input class="vl-range" id="vl-w-spot" type="range" min="${lo}" max="${hi}" step="0.5" value="${d.spot}"></div>
+            <div><div class="vl-sl-row"><span>Strike</span><strong>$${d.strike.toFixed(2)}</strong></div><input class="vl-range" id="vl-w-k" type="range" min="${Math.max(5, Math.floor(d.spot * 0.8))}" max="${Math.ceil(d.spot * 1.2)}" step="1" value="${d.strike}"></div>
+            <div><div class="vl-sl-row"><span>Premium Sold</span><strong>$${d.prem.toFixed(2)}/sh (${fmtUsd(d.prem * mult)})</strong></div><input class="vl-range" id="vl-w-pr" type="range" min="0.25" max="25" step="0.10" value="${d.prem}"></div>
+          </div>
+
+          <div class="vl-grid4">
+            <div class="vl-kpi"><div class="vl-kpi-lbl">Premium Collected</div><div class="vl-kpi-val" style="color:#34d399;">+${fmtUsd(d.prem * mult)}</div><div class="vl-kpi-sub">Int $${intr.toFixed(2)} + Ext $${extr.toFixed(2)}</div></div>
+            <div class="vl-kpi"><div class="vl-kpi-lbl">Adjusted Cost Basis</div><div class="vl-kpi-val" style="color:#38bdf8;">$${adjBasis.toFixed(2)}</div><div class="vl-kpi-sub">Strike − Premium</div></div>
+            <div class="vl-kpi"><div class="vl-kpi-lbl">Cash Reserved (SMSF)</div><div class="vl-kpi-val" style="color:#fbbf24;">${fmtUsd(cashReq)}</div><div class="vl-kpi-sub">100% cash-secured</div></div>
+            <div class="vl-kpi"><div class="vl-kpi-lbl">Annualized Yield (${d.dte}D)</div><div class="vl-kpi-val" style="color:#a5b4fc;">${annYield.toFixed(1)}%</div><div class="vl-kpi-sub">On cash collateral</div></div>
+          </div>
+
+          ${buildPayoffSVG(pts, d.spot, [{ x: adjBasis, label: 'Basis $' + adjBasis.toFixed(1), color: '#38bdf8' }, { x: d.strike, label: 'Strike $' + d.strike, color: '#34d399' }], d.stage === 'csp' ? 'Cash-Secured Put Payoff — Paid to Wait for Discount Entry' : 'Covered Call Payoff — Income Above Your Adjusted Cost Basis')}
+
+          <div class="vl-grid3">
+            <div class="vl-rule-box"><h4 style="color:#34d399;">1. Profit Target</h4>Close short put or covered call at <strong>50% of max credit</strong>, or roll out at <strong>21 DTE</strong>.</div>
+            <div class="vl-rule-box"><h4 style="color:#fbbf24;">2. Golden Covered Call Rule</h4>If assigned shares, <strong>never sell a covered call below your adjusted cost basis ($${adjBasis.toFixed(2)})</strong> so you don't lock in a loss on a bounce.</div>
+            <div class="vl-rule-box"><h4 style="color:#38bdf8;">3. Quality Stock Filter</h4>Only Wheel high-conviction stocks you are genuinely happy to hold long-term in your SMSF.</div>
+          </div>
+        </div>`;
+
+      document.getElementById('vl-w-csp').addEventListener('click', () => { d.stage = 'csp'; renderWheel(); });
+      document.getElementById('vl-w-cc').addEventListener('click', () => { d.stage = 'cc'; renderWheel(); });
+      document.getElementById('vl-w-lots').addEventListener('input', e => { d.lots = +e.target.value; renderWheel(); });
+      document.getElementById('vl-w-spot').addEventListener('input', e => { d.spot = +e.target.value; renderWheel(); });
+      document.getElementById('vl-w-k').addEventListener('input', e => { d.strike = +e.target.value; renderWheel(); });
+      document.getElementById('vl-w-pr').addEventListener('input', e => { d.prem = +e.target.value; renderWheel(); });
+    }
+
+    // 8. EX-DIVIDEND & EARLY ASSIGNMENT TRAP
+    function renderExDiv() {
+      const d = st.exdiv;
+      const arb = d.div - d.ext;
+      const isTrap = d.ext <= d.div;
+      const stockVal = vlExDivAfter ? (d.stock - d.div) : d.stock;
+      const cashVal = vlExDivAfter ? d.div : 0;
+      const cashW = vlExDivAfter ? Math.min(34, Math.max(10, (d.div / d.stock) * 550)) : 0;
+
+      const steps = [
+        { dt: '1. Declaration Date', sub: 'Board announces payout ($1.00). Mark the day BEFORE ex-div on your calendar.' },
+        { dt: '2. Last Day to Buy', sub: 'Own shares at close = GET the dividend. PMCC sellers MUST check Extrinsic vs. Dividend before close today!' },
+        { dt: '3. Ex-Dividend Date', sub: '"Ex" = Without. Stock opens LOWER by the dividend. Early assignments happen overnight going into this morning.' },
+        { dt: '4. Payment Date', sub: 'Weeks later, cash lands in shareholders\' accounts. Zero impact on stock or options on this day.' }
+      ];
+
+      stage.innerHTML = `
+        <div class="vl-card" style="display:flex;flex-direction:column;gap:15px;">
+          <div>
+            <div style="font-size:12px;font-weight:700;color:#fb7185;text-transform:uppercase;">Ex-Dividend &amp; Early Assignment Trap Simulator</div>
+            <h3 style="margin:2px 0 0 0;color:#fff;font-size:17px;">Why Dividends Drop the Stock &amp; When Short Calls Get Assigned Overnight</h3>
+          </div>
+
+          <div class="vl-grid4">
+            ${steps.map((x, i) => `<button type="button" class="vl-tl-btn ${vlExDivStep === i ? 'active' : ''}" data-edstep="${i}"><div style="font-weight:700;font-size:12px;color:#38bdf8;">${x.dt}</div><div style="font-size:12px;color:#cbd5e1;margin-top:4px;line-height:1.4;">${x.sub}</div></button>`).join('')}
+          </div>
+
+          <div class="vl-grid2">
+            <!-- Not Free Money Toggle -->
+            <div class="vl-kpi" style="display:flex;flex-direction:column;gap:10px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span class="vl-kpi-lbl">"Not Free Money" Price Drop</span>
+                <div style="display:flex;gap:5px;">
+                  <button type="button" class="vl-pill ${!vlExDivAfter ? 'active' : ''}" id="vl-ed-before" style="padding:4px 9px;font-size:12px;">Night Before</button>
+                  <button type="button" class="vl-pill ${vlExDivAfter ? 'active' : ''}" id="vl-ed-after" style="padding:4px 9px;font-size:12px;">Ex-Div Open</button>
+                </div>
+              </div>
+              <div class="vl-bar-track">
+                <div class="vl-bar-seg" style="width:${(100 - cashW).toFixed(1)}%;background:#38bdf8;color:#082f49;">Stock $${stockVal.toFixed(2)}</div>
+                <div class="vl-bar-seg" style="width:${cashW.toFixed(1)}%;background:#34d399;color:#022c22;">${vlExDivAfter ? '+$' + cashVal.toFixed(2) + ' Cash' : ''}</div>
+              </div>
+              <div style="font-size:12px;color:#cbd5e1;">Total Shareholder Wealth: <strong>$${stockVal.toFixed(2)} + $${cashVal.toFixed(2)} = $${d.stock.toFixed(2)}</strong> (unchanged!). Option holders don't get dividends, which is why call buyers exercise ITM calls early to grab the cash.</div>
+            </div>
+
+            <!-- Early Assignment Trap Simulator -->
+            <div class="vl-kpi" style="display:flex;flex-direction:column;gap:10px;">
+              <div class="vl-sliders" style="padding:10px;">
+                <div><div class="vl-sl-row"><span>Upcoming Dividend</span><strong>$${d.div.toFixed(2)}</strong></div><input class="vl-range" id="vl-ed-div" type="range" min="0.20" max="2.50" step="0.05" value="${d.div}"></div>
+                <div><div class="vl-sl-row"><span>Short Call Extrinsic Left</span><strong>$${d.ext.toFixed(2)}</strong></div><input class="vl-range" id="vl-ed-ext" type="range" min="0.05" max="2.50" step="0.05" value="${d.ext}"></div>
+              </div>
+              <div class="vl-verdict ${isTrap ? 'red' : 'green'}">
+                <strong>${isTrap ? 'ASSIGNMENT TRAP! Extrinsic ($' + d.ext.toFixed(2) + ') ≤ Dividend ($' + d.div.toFixed(2) + ')' : 'SAFE! Extrinsic ($' + d.ext.toFixed(2) + ') > Dividend ($' + d.div.toFixed(2) + ')'}</strong><br/>
+                ${isTrap
+                  ? `Buyer makes <strong>+$${arb.toFixed(2)}/sh risk-free</strong> exercising early overnight. Roll out/up the afternoon BEFORE ex-div so you don't wake up −100 shares short owing the dividend in your SMSF!`
+                  : `Buyer would lose <strong>$${Math.abs(arb).toFixed(2)}/sh</strong> giving up your time value just to get the dividend. They won't exercise early.`}
+              </div>
+            </div>
+          </div>
+        </div>`;
+
+      stage.querySelectorAll('[data-edstep]').forEach(b => b.addEventListener('click', () => { vlExDivStep = +b.dataset.edstep; renderExDiv(); }));
+      document.getElementById('vl-ed-before').addEventListener('click', () => { vlExDivAfter = false; renderExDiv(); });
+      document.getElementById('vl-ed-after').addEventListener('click', () => { vlExDivAfter = true; renderExDiv(); });
+      document.getElementById('vl-ed-div').addEventListener('input', e => { d.div = +e.target.value; renderExDiv(); });
+      document.getElementById('vl-ed-ext').addEventListener('input', e => { d.ext = +e.target.value; renderExDiv(); });
+    }
+
+    // Initial render + sync with whatever ONE snapshot is already loaded
+    if (oneState && Array.isArray(oneState.lastAnalyzed)) window.__vlSyncOne(oneState.lastAnalyzed);
+    renderStage();
+  })();
+
 })();
 
 </script>
