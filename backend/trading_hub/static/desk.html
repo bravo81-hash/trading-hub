@@ -7176,6 +7176,7 @@ a:hover { text-decoration: underline; }
       if (k === 'bwb' || s.includes('bwb') || s.includes('butterfly') || /\ba14\b|\bf49\b/.test(s)) return 'bwb';
       if (k === 'dblcal' || k === 'flyag' || k === 'fri6090_cal' || k === 'calendar' || s.includes('calendar') || s.includes('fly') || s.includes('condor') || s.includes('timeedge')) return 'calfly';
       if (k === 'wheel' || s.includes('csp') || s.includes('short put') || s.includes('covered')) return 'wheel';
+      if (p.source === 'hub' && k === 'other') return null;
       return 'pmcc';
     }
 
@@ -7298,7 +7299,7 @@ a:hover { text-decoration: underline; }
       const dtes = openLegs.map(l => l.legDte).filter(d => d != null);
       return {
         tradeId: String(t.trade_id), underlying: t.underlying, strat: t.strategy || 'Unclassified', stratKey: t.strategy_key,
-        openLegs, openNetCost: t.open_net != null ? t.open_net : 0,
+        openLegs, openNetCost: t.open_net != null ? t.open_net : 0, entryMissing: t.open_net == null,
         minDte: t.dte != null ? t.dte : (dtes.length ? Math.min(...dtes) : null),
         live: t.spot ? { spot: t.spot } : null,
         hub: t, lots, estimated, source: 'hub'
@@ -7337,7 +7338,13 @@ a:hover { text-decoration: underline; }
       const g = h.greeks || {};
       const gk = k => (g[k] == null ? '–' : (Math.round(g[k] * 100) / 100).toLocaleString('en-US'));
       const flags = (h.flags || []).map(f => `<span title="${vlEsc(f.text || '')}" style="display:inline-block;padding:1px 7px;border-radius:6px;font-size:12px;font-weight:800;border:1px solid ${FLAG_COLORS[f.kind] || '#94a3b8'};color:${FLAG_COLORS[f.kind] || '#e2e8f0'};margin-right:4px;">${vlEsc(f.kind)}</span>`).join('');
-      const legSummary = p.openLegs.map(l => `${l.netQty > 0 ? '+' : '−'}${Math.abs(l.netQty)}× ${vlEsc(l.desc)}${l.estimated ? ' (est.)' : (l.theoPrice != null ? ' @ $' + Number(l.theoPrice).toFixed(2) : ' (no mark)')}`).join('  |  ');
+      const LIVE_SRC = 'bid/ask mid';
+      const legSummary = p.openLegs.map(l => `${l.netQty > 0 ? '+' : '−'}${Math.abs(l.netQty)}× ${vlEsc(l.desc)}${l.estimated ? ' (est.)' : (l.theoPrice != null ? ' @ $' + Number(l.theoPrice).toFixed(2) + (l.markSource && l.markSource !== LIVE_SRC ? ' (' + vlEsc(l.markSource) + ')' : '') : ' (no mark)')}`).join('  |  ');
+      const allMid = p.openLegs.length && p.openLegs.every(l => !l.estimated && l.markSource === LIVE_SRC);
+      const markNote = p.estimated
+        ? ` · <span style="color:#fbbf24;">${p.estimated} leg${p.estimated > 1 ? 's' : ''} without a real mark: Black-Scholes estimate (20% IV)</span>`
+        : (allMid ? ' · bid/ask mid marks' : ' · <span style="color:#fbbf24;">some marks are not live bid/ask (see each leg)</span>');
+      const spotTxt = h.spot != null ? '<strong>$' + spot.toFixed(2) + '</strong>' : '<strong style="color:#fbbf24;">missing</strong> (chart uses $' + spot.toFixed(2) + ' placeholder)';
       const asOf = info.as_of ? new Date(info.as_of).toLocaleString('en-AU', { timeZone: 'Australia/Melbourne', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' Melb' : '';
       return `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
           <span style="font-size:12px;font-weight:800;padding:2px 8px;border-radius:6px;border:1px solid ${srcColor};color:${srcColor};">${srcLabel}</span>
@@ -7345,13 +7352,14 @@ a:hover { text-decoration: underline; }
           <span>${flags}</span>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:14px;margin-top:6px;font-size:12.5px;">
-          <span>Spot <strong>$${spot.toFixed(2)}</strong></span>
+          <span>Spot ${spotTxt}</span>
           <span>P&amp;L <strong style="color:${pnlCol};">${vlMoney(h.pnl_now)}${h.pnl_pct != null ? ' (' + (h.pnl_pct >= 0 ? '+' : '−') + Math.abs(h.pnl_pct).toFixed(1) + '%)' : ''}</strong></span>
           <span>Δ <strong>${gk('delta')}</strong></span><span>Γ <strong>${gk('gamma')}</strong></span><span>Θ/day <strong>${gk('theta')}</strong></span><span>Vega <strong>${gk('vega')}</strong></span>
           ${h.margin != null ? '<span>Margin <strong>$' + Math.round(Math.abs(h.margin)).toLocaleString('en-US') + '</strong></span>' : ''}
           ${asOf ? '<span style="color:#94a3b8;">Marks as of ' + vlEsc(asOf) + '</span>' : ''}
         </div>
-        <div style="margin-top:4px;font-family:'JetBrains Mono',monospace;font-size:12px;">Legs: ${legSummary}${p.estimated ? ` · <span style="color:#fbbf24;">${p.estimated} leg${p.estimated > 1 ? 's' : ''} without a real mark: Black-Scholes estimate</span>` : ' · real hub marks'}</div>
+        <div style="margin-top:4px;font-family:'JetBrains Mono',monospace;font-size:12px;">Legs: ${legSummary}${markNote}</div>
+        ${p.entryMissing ? '<div style="margin-top:4px;font-size:12.5px;color:#fbbf24;">Entry prices missing in the hub: the credit / cost basis in this chart is a $0 placeholder, not your real fill.</div>' : ''}
         ${h.plan_summary ? `<div style="margin-top:4px;font-size:12.5px;"><strong>Plan:</strong> ${vlEsc(h.plan_summary)}</div>` : ''}`;
     }
 
@@ -7366,6 +7374,11 @@ a:hover { text-decoration: underline; }
       }
 
       const targetStrat = mapTradeToStrat(p);
+      if (!targetStrat) {   // hub said "other": no Visual Lab model fits, so don't draw it as something else
+        posBanner.style.display = 'block';
+        posBanner.innerHTML = `<strong>Visual Lab:</strong> ${vlEsc(p.underlying)} · ${vlEsc(p.strat)} has no matching Visual Lab model (structure not recognised). Use the hub's Manage risk graph for this trade.`;
+        return;
+      }
       const spot = (p.live && p.live.spot) ? p.live.spot : (p.openLegs[0] ? p.openLegs[0].strike : 100);
       const longCalls = p.openLegs.filter(l => l.type === 'Call' && l.netQty > 0).sort((a, b) => a.strike - b.strike);
       const shortCalls = p.openLegs.filter(l => l.type === 'Call' && l.netQty < 0).sort((a, b) => a.strike - b.strike);
@@ -7410,8 +7423,10 @@ a:hover { text-decoration: underline; }
       } else if (targetStrat === 'trap111' && longPuts.length >= 1 && shortPuts.length >= 1) {
         const shorts = [...shortPuts].sort((a, b) => b.strike - a.strike);
         const credit = p.hub && p.hub.open_net != null ? -p.hub.open_net : -(p.openNetCost || 0);
+        const naked = shorts[shorts.length - 1];
         st.trap111 = {
-          lots, spot, longP: longPuts[0].strike, shortP1: shorts[0].strike, nakedP: shorts[shorts.length - 1].strike,
+          lots, spot, longP: longPuts[0].strike, shortP1: shorts[0].strike, nakedP: naked.strike,
+          nakedQty: Math.max(1, Math.round(Math.abs(naked.netQty) / lots)),
           netCredit: Number((credit / (lots * 100)).toFixed(2)), label
         };
       } else if (targetStrat === 'bwb' && longPuts.length >= 2 && shortPuts.length >= 1) {
@@ -7800,14 +7815,15 @@ a:hover { text-decoration: underline; }
       const d = st.trap111;
       const mult = d.lots * 100;
       const trapW = Math.max(1, d.longP - d.shortP1);
+      const nq = Math.max(1, d.nakedQty || 1);   // 1 = 1-1-1, 2 = 1-1-2 (two naked puts per lot)
       const maxTrapProfit = (trapW + d.netCredit) * mult;
-      const downBE = d.nakedP - (trapW + d.netCredit);
+      const downBE = d.nakedP - (trapW + d.netCredit) / nq;
 
       const lo = Math.max(10, Math.floor(d.nakedP * 0.90)), hi = Math.ceil(d.longP * 1.06);
       const pts = [];
       for (let x = lo; x <= hi; x += Math.max(1, (hi - lo) / 45)) {
         const pds = Math.min(trapW, Math.max(0, d.longP - x));
-        const nakedLoss = Math.max(0, d.nakedP - x);
+        const nakedLoss = nq * Math.max(0, d.nakedP - x);
         pts.push({ x, y: (d.netCredit + pds - nakedLoss) * mult });
       }
 
@@ -7827,10 +7843,10 @@ a:hover { text-decoration: underline; }
           <div class="vl-grid3">
             <div class="vl-kpi"><div class="vl-kpi-lbl">Upside Credit Shelf</div><div class="vl-kpi-val" style="color:#34d399;">+${fmtUsd(d.netCredit * mult)}</div><div class="vl-kpi-sub">If stock stays above $${d.longP}</div></div>
             <div class="vl-kpi"><div class="vl-kpi-lbl">Max "Trap" Profit Zone</div><div class="vl-kpi-val" style="color:#38bdf8;">+${fmtUsd(maxTrapProfit)}</div><div class="vl-kpi-sub">Sweet spot: $${d.nakedP} to $${d.shortP1}</div></div>
-            <div class="vl-kpi"><div class="vl-kpi-lbl">Downside Breakeven</div><div class="vl-kpi-val" style="color:#fb7185;">$${downBE.toFixed(2)}</div><div class="vl-kpi-sub">Large cushion below $${d.nakedP}</div></div>
+            <div class="vl-kpi"><div class="vl-kpi-lbl">Downside Breakeven</div><div class="vl-kpi-val" style="color:#fb7185;">$${downBE.toFixed(2)}</div><div class="vl-kpi-sub">${nq > 1 ? nq + ' naked puts per lot (1-1-' + nq + '): loss grows ' + nq + '× below $' + d.nakedP : 'Large cushion below $' + d.nakedP}</div></div>
           </div>
 
-          ${buildPayoffSVG(pts, d.spot, [{ x: d.nakedP, label: 'Naked P $' + d.nakedP, color: '#fb7185' }, { x: d.shortP1, label: 'Trap $' + d.shortP1, color: '#34d399' }, { x: d.longP, label: 'Long P $' + d.longP, color: '#38bdf8' }], '1-1-1 Put Trap Payoff — Credit on Upside, Bonus "Trap" Hump on Mild Pullback')}
+          ${buildPayoffSVG(pts, d.spot, [{ x: d.nakedP, label: 'Naked P $' + d.nakedP, color: '#fb7185' }, { x: d.shortP1, label: 'Trap $' + d.shortP1, color: '#34d399' }, { x: d.longP, label: 'Long P $' + d.longP, color: '#38bdf8' }], (nq > 1 ? '1-1-' + nq : '1-1-1') + ' Put Trap Payoff — Credit on Upside, Bonus "Trap" Hump on Mild Pullback')}
 
           <div class="vl-grid3">
             <div class="vl-rule-box"><h4 style="color:#34d399;">1. Profit Target</h4>Close the whole structure at <strong>50–70% of initial credit</strong> (or harvest the debit spread when stock dips into the Trap zone!).</div>

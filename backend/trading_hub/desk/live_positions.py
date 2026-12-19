@@ -17,7 +17,6 @@ from trading_hub.risk.inputs import ACCOUNT_ID
 
 log = logging.getLogger(__name__)
 
-INDEX_UND = ("SPX", "SPXW", "RUT", "RUTW", "XSP", "NDX", "DJX", "VIX")
 
 
 def _safe_alias(a) -> str | None:
@@ -90,7 +89,11 @@ def strategy_key(strategy, name, legs: list[dict]) -> str:
     if len(legs) == 2 and len({str(l.get("expiry"))[:10] for l in legs}) == 1 and (len(calls) == 2 or len(puts) == 2):
         lg = [l for l in legs if q(l) > 0]
         sh = [l for l in legs if q(l) < 0]
-        if lg and sh and abs(q(lg[0])) == 2 * abs(q(sh[0])):
+        # longs must sit in the money of the short (calls below it, puts above it): the same 2:1 shape with
+        # the longs further out of the money is a back-ratio, not a ZEBRA
+        k = lambda l: float(l.get("strike") or 0)
+        itm = lg and sh and ((len(calls) == 2 and k(lg[0]) < k(sh[0])) or (len(puts) == 2 and k(lg[0]) > k(sh[0])))
+        if itm and abs(q(lg[0])) == 2 * abs(q(sh[0])):
             return "zebra"
     if "LIZARD" in text:
         return "lizard"
@@ -107,8 +110,16 @@ def strategy_key(strategy, name, legs: list[dict]) -> str:
     if re.search(r"CALENDAR|\bCAL\b|TIMEEDGE|TIME EDGE|FLYAGONAL|DOUBLE CAL|\bTE\b", text):
         return "calendar"
     exps = {str(l.get("expiry"))[:10] for l in legs}
+    # PMCC by structure: one long call expiring after one short call
+    if len(calls) == 2 and not puts and len(exps) == 2:
+        lc = [c for c in calls if q(c) > 0]
+        sc = [c for c in calls if q(c) < 0]
+        # different strikes = diagonal (PMCC); the same strike is a calendar
+        if len(lc) == 1 and len(sc) == 1 and str(lc[0].get("expiry"))[:10] > str(sc[0].get("expiry"))[:10] \
+                and _num(lc[0].get("strike")) != _num(sc[0].get("strike")):
+            return "pmcc"
     if len(legs) >= 2 and len(exps) >= 2:
-        return "calendar" if not re.search(r"PMCC|DIAG", text) else "pmcc"
+        return "calendar"
     if re.search(r"WHEEL|\bCSP\b|COVERED|SHORT PUT", text):
         return "wheel"
     if len(legs) == 1 and q(legs[0]) < 0:
@@ -117,10 +128,7 @@ def strategy_key(strategy, name, legs: list[dict]) -> str:
     if len(puts) == 1 and q(puts[0]) < 0 and len(calls) == 2 and len([c for c in calls if q(c) < 0]) == 1 \
             and len([c for c in calls if q(c) > 0]) == 1:
         return "lizard"
-    # PMCC by structure: long far call + short near call
-    if len(calls) == 2 and not puts and len([c for c in calls if q(c) > 0]) == 1:
-        return "pmcc"
-    return "other"
+    return "other"  # e.g. a same-expiry call vertical: not a PMCC, so the Visual Lab won't draw it as one
 
 
 def _leg_source(lg: dict, raw_lg: dict | None, demo: bool) -> str:
@@ -174,7 +182,7 @@ def live_positions(st) -> dict:
         if tid is None:
             continue
         und = str(tr.get("underlying") or raw.get("underlying") or "").upper()
-        is_index = und in INDEX_UND
+        is_index = und in W.INDEX_UNDERLYINGS  # same split as Manage
         legs_pub = tr.get("legs") or []
         raw_legs = raw.get("legs") or []
         raw_by = {}
@@ -192,8 +200,6 @@ def live_positions(st) -> dict:
                 "entry": _num(lg.get("open_price")), "mark": _num(mark),
                 "mark_source": _leg_source({**lg, "mid": mark}, rl, demo),
             })
-        if not legs_pub and raw_legs:
-            pass
         dtes = [l["dte"] for l in legs if l["dte"] is not None]
         dte = min(dtes) if dtes else None
         p = (pos.get("plans") or {}).get(tid)

@@ -16,6 +16,9 @@ from datetime import date, datetime, timedelta
 from trading_hub.core import clock, pricing, smsf
 
 INDEXES = ("SPX", "RUT")
+# underlyings that belong to the Index workspace (Manage rows, regime flags); everything else is Stocks.
+# desk/live_positions.py uses the same tuple so the Visual Lab and Manage never disagree.
+INDEX_UNDERLYINGS = INDEXES + ("SPXW", "RUTW", "XSP")
 REGIME_TTL_S = 120.0
 POSITIONS_TTL_S = 30.0
 MULT = 100
@@ -410,7 +413,7 @@ def _position_rows(st, kind: str, account: str | None) -> dict:
         g = item["graph"]
         tr = g.get("trade") or {}
         und = str(tr.get("underlying") or "").upper()
-        is_index = und in INDEXES or und in ("SPXW", "RUTW", "XSP")
+        is_index = und in INDEX_UNDERLYINGS
         if (kind == "index") != is_index:
             continue
         if account and account.upper() not in ("ALL", "") and tr.get("account") != account.upper():
