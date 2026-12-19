@@ -113,6 +113,9 @@ def test_strategy_keys():
     bear_zebra = [{"qty": 2, "right": "P", "strike": 195, "expiry": "2027-01-15"},
                   {"qty": -1, "right": "P", "strike": 185, "expiry": "2027-01-15"}]
     assert LP.strategy_key(None, None, bear_zebra) == "zebra"
+    put_diag = [{"qty": 1, "right": "P", "strike": 120, "expiry": "2027-03-19"},
+                {"qty": -1, "right": "P", "strike": 110, "expiry": "2027-01-15"}]
+    assert LP.strategy_key(None, None, put_diag) == "other"
     assert LP.strategy_key(None, "X CSP", [{"qty": -1, "right": "P", "strike": 100, "expiry": "2027-01-15"}]) == "wheel"
 
 

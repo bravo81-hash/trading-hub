@@ -334,6 +334,28 @@ def test_startup_positions_only_refresh_while_chains_stay_off(monkeypatch):
     assert U.positions_only_plan(st) is None
 
 
+def test_workspaces_cache_skips_live_book_views_and_bypasses_on_refresh(client):
+    # Cached: a slow screen view. Two calls settle the freshness generation, the third is a kept copy.
+    for _ in range(2):
+        assert client.get("/api/workspaces/index/new?account=MGN").status_code == 200
+    assert client.get("/api/workspaces/index/new?account=MGN").headers.get("x-hub-cache") == "hit"
+    assert client.get("/api/workspaces/index/new?account=MGN&refresh=true").headers.get("x-hub-cache") != "hit"
+    # Never cached: views with live marks, exit alerts and the TWS pill.
+    for path in ("/api/workspaces/markets", "/api/workspaces/index/manage", "/api/workspaces/stocks/manage"):
+        for _ in range(3):
+            r = client.get(path)
+            assert r.status_code == 200 and r.headers.get("x-hub-cache") != "hit", path
+
+
+def test_stocks_screen_uses_bulk_bars_and_screen_cache(client):
+    _seed_bars(["AAPL", "MSFT", "SPY"])
+    d1 = W.stocks_screen(state.get(), ["Liquid 100"], "MGN", 40)
+    assert d1["status"] == "ok" and d1["screened"] >= 3 and d1["bars_as_of"]
+    assert not d1.get("cached")
+    d2 = W.stocks_screen(state.get(), ["Liquid 100"], "MGN", 40)
+    assert d2.get("cached") is True and d2["bars_as_of"] == d1["bars_as_of"]
+
+
 def test_stage_refuses_new_index_trades_during_stand_down_but_allows_closes(client):
     client.post("/api/workspaces/regime-override", json={"workspace": "index", "value": "stand_down"}, headers=H)
     body = {"source": "index", "symbol": "SPX", "account": "MGN", "name": "inspect test", "strategy": "a14",
@@ -393,3 +415,27 @@ def test_manage_refresh_endpoint(client, demo_book, monkeypatch):
     on = client.post("/api/workspaces/manage/refresh?account=All", headers=H).json()
     assert on["ok"] is True and calls == ["positions", "risk"]
     assert on["index"]["status"] == "ok" and len(on["index"]["rows"]) >= 3
+
+
+def test_stage_rejects_unsplit_five_leg_combo_and_accepts_split(client):
+    put_fly = [
+        {"qty": 1, "right": "P", "strike": 5000, "expiry": "2027-03-19"},
+        {"qty": -2, "right": "P", "strike": 4950, "expiry": "2027-03-19"},
+        {"qty": 1, "right": "P", "strike": 4850, "expiry": "2027-03-19"},
+    ]
+    call_diag = [
+        {"qty": -1, "right": "C", "strike": 5300, "expiry": "2027-03-19"},
+        {"qty": 1, "right": "C", "strike": 5350, "expiry": "2027-04-16"},
+    ]
+    unsplit = {"source": "index", "symbol": "SPX", "account": "MGN", "name": "Flyagonal", "strategy": "fly",
+               "quantity": 1, "closing": True, "combos": [{"name": "Flyagonal", "limit": 12.5, "legs": put_fly + call_diag}]}
+    bad = client.post("/api/workspaces/stage", json=unsplit, headers=H)
+    assert bad.status_code == 422 and "split 5-leg" in bad.text
+
+    split = {**unsplit, "combos": [
+        {"name": "Put fly", "limit": 5.0, "legs": put_fly},
+        {"name": "Call diagonal", "limit": 7.5, "legs": call_diag},
+    ]}
+    ok = client.post("/api/workspaces/stage", json=split, headers=H)
+    assert ok.status_code == 200, ok.text
+    assert len(ok.json()["combos"]) == 2

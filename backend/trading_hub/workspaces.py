@@ -30,9 +30,12 @@ _OVERRIDE: dict = {"index": None, "stocks": None}   # "allow" | "stand_down" | N
 
 
 def invalidate() -> None:
+    from trading_hub.core import respcache
     with _LOCK:
         _REGIME.update(at=0.0, data=None)
         _POS.update(at=0.0, data=None)
+        _SCREEN_CACHE.clear()
+    respcache.bump()
 
 
 # ------------------------------------------------------------------------------------------------ clocks
@@ -671,6 +674,49 @@ def _bars_df(store, sym: str):
     return b.rename(columns={"o": "Open", "h": "High", "l": "Low", "c": "Close", "v": "Volume"})
 
 
+def _bars_bulk(store, symbols: list[str], tail: int = 320) -> dict:
+    """Load daily bars for many symbols in a single SQLite query (avoids 100-400 per-ticker round-trips)."""
+    import pandas as pd
+    if not symbols:
+        return {}
+    if not hasattr(store, "query"):
+        return {s: df for s in symbols if (df := _bars_df(store, s)) is not None}
+    keys: list[str] = []
+    seen_k: set[str] = set()
+    cands: dict[str, list[str]] = {}
+    for sym in symbols:
+        alt = sym.replace(".", "-")
+        opts = [sym + "|adj", sym] + ([alt + "|adj", alt] if alt != sym else [])
+        cands[sym] = opts
+        for k in opts:
+            if k not in seen_k:
+                seen_k.add(k)
+                keys.append(k)
+    by_key: dict[str, list[dict]] = {}
+    # SQLite parameter limit safety: chunk at 400 keys
+    for i in range(0, len(keys), 400):
+        chunk = keys[i:i + 400]
+        ph = ",".join("?" for _ in chunk)
+        rows = store.query(f"SELECT symbol, date, o, h, l, c, v FROM bars_daily WHERE symbol IN ({ph}) ORDER BY symbol, date", tuple(chunk))
+        for r in rows:
+            by_key.setdefault(r["symbol"], []).append(r)
+    out = {}
+    for sym, opts in cands.items():
+        picked = None
+        for k in opts:
+            rs = by_key.get(k)
+            if rs and len(rs) >= 60:
+                picked = rs[-tail:] if tail and len(rs) > tail else rs
+                break
+        if not picked:
+            continue
+        df = pd.DataFrame(picked)
+        df.index = pd.to_datetime(df.pop("date"))
+        df.drop(columns=["symbol"], inplace=True, errors="ignore")
+        out[sym] = df.rename(columns={"o": "Open", "h": "High", "l": "Low", "c": "Close", "v": "Volume"})
+    return out
+
+
 def _iv_hist(st) -> dict:
     try:
         with st.lock:
@@ -704,6 +750,7 @@ def _desk_pick(cs, iv_regime: str, fam: dict, spy_weak: bool) -> tuple[str | Non
 
 
 def stocks_screen(st, lists: list[str] | None = None, account: str | None = None, limit: int = 40) -> dict:
+    from trading_hub.core import respcache
     from trading_hub.index.service import store_of
     from trading_hub.stocks import options_data as OD
     from trading_hub.stocks import options_screen as OS
@@ -711,9 +758,16 @@ def stocks_screen(st, lists: list[str] | None = None, account: str | None = None
     t0 = time.perf_counter()
     reg = regime(st)
     eff = effective(reg, "stocks")
+    names = lists or ["Liquid 100", "Sector ETFs"]
+    acct = (account or "MGN").upper()
+    cache_key = (tuple(names), acct, limit, respcache.generation(), reg.get("built"),
+                 tuple(sorted((reg.get("override") or {}).items())))
+    with _LOCK:
+        hit = _SCREEN_CACHE.get(cache_key)
+    if hit is not None:
+        return {**hit, "clocks": clocks(), "tws": tws_status(st), "took_ms": round((time.perf_counter() - t0) * 1000, 1), "cached": True}
     store = store_of(st)
     wl = watchlists(st)
-    names = lists or ["Liquid 100", "Sector ETFs"]
     tick = []
     for n in names:
         for t in wl.get(n, []):
@@ -723,12 +777,12 @@ def stocks_screen(st, lists: list[str] | None = None, account: str | None = None
     ivh = _iv_hist(st)
     spy_weak = reg["spy"].get("above50") is False
     fam = reg["stocks"]["families"]
-    acct = (account or "MGN").upper()
     rows, missing = [], []
     vix = reg["vol"].get("vix")
-    spy_df = _bars_df(store, "SPY")   # once, not per ticker
+    bars_map = _bars_bulk(store, list(dict.fromkeys(["SPY"] + tick)))
+    spy_df = bars_map.get("SPY")
     for t in tick:
-        df = _bars_df(store, t)
+        df = bars_map.get(t)
         if df is None:
             missing.append(t)
             continue
@@ -770,12 +824,18 @@ def stocks_screen(st, lists: list[str] | None = None, account: str | None = None
         })
     rows.sort(key=lambda r: -r["score"])
     eligible = [r for r in rows if r["pick"]]
-    return {"status": "ok", "regime": eff, "families": fam, "rejected": reg["stocks"]["rejected"],
-            "lists": names, "available_lists": {k: len(v) for k, v in wl.items()}, "account": acct,
-            "rows": rows[:limit], "eligible": len(eligible), "screened": len(rows), "no_bars": missing[:60],
-            "no_bars_n": len(missing), "stand_down": eff["state"] == "stand_down",
-            "clocks": clocks(), "tws": tws_status(st), "took_ms": round((time.perf_counter() - t0) * 1000, 1),
-            "basis": "Stage 1 uses saved daily bars + the saved IV sweep only: no option chain is read. Strategy routing follows the Desk study rules (heuristic)."}
+    bars_as_of = max((r["date"] for r in rows if r.get("date")), default=None)
+    res = {"status": "ok", "regime": eff, "families": fam, "rejected": reg["stocks"]["rejected"],
+           "lists": names, "available_lists": {k: len(v) for k, v in wl.items()}, "account": acct,
+           "rows": rows[:limit], "eligible": len(eligible), "screened": len(rows), "no_bars": missing[:60],
+           "no_bars_n": len(missing), "bars_as_of": bars_as_of, "stand_down": eff["state"] == "stand_down",
+           "clocks": clocks(), "tws": tws_status(st), "took_ms": round((time.perf_counter() - t0) * 1000, 1),
+           "basis": "Stage 1 uses saved daily bars + the saved IV sweep only: no option chain is read. Strategy routing follows the Desk study rules (heuristic)."}
+    with _LOCK:
+        if len(_SCREEN_CACHE) >= 32:
+            _SCREEN_CACHE.pop(next(iter(_SCREEN_CACHE)))
+        _SCREEN_CACHE[cache_key] = res
+    return res
 
 
 # ------------------------------------------------------------------------------------------------ stocks: Stage 2 profile

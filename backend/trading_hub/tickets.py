@@ -93,6 +93,9 @@ def _combo(c: dict, symbol: str, classes: set[str]) -> dict:
     legs = [_leg(lg, symbol, classes) for lg in c.get("legs") or []]
     if not legs:
         raise TicketError("a combo needs legs")
+    if len(legs) > 4:
+        raise TicketError(f"{c.get('name') or 'combo'} has {len(legs)} legs (max 4 per combo): "
+                          "split 5-leg strategies into 2 combos (Put fly + Call calendar/diagonal)")
     seen = set()
     for lg in legs:   # 18 Dec 2026: MU "-1 900C / +2 900C" reached TWS as a BAG with one conId twice (error 6079)
         k = (lg["tradingClass"], lg["expiry"], lg["strike"], lg["right"])

@@ -7375,8 +7375,9 @@ a:hover { text-decoration: underline; }
 
       const targetStrat = mapTradeToStrat(p);
       if (!targetStrat) {   // hub said "other": no Visual Lab model fits, so don't draw it as something else
+        const manageHref = (p.hub && p.hub.workspace === 'index') ? '/index/manage' : '/stocks/manage';
         posBanner.style.display = 'block';
-        posBanner.innerHTML = `<strong>Visual Lab:</strong> ${vlEsc(p.underlying)} · ${vlEsc(p.strat)} has no matching Visual Lab model (structure not recognised). Use the hub's Manage risk graph for this trade.`;
+        posBanner.innerHTML = `<strong>Visual Lab:</strong> ${vlEsc(p.underlying)} · ${vlEsc(p.strat)} has no matching Visual Lab model (structure not recognised). <a href="${manageHref}" style="color:#38bdf8;font-weight:700;">Open in Manage &rarr;</a>`;
         return;
       }
       const spot = (p.live && p.live.spot) ? p.live.spot : (p.openLegs[0] ? p.openLegs[0].strike : 100);
