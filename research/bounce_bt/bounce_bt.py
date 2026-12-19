@@ -6,6 +6,7 @@ Data: daily OHLC CSVs (Date, Open, High, Low, Close) for SPY, QQQ, IWM and the v
 (default /tmp/bdata). The 19 Dec run used TradingView daily bars, 2000-2026 (not adjusted for dividends).
 
 Run from backend/:  PYTHONPATH=. python ../research/bounce_bt/bounce_bt.py > ../research/bounce_bt/results.txt
+(SLOPE=0 for the version without the rising 50-day filter: results_no_slope.txt)
 """
 from __future__ import annotations
 
@@ -23,6 +24,8 @@ DATA = os.environ.get("DATA", "/tmp/bdata")
 R, Q = 0.02, 0.013
 COSTS = {"low": (0.005, 0.002), "mid": (0.01, 0.004), "high": (0.02, 0.01)}
 COMM = 0.0065
+# SLOPE=0 runs the rule without the rising 50-day filter (the research session's original version).
+RULES = {"use_slope": os.environ.get("SLOPE", "1") != "0"}
 
 
 def load(sym: str) -> pd.DataFrame:
@@ -56,9 +59,9 @@ def px(S, K, T, atm):
 
 def spread_trades(sym: str, df: pd.DataFrame, vol: pd.Series, mode="strict", dte=30, cost="mid", ivm=0.9,
                   delay=0, structure="cds") -> list[dict]:
-    ind = B.indicators(df)
-    ent = B.entries(ind, mode)
-    trades, _ = B.walk(ind, ent)
+    ind = B.indicators(df, RULES)
+    ent = B.entries(ind, mode, RULES)
+    trades, _ = B.walk(ind, ent, RULES)
     a, b = COSTS[cost]
     out = []
     o = df["Open"].to_numpy()
@@ -127,11 +130,12 @@ def main():
     vols = {s: load(B.VOL_INDEX[s])["Close"] for s in B.TICKERS}
     p = print
 
+    p(f"rising 50-day filter: {'on' if RULES['use_slope'] else 'off'}\n")
     p("== 1. The ETF move alone (close to close, strict rule) ==")
     und = []
     for s, df in px_.items():
-        ind = B.indicators(df)
-        tr, _ = B.walk(ind, B.entries(ind))
+        ind = B.indicators(df, RULES)
+        tr, _ = B.walk(ind, B.entries(ind, "strict", RULES), RULES)
         rr = [t["exit_close"] / t["entry_close"] - 1 for t in tr if t["why"] != "open"]
         und += [(t["entry"], t["exit_close"] / t["entry_close"] - 1) for t in tr if t["why"] != "open"]
         p(f"{s}: {stats(rr)}  avg days {np.mean([t['days'] for t in tr if t['why'] != 'open']):.1f}")

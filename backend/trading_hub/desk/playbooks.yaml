@@ -223,8 +223,8 @@
   where: {stocks: [bounce]}
   hub_rule:
     status: tested
-    basis: docs/research/BOUNCE.md and research/bounce_bt (19 Dec 2026). 2000-2026 daily bars; option legs model-priced from VIX/VXN/RVX, not recorded quotes
-    entry: After 15:30 ET on the forming daily bar. Close above the 200-day, %B(20, 2) under 0.10, RSI(2) under 10 and Stochastic %K(14, 3) under 20. Buy a ~30 DTE call debit spread, long at the money, short near 0.25 delta. One trade per ETF; ETFs firing together split one 3%-of-NAV budget.
+    basis: docs/research/BOUNCE.md and research/bounce_bt (19 Dec 2026). 2000-2026 daily bars, 140 trades, PF 2.85; option legs model-priced from VIX/VXN/RVX, not recorded quotes
+    entry: After 15:30 ET on the forming daily bar. Close above the 200-day, 50-day higher than 10 sessions ago, %B(20, 2) under 0.10, RSI(2) under 10 and Stochastic %K(14, 3) under 20. Buy a ~30 DTE call debit spread, long at the money, short near 0.25 delta. One trade per ETF; ETFs firing together split one 3%-of-NAV budget.
     target: No target. Exit on the first close with RSI(2) above 70 (usually 2-5 days).
     defense: No stop; the debit is the stop. Time stop on the 10th trading day. Close in the last hour.
   playbook:
@@ -236,6 +236,6 @@
     worst_time: Below the 200-day, or when the dip is the start of a trend break (2011, 2018, 2022 losses came from this).
   verdict: differs
   differences:
-    - Entry. The loose rule doubles the trades but drops the profit factor from 2.2 to 1.85 on the same spread; the hub shows it as "loose only", for reference.
-    - Structure. Gemini's 45 DTE put credit spread won 84% of the time but made only +1.2% a trade (PF 1.47 at 0.20 delta); the call debit spread made +12% (PF 2.2) on the same signals.
-    - Exit. The playbook holds for 50% of the credit or 21 DTE; the hub exits on the bounce (RSI(2) above 70) or after 10 days.
+    - Entry. The loose rule doubles the trades but drops the profit factor from 2.85 to 2.0 on the same spread; the hub shows it as "loose only", for reference. Gemini's other filters (daily or weekly Supertrend, price above the 50-day, 8/21 EMA, golden cross) all tested worse; the hub's rising 50-day filter is the one that helped.
+    - Structure. Gemini's 45 DTE put credit spread won 84% of the time but made only +1.2% a trade (PF 1.47 at 0.20 delta); the call debit spread made +12% (PF 2.2) on the same signals, +14% (PF 2.85) with the 50-day filter.
+    - Exit. The playbook holds for 50% of the credit or 21 DTE; the hub exits on the bounce (RSI(2) above 70) or after 10 days. A close above the 5-day average exit tested worse (PF 2.84 to 2.38).

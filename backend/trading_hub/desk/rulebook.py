@@ -267,7 +267,8 @@ def bounce_rules() -> list[dict]:
     from trading_hub.stocks import bounce as B
     R, who = B.RULES, "Claude + Gemini research, re-checked by Claude 19 Dec 2026 (BOUNCE.md, tested on model prices)"
     return [
-        _r("Oversold bounce: entry", f"SPY, QQQ or IWM closes above its {R['trend_len']}-day average with %B under {R['pctb_max']:g}, "
+        _r("Oversold bounce: entry", f"SPY, QQQ or IWM closes above its {R['trend_len']}-day average, its {R['slope_len']}-day average is higher than "
+           f"{R['slope_bars']} sessions ago, %B under {R['pctb_max']:g}, "
            f"RSI(2) under {R['rsi_in']:g} and Stochastic %K({R['stoch_len']}) under {R['stoch_max']:g}. Decide after 15:30 ET on the "
            "forming bar.", f"Buy a ~{R['dte']} DTE call debit spread: long the at-the-money call, short the {R['short_delta']:g}-delta call.",
            B.EVIDENCE, who, "Stocks → Bounce"),
@@ -276,7 +277,8 @@ def bounce_rules() -> list[dict]:
            "Every other exit tried (close above the 5-day or the middle band) did worse.", who, "Stocks → Bounce"),
         _r("Oversold bounce: size", "Debit of each trade = 3% of NAV (stocks.bounce.risk_pct). Two or three ETFs firing together split "
            "one trade's budget.", "One trade per ETF; a repeat signal while it is open is not an add.",
-           "Clusters are one market bet: sharing the budget halved the worst drawdown in the test.", who, "Stocks → Bounce"),
+           "Clusters are one market bet. Sharing the budget caps a bad day across all three; with the 50-day filter it cut growth "
+           "as much as drawdown, so it is a safety cap, not an edge.", who, "Stocks → Bounce"),
     ]
 
 

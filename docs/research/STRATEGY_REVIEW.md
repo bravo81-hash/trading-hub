@@ -19,7 +19,7 @@ Return on capital = P&L ÷ (margin × days held) × 365.
 | **Jade lizard** (Stocks) | Heuristic on stocks; SPX proxy only. Shown only when the term-structure gates pass | none | Keep as an idea card, labelled judgement |
 | **ZEBRA, PMCC, ITM diagonal, wheel** | Judgement; the two-expiry ones can't be backtested on hub data | few | Keep as cards; SMSF put spreads beat CSPs on capital (CAPITAL_EFFICIENCY, PR #54) |
 | **Macro 40-week trend** | Tested: +2.3% a trade, both halves | n/a | **Keep.** Support pullbacks alone have no edge |
-| **Triple oversold bounce** (new) | Signal tested on bars (79% win, both halves); spread model PF 2.2, 2022-26 PF 1.35 | none | **Add, small** (3% of NAV a trade, clusters share). Paper-trade the first signals (BOUNCE.md) |
+| **Triple oversold bounce** (new) | Signal tested on bars (83% win, both halves); spread model PF 2.85 with the rising 50-day filter (2022-26 PF 2.0) | none | **Add, small** (3% of NAV a trade, clusters share). Paper-trade the first signals (BOUNCE.md) |
 | SPX 111, Big Lizard, Tom King weekly PMCC, Carl Allen 21D BWB, 112 | Tested and rejected (new-strategies.md) | n/a | **Stay out** |
 
 ## What stands out

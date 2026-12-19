@@ -109,6 +109,18 @@ def test_route_reads_cached_bars_and_prices_with_the_vol_index_when_no_iv():
     body = client.get("/api/stocks/bounce?live=false").json()
     assert body["status"] == "ok" and all(r["status"] == "ok" for r in body["rows"])
     r = body["rows"][0]
-    assert [x["key"] for x in r["tests"]] == ["trend", "pctb", "rsi2", "k14"]
+    assert [x["key"] for x in r["tests"]] == ["trend", "rising50", "pctb", "rsi2", "k14"]
     assert r["plan"] is None or r["plan"]["iv_source"]          # priced only with a named IV source
     assert store_of(st) is not None
+
+
+def test_rising_50_day_filter_blocks_a_dip_when_the_trend_rolls_over():
+    # 200 days up, then 60 days drifting down (50-day falling) but still above the 200-day, then a sharp dip
+    up = list(100 * np.exp(np.linspace(0, 0.5, 200)))
+    drift = [up[-1] * (1 - 0.0008 * k) for k in range(1, 61)]
+    closes = up + drift + [drift[-1] * (1 - 0.012 * (k + 1)) for k in range(3)]
+    ind = B.indicators(_bars(closes))
+    last = ind.iloc[-1]
+    assert last["uptrend"] and not last["rising50"]
+    assert not B.entries(ind).iat[-1]                                    # filter on: no trade
+    assert B.entries(ind, rules={"use_slope": False}).iat[-1]           # the original rule would have fired

@@ -2,7 +2,8 @@
 builds an order.
 
 The setup (daily bars, decided in the last hour on the forming bar):
-- trend: close above its 200-day average;
+- trend: close above its 200-day average, and the 50-day average higher than 10 sessions ago (added 19 Dec after the
+  research session's follow-up test: it drops dips taken while the trend is rolling over; switch: rules use_slope);
 - Bollinger %B (20 days, 2 standard deviations) below 0.10;
 - RSI(2) below 10 and Stochastic %K(14, 3) below 20 ("strict", the rule to trade);
   "loose" (Gemini's variant) is %B below 0.10 and (RSI(2) below 15 or %K(5, 3) below 20): about twice the trades,
@@ -32,16 +33,17 @@ VOL_INDEX = {"SPY": "VIX", "QQQ": "VXN", "IWM": "RVX"}
 RULES = {
     "bb_len": 20, "bb_mult": 2.0, "pctb_max": 0.10, "rsi_len": 2, "rsi_in": 10.0, "rsi_in_loose": 15.0, "rsi_out": 70.0,
     "stoch_len": 14, "stoch_len_loose": 5, "stoch_smooth": 3, "stoch_max": 20.0, "trend_len": 200, "max_hold": 10,
+    "use_slope": True, "slope_len": 50, "slope_bars": 10,
     "dte": 30, "short_delta": 0.25, "rate": 0.04, "div": 0.013, "iv_from_index": 0.9,
 }
 EVIDENCE = (
-    "Daily bars 2000-2026 (TradingView, SPY/QQQ/IWM), entry and exit at the close. The ETF move alone: 173 trades, 79% "
-    "winners, +0.9% a trade in about 4 days (any uptrend day held 4 days: +0.15%, 57%); both halves held up. The 30 DTE "
+    "Daily bars 2000-2026 (TradingView, SPY/QQQ/IWM), entry and exit at the close, rising 50-day filter on. The ETF move "
+    "alone: 143 trades, 83% winners, +1.1% a trade in about 4 days (any uptrend day held 4 days: +0.15%, 57%). The 30 DTE "
     "call debit spread, priced with Black-Scholes from each ETF's vol index (VIX/VXN/RVX x 0.9 plus a skew) with "
-    "half-spread and commission costs: 169 trades, 72% winners, +12% a trade on the debit, profit factor 2.2 (2003-13 "
-    "2.15, 2014-26 2.26; 2022-26 only 1.35). About 7 trades a year, so it adds little to NAV: 3% risk a trade with "
-    "clusters sharing one trade's risk made +1.7% a year with a -7% worst drawdown. Model prices, not recorded quotes: "
-    "paper-trade first. research/bounce_bt, docs/research/BOUNCE.md."
+    "half-spread and commission costs: 140 trades, 76% winners, +14% a trade on the debit, profit factor 2.85 (2003-13 "
+    "3.19, 2014-26 2.59, 2022-26 2.02). Without the 50-day filter: 169 trades, PF 2.21. About 6 trades a year, so it adds "
+    "little to NAV: 3% risk a trade with clusters sharing one budget made +1.6% a year with a -7% worst drawdown. Model "
+    "prices, not recorded quotes: paper-trade first. research/bounce_bt, docs/research/BOUNCE.md."
 )
 TAG = "tested (model-priced)"
 
@@ -78,12 +80,16 @@ def indicators(df: pd.DataFrame, rules: dict | None = None) -> pd.DataFrame:
     out["k5"] = _stoch_k(df, R["stoch_len_loose"], R["stoch_smooth"])
     out["sma200"] = c.rolling(R["trend_len"]).mean()
     out["uptrend"] = c > out["sma200"]
+    out["sma50"] = c.rolling(R["slope_len"]).mean()
+    out["rising50"] = out["sma50"] > out["sma50"].shift(R["slope_bars"])
     return out
 
 
 def entries(ind: pd.DataFrame, mode: str = "strict", rules: dict | None = None) -> pd.Series:
     R = {**RULES, **(rules or {})}
     base = ind["uptrend"] & (ind["pctb"] < R["pctb_max"])
+    if R["use_slope"]:
+        base = base & ind["rising50"]
     if mode == "loose":
         return (base & ((ind["rsi2"] < R["rsi_in_loose"]) | (ind["k5"] < R["stoch_max"]))).fillna(False)
     return (base & (ind["rsi2"] < R["rsi_in"]) & (ind["k14"] < R["stoch_max"])).fillna(False)
@@ -193,6 +199,9 @@ def ticker_view(ticker: str, df: pd.DataFrame | None, iv: tuple[float, str] | No
     tests = [
         {"key": "trend", "label": "Close above the 200-day", "value": _f(last["close"]), "limit": _f(last["sma200"]),
          "pass": bool(last["uptrend"]) if not pd.isna(last["sma200"]) else None},
+        {"key": "rising50", "label": f"{R['slope_len']}-day rising ({R['slope_bars']} sessions)", "value": _f(last["sma50"]),
+         "limit": _f(ind["sma50"].iat[-1 - R["slope_bars"]]) if len(ind) > R["slope_bars"] else None,
+         "pass": None if pd.isna(last["sma50"]) else bool(last["rising50"]), "off": not R["use_slope"]},
         {"key": "pctb", "label": f"%B below {R['pctb_max']:g}", "value": _f(last["pctb"], 3), "limit": R["pctb_max"],
          "pass": None if pd.isna(last["pctb"]) else bool(last["pctb"] < R["pctb_max"])},
         {"key": "rsi2", "label": f"RSI(2) below {R['rsi_in']:g}", "value": _f(last["rsi2"], 1), "limit": R["rsi_in"],

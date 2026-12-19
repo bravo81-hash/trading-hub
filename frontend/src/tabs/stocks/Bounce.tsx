@@ -38,7 +38,7 @@ export function BounceView() {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10, height: "calc(100vh - 190px)", minHeight: 540 }}>
       <div className="tiles compact" style={{ gridTemplateColumns: "repeat(5, minmax(0, 1fr))" }}>
-        <Tile label="Signal today" info="Strict rule: close above the 200-day, %B under 0.10, RSI(2) under 10 and Stochastic %K(14) under 20, on the forming daily bar."
+        <Tile label="Signal today" info="Strict rule: close above the 200-day, 50-day higher than 10 sessions ago, %B under 0.10, RSI(2) under 10 and Stochastic %K(14) under 20, on the forming daily bar."
           value={d.firing?.length ? d.firing.join(" ") : ok.length ? "none" : null} why="no bars yet" sub={<>strict rule <Tag kind="validated" /></>} />
         <Tile label="Open trades" info="One trade per ETF. Exit on the first close with RSI(2) above 70, or on the 10th trading day."
           value={ok.length ? (holding.length ? holding.join(" ") : "none") : null} why="no bars yet" />
@@ -46,7 +46,7 @@ export function BounceView() {
           value={`${nn(d.risk_pct, 1)}% of NAV`} sub={d.nav_usd ? `${money(d.nav_usd * d.risk_pct / 100)} of ${money(d.nav_usd)}` : "NAV missing: no contract count"} />
         <Tile label="Cluster" info={d.cluster_note} value={d.cluster ? `${d.firing.length} together` : "no"}
           sub={d.cluster ? "one market bet: budget split" : "each ETF on its own"} />
-        <Tile label="Evidence" info={d.evidence} value="PF 2.2" sub={<>169 trades since 2003 <Tag kind="model" /> <button className="chip" disabled={busy} onClick={refresh}>{busy ? "Refreshing…" : "Refresh data"}</button></>} />
+        <Tile label="Evidence" info={d.evidence} value="PF 2.85" sub={<>140 trades since 2003 <Tag kind="model" /> <button className="chip" disabled={busy} onClick={refresh}>{busy ? "Refreshing…" : "Refresh data"}</button></>} />
       </div>
       {(msg || d.notes?.length > 0) && <div className="muted" style={{ fontSize: 12 }}>{[msg, ...(d.notes ?? [])].filter(Boolean).join(" · ")}</div>}
       <div style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10 }}>
@@ -98,12 +98,12 @@ function Card({ r }: { r: J }) {
           {day(r.as_of)}{r.live_bar ? " · forming bar (TWS)" : behind > 0 ? ` · ${behind} session${behind > 1 ? "s" : ""} behind` : ""}
         </span>
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 4, fontSize: 12 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(5, minmax(0, 1fr))", gap: 4, fontSize: 12 }}>
         {r.tests.map((t: J) => (
           <div key={t.key} title={t.label} style={{ border: "1px solid var(--line)", borderRadius: 8, padding: "3px 6px", borderColor: t.pass ? "var(--green)" : "var(--line)" }}>
-            <div className="muted" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t.key === "trend" ? "> 200-day" : t.key === "pctb" ? "%B < 0.10" : t.key === "rsi2" ? "RSI(2) < 10" : "%K(14) < 20"}</div>
+            <div className="muted" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t.key === "trend" ? "> 200-day" : t.key === "rising50" ? "50-day rising" : t.key === "pctb" ? "%B < 0.10" : t.key === "rsi2" ? "RSI(2) < 10" : "%K(14) < 20"}</div>
             <div className="num" style={{ color: t.pass == null ? "var(--muted)" : t.pass ? "var(--green)" : "var(--text)" }}>
-              {t.value == null ? <Missing why="not enough bars" /> : t.key === "trend" ? `${nn(t.value, 2)} vs ${nn(t.limit, 2)}` : nn(t.value, t.key === "pctb" ? 2 : 1)}
+              {t.value == null ? <Missing why="not enough bars" /> : t.off ? "filter off" : t.key === "rising50" ? (t.pass ? "yes" : "no") : t.key === "trend" ? `${nn(t.value, 2)} vs ${nn(t.limit, 2)}` : nn(t.value, t.key === "pctb" ? 2 : 1)}
             </div>
           </div>))}
       </div>
