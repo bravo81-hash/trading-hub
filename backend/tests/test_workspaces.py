@@ -439,3 +439,13 @@ def test_stage_rejects_unsplit_five_leg_combo_and_accepts_split(client):
     ok = client.post("/api/workspaces/stage", json=split, headers=H)
     assert ok.status_code == 200, ok.text
     assert len(ok.json()["combos"]) == 2
+
+
+def test_profile_does_not_draw_the_expiry_curve_twice():
+    exp = [-100.0, 50.0, -100.0]
+    g = {"status": "ok", "spot": 100, "levels": [90, 100, 110], "expiry": exp,
+         "steps": [{"label": "T+0", "days": 0, "ys": [-50.0, 20.0, -50.0]},
+                   {"label": "T+1", "days": 1, "ys": [-80.0, 40.0, -80.0]},
+                   {"label": "Expiry", "days": 2, "ys": list(exp)}]}
+    p = W.profile_from_graph(g)
+    assert [s["label"] for s in p["steps"]] == ["T+1"]

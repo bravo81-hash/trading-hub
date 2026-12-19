@@ -373,8 +373,10 @@ function RegimeStrip({ eff, ws, reload, onNav, extra }: { eff?: Eff; ws: "index"
   );
 }
 
-function ManageView({ kind, onNav, onMeta }: { kind: "index" | "stocks"; onNav: (to: string) => void; onMeta: (m: ShellMeta) => void }) {
-  const [acctFilter, setAcctFilter] = useState<"All" | "MGN" | "SMSF">("All");
+function ManageView({ kind, account, onNav, onMeta }: { kind: "index" | "stocks"; account: string; onNav: (to: string) => void; onMeta: (m: ShellMeta) => void }) {
+  // Starts on, and follows, the top-bar account; All is one click away (19 Dec 2026, Grok).
+  const [acctFilter, setAcctFilter] = useState<string>(account || "All");
+  useEffect(() => { setAcctFilter(account || "All"); }, [account]);
   const url = `/api/workspaces/${kind}/manage?account=${encodeURIComponent(acctFilter)}`;
   const [d, setD] = useState<Manage | null>(() => wsPeek<Manage>(url));
   const [sel, setSel] = useState<string | null>(null);
@@ -545,7 +547,7 @@ function IndexView({ sub, account, onNav, onMeta }: { sub: string; account: stri
   return (
     <>
       <SubTabs items={[["manage", "Manage existing"], ["new", "New trades"]]} value={active} onChange={(s) => onNav(`/index/${s}`)} />
-      {active === "manage" ? <ManageView kind="index" onNav={onNav} onMeta={onMeta} /> : <IndexNew account={account} onNav={onNav} onMeta={onMeta} />}
+      {active === "manage" ? <ManageView kind="index" account={account} onNav={onNav} onMeta={onMeta} /> : <IndexNew account={account} onNav={onNav} onMeta={onMeta} />}
     </>
   );
 }
@@ -702,7 +704,7 @@ function StocksView({ sub, q, account, onNav, onMeta }: { sub: string; q: URLSea
   return (
     <>
       <SubTabs items={[["screen", "Screen & new trades"], ["manage", "Manage existing"]]} value={active === "manage" ? "manage" : "screen"} onChange={(s) => onNav(`/stocks/${s}`)} />
-      {active === "manage" ? <ManageView kind="stocks" onNav={onNav} onMeta={onMeta} />
+      {active === "manage" ? <ManageView kind="stocks" account={account} onNav={onNav} onMeta={onMeta} />
         : active === "profile" ? <StockProfile account={account} ticker={(q.get("t") ?? "AAPL").toUpperCase()} strat={q.get("s")} onBack={() => onNav("/stocks/screen")} onNav={onNav} onMeta={onMeta} />
         : <StocksScreen account={account} onOpen={(t, s) => onNav(`/stocks/profile?t=${encodeURIComponent(t)}${s ? "&s=" + encodeURIComponent(s) : ""}`)} onNav={onNav} onMeta={onMeta} />}
     </>

@@ -105,11 +105,18 @@ def strategy_key(strategy, name, legs: list[dict]) -> str:
         g = lots_of(legs)
         if [x // g for x in qs] == [-2, 1, 1]:
             return "bwb"
-    if re.search(r"PMCC|DIAGONAL|LAZY", text):
+    exps = {str(l.get("expiry"))[:10] for l in legs}
+    # Put diagonal (different strikes across 2 expiries): neither a calendar nor a call PMCC. Checked before the
+    # name so a trade named "Put Diagonal" is not drawn on the call PMCC chart (Grok, 19 Dec 2026).
+    if len(puts) == 2 and not calls and len(exps) == 2:
+        lp_legs = [p for p in puts if q(p) > 0]
+        sp_legs = [p for p in puts if q(p) < 0]
+        if len(lp_legs) == 1 and len(sp_legs) == 1 and _num(lp_legs[0].get("strike")) != _num(sp_legs[0].get("strike")):
+            return "other"
+    if re.search(r"PMCC|DIAGONAL|LAZY", text) and calls:
         return "pmcc"
     if re.search(r"CALENDAR|\bCAL\b|TIMEEDGE|TIME EDGE|FLYAGONAL|DOUBLE CAL|\bTE\b", text):
         return "calendar"
-    exps = {str(l.get("expiry"))[:10] for l in legs}
     # PMCC by structure: one long call expiring after one short call
     if len(calls) == 2 and not puts and len(exps) == 2:
         lc = [c for c in calls if q(c) > 0]
@@ -118,12 +125,6 @@ def strategy_key(strategy, name, legs: list[dict]) -> str:
         if len(lc) == 1 and len(sc) == 1 and str(lc[0].get("expiry"))[:10] > str(sc[0].get("expiry"))[:10] \
                 and _num(lc[0].get("strike")) != _num(sc[0].get("strike")):
             return "pmcc"
-    # Put diagonal (different strikes across 2 expiries): neither a calendar nor a call PMCC
-    if len(puts) == 2 and not calls and len(exps) == 2:
-        lp_legs = [p for p in puts if q(p) > 0]
-        sp_legs = [p for p in puts if q(p) < 0]
-        if len(lp_legs) == 1 and len(sp_legs) == 1 and _num(lp_legs[0].get("strike")) != _num(sp_legs[0].get("strike")):
-            return "other"
     if len(legs) >= 2 and len(exps) >= 2:
         return "calendar"
     if re.search(r"WHEEL|\bCSP\b|COVERED|SHORT PUT", text):

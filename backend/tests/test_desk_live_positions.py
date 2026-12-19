@@ -116,6 +116,7 @@ def test_strategy_keys():
     put_diag = [{"qty": 1, "right": "P", "strike": 120, "expiry": "2027-03-19"},
                 {"qty": -1, "right": "P", "strike": 110, "expiry": "2027-01-15"}]
     assert LP.strategy_key(None, None, put_diag) == "other"
+    assert LP.strategy_key(None, "SPY Put Diagonal", put_diag) == "other"   # the name must not make it a PMCC
     assert LP.strategy_key(None, "X CSP", [{"qty": -1, "right": "P", "strike": 100, "expiry": "2027-01-15"}]) == "wheel"
 
 
