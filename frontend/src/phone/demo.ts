@@ -1,0 +1,152 @@
+// Made-up data for trying the app before it is paired (and for screenshots). Not anyone's real book.
+import type { J } from "./data";
+
+let seed = 7;
+const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+const iso = (d: Date) => d.toISOString().slice(0, 10);
+
+function weekdays(n: number): string[] {
+  const out: string[] = [];
+  const d = new Date();
+  while (out.length < n) { d.setUTCDate(d.getUTCDate() - 1); if (d.getUTCDay() % 6) out.unshift(iso(d)); }
+  return out;
+}
+
+function trade(id: string, strat: string, und: string, acct: string, spot: number, pctNow: number, label: string, act: string, shape: "fly" | "cal" | "bwb"): J {
+  const xs = Array.from({ length: 41 }, (_, i) => -0.1 + i * 0.005);
+  const levels = xs.map((x) => Math.round(spot * (1 + x) * 10) / 10);
+  const steps = [0, 7, 14, 21, 35].map((days, k) => ({
+    label: k === 4 ? "Expiry" : `T+${days}`, days,
+    ys: xs.map((x) => {
+      const w = shape === "cal" ? 0.035 : 0.05, c = shape === "bwb" ? -0.01 : 0;
+      const peak = (shape === "cal" ? 900 : 1400) * (0.35 + k * 0.18);
+      const body = peak * Math.exp(-(((x - c) / (w * (1.3 - k * 0.1))) ** 2));
+      const wing = shape === "bwb" && x < -0.06 ? (x + 0.06) * 60000 : 0;
+      return Math.round(body - 300 - k * 40 + wing);
+    }),
+  }));
+  const margin = 2500 + rnd() * 9000;
+  return {
+    id, status: "ok", model: true, name: `${strat}.${acct}.${und} - 2 LOTS`, account: acct, underlying: und, strategy: strat, spot,
+    margin, pnl_now: Math.round((margin * pctNow) / 100), total_pct: pctNow, entered: weekdays(20)[Math.floor(rnd() * 15)],
+    dit_now: Math.floor(5 + rnd() * 30), entry_dte: 50, unquoted: 0, xs, levels, steps,
+    greeks: { delta: (rnd() - 0.5) * 6, gamma: 0.01, theta: 5 + rnd() * 20, vega: -10 + rnd() * 20, dollar_delta_1pct: (rnd() - 0.5) * 200 },
+    legs: [{ qty: 2, strike: Math.round(spot * 0.97 / 5) * 5, right: "P", expiry: "2027-02-19", mid: 21.4, open_price: 24.1, price_src: "live" },
+      { qty: -4, strike: Math.round(spot * 0.99 / 5) * 5, right: "P", expiry: "2027-02-19", mid: 30.2, open_price: 33.5, price_src: "live" },
+      { qty: 2, strike: Math.round(spot * 1.01 / 5) * 5, right: "P", expiry: "2027-02-19", mid: 41.0, open_price: 44.9, price_src: "IB model" }],
+    plan: { act, label, pri: act === "hold" ? 5 : act === "marks" ? 3 : 1, why: act === "hold" ? "Inside the plan: no rule fires." : `${label}: the rule fires at this level.`, tp: 7, decide: -6, stop: -15, dte: 54, time_dte: 7,
+      exits: ["target +7% of margin", "decide −6%", "stop −15%", "time 7 DTE"] },
+  };
+}
+
+export function demo(): J {
+  const days = weekdays(126);
+  const names = ["Main", "Super", "Kids"];
+  const navs = [220000, 160000, 30000];
+  const dayRows = days.map((d) => ({ d, Main: Math.round((rnd() - 0.45) * 2400), Super: Math.round((rnd() - 0.45) * 1600), Kids: Math.round((rnd() - 0.47) * 300) }));
+  const weeks: J[] = [];
+  const acc = navs.map((n) => n * 0.92);
+  for (let w = 0; w < 52; w++) {
+    const k = new Date(Date.now() - (51 - w) * 7 * 864e5);
+    k.setUTCDate(k.getUTCDate() - ((k.getUTCDay() + 6) % 7));
+    const a: J = {};
+    names.forEach((n, i) => { const p = (rnd() - 0.42) * navs[i] * 0.012; acc[i] += p; a[n] = { pnl: p, pct: (p / acc[i]) * 100, end_nav: acc[i] }; });
+    weeks.push({ key: iso(k), acct: a });
+  }
+  const months = Array.from({ length: 12 }, (_, i) => {
+    const d = new Date(); d.setUTCMonth(d.getUTCMonth() - 11 + i);
+    const a: J = {}; names.forEach((n, j) => { a[n] = { pnl: (rnd() - 0.4) * navs[j] * 0.03 }; });
+    return { key: iso(d).slice(0, 7), acct: a };
+  });
+  const spx = 7300, now = new Date();
+  const soon = (h: number) => new Date(now.getTime() + h * 3600e3).toISOString();
+  const ratio = Array.from({ length: 125 }, (_, i) => [iso(new Date(now.getTime() - (125 - i) * 2 * 864e5)), 0.82 + 0.12 * Math.sin(i / 9) + rnd() * 0.04]);
+  return {
+    schema: 1, built: new Date(now.getTime() - 3 * 3600e3).toISOString(), missing: {},
+    hub: { session: "closed", tws: "live", accounts: names },
+    pnl: {
+      session: days[days.length - 1], names, days: dayRows, weeks, months,
+      accounts: names.map((n, i) => ({ alias: n, currency: "AUD", nav: acc[i], prior_nav: acc[i] - dayRows[dayRows.length - 1][n as "Main"], nav_change: dayRows[dayRows.length - 1][n as "Main"] })),
+    },
+    decision: {
+      verdict: { state: "closed", tone: "a", label: "Market closed · plan only", why: "On the last session's readings: A14 put BWB at quarter size; calendars pass both gates; RUT stands aside.", size: "Quarter size" },
+      vol: { vix: 17.2, vix3m: 20.2, vix9d: 14.2, term: 0.85, front: 0.82, src: "close" },
+      gates: { limits: { term: 0.9, term_hard: 1.0, front: 0.96 } },
+      readiness: { size: "Quarter size", why: "SPX below its 200-day average: a 5% drop follows more often.", risk: 32, base: 17 },
+      families: [
+        { family: "a14", label: "A14 put BWB", size: "Quarter size", state: "warn", by_sym: { SPX: { size: "Quarter size", state: "warn" }, RUT: { size: "Stand aside", state: "fail" } } },
+        { family: "cal", label: "Put calendar", size: "Full size", state: "ok", by_sym: { SPX: { size: "Full size", state: "ok" }, RUT: { size: "Half size", state: "warn" } } },
+        { family: "fly", label: "Flyagonal", size: "Half size", state: "warn", by_sym: { SPX: { size: "Half size", state: "warn" } } },
+      ],
+      cards: [
+        { id: "a14-SPX", label: "A14 put BWB · SPX", state: "wait", why: "Market closed · plan only", size: "Quarter size", what: "SPX 7125 / 7000 / 6800 · 29 Jan 27", score: 42 },
+        { id: "cal-SPX", label: "Put calendar · SPX", state: "ok", why: "Both gates pass", size: "Full size", what: "SPX 7300P 5 Feb → 31 Mar", score: 61 },
+        { id: "fly-RUT", label: "Flyagonal · RUT", state: "fail", why: "RUT trend down", size: "Stand aside", what: "—", score: 18 },
+      ],
+    },
+    session: {
+      checks: [["Connection & data", "ok", "TWS live · data fresh"], ["IBKR ↔ ONE", "ok", "Matched"], ["Positions", "ok", "28 trades"], ["Risk marks", "warn", "3 legs on model"], ["Events", "ok", "No top-tier release"], ["Vol gates", "ok", "0.85 / 0.82"]]
+        .map(([label, state, value], i) => ({ id: String(i), label, state, value, asof: "3 h ago" })),
+      charts: { spx: days.slice(-60).map((d, i) => [d, spx - 300 + i * 4 + Math.sin(i / 4) * 60]), band: { spot: spx, sd_week: 210, vix: 17.2 } },
+    },
+    trades: [
+      trade("Main:221", "F49", "RUT", "Main", 2690, 7.2, "Take profit", "tp", "fly"),
+      trade("Main:236", "A14", "SPX", "Main", spx, -6.4, "Decide", "decide", "bwb"),
+      trade("Main:240", "TimeEdge", "SPX", "Main", spx, 2.1, "Hold", "hold", "cal"),
+      trade("Super:251", "Allantis", "SPX", "Super", spx, -1.5, "Check P&L", "marks", "fly"),
+      trade("Main:244", "Flyagonal", "SPX", "Main", spx, 4.8, "Hold", "hold", "fly"),
+      trade("Super:249", "Put BWB", "RUT", "Super", 2690, -11.2, "Stop", "stop", "bwb"),
+      trade("Main:252", "HV7", "SPX", "Main", spx, 1.2, "Hold", "hold", "cal"),
+    ],
+    unpriced: [],
+    risk: {
+      worst_headroom_pct: 54, nav: 410000, totals: { daily_pnl: 663, unrealized_pnl: 1134, theta: 279, vega: 475, missing_greeks: [] },
+      by_ticker: ["SPX", "RUT", "NVDA", "GLD", "PANW", "NFLX", "INTC", "GOOGL"].map((t) => ({ t, delta: (rnd() - 0.5) * 60, theta: rnd() * 90, vega: (rnd() - 0.5) * 120, daily_pnl: (rnd() - 0.5) * 2400 })),
+      expiring: [{ account: "Super", underlying: "PANW", strike: 487.5, right: "C", qty: -1, dte: 5, delta: 0.51 }],
+    },
+    capital: { theta_day: 279, margin: 268900 },
+    book: {
+      xs: Array.from({ length: 41 }, (_, i) => -0.1 + i * 0.005), n_trades: 25, delta_1pct: 1040, theta: 279, vega: 475, worst: { pnl: -45200, move: -0.1 },
+      total: { today: Array.from({ length: 41 }, (_, i) => Math.round(2500 * Math.exp(-(((i - 21) / 9) ** 2)) - (i < 10 ? (10 - i) ** 2 * 400 : 0) - 300)),
+               dated: Array.from({ length: 41 }, (_, i) => Math.round(4200 * Math.exp(-(((i - 21) / 7) ** 2)) - (i < 10 ? (10 - i) ** 2 * 450 : 0) - 600)) },
+      what_if: { horizon_days: 1, spx, vix: 17.2, sds: [-2, -1, 0, 1, 2], spx_levels: [7150, 7225, 7300, 7375, 7450], ivs: [-3, 0, 3, 6].map((p) => ({ pts: p, label: `IV ${p > 0 ? "+" : p < 0 ? "−" : "±"}${Math.abs(p)} pts` })),
+        grid: [-3, 0, 3, 6].map((p) => [-2, -1, 0, 1, 2].map((s) => Math.round(400 - s * s * 900 - p * 160 + s * 120))) },
+    },
+    heads: {
+      score: { level: "green", why: ["No top-tier release or heavy earnings in the next 24 hours."] },
+      macro: [["Initial Jobless Claims", 1, 20], ["GDP (QoQ) final", 2, 44], ["PCE Price Index", 2, 68], ["Consumer Confidence", 1, 92]].map(([title, importance, h]) => ({ date: soon(h as number), title, importance })),
+      earnings: [{ sym: "MU", name: "Micron", when: soon(30), session: "after close", weight: 0.2 }],
+      futures: [["ES", "SPX", -0.03], ["NQ", "NDX", 0.12], ["RTY", "RUT", -0.21]].map(([sym, index, chg]) => ({ sym, index, chg, implied: 7290, spark: Array.from({ length: 12 }, () => (rnd() - 0.5) * 0.2), at: soon(-2) })),
+      stress: { n: 2, of: 11, level: "calm", signals: ["VIX9D/VIX3M rising", "Credit spreads", "USD jump", "Breadth thrust down", "Leaders breaking", "VX curve flat"].map((name, i) => ({ id: String(i), name, on: i < 2 })), hist: Array.from({ length: 30 }, () => ({ n: Math.floor(rnd() * 4) })) },
+    },
+    market: {
+      regime: { label: "Risk-off", tone: "red", lean: "Headwind for longs: be picky with fresh entries.", points: -6, validated: false,
+        indexes: { SPY: { close: 727.4, chg_pct: 1.1, vs200: -1.2 }, QQQ: { close: 676.7, chg_pct: 1.4, vs200: -1.5 }, IWM: { close: 268.1, chg_pct: 0.4, vs200: -3.1 } },
+        sectors: { XLP: 14.8, XLU: 11.6, XLV: 6.2, XLY: -4.1, XLRE: 2.2, XLC: -1.5, XHB: -8.3, XLB: 0.4, XLF: 3.3, XLI: -2.2, XLE: 5.1, XLK: -6.6, SMH: -9.2 } },
+      big_move: { n_on: 2, base_rate_pct: 5.2, banners: [{ level: "warn", text: "Elevated big-move conditions: 2 independent validated signals are on." }],
+        signals: [["Move over 3% in 5 sessions and VIX > 20", true, 31], ["10-day realised vol > 25%", true, 24], ["SPX > 10% below its 200-day", false, 47], ["VIX/VIX3M above 1", false, 38]].map(([label, on, p], i) => ({ id: String(i), label, on, precision_pct: p, lift: (p as number) / 5, value: on ? "on" : "off", validated: true })) },
+      term: { date: days[days.length - 1], curves: [["Today", [19.5, 20.4, 22.0, 23.3, 23.9]], ["1 week ago", [28.3, 26.2, 25.8, 25.8, 25.6]]].map(([label, v]) => ({ label, points: ["VIX9D", "VIX", "VIX3M", "VIX6M", "VIX1Y"].map((name, i) => ({ name, v: (v as number[])[i] })) })),
+        ratio: { now: 0.85, pct: 41, hist: ratio }, extra: { VVIX: { now: 93, pct: 39 }, SKEW: { now: 141, pct: 24 }, RVX: { now: 21.4, pct: 36 } } },
+      expected: Object.fromEntries([["SPX", 7300, 234], ["RUT", 2690, 98], ["NVDA", 140, 9.1], ["GLD", 335, 8.4], ["PANW", 487, 26], ["GOOGL", 283, 9.6]].map(([s, spot, sd]) => [s, { spot, day_sd: (sd as number) / 4.5, expiries: [{ dte: 20, sd, iv: 0.14 + rnd() * 0.3 }] }])),
+    },
+    index: { model: true, cells: [] },
+    stocks: {
+      held_counts: { act: 2, review: 1, hold: 3 }, held_basis: "A held long is judged on the 50-day trail (tested); other lines are judgement.",
+      held: [["GLD", "act", "Exit: below 50 & 200", 334.9, 336.9, 355.7, 393.5], ["NVDA", "hold", "Hold: above the 50-day", 140, 136, 131, 120], ["NKE", "review", "Review: near the 20-day low", 32.3, 33.1, 34.8, 39.2], ["GOOGL", "hold", "Hold", 283, 276, 262, 230], ["SLV", "act", "Exit: lost the 50-day", 38.7, 39.5, 40.2, 35.1], ["JNJ", "hold", "Hold", 255, 250, 244, 236]]
+        .map(([ticker, status, label, close, ma20, ma50, ma200]) => ({ ticker, status, label, close, ma20, ma50, ma200, line: ma50, structures: ["ZEBRA (Super)"], why: `${label}.` })),
+      idea_counts: { Take: 1, Watch: 5, Skip: 2 },
+      ideas: ["PEP", "MRK", "CAT", "AMD", "LLY", "XOM"].map((ticker, i) => ({ ticker, verdict: i === 0 ? "Take" : i < 4 ? "Watch" : "Skip", close: 50 + rnd() * 300,
+        signal: { setup: i % 2 ? "Pullback to the 20-day" : "Heavy-volume reclaim of the 50-day", one_line: "1.8x volume, holding", spark: Array.from({ length: 30 }, (_, j) => 100 + j * 0.4 + (rnd() - 0.5) * 4) },
+        best: { label: i % 2 ? "Jade lizard 45 DTE" : "ZEBRA 60 DTE" } })),
+    },
+    review: {
+      overview: { n: 154, open: 28, win_rate: 0.72, pnl: 10619, curve: Array.from({ length: 120 }, (_, i) => ({ d: iso(new Date(now.getTime() - (120 - i) * 864e5)), v: (rnd() - 0.38) * 900 })) },
+      edge: [["A14", 0.18, 79], ["F49", 0.42, 8], ["TimeEdge", -0.12, 20], ["Allantis", 0.05, 15], ["Flyagonal", 0.22, 12]].map(([strategy, expectancy_r, n]) => ({ strategy, expectancy_r, n, win_rate: 0.7, judge: "too few trades to prove" })),
+      discipline: { rate: 0.73, mean_r_followed: 0.12, mean_r_broken: -0.71 },
+      recent: Array.from({ length: 14 }, (_, i) => ({ strategy: ["A14", "F49", "TimeEdge"][i % 3], ticker: i % 2 ? "SPX" : "RUT", close: days[days.length - 1 - i * 3], pnl: (rnd() - 0.35) * 1500, dit: 10 + i, ret: (rnd() - 0.35) * 0.1 })),
+      due: [{ strategy: "Allantis", ticker: "SPX", exit: days[days.length - 9], why: ["stop"] }],
+      drawdown: { Main: -2.1, Super: -0.8, Kids: -1.3 },
+    },
+    inbox: [],
+  };
+}

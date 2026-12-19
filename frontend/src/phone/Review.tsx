@@ -1,0 +1,119 @@
+import { day, num, pct, pnl, signClass } from "../ui/fmt";
+import { Chart, css } from "./chart";
+import type { J } from "./data";
+import { arr, isNum, obj } from "./h";
+import { dailyTotals } from "./Today";
+import { Card, Chip, MISSING, Paged, Pills, Stat, useSub } from "./ui";
+
+type P = { d: J; wide: boolean };
+
+/** GitHub-style calendar of daily P&L (weeks across, Mon–Fri down). */
+function DayGrid({ d }: { d: J }) {
+  const rows = dailyTotals(d).filter((r) => r.d);
+  const weeks: string[] = [...new Set(rows.map((r) => {
+    const t = new Date(r.d + "T12:00:00Z"); t.setUTCDate(t.getUTCDate() - ((t.getUTCDay() + 6) % 7)); return t.toISOString().slice(0, 10);
+  }))];
+  const data = rows.map((r) => {
+    const t = new Date(r.d + "T12:00:00Z"), mon = new Date(t); mon.setUTCDate(t.getUTCDate() - ((t.getUTCDay() + 6) % 7));
+    return [weeks.indexOf(mon.toISOString().slice(0, 10)), (t.getUTCDay() + 6) % 7, r.v, r.d];
+  }).filter((x) => (x[1] as number) < 5);
+  const m = Math.max(1, ...data.map((x) => Math.abs((x[2] as number) ?? 0)));
+  return <Chart option={{
+    grid: { left: 28, right: 4, top: 4, bottom: 18 },
+    tooltip: { formatter: (p: J) => `${day(p.value[3])}: ${pnl(p.value[2]) ?? "—"}` },
+    xAxis: { type: "category", data: weeks, axisLabel: { formatter: (s: string) => (s.slice(8, 10) <= "07" ? day(s)?.slice(-3) ?? "" : ""), interval: 0, fontSize: 9 }, splitLine: { show: false } },
+    yAxis: { type: "category", data: ["M", "T", "W", "T", "F"], inverse: true, axisLabel: { fontSize: 9 } },
+    visualMap: { show: false, dimension: 2, min: -m, max: m, inRange: { color: [css("--red"), css("--panel2"), css("--green")] } },
+    series: [{ type: "heatmap", data, itemStyle: { borderColor: css("--panel"), borderWidth: 2, borderRadius: 3 } }],
+  }} />;
+}
+
+function PnL({ d, wide }: P) {
+  const names: string[] = arr(d.pnl?.names);
+  const months = arr(d.pnl?.months).slice(-12);
+  const weeks = arr(d.pnl?.weeks).slice(-16);
+  const colors = [css("--blue"), css("--teal"), css("--violet")];
+  const stack = (rows: J[], label: (k: string) => string) => ({
+    grid: { left: 44, right: 6, top: 20, bottom: 20 }, tooltip: { trigger: "axis", valueFormatter: (x: number) => pnl(x) ?? "" },
+    legend: { top: 0, right: 0, itemWidth: 10, textStyle: { fontSize: 10 } },
+    xAxis: { type: "category", data: rows.map((r) => label(r.key)) }, yAxis: { type: "value", axisLabel: { formatter: (x: number) => `${Math.round(x / 1000)}k` } },
+    series: names.map((n, i) => ({ name: n, type: "bar", stack: "a", data: rows.map((r) => r.acct?.[n]?.pnl ?? null), itemStyle: { color: colors[i % 3] } })),
+  });
+  const MO = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const cal = <Card title="Daily P&L, last 6 months" grow><DayGrid d={d} /></Card>;
+  const mo = <Card title="Monthly P&L by account" grow><Chart option={stack(months, (k) => MO[+k.slice(5, 7) - 1] ?? k)} /></Card>;
+  const wk = <Card title="Weekly P&L by account" grow><Chart option={stack(weeks, (k) => day(k)?.slice(4) ?? k)} /></Card>;
+  const dd = obj(d.review?.drawdown);
+  const ddc = <Card title="Drawdown from peak"><div className="stats4">{Object.entries(dd).map(([k, v]: [string, J]) => <Stat key={k} k={k} v={pct(isNum(v) ? v : v?.pct ?? v?.dd_pct ?? v?.now, true)} cls="dn" />)}</div></Card>;
+  return wide ? <div className="grid2"><div className="col fill">{cal}{ddc}</div><div className="col fill">{mo}{wk}</div></div> : <div className="col fill">{cal}{mo}</div>;
+}
+
+function Edge({ d, wide }: P) {
+  const r = obj(d.review), ov = obj(r.overview), dis = obj(r.discipline);
+  const edge = arr(r.edge).filter((e) => e.strategy);
+  const bars = (
+    <Card title="Expectancy per trade (R) by strategy" grow>
+      <Chart option={{
+        grid: { left: 70, right: 30, top: 4, bottom: 16 }, tooltip: { trigger: "axis", formatter: (p: J) => { const e = edge[p[0].dataIndex]; return `${e.strategy}: ${num(e.expectancy_r, 2)} R · n ${e.n} · win ${pct(e.win_rate * 100, false, 0)}<br/>${e.judge ?? ""}`; } },
+        xAxis: { type: "value" }, yAxis: { type: "category", data: edge.map((e) => e.strategy), axisLabel: { fontSize: 10 } },
+        series: [{ type: "bar", data: edge.map((e) => ({ value: e.expectancy_r, itemStyle: { color: (e.expectancy_r ?? 0) >= 0 ? css("--green") : css("--red"), borderRadius: 2 } })),
+          barMaxWidth: 18, label: { show: true, position: "right", fontSize: 9, color: css("--dim"), textBorderWidth: 0, formatter: (p: J) => `n ${edge[p.dataIndex].n}` } }],
+      }} />
+    </Card>
+  );
+  const tiles = (
+    <Card title="Closed trades"><div className="stats4">
+      <Stat k="Trades" v={num(ov.n)} sub={`${ov.open ?? "?"} open`} />
+      <Stat k="Win rate" v={pct((ov.win_rate ?? NaN) * 100, false, 0)} />
+      <Stat k="Total P&L" v={pnl(ov.pnl)} cls={signClass(ov.pnl)} />
+      <Stat k="Rules followed" v={pct((dis.rate ?? NaN) * 100, false, 0)} sub={`${num(dis.mean_r_followed, 2) ?? MISSING} R vs ${num(dis.mean_r_broken, 2) ?? MISSING} R broken`} />
+    </div></Card>
+  );
+  const curve = arr(ov.curve);
+  let run = 0;
+  const cum = curve.map((p) => (run += p.v ?? 0));
+  const cc = (
+    <Card title="Closed-trade P&L, running total" grow>
+      <Chart option={{
+        grid: { left: 46, right: 6, top: 8, bottom: 20 }, tooltip: { trigger: "axis", valueFormatter: (x: number) => pnl(x) ?? "" },
+        xAxis: { type: "category", data: curve.map((p) => p.d), axisLabel: { formatter: (s: string) => day(s)?.slice(4) ?? s } },
+        yAxis: { type: "value", axisLabel: { formatter: (x: number) => `${Math.round(x / 1000)}k` } },
+        series: [{ type: "line", data: cum, lineStyle: { color: css("--violet") }, areaStyle: { opacity: 0.1 } }],
+      }} />
+    </Card>
+  );
+  return wide ? <div className="grid2"><div className="col fill">{tiles}{bars}</div><div className="col fill">{cc}</div></div> : <div className="col fill">{tiles}{bars}</div>;
+}
+
+function Journal({ d, wide }: P) {
+  const r = obj(d.review);
+  const [s, set] = useSub<"recent" | "due">("journal", "recent");
+  return (
+    <div className="col fill">
+      <Pills value={s} on={set} options={[{ id: "recent", label: "Recent closes" }, { id: "due", label: "Reviews due", n: arr(r.due).length }]} />
+      {s === "recent" ? (
+        <Paged items={arr(r.recent)} rowH={46} cols={wide ? 2 : 1} render={(t, i) => (
+          <div key={i} className="jrow"><div className="tr-top"><b>{t.strategy ?? "?"} · {t.ticker}</b><span className={`num ${signClass(t.pnl)}`}>{pnl(t.pnl) ?? MISSING}</span></div>
+            <div className="dim tiny">closed {day(t.close) ?? "?"} · {t.dit ?? "?"} days · {isNum(t.ret) ? pct(t.ret * (Math.abs(t.ret) < 2 ? 100 : 1), true) : ""}{t.adjustments ? ` · ${t.adjustments} adj` : ""}</div></div>
+        )} empty="No closed trades in the PC copy." />
+      ) : (
+        <Paged items={arr(r.due)} rowH={44} cols={wide ? 2 : 1} render={(x, i) => (
+          <div key={i} className="jrow"><div className="tr-top"><b>{x.strategy} · {x.ticker}</b><span className="dim">{day(x.exit)}</span></div>
+            <div className="tiny">{arr(x.why).map((w: string) => <Chip key={w} t="warn">{w}</Chip>)}</div></div>
+        )} empty="No journal reviews due." />
+      )}
+    </div>
+  );
+}
+
+export function Review(p: P) {
+  const [s, set] = useSub<"pnl" | "edge" | "journal">("review", "pnl");
+  return (
+    <div className="screen">
+      <Pills value={s} on={set} options={[{ id: "pnl", label: "P&L" }, { id: "edge", label: "Edge" }, { id: "journal", label: "Journal" }]} />
+      {s === "pnl" && <PnL {...p} />}
+      {s === "edge" && <Edge {...p} />}
+      {s === "journal" && <Journal {...p} />}
+    </div>
+  );
+}

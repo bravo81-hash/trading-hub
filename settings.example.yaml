@@ -59,3 +59,10 @@ risk:
     ids:A14: null         # A14 ids per ticker and account (null = the rule page's 4)
     move: 5               # % index move for the stress limit
   # demo_inputs: backend/tests/fixtures/c3_book.json   # synthetic book for demo mode / screenshots only
+
+phone:
+  # Phone companion (System → Phone). The hub pushes an encrypted copy to a PRIVATE GitHub repository; the phone app
+  # (https://<owner>.github.io/trading-hub/phone/) reads it when the PC is off. Token and key live in the OS keyring.
+  enabled: false
+  repo: ""            # owner/name of the private sync repository
+  every_min: 10

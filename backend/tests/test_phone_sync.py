@@ -1,0 +1,170 @@
+"""Phone companion sync (phone/): encryption, the phone copy's shape, the inbox and one full cycle against a fake repo."""
+import json
+
+import pytest
+
+from trading_hub.phone import crypt, payload, service
+
+
+@pytest.fixture
+def secrets(monkeypatch):
+    box = {}
+    monkeypatch.setattr(crypt, "secret_get", lambda n: box.get(n))
+    monkeypatch.setattr(crypt, "secret_set", lambda n, v: box.__setitem__(n, v) or "file")
+    return box
+
+
+def test_encrypt_round_trip_and_wrong_key():
+    k = crypt.new_key()
+    blob = crypt.encrypt({"a": 1, "s": "héllo"}, k)
+    assert blob["v"] == "hub-phone/1" and "héllo" not in json.dumps(blob)
+    assert crypt.decrypt(blob, k) == {"a": 1, "s": "héllo"}
+    with pytest.raises(Exception):
+        crypt.decrypt(blob, crypt.new_key())
+
+
+def test_secret_file_fallback(monkeypatch):
+    import builtins
+    real = builtins.__import__
+    monkeypatch.setattr(builtins, "__import__", lambda n, *a, **k: (_ for _ in ()).throw(ImportError()) if n == "keyring" else real(n, *a, **k))
+    assert crypt.secret_set("phone_key", "abc") == "file"
+    assert crypt.secret_get("phone_key") == "abc"
+    with pytest.raises(ValueError):
+        crypt.secret_set("smtp", "x")
+
+
+RAW = {
+    "shell": {"session": "closed", "token": "SECRET-TOKEN", "tws": {"connected": True, "mode": "live"}, "accounts": ["MGN"]},
+    "pnl": {"today": {"session": "2026-12-18", "accounts": {"MGN": {"nav": 221868.26, "nav_change": 1365.0, "currency": "AUD",
+                                                                    "by_ticker": {"SPX": {"daily": -1537.6}, "RUT": {"daily": 150.3}}}}},
+            "history": {"accounts": ["MGN"], "weeks": [{"key": "2026-12-14", "days": ["2026-12-14", "2026-12-15"],
+                                                         "acct": {"MGN": {"pnl": 5523.4, "pct": 2.55, "end_nav": 221868.26, "daily": [100.0, -50.5]}}}],
+                        "months": []}},
+    "risk/trades": {"trades": [{"id": "MGN:221", "status": "ok", "model": True, "xs": [i / 100 - 0.4 for i in range(81)],
+                                "levels": list(range(81)), "steps": [{"label": "T+0", "days": 0, "ys": [float(i) for i in range(81)]}],
+                                "trade": {"id": "MGN:221", "name": "8 JAN.F49.MGN.RUT - 2 LOTS", "account": "MGN", "pnl_now": 272.58,
+                                          "total_pct": 7.2, "unquoted": ["2560P IB model"], "legs": [{"qty": -2, "strike": 2560.0, "right": "P"}]},
+                                "greeks": {"delta": -1.43}}]},
+    "risk/plans": {"plans": [{"id": "MGN:221", "plan": {"label": "Take profit", "tp": 7, "stop": -10, "secret_field": 1}}]},
+    "review/journal": {"missing": "HTTP 500: boom"},
+}
+
+
+def test_shape_picks_fields_never_the_token():
+    d = payload.shape(RAW)
+    text = json.dumps(d)
+    assert "SECRET-TOKEN" not in text and "secret_field" not in text
+    assert d["hub"]["tws"] == "live"
+    assert d["pnl"]["accounts"][0]["by_ticker"][0] == {"t": "SPX", "pnl": -1537.6}
+    assert [r["d"] for r in d["pnl"]["days"]] == ["2026-12-14", "2026-12-15"]
+    t = d["trades"][0]
+    assert len(t["xs"]) == 41 and len(t["steps"][0]["ys"]) == 41 and t["xs"][-1] == pytest.approx(0.4)
+    assert t["plan"] == {"label": "Take profit", "tp": 7, "stop": -10} and t["unquoted"] == 1
+    assert d["missing"]["review/journal"].startswith("HTTP 500")  # missing stays missing
+
+
+def test_store_note_refuses_unknown_kinds():
+    assert service.store_note({"id": "n1", "kind": "note", "text": "check RUT fly at open", "ref": "MGN:221"})
+    assert not service.store_note({"id": "n2", "kind": "order", "text": "buy"})
+    assert not service.store_note({"kind": "note"})
+    rows = service.inbox()
+    assert [r["id"] for r in rows] == ["n1"] and rows[0]["ref"] == "MGN:221"
+    assert service.mark_done("n1") and service.inbox(open_only=True) == []
+
+
+class FakeRepo:
+    instances = []
+
+    def __init__(self, repo, token):
+        self.repo, self.pushed, self.deleted = repo, [], []
+        self.files = {}
+        FakeRepo.instances.append(self)
+
+    def ensure_ready(self):
+        return {"private": True}
+
+    def list_inbox(self):
+        return [{"name": p.split("/")[-1], "path": p, "sha": "s"} for p in self.files]
+
+    def read(self, path):
+        return self.files[path]
+
+    def delete(self, path, sha):
+        self.deleted.append(path)
+
+    def push_snapshot(self, text):
+        self.pushed.append(text)
+        return "c"
+
+
+def test_full_cycle(secrets, monkeypatch):
+    monkeypatch.setattr(service, "Repo", FakeRepo)
+    monkeypatch.setattr(service, "collect", lambda: RAW)
+    assert service.sync()["ok"] is False  # not set up
+    from trading_hub import state
+    state.get().settings["phone"] = {"enabled": True, "repo": "me/hub-phone-sync"}
+    secrets["phone_github"] = "tok"
+    secrets["phone_key"] = k = crypt.new_key()
+    note = crypt.encrypt({"id": "p1", "kind": "watch", "text": "", "ref": "NVDA", "created": "2026-12-19T06:00:00Z"}, k)
+    FakeRepo.instances.clear()
+    orig = FakeRepo.__init__
+
+    def init(self, repo, token):
+        orig(self, repo, token)
+        self.files = {"inbox/p1.json": json.dumps(note), "inbox/bad.json": "{not json"}
+    monkeypatch.setattr(FakeRepo, "__init__", init)
+    r = service.sync()
+    assert r["ok"] and r["pushed"], r
+    repo = FakeRepo.instances[-1]
+    assert sorted(repo.deleted) == ["inbox/bad.json", "inbox/p1.json"]  # unreadable notes are dropped, not retried forever
+    sent = crypt.decrypt(json.loads(repo.pushed[0]), k)
+    assert sent["inbox"][0]["ref"] == "NVDA" and sent["hub"]["tws"] == "live"
+    assert service.sync(force=False)["pushed"] is False  # unchanged copy is not pushed again
+
+
+def test_leak_gate_blocks_account_ids(secrets, monkeypatch):
+    from trading_hub import state
+    raw = {**RAW, "shell": {**RAW["shell"], "accounts": ["U1234567"]}}
+    monkeypatch.setattr(service, "collect", lambda: raw)
+    state.get().settings["accounts"] = {}
+    d = service.build()  # unknown IDs are scrubbed to acct-xN by the scrubber, so nothing leaks
+    assert "U1234567" not in json.dumps(d)
+
+
+def test_public_repo_refused(secrets, monkeypatch):
+    from trading_hub import state
+
+    class Public(FakeRepo):
+        def ensure_ready(self):
+            return {"private": False}
+    monkeypatch.setattr(service, "Repo", Public)
+    monkeypatch.setattr(service, "collect", lambda: RAW)
+    state.get().settings["phone"] = {"repo": "me/open"}
+    secrets.update(phone_github="t", phone_key=crypt.new_key())
+    r = service.sync()
+    assert not r["ok"] and "public" in r["error"]
+
+
+def test_pair_link_carries_secrets_in_fragment(secrets):
+    from trading_hub import state
+    with pytest.raises(ValueError):
+        service.pair_link()
+    state.get().settings["phone"] = {"repo": "me/hub-phone-sync"}
+    secrets.update(phone_github="tok", phone_key="k" * 43)
+    u = service.pair_link()["url"]
+    assert u.startswith("https://bravo81-hash.github.io/trading-hub/phone/#pair=") and "tok" not in u.split("#")[0]
+
+
+def test_routes(secrets):
+    from fastapi.testclient import TestClient
+
+    from trading_hub.app import app
+    from trading_hub.core import security
+    c = TestClient(app, base_url="http://localhost:8800")
+    assert c.get("/api/phone/status").json()["ready"] is False
+    assert c.post("/api/phone/pair").status_code == 403  # token needed
+    h = {"X-Hub-Token": security.TOKEN}
+    r = c.post("/api/phone/setup", json={"repo": "me/hub-phone-sync", "token": "tok"}, headers=h)
+    assert r.status_code == 200 and r.json()["ready"] is True
+    assert "#pair=" in c.post("/api/phone/pair", headers=h).json()["url"]
+    assert c.post("/api/phone/setup", json={"repo": "not a repo"}, headers=h).status_code == 422

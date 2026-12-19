@@ -1,0 +1,40 @@
+name: Phone app (GitHub Pages)
+# Publishes the phone companion's static files (frontend/src/phone, no data) to
+# https://<owner>.github.io/trading-hub/phone/. The phone reads its data from the PRIVATE sync repository, encrypted.
+on:
+  push:
+    branches: [main]
+    paths: ["frontend/**", ".github/workflows/phone-pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency: { group: pages, cancel-in-progress: true }
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: frontend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: npm ci
+      - run: npm run build:phone
+      - run: |
+          mkdir -p ../_site/phone
+          cp -r dist-phone/. ../_site/phone/
+          printf '<!doctype html><meta http-equiv="refresh" content="0; url=phone/">' > ../_site/index.html
+          touch ../_site/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: _site }
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: "${{ steps.d.outputs.page_url }}phone/" }
+    steps:
+      - id: d
+        uses: actions/deploy-pages@v4

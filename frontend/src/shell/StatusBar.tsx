@@ -83,6 +83,9 @@ export function StatusBar({ shell, fresh, account, setAccount, findAge }: { shel
       {unconfirmed.length > 0 && (
         <TipChip className="chip unconfirmed" label={unconfirmedLabel(unconfirmed)} tip={unconfirmedTitle(unconfirmed)} />
       )}
+      {(shell?.phone_notes ?? 0) > 0 && (
+        <a className="chip warn" href="#system/phone" title="Notes written on the phone companion while the PC was off">📱 {shell!.phone_notes} phone note{shell!.phone_notes === 1 ? "" : "s"}</a>
+      )}
       {shell && !shell.configured && <span className="chip warn" title="Copy settings.example.yaml to settings.local.yaml and fill in account IDs">Not configured</span>}
       <span className="sep" />
       <Sources fresh={fresh} />

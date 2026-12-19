@@ -13,6 +13,7 @@ from trading_hub.api import alerts as alerts_api
 from trading_hub.api import desk as desk_api
 from trading_hub.api import index as index_api
 from trading_hub.api import market as market_api
+from trading_hub.api import phone as phone_api
 from trading_hub.api import pnl as pnl_api
 from trading_hub.api import positions as positions_api
 from trading_hub.api import review as review_api
@@ -50,7 +51,8 @@ async def lifespan(_: FastAPI):
     cycles = [loop.create_task(positions_api.loop()), loop.create_task(risk_api.loop()),
               loop.create_task(pnl_api.loop()), loop.create_task(stocks_api.iv_loop()),  # E5 daily IV sweep
               loop.create_task(update.loop()),  # N3 timer
-              loop.create_task(index_api.auto_loop())]  # live Index board in market hours
+              loop.create_task(index_api.auto_loop()),  # live Index board in market hours
+              loop.create_task(phone_api.service.loop())]  # phone companion sync (off until set up)
     if st.tws:  # surface recorder (E2, 15:40 ET) only runs when TWS is enabled
         cycles.append(loop.create_task(market_service.recorder_loop(st)))
     try:
@@ -78,6 +80,7 @@ app.include_router(alerts_api.router)  # TradingView alert inbox (read-only)
 app.include_router(session_api.router)  # Session: guided last-hour workflow
 app.include_router(decision_api.router)  # 11 Dec: the one verdict every tab shows (snapshot.py)
 app.include_router(stage_api.router)  # C10 Stage (tickets only; orders are placed by the staging process)
+app.include_router(phone_api.router)  # 19 Dec: phone companion sync
 app.include_router(workspaces_api.router)  # 18 Dec: Markets / Index / Stocks workspaces + /desk
 # Added first so it sits inside localhost_only: the host check runs before any kept answer is served.
 app.middleware("http")(respcache.middleware)
@@ -133,6 +136,7 @@ def shell() -> dict:
         "staging_enabled": bool(s.get("staging", {}).get("enabled", False)),
         "configured": configured,  # False until settings.local.yaml has real account IDs
         "unconfirmed_closes": _unconfirmed_closes(st),
+        "phone_notes": _phone_notes(),  # 19 Dec: open notes written on the phone companion
         "snapshot": _snapshot(st),   # 11 Dec: the decision snapshot's id; the page reloads every panel when it moves
         "token": security.TOKEN,
     }
@@ -144,6 +148,13 @@ def _snapshot(st) -> dict | None:
         return snapshot.peek(st)
     except Exception:  # noqa: BLE001 - the shell must answer; the panels say what is missing
         return None
+
+
+def _phone_notes() -> int:
+    try:
+        return len(phone_api.service.inbox(200, open_only=True))
+    except Exception:  # noqa: BLE001 - the shell must answer
+        return 0
 
 
 def _unconfirmed_closes(st) -> list[dict]:

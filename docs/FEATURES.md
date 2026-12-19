@@ -243,6 +243,7 @@ Overlap: four different "see it elsewhere" mechanisms (L1–L4).
 | N7 | Dark/light theme toggle | OD; TM dark only; Streamlit defaults for PV/FLY | |
 | N8 | Self-updater | OD `desk/updater.py` | OD only |
 | N9 | OD behaviour settings: `auto_update.enabled` + `open_min/closed_min/surface_min`, `record.time_et`, `risk.stress.limit_pct/cap_pct`, `risk.cash_flows[]` (manual deposits/withdrawals into NAV/P&L), `config.local.json` overrides (`account_map`, `account_labels`, `name_fixes`) | OD `config.json`, `config.local.json` | Account IDs not copied. |
+| N10 | Phone companion (19 Dec 2026, new): read-only phone app (Galaxy Fold folded/unfolded) fed by an encrypted copy the hub pushes to a private GitHub repo; phone notes, flags and watch adds come back to System → Phone | hub `phone/`, `api/phone.py`, `frontend/src/phone/` | new |
 
 ---
 

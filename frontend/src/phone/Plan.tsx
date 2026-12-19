@@ -1,0 +1,101 @@
+import { day, num, pct } from "../ui/fmt";
+import { Chart, css, Spark } from "./chart";
+import type { J } from "./data";
+import { arr, isNum, obj } from "./h";
+import { Card, Chip, Dot, MISSING, Paged, Pills, useSub } from "./ui";
+
+type P = { d: J; wide: boolean; onNote: (ref: string, kind?: "note" | "flag" | "watch") => void };
+
+function Verdict({ d, wide }: P) {
+  const dec = obj(d.decision), v = obj(dec.verdict), rd = obj(dec.readiness);
+  const checks = arr(d.session?.checks);
+  const fams = arr(dec.families);
+  const risk = isNum(rd.risk) ? rd.risk : null, base = isNum(rd.base) ? rd.base : null;
+  const head = (
+    <Card className={`verdict t-${v.tone ?? "n"}`} title="Verdict" right={<b>{v.size ?? ""}</b>}>
+      <div className="vlabel"><Dot t={v.tone} /> {v.label ?? MISSING}</div>
+      <p className="vwhy">{v.why}</p>
+      {risk != null && base != null && (
+        <div className="rrisk"><span className="dim tiny">5-day 5% drop odds now {pct(risk, false, 0)} vs usual {pct(base, false, 0)}</span>
+          <div className="pl-bar"><b className={risk > base * 1.5 ? "r" : "a"} style={{ width: `${Math.min(100, risk * 2)}%` }} /><i style={{ left: `${Math.min(100, base * 2)}%` }} /></div>
+          <span className="dim tiny">{rd.why}</span></div>
+      )}
+    </Card>
+  );
+  const ck = (
+    <Card title="Session checks (as the PC last saw them)" grow>
+      <Paged items={checks} rowH={40} cols={wide ? 1 : 2} render={(c) => (
+        <div key={c.id} className="check"><Dot t={c.state} /><div><b>{c.label}</b><span className="dim tiny">{c.value}{c.asof ? ` · ${c.asof}` : ""}</span></div></div>
+      )} />
+    </Card>
+  );
+  const fam = (
+    <Card title="Strategy families" grow>
+      <Paged items={fams} rowH={52} render={(f) => (
+        <div key={f.family} className="fam"><div className="tr-top"><b><Dot t={f.state} /> {f.label}</b><span>{f.size}</span></div>
+          <div className="syms">{Object.entries(obj(f.by_sym)).map(([s, x]: [string, J]) => <Chip key={s} t={x.state}>{s}: {x.size}</Chip>)}</div></div>
+      )} />
+    </Card>
+  );
+  return wide ? <div className="grid2"><div className="col fill">{head}{ck}</div><div className="col fill">{fam}</div></div> : <div className="col fill">{head}{ck}{fam}</div>;
+}
+
+function Index({ d, wide }: P) {
+  const cards = arr(d.decision?.cards), cells = arr(d.index?.cells);
+  const ch = obj(d.session?.charts), spx = arr(ch.spx), band = obj(ch.band);
+  const chart = (
+    <Card title="SPX, 60 sessions, ±1 SD week" right={<span className="dim">VIX {num(band.vix, 1)}</span>} grow>
+      <Chart option={{
+        grid: { left: 44, right: 8, top: 8, bottom: 20 }, tooltip: { trigger: "axis" },
+        xAxis: { type: "category", data: spx.map((p) => p[0]), axisLabel: { formatter: (s: string) => day(s)?.slice(4) ?? s } },
+        yAxis: { type: "value", scale: true },
+        series: [{ type: "line", data: spx.map((p) => p[1]), lineStyle: { color: css("--blue") },
+          markArea: isNum(band.spot) && isNum(band.sd_week) ? { silent: true, itemStyle: { color: css("--blue"), opacity: 0.08 }, data: [[{ yAxis: band.spot - band.sd_week }, { yAxis: band.spot + band.sd_week }]] } : undefined }],
+      }} />
+    </Card>
+  );
+  const list = (
+    <Card title="Index candidates" right={<span className="dim">{d.index?.model ? "model prices" : "live chain"}</span>} grow>
+      <Paged items={cards.length ? cards : cells} rowH={66} render={(c, i) => (
+        <div key={c.id ?? i} className="icard"><div className="tr-top"><b><Dot t={c.state ?? (c.checks_ok ? "ok" : "fail")} /> {c.label ?? `${c.sym} ${c.structure}`}</b><span>{c.size ?? (c.rank ? `#${c.rank}` : "")}</span></div>
+          <div className="dim tiny">{c.what ?? c.best?.label ?? ""}{isNum(c.score) ? ` · score ${c.score}` : ""}</div>
+          <div className="tiny">{c.why ?? (c.checks_n ? `${c.checks_passed}/${c.checks_n} checks` : "")}</div></div>
+      )} empty="No Index candidates in the PC copy." />
+    </Card>
+  );
+  return wide ? <div className="grid2"><div className="col fill">{list}</div><div className="col fill">{chart}</div></div> : <div className="col fill">{chart}{list}</div>;
+}
+
+function Ideas({ d, wide, onNote }: P) {
+  const rows = arr(d.stocks?.ideas);
+  const counts = obj(d.stocks?.idea_counts), rg = obj(d.stocks?.regime);
+  return (
+    <div className="col fill">
+      <div className="rowx">{Object.entries(counts).map(([k, v]) => <Chip key={k} t={k === "Take" ? "ok" : k === "Watch" ? "warn" : "n"}>{k} {String(v)}</Chip>)}
+        <span className="dim tiny">{rg.label ? `${rg.label} · ` : ""}{d.stocks?.ideas_at ?? ""}</span></div>
+      <Paged items={rows} rowH={92} cols={wide ? 2 : 1} render={(r) => {
+        const sg = obj(r.signal);
+        return (
+          <div key={r.ticker} className="idea">
+            <div className="tr-top"><b>{r.ticker}</b><Chip t={r.verdict === "Take" ? "ok" : r.verdict === "Watch" ? "warn" : "n"}>{r.verdict ?? r.state}</Chip><span className="num">{num(r.close, 2)}</span></div>
+            <div className="idea-mid"><Spark ys={arr(sg.spark)} w={96} h={28} /><div className="tiny"><b>{sg.setup ?? r.state}</b><br /><span className="dim">{sg.one_line ?? ""}</span></div></div>
+            <div className="tr-bot"><span className="dim tiny">{r.best?.label ?? r.best?.name ?? r.verdict_why ?? ""}</span>
+              <button className="plink" onClick={() => onNote(r.ticker, "watch")}>+ watch</button></div>
+          </div>
+        );
+      }} empty="No ideas in the PC copy." />
+    </div>
+  );
+}
+
+export function Plan(p: P) {
+  const [s, set] = useSub<"verdict" | "index" | "ideas">("plan", "verdict");
+  return (
+    <div className="screen">
+      <Pills value={s} on={set} options={[{ id: "verdict", label: "Verdict" }, { id: "index", label: "Index" }, { id: "ideas", label: "Stock ideas", n: obj(p.d.stocks?.idea_counts).Take }]} />
+      {s === "verdict" && <Verdict {...p} />}
+      {s === "index" && <Index {...p} />}
+      {s === "ideas" && <Ideas {...p} />}
+    </div>
+  );
+}
