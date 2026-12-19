@@ -64,7 +64,9 @@ export function combosFor(strategy: string, label: string, legs: Leg[]): Combo[]
     const puts = legs.filter((l) => l.right === "P");
     const calls = legs.filter((l) => l.right === "C");
     if (puts.length === 3 && calls.length === 2) {
-      return [{ name: "Put fly", legs: puts }, { name: hedgeLabel(calls), legs: calls }];
+      // Name it a fly only when it is one (3 puts, one expiry); a closing 3P+2C that is not a fly still splits.
+      const oneExp = new Set(puts.map((l) => String(l.expiry).replace(/-/g, "").slice(0, 8))).size === 1;
+      return [{ name: oneExp ? "Put fly" : "Put side", legs: puts }, { name: hedgeLabel(calls), legs: calls }];
     }
     const tag = `${strategy} ${label}`.toLowerCase();
     if (strategy === "fly" || tag.includes("fly")) {

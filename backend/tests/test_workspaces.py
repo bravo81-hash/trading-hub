@@ -334,15 +334,17 @@ def test_startup_positions_only_refresh_while_chains_stay_off(monkeypatch):
     assert U.positions_only_plan(st) is None
 
 
-def test_workspaces_endpoints_use_respcache_and_bypass_on_refresh(client):
-    # First cold call settles initial freshness generation; next call populates respcache.
-    assert client.get("/api/workspaces/markets").status_code == 200
-    r1 = client.get("/api/workspaces/markets")
-    assert r1.status_code == 200 and r1.headers.get("x-hub-cache") != "hit"
-    r2 = client.get("/api/workspaces/markets")
-    assert r2.status_code == 200 and r2.headers.get("x-hub-cache") == "hit"
-    r3 = client.get("/api/workspaces/markets?refresh=true")
-    assert r3.status_code == 200 and r3.headers.get("x-hub-cache") != "hit"
+def test_workspaces_cache_skips_live_book_views_and_bypasses_on_refresh(client):
+    # Cached: a slow screen view. Two calls settle the freshness generation, the third is a kept copy.
+    for _ in range(2):
+        assert client.get("/api/workspaces/index/new?account=MGN").status_code == 200
+    assert client.get("/api/workspaces/index/new?account=MGN").headers.get("x-hub-cache") == "hit"
+    assert client.get("/api/workspaces/index/new?account=MGN&refresh=true").headers.get("x-hub-cache") != "hit"
+    # Never cached: views with live marks, exit alerts and the TWS pill.
+    for path in ("/api/workspaces/markets", "/api/workspaces/index/manage", "/api/workspaces/stocks/manage"):
+        for _ in range(3):
+            r = client.get(path)
+            assert r.status_code == 200 and r.headers.get("x-hub-cache") != "hit", path
 
 
 def test_stocks_screen_uses_bulk_bars_and_screen_cache(client):
