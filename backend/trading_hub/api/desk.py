@@ -120,3 +120,16 @@ def get_badges() -> dict:
     except Exception:  # noqa: BLE001
         out["stage"] = None
     return out
+
+
+@router.get("/live-positions")
+def get_live_positions() -> dict:
+    """Visual Lab bridge (19 Dec 2026): the hub's cached open trades (Risk inputs + Manage plans) in the
+    Desk Visual Lab's shape. Read-only: reads the cache only, never TWS, never staging. Empty, never 500."""
+    from trading_hub.desk import live_positions
+    try:
+        return _clean(live_positions.live_positions(state.get()))
+    except Exception:  # noqa: BLE001 - the Desk page must never see a 500 here
+        log.exception("desk live-positions failed")
+        return {"status": "empty", "as_of": None, "spot_live": False, "demo": False, "trades": [],
+                "why": "Live positions unavailable right now."}
