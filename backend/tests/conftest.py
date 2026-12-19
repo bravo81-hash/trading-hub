@@ -40,3 +40,7 @@ def _no_internet(monkeypatch):
             raise requests.exceptions.ConnectionError(f"internet is off in tests: {req.url[:80]}")
         return real(self, req, *a, **k)
     monkeypatch.setattr(requests.adapters.HTTPAdapter, "send", send)
+    # GET /api/desk/heads starts a background refresh thread; in tests it outlived the test and wrote to the store
+    # while the next fixture closed it (segfault in CI). Tests of heads.refresh call it directly.
+    from trading_hub.api import desk
+    monkeypatch.setattr(desk, "_refresh_bg", lambda: None)
