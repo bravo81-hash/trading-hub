@@ -172,6 +172,7 @@ def db() -> Db:
             ("2026-11-02", "MSFT", "itm_diag", "MGN", "PASS", 420.0, 60.0, 59.0, 340.0, "2027-12-17", 430.0, "2026-12-04", 6.5, 0.28, -2.1, "demo", "open", "range"))
     for day, mine, app in (("2026-11-16", "quiet", "quiet"), ("2026-11-18", "normal", "quiet"), ("2026-11-20", "rough", "normal")):
         d.write("INSERT INTO market_calls VALUES (?,?,?,?,?)", (day, mine, app, 18.0, stamp))
+    signal_log(d)
     _DB["db"] = d
     return d
 
@@ -200,3 +201,50 @@ def learn_frames(n_tickers=4, n=700, seed=21):
         p["setup"] = np.where(p["SIG_BRK26"], "BRK26", "")
         out[f"DEMO{k}"] = (f, p)
     return out
+
+
+def signal_log(d: Db, start="2026-08-03", end="2026-11-24", seed=17) -> None:
+    """Synthetic ideas, daily marks and fills for the Signal log, written through the same functions the live log uses."""
+    from trading_hub.core import clock
+
+    from . import signals as SG
+    rng = np.random.default_rng(seed)
+    kinds = [("a14:SPX", "A14 put BWB", "SPX", 9000, 0.4, 2.2), ("f49:RUT", "F49 tent", "RUT", 6000, 0.5, 2.6),
+             ("stock:bull_put", "Bull put spread", "XYZ", 380, 0.2, 6.0), ("stock:bull_call", "Bull call spread", "QRS", 210, -0.4, 7.0)]
+    for i, day in enumerate(x for x in _bdays(start, end) for _ in range(2)):      # two ideas a day
+        at = dt.datetime.combine(dt.date.fromisoformat(day), dt.time(15, 5), tzinfo=clock.ET)
+        rule, label, sym, risk, drift, vol = kinds[i % 4]
+        index = sym in ("SPX", "RUT")
+        take = i % 12 != 4 and i % 12 != 9
+        k = float(round((6500 if sym == "SPX" else 2400 if sym == "RUT" else 100) * (1 + rng.normal(0, 0.02)), 0))
+        exp = (dt.date.fromisoformat(day) + dt.timedelta(days=45)).strftime("%Y%m%d")
+        w = 100 if index else 5
+        half = 0.4 if index else 0.05
+        px = (risk / 300 + 4, 4.0)
+        right, step = ("C", w) if rule == "stock:bull_call" else ("P", -w)
+        legs = [{"qty": q, "right": right, "strike": k + j * step, "expiry": exp, "tradingClass": sym + ("W" if index else ""), "bid": round(p - half, 2), "ask": round(p + half, 2)}
+                for j, (q, p) in enumerate(zip((1, -1), px))]
+        SG.add(d, source="index" if index else "stocks", rule=rule, sym=sym, name=f"{label} · {sym} {k:g}/{k + step:g}{right}", legs=legs,
+               state=("passes" if index else "take") if take else ("fails" if index else "watch"), take=take, track=index or take,
+               entry={"max_loss": float(risk), "max_profit": float(risk) * 1.4}, exits={"card": "A14" if index else "Stocks", "tp": 4, "stop": -6, "time_dte": 21},
+               inputs={"label": label, "spot": k, "vix": round(float(rng.normal(17, 1.5)), 2), "term": round(float(rng.normal(0.88, 0.03)), 3),
+                       "gates": [{"name": "VIX/VIX3M", "ok": take, "value": 0.88 if take else 0.97}]}, now=at)
+        if take and i % 3 == 0:
+            fills = [{"account": "MGN", "side": "BOT" if lg["qty"] > 0 else "SLD", "shares": 1, "strike": lg["strike"], "right": right, "expiry": exp,
+                      "tradingClass": lg["tradingClass"], "secType": "OPT", "commission": 1.36, "time": (at + dt.timedelta(minutes=9)).isoformat(),
+                      "price": round((lg["bid"] + lg["ask"]) / 2 + (0.5 if lg["qty"] > 0 else -0.5) * half * float(rng.uniform(0.2, 1.1)), 2)} for lg in legs]
+            SG.match_fills(d, {"fills_today": fills}, at + dt.timedelta(minutes=10))
+            if i % 6 == 0:
+                out = at + dt.timedelta(minutes=40)
+                SG.match_fills(d, {"fills_today": fills + [{**f, "side": "SLD" if f["side"] == "BOT" else "BOT", "price": round(f["price"] + float(rng.normal(0, 0.4)), 2),
+                                                            "time": out.isoformat()} for f in fills]}, out)
+        for s in SG.open_tracked(d):
+            if s["day"] == day or i % 2:
+                continue
+            days = (dt.date.fromisoformat(day) - dt.date.fromisoformat(s["day"])).days
+            g = np.random.default_rng(s["id"])
+            pct = float(np.cumsum(g.normal(next(x[4] for x in kinds if x[0] == s["rule"]) / (1 if s["take"] else -2), next(x[5] for x in kinds if x[0] == s["rule"]) / 2, days + 1))[-1])
+            shift = pct / 100 * s["entry"]["max_loss"] / 100
+            rows = {SG.tws_leg(lg): {"bid": round(max(0.0, lg["bid"] + (shift if lg["qty"] > 0 else 0)), 2), "ask": round(max(0.05, lg["ask"] + (shift if lg["qty"] > 0 else 0)), 2)}
+                    for lg in s["legs"]}
+            SG.mark(d, s, rows, at + dt.timedelta(minutes=45), spot=s["inputs"]["spot"], term=0.88)

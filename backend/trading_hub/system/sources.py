@@ -42,10 +42,11 @@ ROWS: list[tuple[str, str, str, str | None, str | None, str]] = [
     ("iv_sweep", "Stock IV sweep", "Yahoo", None, "iv_sweep", "IV rank / percentile (runs by itself after the close)"),
     ("ishares", "iShares IWM holdings", "Web", None, "ishares", "Russell universe (weekly)"),
     ("recorder", "Surface recorder", "TWS", None, "recorder", "Vol surface history"),
+    ("signal_log", "Signal log", "File", None, "signal_log", "Review → Signal log"),
     ("stooq", "Stooq", "Web", None, "stooq", "Fallback closes"),
     ("review_backtest", "Backtest (model)", "File", None, "review_backtest", "Review → Backtest (manual)"),
 ]
-OPTIONAL = {"review_backtest"}   # manual tools: never fetched reads "optional" even before their module registers
+OPTIONAL = {"review_backtest", "signal_log"}   # manual tools: never fetched reads "optional" even before their module registers
 DAILY = {"yahoo", "cboe", "stocks_bars", "breadth", "macro"}   # daily data: judged by sessions behind
 CBOE_CORE = ("VIX", "VIX3M", "VIX9D")
 # 13 Dec (sync audit #2): the "Index & VIX closes" row is judged by these only. MAX(date) over bars_daily let a
