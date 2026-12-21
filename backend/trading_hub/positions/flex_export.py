@@ -258,6 +258,61 @@ def drop_covered_master_fills(others: list[dict], master_fills: list[dict]):
     return others, [f for f in master_fills if side_key(f) not in covered]
 
 
+def _share_remainder(group: list[dict], others: list[dict], clients: dict,
+                     master: str, contract: tuple) -> list[dict]:
+    """Book what the clients' own executions leave of a master order.
+
+    TWS may report one client's allocation and not the other's (21 Dec 2026
+    RUT butterflies: SMSF arrived, the margin account did not), and partial
+    fills of 1 cannot be split whole between two accounts. IBKR books each
+    client at the order's average price, so each remaining client gets one row
+    at the average of what is left. Returns [] unless the clients' unexplained
+    position changes equal the uncovered master quantity exactly.
+    """
+    if len({f.get("side") for f in group}) != 1:
+        return []
+    prices = [float(f.get("price") or 0) for f in group]
+    times = [t for t in (_parse_fill_time(f.get("time")) for f in group) if t]
+    if not times:
+        return []
+
+    def is_copy(f: dict) -> bool:
+        key, when = _option_key(f), _parse_fill_time(f.get("time"))
+        return bool(key and key[1:] == contract and f.get("side") == group[0].get("side")
+                    and not is_advisor_master(key[0]) and when and when >= min(times)
+                    and min(prices) - 1e-6 <= float(f.get("price") or 0) <= max(prices) + 1e-6)
+
+    def shares(rows: list[dict]) -> float:
+        return sum(abs(float(f.get("shares") or 0)) for f in rows)
+
+    def value(rows: list[dict]) -> float:
+        return sum(abs(float(f.get("shares") or 0)) * float(f.get("price") or 0) for f in rows)
+
+    copies = [f for f in others if is_copy(f)]
+    total = shares(group)
+    left = total - shares(copies)
+    wanted = {account: abs(qty) for account, qty in clients.items()}
+    if (left <= 1e-9 or abs(sum(wanted.values()) - left) > 1e-9
+            or any(abs(n - round(n)) > 1e-9 for n in wanted.values())):
+        return []
+    price = round((value(group) - value(copies)) / left, 6)
+    if not min(prices) - 1e-6 <= price <= max(prices) + 1e-6:
+        return []
+    commissions = [f.get("commission") for f in group]
+    last = max(group, key=lambda f: (str(f.get("time") or ""), str(f.get("execId") or "")))
+    exec_id = str(last.get("execId") or "").strip()
+    return [{
+        **last,
+        "account": account,
+        "shares": float(round(n)),
+        "price": price,
+        "commission": (None if any(c is None for c in commissions) else
+                       sum(float(c) for c in commissions) * n / total),
+        "execId": f"{exec_id}/{account}/avg" if exec_id else "",
+        "allocated_from": master,
+    } for account, n in sorted(wanted.items())]
+
+
 def allocate_advisor_fills(fills: list[dict], baseline: dict,
                            positions: dict) -> list[dict]:
     """Move fills booked to an advisor master onto its client accounts.
@@ -268,8 +323,9 @@ def allocate_advisor_fills(fills: list[dict], baseline: dict,
     holds every fill and the client files are empty.  A master's fills for a
     contract are split only when the client accounts' unexplained position
     changes for that contract add up exactly to them, and every share splits
-    whole; otherwise they stay on the master, which keeps it flagged
-    POSSIBLY_INCOMPLETE.
+    whole, or when they equal what the clients' own reported executions leave
+    over (_share_remainder); otherwise they stay on the master, which keeps it
+    flagged POSSIBLY_INCOMPLETE.
     """
     master_fills = [f for f in fills
                     if _option_key(f) and is_advisor_master(f.get("account"))]
@@ -327,6 +383,8 @@ def allocate_advisor_fills(fills: list[dict], baseline: dict,
                         "execId": f"{exec_id}/{account}" if exec_id else "",
                         "allocated_from": master,
                     })
+        if not split and clients:
+            split = _share_remainder(group, others, clients, master, tuple(contract))
         allocated.extend(split or group)
     return allocated
 
