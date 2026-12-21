@@ -600,10 +600,13 @@ async def get_bounce(live: bool = Query(True)) -> dict:
             except Exception as e:  # noqa: BLE001 - shown, never hidden
                 notes.append(f"{t}: TWS bar not read ({type(e).__name__})")
                 continue
-            if bar and pd.Timestamp(bar["date"]) > df.index[-1]:
+            if bar and pd.Timestamp(bar["date"]) >= df.index[-1]:
                 row = pd.DataFrame({"Open": [bar["open"]], "High": [bar["high"]], "Low": [bar["low"]],
                                     "Close": [bar["close"]], "Volume": [bar["volume"]]}, index=[pd.Timestamp(bar["date"])])
-                frames[t] = pd.concat([df, row])
+                # Same date: the saved row is an earlier partial bar from Yahoo (a refresh during the session), so
+                # TWS's forming bar replaces it rather than being dropped.
+                base_df = df.iloc[:-1] if pd.Timestamp(bar["date"]) == df.index[-1] else df
+                frames[t] = pd.concat([base_df, row])
                 live_set.add(t)
     elif live:
         notes.append("TWS not connected: decided on the last saved close, not today's forming bar")
