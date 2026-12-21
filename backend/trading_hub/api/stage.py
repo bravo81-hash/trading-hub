@@ -27,6 +27,7 @@ def get_status() -> dict:
 
 @router.get("/tickets")
 def get_tickets() -> dict:
+    _run(tickets.expire, state.get().settings)
     return {"tickets": _run(tickets.listing), **_run(tickets.status, state.get().settings)}
 
 
@@ -39,7 +40,17 @@ def post_ticket(body: dict = Body(...)) -> dict:
 
 @router.post("/tickets/{tid}/confirm", dependencies=[Depends(security.require_token)])
 def post_confirm(tid: int, body: dict = Body(...)) -> dict:
-    return _run(tickets.confirm, state.get().settings, tid, str(body.get("symbol") or ""), bool(body.get("ticked")))
+    st = state.get()
+    _run(tickets.require_process, st.settings)
+    return _run(tickets.confirm, st.settings, tid, str(body.get("symbol") or ""), body.get("ticked") is True,
+                positions=st.extras.get("positions"))
+
+
+@router.post("/tickets/{tid}/retry", dependencies=[Depends(security.require_token)])
+def post_retry(tid: int) -> dict:
+    """The combos of a failed ticket that never reached TWS, as a new ticket to confirm."""
+    st = state.get()
+    return _run(tickets.retry, st.settings, tid, positions=st.extras.get("positions"))
 
 
 @router.post("/tickets/{tid}/cancel", dependencies=[Depends(security.require_token)])

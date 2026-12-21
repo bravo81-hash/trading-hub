@@ -7,6 +7,7 @@ from __future__ import annotations
 import html
 import os
 import smtplib
+import ssl
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 
@@ -122,7 +123,7 @@ def send(st) -> dict:
     e = st.settings.get("email") or {}
     try:
         with smtplib.SMTP(e.get("smtp_host", "smtp.gmail.com"), int(e.get("smtp_port", 587)), timeout=30) as s:
-            s.starttls()
+            s.starttls(context=ssl.create_default_context())   # checks the server certificate before the password goes
             s.login(m["From"], pw)
             s.sendmail(m["From"], [to_or_err], m.as_string())
     except Exception as exc:  # noqa: BLE001 - reported to the page

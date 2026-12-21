@@ -321,7 +321,7 @@ function LegsStage({ r, account, clash }: { r: J; account: string; clash?: J }) 
       </div>
       {r.blocked
         ? <div className="dn" style={{ fontSize: 13 }}>Can't stage: a leg clashes with a position or the avoid list (see Gates and rules).</div>
-        : <SendToStage combos={combosFor(r.family, r.kind, r.legs)} symbol={r.sym} account={account} strategy={r.family} name={`${r.kind} ${r.sym} ${r.strikes}`} />}
+        : <SendToStage combos={combosFor(r.family, r.kind, r.legs)} symbol={r.sym} account={account} strategy={r.family} name={`${r.kind} ${r.sym} ${r.strikes}`} priceSource={r.price_source} />}
     </div>
   );
 }

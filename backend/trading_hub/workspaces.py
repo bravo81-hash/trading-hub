@@ -318,6 +318,30 @@ def breakevens(levels: list[float], ys: list[float]) -> list[float]:
     return res
 
 
+def terminal(legs: list[dict], entry_usd: float, shares: int = 0, share_cost: float = 0.0) -> dict | None:
+    """Exact expiry extremes of legs that share one expiry: P&L is a straight line between strikes, so it is read at 0,
+    at every strike and from the slope beyond the last one. None when the legs span expiries (that needs a model).
+    22 Dec 2026 (Meta Muse review): min/max over the drawn price range missed any strike outside it, so a short 80 /
+    long 70 put spread at spot 100 showed "max loss +$200"."""
+    if not legs or len({str(lg["expiry"]).replace("-", "")[:8] for lg in legs}) != 1:
+        return None
+
+    def pnl(s: float) -> float:
+        v = sum(lg["qty"] * (max(s - lg["strike"], 0.0) if lg["right"] == "C" else max(lg["strike"] - s, 0.0)) for lg in legs)
+        return v * MULT - entry_usd + shares * (s - share_cost)
+    ks = sorted({float(lg["strike"]) for lg in legs})
+    slope = sum(lg["qty"] for lg in legs if lg["right"] == "C") * MULT + shares
+    pts = [0.0, *ks]
+    ys = [pnl(s) for s in pts]
+    hi, lo = max(ys), min(ys)
+    if slope and ys[-1] * slope < 0:     # the last breakeven sits beyond the top strike
+        pts.append(ks[-1] - 2 * ys[-1] / slope)
+        ys.append(pnl(pts[-1]))
+    return {"max_profit": None if slope > 0 else round(hi, 2), "max_loss": None if slope < 0 else round(lo, 2),
+            "unbounded_up": slope > 0, "unbounded_loss": slope < 0,
+            "breakevens": [b for b in breakevens(pts, ys) if b > 0]}
+
+
 def _same_curve(a, b) -> bool:
     """A T+ step that is the expiry curve (<= 3 DTE graphs list expiry as a step too): don't draw it twice."""
     return bool(a) and bool(b) and len(a) == len(b) and all(abs(x - y) < 0.005 for x, y in zip(a, b))
@@ -331,13 +355,23 @@ def profile_from_graph(g: dict) -> dict:
     steps = g.get("steps") or []
     t0 = next((s["ys"] for s in steps if s.get("days") == 0), None) or g.get("today")
     exp = g.get("expiry")
+    exact = None
+    legs = (g.get("trade") or {}).get("legs") or []
+    if exp and legs and all(lg.get("strike") is not None and lg.get("right") in ("C", "P") for lg in legs):
+        raw = terminal(legs, 0.0)
+        if raw is not None:   # the entry cost is whatever lines the exact payoff up with the graph's own expiry curve
+            def flat(s):
+                return MULT * sum(lg["qty"] * (max(s - lg["strike"], 0.0) if lg["right"] == "C" else max(lg["strike"] - s, 0.0)) for lg in legs)
+            off = [flat(s) - y for s, y in zip(levels, exp)]
+            if max(off) - min(off) <= 1.0 + 0.002 * (max(exp) - min(exp)):
+                exact = terminal(legs, sum(off) / len(off))
     return {"status": "ok", "model": True, "spot": g.get("spot"), "x": [round(v, 2) for v in levels],
             "t0": [round(v, 2) for v in (t0 or [])], "expiry": [round(v, 2) for v in (exp or [])],
             "steps": [{"label": s.get("label"), "days": s.get("days"), "ys": [round(v, 2) for v in s["ys"]]}
                       for s in steps if s.get("days") != 0 and not _same_curve(s.get("ys"), exp)][:3],
             "breakevens": breakevens(levels, exp or []), "breakevens_t0": breakevens(levels, t0 or []),
             "max_profit": round(max(exp), 2) if exp else None, "max_loss": round(min(exp), 2) if exp else None,
-            "greeks": g.get("greeks"), "worst": g.get("worst")}
+            "greeks": g.get("greeks"), "worst": g.get("worst"), **(exact or {})}
 
 
 def _flags(p: dict | None, dte: int | None, reg_state: str, reg_why: str) -> list[dict]:
@@ -404,6 +438,8 @@ def stage_clash_guard(st, body: dict) -> dict | None:
     legs = [tickets._leg(lg, symbol, classes) for c in body.get("combos") or [] if isinstance(c, dict)
             for lg in (c.get("legs") or []) if isinstance(lg, dict)]
     chk = conflicts.position_check(pos, st.settings, None, symbol)
+    if body.get("closing") is True:   # a close is the opposite side by design; tickets.create checks you hold it
+        return {"status": chk.status, "source": src, "scope": "all accounts", "flags": []}
     found = conflicts.find_conflicts(legs, chk, bool(conflicts.cfg(st.settings).get("skip_same_side", False)))
     blocking = [c for c in found if c.blocking]
     if blocking:
@@ -439,7 +475,8 @@ def _position_rows(st, kind: str, account: str | None) -> dict:
             "total_pct": tr.get("total_pct"), "margin": tr.get("margin"), "entered": tr.get("entered"),
             "dit": tr.get("dit_now"), "dte": dte, "first_exp": first, "lots": lots,
             "plan": {k: ((p or {}).get("plan") or {}).get(k) for k in ("act", "label", "why", "tp", "stop", "exits")},
-            "legs": [{k: lg.get(k) for k in ("qty", "strike", "right", "expiry", "open_price", "mid", "iv_src")} for lg in legs],
+            "legs": [{k: lg.get(k) for k in ("qty", "strike", "right", "expiry", "open_price", "mid", "iv_src")}
+                     | {"tradingClass": lg.get("root") or und} for lg in legs],   # SPXW must close as SPXW, not SPX
             "flags": _flags(p, dte, eff["state"] if eff["state"] != "missing" else "ok", eff["why"]),
             "profile": prof,
         })
@@ -534,7 +571,7 @@ def index_new(st, account: str | None = None, sym: str | None = None, scanned: b
             "id": r["id"], "family": r.get("family"), "kind": r.get("kind"), "sym": r.get("sym"),
             "strikes": r.get("strikes"), "expiry": r.get("expiry"), "dte": r.get("dte"), "cost": r.get("cost"),
             "max_loss": r.get("max_loss"), "theta": r.get("theta"), "pop": r.get("pop"), "score": r.get("score"),
-            "source": r.get("source"), "family_status": fam_status.get(fam),
+            "source": r.get("source"), "price_source": r.get("price_source"), "family_status": fam_status.get(fam),
             "conflicts": r.get("conflicts") or [], "clash_blocked": bool(r.get("blocked")),
             "smsf": s, "blocked": blocked,
             "legs": [{k: lg.get(k) for k in ("qty", "right", "strike", "expiry", "tradingClass", "mid")} for lg in legs],
@@ -615,7 +652,12 @@ def payoff(legs: list[dict], spot: float, entry: float, now: datetime | None = N
     base_iv = (sum(ivs) / len(ivs)) if ivs else 0.3
     width = rng or min(0.35, max(0.12, 2.2 * base_iv * math.sqrt(max(_years(min(str(lg["expiry"]) for lg in legs), now), 7 / 365)))) if legs else 0.25
     n = 121
-    xs = [spot * (1 - width + 2 * width * i / (n - 1)) for i in range(n)]
+    cost = share_cost if share_cost is not None else spot
+    exact = terminal(legs, entry * MULT, shares, cost)
+    marks = [float(lg["strike"]) for lg in legs] + ((exact or {}).get("breakevens") or [])   # always inside the graph
+    x_lo = max(0.01, min([spot * (1 - width)] + [m * 0.98 for m in marks]))
+    x_hi = max([spot * (1 + width)] + [min(m, spot * 3) * 1.02 for m in marks])
+    xs = [x_lo + (x_hi - x_lo) * i / (n - 1) for i in range(n)]
     first = min((_years(lg["expiry"], now) for lg in legs), default=30 / 365)
     t0, ex = [], []
     for S in xs:
@@ -630,7 +672,7 @@ def payoff(legs: list[dict], spot: float, entry: float, now: datetime | None = N
                 v_exp += lg["qty"] * (max(S - lg["strike"], 0.0) if lg["right"] == "C" else max(lg["strike"] - S, 0.0))
             else:
                 v_exp += lg["qty"] * pricing.bs_price(S, lg["strike"], Trem, 0.04, 0.0, iv, lg["right"])
-        sh = shares * (S - (share_cost if share_cost is not None else spot))
+        sh = shares * (S - cost)
         t0.append((v_now - entry) * MULT + sh)
         ex.append((v_exp - entry) * MULT + sh)
     g = {"delta": 0.0, "gamma": 0.0, "theta": 0.0, "vega": 0.0}
@@ -645,7 +687,7 @@ def payoff(legs: list[dict], spot: float, entry: float, now: datetime | None = N
             "max_profit": round(max(ex), 2), "max_loss": round(min(ex), 2),
             "unbounded_up": bool(ex[-1] > ex[-2] + 1e-6 and (ex[-1] - ex[-2]) > 0.5 * (xs[-1] - xs[-2]) * MULT * 0.5),
             "greeks": {k: round(v, 4) for k, v in g.items()},
-            "calendar": len({str(lg["expiry"]) for lg in legs}) > 1}
+            "calendar": len({str(lg["expiry"]) for lg in legs}) > 1, **(exact or {})}
 
 
 # ------------------------------------------------------------------------------------------------ stocks: Stage 1 screen
@@ -717,7 +759,7 @@ def _bars_bulk(store, symbols: list[str], tail: int = 320) -> dict:
             continue
         df = pd.DataFrame(picked)
         df.index = pd.to_datetime(df.pop("date"))
-        df.drop(columns=["symbol"], inplace=True, errors="ignore")
+        df = df.drop(columns=["symbol"], errors="ignore")
         out[sym] = df.rename(columns={"o": "Open", "h": "High", "l": "Low", "c": "Close", "v": "Volume"})
     return out
 
@@ -1110,7 +1152,7 @@ def stock_profile(st, ticker: str, strategy: str | None = None, account: str | N
             "quoted_legs": quoted,
             "unavailable": problem is not None, "unavailable_why": problem,
             "stage": {"source": "stocks", "symbol": ticker, "account": acct, "strategy": k, "quantity": 1,
-                      "price_source": "LIVE" if badge["kind"] == "live" else "MODELLED",
+                      "price_source": "LIVE" if badge["kind"] == "live" and quoted == len(legs) else "MODELLED",
                       "name": f"{DESK_STRATEGIES[k]} {ticker}",
                       "combos": [{"name": DESK_STRATEGIES[k], "limit": round(entry, 2),
                                   "legs": [{"qty": lg["qty"], "right": lg["right"], "strike": lg["strike"], "expiry": lg["expiry"]} for lg in legs]}]},

@@ -63,7 +63,9 @@ def candidate(sym, sb, sm, expiry, em, x):
     if all(q.get(k, {}).get("bid") and q.get(k, {}).get("ask") for k in K):
         nat = -(q[upper]["ask"] - 2 * q[short]["bid"] + q[lower]["ask"])  # longs at the ask, shorts at the bid
     U, L = upper - short, short - lower
-    risk = max(L - U - credit, -credit, 0.05) * 100
+    if max(L - U - credit, -credit) < a14.MIN_RISK:
+        return None   # priced as free money: a bad quote or smile, never a trade to size
+    risk = max(L - U - credit, -credit) * 100
     off = float((model * W).sum()) + credit  # the quotes against the smile model, so the curves start at 0
 
     def val(f, t, bump=0.0):

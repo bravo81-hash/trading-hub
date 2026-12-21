@@ -19,7 +19,7 @@ def main() -> int:
     except AlreadyRunning:
         print("The staging process is already running.", file=sys.stderr)
         return 1
-    why = asyncio.run(run(config.load_settings()))
+    why = asyncio.run(run())  # no settings passed: they are re-read every pass, so the off switch works
     print(why, file=sys.stderr)
     return 0 if why == "stopped" else 2
 

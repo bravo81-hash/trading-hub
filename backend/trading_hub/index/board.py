@@ -500,7 +500,9 @@ def build(st, account: str | None = None, now: datetime | None = None, V: dict |
                      "theta": m["theta"], "pop": m["pop"], "exp_pnl": m["exp_pnl"], "exit_days": m["exit_days"], "move_basis": m["move_basis"],
                      "delta_1pct": m["delta_1pct"], "vega": m["vega"], "gates": r["gates"], "rule": r["rule"],
                      "blocked": bool(r.get("blocked")), "conflicts": (r["src"] or {}).get("conflicts") or [],
-                     "smsf": (r["src"] or {}).get("smsf"), "source": r["source"], "notes": r.get("notes") or [],
+                     "smsf": (r["src"] or {}).get("smsf"), "source": r["source"],
+                     # A14/F49 are always priced off the fetched chain; a FLY family without a chain is synthetic
+                     "price_source": "MODELLED" if r["family"] not in ("a14", "f49") and r["source"] != "live" else "LIVE", "notes": r.get("notes") or [],
                      "legs": [{k: lg.get(k) for k in ("qty", "right", "strike", "expiry", "tradingClass", "mid")} for lg in r["legs"]],
                      "value": leg_value((blob or {}).get("symbols", {}).get(r["sym"]), r["legs"]) if r["family"] in BWB else None,
                      **sc, "stale": age["stale"], "stale_why": age["why"], "stale_short": age.get("short")})

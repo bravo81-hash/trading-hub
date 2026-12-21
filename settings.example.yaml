@@ -47,6 +47,8 @@ pnl:
 staging:
   # Off until cutover: FLY also stages on client ID 77 while the old apps run in parallel.
   enabled: false
+  ticket_ttl_min: 60      # an unconfirmed ticket expires after this (its limit is from old prices)
+  confirmed_ttl_min: 10   # a confirmed ticket the staging process hasn't picked up expires after this
 
 index:
   pause_calendars: true    # 19 Dec 2026: SPX/RUT short calendars paused (no tested edge); System → Settings → Index

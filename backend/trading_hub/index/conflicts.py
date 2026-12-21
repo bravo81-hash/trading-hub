@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Iterable
 
 from . import cfg
@@ -69,7 +69,7 @@ class Conflict:  # from: FLY alternatives.py:59
 
 @dataclass
 class PositionCheck:  # from: FLY alternatives.py:88
-    status: str = "not_checked"      # live | not_checked | error
+    status: str = "not_checked"      # live | risk_book | demo | not_checked | error
     scope: str = ""
     held: list[HeldContract] = field(default_factory=list)
     avoid: list[HeldContract] = field(default_factory=list)
@@ -81,6 +81,9 @@ class PositionCheck:  # from: FLY alternatives.py:88
         if self.status == "live":
             n = len(self.held)
             bits = [f"Positions from IBKR ({self.scope}): {n} index option position{'s' if n != 1 else ''}"]
+        elif self.status in ("risk_book", "demo"):
+            what = "the DEMO book, not your positions" if self.status == "demo" else "the Risk book, not a live IBKR read"
+            bits = [f"Checked against {what} ({self.scope}): {len(self.held)} option positions"]
         elif self.status == "error":
             bits = [f"Positions not checked: {self.note or 'IBKR did not return them'}"]
         else:
@@ -167,6 +170,24 @@ def _root(cls: str) -> str | None:
     return next((r for r, cs in INDEX_CLASSES.items() if cls.upper() in cs), None)
 
 
+def settle_expiry(trading_class: str, expiry: str) -> str:
+    """The settlement date (YYYYMMDD) of an index contract. TWS lists an AM-settled SPX/RUT monthly under its last
+    trading day, the Thursday, while the hub's candidates carry the Friday it settles on (market/chain.py keys them
+    the same way). ONE's OSI symbols can carry the Saturday. 22 Dec 2026: compared raw, a held monthly never matched
+    a candidate, so the leg-clash check passed every SPX/RUT monthly."""
+    e = str(expiry or "").replace("-", "")[:8]
+    if str(trading_class or "").upper() not in INDEX_CLASSES:
+        return e
+    try:
+        d = datetime.strptime(e, "%Y%m%d")
+    except ValueError:
+        return e
+    for shift in ({3: 1, 5: -1}.get(d.weekday()),):
+        if shift and 15 <= (d + timedelta(days=shift)).day <= 21:
+            return (d + timedelta(days=shift)).strftime("%Y%m%d")
+    return e
+
+
 def held_from_positions(positions: dict | None, account: str | None, underlying: str = "SPX") -> PositionCheck:
     """A PositionCheck from the C1 positions cycle (`state.extras["positions"]`). ``account`` is an alias or None."""
     if not positions or positions.get("legs") is None:
@@ -180,9 +201,10 @@ def held_from_positions(positions: dict | None, account: str | None, underlying:
             continue
         if account and str(lg.get("account") or "").upper() != account.upper():
             continue
-        held.append(HeldContract(expiry=str(lg.get("expiry") or "")[:8], right=lg["right"], strike=float(lg["strike"]),
+        held.append(HeldContract(expiry=settle_expiry(cls, lg.get("expiry")), right=lg["right"], strike=float(lg["strike"]),
                                  qty=float(lg["qty"]), account=lg.get("account") or "", trading_class=cls))
-    return PositionCheck(status="live", scope=f"account {account}" if account else "all accounts", held=held)
+    status = {"Risk book": "risk_book", "Risk book (demo)": "demo"}.get(str(positions.get("source") or ""), "live")
+    return PositionCheck(status=status, scope=f"account {account}" if account else "all accounts", held=held)
 
 
 def position_check(positions: dict | None, settings: dict | None, account: str | None,
@@ -219,8 +241,8 @@ def find_conflicts(legs: Iterable[dict], check: PositionCheck, skip_same_side: b
         (by_key if a.qty else avoid_keys).setdefault(a.key, []).append(a)
     out: list[Conflict] = []
     for lg in legs:
-        k = (str(lg["expiry"])[:8], str(lg["right"]).upper()[:1], round(float(lg["strike"]), 2))
         lcls = str(lg.get("tradingClass") or "").upper()
+        k = (settle_expiry(lcls, lg["expiry"]), str(lg["right"]).upper()[:1], round(float(lg["strike"]), 2))
         for h in by_key.get(k, []):
             mism = bool(h.trading_class and lcls and h.trading_class != lcls)
             if (lg["qty"] > 0) != (h.qty > 0):

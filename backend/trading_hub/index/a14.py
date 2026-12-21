@@ -128,6 +128,9 @@ def smiles(sym_blob: dict) -> dict:
     return out
 
 
+MIN_RISK = 0.05   # points: a put BWB whose worst case comes out smaller than this was priced off a bad smile or quote
+
+
 def iv_at(sm: dict, k):
     return np.interp(k, sm["ks"], sm["ivs"])  # flat beyond the quoted wings
 
@@ -216,7 +219,10 @@ def scan(blob: dict | None, *, rv: dict | None = None, typical: dict | None = No
             U = C[:, 0] - C[:, 1]
             L = C[:, 1] - C[:, 2]
             max_profit = U + credit
-            risk = np.maximum(np.maximum(L - U - credit, -credit), 0.05)
+            # 22 Dec 2026: the worst case of a put BWB can't be a gain. A smile that says so is an interpolation error
+            # (or a bad quote), and a $5 floor on its risk used to size it at thousands of lots: drop it instead.
+            worst = np.maximum(L - U - credit, -credit)
+            risk = np.maximum(worst, MIN_RISK)
 
             def val(F, t, bump=0.0, C=C, ivs=ivs):
                 return (put_price(F, C, t, ivs + bump) * np.array([1, -2, 1])).sum(axis=1)
@@ -246,7 +252,7 @@ def scan(blob: dict | None, *, rv: dict | None = None, typical: dict | None = No
             tent_hi = np.where(pos.any(axis=1) & ~pos[:, -1], x[len(x) - 1 - np.argmax(pos[:, ::-1], axis=1)], np.nan)
             i1 = int(np.argmin(np.abs(x + sd_h)))
             for j in range(len(C)):
-                if min_credit is not None and credit[j] < min_credit:
+                if worst[j] < MIN_RISK or (min_credit is not None and credit[j] < min_credit):
                     continue
                 short_pct = 100 * (C[j, 1] / S0 - 1)
                 c = {"sym": sym, "expiry": e, "cls": sm["cls"], "dte": sm["dte"], "upper": float(C[j, 0]),
@@ -438,7 +444,9 @@ def next_id(sym, blob, D, nav, tr: dict | None, stop_pct=20.0) -> dict | None:
     v0 = val(T)
     credit = -v0
     U, L = K[0] - K[1], K[1] - K[2]
-    risk = max(L - U - credit, -credit, 0.05) * 100
+    if max(L - U - credit, -credit) < MIN_RISK:
+        return None   # priced as free money: bad smile or quote, never a trade to size
+    risk = max(L - U - credit, -credit) * 100
     return {"sym": sym, "expiry": e, "dte": sm["dte"], "upper": K[0], "short": K[1], "lower": K[2], "U": U, "L": L,
             "credit": round(credit, 2), "risk": round(risk), "theta": round((val(max(T - 1 / 365, 1e-6)) - v0) * 100, 2),
             "vega": round((val(T, 0.01) - v0) * 100, 2), "tilt": shift, "vs20": tr.get("vs_sma20"),

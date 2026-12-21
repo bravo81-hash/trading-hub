@@ -70,3 +70,14 @@ def test_stage_takes_a_clean_ticket_and_says_what_it_checked(con):
     # no positions read: shown as not checked, never as "no clash"
     t2 = tickets.create(con, ON, body(), NOW)
     assert t2["clash_check"]["status"] == "not_checked"
+
+
+def test_held_monthlies_match_although_tws_dates_them_the_thursday_before():
+    """22 Dec 2026: TWS lists the 15 Jan SPX monthly as 20270114, so the check never matched a held monthly."""
+    pos = {"legs": [{**held("MGN", qty=1), "expiry": "20270114"},
+                    {**held("MGN", qty=1, strike=6000), "expiry": "20270114", "tradingClass": "SPXW"}]}
+    chk = conflicts.position_check(pos, {}, "MGN", "SPX")
+    assert [h.expiry for h in chk.held] == ["20270115", "20270114"]      # a Thursday SPXW weekly stays where it is
+    legs = body()["combos"][0]["legs"]
+    assert any(c.blocking for c in conflicts.find_conflicts(legs, chk))
+    assert conflicts.settle_expiry("SPX", "2027-01-16") == "20270115" and conflicts.settle_expiry("AVGO", "20270114") == "20270114"
