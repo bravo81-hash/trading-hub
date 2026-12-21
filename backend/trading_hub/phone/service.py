@@ -135,7 +135,7 @@ def collect() -> dict:
     fast = [p for p in payload.PATHS if p not in payload.SLOW]
     raw = share.collect(app, fast)
     if time.monotonic() - _SLOW["at"] > 3600 or not _SLOW["raw"]:
-        _SLOW["raw"] = share.collect(app, sorted(payload.SLOW))
+        _SLOW["raw"] = share.collect(app, sorted(payload.SLOW) + payload.desk_paths(raw))
         _SLOW["at"] = time.monotonic()
     raw.update(_SLOW["raw"])
     return raw

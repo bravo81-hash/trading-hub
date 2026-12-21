@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Book } from "./Book";
+import { Desk } from "./Desk";
 import { enqueue, fetchSnapshot, flush, J, newNote, Note, Pair, queued, sentLocal, takePairing, unpair } from "./data";
 import { demo } from "./demo";
 import { Market } from "./Market";
@@ -15,6 +16,7 @@ const SCREENS = [
   { id: "market", label: "Market", icon: "∿" },
   { id: "plan", label: "Plan", icon: "◎" },
   { id: "review", label: "Review", icon: "▦" },
+  { id: "desk", label: "Desk", icon: "◈" },
 ] as const;
 type Screen = (typeof SCREENS)[number]["id"];
 
@@ -89,6 +91,7 @@ export function App() {
       {screen === "market" && <Market d={data} wide={wide} />}
       {screen === "plan" && <Plan {...props} />}
       {screen === "review" && <Review d={data} wide={wide} />}
+      {screen === "desk" && <Desk d={data} />}
     </main>
   );
   const nav = (

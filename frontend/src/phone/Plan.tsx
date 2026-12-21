@@ -2,7 +2,8 @@ import { day, num, pct } from "../ui/fmt";
 import { Chart, css, Spark } from "./chart";
 import type { J } from "./data";
 import { arr, isNum, obj } from "./h";
-import { Card, Chip, Dot, MISSING, Paged, Pills, useSub } from "./ui";
+import { useState } from "react";
+import { Card, Chip, Dot, MISSING, Paged, Pills, Sheet, useSub } from "./ui";
 
 type P = { d: J; wide: boolean; onNote: (ref: string, kind?: "note" | "flag" | "watch") => void };
 
@@ -88,14 +89,47 @@ function Ideas({ d, wide, onNote }: P) {
   );
 }
 
+const VERDICT_T: Record<string, string> = { same: "ok", matches: "ok", differs: "warn", rejected: "fail", untested: "n" };
+
+function Rules({ d, wide }: P) {
+  const rows = arr(d.playbooks);
+  const [open, setOpen] = useState<J | null>(null);
+  const line = (k: string, a?: string, b?: string) => (
+    <div key={k} className="cmp"><span className="dim tiny">{k}</span><p><b className="tiny">Hub rule</b> {a ?? MISSING}</p><p className="dim"><b className="tiny">Playbook</b> {b ?? MISSING}</p></div>
+  );
+  return (
+    <div className="col fill">
+      <Card className="verdict t-n"><p className="vwhy">The hub rule is the rule. A playbook that differs is reference only, not tested in the hub. Tap a card for the side-by-side.</p></Card>
+      <Paged items={rows} rowH={wide ? 92 : 84} cols={wide ? 2 : 1} render={(r) => (
+        <div key={r.id} className="rulecard" onClick={() => setOpen(r)}>
+          <div className="tr-top"><b>{r.name}</b><Chip t={VERDICT_T[r.verdict] ?? "n"}>{r.verdict_label ?? r.verdict ?? MISSING}</Chip></div>
+          <div className="rule3"><span><i>Entry</i>{r.hub?.entry ?? MISSING}</span><span><i>Target</i>{r.hub?.target ?? MISSING}</span><span><i>Defense</i>{r.hub?.defense ?? MISSING}</span></div>
+        </div>
+      )} empty="No playbooks in the PC copy." />
+      <Sheet open={!!open} onClose={() => setOpen(null)} title={open?.name ?? ""}>
+        {open && <>
+          <div className="rowx"><Chip t={VERDICT_T[open.verdict] ?? "n"}>{open.verdict_label ?? open.verdict}</Chip><Chip t={open.hub?.status === "tested" ? "ok" : "n"}>hub rule {open.hub?.status ?? "?"}</Chip></div>
+          {line("Entry", open.hub?.entry, open.book?.entry)}
+          {line("Target", open.hub?.target, open.book?.target)}
+          {line("Defense", open.hub?.defense, open.book?.defense)}
+          {(open.book?.best_time || open.book?.worst_time) && <div className="cmp"><span className="dim tiny">Timing (playbook)</span><p className="up">{open.book?.best_time}</p><p className="dn">{open.book?.worst_time}</p></div>}
+          {arr(open.differences).length > 0 && <div className="cmp"><span className="dim tiny">Differences</span>{arr(open.differences).map((x: string, i: number) => <p key={i}>• {x}</p>)}</div>}
+          <p className="tiny dim">Source: {open.book?.source ?? MISSING}. Hub basis: {open.hub?.basis ?? MISSING}</p>
+        </>}
+      </Sheet>
+    </div>
+  );
+}
+
 export function Plan(p: P) {
-  const [s, set] = useSub<"verdict" | "index" | "ideas">("plan", "verdict");
+  const [s, set] = useSub<"verdict" | "index" | "ideas" | "rules">("plan", "verdict");
   return (
     <div className="screen">
-      <Pills value={s} on={set} options={[{ id: "verdict", label: "Verdict" }, { id: "index", label: "Index" }, { id: "ideas", label: "Stock ideas", n: obj(p.d.stocks?.idea_counts).Take }]} />
+      <Pills value={s} on={set} options={[{ id: "verdict", label: "Verdict" }, { id: "index", label: "Index" }, { id: "ideas", label: "Ideas", n: obj(p.d.stocks?.idea_counts).Take }, { id: "rules", label: "Rules" }]} />
       {s === "verdict" && <Verdict {...p} />}
       {s === "index" && <Index {...p} />}
       {s === "ideas" && <Ideas {...p} />}
+      {s === "rules" && <Rules {...p} />}
     </div>
   );
 }

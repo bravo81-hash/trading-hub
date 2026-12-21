@@ -116,6 +116,49 @@ function Moves({ d, wide }: P) {
   );
 }
 
+const BR_LINES: [string, string][] = [["SPX.20", "--teal"], ["SPX.50", "--blue"], ["SPX.200", "--violet"], ["NDX.50", "--amber"]];
+
+function Breadth({ d, wide }: P) {
+  const ser = obj(d.breadth?.series), cr = obj(d.cross), can = obj(cr.canary);
+  const tiles = ["SPX.20", "SPX.50", "SPX.200", "NDX.50", "SPX.AD", "SPX.NL"].map((k) => ({ k, ...obj(ser[k]) })).filter((x) => isNum(x.now));
+  const lines = BR_LINES.filter(([k]) => ser[k]);
+  const chart = (
+    <Card title="% of members above their average" right={<span className="dim">{day(ser["SPX.50"]?.date) ?? ""} · {d.breadth?.state ?? ""}</span>} grow>
+      {lines.length ? <Chart option={{
+        grid: { left: 28, right: 8, top: 22, bottom: 20 }, tooltip: { trigger: "axis", valueFormatter: (v: number) => `${v?.toFixed?.(0)}%` },
+        legend: { top: 0, right: 0, itemWidth: 12, textStyle: { fontSize: 10 } },
+        xAxis: { type: "category", data: arr(ser[lines[0][0]].hist).map((h) => h[0]), axisLabel: { formatter: (x: string) => x.slice(5, 7) + "/" + x.slice(8, 10) } },
+        yAxis: { type: "value", min: 0, max: 100 },
+        series: lines.map(([k, c]) => ({ name: k.replace("SPX.", "S&P ").replace("NDX.", "NDX ") + "d", type: "line", data: arr(ser[k].hist).map((h) => h[1]),
+          lineStyle: { color: css(c) }, itemStyle: { color: css(c) },
+          ...(k === "SPX.50" ? { markLine: { symbol: "none", label: { show: false }, data: [{ yAxis: 50 }], lineStyle: { color: css("--dim"), type: "dashed" } } } : {}) })),
+      }} /> : <div className="pempty">Breadth isn't in the PC copy yet (it rebuilds hourly).</div>}
+    </Card>
+  );
+  const nums = (
+    <Card title="Breadth now vs 5 days ago">
+      <div className="brtiles">{tiles.map((t) => {
+        const ch = isNum(t.then5) ? t.now - t.then5 : null;
+        return <div key={t.k} className="pstat"><span>{String(t.label ?? t.k).replace("S&P 500 ", "S&P ").replace("Nasdaq 100 ", "NDX ")}</span>
+          <b className="num">{num(t.now, t.k === "SPX.NL" ? 1 : 0)}{t.k === "SPX.AD" ? "" : "%"}</b>
+          <em className={ch == null ? "dim" : (t.k === "SPX.NL" ? ch <= 0 : ch >= 0) ? "up" : "dn"}>{ch == null ? MISSING : `${ch >= 0 ? "+" : ""}${num(ch, 1)} in 5d`}</em></div>;
+      })}{!tiles.length && <span className="dim">No breadth in the PC copy.</span>}</div>
+    </Card>
+  );
+  const cross = (
+    <Card title="Cross-asset" right={<Chip t={String(can.state ?? "").startsWith("100% risk on") ? "ok" : "warn"}>{can.state ?? MISSING}</Chip>} grow>
+      <Paged items={arr(cr.pairs)} rowH={42} render={(x) => (
+        <div key={x.pair} className="xa"><div><b>{x.pair}</b><span className="dim tiny">{x.desc}</span></div>
+          <Spark ys={arr(x.v)} w={wide ? 150 : 110} h={30} color={x.above ? "var(--green)" : "var(--red)"} />
+          <span className={`tiny ${x.above ? "up" : "dn"}`}>{x.above ? "above" : "below"} 20d</span></div>
+      )} empty="No cross-asset pairs in the PC copy." />
+      {can.sleeve && <p className="tiny dim">Canary sleeve: {can.sleeve} · EEM {num(can.EEM, 2)} · AGG {num(can.AGG, 2)}</p>}
+    </Card>
+  );
+  return wide ? <div className="grid2"><div className="col fill">{nums}{chart}</div><div className="col fill">{cross}</div></div>
+    : <div className="col fill">{nums}{chart}{cross}</div>;
+}
+
 function Calendar({ d, wide }: P) {
   const ev = [
     ...arr(d.heads?.macro).map((m) => ({ at: m.date, what: m.title, sub: [m.period, m.forecast != null ? `fcst ${m.forecast}` : "", m.previous != null ? `prev ${m.previous}` : ""].filter(Boolean).join(" · "), imp: m.importance ?? 0 })),
@@ -136,12 +179,13 @@ function Calendar({ d, wide }: P) {
 }
 
 export function Market(p: P) {
-  const [s, set] = useSub<"vol" | "regime" | "moves" | "calendar">("market", "vol");
+  const [s, set] = useSub<"vol" | "regime" | "breadth" | "moves" | "calendar">("market", "vol");
   return (
     <div className="screen">
-      <Pills value={s} on={set} options={[{ id: "vol", label: "Volatility" }, { id: "regime", label: "Regime" }, { id: "moves", label: "Moves" }, { id: "calendar", label: "Calendar" }]} />
+      <Pills value={s} on={set} options={[{ id: "vol", label: "Vol" }, { id: "regime", label: "Regime" }, { id: "breadth", label: "Breadth" }, { id: "moves", label: "Moves" }, { id: "calendar", label: "Events" }]} />
       {s === "vol" && <Vol {...p} />}
       {s === "regime" && <Regime {...p} />}
+      {s === "breadth" && <Breadth {...p} />}
       {s === "moves" && <Moves {...p} />}
       {s === "calendar" && <Calendar {...p} />}
     </div>
