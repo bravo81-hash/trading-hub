@@ -1,6 +1,6 @@
 // "Send to Stage" (J1): the only way a Stage ticket is made, from Index (SPX/RUT) or Stocks (16 Dec 2026: single
 // stocks/ETFs, routed SMART). Lots and a limit per combo, then Stage confirms.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { postJSON } from "../../ui/api";
 import { Banner, Tag } from "../../ui/components";
 import { go } from "../../ui/route";
@@ -12,27 +12,58 @@ export type Combo = { name: string; legs: Leg[] };
 /** Net of the legs' mids (+ debit, − credit), or null when any leg has no mid. */
 const net = (legs: Leg[]) => (legs.every((l) => l.mid != null) ? Math.round(legs.reduce((s, l) => s + l.qty * (l.mid as number), 0) * 100) / 100 : null);
 
-export function SendToStage({ combos, symbol, account, strategy, name, source = "index", bare }: { combos: Combo[]; symbol: string; account: string; strategy: string; name: string; source?: "index" | "stocks"; bare?: boolean }) {
+/** A typed limit as a plain decimal, or null. Number() alone reads " " as 0 and accepts "1e2" and "0x10". */
+export const parseLimit = (s: string | undefined): number | null => {
+  const t = (s ?? "").trim().replace(/^−/, "-");
+  return /^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(t) ? Number(t) : null;
+};
+
+/** Combos with their limits at the legs' mids, or the reason they can't be priced (a missing mid is never zero). */
+export function pricedCombos(combos: Combo[]): { combos: (Combo & { limit: number })[]; why?: undefined } | { combos: null; why: string } {
+  const out: (Combo & { limit: number })[] = [];
+  for (const c of combos) {
+    const limit = net(c.legs);
+    if (limit == null) {
+      const l = c.legs.find((x) => x.mid == null) as Leg;
+      return { combos: null, why: `no price for the ${l.strike}${l.right} ${l.expiry} leg, so there is no limit to send` };
+    }
+    out.push({ ...c, limit });
+  }
+  return { combos: out };
+}
+
+export function SendToStage({ combos, symbol, account, strategy, name, source = "index", bare, priceSource }: { combos: Combo[]; symbol: string; account: string; strategy: string; name: string; source?: "index" | "stocks"; bare?: boolean; priceSource?: string | null }) {
   const [lots, setLots] = useState(1);
   const comboKey = `${name}|${combos.map((c) => `${c.name}:${c.legs.map((l) => `${l.qty}${l.strike}${l.right}${l.expiry}`).join(",")}`).join("|")}`;
   const [limits, setLimits] = useState<string[]>(() => combos.map((c) => (net(c.legs) ?? "").toString()));
   const [msg, setMsg] = useState<{ tone: "g" | "r"; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false);   // state alone lets a fast double click through before the re-render
+  const modelled = (priceSource ?? "").toUpperCase().startsWith("MODEL");
+  const parsed = combos.map((_, i) => parseLimit(limits[i]));
+  const why = modelled ? "Model prices: connect TWS and fetch the live chain first"
+    : account === "All" || !account ? "Pick one account in the top bar"
+    : parsed.some((v) => v == null) ? "Set a limit on every combo, as a plain number such as -1.25" : null;
   useEffect(() => {
     setLimits(combos.map((c) => (net(c.legs) ?? "").toString()));
     setMsg(null);
-  }, [comboKey]);
+  }, [comboKey, account]);
   const send = () => {
-    const body = { source, symbol, account, strategy, name, quantity: lots,
-      combos: combos.map((c, i) => ({ name: c.name, legs: c.legs, limit: limits[i] === "" ? null : Number(limits[i]) })) };
+    if (why || inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    const body = { source, symbol, account, strategy, name, quantity: lots, price_source: priceSource ?? undefined,
+      combos: combos.map((c, i) => ({ name: c.name, legs: c.legs, limit: parsed[i] })) };
     postJSON<J>("/api/stage/tickets", body)
-      .then((t) => setMsg({ tone: "g", text: `Ticket #${t.id} is on Stage, waiting for your confirm there.` }))
-      .catch((e) => setMsg({ tone: "r", text: e.message }));
+      .then((t) => setMsg({ tone: "g", text: t.duplicate ? `Already on Stage as ticket #${t.id}: no second ticket was made.` : `Ticket #${t.id} is on Stage, waiting for your confirm there.` }))
+      .catch((e) => setMsg({ tone: "r", text: e.message }))
+      .finally(() => { inFlight.current = false; setBusy(false); });
   };
   return (
     <div className="stage-send" style={{ marginTop: bare ? 0 : 12, padding: 8, border: "1px solid var(--amber)", borderRadius: 6 }}>
       {!bare && <h3>Send to Stage <Tag kind="read-only" /></h3>}
       <p className="muted" style={{ fontSize: 12 }}>Makes a ticket only. Stage asks you to tick a box and type {symbol}; the order is then created in TWS with transmit off ({account}).</p>
-      <label className="muted">Lots <input type="number" min={1} max={50} value={lots} onChange={(e) => setLots(Math.max(1, Math.floor(+e.target.value || 1)))} style={{ width: 60 }} /></label>
+      <label className="muted">Lots <input type="number" min={1} max={50} value={lots} onChange={(e) => setLots(Math.min(50, Math.max(1, Math.floor(+e.target.value || 1))))} style={{ width: 60 }} /></label>
       {combos.map((c, i) => (
         <div key={c.name} style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 4 }}>
           <span style={{ minWidth: 120 }}>{c.name}</span>
@@ -41,7 +72,8 @@ export function SendToStage({ combos, symbol, account, strategy, name, source = 
         </div>
       ))}
       <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
-        <button className="btn primary" onClick={send} disabled={account === "All"} title={account === "All" ? "Pick one account in the top bar" : undefined}>Send to Stage</button>
+        <button className="btn primary" onClick={send} disabled={!!why || busy} title={why ?? undefined}>{busy ? "Sending…" : "Send to Stage"}</button>
+        {why && <span className="muted" style={{ fontSize: 12, alignSelf: "center" }}>{why}</span>}
         {msg?.tone === "g" && <button className="btn" onClick={() => go("stage")}>Open Stage</button>}
       </div>
       {msg && <Banner tone={msg.tone} title={msg.text} />}

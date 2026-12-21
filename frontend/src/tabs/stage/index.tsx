@@ -1,14 +1,15 @@
 // Stage tab (C10, J1): tickets sent from Index or Stocks, the tick-and-type confirm, and what the staging process did.
 // Nothing here places an order: a confirmed ticket is staged by the separate staging process (client 77),
 // always with transmit off.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { postJSON } from "../../ui/api";
 import { Banner, Column, Panel, Pill, Table, Tile, Tone } from "../../ui/components";
 import { useHub } from "../../shell/context";
 import { useGet, type J } from "../market/data";
 import { Legs } from "../index/common";
 
-const TONE: Record<string, Tone> = { new: "b", confirmed: "a", staging: "a", staged: "g", failed: "r", cancelled: "n" };
+const TONE: Record<string, Tone> = { new: "b", confirmed: "a", staging: "a", staged: "g", failed: "r", cancelled: "n", expired: "n" };
+const POLL_MS = 5000;
 
 export default function StageTab() {
   const { openDrawer, closeDrawer } = useHub();
@@ -16,9 +17,10 @@ export default function StageTab() {
   const r = useGet("/api/stage/tickets", gen);
   const d = r.data;
   const refresh = () => setGen((g) => g + 1);
+  useEffect(() => { const id = window.setInterval(() => { if (!document.hidden) refresh(); }, POLL_MS); return () => window.clearInterval(id); }, []);
   const cols: Column<J>[] = [
     { key: "id", label: "#", align: "r", render: (t) => t.id },
-    { key: "st", label: "Status", render: (t) => <Pill tone={TONE[t.status] ?? "n"}>{t.status}</Pill> },
+    { key: "st", label: "Status", render: (t) => <><Pill tone={t.status === "staged" && t.result?.unconfirmed ? "a" : TONE[t.status] ?? "n"}>{t.status}</Pill>{t.closing ? <span className="muted"> close</span> : null}</> },
     { key: "n", label: "Ticket", render: (t) => <span><b>{t.name}</b> <span className="muted">{t.symbol}{t.source === "stocks" ? " · Stocks" : ""} · {t.combos.length} combo{t.combos.length > 1 ? "s" : ""}</span></span> },
     { key: "a", label: "Account", render: (t) => t.account },
     { key: "q", label: "Lots", align: "r", render: (t) => t.quantity },
@@ -31,6 +33,7 @@ export default function StageTab() {
     <div className="stage-page">
       <p><b style={{ color: "var(--amber)" }}>ORDER STAGING: nothing transmits.</b> Orders are created in TWS with transmit off; you send them from TWS.</p>
       {!d?.enabled && <Banner tone="n" title="Staging is switched off (staging.enabled: false)">Tickets can still be made from Index or Stocks; nothing is staged until it is switched on.</Banner>}
+      {d?.port_mismatch && <Banner tone="a" title={`The staging process is still on port ${d.port}, not the port in settings`}>Restart it to use the new one. The live/paper label here is the port it is really on.</Banner>}
       <div className="tiles">
         <Tile label="TWS" value={d?.mode ?? null} why="not loaded" sub={<>{mode} · client {d?.client_id ?? 77}</>} />
         <Tile label="Staging process" value={proc ? (proc.alive ? (proc.connected ? "connected" : "not connected") : "not running") : null} why="not loaded"
@@ -38,40 +41,59 @@ export default function StageTab() {
       </div>
       <Panel title="Tickets" info="Made only by Send to Stage on Index, or the Stage tab of a Stocks idea or structure card. Click a new ticket to confirm or cancel it." right={<button className="btn" onClick={refresh}>Refresh</button>}>
         <Table columns={cols} rows={d?.tickets ?? null} rowKey={(t) => String(t.id)} missingWhy={r.err ?? undefined} empty="No tickets yet: send a candidate from Index or Stocks."
-          onRowClick={(t) => openDrawer({ title: `Ticket #${t.id}`, sub: `${t.name} · ${t.account}`, body: <Ticket t={t} enabled={!!d?.enabled} mode={mode} done={() => { closeDrawer(); refresh(); }} /> })} />
+          onRowClick={(t) => openDrawer({ title: `Ticket #${t.id}`, sub: `${t.name} · ${t.account}`, body: <Ticket first={t} mode={mode} done={() => { closeDrawer(); refresh(); }} /> })} />
       </Panel>
     </div>
   );
 }
 
-function Ticket({ t, enabled, mode, done }: { t: J; enabled: boolean; mode: JSX.Element; done: () => void }) {
+/** The drawer re-reads its ticket while open, so one that expired or changed can't be confirmed from an old copy. */
+function Ticket({ first, mode, done }: { first: J; mode: JSX.Element; done: () => void }) {
+  const [gen, setGen] = useState(0);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { const id = window.setInterval(() => setGen((g) => g + 1), POLL_MS); return () => window.clearInterval(id); }, []);
+  const live = useGet("/api/stage/tickets", gen).data;
+  const t: J = live?.tickets?.find((x: J) => x.id === first.id) ?? first;
+  const enabled = !!live?.enabled;
+  const proc = live?.process;
+  const notUp = !proc ? "Loading…" : !proc.alive ? "The staging process isn't running: restart the hub launcher." : !proc.connected ? "The staging process isn't connected to TWS." : null;
+  const canRetry = t.status === "failed" && t.result?.staged != null && t.result.staged < t.combos.length && !t.result.retried_as;
   const [ticked, setTicked] = useState(false);
   const [typed, setTyped] = useState("");
   const [err, setErr] = useState<string | null>(null);
-  const act = (path: string, body?: unknown) => postJSON<J>(`/api/stage/tickets/${t.id}/${path}`, body).then(done).catch((e) => setErr(e.message));
+  const act = (path: string, body?: unknown) => {
+    if (busy) return;
+    setBusy(true); setErr(null);
+    postJSON<J>(`/api/stage/tickets/${t.id}/${path}`, body).then(done).catch((e) => setErr(e.message)).finally(() => setBusy(false));
+  };
   return (
     <div style={{ fontSize: 12.5 }}>
-      <p>{mode} · account {t.account} · {t.quantity} lot{t.quantity > 1 ? "s" : ""}</p>
+      <p>{mode} · account {t.account} · {t.quantity} lot{t.quantity > 1 ? "s" : ""}{t.closing ? " · closing" : ""} · <Pill tone={TONE[t.status] ?? "n"}>{t.status}</Pill></p>
       {t.combos.map((c: J, i: number) => (
         <div key={i} style={{ marginBottom: 8 }}>
-          <b>{c.name}</b> <span className="muted">limit {c.limit > 0 ? `${c.limit.toFixed(2)} debit` : `${Math.abs(c.limit).toFixed(2)} credit`}</span>
+          <b>{c.name}</b> <span className="muted">limit {c.limit == null ? "missing" : c.limit === 0 ? "0.00 even" : c.limit > 0 ? `${c.limit.toFixed(2)} debit` : `${Math.abs(c.limit).toFixed(2)} credit`}</span>
           <Legs legs={c.legs} />
         </div>
       ))}
+      {t.checks && <p className={t.checks.status === "live" ? "muted" : "dn"}>{t.closing ? "Holdings" : "Leg clash"} {t.checks.status === "live" ? "checked against IBKR" : "not checked against live IBKR positions"}: {t.checks.summary}{t.checks.flags?.length ? ` · ${t.checks.flags.join("; ")}` : ""}</p>}
+      {t.result?.unconfirmed ? <Banner tone="a" title="TWS did not confirm every order">Look for them in TWS before you send anything again.</Banner> : null}
       {t.result?.messages?.map((m: string, i: number) => <p key={i} className={t.status === "failed" ? "dn" : "muted"}>{m}</p>)}
       {t.status === "new" && (
         <div style={{ border: "1px solid var(--amber)", borderRadius: 6, padding: 8 }}>
           <label style={{ display: "flex", gap: 6 }}><input type="checkbox" checked={ticked} onChange={(e) => setTicked(e.target.checked)} />I have checked the legs, lots and limits. Create these orders in TWS with transmit off.</label>
           <label className="muted" style={{ display: "block", marginTop: 6 }}>Type {t.symbol} to confirm <input value={typed} onChange={(e) => setTyped(e.target.value)} style={{ width: 70 }} /></label>
           <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
-            <button className="btn primary" disabled={!enabled || !ticked || typed.trim().toUpperCase() !== t.symbol} onClick={() => act("confirm", { ticked, symbol: typed })}>Confirm</button>
-            <button className="btn" onClick={() => act("cancel")}>Cancel ticket</button>
+            <button className="btn primary" disabled={busy || !enabled || !!notUp || !ticked || typed.trim().toUpperCase() !== t.symbol} onClick={() => act("confirm", { ticked, symbol: typed })}>Confirm</button>
+            <button className="btn" disabled={busy} onClick={() => act("cancel")}>Cancel ticket</button>
           </div>
           {!enabled && <p className="muted">Staging is switched off: confirm is disabled.</p>}
+          {enabled && notUp && <p className="muted">{notUp}</p>}
         </div>
       )}
       {t.status === "staging" && <p className="muted">Being placed in TWS now (not transmitted).</p>}
       {t.status === "confirmed" && <><p className="muted">Waiting for the staging process to pick it up.</p><button className="btn" onClick={() => act("cancel")}>Cancel ticket</button></>}
+      {canRetry && <button className="btn" disabled={busy} onClick={() => act("retry")} title="A new ticket with only the combos that never reached TWS. It needs its own confirm.">Send the rest again ({t.combos.length - t.result.staged} of {t.combos.length})</button>}
+      {t.result?.retried_as && <p className="muted">Sent again as ticket #{t.result.retried_as}.</p>}
       {err && <Banner tone="r" title={err} />}
     </div>
   );

@@ -55,6 +55,7 @@ class BagOrderSpec:
     currency: str = "USD"
     order_action: str = "BUY"
     tif: str = "DAY"
+    ref: str = ""         # orderRef: which hub ticket and combo this is, shown in TWS
     account: str = ""     # the IBKR account the order is for; never left to TWS's default
 
     def __post_init__(self):
@@ -110,20 +111,20 @@ def _gcd_ratio(qtys: list[int]) -> int:
     return g or 1
 
 
-def spec_for(combo: dict, symbol: str, lots: int, con_ids: dict, account: str) -> BagOrderSpec:
+def spec_for(combo: dict, symbol: str, lots: int, con_ids: dict, account: str, ref: str = "") -> BagOrderSpec:
     """A ticket combo → BagOrderSpec. Leg ratios are reduced (1:2:1), the lot count multiplies the order.
-    ``con_ids`` maps (class, expiry, strike, right) → qualified conId."""
+    ``con_ids`` maps (class, expiry, strike, right) → the conId TWS gave for that leg; a leg without one is refused."""
     g = _gcd_ratio([lg["qty"] for lg in combo["legs"]])
     route = route_for(symbol)
     legs = []
     for lg in combo["legs"]:
         key = (lg["tradingClass"], lg["expiry"], float(lg["strike"]), lg["right"])
-        legs.append(ComboLegSpec(conId=int(con_ids.get(key) or lg.get("conId") or 0), ratio=abs(lg["qty"]) // g,
+        legs.append(ComboLegSpec(conId=int(con_ids.get(key) or 0), ratio=abs(lg["qty"]) // g,
                                  action="BUY" if lg["qty"] > 0 else "SELL", exchange=route, tradingClass=lg["tradingClass"],
                                  strike=float(lg["strike"]), right=lg["right"], expiry=lg["expiry"]))
     # the ticket's limit is for the legs as listed; per combo unit it is divided by the ratio gcd
     return BagOrderSpec(name=combo["name"], symbol=symbol, legs=legs, quantity=lots * g,
-                        limit_price=round(float(combo["limit"]) / g, 2), account=account, exchange=route)
+                        limit_price=round(float(combo["limit"]) / g, 2), account=account, exchange=route, ref=ref)
 
 
 def _ib():
@@ -140,6 +141,7 @@ def to_ib(spec: BagOrderSpec):
         order = LimitOrder(lg.action, spec.quantity * lg.ratio, abs(spec.limit_price), tif=spec.tif, transmit=False)
         order.transmit = False
         order.account = spec.account
+        order.orderRef = spec.ref
         return opt, order
     bag = Contract(symbol=ib_symbol(spec.symbol), secType="BAG", currency=spec.currency, exchange=spec.exchange)
     bag.comboLegs = [ComboLeg(conId=lg.conId, ratio=lg.ratio, action=lg.action, exchange=lg.exchange,
@@ -147,14 +149,36 @@ def to_ib(spec: BagOrderSpec):
     order = LimitOrder(spec.order_action, spec.quantity, spec.limit_price, tif=spec.tif, transmit=False)
     order.transmit = False
     order.account = spec.account
+    order.orderRef = spec.ref
     return bag, order
 
 
-def place(ib, spec: BagOrderSpec) -> str:
-    """Place one combo, untransmitted. Returns the confirmation text with TWS's order id."""
+def place(ib, spec: BagOrderSpec):
+    """Send one combo, untransmitted. Returns ib_async's Trade; `outcome` reads what TWS made of it."""
     bag, order = to_ib(spec)
     if order.transmit is not False:
         raise RuntimeError("safety abort: order is not transmit=False")
-    trade = ib.placeOrder(bag, order)
-    oid = getattr(getattr(trade, "order", None), "orderId", "?")
-    return f"STAGED (not transmitted) {spec.summary()} | TWS orderId {oid}"
+    return ib.placeOrder(bag, order)
+
+
+def already_open(ib, ref: str) -> bool:
+    """True when an order with this reference is already in TWS from this session (never placed twice)."""
+    trades = getattr(ib, "openTrades", list)()
+    return bool(ref) and any(getattr(t.order, "orderRef", "") == ref for t in trades)
+
+
+def outcome(trade) -> tuple[str, str]:
+    """("rejected" | "accepted" | "waiting", TWS's words) for a placed order.
+
+    ib_async starts every order at PendingSubmit itself, so that alone says nothing. TWS has the order once it reports
+    it back (openOrder, a permId or another status). An error that ends the order sets it to Cancelled; warnings
+    (order still live) set ValidationError. Inactive counts as a rejection only with an error beside it."""
+    st = getattr(trade, "orderStatus", None)
+    status = str(getattr(st, "status", "") or "")
+    said = "; ".join(str(e.message) for e in getattr(trade, "log", None) or [] if getattr(e, "errorCode", 0))
+    if status in ("Cancelled", "ApiCancelled") or (status == "Inactive" and said):
+        return "rejected", said or status
+    if (status not in ("", "PendingSubmit", "ValidationError") or getattr(st, "permId", 0)
+            or getattr(trade, "serverOrder", None) is not None):
+        return "accepted", said or status
+    return "waiting", said or status

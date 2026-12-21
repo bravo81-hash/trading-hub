@@ -1,7 +1,7 @@
 /* Three fast workspaces (18 Dec 2026): /markets, /index, /stocks. Dense, dark, text >= 12px. */
-import { ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Chart } from "../ui/Chart";
-import { combosFor } from "../tabs/index/send";
+import { combosFor, pricedCombos } from "../tabs/index/send";
 import { getJSON, postJSON, setToken } from "../ui/api";
 import "./workspaces.css";
 
@@ -12,7 +12,7 @@ type ProfileStep = { label: string; days: number; ys: number[] };
 type Profile = {
   status: string; why?: string; spot: number; x: number[]; t0: number[]; expiry: number[];
   steps?: ProfileStep[];
-  breakevens: number[]; max_profit: number | null; max_loss: number | null; unbounded_up?: boolean;
+  breakevens: number[]; max_profit: number | null; max_loss: number | null; unbounded_up?: boolean; unbounded_loss?: boolean;
   greeks?: { delta?: number | null; gamma?: number | null; theta?: number | null; vega?: number | null } | null;
   calendar?: boolean;
 };
@@ -173,7 +173,7 @@ function RiskProfile({ p, title, sub, legs, shares, extra }: { p: Profile | null
         : <>
           <div className="ws-kpis">
             <div className="ws-kpi"><span>Max profit</span><b className="up">{unbounded ? "unlimited ↑" : money(p.max_profit)}</b></div>
-            <div className="ws-kpi"><span>Max loss{p.calendar ? " (model)" : ""}</span><b className="dn">{money(p.max_loss)}</b></div>
+            <div className="ws-kpi"><span>Max loss{p.calendar ? " (model)" : ""}</span><b className="dn">{p.unbounded_loss ? "unlimited ↓" : money(p.max_loss)}</b></div>
             <div className="ws-kpi"><span>Breakeven{(p.breakevens?.length ?? 0) > 1 ? "s" : ""}</span><b>{(p.breakevens ?? []).length ? p.breakevens.slice(0, 3).map((b) => num(b, b < 1000 ? 1 : 0)).join(" · ") : "none in range"}</b></div>
             <div className="ws-kpi"><span>Delta Δ</span><b>{num(g.delta, 2)}</b></div>
             <div className="ws-kpi"><span>Gamma Γ</span><b>{num(g.gamma, 3)}</b></div>
@@ -197,13 +197,26 @@ function RiskProfile({ p, title, sub, legs, shares, extra }: { p: Profile | null
 // ------------------------------------------------------------------ staging
 async function stageTicket(body: Record<string, unknown>): Promise<string> {
   try {
-    const r = await postJSON<{ id: number; clash_check?: { status?: string } }>("/api/workspaces/stage", body);
+    const r = await postJSON<{ id: number; duplicate?: boolean; clash_check?: { status?: string } }>("/api/workspaces/stage", body);
     wsClearCache();
+    if (r.duplicate) return `Already on Stage as ticket #${r.id}: no second ticket was made.`;
     const nCombos = Array.isArray(body.combos) ? body.combos.length : 1;
     return `Ticket #${r.id} created for Stage (${nCombos > 1 ? `${nCombos} combos, ` : ""}transmit off). Confirm it on the hub's Stage tab.`;
   } catch (e) {
     return "Not staged: " + (e instanceof Error ? e.message : String(e));
   }
+}
+
+/** Runs one staging call at a time: a second click while the first is in flight does nothing. */
+function useOnce(): [boolean, (f: () => Promise<void>) => Promise<void>] {
+  const [busy, setBusy] = useState(false);
+  const running = useRef(false);
+  const run = async (f: () => Promise<void>) => {
+    if (running.current) return;
+    running.current = true; setBusy(true);
+    try { await f(); } finally { running.current = false; setBusy(false); }
+  };
+  return [busy, run];
 }
 
 // ------------------------------------------------------------------ markets
@@ -352,7 +365,7 @@ function MarketsView({ onNav, onMeta }: { onNav: (to: string) => void; onMeta: (
 type Flag = { kind: string; tone: Tone; text: string };
 type PosRow = { id: string; name: string; account: string; underlying: string; strategy: string; spot: number | null; pnl_now: number | null; total_pct: number | null; dte: number | null; legs: Leg[]; flags: Flag[]; profile: Profile; plan: { label?: string; why?: string } };
 type Manage = { status: string; why?: string; demo: boolean; rows: PosRow[]; regime: Eff; clocks: Clocks; tws: { label: string; connected: boolean } };
-type Cand = { id: string; family: string; kind: string; sym: string; strikes: string; expiry: string; dte: number; cost: number | null; max_loss: number | null; theta: number | null; pop: number | null; score: number | null; source: string; family_status: string | null; conflicts: { text?: string }[] | string[]; clash_blocked: boolean; blocked: boolean; smsf?: { status: string; note: string } | null; legs: Leg[] };
+type Cand = { id: string; family: string; kind: string; sym: string; strikes: string; expiry: string; dte: number; cost: number | null; max_loss: number | null; theta: number | null; pop: number | null; score: number | null; source: string; family_status: string | null; conflicts: { text?: string }[] | string[]; clash_blocked: boolean; blocked: boolean; smsf?: { status: string; note: string } | null; legs: Leg[]; price_source?: string | null };
 type NewIdx = { stand_down: boolean; inspected?: boolean; scanned: boolean; why?: string | null; rows: Cand[]; regime: Eff; families: Fam[]; clocks: Clocks; tws: { label: string; connected: boolean }; clash_check?: Record<string, { status: string; source?: string }>; chain_source?: string; fetch_errors?: string[]; took_ms?: number };
 
 function SubTabs({ items, value, onChange }: { items: [string, string][]; value: string; onChange: (v: string) => void }) {
@@ -402,26 +415,22 @@ function ManageView({ kind, account, onNav, onMeta }: { kind: "index" | "stocks"
   };
   const rows = d?.rows ?? [];
   const cur = rows.find((r) => r.id === sel) ?? rows[0];
-  const closeStage = async () => {
+  const [staging, once] = useOnce();
+  const closeStage = () => once(async () => {
     if (!cur) return;
     const legs = cur.legs.map((l) => ({ qty: -l.qty, right: l.right, strike: l.strike, expiry: l.expiry, mid: l.mid, tradingClass: (l as Leg & { tradingClass?: string }).tradingClass }));
     const split = combosFor(cur.strategy, "Close", legs);
-    const combos = split.map((c) => {
-      const lim = c.legs.reduce((s, l) => s + l.qty * (l.mid ?? 0), 0);
-      return {
-        name: split.length > 1 ? `Close ${c.name}` : c.name,
-        legs: c.legs.map((l) => ({ qty: l.qty, right: l.right, strike: l.strike, expiry: l.expiry, tradingClass: l.tradingClass })),
-        limit: Math.round(lim * 100) / 100,
-      };
-    });
+    const priced = pricedCombos(split);
+    if (!priced.combos) { setMsg(`Not staged: ${priced.why}. Press Reload, or close it in TWS.`); return; }
+    const combos = priced.combos.map((c) => ({ ...c, name: split.length > 1 ? `Close ${c.name}` : c.name }));
     setMsg(await stageTicket({ source: kind === "index" ? "index" : "stocks", symbol: cur.underlying, account: cur.account, name: `Close ${cur.name}`, strategy: cur.strategy, quantity: 1, closing: true, combos }));
-  };
+  });
   return (
     <>
       <RegimeStrip eff={d?.regime} ws={kind} reload={load} onNav={onNav} extra={<button className="ws-btn" disabled={refreshing} onClick={refreshMarks} title="Fetch fresh positions and option marks from TWS (read-only)">{refreshing ? "Refreshing…" : "Reload"}</button>} />
       <div className="ws-split">
         <RiskProfile p={cur?.profile} title={cur ? `Risk profile · ${cur.name}` : "Risk profile"} sub={cur ? `${cur.account} · spot ${num(cur.spot)}${d?.demo ? " · DEMO book" : ""}` : ""} legs={cur?.legs}
-          extra={cur && <button className="ws-btn stage" onClick={closeStage} title="Creates a Stage ticket that closes this trade. Nothing is transmitted.">Stage close (transmit off)</button>} />
+          extra={cur && <button className="ws-btn stage" disabled={staging || !!d?.demo} onClick={closeStage} title={d?.demo ? "DEMO book: there is nothing real to close" : "Creates a Stage ticket that closes this trade. Nothing is transmitted."}>{staging ? "Sending…" : "Stage close (transmit off)"}</button>} />
         <section className="ws-card">
           <div className="ws-card-h">
             <h2>{kind === "index" ? "Open SPX / RUT trades" : "Open stock / ETF trades"}</h2>
@@ -483,19 +492,14 @@ function IndexNew({ account, onNav, onMeta }: { account: string; onNav: (to: str
     getJSON<{ profile: Profile }>(`/api/workspaces/index/profile?id=${encodeURIComponent(cur.id)}&account=${account}`).then((r) => { if (live) setProf(r.profile); }).catch(() => { if (live) setProf(null); });
     return () => { live = false; };
   }, [cur?.id, account]);
-  const stage = async () => {
+  const [staging, once] = useOnce();
+  const modelled = cur?.price_source === "MODELLED";
+  const stage = () => once(async () => {
     if (!cur) return;
-    const split = combosFor(cur.family, cur.kind, cur.legs);
-    const combos = split.map((c) => {
-      const lim = c.legs.reduce((s, l) => s + l.qty * (l.mid ?? 0), 0);
-      return {
-        name: c.name,
-        legs: c.legs.map((l) => ({ qty: l.qty, right: l.right, strike: l.strike, expiry: l.expiry, tradingClass: (l as Leg & { tradingClass?: string }).tradingClass })),
-        limit: Math.round(lim * 100) / 100,
-      };
-    });
-    setMsg(await stageTicket({ source: "index", symbol: cur.sym, account, name: `${cur.kind} ${cur.sym} ${cur.strikes}`, strategy: cur.family, quantity: 1, combos }));
-  };
+    const priced = pricedCombos(combosFor(cur.family, cur.kind, cur.legs));
+    if (!priced.combos) { setMsg(`Not staged: ${priced.why}. Scan again for fresh quotes.`); return; }
+    setMsg(await stageTicket({ source: "index", symbol: cur.sym, account, name: `${cur.kind} ${cur.sym} ${cur.strikes}`, strategy: cur.family, quantity: 1, price_source: cur.price_source, combos: priced.combos }));
+  });
   const sd = d?.stand_down && !inspect;
   return (
     <>
@@ -518,7 +522,7 @@ function IndexNew({ account, onNav, onMeta }: { account: string; onNav: (to: str
       {!sd && d?.scanned && (
         <div className="ws-split">
           <RiskProfile p={prof} title={cur ? `Risk profile · ${cur.kind} ${cur.sym}` : "Risk profile"} sub={cur ? `${cur.strikes} · ${cur.expiry} · ${cur.dte} DTE` : ""} legs={cur?.legs}
-            extra={cur && <button className="ws-btn stage" disabled={cur.blocked || !!d.inspected} onClick={stage} title={d.inspected ? "STAND DOWN: inspecting only, new index trades are not staged" : cur.blocked ? "Blocked: leg clash or SMSF rule" : "Create a Stage ticket (transmit off)"}>{d.inspected ? "Inspect only (STAND DOWN)" : cur.blocked ? "Blocked" : "Stage (transmit off)"}</button>} />
+            extra={cur && <button className="ws-btn stage" disabled={staging || modelled || cur.blocked || !!d.inspected} onClick={stage} title={d.inspected ? "STAND DOWN: inspecting only, new index trades are not staged" : cur.blocked ? "Blocked: leg clash or SMSF rule" : modelled ? "MODELLED prices: connect TWS and scan again before staging" : "Create a Stage ticket (transmit off)"}>{d.inspected ? "Inspect only (STAND DOWN)" : cur.blocked ? "Blocked" : modelled ? "Modelled: connect TWS to stage" : staging ? "Sending…" : "Stage (transmit off)"}</button>} />
           <section className="ws-card">
             <div className="ws-card-h"><h2>Candidates</h2><span className="ws-sub">{rows.length} · {d.chain_source ?? "saved board"}</span></div>
             <div className="ws-dim ws-pad">Clash check (all accounts): {Object.entries(d.clash_check ?? {}).map(([k, v]) => `${k} ${v.status === "not_checked" ? "not checked" : "checked"}${v.source ? ` (${v.source})` : ""}`).join(" · ")}</div>
@@ -651,14 +655,15 @@ function StockProfile({ account, ticker, strat, onBack, onNav, onMeta }: { accou
       .then((x) => { setD(x); setKey(x.selected); if (x.clocks || x.tws) onMeta({ clocks: x.clocks, tws: x.tws }); })
       .catch((e) => setMsg(String(e.message ?? e)));
   }, [ticker, strat, account, onMeta]);
-  const cur = d?.strategies.find((s) => s.key === key) ?? d?.strategies[0];
-  const modelled = d?.badge.kind !== "live";
-  const stage = async () => { if (cur) setMsg(await stageTicket({ ...cur.stage, account })); };
+  const cur = d?.strategies?.find((s) => s.key === key) ?? d?.strategies?.[0];
+  const modelled = d?.badge?.kind !== "live" || cur?.stage.price_source !== "LIVE";   // one modelled leg makes the whole price a model
+  const [staging, once] = useOnce();
+  const stage = () => once(async () => { if (cur) setMsg(await stageTicket({ ...cur.stage, account })); });
   const standDown = d?.regime?.state === "stand_down";
   const unavailable = !!cur?.unavailable;
-  const stageOff = modelled || standDown || unavailable || !!cur?.clash_blocked || cur?.smsf?.status === "Blocked" || !!cur?.shares;
+  const stageOff = staging || modelled || standDown || unavailable || !!cur?.clash_blocked || cur?.smsf?.status === "Blocked" || !!cur?.shares;
   const stageWhy = standDown ? "STAND DOWN: new stock trades are not staged" : unavailable ? "Unavailable: " + (cur?.unavailable_why ?? "the chain cannot build this structure") : modelled ? "MODELLED prices: connect TWS and load the live chain before staging" : cur?.shares ? "Collar includes shares: stage the option legs manually in TWS" : "Create a Stage ticket (transmit off)";
-  const stageText = standDown ? "STAND DOWN: no new trades" : unavailable ? "Unavailable" : modelled ? "Modelled: connect TWS to stage" : cur?.clash_blocked ? "Blocked: clash" : cur?.smsf?.status === "Blocked" ? "Blocked: SMSF" : "Stage (transmit off)";
+  const stageText = standDown ? "STAND DOWN: no new trades" : unavailable ? "Unavailable" : modelled ? "Modelled: connect TWS to stage" : cur?.clash_blocked ? "Blocked: clash" : cur?.smsf?.status === "Blocked" ? "Blocked: SMSF" : staging ? "Sending…" : "Stage (transmit off)";
   return (
     <>
       <div className="ws-strip n">
@@ -667,8 +672,8 @@ function StockProfile({ account, ticker, strat, onBack, onNav, onMeta }: { accou
           <input className="ws-select" value={sym} onChange={(e) => setSym(e.target.value)} aria-label="Ticker" style={{ width: 90 }} />
           <button className="ws-btn" type="submit">Load</button>
         </form>
-        {d && <Pill tone={d.badge.kind === "live" ? "g" : "a"} title={d.badge.text}>{d.badge.kind === "live" ? "TWS LIVE CHAIN" : "MODELLED"}</Pill>}
-        {d && <span className="ws-strip-why">{d.badge.text}</span>}
+        {d?.badge && <Pill tone={d.badge.kind === "live" ? "g" : "a"} title={d.badge.text}>{d.badge.kind === "live" ? "TWS LIVE CHAIN" : "MODELLED"}</Pill>}
+        {d?.badge && <span className="ws-strip-why">{d.badge.text}</span>}
       </div>
       {msg && <div className="ws-msg">{msg}</div>}
       {d && d.status !== "ok" && <div className="ws-empty">{d.why}</div>}
@@ -686,7 +691,7 @@ function StockProfile({ account, ticker, strat, onBack, onNav, onMeta }: { accou
                 <tr key={s.key} className={cur?.key === s.key ? "sel" : ""} onClick={() => setKey(s.key)} title={s.note}>
                   <td><b>{s.label}</b>{s.key === d.pick && <Pill tone="b">#1</Pill>}{s.unavailable && <Pill tone="a" title={s.unavailable_why ?? ""}>UNAVAILABLE</Pill>}<div className="ws-dim">{s.legs.map((l) => `${l.qty > 0 ? "+" : "−"}${Math.abs(l.qty)} ${num(l.strike, 1)}${l.right}`).join(" ")}</div></td>
                   <td>{money(s.net_usd)}</td>
-                  <td className="dn">{money(s.profile?.max_loss)}</td>
+                  <td className="dn">{s.profile?.unbounded_loss ? "unlimited" : money(s.profile?.max_loss)}</td>
                   <td>{s.regime_status && (s.reference && s.regime_status === "allowed" ? <Pill tone="b" title={"Reference playbook (not hub-tested). " + (s.regime_why ?? "")}>REFERENCE</Pill> : <Pill tone={stateTone(s.regime_status)} title={s.regime_why ?? ""}>{STATE_LABEL[s.regime_status]}</Pill>)}{s.smsf && s.smsf.status !== "Allowed" && <Pill tone="a" title={s.smsf.note}>SMSF {s.smsf.status}</Pill>}</td>
                 </tr>))}</tbody>
             </table>

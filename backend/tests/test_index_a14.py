@@ -149,3 +149,15 @@ def test_realised_vol_skips_a_bad_index_close():
     spiked = good[:-5] + [good[-5] * 1.88] + good[-4:]
     assert clean is not None and abs(a14.realised_vol(spiked) - clean) < 0.05
     assert a14.realised_vol([5000.0, 9400.0] * 15) is None  # nothing usable left: missing, not a number
+
+
+def test_a_tent_priced_as_free_money_is_dropped_not_sized():
+    """22 Dec 2026: a bad quote made the worst case a gain, and the old $5 floor on risk sized it at thousands of lots."""
+    from trading_hub.index import f49
+    b = blob()
+    rule = next(c for c in f49.scan(b, {"SPX": "Full size"}, 200000)["SPX"]["cands"] if c["rule"])
+    q = next(r for r in b["symbols"]["SPX"]["rows"] if (r["expiry"], r["strike"], r["right"]) == (EXP, rule["short"], "P"))
+    q.update({k: q[k] + rule["L"] for k in ("bid", "ask", "mid")})
+    cands = f49.scan(b, {"SPX": "Full size"}, 200000)["SPX"]["cands"]
+    assert all(c["short"] != rule["short"] for c in cands)
+    assert all(c["risk"] >= 100 * a14.MIN_RISK for c in cands)

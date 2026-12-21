@@ -116,6 +116,7 @@ def get_badges() -> dict:
     try:
         from trading_hub import tickets
         st = state.get()
+        tickets.expire(st.con, st.settings)
         out["stage"] = sum(1 for t in tickets.listing(st.con) if t["status"] in ("new", "confirmed"))
     except Exception:  # noqa: BLE001
         out["stage"] = None

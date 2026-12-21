@@ -449,3 +449,25 @@ def test_profile_does_not_draw_the_expiry_curve_twice():
                    {"label": "Expiry", "days": 2, "ys": list(exp)}]}
     p = W.profile_from_graph(g)
     assert [s["label"] for s in p["steps"]] == ["T+1"]
+
+
+def test_payoff_extremes_are_exact_not_the_edge_of_the_graph():
+    """22 Dec 2026 (Meta Muse review): a short 80 / long 70 put spread at spot 100 said "max loss +$200", no breakeven."""
+    exp = "2027-03-19"
+    leg = lambda q, r, k: {"qty": q, "right": r, "strike": k, "expiry": exp, "iv": 0.2}  # noqa: E731
+    p = W.payoff([leg(-1, "P", 80), leg(1, "P", 70)], 100.0, -2.0)
+    assert (p["max_profit"], p["max_loss"], p["breakevens"]) == (200.0, -800.0, [78.0])
+    assert p["x"][0] < 70 and not p["unbounded_loss"]
+    r = W.payoff([leg(1, "C", 90), leg(-2, "C", 110)], 100.0, 8.0)
+    assert r["unbounded_loss"] and r["max_loss"] is None and r["max_profit"] == 1200.0 and r["breakevens"] == [98.0, 122.0]
+    c = W.payoff([leg(1, "C", 100)], 100.0, 5.0)
+    assert c["unbounded_up"] and c["max_loss"] == -500.0 and c["breakevens"] == [105.0]
+    g = {"status": "ok", "spot": 100.0, "levels": [95.0, 100.0, 105.0], "steps": [], "today": [0, 0, 0], "expiry": [200.0] * 3,
+         "trade": {"legs": [leg(-1, "P", 80), leg(1, "P", 70)]}}
+    held = W.profile_from_graph(g)
+    assert (held["max_profit"], held["max_loss"], held["breakevens"]) == (200.0, -800.0, [78.0])
+
+
+def test_manage_rows_carry_the_trading_class_so_a_weekly_closes_as_a_weekly(client, demo_book):
+    rows = client.get("/api/workspaces/index/manage?account=All").json()["rows"]
+    assert rows and all(lg["tradingClass"] in ("SPX", "SPXW", "RUT", "RUTW") for r in rows for lg in r["legs"])

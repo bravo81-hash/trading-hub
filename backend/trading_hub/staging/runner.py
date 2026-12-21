@@ -7,8 +7,10 @@ from: FLY staging_session.py (persistent session) and orders.py.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
+import sqlite3
 from datetime import datetime, timedelta
 from typing import Any, Callable
 
@@ -19,6 +21,10 @@ from . import orders
 
 log = logging.getLogger("trading_hub.staging")
 POLL_S = 2.0
+RETRY_S = 10.0
+ACK_S = 6.0        # how long to wait for TWS to report an order back
+SETTLE_S = 1.0     # an accepted order can still be refused a moment later
+AM_CLASSES = ("SPX", "RUT")   # AM monthlies: TWS lists them on the Thursday before the settlement date
 
 
 def _ib_factory() -> Any:
@@ -30,8 +36,9 @@ async def qualify(ib, symbol: str, legs: list[dict]) -> tuple[dict, list[str]]:
     """{(class, expiry, strike, right): conId} for every leg, and the legs TWS could not find.
 
     The ticket's expiry is the settlement date; an AM monthly is listed by TWS on the Thursday before, so a
-    leg that doesn't qualify on its date is tried once on the day before. Stock options are listed on their
-    expiry date and are never tried a day early (that could be a different, real Thursday expiry)."""
+    SPX/RUT-class leg that doesn't qualify on its date is tried once on the day before. SPXW, RUTW and stock options
+    are listed on their expiry date and are never tried a day early (that is a different, real Thursday expiry).
+    conIds saved on a ticket are ignored: every leg is looked up from the fields you confirmed."""
     from ib_async import Option
     route, sym = orders.route_for(symbol), orders.ib_symbol(symbol)
     out, missing = {}, []
@@ -39,16 +46,13 @@ async def qualify(ib, symbol: str, legs: list[dict]) -> tuple[dict, list[str]]:
         key = (lg["tradingClass"], lg["expiry"], float(lg["strike"]), lg["right"])
         if key in out:
             continue
-        if lg.get("conId"):
-            out[key] = int(lg["conId"])
-            continue
         found = None
         day_before = (datetime.strptime(lg["expiry"], "%Y%m%d") - timedelta(days=1)).strftime("%Y%m%d")
-        for exp in ((lg["expiry"],) if route == "SMART" else (lg["expiry"], day_before)):
+        for exp in ((lg["expiry"], day_before) if lg["tradingClass"] in AM_CLASSES and route == "CBOE" else (lg["expiry"],)):
             c = Option(sym, exp, float(lg["strike"]), lg["right"], route, tradingClass=orders.ib_symbol(lg["tradingClass"]),
                        **({"multiplier": "100", "currency": "USD"} if route == "SMART" else {}))
             q = await ib.qualifyContractsAsync(c)
-            if q and getattr(q[0], "conId", 0):
+            if (q and getattr(q[0], "conId", 0) and float(q[0].strike) == key[2] and str(q[0].right)[:1] == key[3]):
                 found = q[0].conId
                 break
         if found:
@@ -60,7 +64,9 @@ async def qualify(ib, symbol: str, legs: list[dict]) -> tuple[dict, list[str]]:
 
 def account_id(settings: dict, alias: str) -> str | None:
     """The IBKR account ID for a ticket's alias, from settings ``accounts`` (settings.local.yaml); None if unset."""
-    v = str(((settings or {}).get("accounts") or {}).get(alias) or "").strip()
+    want = str(alias or "").strip().upper()   # tickets hold BORG, settings may say Borg
+    v = next((str(x or "").strip() for k, x in ((settings or {}).get("accounts") or {}).items()
+              if str(k).strip().upper() == want), "")
     return v if v and v != "U0000000" else None
 
 
@@ -69,26 +75,60 @@ async def stage_ticket(ib, t: dict, settings: dict | None = None) -> dict:
     acct = account_id(settings or {}, t["account"])
     if not acct:
         return {"status": "failed", "messages": [f"no IBKR account ID for {t['account']} in settings.local.yaml (accounts)"]}
+    mine = [a for a in getattr(ib, "managedAccounts", list)() if a]
+    if mine and acct not in mine:
+        return {"status": "failed", "staged": 0, "messages": [
+            f"the TWS you are logged in to doesn't have {t['account']}'s account: check the login (paper or live) and accounts in settings.local.yaml"]}
     legs = [lg for c in t["combos"] for lg in c["legs"]]
     con_ids, missing = await qualify(ib, t["symbol"], legs)
     if missing:
-        return {"status": "failed", "messages": ["TWS could not find: " + "; ".join(missing)]}
-    specs = [orders.spec_for(c, t["symbol"], int(t["quantity"]), con_ids, acct) for c in t["combos"]]
+        return {"status": "failed", "staged": 0, "messages": ["TWS could not find: " + "; ".join(missing)]}
+    specs = [orders.spec_for(c, t["symbol"], int(t["quantity"]), con_ids, acct, ref=f"hub-{t['id']}-{k + 1}")
+             for k, c in enumerate(t["combos"])]
     msgs: list[str] = []
+    ids: list[int] = []
+    unsure = False
     for k, s in enumerate(specs):
         try:
-            msgs.append(orders.place(ib, s))
+            if orders.already_open(ib, s.ref):
+                msgs.append(f"{s.name}: already in TWS as {s.ref}, not placed again")
+                continue
+            if not ib.isConnected():
+                raise ConnectionError("TWS disconnected before this combo was sent")
+            trade = orders.place(ib, s)
+            oid = getattr(trade.order, "orderId", None)
+            ids.append(oid)
+            state, said = await _acknowledged(trade)
+            if state == "rejected":
+                raise RuntimeError(f"TWS rejected it: {said}")
+            head = "STAGED (not transmitted)"
+            if state == "waiting":   # not failed: sending it again could put a second copy in TWS
+                unsure, head = True, "SENT, but TWS did not confirm it: look for it in TWS before sending again."
+            msgs.append(f"{head} {s.summary()} | TWS orderId {oid} | ref {s.ref}" + (f" | TWS says: {said}" if said else ""))
         except Exception as e:  # noqa: BLE001  report what is already in TWS, never only the error
-            await asyncio.sleep(1.0)
             left = ", ".join(x.name for x in specs[k + 1:])
             msgs.append(f"FAILED {s.name}: {type(e).__name__}: {e}")
             if left:
                 msgs.append(f"not sent: {left}")
             if k:
                 msgs.append(f"{k} of {len(specs)} combo(s) above ARE staged in TWS (not transmitted): check TWS before sending again")
-            return {"status": "failed", "messages": msgs, "staged": k}
-    await asyncio.sleep(1.0)  # let TWS acknowledge before reporting
-    return {"status": "staged", "messages": msgs, "staged": len(specs)}
+            return {"status": "failed", "messages": msgs, "staged": k, "order_ids": ids, "unconfirmed": unsure}
+    return {"status": "staged", "messages": msgs, "staged": len(specs), "order_ids": ids, "unconfirmed": unsure}
+
+
+async def _acknowledged(trade) -> tuple[str, str]:
+    """Wait for TWS's answer to one order: rejected at once, accepted after it holds for SETTLE_S, waiting at ACK_S."""
+    waited, seen = 0.0, None
+    while True:
+        state, said = orders.outcome(trade)
+        if state == "rejected" or waited >= ACK_S:
+            return state, said
+        if state == "accepted":
+            seen = waited if seen is None else seen
+            if waited - seen >= SETTLE_S:
+                return state, said
+        await asyncio.sleep(0.1)
+        waited += 0.1
 
 
 def _claim(con, tid: int) -> bool:
@@ -114,6 +154,17 @@ def _finish(con, tid: int, res: dict) -> None:
     con.commit()
 
 
+def note_drop(con) -> None:
+    """After a dropped connection: TWS has deleted this client's untransmitted orders, so say so on today's tickets."""
+    day = clock.now_et().date().isoformat()
+    for r in con.execute("SELECT id, result FROM stage_tickets WHERE status='staged' AND staged >= ?", (day,)).fetchall():
+        res = json.loads(r["result"] or "{}")
+        res.setdefault("messages", []).append(f"{clock.now_et():%H:%M} ET: the TWS connection dropped. Orders you had not "
+                                              "transmitted were removed by TWS: check there before sending again")
+        con.execute("UPDATE stage_tickets SET result=? WHERE id=?", (json.dumps(res), r["id"]))
+    con.commit()
+
+
 def heartbeat(con, connected: bool, port: int | None, detail: str = "") -> None:
     con.execute("INSERT INTO stage_heartbeat (id, ts, connected, port, detail) VALUES (1,?,?,?,?) "
                 "ON CONFLICT(id) DO UPDATE SET ts=excluded.ts, connected=excluded.connected, port=excluded.port, detail=excluded.detail",
@@ -124,6 +175,7 @@ def heartbeat(con, connected: bool, port: int | None, detail: str = "") -> None:
 async def tick(ib, con, settings: dict) -> int:
     """One pass over confirmed tickets. A ticket confirmed while staging was on is still refused if it was
     switched off since. Returns how many tickets were handled."""
+    tickets.expire(con, settings)
     rows = [tickets.get(con, r["id"]) for r in con.execute("SELECT id FROM stage_tickets WHERE status='confirmed' ORDER BY id")]
     for t in rows:
         if not _claim(con, t["id"]):
@@ -157,24 +209,36 @@ async def run(settings: dict | None = None, con=None, ib_factory: Callable[[], A
     if recover(con):
         log.warning("tickets left mid-staging by a previous run were marked failed: check TWS")
     ib = ib_factory()
-    loops = 0
+    loops, bad_settings = 0, ""
     while max_loops is None or loops < max_loops:
         loops += 1
         if reload is not None:
             try:
-                settings = reload()
+                settings, bad_settings = reload(), ""
             except Exception as e:  # noqa: BLE001  a half-written settings file: keep the last good copy
+                bad_settings = f" · settings file unreadable ({type(e).__name__}): using the last good copy"
                 log.warning("could not re-read settings, keeping the last copy: %s", e)
-        if not ib.isConnected():
-            try:
-                await ib.connectAsync(host, port, clientId=cid, timeout=int(tws.get("connect_timeout_s", 8)))
-                log.info("staging connected to %s:%s as client %s", host, port, cid)
-            except Exception as e:  # noqa: BLE001  retried; the Stage tab shows the detail
-                heartbeat(con, False, port, f"connect failed: {type(e).__name__}: {e}")
-                await asyncio.sleep(10)
-                continue
-        heartbeat(con, True, port, f"client {cid}" if tickets.enabled(settings) else
-                  f"client {cid} · staging switched off: new tickets are refused, staged orders stay in TWS")
-        await tick(ib, con, settings)
-        await asyncio.sleep(POLL_S)
+        try:
+            await _pass(ib, con, settings, host, port, cid, tws, bad_settings)
+        except sqlite3.Error:   # a busy or full database must not end the process: TWS would delete the staged orders
+            log.exception("staging: database error, retrying")
+            with contextlib.suppress(sqlite3.Error):
+                con.rollback()
+                recover(con)   # passes run one at a time, so a ticket still in `staging` here was interrupted
+        await asyncio.sleep(POLL_S if ib.isConnected() else RETRY_S)
     return "stopped"
+
+
+async def _pass(ib, con, settings, host, port, cid, tws, bad_settings) -> None:
+    """Connect if needed, heartbeat, then stage what is confirmed."""
+    if not ib.isConnected():
+        try:
+            await ib.connectAsync(host, port, clientId=cid, timeout=int(tws.get("connect_timeout_s", 8)))
+            log.info("staging connected to %s:%s as client %s", host, port, cid)
+            note_drop(con)   # any new connection, a restart of this process included, means the last one ended
+        except Exception as e:  # noqa: BLE001  retried; the Stage tab shows the detail
+            heartbeat(con, False, port, f"connect failed: {type(e).__name__}: {e}")
+            return
+    heartbeat(con, True, port, (f"client {cid}" if tickets.enabled(settings) else
+              f"client {cid} · staging switched off: new tickets are refused, staged orders stay in TWS") + bad_settings)
+    await tick(ib, con, settings)
