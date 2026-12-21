@@ -14,7 +14,7 @@ from trading_hub.staging import orders, runner
 NOW = datetime(2026, 12, 2, 15, 0, tzinfo=clock.ET)
 ON = {"staging": {"enabled": True}, "tws": {"port": 7497, "staging_client_id": 77}, "accounts": {"MGN": "DU1234567"}}
 OFF = {"staging": {"enabled": False}}
-FLAT = {"legs": []}   # a live IBKR positions read with nothing held
+FLAT = {"legs": [], "captured_at": "2026-12-02T14:58:00-05:00"}   # a live IBKR positions read with nothing held
 
 
 @pytest.fixture(autouse=True)
@@ -468,7 +468,7 @@ def test_confirm_needs_a_live_positions_read_and_checks_the_clash_again(con):
 
 
 def test_a_close_is_allowed_only_for_what_you_hold(con):
-    held = {"legs": [{"account": "MGN", "tradingClass": "SPX", "underlying": "SPX", "right": "P", "strike": k, "expiry": "20270114", "qty": q}
+    held = {**FLAT, "legs": [{"account": "MGN", "tradingClass": "SPX", "underlying": "SPX", "right": "P", "strike": k, "expiry": "20270114", "qty": q}
                      for k, q in ((6725, 2), (6575, -4), (6375, 2))]}
     legs = [{"qty": -q, "right": "P", "strike": k, "expiry": "20270115", "tradingClass": "SPX"} for k, q in ((6725, 1), (6575, -2), (6375, 1))]
     b = fly_body(closing=True, combos=[{"name": "Close", "legs": legs, "limit": -4.0}])
@@ -516,3 +516,48 @@ def test_a_dropped_connection_is_noted_on_staged_tickets_and_a_db_error_does_not
     monkeypatch.setattr(runner, "RETRY_S", 0.0)
     assert asyncio.run(runner.run(ON, con, lambda: ib, max_loops=3)) == "stopped" and len(calls) == 3
     assert any("connection dropped" in m for m in tickets.get(con, done["id"])["result"]["messages"])
+
+
+def test_a_zero_limit_on_one_leg_is_refused(con):
+    """22 Dec 2026 (Gemini, PR 122): SELL at 0.00 passed, and a limit that rounds to 0.00 is the same order."""
+    for lim in (0, 0.0, -0.004):
+        b = fly_body(combos=[{"name": "Short put", "legs": [{"qty": -1, "right": "P", "strike": 6000, "expiry": "20270115",
+                                                             "tradingClass": "SPX"}], "limit": lim}])
+        with pytest.raises(tickets.TicketError, match="never zero"):
+            tickets.create(con, ON, b, NOW, FLAT)
+
+
+def test_positions_without_a_time_are_not_trusted():
+    assert "no time" in tickets.positions_problem(ON, {"legs": []}, "MGN", NOW)
+
+
+def test_the_smsf_rules_do_not_block_a_close_of_what_it_holds(con):
+    """Closing flips the legs: this one would be a call time spread, which the SMSF may not open on a cash index."""
+    legs = [("20270219", 1), ("20270319", -1)]
+    held = {**FLAT, "legs": [{"account": "SMSF", "tradingClass": "SPXW", "underlying": "SPX", "right": "C", "strike": 7000,
+                              "expiry": e, "qty": q} for e, q in legs]}
+    b = fly_body(account="SMSF", combos=[{"name": "Close", "limit": 3.0, "legs": [
+        {"qty": -q, "right": "C", "strike": 7000, "expiry": e, "tradingClass": "SPXW"} for e, q in legs]}], quantity=1)
+    with pytest.raises(tickets.TicketError, match="SMSF"):
+        tickets.create(con, ON, b, NOW, FLAT)                              # opening it stays blocked
+    with pytest.raises(tickets.TicketError, match="not a close"):
+        tickets.create(con, ON, {**b, "closing": True}, NOW, FLAT)         # and the closing flag alone is no way round
+    with pytest.raises(tickets.TicketError, match="SMSF"):
+        tickets.create(con, ON, {**b, "closing": True}, NOW, None)         # holdings unknown: the rules still apply
+    t = tickets.create(con, ON, {**b, "closing": True}, NOW, held)
+    assert tickets.confirm(con, ON, t["id"], "SPX", True, NOW, held)["status"] == "confirmed"
+
+
+def test_nothing_is_sent_when_tws_lists_no_accounts(con):
+    ib = FakeIB()
+    ib.managedAccounts = lambda: []
+    done = staged(con, ib)
+    assert done["status"] == "failed" and not ib.placed and "which accounts" in done["result"]["messages"][0]
+
+
+def test_a_flapping_connection_leaves_one_note(con, monkeypatch):
+    done = staged(con, FakeIB())
+    monkeypatch.setattr(runner.clock, "now_et", lambda now=None: datetime.fromisoformat(tickets.get(con, done["id"])["staged"]))
+    for _ in range(3):
+        runner.note_drop(con)
+    assert sum("connection dropped" in m for m in tickets.get(con, done["id"])["result"]["messages"]) == 1

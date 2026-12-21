@@ -76,7 +76,10 @@ async def stage_ticket(ib, t: dict, settings: dict | None = None) -> dict:
     if not acct:
         return {"status": "failed", "messages": [f"no IBKR account ID for {t['account']} in settings.local.yaml (accounts)"]}
     mine = [a for a in getattr(ib, "managedAccounts", list)() if a]
-    if mine and acct not in mine:
+    if not mine:
+        return {"status": "failed", "staged": 0, "messages": [
+            "TWS hasn't said which accounts this login has, so nothing was sent: check TWS, then send it again"]}
+    if acct not in mine:
         return {"status": "failed", "staged": 0, "messages": [
             f"the TWS you are logged in to doesn't have {t['account']}'s account: check the login (paper or live) and accounts in settings.local.yaml"]}
     legs = [lg for c in t["combos"] for lg in c["legs"]]
@@ -159,6 +162,9 @@ def note_drop(con) -> None:
     day = clock.now_et().date().isoformat()
     for r in con.execute("SELECT id, result FROM stage_tickets WHERE status='staged' AND staged >= ?", (day,)).fetchall():
         res = json.loads(r["result"] or "{}")
+        if res.get("dropped"):
+            continue   # already told: the first drop removed them, a flapping connection adds nothing
+        res["dropped"] = True
         res.setdefault("messages", []).append(f"{clock.now_et():%H:%M} ET: the TWS connection dropped. Orders you had not "
                                               "transmitted were removed by TWS: check there before sending again")
         con.execute("UPDATE stage_tickets SET result=? WHERE id=?", (json.dumps(res), r["id"]))

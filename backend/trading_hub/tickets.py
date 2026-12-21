@@ -117,9 +117,10 @@ def _combo(c: dict, symbol: str, classes: set[str]) -> dict:
     lim = c.get("limit")
     if lim is None or isinstance(lim, bool) or not isinstance(lim, (int, float)) or not math.isfinite(lim):
         raise TicketError(f"{c.get('name') or 'combo'}: set a limit price (+ debit, − credit)")
-    if len(legs) == 1 and (legs[0]["qty"] > 0) != (lim > 0):  # one leg is sent as a plain option order
-        raise TicketError(f"{c.get('name') or 'combo'}: a bought option is a debit (+), a sold one a credit (−)")
-    return {"name": str(c.get("name") or "Combo")[:80], "legs": legs, "limit": round(float(lim), 2)}
+    lim = round(float(lim), 2)
+    if len(legs) == 1 and (lim == 0 or (legs[0]["qty"] > 0) != (lim > 0)):  # one leg is sent as a plain option order
+        raise TicketError(f"{c.get('name') or 'combo'}: a bought option is a debit (+), a sold one a credit (−), never zero")
+    return {"name": str(c.get("name") or "Combo")[:80], "legs": legs, "limit": lim}
 
 
 def account_alias(settings: dict | None, account) -> str:
@@ -167,7 +168,7 @@ def positions_problem(settings: dict | None, positions: dict | None, account: st
         return f"IBKR's last read has no {account} account"
     at = positions.get("captured_at")
     if not at:
-        return None
+        return "the last IBKR positions read has no time on it"
     t, got = clock.now_et(now), datetime.fromisoformat(str(at).replace("Z", "+00:00"))
     age = (t - got).total_seconds() / 60
     limit = float(((settings or {}).get("positions") or {}).get("max_snapshot_age_min") or 10)
@@ -194,6 +195,17 @@ def clash_check(settings: dict | None, account: str, symbol: str, combos: list[d
     return {"status": chk.status, "scope": chk.scope, "summary": chk.summary, "flags": [c.text for c in found]}
 
 
+def smsf_check(settings: dict | None, account: str, symbol: str, combos: list[dict], check: dict, now: datetime | None) -> None:
+    """The SMSF's structure rules, for what it opens. A close already matched to live holdings only takes risk off, and its
+    flipped legs can look like a spread the SMSF may not open, so it is let through."""
+    if check.get("closing") and check["status"] == "live":
+        return
+    try:
+        smsf.guard(account, symbol, [lg for c in combos for lg in c["legs"]], settings, today=clock.us_date(now))
+    except ValueError as e:
+        raise TicketError(str(e)) from e
+
+
 def create(con, settings: dict, body: dict, now: datetime | None = None, positions: dict | None = None) -> dict:
     """A new ticket from Index or Stocks. Checks the SMSF rules for the account (core/smsf.guard) and the A13 leg clash against
     that account's IBKR positions (`positions` = the C1 cycle) up front. A clash is refused (422), whatever the UI showed."""
@@ -213,11 +225,8 @@ def create(con, settings: dict, body: dict, now: datetime | None = None, positio
     combos = [_combo(c, symbol, classes_for(source, symbol)) for c in body.get("combos") or []]
     if not combos:
         raise TicketError("a ticket needs at least one combo")
-    try:
-        smsf.guard(account, symbol, [lg for c in combos for lg in c["legs"]], settings, today=clock.us_date(now))
-    except ValueError as e:
-        raise TicketError(str(e)) from e
     check = clash_check(settings, account, symbol, combos, positions, closing, qty)
+    smsf_check(settings, account, symbol, combos, check, now)
     name = str(body.get("name") or f"{source.title()} candidate")[:120]
     twin = _twin(con, source, account, symbol, name, qty, combos, closing, now)
     if twin is not None:
@@ -293,15 +302,12 @@ def confirm(con, settings: dict, tid: int, typed: str, ticked: bool, now: dateti
         raise TicketError("tick the box to confirm")
     if (typed or "").strip().upper() != t["symbol"]:
         raise TicketError(f"type {t['symbol']} to confirm")
-    try:  # re-checked at confirm: the account's rules may have changed since the ticket was made
-        smsf.guard(t["account"], t["symbol"], [lg for c in t["combos"] for lg in c["legs"]], settings, today=clock.us_date(now))
-    except ValueError as e:
-        raise TicketError(str(e)) from e
     account_alias(settings, t["account"])
     why = positions_problem(settings, positions, t["account"], now)
     if why:
         raise TicketError(f"leg clash not checked: {why}. Refresh positions, then confirm")
     check = clash_check(settings, t["account"], t["symbol"], t["combos"], positions, t["closing"], t["quantity"])
+    smsf_check(settings, t["account"], t["symbol"], t["combos"], check, now)   # the rules may have changed since it was made
     con.execute("UPDATE stage_tickets SET status='confirmed', confirmed=?, checks=? WHERE id=? AND status='new'",
                 (clock.now_et(now).isoformat(timespec="seconds"), json.dumps(check), tid))
     con.commit()

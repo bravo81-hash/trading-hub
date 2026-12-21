@@ -26,8 +26,7 @@ export default function StageTab() {
     { key: "q", label: "Lots", align: "r", render: (t) => t.quantity },
     { key: "c", label: "Created", render: (t) => <span className="muted">{t.created.slice(5, 16).replace("T", " ")} ET</span> },
   ];
-  // 8 Dec: same colours as the status bar: live = green, paper = teal (Pill has no teal tone, so a styled span).
-  const mode = d?.mode === "live" ? <Pill tone="g">LIVE TWS</Pill> : d?.mode === "paper" ? <span className="pill p-teal">PAPER TWS</span> : <Pill tone="n">port {d?.port ?? "?"}</Pill>;
+  const mode = <Mode d={d} />;
   const proc = d?.process;
   return (
     <div className="stage-page">
@@ -41,17 +40,22 @@ export default function StageTab() {
       </div>
       <Panel title="Tickets" info="Made only by Send to Stage on Index, or the Stage tab of a Stocks idea or structure card. Click a new ticket to confirm or cancel it." right={<button className="btn" onClick={refresh}>Refresh</button>}>
         <Table columns={cols} rows={d?.tickets ?? null} rowKey={(t) => String(t.id)} missingWhy={r.err ?? undefined} empty="No tickets yet: send a candidate from Index or Stocks."
-          onRowClick={(t) => openDrawer({ title: `Ticket #${t.id}`, sub: `${t.name} · ${t.account}`, body: <Ticket first={t} mode={mode} done={() => { closeDrawer(); refresh(); }} /> })} />
+          onRowClick={(t) => openDrawer({ title: `Ticket #${t.id}`, sub: `${t.name} · ${t.account}`, body: <Ticket first={t} done={() => { closeDrawer(); refresh(); }} /> })} />
       </Panel>
     </div>
   );
 }
 
+/** Which TWS the staging process is on. 8 Dec: same colours as the status bar: live = green, paper = teal. */
+function Mode({ d }: { d: J | null }) {
+  return d?.mode === "live" ? <Pill tone="g">LIVE TWS</Pill> : d?.mode === "paper" ? <span className="pill p-teal">PAPER TWS</span> : <Pill tone="n">port {d?.port ?? "?"}</Pill>;
+}
+
 /** The drawer re-reads its ticket while open, so one that expired or changed can't be confirmed from an old copy. */
-function Ticket({ first, mode, done }: { first: J; mode: JSX.Element; done: () => void }) {
+function Ticket({ first, done }: { first: J; done: () => void }) {
   const [gen, setGen] = useState(0);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { const id = window.setInterval(() => setGen((g) => g + 1), POLL_MS); return () => window.clearInterval(id); }, []);
+  useEffect(() => { const id = window.setInterval(() => { if (!document.hidden) setGen((g) => g + 1); }, POLL_MS); return () => window.clearInterval(id); }, []);
   const live = useGet("/api/stage/tickets", gen).data;
   const t: J = live?.tickets?.find((x: J) => x.id === first.id) ?? first;
   const enabled = !!live?.enabled;
@@ -68,7 +72,7 @@ function Ticket({ first, mode, done }: { first: J; mode: JSX.Element; done: () =
   };
   return (
     <div style={{ fontSize: 12.5 }}>
-      <p>{mode} · account {t.account} · {t.quantity} lot{t.quantity > 1 ? "s" : ""}{t.closing ? " · closing" : ""} · <Pill tone={TONE[t.status] ?? "n"}>{t.status}</Pill></p>
+      <p><Mode d={live} /> · account {t.account} · {t.quantity} lot{t.quantity > 1 ? "s" : ""}{t.closing ? " · closing" : ""} · <Pill tone={TONE[t.status] ?? "n"}>{t.status}</Pill></p>
       {t.combos.map((c: J, i: number) => (
         <div key={i} style={{ marginBottom: 8 }}>
           <b>{c.name}</b> <span className="muted">limit {c.limit == null ? "missing" : c.limit === 0 ? "0.00 even" : c.limit > 0 ? `${c.limit.toFixed(2)} debit` : `${Math.abs(c.limit).toFixed(2)} credit`}</span>
