@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { day, num, pct, pnl, signClass } from "../ui/fmt";
 import { Chart, css } from "./chart";
 import type { J } from "./data";
@@ -106,13 +107,54 @@ function Journal({ d, wide }: P) {
   );
 }
 
+function Evidence({ d, wide }: P) {
+  const e = obj(d.evidence), feats = arr(e.features), trades = arr(e.trades);
+  const [k, setK] = useState<string | null>(null);
+  const f = feats.find((x) => x.key === k) ?? feats[0];
+  const pts = (win: boolean) => trades.filter((t) => !!t.win === win && isNum(t[f?.key]) && isNum(t.ret_pct)).map((t) => [t[f.key], t.ret_pct, t.strategy, t.date]);
+  const r = obj(f?.rule);
+  const scatter = (
+    <Card title={f ? `${f.label} at entry vs result` : "Evidence"} right={<span className="dim">{e.n ?? 0} closed trades</span>} grow>
+      {f ? <Chart option={{
+        grid: { left: 36, right: 10, top: 16, bottom: 20 },
+        tooltip: { trigger: "item", formatter: (q: J) => `${q.value[2]} ${q.value[3]}<br/>${f.label} ${num(q.value[0], 3)} → ${num(q.value[1], 1)}%` },
+        xAxis: { type: "value", scale: true },
+        yAxis: { type: "value", axisLabel: { formatter: "{value}%" } },
+        series: [
+          { type: "scatter", data: pts(true), symbolSize: 8, itemStyle: { color: css("--green") },
+            markLine: isNum(r.threshold) ? { symbol: "none", label: { formatter: `skip ${r.side} ${num(r.threshold, 3)}`, fontSize: 9, position: "insideEndTop" }, lineStyle: { color: css("--amber"), type: "dashed" }, data: [{ xAxis: r.threshold }] } : undefined },
+          { type: "scatter", data: pts(false), symbolSize: 8, itemStyle: { color: css("--red") } },
+        ],
+      }} /> : <div className="pempty">No evidence in the PC copy (it needs closed trades from the ONE report).</div>}
+      {f && <p className="tiny">{isNum(r.threshold) ? <>Skipping entries {r.side} <b>{num(r.threshold, 3)}</b> would have skipped {r.skipped_losers} losers and {r.skipped_winners} winners: kept <b className={signClass(r.pnl_kept)}>{pnl(r.pnl_kept)}</b>, skipped <b className={signClass(r.pnl_skipped)}>{pnl(r.pnl_skipped)}</b>.</> : "No split found for this input."} <span className="dim">Small sample: a lead to test, not a rule.</span></p>}
+    </Card>
+  );
+  const list = (
+    <Card title="Winners vs losers at entry (median)" grow>
+      <Paged items={feats} rowH={44} render={(x) => {
+        const hi = Math.max(Math.abs(x.win_median ?? 0), Math.abs(x.loss_median ?? 0)) || 1;
+        return (
+          <div key={x.key} className={`evf${x.key === f?.key ? " on" : ""}`} onClick={() => setK(x.key)}>
+            <b className="tiny">{x.label}</b>
+            <div className="evbars"><i className="g" style={{ width: `${Math.abs(x.win_median ?? 0) / hi * 100}%` }} /><i className="r" style={{ width: `${Math.abs(x.loss_median ?? 0) / hi * 100}%` }} /></div>
+            <span className="tiny num"><span className="up">{num(x.win_median, 2)}</span> / <span className="dn">{num(x.loss_median, 2)}</span></span>
+          </div>
+        );
+      }} empty="No inputs to compare." />
+      <div className="rowx">{arr(e.by_strategy).map((s) => <Chip key={s.strategy} t={(s.pnl ?? 0) >= 0 ? "ok" : "fail"}>{s.strategy} {s.wins}/{s.n} · {pnl(s.pnl)}</Chip>)}</div>
+    </Card>
+  );
+  return wide ? <div className="grid2"><div className="col fill">{list}</div><div className="col fill">{scatter}</div></div> : <div className="col fill">{scatter}{list}</div>;
+}
+
 export function Review(p: P) {
-  const [s, set] = useSub<"pnl" | "edge" | "journal">("review", "pnl");
+  const [s, set] = useSub<"pnl" | "edge" | "evidence" | "journal">("review", "pnl");
   return (
     <div className="screen">
-      <Pills value={s} on={set} options={[{ id: "pnl", label: "P&L" }, { id: "edge", label: "Edge" }, { id: "journal", label: "Journal" }]} />
+      <Pills value={s} on={set} options={[{ id: "pnl", label: "P&L" }, { id: "edge", label: "Edge" }, { id: "evidence", label: "Evidence" }, { id: "journal", label: "Journal" }]} />
       {s === "pnl" && <PnL {...p} />}
       {s === "edge" && <Edge {...p} />}
+      {s === "evidence" && <Evidence {...p} />}
       {s === "journal" && <Journal {...p} />}
     </div>
   );

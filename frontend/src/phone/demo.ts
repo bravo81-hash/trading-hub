@@ -147,6 +147,34 @@ export function demo(): J {
       due: [{ strategy: "Allantis", ticker: "SPX", exit: days[days.length - 9], why: ["stop"] }],
       drawdown: { Main: -2.1, Super: -0.8, Kids: -1.3 },
     },
+    breadth: {
+      state: "mid-range",
+      series: Object.fromEntries([["SPX.20", "S&P 500 above 20DMA", 42, 25], ["SPX.50", "S&P 500 above 50DMA", 43, 40], ["SPX.200", "S&P 500 above 200DMA", 50, 49],
+        ["NDX.50", "Nasdaq 100 above 50DMA", 48, 33], ["SPX.AD", "S&P 500 net advancers", 68, -3], ["SPX.NL", "S&P 500 new 52-week lows", 1, 3.2]]
+        .map(([k, label, now, then5]) => [k, { label, now, then5, date: days[days.length - 1],
+          hist: days.slice(-60).map((dd, i) => [dd, Math.max(2, Math.min(98, (now as number) + 18 * Math.sin(i / 7 + (k as string).length) + (rnd() - 0.5) * 8))]) }])),
+    },
+    cross: {
+      canary: { state: "50% risk on, 50% protection", sleeve: "IEF (momentum positive)", EEM: -0.86, AGG: 0.04 },
+      pairs: [["HYG/TLT", "credit vs Treasuries", true], ["XLY/XLP", "discretionary vs staples", false], ["SPHB/SPLV", "high beta vs low vol", true], ["IWM/SPY", "small vs large", false], ["CPER/GLD", "copper vs gold", true]]
+        .map(([pair, desc, above]) => ({ pair, desc, above, v: Array.from({ length: 45 }, (_, i) => 1 + (above ? 1 : -1) * i * 0.002 + (rnd() - 0.5) * 0.02) })),
+    },
+    playbooks: [["A14 put BWB (SPX, RUT)", "differs", "reference, not tested", "Friday entry, 42-56 DTE, only when regime and VIX gates pass.", "+7% of margin (RUT +10%).", "Decide at -6%. Stop -20%."],
+      ["F49 call BWB", "same", "matches the hub rule", "Thursday, 49 DTE, VIX under 22.", "+6% of margin.", "Stop -15%, roll the short once."],
+      ["ZEBRA (stocks)", "differs", "reference, not tested", "Uptrend above the 50-day, 60-90 DTE.", "Trail on the 50-day.", "Exit below the 50 and 200."],
+      ["Jade lizard", "same", "matches the hub rule", "39-60 DTE, IV rank over 30, no earnings.", "50% of credit.", "Close at 2x credit."],
+      ["Wheel / CSP", "differs", "reference, not tested", "30-45 DTE, 0.25 delta put.", "50% of credit.", "Roll at 21 DTE."]]
+      .map(([name, verdict, verdict_label, entry, target, defense], i) => ({ id: `p${i}`, name, verdict, verdict_label, hub: { status: "tested", entry, target, defense, basis: "hub backtest 2016-26" },
+        book: { source: "Playbook video", entry: "21 DTE, final hour of a red day.", target: "2% of the narrow wing.", defense: "Stop at 2x credit.", best_time: "Red pullback day in an uptrend.", worst_time: "Fresh all-time highs." },
+        differences: ["Tenor: the playbook enters at 21 DTE; the hub's tested rule uses 42-56.", "Stops differ."] })),
+    evidence: {
+      n: 21,
+      features: [["vix_vix3m", "VIX / VIX3M", 0.858, 0.811, "below", 0.818], ["vix9d_vix", "VIX9D / VIX", 0.84, 0.9, "above", 0.88], ["vix", "VIX", 15.9, 17.2, "above", 16.8], ["vvix", "VVIX", 90, 97, "above", 95]]
+        .map(([key, label, win_median, loss_median, side, threshold]) => ({ key, label, win_median, loss_median, rule: { side, threshold, skipped: 6, skipped_losers: 4, skipped_winners: 2, pnl_kept: 3361, pnl_skipped: -12143 } })),
+      by_strategy: [{ strategy: "TimeEdge", n: 18, wins: 13, pnl: -6589 }, { strategy: "Flyagonal", n: 3, wins: 2, pnl: 820 }],
+      trades: Array.from({ length: 21 }, (_, i) => { const w = rnd() > 0.3; return { date: days[i * 5], strategy: "TimeEdge", win: w, ret_pct: w ? 3 + rnd() * 8 : -6 - rnd() * 10, vix_vix3m: w ? 0.83 + rnd() * 0.06 : 0.78 + rnd() * 0.06, vix9d_vix: 0.8 + rnd() * 0.15, vix: 14 + rnd() * 5, vvix: 85 + rnd() * 15 }; }),
+    },
+    desk: {},
     inbox: [],
   };
 }

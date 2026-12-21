@@ -189,3 +189,22 @@ def test_routes(secrets):
     assert r.status_code == 200 and r.json()["ready"] is True
     assert "#pair=" in c.post("/api/phone/pair", headers=h).json()["url"]
     assert c.post("/api/phone/setup", json={"repo": "not a repo"}, headers=h).status_code == 422
+
+
+def test_desk_copy_and_new_sections():
+    from trading_hub.phone import payload
+    raw = {"desk/live-positions": {"trades": [{"workspace": "stocks", "underlying": "TSLA"}, {"workspace": "index", "underlying": "SPX"}]},
+           "market/vix-conditions": {"vix": 15.2}, "stocks/iv": {"missing": "HTTP 500: x"},
+           "market/ohlcv?symbol=AAPL&interval=1D&count=120": {"success": True, "bars": {"c": [float(i) for i in range(120)]}},
+           "market/breadth": {"series": {"BR": {"SPX": {"50": {"label": "S&P 500 above 50DMA", "now": 42.9, "hist": [{"d": "2026-12-01", "v": 40.0}]}}}}},
+           "desk/playbooks": {"rows": [{"id": "a14", "name": "A14", "verdict": "differs", "hub_rule": {"entry": "Fri"}, "playbook": {"entry": "21 DTE"}}]}}
+    paths = payload.desk_paths(raw)
+    assert "market/ohlcv?symbol=TSLA&interval=1D&count=120" in paths and "stocks/iv?ticker=SPY" in paths
+    assert not any("SPX" in p for p in paths)  # index trades are not desk tickers
+    out = payload.shape(raw)
+    d = out["desk"]
+    assert d["/api/market/vix-conditions"] == {"vix": 15.2}
+    assert len(d["/api/market/ohlcv?symbol=AAPL&interval=1D&count=120"]["bars"]["c"]) == 120  # bars are not cut to 60
+    assert "/api/stocks/iv" not in d  # a missing route stays missing (the page then says so)
+    assert out["breadth"]["series"]["SPX.50"]["now"] == 42.9
+    assert out["playbooks"][0]["book"]["entry"] == "21 DTE"
