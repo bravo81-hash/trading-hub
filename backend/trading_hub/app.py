@@ -30,6 +30,7 @@ from trading_hub.core.single_instance import InstanceLock
 from trading_hub.core.tws import TwsService, port_mode
 from trading_hub.market import service as market_service
 from trading_hub.market.store import Store as MarketStore
+from trading_hub.review import signals_loop
 from trading_hub.system import update
 
 TABS = ["session", "positions", "risk", "market", "index", "stocks", "review"]
@@ -52,6 +53,7 @@ async def lifespan(_: FastAPI):
               loop.create_task(pnl_api.loop()), loop.create_task(stocks_api.iv_loop()),  # E5 daily IV sweep
               loop.create_task(update.loop()),  # N3 timer
               loop.create_task(index_api.auto_loop()),  # live Index board in market hours
+              loop.create_task(signals_loop.loop(st)),  # I6 signal and fill log
               loop.create_task(phone_api.service.loop())]  # phone companion sync (off until set up)
     if st.tws:  # surface recorder (E2, 15:40 ET) only runs when TWS is enabled
         cycles.append(loop.create_task(market_service.recorder_loop(st)))

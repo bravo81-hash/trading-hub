@@ -25,6 +25,7 @@ from . import options_journal as OJ
 from . import positions as PS
 from . import pv_journal as PJ
 from . import scoreboard as SB
+from . import signals as SG
 from . import trades as TR
 from .store import Db
 
@@ -255,6 +256,12 @@ def track_payload(db: Db, demo: bool = False, horizon: int = 20) -> dict:
     return jsonable({**_meta(demo, table="pv_calls / options_cards / income_cards", writer="C6 scan and structurer (live runs only)"),
                      "status": status, **({"why": "Nothing logged yet: live PV scans and structurer runs log here."} if status == "missing" else {}),
                      "track": out})
+
+
+# ------------------------------------------------------------------ signal and fill log (I6)
+def signals_payload(db: Db, demo: bool = False) -> dict:
+    out = SG.view(DM.db() if demo else db)
+    return jsonable({**_meta(demo, table="signal_log / signal_events"), "status": out["status"], "why": out["why"], "log": out})
 
 
 # ------------------------------------------------------------------ Learn / Quiz (M2)

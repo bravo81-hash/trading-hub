@@ -203,6 +203,13 @@ def get_track(demo: bool = False, horizon: int = 20) -> dict:
     return SV.track_payload(db, demo, horizon)
 
 
+# ------------------------------------------------------------------ signal and fill log (I6)
+@router.get("/signals")
+def get_signals(demo: bool = False) -> dict:
+    _st, db = _ctx()
+    return SV.signals_payload(db, demo)
+
+
 # ------------------------------------------------------------------ Learn / Quiz (M2)
 @router.get("/learn")
 def get_learn(pattern: str = "BRK26", demo: bool = False) -> dict:

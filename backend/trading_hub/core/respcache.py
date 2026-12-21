@@ -19,7 +19,7 @@ from starlette.responses import Response
 
 PREFIXES = ("/api/market/", "/api/index/", "/api/stocks/", "/api/review/", "/api/desk/", "/api/workspaces/")
 NO_CACHE = ("/api/market/recorder", "/api/stocks/iv", "/api/stocks/scan", "/api/stocks/quick", "/api/stocks/job",
-            "/api/review/journal/export", "/api/workspaces/stocks/profile/",
+            "/api/review/journal/export", "/api/review/signals", "/api/workspaces/stocks/profile/",
             # 19 Dec 2026: live book views stay uncached. They carry exit/stop alerts, marks and the TWS pill, and
             # the workspaces module already keeps positions 30 s and the regime 120 s; a 120 s copy on top hid fresh
             # stop/target flags and a TWS drop for up to two minutes. Nothing bumps the generation when marks tick.

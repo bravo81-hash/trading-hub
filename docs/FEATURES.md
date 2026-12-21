@@ -186,6 +186,7 @@ Live vs project copies (Grok, 2 Dec): no live code file is newer than the 2 Dec 
 | I3 | Backtest "your rules replayed since 2009" (A14 exits by DTE, year by year, term structure, re-centring, same-close vs next-day) | OD `desk/backtest.py` | OD only. |
 | I4 | September 2026 broker diagnostic report (one-off) | TM `analysis/` | One-off. |
 | I5 | Due-items count: `/api/journal/due` (`journal.due()`) and the per-tab count badges (`nbadge`) on Now, Actions, Pick, Risk, Market, A14, P&L etc. | OD `app.py:263`, `web/index.html:26-29` | Badges are a nav pattern worth keeping in the merged UI. |
+| I6 | Signal and fill log (Review → Signal log): every Index, Stocks and Bounce idea when it appears on live quotes (legs with bid/ask, gates, exit rule), a paper result at real quotes once a day until its exit rule fires, and your IBKR fills matched to the idea. Refused Index ideas are followed too. Append-only, hash-chained | New, 22 Dec 2026 (Meta Muse review, brief 17): `review/signals.py`, `review/signals_loop.py` | Forward evidence, not a backtest. Exit rules are heuristic: Index = the trade cards in `risk/plans.py`, Stocks = 50% of max profit, below support or 7 DTE, Bounce = its own rule. |
 | I1 sub-IDs | I1a Trades, I1b Table, I1c Overview, I1d Edge, I1e Confidence, I1f Discipline, I1g Risk taken, I1h Behaviour, I1i Review, I1j Settings | OD Journal tab | For Phase 3 tick-off. |
 
 ### J. Orders

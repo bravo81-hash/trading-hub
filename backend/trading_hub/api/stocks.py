@@ -18,6 +18,7 @@ from trading_hub import state
 from trading_hub.core import clock, respcache, security
 from trading_hub.review import options_journal as OJ
 from trading_hub.review import pv_journal as PJ
+from trading_hub.review import signals_loop
 from trading_hub.review import store as review_store
 from trading_hub.stocks import data as D
 from trading_hub.stocks import iv_auto as IVA
@@ -74,6 +75,7 @@ def _record_cards(st, out: dict, b: dict) -> dict:
     Never breaks the run: a failure is logged and reported."""
     if not out or out.get("demo"):
         return {}
+    signals_loop.on_ideas(st, _gated(st, out))   # I6: the forward log; it reports its own failures
     try:
         db = review_store.from_state(st)
         return {"cards": OJ.record(db, out), "income": OJ.record_income(db, out),
