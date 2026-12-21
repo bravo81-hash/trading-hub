@@ -11,6 +11,7 @@ import { useHub } from "../../shell/context";
 import { useGet, type J } from "../market/data";
 import type { TradeGraph as TG } from "../risk/trades/data";
 import { Graph } from "../risk/trades/TradeGraph";
+import { FillLine } from "../../ui/fill";
 import { combosFor, SendToStage } from "../index/send";
 import { acctQ, next, useStepKeys } from "./common";
 import { PlanCheck } from "./PlanCheck";
@@ -135,6 +136,7 @@ function Detail({ c, account, staging, logged, onLogged, openStage }: { c: J; ac
               <Dot tone={x.ok === true ? "g" : x.ok === false ? "r" : x.warn ? "a" : "n"} /> {x.name}{x.value != null && typeof x.value === "number" ? ` ${num(x.value, 2)}` : ""}</span>))}
         </div>
       </div>
+      <FillLine f={r.nat} midMaxLoss={r.max_loss} />
       <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
         <button className="go grn" style={{ flex: 1 }} disabled={c.state !== "pass" || !one} onClick={() => log("to_place")}
           title={!one ? "Pick one account in the top bar" : c.state !== "pass" ? c.why : "Puts the TWS text on step 4"}>{logged && logged.status !== "passed" ? "✓ In today's orders" : c.state !== "pass" ? `Blocked: ${STATE[c.state]?.label ?? c.state}` : !one ? "Pick one account" : "Add to today's orders"}</button>

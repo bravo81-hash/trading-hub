@@ -22,7 +22,7 @@ EXTRA_ONLY = {"big_lizard"}
 
 
 def _card_public(c: dict) -> dict:
-    keep = ("key", "name", "summary", "kind", "expiry", "dte", "net_mid", "max_profit", "max_loss", "rr", "breakevens",
+    keep = ("key", "name", "summary", "kind", "expiry", "dte", "net_mid", "nat", "max_profit", "max_loss", "rr", "breakevens",
             "liquidity", "liquidity_note", "earnings", "earnings_span", "earnings_short", "smsf", "smsf_note", "ok", "reason",
             "notes", "rules", "greeks", "estimated", "width")
     out = {k: c.get(k) for k in keep}

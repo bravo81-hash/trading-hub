@@ -15,6 +15,8 @@ from dataclasses import asdict, dataclass, field
 
 import numpy as np
 
+from trading_hub.core import quotes
+
 from .options_data import AFTER_HOURS_NOTE, FDA_NOTE, earnings_cross
 from .options_math import bs_greeks, bs_price
 
@@ -81,7 +83,8 @@ class Structure:
     expiry: str = ""
     dte: str = ""
     net_mid: float = 0.0            # + debit / - credit, per share
-    net_nat: float = 0.0
+    net_nat: float | None = 0.0     # None when a leg has no two-sided quote
+    nat: dict = field(default_factory=dict)          # the same card at the bid/ask, dollars per structure (quotes.at_fill)
     width: float | None = None      # reference wing for friction %
     friction: float = 0.0           # sum of |qty| x (ask - bid), per share
     friction_pct_width: float | None = None
@@ -105,7 +108,7 @@ class Structure:
     tv: str = ""
     ok: bool = True
     reason: str = ""
-    entry_cost: float = 0.0         # v2.3: |natural - mid| per share = the cost of crossing to the natural price
+    entry_cost: float | None = 0.0         # v2.3: |natural - mid| per share = the cost of crossing to the natural price
     entry_cost_pct: float | None = None
     checks: list[str] = field(default_factory=list)     # reasons for CHECK beyond liquidity (earnings unknown, stale legs)
     earnings_short: bool = False                         # v2.4: a premium-selling short leg is open through earnings
@@ -131,7 +134,7 @@ class Structure:
 
 # from: pv scanner/options_structures.py:124
 def _rows(chain, exp, right):
-    """Quotes usable for strike selection. v2.3 (review #9): stale rows (no two-sided quote; mid from last or ask/2)
+    """Quotes usable for strike selection. v2.3 (review #9): stale rows (no two-sided quote; mid from last)
     are left out whenever the expiry has enough two-sided rows; after hours, when almost nothing is two-sided, they
     are used but every leg is marked stale, so the card can only be a CHECK."""
     rows = [r for r in chain["expiries"][exp]["calls" if right == "C" else "puts"] if r.get("mid") and r.get("delta") is not None]
@@ -212,7 +215,8 @@ def _finish(st: Structure, settings: dict, chain: dict, at_expiry: bool = True) 
     c = cfg(settings)
     legs = st.legs
     st.net_mid = round(sum(l.qty * l.mid for l in legs), 4)
-    st.net_nat = round(sum(l.qty * (l.ask if l.qty > 0 else l.bid) for l in legs), 4)
+    nat = quotes.natural([asdict(l) for l in legs])   # 22 Dec 2026: a dead 0/0 quote used to read as a credit here
+    st.net_nat = None if nat is None else round(nat, 4)
     st.friction = round(sum(abs(l.qty) * max(l.ask - l.bid, 0) for l in legs), 4)
     st.tv = tv_url(st.ticker)
     pick = {"delta": lambda l: l.delta, "theta": lambda l: l.theta, "vega": lambda l: l.vega}
@@ -268,6 +272,7 @@ def _finish(st: Structure, settings: dict, chain: dict, at_expiry: bool = True) 
             st.flat_zone = (a, b, round(vals[pts.index(a)], 4))
     if st.max_profit is not None and st.max_loss > 0:
         st.rr = round(st.max_profit / st.max_loss, 2)
+    _nat(st)
     # liquidity gate
     lim_w = float(c.get("max_friction_pct_width", 15))
     lim_d = float(c.get("max_friction_pct_debit", 25))
@@ -277,14 +282,14 @@ def _finish(st: Structure, settings: dict, chain: dict, at_expiry: bool = True) 
         st.friction_pct_debit = round(st.friction / st.net_mid * 100, 1)
     # v2.3 (answer 4): soft limit on the cost of entering at the natural price (natural - mid), hard limit on the
     # full round-trip friction (sum of all bid-ask spreads)
-    st.entry_cost = round(abs(st.net_nat - st.net_mid), 4)
+    st.entry_cost = None if st.net_nat is None else round(abs(st.net_nat - st.net_mid), 4)
     soft_w, soft_d = float(c.get("check_entry_pct_width", 5)), float(c.get("check_entry_pct_debit", 10))
     soft = []
-    if st.width:
+    if st.width and st.entry_cost is not None:
         st.entry_cost_pct = round(st.entry_cost / st.width * 100, 1)
         if st.entry_cost_pct > soft_w:
             soft.append(f"entering at the natural price costs {st.entry_cost_pct:.1f}% of the {st.width:g} width (soft limit {soft_w:g}%)")
-    if st.key in DEBIT_GATE_KEYS and st.net_mid > 0:
+    if st.key in DEBIT_GATE_KEYS and st.net_mid > 0 and st.entry_cost is not None:
         pd_ = st.entry_cost / st.net_mid * 100
         if pd_ > soft_d:
             soft.append(f"natural-vs-mid cost {pd_:.0f}% of the debit (soft limit {soft_d:g}%)")
@@ -333,6 +338,11 @@ def _finish(st: Structure, settings: dict, chain: dict, at_expiry: bool = True) 
     if chain.get("after_hours") and st.liquidity == "PASS":
         st.notes.append("Quotes are from after the close: re-check live in TWS before acting.")
     return st
+
+
+def _nat(st: Structure) -> None:
+    st.nat = quotes.at_fill([asdict(l) for l in st.legs], st.net_mid * 100, st.max_loss * 100,
+                            None if st.max_profit is None else st.max_profit * 100)
 
 
 # from: pv scanner/options_structures.py:311
@@ -531,6 +541,7 @@ def _diag_payoff(st: Structure, settings):
     sgn = np.sign(vals)
     st.breakevens = [round(float(grid[i]), 2) for i in range(1, len(grid)) if sgn[i] != sgn[i - 1]]
     st.estimated = True
+    _nat(st)
     st.notes.append("Profit/loss is estimated at the short call's expiry with Black-Scholes at today's IV.")
 
 
@@ -716,7 +727,7 @@ def jade(chain, cs, settings, account):
     st = _finish(st, settings, chain)
     st.zero_upside_risk = zero_up
     wc = Lc["strike"] - Sc["strike"]
-    cr_nat = -st.net_nat
+    cr_nat = -(st.net_mid if st.net_nat is None else st.net_nat)   # a dead quote already makes the card a CHECK
     st.notes.append(f"Zero upside risk: natural-price credit {cr_nat:.2f} (mid {-st.net_mid:.2f}) ≥ call spread width {wc:g}."
                     if zero_up else
                     f"UPSIDE RISK: natural-price credit {cr_nat:.2f} (mid {-st.net_mid:.2f}) < call spread width {wc:g}, so a "
@@ -840,7 +851,7 @@ def bear_ir(chain, cs, settings, account):
                    [_leg(Lp, 1, "P", exp, dte), _leg(Sp, -1, "P", exp, dte), _leg(Sc, -1, "C", exp, dte), _leg(Lc, 1, "C", exp, dte)],
                    S, width=wc)
     st = _finish(st, settings, chain)
-    net, nat = st.net_mid, st.net_nat
+    net, nat = st.net_mid, st.net_mid if st.net_nat is None else st.net_nat
     paid = f"net {'debit' if net > 0 else 'credit'} {abs(net):.2f} at mid, {'debit' if nat > 0 else 'credit'} {abs(nat):.2f} natural"
     if nat > 0.10 * wp:
         st.checks.append(f"Not paid for: {paid}, more than 10% of the {wp:g}-wide put spread (put skew).")

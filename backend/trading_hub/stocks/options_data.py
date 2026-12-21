@@ -118,7 +118,7 @@ def norm_row(strike, bid, ask, last, right, spot, dte, settings, iv_hint=None, g
     bid, ask, last = _num(bid) or 0.0, _num(ask) or 0.0, _num(last)
     bid, ask = max(bid, 0.0), max(ask, 0.0)
     two = bid > 0 and ask > 0 and ask >= bid
-    mid = (bid + ask) / 2 if two else (last if last and last > 0 else (ask / 2 if ask > 0 else None))
+    mid = (bid + ask) / 2 if two else (last if last and last > 0 else None)   # half the ask is a guess, not a price
     T = max(dte, 0.5) / 365.0
     iv = None
     if greeks and _num(greeks.get("iv")):
@@ -157,7 +157,7 @@ def atm_iv(chain: dict, target_dte: int = 30, allow_stale: bool = False) -> floa
     S = chain["spot"]
     vals = []
     for side in ("calls", "puts"):
-        # v2.3 (review #9): stale rows (no two-sided quote: mid from `last` or ask/2) never set the ATM IV
+        # v2.3 (review #9): stale rows (no two-sided quote: mid from `last`) never set the ATM IV
         rows = [r for r in exps[exp][side] if r.get("iv") and (r.get("two_sided") or allow_stale)]
         if rows:
             best = min(rows, key=lambda r: abs(r["strike"] - S))

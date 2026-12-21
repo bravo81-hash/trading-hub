@@ -2,6 +2,7 @@
 import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Chart } from "../ui/Chart";
 import { combosFor, pricedCombos } from "../tabs/index/send";
+import { type Fill, FillLine } from "../ui/fill";
 import { getJSON, postJSON, setToken } from "../ui/api";
 import "./workspaces.css";
 
@@ -124,7 +125,7 @@ function useShellToken() {
 }
 
 // ------------------------------------------------------------------ risk profile (hero)
-function RiskProfile({ p, title, sub, legs, shares, extra }: { p: Profile | null | undefined; title: ReactNode; sub?: ReactNode; legs?: Leg[]; shares?: number; extra?: ReactNode }) {
+function RiskProfile({ p, title, sub, legs, shares, extra, fill, midMaxLoss }: { p: Profile | null | undefined; title: ReactNode; sub?: ReactNode; legs?: Leg[]; shares?: number; extra?: ReactNode; fill?: Fill | null; midMaxLoss?: number | null }) {
   const option = useMemo(() => {
     if (!p || p.status !== "ok") return null;
     const xy = (ys: number[]) => p.x.map((x, i) => [x, ys[i]]);
@@ -180,6 +181,7 @@ function RiskProfile({ p, title, sub, legs, shares, extra }: { p: Profile | null
             <div className="ws-kpi"><span>Theta Θ /day</span><b>{num(g.theta, 1)}</b></div>
             <div className="ws-kpi"><span>Vega ν</span><b>{num(g.vega, 1)}</b></div>
           </div>
+          {fill && <div className="ws-pad"><FillLine f={fill} midMaxLoss={midMaxLoss} /></div>}
           {option && <Chart option={option as never} style={{ height: 330 }} />}
           {legs && legs.length > 0 && (
             <table className="ws-legs"><thead><tr><th>Leg</th><th>Expiry</th><th>Strike</th><th>Mid</th><th>Price</th></tr></thead>
@@ -365,7 +367,7 @@ function MarketsView({ onNav, onMeta }: { onNav: (to: string) => void; onMeta: (
 type Flag = { kind: string; tone: Tone; text: string };
 type PosRow = { id: string; name: string; account: string; underlying: string; strategy: string; spot: number | null; pnl_now: number | null; total_pct: number | null; dte: number | null; legs: Leg[]; flags: Flag[]; profile: Profile; plan: { label?: string; why?: string } };
 type Manage = { status: string; why?: string; demo: boolean; rows: PosRow[]; regime: Eff; clocks: Clocks; tws: { label: string; connected: boolean } };
-type Cand = { id: string; family: string; kind: string; sym: string; strikes: string; expiry: string; dte: number; cost: number | null; max_loss: number | null; theta: number | null; pop: number | null; score: number | null; source: string; family_status: string | null; conflicts: { text?: string }[] | string[]; clash_blocked: boolean; blocked: boolean; smsf?: { status: string; note: string } | null; legs: Leg[]; price_source?: string | null };
+type Cand = { id: string; family: string; kind: string; sym: string; strikes: string; expiry: string; dte: number; cost: number | null; max_loss: number | null; theta: number | null; pop: number | null; score: number | null; source: string; family_status: string | null; conflicts: { text?: string }[] | string[]; clash_blocked: boolean; blocked: boolean; smsf?: { status: string; note: string } | null; legs: Leg[]; price_source?: string | null; nat?: Fill | null };
 type NewIdx = { stand_down: boolean; inspected?: boolean; scanned: boolean; why?: string | null; rows: Cand[]; regime: Eff; families: Fam[]; clocks: Clocks; tws: { label: string; connected: boolean }; clash_check?: Record<string, { status: string; source?: string }>; chain_source?: string; fetch_errors?: string[]; took_ms?: number };
 
 function SubTabs({ items, value, onChange }: { items: [string, string][]; value: string; onChange: (v: string) => void }) {
@@ -521,7 +523,7 @@ function IndexNew({ account, onNav, onMeta }: { account: string; onNav: (to: str
       )}
       {!sd && d?.scanned && (
         <div className="ws-split">
-          <RiskProfile p={prof} title={cur ? `Risk profile · ${cur.kind} ${cur.sym}` : "Risk profile"} sub={cur ? `${cur.strikes} · ${cur.expiry} · ${cur.dte} DTE` : ""} legs={cur?.legs}
+          <RiskProfile p={prof} title={cur ? `Risk profile · ${cur.kind} ${cur.sym}` : "Risk profile"} sub={cur ? `${cur.strikes} · ${cur.expiry} · ${cur.dte} DTE` : ""} legs={cur?.legs} fill={cur?.nat} midMaxLoss={cur?.max_loss}
             extra={cur && <button className="ws-btn stage" disabled={staging || modelled || cur.blocked || !!d.inspected} onClick={stage} title={d.inspected ? "STAND DOWN: inspecting only, new index trades are not staged" : cur.blocked ? "Blocked: leg clash or SMSF rule" : modelled ? "MODELLED prices: connect TWS and scan again before staging" : "Create a Stage ticket (transmit off)"}>{d.inspected ? "Inspect only (STAND DOWN)" : cur.blocked ? "Blocked" : modelled ? "Modelled: connect TWS to stage" : staging ? "Sending…" : "Stage (transmit off)"}</button>} />
           <section className="ws-card">
             <div className="ws-card-h"><h2>Candidates</h2><span className="ws-sub">{rows.length} · {d.chain_source ?? "saved board"}</span></div>
@@ -558,7 +560,7 @@ function IndexView({ sub, account, onNav, onMeta }: { sub: string; account: stri
 
 type ScreenRow = { ticker: string; state: string; close: number; score: number; iv: number | null; hv20: number | null; iv_regime: string; iv_basis: string; rs20: number | null; rvol: number | null; pos20: number | null; pick: string | null; pick_label: string | null; backups: { key: string; label: string }[]; why: string; spark: number[]; date: string };
 type Screen = { regime: Eff; rows: ScreenRow[]; eligible: number; screened: number; no_bars_n: number; bars_as_of?: string | null; lists: string[]; available_lists: Record<string, number>; families: Fam[]; clocks: Clocks; tws: TwsInfo; took_ms: number; cached?: boolean; basis: string; stand_down: boolean };
-type Strat = { key: string; label: string; note: string; legs: Leg[]; shares: number; net: number; net_usd: number; profile: Profile; smsf?: { status: string; note: string } | null; clash_blocked: boolean; clash_status: string; reference?: boolean; regime_status?: string | null; regime_why?: string | null; unavailable?: boolean; unavailable_why?: string | null; stage: Record<string, unknown> };
+type Strat = { key: string; label: string; note: string; legs: Leg[]; shares: number; net: number; net_usd: number; nat?: Fill | null; profile: Profile; smsf?: { status: string; note: string } | null; clash_blocked: boolean; clash_status: string; reference?: boolean; regime_status?: string | null; regime_why?: string | null; unavailable?: boolean; unavailable_why?: string | null; stage: Record<string, unknown> };
 type StockProf = { status: string; why?: string; ticker: string; spot: number; bar_date: string; chart_state: string; hv20: number | null; iv: number | null; pick: string | null; pick_label: string | null; pick_why: string; selected: string; badge: { kind: string; text: string }; strategies: Strat[]; regime: Eff; clocks?: Clocks; tws?: TwsInfo };
 
 type SortKey = "score" | "ticker" | "rs20" | "rvol" | "pos20";
@@ -680,7 +682,7 @@ function StockProfile({ account, ticker, strat, onBack, onNav, onMeta }: { accou
       {d && d.status === "ok" && standDown && <div className="ws-banner r big"><b>STAND DOWN: no new stock trades</b><span>{d.regime.why}</span></div>}
       {d && d.status === "ok" && (
         <div className="ws-split">
-          <RiskProfile p={cur?.profile} title={`Risk profile · ${d.ticker} · ${cur?.label ?? ""}`} sub={`spot ${num(d.spot)} (${d.bar_date}) · ${cur ? (cur.net >= 0 ? "debit " : "credit ") + money(Math.abs(cur.net_usd)) : ""}`} legs={cur?.legs} shares={cur?.shares}
+          <RiskProfile p={cur?.profile} title={`Risk profile · ${d.ticker} · ${cur?.label ?? ""}`} sub={`spot ${num(d.spot)} (${d.bar_date}) · ${cur ? (cur.net >= 0 ? "debit " : "credit ") + money(Math.abs(cur.net_usd)) : ""}`} legs={cur?.legs} shares={cur?.shares} fill={cur?.nat} midMaxLoss={cur?.profile.max_loss == null ? null : -cur.profile.max_loss}
             extra={cur && <button className="ws-btn stage" disabled={stageOff} onClick={stage} title={stageWhy}>{stageText}</button>} />
           <section className="ws-card">
             <div className="ws-card-h"><h2>{d.ticker} · Desk strategies</h2><span className="ws-sub">{d.chart_state}</span></div>

@@ -10,6 +10,8 @@ import logging
 import math
 from datetime import datetime, timedelta
 
+from trading_hub.core import quotes
+
 UNDER_WAIT_S = 10  # longest wait for the underlying's price
 QUOTE_BATCH = 45     # streamed option lines at once (the account's market-data line limit is shared with the risk feed)
 QUOTE_WAIT_S = 10.0  # longest wait for one batch
@@ -181,9 +183,11 @@ def _usable(row: dict) -> bool:
 
 def _row(c, t) -> dict:
     bid, ask = _num(t.bid), _num(t.ask, 1e-12)
+    if bid is not None and ask is not None and bid > ask:
+        bid = ask = None   # a crossed quote is a data error: missing, not a mid with no spread
     g = t.modelGreeks
     return dict(expiry=c.lastTradeDateOrContractMonth, strike=c.strike, right=c.right,
-                bid=bid, ask=ask, mid=(bid + ask) / 2 if bid is not None and ask is not None else None,
+                bid=bid, ask=ask, mid=quotes.mid(bid, ask),
                 ib_iv=_num(g.impliedVol) if g else None, gamma=g.gamma if g else None,
                 vega=g.vega if g else None, theta=g.theta if g else None,
                 delta=g.delta if g else None, con_id=c.conId, trading_class=c.tradingClass,
