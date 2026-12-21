@@ -7,6 +7,7 @@ import { useHub } from "../../shell/context";
 import { ok, useGet, type J } from "../market/data";
 import { Graph } from "../risk/trades/TradeGraph";
 import type { TradeGraph as TG } from "../risk/trades/data";
+import { FILL_TIP, FillLine } from "../../ui/fill";
 import { combosFor, SendToStage } from "./send";
 
 const GROUPS = [
@@ -174,8 +175,9 @@ function BoardTable({ rows, sel, onPick }: { rows: J[]; sel: string | null; onPi
   return (
     <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
       <thead><tr>
-        <th style={{ ...th, width: "20%" }}>Structure</th><th style={{ ...th, width: "16%" }}>Strikes</th><th style={{ ...th, width: "14%" }}>Expiry</th>
+        <th style={{ ...th, width: "18%" }}>Structure</th><th style={{ ...th, width: "15%" }}>Strikes</th><th style={{ ...th, width: "14%" }}>Expiry</th>
         <th style={{ ...th, textAlign: "right", width: 66 }} title="Net at the mids: + debit you pay, − credit you receive (US$ per lot)">Cost</th>
+        <th style={{ ...th, textAlign: "right", width: 50 }} title={`What crossing the bid/ask costs against the mid (US$ per lot). ${FILL_TIP}`}>Gap</th>
         <th style={{ ...th, textAlign: "right", width: 66 }}>Max loss</th><th style={{ ...th, textAlign: "right", width: 50 }}>θ / day</th>
         <th style={{ ...th, textAlign: "right", width: 48 }} title="P(profit): model, at the planned exit">POP</th><th style={{ ...th, width: 70 }}>Gates</th>
         <th style={{ ...th, textAlign: "right", width: 44 }} title="0 to 100, same scale for every structure">Score</th>
@@ -192,6 +194,7 @@ function BoardTable({ rows, sel, onPick }: { rows: J[]; sel: string | null; onPi
               <span style={{ marginLeft: 5 }}>{r.value.legs.map((x: J, i: number) => <span key={i} style={{ marginRight: 1 }}><Dot tone={x.good === true ? "g" : x.good === false ? "r" : "n"} /></span>)}</span>}</td>
             <td style={td} className="muted" title={`${r.expiry} · ${r.dte} DTE`}>{String(r.expiry).replace(/ \d\d(?= \/|$)/g, "").replace(/ \/ /g, "/")}</td>
             <td style={R}>{usd0(r.cost)}</td>
+            <td style={R} title={r.nat?.why ? `Missing: ${r.nat.why}` : `At bid/ask: cost ${usd0(r.nat?.cost)}, max loss ${usd0(r.nat?.max_loss)}`}>{usd0(r.nat?.slip)}</td>
             <td style={R}>{usd0(r.max_loss)}</td>
             <td style={{ ...R }} className={r.theta >= 0 ? "up" : "dn"}>{usd0(r.theta)}</td>
             <td style={R}>{pct(100 * r.pop, false, 0)}</td>
@@ -242,6 +245,7 @@ function Detail({ r, account, clash }: { r: J; account: string; clash?: J }) {
         <span className="muted" style={{ fontSize: 12 }}>{r.kind} · {r.expiry} · {r.dte} DTE · {r.source === "live" ? "live chain" : "model chain"}</span>
         <span style={{ marginLeft: "auto" }}>{r.stale ? <Pill tone="a">Not rated</Pill> : <Pill tone={scoreTone(r.score)}>Score {r.score}</Pill>}</span>
       </div>
+      <FillLine f={r.nat} midMaxLoss={r.max_loss} />
       <SubTabs items={[{ id: "risk", label: "Risk graph" }, { id: "score", label: "Score" }, { id: "gates", label: "Gates and rules" }, { id: "legs", label: "Legs and Stage" }]}
         value={tab} onChange={(v) => setTab(v as typeof tab)} />
       <div style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>

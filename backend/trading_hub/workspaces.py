@@ -13,7 +13,8 @@ import threading
 import time
 from datetime import date, datetime, timedelta
 
-from trading_hub.core import clock, pricing, smsf
+from trading_hub.core import clock, pricing, quotes, smsf
+from trading_hub.core.quotes import breakevens, terminal
 
 INDEXES = ("SPX", "RUT")
 # underlyings that belong to the Index workspace (Manage rows, regime flags); everything else is Stocks.
@@ -299,49 +300,6 @@ def _dte(expiry: str | None, today: date) -> int | None:
         return None
 
 
-def breakevens(levels: list[float], ys: list[float]) -> list[float]:
-    out = []
-    scale = max((abs(y) for y in ys), default=0.0) or 1.0
-    eps = scale * 1e-4
-    for i in range(1, len(ys)):
-        a, b = ys[i - 1], ys[i]
-        if abs(a) <= eps and abs(b) <= eps:
-            continue
-        if abs(a) <= eps:
-            out.append(levels[i - 1])
-        elif (a < 0) != (b < 0):
-            out.append(levels[i - 1] + (levels[i] - levels[i - 1]) * (-a) / (b - a))
-    res = []
-    for x in out:
-        if not res or abs(x - res[-1]) > 1e-6:
-            res.append(round(x, 2))
-    return res
-
-
-def terminal(legs: list[dict], entry_usd: float, shares: int = 0, share_cost: float = 0.0) -> dict | None:
-    """Exact expiry extremes of legs that share one expiry: P&L is a straight line between strikes, so it is read at 0,
-    at every strike and from the slope beyond the last one. None when the legs span expiries (that needs a model).
-    22 Dec 2026 (Meta Muse review): min/max over the drawn price range missed any strike outside it, so a short 80 /
-    long 70 put spread at spot 100 showed "max loss +$200"."""
-    if not legs or len({str(lg["expiry"]).replace("-", "")[:8] for lg in legs}) != 1:
-        return None
-
-    def pnl(s: float) -> float:
-        v = sum(lg["qty"] * (max(s - lg["strike"], 0.0) if lg["right"] == "C" else max(lg["strike"] - s, 0.0)) for lg in legs)
-        return v * MULT - entry_usd + shares * (s - share_cost)
-    ks = sorted({float(lg["strike"]) for lg in legs})
-    slope = sum(lg["qty"] for lg in legs if lg["right"] == "C") * MULT + shares
-    pts = [0.0, *ks]
-    ys = [pnl(s) for s in pts]
-    hi, lo = max(ys), min(ys)
-    if slope and ys[-1] * slope < 0:     # the last breakeven sits beyond the top strike
-        pts.append(ks[-1] - 2 * ys[-1] / slope)
-        ys.append(pnl(pts[-1]))
-    return {"max_profit": None if slope > 0 else round(hi, 2), "max_loss": None if slope < 0 else round(lo, 2),
-            "unbounded_up": slope > 0, "unbounded_loss": slope < 0,
-            "breakevens": [b for b in breakevens(pts, ys) if b > 0]}
-
-
 def _same_curve(a, b) -> bool:
     """A T+ step that is the expiry curve (<= 3 DTE graphs list expiry as a step too): don't draw it twice."""
     return bool(a) and bool(b) and len(a) == len(b) and all(abs(x - y) < 0.005 for x, y in zip(a, b))
@@ -570,7 +528,7 @@ def index_new(st, account: str | None = None, sym: str | None = None, scanned: b
         out.append({
             "id": r["id"], "family": r.get("family"), "kind": r.get("kind"), "sym": r.get("sym"),
             "strikes": r.get("strikes"), "expiry": r.get("expiry"), "dte": r.get("dte"), "cost": r.get("cost"),
-            "max_loss": r.get("max_loss"), "theta": r.get("theta"), "pop": r.get("pop"), "score": r.get("score"),
+            "max_loss": r.get("max_loss"), "theta": r.get("theta"), "pop": r.get("pop"), "score": r.get("score"), "nat": r.get("nat"),
             "source": r.get("source"), "price_source": r.get("price_source"), "family_status": fam_status.get(fam),
             "conflicts": r.get("conflicts") or [], "clash_blocked": bool(r.get("blocked")),
             "smsf": s, "blocked": blocked,
@@ -1000,7 +958,8 @@ def _chain_mid(chain: dict, lg: dict) -> dict | None:
         return None
     row = min(rows, key=lambda r: abs(float(r["strike"]) - float(lg["strike"])))
     return {"expiry": best.replace("-", "")[:8], "strike": float(row["strike"]), "mid": row.get("mid"),
-            "bid": row.get("bid"), "ask": row.get("ask"), "iv": row.get("iv"), "delta": row.get("delta")}
+            "bid": row.get("bid"), "ask": row.get("ask"), "iv": row.get("iv"), "delta": row.get("delta"),
+            "stale": bool(row.get("stale"))}
 
 
 def desk_chain_settings(S: dict, OD) -> dict:
@@ -1129,7 +1088,8 @@ def stock_profile(st, ticker: str, strategy: str | None = None, account: str | N
             q = _chain_mid(chain, lg) if badge["kind"] == "live" else None
             if q and q.get("mid"):
                 lg.update(expiry=q["expiry"], strike=q["strike"], mid=round(float(q["mid"]), 2),
-                          iv=(q["iv"] / 100 if q.get("iv") and q["iv"] > 3 else q.get("iv")) or lg["iv"], src="TWS")
+                          iv=(q["iv"] / 100 if q.get("iv") and q["iv"] > 3 else q.get("iv")) or lg["iv"], src="TWS",
+                          bid=q.get("bid"), ask=q.get("ask"), stale=q.get("stale"))
                 quoted += 1
             else:
                 lg["src"] = "model"
@@ -1144,6 +1104,8 @@ def stock_profile(st, ticker: str, strategy: str | None = None, account: str | N
         strategies.append({
             "key": k, "label": DESK_STRATEGIES[k], "note": note, "legs": legs, "shares": shares,
             "net": round(entry, 2), "net_usd": round(entry * MULT, 0), "profile": prof,
+            "nat": quotes.at_fill(legs, entry * MULT, None if prof.get("max_loss") is None else -prof["max_loss"],
+                                  prof.get("max_profit"), shares=shares, share_cost=spot),
             "smsf": s, "conflicts": [c.as_dict() if hasattr(c, "as_dict") else str(c) for c in found],
             "clash_blocked": any(getattr(c, "blocking", False) for c in found),
             "clash_status": chk.status,

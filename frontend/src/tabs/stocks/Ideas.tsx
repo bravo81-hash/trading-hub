@@ -12,6 +12,7 @@ import { ExitPlan } from "./Exits";
 import { useGet } from "./data";
 import { Spark } from "./parts";
 import { StageCard } from "./StageCard";
+import { FillLine } from "../../ui/fill";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type J = any;
@@ -241,6 +242,7 @@ function IdeaDetail({ r, account, onOpen }: { r: J; account: string; onOpen?: ()
               </button>
             ))}
           </div>
+          {c && <FillLine f={c.nat} midMaxLoss={c.max_loss == null ? null : 100 * c.max_loss} />}
           {gr.data ? (gr.data.status === "ok" ? <Graph t={gr.data} size0={window.innerHeight > 1000 ? "M" : "S"} compact /> : <p className="muted"><Missing why={(gr.data as J).why} /> {(gr.data as J).why}</p>)
             : <p className="muted">{gr.err ?? "Loading…"}</p>}
         </> : <p className="muted">{r.skip_why}</p>)}

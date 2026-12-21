@@ -249,3 +249,16 @@ def test_untested_row_does_not_beat_a_tested_row_with_history_of_0075_a_day():
         assert exact(unk) < exact(t) and unk["score"] <= t["score"], h
     # not a penalty either: a tested row with flat or negative history does not jump ahead of an untested one
     assert B.score(m, 0.0, gates, False, B.WEIGHTS)["score"] < unk["score"]
+
+
+def test_each_row_carries_its_bid_ask_figures_and_the_ranking_ignores_them(monkeypatch):
+    """22 Dec 2026 (Bhavik): show the idea at the bid/ask beside the mid; score and order stay on the mid."""
+    _chain()
+    st = state.get()
+    rows = board.build(st, "MGN", now=NOW)["rows"]
+    r = next(x for x in rows if x["family"] == "a14")
+    assert r["nat"]["slip"] > 0 and abs(r["nat"]["cost"] - r["cost"] - r["nat"]["slip"]) < 0.02
+    assert abs(r["nat"]["max_loss"] - r["max_loss"] - r["nat"]["slip"]) < 0.02 and r["nat"]["exp_pnl"] < r["exp_pnl"]
+    monkeypatch.setattr(board.quotes, "at_fill", lambda *a, **k: {"why": "off"})
+    again = board.build(st, "MGN", now=NOW)["rows"]
+    assert [(x["strikes"], x["score"]) for x in again] == [(x["strikes"], x["score"]) for x in rows]

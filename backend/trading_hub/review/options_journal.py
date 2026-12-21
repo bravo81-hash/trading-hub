@@ -133,7 +133,7 @@ def fill_outcomes(db, frames: dict) -> int:
                 upd["ret20"] = round((close.iloc[pos + 20] / close.iloc[pos] - 1) * 100, 3)
             legs = json.loads(legs_j)
             multi_exp = len({l["expiry"] for l in legs}) > 1
-            if pnl is None and multi_exp:
+            if pnl is None and (multi_exp or net_nat is None):   # no real entry price: nothing to score
                 upd["status"] = "not scored"
             elif pnl is None and pd.Timestamp(exp) <= idx[-1]:
                 pe = idx.searchsorted(pd.Timestamp(exp), side="right") - 1

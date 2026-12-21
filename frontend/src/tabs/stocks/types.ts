@@ -1,4 +1,6 @@
 // Shapes of /api/stocks/* (backend/trading_hub/stocks/service.py). Numbers may be null: missing stays missing.
+import type { Fill } from "../../ui/fill";
+
 export type Side = "LONG" | "BEAR" | "SHORT" | "SKIP" | "INDEX";
 
 export type Pick = {
@@ -44,7 +46,7 @@ export type Structure = {
   width: number | null; friction: number | null; friction_pct_width: number | null; friction_pct_debit: number | null;
   max_profit: number | null; max_loss: number | null; rr: number | null; breakevens: number[]; liquidity: "PASS" | "CHECK" | "FAIL"; liquidity_note: string;
   smsf: string; smsf_note: string; notes: string[]; rules: string[]; greeks: { delta?: number | null; theta?: number | null; vega?: number | null } | null; greeks_note?: string;
-  estimated: boolean; entry_cost_pct: number | null; ok: boolean; reason: string; kind: string; summary: string; tv: string | null;
+  nat?: Fill | null; estimated: boolean; entry_cost_pct: number | null; ok: boolean; reason: string; kind: string; summary: string; tv: string | null;
   payoff: { x: number[]; y: number[] } | null; checks: [string, boolean, string][] | unknown[];
   extra?: { verdict?: string } & Record<string, unknown>;
   /** 12 Dec 2026: the jade lizard follows the decision snapshot's regime gates (a blocked card is moved to skipped). */

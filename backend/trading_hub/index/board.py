@@ -23,7 +23,7 @@ import math
 import threading
 from datetime import datetime, timedelta
 
-from trading_hub.core import clock
+from trading_hub.core import clock, quotes
 from trading_hub.risk import graph as G
 from trading_hub.risk import model as M
 
@@ -58,7 +58,8 @@ def _chain_leg(sb: dict | None, lg: dict) -> dict:
     """A14/F49 legs carry no price: the fetched chain's mid and IV for that contract (None when not quoted)."""
     row = next((r for r in (sb or {}).get("rows", []) if r["expiry"] == lg["expiry"] and r["strike"] == lg["strike"]
                 and r["right"] == lg["right"]), None) if sb else None
-    return {**lg, "mid": (row or {}).get("mid"), "iv": (row or {}).get("iv")}
+    return {**lg, "mid": (row or {}).get("mid"), "iv": (row or {}).get("iv"), "bid": (row or {}).get("bid"),
+            "ask": (row or {}).get("ask")}
 
 
 def trade_of(rid: str, sym: str, spot: float | None, legs: list[dict]) -> dict:
@@ -498,7 +499,9 @@ def build(st, account: str | None = None, now: datetime | None = None, V: dict |
                      "sym": r["sym"], "strikes": _strikes(r["legs"]), "expiry": _exp_label(r["legs"]),
                      "first_exp": m["first_exp"], "dte": m["dte"], "cost": m["cost"], "max_loss": m["max_loss"],
                      "theta": m["theta"], "pop": m["pop"], "exp_pnl": m["exp_pnl"], "exit_days": m["exit_days"], "move_basis": m["move_basis"],
-                     "delta_1pct": m["delta_1pct"], "vega": m["vega"], "gates": r["gates"], "rule": r["rule"],
+                     "delta_1pct": m["delta_1pct"], "vega": m["vega"],
+                     # the same idea at the bid/ask, shown beside the mid; the score and gates above read the mid
+                     "nat": quotes.at_fill(r["legs"], m["cost"], m["max_loss"], exp_pnl=m["exp_pnl"]), "gates": r["gates"], "rule": r["rule"],
                      "blocked": bool(r.get("blocked")), "conflicts": (r["src"] or {}).get("conflicts") or [],
                      "smsf": (r["src"] or {}).get("smsf"), "source": r["source"],
                      # A14/F49 are always priced off the fetched chain; a FLY family without a chain is synthetic

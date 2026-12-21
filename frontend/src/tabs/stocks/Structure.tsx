@@ -8,6 +8,7 @@ import { ivTone, liqTone, ok, smsfTone, stateTone } from "./data";
 import { PayoffChart, grid } from "./parts";
 import type { StructRow, Structure } from "./types";
 import { StageCard } from "./StageCard";
+import { FillLine } from "../../ui/fill";
 
 const per = (x: number | null | undefined) => (ok(x) ? x * 100 : null);   // per-share prices -> $ per structure (x100)
 
@@ -112,6 +113,7 @@ export function StructureDetail({ row, account, prefer }: { row: StructRow; acco
                   </span></div>
               </div>
               <div style={{ display: "grid", gap: 4, marginTop: 8 }}>
+                <FillLine f={s.nat} midMaxLoss={per(s.max_loss)} />
                 <div className="note">{s.summary} · crossing to the natural price costs {pct(s.entry_cost_pct) ?? "—"} of the width <Info text="Legs, quotes and what to check in TWS. Nothing is placed from here: the Stage tab above only makes a Stage ticket." /></div>
                 {s.rules?.length > 0 && <Expander title="Rules for this structure">{s.rules.map((r) => <div key={r}>{r}</div>)}</Expander>}
                 {s.notes?.length > 0 && <Expander title={`Notes (${s.notes.length})`}>{s.notes.map((r) => <div key={r}>{r}</div>)}</Expander>}
