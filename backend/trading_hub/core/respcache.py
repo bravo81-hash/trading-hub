@@ -23,7 +23,9 @@ NO_CACHE = ("/api/market/recorder", "/api/stocks/iv", "/api/stocks/scan", "/api/
             # 19 Dec 2026: live book views stay uncached. They carry exit/stop alerts, marks and the TWS pill, and
             # the workspaces module already keeps positions 30 s and the regime 120 s; a 120 s copy on top hid fresh
             # stop/target flags and a TWS drop for up to two minutes. Nothing bumps the generation when marks tick.
-            "/api/workspaces/markets", "/api/workspaces/index/manage", "/api/workspaces/stocks/manage")
+            "/api/workspaces/markets", "/api/workspaces/index/manage", "/api/workspaces/stocks/manage",
+            # 22 Dec 2026: the bounce check reads TWS's forming bar in the last hour; a 120 s copy would show old prices.
+            "/api/stocks/bounce")
 MAX_AGE_S = 120.0
 MAX_ITEMS = 300
 HEAVY_SLOTS = 3

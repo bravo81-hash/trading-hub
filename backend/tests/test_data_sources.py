@@ -155,3 +155,31 @@ def test_latest_bar_route_reads_tws_keeps_a_newer_bar_and_replay_draws_it(monkey
     assert "live" not in api.SV.replay(st.extras["stocks"]["scan"], {}, "ASO", 1)["bars"][-1]
     st.tws = NS(status=NS(connected=False), ib=None)
     assert "not connected" in c.get("/api/stocks/latest-bar/ASO").json()["note"]
+
+
+def test_bounce_live_bar_replaces_a_same_day_partial_yahoo_bar(monkeypatch):
+    import pandas as pd
+
+    from trading_hub.api import stocks as api
+    from trading_hub.stocks import bounce
+    from trading_hub.stocks import data as D
+    idx = pd.to_datetime(["2026-12-09", "2026-12-10"])  # the 12-10 row is a partial bar saved by an earlier refresh
+    f = pd.DataFrame({"Open": [63, 62.6], "High": [64, 63], "Low": [62, 62], "Close": [63.1, 62.0], "Volume": [1e6, 3e5]}, index=idx)
+    monkeypatch.setattr(api, "_macro_getter", lambda S, store: (lambda t: f.copy()))
+    seen = {}
+
+    def fake_build(get, iv, **kw):
+        seen.update({t: get(t) for t in bounce.TICKERS}, live=kw.get("live"))
+        return {}
+    monkeypatch.setattr(bounce, "build", fake_build)
+
+    async def fake_bar(ib, t, classes=None, timeout=15.0):
+        return {"date": "2026-12-10", "open": 62.5, "high": 62.9, "low": 59.1, "close": 59.40, "volume": 1e6}
+    monkeypatch.setattr(D, "tws_latest_daily", fake_bar)
+    st = state.get()
+    st.tws = NS(status=NS(connected=True), ib=object())
+    from trading_hub.app import app
+    TestClient(app, base_url="http://localhost:8800").get("/api/stocks/bounce")
+    spy = seen["SPY"]
+    assert len(spy) == 2 and spy["Close"].iloc[-1] == 59.40 and "SPY" in seen["live"]
+    st.tws = NS(status=NS(connected=False), ib=None)

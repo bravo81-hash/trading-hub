@@ -4,6 +4,7 @@ anything not listed here never leave the PC. A route that fails is recorded unde
 from __future__ import annotations
 
 import logging
+import re
 from datetime import UTC, datetime
 from typing import Any
 
@@ -31,7 +32,7 @@ def desk_paths(raw: dict) -> list[str]:
     lp = raw.get("desk/live-positions")
     for t in (lp.get("trades") or []) if isinstance(lp, dict) else []:
         u = str((t or {}).get("underlying") or "").upper()
-        if (t or {}).get("workspace") == "stocks" and u.isalnum() and u not in tickers:
+        if (t or {}).get("workspace") == "stocks" and re.fullmatch(r"[A-Z0-9][A-Z0-9.\-]{0,9}", u) and u not in tickers:
             tickers.append(u)
     out = []
     for u in tickers[:24]:
