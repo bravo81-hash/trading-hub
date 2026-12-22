@@ -1,7 +1,7 @@
 """The staging process: one persistent connection on client 77 that stages confirmed Stage tickets.
 
 Loop: heartbeat → pick up `confirmed` tickets → qualify each leg (CBOE for SPX/RUT, SMART for stocks) → place each combo untransmitted →
-write `staged` (with TWS order ids) or `failed` (with the reason). Off unless `staging.enabled` is true.
+write `staged` (with TWS order ids) or `failed` (with the reason) → note what became of each staged order. Off unless `staging.enabled` is true.
 from: FLY staging_session.py (persistent session) and orders.py.
 """
 from __future__ import annotations
@@ -25,6 +25,7 @@ POLL_S = 2.0
 RETRY_S = 10.0
 ACK_S = 6.0        # how long to wait for TWS to report an order back
 SETTLE_S = 1.0     # an accepted order can still be refused a moment later
+PING_S = 4.0       # how long TWS may take to answer after an order it said nothing about
 AM_CLASSES = ("SPX", "RUT")   # AM monthlies: TWS lists them on the Thursday before the settlement date
 
 
@@ -115,7 +116,8 @@ async def stage_ticket(ib, t: dict, settings: dict | None = None, port: int | No
             if state == "rejected":
                 raise RuntimeError(f"TWS rejected it: {said}")
             head = "STAGED (not transmitted)"
-            if state == "waiting":   # not failed: sending it again could put a second copy in TWS
+            # TWS says nothing about an untransmitted order it accepts. That it still answers, and sent no error, is the sign.
+            if state == "waiting" and not await _answers(ib):   # not failed: sending it again could put a second copy in TWS
                 unsure, head = True, "SENT, but TWS did not confirm it: look for it in TWS before sending again."
             msgs.append(f"{head} {s.summary()} | TWS orderId {oid} | ref {s.ref}" + (f" | TWS says: {said}" if said else ""))
         except Exception as e:  # noqa: BLE001  report what is already in TWS, never only the error
@@ -142,6 +144,14 @@ async def _acknowledged(trade) -> tuple[str, str]:
                 return state, said
         await asyncio.sleep(0.1)
         waited += 0.1
+
+
+async def _answers(ib) -> bool:
+    """TWS answers a plain question on the same connection. It takes requests in order, so by then it has read the order."""
+    try:
+        return bool(await asyncio.wait_for(ib.reqCurrentTimeAsync(), PING_S)) and ib.isConnected()
+    except Exception:  # noqa: BLE001  no answer in time, or the connection went
+        return False
 
 
 def _claim(con, tid: int) -> bool:
@@ -175,10 +185,41 @@ def note_drop(con) -> None:
         if res.get("dropped"):
             continue   # already told: the first drop removed them, a flapping connection adds nothing
         res["dropped"] = True
+        if res.get("orders"):
+            res["orders"] = ["dropped" if o == "waiting" else o for o in res["orders"]]
         res.setdefault("messages", []).append(f"{clock.now_et():%H:%M} ET: the TWS connection dropped. Orders you had not "
                                               "transmitted were removed by TWS: check there before sending again")
         con.execute("UPDATE stage_tickets SET result=? WHERE id=?", (json.dumps(res), r["id"]))
     con.commit()
+
+
+def follow(ib, con) -> int:
+    """Write on today's staged tickets what TWS says became of each combo (`orders.progress`), so Stage can say filled,
+    working or still waiting for Transmit. Reads the connection's own orders and fills; places and changes nothing.
+    A combo this connection knows nothing about keeps what was last written. Returns how many tickets changed."""
+    day, n = clock.now_et().date().isoformat(), 0
+    rows = con.execute("SELECT id, quantity, combos, result FROM stage_tickets WHERE status='staged' AND staged >= ?", (day,)).fetchall()
+    if not rows:
+        return 0
+    trades = {t.order.orderRef: t for t in ib.trades() if getattr(t.order, "orderRef", "")}
+    fills: dict[str, list] = {}
+    for f in ib.fills():
+        fills.setdefault(f.execution.orderRef, []).append(f)
+    for r in rows:
+        res, combos = json.loads(r["result"] or "{}"), json.loads(r["combos"])
+        was = res.get("orders") or [None] * len(combos)
+        refs = [f"hub-{r['id']}-{k + 1}" for k in range(len(combos))]
+        now = [orders.progress(trades.get(ref), fills.get(ref, []), int(r["quantity"]), c) or was[k]
+               for k, (ref, c) in enumerate(zip(refs, combos, strict=True))]
+        if now == was:
+            continue
+        res["orders"] = now
+        if all(o in ("filled", "part", "working", "cancelled") for o in now):
+            res["unconfirmed"] = False   # TWS has now said something about every one of them
+        con.execute("UPDATE stage_tickets SET result=? WHERE id=?", (json.dumps(res), r["id"]))
+        n += 1
+    con.commit()
+    return n
 
 
 def heartbeat(con, connected: bool, port: int | None, detail: str = "") -> None:
@@ -268,3 +309,7 @@ async def _pass(ib, con, settings, host, port, cid, tws, bad_settings, reload=No
     heartbeat(con, True, port, (f"client {cid}" if tickets.enabled(settings) else
               f"client {cid} · staging switched off: new tickets are refused, staged orders stay in TWS") + bad_settings)
     await tick(ib, con, settings, port, reload)
+    try:
+        follow(ib, con)
+    except Exception as e:  # noqa: BLE001  a report, not an order: it must never disturb the staging pass
+        log.warning("could not read what became of the staged orders: %s: %s", type(e).__name__, e)

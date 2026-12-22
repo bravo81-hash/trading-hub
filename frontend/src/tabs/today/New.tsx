@@ -17,7 +17,7 @@ import { combosFor } from "../index/stage";
 import { ageMin, ageWords, rowWord } from "../../shell/line";
 import { useLine } from "../../shell/useLine";
 import { Foot, useToday, type Q } from "./ctx";
-import { newAt, openingTicket, ticketAt } from "./list";
+import { inTws, newAt, openingTicket, ticketAt } from "./list";
 
 const STATE: Record<string, { tone: Tone; label: string }> = {
   pass: { tone: "g", label: "PASS" }, wait: { tone: "a", label: "WAIT" }, fail: { tone: "r", label: "FAIL" }, none: { tone: "n", label: "NONE" } };
@@ -175,7 +175,7 @@ function Detail({ c, account, staging, logged }: { c: J; account: string; stagin
         </div>
       </div>
       <div style={{ gridColumn: "1 / -1" }}><Foot>
-        {tk ? <button className="go grn" onClick={() => open(ticketAt(tk.id))}>Ticket #{tk.id} is on Stage: {tk.status === "new" ? "confirm it" : tk.status} →</button>
+        {tk ? <button className="go grn" onClick={() => open(ticketAt(tk.id))}>Ticket #{tk.id} is on Stage: {tk.status === "new" ? "confirm it" : inTws(tk)?.text ?? tk.status} →</button>
           : staging && <button className="go grn" disabled={!ok} title={why} onClick={send}>Send to Stage…</button>}
         {!tk && (inOrders ? <button className="btn" onClick={() => log("dropped")}>✓ In today's orders: take it out</button>
           : <button className={staging ? "btn" : "go grn"} disabled={!ok} title={why ?? "Keeps the TWS text under Finish the day"} onClick={() => log("to_place")}>{staging ? "I place it by hand" : "Add to today's orders"}</button>)}
