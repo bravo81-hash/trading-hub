@@ -53,7 +53,7 @@ html, body {
   min-height: 100vh;
 }
 
-/* Workspace navigation (19 Dec 2026): same-tab links back to the hub workspaces */
+/* Links back to the hub's own tabs */
 .hub-ws-nav {
   flex: 1 0 100%;
   display: flex;
@@ -1105,11 +1105,11 @@ a:hover { text-decoration: underline; }
 <body>
 
 <header class="topbar">
-  <nav class="hub-ws-nav" aria-label="Trading Hub workspaces">
+  <nav class="hub-ws-nav" aria-label="Trading Hub">
     <span class="hub-ws-label">◆ Trading Hub</span>
-    <a href="/markets">Markets</a>
-    <a href="/index">Index · SPX / RUT</a>
-    <a href="/stocks">Stocks</a>
+    <a href="/#market">Market</a>
+    <a href="/#index/board">Index · SPX / RUT</a>
+    <a href="/#stocks/ideas">Stocks</a>
     <a href="/desk" class="on" aria-current="page">Desk HTML</a>
     <a href="/#session">Full Hub</a>
   </nav>
@@ -7377,9 +7377,8 @@ a:hover { text-decoration: underline; }
 
       const targetStrat = mapTradeToStrat(p);
       if (!targetStrat) {   // hub said "other": no Visual Lab model fits, so don't draw it as something else
-        const manageHref = (p.hub && p.hub.workspace === 'index') ? '/index/manage' : '/stocks/manage';
         posBanner.style.display = 'block';
-        posBanner.innerHTML = `<strong>Visual Lab:</strong> ${vlEsc(p.underlying)} · ${vlEsc(p.strat)} has no matching Visual Lab model (structure not recognised). <a href="${manageHref}" style="color:#38bdf8;font-weight:700;">Open in Manage &rarr;</a>`;
+        posBanner.innerHTML = `<strong>Visual Lab:</strong> ${vlEsc(p.underlying)} · ${vlEsc(p.strat)} has no matching Visual Lab model (structure not recognised). <a href="/#risk/plans" style="color:#38bdf8;font-weight:700;">Open its plan in the hub &rarr;</a>`;
         return;
       }
       const spot = (p.live && p.live.spot) ? p.live.spot : (p.openLegs[0] ? p.openLegs[0].strike : 100);
@@ -8112,7 +8111,7 @@ a:hover { text-decoration: underline; }
     // Initial render + sync with whatever ONE snapshot is already loaded
     if (oneState && Array.isArray(oneState.lastAnalyzed)) window.__vlSyncOne(oneState.lastAnalyzed);
     renderStage();
-    // Deep link /desk?vislab=<trade_id> from Index / Stocks -> Manage: open the Visual Lab on that trade
+    // Deep link /desk?vislab=<trade_id> from Session or Risk in the hub: open the Visual Lab on that trade
     let deep = null;
     try { deep = new URLSearchParams(location.search).get('vislab'); } catch (_) { deep = null; }
     if (deep) {

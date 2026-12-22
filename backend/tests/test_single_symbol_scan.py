@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from trading_hub import snapshot, state, workspaces as W
+from trading_hub import snapshot, state
 from trading_hub.api import index as I
 from trading_hub.app import app
 from trading_hub.core import security
@@ -23,9 +23,6 @@ def _isolate(monkeypatch):
     from trading_hub.desk import heads
     monkeypatch.setattr(heads, "stale", lambda st: False)
     monkeypatch.setattr(snapshot, "BACKGROUND", False)
-    W.set_override("all", None)
-    yield
-    W.set_override("all", None)
 
 
 @pytest.fixture()
@@ -33,87 +30,20 @@ def client():
     return TestClient(app, base_url="http://localhost:8800")
 
 
-def _allow_index(monkeypatch):
-    monkeypatch.setattr(W, "regime", lambda st: {
-        "index": {"state": "allowed", "why": "ok", "families": []},
-        "stocks": {"state": "allowed", "why": "ok", "families": []},
-    })
-    monkeypatch.setattr(W, "tws_status", lambda st: {"connected": True, "label": "LIVE", "detail": None})
+@pytest.mark.parametrize("q,want", [("", None), ("?symbol=SPX", ("SPX",)), ("?symbol=rut", ("RUT",))])
+def test_fetch_one_index_or_both(client, monkeypatch, q, want):
+    calls = []
+
+    async def fake(dte_min=7, dte_max=110, symbols=None):
+        calls.append(symbols)
+        return {"symbols": {}}
+    monkeypatch.setattr(I, "refresh_index_chain", fake)
+    assert client.post(f"/api/index/chain{q}", headers=H).status_code == 200
+    assert calls == [want]
 
 
-def test_scan_spx_fetches_only_spx(client, monkeypatch):
-    _allow_index(monkeypatch)
-    idx_calls, fly_calls = [], []
-
-    async def fake_idx(dte_min=7, dte_max=110, symbols=None):
-        idx_calls.append(tuple(symbols) if symbols else None)
-        return {"ts": "2026-12-19T15:00:00-05:00", "symbols": {"SPX": {"spot": 6000.0, "quotes": 10}}, "missing": [], "vol": {}}
-
-    async def fake_fly(strategy, account=None):
-        fly_calls.append((strategy, account))
-        return {}
-
-    monkeypatch.setattr(I, "refresh_index_chain", fake_idx)
-    monkeypatch.setattr(I, "refresh_fly_chain", fake_fly)
-    res = client.post("/api/workspaces/index/scan", json={"sym": "SPX", "account": "MGN"}, headers=H)
-    assert res.status_code == 200, res.text
-    d = res.json()
-    assert idx_calls == [("SPX",)]
-    assert fly_calls == []
-    assert d["fetched"] == ["SPX"]
-    assert d["scanned_sym"] == "SPX"
-    assert "SPX fetched" in d["chain_source"]
-
-
-def test_scan_rut_fetches_only_rut(client, monkeypatch):
-    _allow_index(monkeypatch)
-    idx_calls, fly_calls = [], []
-
-    async def fake_idx(dte_min=7, dte_max=110, symbols=None):
-        idx_calls.append(tuple(symbols) if symbols else None)
-        return {"ts": "2026-12-19T15:00:00-05:00", "symbols": {"RUT": {"spot": 2300.0, "quotes": 10}}, "missing": [], "vol": {}}
-
-    async def fake_fly(strategy, account=None):
-        fly_calls.append((strategy, account))
-        return {}
-
-    monkeypatch.setattr(I, "refresh_index_chain", fake_idx)
-    monkeypatch.setattr(I, "refresh_fly_chain", fake_fly)
-    res = client.post("/api/workspaces/index/scan", json={"sym": "RUT", "account": "MGN"}, headers=H)
-    assert res.status_code == 200, res.text
-    d = res.json()
-    assert idx_calls == [("RUT",)]
-    assert fly_calls == []
-    assert d["fetched"] == ["RUT"]
-    assert d["scanned_sym"] == "RUT"
-
-
-def test_scan_fly_fetches_only_fly_for_selected_account(client, monkeypatch):
-    _allow_index(monkeypatch)
-    idx_calls, fly_calls = [], []
-
-    async def fake_idx(dte_min=7, dte_max=110, symbols=None):
-        idx_calls.append(symbols)
-        return {}
-
-    async def fake_fly(strategy, account=None):
-        fly_calls.append((strategy, account))
-        return {}
-
-    monkeypatch.setattr(I, "refresh_index_chain", fake_idx)
-    monkeypatch.setattr(I, "refresh_fly_chain", fake_fly)
-    res = client.post("/api/workspaces/index/scan", json={"sym": "FLY", "account": "SMSF"}, headers=H)
-    assert res.status_code == 200, res.text
-    d = res.json()
-    assert idx_calls == []
-    assert fly_calls == [(s, "SMSF") for s in W.FLY_FAMILIES]
-    assert d["fetched"] == list(W.FLY_FAMILIES)
-    assert d["scanned_sym"] == "FLY"
-
-
-def test_scan_rejects_unknown_symbol(client):
-    res = client.post("/api/workspaces/index/scan", json={"sym": "QQQ", "account": "MGN"}, headers=H)
-    assert res.status_code == 422
+def test_fetch_rejects_unknown_symbol(client):
+    assert client.post("/api/index/chain?symbol=QQQ", headers=H).status_code == 422
 
 
 def test_refresh_index_chain_single_symbol_preserves_other_symbol(monkeypatch):
@@ -157,6 +87,9 @@ def test_refresh_index_chain_single_symbol_preserves_other_symbol(monkeypatch):
     saved = a14.load_chain(store)
     assert saved["symbols"]["SPX"]["spot"] == 6010.0
     assert saved["symbols"]["RUT"]["spot"] == 2310.0
+    # RUT was not read again: it keeps its own time, or its old quotes would pass as fresh on the board
+    assert a14.sym_ts(saved, "SPX") == "2026-12-19T15:05:00-05:00"
+    assert a14.sym_ts(saved, "RUT") == a14.oldest_ts(saved) == "2026-12-19T14:00:00-05:00"
 
 
 def test_unchanged_positions_cycle_does_not_rebuild_snapshot():
@@ -184,25 +117,19 @@ def test_unchanged_positions_cycle_does_not_rebuild_snapshot():
     assert k3 != k1
 
 
-def test_no_target_blank_on_internal_workspace_navigation():
-    top_bar = (REPO / "frontend" / "src" / "shell" / "TopBar.tsx").read_text(encoding="utf-8")
-    workspaces = (REPO / "frontend" / "src" / "workspaces" / "Workspaces.tsx").read_text(encoding="utf-8")
-    assert 'target="_blank"' not in top_bar
-    assert 'target="_blank"' not in workspaces
-    assert "Scan FLY" in workspaces
-
-
-def test_desk_page_has_same_tab_links_back_to_workspaces(client):
-    """/desk is a standalone page: it must link back to Markets, Index, Stocks and the Full Hub in the same tab."""
+def test_desk_page_and_hub_link_to_each_other_in_the_same_tab(client):
+    """/desk is a standalone page: it links back to the hub's own Market, Index, Stocks and Session tabs."""
     import re
+    assert 'target="_blank"' not in (REPO / "frontend" / "src" / "shell" / "TopBar.tsx").read_text(encoding="utf-8")
     html = (REPO / "backend" / "trading_hub" / "static" / "desk.html").read_text(encoding="utf-8")
     m = re.search(r'<nav class="hub-ws-nav"[^>]*>(.*?)</nav>', html, re.S)
-    assert m, "desk.html has no workspace navigation strip"
+    assert m, "desk.html has no navigation strip"
     nav = m.group(1)
-    for href in ("/markets", "/index", "/stocks", "/#session"):
+    for href in ("/#market", "/#index/board", "/#stocks/ideas", "/#session"):
         assert f'href="{href}"' in nav, href
     assert 'href="/desk"' in nav and 'aria-current="page"' in nav
     assert "_blank" not in nav
+    assert "/index/manage" not in html and "/stocks/manage" not in html
     served = client.get("/desk")
     assert served.status_code == 200 and 'class="hub-ws-nav"' in served.text
 

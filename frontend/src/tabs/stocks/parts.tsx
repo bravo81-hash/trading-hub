@@ -80,31 +80,32 @@ export function PriceChart({ bars, invalidation, height = 300 }: { bars: Bar[]; 
 }
 
 /** Profit and loss per structure ($) across the price range, with breakevens and spot marked. */
-export function PayoffChart({ x, y, spot, breakevens, height = 200 }: { x: number[]; y: number[]; spot: number; breakevens: number[]; height?: number }) {
+export function PayoffChart({ x, y, now, spot, breakevens, height = 200 }: { x: number[]; y: number[]; now?: number[]; spot: number; breakevens: number[]; height?: number }) {
   const option = useMemo(() => {
     const g = tok("--green"), r = tok("--red");
     return {
       animation: false,
       tooltip: { trigger: "axis" as const, valueFormatter: (v: unknown) => (ok(v) ? `${v < 0 ? "−" : "+"}$${Math.abs(v).toFixed(0)}` : "—") },
-      grid: { left: 52, right: 12, top: 12, bottom: 22 },
+      grid: { left: 52, right: 12, top: 32, bottom: 22 },   // two label rows on top: the price now, then the breakevens
       xAxis: { type: "category" as const, data: x, axisLabel: { hideOverlap: true, formatter: (v: string) => Number(v).toFixed(0) } },
       yAxis: { type: "value" as const, axisLabel: { formatter: (v: number) => `$${v}` } },
       series: [
         { name: "Profit", type: "line" as const, data: y.map((v) => Math.max(v, 0)), showSymbol: false, lineStyle: { width: 0 }, areaStyle: { color: g, opacity: 0.18 }, silent: true, tooltip: { show: false } },
         { name: "Loss", type: "line" as const, data: y.map((v) => Math.min(v, 0)), showSymbol: false, lineStyle: { width: 0 }, areaStyle: { color: r, opacity: 0.18 }, silent: true, tooltip: { show: false } },
         {
-        name: "P&L", type: "line" as const, data: y, showSymbol: false, lineStyle: { width: 1.8, color: tok("--text") }, itemStyle: { color: tok("--text") },
+        name: now ? "At expiry" : "P&L", type: "line" as const, data: y, showSymbol: false, lineStyle: { width: 1.8, color: tok("--text") }, itemStyle: { color: tok("--text") },
         markLine: {
           silent: true, symbol: "none", label: { color: tok("--muted"), fontSize: 11 }, lineStyle: { color: tok("--dim"), type: "dashed" as const },
           data: [
-            { xAxis: String(nearest(x, spot)), label: { formatter: `Now ${spot.toFixed(2)}` } },
-            ...breakevens.map((b) => ({ xAxis: String(nearest(x, b)), label: { formatter: `BE ${b.toFixed(2)}` } })),
+            { xAxis: String(nearest(x, spot)), label: { formatter: `Now ${spot.toFixed(2)}`, distance: 16 } },
+            ...breakevens.map((b) => ({ xAxis: String(nearest(x, b)), label: { formatter: `BE ${b.toFixed(2)}`, distance: 3 } })),
           ],
         },
         },
+        ...(now ? [{ name: "Today", type: "line" as const, data: now, showSymbol: false, lineStyle: { width: 1.5, color: tok("--teal") }, itemStyle: { color: tok("--teal") } }] : []),
       ],
     };
-  }, [x, y, spot, breakevens]);
+  }, [x, y, now, spot, breakevens]);
   return <Chart style={{ height }} option={option} />;
 }
 

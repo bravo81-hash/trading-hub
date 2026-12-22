@@ -1,6 +1,6 @@
 """Visual Lab live-positions bridge (19 Dec 2026). Read-only.
 
-Turns the hub's cached PositionsCache (Risk inputs priced by the risk model, plus the Manage plans) into the
+Turns the hub's cached open book (desk/book.py: Risk inputs priced by the risk model, plus Risk's plans) into the
 shape the Desk HTML Visual Lab draws. It never talks to TWS, never fetches a chain and never touches staging:
 it only reads what the positions / risk loops already stored. Account names are the hub's aliases (MGN / SMSF);
 anything that looks like a raw IBKR account ID is masked before it leaves.
@@ -155,18 +155,18 @@ def _leg_source(lg: dict, raw_lg: dict | None, demo: bool) -> str:
 
 def live_positions(st) -> dict:
     """Payload for GET /api/desk/live-positions. Never raises: any failure is an honest empty answer."""
-    from trading_hub import workspaces as W
     from trading_hub.core import clock
+    from trading_hub.desk import book as B
 
     empty = {"status": "empty", "as_of": None, "spot_live": False, "demo": False, "tws_connected": False,
              "source": None, "trades": [], "why": None}
     try:
-        tws_up = bool(W.tws_status(st).get("connected"))
+        tws_up = B.tws_connected(st)
     except Exception:  # noqa: BLE001
         tws_up = False
     empty["tws_connected"] = tws_up
     try:
-        pos = W.positions(st)
+        pos = B.positions(st)
     except Exception as e:  # noqa: BLE001
         log.warning("desk live-positions: positions cache unreadable (%s)", type(e).__name__)
         return {**empty, "why": "Positions could not be read from the hub cache."}
@@ -175,12 +175,11 @@ def live_positions(st) -> dict:
 
     demo = bool(pos.get("demo"))
     today = clock.us_date()
-    # Manage rows carry the exact flags and plan text Index / Stocks -> Manage show (same ids).
-    rows: dict[str, dict] = {}
+    rows: dict[str, dict] = {}   # same ids, flags and plan text as Risk -> Plans
     try:
-        reg = W.regime(st)
-    except Exception:  # noqa: BLE001
-        reg = None
+        notice = B.market_notice(st)
+    except Exception:  # noqa: BLE001 - only a note; the trades still show
+        notice = {}
     for item in pos.get("trades") or []:
         g = item.get("graph") or {}
         tr = g.get("trade") or {}
@@ -189,7 +188,7 @@ def live_positions(st) -> dict:
         if tid is None:
             continue
         und = str(tr.get("underlying") or raw.get("underlying") or "").upper()
-        is_index = und in W.INDEX_UNDERLYINGS  # same split as Manage
+        is_index = und in B.INDEX_UNDERLYINGS
         legs_pub = tr.get("legs") or []
         raw_legs = raw.get("legs") or []
         raw_by = {}
@@ -210,16 +209,8 @@ def live_positions(st) -> dict:
         dtes = [l["dte"] for l in legs if l["dte"] is not None]
         dte = min(dtes) if dtes else None
         p = (pos.get("plans") or {}).get(tid)
-        eff_state, eff_why = "ok", ""
-        if reg is not None:
-            try:
-                eff = W.effective(reg, "index" if is_index else "stocks")
-                eff_state = eff["state"] if eff["state"] != "missing" else "ok"
-                eff_why = eff["why"]
-            except Exception:  # noqa: BLE001
-                pass
         try:
-            flags = W._flags(p, dte, eff_state, eff_why)
+            flags = B.flags(p, dte, notice.get("index" if is_index else "stocks"))
         except Exception:  # noqa: BLE001
             flags = []
         plan = (p or {}).get("plan") or {}
@@ -236,7 +227,7 @@ def live_positions(st) -> dict:
         name = tr.get("name") or raw.get("name")
         rows[str(tid)] = {
             "trade_id": str(tid), "name": _safe_text(name), "underlying": und,
-            "workspace": "index" if is_index else "stocks",
+            "workspace": "index" if is_index else "stocks",   # the phone copy picks its tickers by this key
             "account": _safe_alias(tr.get("account") or raw.get("account")),
             "strategy": _safe_text(strategy) or "Unclassified",
             "strategy_key": strategy_key(strategy, name, legs),

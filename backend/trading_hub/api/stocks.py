@@ -11,7 +11,7 @@ import logging
 import threading
 import time
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from pydantic import BaseModel, Field
 
 from trading_hub import state
@@ -517,6 +517,35 @@ def built_freshness(at_iso: str | None, restored: bool = False, now=None, last_b
     return {"built_at": at_iso, "last_session": last, "stale": stale, "last_bar": lb, "sessions_behind": behind,
             "expects": "today's forming bar" if live else "the last close", "today_missing": no_today,
             "intraday": bool(live and lb == today)}
+
+
+@router.get("/screen")
+def get_screen(lists: str | None = None) -> dict:
+    """Quick screen: every name on the chosen watchlists from the bars already saved. No download, no option chain."""
+    from trading_hub import snapshot
+    from trading_hub.index.service import store_of
+    from trading_hub.stocks import ideas, quick_screen
+    st, S, pos, box = _ctx()
+    try:
+        snap = snapshot.get(st)
+        gates, vix = snap.gates, (snap.vol or {}).get("vix")
+    except Exception:  # noqa: BLE001 - the jade gate then reads missing, never a pass
+        log.exception("quick screen: decision snapshot unavailable")
+        gates = vix = None
+    built = ideas.build(box.get("scan"), _gated(st, box.get("structurer"))) if box.get("structurer") else {}
+    seen = {r["ticker"]: {"verdict": r["verdict"], "best": (r["best"] or {}).get("name"), "at": built.get("at")} for r in built.get("rows") or []}
+    held = pos.get("agg") if pos.get("status") != "missing" else None
+    return SV.jsonable(quick_screen.screen(store_of(st), S, [x.strip() for x in lists.split(",")] if lists else None,
+                                           gates, vix, held, seen))
+
+
+@router.get("/desk/{ticker}")
+async def get_desk_strategies(ticker: str = Path(..., pattern=r"^[A-Za-z0-9.\-]{1,12}$"), strategy: str | None = None,
+                              account: str = Query("MGN", pattern="^(MGN|SMSF)$")) -> dict:
+    """The Desk page's ten strategies built for one ticker (its own TWS chain, or a model badged MODELLED)."""
+    from trading_hub.stocks import desk_study
+    loop = asyncio.get_running_loop()   # TWS runs on the app's loop; the worker thread has none of its own
+    return SV.jsonable(await asyncio.to_thread(desk_study.profile, state.get(), ticker, strategy, account, loop))
 
 
 @router.get("/ideas/graph")

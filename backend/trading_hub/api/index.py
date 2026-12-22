@@ -31,8 +31,8 @@ def _sym(symbol: str) -> str:
     return s
 
 
-def _chain_meta(st, blob) -> dict:
-    return {"chain_ts": (blob or {}).get("ts"), "chain_missing": (blob or {}).get("missing") or [],
+def _chain_meta(st, blob, sym: str | None = None) -> dict:
+    return {"chain_ts": a14.sym_ts(blob, sym) if sym else a14.oldest_ts(blob), "chain_missing": (blob or {}).get("missing") or [],
             "freshness": st.fresh.status("index_chain")}
 
 
@@ -65,8 +65,8 @@ async def refresh_index_chain(dte_min: int = 7, dte_max: int = 110,
     if set(syms) != set(SYMS):
         prev = a14.load_chain(store) or {}
         for other, data in (prev.get("symbols") or {}).items():
-            if other not in blob["symbols"]:
-                blob["symbols"][other] = data
+            if other not in blob["symbols"]:   # kept with the time it was really read, or it would pass as fresh
+                blob["symbols"][other] = {**data, "ts": data.get("ts") or prev.get("ts")}
     a14.save_chain(store, blob)
     (st.fresh.failed("index_chain", "; ".join(blob["missing"])) if blob["missing"] else st.fresh.ok("index_chain"))
     S.clear_cache()
@@ -76,9 +76,11 @@ async def refresh_index_chain(dte_min: int = 7, dte_max: int = 110,
 
 
 @router.post("/chain", dependencies=[Depends(security.require_token)])
-async def post_chain(dte_min: int = Query(7, ge=1, le=60), dte_max: int = Query(110, ge=20, le=200)) -> dict:
-    """Fetch the SPX and RUT chain for the scanners on the shared read-only connection (client 50)."""
-    return await refresh_index_chain(dte_min, dte_max)
+async def post_chain(dte_min: int = Query(7, ge=1, le=60), dte_max: int = Query(110, ge=20, le=200),
+                     symbol: str | None = None) -> dict:
+    """Fetch the SPX and RUT chain for the scanners on the shared read-only connection (client 50), or just one of them
+    (`symbol`): the other keeps its quotes and their own time."""
+    return await refresh_index_chain(dte_min, dte_max, (_sym(symbol),) if symbol else None)
 
 
 @router.get("/a14")  # F1 + F4
@@ -94,7 +96,7 @@ def get_a14(symbol: str = "SPX", account: str | None = None, exit_days: int | No
     stats = pick.a14_stats(J["rows"], S.trends(store))
     out = a14.scan(blob, rv=S.rv20(store), typical=pick.typical_hold(stats), symbols=(sym,), dte_min=dte_min, dte_max=dte_max,
                    exit_days=exit_days, vol_basis=vol_basis, vol_custom=vol_custom, settings=st.settings)
-    meta = _chain_meta(st, blob)
+    meta = _chain_meta(st, blob, sym)
     if "error" in out:
         return _clean({"status": "missing", "why": out["error"], **meta})
     cands = out["candidates"]
@@ -398,7 +400,7 @@ async def auto_tick(now=None) -> list[str]:
         return []
     store = S.store_of(st)
     done = []
-    age = _age_min((a14.load_chain(store) or {}).get("ts"), now)
+    age = _age_min(a14.oldest_ts(a14.load_chain(store)), now)
     if age is None or age >= c["chain_min"]:
         await refresh_index_chain()
         done.append("index")

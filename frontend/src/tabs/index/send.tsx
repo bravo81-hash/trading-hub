@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { postJSON } from "../../ui/api";
 import { Banner, Tag } from "../../ui/components";
 import { go } from "../../ui/route";
-import type { J } from "../market/data";
+import { useGet, type J } from "../market/data";
 
 type Leg = { qty: number; right: string; strike: number; expiry: string; tradingClass?: string; conId?: number | null; mid?: number | null };
 export type Combo = { name: string; legs: Leg[] };
@@ -30,6 +30,15 @@ export function pricedCombos(combos: Combo[]): { combos: (Combo & { limit: numbe
     out.push({ ...c, limit });
   }
   return { combos: out };
+}
+
+/** The shared verdict on this NEW trade, beside Send and on its ticket: red when the hub says Stand aside (or a VIX gate
+ *  fails), amber when the verdict can't be read. It only warns: the ticket can still go (his choice, 22 Dec 2026). */
+export function EntryWarning({ source, symbol, strategy, saved }: { source: string; symbol: string; strategy: string | null; saved?: J | null }) {
+  const r = useGet(`/api/stage/warning?source=${source}&symbol=${encodeURIComponent(symbol)}&strategy=${encodeURIComponent(strategy ?? "")}`);
+  const w: J = r.data ? r.data.warning : r.err ? { level: "unknown", text: `Not checked against the hub's verdict: ${r.err}` } : saved;
+  if (!w) return null;
+  return w.level === "stand_aside" ? <Banner tone="r" title={w.text}>You can still send it.</Banner> : <Banner tone="a" title={w.text} />;
 }
 
 export function SendToStage({ combos, symbol, account, strategy, name, source = "index", bare, priceSource }: { combos: Combo[]; symbol: string; account: string; strategy: string; name: string; source?: "index" | "stocks"; bare?: boolean; priceSource?: string | null }) {
@@ -64,6 +73,7 @@ export function SendToStage({ combos, symbol, account, strategy, name, source = 
       {!bare && <h3>Send to Stage <Tag kind="read-only" /></h3>}
       <p className="muted" style={{ fontSize: 12 }}>Makes a ticket only. Stage asks you to tick a box and type {symbol}; the order is then created in TWS with transmit off ({account}).</p>
       <label className="muted">Lots <input type="number" min={1} max={50} value={lots} onChange={(e) => setLots(Math.min(50, Math.max(1, Math.floor(+e.target.value || 1))))} style={{ width: 60 }} /></label>
+      <EntryWarning source={source} symbol={symbol} strategy={strategy} />
       {combos.map((c, i) => (
         <div key={c.name} style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 4 }}>
           <span style={{ minWidth: 120 }}>{c.name}</span>

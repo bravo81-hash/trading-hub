@@ -206,9 +206,11 @@ def smsf_check(settings: dict | None, account: str, symbol: str, combos: list[di
         raise TicketError(str(e)) from e
 
 
-def create(con, settings: dict, body: dict, now: datetime | None = None, positions: dict | None = None) -> dict:
+def create(con, settings: dict, body: dict, now: datetime | None = None, positions: dict | None = None,
+           warning: dict | None = None) -> dict:
     """A new ticket from Index or Stocks. Checks the SMSF rules for the account (core/smsf.guard) and the A13 leg clash against
-    that account's IBKR positions (`positions` = the C1 cycle) up front. A clash is refused (422), whatever the UI showed."""
+    that account's IBKR positions (`positions` = the C1 cycle) up front. A clash is refused (422), whatever the UI showed.
+    `warning` (snapshot.entry_warning) is kept on the ticket and shown there; it never refuses one."""
     if body.get("source") not in SOURCES:
         raise TicketError("only Index or Stocks can send a candidate to Stage")
     source = body["source"]
@@ -227,6 +229,8 @@ def create(con, settings: dict, body: dict, now: datetime | None = None, positio
         raise TicketError("a ticket needs at least one combo")
     check = clash_check(settings, account, symbol, combos, positions, closing, qty)
     smsf_check(settings, account, symbol, combos, check, now)
+    if warning and not closing:
+        check["warning"] = warning
     name = str(body.get("name") or f"{source.title()} candidate")[:120]
     twin = _twin(con, source, account, symbol, name, qty, combos, closing, now)
     if twin is not None:
@@ -287,7 +291,7 @@ def listing(con, limit: int = 50) -> list[dict]:
 
 
 def confirm(con, settings: dict, tid: int, typed: str, ticked: bool, now: datetime | None = None,
-            positions: dict | None = None) -> dict:
+            positions: dict | None = None, warning: dict | None = None) -> dict:
     """new → confirmed, only with staging on, the box ticked and the symbol typed exactly. The leg clash (or, for a
     close, that you still hold it) is checked again here, and only a live IBKR positions read counts."""
     expire(con, settings, now)
@@ -308,6 +312,8 @@ def confirm(con, settings: dict, tid: int, typed: str, ticked: bool, now: dateti
         raise TicketError(f"leg clash not checked: {why}. Refresh positions, then confirm")
     check = clash_check(settings, t["account"], t["symbol"], t["combos"], positions, t["closing"], t["quantity"])
     smsf_check(settings, t["account"], t["symbol"], t["combos"], check, now)   # the rules may have changed since it was made
+    if warning and not t["closing"]:
+        check["warning"] = warning   # the verdict as it stood when this was confirmed
     con.execute("UPDATE stage_tickets SET status='confirmed', confirmed=?, checks=? WHERE id=? AND status='new'",
                 (clock.now_et(now).isoformat(timespec="seconds"), json.dumps(check), tid))
     con.commit()
@@ -323,7 +329,8 @@ def require_process(con, settings: dict, now: datetime | None = None) -> None:
         raise TicketError(f"the staging process isn't connected to TWS: {p['detail'] or 'check TWS'}")
 
 
-def retry(con, settings: dict, tid: int, now: datetime | None = None, positions: dict | None = None) -> dict:
+def retry(con, settings: dict, tid: int, now: datetime | None = None, positions: dict | None = None,
+          warning: dict | None = None) -> dict:
     """A new ticket holding only the combos of a failed one that never reached TWS. It needs its own confirm."""
     t = get(con, tid)
     res = t["result"] or {}
@@ -335,7 +342,7 @@ def retry(con, settings: dict, tid: int, now: datetime | None = None, positions:
     if not left:
         raise TicketError("every combo of this ticket reached TWS")
     out = create(con, settings, {**{k: t[k] for k in ("source", "symbol", "account", "strategy", "name", "quantity", "closing")},
-                                 "combos": left, "note": f"the rest of ticket #{tid}"}, now, positions)
+                                 "combos": left, "note": f"the rest of ticket #{tid}"}, now, positions, warning)
     con.execute("UPDATE stage_tickets SET result=? WHERE id=?", (json.dumps({**res, "retried_as": out["id"]}), tid))
     con.commit()
     return out

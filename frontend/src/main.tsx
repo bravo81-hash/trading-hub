@@ -14,17 +14,19 @@ window.addEventListener("vite:preloadError", (e) => {
 });
 window.setTimeout(() => { try { sessionStorage.removeItem("hub:reloaded"); } catch { /* ignore */ } }, 30_000);
 
-// 18 Dec 2026: /markets, /index and /stocks are three separate workspaces (own bundle, no hub shell, no refresh-all).
-const wsPath = window.location.pathname.replace(/\/+$/, "");
-const isWorkspace = ["/markets", "/index", "/stocks"].some((p) => wsPath === p || wsPath.startsWith(p + "/"));
-if (isWorkspace) {
-  void Promise.all([import("./workspaces/Workspaces"), import("@fontsource-variable/inter")]).then(([m]) => {
-    ReactDOM.createRoot(document.getElementById("root")!).render(<m.default path={wsPath} />);
-  });
-} else {
-  ReactDOM.createRoot(document.getElementById("root")!).render(
-    <React.StrictMode>
-      <App />
-    </React.StrictMode>,
-  );
-}
+// 22 Dec 2026: /markets, /index and /stocks were separate pages; they live in the hub's own tabs now. Old links and
+// bookmarks land on the tab that has the same thing.
+const old = window.location.pathname.replace(/\/+$/, "");
+const q = new URLSearchParams(window.location.search);
+const MOVED: Record<string, string> = {
+  "/markets": "market", "/index": "index/board", "/index/new": "index/board", "/index/manage": "risk/graph",
+  "/stocks": "stocks/screen", "/stocks/screen": "stocks/screen", "/stocks/manage": "risk/graph",
+  "/stocks/profile": q.get("t") ? `stocks/ticker?${new URLSearchParams({ t: q.get("t") as string, ...(q.get("s") ? { s: q.get("s") as string } : {}), v: "desk" })}` : "stocks/screen",
+};
+if (MOVED[old]) window.history.replaceState(null, "", `/#${MOVED[old]}`);
+
+ReactDOM.createRoot(document.getElementById("root")!).render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>,
+);

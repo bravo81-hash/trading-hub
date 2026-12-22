@@ -40,6 +40,10 @@ const SUBS = [
   { id: "map", label: "Strategy map" },
 ] as const;
 type Sub = (typeof SUBS)[number]["id"];
+// 22 Dec 2026: one part only is quicker than all six chains; what isn't fetched keeps its quotes and their own time
+type Fetch = "all" | "SPX" | "RUT" | "FLY";
+const ONLY: { id: Exclude<Fetch, "all">; title: string }[] = [
+  { id: "SPX", title: "Only the SPX chain (A14, F49)" }, { id: "RUT", title: "Only the RUT chain (A14, F49)" }, { id: "FLY", title: "Only FLY's four chains (fly, BWB, calendars)" }];
 const VIEWS: Record<Sub, () => JSX.Element> = { board: BoardView, cal: CalendarView, detail: ScannerDetail, map: () => <StrategyMapView /> };
 
 export default function IndexTab() {
@@ -50,19 +54,23 @@ export default function IndexTab() {
   const [msg, setMsg] = useState<string | null>(null);
   const meta = useGet("/api/index/a14/next", gen);
   const m: J = meta.data ?? {};
-  const fetchChain = async () => {
+  const [busy, setBusy] = useState(false);
+  const fetchChain = async (what: Fetch) => {
     // the A14/F49 chain first, then FLY's four chains (each its own expiries and strike windows); a FLY failure keeps its model chain
+    if (busy) return;
+    setBusy(true);
     const notes: string[] = [];
-    try {
-      setMsg("Fetching the SPX and RUT chain from TWS…");
-      const r = await postJSON<J>("/api/index/chain");
+    if (what !== "FLY") try {
+      setMsg(`Fetching the ${what === "all" ? "SPX and RUT" : what} chain from TWS…`);
+      const r = await postJSON<J>(`/api/index/chain${what === "all" ? "" : `?symbol=${what}`}`);
       if (r.missing?.length) notes.push(`gaps: ${r.missing.join("; ")}`);
-    } catch (e) { notes.push(`A14 chain failed: ${(e as Error).message}`); }
+    } catch (e) { notes.push(`${what === "all" ? "A14" : what} chain failed: ${(e as Error).message}`); }
     const acct = account && account !== "All" ? `&account=${encodeURIComponent(account)}` : "";
-    for (const s of ["fly", "put_bwb", "put_cal", "call_cal"]) {
+    if (what === "all" || what === "FLY") for (const s of ["fly", "put_bwb", "put_cal", "call_cal"]) {
       setMsg(`Fetching the FLY ${s.replace("_", " ")} chain…`);
       try { await postJSON<J>(`/api/index/fly/chain?strategy=${s}${acct}`); } catch (e) { notes.push(`FLY ${s}: ${(e as Error).message}`); }
     }
+    setBusy(false);
     setMsg(notes.length ? `Fetched, with notes: ${notes.join(" · ")}` : null);
     setGen((g) => g + 1);
   };
@@ -75,7 +83,8 @@ export default function IndexTab() {
           {msg && <span className="muted" style={{ fontSize: 12 }}>{msg}</span>}
           <FreshChip f={m.freshness} label="Chain" />
           <span className="muted" style={{ fontSize: 12 }}>{m.chain_ts ? `fetched ${m.chain_ts.slice(11, 16)} ET` : "no chain yet"} · account {account}</span>
-          <button className="btn" onClick={fetchChain}>Fetch chains</button></span>
+          <button className="btn" disabled={busy} onClick={() => fetchChain("all")} title="SPX, RUT and FLY's four chains from TWS">Fetch chains</button>
+          {ONLY.map((o) => <button key={o.id} className="btn" style={{ padding: "7px 8px" }} disabled={busy} onClick={() => fetchChain(o.id)} title={o.title}>{o.id}</button>)}</span>
       </div>
       <View key={`${sub}-${gen}-${account}`} />
     </>

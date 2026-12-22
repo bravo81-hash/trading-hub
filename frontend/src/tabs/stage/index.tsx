@@ -8,6 +8,7 @@ import { FitTable } from "../../ui/fit";
 import { useHub } from "../../shell/context";
 import { useGet, type J } from "../market/data";
 import { Legs } from "../index/common";
+import { EntryWarning } from "../index/send";
 
 const TONE: Record<string, Tone> = { new: "b", confirmed: "a", staging: "a", staged: "g", failed: "r", cancelled: "n", expired: "n" };
 const POLL_MS = 5000;
@@ -25,7 +26,7 @@ export default function StageTab() {
     { key: "id", label: "#", align: "r", render: (t) => t.id },
     { key: "st", label: "Status", render: (t) => <>{old(t) ? <span title="Staged on an earlier day. TWS drops orders that were not transmitted, so look in TWS for what became of it."><Pill tone="n">staged earlier</Pill></span>
       : <Pill tone={t.status === "staged" && t.result?.unconfirmed ? "a" : TONE[t.status] ?? "n"}>{t.status}</Pill>}{t.closing ? <span className="muted"> close</span> : null}</> },
-    { key: "n", label: "Ticket", render: (t) => <span><b>{t.name}</b> <span className="muted">{t.symbol}{t.source === "stocks" ? " · Stocks" : ""} · {t.combos.length} combo{t.combos.length > 1 ? "s" : ""}</span></span> },
+    { key: "n", label: "Ticket", render: (t) => <span><b>{t.name}</b> <span className="muted">{t.symbol}{t.source === "stocks" ? " · Stocks" : ""} · {t.combos.length} combo{t.combos.length > 1 ? "s" : ""}</span>{t.checks?.warning?.level === "stand_aside" && <span title={t.checks.warning.text} style={{ marginLeft: 6 }}><Pill tone="r">stand aside</Pill></span>}</span> },
     { key: "a", label: "Account", render: (t) => t.account },
     { key: "q", label: "Lots", align: "r", render: (t) => t.quantity },
     { key: "c", label: "Created", render: (t) => <span className="muted">{t.created.slice(5, 16).replace("T", " ")} ET</span> },
@@ -42,8 +43,8 @@ export default function StageTab() {
         <Tile label="Staging process" value={proc ? (proc.alive ? (proc.connected ? "connected" : "not connected") : "not running") : null} why="not loaded"
           sub={proc?.alive ? proc.detail : "start it with: python -m trading_hub.staging (keep it running: TWS drops untransmitted orders when it disconnects)"} />
       </div>
-      <Panel title="Tickets" info="Made only by Send to Stage on Index, or the Stage tab of a Stocks idea or structure card. Click a new ticket to confirm or cancel it." right={<button className="btn" onClick={refresh}>Refresh</button>}>
-        <FitTable columns={cols} rows={d?.tickets ?? null} rowKey={(t) => String(t.id)} missingWhy={r.err ?? undefined} empty="No tickets yet: send a candidate from Index or Stocks."
+      <Panel title="Tickets" info="Made only by Send to Stage on Index or Stocks, or Close on Stage on an open trade. Click a new ticket to confirm or cancel it." right={<button className="btn" onClick={refresh}>Refresh</button>}>
+        <FitTable columns={cols} rows={d?.tickets ?? null} rowKey={(t) => String(t.id)} missingWhy={r.err ?? undefined} empty="No tickets yet: send a candidate from Index or Stocks, or close an open trade from Session or Risk."
           onRowClick={(t) => openDrawer({ title: `Ticket #${t.id}`, sub: `${t.name} · ${t.account}`, body: <Ticket first={t} done={() => { closeDrawer(); refresh(); }} /> })} />
       </Panel>
     </div>
@@ -77,6 +78,8 @@ function Ticket({ first, done }: { first: J; done: () => void }) {
   return (
     <div style={{ fontSize: 12.5 }}>
       <p><Mode d={live} /> · account {t.account} · {t.quantity} lot{t.quantity > 1 ? "s" : ""}{t.closing ? " · closing" : ""} · <Pill tone={TONE[t.status] ?? "n"}>{t.status}</Pill></p>
+      {!t.closing && (t.status === "new" ? <EntryWarning source={t.source} symbol={t.symbol} strategy={t.strategy} saved={t.checks?.warning} />
+        : t.checks?.warning && <Banner tone={t.checks.warning.level === "stand_aside" ? "r" : "a"} title={t.checks.warning.text} />)}
       {t.combos.map((c: J, i: number) => (
         <div key={i} style={{ marginBottom: 8 }}>
           <b>{c.name}</b> <span className="muted">limit {c.limit == null ? "missing" : c.limit === 0 ? "0.00 even" : c.limit > 0 ? `${c.limit.toFixed(2)} debit` : `${Math.abs(c.limit).toFixed(2)} credit`}</span>

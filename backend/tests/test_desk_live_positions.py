@@ -1,5 +1,5 @@
 """Visual Lab live-positions bridge (19 Dec 2026): GET /api/desk/live-positions is read-only, reuses the cached
-PositionsCache, and the Desk page / Manage rows wire it in the same tab."""
+open book, and the Desk page and the hub link to each other in the same tab."""
 from __future__ import annotations
 
 import re
@@ -9,21 +9,22 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from trading_hub import state, workspaces as W
+from trading_hub import state
 from trading_hub.app import app
+from trading_hub.desk import book
 from trading_hub.desk import live_positions as LP
 
 REPO = Path(__file__).resolve().parents[2]
 DESK = REPO / "backend" / "trading_hub" / "static" / "desk.html"
-WS = REPO / "frontend" / "src" / "workspaces" / "Workspaces.tsx"
+CLOSE = REPO / "frontend" / "src" / "tabs" / "risk" / "trades" / "CloseToStage.tsx"
 
 
 @pytest.fixture
 def client():
-    W.invalidate()
+    book.invalidate()
     with TestClient(app, base_url="http://localhost:8800") as c:
         yield c
-    W.invalidate()
+    book.invalidate()
 
 
 @pytest.fixture
@@ -33,7 +34,7 @@ def demo_book(hub_root):
     (hub_root / "settings.local.yaml").write_text(
         f"tws:\n  autoconnect: false\nlegacy:\n  enabled: false\nrisk:\n  demo_inputs: {dst}\n")
     state.reset()
-    W.invalidate()
+    book.invalidate()
 
 
 def test_empty_when_nothing_loaded(client):
@@ -48,9 +49,8 @@ def test_demo_book_normalised_with_marks_greeks_flags_and_aliases(client, demo_b
     j = resp.json()
     assert j["status"] == "ok" and j["demo"] is True and j["spot_live"] is False
     by = {t["trade_id"]: t for t in j["trades"]}
-    manage = {r["id"] for k in ("index", "stocks")
-              for r in client.get(f"/api/workspaces/{k}/manage").json()["rows"]}
-    assert set(by) == manage, "trade_id must match the Manage row id 1:1"
+    risk = {r["id"] for r in client.get("/api/risk/trades").json()["trades"]}
+    assert set(by) == risk, "trade_id must match Risk's trade id 1:1 (the Visual Lab link uses it)"
     t = by["MGN#101"]
     for k in ("underlying", "account", "strategy", "strategy_key", "lots", "dte", "dit", "spot", "spot_live",
               "open_net", "mark_net", "pnl_now", "pnl_pct", "margin", "greeks", "flags", "plan_summary", "legs"):
@@ -66,11 +66,21 @@ def test_demo_book_normalised_with_marks_greeks_flags_and_aliases(client, demo_b
     assert not re.search(r"\b(?:DU|DF|U|F)\d{5,}\b", resp.text)
 
 
-def test_manage_flags_match(client, demo_book):
+def test_flags_follow_risks_own_plans(client, demo_book, monkeypatch):
+    """The flag text is the plan's own; a day with no new trades is a note on a held trade, never an exit signal."""
+    note = "No new index trades today"
+    monkeypatch.setattr(book, "market_notice", lambda st: {"index": note, "stocks": None})
     j = client.get("/api/desk/live-positions").json()
-    rows = {r["id"]: r for r in client.get("/api/workspaces/index/manage").json()["rows"]}
+    plans = {p.get("key") or p.get("id"): p for p in client.get("/api/risk/plans").json()["plans"]}
+    acted = 0
     for t in j["trades"]:
-        assert [f["kind"] for f in t["flags"]] == [f["kind"] for f in rows[t["trade_id"]]["flags"]]
+        by = {f["kind"]: f for f in t["flags"]}
+        plan = plans[t["trade_id"]]["plan"]
+        if plan["act"] in ("close", "exit", "adjust", "roll", "decide", "review"):
+            acted += 1
+            assert (plan.get("why") or plan["label"]) in [f["text"] for f in t["flags"]]
+        assert by["REGIME"]["text"] == note and by["REGIME"]["tone"] == "a"
+    assert acted
 
 
 def test_bwb_lots_use_gcd():
@@ -137,11 +147,10 @@ def test_desk_page_bridge_markup_and_same_tab():
     internal_blank = [a for a in re.findall(r"<a\b[^>]*>", html)
                       if 'target="_blank"' in a and re.search(r'href="/', a)]
     assert internal_blank == [], internal_blank
-    ws = WS.read_text(encoding="utf-8")
-    assert "/desk?vislab=${encodeURIComponent(r.id)}" in ws
-    assert 'target="_blank"' not in ws
+    src = CLOSE.read_text(encoding="utf-8")
+    assert "/desk?vislab=${encodeURIComponent(" in src and 'target="_blank"' not in src
 
 
-def test_index_split_matches_manage():
-    assert W.INDEX_UNDERLYINGS == ("SPX", "RUT", "SPXW", "RUTW", "XSP")
+def test_index_underlyings():
+    assert book.INDEX_UNDERLYINGS == ("SPX", "RUT", "SPXW", "RUTW", "XSP")
     assert not hasattr(LP, "INDEX_UND")

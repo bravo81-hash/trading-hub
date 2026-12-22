@@ -11,6 +11,7 @@ import { useHub } from "../../shell/context";
 import type { J } from "../market/data";
 import { State } from "../risk/trades/common";
 import { Meta, TradeGraph, useRisk } from "../risk/trades/data";
+import { CloseToStage } from "../risk/trades/CloseToStage";
 import { Graph } from "../risk/trades/TradeGraph";
 import { RatioPill, type IvRatio } from "../risk/trades/TimeSpreads";
 import { next, useStepKeys } from "./common";
@@ -130,6 +131,7 @@ function Work({ r, onDone }: { r: J; onDone: () => void }) {
           <button className="btn" onClick={() => setNote("")}>Skip, with a note <span className="k">S</span></button>
           {r.log && r.log.status !== "open" && <button className="btn" onClick={() => log("open")}>Undo</button>}
           <button className="btn" onClick={() => go("risk", "plans")}>Change plan</button>
+          {g.data?.status === "ok" && <CloseToStage key={r.key} t={g.data} demo={g.data.demo} />}
         </> : <>
           <input className="input" autoFocus style={{ flex: 1 }} placeholder="Why skip? e.g. hold to tomorrow's close, CPI first" value={note}
             onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && note.trim()) log("skipped", note.trim()); if (e.key === "Escape") setNote(null); }} />
