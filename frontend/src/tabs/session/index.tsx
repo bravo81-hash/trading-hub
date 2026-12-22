@@ -28,7 +28,7 @@ export default function SessionTab() {
   const subs: Record<Step, { s: string; tone: "" | "done" | "warn" }> = {
     brief: { s: m?.status === "ok" ? `book, ${due.length} due, events, alerts` : "book, due, events, alerts", tone: "" },
     check: c ? { s: c.verdict.label, tone: c.verdict.state === "go" ? "done" : "warn" } : { s: chk.err ?? "checking…", tone: "" },
-    manage: m?.status === "ok" ? { s: `${due.length} due · ${handled} handled · ${m.hold.length} hold`, tone: due.length && handled === due.length ? "done" : "" }
+    manage: m?.status === "ok" ? { s: `${due.length} due · ${handled} handled · ${m.hold.filter((r: J) => r.plan?.act !== "marks").length} hold${m.hold.some((r: J) => r.plan?.act === "marks") ? ` · ${m.hold.filter((r: J) => r.plan?.act === "marks").length} not judged` : ""}`, tone: due.length && handled === due.length ? "done" : "" }
       : { s: m?.why ?? man.err ?? "loading…", tone: "" },
     enter: { s: entries.length ? `${entries.filter((e) => e.status !== "passed").length} order(s) · ${entries.filter((e) => e.status === "passed").length} passed` : "one best structure per strategy", tone: "" },
     wrap: { s: w?.day?.finished ? `finished ${String(w.day.finished).slice(11, 16)} ET` : `${entries.filter((e) => e.status === "to_place").length} to place · log open`, tone: w?.day?.finished ? "done" : "" },

@@ -51,7 +51,7 @@ export default function Scoreboard({ demo, setDemo, tick }: { demo: boolean; set
       {msg && <Banner tone="b" title={msg} />}
       {S && C && sc && (
         <>
-          <div className="tiles">
+          <div className="tiles compact">
             <Tile label="As planned" info="Of decisions since the rules began, the share that followed the Journal's own checks. Nothing is typed in; it is built from the fills." value={S.log.n ? rate(S.log.planned / S.log.n) : null} why="no decisions since the rules began" sub={`${S.log.planned} of ${S.log.n} decisions`} />
             <Tile label="Your calls" info="How often your read of the week ahead (quiet, normal or rough) was right." value={sc.mine_n ? `${sc.mine} of ${sc.mine_n}` : null} why="you have no scored calls" sub={sc.mine_n ? rate(sc.mine / sc.mine_n) : undefined} />
             <Tile label="Readiness calls" info="The readiness bar's odds of a 5% drop turned into the same three calls." value={sc.app_n ? `${sc.app} of ${sc.app_n}` : null} why="no scored readiness calls" sub={sc.app_n ? rate(sc.app / sc.app_n) : undefined} />
