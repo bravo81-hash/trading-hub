@@ -129,11 +129,11 @@ export function Today({ d, wide, go, pending }: P) {
 
 export function SyncBar({ d, from, err, onRefresh, busy }: { d: J; from: string; err?: string; onRefresh: () => void; busy: boolean }) {
   const stale = d?.built ? (Date.now() - new Date(d.built).getTime()) / 3600e3 : 99;
-  const t = from === "demo" ? "n" : err ? "warn" : stale > 26 ? "warn" : "ok";
+  const t = from === "demo" ? "n" : err || d?.kept?.at || stale > 26 ? "warn" : "ok";
   return (
     <div className={`psync ${t}`} onClick={onRefresh}>
       <Dot t={t} />
-      <span>{from === "demo" ? "Demo data · not paired" : <>PC copy {ago(d?.built)}{d?.hub?.tws ? ` · TWS was ${d.hub.tws}` : ""}</>}</span>
+      <span>{from === "demo" ? "Demo data · not paired" : <>PC copy {ago(d?.built)}{d?.kept?.at ? ` · positions from ${when(d.kept.at).split(" · ").slice(0, 2).join(", ")}` : d?.hub?.tws ? ` · TWS was ${d.hub.tws}` : ""}</>}</span>
       {err && <span className="err">· {err}</span>}
       <span className="spacer" />
       <span className={busy ? "spin" : ""}>↻</span>

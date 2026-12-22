@@ -34,6 +34,14 @@ CREATE TABLE IF NOT EXISTS phone_inbox (
 )
 """)
 
+db.migration("phone:2", """
+CREATE TABLE IF NOT EXISTS phone_kept (
+  path TEXT PRIMARY KEY,
+  at TEXT NOT NULL,
+  body TEXT NOT NULL
+)
+""")
+
 KINDS = {"note", "watch", "flag"}
 DEFAULT_APP = "https://bravo81-hash.github.io/trading-hub/phone/"
 status: dict = {"last_push": None, "last_try": None, "last_error": None, "last_hash": None, "bytes": None,
@@ -154,9 +162,53 @@ def _get(paths: list[str]) -> dict:
         return share.collect(app, paths)
 
 
+def _data_time(v: dict) -> str | None:
+    """When a view's figures were read from TWS (its own time, not the time of this copy), in UTC."""
+    for x in (v.get("as_of"), v.get("captured_at"), (v.get("result") or {}).get("captured_at")):
+        try:
+            t = datetime.fromisoformat(str(x))
+        except ValueError:
+            continue
+        if t.tzinfo:
+            return t.astimezone(UTC).isoformat(timespec="seconds")
+    return None
+
+
+def keep_last(raw: dict) -> dict:
+    """The TWS-fed views live in the hub's memory: after a restart with TWS closed they are empty until it opens, and the
+    phone, which is for when the PC is off, lost its positions (22 Dec 2026). So the last good reading of each is kept in
+    the database and stands in while the hub has none. `_kept` gives each one's own time; the phone shows the oldest."""
+    st = _db()
+    kept: dict = {}
+    for p in payload.TWS_FED:
+        v = raw.get(p)
+        if p == "pnl":  # the history is on disk; only today's reading is lost
+            if not isinstance(v, dict) or payload.gone(v):
+                continue
+            v = v.get("today")
+        if payload.has_data(v):
+            body = json.dumps({k: x for k, x in v.items() if k != "freshness"}, sort_keys=True, default=str)
+            at = _data_time(v) or datetime.now(UTC).isoformat(timespec="seconds")
+            with st.lock:
+                st.con.execute("INSERT INTO phone_kept(path, at, body) VALUES(?,?,?) ON CONFLICT(path) DO UPDATE SET "
+                               "at=excluded.at, body=excluded.body WHERE body <> excluded.body", (p, at, body))
+                st.con.commit()
+            continue
+        with st.lock:
+            row = st.con.execute("SELECT at, body FROM phone_kept WHERE path=?", (p,)).fetchone()
+        if row:
+            old = json.loads(row[1])
+            if "tws_connected" in old:  # the Desk page must not read an old reading as a live feed
+                old.update(tws_connected=False, spot_live=False)
+            raw[p] = {**raw["pnl"], "today": old} if p == "pnl" else old
+            kept[p] = row[0]
+    raw["_kept"] = kept
+    return raw
+
+
 def collect() -> dict:
     fast = [p for p in payload.PATHS if p not in payload.SLOW]
-    raw = _get(fast)
+    raw = keep_last(_get(fast))
     if time.monotonic() - _SLOW["at"] > 3600 or not _SLOW["raw"]:
         _SLOW["raw"] = _get(sorted(payload.SLOW) + payload.desk_paths(raw))
         _SLOW["at"] = time.monotonic()
