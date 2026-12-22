@@ -1,6 +1,6 @@
 // Positions (chunk C1): IBKR is the truth, ONE is checked against it. Read-only.
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { getJSON, postJSON } from "../../ui/api";
+import { download, getJSON, postJSON } from "../../ui/api";
 import { Banner, Column, FreshChip, Info, Panel, Pill, Tag, Tile, Tone, V } from "../../ui/components";
 import { FitTable } from "../../ui/fit";
 import { day, num, pnl, signClass, timeET } from "../../ui/fmt";
@@ -181,6 +181,11 @@ function ChangesView({ rows, openDrawer }: { rows: Activity[]; openDrawer: OpenD
   );
 }
 
+function Download({ url, name }: { url: string; name: string }) {
+  const [err, setErr] = useState<string | null>(null);
+  return <button className="link" title={err ?? name} onClick={() => { setErr(null); download(url, name).catch((e) => setErr(e instanceof Error ? e.message : String(e))); }}>{err ? <span className="wa">{err.slice(0, 40)}</span> : "Download"}</button>;
+}
+
 function ImportView({ files }: { files: ImportFile[] }) {
   return (
     <Panel title="ONE import file" info="Today's real IBKR option fills in the Flex format ONE imports, one file per account. You still link trades to positions in ONE's wizard after importing.">
@@ -190,7 +195,7 @@ function ImportView({ files }: { files: ImportFile[] }) {
         { key: "n", label: "Fills", align: "r", render: (f) => <span className="num">{f.rows}</span> },
         { key: "c", label: "Commission", render: (f) => f.commission_pending ? <span title="IBKR hasn't reported commission for these fills yet, so their NetCash leaves it out. Usually arrives within seconds."><Pill tone="a">{f.commission_pending} pending</Pill></span> : <span className="muted">all in</span> },
         { key: "i", label: "Why", render: (f) => f.issues.length ? f.issues.map((i) => `${i.instrument}${i.unexplained_qty != null ? ` (${num(i.unexplained_qty, 0, true)} unexplained)` : ""}`).join("; ") : <span className="muted">—</span> },
-        { key: "d", label: "", render: (f) => f.rows ? <a className="link" href={`/api/positions/import/${encodeURIComponent(f.account)}.csv`} download={f.file_name}>Download</a> : <span className="dim" title="ONE rejects a file with no fills">no fills</span> },
+        { key: "d", label: "", render: (f) => f.rows ? <Download url={`/api/positions/import/${encodeURIComponent(f.account)}.csv`} name={f.file_name} /> : <span className="dim" title="ONE rejects a file with no fills">no fills</span> },
       ]} rows={files} rowKey={(f) => f.account} empty="No accounts." />
       <p className="note" style={{ marginTop: 6 }}>Times are written in ONE's local time zone. A file is refused once the IBKR snapshot is older than the limit in settings.</p>
     </Panel>
@@ -213,7 +218,7 @@ function SavedView({ saved, account }: { saved: SavedImports; account: string })
           { key: "a", label: "Acct", render: (f) => f.account },
           { key: "s", label: "Status", render: (f) => <span title={SAVED[f.status].why}><Pill tone={SAVED[f.status].tone}>{SAVED[f.status].text}</Pill></span> },
           { key: "n", label: "Fills", align: "r", render: (f) => <span className="num">{f.rows}</span> },
-          { key: "d", label: "", render: (f) => <a className="link" href={`/api/positions/saved/${encodeURIComponent(f.name)}`} download={f.name}>Download</a> },
+          { key: "d", label: "", render: (f) => <Download url={`/api/positions/saved/${encodeURIComponent(f.name)}`} name={f.name} /> },
         ]} rows={saved.files.filter((f) => inAccount(f.account, account))} rowKey={(f) => f.name} empty="No files saved in the last week." />
         <p className="note" style={{ marginTop: 6 }}>Folder: <span className="mono">{saved.folder}</span>. A file keeps changing until an hour after the close, so import it after that, and only once.</p>
       </>}

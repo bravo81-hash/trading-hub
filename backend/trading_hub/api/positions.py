@@ -92,11 +92,13 @@ def get_positions() -> dict:
 def _saved_imports(st) -> dict:
     folder = service.config(st.settings)["one_import_dir"]
     home = os.path.expanduser("~")
-    return {"folder": folder.replace(home, "~", 1) if folder else None, "keep_days": import_store.KEEP_DAYS,
+    # where he finds them: "~/Downloads/..." under his home folder, only the folder's own name when it is anywhere else
+    shown = folder and (folder.replace(home, "~", 1) if folder.startswith(home) else os.path.basename(folder.rstrip("/\\")))
+    return {"folder": shown or None, "keep_days": import_store.KEEP_DAYS,
             "error": st.extras.get("one_import_error"), "files": import_store.listing(folder)}
 
 
-@router.get("/saved/{name}", response_class=PlainTextResponse)
+@router.get("/saved/{name}", response_class=PlainTextResponse, dependencies=[Depends(security.reading_token)])
 def saved_import(name: str) -> PlainTextResponse:
     """One automatically saved ONE import file, today's or an earlier day's."""
     text = import_store.read(service.config(state.get().settings)["one_import_dir"], name)
@@ -112,7 +114,7 @@ async def post_check() -> dict:
     return {"status": "ok", "result": service.public(await check_now())}
 
 
-@router.get("/import/{alias}.csv", response_class=PlainTextResponse)
+@router.get("/import/{alias}.csv", response_class=PlainTextResponse, dependencies=[Depends(security.reading_token)])
 def import_file(alias: str) -> PlainTextResponse:
     """ONE import file for one account (A9). Refused when the snapshot is stale (A11)."""
     st = state.get()

@@ -33,11 +33,20 @@ def host_ok(host_header: str | None) -> bool:
     return h in ALLOWED_HOSTS
 
 
-def require_token(request: Request, x_hub_token: str | None = Header(default=None)) -> None:
-    """FastAPI dependency: `@router.post(..., dependencies=[Depends(require_token)])`."""
-    if request.method in ("GET", "HEAD", "OPTIONS"):
-        raise HTTPException(405, "state-changing routes must be POST")
+def _check(request: Request, x_hub_token: str | None) -> None:
     if not host_ok(request.headers.get("host")) or not _origin_ok(request.headers.get("origin")):
         raise HTTPException(403, "cross-origin request refused")
     if not x_hub_token or not hmac.compare_digest(x_hub_token, TOKEN):
         raise HTTPException(403, "missing or wrong X-Hub-Token")
+
+
+def reading_token(request: Request, x_hub_token: str | None = Header(default=None)) -> None:
+    """The same check on a GET that hands out a file of his fills: only the hub's own page can fetch it."""
+    _check(request, x_hub_token)
+
+
+def require_token(request: Request, x_hub_token: str | None = Header(default=None)) -> None:
+    """FastAPI dependency: `@router.post(..., dependencies=[Depends(require_token)])`."""
+    if request.method in ("GET", "HEAD", "OPTIONS"):
+        raise HTTPException(405, "state-changing routes must be POST")
+    _check(request, x_hub_token)
