@@ -40,7 +40,7 @@ export function SendToStage({ combos, symbol, account, strategy, name, source = 
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);   // state alone lets a fast double click through before the re-render
   const key = `${name}|${account}|${combos.map((c) => `${c.name}:${c.legs.map((l) => `${l.qty}${l.strike}${l.right}${l.expiry}`).join(",")}`).join("|")}`;
-  const body = { source, symbol, account, strategy, name, closing, combos: combos.map((c) => ({ name: c.name, legs: c.legs })) };
+  const body = { source, symbol, account, strategy, name, closing, quantity: closing ? 1 : lots, combos: combos.map((c) => ({ name: c.name, legs: c.legs })) };
   useEffect(() => { setTyped({}); setSeen(false); setCheck(null); setErr(null); setMsg(null); }, [key]);
   useEffect(() => {
     let live = true;
@@ -50,7 +50,7 @@ export function SendToStage({ combos, symbol, account, strategy, name, source = 
     ask();
     const id = window.setInterval(() => { if (!document.hidden) ask(); }, RECHECK_MS);
     return () => { live = false; window.clearInterval(id); };
-  }, [key, refreshTick]);
+  }, [key, lots, refreshTick]);
   const weak = check?.prices.weak.join("|") ?? "";
   useEffect(() => setSeen(false), [weak]);   // a new list of guessed legs needs a new look
   const start = startLimits(combos, check);
@@ -60,7 +60,7 @@ export function SendToStage({ combos, symbol, account, strategy, name, source = 
     if (why || inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
-    postJSON<J>("/api/stage/tickets", { ...body, quantity: closing ? 1 : lots, combos: combos.map((c, i) => ({ name: c.name, legs: c.legs, limit: parseLimit(limits[i]) })) })
+    postJSON<J>("/api/stage/tickets", { ...body, combos: combos.map((c, i) => ({ name: c.name, legs: c.legs, limit: parseLimit(limits[i]) })) })
       .then((t) => setMsg({ tone: "g", text: t.duplicate ? `Already on Stage as ticket #${t.id}: no second ticket was made.` : `Ticket #${t.id} is on Stage, waiting for your confirm there.` }))
       .catch((e) => setMsg({ tone: "r", text: e.message }))
       .finally(() => { inFlight.current = false; setBusy(false); });
@@ -83,6 +83,7 @@ export function SendToStage({ combos, symbol, account, strategy, name, source = 
         <WeakLegs weak={check.prices.weak} />
         <label style={{ display: "flex", gap: 6, fontSize: 12.5 }}><input type="checkbox" checked={seen} onChange={(e) => setSeen(e.target.checked)} />I have checked this limit against TWS.</label>
       </>}
+      {check?.cash && !check.block && (check.cash.level === "ok" ? <p className="muted" style={{ fontSize: 12, margin: "6px 0 0" }}>{check.cash.text}</p> : <Banner tone="a" title={check.cash.text} />)}
       {check?.warning && <Verdict w={check.warning} />}
       <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
         <button className="btn primary" onClick={send} disabled={!!why || busy} title={why ?? undefined}>{busy ? "Sending…" : "Send to Stage"}</button>

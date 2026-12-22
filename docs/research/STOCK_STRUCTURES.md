@@ -6,7 +6,34 @@ tests (`INDEX_BACKTESTS.md`, `STRATEGY_REVIEW.md`). The stock structures had non
 **Everything here is on modelled option prices.** The hub has no stock option history. Read the order of the list, not the
 second decimal.
 
-## How it was tested
+**Read this first (23 Dec 2026).** The table under "Result" opened every shape every fifth day, at a cost that turned out too
+kind. Replaying the cards exactly as the hub offers them, at normal bid-ask widths, changes the picture:
+
+| Card | Shown on | After costs | 95% range | All fills at mid | Tight quotes (3%) | First table |
+|---|---|---|---|---|---|---|
+| **Cash-secured put** (% of the strike) | 18% of looks | **+0.42%** | 0.20 to 0.60 | +0.54% | +0.47% | +0.23% |
+| **Bull put spread** | 27% | **+0.8%** | -0.3 to 1.8 | +2.3% | +1.4% (0.3 to 2.4) | +0.9% |
+| **ZEBRA** | 3% | **+2.3%** | -4.4 to 9.6 | +13.4% | +7.9% (0.8 to 15.7) | +5.2% |
+| **Call diagonal** (one short call, no rolls) | 20% | **-4.5%** | -6.9 to -2.5 | +3.7% | -0.4% (-2.9 to 1.7) | +1.0% |
+| **Bull call spread** | 38% | **-9.5%** | -14.9 to -4.8 | +8.8% | -1.5% (-7.4 to 3.8) | +4.0% |
+
+- "After costs" crosses a bid-ask of 6% of each leg's price, at least 3 cents on a $100 stock, in and out. On the recorded
+  chains (23 Nov 2026) QQQ was 1-4% wide, NVDA 3-10%, a mid cap (INSM) 12-58%. So 3% is an index ETF, 6% a big stock.
+- **The bull call spread and the diagonal are only as good as the fill.** The bull call gives back its whole edge when you
+  give up about half of the bid-ask. That was true in 2018-21 and in 2022-26.
+- **The cash-secured put is the only card whose range stays above zero** at every cost and IV setting. It is small.
+- **The bull put spread made its money before 2022:** +2.2% to 2021, 0.0% since. With option prices 10% cheaper than assumed
+  it makes +0.1%, 10% dearer +1.4%.
+- Per 30 days held: ZEBRA +2.7%, bull put +2.0%, cash-secured put +1.1%, diagonal -7.0%, bull call -10.2%.
+- Closing at the next morning's open instead of that day's close changes no sign. Raw output with every case, chart state and IV
+  regime: `research/structures_bt/card_exact.txt`.
+- Not in it: earnings, real skew and term structure (the diagonal needs them most), names that died.
+
+These were many structures on one data set, with no allowance for having looked at so many. The credit minimums (10% of the
+width, 1.0% of the strike) were picked on the same years. Treat every number as a lead; the signal log (Review) collects the
+forward evidence.
+
+## How it was tested (first pass, 22 Dec)
 
 - 78 most traded US stocks and ETFs, Dec 2017 to Nov 2026, a new entry every fifth trading day: about 33,000 entries per
   structure. Script and raw output: `research/structures_bt/`.
@@ -17,7 +44,7 @@ second decimal.
 - The result is the average % of the money at risk per trade (cash-secured put: % of the strike). The range is a 95%
   bootstrap interval over months, so overlapping trades don't make it look tighter than it is.
 
-## Result
+## Result (first pass)
 
 | Structure | Average per trade | 95% range | At full cost | Won | Verdict |
 |---|---|---|---|---|---|
@@ -42,6 +69,9 @@ bear ZEBRA -10.6%.
 
 ## What it says
 
+0. **What was removed for costs, and what was measured to lose.** The jade lizard, iron condor and narrow put spread lost
+   with their whole range below zero. The asymmetric iron reversal (-4.5 to 2.6) and the big lizard (-4.4 to 0.1) did not: no edge
+   was found, but none was ruled out. They went because trading four legs cost 4-7% of the risk, even at the kind cost.
 1. **Four-leg credit structures lose to their own costs.** At mid prices the jade, condor and lizard all look fine
    (+1 to +6%). Trading that many legs in and out costs 3-7% of the risk, more than they earn. The old narrow put spread
    had the same fault.

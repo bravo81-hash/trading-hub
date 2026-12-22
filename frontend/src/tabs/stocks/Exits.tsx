@@ -136,10 +136,11 @@ function HeldDetail({ r }: { r: J }) {
         <span style={{ marginLeft: "auto" }}><Pill tone={s.tone}>{r.label ?? s.label}</Pill></span>
       </div>
       <div style={{ fontSize: 12.5 }}>{r.why}</div>
+      {r.early && <div className="wa" style={{ fontSize: 12.5 }}>{r.early}</div>}
       {(r.flags ?? []).map((f: J, k: number) => <div key={k} className="dn" style={{ fontSize: 12.5 }}>● {f.text}</div>)}
       {(r.warnings ?? []).map((w: J, k: number) => <div key={`w${k}`} className={w.level === "warn" ? "dn" : "muted"} style={{ fontSize: 12 }} title={w.tag}>{w.level === "warn" ? "⚠" : "?"} {w.text}</div>)}
       {r.close != null && <div className="tiles compact" style={{ gridTemplateColumns: "repeat(4, minmax(0, 1fr))" }}>
-        <Tile label="Close" value={px(r.close)} sub={r.date} />
+        <Tile label={r.early ? "Price before the close" : "Close"} value={px(r.close)} sub={r.date} />
         <Tile label="20 / 50 / 200" value={[r.ma20, r.ma50, r.ma200].map((x: number | null) => (x == null ? "—" : num(x, 0))).join(" / ")} />
         <Tile label="20-day low" value={px(r.low20)} />
         <Tile label="ATR" value={px(r.atr)} sub={r.dist_atr != null ? `${num(r.dist_atr, 1)} ATR from the 50-day` : undefined} />

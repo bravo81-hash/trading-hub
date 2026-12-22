@@ -626,8 +626,7 @@ def bull_put(chain, cs, settings, account):
                    width=width)
     st = _finish(st, settings, chain)
     st.notes.append(f"{_put_place(Sp, S, cs)} It wins if the stock rises, chops or dips a little.")
-    st.notes.append(f"Many small wins, few big losses: it risks {st.max_loss / credit:.1f}x the credit. In the test 81% won, for +0.9% of the "
-                    "risk per trade after costs (model prices, 78 liquid names, 2017-26; it lost money in 2018 and 2022).")
+    st.notes.append(f"Many small wins, few big losses: it risks {st.max_loss / credit:.1f}x the credit.")
     if cs.tier == "Range-Bound Cyclical":
         st.notes.append("This is the defined-risk version of selling cash-secured puts on a range-bound name: "
                         "the long put stops one bad gap from wiping out a year of credits.")
@@ -645,10 +644,9 @@ def csp(chain, cs, settings, account):
     if pay < min_pay:
         return None, f"credit {Sp['mid']:.2f} is {pay:.2f}% of the {K:g} strike, under {min_pay:g}%: puts that thin made nothing in the test"
     st = _finish(Structure("csp", NAMES["csp"], chain["ticker"], [_leg(Sp, -1, "P", exp, dte)], S), settings, chain)
-    st.notes.append(f"{_put_place(Sp, S, cs)} It pays {pay:.1f}% of the strike for {dte} days, and ties up ${K * 100:,.0f} of cash per contract "
-                    "in the SMSF (margin instead in MGN).")
-    st.notes.append("In the test 83% won, for +0.2% of the cash per trade after costs (model prices, 78 liquid names, 2017-26). "
-                    "The put spread is the same bet with the loss capped, for far less cash.")
+    st.notes.append(f"{_put_place(Sp, S, cs)} It pays {pay:.1f}% of the strike for {dte} days. Assignment costs ${K * 100:,.0f} per contract: the SMSF "
+                    "has to hold that in cash, MGN only part of it as margin.")
+    st.notes.append("The put spread is the same bet with the loss capped, for far less cash.")
     st.rules = [*SHORT_PUT_RULES, "Only on a stock you would be happy to own at the strike (judgement). Assigned: you own 100 shares at "
                 f"{K - Sp['mid']:.2f}."]
     return st, ""
@@ -1451,13 +1449,25 @@ def smsf_tag(st: Structure, tier: str, settings: dict) -> Structure:
     elif st.key == "bear_ir":
         st.smsf, st.smsf_note = "Check", "SMSF: confirm IBKR accepts this same-expiry 4-leg combo (its order preview is the final word)."
     elif st.key == "csp":
-        st.smsf, st.smsf_note = "Allowed", f"SMSF: allowed when fully cash-secured (${st.legs[0].strike * 100:,.0f} per contract)."
+        # the cash itself is checked where the card is shown and on Stage (stocks/cash.py): it changes after the run
+        st.smsf, st.smsf_note = "Check", f"SMSF: only with ${st.legs[0].strike * 100:,.0f} of free cash per contract."
     else:
         st.smsf, st.smsf_note = "Allowed", "Defined-risk vertical/long calls: fine in both accounts."
     return st
 
 
 # from: pv scanner/options_structures.py:1466
+# What each card did when it was replayed exactly as it is offered here (research/structures_bt/card_exact.txt, "headline":
+# a 6% bid-ask on every leg, crossed both ways). Change a card's rules and its line is out of date: run the replay again.
+TESTED = {
+    "bull_put": "83% won, +0.8% of the risk per trade after costs; the 95% range (-0.3 to +1.8) includes zero, and 2022-26 alone made nothing",
+    "csp": "84% won, +0.4% of the strike per trade after costs (95% range +0.2 to +0.6); the worst lost 28% of the strike",
+    "zebra": "30% won, +2.3% of the risk per trade after costs; the 95% range (-4.4 to +9.6) includes zero",
+    "bull_call": "33% won. Filled at the mid it made 8.8% of the risk per trade, crossing the bid-ask it lost 9.5%: only a fill near the mid is worth having",
+    "diagonal": "45% won. Filled at the mid it made 3.7% of the risk per trade, crossing the bid-ask it lost 4.5%; one short call only, no rolls",
+}
+
+
 def propose(cs, chain: dict, iv: dict, account: str, settings: dict, state_override: str | None = None,
             held_itm: bool = False, held_entry: str | None = None) -> dict:
     """{'top': [Structure,...] (1-2), 'skipped': [(name, reason)], 'plan': [...]}"""
@@ -1498,6 +1508,8 @@ def propose(cs, chain: dict, iv: dict, account: str, settings: dict, state_overr
         if account == "SMSF" and st.smsf == "Blocked":
             skipped.append((st.name, st.smsf_note))
             continue
+        if k in TESTED:
+            st.notes.append(f"This card replayed on 78 liquid names, 2018-26, at model prices: {TESTED[k]}.")
         if cs.ticker and cs.tier != "Index / Liquid ETF":
             st.notes.append(FDA_NOTE)
         if cs.hv20 is not None and cs.hv20 < 12 and cs.tier != "Index / Liquid ETF":

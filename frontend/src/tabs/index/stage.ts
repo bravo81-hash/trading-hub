@@ -8,6 +8,7 @@ type Quote = { bid?: number | null; ask?: number | null; mid?: number | null };
 export type StageCheck = {
   block: string | null;
   warning: { level: string; text: string } | null;
+  cash?: { level: "ok" | "short" | "unknown"; text: string } | null;   // the cash behind a lone short put
   prices: { source: "tws" | "yahoo" | "demo" | "marks" | "none"; ts: string | null; text: string; legs: Quote[]; weak: string[] };
 };
 

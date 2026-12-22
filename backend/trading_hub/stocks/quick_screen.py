@@ -68,13 +68,13 @@ def bars_bulk(store, symbols: list[str], tail: int = 320) -> dict:
     return out
 
 
-def saved_bars(store, S: dict | None, symbols: list[str], scan: dict | None = None, tail: int = 320) -> dict:
+def saved_bars(store, S: dict | None, symbols: list[str], scan: dict | None = None, tail: int = 320, now=None) -> dict:
     """{symbol: daily bars} from what the hub already has, never a download: the newest of the last Find ideas scan, the
     Stocks bar cache it writes, and the market store (that order when equally new, as exits.bars_for). The market store
     alone holds only the index, sector and held names, so most of a watchlist would be missing. `attrs["before_close"]`:
     the last bar was saved while its session was still trading, so it is not that day's close (BUG-30)."""
     from trading_hub.stocks import data as D
-    frames = getattr((scan or {}).get("res"), "frames", None) or {}
+    frames = D.scan_frames(scan)
     marks = {src: D.fetch_marks(S, src) for src in ("tws", "yfinance")} if S is not None else {}
 
     def saved(sym):
@@ -84,16 +84,22 @@ def saved_bars(store, S: dict | None, symbols: list[str], scan: dict | None = No
             yield from ((D.read_cache(S, src, k), D.fetched_at(S, src, k, marks[src])) for k in keys)
 
     def best(options):
-        return D.newest_bars((df, at) for df, at in options if df is not None and len(df) >= 60)
+        return D.newest_bars(((df, at) for df, at in options if df is not None and len(df) >= D.MIN_BARS), now)
     out = {s: df for s in symbols if (df := best(saved(s))) is not None}
-    late = [s for s in symbols if s not in out or not D.is_current(out[s])]
+    late = [s for s in symbols if s not in out or not D.is_current(out[s], now)]
     for s, df in bars_bulk(store, late, tail).items():
-        out[s] = best([(out.get(s), 0.0 if s in out and out[s].attrs["before_close"] else None), (df, None)])
+        if (new := best([(df, None)])) is not None and (s not in out or _rank(new) > _rank(out[s])):
+            out[s] = new
     if tail:
         for s, df in out.items():
             out[s] = df.iloc[-tail:]
-            out[s].attrs["before_close"] = df.attrs["before_close"]
+            out[s].attrs.update(df.attrs)
     return out
+
+
+def _rank(df) -> tuple:
+    """Newest day first, then finished before undated before early (as data.newest_bars)."""
+    return df.index[-1], 0 if df.attrs["before_close"] else 2 if df.attrs["dated"] else 1
 
 
 def update(store, S: dict, lists: list[str] | None = None, scan: dict | None = None, load=None, now=None) -> dict:
@@ -106,7 +112,7 @@ def update(store, S: dict, lists: list[str] | None = None, scan: dict | None = N
     tickers = list(dict.fromkeys(["SPY", *(t for n in names for t in every[n])]))
 
     def behind(ts: list[str]) -> list[str]:
-        have = saved_bars(store, S, ts, scan)
+        have = saved_bars(store, S, ts, scan, now=now)
         return [t for t in ts if t not in have or not D.is_current(have[t], now)]
     late = behind(tickers)
     if not late:

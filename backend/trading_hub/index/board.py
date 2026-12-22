@@ -491,12 +491,13 @@ def build(st, account: str | None = None, now: datetime | None = None, V: dict |
                      "theta": m["theta"], "pop": m["pop"], "exp_pnl": m["exp_pnl"], "exit_days": m["exit_days"], "move_basis": m["move_basis"],
                      "delta_1pct": m["delta_1pct"], "vega": m["vega"],
                      # the same idea at the bid/ask, shown beside the mid; the score and gates above read the mid
-                     "nat": {"why": f"old prices ({age.get('short') or age['why']})"} if age["stale"]
+                     "nat": {"why": age.get("short") or age["why"]} if age["stale"]
                      else quotes.at_fill(r["legs"], m["cost"], m["max_loss"], exp_pnl=m["exp_pnl"]), "gates": r["gates"], "rule": r["rule"],
                      "blocked": bool(r.get("blocked")), "conflicts": (r["src"] or {}).get("conflicts") or [],
                      "smsf": (r["src"] or {}).get("smsf"), "source": r["source"],
                      # A14/F49 are always priced off the fetched chain; a FLY family without a chain is synthetic
-                     "price_source": "MODELLED" if r["family"] not in ("a14", "f49") and r["source"] != "live" else "STALE" if age["stale"] else "LIVE", "notes": r.get("notes") or [],
+                     "price_source": "MODELLED" if r["family"] not in ("a14", "f49") and r["source"] != "live" else "STALE" if age["stale"] else "LIVE",
+                     "chain_ts": a14.sym_ts(blob, r["sym"]) if r["family"] in ("a14", "f49") else r.get("chain_ts"), "notes": r.get("notes") or [],
                      "legs": [{k: lg.get(k) for k in ("qty", "right", "strike", "expiry", "tradingClass", "mid", "bid", "ask")} for lg in r["legs"]],
                      "value": leg_value((blob or {}).get("symbols", {}).get(r["sym"]), r["legs"]) if r["family"] in BWB else None,
                      **sc, "stale": age["stale"], "stale_why": age["why"], "stale_short": age.get("short")})

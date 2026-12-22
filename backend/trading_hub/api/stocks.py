@@ -20,6 +20,8 @@ from trading_hub.review import options_journal as OJ
 from trading_hub.review import pv_journal as PJ
 from trading_hub.review import signals_loop
 from trading_hub.review import store as review_store
+from trading_hub.risk import inputs as risk_inputs
+from trading_hub.stocks import cash
 from trading_hub.stocks import data as D
 from trading_hub.stocks import iv_auto as IVA
 from trading_hub.stocks import russell
@@ -467,6 +469,7 @@ def get_ideas() -> dict:
     st, _S, pos, box = _ctx()
     view = SV.scan_summary(box.get("scan"), pos) if box.get("scan") else None
     out = SV.jsonable(ideas.build(box.get("scan"), box.get("structurer"), view, _tws_iv(st)))
+    cash.on_cards(risk_inputs.current(st), [c for r in out.get("rows") or [] for c in (r["best"], *r["alts"])])
     if box.get("restored") and isinstance(out, dict):
         out["restored"] = True     # kept from before the last hub restart
     if isinstance(out, dict) and out.get("status") == "ok":
@@ -515,7 +518,7 @@ def get_screen(lists: str | None = None) -> dict:
     except Exception:  # noqa: BLE001 - the chart states then use no VIX
         log.exception("quick screen: decision snapshot unavailable")
         vix = None
-    built = ideas.build(box.get("scan"), box.get("structurer")) if box.get("structurer") else {}
+    built = ideas.build(box.get("scan"), box["structurer"]) if box.get("structurer") and not box["structurer"].get("demo") else {}
     seen = {r["ticker"]: {"verdict": r["verdict"], "best": (r["best"] or {}).get("name"), "at": built.get("at")} for r in built.get("rows") or []}
     held = pos.get("agg") if pos.get("status") != "missing" else None
     return SV.jsonable(quick_screen.screen(store_of(st), S, [x.strip() for x in lists.split(",")] if lists else None,

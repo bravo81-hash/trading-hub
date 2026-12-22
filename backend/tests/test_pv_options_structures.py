@@ -143,7 +143,7 @@ def test_cash_secured_put_card(raw, S):
     assert p.qty == -1 and p.right == "P" and 0.15 <= abs(p.delta) <= 0.25
     assert st.max_profit == pytest.approx(credit) and st.max_loss == pytest.approx(p.strike - credit)     # assigned, then to zero
     assert st.liquidity == "PASS" and any("50% of the credit" in x for x in st.rules)
-    assert OB.smsf_tag(copy.deepcopy(st), "Index / Liquid ETF", S).smsf == "Allowed"      # cash-secured
+    assert OB.smsf_tag(copy.deepcopy(st), "Index / Liquid ETF", S).smsf == "Check"      # only the account's cash can say (stocks/cash.py)
     S2 = copy.deepcopy(S)
     S2["options"]["csp_min_credit_pct"] = 5
     st, why = OB.csp(chain(raw, S, "QQQ"), cs_for("QQQ"), S2, "MGN")
@@ -226,3 +226,19 @@ def test_bull_put_rejects_a_pinned_credit(S):
     c.hv20 = 4.0
     out = OB.propose(c, OD.synthetic_chain("PIN", 46.0, 40, S), {"regime": "Normal"}, "MGN", S)
     assert out["top"] and any("takeover" in n for n in out["top"][0].notes)
+
+
+def test_the_numbers_on_the_cards_are_the_replays_own():
+    """23 Dec 2026: every tested figure on a card comes from the run that measured that exact card."""
+    import re
+    from pathlib import Path
+    text = (Path(__file__).parents[2] / "research/structures_bt/card_exact.txt").read_text(encoding="utf-8")
+    head = text[text.index("headline:"):text.index("tight quotes:")]
+    for key, note in OB.TESTED.items():
+        m = re.search(rf"^ *{key} +\d+ +[\d.]+ +(-?[\d.]+) +\[(-?[\d.]+), (-?[\d.]+)\] +(-?[\d.]+) +([\d.]+)", head, re.M)
+        net, lo, hi, mid, won = (float(x) for x in m.groups())
+        assert note.startswith(f"{won:.0f}% won")
+        if net < 0:
+            assert f"lost {-net:.1f}%" in note and f"made {mid:.1f}%" in note
+        else:
+            assert f"+{net:.1f}%" in note and f"{lo:+.1f} to {hi:+.1f}" in note

@@ -4,7 +4,9 @@ from __future__ import annotations
 from fastapi import APIRouter, Body, Depends, HTTPException
 
 from trading_hub import snapshot, state, ticket_prices, tickets
-from trading_hub.core import security
+from trading_hub.core import security, smsf
+from trading_hub.risk import inputs
+from trading_hub.stocks import cash
 
 router = APIRouter(prefix="/api/stage", tags=["stage"])
 
@@ -44,6 +46,23 @@ def get_warning(source: str, symbol: str, strategy: str | None = None, account: 
     return {"warning": _warning(state.get(), {"source": source, "symbol": symbol, "strategy": strategy, "account": account})}
 
 
+def _cash(st, body: dict) -> dict | None:
+    """The cash behind a lone short put (stocks/cash.py), or None for any other ticket."""
+    k = cash.lone_put(body)
+    return None if k is None else cash.behind_put(inputs.current(st), str(body.get("account") or ""), k, _lots(body))
+
+
+def _lots(body: dict) -> int:
+    try:
+        return int(body.get("quantity") or 1)
+    except (TypeError, ValueError):
+        return 1        # tickets.create says what is wrong with it
+
+
+def _no_cash(body: dict, c: dict | None) -> str | None:
+    return c["text"] if c and c["level"] == "short" and smsf.is_smsf(str(body.get("account") or "")) else None
+
+
 def _symbol_problem(body: dict) -> str | None:
     try:
         tickets.check_symbol(str(body.get("source") or ""), str(body.get("symbol") or "").strip().upper())
@@ -55,11 +74,11 @@ def _symbol_problem(body: dict) -> str | None:
 @router.post("/check", dependencies=[Depends(security.require_token)])
 def post_check(body: dict = Body(...)) -> dict:
     """What every Send to Stage button asks before it is pressed, with the same body and the same rules the ticket will meet:
-    {block: why it can't go | null, warning, prices}. Makes nothing."""
+    {block: why it can't go | null, warning, prices, cash: for a lone short put}. Makes nothing."""
     st = state.get()
-    prices = ticket_prices.look_up(st, body)
-    block = _symbol_problem(body) or (None if body.get("closing") is True else tickets.price_problem(st.settings, prices))
-    return {"block": block, "warning": _warning(st, body), "prices": prices}
+    prices, money = ticket_prices.look_up(st, body), _cash(st, body)
+    block = _symbol_problem(body) or (None if body.get("closing") is True else tickets.price_problem(st.settings, prices)) or _no_cash(body, money)
+    return {"block": block, "warning": _warning(st, body), "prices": prices, "cash": money}
 
 
 @router.post("/tickets", dependencies=[Depends(security.require_token)])
@@ -68,6 +87,8 @@ def post_ticket(body: dict = Body(...)) -> dict:
     A trade the hub marks Stand aside still goes through, with the warning on its ticket (his choice, 22 Dec 2026). One
     without a fresh quote for every leg doesn't: the hub looks the legs up itself, whatever the request says."""
     st = state.get()
+    if why := _no_cash(body, _cash(st, body)):
+        raise HTTPException(422, why)
     return _run(tickets.create, st.settings, body, positions=st.extras.get("positions"), warning=_warning(st, body), prices=ticket_prices.look_up(st, body))
 
 
