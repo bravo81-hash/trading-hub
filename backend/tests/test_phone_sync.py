@@ -386,3 +386,18 @@ def test_only_the_hub_itself_is_read(monkeypatch):
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_the_hub_says_where_a_secret_really_is(monkeypatch):
+    """The page called every pasted Flex token "keyring", also when Windows offered none and it went to a plain file."""
+    import sys
+    from types import SimpleNamespace
+
+    from trading_hub.phone import crypt
+    box = {}
+    monkeypatch.setitem(sys.modules, "keyring", None)          # no keyring on this PC
+    assert crypt.secret_where("flex_token") is None
+    assert crypt.secret_set("flex_token", "abc12345") == "file" == crypt.secret_where("flex_token")
+    monkeypatch.setitem(sys.modules, "keyring", SimpleNamespace(get_password=lambda s, n: box.get(n), set_password=lambda s, n, v: box.update({n: v})))
+    assert crypt.secret_set("flex_token", "def67890") == "keyring" == crypt.secret_where("flex_token")
+    assert "abc12345" not in crypt._file().read_text() and "def67890" not in crypt._file().read_text()

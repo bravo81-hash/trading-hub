@@ -58,6 +58,7 @@ export default function StocksTab() {
   const fresh = useFreshMap(refreshTick);
 
   const [account, setAccount] = useState(hubAccount === "SMSF" ? "SMSF" : "MGN");
+  useEffect(() => { if (hubAccount === "SMSF" || hubAccount === "MGN") setAccount(hubAccount); }, [hubAccount]);   // the top bar's account wins when it changes
   const [view, setView] = useState<IdeasView_>(r0.view);
   const [heldView, setHeldView] = useState<"plans" | "rolls" | "playbook">(route.params.v === "rolls" ? "rolls" : r0.held);
   const [ticker, setTicker] = useState<string | null>(null);

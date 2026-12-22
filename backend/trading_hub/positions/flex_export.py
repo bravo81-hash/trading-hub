@@ -354,9 +354,17 @@ def allocate_advisor_fills(fills: list[dict], baseline: dict,
         key = _option_key(fill)
         groups[(key[0],) + key[1:]].append(fill)
 
+    traded: dict[tuple, int] = defaultdict(int)     # how many masters traded each contract on each side
+    for (_, *contract), group in groups.items():
+        traded[tuple(contract), sum(_signed_fill_qty(f) for f in group) > 0] += 1
+
     allocated = list(others)
     for (master, *contract), group in groups.items():
         total = sum(_signed_fill_qty(f) for f in group)
+        if traded[tuple(contract), total > 0] > 1:
+            # nothing says which client belongs to which master, and both would claim the same shares (23 Dec 2026)
+            allocated.extend(group)
+            continue
         clients = {account: qty
                    for account, qty in unexplained.get(tuple(contract), {}).items()
                    if qty * total > 0}

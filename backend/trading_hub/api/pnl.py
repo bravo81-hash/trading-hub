@@ -130,7 +130,7 @@ async def post_check() -> dict:
 
 @router.post("/flex/token", dependencies=[Depends(security.require_token)])
 async def post_flex_token(body: dict = Body(...)) -> dict:
-    """Save a new IBKR Flex token (OS keyring, never a file in the repo) and fetch with it at once. A token IBKR turns
+    """Save a new IBKR Flex token (OS keyring, or the git-ignored data file where Windows offers none) and fetch with it at once. A token IBKR turns
     down is dropped again, so a typo can't replace one that works."""
     from trading_hub.phone.crypt import secret_get, secret_set
     token = str(body.get("token") or "").strip()

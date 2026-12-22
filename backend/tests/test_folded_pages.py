@@ -423,7 +423,19 @@ def test_stock_tickets_refuse_model_prices_and_need_the_token(client, quoted):
     bad = client.post("/api/stage/tickets", json=_spread(price_source="MODELLED"), headers=H)
     assert bad.status_code == 422 and "MODELLED" in bad.text
     ok = client.post("/api/stage/tickets", json=_spread(), headers=H)
-    assert ok.status_code == 200 and "warning" not in ok.json()["checks"]
+    assert ok.status_code == 200
+    assert "limits could not be checked" in ok.json()["checks"]["warning"]["text"]       # nothing read yet: said, not refused
+
+
+@pytest.mark.parametrize("state_,level", [("ok", None), ("warn", None), ("fail", "stand_aside"), ("missing", "unknown")])
+def test_a_stock_trade_is_warned_about_the_accounts_limits_only(monkeypatch, state_, level):
+    """23 Dec 2026: the top bar said "no new entries" for an account over its limit and a stock ticket said nothing."""
+    from trading_hub import snapshot
+    checks = [{"id": "ivts", "state": "fail", "sub": "VIX over VIX3M"}, {"id": "limits", "state": state_, "sub": "MGN is over its stress limit."}]
+    monkeypatch.setattr(snapshot, "_check", lambda snap, account: {"checks": checks, "verdict": {"state": "no_entries"}})
+    monkeypatch.setattr(snapshot, "get", lambda st: None)
+    w = snapshot.entry_warning(state.get(), "stocks", "AVGO", "bull_call", "MGN")
+    assert (w or {}).get("level") == level and (level is None or "MGN is over its stress limit" in w["text"])
 
 
 def test_a_leg_clash_is_still_refused(client, quoted):
