@@ -71,46 +71,43 @@ def bars_bulk(store, symbols: list[str], tail: int = 320) -> dict:
 def saved_bars(store, S: dict | None, symbols: list[str], scan: dict | None = None, tail: int = 320) -> dict:
     """{symbol: daily bars} from what the hub already has, never a download: the newest of the last Find ideas scan, the
     Stocks bar cache it writes, and the market store (that order when equally new, as exits.bars_for). The market store
-    alone holds only the index, sector and held names, so most of a watchlist would be missing."""
+    alone holds only the index, sector and held names, so most of a watchlist would be missing. `attrs["before_close"]`:
+    the last bar was saved while its session was still trading, so it is not that day's close (BUG-30)."""
     from trading_hub.stocks import data as D
     frames = getattr((scan or {}).get("res"), "frames", None) or {}
-    out: dict = {}
+    marks = {src: D.fetch_marks(S, src) for src in ("tws", "yfinance")} if S is not None else {}
 
-    def offer(sym, df) -> None:
-        if df is not None and len(df) >= 60 and (sym not in out or df.index[-1] > out[sym].index[-1]):
-            out[sym] = df.iloc[-tail:] if tail else df
+    def saved(sym):
+        keys = list(dict.fromkeys((sym, sym.replace(".", "-"))))
+        yield from ((frames.get(k), D.scan_fetched_at(scan, k)) for k in keys)
+        for src in marks:
+            yield from ((D.read_cache(S, src, k), D.fetched_at(S, src, k, marks[src])) for k in keys)
 
-    def behind() -> list[str]:
-        return [s for s in symbols if s not in out or clock.sessions_behind(str(out[s].index[-1])[:10])]
-    keys = {s: list(dict.fromkeys((s, s.replace(".", "-")))) for s in symbols}
-    for s in symbols:
-        for k in keys[s]:
-            offer(s, frames.get(k))
-    if S is not None:
-        for s in behind():
-            for src in ("tws", "yfinance"):
-                for k in keys[s]:
-                    offer(s, D.read_cache(S, src, k))
-    late = behind()
+    def best(options):
+        return D.newest_bars((df, at) for df, at in options if df is not None and len(df) >= 60)
+    out = {s: df for s in symbols if (df := best(saved(s))) is not None}
+    late = [s for s in symbols if s not in out or not D.is_current(out[s])]
     for s, df in bars_bulk(store, late, tail).items():
-        offer(s, df)
+        out[s] = best([(out.get(s), 0.0 if s in out and out[s].attrs["before_close"] else None), (df, None)])
+    if tail:
+        for s, df in out.items():
+            out[s] = df.iloc[-tail:]
+            out[s].attrs["before_close"] = df.attrs["before_close"]
     return out
 
 
 def update(store, S: dict, lists: list[str] | None = None, scan: dict | None = None, load=None, now=None) -> dict:
     """Free daily bars (Yahoo) for the names on these lists whose saved bars are behind: no TWS, no option chain. In market
-    hours that means every name without today's forming bar. `late`: names still behind afterwards."""
-    from trading_hub.core import calendar as nyse
+    hours that means every name without today's forming bar; after the close also every name whose last bar was saved
+    before it. `late`: names still behind afterwards."""
     from trading_hub.stocks import data as D
     every = watchlists()
     names = [n for n in (lists or DEFAULT_LISTS) if n in every]
     tickers = list(dict.fromkeys(["SPY", *(t for n in names for t in every[n])]))
-    live = clock.session_phase(clock.now_et(now)) in ("open", "last_hour")
-    want = (clock.us_date(now) if live else nyse.last_completed_session(now)).isoformat()
 
     def behind(ts: list[str]) -> list[str]:
         have = saved_bars(store, S, ts, scan)
-        return [t for t in ts if t not in have or str(have[t].index[-1])[:10] < want]
+        return [t for t in ts if t not in have or not D.is_current(have[t], now)]
     late = behind(tickers)
     if not late:
         return {"status": "ok", "asked": 0, "updated": 0, "late": []}
@@ -173,7 +170,8 @@ def screen(store, S: dict, lists: list[str] | None = None, gates: dict | None = 
             "rows": rows, "lists": names, "available": {k: len(v) for k, v in every.items()}, "screened": len(rows),
             "with_plan": sum(1 for r in rows if r["plan"]), "no_bars": missing, "bars_as_of": max(dates, default=None),
             "sessions_behind": clock.sessions_behind(max(dates)) if dates else None,
-            "older_bars": sorted(r["ticker"] for r in rows if r["date"] != max(dates)), "gate": gate,
+            "older_bars": sorted(r["ticker"] for r in rows if r["date"] != max(dates)),
+            "before_close": sorted(r["ticker"] for r in rows if r["before_close"]), "gate": gate,
             "basis": "Saved daily bars and the saved IV sweep only, no option chain. The structures are the hub's own order of "
                      "preference for the chart state and IV (heuristic)."}
 
@@ -191,6 +189,7 @@ def _row(t: str, df, cs, spy, iv: list[tuple[str, float]], gate: dict, S: dict, 
     base = v.iloc[-51:-1].mean() if len(v) > 51 else None
     lo, hi = float(df["Low"].iloc[-20:].min()), float(df["High"].iloc[-20:].max())
     return {"ticker": t, "state": cs.state, "reasons": (cs.reasons or [])[:3], "close": round(cs.close, 2), "date": cs.date,
+            "before_close": df.attrs["before_close"],
             "ret1": round(cs.ret1, 2) if cs.ret1 is not None else None, "score": round(float(cs.score or 0), 2),
             "iv": iv[-1][1] if iv else None, "iv_date": iv[-1][0] if iv else None,
             "iv_old": bool(iv and (clock.sessions_behind(iv[-1][0]) or 0) > IV_OLD), "iv_regime": reg["regime"], "iv_basis": reg["basis"],

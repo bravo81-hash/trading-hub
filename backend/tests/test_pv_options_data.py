@@ -171,6 +171,37 @@ def test_tws_chain_is_readonly_snapshot_batched(S):
     assert 6 <= n_k <= 8 and sum(stats["batches"]) == 3 * n_k * 2          # 3 expiries x 6-8 strikes x C/P
 
 
+def test_spot_is_not_the_middle_of_a_wide_quote(S):
+    """BUG-29: after hours LMT was quoted so wide that the middle sat 2% under its close, and the strikes followed it."""
+    def t(**k):
+        return SimpleNamespace(**{"bid": None, "ask": None, "last": None, "close": None, **k})
+    assert OD.underlying_price(t(bid=99.9, ask=100.1, last=99.0)) == (pytest.approx(100.0), "TWS now")
+    assert OD.underlying_price(t(bid=95.0, ask=101.0, last=100.5, close=99.0)) == (100.5, "TWS last trade")
+    assert OD.underlying_price(t(bid=101.0, ask=100.0, last=100.5)) == (100.5, "TWS last trade")     # crossed
+    assert OD.underlying_price(t(last=6600.0)) == (6600.0, "TWS last trade")                          # an index
+    assert OD.underlying_price(t(bid=95.0, ask=101.0, close=99.0)) == (99.0, "TWS previous close")
+    assert OD.underlying_price(t(bid=95.0, ask=101.0, last=float("nan"))) is None                     # no guess
+    assert OD.underlying_price(t(bid=-1.0, ask=-1.0)) is None
+
+
+def test_the_chain_waits_for_the_last_trade_and_says_where_spot_came_from(S):
+    seen = {}
+    S["options"]["tws_snapshot_wait"] = 1.0
+    fake = make_fake_ib(seen)
+    quote = SimpleNamespace(bid=95.0, ask=101.0, last=None, close=98.0, modelGreeks=None)
+    inner = fake[0].reqMktData
+
+    def late(self, c, *a, **k):
+        if c.secType == "OPT":
+            return inner(self, c, *a, **k)
+        inner(self, c, *a, **k)
+        asyncio.get_running_loop().call_later(0.1, setattr, quote, "last", 100.4)
+        return quote
+    fake[0].reqMktData = late
+    ch = asyncio.run(_fake_chain(S, "LMT", 100.0, fake, {}))
+    assert (ch["spot"], ch["spot_src"]) == (100.4, "TWS last trade")
+
+
 def test_tws_batch_setting_can_not_exceed_25(S):
     seen, stats = {}, {}
     S["options"].update(tws_batch=80, tws_snapshot_wait=0.01)
@@ -285,7 +316,7 @@ def test_wait_filled_needs_a_two_sided_quote():
     assert time.time() - t0 < 0.5
     idx = NS(bid=-1, ask=-1, last=6000.0, close=None)                          # index underlying: last is enough
     t0 = time.time()
-    asyncio.run(OD._wait_filled([idx], 2.0, accept_last=True))
+    asyncio.run(OD._wait_filled([idx], 2.0, OD._spot_ready))
     assert time.time() - t0 < 0.5
 
 

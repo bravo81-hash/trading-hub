@@ -97,7 +97,7 @@ def run(settings: dict, mode: str = "auto", lists: list[str] | None = None, use_
         "journal": jinfo, "asof": asof,
         "res": res, "picks": picks, "analysed": analysed, "regime": reg, "meta": meta, "sizes": sizes,
         "evidence": ev, "evidence_list": ev_list, "secs": time.time() - t0, "at": both_zones(),
-        "projected": projected, "last_bar": last_bar, "mode": mode, "lists": lists or [],
+        "projected": projected, "fetched_at": t0, "last_bar": last_bar, "mode": mode, "lists": lists or [],
         "use_defaults": use_defaults, "r2000": r2000_info, "caps_known": sum(1 for s in sizes.values() if s["src"] == "market cap"),
     }
 
