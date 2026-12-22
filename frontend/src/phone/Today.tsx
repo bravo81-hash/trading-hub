@@ -1,3 +1,4 @@
+import { asOf } from "./asof";
 import { day, money, pct, pnl, signClass } from "../ui/fmt";
 import { Chart, css } from "./chart";
 import type { J } from "./data";
@@ -127,13 +128,26 @@ export function Today({ d, wide, go, pending }: P) {
   );
 }
 
+/** Under the top bar whenever this screen shows positions, P&L or Greeks that weren't read with the copy. */
+export function AsOfStrip({ d, screen }: { d: J; screen: string }) {
+  const a = asOf(d, screen);
+  if (!a) return null;
+  return (
+    <div className="psync warn" title={a.why ?? undefined}>
+      <Dot t="warn" />
+      <span>{a.at ? <><b>Positions and Greeks as of {when(a.at).split(" · ").slice(0, 2).join(", ")}</b> ({ago(a.at)})</> : <b>Some figures are missing</b>}</span>
+      {a.why && <span className="err">· {a.why}</span>}
+    </div>
+  );
+}
+
 export function SyncBar({ d, from, err, onRefresh, busy }: { d: J; from: string; err?: string; onRefresh: () => void; busy: boolean }) {
   const stale = d?.built ? (Date.now() - new Date(d.built).getTime()) / 3600e3 : 99;
-  const t = from === "demo" ? "n" : err || d?.kept?.at || stale > 26 ? "warn" : "ok";
+  const t = from === "demo" ? "n" : err || stale > 26 ? "warn" : "ok";
   return (
     <div className={`psync ${t}`} onClick={onRefresh}>
       <Dot t={t} />
-      <span>{from === "demo" ? "Demo data · not paired" : <>PC copy {ago(d?.built)}{d?.kept?.at ? ` · positions from ${when(d.kept.at).split(" · ").slice(0, 2).join(", ")}` : d?.hub?.tws ? ` · TWS was ${d.hub.tws}` : ""}</>}</span>
+      <span>{from === "demo" ? "Demo data · not paired" : <>PC copy {ago(d?.built)}{d?.hub?.tws ? ` · TWS was ${d.hub.tws}` : ""}</>}</span>
       {err && <span className="err">· {err}</span>}
       <span className="spacer" />
       <span className={busy ? "spin" : ""}>↻</span>

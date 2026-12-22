@@ -276,3 +276,113 @@ def test_nothing_kept_yet_stays_missing():
     _fresh_kept()
     out = payload.shape(service.keep_last(json.loads(json.dumps(RESTARTED))))
     assert out["kept"] is None and out["trades"] == [] and out["risk"]["nav"] is None
+
+
+# ------------------------------------------------------------------ 23 Dec 2026, second review, brief 3
+def _copy(x):
+    return json.loads(json.dumps(x))
+
+
+def _live(days_ago=0.1, **more):
+    """The LIVE views, read `days_ago`."""
+    from datetime import UTC, datetime, timedelta
+    at = (datetime.now(UTC) - timedelta(days=days_ago)).isoformat(timespec="seconds")
+    v = _copy(LIVE)
+    v["risk"]["result"]["captured_at"] = v["risk/trades"]["as_of"] = v["desk/live-positions"]["as_of"] = v["pnl"]["today"]["captured_at"] = at
+    return {**v, **more}, at
+
+
+def test_a_kept_reading_carries_its_time_and_why_it_was_needed():
+    _fresh_kept()
+    first, at = _live()
+    out = payload.shape(service.keep_last(first))
+    assert out["kept"] is None and out["read_at"]["risk/trades"] == at       # live figures carry their own time too
+    out = payload.shape(service.keep_last(_copy(RESTARTED)))
+    assert out["read_at"]["risk/trades"] == at and out["kept"]["why"]["risk/trades"] == "not read"
+
+
+def test_a_reading_older_than_four_days_no_longer_stands_in():
+    _fresh_kept()
+    service.keep_last(_live(4.2)[0])
+    out = payload.shape(service.keep_last(_copy(RESTARTED)))
+    assert out["kept"] is None and out["trades"] == [] and out["risk"]["nav"] is None
+    assert "over 4 days old" in out["missing"]["risk/trades"] and out["missing"]["risk/trades"].startswith("not read")
+    _fresh_kept()
+    service.keep_last(_live(3.8)[0])                                          # Friday's close on a long weekend's Tuesday
+    assert payload.shape(service.keep_last(_copy(RESTARTED)))["trades"][0]["name"] == "T1"
+
+
+def test_the_demo_book_is_never_kept_nor_sent_as_yours():
+    _fresh_kept()
+    demo = {**_live()[0]}
+    demo["risk/trades"] = {**demo["risk/trades"], "demo": True}
+    out = payload.shape(service.keep_last(_copy(demo)))
+    assert out["trades"] == [] and "demo book" in out["missing"]["risk/trades"]
+    service.keep_last(_live()[0])
+    out = payload.shape(service.keep_last(_copy(demo)))
+    assert out["trades"][0]["name"] == "T1" and "risk/trades" in out["kept"]["views"]      # your own last reading instead
+
+
+def test_a_reading_that_does_not_say_when_is_sent_but_not_kept():
+    _fresh_kept()
+    v, _ = _live()
+    v["risk/trades"].pop("as_of")
+    out = payload.shape(service.keep_last(v))
+    assert out["trades"][0]["name"] == "T1" and "risk/trades" not in out["read_at"]
+    assert payload.shape(service.keep_last(_copy(RESTARTED)))["trades"] == []
+
+
+def test_the_copy_goes_out_whatever_is_wrong_with_the_kept_rows(monkeypatch):
+    import sqlite3
+    _fresh_kept()
+    first, at = _live()
+    service.keep_last(first)
+    st = service._db()
+    with st.lock:
+        st.con.execute("UPDATE phone_kept SET body='{broken' WHERE path='risk/trades'")
+        st.con.commit()
+    out = payload.shape(service.keep_last({"risk": {"missing": "HTTP 500"}}))            # the P&L wasn't even collected
+    assert out["pnl"]["accounts"][0]["alias"] == "MGN" and out["risk"]["nav"] == 100000
+    assert "could not be used" in out["missing"]["risk/trades"] and out["trades"] == []
+
+    class Locked:
+        def execute(self, *a):
+            raise sqlite3.OperationalError("database is locked")
+    from types import SimpleNamespace
+    monkeypatch.setattr(service, "_db", lambda: SimpleNamespace(lock=st.lock, con=Locked()))
+    out = payload.shape(service.keep_last(_live()[0]))
+    assert out["trades"][0]["name"] == "T1" and "not kept" in out["missing"]["risk/trades"]     # today's reading still goes out
+
+
+def test_a_view_that_keeps_failing_is_not_asked_for_every_cycle(monkeypatch):
+    calls = []
+    monkeypatch.setattr(service, "_get", lambda paths: calls.append(list(paths)) or {p: {"missing": "HTTP 500"} if p == "market/breadth" else {"ok": 1} for p in paths})
+    monkeypatch.setitem(service._SLOW, "raw", {})
+    for _ in range(8):
+        service.collect()
+    assert calls.count(["market/breadth"]) == service.RETRIES
+
+
+def test_only_the_hub_itself_is_read(monkeypatch):
+    """Another program on the hub's port must not be taken for it: the views are then read in-process."""
+    import http.server
+    import threading
+
+    from trading_hub import state
+
+    class Other(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b'{"ok": true}')
+
+        def log_message(self, *a):
+            pass
+    srv = http.server.HTTPServer(("127.0.0.1", 0), Other)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        monkeypatch.setitem(state.get().settings.setdefault("app", {}), "port", srv.server_port)
+        assert service._get(["health"])["health"]["app"] == "trading-hub"
+    finally:
+        srv.shutdown()
+        srv.server_close()

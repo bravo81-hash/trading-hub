@@ -246,7 +246,7 @@ def test_port_mode(port, mode):  # BUG-10: the top bar always knows live vs pape
 def test_lifespan_starts_and_stops_cleanly(hub_root):
     from trading_hub.app import app
     with TestClient(app, base_url="http://localhost:8800") as c:
-        assert c.get("/api/health").json() == {"ok": True}
+        assert c.get("/api/health").json()["ok"] is True
         assert (hub_root / "data" / "trading_hub.db").exists()
 
 

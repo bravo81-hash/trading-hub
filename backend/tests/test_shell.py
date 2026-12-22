@@ -6,7 +6,7 @@ client = TestClient(app, base_url="http://localhost:8800")
 
 
 def test_health():
-    assert client.get("/api/health").json() == {"ok": True}
+    assert client.get("/api/health").json() == {"ok": True, "app": "trading-hub"}
 
 
 def test_shell_defaults():
