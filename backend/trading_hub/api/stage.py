@@ -36,13 +36,13 @@ def _warning(st, t: dict) -> dict | None:
     """The shared verdict on a new trade, or None for a close. Read before the ticket lock is taken: it can build a snapshot."""
     if t.get("closing") is True:
         return None
-    return snapshot.entry_warning(st, str(t.get("source") or ""), str(t.get("symbol") or "").strip().upper(), t.get("strategy"))
+    return snapshot.entry_warning(st, str(t.get("source") or ""), str(t.get("symbol") or "").strip().upper(), t.get("strategy"), t.get("account"))
 
 
 @router.get("/warning")
-def get_warning(source: str, symbol: str, strategy: str | None = None) -> dict:
+def get_warning(source: str, symbol: str, strategy: str | None = None, account: str | None = None) -> dict:
     """What the screen shows beside Send to Stage: {warning: {level, text} | null}."""
-    return {"warning": _warning(state.get(), {"source": source, "symbol": symbol, "strategy": strategy})}
+    return {"warning": _warning(state.get(), {"source": source, "symbol": symbol, "strategy": strategy, "account": account})}
 
 
 @router.post("/tickets", dependencies=[Depends(security.require_token)])

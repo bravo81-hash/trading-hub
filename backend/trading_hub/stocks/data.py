@@ -13,6 +13,7 @@ own average, so the units cancel out.
 from __future__ import annotations
 
 import asyncio
+import os
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -57,40 +58,39 @@ def _cache_path(settings: dict, source: str, ticker: str) -> Path:
     return d / f"{_safe(ticker)}.parquet"
 
 
+def _cache_files(settings: dict, source: str, ticker: str) -> list[Path]:
+    """This ticker's cache files, newest first. Both kinds can be there: parquet from a time pyarrow was installed, CSV since."""
+    p = _cache_path(settings, source, ticker)
+    return sorted((f for f in (p, p.with_suffix(".csv")) if f.exists()), key=lambda f: -f.stat().st_mtime)
+
+
 # from: pv scanner/data.py:59
 def read_cache(settings: dict, source: str, ticker: str) -> pd.DataFrame | None:
-    p = _cache_path(settings, source, ticker)
-    if not p.exists():
-        csv = p.with_suffix(".csv")
-        if csv.exists():
-            try:
-                return normalise(pd.read_csv(csv, index_col=0, parse_dates=True))
-            except Exception:
-                return None
-        return None
-    try:
-        return normalise(pd.read_parquet(p))
-    except Exception:
-        return None
+    """The newest cache file that can be read. BUG-28: an old parquet used to win over a newer CSV, and without pyarrow it
+    can't be read at all, so those names looked uncached and every scan downloaded their whole history again."""
+    for f in _cache_files(settings, source, ticker):
+        try:
+            return normalise(pd.read_parquet(f) if f.suffix == ".parquet" else pd.read_csv(f, index_col=0, parse_dates=True))
+        except Exception:  # noqa: BLE001 - no parquet engine, or a damaged file: try the other one
+            continue
+    return None
 
 
 # from: pv scanner/data.py:75
-def write_cache(settings: dict, source: str, ticker: str, df: pd.DataFrame) -> None:
+def write_cache(settings: dict, source: str, ticker: str, df: pd.DataFrame) -> Path:
     p = _cache_path(settings, source, ticker)
     try:
         df.to_parquet(p)
     except Exception:  # pyarrow missing -> csv
-        df.to_csv(p.with_suffix(".csv"))
+        p = p.with_suffix(".csv")
+        df.to_csv(p)
+    return p
 
 
 # from: pv scanner/data.py:83
 def cache_age_days(settings: dict, source: str, ticker: str) -> float | None:
-    p = _cache_path(settings, source, ticker)
-    if not p.exists():
-        p = p.with_suffix(".csv")
-        if not p.exists():
-            return None
-    return (time.time() - p.stat().st_mtime) / 86400
+    files = _cache_files(settings, source, ticker)
+    return (time.time() - files[0].stat().st_mtime) / 86400 if files else None
 
 
 # from: pv scanner/data.py:92
@@ -125,6 +125,15 @@ def merge_tail(old: pd.DataFrame | None, new: pd.DataFrame) -> pd.DataFrame:
         return old
     both = pd.concat([old[old.index < new.index.min()], normalise(new)])
     return both[~both.index.duplicated(keep="last")].sort_index()
+
+
+def rescaled(old: pd.DataFrame | None, new: pd.DataFrame | None) -> bool:
+    """The vendor restated the past (a split): the same finished days now have other prices, so a short tail can't be glued
+    onto the saved history. Judged on the days both have, without the newest saved bar (it can be a partial one)."""
+    if old is None or new is None or old.empty or new.empty:
+        return False
+    a, b = old["Close"].iloc[:-1].align(new["Close"], join="inner")
+    return len(a) >= 3 and abs(float((b / a).median()) - 1) > 0.05
 
 
 # ---------------------------------------------------------------- TWS (read-only)
@@ -277,6 +286,14 @@ def fetch_tws(settings: dict, tws: TwsReader, tickers: list[str], progress=None,
     budget = 30 + len(tickers) * float(settings.get("tws", {}).get("history_timeout", 30)) / max(
         1, int(settings.get("tws", {}).get("concurrency", 6)))
     new, errs = tws.run(_tws_fetch_async(settings, tws.ib, tickers, olds, progress, classes, force), budget)
+    split = [] if force else [t for t, df in new.items() if rescaled(olds.get(t), df)]
+    if split:      # whole history again for these; one that fails is left to the free source
+        for t in split:
+            new.pop(t)
+            olds.pop(t)
+        again, errs2 = tws.run(_tws_fetch_async(settings, tws.ib, split, {}, None, classes, True), budget)
+        new.update(again)
+        errs.update(errs2)
     frames = {}
     for t, df in new.items():
         merged = normalise(df) if force else merge_tail(olds.get(t), df)    # a forced full download replaces the cache
@@ -332,25 +349,32 @@ def fetch_yfinance(settings: dict, tickers: list[str], force: bool = False, prog
     errs: dict[str, str] = {}
     chunks = [(full[i:i + 40], f"{yrs}y") for i in range(0, len(full), 40)]
     chunks += [(tail[i:i + 80], "1mo") for i in range(0, len(tail), 80)]
-    for n, (chunk, period) in enumerate(chunks, 1):
+    n = 0
+    while n < len(chunks):
+        chunk, period = chunks[n]
+        n += 1
         try:
             got = dl(chunk, period)
         except Exception as exc:
             got = {}
             for t in chunk:
                 errs[t] = str(exc) or type(exc).__name__
+        split = [t for t in chunk if period == "1mo" and rescaled(olds.get(t), got.get(t))]
+        if split:
+            chunks.append((split, f"{yrs}y"))
         for t in chunk:
+            if t in split:
+                continue
             if t in got:
                 df = got[t] if period != "1mo" else merge_tail(olds.get(t), got[t])
                 # keep the full refresh clock: only full downloads touch the mtime-based age
                 if period != "1mo":
                     write_cache(settings, "yfinance", t, df)
                 else:
-                    p = _cache_path(settings, "yfinance", t)
-                    mtime = p.stat().st_mtime if p.exists() else None
-                    write_cache(settings, "yfinance", t, df)
+                    was = _cache_files(settings, "yfinance", t)
+                    mtime = was[0].stat().st_mtime if was else None
+                    p = write_cache(settings, "yfinance", t, df)
                     if mtime:
-                        import os
                         os.utime(p, (mtime, mtime))
                 frames[t] = df
             elif t not in errs:

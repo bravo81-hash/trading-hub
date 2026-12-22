@@ -277,6 +277,27 @@ def _families(monkeypatch, **size):
             f["by_sym"] = {"SPX": {k: f[k] for k in ("size", "state", "why")}, "RUT": {"size": C.FULL, "state": "ok", "why": "fine"}}
     snap = SimpleNamespace(families=fams, gates={}, vol={})
     monkeypatch.setattr(snapshot, "get", lambda st, now=None: snap)
+    _day(monkeypatch, {"state": "go", "tone": "g"})
+
+
+def _day(monkeypatch, verdict, smsf=None):
+    from trading_hub.session import service as SV
+    monkeypatch.setattr(SV, "check_core", lambda a, snap, t: {"verdict": smsf if smsf and a == "SMSF" else verdict})
+
+
+def test_a_manage_only_day_warns_too(client, monkeypatch):
+    """The top bar says no new entries, so the ticket must say so even when the structure's own size is fine."""
+    _families(monkeypatch)
+    stop = {"state": "no_entries", "tone": "r", "label": "Manage only · no new entries", "why": "Limits room: over"}
+    _day(monkeypatch, {"state": "closed", "tone": "n"}, smsf=stop)
+    ask = "/api/stage/warning?source=index&symbol=SPX&strategy=f49&account="
+    assert client.get(ask + "MGN").json()["warning"] is None                      # another account's limit is not this one's
+    w = client.get(ask + "SMSF").json()["warning"]
+    assert w == {"level": "stand_aside", "text": "Today reads Manage only · no new entries. Limits room: over."}
+    r = client.post("/api/stage/tickets", json=_bwb(strategy="f49", account="SMSF"), headers=H)
+    assert r.status_code == 200 and r.json()["checks"]["warning"] == w            # warned, not refused
+    _day(monkeypatch, {**stop, "tone": "a", "label": "Manage only · data missing"})
+    assert client.get(ask + "MGN").json()["warning"]["level"] == "unknown"
 
 
 def test_stand_aside_warns_on_the_ticket_and_never_refuses(client, monkeypatch):

@@ -320,11 +320,20 @@ def public(snap: Snapshot) -> dict[str, Any]:
 ENTRY_FAMILY = {"a14": "a14", "f49": "f49", "fly": "fly", "put_bwb": "put_bwb", "put_cal": "cal", "call_cal": "cal", "cal": "cal"}
 
 
-def entry_warning(st, source: str, symbol: str, strategy: str | None) -> dict | None:
+def _day_warning(snap: Snapshot, account: str | None) -> dict | None:
+    """The top bar's "Manage only · no new entries" (data, connection, the account's limits) as an entry warning."""
+    from trading_hub.session import service as SV
+    v = SV.check_core(_akey(account), snap, clock.now_et())["verdict"]
+    if v.get("state") != "no_entries":
+        return None
+    return {"level": "stand_aside" if v.get("tone") == "r" else "unknown",
+            "text": f"Today reads {v.get('label')}. {str(v.get('why') or '').rstrip('.')}."}
+
+
+def entry_warning(st, source: str, symbol: str, strategy: str | None, account: str | None = None) -> dict | None:
     """What to say beside Send to Stage and on the ticket when the shared verdict is against this NEW trade:
     {level: "stand_aside" | "unknown", text}, or None when it is fine. 22 Dec 2026, his choice: warn, never refuse.
     A verdict that can't be read is said so, never taken as fine."""
-    from trading_hub.session import check as C
     try:
         snap = get(st)
         if source == "stocks":   # only the VIX-gated structures have a rule of their own
@@ -334,9 +343,15 @@ def entry_warning(st, source: str, symbol: str, strategy: str | None) -> dict | 
                 return None
             return {"level": "stand_aside" if g["status"] == "block" else "unknown", "text": g["text"]}
         fam = next((f for f in snap.families if f.get("family") == ENTRY_FAMILY.get(str(strategy))), None)
+        own, day = _family_warning(fam, symbol), _day_warning(snap, account)
+        return next((w for w in (own, day) if w and w["level"] == "stand_aside"), own or day)
     except Exception:  # noqa: BLE001 - said on the ticket, never a refusal
         log.exception("entry warning: decision snapshot unavailable")
         return {"level": "unknown", "text": "The hub's verdict could not be read, so this trade was not checked against it."}
+
+
+def _family_warning(fam: dict | None, symbol: str) -> dict | None:
+    from trading_hub.session import check as C
     if fam is None:
         return {"level": "unknown", "text": "The hub has no verdict for this strategy, so this trade was not checked against one."}
     row = {**fam, **((fam.get("by_sym") or {}).get("SPX" if symbol == "SPXW" else "RUT" if symbol == "RUTW" else symbol) or {})}

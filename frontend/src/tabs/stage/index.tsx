@@ -78,7 +78,7 @@ function Ticket({ first, done }: { first: J; done: () => void }) {
   return (
     <div style={{ fontSize: 12.5 }}>
       <p><Mode d={live} /> · account {t.account} · {t.quantity} lot{t.quantity > 1 ? "s" : ""}{t.closing ? " · closing" : ""} · <Pill tone={TONE[t.status] ?? "n"}>{t.status}</Pill></p>
-      {!t.closing && (t.status === "new" ? <EntryWarning source={t.source} symbol={t.symbol} strategy={t.strategy} saved={t.checks?.warning} />
+      {!t.closing && (t.status === "new" ? <EntryWarning source={t.source} symbol={t.symbol} strategy={t.strategy} account={t.account} saved={t.checks?.warning} />
         : t.checks?.warning && <Banner tone={t.checks.warning.level === "stand_aside" ? "r" : "a"} title={t.checks.warning.text} />)}
       {t.combos.map((c: J, i: number) => (
         <div key={i} style={{ marginBottom: 8 }}>

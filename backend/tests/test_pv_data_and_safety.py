@@ -123,6 +123,46 @@ def test_cache_roundtrip(settings):
 
 
 
+def test_an_unreadable_older_parquet_does_not_hide_the_csv(settings):
+    """BUG-28 (22 Dec 2026): parquet files from a time pyarrow was installed made 600 cached names look uncached."""
+    import os
+    old = D._cache_path(settings, "yfinance", "AAA")
+    old.write_bytes(b"PAR1 not readable here")
+    os.utime(old, (1_000_000_000, 1_000_000_000))
+    csv = old.with_suffix(".csv")
+    synth.frame([1, 2, 3], [1, 1, 1]).to_csv(csv)
+    assert list(D.read_cache(settings, "yfinance", "AAA")["Close"]) == [1, 2, 3]
+    assert D.cache_age_days(settings, "yfinance", "AAA") < 1            # the CSV's age, not the old parquet's
+    # a tail download keeps the full-refresh clock on the file it writes
+    import time
+    was = time.time() - 3 * 86400
+    os.utime(csv, (was, was))
+    asked = []
+
+    def dl(chunk, period):
+        asked.append(period)
+        return {"AAA": synth.frame([3, 4], [1, 1])}
+    frames, errs = D.fetch_yfinance(settings, ["AAA"], downloader=dl)
+    assert asked == ["1mo"] and not errs and frames["AAA"]["Close"].iloc[-1] == 4
+    assert 2.9 < D.cache_age_days(settings, "yfinance", "AAA") < 3.1
+
+
+
+def test_a_split_downloads_the_whole_history_again(settings):
+    """A one-month tail in post-split prices must not be glued onto a history in the old ones."""
+    whole = synth.frame([100 + i for i in range(40)], [1] * 40)
+    D.write_cache(settings, "yfinance", "AAA", whole)
+    after = whole.assign(**{c: whole[c] / 4 for c in ("Open", "High", "Low", "Close")})
+    asked = []
+
+    def dl(chunk, period):
+        asked.append(period)
+        return {"AAA": after.iloc[-20:] if period == "1mo" else after}
+    frames, errs = D.fetch_yfinance(settings, ["AAA"], downloader=dl)
+    assert asked == ["1mo", "10y"] and not errs
+    assert frames["AAA"]["Close"].pct_change().abs().max() < 0.05
+    assert not D.rescaled(whole, whole.iloc[-20:]) and not D.rescaled(None, whole) and D.rescaled(whole, after)
+
 
 FORBIDDEN = [r"placeOrder", r"cancelOrder", r"reqGlobalCancel", r"whatIfOrder", r"bracketOrder",
              r"\bMarketOrder\b", r"\bLimitOrder\b", r"\bStopOrder\b", r"\bOrder\(", r"transmit\s*=",
