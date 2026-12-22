@@ -13,10 +13,11 @@ import math
 import sqlite3
 import threading
 from collections.abc import Iterable, Sequence
+from datetime import date
 
 import pandas as pd
 
-from trading_hub.core import clock, db
+from trading_hub.core import bars, clock, db
 
 # from: OD desk/db.py:9 (schema), market.py:59 (bars_daily)
 db.migration("market:1", """
@@ -157,10 +158,29 @@ class Store:
     def suspects(self) -> list[dict]:
         return self.query("SELECT * FROM index_suspect ORDER BY symbol, date")
 
-    def put_bars(self, rows: Iterable[tuple]) -> int:
-        rows = list(rows)
+    def put_bars(self, rows: Iterable[tuple], now=None) -> int:
+        """Saves the bars and, per symbol, when its newest one was fetched: a bar from before the close must not pass for the
+        close (core/bars.py, 23 Dec 2026)."""
+        rows, at = list(rows), clock.now_et(now).timestamp()
+        newest: dict[str, tuple] = {}
+        for r in rows:
+            if not r[0].endswith("|adj") and r[1] >= newest.get(r[0], r)[1]:
+                newest[r[0]] = tuple(r)
+        marks = []
+        for sym, r in newest.items():
+            old = self.query("SELECT o, h, l, c FROM bars_daily WHERE symbol=? AND date=?", (sym, r[1]))
+            same = bool(old) and tuple(old[0].values()) == tuple(r[2:6])
+            t = bars.fetch_time(date.fromisoformat(str(r[1])[:10]), same, self.bars_at(sym), at)
+            if t is not None:
+                marks.append((f"bars_at:{sym}", str(round(t))))
         self.write("INSERT OR REPLACE INTO bars_daily VALUES (?,?,?,?,?,?,?)", rows, many=True)
+        self.write("INSERT OR REPLACE INTO market_meta (k, v) VALUES (?, ?)", marks, many=True)
         return len(rows)
+
+    def bars_at(self, symbol: str) -> float | None:
+        """When this symbol's newest bar was fetched, None when nobody recorded it."""
+        v = self.get_meta(f"bars_at:{symbol}")
+        return float(v) if v else None
 
     # ---------------------------------------------------------------- pandas views
     # from: OD desk/history.py:57 (series)

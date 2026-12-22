@@ -25,8 +25,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from trading_hub.core import bars, clock
 from trading_hub.core import calendar as nyse
-from trading_hub.core import clock
 
 from .paths import cache_dir
 from .timeutil import now_et
@@ -101,8 +101,8 @@ def cache_age_days(settings: dict, source: str, ticker: str) -> float | None:
 # ---------------------------------------------------------------- was the newest bar finished when it was saved? (BUG-30)
 # A Find ideas run in the last hour saves today's bar as it stands at, say, 15:50 ET. After the close that bar carries the
 # right date and the wrong close, so its date alone can't say it is up to date.
-BAR_SETTLE = 15 * 60     # seconds after the close before a free source's daily bar is final (Yahoo runs 15 minutes late)
-SAME_BAR = 2 * 3600      # a bar that comes back unchanged is believed only this long after the close: it may still be the old one
+BAR_SETTLE = bars.SETTLE
+SOURCES = ("tws", "yfinance", "stooq")   # the bar caches, the trusted one first
 MIN_BARS = 60            # fewer than this can't be classified or given exit levels, so they never win over a longer series
 _MARKS_LOCK = threading.Lock()
 
@@ -119,14 +119,16 @@ def fetch_marks(settings: dict, source: str) -> dict:
     return {t: v for t, v in got.items() if isinstance(v, (int, float))} if isinstance(got, dict) else {}
 
 
-def mark_fetched(settings: dict, source: str, tickers: Iterable[str], at: float) -> None:
+def mark_fetched(settings: dict, source: str, tickers: Iterable[str], at: float, kept: dict[str, float] | None = None) -> None:
     """Remember when these names were last asked for (the start of the download). The file time can't say it: the Yahoo
-    cache keeps the time of its last full download there."""
+    cache keeps the time of its last full download there. `kept`: names whose early bar came back the same, with the time
+    that bar is really from."""
     f = _fetched_file(settings, source)
     tmp = f.with_name(f"_fetched.{os.getpid()}.{threading.get_ident()}.tmp")
     try:
         with _MARKS_LOCK:      # two downloads at once would each write back the marks they had read, and lose the other's
-            tmp.write_text(json.dumps({**fetch_marks(settings, source), **{t: round(at) for t in tickers}}), encoding="utf-8")
+            tmp.write_text(json.dumps({**fetch_marks(settings, source), **{t: round(at) for t in tickers},
+                                       **{t: round(x) for t, x in (kept or {}).items()}}), encoding="utf-8")
             os.replace(tmp, f)
     except OSError:      # never lose a scan over this: the bars then read as saved earlier, and are asked for again
         pass
@@ -140,15 +142,18 @@ def fetched_at(settings: dict, source: str, ticker: str, marks: dict | None = No
     return files[0].stat().st_mtime if files else None
 
 
-def unchanged(old: pd.DataFrame | None, new: pd.DataFrame, was: float | None, at: float) -> bool:
-    """A bar saved early came back exactly the same shortly after the close: the free source may not have the close yet, so
-    asking for it again proves nothing."""
+def bar_time(old: pd.DataFrame | None, new: pd.DataFrame, was: float | None, at: float) -> float:
+    """When the newest bar of `new` is really from: `at`, or `was` when it is the same early bar as before (core/bars.py)."""
     if old is None or old.empty or new.empty or was is None or old.index[-1] != new.index[-1]:
-        return False
-    end = nyse.session_close(new.index[-1].date())
-    if end is None or was >= end.timestamp() + BAR_SETTLE or at >= end.timestamp() + SAME_BAR:
-        return False
-    return all(float(old[c].iloc[-1]) == float(new[c].iloc[-1]) for c in ("Open", "High", "Low", "Close"))
+        return at
+    same = all(float(old[c].iloc[-1]) == float(new[c].iloc[-1]) for c in ("Open", "High", "Low", "Close"))
+    return bars.fetch_time(new.index[-1].date(), same, was, at)
+
+
+def stored_at(store, ticker: str) -> float | None:
+    """When the market store fetched this name's newest bar. None = saved before 23 Dec 2026, or a store that can't say."""
+    get = getattr(store, "bars_at", None)
+    return get(ticker) if get else None
 
 
 def scan_frames(scan: dict | None) -> dict:
@@ -188,9 +193,22 @@ def is_current(df: pd.DataFrame, now=None) -> bool:
     return not df.attrs["before_close"] or _since_close(df, now) < BAR_SETTLE
 
 
+def trust(before_close: bool, dated: bool) -> int:
+    return 0 if not dated else 1 if before_close else 2
+
+
+def close_kind(df: pd.DataFrame, now=None) -> str:
+    """What the last bar (from newest_bars) is: the day's "close", today's bar still "forming", one saved "early" (before the
+    close), or "undated" (nobody knows when it was saved, so it may be either)."""
+    if _since_close(df, now) < 0:
+        return "forming"
+    return "early" if df.attrs.get("before_close") else "close" if df.attrs.get("dated") else "undated"
+
+
 def newest_bars(options: Iterable, now=None) -> pd.DataFrame | None:
     """The best of (bars, when they were fetched) pairs, read one by one: enough of them to use, then the newest last day,
-    then a finished bar before one nobody can date before one saved mid-session, then the order given. The callers give the
+    then a finished bar before one saved mid-session before one nobody can date (it could be either, and must not take the
+    "before the close" label off the day; third review, 23 Dec 2026), then the order given. The callers give the
     scan, TWS, Yahoo, the market store: a tie between TWS (split-adjusted) and Yahoo (dividends too) always falls the same
     way, so averages don't jump. Stops at the first that can't be beaten. On the result `attrs["before_close"]` says its
     last bar is not the day's close, `attrs["dated"]` whether anyone knows when it was fetched."""
@@ -200,7 +218,7 @@ def newest_bars(options: Iterable, now=None) -> pd.DataFrame | None:
             continue
         early = saved_before_close(df, fetched, now)
         dated = fetched is not None or _since_close(df, now) < 0
-        r = (len(df) >= MIN_BARS, df.index[-1], 0 if early else 2 if dated else 1)
+        r = (len(df) >= MIN_BARS, df.index[-1], trust(early, dated))
         if rank is None or r > rank:
             best, rank = df.iloc[:], r
             best.attrs.update(before_close=early, dated=dated)
@@ -454,10 +472,10 @@ def fetch_yfinance(settings: dict, tickers: list[str], force: bool = False, prog
     yrs = int(settings.get("data", {}).get("history_years", 10))
     full_days = float(settings.get("data", {}).get("full_refresh_days", 7))
     full, tail = [], []
-    olds = {}
+    olds, before = {}, {}
     t0 = time.time()
     for t in tickers:
-        old = read_cache(settings, "yfinance", t)
+        old = before[t] = read_cache(settings, "yfinance", t)
         age = cache_age_days(settings, "yfinance", t)
         if force or old is None or old.empty or age is None or age > full_days:
             full.append(t)
@@ -466,7 +484,7 @@ def fetch_yfinance(settings: dict, tickers: list[str], force: bool = False, prog
             tail.append(t)
     frames: dict[str, pd.DataFrame] = {}
     errs: dict[str, str] = {}
-    marks, same = fetch_marks(settings, "yfinance"), set()
+    marks, kept = fetch_marks(settings, "yfinance"), {}
     chunks = [(full[i:i + 40], f"{yrs}y") for i in range(0, len(full), 40)]
     chunks += [(tail[i:i + 80], "1mo") for i in range(0, len(tail), 80)]
     n = 0
@@ -487,8 +505,9 @@ def fetch_yfinance(settings: dict, tickers: list[str], force: bool = False, prog
                 continue
             if t in got:
                 df = got[t] if period != "1mo" else merge_tail(olds.get(t), got[t])
-                if unchanged(olds.get(t), df, marks.get(t), t0):
-                    same.add(t)        # its old time stays, so it still reads as early and is asked for again
+                at = bar_time(before[t], df, fetched_at(settings, "yfinance", t, marks), t0)
+                if at != t0:
+                    kept[t] = at       # its old time stays, so it still reads as early and is asked for again
                 # keep the full refresh clock: only full downloads touch the mtime-based age
                 if period != "1mo":
                     write_cache(settings, "yfinance", t, df)
@@ -503,7 +522,7 @@ def fetch_yfinance(settings: dict, tickers: list[str], force: bool = False, prog
                 errs[t] = "no data returned"
         if progress:
             progress(n / max(1, len(chunks)), f"Yahoo batch {n}/{len(chunks)}")
-    mark_fetched(settings, "yfinance", [t for t in frames if t not in same], t0)
+    mark_fetched(settings, "yfinance", [t for t in frames if t not in kept], t0, kept)
     return frames, errs
 
 
@@ -515,12 +534,16 @@ def fetch_stooq(settings: dict, tickers: list[str], progress=None, getter=None):
     from trading_hub.sources import stooq
 
     key = (settings.get("data", {}) or {}).get("stooq_apikey") or ""
-    frames, errs = {}, {}
+    frames, errs, kept = {}, {}, {}
+    t0, marks = time.time(), fetch_marks(settings, "stooq")
     for i, t in enumerate(tickers, 1):
         try:
             df = normalise(stooq.daily_csv(t, key, get=getter))
             if df.empty:
                 raise RuntimeError("empty CSV")
+            at = bar_time(read_cache(settings, "stooq", t), df, fetched_at(settings, "stooq", t, marks), t0)
+            if at != t0:
+                kept[t] = at
             write_cache(settings, "stooq", t, df)
             frames[t] = df
         except Exception as exc:
@@ -531,6 +554,7 @@ def fetch_stooq(settings: dict, tickers: list[str], progress=None, getter=None):
             for rest in tickers[i:]:
                 errs[rest] = "skipped: Stooq unavailable"
             break
+    mark_fetched(settings, "stooq", [t for t in frames if t not in kept], t0, kept)
     return frames, errs
 
 

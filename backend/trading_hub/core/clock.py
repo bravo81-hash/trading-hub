@@ -117,6 +117,21 @@ def sessions_behind(as_of: date | str | None, now: datetime | None = None) -> in
     return nyse.trading_days_between(d, last)
 
 
+def reading_old(ts: str | datetime | None, max_age: timedelta, now: datetime | None = None, before_close: timedelta = timedelta(0)) -> str | None:
+    """Why something read from TWS is too old to act on, or None: older than `max_age` in the session, from before the last
+    close out of hours (nothing trades after it; `before_close` lets one taken just before it stand). The words finish a sentence like "the reading ..."."""
+    try:
+        got = ts if isinstance(ts, datetime) else datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+    except ValueError:
+        return "has no time on it"
+    t = now_et(now)
+    got = got if got.tzinfo else got.replace(tzinfo=ET)
+    if nyse.is_rth(t):
+        return f"is {(t - got) / timedelta(minutes=1):.0f} minutes old" if t - got > max_age else None
+    last = nyse.session_close(nyse.last_completed_session(t))
+    return "is from before the last close" if last and got < last - before_close else None
+
+
 def et_and_melbourne(ts: str | datetime | None) -> dict | None:
     """One timestamp as ET and Melbourne words for the Data sources panel: {'et': 'Thu 10 Dec 16:05 ET',
     'mel': 'Fri 11 Dec 08:05 MEL', 'iso': ...}. None when there is no time."""

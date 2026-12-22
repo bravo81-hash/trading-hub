@@ -145,7 +145,7 @@ def _settled(st, s: dict, spot, today: str) -> float | None:
     from trading_hub.stocks import service as SV
     box = st.extras.get("stocks") or {}
     df = exits.bars_for(s["sym"], None if (box.get("scan") or {}).get("demo") else box.get("scan"), SV.settings_for(st.settings), S.store_of(st))
-    if df is None or end not in df.index or (df.index[-1].date().isoformat() == end and df.attrs.get("before_close")):
+    if df is None or end not in df.index or (df.index[-1].date().isoformat() == end and (df.attrs.get("before_close") or not df.attrs.get("dated"))):
         return None
     return float(df["Close"][end])
 

@@ -11,11 +11,11 @@ import { Check, Err, Row, Seg, Spark, TextBox } from "./parts";
 
 type Plan = { key: string; name: string };
 type R = {
-  ticker: string; state: string; reasons: string[]; close: number; date: string; before_close: boolean; ret1: number | null; score: number; iv: number | null; iv_date: string | null; iv_old: boolean; iv_regime: string; iv_basis: string;
+  ticker: string; state: string; reasons: string[]; close: number; date: string; before_close: boolean; undated: boolean; ret1: number | null; score: number; iv: number | null; iv_date: string | null; iv_old: boolean; iv_regime: string; iv_basis: string;
   hv20: number | null; rs20: number | null; rvol: number | null; pos20: number | null; lo20: number; hi20: number; spark: number[]; plan: Plan[];
   held: boolean | null; idea: { verdict: string; best: string | null; at: string | null } | null;
 };
-type Resp = { status: string; why: string | null; rows: R[]; lists: string[]; available: Record<string, number>; screened: number; with_plan: number; no_bars: string[]; bars_as_of: string | null; sessions_behind: number | null; older_bars: string[]; before_close: string[]; basis: string };
+type Resp = { status: string; why: string | null; rows: R[]; lists: string[]; available: Record<string, number>; screened: number; with_plan: number; no_bars: string[]; bars_as_of: string | null; sessions_behind: number | null; older_bars: string[]; before_close: string[]; undated: string[]; basis: string };
 
 const VTONE: Record<string, Tone> = { Take: "g", Watch: "a", Held: "b", Skip: "n" };
 const SORTS = [
@@ -59,7 +59,7 @@ export function QuickScreen({ account, onOpen }: { account: string; onOpen: (t: 
     { key: "t", label: "Ticker", render: (r) => <><b>{r.ticker}</b>{r.held && <span className="tag" title="You hold this name">held</span>}</> },
     { key: "sp", label: "60 days", render: (r) => <Spark vals={r.spark} /> },
     { key: "s", label: "Chart state", render: (r) => <span title={r.reasons.join("\n")}><Pill tone={stateTone(r.state)}>{r.state}</Pill></span> },
-    { key: "c", label: "Close", align: "r", render: (r) => <span title={r.before_close ? `price when saved, before the close of ${r.date}` : `close of ${r.date}`}>{money(r.close)}{d && r.date !== d.bars_as_of ? <span className="wa"> old</span> : r.before_close && <span className="wa"> early</span>}</span> },
+    { key: "c", label: "Close", align: "r", render: (r) => <span title={r.before_close ? `price when saved, before the close of ${r.date}` : r.undated ? `${r.date}, but nobody knows when it was saved: it may be from before the close` : `close of ${r.date}`}>{money(r.close)}{d && r.date !== d.bars_as_of ? <span className="wa"> old</span> : r.before_close ? <span className="wa"> early</span> : r.undated && <span className="wa"> time?</span>}</span> },
     { key: "d", label: "Day", align: "r", render: (r) => <V v={pct(r.ret1, true)} why="no earlier close" className={signClass(r.ret1)} /> },
     { key: "rs", label: "vs SPY 20d", align: "r", title: "20-session return minus SPY's", render: (r) => <V v={ok(r.rs20) ? `${pct(r.rs20, true)}` : null} why="needs 21 closes of this name and SPY" className={signClass(r.rs20)} /> },
     { key: "v", label: "Vol ×", align: "r", title: "Last volume against its 50-day average", render: (r) => <V v={ok(r.rvol) ? `${r.rvol.toFixed(1)}×` : null} why="no volume average" className={ok(r.rvol) && r.rvol >= 1.5 ? "up" : ""} /> },
@@ -76,6 +76,7 @@ export function QuickScreen({ account, onOpen }: { account: string; onOpen: (t: 
       right={d && <span className="note">{d.screened} names · {d.with_plan} with a structure · bars to {d.bars_as_of ?? "—"}{ok(d.sessions_behind) && d.sessions_behind > 0 && <b className="wa"> ({d.sessions_behind} session{d.sessions_behind > 1 ? "s" : ""} behind)</b>}
         {d.no_bars.length > 0 && <span className="wa" title={d.no_bars.join(", ")}> · {d.no_bars.length} without saved bars</span>}
         {d.before_close.length > 0 && <span className="wa" title={`Saved while the market was still open, so these are not the day's closes. Update bars fetches them.\n${d.before_close.join(", ")}`}> · {d.before_close.length} saved before the close</span>}
+        {d.undated.length > 0 && <span className="wa" title={`Nobody knows when these were saved, so they may be from before the close. Update bars fetches them.\n${d.undated.join(", ")}`}> · {d.undated.length} of unknown time</span>}
         {d.older_bars.length > 0 && <span className="wa" title={d.older_bars.join(", ")}> · {d.older_bars.length} on older bars</span>}
         {upd.text && <span className={upd.bad ? "wa" : "muted"} title={upd.text}> · {upd.text.slice(0, 48)}{upd.text.length > 48 && "…"}</span>}
         <button className="link" style={{ marginLeft: 8 }} disabled={upd.busy || !on.length} onClick={update} title="Free daily bars (Yahoo) for the names that are behind. No option chains.">{upd.busy ? "Updating…" : "Update bars"}</button></span>}>

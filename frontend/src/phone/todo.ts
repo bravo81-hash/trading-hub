@@ -1,6 +1,7 @@
 // What the phone's Today lists: the trades whose plan says act, the ones he flagged, then the held stocks to look at.
 // The same rule as the PC's Today (tabs/today/list.ts): plan priority 1 or 2 is due, the rest is a hold. Plain logic.
 import type { J, Note } from "./data";
+import { firedNow } from "./asof.ts";   // the extension lets `npm test` run this file as it is
 
 const arr = (x: unknown): J[] => (Array.isArray(x) ? x : []);
 export type Todo = { id: string; kind: "trade" | "stock"; label: string; why: string; tone: "act" | "review" | "n"; pnl: number | null; flagged: boolean; ref: J };
@@ -14,13 +15,15 @@ export function flags(d: J, queued: Note[], sent: Note[]): Set<string> {
   return new Set(open.filter((n) => n.kind === "flag" && n.ref).map((n) => String(n.ref)));
 }
 
-export function todo(d: J, flagged: Set<string>): Todo[] {
+export function todo(d: J, flagged: Set<string>, at = Date.now()): Todo[] {
   const trades = arr(d?.trades).filter((t) => due(t) || flagged.has(t.id))
     .sort((a, b) => Number(due(b)) - Number(due(a)) || (a.plan?.pri ?? 9) - (b.plan?.pri ?? 9))
     .map((t): Todo => ({ id: t.id, kind: "trade", label: t.plan?.label ?? "No plan", why: t.plan?.why ?? "", tone: due(t) ? "act" : "n", pnl: t.pnl_now ?? null, flagged: flagged.has(t.id), ref: t }));
   const fired = (r: J) => arr(r.trades).some((t) => t.state === "fired");
-  const rank = (r: J) => (r.status === "act" || fired(r) ? 0 : 1);
+  // a rule that fired on prices that are old by now stays on the list, and says so
+  const now = (r: J) => arr(r.trades).some((t) => firedNow(t, d.stocks?.marks_at, d, at));
+  const rank = (r: J) => (r.status === "act" || now(r) ? 0 : 1);
   const stocks = arr(d?.stocks?.held).filter((r) => r.status === "act" || r.status === "review" || fired(r) || flagged.has(r.ticker)).sort((a, b) => rank(a) - rank(b))
-    .map((r): Todo => ({ id: r.ticker, kind: "stock", label: r.status === "hold" && fired(r) ? "Rule fired" : r.label ?? r.status, why: r.why && r.why.replace(/\.$/, "") !== r.label ? r.why : (r.structures ?? []).join(", "), tone: rank(r) ? "review" : "act", pnl: null, flagged: flagged.has(r.ticker), ref: r }));
+    .map((r): Todo => ({ id: r.ticker, kind: "stock", label: r.status === "hold" && fired(r) ? (now(r) ? "Rule fired" : "Fired on old prices") : r.label ?? r.status, why: r.why && r.why.replace(/\.$/, "") !== r.label ? r.why : (r.structures ?? []).join(", "), tone: rank(r) ? "review" : "act", pnl: null, flagged: flagged.has(r.ticker), ref: r }));
   return [...trades, ...stocks];
 }

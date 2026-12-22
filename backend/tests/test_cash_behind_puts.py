@@ -53,7 +53,7 @@ def test_every_short_put_no_long_put_covers_is_counted(legs, usd, n):
 
 
 @pytest.mark.parametrize("b,why", [(None, "no Available Funds"), (book(), "no Available Funds"), (book(smsf=1e6, rate=None), "no AUD rate"),
-                                   (book(smsf=1e6, demo=True), "demo book"), ({**book(smsf=1e6), "as_of": "2026-12-14T14:50:00-05:00"}, "read 15 minutes ago"),
+                                   (book(smsf=1e6, demo=True), "demo book"), ({**book(smsf=1e6), "as_of": "2026-12-14T14:50:00-05:00"}, "15 minutes old"),
                                    ({**book(smsf=1e6), "as_of": None}, "no time on it")])
 def test_a_missing_or_old_figure_is_not_checked_never_enough(b, why):
     out = behind(b)

@@ -310,7 +310,8 @@ def _stocks(raw):
     hp = ok(raw, "stocks/held-plans")
     ide = ok(raw, "stocks/ideas")
     held = [pick(r, "ticker", "accounts", "structures", "bias", "status", "label", "why", "close", "date", "atr", "ma20", "ma50",
-                 "ma200", "line", "line_basis", "dist_atr", "line_dist_atr", "tag", "flags", "warnings", "rules", "trades")
+                 "ma200", "line", "line_basis", "dist_atr", "line_dist_atr", "tag", "flags", "warnings", "rules", "trades",
+                 "close_kind", "early")
             for r in hp.get("rows") or []]
     rank = {"Take": 0, "Watch": 1, "Held": 2, "Skip": 3}
     rows = sorted((r for r in ide.get("rows") or [] if isinstance(r, dict)),

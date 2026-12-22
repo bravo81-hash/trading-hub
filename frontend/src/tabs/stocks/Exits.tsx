@@ -88,7 +88,7 @@ export function HeldPlans() {
         <Tile label="Act" info="A rule already fired: below the 50- and 200-day, or a short put in the money." value={String(c.act ?? 0)} valueClass={c.act ? "dn" : undefined} />
         <Tile label="Review" info="Below the 50-day but above the 200-day: hold only with the line." value={String(c.review ?? 0)} />
         <Tile label="Hold" info="Above the 50-day: hold, exit on a daily close below the line." value={String(c.hold ?? 0)} />
-        <Tile label="Exit rules fired" info="Trades where one of the hub's exit rules has fired on live prices: profit target, days left, the short strike, or a short call due to be rolled. Judgement rules. They don't change the status." value={d.trades_why ? null : String(c.rules ?? 0)} why={d.trades_why ?? undefined} valueClass={c.rules ? "dn" : undefined} />
+        <Tile label="Exit rules fired" info="Trades where one of the hub's exit rules has fired: profit target, days left, the short strike, or a short call due to be rolled. Profit rules need option prices that aren't old, strike rules the last finished close; without them the rule says it can't be checked. Judgement rules. They don't change the status." value={d.trades_why ? null : String(c.rules ?? 0)} why={d.trades_why ?? undefined} valueClass={c.rules ? "dn" : undefined} />
         <Tile label="Event warnings" info="Short legs with earnings before they expire, or a short call at early-assignment risk before an ex-dividend date (extrinsic below the dividend + $0.05). Warnings only: they don't change the status. Judgement, not backtested." value={String(c.warn ?? 0)} valueClass={c.warn ? "dn" : undefined} />
         <Tile label="No bars" info="No daily bars yet: run a scan that includes My positions." value={String(c.missing ?? 0)} />
         <Tile label="Positions" info={d.basis} value={d.source ? "IBKR" : null} why="not loaded" sub={d.saved_at || d.date} />
@@ -152,7 +152,7 @@ export function HeldLevels({ r }: { r: J }) {
   return (
     <>
       {r.close != null && <div className="tiles compact" style={{ gridTemplateColumns: "repeat(4, minmax(0, 1fr))" }}>
-        <Tile label={r.early ? "Price before the close" : "Close"} value={px(r.close)} sub={r.date} />
+        <Tile label={r.close_kind === "early" ? "Price before the close" : r.close_kind === "undated" ? "Price, time unknown" : r.close_kind === "forming" ? "Price today" : "Close"} value={px(r.close)} sub={r.date} />
         <Tile label="20 / 50 / 200" value={[r.ma20, r.ma50, r.ma200].map((x: number | null) => (x == null ? "—" : num(x, 0))).join(" / ")} />
         <Tile label="20-day low" value={px(r.low20)} />
         <Tile label="ATR" value={px(r.atr)} sub={r.dist_atr != null ? `${num(r.dist_atr, 1)} ATR from the 50-day` : undefined} />

@@ -55,6 +55,20 @@ export function asOf(d: J, page: string): AsOf | null {
   return { at, kept: kept.length > 0, late, why, lost };
 }
 
+// ---------------------------------------------------------------- a held trade's exit rules
+/** The PC judged a trade's rules when it wrote the copy; the phone may show it hours later. Rules about P&L then can't be
+ *  checked any more (they need today's option prices), the same as on the PC. Strike rules carry their own date. */
+export function rulesNow(t: J, marksAt: string | null | undefined, d: J, now: number): { checks: J[]; old: string | null } {
+  const list: J[] = Array.isArray(t?.checks) ? t.checks : [];
+  const r = marksAt && !Number.isNaN(Date.parse(marksAt)) ? reading(marksAt, d, now) : null;
+  const old = t?.old ?? (!r ? "the option prices have no time on them" : r.tone === "warn" ? `option prices ${r.text.replace(/^Old: /, "from ")}` : null);
+  if (!old || t?.old) return { checks: list, old };
+  return { old, checks: list.map((c) => (onMarks(c) && c.state !== "missing" ? { ...c, state: "missing", text: `Not checked on today's prices. Before: ${c.text}` } : c)) };
+}
+const onMarks = (c: J) => (c.basis ?? (["profit", "campaign", "roll"].includes(c.id) ? "marks" : "days")) === "marks";   // a copy from an older hub has no basis
+/** Whether a held trade has a rule that fired and still counts. */
+export const firedNow = (t: J, marksAt: string | null | undefined, d: J, now: number): boolean => rulesNow(t, marksAt, d, now).checks.some((c) => c.state === "fired");
+
 // ---------------------------------------------------------------- the US session
 const OPEN = 570, CLOSE = 960;   // 9:30 and 16:00 ET, in minutes
 type Et = { day: string; min: number; wd: number };

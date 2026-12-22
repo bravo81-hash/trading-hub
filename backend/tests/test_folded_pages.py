@@ -256,8 +256,13 @@ def test_a_bar_nobody_can_date_never_beats_a_finished_one():
     for order in ([known, unknown], [unknown, known]):
         got = D.newest_bars(order, now)
         assert got["Close"].iloc[-1] == known[0]["Close"].iloc[-1] and D.is_current(got, now)
-    alone = D.newest_bars([unknown, (_day_bars(), _at(15, 50).timestamp())], now)
-    assert not alone.attrs["before_close"] and not alone.attrs["dated"] and not D.is_current(alone, now)
+    # third review, brief 3: it may itself be the early price, so it never takes the "before the close" label off the day
+    early = (_day_bars(), _at(15, 50).timestamp())
+    for order in ([unknown, early], [early, unknown]):
+        got = D.newest_bars(order, now)
+        assert got.attrs["before_close"] and got["Close"].iloc[-1] == early[0]["Close"].iloc[-1] and not D.is_current(got, now)
+    alone = D.newest_bars([unknown], now)
+    assert D.close_kind(alone, now) == "undated" and not D.is_current(alone, now)
     short = (_day_bars(5, day="2026-12-22"), _at(17, 0, 22).timestamp())
     assert len(D.newest_bars([known, short], _at(20, 0, 22))) == 80      # five newer bars can't be judged
 
@@ -286,10 +291,92 @@ def test_an_exit_judged_on_an_early_price_says_so_and_demo_bars_judge_nothing():
     scan = {"res": FetchResult(frames={"NVDA": _day_bars()}), "fetched_at": _at(15, 50).timestamp()}
     row = exits.held_plans(pos, scan, S, None, now=_at(20, 0))["rows"][0]
     assert row["close"] and "saved before that day's close" in row["early"]
-    assert "early" not in exits.held_plans(pos, scan, S, None, now=_at(15, 55))["rows"][0]
+    assert row["close_kind"] == "early"
+    live = exits.held_plans(pos, scan, S, None, now=_at(15, 55))["rows"][0]
+    assert "early" not in live and live["close_kind"] == "forming"
+    old = {"res": FetchResult(frames={"NVDA": _day_bars()})}                      # a run nobody dated
+    row = exits.held_plans(pos, old, S, None, now=_at(20, 0))["rows"][0]
+    assert row["close_kind"] == "undated" and "nobody knows" in row["early"]
     demo = {**scan, "demo": True}
     assert exits.held_plans(pos, demo, S, None, now=_at(20, 0))["rows"][0].get("close") is None
     assert QS.saved_bars(_NoStore(), S, ["NVDA"], demo) == {}
+
+
+# ------------------------------------------------------------------ 23 Dec 2026, third review, brief 3
+def _kind(S, src, t):
+    from trading_hub.stocks import data as D
+    got = D.newest_bars([(D.read_cache(S, src, "NVDA"), D.fetched_at(S, src, "NVDA"))], t)
+    return D.close_kind(got, t), D.is_current(got, t)
+
+
+@pytest.mark.parametrize("path", ["full", "forced", "old file, no mark", "stooq"])
+def test_the_same_early_bar_again_is_never_the_close_whatever_brought_it(path, monkeypatch):
+    import os
+
+    from trading_hub.sources import stooq
+    from trading_hub.stocks import data as D
+    from trading_hub.stocks.service import settings_for
+    S, bar, now, src = settings_for(state.get().settings), _day_bars(), {}, "stooq" if path == "stooq" else "yfinance"
+    monkeypatch.setattr(D.time, "time", lambda: now["t"].timestamp())
+
+    def fetch(t, df, force=False):
+        now["t"] = t
+        if src == "stooq":
+            monkeypatch.setattr(stooq, "daily_csv", lambda *_a, **_k: df)
+            D.fetch_stooq(S, ["NVDA"])
+        else:
+            D.fetch_yfinance(S, ["NVDA"], force=force, downloader=lambda ts, period: dict.fromkeys(ts, df))
+        f = D._cache_files(S, src, "NVDA")[0]
+        if f.stat().st_mtime > t.timestamp() + 60:           # the file's own clock is the real one: move it into the story
+            os.utime(f, (t.timestamp(), t.timestamp()))
+        return _kind(S, src, t)
+    assert fetch(_at(15, 50), bar) == ("forming", True)
+    f = D._cache_files(S, src, "NVDA")[0]
+    if path == "full":                                       # the weekly full download falls due just after the close
+        os.utime(f, (_at(15, 50, 10).timestamp(),) * 2)
+    if path == "old file, no mark":
+        D._fetched_file(S, src).unlink()
+        os.utime(f, (_at(15, 50).timestamp(),) * 2)
+    assert fetch(_at(16, 20), bar, path == "forced") == ("early", False)
+    assert fetch(_at(16, 30), bar, path == "forced") == ("early", False)          # and again next time
+    assert fetch(_at(16, 40), _day_bars(bump=2), path == "forced") == ("close", True)
+
+
+def test_a_scan_that_got_the_same_early_bar_does_not_call_it_the_close(monkeypatch):
+    """Find ideas at 16:20 on Stooq's delayed bar: the scan has no mark of its own to say so."""
+    from trading_hub.sources import stooq
+    from trading_hub.stocks import data as D
+    from trading_hub.stocks import pipeline
+    from trading_hub.stocks.service import settings_for
+    S = settings_for(state.get().settings)
+    S = {**S, "data": {**S["data"], "stooq_apikey": "k", "free_sources": ["stooq"]}}
+    monkeypatch.setattr(stooq, "daily_csv", lambda *_a, **_k: _day_bars(300))
+    now = {"t": _at(15, 50)}
+    monkeypatch.setattr(D.time, "time", lambda: now["t"].timestamp())
+    monkeypatch.setattr(pipeline, "refresh_caps", lambda *a, **k: {})
+    monkeypatch.setattr(pipeline, "load_universe", lambda s, names, **k: D.load_universe(s, ["NVDA", "SPY"], mode="free"))
+    for t in (_at(15, 50), _at(16, 20)):
+        now["t"] = t
+        scan = pipeline.run(S, "free", use_defaults=False, pasted=["NVDA"])
+    got = D.newest_bars([(D.scan_frames(scan)["NVDA"], D.scan_fetched_at(scan, "NVDA"))], _at(16, 20))
+    assert D.close_kind(got, _at(16, 20)) == "early"
+
+
+def test_the_market_store_knows_when_its_bars_were_fetched():
+    from trading_hub.core import db
+    from trading_hub.market.store import Store
+    from trading_hub.stocks import data as D
+    from trading_hub.stocks import exits
+    store = Store(db.open_db(":memory:"))
+
+    def put(t, bump=0.0):
+        store.put_bars([("NVDA", d.date().isoformat(), *map(float, (r.Open, r.High, r.Low, r.Close, r.Volume))) for d, r in _day_bars(bump=bump).iterrows()], now=t)
+        return D.close_kind(exits.bars_for("NVDA", None, None, store, now=t), t)
+    assert put(_at(15, 50)) == "forming"
+    assert put(_at(16, 20)) == "early" and put(_at(16, 40), 2) == "close"
+    store.write("DELETE FROM market_meta")                   # rows from before this was recorded
+    assert D.close_kind(exits.bars_for("NVDA", None, None, store, now=_at(17, 0)), _at(17, 0)) == "undated"
+    assert put(_at(17, 5), 2) == "undated" and put(_at(18, 5), 2) == "close"      # the same bar proves nothing until two hours on
 
 
 class _NoStore:

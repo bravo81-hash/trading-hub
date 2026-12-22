@@ -11,12 +11,17 @@ test("due is the PC's rule: plan priority 1 or 2", () => {
 
 test("due trades first and most urgent on top, then the flagged holds, then the stocks", () => {
   const d = { trades: [t("MGN#1", "hold", 9), t("MGN#2", "tp", 2), t("MGN#3", "stop", 1), t("MGN#4", "hold", 9)],
-    stocks: { held: [{ ticker: "NKE", status: "review", label: "Review" }, { ticker: "GLD", status: "act", label: "Exit" }, { ticker: "KO", status: "hold" }, { ticker: "NVDA", status: "hold", label: "Hold", trades: [{ state: "fired" }] }] } };
+    stocks: { held: [{ ticker: "NKE", status: "review", label: "Review" }, { ticker: "GLD", status: "act", label: "Exit" }, { ticker: "KO", status: "hold" }, { ticker: "NVDA", status: "hold", label: "Hold", trades: [{ state: "fired", checks: [{ id: "time", basis: "days", state: "fired" }] }] }] } };
   const l = todo(d, new Set(["MGN#4"]));
   assert.deepEqual(l.map((x) => x.id), ["MGN#3", "MGN#2", "MGN#4", "GLD", "NVDA", "NKE"]);
   assert.deepEqual(l.filter((x) => x.flagged).map((x) => x.id), ["MGN#4"]);
   assert.equal(l[4].label, "Rule fired");
   assert.deepEqual(todo({}, new Set()), []);
+  // a profit rule that fired on this morning's prices is still listed in the afternoon, but not as a rule that fires now
+  const at = Date.parse("2026-12-22T20:10:00Z");       // 15:10 ET
+  const held = (marks_at: string) => ({ built: "2026-12-22T20:05:00Z", stocks: { marks_at, held: [{ ticker: "NVDA", status: "hold", label: "Hold", trades: [{ state: "fired", checks: [{ id: "profit", basis: "marks", state: "fired", text: "52% of the credit made" }] }] }] } });
+  assert.deepEqual(todo(held("2026-12-22T20:02:00Z"), new Set(), at).map((x) => [x.label, x.tone]), [["Rule fired", "act"]]);
+  assert.deepEqual(todo(held("2026-12-22T15:00:00Z"), new Set(), at).map((x) => [x.label, x.tone]), [["Fired on old prices", "review"]]);
 });
 
 test("a flag counts until the PC clears it: queued, sent, or open there", () => {

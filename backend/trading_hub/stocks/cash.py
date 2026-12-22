@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from trading_hub.core import calendar, clock, freshness, smsf
+from trading_hub.core import clock, freshness, smsf
 
 
 def _puts(legs: list[dict]) -> list[tuple[str, float, float]]:
@@ -44,17 +44,8 @@ def need(legs: list[dict], lots: int = 1) -> tuple[float, float]:
 def _old(book: dict, now: datetime | None) -> str | None:
     """Why the funds reading is too old to count on, or None: the same 10 minutes the data line calls Greeks and margin old,
     and out of hours nothing from before the last close."""
-    try:
-        got = datetime.fromisoformat(str(book.get("as_of")).replace("Z", "+00:00"))
-    except ValueError:
-        return "the account reading has no time on it"
-    t = clock.now_et(now)
-    got = got if got.tzinfo else got.replace(tzinfo=clock.ET)
-    limit = getattr(freshness.sources().get("ibkr_risk"), "max_age", timedelta(minutes=10))
-    if calendar.is_rth(t):
-        return f"the account was last read {(t - got) / timedelta(minutes=1):.0f} minutes ago" if t - got > limit else None
-    last = calendar.session_close(calendar.last_completed_session(t))
-    return "the account was last read before the last close" if last and got < last else None
+    old = clock.reading_old(book.get("as_of"), getattr(freshness.sources().get("ibkr_risk"), "max_age", timedelta(minutes=10)), now)
+    return f"the account reading {old}" if old else None
 
 
 def behind(book: dict | None, account: str, legs: list[dict], lots: int = 1, others: list[dict] | None = None, now: datetime | None = None) -> dict | None:
