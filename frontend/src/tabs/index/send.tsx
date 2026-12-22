@@ -37,7 +37,7 @@ export function pricedCombos(combos: Combo[]): { combos: (Combo & { limit: numbe
 export function EntryWarning({ source, symbol, strategy, account, saved }: { source: string; symbol: string; strategy: string | null; account: string; saved?: J | null }) {
   const r = useGet(`/api/stage/warning?source=${source}&symbol=${encodeURIComponent(symbol)}&strategy=${encodeURIComponent(strategy ?? "")}&account=${encodeURIComponent(account)}`);
   const w: J = r.data ? r.data.warning : r.err ? { level: "unknown", text: `Not checked against the hub's verdict: ${r.err}` } : saved;
-  if (!w) return null;
+  if (!w) return r.data || r.err ? null : <p className="muted" style={{ fontSize: 12, margin: "4px 0" }}>Checking the hub's verdict…</p>;
   return w.level === "stand_aside" ? <Banner tone="r" title={w.text}>You can still send it.</Banner> : <Banner tone="a" title={w.text} />;
 }
 

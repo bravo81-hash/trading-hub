@@ -323,7 +323,9 @@ ENTRY_FAMILY = {"a14": "a14", "f49": "f49", "fly": "fly", "put_bwb": "put_bwb", 
 def _day_warning(snap: Snapshot, account: str | None) -> dict | None:
     """The top bar's "Manage only · no new entries" (data, connection, the account's limits) as an entry warning."""
     from trading_hub.session import service as SV
-    v = SV.check_core(_akey(account), snap, clock.now_et())["verdict"]
+    a = _akey(account)
+    done = getattr(snap, "_acct", {}).get(a)      # the page that shows Send has usually built it already
+    v = (done["check"] if done else SV.check_core(a, snap, clock.now_et()))["verdict"]
     if v.get("state") != "no_entries":
         return None
     return {"level": "stand_aside" if v.get("tone") == "r" else "unknown",
