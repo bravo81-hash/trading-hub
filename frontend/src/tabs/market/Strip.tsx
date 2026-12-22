@@ -1,34 +1,8 @@
-// Market refresh control, and the detail views of the context strip: D1 regime (heuristic), D2 big-move (validated), D3 size call.
-import { useState } from "react";
+// The detail views behind the market readings (Readings.tsx): D1 regime (heuristic), D2 big-move (validated), D3 size call.
 import { useCalendarsOn } from "../../shell/context";
-import { postJSON } from "../../ui/api";
 import { Missing, Pill, Table } from "../../ui/components";
 import { num, pct } from "../../ui/fmt";
-import { Fresh, J, kindTone, sizeLabel, sizeTone, useGet } from "./data";
-
-/** Market's refresh control. The regime / big-move / readiness / VIX readings themselves are the shell's one context
- * strip (shell/ContextStrip.tsx) on every tab since 6 Dec; this file keeps their detail views. */
-export function Strip({ onRefreshed }: { onRefreshed: () => void }) {
-  const rd = useGet("/api/market/readiness");
-  const reg = useGet("/api/market/regime");
-  const [busy, setBusy] = useState<string | null>(null);
-  const refresh = () => {
-    setBusy("Refreshing sources…");
-    postJSON<J>("/api/market/refresh").then((o) => {
-      const bad = Object.entries(o).filter(([, v]) => v && typeof v === "object" && "error" in (v as object)).map(([k]) => k);
-      setBusy(bad.length ? `Failed: ${bad.join(", ")} (kept last good data)` : null);
-      reg.reload(); rd.reload(); onRefreshed();
-    }).catch((e) => setBusy(`Refresh failed: ${e.message}`));
-  };
-  return (
-    <span style={{ display: "flex", gap: 8, alignItems: "center", marginLeft: "auto", minWidth: 0 }}>
-      <span className="note" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }} title={rd.data?.events_feed?.note || undefined}>{busy ?? (rd.data?.events_feed?.note || "")}</span>
-      <span style={{ display: "inline-flex", gap: 6, flexShrink: 0, whiteSpace: "nowrap" }}><Fresh src="cboe" label="CBOE" /> <Fresh src="yahoo" label="Yahoo" /></span>
-      
-      <button className="btn" style={{ whiteSpace: "nowrap", flexShrink: 0, padding: "4px 10px" }} title="Refresh market data: pulls CBOE, Yahoo, calendars and breadth members. Missing sources stay missing (never zero)." onClick={refresh} disabled={!!busy && busy.startsWith("Refreshing")}>↻ Refresh</button>
-    </span>
-  );
-}
+import { J, kindTone, sizeLabel, sizeTone } from "./data";
 
 export function RegimeDetail({ b }: { b: J }) {
   return (

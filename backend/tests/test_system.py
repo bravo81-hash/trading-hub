@@ -53,7 +53,10 @@ def test_update_skips_tws_steps_without_tws_and_records_failures():
     assert by["heads"]["state"] == "failed" and "tradingview down" in by["heads"]["detail"]
     assert by["flex"]["state"] == "skipped" and by["market"]["state"] == "partial" and "cboe" in by["market"]["detail"]
     p = update.payload(state.get())
-    assert p["finished"] and p["next_auto"] and p["every"]["open_min"] == 15
+    assert p["finished"] and p["every"]["open_min"] == 15
+    assert p["next_auto"] is None and p["auto"]["timer"] is False   # the full timer is off (18 Dec 2026): never promise a time
+    state.get().settings["workspaces"] = {"legacy_auto_refresh": True}
+    assert update.payload(state.get())["next_auto"]
     # once TWS connects, the skipped TWS steps make the next automatic update due now, not an hour later
     from datetime import UTC, datetime
     st = state.get()

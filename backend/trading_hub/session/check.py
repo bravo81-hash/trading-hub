@@ -9,7 +9,7 @@ Pure functions: `service.py` gathers the inputs from the other tabs' routes. Not
 - VIX/VIX3M and VIX9D/VIX: the Index board's backtest gates per family (index/board.py ts_gate_for, FRONT_MAX): A14 and
   calendars stop at 0.90, F49 / put BWB / fly one size down to 1.00 and stop there; families() gives each one its size;
 - event risk: Desk heads-up D5 event score;
-- limits: Risk & P&L -> Limits (stress, caps, A14 ids).
+- limits: Book → Limits (stress, caps, A14 ids).
 Missing data is a check that has not passed: it can only make the verdict stricter, never read as OK.
 """
 from __future__ import annotations

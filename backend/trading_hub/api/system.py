@@ -39,7 +39,13 @@ async def post_update(scope: str | None = None, steps: str | None = None, accoun
     return {"started": True, "steps": keys}
 
 
-@router.get("/sources")  # 11 Dec: Settings → System → Data sources
+@router.get("/line")  # 23 Dec 2026: the data line on every screen
+def get_line() -> dict:
+    from trading_hub.system import dataline
+    return dataline.payload(state.get())
+
+
+@router.get("/sources")  # 11 Dec: System → Data sources
 def get_sources() -> dict:
     from trading_hub.system import sources
     return sources.payload(state.get())

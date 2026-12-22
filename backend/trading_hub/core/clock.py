@@ -146,3 +146,22 @@ def chain_age(ts: str | None, now: datetime) -> dict:
     t_d = (t.astimezone(ET) if t.tzinfo else t).date()
     return {"stale": t_d < d, "why": f"chain fetched {t_d.isoformat()} ({ts[11:16]} ET), before the {d.isoformat()} session"
             if t_d < d else None, "short": f"chain from {t_d:%d %b}" if t_d < d else None}
+
+
+QUOTE_MAX_MIN = 30.0   # SPX / RUT / FLY option quotes older than this in the session are old, on every screen
+
+
+def quote_age(ts: str | None, now: datetime, max_min: float = QUOTE_MAX_MIN) -> dict:
+    """THE age rule for the option quotes a new index trade is priced on (23 Dec 2026). Before it, Check stopped entries
+    after 30 minutes, Index called the same quotes LIVE all session and Stage took them for 60. Same shape as `chain_age`:
+    old when read before the session, or, while index options trade (to 16:15), more than `max_min` minutes ago. The text
+    gives the time, not the age, because it is kept with the decision snapshot."""
+    out = chain_age(ts, now)
+    if out["stale"] or not nyse.is_rth(now, index_options=True):
+        return out
+    t = datetime.fromisoformat(ts)
+    t = t if t.tzinfo else t.replace(tzinfo=ET)
+    if now_et(now) - t <= timedelta(minutes=max_min):
+        return out
+    at = f"{t.astimezone(ET):%H:%M} ET"
+    return {"stale": True, "why": f"quotes read at {at}, more than {max_min:g} minutes ago: press Refresh", "short": f"quotes are from {at}"}

@@ -102,7 +102,7 @@ export function BoardView() {
           sub={<span className={cx.chain_behind ? "dn" : undefined}>chain {d.chain_ts ? `${d.chain_ts.slice(5, 10)} ${d.chain_ts.slice(11, 16)} ET` : "not fetched"}{ok(cx.chain_age_min) ? ` · ${cx.chain_age_min < 90 ? `${Math.round(cx.chain_age_min)} min` : `${Math.round(cx.chain_age_min / 60)} h`} old` : ""}</span>} />
       </div>
 
-      {/* 11 Dec 2026 (one verdict): the same strategy cards, sizes and states Session Check/Enter and the header show
+      {/* 11 Dec 2026 (one verdict): the same strategy cards, sizes and states Today shows
           (one decision snapshot). The board's own ranking is the list below; it never names a second pick. */}
       <div style={{ display: "grid", gridTemplateColumns: `repeat(${Math.max(1, (d.cards ?? []).length)}, minmax(0, 1fr))`, gap: 10 }}>
         {(d.cards ?? []).map((c: J) => {
@@ -138,11 +138,11 @@ export function BoardView() {
               ))}
             </span>
           </div>
-          {cx.chain_behind && <div className="dn" style={{ fontSize: 12, fontWeight: 600 }}>⚠ Not live: {cx.chain_behind_why}. Check TWS, or press Fetch chains.</div>}
+          {cx.chain_behind && <div className="dn" style={{ fontSize: 12, fontWeight: 600 }}>⚠ Not live: {cx.chain_behind_why}. Press Refresh.</div>}
           {(d.rejected?.length || d.alerts?.alerts?.length || d.why_not_bwb || d.rows.some((r: J) => r.stale)) ? (
             <div className="bd-notes">
               {d.rows.some((r: J) => r.stale) && <span className="dn" title={[...new Set(d.rows.filter((r: J) => r.stale).map((r: J) => r.stale_why))].join("\n")}>
-                ⚠ {d.rows.filter((r: J) => r.stale).length} of {d.rows.length} rows not rated: old chain or model prices. Press Fetch chains.</span>}
+                ⚠ {d.rows.filter((r: J) => r.stale).length} of {d.rows.length} rows not rated: old quotes or model prices. Press Refresh.</span>}
               {d.alerts?.alerts?.length > 0 && <span className="dn"
                 title={d.alerts.alerts.map((a: J) => `${a.name}: entered in ${a.from} (${a.ivts0}), now ${a.to} (${a.ivts}). ${a.what}`).join("\n") + `\n${d.alerts.basis}`}>
                 ⚠ Regime worse since entry on {d.alerts.alerts.length} open {d.alerts.alerts.length === 1 ? d.alerts.alerts[0].strategy : "A14/F49"}: now {d.alerts.label}</span>}
@@ -257,7 +257,7 @@ function Detail({ r, account, clash }: { r: J; account: string; clash?: J }) {
         {tab === "legs" && <Legs r={r} clash={clash} />}
         {tab === "stage" && (r.blocked
           ? <div className="dn" style={{ fontSize: 13 }}>Can't stage: a leg clashes with a position or the avoid list (see Gates and rules).</div>
-          : <SendToStage bare combos={combosFor(r.family, r.kind, r.legs)} symbol={r.sym} account={account} strategy={r.family} name={`${r.kind} ${r.sym} ${r.strikes}`} />)}
+          : <SendToStage bare combos={combosFor(r.family, r.kind, r.legs)} symbol={r.sym} account={account} strategy={r.family} name={`${r.kind} ${r.sym} ${r.strikes}`} maxLoss={r.max_loss} />)}
       </div>
     </>
   );

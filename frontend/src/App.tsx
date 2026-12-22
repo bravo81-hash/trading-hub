@@ -2,26 +2,24 @@ import { ReactNode, Suspense, lazy, useCallback, useEffect, useMemo, useRef, use
 import { setToken, getJSON } from "./ui/api";
 import { Drawer, Panel } from "./ui/components";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
-import { go, useRoute } from "./ui/route";
+import { useRoute } from "./ui/route";
 import { CommandPalette, KEY_HELP } from "./shell/CommandPalette";
 import { Hub } from "./shell/context";
-import { ContextStrip } from "./shell/ContextStrip";
-import { StatusBar } from "./shell/StatusBar";
+import { DataLine } from "./shell/DataLine";
+import { resolve, viewOf, type AreaId } from "./shell/nav";
+import { NavRow } from "./shell/NavRow";
 import { TopBar } from "./shell/TopBar";
-import { KNOWN } from "./shell/tabs";
 import type { Shell } from "./shell/types";
-import type { SourcesPayload } from "./tabs/system/sources";
 import { useKeys } from "./shell/useKeys";
 
 const PAGES: Record<string, React.LazyExoticComponent<() => JSX.Element>> = {
-  session: lazy(() => import("./tabs/session")),
+  today: lazy(() => import("./tabs/today")),
   positions: lazy(() => import("./tabs/positions")),
   risk: lazy(() => import("./tabs/risk")),
   market: lazy(() => import("./tabs/market")),
   index: lazy(() => import("./tabs/index")),
   stocks: lazy(() => import("./tabs/stocks")),
   review: lazy(() => import("./tabs/review")),
-  stage: lazy(() => import("./tabs/stage")),
   system: lazy(() => import("./tabs/system")),
   kit: lazy(() => import("./tabs/kit")),
 };
@@ -35,10 +33,18 @@ function useTheme(): [string, () => void] {
   return [theme, () => setTheme((t) => (t === "dark" ? "light" : "dark"))];
 }
 
+/** Where he left each area, so Book opens on the page he used last. */
+const lastPlaces = (): Partial<Record<AreaId, string>> => { try { return JSON.parse(localStorage.getItem("hub.area") ?? "{}"); } catch { return {}; } };
+const pathOf = (hash: string) => hash.replace(/^#/, "").split("?")[0];
+/** Open a page (or an area by its name). `quiet` replaces the address, so Back doesn't stop at an old one. */
+function open(at: string, quiet = false) {
+  const to = resolve(at, lastPlaces()) ?? "today", q = at.includes("?") ? at.slice(at.indexOf("?")) : "";
+  if (quiet) window.location.replace(`#${to}${q}`); else window.location.hash = `${to}${q}`;
+}
+
 export default function App() {
   const route = useRoute();
   const [shell, setShell] = useState<Shell | null>(null);
-  const [fresh, setFresh] = useState<SourcesPayload | null>(null);
   const [account, setAccount] = useState<string>("");
   const [drawer, setDrawer] = useState<{ title: ReactNode; sub?: ReactNode; body: ReactNode; wide?: boolean } | null>(null);
   const [palette, setPalette] = useState(false);
@@ -56,17 +62,18 @@ export default function App() {
     const id = setInterval(poll, 60_000);
     const onVis = () => { if (!document.hidden) load(); };
     document.addEventListener("visibilitychange", onVis);
-    return () => { live = false; clearInterval(id); document.removeEventListener("visibilitychange", onVis); };
+    window.addEventListener("hub:badges", load);   // a ticket was made, confirmed or cancelled
+    return () => { live = false; clearInterval(id); document.removeEventListener("visibilitychange", onVis); window.removeEventListener("hub:badges", load); };
   }, [tick]);
   const [, toggleTheme] = useTheme();
-  // When the last-hour window opens while the page is open, go to Session once (Bhavik 5 Dec 2026).
+  // When the last-hour window opens while the page is open, go to Today once (Bhavik 5 Dec 2026).
   const phase = useRef<string | null>(null);
   // 11 Dec 2026 (one verdict): the server builds one decision snapshot per set of inputs. When a new one appears
   // (a chain fetch, a refresh, positions), every panel reloads together, so no two panels show two different moments.
   const snapId = useRef<string | null>(null);
 
   useEffect(() => {
-    // Every 30 s: clocks, session phase, last-hour countdown, TWS and freshness.
+    // Every 30 s: clocks, session phase, last-hour countdown and TWS (the data line polls its own readings).
     const load = () => {
       getJSON<Shell>("/api/shell").then((s) => {
         setShell(s);
@@ -75,11 +82,9 @@ export default function App() {
         if (sid && snapId.current && sid !== snapId.current) { snapId.current = sid; setTick((t) => t + 1); return; }
         if (sid) snapId.current = sid;
         setAccount((a) => a || s.account);
-        if (!KNOWN.has(location.hash.replace(/^#/, "").split("/")[0]) && location.hash !== "#kit") go(s.landing);
-        else if (s.session === "last_hour" && phase.current !== null && phase.current !== "last_hour") go("session");
+        if (s.session === "last_hour" && phase.current !== null && phase.current !== "last_hour") open("today");
         phase.current = s.session;
-      }).catch(() => { setShell(null); if (!location.hash) go("session"); });
-      getJSON<SourcesPayload>("/api/system/sources").then(setFresh).catch(() => setFresh(null));
+      }).catch(() => setShell(null));
     };
     load();
     const poll = () => { if (!document.hidden) load(); };
@@ -89,59 +94,70 @@ export default function App() {
     return () => { window.clearInterval(id); document.removeEventListener("visibilitychange", onVis); };
   }, [tick]);
 
-  const tab = route.tab && (KNOWN.has(route.tab) || route.tab === "kit") ? route.tab : shell?.landing ?? "session";
-  // The Desk tab became Session step 0 (Brief): old #desk links and bookmarks land there. Other unknown hashes go to the landing tab.
+  // Old addresses (#session/enter, #stage, #desk) and an area's bare name land on the page that has the same thing now.
+  const path = pathOf(location.hash), at = path === "kit" ? "kit" : resolve(path, lastPlaces()) ?? "today";
+  useEffect(() => { if (at !== path) open(location.hash.replace(/^#/, "") || "today", true); }, [route, at, path]);
+  const tab = at.split("/")[0], view = viewOf(at), area = view?.area.id ?? null;
   useEffect(() => {
-    if (route.tab === "desk") go("session", "brief");
-    else if (route.tab && !KNOWN.has(route.tab) && route.tab !== "kit") go(shell?.landing ?? "session");
-  }, [route.tab, shell?.landing]);
+    if (area && area !== "today" && view) try { localStorage.setItem("hub.area", JSON.stringify({ ...lastPlaces(), [area]: view.at })); } catch { /* private window */ }
+  }, [area, view]);
+  // SPX/RUT calendars are left out of the menu while they are paused in Settings
+  const hide = useMemo(() => new Set((shell?.paused ?? ["cal"]).includes("cal") ? ["index/cal"] : []), [shell]);
   const accounts = useMemo(() => (shell?.accounts?.length ? ["All", ...shell.accounts] : []), [shell]);
   const nextAccount = useCallback(() => {
     if (accounts.length) setAccount((a) => accounts[(accounts.indexOf(a) + 1) % accounts.length]);
   }, [accounts]);
 
-  // A Refresh (all, per-tab or one source) finished: reload every page and the status bar.
+  // A Refresh finished: reload every page.
   useEffect(() => {
     const f = () => setTick((t) => t + 1);
     window.addEventListener("hub:refreshed", f);
     return () => window.removeEventListener("hub:refreshed", f);
   }, []);
 
+  // Another page or another task: a panel beside the old one (Send to Stage above all) must not stay beside the new one.
+  useEffect(() => {
+    const f = () => setDrawer(null);
+    window.addEventListener("hashchange", f);
+    return () => window.removeEventListener("hashchange", f);
+  }, []);
+
+  const goTo = useCallback((to: string) => { setDrawer(null); open(to); }, []);
   const keys = useMemo(() => ({
     palette: () => setPalette(true),
-    tab: (id: string) => go(id),
+    tab: goTo,
     nextAccount,
-    refresh: () => setTick((t) => t + 1),
+    refresh: () => window.dispatchEvent(new Event("hub:refresh-here")),
     help: () => setHelp((h) => !h),
-  }), [nextAccount]);
+  }), [nextAccount, goTo]);
   useKeys(keys);
 
   const ctx = useMemo(() => ({
-    shell, account: account || shell?.account || "MGN", refreshTick: tick,
+    shell, account: account || shell?.account || "MGN", refreshTick: tick, setAccount,
     openDrawer: setDrawer, closeDrawer: () => setDrawer(null),
   }), [shell, account, tick]);
 
-  const Page = PAGES[tab] ?? PAGES.session;
+  const Page = PAGES[tab] ?? PAGES.today;
   const closeDrawer = useCallback(() => setDrawer(null), []);
   return (
     <Hub.Provider value={ctx}>
       <div className="shell">
-        <TopBar tab={tab} badges={badges} onTab={(id) => go(id)} onSearch={() => setPalette(true)} onTheme={toggleTheme} />
-        <StatusBar shell={shell} fresh={fresh} account={ctx.account} setAccount={setAccount} />
-        {tab !== "kit" && <ErrorBoundary where="context strip"><ContextStrip /></ErrorBoundary>}
+        <TopBar area={area} shell={shell} account={ctx.account} setAccount={setAccount} badges={badges} onGo={goTo} onSearch={() => setPalette(true)} onTheme={toggleTheme} />
+        {tab !== "kit" && <ErrorBoundary where="data line"><DataLine shell={shell} account={ctx.account} needs={view?.needs ?? []} also={view?.also} /></ErrorBoundary>}
+        {area !== "today" && tab !== "kit" && <NavRow at={at} hide={hide} onGo={goTo} />}
         <div className={drawer ? `wrap with-drawer${drawer.wide ? " wide" : ""}` : "wrap"}>
           <main className="page">
-            <ErrorBoundary resetKey={`${tab}/${route.sub}`} where={`${tab}${route.sub ? ` → ${route.sub}` : ""}`}>
+            <ErrorBoundary resetKey={at} where={view ? `${view.area.label} › ${view.label}` : at}>
               <Suspense fallback={<span className="muted">Loading…</span>}><Page /></Suspense>
             </ErrorBoundary>
           </main>
           {drawer && <Drawer title={drawer.title} sub={drawer.sub} onClose={closeDrawer}><ErrorBoundary where="drawer">{drawer.body}</ErrorBoundary></Drawer>}
         </div>
-        {palette && <CommandPalette onClose={() => setPalette(false)} onTab={(id) => go(id)} />}
+        {palette && <CommandPalette onClose={() => setPalette(false)} onGo={goTo} hide={hide} />}
         {help && (
           <div className="overlay" onClick={() => setHelp(false)}>
             <Panel title="Keys" className="palette">
-              <table><tbody>{KEY_HELP.map(([k, v]) => <tr key={k}><td className="mono">{k}</td><td>{v}</td></tr>)}</tbody></table>
+              <table><tbody>{KEY_HELP.map(([k, v]) => <tr key={k}><td className="mono" style={{ whiteSpace: "nowrap" }}>{k}</td><td>{v}</td></tr>)}</tbody></table>
             </Panel>
           </div>
         )}

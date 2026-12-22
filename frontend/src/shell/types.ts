@@ -5,6 +5,8 @@ export type Shell = {
   melbourne: string;
   session: "closed" | "pre" | "open" | "last_hour" | "post";
   minutes_to_last_hour: number | null;
+  /** The clock in the top bar: minutes to the close and to the last hour, and how far the session is (0..1). */
+  clock?: { phase: string; start: string | null; close: string | null; close_mel?: string; minutes_left: number | null; minutes_to_start: number | null; elapsed: number | null };
   account: string;
   accounts: string[];
   tws: { port: number | null; connected: boolean; mode: "live" | "paper" | "unknown"; readonly: boolean; last_error: string | null; client_id: number | null };

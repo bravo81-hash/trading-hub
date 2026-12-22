@@ -1,14 +1,15 @@
-// Stage tab (C10, J1): tickets sent from Index or Stocks, the tick-and-type confirm, and what the staging process did.
+// Today › Stage (C10, J1): tickets sent from a new trade, Index or Stocks, the tick-and-type confirm, and what the staging process did.
 // Nothing here places an order: a confirmed ticket is staged by the separate staging process (client 77),
 // always with transmit off.
 import { useEffect, useState } from "react";
 import { postJSON } from "../../ui/api";
 import { Banner, Column, Panel, Pill, Tile, Tone } from "../../ui/components";
 import { FitTable } from "../../ui/fit";
-import { useHub } from "../../shell/context";
 import { useGet, type J } from "../market/data";
 import { Legs } from "../index/common";
 import { EntryWarning, WeakLegs } from "../index/send";
+import { Foot, useToday } from "../today/ctx";
+import { ticketAt } from "../today/list";
 
 const TONE: Record<string, Tone> = { new: "b", confirmed: "a", staging: "a", staged: "g", failed: "r", cancelled: "n", expired: "n" };
 const POLL_MS = 5000;
@@ -16,7 +17,7 @@ const etToday = () => new Date().toLocaleDateString("en-CA", { timeZone: "Americ
 const old = (t: J) => t.status === "staged" && String(t.created).slice(0, 10) < etToday();
 
 export default function StageTab() {
-  const { openDrawer, closeDrawer } = useHub();
+  const { go } = useToday();
   const [gen, setGen] = useState(0);
   const r = useGet("/api/stage/tickets", gen);
   const d = r.data;
@@ -34,9 +35,9 @@ export default function StageTab() {
   const mode = <Mode d={d} />;
   const proc = d?.process;
   return (
-    <div className="stage-page">
+    <div className="td-body stage-page" style={{ gridTemplateRows: "minmax(0, 1fr) auto" }}><div className="td-in">
       <p><b style={{ color: "var(--amber)" }}>ORDER STAGING: nothing transmits.</b> Orders are created in TWS with transmit off; you send them from TWS.</p>
-      {!d?.enabled && <Banner tone="n" title="Staging is switched off (staging.enabled: false)">Tickets can still be made from Index or Stocks; nothing is staged until it is switched on.</Banner>}
+      {!d?.enabled && <Banner tone="n" title="Staging is switched off (staging.enabled: false)">Tickets can still be made; nothing is staged until it is switched on.</Banner>}
       {d?.port_mismatch && <Banner tone="a" title={`The staging process is still on port ${d.port}, not the port in settings`}>Restart it to use the new one. The live/paper label here is the port it is really on.</Banner>}
       {d?.settings_problem && <Banner tone="a" title={d.settings_problem} />}
       <div className="tiles">
@@ -44,11 +45,11 @@ export default function StageTab() {
         <Tile label="Staging process" value={proc ? (proc.alive ? (proc.connected ? "connected" : "not connected") : "not running") : null} why="not loaded"
           sub={proc?.alive ? proc.detail : "start it with: python -m trading_hub.staging (keep it running: TWS drops untransmitted orders when it disconnects)"} />
       </div>
-      <Panel title="Tickets" info="Made only by Send to Stage on Index or Stocks, or Close on Stage on an open trade. Click a new ticket to confirm or cancel it." right={<button className="btn" onClick={refresh}>Refresh</button>}>
-        <FitTable columns={cols} rows={d?.tickets ?? null} rowKey={(t) => String(t.id)} missingWhy={r.err ?? undefined} empty="No tickets yet: send a candidate from Index or Stocks, or close an open trade from Session or Risk."
-          onRowClick={(t) => openDrawer({ title: `Ticket #${t.id}`, sub: `${t.name} · ${t.account}`, body: <Ticket first={t} done={() => { closeDrawer(); refresh(); }} /> })} />
+      <Panel title="Tickets" info="Made only by Send to Stage on a new trade, or Close on Stage on an open one. Click a ticket to confirm, cancel or read it." right={<button className="btn" onClick={refresh}>Refresh</button>}>
+        <FitTable columns={cols} rows={d?.tickets ?? null} rowKey={(t) => String(t.id)} missingWhy={r.err ?? undefined} empty="No tickets. Send one from a new trade, from Ideas, or close an open trade."
+          onRowClick={(t) => go(ticketAt(t.id))} />
       </Panel>
-    </div>
+    </div><Foot /></div>
   );
 }
 
@@ -57,8 +58,8 @@ function Mode({ d }: { d: J | null }) {
   return d?.mode === "live" ? <Pill tone="g">LIVE TWS</Pill> : d?.mode === "paper" ? <span className="pill p-teal">PAPER TWS</span> : <Pill tone="n">port {d?.port ?? "?"}</Pill>;
 }
 
-/** The drawer re-reads its ticket while open, so one that expired or changed can't be confirmed from an old copy. */
-function Ticket({ first, done }: { first: J; done: () => void }) {
+/** Re-reads its ticket while open, so one that expired or changed can't be confirmed from an old copy. */
+export function Ticket({ first, done }: { first: J; done: () => void }) {
   const [gen, setGen] = useState(0);
   const [busy, setBusy] = useState(false);
   useEffect(() => { const id = window.setInterval(() => { if (!document.hidden) setGen((g) => g + 1); }, POLL_MS); return () => window.clearInterval(id); }, []);

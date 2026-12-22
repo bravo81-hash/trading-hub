@@ -275,7 +275,7 @@ def final_verdict(base: dict, cards: list[dict], live: bool) -> dict:
 
 
 CHAIN_GROUPS = ("a14", "f49")   # cards built from the index chain (Fetch chains); the others come from FLY's scans
-NO_CHAIN = "chain not fetched: press Fetch chains"
+NO_CHAIN = "no quotes read yet: press Refresh"
 
 
 def card(c: dict, rows: list[dict], verdict: dict | None, sizes: dict, fams: list[dict] | None = None,
@@ -348,6 +348,6 @@ def wrap_payload(account: str = "All", now: datetime | None = None) -> dict:
     ]
     d = L.day_row(st.con, st.lock, day)
     b = _safe(book_now, account)
-    return {"entries": entries, "tickets": tk, "ends": ends, "day": d, "book_start": (d or {}).get("book_start"),
+    return {"today": day, "entries": entries, "tickets": tk, "ends": ends, "day": d, "book_start": (d or {}).get("book_start"),
             "book_now": b if isinstance(b, dict) and b.get("status") == "ok" else None,
             "staging_enabled": bool((st.settings.get("staging") or {}).get("enabled", False))}

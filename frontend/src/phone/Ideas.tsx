@@ -1,13 +1,17 @@
+// Ideas on the phone: what the hub would trade (Index, Stocks), the market behind it, the rules, and the Desk page.
 import { day, num, pct } from "../ui/fmt";
 import { Chart, css, Spark } from "./chart";
 import type { J } from "./data";
 import { arr, isNum, obj } from "./h";
 import { useState } from "react";
+import { Desk } from "./Desk";
+import { Market } from "./Market";
 import { Card, Chip, Dot, MISSING, Paged, Pills, Sheet, useSub } from "./ui";
 
-type P = { d: J; wide: boolean; onNote: (ref: string, kind?: "note" | "flag" | "watch") => void };
+type P = { d: J; wide: boolean; flagged: Set<string>; onNote: (ref: string, kind?: "note" | "flag" | "watch") => void };
 
-function Verdict({ d, wide }: P) {
+/** Today › Go / no-go: the day's verdict, the checks behind it and the size each strategy is allowed. */
+export function GoNoGo({ d, wide }: { d: J; wide: boolean }) {
   const dec = obj(d.decision), v = obj(dec.verdict), rd = obj(dec.readiness);
   const checks = arr(d.session?.checks);
   const fams = arr(dec.families);
@@ -24,8 +28,8 @@ function Verdict({ d, wide }: P) {
     </Card>
   );
   const ck = (
-    <Card title="Session checks (as the PC last saw them)" grow>
-      <Paged items={checks} rowH={40} cols={wide ? 1 : 2} render={(c) => (
+    <Card title="Checks, as the PC last saw them" grow>
+      <Paged items={checks} rowH={46} cols={wide ? 1 : 2} render={(c) => (
         <div key={c.id} className="check"><Dot t={c.state} /><div><b>{c.label}</b><span className="dim tiny">{c.value}{wide && c.asof ? ` · ${c.asof}` : ""}</span></div></div>
       )} />
     </Card>
@@ -41,7 +45,7 @@ function Verdict({ d, wide }: P) {
   return wide ? <div className="grid2"><div className="col fill">{head}{ck}</div><div className="col fill">{fam}</div></div> : <div className="col fill">{head}{ck}{fam}</div>;
 }
 
-function Index({ d, wide }: P) {
+function Index({ d, wide, onNote, flagged }: P) {
   const cards = arr(d.decision?.cards), cells = arr(d.index?.cells);
   const ch = obj(d.session?.charts), spx = arr(ch.spx), band = obj(ch.band);
   const chart = (
@@ -57,17 +61,17 @@ function Index({ d, wide }: P) {
   );
   const list = (
     <Card title="Index candidates" right={<span className="dim">{d.index?.model ? "model prices" : "live chain"}</span>} grow>
-      <Paged items={cards.length ? cards : cells} rowH={76} render={(c, i) => (
+      <Paged items={cards.length ? cards : cells} rowH={wide ? 92 : 84} render={(c, i) => (
         <div key={c.id ?? i} className="icard"><div className="tr-top"><b><Dot t={c.state ?? (c.checks_ok ? "ok" : "fail")} /> {c.label ?? `${c.sym} ${c.structure}`}</b><span>{c.size ?? (c.rank ? `#${c.rank}` : "")}</span></div>
           <div className="dim tiny">{c.what ?? c.best?.label ?? ""}{isNum(c.score) ? ` · score ${c.score}` : ""}</div>
-          <div className="tiny">{c.why ?? (c.checks_n ? `${c.checks_passed}/${c.checks_n} checks` : "")}</div></div>
+          <div className="tr-bot"><span className="dim tiny">{c.why ?? (c.checks_n ? `${c.checks_passed}/${c.checks_n} checks` : "")}</span>{c.label && <FlagLink id={c.label} {...{ onNote, flagged }} />}</div></div>
       )} empty="No Index candidates in the PC copy." />
     </Card>
   );
   return wide ? <div className="grid2"><div className="col fill">{list}</div><div className="col fill">{chart}</div></div> : <div className="col fill">{chart}{list}</div>;
 }
 
-function Ideas({ d, wide, onNote }: P) {
+function Stocks({ d, wide, onNote, flagged }: P) {
   const rows = arr(d.stocks?.ideas);
   const counts = obj(d.stocks?.idea_counts), rg = obj(d.stocks?.regime);
   return (
@@ -81,7 +85,7 @@ function Ideas({ d, wide, onNote }: P) {
             <div className="tr-top"><b>{r.ticker}</b><Chip t={r.verdict === "Take" ? "ok" : r.verdict === "Watch" ? "warn" : "n"}>{r.verdict ?? r.state}</Chip><span className="num">{num(r.close, 2)}</span></div>
             <div className="idea-mid"><Spark ys={arr(sg.spark)} w={96} h={28} /><div className="tiny"><b>{sg.setup ?? r.state}</b><br /><span className="dim">{sg.one_line ?? ""}</span></div></div>
             <div className="tr-bot"><span className="dim tiny">{r.best?.label ?? r.best?.name ?? r.verdict_why ?? ""}</span>
-              <button className="plink" onClick={() => onNote(r.ticker, "watch")}>+ watch</button></div>
+              <button className="plink" onClick={() => onNote(r.ticker, "watch")}>+ watch</button><FlagLink id={r.ticker} {...{ onNote, flagged }} /></div>
           </div>
         );
       }} empty="No ideas in the PC copy." />
@@ -89,9 +93,13 @@ function Ideas({ d, wide, onNote }: P) {
   );
 }
 
+function FlagLink({ id, onNote, flagged }: { id: string; onNote: P["onNote"]; flagged: Set<string> }) {
+  return flagged.has(id) ? <span className="flagged tiny">⚑ flagged</span> : <button className="plink" onClick={() => onNote(id, "flag")}>⚑ flag</button>;
+}
+
 const VERDICT_T: Record<string, string> = { same: "ok", matches: "ok", differs: "warn", rejected: "fail", untested: "n" };
 
-function Rules({ d, wide }: P) {
+function Rules({ d, wide }: { d: J; wide: boolean }) {
   const rows = arr(d.playbooks);
   const [open, setOpen] = useState<J | null>(null);
   const line = (k: string, a?: string, b?: string) => (
@@ -121,15 +129,18 @@ function Rules({ d, wide }: P) {
   );
 }
 
-export function Plan(p: P) {
-  const [s, set] = useSub<"verdict" | "index" | "ideas" | "rules">("plan", "verdict");
+export const IDEAS = ["index", "stocks", "market", "rules", "desk"] as const;
+
+export function Ideas(p: P) {
+  const [s, set] = useSub("ideas", IDEAS);
   return (
     <div className="screen">
-      <Pills value={s} on={set} options={[{ id: "verdict", label: "Verdict" }, { id: "index", label: "Index" }, { id: "ideas", label: "Ideas", n: obj(p.d.stocks?.idea_counts).Take }, { id: "rules", label: "Rules" }]} />
-      {s === "verdict" && <Verdict {...p} />}
+      <Pills value={s} on={set} options={[{ id: "index", label: "Index" }, { id: "stocks", label: "Stocks", n: obj(p.d.stocks?.idea_counts).Take }, { id: "market", label: "Market" }, { id: "rules", label: "Rules" }, { id: "desk", label: "Desk" }]} />
       {s === "index" && <Index {...p} />}
-      {s === "ideas" && <Ideas {...p} />}
+      {s === "stocks" && <Stocks {...p} />}
+      {s === "market" && <Market {...p} />}
       {s === "rules" && <Rules {...p} />}
+      {s === "desk" && <Desk d={p.d} wide={p.wide} />}
     </div>
   );
 }

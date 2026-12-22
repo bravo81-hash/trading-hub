@@ -395,9 +395,11 @@ def get_board_graph(id: str) -> dict:
 
 # ------------------------------------------------------------------ live board in market hours (Bhavik 4 Dec)
 def auto_cfg(settings: dict | None) -> dict:
-    """index.auto: chain_min (SPX/RUT chain + VIX levels), fly_min (FLY's four chains), on (default true)."""
+    """index.auto: chain_min (SPX/RUT chain + VIX levels), fly_min (FLY's four chains), on (default true). `last_hour`: the
+    small refresh in the last-hour window (`quotes_tick`), every `last_hour_min` minutes."""
     c = (((settings or {}).get("index") or {}).get("auto") or {})
-    return {"on": c.get("on", True), "chain_min": float(c.get("chain_min", 5)), "fly_min": float(c.get("fly_min", 15))}
+    return {"on": c.get("on", True), "chain_min": float(c.get("chain_min", 5)), "fly_min": float(c.get("fly_min", 15)),
+            "last_hour": bool(c.get("on", True) and c.get("last_hour", True)), "last_hour_min": float(c.get("last_hour_min", 15))}
 
 
 def _age_min(ts: str | None, now) -> float | None:
@@ -438,13 +440,62 @@ async def auto_tick(now=None) -> list[str]:
     return done
 
 
+_TRIED: dict = {}          # index -> when the last-hour refresh last failed for it
+RETRY_MIN = 5.0
+
+
+def fetching() -> bool:
+    """An index or FLY chain is being read right now."""
+    return _FETCH_LOCK.locked()
+
+
+def busy() -> bool:
+    """TWS is reading something someone asked for: a refresh, a chain fetch or Find ideas."""
+    from trading_hub.api import stocks
+    from trading_hub.system import update
+    return bool(fetching() or update.status["running"] or stocks.job_view().get("state") == "running")
+
+
+async def quotes_tick(now=None) -> list[str]:
+    """The last-hour refresh (23 Dec 2026): SPX and RUT quotes with VIX, VIX9D and VIX3M, once they are `last_hour_min` old.
+    Automatic chain reads went off on 18 Dec because they made Bhavik wait in the last hour. This one can't: it reads one
+    index at a time, and steps back whenever TWS is reading something he asked for. FLY chains, held stocks and ideas stay
+    on the Refresh button. Returns the indexes it read."""
+    st = state.get()
+    c, now = auto_cfg(st.settings), clock.now_et(now)
+    if not c["last_hour"] or clock.session_phase(now) != "last_hour":
+        return []
+    if st.tws is None or st.tws.ib is None or not st.tws.status.connected:
+        return []
+    done = []
+    for sym in SYMS:
+        age, tried = _age_min(a14.saved_ts(S.store_of(st)).get(sym), now), _TRIED.get(sym)
+        if (age is not None and age < c["last_hour_min"]) or (tried and (now - tried).total_seconds() < RETRY_MIN * 60):
+            continue
+        if busy():
+            break
+        try:
+            await refresh_index_chain(symbols=(sym,))
+        except HTTPException as e:
+            _TRIED[sym] = now
+            log.warning("last-hour %s quotes: %s", sym, e.detail)
+            continue
+        _TRIED.pop(sym, None)
+        done.append(sym)
+        await asyncio.sleep(0)      # a refresh that waited for this one takes the connection before the next index
+    return done
+
+
 async def auto_loop() -> None:
-    """Keeps the Index board on live quotes while the US session is open and TWS is connected."""
+    """Keeps the Index quotes from going old: the full loop when workspaces.legacy_auto_refresh is on, else only the
+    last-hour refresh."""
     while True:
         try:
             from trading_hub.system import update as _upd
             if _upd.legacy_auto(state.get().settings):   # 18 Dec: off by default (workspaces.legacy_auto_refresh)
                 await auto_tick()
+            else:
+                await quotes_tick()
         except HTTPException as e:
             log.warning("auto index chain: %s", e.detail)
         except Exception:  # noqa: BLE001 - logged; the next minute tries again

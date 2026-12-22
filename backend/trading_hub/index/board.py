@@ -459,7 +459,7 @@ def build(st, account: str | None = None, now: datetime | None = None, V: dict |
     raw += fly_rows
     rv = S.rv20(store)
     ts_r, ts_src, _, ts_v3 = vol_ratio(store, blob, "VIX", "VIX3M", V)
-    idx_age = {sym: chain_age(a14.sym_ts(blob, sym), now) for sym in SYMS}   # each index by its own fetch time
+    idx_age = {sym: clock.quote_age(a14.sym_ts(blob, sym), now) for sym in SYMS}   # each index by its own fetch time
     rows, unpriced, rejected = [], [], []
     for i, r in enumerate(raw):
         rid = f"{r['family']}-{r['sym']}-{i}"
@@ -480,9 +480,9 @@ def build(st, account: str | None = None, now: datetime | None = None, V: dict |
         if r["family"] in ("a14", "f49"):
             age = idx_age[r["sym"]]
         elif r.get("source") == "live":
-            age = chain_age(r.get("chain_ts"), now)
+            age = clock.quote_age(r.get("chain_ts"), now)
         else:
-            age = {"stale": True, "why": "FLY priced this from its model chain, not quotes: fetch chains", "short": "FLY model prices, no quotes"}
+            age = {"stale": True, "why": "FLY priced this from its model chain, not quotes: press Refresh", "short": "FLY model prices, no quotes"}
         sc = score(m, r.get("hist_day"), r["gates"], bool(r.get("blocked")), w)
         _LAST[rid] = trade
         rows.append({"id": rid, "family": r["family"], "group": GROUPS[r["family"]], "kind": FAMILY[r["family"]],
@@ -602,11 +602,9 @@ def context(st, blob, now, V: dict | None = None) -> dict:
     out["chain_ts"] = ts
     age = (now - datetime.fromisoformat(ts)).total_seconds() / 60 if ts else None
     out["chain_age_min"] = None if age is None else round(age, 1)
-    lim = 2 * float(((((st.settings or {}).get("index") or {}).get("auto") or {}).get("chain_min", 5)))
-    live_now = clock.session_phase(now) in ("open", "last_hour")
-    out["chain_behind"] = bool(live_now and (age is None or age > lim))
-    out["chain_behind_why"] = (None if not out["chain_behind"] else "no chain fetched" if age is None else
-                               f"chain is {age:.0f} min old in market hours (refreshes every {lim / 2:g} min while TWS is connected)")
+    old = clock.quote_age(ts, now)
+    out["chain_behind"] = bool(clock.session_phase(now) in ("open", "last_hour") and old["stale"])
+    out["chain_behind_why"] = old["why"] if out["chain_behind"] else None
     out["iv_pct"] = {sym: iv_percentile(store, src) for sym, src in (("SPX", "VIX"), ("RUT", "RVX"))}
     out["sizes"] = S.readiness_sizes(store)
     try:

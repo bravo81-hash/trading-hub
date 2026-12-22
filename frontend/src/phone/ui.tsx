@@ -22,9 +22,9 @@ export function Card({ title, right, children, className, onClick, grow }: { tit
   );
 }
 
-export function Pills<T extends string>({ value, options, on }: { value: T; options: { id: T; label: string; n?: number }[]; on: (v: T) => void }) {
+export function Pills<T extends string>({ value, options, on, small }: { value: T; options: { id: T; label: string; n?: number }[]; on: (v: T) => void; small?: boolean }) {
   return (
-    <nav className="ppills" role="tablist">
+    <nav className={`ppills${small ? " small" : ""}`} role="tablist">
       {options.map((o) => (
         <button key={o.id} role="tab" aria-selected={o.id === value} className={o.id === value ? "on" : ""} onClick={() => on(o.id)}>
           {o.label}{o.n ? <b className="pbadge">{o.n}</b> : null}
@@ -34,11 +34,14 @@ export function Pills<T extends string>({ value, options, on }: { value: T; opti
   );
 }
 
-/** Remembered sub-tab per screen. */
-export function useSub<T extends string>(screen: string, first: T): [T, (v: T) => void] {
-  const k = `hubPhone.sub.${screen}`;
-  const [v, setV] = useState<T>(() => (localStorage.getItem(k) as T) || first);
-  return [v, (x: T) => { localStorage.setItem(k, x); setV(x); }];
+/** Remembered sub-tab per screen. A remembered one that no longer exists falls back to the first. */
+export function useSub<T extends string>(screen: string, ids: readonly T[]): [T, (v: T) => void] {
+  const [v, setV] = useState<T>(() => subOf(screen, ids));
+  return [v, (x: T) => { localStorage.setItem(`hubPhone.sub.${screen}`, x); setV(x); window.dispatchEvent(new Event("hubphone:sub")); }];
+}
+export function subOf<T extends string>(screen: string, ids: readonly T[]): T {
+  const v = localStorage.getItem(`hubPhone.sub.${screen}`) as T;
+  return ids.includes(v) ? v : ids[0];
 }
 
 /** A list that fills its box and pages instead of scrolling. Swipe left/right or tap the dots. */

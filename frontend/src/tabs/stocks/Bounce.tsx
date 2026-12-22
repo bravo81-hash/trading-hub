@@ -1,4 +1,4 @@
-// Stocks → Bounce: the triple oversold bounce on SPY, QQQ and IWM (docs/research/BOUNCE.md, 19 Dec 2026).
+// Ideas → Stocks → Bounce: the triple oversold bounce on SPY, QQQ and IWM (docs/research/BOUNCE.md, 19 Dec 2026).
 // One card per ETF: the four tests today, the open (virtual) trade, and a model-priced call debit spread. Advice only.
 import { useMemo, useState } from "react";
 import { postJSON } from "../../ui/api";
@@ -98,10 +98,10 @@ function Card({ r }: { r: J }) {
           {day(r.as_of)}{r.live_bar ? " · forming bar (TWS)" : behind > 0 ? ` · ${behind} session${behind > 1 ? "s" : ""} behind` : ""}
         </span>
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(5, minmax(0, 1fr))", gap: 4, fontSize: 12 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 2fr) minmax(0, 1.1fr) repeat(3, minmax(0, 1fr))", gap: 4, fontSize: 11.5 }}>
         {r.tests.map((t: J) => (
           <div key={t.key} title={t.label} style={{ border: "1px solid var(--line)", borderRadius: 8, padding: "3px 6px", borderColor: t.pass ? "var(--green)" : "var(--line)" }}>
-            <div className="muted" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t.key === "trend" ? "> 200-day" : t.key === "rising50" ? "50-day rising" : t.key === "pctb" ? "%B < 0.10" : t.key === "rsi2" ? "RSI(2) < 10" : "%K(14) < 20"}</div>
+            <div className="muted" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t.key === "trend" ? "over the 200-day" : t.key === "rising50" ? "50d up" : t.key === "pctb" ? "%B<.10" : t.key === "rsi2" ? "RSI<10" : "%K<20"}</div>
             <div className="num" style={{ color: t.pass == null ? "var(--muted)" : t.pass ? "var(--green)" : "var(--text)" }}>
               {t.value == null ? <Missing why="not enough bars" /> : t.off ? "filter off" : t.key === "rising50" ? (t.pass ? "yes" : "no") : t.key === "trend" ? `${nn(t.value, 2)} vs ${nn(t.limit, 2)}` : nn(t.value, t.key === "pctb" ? 2 : 1)}
             </div>

@@ -1,11 +1,12 @@
 // Positions (chunk C1): IBKR is the truth, ONE is checked against it. Read-only.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getJSON, postJSON } from "../../ui/api";
-import { Banner, Column, FreshChip, Info, Panel, Pill, SubTabs, Tag, Tile, Tone, V } from "../../ui/components";
+import { Banner, Column, FreshChip, Info, Panel, Pill, Tag, Tile, Tone, V } from "../../ui/components";
 import { FitTable } from "../../ui/fit";
 import { day, num, pnl, signClass, timeET } from "../../ui/fmt";
-import { go, useRoute } from "../../ui/route";
+import { useRoute } from "../../ui/route";
 import { useHub } from "../../shell/context";
+import { NavSlot, useNavCounts } from "../../shell/navSlot";
 import type { Activity, Finding, Ghost, Held, ImportFile, Leg, Naming, PositionsResponse, Result, SavedImport, SavedImports, Status, Unsettled } from "./types";
 
 type Sub = "recon" | "held" | "changes" | "import" | "naming" | "cost" | "legs";
@@ -62,27 +63,14 @@ export default function PositionsTab() {
   const badNames = naming.filter((n) => !n.conforms).length;
 
   const fresh = data?.freshness ?? {};
-  const header = (
-    <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
-      <FreshChip f={fresh.ibkr_positions} label="IBKR" />
-      <FreshChip f={fresh.one_report} label="ONE" />
-      <button className="btn" onClick={checkNow} disabled={busy} title="Take a new IBKR snapshot and re-read the newest ONE report">{busy ? "Checking…" : "Check now"}</button>
-    </span>
-  );
+  useNavCounts({ "positions/recon": actionable?.length, "positions/changes": changes.length, "positions/import": files.filter((f) => f.status !== "COMPLETE").length, "positions/naming": badNames });
 
   return (
     <>
-      <Panel title="Positions" info="IBKR is the source of truth. ONE is checked against it every 30 seconds while the market is open. Nothing on this page can place an order." right={header}>
-        <SubTabs<Sub> value={sub} onChange={(s) => go("positions", s)} items={[
-          { id: "recon", label: "Reconciliation", badge: actionable?.length },
-          { id: "held", label: "By ticker" },
-          { id: "changes", label: "Changes today", badge: changes.length },
-          { id: "import", label: "ONE import file", badge: files.filter((f) => f.status !== "COMPLETE").length },
-          { id: "naming", label: "Names", badge: badNames },
-          { id: "cost", label: "Cost basis" },
-          { id: "legs", label: "IBKR legs" },
-        ]} />
-      </Panel>
+      <NavSlot>
+        <FreshChip f={fresh.one_report} label="ONE report" />
+        <button className="btn" style={{ padding: "2px 9px" }} onClick={checkNow} disabled={busy} title="Take a new IBKR snapshot and re-read the newest ONE report">{busy ? "Checking…" : "Check now"}</button>
+      </NavSlot>
 
       {err && <Banner tone="r" title="Couldn't check positions">{err}</Banner>}
       {!r && !err && <Banner tone="n" title="No snapshot yet">Press Check now once TWS is connected. Until then nothing here is known, so nothing is shown as matched.</Banner>}

@@ -68,5 +68,5 @@ def load(settings: dict, res: dict | None = None) -> dict:
     return {"source": "manual" if held else "none", "saved_at": "", "accounts": ["manual list"] if held else [],
             "rows": rows, "agg": agg, "status": "manual" if held else "missing",
             "note": ("Positions not loaded yet (TWS not connected): using stocks.positions.held_tickers." if held else
-                     "Positions not loaded yet: connect TWS (read-only) and run Positions → Check now. "
+                     "Positions not loaded yet: connect TWS (read-only) and press Refresh. "
                      "'Already held' badges are missing, not 'none held'.")}

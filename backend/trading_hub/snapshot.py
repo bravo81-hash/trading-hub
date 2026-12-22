@@ -85,6 +85,18 @@ def positions_fingerprint(res: dict | None) -> tuple | None:
     return (legs, one_fp, len(res.get("fills_today") or ()))
 
 
+def quotes_old(store, now: datetime) -> tuple:
+    """Which saved quotes have passed the age limit (clock.quote_age): SPX, RUT, then each FLY chain. In the key, so the cards
+    stop rating old quotes when they turn old, not at the next fetch. SPX and RUT can be fetched apart, so each has its own."""
+    from trading_hub.index import a14
+    try:
+        idx = a14.saved_ts(store)
+    except Exception:  # noqa: BLE001 - unreadable: no quotes
+        idx = {}
+    ts = [idx.get("SPX"), idx.get("RUT"), *(_meta(store, f"fly_chain_ts:{s}:{a}") for s in FLY for a in ("MGN", "SMSF"))]
+    return tuple(clock.quote_age(t, now)["stale"] for t in ts)
+
+
 def key(st, now: datetime | None = None) -> tuple:
     """Cheap: what the decision depends on. A new value = a new snapshot."""
     from trading_hub.index import a14
@@ -110,7 +122,7 @@ def key(st, now: datetime | None = None) -> tuple:
             _meta(store, "market_refreshed"), _meta(store, "cboe_refreshed"), fr,
             bool(getattr(tws, "connected", False)), positions_fingerprint(st.extras.get("positions")), id(st.extras.get("risk")),
             st.extras.get("positions_gen", 0), st.extras.get("risk_gen", 0), cfg,
-            id(st.con))
+            id(st.con), quotes_old(store, now))
 
 
 # ------------------------------------------------------------------ build
@@ -182,6 +194,11 @@ def get(st, now: datetime | None = None) -> Snapshot:
 
 def _r(x):
     return None if x is None else round(float(x), 3)
+
+
+def current() -> Snapshot | None:
+    """The last snapshot built, whether or not its inputs have moved since. Builds nothing."""
+    return _CUR
 
 
 def peek(st, now: datetime | None = None) -> dict | None:

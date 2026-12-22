@@ -3,7 +3,7 @@
 Why: a calendar is short the front month and long the back month, so its vega is not one number. What moves it is
 how the two months' IV move against each other: front IV falling faster than back IV helps a long calendar, front IV
 rising faster hurts it even when "IV is up" (NavigationTrading, "Calendar vs Butterfly", Dec 2026). The hub showed
-this at entry (Index → Calendars: front/back IV, contango, forward vol) but not for a trade you already hold.
+this at entry (Ideas → Index → Calendars: front/back IV, contango, forward vol) but not for a trade you already hold.
 
 For each held trade with short options in a nearer expiry and long options in a later one:
   front IV  = qty-weighted IV of the front-month shorts, back IV = of the back-month longs (same right preferred);

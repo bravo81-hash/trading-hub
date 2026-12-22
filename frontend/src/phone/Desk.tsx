@@ -7,7 +7,7 @@ import { Chip } from "./ui";
 
 declare global { interface Window { __hubDesk?: () => J } }
 
-export function Desk({ d }: { d: J }) {
+export function Desk({ d, wide }: { d: J; wide: boolean }) {
   const desk = obj(d.desk);
   const n = Object.keys(desk).length;
   window.__hubDesk = () => desk; // set before the frame loads and asks
@@ -29,7 +29,8 @@ export function Desk({ d }: { d: J }) {
     <div className="screen desk">
       <div className="deskbar tiny">
         <Chip t={n ? "ok" : "warn"}>{n ? `hub copy · ${when(d.built).split(" · ").slice(0, 2).join(" · ")}` : "no hub copy"}</Chip>
-        <span className="dim">{n ? `${(lp.trades ?? []).length} open trades, VIX gates, bars + IV for ${Object.keys(desk).filter((k) => k.includes("ohlcv")).length} tickers. Live quotes: add your Twelve Data key in the Desk's Data settings.` : "The PC hasn't sent the Desk data yet: it's added on the next hourly refresh."}</span>
+        {(wide || !n) && <span className="dim">{n ? `${(lp.trades ?? []).length} open trades, VIX gates, bars + IV for ${Object.keys(desk).filter((k) => k.includes("ohlcv")).length} tickers. Live quotes: add your Twelve Data key in the Desk's Data settings.` : "The PC hasn't sent the Desk data yet: it's added on the next hourly refresh."}</span>}
+        {!wide && <span className="dim">Unfold the phone for the whole page.</span>}
         {stale && <button className="pchip a" onClick={reload}>newer copy · reload</button>}
       </div>
       <iframe key={frameKey} className="deskframe" src="./desk.html" title="Desk" />

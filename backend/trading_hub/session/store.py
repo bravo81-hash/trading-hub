@@ -119,5 +119,5 @@ def finish(con, lock, now: datetime | None = None) -> dict:
         n = con.execute("UPDATE session_days SET finished=? WHERE day=?", (_ts(now), day)).rowcount
         con.commit()
     if not n:
-        raise LogError("no session started today: open step 1 (Check) first")
+        raise LogError("no session started today: open Today → Go / no-go first")
     return day_row(con, lock, day)

@@ -1,4 +1,4 @@
-// Session step 4: the orders from this session (tick each one once it is placed in TWS, or drop it), the checks before
+// Today › Finish the day: the orders from this session (tick each one once it is placed in TWS, or drop it), the checks before
 // you finish, the session log, and the book now against when the session started. "Finish session" closes the day.
 import type * as echarts from "echarts";
 import { useMemo, useState } from "react";
@@ -7,20 +7,18 @@ import { Banner, Missing, Pill, TwsText } from "../../ui/components";
 import type { Tone } from "../../ui/components";
 import { pnl } from "../../ui/fmt";
 import { Chart } from "../../ui/Chart";
-import { go } from "../../ui/route";
 import { tok, type J } from "../market/data";
-import { useStepKeys } from "./common";
+import { Foot, useToday, type Q } from "./ctx";
 
-type Q = { data: J | null; err: string | null; loading: boolean; reload: () => void };
 const ST: Record<string, { tone: Tone; label: string }> = {
   to_place: { tone: "a", label: "to place" }, placed: { tone: "g", label: "placed" }, dropped: { tone: "n", label: "dropped" }, passed: { tone: "n", label: "not today" },
   done: { tone: "g", label: "done" }, skipped: { tone: "a", label: "skipped" }, open: { tone: "n", label: "reopened" } };
 const MARK: Record<string, string> = { ok: "✓", warn: "!", fail: "✕", missing: "?" };
 
-export function Wrap({ q, onChange }: { q: Q; onChange: () => void }) {
+export function Wrap({ q }: { q: Q }) {
+  const { changed: onChange, go } = useToday();
   const d: J = q.data;
   const [msg, setMsg] = useState<string | null>(null);
-  useStepKeys({}, []);
   if (!d) return <div className="panel"><Missing why={q.err ?? "loading"} /> {q.err ?? "Loading the session log…"}</div>;
   const entries: J[] = d.entries ?? [];
   const orders = entries.filter((e) => e.kind === "entry" && e.status !== "passed");
@@ -29,14 +27,14 @@ export function Wrap({ q, onChange }: { q: Q; onChange: () => void }) {
   const finish = () => postJSON("/api/session/finish").then(() => { setMsg(null); onChange(); }).catch((x) => setMsg(x.message));
   const open = d.ends.filter((x: J) => x.state !== "ok").length;
   return (
-    <div className="sx-body" style={{ gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gridTemplateRows: "auto minmax(0, 1fr) auto" }}>
+    <div className="td-body" style={{ gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gridTemplateRows: "auto minmax(0, 1fr) auto" }}>
       <div style={{ gridColumn: "1 / 3" }}>
-        {d.staging_enabled ? <Banner tone="b" title="Staging is on">Orders sent from Index or step 3 wait on the Stage tab for your confirm; you still press Transmit in TWS. <a onClick={() => go("stage")}>Open Stage →</a></Banner>
-          : <Banner tone="a" title="Staging is off until the cutover week ends">The hub sends no orders. Copy each order into TWS, then tick it here.</Banner>}
+        {d.staging_enabled ? <Banner tone="b" title="Staging is on">Tickets wait for your confirm under Stage; you still press Transmit in TWS. <a onClick={() => go("today/stage")}>Open Stage →</a></Banner>
+          : <Banner tone="a" title="Staging is switched off">The hub sends no orders. Copy each order into TWS, then tick it here.</Banner>}
       </div>
       <div className="panel" style={{ display: "flex", flexDirection: "column", gap: 6, minHeight: 0, overflow: "hidden" }}>
         <div className="ph"><h3>New orders from this session</h3><span className="muted" style={{ fontSize: 11.5 }}>{orders.filter((e) => e.status === "placed").length} placed · {orders.filter((e) => e.status === "to_place").length} to place</span></div>
-        {!orders.length && <div className="muted">No new entries added today. Closes from step 2 are in the log on the right.</div>}
+        {!orders.length && <div className="muted">No new entries added today. Closed trades are in the log on the right.</div>}
         {orders.slice(0, 4).map((e) => (
           <div key={e.key} className="card" style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr) auto", gap: "4px 10px", alignItems: "center" }}>
             <Pill tone={ST[e.status]?.tone ?? "n"}>{ST[e.status]?.label ?? e.status}</Pill>
@@ -59,9 +57,9 @@ export function Wrap({ q, onChange }: { q: Q; onChange: () => void }) {
         </div>
       </div>
       <div className="panel" style={{ display: "flex", flexDirection: "column", gap: 6, minHeight: 0, overflow: "hidden" }}>
-        <div className="ph"><h3>Session log</h3><span className="muted" style={{ fontSize: 11.5 }}>{d.day ? `started ${String(d.day.started).slice(11, 16)} ET` : "starts when you open step 1 in market hours"}</span></div>
+        <div className="ph"><h3>Session log</h3><span className="muted" style={{ fontSize: 11.5 }}>{d.day ? `started ${String(d.day.started).slice(11, 16)} ET` : "starts when you open Today in market hours"}</span></div>
         <div className="sx-log" style={{ maxHeight: "40%", overflow: "hidden" }}>
-          {d.day?.verdict && <div><span className="muted num">{String(d.day.started).slice(11, 16)}</span><span>Check: <b>{d.day.verdict.label}</b></span><Pill tone="n">auto</Pill></div>}
+          {d.day?.verdict && <div><span className="muted num">{String(d.day.started).slice(11, 16)}</span><span>Go / no-go: <b>{d.day.verdict.label}</b></span><Pill tone="n">auto</Pill></div>}
           {entries.slice(-7).map((e) => (
             <div key={`${e.kind}${e.key}`} title={e.note ?? ""}><span className="muted num">{String(e.ts).slice(11, 16)}</span>
               <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{e.label}{e.note ? <span className="muted"> · “{e.note}”</span> : null}</span>
@@ -70,12 +68,10 @@ export function Wrap({ q, onChange }: { q: Q; onChange: () => void }) {
         </div>
         <Book start={d.book_start} now={d.book_now} />
       </div>
-      <div className="sx-next" style={{ gridColumn: "1 / 3" }}>
-        <span className="keys">{msg ? <span className="dn">{msg}</span> : d.day?.finished ? `Session finished at ${String(d.day.finished).slice(11, 16)} ET.` : "Every due trade done or skipped with a note, every order placed or dropped, then finish."}</span>
-        <span style={{ flex: 1 }} />
-        <button className="btn" onClick={() => go("session", "enter")}>Back to entries</button>
-        <button className="go grn" onClick={finish} disabled={!d.day}>{d.day?.finished ? "Finished ✓" : "Finish session"}</button>
-      </div>
+      <div style={{ gridColumn: "1 / 3" }}><Foot>
+        <button className="go grn" onClick={finish} disabled={!d.day || !!d.day.finished}>{d.day?.finished ? `Finished at ${String(d.day.finished).slice(11, 16)} ET ✓` : "Finish the day"}</button>
+        <span className="note">{msg ? <span className="dn">{msg}</span> : d.day?.finished ? "" : !d.day ? "The day's log starts when you open Today in market hours." : open ? `${open} thing${open > 1 ? "s" : ""} on the checklist still open: you can finish anyway` : "Everything is closed off."}</span>
+      </Foot></div>
     </div>
   );
 }

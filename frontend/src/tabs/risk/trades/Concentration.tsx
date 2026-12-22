@@ -78,7 +78,7 @@ export default function ConcentrationView() {
               </tr>))}
             </tbody>
           </table>
-          <div className="muted" style={{ marginTop: "auto", fontSize: 12 }}>Open Stocks → Macro for levels <Tag kind="heuristic" /></div>
+          <div className="muted" style={{ marginTop: "auto", fontSize: 12 }}>Open Ideas → Market → Macro ETFs for levels <Tag kind="heuristic" /></div>
         </div>
       </div>
     </div>

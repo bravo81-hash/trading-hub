@@ -30,11 +30,11 @@ STEPS = [  # key, label, what it feeds, needs TWS
     ("heads", "Heads-up: events, futures, leaders", "Web · Desk → Heads-up", False),
     ("flex", "IBKR statements (Flex)", "IBKR Flex · P&L history, deposits", False),
     ("index_chain", "Index chain (SPX, RUT, VIX)", "TWS · Index A14, F49, board", True),
-    ("held_chains", "Held stocks' option chains", "TWS · Stocks → Held & rolls, Chains chip", True),  # ~4 min, 14 names; 9 Dec: before FLY (10+ min)
+    ("held_chains", "Held stocks' option chains", "TWS · Book → Stocks held, Chains chip", True),  # ~4 min, 14 names; 9 Dec: before FLY (10+ min)
     ("fly_chains", "FLY chains (fly, put BWB, calendars)", "TWS · Index FLY cards, strategy map", True),
-    ("macro", "Macro bars", "Web · Stocks → Macro", False),
-    ("expected", "Expected moves (ATM straddles)", "TWS · Market → Volatility", True),  # a few minutes
-    ("find", "Stocks: Find ideas (scan + structures)", "TWS · Stocks → Ideas", True),   # last: ~18 min
+    ("macro", "Macro bars", "Web · Ideas → Market → Macro ETFs", False),
+    ("expected", "Expected moves (ATM straddles)", "TWS · Ideas → Market → Expected moves", True),  # a few minutes
+    ("find", "Stocks: Find ideas (scan + structures)", "TWS · Ideas → Stocks → Ideas", True),   # last: ~18 min
 ]
 
 # 8 Dec 2026: "Refresh all" scopes. Quick = what changes during a session (about a minute or two); Everything adds the
@@ -166,7 +166,7 @@ async def _run_step(key: str) -> dict:
         await stocks.post_find(stocks.FindIn(account=_acct()))
         j = stocks.job_view()
         mins = round((j.get("typical_s") or 1050) / 60)
-        return {"detail": f"started on the hub, about {mins} min; Stocks → Ideas shows its progress"}
+        return {"detail": f"started on the hub, about {mins} min; Ideas → Stocks → Ideas shows its progress"}
     if key == "flex":
         from trading_hub.core import calendar as nyse
         from trading_hub.pnl import flex
@@ -310,7 +310,7 @@ def next_auto(st, now: datetime | None = None) -> datetime | None:
 
 
 def ideas_behind(st, now: datetime | None = None) -> bool:
-    """True when Stocks → Ideas is missing or its newest candle is behind the last finished session (11 Dec: on 10 Dec
+    """True when Ideas → Stocks → Ideas is missing or its newest candle is behind the last finished session (11 Dec: on 10 Dec
     ASO's drawer showed the 9 Dec close all day: Find ideas had run once at 05:32 ET and nothing ran it again)."""
     from trading_hub.api.stocks import built_freshness
     box = st.extras.get("stocks") or {}
@@ -327,7 +327,7 @@ def full_keys(st, now: datetime | None = None) -> list[str]:
     keys = list(SCOPES["startup"])
     try:
         from trading_hub.api import stocks
-        running = bool(stocks.job_view().get("running"))
+        running = bool(stocks.job_view().get("state") == "running")
     except Exception:  # noqa: BLE001
         running = False
     if not running and ideas_behind(st, now):
@@ -341,7 +341,7 @@ INTRADAY_EVERY_MIN = 120    # then again when the build is this old (settings: s
 
 
 def ideas_intraday_due(st, now: datetime | None = None) -> bool:
-    """11 Dec 2026 (one verdict): in market hours Stocks → Ideas must be built on today's forming bar. XLE showed the
+    """11 Dec 2026 (one verdict): in market hours Ideas → Stocks → Ideas must be built on today's forming bar. XLE showed the
     10 Dec candle all through the 11 Dec session: Find ideas only ran before the open and after the close. Due when the
     session has run INTRADAY_FIRST_MIN minutes and the ideas lack today's bar or were built INTRADAY_EVERY_MIN+ ago;
     never while a build runs, and at most once an hour if a run fails to bring today's bar."""
@@ -357,7 +357,7 @@ def ideas_intraday_due(st, now: datetime | None = None) -> bool:
         return False
     try:
         from trading_hub.api import stocks
-        if stocks.job_view().get("running"):
+        if stocks.job_view().get("state") == "running":
             return False
     except Exception:  # noqa: BLE001
         return False
@@ -454,6 +454,17 @@ async def loop() -> None:
         await asyncio.sleep(15 if not _auto["boot_done"] else 60)
 
 
+def auto_words(st) -> dict:
+    """What updates without being asked, in plain words. The full timer is off since 18 Dec 2026 unless
+    workspaces.legacy_auto_refresh is on; the pages kept promising a "next automatic" update that never came."""
+    from trading_hub.api import index
+    if legacy_auto(st.settings) and cfg(st.settings)["enabled"]:
+        return {"timer": True, "text": "Everything updates on the timer, and when you press Refresh."}
+    last = index.auto_cfg(st.settings)["last_hour"]
+    return {"timer": False, "text": "Positions, risk and P&L update by themselves while TWS is connected."
+            + (" So do SPX, RUT and VIX quotes in the last hour." if last else "") + " Everything else waits for Refresh."}
+
+
 def payload(st) -> dict:
     base = dict(status)
     if not base["steps"]:
@@ -466,6 +477,7 @@ def payload(st) -> dict:
     base["tab_steps"] = TAB_STEPS
     built = ((st.extras.get("stocks") or {}).get("structurer") or {}).get("at_iso")
     base["find_built"] = built   # "Everything" nudges with how old the Ideas build is
-    nxt = next_auto(st)
-    return {**base, "every": cfg(st.settings), "next_auto": nxt.isoformat(timespec="seconds") if nxt else None,
+    auto = auto_words(st)
+    nxt = next_auto(st) if auto["timer"] else None
+    return {**base, "every": cfg(st.settings), "auto": auto, "next_auto": nxt.isoformat(timespec="seconds") if nxt else None,
             "session": clock.session_phase()}

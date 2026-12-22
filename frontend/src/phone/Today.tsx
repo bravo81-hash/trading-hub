@@ -1,18 +1,24 @@
-import { asOf } from "./asof";
+// Today on the phone, the same three questions as on the PC: what needs me, go or no-go, what is coming. The list is the PC's
+// list for the last hour; a flag from here joins it there (todo.ts). Nothing on the phone trades.
+import { useState } from "react";
 import { day, money, pct, pnl, signClass } from "../ui/fmt";
+import { HeldSheet, TradeDetail } from "./Book";
 import { Chart, css } from "./chart";
 import type { J } from "./data";
-import { ago, arr, isNum, obj, sum, when } from "./h";
-import { Card, Chip, Dot, Limit, MISSING, Stat } from "./ui";
+import { arr, isNum, obj, sum, tradeTitle, when } from "./h";
+import { GoNoGo } from "./Ideas";
+import { Events } from "./Market";
+import { todo, Todo } from "./todo";
+import { Card, Chip, Dot, Limit, MISSING, Paged, Pills, Sheet, Stat, useSub } from "./ui";
 
-type P = { d: J; wide: boolean; go: (s: string, sub?: string) => void; pending: number };
+type P = { d: J; wide: boolean; go: (s: string, sub?: string) => void; flagged: Set<string>; onNote: (ref: string, kind?: "note" | "flag") => void };
 
 export function dailyTotals(d: J): { d: string; v: number | null }[] {
   const names: string[] = arr(d.pnl?.names);
   return arr(d.pnl?.days).map((r) => ({ d: r.d, v: sum(names.map((n) => r[n])) }));
 }
 
-export function Today({ d, wide, go, pending }: P) {
+function Do({ d, wide, go, flagged, onNote }: P) {
   const accts = arr(d.pnl?.accounts);
   const nav = sum(accts.map((a) => a.nav)), chg = sum(accts.map((a) => a.nav_change));
   const prior = sum(accts.map((a) => a.prior_nav));
@@ -20,11 +26,8 @@ export function Today({ d, wide, go, pending }: P) {
   const days = dailyTotals(d).slice(-30);
   const weeks = arr(d.pnl?.weeks).map((w) => ({ k: w.key, v: sum(Object.values(obj(w.acct)).map((a: J) => a.end_nav)) }));
   const v = obj(d.decision?.verdict), vol = obj(d.decision?.vol), lim = obj(d.decision?.gates?.limits);
-  const trades = arr(d.trades);
-  const planCounts: Record<string, { n: number; act: string }> = {};
-  // the hub's Session > Manage rule: a plan with priority 1-2 acts today; the rest are holds
-  trades.forEach((t) => { const p = t.plan; if (p?.label && (p.pri ?? (p.act === "hold" ? 9 : 2)) <= 2) { planCounts[p.label] = { n: (planCounts[p.label]?.n ?? 0) + 1, act: p.act }; } });
-  const held = obj(d.stocks?.held_counts);
+  const list = todo(d, flagged);
+  const [sel, setSel] = useState<Todo | null>(null);
   const events = [
     ...arr(d.heads?.macro).map((m) => ({ at: m.date, what: m.title, imp: m.importance, kind: "macro" })),
     ...arr(d.heads?.earnings).map((e) => ({ at: e.when, what: `${e.sym} earnings (${e.session ?? ""})`, imp: e.top ? 2 : 1, kind: "earn" })),
@@ -57,42 +60,37 @@ export function Today({ d, wide, go, pending }: P) {
   );
 
   const verdict = (
-    <Card title="Next session" right={<span className="dim">{v.size ?? ""}</span>} className={`verdict t-${v.tone ?? "n"}`} onClick={() => go("plan", "verdict")}>
-      <div className="vlabel"><Dot t={v.tone} /> {v.label ?? "No verdict from the PC"}</div>
-      <p className="vwhy">{v.why ?? ""}</p>
-      <div className="limits">
+    <Card title="Go / no-go" right={<button className="plink">Checks ›</button>} className={`verdict t-${v.tone ?? "n"}`} onClick={() => go("today", "check")}>
+      <div className="vlabel"><Dot t={v.tone} /> {v.label ?? "No verdict from the PC"}{v.size && <span className="dim tiny">{v.size}</span>}</div>
+      <p className={wide ? "vwhy" : "vwhy two"}>{v.why ?? ""}</p>
+      {wide && <div className="limits">
         <Limit label="VIX / VIX3M" value={vol.term} limit={lim.term ?? 0.9} hard={lim.term_hard ?? 1} />
         <Limit label="VIX9D / VIX" value={vol.front} limit={lim.front ?? 0.96} />
-      </div>
-      <div className="vix-row num">VIX {vol.vix ?? MISSING} · VIX3M {vol.vix3m ?? MISSING} · VIX9D {vol.vix9d ?? MISSING} <span className="dim">({vol.src ?? "?"})</span></div>
+      </div>}
     </Card>
   );
 
+  const expiring = arr(d.risk?.expiring).length, unpriced = arr(d.unpriced).length;
   const needs = (
-    <Card title="Needs you" right={<button className="plink" onClick={() => go("book", "trades")}>Trades ›</button>}>
-      <div className="needs">
-        {Object.entries(planCounts).sort((a, b) => b[1].n - a[1].n).slice(0, 4).map(([k, x]) => (
-          <Chip key={k} t={x.act === "marks" ? "warn" : "act"} onClick={() => go("book", "trades")}>{k} ×{x.n}</Chip>
-        ))}
-        {(held.act ?? 0) > 0 && <Chip t="act" onClick={() => go("book", "stocks")}>Stock exits ×{held.act}</Chip>}
-        {(held.review ?? 0) > 0 && <Chip t="review" onClick={() => go("book", "stocks")}>Stock reviews ×{held.review}</Chip>}
-        {(held.rules ?? 0) > 0 && <Chip t="act" onClick={() => go("book", "stocks")}>Stock trade rules ×{held.rules}</Chip>}
-        {arr(d.risk?.expiring).length > 0 && <Chip t="warn" onClick={() => go("book", "greeks")}>Expiring ≤7d ×{arr(d.risk?.expiring).length}</Chip>}
-        {arr(d.unpriced).length > 0 && <Chip t="warn">Unpriced trades ×{arr(d.unpriced).length}</Chip>}
-        {pending > 0 && <Chip t="n">Notes waiting to send ×{pending}</Chip>}
-        {Object.keys(planCounts).length + (held.act ?? 0) + (held.review ?? 0) + (held.rules ?? 0) + arr(d.risk?.expiring).length + arr(d.unpriced).length + pending === 0 && <span className="dim">Nothing due: every plan says hold.</span>}
-      </div>
+    <Card title={`Needs you${list.length ? ` · ${list.length}` : ""}`} right={<button className="plink" onClick={() => go("book", "trades")}>All trades ›</button>} grow>
+      <Paged items={list} rowH={52} render={(x) => (
+        <div key={`${x.kind}-${x.id}`} className="need" onClick={() => setSel(x)}>
+          <div className="tr-top"><b>{x.kind === "trade" ? tradeTitle(x.ref) : x.id}</b><Chip t={x.tone}>{x.label}</Chip>
+            <button className={x.flagged ? "flagb on" : "flagb"} aria-label={x.flagged ? "Flagged for the last hour" : "Flag for the last hour"} disabled={x.flagged} onClick={(e) => { e.stopPropagation(); onNote(x.id, "flag"); }}>⚑</button></div>
+          <div className="tr-bot"><span className="dim">{x.why}</span>{x.kind === "trade" && <span className={`num ${signClass(x.pnl)}`}>{pnl(x.pnl) ?? MISSING}</span>}</div>
+        </div>
+      )} empty="Nothing due: every plan says hold." />
+      {(expiring > 0 || unpriced > 0) && <div className="needs">
+        {expiring > 0 && <Chip t="warn" onClick={() => go("book", "greeks")}>{expiring} expiring within 7 days</Chip>}
+        {unpriced > 0 && <Chip t="warn">{unpriced} without a price</Chip>}
+      </div>}
     </Card>
   );
 
   const ev = (
-    <Card title="Coming up" right={<button className="plink" onClick={() => go("market", "calendar")}>Calendar ›</button>} grow={wide}>
-      <ul className="events">
-        {events.slice(0, wide ? 6 : 3).map((e, i) => (
-          <li key={i}><Dot t={e.imp >= 2 ? "act" : e.imp >= 1 ? "warn" : "n"} /><div><b>{e.what}</b><span className="dim">{when(e.at)}</span></div></li>
-        ))}
-        {events.length === 0 && <li className="dim">No events in the PC's feed.</li>}
-      </ul>
+    <Card className="nextev" onClick={() => go("today", "events")}>
+      {events[0] ? <><Dot t={events[0].imp >= 2 ? "act" : "warn"} /><b>{events[0].what}</b><span className="dim tiny">{when(events[0].at).split(" · ").slice(0, 2).join(" · ")}</span></> : <span className="dim">No events in the PC's feed.</span>}
+      <span className="spacer" /><button className="plink">Events ›</button>
     </Card>
   );
 
@@ -119,39 +117,35 @@ export function Today({ d, wide, go, pending }: P) {
     </Card>
   );
 
+  const it = sel && list.find((x) => x.kind === sel.kind && x.id === sel.id);
+  const sheet = (
+    <Sheet open={!!it} onClose={() => setSel(null)} title={it ? (it.kind === "trade" ? tradeTitle(it.ref) : it.id) : ""}>
+      {it?.kind === "trade" && <TradeDetail t={it.ref} onNote={onNote} flagged={flagged} />}
+      {it?.kind === "stock" && <HeldSheet r={it.ref} d={d} onNote={onNote} flagged={flagged} />}
+    </Sheet>
+  );
+
   return wide ? (
     <div className="grid2">
-      <div className="col">{hero}{curve}</div>
-      <div className="col">{verdict}{tiles}{needs}{ev}</div>
+      <div className="col fill">{verdict}{needs}{ev}</div>
+      <div className="col fill">{hero}{tiles}{curve}</div>
+      {sheet}
     </div>
   ) : (
-    <div className="col">{hero}{verdict}{needs}{ev}{curve}</div>
+    <div className="col fill">{verdict}{needs}{ev}{hero}{sheet}</div>
   );
 }
 
-/** Under the top bar whenever this screen shows positions, P&L or Greeks that weren't read with the copy. */
-export function AsOfStrip({ d, screen }: { d: J; screen: string }) {
-  const a = asOf(d, screen);
-  if (!a) return null;
-  return (
-    <div className="psync asof warn" title={a.why ?? undefined}>
-      <Dot t="warn" />
-      <span>{a.at ? <><b>Positions and Greeks as of {when(a.at).split(" · ").slice(0, 2).join(", ")}</b> ({ago(a.at)})</> : <b>Some figures are missing</b>}</span>
-      {!a.at && a.why && <span className="err">· {a.why}</span>}
-    </div>
-  );
-}
+export const TODAY = ["do", "check", "events"] as const;
 
-export function SyncBar({ d, from, err, onRefresh, busy }: { d: J; from: string; err?: string; onRefresh: () => void; busy: boolean }) {
-  const stale = d?.built ? (Date.now() - new Date(d.built).getTime()) / 3600e3 : 99;
-  const t = from === "demo" ? "n" : err || stale > 26 ? "warn" : "ok";
+export function Today(p: P) {
+  const [s, set] = useSub("today", TODAY);
   return (
-    <div className={`psync ${t}`} onClick={onRefresh}>
-      <Dot t={t} />
-      <span>{from === "demo" ? "Demo data · not paired" : <>PC copy {ago(d?.built)}{d?.hub?.tws ? ` · TWS was ${d.hub.tws}` : ""}</>}</span>
-      {err && <span className="err">· {err}</span>}
-      <span className="spacer" />
-      <span className={busy ? "spin" : ""}>↻</span>
+    <div className="screen">
+      <Pills value={s} on={set} options={[{ id: "do", label: "To do", n: todo(p.d, p.flagged).length }, { id: "check", label: "Go / no-go" }, { id: "events", label: "Events" }]} />
+      {s === "do" && <Do {...p} />}
+      {s === "check" && <GoNoGo d={p.d} wide={p.wide} />}
+      {s === "events" && <Events d={p.d} wide={p.wide} />}
     </div>
   );
 }

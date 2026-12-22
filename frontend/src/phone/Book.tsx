@@ -5,7 +5,7 @@ import type { J } from "./data";
 import { ago, arr, isNum, lots, obj, short, tradeTitle } from "./h";
 import { Bullet, Card, Chip, Dot, MISSING, Paged, Pills, Sheet, Stat, useSub } from "./ui";
 
-type P = { d: J; wide: boolean; onNote: (ref: string, kind?: "note" | "flag") => void };
+type P = { d: J; wide: boolean; flagged: Set<string>; onNote: (ref: string, kind?: "note" | "flag") => void };
 const STEP_COLORS = ["--blue", "--teal", "--violet", "--amber", "--red"];
 
 export function RiskGraph({ t }: { t: J }) {
@@ -44,12 +44,12 @@ export function RiskGraph({ t }: { t: J }) {
   );
 }
 
-function TradeRow({ t, sel, onClick }: { t: J; sel: boolean; onClick: () => void }) {
+function TradeRow({ t, sel, flag, onClick }: { t: J; sel: boolean; flag: boolean; onClick: () => void }) {
   const p = obj(t.plan);
   return (
     <div className={`trow${sel ? " sel" : ""}`} onClick={onClick}>
       <div className="tr-top">
-        <b>{tradeTitle(t)}</b>
+        <b>{flag && <span className="flagged">⚑</span>}{tradeTitle(t)}</b>
         <span className={`num ${signClass(t.pnl_now)}`}>{pnl(t.pnl_now) ?? MISSING}</span>
       </div>
       <Bullet value={t.total_pct} stop={p.stop} decide={p.decide} tp={p.tp} />
@@ -62,7 +62,7 @@ function TradeRow({ t, sel, onClick }: { t: J; sel: boolean; onClick: () => void
   );
 }
 
-export function TradeDetail({ t, onNote }: { t: J; onNote: P["onNote"] }) {
+export function TradeDetail({ t, onNote, flagged }: { t: J; onNote: P["onNote"]; flagged: Set<string> }) {
   const p = obj(t.plan), g = obj(t.greeks);
   const [tab, setTab] = useState<"graph" | "plan" | "legs">("graph");
   return (
@@ -100,14 +100,15 @@ export function TradeDetail({ t, onNote }: { t: J; onNote: P["onNote"] }) {
         )}
       </div>
       <div className="tactions">
-        <button className="pbtn" onClick={() => onNote(t.id, "flag")}>⚑ Flag for next session</button>
+        {flagged.has(t.id) ? <span className="pbtn on">⚑ Flagged</span>
+          : <button className="pbtn primary" onClick={() => onNote(t.id, "flag")}>⚑ Flag for last hour</button>}
         <button className="pbtn" onClick={() => onNote(t.id, "note")}>✎ Note</button>
       </div>
     </div>
   );
 }
 
-function Trades({ d, wide, onNote }: P) {
+function Trades({ d, wide, onNote, flagged }: P) {
   const ts = arr(d.trades);
   const [acct, setAcct] = useState("All");
   const [sel, setSel] = useState<string | null>(wide && ts[0] ? ts[0].id : null);
@@ -119,11 +120,11 @@ function Trades({ d, wide, onNote }: P) {
     <div className="col fill">
       <div className="rowx"><Pills value={acct} on={setAcct} options={accts.map((a) => ({ id: a, label: a }))} />
         <span className="dim tiny">{shown.length} trades · {pnl(shown.reduce((s, t) => s + (t.pnl_now ?? 0), 0))}</span></div>
-      <Paged items={shown} rowH={74} render={(t) => <TradeRow key={t.id} t={t} sel={t.id === sel} onClick={() => setSel(t.id)} />} empty="No trades in the PC copy." />
+      <Paged items={shown} rowH={74} render={(t) => <TradeRow key={t.id} t={t} sel={t.id === sel} flag={flagged.has(t.id)} onClick={() => setSel(t.id)} />} empty="No trades in the PC copy." />
     </div>
   );
-  if (wide) return <div className="split">{list}<Card title={cur ? cur.name : "Pick a trade"} grow>{cur && <TradeDetail t={cur} onNote={onNote} />}</Card></div>;
-  return <>{list}<Sheet open={!!cur} onClose={() => setSel(null)} title={cur ? tradeTitle(cur) : ""}>{cur && <TradeDetail t={cur} onNote={onNote} />}</Sheet></>;
+  if (wide) return <div className="split">{list}<Card title={cur ? cur.name : "Pick a trade"} grow>{cur && <TradeDetail t={cur} onNote={onNote} flagged={flagged} />}</Card></div>;
+  return <>{list}<Sheet open={!!cur} onClose={() => setSel(null)} title={cur ? tradeTitle(cur) : ""}>{cur && <TradeDetail t={cur} onNote={onNote} flagged={flagged} />}</Sheet></>;
 }
 
 function Greeks({ d, wide }: P) {
@@ -247,7 +248,7 @@ function Stand({ t }: { t: J }) {
   );
 }
 
-function HeldSheet({ r, d }: { r: J; d: J }) {
+export function HeldSheet({ r, d, onNote, flagged }: { r: J; d: J; onNote: P["onNote"]; flagged: Set<string> }) {
   const [k, setK] = useState(0);
   const ts = arr(r.trades), t = ts[Math.min(k, ts.length - 1)];
   const warns = [...arr(r.flags), ...arr(r.warnings)];
@@ -263,11 +264,14 @@ function HeldSheet({ r, d }: { r: J; d: J }) {
       </>}
       {tab === "warn" && (warns.length ? <ul className="rules">{warns.map((w, i) => <li key={i}><Dot t={w.level === "missing" ? "n" : "act"} /><span>{w.text}</span></li>)}</ul>
         : <div className="pempty">No earnings, ex-dividend or in-the-money put warnings.</div>)}
+      <span className="spacer" />
+      <div className="tactions">{flagged.has(r.ticker) ? <span className="pbtn on">⚑ Flagged</span> : <button className="pbtn primary" onClick={() => onNote(r.ticker, "flag")}>⚑ Flag for last hour</button>}
+        <button className="pbtn" onClick={() => onNote(r.ticker, "note")}>✎ Note</button></div>
     </div>
   );
 }
 
-function Stocks({ d, wide }: P) {
+function Stocks({ d, wide, onNote, flagged }: P) {
   const [sel, setSel] = useState<string | null>(null);
   const rows = arr(d.stocks?.held);
   const order: Record<string, number> = { act: 0, review: 1, hold: 2 };
@@ -281,7 +285,7 @@ function Stocks({ d, wide }: P) {
       <div className="rowx">{counts.map(([k, v]) => <Chip key={k} t={k}>{k} {String(v)}</Chip>)}<span className="dim tiny">{d.stocks?.held_at ?? ""}</span></div>
       <Paged items={rows} rowH={wide ? 96 : 104} cols={wide ? 2 : 1} render={(r) => (
         <div key={r.ticker} className={`srow s-${r.status}`} role="button" onClick={() => setSel(r.ticker)}>
-          <div className="tr-top"><b>{r.ticker}</b><Chip t={r.status}>{r.label ?? r.status}</Chip><span className="num">{num(r.close, 2)}</span></div>
+          <div className="tr-top"><b>{flagged.has(r.ticker) && <span className="flagged">⚑</span>}{r.ticker}</b><Chip t={r.status}>{r.label ?? r.status}</Chip><span className="num">{num(r.close, 2)}</span></div>
           <Ladder r={r} />
           <div className="sfoot">
             {fired(r) > 0 && <Chip t="act">Rule fired</Chip>}
@@ -291,13 +295,15 @@ function Stocks({ d, wide }: P) {
         </div>
       )} empty="No held stock or ETF positions in the PC copy." />
       <div className="dim tiny">{d.stocks?.held_basis ?? ""}</div>
-      <Sheet open={!!cur} onClose={() => setSel(null)} title={cur?.ticker ?? ""}>{cur && <HeldSheet key={cur.ticker} r={cur} d={d} />}</Sheet>
+      <Sheet open={!!cur} onClose={() => setSel(null)} title={cur?.ticker ?? ""}>{cur && <HeldSheet key={cur.ticker} r={cur} d={d} onNote={onNote} flagged={flagged} />}</Sheet>
     </div>
   );
 }
 
+export const BOOK = ["trades", "greeks", "whatif", "stocks"] as const;
+
 export function Book(p: P) {
-  const [s, setSub] = useSub<"trades" | "greeks" | "whatif" | "stocks">("book", "trades");
+  const [s, setSub] = useSub("book", BOOK);
   return (
     <div className="screen">
       <Pills value={s} on={setSub} options={[{ id: "trades", label: "Trades", n: arr(p.d.trades).length }, { id: "greeks", label: "Greeks" }, { id: "whatif", label: "What-if" }, { id: "stocks", label: "Stocks", n: obj(p.d.stocks?.held_counts).act }]} />

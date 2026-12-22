@@ -1,6 +1,6 @@
 // Exit plans for stocks (docs/research/EXITS.md, approved 5 Dec 2026): the plan on a scanner pass (Ideas → Exit plan) and
 // a status per held ticker (Held plans). Kept light: one line per decision, the reasoning sits in tooltips and in
-// Session → Brief → Rules. Advice only: nothing here places an order.
+// Today → Rules. Advice only: nothing here places an order.
 import { useEffect, useMemo, useState } from "react";
 import { Info, Missing, Pill, Tag, Tile, type Tone } from "../../ui/components";
 import { num } from "../../ui/fmt";
@@ -66,7 +66,7 @@ export function ExitPlan({ ticker, state }: { ticker: string; state?: string | n
   );
 }
 
-/** Stocks → Held plans: one row per held stock/ETF with its status, line and drivers. Paged, no scrolling. */
+/** Book → Stocks held → Exit plans: one row per held stock/ETF with its status, line and drivers. Paged, no scrolling. */
 export function HeldPlans() {
   const g = useGet<J>("/api/stocks/held-plans");
   const d = g.data;
@@ -130,8 +130,8 @@ export function HeldPlans() {
 
 const fired = (r: J) => ((r.trades ?? []) as J[]).filter((t) => t.state === "fired").length;
 
-function HeldDetail({ r, why, at }: { r: J; why?: string | null; at?: string | null }) {
-  const [tab, setTab] = useState<"trade" | "stock">((r.trades ?? []).length ? "trade" : "stock");
+/** Name, structures, status, why, and what fired: the top of a held stock's detail. */
+export function HeldTop({ r }: { r: J }) {
   const s = STATUS[r.status] ?? STATUS.missing;
   return (
     <>
@@ -144,12 +144,13 @@ function HeldDetail({ r, why, at }: { r: J; why?: string | null; at?: string | n
       {r.early && <div className="wa" style={{ fontSize: 12.5 }}>{r.early}</div>}
       {(r.flags ?? []).map((f: J, k: number) => <div key={k} className="dn" style={{ fontSize: 12.5 }}>● {f.text}</div>)}
       {(r.warnings ?? []).map((w: J, k: number) => <div key={`w${k}`} className={w.level === "warn" ? "dn" : "muted"} style={{ fontSize: 12 }} title={w.tag}>{w.level === "warn" ? "⚠" : "?"} {w.text}</div>)}
-      <div className="itabs">
-        <button className={tab === "trade" ? "on" : ""} onClick={() => setTab("trade")}>Where it stands</button>
-        <button className={tab === "stock" ? "on" : ""} onClick={() => setTab("stock")}>Levels & drivers</button>
-      </div>
-      {tab === "trade" && <TradeStand trades={r.trades ?? []} why={why} at={at} />}
-      {tab === "stock" && <>
+    </>
+  );
+}
+
+export function HeldLevels({ r }: { r: J }) {
+  return (
+    <>
       {r.close != null && <div className="tiles compact" style={{ gridTemplateColumns: "repeat(4, minmax(0, 1fr))" }}>
         <Tile label={r.early ? "Price before the close" : "Close"} value={px(r.close)} sub={r.date} />
         <Tile label="20 / 50 / 200" value={[r.ma20, r.ma50, r.ma200].map((x: number | null) => (x == null ? "—" : num(x, 0))).join(" / ")} />
@@ -160,7 +161,20 @@ function HeldDetail({ r, why, at }: { r: J; why?: string | null; at?: string | n
         How the structure gets out <Info text={(r.rules as string[]).join(" ")} />
       </div>}
       <Drivers d={r.drivers} rows={7} />
-      </>}
+    </>
+  );
+}
+
+function HeldDetail({ r, why, at }: { r: J; why?: string | null; at?: string | null }) {
+  const [tab, setTab] = useState<"trade" | "stock">((r.trades ?? []).length ? "trade" : "stock");
+  return (
+    <>
+      <HeldTop r={r} />
+      <div className="itabs">
+        <button className={tab === "trade" ? "on" : ""} onClick={() => setTab("trade")}>Where it stands</button>
+        <button className={tab === "stock" ? "on" : ""} onClick={() => setTab("stock")}>Levels & drivers</button>
+      </div>
+      {tab === "trade" ? <TradeStand trades={r.trades ?? []} why={why} at={at} /> : <HeldLevels r={r} />}
     </>
   );
 }

@@ -1,0 +1,45 @@
+// The bar on top of every phone screen: how old the PC's copy is, and whether what this screen shows is from today's
+// session (asof.ts). Tap it for every reading's own time and the reason when one is old. Notes sit beside it.
+import { asOf, freshness, Part, reading } from "./asof";
+import type { J } from "./data";
+import { when } from "./h";
+import { Dot, Sheet } from "./ui";
+
+const Pill = ({ p }: { p: Part }) => <span className={`fpill ${p.tone}`}><Dot t={p.tone} />{p.text}</span>;
+
+export function SyncBar({ d, page, from, err, now, busy, notes, onOpen, onNotes, onRefresh }: { d: J; page: string; from: string; err?: string; now: number; busy: boolean; notes: number; onOpen: () => void; onNotes: () => void; onRefresh: () => void }) {
+  const f = freshness(d, page, from, err, now);
+  return (
+    <div className="psync">
+      <button className="fpills" onClick={onOpen} aria-label="How fresh is this?"><Pill p={f.pc} />{f.read && <Pill p={f.read} />}</button>
+      <span className="spacer" />
+      <button className="syncb" onClick={onNotes} aria-label="Notes for the PC">✎{notes > 0 && <b className="pbadge hot">{notes}</b>}</button>
+      <button className={`syncb${busy ? " spin" : ""}`} onClick={onRefresh} aria-label="Get the newest copy">↻</button>
+    </div>
+  );
+}
+
+const ROWS: [string, string][] = [["pnl", "P&L and net value"], ["risk", "Greeks and margin"], ["risk/trades", "Open trades"], ["risk/plans", "Exit plans"], ["risk/book", "What-if"], ["stocks/held-plans", "Stocks held"], ["desk/live-positions", "Desk positions"]];
+
+export function FreshSheet({ open, onClose, d, from, err, now, onRefresh }: { open: boolean; onClose: () => void; d: J; from: string; err?: string; now: number; onRefresh: () => void }) {
+  const one = (v: string) => ({ at: d?.read_at?.[v] ?? ((d?.kept?.views ?? []).includes(v) ? d.kept.at : null), why: d?.missing?.[v] ?? d?.kept?.why?.[v] ?? null });
+  const line = (label: string, at: string | null | undefined, why?: string | null) => {
+    const p: Part = at && !Number.isNaN(Date.parse(at)) ? reading(at, d, now) : { text: "not read", tone: "warn" };
+    return <li key={label}><Dot t={p.tone} /><div><b>{label}</b><span>{p.text}</span>{at && <span className="dim tiny">{when(at)}</span>}{why && <span className="am tiny">{why}</span>}</div></li>;
+  };
+  const f = freshness(d, "today/do", from, err, now), whole = asOf(d, "today/do");
+  return (
+    <Sheet open={open} onClose={onClose} title="How fresh is this?">
+      {from === "demo" ? <p>Made-up data: this phone is not paired. Open System → Phone on the hub and scan the QR code.</p> : <>
+        <p>{f.pc.tone === "warn" ? "The PC has not sent a new copy. Is it on, with the hub running?" : whole?.kept || whole?.late ? "The PC is up, but it could not read TWS again." : "The PC sends a new copy every few minutes while the hub runs."}{err ? ` ${err}` : ""}</p>
+        <ul className="freshl">
+          <li><Dot t={f.pc.tone} /><div><b>Copy from the PC</b><span>{f.pc.text}</span><span className="dim tiny">{when(d?.built)} · TWS was {d?.hub?.tws ?? "unknown"}</span></div></li>
+          {ROWS.map(([v, l]) => { const x = one(v); return line(l, x.at, x.why); })}
+          {line("SPX and RUT option quotes", d?.index?.chain_ts)}
+          <li><Dot t="n" /><div><b>Daily closes</b><span>{d?.market?.term?.date ? freshness(d, "ideas/market", "network", undefined, now).read?.text : "not read"}</span></div></li>
+        </ul></>}
+      <span className="spacer" />
+      <button className="pbtn primary grow0" onClick={() => { onRefresh(); onClose(); }}>Get the newest copy</button>
+    </Sheet>
+  );
+}

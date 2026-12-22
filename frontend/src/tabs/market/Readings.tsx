@@ -1,14 +1,13 @@
-// One context strip under the status bar on every tab (Grok's 6 Dec audit, Bhavik chose the mock): regime, big-move
-// signals, readiness, VIX/VIX3M, event risk and stress. It replaces the tile rows Market, Desk and Session repeated.
-// Click a cell for its detail. Missing readings show as missing, never as calm.
+// The market in one row, on top of every Market page: today's verdict, regime, big-move signals, readiness, VIX/VIX3M,
+// event risk and stress. It sat on every tab until 23 Dec 2026, when the data line took that place. Click a cell for its
+// detail. Missing readings show as missing, never as calm.
 import type { ReactNode } from "react";
-import { Missing } from "../ui/components";
-import { day, num, pct } from "../ui/fmt";
-import { go, useRoute } from "../ui/route";
-import { TabRefresh } from "./Refresh";
-import { BigMoveDetail, ReadinessDetail, RegimeDetail } from "../tabs/market/Strip";
-import { J, bandTone, sizeLabel, sizeTone, unknownSize, useGet } from "../tabs/market/data";
-import { useHub } from "./context";
+import { Missing } from "../../ui/components";
+import { day, num, pct } from "../../ui/fmt";
+import { go } from "../../ui/route";
+import { BigMoveDetail, ReadinessDetail, RegimeDetail } from "./Strip";
+import { J, bandTone, sizeLabel, sizeTone, unknownSize, useGet } from "./data";
+import { useHub } from "../../shell/context";
 
 const CLS: Record<string, string> = { g: "up", r: "dn", a: "wa", n: "", b: "" };
 
@@ -25,7 +24,7 @@ function Cell({ label, tag, value, cls, sub, why, onClick, asof, wide }: { label
   const tip = [typeof value === "string" ? `${label}: ${value}` : null, typeof sub === "string" ? sub : null,
     tag ? (tag === "validated" ? "Validated (backtest)" : "Heuristic") : null,
     at ? (asof?.live ? "Live reading" : asof?.stamp ? `Read ${asof.stamp}` : `As of ${asof?.date ?? asof?.time}`) : null,
-    late ? `${asof?.behind} session${asof?.behind === 1 ? "" : "s"} behind the last finished session. Refresh the Market tab to update it.` : null].filter(Boolean).join("\n");
+    late ? `${asof?.behind} session${asof?.behind === 1 ? "" : "s"} behind the last finished session. Press Refresh to update it.` : null].filter(Boolean).join("\n");
   return (
     <button className={`cx${wide ? " wide" : ""}`} onClick={onClick} title={tip || undefined}>
       <span className="cx-l"><span className="cx-n">{label}{tag && <i className={`cx-tg ${tag}`} aria-label={tag} />}</span>{at && <span className={`cx-at ${asof?.live ? "live" : late ? "late" : ""}`}>{at}</span>}</span>
@@ -43,9 +42,8 @@ function todaySub(d: J): string {
   return shown.join(" · ") || (d.verdict?.why ?? "");
 }
 
-export function ContextStrip() {
+export function Readings() {
   const { openDrawer, account } = useHub();
-  const route = useRoute();
   const reg = useGet("/api/market/regime");
   const rd = useGet("/api/market/readiness");
   const hd = useGet("/api/desk/heads");
@@ -69,7 +67,7 @@ export function ContextStrip() {
   return (
     <div className="ctx">
       <Cell wide label="Today" value={d?.verdict?.label} why={dc.err ?? "decision not built yet"} cls={d ? CLS[d.verdict?.tone ?? "n"] : undefined}
-        sub={d ? todaySub(d) : undefined} onClick={() => go("session", "check")}
+        sub={d ? todaySub(d) : undefined} onClick={() => go("today", "check")}
         asof={V ? (V.src === "live" ? { live: true } : { date: V.asof }) : null} />
       <Cell label="Regime" tag="heuristic" value={b?.label} why={reg.err ?? "no SPY/QQQ/IWM bars yet"}
         cls={b ? ({ green: "up", red: "dn", amber: "wa" } as Record<string, string>)[b.tone] : undefined}
@@ -91,12 +89,10 @@ export function ContextStrip() {
         asof={V?.src ? (V.src === "live" ? { live: true } : { date: V.asof, behind: va?.behind?.vol }) : r ? (va?.vol_live ? { live: true } : { date: va?.vol ?? r.date, behind: va?.behind?.vol }) : null} />
       <Cell label="Event risk" why={hd.err ?? "heads-up not fetched yet"} value={ev ? ev.level.charAt(0).toUpperCase() + ev.level.slice(1) : null}
         cls={ev ? ({ red: "dn", amber: "wa", green: "up" } as Record<string, string>)[ev.level] : undefined}
-        sub={ev?.why?.[0]} onClick={() => go("session", "brief")} asof={h?.ts ? etRead(h.ts) : null} />
+        sub={[ev?.why?.[0], r?.events_feed?.note].filter(Boolean).join("\n") || undefined} onClick={() => go("today", "brief")} asof={h?.ts ? etRead(h.ts) : null} />
       <Cell label="Stress" why={hd.err ?? "no SPX history yet"} value={st?.n == null ? null : `${st.n} of ${st.of}`}
         cls={st ? ({ red: "dn", amber: "wa", calm: "up" } as Record<string, string>)[st.level] : undefined}
-        sub={st?.n == null ? undefined : `above ${st.pct}% of the last year`} onClick={() => go("session", "brief")} />
-      <a className="cx-more" onClick={() => go("market")}>Market →</a>
-      <span className="cx-rf"><TabRefresh tab={route.tab} sub={route.sub} account={account} /></span>
+        sub={st?.n == null ? undefined : `above ${st.pct}% of the last year`} onClick={() => go("today", "brief")} />
     </div>
   );
 }
