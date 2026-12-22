@@ -128,15 +128,14 @@ export function Graph({ t, days = 0, size0 = "M", compact = false, fill = false 
   }, [t, days, off]);
   const toggle = (k: string) => setOff((o) => { const n = new Set(o); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const picker = (
-    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", margin: "4px 0" }}>
+    <div className="gpick">
       {lines.map((l, i) => {
         const on = !off.has(l.label), last = i === lines.length - 1;
         return <button key={l.label} className={`chip ${on ? "on" : ""}`} onClick={() => toggle(l.label)} title={on ? "Hide this line" : "Show this line"}
           style={{ opacity: on ? 1 : 0.45, borderColor: tok(last ? "--dim" : STEP_COLORS[i % (STEP_COLORS.length - 1)]) }}>
           <span style={{ display: "inline-block", width: 10, height: 2, background: tok(last ? "--dim" : STEP_COLORS[i % (STEP_COLORS.length - 1)]), marginRight: 6, verticalAlign: "middle" }} />{l.label}</button>;
       })}
-      <button className="link" onClick={() => setOff(new Set())}>All</button>
-      <button className="link" onClick={() => setOff(new Set(lines.map((l) => l.label)))}>None</button>
+      <button className="link" onClick={() => setOff(off.size ? new Set() : new Set(lines.map((l) => l.label)))} title="Show or hide every line">{off.size ? "All" : "None"}</button>
     </div>
   );
   if (t.status !== "ok") return <Panel title={t.id}><State m={null} err={t.why ?? "not priced"} /></Panel>;
@@ -168,11 +167,11 @@ export function Graph({ t, days = 0, size0 = "M", compact = false, fill = false 
         <button className="btn" style={{ marginLeft: "auto" }} title="Open the graph in a large window (Esc closes)" aria-label="Expand" onClick={() => setBig(true)}>⤢</button></div>
       <Chart option={option} style={{ flex: 1, height: "auto", minHeight: 90 }} />
       <div className="gfill-line num">
-        <span className="muted">Breakevens</span> {be.length ? be.map((b) => num(b)).join(" · ") : "none in range"}
-        <span className="muted">Best</span> <span className={signClass(maxE)}>{pnl(maxE)}</span>
-        <span className="muted">Worst</span> <span className={signClass(minE)}>{pnl(minE)}</span>
-        <span className="muted">Θ/day</span> <span className={signClass(t.greeks.theta)}>{pnl(t.greeks.theta)}</span>
-        <span className="muted">Vega</span> <span className={signClass(t.greeks.vega)}>{pnl(t.greeks.vega)}</span>
+        <span><i>Breakevens</i> {be.length ? be.map((b) => num(b)).join(" · ") : "none in range"}</span>
+        <span><i>Best</i> <b className={signClass(maxE)}>{pnl(maxE)}</b></span>
+        <span><i>Worst</i> <b className={signClass(minE)}>{pnl(minE)}</b></span>
+        <span><i>Θ/day</i> <b className={signClass(t.greeks.theta)}>{pnl(t.greeks.theta)}</b></span>
+        <span><i>Vega</i> <b className={signClass(t.greeks.vega)}>{pnl(t.greeks.vega)}</b></span>
       </div>
       <div className="gfill-tiles">{tiles}</div>
       {big && <Big t={t} head={head} picker={picker} option={option} tiles={tiles} close={() => setBig(false)} />}

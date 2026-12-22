@@ -453,13 +453,22 @@ tr.sel td:first-child { box-shadow: inset 2px 0 0 var(--blue); }
 .gfill { flex: 1 1 0; height: 100%; min-height: 170px; display: flex; flex-direction: column; container-type: size; }
 .gfill-top { display: flex; gap: 6px; align-items: center; }
 .gfill-top .chip { padding: 2px 7px; }
-.gfill-line { display: none; gap: 2px 6px; flex-wrap: wrap; font-size: 12.5px; font-weight: 600; padding-top: 2px; }
-.gfill-line .muted { font-weight: 400; margin-left: 6px; }
+.gpick { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 4px 0; }
+.gfill-top .gpick { flex-wrap: nowrap; gap: 5px; min-width: 0; }
+.gfill-top .gpick .chip { white-space: nowrap; font-size: 12px; }
+.gfill-line { display: none; gap: 0 12px; flex-wrap: wrap; font-size: 12px; font-weight: 600; padding-top: 2px; }
+.gfill-line > span { white-space: nowrap; }
+.gfill-line i { font-style: normal; font-weight: 400; color: var(--muted); }
+/* the Index board's notes: one line, each shortened when the row is full (the whole text is in the tooltip) */
+.bd-notes { display: flex; gap: 12px; flex-shrink: 0; font-size: 12px; white-space: nowrap; overflow: hidden; }
+.bd-notes > span { overflow: hidden; text-overflow: ellipsis; min-width: 90px; }
 @container (max-height: 420px) { .gfill-tiles { display: none; } .gfill-line { display: flex; } }
 .set-cols { columns: 3 340px; column-gap: 10px; }
 .set-cols > .panel { break-inside: avoid; margin-bottom: 10px; }
 /* short windows (a 1440x900 laptop screen with the browser bar and taskbar): the same content, tighter */
 @media (max-height: 800px) {
+  td { padding-top: 4px; padding-bottom: 4px; }
+  .tiles:not(.compact) .kpi { padding-top: 7px; padding-bottom: 6px; }
   .sx-ck { padding: 6px 10px; gap: 2px; }
   .sx-ck .x { -webkit-line-clamp: 1; }
   .ds-row { min-height: 29px; padding: 1px 4px; font-size: 12.5px; }

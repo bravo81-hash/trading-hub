@@ -71,7 +71,7 @@ export default function Scoreboard({ demo, setDemo, tick }: { demo: boolean; set
               {dd.length ? dd.map(([a, w]) => (
                 <div key={a}>
                   <div className="muted" style={{ fontSize: 11.5 }}>{a}: now {pct((w as Obj).now, true, 1)} · worst {pct((w as Obj).worst, true, 1)}</div>
-                  <FitChart height={180} min={80} share={1 / dd.length} option={{ tooltip: { trigger: "axis" }, grid: { left: 40, right: 34, top: 6, bottom: 18 }, xAxis: { type: "category", data: ((w as Obj).series as Obj[]).map((x) => x.d), axisLabel: { hideOverlap: true } }, yAxis: { type: "value", axisLabel: { formatter: "{value}%" } },
+                  <FitChart height={180} min={56} share={1 / dd.length} option={{ tooltip: { trigger: "axis" }, grid: { left: 40, right: 34, top: 6, bottom: 18 }, xAxis: { type: "category", data: ((w as Obj).series as Obj[]).map((x) => x.d), axisLabel: { hideOverlap: true } }, yAxis: { type: "value", axisLabel: { formatter: "{value}%" } },
                     series: [{ type: "line", data: ((w as Obj).series as Obj[]).map((x) => x.v), color: tok("red"), areaStyle: { opacity: 0.1 } }] }} />
                 </div>
               )) : <span className="muted"><Missing why={ddWhy} /> No drawdown without account history.</span>}

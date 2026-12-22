@@ -10,7 +10,7 @@ import { Explain, Grid, Obj, Payload, SourceChips, MissingBanner, rate, rr, tok,
 
 type Part = "overview" | "trades" | "edge" | "behaviour" | "risk" | "notes" | "rules";
 const PARTS: { id: Part; label: string }[] = [{ id: "overview", label: "Overview" }, { id: "trades", label: "Trades" }, { id: "edge", label: "Edge & confidence" }, { id: "behaviour", label: "Discipline & behaviour" },
-  { id: "risk", label: "Open risk & exits" }, { id: "notes", label: "Tickets & post-mortems" }, { id: "rules", label: "Thresholds" }];
+  { id: "risk", label: "Open risk & to write up" }, { id: "notes", label: "Tickets & post-mortems" }, { id: "rules", label: "Thresholds" }];
 
 export default function Journal({ demo, setDemo, tick }: { demo: boolean; setDemo: (d: boolean) => void; tick: number }) {
   const { openDrawer, closeDrawer } = useHub();
@@ -49,6 +49,8 @@ export default function Journal({ demo, setDemo, tick }: { demo: boolean; setDem
     title: t.name, sub: `${t.strategy} · ${day(t.entry_us)} → ${t.exit_us ? day(t.exit_us) : "open"}`,
     body: <TradeDrawer t={t} b={byKey.get(t.key) ?? null} demo={demo} onSaved={() => { setV((x) => x + 1); }} onClose={closeDrawer} />,
   });
+
+  const openDue = (r: Obj) => { const keys = book.find((b) => b.decision === r.decision)?.keys as string[] | undefined; const t = trades.find((x) => keys?.includes(x.key)); if (t) open(t); };
 
   const cols: Column<Obj>[] = [
     { key: "d", label: "Entry (US)", render: (t) => <span className="num">{day(t.entry_us) ?? <Missing why="no entry fill" />}</span> },
@@ -159,11 +161,11 @@ export default function Journal({ demo, setDemo, tick }: { demo: boolean; setDem
                 }} />
               ))}
             </Panel>
-            <Panel title="Exits due" info="Open trades where a rule says to act (stop, time stop, gate).">
-              <FitTable rowKey={(r: Obj) => r.decision} rows={due} empty="Nothing due." columns={[
+            <Panel title="Post-mortems to write" info="Closed trades that hit a stop or were oversized and have no post-mortem yet. Click one to write it; it leaves this list and the Review badge.">
+              <FitTable rowKey={(r: Obj) => r.decision} rows={due} empty="Nothing to write up." onRowClick={openDue} columns={[
                 { key: "t", label: "Trade", render: (r: Obj) => <>{r.ticker} {r.strategy}</> },
                 { key: "w", label: "Why", render: (r: Obj) => (r.why as string[]).map((w) => <Pill key={w} tone="r">{w}</Pill>) },
-                { key: "e", label: "Exit by", align: "r", render: (r: Obj) => <span className="num">{day(r.exit)}</span> },
+                { key: "e", label: "Closed", align: "r", render: (r: Obj) => <span className="num">{day(r.exit)}</span> },
               ]} />
             </Panel>
           </Grid>}

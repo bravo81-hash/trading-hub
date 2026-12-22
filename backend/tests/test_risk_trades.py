@@ -80,7 +80,7 @@ def test_stress_is_the_worse_side_of_a_five_percent_day_as_percent_of_nav():
 
 def test_stress_alerts_only_past_the_limit_and_per_account_limits_work():
     assert ev(TR, grid_for(-21000.0, 0.0), {"stress": 12.5})["alerts"] == [
-        "a 5% day with IVs moving with it would cost 21.0% of NAV, over your 12.5% limit"]
+        "a 5% fall in a day, with IVs moving with it, would cost 21.0% of NAV, over your 12.5% limit"]
     assert ev(TR, grid_for(-12000.0, 0.0), {"stress": 12.5})["alerts"] == []
     per = ev(TR, grid_for(-21000.0, 0.0), {"stress": {"MGN": 25, "SMSF": 10}})
     assert per["stress"]["limit"] == 25 and per["alerts"] == []

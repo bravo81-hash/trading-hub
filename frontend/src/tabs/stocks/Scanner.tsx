@@ -95,14 +95,14 @@ export function Scanner(p: {
   const idx = regime?.indexes ?? {};
   return (
     <>
-      <div className="tiles">
-        <Tile label="Regime" info={regime?.lean ?? "Index trend, volatility and breadth in one read."} value={regime?.label ?? null} why="run a scan to read the regime"
+      <div className="tiles compact">
+        <Tile label="Regime" info={(regime?.lean ? `${regime.lean} ` : "") + "Heuristic. Index trend, volatility and breadth in one read."} value={regime?.label ?? null} why="run a scan to read the regime"
           valueClass={regime ? { g: "up", r: "dn", a: "", b: "", n: "" }[regimeTone(regime.label)] : ""}
-          sub={regime ? <>VIX {num(regime.vix?.level, 1) ?? "—"} · 1y rank {pct(regime.vix?.pct_rank_1y, false, 0) ?? "—"} <Tag kind="heuristic" /></> : undefined} />
+          sub={regime ? <>VIX {num(regime.vix?.level, 1) ?? "—"} · 1y rank {pct(regime.vix?.pct_rank_1y, false, 0) ?? "—"}</> : undefined} />
         {["SPY", "QQQ", "IWM"].map((s) => (
-          <Tile key={s} label={`${s} today`} info={`Close vs the 50- and 200-day averages; distribution days in the last 25 sessions. Information only.`}
+          <Tile key={s} label={`${s} today`} info={`Close vs the 50- and 200-day averages; then distribution days (heavy selling) in the last 25 sessions. Information only.`}
             value={idx[s] ? pct(idx[s].chg_pct, true) : null} why="index not in the scan" valueClass={signClass(idx[s]?.chg_pct)}
-            sub={idx[s] ? <>50d {pct(idx[s].vs50, true, 0)} · 200d {pct(idx[s].vs200, true, 0)} · {idx[s].dist_days} dist</> : undefined} />
+            sub={idx[s] ? <>50d {pct(idx[s].vs50, true, 0)} · 200d {pct(idx[s].vs200, true, 0)} · {idx[s].dist_days}d</> : undefined} />
         ))}
         {LISTS.slice(0, 4).map((l) => (
           <Tile key={l.id} label={l.label} info={l.info} value={scan ? String(counts[l.id]) : null} why="no scan yet" onClick={() => p.setList(l.id)}
@@ -111,7 +111,7 @@ export function Scanner(p: {
       </div>
 
       {scan?.sources_used?.includes("DEMO") && <Banner tone="a" title="Demo data">Synthetic bars for a tidy demonstration, not market data. Nothing here reflects a real price or a real signal.</Banner>}
-      {scan?.notes?.filter((n) => !/PVS_DEMO/.test(n)).length ? <Banner tone="b" title="Scan notes">{scan.notes.filter((n) => !/PVS_DEMO/.test(n)).join(" · ")}</Banner> : null}
+      {scan?.notes?.filter((n) => !/PVS_DEMO/.test(n)).length ? <div className="note clip1" title={scan.notes.filter((n) => !/PVS_DEMO/.test(n)).join("\n")}>Scan notes: {scan.notes.filter((n) => !/PVS_DEMO/.test(n)).join(" · ")}</div> : null}
       <Err e={p.err} title="Scan not loaded" />
 
       {p.onRun && <Panel title="Run a scan" info="Reads daily bars (TWS first, free sources as backup) and applies the price-volume rules. Look-only: it reads data and never places an order."
@@ -148,7 +148,7 @@ export function Scanner(p: {
           <TextBox label="filter ticker" value={q} onChange={setQ} placeholder="Ticker…" width={90} />
           <Seg items={[{ id: "all", label: "Any size" }, ...sizes.map((s) => ({ id: s, label: s }))]} value={size} onChange={setSize} />
           <Check checked={hideHeld} onChange={setHideHeld}>Hide held</Check>
-          <Seg items={[{ id: "signal", label: "Signal" }, { id: "vol", label: "Volume ×" }, { id: "wk", label: "Week" }, { id: "az", label: "A–Z" }] as { id: Sort; label: string }[]} value={sort} onChange={setSort} />
+          <select className="chip" aria-label="sort" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>{([["signal", "Sort: signal"], ["vol", "Sort: volume ×"], ["wk", "Sort: week"], ["az", "Sort: A–Z"]] as [Sort, string][]).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
         </Row>
         <div style={{ marginTop: 8, overflowX: "auto" }}>
           <FitTable key={`${p.list}/${sort}`} columns={cols} rows={scan ? rows : null} rowKey={(x) => x.ticker} selected={p.selected} onRowClick={openPick}

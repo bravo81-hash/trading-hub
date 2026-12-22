@@ -198,7 +198,7 @@ export function Sectors() {
   const live = data.rows.filter((r: J) => !r.na && ok(r.rs)).sort((a: J, b: J) => b.rs - a.rs);
   return (
     <>
-      <div className="tiles">
+      <div className="tiles compact">
         <Tile label="Risk appetite" value={data.risk_on == null ? null : data.risk_on ? "Offense leading" : "Defense leading"} why="not enough sector bars" sub={<>{num(data.offdef, 1, true)} pts over 20 days</>} />
         <Tile label="Leadership" value={`${data.beat} of ${data.live}`} sub={`sectors beat SPY (20d) · ${data.above50} above 50-day`} />
         <Tile label="RUT-heavy sectors" info="Financials, Industrials, Health Care vs SPY." value={num(data.rut_sectors_rs, 1, true)} why="not enough data" valueClass={signClass(data.rut_sectors_rs)} sub="pts vs SPY, 20 days" />

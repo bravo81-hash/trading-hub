@@ -179,13 +179,14 @@ def evaluate(trades: list[dict], margins: dict | None, gaps: dict, vals: dict, m
         # Both sides missing is "not known", never a 0% stress day.
         known = down is not None or up is not None
         pct = round(100 * worst_of(acc["cells"]) / nav, 1) if nav and known else None
+        side = "rise" if up is not None and (down is None or up < down) else "fall"   # which way the worse side is
         hard = (round(100 * worst_of(strike[a]) / nav, 1) if nav and known and strike.get(a) is not None
                 and gaps.get("mode") != "strike" else None)
         cap = value_for(vals, "stress", a)
         r = rule.get(a) or {}
         alerts = list(r.get("alerts") or [])
         if cap is not None and pct is not None and pct > cap:
-            alerts.append(f"a {move:g}% day with IVs moving with it would cost {pct:.1f}% of NAV, over your {cap:g}% limit")
+            alerts.append(f"a {move:g}% {side} in a day, with IVs moving with it, would cost {pct:.1f}% of NAV, over your {cap:g}% limit")
         caps = []
         for key in ("A14", "F49", "total"):
             w, lim = (by.get(a) or {}).get(key), value_for(vals, f"cap:{key}", a)
@@ -212,7 +213,7 @@ def evaluate(trades: list[dict], margins: dict | None, gaps: dict, vals: dict, m
         if unpriced:
             unchecked.append(f"{unpriced} trade id{'s' if unpriced > 1 else ''} not priced")
         out.append({"label": a, "checked": not unchecked, "reason": "; ".join(unchecked) or None, "unchecked_reasons": unchecked, "nav_usd": round(nav) if nav else None, "a14": r or None,
-                    "stress": {"move": move, "down": down, "up": up, "pct": pct, "limit": cap, "ten": [cell(-10.0), cell(10.0)],
+                    "stress": {"move": move, "side": side, "down": down, "up": up, "pct": pct, "limit": cap, "ten": [cell(-10.0), cell(10.0)],
                                "mode": gaps.get("mode") or "strike", "strike_pct": hard},
                     "cap": value_for(vals, "cap:A14", a), "caps": caps, "over": over, "alerts": alerts})
     return out

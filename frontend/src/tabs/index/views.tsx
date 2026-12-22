@@ -34,7 +34,7 @@ export function PickView() {
   const V = d.vol ?? {};
   return (
     <>
-      <div className="tiles">
+      <div className="tiles compact">
         <Tile label="Today (shared verdict)" value={d.verdict?.label ?? null} why="decision not built yet"
           valueClass={({ g: "up", r: "dn", a: "wa" } as Record<string, string>)[d.verdict?.tone ?? ""]}
           sub={<span title={d.verdict?.why}>same as Session and Index Trades</span>} />
@@ -63,7 +63,7 @@ export function PickView() {
                 </div>
               </> : <p className="muted"><Missing why="nothing on the chain" /> No candidate on the fetched chain.</p>}
               {c?.checks.map((x: J, i: number) => <Check key={i} ok={x.ok}>{x.text}</Check>)}
-              {c?.alts?.length > 0 && <div className="muted" style={{ fontSize: 11.5, marginTop: 6 }}>Next: {c.alts.map((a: J) => `${a.label} (${pc(a.exp_day, 2) ?? "—"}/day)`).join(" · ")}</div>}
+              {c?.alts?.length > 0 && (() => { const x = c.alts.map((a: J) => `${a.label} (${pc(a.exp_day, 2) ?? "—"}/day)`).join(" · "); return <div className="muted clip1" title={x} style={{ fontSize: 11.5, marginTop: 6 }}>Next: {x}</div>; })()}
             </Panel>
           );
         }))}
