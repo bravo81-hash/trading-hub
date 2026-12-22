@@ -6,6 +6,7 @@ import { FitTable } from "../../../ui/fit";
 import { day, num, pct, pnl, signClass, timeET } from "../../../ui/fmt";
 import { useHub } from "../../../shell/context";
 import { Head, State, grid } from "./common";
+import { CloseTrade } from "./CloseToStage";
 import { CloseAt, Level, PlanRow, PlansResp, Saved, useRisk } from "./data";
 
 const ACT: Record<PlanRow["plan"]["act"], Tone> = { exit: "r", close: "a", decide: "a", review: "a", marks: "n", slow: "b", hold: "g" };
@@ -46,7 +47,7 @@ export default function PlansView() {
         info="Each strategy card's exits (target / decide / stop / time stop) applied to every open trade; your saved values win. Click a row to edit its plan. The cards themselves are on the second tab.">
         <State m={data} err={err} />
         {part === "trades" && unpriced.length > 0 && <Banner tone="a" title={`${unpriced.length} open trade${unpriced.length > 1 ? "s" : ""} not priced: no plan shown`}>{unpriced.map((u) => `${u.name} (${u.account}): ${u.why}`).join(" · ")}</Banner>}
-        {part === "trades" && rows && <FitTable columns={cols} rows={rows} rowKey={(r) => r.key} onRowClick={open} empty={unpriced.length ? "No priced trades in this account." : "No open trades in this account."} />}
+        {part === "trades" && rows && <div className="plans-tbl"><FitTable columns={cols} rows={rows} rowKey={(r) => r.key} onRowClick={open} empty={unpriced.length ? "No priced trades in this account." : "No open trades in this account."} /></div>}
       {part === "cards" && data?.cards && (
         <div style={grid("repeat(auto-fill, minmax(200px, 1fr))", 10)}>
           {Object.entries(data.cards).map(([k, c]) => (
@@ -74,6 +75,7 @@ function Editor({ r, saved, card, onSaved }: { r: PlanRow; saved: Saved | null; 
   const [f, setF] = useState({ target_pct: init("target_pct"), decide_pct: init("decide_pct"), stop_pct: init("stop_pct"), time_dte: init("time_dte"), adjust: init("adjust"), notes: init("notes") });
   const [msg, setMsg] = useState<{ tone: Tone; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [part, setPart] = useState<"now" | "orders" | "edit">("now");   // three short parts, so the drawer never scrolls
   const n = (s: string) => (s.trim() === "" ? null : Number(s));
   const enc = encodeURIComponent(r.key);
 
@@ -92,6 +94,9 @@ function Editor({ r, saved, card, onSaved }: { r: PlanRow; saved: Saved | null; 
   return (
     <>
       <Banner tone={ACT[p.act]} title={p.label}>{p.why}</Banner>
+      <CloseTrade id={r.id} />
+      <ITabs items={[{ id: "now", label: "Levels" }, { id: "orders", label: "Closing orders" }, { id: "edit", label: saved ? "Your plan ●" : "Your plan" }]} value={part} onChange={setPart} />
+      {part === "now" && <>
       <div className="tiles">
         <Tile label="P&L now" value={pnl(r.pnl_now)} valueClass={`num ${signClass(r.pnl_now)}`} sub={`${pct(r.total_pct, true) ?? "—"} of margin${p.unverified ? " · not verified: a leg has no bid/ask quote" : ""}`} />
         <Tile label="Spot" value={num(r.spot, 2)} valueClass="num" sub={p.band ? `band ${num(p.band[0])}–${num(p.band[1])}` : "no delta band"} />
@@ -104,9 +109,13 @@ function Editor({ r, saved, card, onSaved }: { r: PlanRow; saved: Saved | null; 
         <span className="muted">Expected move</span><V v={pct(p.move)} why="no IV" />
         <span className="muted">Adjust</span><span title={p.adj.why}>{p.adj.ok} · {p.adj.why}</span>
       </div>
-      {p.close_at && <><div className="muted">Close order (copy into TWS)</div><TwsText text={closeText(p.close_at)} /></>}
-      {p.stop_close_at && <><div className="muted">At the stop it would be</div><TwsText text={closeText(p.stop_close_at)} /></>}
       {p.how && <p className="note">{p.how}</p>}
+      </>}
+      {part === "orders" && <>
+      {p.close_at ? <><div className="muted">Close order (copy into TWS)</div><TwsText text={closeText(p.close_at)} /></> : <p className="muted">No close order to show: the plan has no target, or the trade has no ONE margin or an open price is missing.</p>}
+      {p.stop_close_at && <><div className="muted">At the stop it would be</div><TwsText text={closeText(p.stop_close_at)} /></>}
+      </>}
+      {part === "edit" && <>
       <div className="ph" style={{ marginTop: 6 }}><h3>Your plan for this trade</h3>{saved && <span className="note">saved {day(saved.updated_at)} {timeET(saved.updated_at)}</span>}</div>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
         {field("target_pct", "Target % of margin", card?.tp)}
@@ -128,6 +137,7 @@ function Editor({ r, saved, card, onSaved }: { r: PlanRow; saved: Saved | null; 
         {saved && <button className="btn" onClick={reset} disabled={busy} title="Forget your values and use the card again">Back to the card</button>}
       </div>
       <p className="note">Saving stores your values only; nothing is sent to TWS. Empty fields use the card.</p>
+      </>}
     </>
   );
 }

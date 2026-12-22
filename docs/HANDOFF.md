@@ -155,6 +155,7 @@ says "deploy". Merges from bot sessions are blocked: open the PR, get CI green, 
 | 2 Dec 2026 | Last hour (14:30–16:00 ET) opens on Index; default account MGN; today's P&L headline = OD method, IBKR figure as check; Stocks stays top-level; old apps run in parallel until Positions and Risk match for a full week. |
 | 22 Dec 2026 | Signal and fill log (I6): `review/signals.py` writes, `review/signals_loop.py` feeds it once a minute from data the hub already has, plus one read-only TWS quote pass in the last 15 minutes. Rows are never updated, deleted or backfilled. Changing a logging or exit rule means raising `signals.VERSION`. |
 | 22 Dec 2026 | App review: Greeks shown as numbers always come from IBKR (`/api/risk`); curves, pace and T+ lines are the hub's model and are labelled so. Tables that can outgrow the window use `FitTable`, charts `FitChart` (`frontend/src/ui/fit.tsx`); a one-screen view gets the class `fit`. No hard-coded `calc(100vh - …)` heights. The IBKR Flex token can be pasted in Risk & P&L → Weekly (kept in the OS keyring). |
+| 22 Dec 2026 | No separate workspaces: `/markets`, `/index` and `/stocks` are gone as pages (N11) and only redirect. A new screen goes into a tab and reads the shared snapshot. Stage warns on a Stand aside trade but never refuses it for that (`snapshot.entry_warning`); closing trades get no warning. |
 
 ## Done
 

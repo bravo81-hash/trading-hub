@@ -11,13 +11,7 @@ export function TopBar({ tab, badges, onTab, onSearch, onTheme }: { tab: string;
         </button>
       ))}
       <span className="spacer" />
-      {/* Fast workspaces and standalone Desk page (single-tab navigation) */}
-      <span className="ws-links" style={{ display: "inline-flex", gap: 4, marginRight: 8 }}>
-        {[["/markets", "Markets"], ["/index", "Index"], ["/stocks", "Stocks"], ["/desk", "Desk HTML"]].map(([href, label]) => (
-          <a key={href} href={href} title={label + " workspace"}
-            style={{ padding: "4px 9px", border: "1px solid var(--line)", borderRadius: 6, color: "var(--blue)", textDecoration: "none", fontWeight: 650, fontSize: 12, whiteSpace: "nowrap" }}>{label}</a>
-        ))}
-      </span>
+      <a className="desk-link" href="/desk" title="The standalone Desk page: planner, playbooks, Visual Lab">Desk HTML</a>
       <button className="search" onClick={onSearch}>⌕ Find a tab… <span className="kbd">Ctrl K</span></button>
       <button className={tab === "stage" ? "stage on" : "stage"} onClick={() => onTab("stage")}>▲ Stage</button>
       <button className="gear" onClick={() => onTab("system")} title="System: settings, data, sharing, guide">⚙</button>

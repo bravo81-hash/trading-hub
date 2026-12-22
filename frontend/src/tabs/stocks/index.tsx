@@ -12,6 +12,7 @@ import { IdeasView } from "./Ideas";
 import { BounceView } from "./Bounce";
 import { MacroView } from "./Macro";
 import { Rolls } from "./Rolls";
+import { QuickScreen } from "./Screen";
 import { Scanner } from "./Scanner";
 import { StructurerView } from "./Structurer";
 import { TickerDrawer } from "./TickerDrawer";
@@ -23,7 +24,8 @@ import type { RollRow, Scan, Structurer, Universes } from "./types";
 // scanner → structurer → Ideas is one pipeline, so Find ideas on Ideas is the only run button. The raw Scanner and
 // Structurer tables sit behind "All scanned names" inside Ideas, and a ticker opens in a wide side drawer.
 // Old deep links still work: #stocks/scanner|structurer|detail → Ideas with that table, #stocks/rolls → Held & rolls,
-// #stocks/ticker?t=X&s=key → Ideas with X's drawer open on that structure.
+// #stocks/ticker?t=X&s=key → Ideas with X's drawer open on that structure (&v=desk: on its Desk strategies).
+// #stocks/screen → Quick screen (22 Dec 2026, from the old separate Stocks page).
 const SUBS = [
   { id: "ideas", label: "Ideas" },
   { id: "held", label: "Held & rolls" },
@@ -33,14 +35,15 @@ const SUBS = [
   { id: "evidence", label: "Evidence" },
 ] as const;
 type SubId = (typeof SUBS)[number]["id"];
-type IdeasView_ = "ideas" | "scanner" | "structurer";
-const VIEWS: { id: IdeasView_; label: string }[] = [{ id: "ideas", label: "Ideas" }, { id: "scanner", label: "All scanned names" }, { id: "structurer", label: "All structures" }];
+type IdeasView_ = "ideas" | "screen" | "scanner" | "structurer";
+const VIEWS: { id: IdeasView_; label: string }[] = [{ id: "ideas", label: "Ideas" }, { id: "screen", label: "Quick screen" }, { id: "scanner", label: "All scanned names" }, { id: "structurer", label: "All structures" }];
 
 /** Where an old or new #stocks/<sub> lands: the tab, the Ideas table, the Held view. */
 export function stocksRoute(raw: string): { sub: SubId; view: IdeasView_; held: "plans" | "rolls"; drawer: boolean } {
   const base = { view: "ideas" as IdeasView_, held: "plans" as const, drawer: false };
   if (raw === "scanner" || raw === "detail") return { ...base, sub: "ideas", view: "scanner" };
   if (raw === "structurer") return { ...base, sub: "ideas", view: "structurer" };
+  if (raw === "screen") return { ...base, sub: "ideas", view: "screen" };
   if (raw === "ticker") return { ...base, sub: "ideas", drawer: true };
   if (raw === "rolls") return { ...base, sub: "held", held: "rolls" };
   if (raw === "strategy-map") return { ...base, sub: "map" };
@@ -70,14 +73,14 @@ export default function StocksTab() {
   const roll = useGet<{ status: string; rows: RollRow[] }>("/api/stocks/roll", st?.at);
   const rollNow = roll.data?.rows?.filter((r) => r.monitor?.state === "ROLL NOW").length ?? 0;
 
-  const openTicker = (t: string, prefer?: string | null) => openDrawer({
-    title: t, sub: prefer ? `opened on ${prefer.replace(/_/g, " ")}` : "chart, replay and structures", wide: true,
-    body: <TickerDrawer key={`${t}/${prefer ?? ""}`} ticker={t} prefer={prefer} account={account} />,
+  const openTicker = (t: string, prefer?: string | null, desk = false) => openDrawer({
+    title: t, wide: true,
+    body: <TickerDrawer key={`${t}/${prefer ?? ""}/${desk}`} ticker={t} prefer={prefer} account={account} desk={desk} />,
   });
   // #stocks/ticker?t=X&s=key (the strategy map, any tab): open X's drawer once per link.
   useEffect(() => {
-    if (r0.drawer && route.params.t) openTicker(route.params.t.toUpperCase(), route.params.s ?? null);
-  }, [route.sub, route.params.t, route.params.s]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (r0.drawer && route.params.t) openTicker(route.params.t.toUpperCase(), route.params.s ?? null, route.params.v === "desk");
+  }, [route.sub, route.params.t, route.params.s, route.params.v]); // eslint-disable-line react-hooks/exhaustive-deps
   // A held-only structure from the map lands on Held & rolls with its ticker.
   useEffect(() => { if (sub === "held" && route.params.t) setTicker(route.params.t.toUpperCase()); }, [sub, route.params.t]);
 
@@ -92,6 +95,7 @@ export default function StocksTab() {
       </div>
 
       {sub === "ideas" && view === "ideas" && <IdeasView account={account} onOpenTicker={openTicker} />}
+      {sub === "ideas" && view === "screen" && <QuickScreen account={account} onOpen={openTicker} />}
       {sub === "ideas" && view === "scanner" && <Scanner scan={scan} err={scanGet.err && !scan ? scanGet.err : null} universes={uni.data} busy={false} msg={null} list={list} setList={setList}
         selected={ticker} onPick={setTicker} onFull={(t) => openTicker(t)} />}
       {sub === "ideas" && view === "structurer" && <StructurerView scan={scan} st={st} err={null} busy={false} msg={null} account={account} setAccount={setAccount} demo={demo} sel={ticker} setSel={setTicker} />}
@@ -103,7 +107,7 @@ export default function StocksTab() {
       {sub === "evidence" && <EvidenceView bump={scan?.at} />}
       {sub === "map" && <StrategyMapView />}
 
-      {sub === "ideas" && view !== "ideas" && <footer className="note" style={{ padding: "2px 4px" }}>
+      {sub === "ideas" && (view === "scanner" || view === "structurer") && <footer className="note" style={{ padding: "2px 4px" }}>
         <b>Research and education only.</b> Not investment advice. These are the raw tables behind Ideas, from the last Find ideas build; nothing here runs a scan or places an order.
         <details style={{ display: "inline", marginLeft: 6 }}>
           <summary style={{ display: "inline", cursor: "pointer" }}>Read more</summary>

@@ -469,7 +469,7 @@ def build(st, account: str | None = None, now: datetime | None = None, V: dict |
     raw += fly_rows
     rv = S.rv20(store)
     ts_r, ts_src, _, ts_v3 = vol_ratio(store, blob, "VIX", "VIX3M", V)
-    idx_age = chain_age((blob or {}).get("ts"), now)
+    idx_age = {sym: chain_age(a14.sym_ts(blob, sym), now) for sym in SYMS}   # each index by its own fetch time
     rows, unpriced, rejected = [], [], []
     for i, r in enumerate(raw):
         rid = f"{r['family']}-{r['sym']}-{i}"
@@ -488,7 +488,7 @@ def build(st, account: str | None = None, now: datetime | None = None, V: dict |
             r["blocked"] = bool(r["src"].get("blocked"))
         r["gates"] = [ts_gate_for(r["family"], ts_r, ts_src, ts_v3)] + r["gates"]
         if r["family"] in ("a14", "f49"):
-            age = idx_age
+            age = idx_age[r["sym"]]
         elif r.get("source") == "live":
             age = chain_age(r.get("chain_ts"), now)
         else:
@@ -516,7 +516,7 @@ def build(st, account: str | None = None, now: datetime | None = None, V: dict |
             "why": None if rows else "No candidates yet: fetch the chain (TWS) and load the Market history.",
             "rows": rows, "unpriced": unpriced, "rejected": rejected, "heat": heat(rows), "picks": picks(rows), "verdicts": verdicts,
             "why_not_bwb": why_not_bwb(rows, unpriced, verdicts), "alerts": regime_alerts(st, S.backtest_data(st), V),
-            "weights": w, "account": acct, "clash_check": _clash_label(st, scope), "chain_ts": (blob or {}).get("ts"),
+            "weights": w, "account": acct, "clash_check": _clash_label(st, scope), "chain_ts": a14.oldest_ts(blob),
             "context": context(st, blob, now, V), "vol": V,
             "basis": "Score weights from the 2009-26 backtest (fitted 2009-17, tested 2018-26): the score orders the "
                      "shortlist, the gates decide whether to trade (the #1 pick did no better than the average candidate out of "
@@ -604,7 +604,7 @@ def context(st, blob, now, V: dict | None = None) -> dict:
                                "week_sd": sb["spot"] * iv * math.sqrt(7 / 365) if iv else None}
     V = V or vol_now(store, blob, now)
     out.update(vix=V["vix"], vix_src=V["src"], vix3m=V["vix3m"], vix9d=V["vix9d"], term=V["term"], vol_asof=V["asof"])
-    ts = (blob or {}).get("ts")
+    ts = a14.oldest_ts(blob)
     out["chain_ts"] = ts
     age = (now - datetime.fromisoformat(ts)).total_seconds() / 60 if ts else None
     out["chain_age_min"] = None if age is None else round(age, 1)

@@ -17,13 +17,11 @@ import time
 from starlette.requests import Request
 from starlette.responses import Response
 
-PREFIXES = ("/api/market/", "/api/index/", "/api/stocks/", "/api/review/", "/api/desk/", "/api/workspaces/")
+PREFIXES = ("/api/market/", "/api/index/", "/api/stocks/", "/api/review/", "/api/desk/")
 NO_CACHE = ("/api/market/recorder", "/api/stocks/iv", "/api/stocks/scan", "/api/stocks/quick", "/api/stocks/job",
-            "/api/review/journal/export", "/api/review/signals", "/api/workspaces/stocks/profile/",
-            # 19 Dec 2026: live book views stay uncached. They carry exit/stop alerts, marks and the TWS pill, and
-            # the workspaces module already keeps positions 30 s and the regime 120 s; a 120 s copy on top hid fresh
-            # stop/target flags and a TWS drop for up to two minutes. Nothing bumps the generation when marks tick.
-            "/api/workspaces/markets", "/api/workspaces/index/manage", "/api/workspaces/stocks/manage",
+            "/api/review/journal/export", "/api/review/signals",
+            # one ticker's Desk strategies read its live chain on every open: a kept copy would show old prices
+            "/api/stocks/desk/",
             # 22 Dec 2026: the bounce check reads TWS's forming bar in the last hour; a 120 s copy would show old prices.
             "/api/stocks/bounce")
 MAX_AGE_S = 120.0
@@ -32,7 +30,7 @@ HEAVY_SLOTS = 3
 # Cheap reads (milliseconds) that must not queue behind heavy pandas views (5 Dec: Held plans sat on "Loading…"
 # while three Market/Index views held the slots during a scan). Still cached; they just skip the slot queue.
 LIGHT = ("/api/stocks/held-plans", "/api/stocks/ideas", "/api/stocks/universes", "/api/stocks/structurer",
-         "/api/stocks/roll", "/api/freshness", "/api/workspaces/index/new")
+         "/api/stocks/roll", "/api/freshness")
 
 _gen = 0
 _gen_lock = threading.Lock()

@@ -5,7 +5,7 @@ import type { FreshState } from "../../../ui/components";
 import type { RiskResponse, Totals } from "../types";
 
 export type Meta = { status: "ok" | "missing"; why?: string; freshness: FreshState; as_of: string | null; source: string | null; demo: boolean; model: true; unmatched_legs?: number; unmapped_one_accounts?: string[]; unclassified_trades?: number };
-export type Leg = { qty: number; strike: number; right: "C" | "P"; expiry: string; am_settled: boolean; open_price: number | null; mid: number | null; vol: number; iv_src: string; exp_at: string };
+export type Leg = { qty: number; strike: number; right: "C" | "P"; expiry: string; root?: string | null; am_settled: boolean; open_price: number | null; mid: number | null; vol: number; iv_src: string; exp_at: string };
 export type TradeInfo = {
   id: string; name: string; account: string; underlying: string; strategy: string | null; spot: number; margin: number | null;
   one_pnl: number | null; pnl_now: number | null; basis: "live" | "snapshot" | "full" | "partial"; quotes?: string[]; marked: boolean; total_pct: number | null;

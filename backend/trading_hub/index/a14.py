@@ -84,7 +84,7 @@ async def fetch_chain(chain, symbols=("SPX", "RUT"), dte_min=7, dte_max=110, now
         if not n_iv:
             out["missing"].append(f"{sym}: no quotes with an IV")
             continue
-        out["symbols"][sym] = {"spot": spot, "rows": [{k: r.get(k) for k in ("expiry", "dte", "strike", "right", "trading_class",
+        out["symbols"][sym] = {"spot": spot, "ts": out["ts"], "rows": [{k: r.get(k) for k in ("expiry", "dte", "strike", "right", "trading_class",
                                                                             "bid", "ask", "mid", "iv", "ib_iv", "fwd")} for r in rows]}
     return out
 
@@ -100,6 +100,19 @@ def save_chain(store, blob: dict) -> None:
 def load_chain(store) -> dict | None:
     raw = store.get_meta(META_KEY)
     return json.loads(raw) if raw else None
+
+
+def sym_ts(blob: dict | None, sym: str) -> str | None:
+    """When THIS index's quotes were read. SPX and RUT can be fetched on their own, so the chain's own time is only the
+    newest of the two (chains saved before 22 Dec 2026 have just that one time)."""
+    d = ((blob or {}).get("symbols") or {}).get(sym)
+    return (d.get("ts") or blob.get("ts")) if d else None
+
+
+def oldest_ts(blob: dict | None) -> str | None:
+    """The oldest index on the chain: what an "is it fresh" line for both must be judged by."""
+    ts = [t for t in (sym_ts(blob, s) for s in ((blob or {}).get("symbols") or {})) if t]
+    return min(ts, key=datetime.fromisoformat) if ts else (blob or {}).get("ts")
 
 
 # from: OD desk/a14.py:132

@@ -24,7 +24,6 @@ from trading_hub.api import decision as decision_api
 from trading_hub.api import stage as stage_api
 from trading_hub.api import stocks as stocks_api
 from trading_hub.api import system as system_api
-from trading_hub.api import workspaces as workspaces_api
 from trading_hub.core import clock, respcache, security
 from trading_hub.core.single_instance import InstanceLock
 from trading_hub.core.tws import TwsService, port_mode
@@ -77,13 +76,13 @@ app.include_router(stocks_api.router)
 app.include_router(market_api.router)  # C4 Market
 app.include_router(index_api.router)  # C5 Index
 app.include_router(desk_api.router)  # C8 Desk
+app.include_router(desk_api.page)  # the standalone Desk page at /desk
 app.include_router(system_api.router)  # C9 System
 app.include_router(alerts_api.router)  # TradingView alert inbox (read-only)
 app.include_router(session_api.router)  # Session: guided last-hour workflow
 app.include_router(decision_api.router)  # 11 Dec: the one verdict every tab shows (snapshot.py)
 app.include_router(stage_api.router)  # C10 Stage (tickets only; orders are placed by the staging process)
 app.include_router(phone_api.router)  # 19 Dec: phone companion sync
-app.include_router(workspaces_api.router)  # 18 Dec: Markets / Index / Stocks workspaces + /desk
 # Added first so it sits inside localhost_only: the host check runs before any kept answer is served.
 app.middleware("http")(respcache.middleware)
 

@@ -80,7 +80,7 @@ export function StructureDetail({ row, account, prefer }: { row: StructRow; acco
   });
 
   return (
-    <div style={{ display: "grid", gap: 10 }}>
+    <div className="sdetail" style={{ display: "grid", gap: 10 }}>
       <div className="tiles">
         <Tile label="Spot" value={money(cs.close)} why="no close" sub={<>{cs.date} · {cs.tier}</>} onClick={openContext} info="Click for the chart-state reasons, IV basis and chain notes." />
         <Tile label="Support" info="The level the 'wrong if' rule uses." value={money(cs.support)} why="no support level" sub={<>50d {money(cs.ma50) ?? "—"} · 200d {money(cs.ma200) ?? "—"}</>} />
@@ -91,7 +91,7 @@ export function StructureDetail({ row, account, prefer }: { row: StructRow; acco
       </div>
       {row.no_trade && <div className="note">No trade: {row.no_trade}</div>}
       {row.top.length > 0 && (
-        <div style={grid("minmax(0, 1.25fr) minmax(0, 1fr)")}>
+        <div className="sd-grid" style={grid("minmax(0, 1.25fr) minmax(0, 1fr)")}>
           <div className="panel">
             <div className="ph"><h3>Structures<Info text="Ranked cards for this chart state and IV regime. Prices are mid quotes per 1 structure (100 shares). Click one for its payoff." /></h3></div>
             <Table columns={cols} rows={row.top} rowKey={(x) => x.key + x.expiry} selected={s ? s.key + s.expiry : null} onRowClick={(x) => setI(row.top.indexOf(x))} />
@@ -100,9 +100,10 @@ export function StructureDetail({ row, account, prefer }: { row: StructRow; acco
             <div className="panel">
               <div className="ph"><h3>{s.name} {pane === "playbook" && hasPb ? "playbook" : pane === "stage" ? "to Stage" : "payoff"}<Info text="Payoff: profit or loss at the first expiry across prices. Later-dated legs use Black-Scholes, so diagonals are a model, not a quote. Playbook: the hub's rule next to an outside teacher's (reference text)." /></h3>
                 <span style={{ display: "flex", gap: 6, alignItems: "center" }}><ITabs<"payoff" | "playbook" | "stage"> items={[{ id: "payoff", label: "Payoff" }, ...(hasPb ? [{ id: "playbook" as const, label: "Playbook" }] : []), { id: "stage", label: "Stage" }]} value={pane} onChange={setPane} />{s.estimated && <Tag kind="model" />}</span></div>
-              {pane === "stage" ? <StageCard ticker={row.cs.ticker} card={{ ...s, caution: s.extra?.verdict }} account={account} /> : pane === "playbook" && hasPb ? <PlaybookView where="stocks" scope={s.key} /> : <>
+              {pane === "stage" ? <StageCard ticker={row.cs.ticker} card={{ ...s, caution: s.extra?.verdict }} account={account} /> : pane === "playbook" && hasPb ? <PlaybookView where="stocks" scope={s.key} /> : <div className="sd-pay">
               {s.payoff ? <PayoffChart x={s.payoff.x} y={s.payoff.y} spot={s.spot} breakevens={s.breakevens ?? []} height={190} /> : <div className="muted">Payoff not available for this card.</div>}
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 6, marginTop: 6 }}>
+              <div>
+              <div className="sd-cards" style={{ display: "grid", gap: 6, marginTop: 6 }}>
                 <div className="card"><div className="note">Max loss</div><V v={pnl(ok(s.max_loss) ? -s.max_loss * 100 : null)} why="no fixed maximum" className="dn" /></div>
                 <div className="card"><div className="note">Max profit</div><V v={pnl(per(s.max_profit))} why="no fixed cap" className="up" /></div>
                 <div className="card"><div className="note">Breakeven</div><V v={s.breakevens?.length ? s.breakevens.map((b) => b.toFixed(2)).join(" / ") : null} why="no breakeven in range" /></div>
@@ -128,7 +129,8 @@ export function StructureDetail({ row, account, prefer }: { row: StructRow; acco
                   {s.tv && <a className="link" href={s.tv} target="_blank" rel="noreferrer">Open the chart in TradingView ↗</a>}
                 </Expander>
               </div>
-              </>}
+              </div>
+              </div>}
             </div>
           )}
         </div>

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { postJSON } from "../../ui/api";
 import { Banner, Tag } from "../../ui/components";
 import { go } from "../../ui/route";
-import type { J } from "../market/data";
+import { useGet, type J } from "../market/data";
 
 type Leg = { qty: number; right: string; strike: number; expiry: string; tradingClass?: string; conId?: number | null; mid?: number | null };
 export type Combo = { name: string; legs: Leg[] };
@@ -30,6 +30,15 @@ export function pricedCombos(combos: Combo[]): { combos: (Combo & { limit: numbe
     out.push({ ...c, limit });
   }
   return { combos: out };
+}
+
+/** The shared verdict on this NEW trade, beside Send and on its ticket: red when the hub says Stand aside (or a VIX gate
+ *  fails), amber when the verdict can't be read. It only warns: the ticket can still go (his choice, 22 Dec 2026). */
+export function EntryWarning({ source, symbol, strategy, account, saved }: { source: string; symbol: string; strategy: string | null; account: string; saved?: J | null }) {
+  const r = useGet(`/api/stage/warning?source=${source}&symbol=${encodeURIComponent(symbol)}&strategy=${encodeURIComponent(strategy ?? "")}&account=${encodeURIComponent(account)}`);
+  const w: J = r.data ? r.data.warning : r.err ? { level: "unknown", text: `Not checked against the hub's verdict: ${r.err}` } : saved;
+  if (!w) return r.data || r.err ? null : <p className="muted" style={{ fontSize: 12, margin: "4px 0" }}>Checking the hub's verdict…</p>;
+  return w.level === "stand_aside" ? <Banner tone="r" title={w.text}>You can still send it.</Banner> : <Banner tone="a" title={w.text} />;
 }
 
 export function SendToStage({ combos, symbol, account, strategy, name, source = "index", bare, priceSource }: { combos: Combo[]; symbol: string; account: string; strategy: string; name: string; source?: "index" | "stocks"; bare?: boolean; priceSource?: string | null }) {
@@ -62,21 +71,24 @@ export function SendToStage({ combos, symbol, account, strategy, name, source = 
   return (
     <div className="stage-send" style={{ marginTop: bare ? 0 : 12, padding: 8, border: "1px solid var(--amber)", borderRadius: 6 }}>
       {!bare && <h3>Send to Stage <Tag kind="read-only" /></h3>}
-      <p className="muted" style={{ fontSize: 12 }}>Makes a ticket only. Stage asks you to tick a box and type {symbol}; the order is then created in TWS with transmit off ({account}).</p>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 16px", alignItems: "center" }}>
       <label className="muted">Lots <input type="number" min={1} max={50} value={lots} onChange={(e) => setLots(Math.min(50, Math.max(1, Math.floor(+e.target.value || 1))))} style={{ width: 60 }} /></label>
       {combos.map((c, i) => (
-        <div key={c.name} style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 4 }}>
-          <span style={{ minWidth: 120 }}>{c.name}</span>
+        <div key={c.name} style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <span>{c.name}</span>
           <label className="muted">limit <input value={limits[i] ?? ""} onChange={(e) => setLimits(combos.map((c, j) => (j === i ? e.target.value : (limits[j] ?? (net(c.legs) ?? "").toString()))))} placeholder="+ debit / − credit" style={{ width: 90 }} /></label>
           {net(c.legs) == null && <span className="muted" style={{ fontSize: 11.5 }}>no mid on every leg: set it</span>}
         </div>
       ))}
+      </div>
+      <EntryWarning source={source} symbol={symbol} strategy={strategy} account={account} />
       <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
         <button className="btn primary" onClick={send} disabled={!!why || busy} title={why ?? undefined}>{busy ? "Sending…" : "Send to Stage"}</button>
         {why && <span className="muted" style={{ fontSize: 12, alignSelf: "center" }}>{why}</span>}
         {msg?.tone === "g" && <button className="btn" onClick={() => go("stage")}>Open Stage</button>}
       </div>
       {msg && <Banner tone={msg.tone} title={msg.text} />}
+      <p className="muted" style={{ fontSize: 12, marginBottom: 0 }}>Makes a ticket only. Stage asks you to tick a box and type {symbol}; the order is then created in TWS with transmit off ({account}).</p>
     </div>
   );
 }
