@@ -324,11 +324,10 @@ def _review(raw):
 def _breadth(raw):
     b = ok(raw, "market/breadth")
     out = {}
-    for idx, by in ((b.get("series") or {}).get("BR") or {}).items():
-        for k, v in (by or {}).items():
-            if isinstance(v, dict):
-                out[f"{idx}.{k}"] = {**pick(v, "label", "now", "then5", "date"),
-                                     "hist": every([[h.get("d"), rnd(h.get("v"))] for h in v.get("hist") or [] if isinstance(h, dict)], 60)}
+    for key, v in (b.get("series") or {}).items():  # flat keys: "BR.SPX.20", "BR.NDX.50", "BR.SPX.AD" ...
+        if isinstance(v, dict) and str(key).startswith("BR."):
+            out[str(key)[3:]] = {**pick(v, "label", "now", "then5", "date"),
+                                 "hist": every([[h.get("d"), rnd(h.get("v"))] for h in v.get("hist") or [] if isinstance(h, dict)], 60)}
     return {"series": out, "state": b.get("s5fi_state")}
 
 
