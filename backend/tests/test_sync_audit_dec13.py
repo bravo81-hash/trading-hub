@@ -3,12 +3,11 @@ stocks map, 'chain not fetched', the Quarter floor, the roll guard, readable rej
 from __future__ import annotations
 
 import sqlite3
+from types import SimpleNamespace
 
 from trading_hub.session import check as C
 from trading_hub.session import service as SV
 from trading_hub.stocks import held_checks as H
-from trading_hub.stocks import regime_gate
-from trading_hub.stocks import strategy_map as SM
 
 SKIP = {"status": "ok", "decision": "no", "label": "No — skip",
         "reasons": ["Conditions not met: VIX 20.7 vs 10-day realised 20.8", "long text"]}
@@ -45,14 +44,16 @@ def test_strategy_map_reads_the_snapshot_boards_fly_verdicts(monkeypatch):
     from trading_hub import snapshot
     from trading_hub.index import strategy_map as IM
     from trading_hub.index.fly import engine as FE
-    v = {k: dict(SKIP) for k in IM.FLY_KEYS}
+    keys = ("fly", "put_bwb", "put_cal", "call_cal")
+    v = {k: dict(SKIP) for k in keys}
     monkeypatch.setattr(snapshot, "for_account", lambda st, account=None, now=None, snap=None: {"board": {"verdicts": v}})
 
     def boom(*a, **k):
         raise AssertionError("the map must not run its own FLY scan when the snapshot board has one")
     monkeypatch.setattr(FE, "scan", boom)
-    got = IM._fly_verdicts(object(), None)
-    assert all(got[k]["decision"] == "no" and got[k]["label"] == "No — skip" for k in IM.FLY_KEYS)
+    got = IM._fly_verdicts(SimpleNamespace(settings={"index": {"pause_calendars": False}}), None)
+    assert all(got[k]["decision"] == "no" and got[k]["label"] == "No — skip" for k in keys)
+    assert set(IM._fly_verdicts(SimpleNamespace(settings={}), None)) == {"fly", "put_bwb"}      # paused: not asked for
 
 
 def test_family_gate_states():
@@ -90,24 +91,6 @@ def test_yahoo_as_of_is_the_oldest_core_close_not_bitcoin(monkeypatch):
     s = _Store()
     monkeypatch.setattr(market, "store", lambda: s)
     assert sources._as_of(object(), "yahoo", {"as_of": "2026-12-12"}) == "2026-12-09"
-
-
-# ------------------------------------------------------------------ #5 jade on the Stocks map follows the gates
-def _jade_cells(g):
-    return [c for row in g for cell in row for c in cell if c["key"] == "jade"]
-
-
-def test_stocks_map_jade_cells_follow_the_regime_gates():
-    block = regime_gate.verdict({"ts": {"name": "VIX/VIX3M", "ok": False, "value": 0.939, "rule": "under 0.9"},
-                                 "front": {"name": "VIX9D/VIX", "ok": True, "value": 0.9, "rule": "under 0.96"}})
-    cells = _jade_cells(SM.grid(gate=block))
-    assert cells and all(c["blocked"] and c["regime_gate"]["status"] == "block" for c in cells)
-    other = [c for row in SM.grid(gate=block) for cell in row for c in cell if c["key"] != "jade"]
-    assert all("regime_gate" not in c for c in other)
-    miss = _jade_cells(SM.grid(gate=regime_gate.verdict(None)))
-    assert all(c["regime_gate"]["status"] == "missing" and not c["blocked"] for c in miss)
-    out = SM.build(None, None, {}, None)          # no snapshot gates -> missing, never a pass
-    assert out["regime_gate"]["status"] == "missing"
 
 
 # ------------------------------------------------------------------ #8 'chain not fetched'

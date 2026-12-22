@@ -69,18 +69,18 @@ export function demo(): J {
       accounts: names.map((n, i) => ({ alias: n, currency: "AUD", nav: acc[i], prior_nav: acc[i] - dayRows[dayRows.length - 1][n as "Main"], nav_change: dayRows[dayRows.length - 1][n as "Main"] })),
     },
     decision: {
-      verdict: { state: "closed", tone: "a", label: "Market closed · plan only", why: "On the last session's readings: A14 put BWB at quarter size; calendars pass both gates; RUT stands aside.", size: "Quarter size" },
+      verdict: { state: "closed", tone: "a", label: "Market closed · plan only", why: "On the last session's readings: A14 put BWB at quarter size; put BWB passes its gate; RUT stands aside.", size: "Quarter size" },
       vol: { vix: 17.2, vix3m: 20.2, vix9d: 14.2, term: 0.85, front: 0.82, src: "close" },
       gates: { limits: { term: 0.9, term_hard: 1.0, front: 0.96 } },
       readiness: { size: "Quarter size", why: "SPX below its 200-day average: a 5% drop follows more often.", risk: 32, base: 17 },
       families: [
         { family: "a14", label: "A14 put BWB", size: "Quarter size", state: "warn", by_sym: { SPX: { size: "Quarter size", state: "warn" }, RUT: { size: "Stand aside", state: "fail" } } },
-        { family: "cal", label: "Put calendar", size: "Full size", state: "ok", by_sym: { SPX: { size: "Full size", state: "ok" }, RUT: { size: "Half size", state: "warn" } } },
+        { family: "put_bwb", label: "Put BWB", size: "Full size", state: "ok" },
         { family: "fly", label: "Flyagonal", size: "Half size", state: "warn", by_sym: { SPX: { size: "Half size", state: "warn" } } },
       ],
       cards: [
         { id: "a14-SPX", label: "A14 put BWB · SPX", state: "wait", why: "Market closed · plan only", size: "Quarter size", what: "SPX 7125 / 7000 / 6800 · 29 Jan 27", score: 42 },
-        { id: "cal-SPX", label: "Put calendar · SPX", state: "ok", why: "Both gates pass", size: "Full size", what: "SPX 7300P 5 Feb → 31 Mar", score: 61 },
+        { id: "put_bwb", label: "Put BWB", state: "ok", why: "Gate passes", size: "Full size", what: "SPX 7150 / 7050 / 6850 · 26 Feb 27", score: 61 },
         { id: "fly-RUT", label: "Flyagonal · RUT", state: "fail", why: "RUT trend down", size: "Stand aside", what: "—", score: 18 },
       ],
     },
@@ -138,7 +138,7 @@ export function demo(): J {
       idea_counts: { Take: 1, Watch: 5, Skip: 2 },
       ideas: ["PEP", "MRK", "CAT", "AMD", "LLY", "XOM"].map((ticker, i) => ({ ticker, verdict: i === 0 ? "Take" : i < 4 ? "Watch" : "Skip", close: 50 + rnd() * 300,
         signal: { setup: i % 2 ? "Pullback to the 20-day" : "Heavy-volume reclaim of the 50-day", one_line: "1.8x volume, holding", spark: Array.from({ length: 30 }, (_, j) => 100 + j * 0.4 + (rnd() - 0.5) * 4) },
-        best: { label: i % 2 ? "Jade lizard 45 DTE" : "ZEBRA 60 DTE" } })),
+        best: { label: i % 2 ? "Bull call spread 45 DTE" : "ZEBRA 60 DTE" } })),
     },
     review: {
       overview: { n: 154, open: 28, win_rate: 0.72, pnl: 10619, curve: Array.from({ length: 120 }, (_, i) => ({ d: iso(new Date(now.getTime() - (120 - i) * 864e5)), v: Math.round(i * 88 + Math.sin(i / 7) * 1400) })) },
@@ -163,7 +163,7 @@ export function demo(): J {
     playbooks: [["A14 put BWB (SPX, RUT)", "differs", "reference, not tested", "Friday entry, 42-56 DTE, only when regime and VIX gates pass.", "+7% of margin (RUT +10%).", "Decide at -6%. Stop -20%."],
       ["F49 call BWB", "same", "matches the hub rule", "Thursday, 49 DTE, VIX under 22.", "+6% of margin.", "Stop -15%, roll the short once."],
       ["ZEBRA (stocks)", "differs", "reference, not tested", "Uptrend above the 50-day, 60-90 DTE.", "Trail on the 50-day.", "Exit below the 50 and 200."],
-      ["Jade lizard", "same", "matches the hub rule", "39-60 DTE, IV rank over 30, no earnings.", "50% of credit.", "Close at 2x credit."],
+      ["Bull put spread (wide)", "same", "matches the hub rule", "28-45 DTE, sell the 20 delta put, buy the 5 delta.", "50% of credit.", "Close on a close under the short strike."],
       ["Wheel / CSP", "differs", "reference, not tested", "30-45 DTE, 0.25 delta put.", "50% of credit.", "Roll at 21 DTE."]]
       .map(([name, verdict, verdict_label, entry, target, defense], i) => ({ id: `p${i}`, name, verdict, verdict_label, hub: { status: "tested", entry, target, defense, basis: "hub backtest 2016-26" },
         book: { source: "Playbook video", entry: "21 DTE, final hour of a red day.", target: "2% of the narrow wing.", defense: "Stop at 2x credit.", best_time: "Red pullback day in an uptrend.", worst_time: "Fresh all-time highs." },

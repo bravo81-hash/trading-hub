@@ -27,16 +27,15 @@ NAMES = {
     "bull_call": "Bull Call Debit Spread",
     "diagonal": "Call Diagonal (PMCC)",
     "zebra": "ZEBRA (2:1 call back-ratio)",
-    "bull_put": "Bull Put Credit Spread",
-    "asym_ir": "Asymmetric Bullish Iron Reversal",
-    "jade": "Defined-Risk Jade Lizard",
+    "bull_put": "Bull Put Credit Spread (wide)",
+    "csp": "Cash-Secured Put",
     "bear_ir": "Bearish Iron Reversal Hedge",
-    "iron_condor": "Iron Condor (neutral, defined risk)",
     "itm_diag": "ITM Diagonal (income)",
-    "big_lizard": "Defined-Risk Big Lizard",
 }
-DEBIT_KEYS = ("bull_call", "zebra", "diagonal")
-SHORT_PREMIUM_KEYS = ("bull_put", "jade", "asym_ir", "iron_condor", "diagonal", "itm_diag", "big_lizard")
+# 22 Dec 2026: the jade lizard, big lizard, iron condor and asymmetric iron reversal were removed. Each lost money after
+# bid/ask costs in the replay on 78 liquid names (docs/research/STOCK_STRUCTURES.md). Bring one back only with a new test.
+SHAPES = 2        # raise it when a structure's shape changes: a run saved with an older number drops those cards
+SHORT_PREMIUM_KEYS = ("bull_put", "csp", "diagonal", "itm_diag")
 
 
 # from: pv scanner/options_structures.py:37
@@ -89,6 +88,7 @@ class Structure:
     friction: float = 0.0           # sum of |qty| x (ask - bid), per share
     friction_pct_width: float | None = None
     friction_pct_debit: float | None = None
+    friction_pct_credit: float | None = None   # the put spread and the cash-secured put: the credit is the whole trade
     max_profit: float | None = None   # per share; None = unlimited above
     max_loss: float = 0.0
     rr: float | None = None
@@ -187,7 +187,7 @@ def _payoff(legs, S):
     return sum(l.qty * (max(S - l.strike, 0) if l.right == "C" else max(l.strike - S, 0)) for l in legs)
 
 
-CREDIT_KEYS = {"bull_put", "jade", "iron_condor", "asym_ir", "big_lizard"}     # sell premium by design
+CREDIT_KEYS = {"bull_put", "csp"}     # sell premium by design; their bid-ask is judged against the credit (_finish)
 # v2.4.2 (re-review): the call diagonal's SHORT front-month call sells inflated pre-report IV, so it gets the earnings
 # CHECK when that short leg expires on/after the report (a short leg expiring before earnings is fine). One rule for
 # the earnings check and the "Earnings" regime.
@@ -293,11 +293,20 @@ def _finish(st: Structure, settings: dict, chain: dict, at_expiry: bool = True) 
         pd_ = st.entry_cost / st.net_mid * 100
         if pd_ > soft_d:
             soft.append(f"natural-vs-mid cost {pd_:.0f}% of the debit (soft limit {soft_d:g}%)")
+    # 22 Dec 2026: a wide spread or a lone put hides its bid-ask in the width (or has none), and the whole edge is the
+    # credit, so these two are held to the debit limits against the credit
+    credit = -st.net_mid if st.key in CREDIT_KEYS and st.net_mid < 0 else None
+    if credit:
+        st.friction_pct_credit = round(st.friction / credit * 100, 1)
+    if credit and st.entry_cost is not None and st.entry_cost / credit * 100 > soft_d:
+        soft.append(f"natural-vs-mid cost {st.entry_cost / credit * 100:.0f}% of the credit (soft limit {soft_d:g}%)")
     bad = []
     if st.friction_pct_width is not None and st.friction_pct_width > lim_w:
         bad.append(f"round-trip bid-ask {st.friction_pct_width:.0f}% of the {st.width:g} width (hard limit {lim_w:.0f}%)")
     if st.key in DEBIT_GATE_KEYS and st.friction_pct_debit is not None and st.friction_pct_debit > lim_d:
         bad.append(f"round-trip bid-ask {st.friction_pct_debit:.0f}% of the net debit (hard limit {lim_d:.0f}%)")
+    if st.friction_pct_credit is not None and st.friction_pct_credit > lim_d:
+        bad.append(f"round-trip bid-ask {st.friction_pct_credit:.0f}% of the credit (hard limit {lim_d:.0f}%)")
     if st.key == "itm_diag":
         # v2.4.4: the short ITM call's extrinsic is the whole income, so its own bid-ask is judged against that extrinsic,
         # with the same soft / hard limits as a debit (natural - mid vs 10%, full spread vs 25%)
@@ -334,7 +343,8 @@ def _finish(st: Structure, settings: dict, chain: dict, at_expiry: bool = True) 
                              + (f" = {st.entry_cost_pct:.1f}% of the width" if st.entry_cost_pct is not None else "")
                              + f"; round-trip friction ${st.friction * 100:,.0f}"
                              + (f" = {st.friction_pct_width:.1f}% of the width" if st.friction_pct_width is not None else "")
-                             + (f", {st.friction_pct_debit:.1f}% of the debit" if st.friction_pct_debit is not None else "") + ".")
+                             + (f", {st.friction_pct_debit:.1f}% of the debit" if st.friction_pct_debit is not None else "")
+                             + (f", {st.friction_pct_credit:.1f}% of the credit" if st.friction_pct_credit is not None else "") + ".")
     if chain.get("after_hours") and st.liquidity == "PASS":
         st.notes.append("Quotes are from after the close: re-check live in TWS before acting.")
     return st
@@ -573,260 +583,74 @@ def zebra(chain, cs, settings, account):
     return st, ""
 
 
-# from: pv scanner/options_structures.py:509
-def bull_put(chain, cs, settings, account):
+def _short_put(chain, cs):
+    """(expiry, DTE, put rows, ~20-delta put, None) for the two short-put cards, or (.., why)."""
     exp = _exp_for(chain, "near")
     if not exp:
-        return None, "no 24-45 DTE expiry"
-    dte = chain["expiries"][exp]["dte"]
-    puts = _rows(chain, exp, "P")
-    S = chain["spot"]
-    sup = cs.support if cs.support and cs.support < S else S * 0.96
-    cands = [r for r in puts if r["strike"] <= sup and 0.10 <= abs(r["delta"]) <= 0.35]
-    if not cands:
-        return None, f"no put at or below support {sup:.2f} with 10-35 delta"
-    Sp = max(cands, key=lambda r: r["strike"])
-    best = None
-    for Lp in puts:
-        w = Sp["strike"] - Lp["strike"]
-        if w <= 0 or w > 0.08 * S:
-            continue
-        cr = Sp["mid"] - Lp["mid"]
-        if cr <= 0:
-            continue
-        sc = abs(cr / w - 0.30)
-        if best is None or sc < best[0]:
-            best = (sc, Lp)
-    if best is None:
-        return None, "no protective long put within 8% below the short put"
-    Lp = best[1]
-    min_cr = float(cfg(settings).get("bull_put_min_credit_pct", 20)) / 100      # v2.3 (answer 7): was 10%
-    if (Sp["mid"] - Lp["mid"]) < min_cr * (Sp["strike"] - Lp["strike"]):
-        return None, (f"credit {Sp['mid'] - Lp['mid']:.2f} is under {min_cr * 100:.0f}% of the {Sp['strike'] - Lp['strike']:g} "
-                      "width: not worth the risk (low IV, or a pinned/takeover stock)")
-    st = Structure("bull_put", NAMES["bull_put"], chain["ticker"], [_leg(Sp, -1, "P", exp, dte), _leg(Lp, 1, "P", exp, dte)], S,
-                   width=Sp["strike"] - Lp["strike"])
-    st = _finish(st, settings, chain)
-    st.notes.append(f"Short put {Sp['strike']:g} sits at/below support {sup:.2f}: wins if the stock rises, chops or dips a little.")
-    if -st.net_mid / st.width < 0.25:
-        st.notes.append(f"Thin credit: {-st.net_mid / st.width * 100:.0f}% of the width (risking {st.max_loss / max(-st.net_mid, 1e-9):.1f}x "
-                        "the credit). Better after a pullback or when IV is richer.")
-    if cs.tier == "Range-Bound Cyclical":
-        st.notes.append("This is the defined-risk version of selling naked/cash-secured puts on a range-bound name: "
-                        "the long put stops one bad gap from wiping out a year of credits.")
-    st.rules = ["Take profits at 50% of the credit; close or roll out if a daily close breaks the short strike.",
-                "Max loss = width minus credit; capped upside (a base-hit structure, not a runner)."]
-    return st, ""
+        return None, None, [], None, "no 24-45 DTE expiry"
+    puts, S = _rows(chain, exp, "P"), chain["spot"]
+    pool = [r for r in puts if r["strike"] < S and 0.15 <= abs(r["delta"]) <= 0.25]
+    if not pool:
+        return exp, None, puts, None, "no 15-25 delta put below the price"
+    return exp, chain["expiries"][exp]["dte"], puts, min(pool, key=lambda r: (abs(abs(r["delta"]) - 0.20), r["stale"])), ""
 
 
-# from: pv scanner/options_structures.py:554
-def asym_ir(chain, cs, settings, account):
-    if cs.tier not in LIQUID_TIERS:
-        return None, ("a 4-leg structure on a thinner chain loses too much to bid-ask friction "
-                      "(only liquid ETFs and mega-caps)")
-    exp = _exp_for(chain, "mid")
-    if not exp:
-        return None, "no 55-95 DTE expiry"
-    dte = chain["expiries"][exp]["dte"]
-    puts, calls = _rows(chain, exp, "P"), _rows(chain, exp, "C")
-    S = chain["spot"]
-    sup = cs.support if cs.support and cs.support < S else S * 0.96
-    sp_c = [r for r in puts if r["strike"] <= sup and abs(r["delta"]) <= 0.35]
-    if not sp_c:
-        return None, "no short put below support"
-    best = None
-    for Sp in sorted(sp_c, key=lambda r: -r["strike"])[:4]:
-        for Lp in [r for r in puts if 0.012 * S <= Sp["strike"] - r["strike"] <= 0.035 * S]:
-            wp = Sp["strike"] - Lp["strike"]
-            credit = Sp["mid"] - Lp["mid"]
-            for Lc in [r for r in calls if r["strike"] >= S * 0.995 and 0.25 <= r["delta"] <= 0.52]:
-                for Sc in [r for r in calls if 2 * wp <= r["strike"] - Lc["strike"] <= 3.5 * wp]:
-                    wc = Sc["strike"] - Lc["strike"]
-                    net = (Lc["mid"] - Sc["mid"]) - credit
-                    loss, prof = wp + net, wc - net
-                    if loss <= 0:
-                        continue
-                    funded = net <= 0.35 * wp
-                    key = (funded, prof / loss if funded else -net)
-                    if best is None or key > best[0]:
-                        best = (key, Sp, Lp, Lc, Sc)
-    if best is None:
-        return None, "no put wing / call spread combination fits (2-3.5x wider call spread above spot)"
-    _, Sp, Lp, Lc, Sc = best
-    wp = Sp["strike"] - Lp["strike"]
-    st = Structure("asym_ir", NAMES["asym_ir"], chain["ticker"],
-                   [_leg(Lc, 1, "C", exp, dte), _leg(Sc, -1, "C", exp, dte), _leg(Sp, -1, "P", exp, dte), _leg(Lp, 1, "P", exp, dte)],
-                   S, width=wp)
-    st = _finish(st, settings, chain)
-    if st.liquidity == "FAIL":
-        return None, f"4-leg {st.liquidity_note[0].lower()}{st.liquidity_note[1:]}"
-    st.notes.append(f"Narrow {wp:g}-wide put credit spread pays for most of a {Sc['strike'] - Lc['strike']:g}-wide call debit spread: "
-                    "a pullback into the flat zone costs little, a breakout pays more than the downside risks.")
-    st.rules = ["Close the whole thing on a daily close below the short put; take profits at 50-75% of the call spread's max.",
-                "A $0 iron reversal is NOT free: the risk sits in the put wing."]
-    return st, ""
+def _put_place(Sp, S, cs) -> str:
+    """Where the short put sits, against the price and the chart's support."""
+    sup = cs.support if cs.support and cs.support < S else None
+    where = f"Short put {Sp['strike']:g} sits {(1 - Sp['strike'] / S) * 100:.1f}% below the price"
+    return where + (f", {'under' if Sp['strike'] <= sup else 'above'} support at {sup:.2f}." if sup else ".")
 
 
-JADE_CALL_SHARE = 1 / 3   # call spread credit / its width (tastylive 70-30 rule)
+SHORT_PUT_RULES = ["Take profits at 50% of the credit; otherwise close with 7 days left.",
+                   "On a daily close under the short strike, close it or roll it out for a credit, never down for a debit.",
+                   "A gap can still cost the full loss: size it so that is survivable."]
 
 
-JADE_DTE = (39, 60)
-
-
-# from: pv scanner/options_structures.py:601
-def jade(chain, cs, settings, account):
-    if cs.tier not in LIQUID_TIERS:
-        return None, "Jade Lizard is for liquid names only (4 legs)"
-    # 12 Dec 2026 (new-strategies Step 2): 39-60 DTE (the playbook's window, tested on the SPX proxy at 45) when the
-    # chain holds such an expiry, nearest 45; else the usual 24-45 DTE near expiry
-    win = [(e, v["dte"]) for e, v in chain["expiries"].items() if JADE_DTE[0] <= v["dte"] <= JADE_DTE[1]]
-    exp = min(win, key=lambda x: (abs(x[1] - 45), x[0]))[0] if win else _exp_for(chain, "near")
-    if not exp:
-        return None, f"no {JADE_DTE[0]}-{JADE_DTE[1]} DTE or 24-45 DTE expiry"
-    dte = chain["expiries"][exp]["dte"]
-    puts, calls = _rows(chain, exp, "P"), _rows(chain, exp, "C")
-    S = chain["spot"]
-    sup = cs.support if cs.support and cs.support < S else S * 0.96
-    sp_c = [r for r in puts if r["strike"] <= sup and abs(r["delta"]) <= 0.35]
-    Sp = max(sp_c, key=lambda r: r["strike"]) if sp_c else _by_delta(puts, 0.25)
+def bull_put(chain, cs, settings, account):
+    """22 Dec 2026: sell ~20 delta, buy ~5 delta, near expiry. Was a narrow spread with its short strike at support, which
+    lost 3.9% of its risk per trade after costs; this one made 0.9% (docs/research/STOCK_STRUCTURES.md, model prices)."""
+    exp, dte, puts, Sp, why = _short_put(chain, cs)
     if Sp is None:
-        return None, "no short put (no put quote with a mid and a delta)"
-    lp_c = [r for r in puts if r["strike"] < Sp["strike"]]
-    if not lp_c:
-        return None, "no long put"
-    Lp = min(lp_c, key=lambda r: abs((Sp["strike"] - r["strike"]) - S * 0.03))
-    Sc = _by_delta([r for r in calls if r["strike"] > S], 0.22, 0.15, 0.32)
-    if Sc is None:
-        return None, "no OTM short call"
-    pick = None
-    mode = _zr_mode(settings)
-    best = None
-    for Lc in sorted([r for r in calls if r["strike"] > Sc["strike"]], key=lambda r: r["strike"]):
-        # v2.3 (review #2): the credit that must cover the call wing is the natural-price credit
-        wc = Lc["strike"] - Sc["strike"]
-        cs_cr = _px(Sc, -1, mode) - _px(Lc, 1, mode)
-        credit = (_px(Sp, -1, mode) - _px(Lp, 1, mode)) + cs_cr
-        if credit >= wc:
-            # 5 Dec 2026 (tastylive 70-30 rule, heuristic): the call spread pays about a third of its width, so the
-            # total credit beats the width with room to spare. Was: the widest wing still covered (credit ≈ width,
-            # almost no gain left on a rally).
-            sc = abs(cs_cr / wc - JADE_CALL_SHARE)
-            if best is None or sc < best[0]:
-                best = (sc, Lc)
-    if best is not None:
-        pick = (best[1], True)
-    if pick is None:
-        up = [r for r in calls if r["strike"] > Sc["strike"]]
-        if not up:
-            return None, "no long call above the short call"
-        pick = (min(up, key=lambda r: r["strike"]), False)
-    Lc, zero_up = pick
-    st = Structure("jade", NAMES["jade"], chain["ticker"],
-                   [_leg(Sp, -1, "P", exp, dte), _leg(Lp, 1, "P", exp, dte), _leg(Sc, -1, "C", exp, dte), _leg(Lc, 1, "C", exp, dte)],
-                   S, width=Sp["strike"] - Lp["strike"])
+        return None, why
+    S = chain["spot"]
+    lows = [r for r in puts if r["strike"] < Sp["strike"] and 0.02 <= abs(r["delta"]) <= 0.09]
+    if not lows:
+        return None, "no 2-9 delta long put below the short put"
+    Lp = min(lows, key=lambda r: (abs(abs(r["delta"]) - 0.05), r["stale"]))
+    width, credit = Sp["strike"] - Lp["strike"], Sp["mid"] - Lp["mid"]
+    min_cr = float(cfg(settings).get("put_spread_min_credit_pct", 10)) / 100
+    if credit < min_cr * width:
+        return None, f"credit {credit:.2f} is under {min_cr * 100:.0f}% of the {width:g} width: spreads that thin made nothing in the test"
+    st = Structure("bull_put", NAMES["bull_put"], chain["ticker"], [_leg(Sp, -1, "P", exp, dte), _leg(Lp, 1, "P", exp, dte)], S,
+                   width=width)
     st = _finish(st, settings, chain)
-    st.zero_upside_risk = zero_up
-    wc = Lc["strike"] - Sc["strike"]
-    cr_nat = -(st.net_mid if st.net_nat is None else st.net_nat)   # a dead quote already makes the card a CHECK
-    st.notes.append(f"Zero upside risk: natural-price credit {cr_nat:.2f} (mid {-st.net_mid:.2f}) ≥ call spread width {wc:g}."
-                    if zero_up else
-                    f"UPSIDE RISK: natural-price credit {cr_nat:.2f} (mid {-st.net_mid:.2f}) < call spread width {wc:g}, so a "
-                    f"rally above {Lc['strike']:g} loses up to {wc - cr_nat:.2f}/share at a normal fill.")
-    if zero_up:
-        # same pricing (zero_risk_price mode) as the pick above, so the shares match what was chosen
-        cs_m = _px(Sc, -1, mode) - _px(Lc, 1, mode)
-        tot_m = (_px(Sp, -1, mode) - _px(Lp, 1, mode)) + cs_m
-        st.notes.append(f"70-30 shape: the call spread pays {cs_m / wc * 100:.0f}% of its {wc:g} width (aim ~33%) and "
-                        f"{cs_m / tot_m * 100:.0f}% of the credit (aim ~30%); a rally above {Lc['strike']:g} keeps "
-                        f"{tot_m - wc:+.2f}/share (heuristic).")
-    if cs.state in ("Jumped / Extended Today", "Fresh Breakout"):
-        st.notes.append("At the top of its range: a jade lizard works best after a pullback, not after a run. "
-                        "Consider waiting for a dip (heuristic).")
-    st.rules = ["Best in Rich IV, after a pullback. Take 50% of the credit; close before the price breaks through the "
-                "call spread (usually a 20-30% winner then).",
-                "If the short put is tested, roll the call spread down for more credit; under 21 DTE roll the put out in time.",
-                "The downside risk is the put wing minus the total credit.",
-                _credit_stop(st),
-                f"Built at {JADE_DTE[0]}-{JADE_DTE[1]} DTE (aim 45) when the chain has it, else 24-45 DTE. Shown only while the "
-                "Index regime gates pass (VIX/VIX3M under 0.90, VIX9D/VIX under 0.96): the SPX 45 DTE proxy earned its edge "
-                "there. Heuristic for stocks (no stock option history)."]
+    st.notes.append(f"{_put_place(Sp, S, cs)} It wins if the stock rises, chops or dips a little.")
+    st.notes.append(f"Many small wins, few big losses: it risks {st.max_loss / credit:.1f}x the credit. In the test 81% won, for +0.9% of the "
+                    "risk per trade after costs (model prices, 78 liquid names, 2017-26; it lost money in 2018 and 2022).")
+    if cs.tier == "Range-Bound Cyclical":
+        st.notes.append("This is the defined-risk version of selling cash-secured puts on a range-bound name: "
+                        "the long put stops one bad gap from wiping out a year of credits.")
+    st.rules = [*SHORT_PUT_RULES, "Max loss = width minus credit; capped upside (a base-hit structure, not a runner)."]
     return st, ""
 
 
-def _credit_stop(st: Structure) -> str:
-    """6 Dec 2026 (Ross Young, judgement, untested): close a lizard when it has lost 3x the credit taken in. With the hub's
-    put wing the loss is capped anyway, so say which comes first."""
-    cr = -st.net_mid
-    if cr <= 0:
-        return "Stop: close at a loss of 3x the credit received (Ross Young; judgement, untested)."
-    stop = 3 * cr
-    tail = (f" The put wing caps the loss at {st.max_loss:.2f}/share, under 3x the credit, so the wing is the stop here."
-            if st.max_loss and st.max_loss <= stop else f" That is {stop:.2f}/share, before the put wing's {st.max_loss:.2f} cap.")
-    return f"Stop: close at a loss of 3x the credit received ({cr:.2f} credit at mid; Ross Young; judgement, untested).{tail}"
-
-
-BIG_LIZARD_VERDICT = ("Not recommended (Claude's review, 6 Dec 2026). It sells the at-the-money put, so it takes far more "
-                      "downside than the jade lizard for the bigger credit, with no room to roll the call spread down. No stock "
-                      "option history to test it; the closest tested trade (short SPX jade) was break-even after costs, and "
-                      "stock premium-selling ranked low on return on capital. Built defined-risk (a put wing); for the SMSF, confirm IBKR accepts the 4-leg combo in its order preview.")
-BIG_LIZARD_FLOOR = 0.10   # keep at least this share of the credit as the guaranteed gain above the call wing
-
-
-def big_lizard(chain, cs, settings, account):
-    """6 Dec 2026 (Ross Young / Theta Profits, Bhavik asked for it): short at-the-money straddle + a long OTM call so the
-    total credit beats the call wing (no upside risk). The hub adds a put wing about one expected move below (defined
-    risk, as with its jade lizard). Shown as an extra card in Rich IV with BIG_LIZARD_VERDICT. Heuristic, untested."""
-    if cs.tier not in LIQUID_TIERS:
-        return None, "Big Lizard is for liquid names only (4 legs)"
-    cands = [(e, v["dte"]) for e, v in chain["expiries"].items() if 24 <= v["dte"] <= 95]
-    if not cands:
-        return None, "no 24-95 DTE expiry"
-    exp, dte = min(cands, key=lambda x: abs(x[1] - 50))          # aim 45-60 DTE (the video's window)
-    puts, calls = _rows(chain, exp, "P"), _rows(chain, exp, "C")
-    S = chain["spot"]
-    both = sorted({r["strike"] for r in puts} & {r["strike"] for r in calls}, key=lambda k: abs(k - S))
-    if not both:
-        return None, "no at-the-money strike quoted for both a put and a call"
-    K = both[0]
-    Sp = next(r for r in puts if r["strike"] == K)
-    Sc = next(r for r in calls if r["strike"] == K)
-    em = _em(chain, exp, S, cs)
-    if em is None:
-        return None, "no implied vol or HV20 to size the put wing (not priceable)"
-    lp_c = [r for r in puts if r["strike"] < K]
-    if not lp_c:
-        return None, "no long put below the at-the-money strike"
-    Lp = min(lp_c, key=lambda r: abs((K - r["strike"]) - max(em, 0.03 * S)))
-    mode = _zr_mode(settings)
-    put_cr = _px(Sp, -1, mode) - _px(Lp, 1, mode)
-    covered = []
-    for Lc in sorted([r for r in calls if r["strike"] > K], key=lambda r: r["strike"]):
-        wc = Lc["strike"] - K
-        credit = put_cr + _px(Sc, -1, mode) - _px(Lc, 1, mode)
-        if credit >= wc:
-            covered.append((Lc, credit, wc))
-    if not covered:
-        return None, "the credit does not cover any call wing: no zero-upside-risk Big Lizard at these quotes"
-    floor_ok = [x for x in covered if x[1] - x[2] >= BIG_LIZARD_FLOOR * x[1]]
-    # widest wing that still keeps a 10% floor (more credit, lower downside breakeven); else the tightest covered wing
-    Lc, credit, wc = max(floor_ok, key=lambda x: x[2]) if floor_ok else min(covered, key=lambda x: x[2])
-    st = Structure("big_lizard", NAMES["big_lizard"], chain["ticker"],
-                   [_leg(Sp, -1, "P", exp, dte), _leg(Lp, 1, "P", exp, dte), _leg(Sc, -1, "C", exp, dte), _leg(Lc, 1, "C", exp, dte)],
-                   S, width=K - Lp["strike"])
-    st = _finish(st, settings, chain)
-    st.zero_upside_risk = True
-    st.extra["verdict"] = BIG_LIZARD_VERDICT
-    st.notes.append(f"Zero upside risk: credit {credit:.2f} ({mode} price) ≥ the {wc:g}-wide call wing, so above "
-                    f"{Lc['strike']:g} it keeps {credit - wc:+.2f}/share. Peak profit is at {K:g} at expiry (heuristic).")
-    st.notes.append(f"Put wing {Lp['strike']:g} is about one expected move (±{em:.2f}) under the short put: the hub's "
-                    "defined-risk version (the video's Big Lizard is a naked put).")
-    st.notes.append(BIG_LIZARD_VERDICT)
-    st.rules = ["Best on an IV spike when you expect a pin or a slow drift up; not in low IV or an accelerating selloff.",
-                "Take 25-30% of the max profit (it behaves like a straddle), or close early on a fast move.",
-                "There is no room to roll the call spread down (it is already at the money). Under 21 DTE with IV still high, "
-                "roll the whole trade out in time.",
-                _credit_stop(st),
-                "The downside risk is the put wing minus the total credit."]
+def csp(chain, cs, settings, account):
+    """22 Dec 2026: one ~20-delta put, near expiry, held in cash. Moved here from the removed Desk strategies tab."""
+    exp, dte, _puts, Sp, why = _short_put(chain, cs)
+    if Sp is None:
+        return None, why
+    S, K = chain["spot"], Sp["strike"]
+    pay, min_pay = Sp["mid"] / K * 100, float(cfg(settings).get("csp_min_credit_pct", 1.0))
+    if pay < min_pay:
+        return None, f"credit {Sp['mid']:.2f} is {pay:.2f}% of the {K:g} strike, under {min_pay:g}%: puts that thin made nothing in the test"
+    st = _finish(Structure("csp", NAMES["csp"], chain["ticker"], [_leg(Sp, -1, "P", exp, dte)], S), settings, chain)
+    st.notes.append(f"{_put_place(Sp, S, cs)} It pays {pay:.1f}% of the strike for {dte} days, and ties up ${K * 100:,.0f} of cash per contract "
+                    "in the SMSF (margin instead in MGN).")
+    st.notes.append("In the test 83% won, for +0.2% of the cash per trade after costs (model prices, 78 liquid names, 2017-26). "
+                    "The put spread is the same bet with the loss capped, for far less cash.")
+    st.rules = [*SHORT_PUT_RULES, "Only on a stock you would be happy to own at the strike (judgement). Assigned: you own 100 shares at "
+                f"{K - Sp['mid']:.2f}."]
     return st, ""
 
 
@@ -864,54 +688,6 @@ def bear_ir(chain, cs, settings, account):
     st.rules = ["Enter after a green day, not during the panic.",
                 "Take 50-100% of max profit on a fast drop; closing it also removes the upside cap so the book catches the bounce.",
                 "An index hedge does not protect a single stock's own bad news."]
-    return st, ""
-
-
-# from: pv scanner/options_structures.py:686
-def iron_condor(chain, cs, settings, account):
-    """v2.3 (review #10): the neutral short-premium path for Range / Chop. Short ~16-20 delta put and call, equal
-    wings capped at ~4% of spot; needs a mid credit of at least 20% of the width."""
-    if cs.tier not in LIQUID_TIERS:
-        return None, "iron condor is for liquid ETFs/indexes and mega-caps (4 legs)"
-    exp = _exp_for(chain, "near")
-    if not exp:
-        return None, "no 24-45 DTE expiry"
-    dte = chain["expiries"][exp]["dte"]
-    puts, calls = _rows(chain, exp, "P"), _rows(chain, exp, "C")
-    S = chain["spot"]
-    Sp = _by_delta([r for r in puts if r["strike"] < S], 0.18, 0.12, 0.25)
-    Sc = _by_delta([r for r in calls if r["strike"] > S], 0.18, 0.12, 0.25)
-    if Sp is None or Sc is None:
-        return None, "no 12-25 delta short put and call"
-    best = None
-    for pct in (0.015, 0.02, 0.025, 0.03, 0.04):
-        Lp = min([r for r in puts if r["strike"] < Sp["strike"]] or [None], key=lambda r: abs(Sp["strike"] - r["strike"] - pct * S) if r else 0)
-        Lc = min([r for r in calls if r["strike"] > Sc["strike"]] or [None], key=lambda r: abs(r["strike"] - Sc["strike"] - pct * S) if r else 0)
-        if Lp is None or Lc is None:
-            continue
-        w = max(Sp["strike"] - Lp["strike"], Lc["strike"] - Sc["strike"])
-        cr = (Sp["mid"] - Lp["mid"]) + (Sc["mid"] - Lc["mid"])
-        if w <= 0 or cr <= 0:
-            continue
-        key = (cr / w >= 0.20, -abs(cr / w - 0.33))
-        if best is None or key > best[0]:
-            best = (key, Lp, Lc, w, cr)
-    if best is None:
-        return None, "no wings within 4% of spot"
-    _, Lp, Lc, w, cr = best
-    if cr / w < 0.20:
-        return None, f"credit {cr:.2f} is under 20% of the {w:g} wing: not worth the two-sided risk"
-    st = Structure("iron_condor", NAMES["iron_condor"], chain["ticker"],
-                   [_leg(Lp, 1, "P", exp, dte), _leg(Sp, -1, "P", exp, dte), _leg(Sc, -1, "C", exp, dte), _leg(Lc, 1, "C", exp, dte)],
-                   S, width=w)
-    st = _finish(st, settings, chain)
-    if st.liquidity == "FAIL":
-        return None, f"4-leg {st.liquidity_note[0].lower()}{st.liquidity_note[1:]}"
-    st.notes.append(f"Range trade: profit zone {Sp['strike']:g}-{Sc['strike']:g} (shorts near 16-20 delta), credit {cr:.2f} = "
-                    f"{cr / w * 100:.0f}% of the {w:g} wing. Pays if the range holds into expiry; the risk is a breakout either way.")
-    st.rules = ["Take 50% of the credit; close the tested side (or all) if a daily close breaks the range.",
-                "Do not hold through earnings or the last 7-10 days (gamma).",
-                "Max loss = wing width minus credit."]
     return st, ""
 
 
@@ -1607,9 +1383,8 @@ def itm_diagonal(chain, cs, settings, account, iv=None, held: bool = False, held
     return st, ""
 
 
-BUILDERS = {"bull_call": bull_call, "diagonal": diagonal, "zebra": zebra, "bull_put": bull_put,
-            "asym_ir": asym_ir, "jade": jade, "bear_ir": bear_ir, "iron_condor": iron_condor, "itm_diag": itm_diagonal,
-            "big_lizard": big_lizard}
+BUILDERS = {"bull_call": bull_call, "diagonal": diagonal, "zebra": zebra, "bull_put": bull_put, "csp": csp,
+            "bear_ir": bear_ir, "itm_diag": itm_diagonal}
 
 
 # from: pv scanner/options_structures.py:1400
@@ -1621,11 +1396,9 @@ def plan(state: str, regime: str, tier: str) -> list[str]:
     if state == "Fresh Breakout":
         order = ["diagonal", "bull_put", "bull_call"] if rich else ["bull_call", "zebra", "diagonal"]
     elif state == "Jumped / Extended Today":
-        order = ["bull_call", "bull_put", "diagonal", "asym_ir"] if not cheap else ["bull_call", "asym_ir", "diagonal"]
+        order = ["bull_call", "diagonal"] if cheap else ["bull_call", "bull_put", "diagonal"]
     elif state == "Pullback to Support":
-        order = ["bull_put", "jade", "asym_ir"] if rich else (["zebra", "bull_call", "bull_put"] if cheap else ["bull_put", "bull_call", "asym_ir"])
-        if rich:
-            order.append("big_lizard")     # 6 Dec 2026: extra card in Rich IV only, shown with its "not recommended" verdict
+        order = ["bull_put"] if rich else (["zebra", "bull_call", "bull_put"] if cheap else ["bull_put", "bull_call"])
         # v2.4.8 (trade plan): Tom King's LEAPS entry is a pullback in an uptrend. v2.5.1 (review R4): the ITM diagonal
         # (income) is last in the plan and propose() adds it as an EXTRA card, so it never displaces the default PV
         # structure (call debit spread / put credit spread). Not offered in Rich IV (expensive LEAPS); its builder applies
@@ -1633,16 +1406,16 @@ def plan(state: str, regime: str, tier: str) -> list[str]:
         if not rich:
             order.append("itm_diag")
     elif state == "Range / Chop":
-        # v2.4.4: the ITM diagonal (income) leads when IV is cheap and sits behind the condor in normal IV; its builder
-        # applies the ADX / ATR% / IV-rank / tier gates and says why when it does not fit
-        # v2.4.5 (review low): Cheap IV only (its IV gate is the Cheap test, so under Normal it was always "not proposed")
-        order = (["iron_condor", "jade", "bull_put", "big_lizard"] if rich else
-                 (["itm_diag", "diagonal", "bull_put"] if cheap else ["iron_condor", "diagonal", "bull_put"]))
+        # v2.4.4: the ITM diagonal (income) leads when IV is cheap; its builder applies the ADX / ATR% / IV-rank / tier
+        # gates and says why when it does not fit. v2.4.5 (review low): Cheap IV only (its IV gate is the Cheap test)
+        order = ["bull_put"] if rich else (["itm_diag", "diagonal", "bull_put"] if cheap else ["bull_put", "diagonal"])
     else:
         order = []
     if tier == "Range-Bound Cyclical" and "bull_put" in order:
         order.remove("bull_put")
         order.insert(0, "bull_put")
+    if "bull_put" in order and not cheap:      # 22 Dec 2026: the same bet in cash, an extra card beside the spread
+        order.insert(order.index("bull_put") + 1, "csp")
     if regime == "Earnings":           # v2.3 (answer 5): event IV, so no premium selling across the report
         # v2.4.2: the diagonal stays; _finish CHECKs it (or propose drops it) only if its short leg spans the report
         order = [k for k in order if k not in SHORT_PREMIUM_KEYS or k == "diagonal"] or []
@@ -1675,8 +1448,10 @@ def smsf_tag(st: Structure, tier: str, settings: dict) -> Structure:
             # v2.4.7: verified by the user via IBKR's order preview on SPY (26 Nov 2026): no 'unverified' flag any more
             if tier == "Index / Liquid ETF" or long_dte > 180:
                 st.extra["smsf_verified"] = "SMSF verified (SPY long-dated ITM diagonal, IBKR order preview, 26 Nov 2026)"
-    elif st.key in ("asym_ir", "jade", "bear_ir", "iron_condor", "big_lizard"):
+    elif st.key == "bear_ir":
         st.smsf, st.smsf_note = "Check", "SMSF: confirm IBKR accepts this same-expiry 4-leg combo (its order preview is the final word)."
+    elif st.key == "csp":
+        st.smsf, st.smsf_note = "Allowed", f"SMSF: allowed when fully cash-secured (${st.legs[0].strike * 100:,.0f} per contract)."
     else:
         st.smsf, st.smsf_note = "Allowed", "Defined-risk vertical/long calls: fine in both accounts."
     return st
@@ -1736,19 +1511,19 @@ def propose(cs, chain: dict, iv: dict, account: str, settings: dict, state_overr
     built.sort(key=lambda s: rank[s.liquidity])          # stable: keeps the plan order within a status
     extra_income = ([s for s in built if s.key == "itm_diag"]
                     if (held_itm or (cs.state if state_override is None else state_override) == "Pullback to Support") else [])
-    extra_lizard = [s for s in built if s.key == "big_lizard"]   # 6 Dec 2026: extra card, never a replacement
-    core = [s for s in built if s not in extra_income and s not in extra_lizard]
-    top = core[:2] + extra_income[:1] + extra_lizard[:1]   # v2.5.1: on a pullback the income card is an extra third card
+    extra_cash = [s for s in built if s.key == "csp"]     # 22 Dec 2026: sized on cash, not risk, so never the main card
+    core = [s for s in built if s not in extra_income and s not in extra_cash]
+    top = core[:2] + extra_income[:1] + extra_cash   # v2.5.1: on a pullback the income card is an extra third card
     for s in core[2:]:
         skipped.append((s.name, "lower priority for this chart state / IV (backup)"))
-    # v2.3: say it plainly when nothing passes (v2.5.1: judged on the PV structures, not the extra income card)
+    # v2.3: say it plainly when nothing passes (v2.5.1: judged on the PV structures, not the extra cards)
     no_trade = None
     pv = core[:2]                          # v2.5.2: judged on the PV structures (the extra income card never counts)
     if order and not any(s.liquidity == "PASS" for s in pv):
         no_trade = ("No tradable structure today: " +
                     ("nothing passes the liquidity gate at these quotes; the cards below need live two-sided quotes "
                      "or a better fill (CHECK) or are too wide (FAIL)." if pv else
-                     "no structure could be built from this chain" + (" (only the income card was built)." if extra_income else ".")))
+                     "no structure could be built from this chain" + (" (only the extra cards below were)." if extra_income or extra_cash else ".")))
     return {"top": top, "skipped": skipped, "plan": [NAMES[k] for k in order], "no_trade": no_trade}
 
 

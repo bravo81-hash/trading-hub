@@ -33,8 +33,9 @@ def test_A_far_expiry_short_leg_through_earnings_is_a_check(raw, S):
     ch = chain(raw, S, "QQQ")
     ch["earnings"] = "2027-01-10"                      # the reviewer's case: after the near expiry, before Jan 29
     assert OD.near_earnings(ch) is None                # so no "Earnings" regime ...
-    st, _ = OB.asym_ir(ch, cs_for("QQQ", state="Pullback to Support"), S, "MGN")
-    assert st is not None and st.earnings_short
+    no_near = {**ch, "expiries": {e: v for e, v in ch["expiries"].items() if v["bucket"] != "near"}}
+    st, _ = OB.bear_ir(no_near, cs_for("QQQ", state="Hedge Candidate"), S, "MGN")     # shorts in the Jan 29 expiry
+    assert OB.sells_premium(st) and st.earnings_short
     assert st.liquidity in ("CHECK", "FAIL") and any("through earnings" in c for c in st.checks)
     out = OB.propose(cs_for("QQQ", state="Pullback to Support"), ch, {"regime": "Normal"}, "MGN", S)
     for s in out["top"]:

@@ -18,6 +18,7 @@ from trading_hub.api.market import _clean
 from trading_hub.core import clock, security
 from trading_hub.index import a14, board, calendars, f49, longdated, pick
 from trading_hub.index import service as S
+from trading_hub.session.check import paused
 
 router = APIRouter(prefix="/api/index", tags=["index"])
 log = logging.getLogger(__name__)
@@ -253,13 +254,13 @@ def _pick_compute(st, exit_days, vol_basis, V=None):
     stats = pick.a14_stats(J["rows"], S.trends(store))
     V = V or board.vol_now(store, blob)   # the snapshot's reading (was yesterday's CBOE close here before 11 Dec)
     ivts, front = V["term"], V["front"]
-    gates = {}
+    gates, cals = {}, "cal" not in paused(st.settings)
     with board.pinned(V):   # the calendar gates read the same reading
-        for sym in SYMS:
+        for sym in SYMS if cals else ():
             cs = calendars.calendar_scan(store, sym, entry_days=S.entry_days(J["trades"]))
             gates[sym] = cs.get("gates") or []
     out = pick.today(blob, ivts=ivts, front=front, stats=stats, evidence_trades=S.evidence_trades(st), gates=gates,
-                     rv=S.rv20(store), backtest=S.backtest_result(st), exit_days=exit_days, vol_basis=vol_basis)
+                     rv=S.rv20(store), backtest=S.backtest_result(st), exit_days=exit_days, vol_basis=vol_basis, with_calendars=cals)
     out["vol"] = V
     return blob, J, out
 
@@ -341,7 +342,7 @@ def get_fly_overview(account: str | None = None) -> dict:
     st = state.get()
     store = S.store_of(st)
     return _clean(FE.overview(store, st.settings, S.account_mode(st, account), st.extras.get("positions"), scope=S.clash_scope(account),
-                              events=_fly_events(store)))
+                              events=_fly_events(store), strategies=board.fly_strategies(st.settings)))
 
 
 # ---------------------------------------------------------------------------------------------- 4 Dec: one board
@@ -405,7 +406,7 @@ async def auto_tick(now=None) -> list[str]:
         await refresh_index_chain()
         done.append("index")
     acct = "SMSF" if S.account_mode(st, None) == "SMSF" else "MGN"
-    for strat in ("fly", "put_bwb", "put_cal", "call_cal"):
+    for strat in board.fly_strategies(st.settings):
         a = _age_min((live.load(store, strat, acct) or {}).get("ts"), now)
         if a is None or a >= c["fly_min"]:
             try:

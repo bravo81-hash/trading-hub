@@ -20,6 +20,7 @@ import logging
 import math
 
 from trading_hub.core import clock, smsf
+from trading_hub.session.check import paused
 
 from . import a14
 from . import board as B
@@ -53,7 +54,6 @@ STRUCTS = [
      "Long back-month vega, short front gamma: likes a slow grind up with low front IV. Front stress usually comes "
      "with a sell-off, which leaves the call spread stranded."),
 ]
-FLY_KEYS = ("fly", "put_bwb", "put_cal", "call_cal")
 
 
 def _ratio(a, b):
@@ -132,17 +132,18 @@ def _fly_conditions(key: str, reg, ctx, settings: dict) -> list[dict]:
 def _snapshot_verdicts(st, account: str | None) -> dict | None:
     """13 Dec (sync audit #1): the decision snapshot's board already ran FLY's scans for this account; read them, so the
     map, the Index cards and Session Check show the same yes / no. None when that board has none (then scan here)."""
+    keys = B.fly_strategies(st.settings)
     try:
         from trading_hub import snapshot
         v = (snapshot.for_account(st, account).get("board") or {}).get("verdicts") or {}
     except Exception:  # noqa: BLE001
         return None
-    if not v or not all(isinstance(v.get(k), dict) and ("decision" in v[k] or v[k].get("status") == "missing") for k in FLY_KEYS):
+    if not v or not all(isinstance(v.get(k), dict) and ("decision" in v[k] or v[k].get("status") == "missing") for k in keys):
         return None
     return {k: ({"status": "missing", "why": v[k].get("why")} if v[k].get("status") == "missing" else
                 {"status": v[k].get("status"), "decision": v[k].get("decision"), "label": v[k].get("label"),
                  "reasons": list(v[k].get("reasons") or [])[:3], "name": v[k].get("name"), "source": v[k].get("source")})
-            for k in FLY_KEYS}
+            for k in keys}
 
 
 def _fly_verdicts(st, account: str | None) -> dict:
@@ -159,7 +160,7 @@ def _fly_verdicts(st, account: str | None) -> dict:
     def run():
         ev = _events(store)
         out = {}
-        for k in FLY_KEYS:
+        for k in B.fly_strategies(st.settings):
             try:
                 r = FE.scan(k, store, st.settings, acct, st.extras.get("positions"), events=ev, scope=scope)
             except Exception as e:  # noqa: BLE001  missing history or a model failure: shown as missing
@@ -217,7 +218,10 @@ def build(st, account: str | None = None) -> dict:
     verdicts = _fly_verdicts(st, account) if fly_why is None else {}
 
     fams = []
+    off = paused(st.settings)      # the paused calendars are left off the map
     for fam, label, tag, legs, greeks, reasoning in STRUCTS:
+        if B.GROUPS[fam] in off:
+            continue
         locked = is_smsf and fam == "call_cal"      # FLY's own allowed_strategies: the only index structure SMSF can't hold
         if fam == "a14":
             rules, heuristics, verdict, zone = [ts_rule, fr_rule], [], None, {"x_max": B.TS_MAX, "y_max": B.FRONT_MAX, "y_basis": "rule"}

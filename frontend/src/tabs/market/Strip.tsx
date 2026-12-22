@@ -1,5 +1,6 @@
 // Market refresh control, and the detail views of the context strip: D1 regime (heuristic), D2 big-move (validated), D3 size call.
 import { useState } from "react";
+import { useCalendarsOn } from "../../shell/context";
 import { postJSON } from "../../ui/api";
 import { Missing, Pill, Table } from "../../ui/components";
 import { num, pct } from "../../ui/fmt";
@@ -59,6 +60,7 @@ export function BigMoveDetail({ b }: { b: J }) {
 }
 
 export function ReadinessDetail({ r }: { r: J }) {
+  const cals = useCalendarsOn();
   return (
     <div style={{ display: "grid", gap: 8 }}>
       <p>{r.why}</p>
@@ -67,7 +69,7 @@ export function ReadinessDetail({ r }: { r: J }) {
         { key: "r", label: "Reading", render: (i) => <span className="muted">{i.reading}</span> },
         { key: "d", label: "5% drop odds", align: "r", render: (i) => <span className="num">{i.dd5 == null ? <Missing why="too few cases" /> : pct(i.dd5, false, 0)}</span> },
         { key: "c", label: "n", align: "r", render: (i) => <span className="num">{i.n ?? <Missing why="too few cases" />}</span> }]} />
-      <Table rows={r.strategies as J[]} rowKey={(s) => s.name} columns={[
+      <Table rows={(r.strategies as J[]).filter((s) => cals || !String(s.name).startsWith("Calendar"))} rowKey={(s) => s.name} columns={[
         { key: "n", label: "Structure", render: (s) => s.name },
         { key: "z", label: "Size", render: (s) => <span title={s.size}><Pill tone={sizeTone(s.size)}>{sizeLabel(s.size)}</Pill></span> },
         { key: "w", label: "Why", render: (s) => <span className="note">{s.notes.join(" · ")}</span> }]} />

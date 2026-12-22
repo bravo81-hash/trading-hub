@@ -26,6 +26,7 @@ from datetime import datetime, timedelta
 from trading_hub.core import clock, quotes
 from trading_hub.risk import graph as G
 from trading_hub.risk import model as M
+from trading_hub.session.check import paused
 
 from . import a14, conflicts, f49
 from . import service as S
@@ -397,6 +398,12 @@ def rows_f49(st, blob, now, V: dict | None = None) -> list[dict]:
     return out
 
 
+def fly_strategies(settings: dict | None) -> tuple[str, ...]:
+    """FLY's strategies the hub scans and fetches chains for: the paused ones (the calendars) are left out."""
+    off = paused(settings)
+    return tuple(k for k in ("fly", "put_bwb", "put_cal", "call_cal") if GROUPS[k] not in off)
+
+
 def rows_fly(st, account, now, scope: str | None = None, V: dict | None = None) -> tuple[list[dict], dict]:
     from trading_hub.index.fly import engine as FE
     store = S.store_of(st)
@@ -406,7 +413,7 @@ def rows_fly(st, account, now, scope: str | None = None, V: dict | None = None) 
         ev = S._cached("fly_events", lambda: FE.market_events(store)[0])
     except Exception:  # noqa: BLE001
         ev = []
-    for strat in ("fly", "put_bwb", "put_cal", "call_cal"):
+    for strat in fly_strategies(st.settings):
         try:
             r = FE.scan(strat, store, st.settings, account, st.extras.get("positions"), events=ev, scope=scope)
         except (LookupError, ValueError) as e:
@@ -514,7 +521,7 @@ def build(st, account: str | None = None, now: datetime | None = None, V: dict |
         x["rank"] = k + 1
     return {"status": "ok" if rows else "missing",
             "why": None if rows else "No candidates yet: fetch the chain (TWS) and load the Market history.",
-            "rows": rows, "unpriced": unpriced, "rejected": rejected, "heat": heat(rows), "picks": picks(rows), "verdicts": verdicts,
+            "rows": rows, "unpriced": unpriced, "rejected": rejected, "heat": heat(rows), "picks": picks(rows, paused(st.settings)), "verdicts": verdicts,
             "why_not_bwb": why_not_bwb(rows, unpriced, verdicts), "alerts": regime_alerts(st, S.backtest_data(st), V),
             "weights": w, "account": acct, "clash_check": _clash_label(st, scope), "chain_ts": a14.oldest_ts(blob),
             "context": context(st, blob, now, V), "vol": V,
@@ -561,10 +568,12 @@ def heat(rows: list[dict]) -> dict:
     return {"cols": cols, "rows": grid}
 
 
-def picks(rows: list[dict]) -> list[dict]:
+def picks(rows: list[dict], paused: tuple = ()) -> list[dict]:
     """The top row of each group, for the cards above the list."""
     out = []
     for g, label in (("a14", "A14 put BWB"), ("f49", "F49 put fly"), ("fly", "Fly + call diagonal"), ("cal", "Calendars")):
+        if g in paused:
+            continue
         best = next((r for r in rows if r["group"] == g), None)
         if not best:
             out.append({"group": g, "label": label, "id": None, "verdict": "No candidate"})

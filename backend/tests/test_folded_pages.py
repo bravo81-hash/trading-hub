@@ -1,8 +1,7 @@
-"""The old /markets, /index and /stocks pages, folded into the hub's own tabs (22 Dec 2026): the quick screen, one ticker's
-Desk strategies, the Stand aside warning on Stage, old links, and the standalone Desk page."""
+"""The old /markets, /index and /stocks pages, folded into the hub's own tabs (22 Dec 2026): the quick screen, the
+Stand aside warning on Stage, old links, and the standalone Desk page."""
 import re
 import shutil
-from datetime import date
 from pathlib import Path
 
 import pytest
@@ -13,7 +12,6 @@ from trading_hub.app import app
 from trading_hub.core import clock, security
 from trading_hub.desk import book
 from trading_hub.session import check as C
-from trading_hub.stocks import desk_study as DS
 
 REPO = Path(__file__).resolve().parents[2]
 H = {"X-Hub-Token": security.TOKEN}
@@ -76,6 +74,7 @@ def test_pages_served_with_and_without_built_frontend(client, tmp_path, monkeypa
 
 def test_the_old_routes_are_gone(client):
     assert client.get("/api/workspaces/markets").status_code == 404
+    assert client.get("/api/stocks/desk/AAPL").status_code == 404      # Desk strategies, removed 22 Dec 2026
     assert not (REPO / "frontend" / "src" / "workspaces").exists()
 
 
@@ -109,7 +108,7 @@ def test_quick_screen_reads_saved_bars_only(client, monkeypatch):
     assert d["status"] == "ok" and d["screened"] >= 2 and d["bars_as_of"] and d["lists"] == ["Liquid 100"]
     assert "Liquid 100" in d["available"] and d["no_bars"]            # names with no bars are counted, not hidden
     r = next(x for x in d["rows"] if x["ticker"] == "AAPL")
-    assert {p["key"] for p in r["plan"]} <= set(OB.NAMES) - {"big_lizard"}
+    assert {p["key"] for p in r["plan"]} <= set(OB.NAMES)
     assert r["held"] is None                                          # positions never read: unknown, not "no"
     assert r["iv"] is None and r["idea"] is None and len(r["spark"]) > 20
 
@@ -137,7 +136,6 @@ def test_quick_screen_uses_the_bars_find_ideas_saved(client):
     assert "XOM" in QS.saved_bars(store, S, ["XOM"], scan)
     d = client.get("/api/stocks/screen?lists=Liquid 100").json()
     assert "NVDA" in {r["ticker"] for r in d["rows"]} and "XOM" in d["no_bars"]
-    assert client.get("/api/stocks/desk/NVDA").json()["status"] == "ok"
 
 
 def test_update_bars_asks_only_for_the_names_that_are_behind(client, monkeypatch):
@@ -233,96 +231,16 @@ def test_a_held_stock_is_judged_on_the_newest_bars_not_the_last_scan(client):
     assert exits.bars_for("NVDA", scan, S, None).index[-1] == new.index[-1]
 
 
-def test_quick_screen_follows_the_shared_jade_gate_and_the_last_ideas():
-    from trading_hub.stocks import quick_screen as QS
-
-    class CS:
-        state, tier = "Bullish — holding support", 1
-    ts = {"name": "VIX/VIX3M", "ok": False, "value": 0.97, "rule": "under 0.90"}
-    front = {"name": "VIX9D/VIX", "ok": True, "value": 0.9, "rule": "under 0.96"}
-    from trading_hub.stocks import regime_gate
-    from trading_hub.stocks import options_structures as OB
-    real = OB.plan
-    try:
-        OB.plan = lambda *a: ["jade", "bull_put", "big_lizard"]
-        keep, out = QS._plan(CS, "High", regime_gate.verdict({"ts": ts, "front": front}))
-        assert [k["key"] for k in keep] == ["bull_put"] and "Regime gate fails" in out[0]
-        keep, out = QS._plan(CS, "High", regime_gate.verdict(None))
-        assert keep[0] == {"key": "jade", "name": OB.NAMES["jade"], "gate": "missing"} and not out   # missing is never a pass
-    finally:
-        OB.plan = real
-
-
-# ------------------------------------------------------------------------------------------------ one ticker's Desk strategies
-def test_desk_strategies_are_modelled_when_tws_is_offline(client):
-    _seed_bars(["AAPL"])
-    d = client.get("/api/stocks/desk/AAPL").json()
-    assert d["status"] == "ok" and d["badge"]["kind"] == "model" and "Can't be staged" in d["badge"]["text"]
-    assert {s["key"] for s in d["strategies"]} == set(DS.STRATEGIES)
-    for s in d["strategies"]:
-        p = s["profile"]
-        assert p["status"] == "ok" and len(p["x"]) == len(p["expiry"]) == len(p["t0"]) and s["legs"]
-        assert s["price_source"] == "MODELLED"
-    bc = next(s for s in d["strategies"] if s["key"] == "bull_call")
-    assert bc["profile"]["max_loss"] < 0 < bc["profile"]["max_profit"] and len(bc["profile"]["breakevens"]) == 1
-    assert bc["basis"] == "hub rule" and next(s for s in d["strategies"] if s["key"] == "csp")["basis"] == "reference"
-    bz = next(s for s in d["strategies"] if s["key"] == "bear_zebra")
-    assert all(lg["right"] == "P" for lg in bz["legs"]) and bz["legs"][0]["strike"] > d["spot"] * 0.98
-    assert client.get("/api/stocks/desk/NOPE").json()["status"] == "missing"
-    assert client.get("/api/stocks/desk/bad ticker!").status_code == 422
-
-
-def test_desk_strategies_pass_the_app_loop_to_the_tws_reader(client, monkeypatch):
-    """It runs in a worker thread: it must use the app's loop, not asyncio.get_event_loop() (RuntimeError)."""
-    from trading_hub.stocks import data as D
-    seen = {}
-    monkeypatch.setattr(D, "reader_from_state", lambda st, loop: seen.update(loop=loop))
-    monkeypatch.setattr(book, "tws_connected", lambda st: True)
-    _seed_bars(["AAPL"])
-    d = client.get("/api/stocks/desk/AAPL").json()
-    assert d["status"] == "ok" and seen.get("loop") is not None and d["badge"]["kind"] == "model"
-
-
-def test_a_live_chain_moves_the_leg_and_its_days_and_delta():
-    """The leg kept the target's 45 days and delta after it had moved to the chain's own expiry and strike."""
-    today = date(2026, 12, 22)
-    lg = {"qty": 1, "right": "C", "strike": 101.0, "expiry": "20270219", "dte": 59, "iv": 0.3, "mid": 4.0, "delta": 0.5}
-    chain = {"expiries": {"2027-01-15": {"calls": [{"strike": 105.0, "mid": 2.5, "bid": 2.4, "ask": 2.6, "iv": 0.25, "delta": 0.41}], "puts": []}}}
-    assert DS._on_chain(lg, chain, today)
-    assert (lg["expiry"], lg["strike"], lg["dte"], lg["delta"], lg["mid"], lg["src"]) == ("20270115", 105.0, 24, 0.41, 2.5, "TWS")
-    put = {"qty": 1, "right": "P", "strike": 95.0, "expiry": "20270219", "dte": 59, "iv": 0.3, "mid": 4.0, "delta": -0.4}
-    assert not DS._on_chain(put, chain, today) and put["mid"] == 4.0   # no quote: still the model leg
-
-
-def test_double_calendar_uses_distinct_put_and_call_strikes():
-    legs, shares, _ = DS.legs_for("calfly", 100.0, 0.30, date(2026, 12, 18))
-    calls, puts = [lg for lg in legs if lg["right"] == "C"], [lg for lg in legs if lg["right"] == "P"]
-    assert len(calls) == 2 and len(puts) == 2 and shares == 0
-    assert calls[0]["strike"] == calls[1]["strike"] and puts[0]["strike"] == puts[1]["strike"]
-    assert puts[0]["strike"] < 100.0 < calls[0]["strike"]
-
-
 def test_payoff_extremes_are_exact_not_the_edge_of_the_graph():
     """22 Dec 2026 (Meta Muse review): a short 80 / long 70 put spread at spot 100 said "max loss +$200", no breakeven."""
-    leg = lambda q, r, k: {"qty": q, "right": r, "strike": k, "expiry": "2027-03-19", "iv": 0.2}  # noqa: E731
-    p = DS.payoff([leg(-1, "P", 80), leg(1, "P", 70)], 100.0, -2.0)
+    from trading_hub.core.quotes import terminal
+    leg = lambda q, r, k: {"qty": q, "right": r, "strike": k, "expiry": "2027-03-19"}  # noqa: E731
+    p = terminal([leg(-1, "P", 80), leg(1, "P", 70)], -200.0)
     assert (p["max_profit"], p["max_loss"], p["breakevens"]) == (200.0, -800.0, [78.0])
-    assert p["x"][0] < 70 and not p["unbounded_loss"]
-    r = DS.payoff([leg(1, "C", 90), leg(-2, "C", 110)], 100.0, 8.0)
-    assert r["unbounded_loss"] and r["max_loss"] is None and r["max_profit"] == 1200.0 and r["breakevens"] == [98.0, 122.0]
-    c = DS.payoff([leg(1, "C", 100)], 100.0, 5.0, clock.now_et())
-    assert c["unbounded_up"] and c["max_loss"] == -500.0 and c["breakevens"] == [105.0]
-
-
-def test_vix_gates_come_from_the_snapshot_and_missing_is_never_a_pass():
-    g = {"ts": {"name": "VIX/VIX3M", "ok": True, "value": 0.85}, "front": {"name": "VIX9D/VIX", "ok": True, "value": 0.9}}
-    assert DS.gate("jade", g, {})["status"] == "pass"
-    assert DS.gate("jade", {**g, "ts": {**g["ts"], "ok": False}}, {})["status"] == "block"
-    assert DS.gate("jade", None, {})["status"] == "missing"
-    assert DS.gate("calfly", None, {"vix": 15.0, "term": 0.85})["status"] == "pass"
-    assert DS.gate("calfly", None, {"vix": 19.0, "term": 0.85})["status"] == "block"
-    assert DS.gate("calfly", None, {"vix": 15.0})["status"] == "missing"
-    assert DS.gate("bull_call", None, {}) is None
+    r = terminal([leg(1, "C", 90), leg(-2, "C", 110)], 800.0)
+    assert r["max_loss"] is None and r["max_profit"] == 1200.0 and r["breakevens"] == [98.0, 122.0]
+    c = terminal([leg(1, "C", 100)], 500.0)
+    assert c["max_profit"] is None and c["max_loss"] == -500.0 and c["breakevens"] == [105.0]
 
 
 # ------------------------------------------------------------------------------------------------ Stage
@@ -340,7 +258,7 @@ def _families(monkeypatch, **size):
     for f in fams:
         if f["family"] in C.PER_SYM:
             f["by_sym"] = {"SPX": {k: f[k] for k in ("size", "state", "why")}, "RUT": {"size": C.FULL, "state": "ok", "why": "fine"}}
-    snap = SimpleNamespace(families=fams, gates={}, vol={})
+    snap = SimpleNamespace(families=[f for f in fams if f["family"] != "cal"], paused=[f for f in fams if f["family"] == "cal"], gates={}, vol={})
     monkeypatch.setattr(snapshot, "get", lambda st, now=None: snap)
     _day(monkeypatch, {"state": "go", "tone": "g"})
 
@@ -371,7 +289,7 @@ def test_stand_aside_warns_on_the_ticket_and_never_refuses(client, monkeypatch):
     w = client.get("/api/stage/warning?source=index&symbol=SPX&strategy=a14").json()["warning"]
     assert w["level"] == "stand_aside" and "Stand aside" in w["text"] and "curve inverted" in w["text"]
     assert client.get("/api/stage/warning?source=index&symbol=RUT&strategy=a14").json()["warning"] is None   # RUT has its own size
-    assert client.get("/api/stage/warning?source=index&symbol=SPX&strategy=put_cal").json()["warning"]["level"] == "stand_aside"
+    assert client.get("/api/stage/warning?source=index&symbol=SPX&strategy=put_cal").json()["warning"]["level"] == "stand_aside"   # paused: off the screens, still warned
     assert client.get("/api/stage/warning?source=index&symbol=SPX&strategy=f49").json()["warning"] is None
     r = client.post("/api/stage/tickets", json=_bwb(), headers=H)
     assert r.status_code == 200, r.text

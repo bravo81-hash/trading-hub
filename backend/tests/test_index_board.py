@@ -1,6 +1,7 @@
 """4 Dec Index board: every structure on one 0-100 score, missing parts left out (never 0), 5-step risk graph."""
 import asyncio
 
+import pytest
 from fastapi.testclient import TestClient
 from test_index_a14 import FakeChain, NOW
 from test_index_fly import NOW as FNOW
@@ -41,13 +42,28 @@ def test_board_ranks_every_row_on_one_scale_and_draws_five_lines():
     assert r["parts"]["edge"]["basis"] == "model" and r["parts"]["history"]["basis"] == "model, checked"
     assert r["legs"] and r["max_loss"] > 0 and 0 <= r["pop"] <= 1
     assert b["heat"]["cols"] and all(len(x["cells"]) == len(b["heat"]["cols"]) for x in b["heat"]["rows"])
-    assert [p["group"] for p in b["picks"]] == ["a14", "f49", "fly", "cal"]
+    assert [p["group"] for p in b["picks"]] == ["a14", "f49", "fly"]     # no card for the paused calendars
     g = client.get("/api/index/board/graph", params={"id": r["id"]}).json()
     assert g["status"] == "ok" and [s["label"] for s in g["steps"]][0] == "T+0" and g["steps"][-1]["label"] == "Expiry"
     assert client.get("/api/index/board/graph", params={"id": "nope"}).json()["status"] == "missing"
 
 
-def test_fly_scanners_join_the_same_list(monkeypatch):
+def test_paused_calendars_are_not_scanned(monkeypatch):
+    """22 Dec 2026: calendars are paused by default, and a paused family is left out of the board altogether."""
+    _chain()
+    seen = []
+
+    def scan(strat, *a, **k):
+        seen.append(strat)
+        raise LookupError("no chain")
+    monkeypatch.setattr(engine, "scan", scan)
+    b = board.build(state.get(), "MGN", now=NOW)
+    assert seen == ["fly", "put_bwb"] and set(b["verdicts"]) == {"fly", "put_bwb"}
+    assert client.get("/api/index/fly/overview").json()["rows"][0]["strategy"] == "fly"
+    assert {r["strategy"] for r in client.get("/api/index/fly/overview").json()["rows"]} == {"fly", "put_bwb"}
+
+
+def test_fly_scanners_join_the_same_list(monkeypatch, calendars_on):
     _chain()
     real = engine.scan
     monkeypatch.setattr(engine, "scan", lambda strat, store, *a, **k: real(strat, FakeStore(), {}, "MGN", None, now=FNOW))
@@ -178,7 +194,8 @@ def test_every_row_carries_the_term_structure_gate_and_fly_rows_its_verdict(monk
     assert [r["stale"] for r in b["rows"]] == sorted(r["stale"] for r in b["rows"])  # rated rows first
 
 
-def test_auto_refresh_only_in_session_with_tws(monkeypatch):
+@pytest.mark.parametrize("paused", [True, False])
+def test_auto_refresh_only_in_session_with_tws(monkeypatch, paused):
     from datetime import datetime as D
     from trading_hub.api import index as api
     from trading_hub.core import clock as C
@@ -192,6 +209,7 @@ def test_auto_refresh_only_in_session_with_tws(monkeypatch):
     monkeypatch.setattr(api, "refresh_index_chain", idx)
     monkeypatch.setattr(api, "refresh_fly_chain", fly)
     st = state.get()
+    st.settings.setdefault("index", {})["pause_calendars"] = paused
 
     class T:
         ib = object()
@@ -202,7 +220,7 @@ def test_auto_refresh_only_in_session_with_tws(monkeypatch):
     open_ = D(2026, 12, 7, 10, 0, tzinfo=C.ET)
     assert asyncio.run(api.auto_tick(D(2026, 12, 7, 8, 0, tzinfo=C.ET))) == []  # before the open
     got = asyncio.run(api.auto_tick(open_))
-    assert got[0] == "index" and set(got[1:]) == {"fly", "put_bwb", "put_cal", "call_cal"}
+    assert got[0] == "index" and set(got[1:]) == {"fly", "put_bwb"} | (set() if paused else {"put_cal", "call_cal"})   # paused: not fetched
     T.status.connected = False
     assert asyncio.run(api.auto_tick(open_)) == []  # no TWS, nothing to do
 

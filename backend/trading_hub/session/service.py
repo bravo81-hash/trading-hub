@@ -242,11 +242,11 @@ def family_size(fams: list[dict] | None, group: str, sym: str | None) -> dict | 
     return f
 
 
-def cards_for(b: dict, verdict: dict | None, fams: list[dict] | None, readiness: dict | None) -> list[dict]:
+def cards_for(b: dict, verdict: dict | None, fams: list[dict] | None, readiness: dict | None, paused: tuple = ()) -> list[dict]:
     rows = (b.get("rows") or []) if isinstance(b, dict) else []
     sizes = {s["name"]: s for s in ((readiness or {}).get("strategies") or []) if isinstance(s, dict) and s.get("name")}
     chain = b.get("chain_ts") if isinstance(b, dict) else None
-    return [card(c, rows, verdict, sizes, fams, chain_ts=chain) for c in CARDS]
+    return [card(c, rows, verdict, sizes, fams, chain_ts=chain) for c in CARDS if c["group"] not in paused]
 
 
 def final_verdict(base: dict, cards: list[dict], live: bool) -> dict:

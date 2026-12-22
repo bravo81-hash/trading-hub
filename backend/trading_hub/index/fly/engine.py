@@ -294,10 +294,10 @@ def _scan_objects(strategy, store, hub_settings, account_mode, now, events) -> d
 
 
 def overview(store, hub_settings: dict, account_mode: str, positions: dict | None, now=None, events=None,
-             scope: str | None = None) -> dict:
+             scope: str | None = None, strategies=STRATEGIES) -> dict:
     """F9 "Scan all strategies": one row per strategy with its verdict and best pick. from: FLY scan_all_overview."""
     rows = []
-    for key in STRATEGIES:
+    for key in strategies:
         try:
             r = scan(key, store, hub_settings, account_mode, positions, now, events, scope=scope)
         except (LookupError, ValueError) as e:

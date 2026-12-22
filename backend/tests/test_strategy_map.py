@@ -13,6 +13,7 @@ from trading_hub.stocks import strategy_map as SM
 
 client = TestClient(app, base_url="http://localhost:8800")
 H = {"X-Hub-Token": security.TOKEN}
+FLY_KEYS = ("fly", "put_bwb", "put_cal", "call_cal")
 
 
 def test_stock_grid_is_the_structurer_plan():
@@ -22,14 +23,12 @@ def test_stock_grid_is_the_structurer_plan():
         for j, reg in enumerate(SM.COLS):
             assert [x["key"] for x in g[i][j]] == OB.plan(state, reg, "Mega-Cap Liquid")
     pull_rich = g[SM.ROW_OF["Pullback to Support"]][2]
-    assert "jade" in [x["key"] for x in pull_rich]
-    assert [x["caution"] for x in pull_rich if x["key"] == "big_lizard"] == [True]
+    assert [x["key"] for x in pull_rich] == ["bull_put", "csp"]
     # colour family + SMSF flag ride on each item (same-expiry 4-leg combos are a Check, like the cards)
     assert all(x["family"] in ("debit", "credit", "combo") for r in g for c in r for x in c)
-    assert {x["key"]: x["smsf"] for x in pull_rich}["jade"] == "Check"
-    assert all(x["smsf"] == "Allowed" for x in g[0][0])
+    assert all(x["smsf"] == "Allowed" for x in g[0][0] + pull_rich)       # a cash-secured put is allowed in the SMSF
     down = g[SM.ROW_OF["Downtrend / Avoid"]]
-    assert all([x["key"] for x in c] == ["bear_ir"] and c[0]["hedge_only"] for c in down)
+    assert all([x["key"] for x in c] == ["bear_ir"] and c[0]["hedge_only"] and c[0]["smsf"] == "Check" for c in down)
 
 
 def test_stock_map_missing_before_a_run_then_placed_after_the_demo_structurer():
@@ -73,7 +72,7 @@ def _fams(params=None):
     return {f["family"]: f for f in client.get("/api/index/strategy-map", params=params or {}).json()["families"]}
 
 
-def test_index_map_reads_the_gates_and_the_trail(monkeypatch):
+def test_index_map_reads_the_gates_and_the_trail(monkeypatch, calendars_on):
     _patch(monkeypatch, {"VIX": [16, 16, 16, 16, 16.0], "VIX3M": [18, 18, 18, 18, 19.0], "VIX9D": [15, 15, 15, 15, 14.0],
                          "SKEW": [125, 125, 125, 125, 118.0]})
     IS.clear_cache()
@@ -86,10 +85,15 @@ def test_index_map_reads_the_gates_and_the_trail(monkeypatch):
     assert fams["a14"]["fits"] is True and fams["f49"]["fits"] is True and fams["a14"]["zone"]["y_basis"] == "rule"
     assert fams["put_cal"]["zone"]["y_basis"] == "heuristic" and fams["put_cal"]["placement"] == "rule + heuristic"
     # this fake store has no SPX history: FLY's conditions and verdict are missing, never a pass
-    assert m["fly_missing"] and all(fams[k]["state"] == "missing" and fams[k]["fits"] is None for k in IM.FLY_KEYS)
+    assert m["fly_missing"] and all(fams[k]["state"] == "missing" and fams[k]["fits"] is None for k in FLY_KEYS)
     skew = next(g for g in m["gates"] if g["name"] == "SKEW")
     assert skew["warn"] is True and skew["ok"] is None
     assert len(m["trail"]) == IM.TRAIL and m["trail"][0]["date"] < m["trail"][-1]["date"]
+
+
+def test_index_map_leaves_the_paused_calendars_out(monkeypatch):
+    _patch(monkeypatch, {"VIX": [16.0] * 5, "VIX3M": [19.0] * 5, "VIX9D": [15.0] * 5})
+    assert set(_fams()) == {"a14", "f49", "put_bwb", "fly"}
 
 
 def test_index_map_front_stress_dims_a14_only(monkeypatch):
@@ -108,7 +112,7 @@ def test_index_map_missing_is_missing_not_a_pass(monkeypatch):
     assert all(f["fits"] is None for f in m["families"]) and m["trail"] == []
 
 
-def test_index_map_locks_only_the_call_calendar_for_the_smsf(monkeypatch):
+def test_index_map_locks_only_the_call_calendar_for_the_smsf(monkeypatch, calendars_on):
     # FLY's allowed_strategies: the call calendar is the only index structure an SMSF can't hold; the fly + call
     # diagonal swaps its call side for a vertical / debit spread / put calendar there, so it stays on the map
     _patch(monkeypatch, {"VIX": [16.0] * 5, "VIX3M": [19.0] * 5, "VIX9D": [15.0] * 5})
@@ -134,7 +138,7 @@ def _fly(monkeypatch, vix, verdicts, vix3m=19.5, cluster=False, ma200=2.0, event
                                                                   for k, d in verdicts.items()})
 
 
-def test_index_map_rates_fly_structures_with_flys_own_conditions_and_verdict(monkeypatch):
+def test_index_map_rates_fly_structures_with_flys_own_conditions_and_verdict(monkeypatch, calendars_on):
     _patch(monkeypatch, {"VIX": [16.0] * 5, "VIX3M": [19.0] * 5, "VIX9D": [15.0] * 5})     # term 0.842: board gate passes
     _fly(monkeypatch, 16.0, {"fly": "yes", "put_bwb": "marginal", "put_cal": "yes", "call_cal": "no"})
     f = _fams()
@@ -146,7 +150,7 @@ def test_index_map_rates_fly_structures_with_flys_own_conditions_and_verdict(mon
     assert "IV elevated, not extreme" in [r["name"] for r in f["put_bwb"]["rules"]]
 
 
-def test_index_map_calendar_skips_outside_flys_vix_band(monkeypatch):
+def test_index_map_calendar_skips_outside_flys_vix_band(monkeypatch, calendars_on):
     _patch(monkeypatch, {"VIX": [16.0] * 5, "VIX3M": [19.0] * 5, "VIX9D": [15.0] * 5})
     _fly(monkeypatch, 25.0, {"fly": "yes", "put_bwb": "yes", "put_cal": "yes", "call_cal": "yes"}, vix3m=27.0)
     f = _fams()
@@ -154,7 +158,7 @@ def test_index_map_calendar_skips_outside_flys_vix_band(monkeypatch):
     assert f["put_bwb"]["state"] == "fit"                                                         # VIX 15-30
 
 
-def test_index_map_board_term_gate_beats_a_fly_yes(monkeypatch):
+def test_index_map_board_term_gate_beats_a_fly_yes(monkeypatch, calendars_on):
     _patch(monkeypatch, {"VIX": [18.0] * 5, "VIX3M": [19.0] * 5, "VIX9D": [17.0] * 5})     # term 0.947 > 0.90
     _fly(monkeypatch, 18.0, {"fly": "yes", "put_bwb": "yes", "put_cal": "yes", "call_cal": "yes"})
     f = _fams()
@@ -167,14 +171,14 @@ def test_index_map_board_term_gate_beats_a_fly_yes(monkeypatch):
     assert f["a14"]["zone"]["x_max"] == f["put_cal"]["zone"]["x_max"] == 0.90
 
 
-def test_index_map_backwardation_stops_every_family(monkeypatch):
+def test_index_map_backwardation_stops_every_family(monkeypatch, calendars_on):
     _patch(monkeypatch, {"VIX": [20.0] * 5, "VIX3M": [19.0] * 5, "VIX9D": [17.0] * 5})     # term 1.05
     _fly(monkeypatch, 18.0, {"fly": "yes", "put_bwb": "yes", "put_cal": "yes", "call_cal": "yes"})
     f = _fams()
-    assert all(f[k]["state"] == "skip" for k in ("a14", "f49") + IM.FLY_KEYS)
+    assert all(f[k]["state"] == "skip" for k in ("a14", "f49") + FLY_KEYS)
 
 
-def test_index_map_verdict_is_flys_scan(monkeypatch):
+def test_index_map_verdict_is_flys_scan(monkeypatch, calendars_on):
     """The verdict on the map is FLY's engine.scan verdict, the one the Rule card shows."""
     from trading_hub.index.fly import engine as FE
     calls = []
@@ -187,11 +191,11 @@ def test_index_map_verdict_is_flys_scan(monkeypatch):
     IS.clear_cache()
     from trading_hub import state
     v = IM._fly_verdicts(state.get(), None)
-    assert sorted(calls) == sorted(IM.FLY_KEYS) and all(x["label"] == "No — skip" for x in v.values())
+    assert sorted(calls) == sorted(FLY_KEYS) and all(x["label"] == "No — skip" for x in v.values())
 
 
 
-def test_index_map_calendar_reads_flys_event_window(monkeypatch):
+def test_index_map_calendar_reads_flys_event_window(monkeypatch, calendars_on):
     # FLY's calendar_conditions with the economic calendar loaded: an event in the next 7 days fails the calendars only
     from datetime import date
     _patch(monkeypatch, {"VIX": [16.0] * 5, "VIX3M": [19.0] * 5, "VIX9D": [15.0] * 5})

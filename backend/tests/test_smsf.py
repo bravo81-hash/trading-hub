@@ -58,10 +58,9 @@ def test_far_dated_block_without_dte_is_check_not_pass():  # missing is never sh
     assert smsf.check("SPY", cal("C"), s)["status"] == smsf.CHECK
 
 
-@pytest.mark.parametrize("kind", ["asym_ir", "jade", "bear_ir", "iron_condor"])
-def test_pv_same_expiry_combos_are_check(kind):
+def test_pv_same_expiry_combo_is_check():
     legs = [{"qty": -1, "right": "P", "expiry": FRONT}, {"qty": 1, "right": "P", "expiry": FRONT}]
-    assert smsf.check("AAPL", legs, kind=kind)["status"] == smsf.CHECK
+    assert smsf.check("AAPL", legs, kind="bear_ir")["status"] == smsf.CHECK
 
 
 def test_custom_cash_index_list():

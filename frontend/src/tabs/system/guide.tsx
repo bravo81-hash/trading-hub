@@ -8,7 +8,7 @@ const ROUTINE: [string, string][] = [
   ["Positions", "Reconciliation should say every line matches for both accounts. If not, fix ONE (or use the import file) before trusting Risk."],
   ["Risk & P&L", "Check the book move, the gap view and your limits. Plans give each trade's exit lines; Session → Manage shows them as TWS order and alert text."],
   ["Market", "The size call and VIX conditions. Each study says whether it is validated or heuristic."],
-  ["Index", "A14, F49, calendars and FLY candidates. Send a candidate to Stage to have it staged in TWS with transmit off."],
+  ["Index", "A14, F49 and FLY candidates. Send a candidate to Stage to have it staged in TWS with transmit off."],
   ["Stocks", "The PV scan, structurer and IV sweep (look-only)."],
   ["Review", "Journal, evidence, scoreboard and backtests."],
   ["After the close", "The surface records at 15:40 ET; final NAV after 16:15 ET; the IBKR statement (Flex) the next morning."],

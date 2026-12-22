@@ -30,7 +30,8 @@ FIELDS: list[dict] = [
     {"key": "phone.repo", "label": "Private sync repository (owner/name)", "type": "repo", "group": "Phone"},
     {"key": "phone.every_min", "label": "Phone sync every N minutes", "type": "int", "min": 2, "max": 120, "group": "Phone"},
     {"key": "index.pause_calendars", "label": "Pause SPX/RUT short calendars", "type": "bool", "group": "Index",
-     "why": "On since 19 Dec 2026: real calendars lost $8.9k over 17 trades and the model can't price them. Off = calendars use their gates again."},
+     "why": "On since 19 Dec 2026: real calendars lost $8.9k over 17 trades and the model can't price them. While on, "
+            "they are left out of the new-trade screens and the chain fetch. Off = they come back, on their gates."},
     # G15: PV behaviour switches (Stocks)
     {"key": "stocks.shorts.allow_promote", "label": "Promote graded SHORT side", "type": "bool", "group": "Stocks",
      "why": "Off by default: 'No new longs' is a filter only (PV v2.3 out-of-sample result)."},

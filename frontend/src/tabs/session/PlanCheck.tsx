@@ -28,7 +28,7 @@ export function PlanCheck({ account }: { account: string }) {
       <div className="muted">Paste the plan from the desk page's <b>Copy for hub</b> button. The hub checks it with its own rules and data;
         the page's numbers are stand-ins. Nothing is stored or staged.</div>
       <textarea value={text} onChange={(e) => setText(e.target.value)} rows={5} spellCheck={false}
-        placeholder='{"kind":"desk-plan","v":1,"sym":"AAPL","strat":"jade",...}'
+        placeholder='{"kind":"desk-plan","v":1,"sym":"AAPL","strat":"wheel",...}'
         style={{ width: "100%", fontFamily: "var(--mono, monospace)", fontSize: 11.5, resize: "vertical" }} />
       <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
         <button className="btn" disabled={busy || !text.trim()} onClick={run}>{busy ? "Checking…" : "Check with the hub"}</button>

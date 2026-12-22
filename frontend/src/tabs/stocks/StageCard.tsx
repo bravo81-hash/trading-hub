@@ -7,7 +7,7 @@ import { SendToStage } from "../index/send";
 type J = any;
 const exp8 = (e: string) => String(e ?? "").replace(/-/g, "").slice(0, 8);
 
-/** `card`: a structure card ({key, name, legs: [{qty, right, strike, expiry, mid}], smsf, smsf_note, caution}). */
+/** `card`: a structure card ({key, name, legs: [{qty, right, strike, expiry, mid}], smsf, smsf_note}). */
 export function StageCard({ ticker, card, account, warn }: { ticker: string; card: J; account: string; warn?: string[] }) {
   if (!card?.legs?.length) return <p className="muted">This card has no legs to stage.</p>;
   const legs = card.legs.map((l: J) => ({ qty: l.qty, right: l.right, strike: l.strike, expiry: exp8(l.expiry), mid: l.mid ?? null }));
@@ -16,7 +16,6 @@ export function StageCard({ ticker, card, account, warn }: { ticker: string; car
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 12.5 }}>
       <div><b>{card.name}</b> <span className="muted">{ticker} · {legs[0].expiry.replace(/(\d{4})(\d\d)(\d\d)/, "$1-$2-$3")} · {strikes}</span></div>
-      {card.caution && <div><Pill tone="a">not recommended</Pill> <span className="muted">{card.caution}</span></div>}
       {warn?.length ? <div className="muted"><Pill tone="a">Watch</Pill> {warn.join("; ")}</div> : null}
       {smsfBlocked ? <Banner tone="r" title={`Not allowed in SMSF: ${card.smsf_note ?? "blocked"}`} />
         : <SendToStage bare source="stocks" combos={[{ name: card.name, legs }]} symbol={ticker} account={account} strategy={card.key ?? card.kind ?? "stocks"} name={`${card.name} ${ticker} ${strikes} ${legs[0].expiry}`} />}

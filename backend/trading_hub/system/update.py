@@ -59,7 +59,6 @@ TAB_STEPS = {  # each tab's own Refresh button: only what feeds it
     "held": ["positions", "held_chains"],
     "macro": ["macro"],
 }
-FLY_STRATS = ("fly", "put_bwb", "put_cal", "call_cal")
 
 
 def steps_for(scope: str | None = None, steps: list[str] | None = None) -> list[str]:
@@ -135,13 +134,14 @@ async def _run_step(key: str) -> dict:
         return {"partial": "; ".join(r["missing"])} if r.get("missing") else {"detail": f"{len(r.get('symbols') or {})} symbols"}
     if key == "fly_chains":
         from trading_hub.api import index
-        bad = []
-        for strat in FLY_STRATS:   # one after another on the read-only connection
+        from trading_hub.index import board
+        bad, strats = [], board.fly_strategies(state.get().settings)   # not the paused calendars' chains
+        for strat in strats:   # one after another on the read-only connection
             try:
                 await index.refresh_fly_chain(strat)
             except HTTPException as e:
                 bad.append(f"{strat}: {e.detail}"[:80])
-        if len(bad) == len(FLY_STRATS):
+        if len(bad) == len(strats):
             raise RuntimeError("; ".join(bad))
         return {"partial": "; ".join(bad)} if bad else {}
     if key == "macro":

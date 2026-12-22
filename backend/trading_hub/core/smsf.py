@@ -8,7 +8,7 @@ Merged from PV `scanner/options_structures.py:smsf_tag` and FLY `strategies.py` 
     SPY ITM diagonal verified by IBKR's order preview, 26 Nov 2026), unless the setting
     ``options.smsf_far_dated_diagonals: block`` is on and the long leg is past ``smsf_max_diagonal_dte``.
 * Put calendars / diagonals (short front put, long later put) are allowed (FLY).
-* Same-expiry 4-leg premium combos PV names (iron condor, jade lizard, ...) are **Check**: IBKR's order preview
+* The bear iron reversal (same-expiry 4-leg combo) is **Check**: IBKR's order preview
   is the final word. FLY's same-expiry put fly + call vertical stays Allowed (FLY stages it in the SMSF).
 
 Validated: the cash-index block (IBKR rejections in both apps). Heuristic: the single-stock allowance rests on
@@ -23,7 +23,7 @@ CASH_INDEXES = ("SPX", "RUT", "XSP", "NDX", "VIX", "DJX", "OEX", "XEO", "MRUT", 
 # index option trading classes that settle on the same index. Explicit, because a prefix test would catch
 # ETFs such as SPXL, SPXU or VIXY, which are physically settled
 CASH_CLASSES = ("SPXW", "SPXPM", "RUTW", "NDXP", "VIXW", "XSPW", "MRUTW")
-CHECK_KINDS = frozenset({"asym_ir", "jade", "bear_ir", "iron_condor", "big_lizard"})
+CHECK_KINDS = frozenset({"bear_ir"})
 
 ALLOWED, BLOCKED, CHECK = "Allowed", "Blocked", "Check"
 

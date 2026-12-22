@@ -4,10 +4,11 @@ The desk page is a study page: its data, gates and picks are stand-ins. Its "Cop
 JSON (format below). Pasting it here runs the hub's own checks on it, so a page idea is only traded when the hub agrees:
 
 1. format     - the plan parses: symbol, strategy key, legs with right / strike / expiry.
-2. hub rule   - is this strategy a hub rule (Jade Lizard on stocks), a hub-REJECTED one (docs/research/new-strategies.md
-                and the index backtests), or not in the hub at all (study only)?
+2. hub rule   - is this strategy a hub-REJECTED one (docs/research), close to a stock structure the hub ranks, or not in
+                the hub at all (study only)?
 3. gates      - today's decision-snapshot VIX gates (VIX/VIX3M < 0.90, VIX9D/VIX < 0.96), next to the values the page had
-                typed. For a gated strategy a failing gate fails the plan; a missing gate is missing, never a pass.
+                typed, for context: no desk-page strategy is gated since the jade lizard was removed (22 Dec 2026). A
+                missing gate is missing, never a pass.
 4. day        - the day's one verdict for the account (the same one Session and Index show).
 5. smsf       - core/smsf.py on the plan's legs when the plan is for the SMSF.
 6. earnings   - earnings on or before the short legs' expiry, from the last structurer run (missing when unknown).
@@ -16,7 +17,7 @@ JSON (format below). Pasting it here runs the hub's own checks on it, so a page 
 Read-only: nothing is stored, staged or fetched. The hub stays the single source of truth.
 
 Plan format (v1), all keys optional except sym, strat and legs:
-  {"kind": "desk-plan", "v": 1, "sym": "AAPL", "strat": "jade", "name": "Jade Lizard", "acct": "MGN" | "SMSF",
+  {"kind": "desk-plan", "v": 1, "sym": "AAPL", "strat": "wheel", "name": "The Wheel", "acct": "MGN" | "SMSF",
    "made": "2026-12-13T15:10", "spot": 345.87, "spot_bar": "2026-12-11", "stale_sessions": 0, "iv": 22.0, "ivr": 41 | null,
    "gates": {"vix": 15.2, "vix3m": 17.9, "vix9d": 14.1},
    "legs": [{"qty": -1, "right": "P", "strike": 332.5, "expiry": "2027-01-29"}, ...],
@@ -28,24 +29,20 @@ import json
 from datetime import date, datetime
 
 from trading_hub.core import clock, smsf
-from trading_hub.stocks import held_checks, regime_gate
+from trading_hub.stocks import held_checks
 
 # Hub status of each desk-page strategy key. Sources: docs/research/new-strategies.md (Step 1, 12 Dec 2026),
-# docs/research index backtests, stocks/options_structures.py NAMES.
+# docs/research index backtests, docs/research/STOCK_STRUCTURES.md (22 Dec 2026), stocks/options_structures.py NAMES.
 REJECTED = {
-    "big": "Big Lizard: rejected in the hub's Step 1 backtest (docs/research/new-strategies.md).",
+    "jade": "Jade Lizard: removed on 22 Dec 2026. It lost after costs on 78 stocks (docs/research/STOCK_STRUCTURES.md).",
+    "big": "Big Lizard: rejected in the hub's Step 1 backtest, and it lost after costs on 78 stocks.",
     "dpmcc": "Tom King weekly 8/21 EMA PMCC: rejected in the hub's Step 1 backtest.",
     "bwb": "Carl Allen 21 DTE SPX put BWB: rejected in the hub's Step 1 backtest.",
     "trap111": "111 / 112: rejected (SPX 111 checked against 41 recorded days: no edge after real quotes; SMSF 111 edge 0).",
 }
-HUB_RULE = {
-    "jade": ("jade", "Jade Lizard: a hub rule on Stocks only, 39-60 DTE, behind the VIX gates. Find it on Stocks > Structurer."),
-}
 SIMILAR = {   # desk key -> hub stock structure with a similar shape (the hub ranks it; the desk version is not tested)
-    "bull_zebra": "zebra", "lazy": "itm_diag", "post_earn_pcs": "bull_put", "wheel": None, "schultz_put": None,
+    "bull_zebra": "zebra", "lazy": "itm_diag", "post_earn_pcs": "bull_put", "wheel": "csp", "schultz_put": "csp",
 }
-GATED = set(regime_gate.GATED)
-SMSF_KIND = {"jade": "jade", "big": "big_lizard"}
 OK, FAIL, WARN, MISSING, INFO = "pass", "fail", "warn", "missing", "info"
 
 
@@ -105,14 +102,9 @@ def parse(text_or_obj) -> tuple[dict | None, str | None]:
     return plan, None
 
 
-def hub_rule(strat: str, sym: str, cash_index: bool) -> dict:
+def hub_rule(strat: str) -> dict:
     if strat in REJECTED:
         return _row("hub rule", FAIL, f"REJECTED by the hub. {REJECTED[strat]} Study only: don't trade it.")
-    if strat in HUB_RULE:
-        _key, text = HUB_RULE[strat]
-        if cash_index:
-            return _row("hub rule", FAIL, f"{text} The hub has no Jade rule for an index ({sym}).")
-        return _row("hub rule", OK, text, "SPX model proxy behind the gates; heuristic for stocks")
     if strat in ("standdown", "toolarge", "nodata"):
         return _row("hub rule", INFO, "The page suggests no trade.")
     sim = SIMILAR.get(strat)
@@ -123,8 +115,28 @@ def hub_rule(strat: str, sym: str, cash_index: bool) -> dict:
     return _row("hub rule", WARN, "Not a hub rule (no hub backtest): study only. Only trade it if a hub Rule card passes the same idea.")
 
 
-def gates_row(strat: str, gates: dict | None, page: dict | None) -> dict:
-    v = regime_gate.verdict(gates)
+def gate_verdict(gates: dict | None) -> dict:
+    """{status: pass | block | missing, text} from the snapshot's gates (its `ts` and `front` entries)."""
+    g = gates or {}
+    rows = [x for x in (g.get("ts"), g.get("front")) if isinstance(x, dict)]
+    if len(rows) < 2:
+        return {"status": "missing", "text": "Regime gates not available (no decision snapshot)."}
+    bad = [x for x in rows if x.get("ok") is False]
+    miss = [x for x in rows if x.get("ok") is None]
+
+    def one(x):
+        v = x.get("value")
+        return f"{x.get('name')} {'n/a' if v is None else f'{v:.3f}'} ({x.get('rule')})"
+    if bad:
+        return {"status": "block", "text": "Regime gate fails: " + "; ".join(one(x) for x in bad)
+                + (f". Clears at {bad[0]['flips']}" if bad[0].get("flips") else "") + "."}
+    if miss:
+        return {"status": "missing", "text": "Regime gate missing: " + "; ".join(one(x) for x in miss) + "."}
+    return {"status": "pass", "text": "Regime gates pass: " + "; ".join(one(x) for x in rows) + "."}
+
+
+def gates_row(gates: dict | None, page: dict | None) -> dict:
+    v = gate_verdict(gates)
     p = page or {}
     vix, v3, v9 = _f(p.get("vix")), _f(p.get("vix3m")), _f(p.get("vix9d"))
     typed = []
@@ -133,9 +145,8 @@ def gates_row(strat: str, gates: dict | None, page: dict | None) -> dict:
     if vix and v9:
         typed.append(f"VIX9D/VIX {v9 / vix:.3f}")
     page_txt = f" The page had typed {', '.join(typed)}." if typed else " The page had no VIX values typed."
-    gated = strat in GATED
     if v["status"] == "block":
-        return _row("gates", FAIL if gated else WARN, v["text"] + page_txt + ("" if gated else " (This strategy isn't gated in the hub; shown for context.)"))
+        return _row("gates", WARN, v["text"] + page_txt + " (No desk strategy is gated in the hub; shown for context.)")
     if v["status"] == "missing":
         return _row("gates", MISSING, v["text"] + page_txt)
     return _row("gates", OK, v["text"] + page_txt)
@@ -155,7 +166,7 @@ def smsf_row(plan: dict, settings: dict | None, today: date) -> dict | None:
         return None
     opts = [lg for lg in plan["legs"] if lg["right"] in ("P", "C")]
     legs = [{"qty": lg["qty"], "right": lg["right"], "expiry": lg["expiry"]} for lg in opts]
-    res = smsf.check(plan["sym"], legs, settings, kind=SMSF_KIND.get(plan["strat"]), today=today)
+    res = smsf.check(plan["sym"], legs, settings, today=today)
     status = {smsf.ALLOWED: OK, smsf.BLOCKED: FAIL, smsf.CHECK: WARN}[res["status"]]
     return _row("smsf", status, f"{res['status']}: {res['note']}")
 
@@ -199,11 +210,10 @@ def check(plan_in, *, gates: dict | None, verdict: dict | None, settings: dict |
     plan, why = parse(plan_in)
     if plan is None:
         return {"status": "error", "summary": why, "rows": [_row("format", FAIL, why)]}
-    cash = smsf.is_cash_index(plan["sym"], settings)
     rows = [_row("format", OK, f"{plan['sym']} · {plan.get('name') or plan['strat']} · {plan['acct']} · {len(plan['legs'])} leg(s)"
                  + (f" · made {plan['made']} on the page" if plan.get("made") else ""))]
-    rows.append(hub_rule(plan["strat"], plan["sym"], cash))
-    rows.append(gates_row(plan["strat"], gates, plan.get("gates")))
+    rows.append(hub_rule(plan["strat"]))
+    rows.append(gates_row(gates, plan.get("gates")))
     rows.append(day_row(verdict))
     for extra in (smsf_row(plan, settings, today), earnings_row(plan, events, today)):
         if extra:

@@ -290,9 +290,10 @@ options:
   max_friction_pct_debit: 25 # HARD FAIL: ...and vs the net debit on debit spreads / ZEBRAs / diagonals
   check_entry_pct_width: 5   # v2.3 soft CHECK: cost of entering at the natural price (natural - mid) vs the width
   check_entry_pct_debit: 10  # v2.3 soft CHECK: ...and vs the debit on debit structures
-  zero_risk_price: natural   # v2.3: "zero upside risk" tests (diagonal, jade) at natural | half (mid -/+ half friction)
+  zero_risk_price: natural   # v2.3: "zero upside risk" test (diagonal) at natural | half (mid -/+ half friction)
   earnings_short_leg: check  # v2.4 (re-review A): a short leg open through earnings -> check (CHECK card) | drop (no card)
-  bull_put_min_credit_pct: 20  # v2.3: bull put needs a mid credit of at least 20% of the width (was 10%)
+  put_spread_min_credit_pct: 10  # 22 Dec 2026: 20/5-delta put spread needs a mid credit of at least 10% of the width (thinner made nothing in the test)
+  csp_min_credit_pct: 1.0        # ...and a cash-secured put at least 1% of the strike
   bull_call_short_delta: [0.25, 0.30]  # v2.3: bull call short strike picked first by delta (else ~1 expected move)
   bull_call_max_width_em: 1.25         # v2.3: ...and the spread is at most 1.25 expected moves wide
   hedge_panel_max: 3         # v2.3: index/ETF hedge panel (SPY/QQQ/IWM/SPX/RUT on a green day), separate from finalists

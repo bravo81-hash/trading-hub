@@ -214,6 +214,7 @@ def run_structurer(b: dict, S: dict, pos: dict, params: dict, tws=None, fresh=No
     out = OP.run(b, S, (params.get("account") or "MGN").upper(), tickers=tickers or None,
                  allowed_states=params.get("allowed_states") or None, hide_held=bool(params.get("hide_held")),
                  demo=bool(params.get("demo")), tws=tws, positions=pos, progress=progress)
+    out["shapes"] = OB.SHAPES
     if fresh is not None and not out.get("demo"):
         if out["rows"] or not out["errors"]:
             fresh.ok("yahoo_chains", out.get("data_source"))
@@ -237,7 +238,7 @@ def refresh_held(box: dict, S: dict, pos: dict, account: str, tws=None, fresh=No
         rows = [r for r in prev.get("rows") or [] if r["cs"]["ticker"] not in got] + out["rows"]
         prev.update(rows=OP.sort_by_status(rows), positions=pos, held_at=at, at=out["at"])
     else:
-        out.update(at_iso=None, held_at=at)
+        out.update(at_iso=None, held_at=at, shapes=OB.SHAPES)
         box["structurer"] = out
     if fresh is not None:
         if out["rows"]:
@@ -407,6 +408,21 @@ def save_last(box: dict, path=None) -> bool:
         return False
 
 
+def _drop_old_shapes(out: dict | None) -> dict | None:
+    """A run saved before the structures changed (options_structures.SHAPES) must not offer the removed or reshaped ones."""
+    if not out or out.get("shapes") == OB.SHAPES:
+        return out
+    for r in out.get("rows") or []:
+        top = r.get("top") or []
+        if not top:
+            continue
+        r["top"] = [c for c in top if c.get("key") in OB.NAMES and c["key"] != "bull_put"]
+        if not r["top"]:
+            r["no_trade"] = "Built with the old structure rules: press Find ideas to build it again."
+    out["shapes"] = OB.SHAPES
+    return out
+
+
 def load_last(box: dict, path=None) -> bool:
     """Fill an empty box from the copy saved by save_last (our own file in data/stocks). False when there is none."""
     import pickle
@@ -423,6 +439,6 @@ def load_last(box: dict, path=None) -> bool:
         import logging
         logging.getLogger(__name__).exception("could not read the last ideas")
         return False
-    box["scan"], box["structurer"] = d.get("scan"), d.get("structurer")
+    box["scan"], box["structurer"] = d.get("scan"), _drop_old_shapes(d.get("structurer"))
     box["restored"] = True
     return True

@@ -6,16 +6,15 @@ import { useState } from "react";
 import { getJSON } from "../../ui/api";
 import { Banner, ITabs, Panel, Pill } from "../../ui/components";
 import { PickTiles, ReplayChart, TV_URL, Why } from "./Detail";
-import { DeskStrategies } from "./DeskStrategies";
 import { signal, useGet } from "./data";
 import { Row, Seg } from "./parts";
 import { ACCOUNTS } from "./Structurer";
 import { StructureDetail } from "./Structure";
 import type { Scan, StructRow, Structurer } from "./types";
 
-export function TickerDrawer({ ticker, prefer, account: acct0, desk = false }: { ticker: string; prefer?: string | null; account: string; desk?: boolean }) {
-  // Three parts, so the drawer fits one screen (22 Dec 2026). It opens on the structures when this name has some.
-  const [chosen, setPart] = useState<"chart" | "hub" | "desk" | null>(desk ? "desk" : null);
+export function TickerDrawer({ ticker, prefer, account: acct0 }: { ticker: string; prefer?: string | null; account: string }) {
+  // Two parts, so the drawer fits one screen (22 Dec 2026). It opens on the structures when this name has some.
+  const [chosen, setPart] = useState<"chart" | "hub" | null>(null);
   const [account, setAccount] = useState(acct0 === "SMSF" ? "SMSF" : "MGN");
   const [back, setBack] = useState(0);
   const [quick, setQuick] = useState<Structurer | null>(null);
@@ -36,14 +35,13 @@ export function TickerDrawer({ ticker, prefer, account: acct0, desk = false }: {
   return (
     <div className="tdrawer">
       <div className="tdrawer-h">
-        <ITabs items={[{ id: "chart", label: "Chart" }, { id: "hub", label: "Option structures" }, { id: "desk", label: "Desk strategies" }]} value={part ?? "chart"} onChange={setPart} />
+        <ITabs items={[{ id: "chart", label: "Chart" }, { id: "hub", label: "Option structures" }]} value={part ?? "chart"} onChange={setPart} />
         {pick && <Pill tone={signal(pick).tone}>{signal(pick).label}</Pill>}
         {pick && <a className="link" href={TV_URL(pick)} target="_blank" rel="noreferrer">TradingView ↗</a>}
         <span className="spacer" />
         <Seg items={ACCOUNTS} value={account as "MGN"} onChange={setAccount} />
       </div>
       {part === null && <p className="muted">Loading {ticker}…</p>}
-      {part === "desk" && <DeskStrategies ticker={ticker} account={account} prefer={desk ? prefer : null} />}
       {part === "chart" && (
         <div className="tdrawer-top">
           <Panel title="Price and volume"><ReplayChart ticker={ticker} back={back} onBack={setBack} height={300} /></Panel>

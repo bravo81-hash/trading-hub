@@ -12,7 +12,7 @@ import { ivTone, stateTone } from "../stocks/data";
 const BANDS: [number, number][] = [[0, 30], [30, 70], [70, 100]];   // IV percentile bands: Cheap < 30, Rich > 70 (iv_regime)
 const ROW_TINT = ["green", "amber", "green", "blue", "red"];          // Breakout, Extended, Pullback, Range, Down
 const COL_TINT = ["teal", "blue", "violet"];                          // Cheap, Normal, Rich IV
-const FAM: Record<string, string> = { debit: "Debit · PMCC", credit: "Credit", combo: "4-leg combo" };
+const FAM: Record<string, string> = { debit: "Debit · PMCC", credit: "Credit", combo: "Hedge" };
 
 function stockXY(p: J, nRows: number): { x: number; y: number } | null {
   if (p?.col == null || p?.row == null) return null;
@@ -28,14 +28,6 @@ export function mapTarget(ticker: string | null | undefined, item: { key: string
   if (!ticker) return null;
   return item.hedge_only ? { tab: "stocks", sub: "held", params: { t: ticker, s: item.key, v: "rolls" } }
     : { tab: "stocks", sub: "ticker", params: { t: ticker, s: item.key } };
-}
-
-// 13 Dec (sync audit #5): a regime-gated structure (jade) shows the snapshot's gate verdict, as the Structure cards do
-const RG_WORD: Record<string, string> = { pass: "gates ✓", block: "blocked", missing: "gates ?" };
-const RG_TONE: Record<string, "g" | "r" | "n"> = { pass: "g", block: "r", missing: "n" };
-function GatePill({ g }: { g: J | null | undefined }) {
-  if (!g) return null;
-  return <span title={`${g.text ?? ""}${g.basis ? ` ${g.basis}.` : ""}`} style={{ marginLeft: 4 }}><Pill tone={RG_TONE[g.status] ?? "n"}>{RG_WORD[g.status] ?? g.status}</Pill></span>;
 }
 
 function StocksMap() {
@@ -67,7 +59,6 @@ function StocksMap() {
             <Pill tone={stateTone(d.now.state ?? "")}>{rows[nr] ?? d.now.state}</Pill>
             <Pill tone={d.now.regime ? ivTone(d.now.regime) : "n"}>{d.now.regime ? `${d.now.regime} IV` : "IV ?"}{d.now.pctile != null ? ` ${Math.round(d.now.pctile)}%` : ""}</Pill>
           </span>}
-          {d?.regime_gate && <span className="smap-chips" title={`Jade lizard regime gates: ${d.regime_gate.text ?? ""}`}><span className="muted" style={{ fontSize: 12 }}>Jade</span><GatePill g={d.regime_gate} /></span>}
         </span>
       </div>
       {(d?.status === "missing" || d?.status === "index") && <div className="note">{d.why}{d.status === "index" && <> <a onClick={() => go("index", "map")}>Open the Index map →</a></>}</div>}
@@ -84,10 +75,10 @@ function StocksMap() {
             return (
               <div key={`${i}${j}`} className={`smap-cell r-${ROW_TINT[i] ?? "blue"} c-${COL_TINT[j]} ${here ? "here" : cross ? "cross" : ""}`}>
                 {items.length === 0 ? <span className="smap-none">—</span> : items.slice(0, 4).map((x, k) => (
-                  <button key={x.key} className={`smap-it f-${x.family ?? "debit"} ${x.caution ? "caution" : ""} ${x.blocked ? "caution" : ""} ${here && k === 0 ? "best" : ""}`}
-                    title={`${x.full}${x.regime_gate ? ` · ${x.regime_gate.text}` : ""}${here && k === 0 ? " · the structurer's first choice here" : ""}${x.hedge_only ? " · Hedge panel only" : ""}${x.caution ? " · not recommended" : ""}${x.smsf === "Check" ? " · SMSF: confirm IBKR accepts the 4-leg combo in its order preview" : ""}`}
+                  <button key={x.key} className={`smap-it f-${x.family ?? "debit"} ${here && k === 0 ? "best" : ""}`}
+                    title={`${x.full}${here && k === 0 ? " · the structurer's first choice here" : ""}${x.hedge_only ? " · Hedge panel only" : ""}${x.smsf === "Check" ? " · SMSF: confirm IBKR accepts the 4-leg combo in its order preview" : ""}`}
                     onClick={() => open(x)}>
-                    <i className="smap-dot" />{x.name}{x.regime_gate && <GatePill g={x.regime_gate} />}{smsfOn && x.smsf === "Check" && <b className="smap-chk">SMSF?</b>}{x.tag && !x.regime_gate && <em>{x.tag}</em>}
+                    <i className="smap-dot" />{x.name}{smsfOn && x.smsf === "Check" && <b className="smap-chk">SMSF?</b>}{x.tag && <em>{x.tag}</em>}
                   </button>
                 ))}
               </div>
@@ -107,7 +98,6 @@ function StocksMap() {
       <div className="smap-leg">
         <span><i className="lg now" />{d?.ticker ?? "ticker"} today{trail.length ? ` + ${trail.length} sessions` : ""}{d?.trail_missing?.length ? <span title={d.trail_missing.join("\n")}> · {d.trail_missing.length}d no IV <Missing why={d.trail_missing.join("; ")} /></span> : null}</span>
         {Object.entries(FAM).map(([k, v]) => <span key={k}><i className={`lg f-${k}`} />{v}</span>)}
-        <span><i className="lg warn" />Not recommended</span>
         {smsfOn && <span title="Same-expiry 4-leg combos: confirm in IBKR's order preview"><b className="smap-chk">SMSF?</b> check</span>}
       </div>
     </section>
@@ -222,7 +212,7 @@ function IndexMap() {
             <filter id="smapGlow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="4" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
           </defs>
           <rect x={L} y={T} width={R - L} height={B - T} rx="8" fill="var(--bg)" stroke="var(--line)" />
-          <rect x={gx} y={T} width={hx - gx} height={B - T} fill="var(--amber)" opacity="0.06"><title>{`VIX/VIX3M ${lim.term}-${lim.term_hard ?? 1}: A14 and calendars stop; F49, put BWB, fly one size down`}</title></rect>
+          <rect x={gx} y={T} width={hx - gx} height={B - T} fill="var(--amber)" opacity="0.06"><title>{`VIX/VIX3M ${lim.term}-${lim.term_hard ?? 1}: ${fams.some((f) => f.family.endsWith("_cal")) ? "A14 and calendars stop" : "A14 stops"}; F49, put BWB, fly one size down`}</title></rect>
           <rect x={hx} y={T} width={R - hx} height={B - T} fill="url(#smapNo)" />
           <rect x={hx} y={T} width={R - hx} height={B - T} fill="url(#smapHatch)" />
           <rect x={L} y={T} width={gx - L} height={hy - T} fill="var(--amber)" opacity="0.05" />

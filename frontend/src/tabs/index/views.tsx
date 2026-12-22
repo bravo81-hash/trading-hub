@@ -38,13 +38,13 @@ export function PickView() {
         <Tile label="Today (shared verdict)" value={d.verdict?.label ?? null} why="decision not built yet"
           valueClass={({ g: "up", r: "dn", a: "wa" } as Record<string, string>)[d.verdict?.tone ?? ""]}
           sub={<span title={d.verdict?.why}>same as Session and Index Trades</span>} />
-        <Tile label="VIX / VIX3M" value={num(V.term ?? d.ivts, 3)} why="no VIX3M" sub={`calendars need < 0.90 · ${V.src === "live" ? "live" : V.asof ? `close ${V.asof}` : "last close"}`} />
+        <Tile label="VIX / VIX3M" value={num(V.term ?? d.ivts, 3)} why="no VIX3M" sub={`A14 needs < 0.90 · ${V.src === "live" ? "live" : V.asof ? `close ${V.asof}` : "last close"}`} />
         <Tile label="VIX9D / VIX" value={num(V.front ?? d.front, 3)} why="no VIX9D" />
         <Tile label="Exit horizon" value={`${exitDays} days`} sub={<select value={exitDays} onChange={(e) => setExit(+e.target.value)}>{[7, 10, 14, 21].map((x) => <option key={x}>{x}</option>)}</select>} />
       </div>
       {d.journal?.status !== "ok" && <Banner tone="a" title="Your own record is not loaded">{d.journal?.why ?? "No ONE report: the A14 and calendar record checks read as unknown."}</Banner>}
       <Grid cols="1fr 1fr">
-        {["SPX", "RUT"].flatMap((sym) => ["bwb", "calendar"].map((s) => {
+        {["SPX", "RUT"].flatMap((sym) => ["bwb", "calendar"].filter((s) => cell(sym, s)).map((s) => {
           const c = cell(sym, s);
           const b = c?.best;
           return (

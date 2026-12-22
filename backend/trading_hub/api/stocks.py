@@ -11,7 +11,7 @@ import logging
 import threading
 import time
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from trading_hub import state
@@ -75,7 +75,7 @@ def _record_cards(st, out: dict, b: dict) -> dict:
     Never breaks the run: a failure is logged and reported."""
     if not out or out.get("demo"):
         return {}
-    signals_loop.on_ideas(st, _gated(st, out))   # I6: the forward log; it reports its own failures
+    signals_loop.on_ideas(st, out)   # I6: the forward log; it reports its own failures
     try:
         db = review_store.from_state(st)
         return {"cards": OJ.record(db, out), "income": OJ.record_income(db, out),
@@ -307,21 +307,8 @@ def get_evidence() -> dict:
 
 @router.get("/structurer")
 def get_structurer() -> dict:
-    st, S, _pos, box = _ctx()
-    return SV.structurer_view(_gated(st, box.get("structurer")), S)
-
-
-def _gated(st, out):
-    """12 Dec 2026: the jade lizard card follows the decision snapshot's regime gates (stocks/regime_gate.py)."""
-    from trading_hub.stocks import regime_gate
-    if not out or not any((c or {}).get("key") in regime_gate.GATED for r in out.get("rows") or [] for c in r.get("top") or []):
-        return out
-    try:
-        from trading_hub import snapshot
-        gates = snapshot.get(st).gates
-    except Exception:  # noqa: BLE001 - shown as missing, never as a pass
-        gates = None
-    return regime_gate.apply(out, gates)
+    _st, S, _pos, box = _ctx()
+    return SV.structurer_view(box.get("structurer"), S)
 
 
 @router.post("/structurer", dependencies=[Depends(security.require_token)])
@@ -336,7 +323,7 @@ async def post_structurer(body: StructurerIn) -> dict:
     box["structurer"] = out
     box.pop("restored", None)
     await asyncio.to_thread(SV.save_last, box)
-    return SV.structurer_view(await asyncio.to_thread(_gated, st, out), S)
+    return SV.structurer_view(out, S)
 
 
 @router.get("/quick")
@@ -346,7 +333,6 @@ async def get_quick(tickers: str, account: str = Query("MGN", pattern="^(MGN|SMS
     b = box.get("scan") or {}
     tws = None if demo else D.reader_from_state(st, asyncio.get_running_loop())
     out = await asyncio.to_thread(SV.run_quick, b, S, pos, tickers, account, tws, demo)
-    out = await asyncio.to_thread(_gated, st, out)
     return {"status": out.get("status", "ok"), **SV.jsonable({k: v for k, v in out.items() if k != "positions"})}
 
 
@@ -360,13 +346,8 @@ def get_diagonal(only6: bool = False) -> dict:
 def get_strategy_map(ticker: str | None = None) -> dict:
     """6 Dec 2026: chart state x IV regime map for one ticker (the structurer's own plan(), plus a causal 4-day trail)."""
     from trading_hub.stocks import strategy_map
-    st, S, _pos, box = _ctx()
-    try:   # 13 Dec (sync audit #5): jade cells follow the snapshot's regime gates, as _gated() does elsewhere
-        from trading_hub import snapshot
-        gates = snapshot.get(st).gates
-    except Exception:  # noqa: BLE001 - shown as missing, never as a pass
-        gates = None
-    return SV.jsonable(strategy_map.build(box.get("scan"), box.get("structurer"), S, ticker, gates=gates))
+    _st, S, _pos, box = _ctx()
+    return SV.jsonable(strategy_map.build(box.get("scan"), box.get("structurer"), S, ticker))
 
 
 @router.get("/hedge")
@@ -482,7 +463,7 @@ def get_ideas() -> dict:
     from trading_hub.stocks import ideas
     st, _S, pos, box = _ctx()
     view = SV.scan_summary(box.get("scan"), pos) if box.get("scan") else None
-    out = SV.jsonable(ideas.build(box.get("scan"), _gated(st, box.get("structurer")), view, _tws_iv(st)))
+    out = SV.jsonable(ideas.build(box.get("scan"), box.get("structurer"), view, _tws_iv(st)))
     if box.get("restored") and isinstance(out, dict):
         out["restored"] = True     # kept from before the last hub restart
     if isinstance(out, dict) and out.get("status") == "ok":
@@ -527,16 +508,15 @@ def get_screen(lists: str | None = None) -> dict:
     from trading_hub.stocks import ideas, quick_screen
     st, S, pos, box = _ctx()
     try:
-        snap = snapshot.get(st)
-        gates, vix = snap.gates, (snap.vol or {}).get("vix")
-    except Exception:  # noqa: BLE001 - the jade gate then reads missing, never a pass
+        vix = (snapshot.get(st).vol or {}).get("vix")
+    except Exception:  # noqa: BLE001 - the chart states then use no VIX
         log.exception("quick screen: decision snapshot unavailable")
-        gates = vix = None
-    built = ideas.build(box.get("scan"), _gated(st, box.get("structurer"))) if box.get("structurer") else {}
+        vix = None
+    built = ideas.build(box.get("scan"), box.get("structurer")) if box.get("structurer") else {}
     seen = {r["ticker"]: {"verdict": r["verdict"], "best": (r["best"] or {}).get("name"), "at": built.get("at")} for r in built.get("rows") or []}
     held = pos.get("agg") if pos.get("status") != "missing" else None
     return SV.jsonable(quick_screen.screen(store_of(st), S, [x.strip() for x in lists.split(",")] if lists else None,
-                                           gates, vix, held, seen, box.get("scan")))
+                                           vix, held, seen, box.get("scan")))
 
 
 class ScreenUpdateIn(BaseModel):
@@ -555,21 +535,12 @@ async def post_screen_update(body: ScreenUpdateIn) -> dict:
         return SV.jsonable(await asyncio.to_thread(quick_screen.update, store_of(st), S, body.lists, box.get("scan")))
 
 
-@router.get("/desk/{ticker}")
-async def get_desk_strategies(ticker: str = Path(..., pattern=r"^[A-Za-z0-9.\-]{1,12}$"), strategy: str | None = None,
-                              account: str = Query("MGN", pattern="^(MGN|SMSF)$")) -> dict:
-    """The Desk page's ten strategies built for one ticker (its own TWS chain, or a model badged MODELLED)."""
-    from trading_hub.stocks import desk_study
-    loop = asyncio.get_running_loop()   # TWS runs on the app's loop; the worker thread has none of its own
-    return SV.jsonable(await asyncio.to_thread(desk_study.profile, state.get(), ticker, strategy, account, loop))
-
-
 @router.get("/ideas/graph")
 def get_ideas_graph(ticker: str, i: int = Query(0, ge=0, le=10)) -> dict:
     from trading_hub.api.market import _clean
     from trading_hub.stocks import ideas
     st, _S, _pos, box = _ctx()
-    return _clean(ideas.graph(_gated(st, box.get("structurer")), ticker.upper(), i))
+    return _clean(ideas.graph(box.get("structurer"), ticker.upper(), i))
 
 
 

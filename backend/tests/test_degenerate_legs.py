@@ -1,30 +1,11 @@
 """18 Dec 2026 (MU degenerate builds): legs must never collapse onto the same contract or expiry."""
-from datetime import date, timedelta
-
-import pandas as pd
 import pytest
 
 from fastapi.testclient import TestClient
 
-from trading_hub import state, tickets
+from trading_hub import tickets
 from trading_hub.app import app
 from trading_hub.core import db, security
-from trading_hub.desk import book
-from trading_hub.stocks import desk_study as DS
-
-
-@pytest.fixture(autouse=True)
-def no_background_heads_refresh(monkeypatch):
-    """desk_study.profile reads the decision snapshot, which reads /api/desk/heads and starts a background heads.refresh
-    thread holding heads._lock; left running it makes test_desk_heads (next alphabetically) see {"running": True}."""
-    from trading_hub.api import desk
-    monkeypatch.setattr(desk, "_refresh_bg", lambda: None)
-    yield
-    from trading_hub.desk import heads
-    import time
-    t0 = time.time()
-    while heads.running() and time.time() - t0 < 10:
-        time.sleep(0.05)
 
 
 @pytest.fixture
@@ -38,106 +19,7 @@ def con():
     c = db.open_db(":memory:")
     yield c
     c.close()
-from trading_hub.core import clock
 from trading_hub.staging import orders
-
-
-def _friday_after(d: date, days: int) -> date:
-    x = d + timedelta(days=days)
-    while x.weekday() != 4:
-        x += timedelta(days=1)
-    return x
-
-
-def _chain(spot, strikes, dtes, today):
-    exps = {}
-    for dte in dtes:
-        e = (today + timedelta(days=dte)).isoformat()   # distinct dates, not snapped to one Friday
-        rows = lambda: [{"strike": float(k), "mid": max(0.5, abs(spot - k) * 0.1 + 5), "bid": 1.0, "ask": 2.0,
-                         "iv": 0.6, "delta": 0.3} for k in strikes]
-        exps[e] = {"dte": dte, "calls": rows(), "puts": rows()}
-    return {"ticker": "MU", "spot": spot, "source": "TWS (test)", "expiries": exps, "notes": []}
-
-
-def _seed(ticker, scale=1.0):
-    from trading_hub.stocks import demo
-    st = state.get()
-    with st.lock:
-        df = demo.random_walk(seed=5, start=100)
-        for c in ("Open", "High", "Low", "Close"):
-            df[c] = df[c] * scale / float(df["Close"].iloc[-1])
-        st.con.executemany("INSERT OR REPLACE INTO bars_daily (symbol, date, o, h, l, c, v) VALUES (?,?,?,?,?,?,?)",
-                           [(ticker + "|adj", str(ix)[:10], float(r.Open), float(r.High), float(r.Low), float(r.Close), float(r.Volume))
-                            for ix, r in df.iterrows()])
-
-
-def _live(monkeypatch, chain_factory, seen):
-    from trading_hub.stocks import data as D
-    from trading_hub.stocks import options_data as OD
-
-    def fake_chain(ticker, settings, reader, spot, classes=None, stats=None, hv=None):
-        seen.update(settings=settings, hv=hv)
-        return chain_factory(spot)
-    monkeypatch.setattr(D, "reader_from_state", lambda st, loop: object())
-    monkeypatch.setattr(OD, "tws_chain", fake_chain)
-    monkeypatch.setattr(book, "tws_connected", lambda st: True)
-
-
-def _dupes(legs):
-    keys = [(str(l["expiry"]).replace("-", "")[:8], float(l["strike"]), l["right"]) for l in legs]
-    return len(keys) != len(set(keys))
-
-
-def test_mu_narrow_chain_never_emits_collapsed_legs(client, monkeypatch):
-    _seed("MU", 859.81)
-    today = clock.us_date()
-    seen = {}
-    # the MU screenshot chain: strikes only 730..900, expiries ~30 and ~60 DTE (no ~14 DTE)
-    _live(monkeypatch, lambda spot: _chain(spot, [730, 770, 790, 810, 830, 850, 860, 880, 900], [30, 60], today), seen)
-    d = DS.profile(state.get(), "MU", None, "MGN", object())
-    assert d["badge"]["kind"] == "live"
-    assert seen["hv"], "the profile must pass hv so the TWS chain uses delta-target strikes"
-    buckets = (seen["settings"].get("options") or {}).get("expiry_buckets") or {}
-    assert "itm_leaps" in buckets and "itm_short" in buckets and "desk_short" in buckets
-    by = {s["key"]: s for s in d["strategies"]}
-    for s in d["strategies"]:
-        if not s["problem"]:
-            assert not _dupes(s["legs"]), s["key"]
-            assert DS.structure_problem(s["key"], s["legs"]) is None, s["key"]
-    # strategies whose legs would have collapsed are marked with the problem, never shown as a real trade
-    assert any(s["problem"] for s in d["strategies"])
-    cf = by["calfly"]
-    if not cf["problem"]:
-        exps = sorted({l["expiry"] for l in cf["legs"]})
-        assert len(exps) == 2
-
-
-def test_mu_full_chain_builds_real_structures(client, monkeypatch):
-    _seed("MU", 859.81)
-    today = clock.us_date()
-    seen = {}
-    strikes = list(range(500, 1400, 10))
-    _live(monkeypatch, lambda spot: _chain(spot, strikes, [15, 18, 32, 60, 130, 320], today), seen)
-    d = DS.profile(state.get(), "MU", None, "MGN", object())
-    for s in d["strategies"]:
-        assert not s["problem"], (s["key"], s["problem"], s["legs"])
-        assert not _dupes(s["legs"]), (s["key"], s["legs"])
-    cf = next(s for s in d["strategies"] if s["key"] == "calfly")
-    if not cf["problem"]:
-        assert len({l["expiry"] for l in cf["legs"]}) == 2
-
-
-def test_structure_problem_catches_screenshot_builds():
-    L = lambda q, r, k, e: {"qty": q, "right": r, "strike": k, "expiry": e}
-    assert DS.structure_problem("back_ratio", [L(-1, "C", 900, "20270122"), L(2, "C", 900, "20270122")])
-    assert DS.structure_problem("jade", [L(-1, "P", 730, "20270219"), L(-1, "C", 900, "20270219"), L(1, "C", 900, "20270219")])
-    assert DS.structure_problem("bear_zebra", [L(2, "P", 900, "20270122"), L(-1, "P", 900, "20270122")])
-    assert DS.structure_problem("calfly", [L(-1, "C", 900, "20270122"), L(1, "C", 900, "20270122"),
-                                          L(-1, "P", 790, "20270122"), L(1, "P", 790, "20270122")])
-    assert DS.structure_problem("calfly", [L(-1, "C", 900, "20270108"), L(1, "C", 900, "20270122"),
-                                          L(-1, "P", 790, "20270108"), L(1, "P", 790, "20270122")]) is None
-    assert DS.structure_problem("back_ratio", [L(-1, "C", 880, "20270122"), L(2, "C", 950, "20270122")]) is None
-    assert DS.structure_problem("bull_zebra", [L(2, "C", 800, "20270122"), L(-1, "C", 860, "20270122")]) is None
 
 
 def test_stage_refuses_degenerate_stock_build(client):

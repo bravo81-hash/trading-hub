@@ -58,20 +58,21 @@ def test_bull_call_debit_spread_spanning_earnings_is_a_note_not_a_check(raw, S):
 
 
 def test_bull_put_credit_spread_spanning_earnings_is_still_a_check(raw, S):
-    ch = chain(raw, S, "QQQ")
-    cs = cs_for("QQQ", state="Pullback to Support")
-    st0, _ = OB.bull_put(ch, cs, S, "MGN")
-    assert st0 is not None
-    st, _ = OB.bull_put(_through(ch, st0), cs, S, "MGN")
-    assert st.earnings_short is True and st.liquidity != "PASS"
-    assert any("through earnings" in c for c in st.checks)
+    for build, t in ((OB.bull_put, "NVDA"), (OB.csp, "QQQ")):
+        ch = chain(raw, S, t)
+        cs = cs_for(t, state="Pullback to Support")
+        st0, _ = build(ch, cs, S, "MGN")
+        assert st0 is not None
+        st, _ = build(_through(ch, st0), cs, S, "MGN")
+        assert st.earnings_short is True and st.liquidity != "PASS"
+        assert any("through earnings" in c for c in st.checks)
 
 
 def _stc(key, net_mid=0.0, vega=0.0):
     return OB.Structure(key, key, "XYZ", [], 100.0, net_mid=net_mid, greeks={"vega": vega})
 
 
-@pytest.mark.parametrize("key", ["bull_put", "jade", "iron_condor", "asym_ir", "diagonal"])
+@pytest.mark.parametrize("key", ["bull_put", "csp", "diagonal"])
 def test_named_credit_structures_sell_premium(key):
     assert OB.sells_premium(_stc(key, net_mid=+0.5, vega=+3))       # even if it happens to price as a debit
 
