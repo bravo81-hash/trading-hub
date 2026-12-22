@@ -111,7 +111,7 @@ export function Scanner(p: {
       </div>
 
       {scan?.sources_used?.includes("DEMO") && <Banner tone="a" title="Demo data">Synthetic bars for a tidy demonstration, not market data. Nothing here reflects a real price or a real signal.</Banner>}
-      {scan?.notes?.filter((n) => !/PVS_DEMO/.test(n)).length ? <div className="note clip1" title={scan.notes.filter((n) => !/PVS_DEMO/.test(n)).join("\n")}>Scan notes: {scan.notes.filter((n) => !/PVS_DEMO/.test(n)).join(" · ")}</div> : null}
+      {scan?.notes?.filter((n) => !/PVS_DEMO/.test(n)).length ? <div className="note clip1" style={{ flexShrink: 0 }} title={scan.notes.filter((n) => !/PVS_DEMO/.test(n)).join("\n")}>Scan notes: {scan.notes.filter((n) => !/PVS_DEMO/.test(n)).join(" · ")}</div> : null}
       <Err e={p.err} title="Scan not loaded" />
 
       {p.onRun && <Panel title="Run a scan" info="Reads daily bars (TWS first, free sources as backup) and applies the price-volume rules. Look-only: it reads data and never places an order."

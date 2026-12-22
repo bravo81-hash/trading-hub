@@ -186,7 +186,7 @@ def evaluate(trades: list[dict], margins: dict | None, gaps: dict, vals: dict, m
         r = rule.get(a) or {}
         alerts = list(r.get("alerts") or [])
         if cap is not None and pct is not None and pct > cap:
-            alerts.append(f"a {move:g}% {side} in a day, with IVs moving with it, would cost {pct:.1f}% of NAV, over your {cap:g}% limit")
+            alerts.append(f"a {move:g}% day with IVs moving with it would cost {pct:.1f}% of NAV, over your {cap:g}% limit")
         caps = []
         for key in ("A14", "F49", "total"):
             w, lim = (by.get(a) or {}).get(key), value_for(vals, f"cap:{key}", a)
