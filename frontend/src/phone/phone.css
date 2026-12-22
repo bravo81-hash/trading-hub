@@ -147,6 +147,13 @@ table.legs td { padding: 4px 2px; border-bottom: 1px solid var(--line2); }
 .ladder i em { position: absolute; bottom: 13px; left: -10px; font-style: normal; font-size: 9px; color: var(--dim); white-space: nowrap; }
 .ladder b { position: absolute; bottom: -5px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--blue); border: 2px solid var(--panel); }
 .srow.s-act { border-left: 3px solid var(--red); } .srow.s-review { border-left: 3px solid var(--amber); } .srow.s-hold { border-left: 3px solid var(--green); }
+.srow { cursor: pointer; }
+.sfoot { display: flex; align-items: center; gap: 6px; min-width: 0; } .sfoot > span:last-child { min-width: 0; } .sfoot .pchip { flex: none; }
+.sfoot .one { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stand { display: flex; flex-direction: column; gap: 8px; }
+.stats3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.rules { list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.rules li { display: flex; gap: 8px; align-items: flex-start; } .rules .pdot { margin-top: 5px; flex: none; }
 .idea-mid { display: flex; gap: 8px; align-items: center; }
 
 /* market */
