@@ -53,7 +53,8 @@ export default function GapView() {
           {(["moneyness", "strike"] as Mode[]).map((m) => <button key={m} className={m === mode ? "on" : ""} onClick={() => setMode(m)} title={MODE_TEXT[m]}>{m === "moneyness" ? "Sticky moneyness" : "Sticky strike"}</button>)}
         </span>} />}>
         {(() => { const x = `${MODE_TEXT[mode]} ${ok && ok.slid.length > 0 ? `Smile from the recorder for ${ok.slid.join(", ")}. ` : ""}${mode === "moneyness" && ok && (ok.no_smile?.length ?? 0) > 0 ? `No recorded smile for ${ok.no_smile!.join(", ")}: those legs keep their own IV.` : ""}`;
-          return <div className="muted clip1" title={x}>{x}</div>; })()}
+          const est = ok?.guessed ? `Estimate: ${ok.guessed} of ${ok.legs} option legs have no live volatility and use a stand-in. ` : "";
+          return <div className="muted clip1" title={est + x}>{est && <b className="wa">{est}</b>}{x}</div>; })()}
       </Panel>
       <State m={data} err={err} />
       {ok && g && (

@@ -185,3 +185,54 @@ def test_a_pasted_flex_token_wins_and_a_refused_one_is_dropped(token_box, monkey
     monkeypatch.setattr(flex, "run", lambda s, settings: {"ok": True, "detail": "NAV through 2026-12-21, 0 cash flow(s)"})
     assert post("123456789012").json()["ok"] and flex.key(st.settings)["token"] == "123456789012"
     assert "123456789012" not in str(c.get("/api/pnl").json())
+
+
+# ------------------------------------------------------------------ BUG-23: a limit judged on stand-in volatilities
+def _fly(acct, ivs, qty=8):
+    legs = [(1, 6350, ivs[0]), (-2, 6500, ivs[1]), (1, 6600, ivs[2])]
+    return {"id": f"{acct}:1", "name": f"{acct} F49", "account": acct, "underlying": "SPX", "strategy": "F49", "spot": 7350.0,
+            "margin": 20000.0, "one_pnl": 0.0,
+            "legs": [{"qty": q * qty, "strike": k, "right": "P", "expiry": "2027-02-05", "root": "SPXW", "am_settled": False,
+                      "open_price": 20.0, "mark": {"mid": 20.0, "iv": iv}} for q, k, iv in legs]}
+
+
+def _check(*trades, stress=0.01):
+    from trading_hub.risk import limits
+    grid = gap.gap_grid(list(trades), NOW)
+    navs = {t["account"]: {"nav": 100000.0, "rate": 1.0} for t in trades}
+    return {"status": "ok", "accounts": limits.evaluate(list(trades), navs, grid, {"stress": stress})}, grid
+
+
+def test_a_stress_figure_on_stand_in_volatility_is_neither_over_nor_inside():
+    lim, grid = _check(_fly("SMSF", (None, 0.253, 0.24)))             # the wing had no TWS volatility
+    a = lim["accounts"][0]
+    assert (grid["guessed"], grid["legs"]) == (1, 3) and a["stress"]["guessed"] == 1
+    assert a["stress"]["pct"] > a["stress"]["limit"]                   # still shown, as an estimate
+    assert a["over"] is False and a["alerts"] == [] and a["checked"] is False
+    assert a["reason"] == "1 of 3 option legs have no live volatility, so the stress figure is an estimate"
+    live, _ = _check(_fly("SMSF", (0.273, 0.253, 0.24)))
+    b = live["accounts"][0]
+    assert b["over"] is True and b["checked"] is True and b["stress"]["guessed"] == 0 and "over your 0.01% limit" in b["alerts"][0]
+
+
+def test_worst_case_caps_still_count_without_volatility():
+    from trading_hub.risk import limits
+    t = _fly("SMSF", (None, None, None))                               # intrinsic value at expiry needs no volatility
+    a = limits.evaluate([t], {"SMSF": {"nav": 100000.0, "rate": 1.0}}, gap.gap_grid([t], NOW), {"stress": 10, "cap:F49": 1})[0]
+    assert a["over"] is True and "over your 1% cap" in a["alerts"][0]
+
+
+def test_an_account_that_cannot_be_checked_takes_no_entries_and_does_not_stop_the_others():
+    from trading_hub.session import check as C
+    ivs, none = (0.273, 0.253, 0.24), (None, 0.253, 0.24)
+    lim, _ = _check(_fly("SMSF", none), _fly("MGN", ivs), stress=90)
+    c = C.limits(lim, "All")
+    assert c["state"] == C.WARN and c["value"] == "SMSF can't be checked" and c["blocked"] == c["unsure"] == ["SMSF"] and c["open"] == ["MGN"]
+    one = C.limits(lim, "SMSF")
+    assert one["state"] == C.MISSING and "no live volatility" in one["sub"]
+    v = C.verdict([one], "Full size")
+    assert v["state"] == "no_entries" and v["label"] == "Manage only · data missing"
+    assert C.limits(lim, "MGN")["state"] == C.OK
+    mixed, _ = _check(_fly("SMSF", none), _fly("MGN", ivs))
+    m = C.limits(mixed, "All")
+    assert m["state"] == C.FAIL and m["blocks"] and m["value"] == "MGN over a limit · SMSF can't be checked"
