@@ -70,6 +70,14 @@ def _no_internet(monkeypatch):
             raise requests.exceptions.ConnectionError(f"internet is off in tests: {req.url[:80]}")
         return real(self, req, *a, **k)
     monkeypatch.setattr(requests.adapters.HTTPAdapter, "send", send)
+    try:      # yfinance talks through curl_cffi, not requests: six calls to Yahoo got out of the suite (23 Dec 2026)
+        import curl_cffi.requests as curl
+    except ImportError:
+        pass
+    else:
+        def off(self, method, url, *a, **k):
+            raise curl.exceptions.ConnectionError(f"internet is off in tests: {str(url)[:80]}")
+        monkeypatch.setattr(curl.Session, "request", off)
     # GET /api/desk/heads starts a background refresh thread; in tests it outlived the test and wrote to the store
     # while the next fixture closed it (segfault in CI). Tests of heads.refresh call it directly.
     from trading_hub.api import desk

@@ -13,8 +13,8 @@ const RECHECK_MS = 60_000;
 
 /** The shared verdict on this NEW trade, beside Send and on its ticket: red when the hub says Stand aside (or a VIX gate
  *  fails), amber when the verdict can't be read. It only warns: the ticket can still go (his choice, 22 Dec 2026). */
-function Verdict({ w }: { w: J }) {
-  return w.level === "stand_aside" ? <Banner tone="r" title={w.text}>You can still send it.</Banner> : <Banner tone="a" title={w.text} />;
+function Verdict({ w, blocked }: { w: J; blocked?: boolean }) {
+  return w.level === "stand_aside" ? <Banner tone="r" title={w.text}>{blocked ? null : "You can still send it."}</Banner> : <Banner tone="a" title={w.text} />;
 }
 
 export function EntryWarning({ source, symbol, strategy, account, saved }: { source: string; symbol: string; strategy: string | null; account: string; saved?: J | null }) {
@@ -84,7 +84,7 @@ export function SendToStage({ combos, symbol, account, strategy, name, source = 
         <label style={{ display: "flex", gap: 6, fontSize: 12.5 }}><input type="checkbox" checked={seen} onChange={(e) => setSeen(e.target.checked)} />I have checked this limit against TWS.</label>
       </>}
       {check?.cash && !check.block && (check.cash.level === "ok" ? <p className="muted" style={{ fontSize: 12, margin: "6px 0 0" }}>{check.cash.text}</p> : <Banner tone="a" title={check.cash.text} />)}
-      {check?.warning && <Verdict w={check.warning} />}
+      {check?.warning && <Verdict w={check.warning} blocked={!!check.block} />}
       <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
         <button className="btn primary" onClick={send} disabled={!!why || busy} title={why ?? undefined}>{busy ? "Sending…" : "Send to Stage"}</button>
         {why && <span className="muted" style={{ fontSize: 12, alignSelf: "center" }}>{why}</span>}

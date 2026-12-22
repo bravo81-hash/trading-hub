@@ -133,10 +133,10 @@ export function AsOfStrip({ d, screen }: { d: J; screen: string }) {
   const a = asOf(d, screen);
   if (!a) return null;
   return (
-    <div className="psync warn" title={a.why ?? undefined}>
+    <div className="psync asof warn" title={a.why ?? undefined}>
       <Dot t="warn" />
       <span>{a.at ? <><b>Positions and Greeks as of {when(a.at).split(" · ").slice(0, 2).join(", ")}</b> ({ago(a.at)})</> : <b>Some figures are missing</b>}</span>
-      {a.why && <span className="err">· {a.why}</span>}
+      {!a.at && a.why && <span className="err">· {a.why}</span>}
     </div>
   );
 }
