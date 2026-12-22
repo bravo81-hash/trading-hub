@@ -315,14 +315,35 @@ def _alt_strike(strikes: list[float], k: float, taken: set) -> float | None:
 
 
 # from: pv scanner/options_data.py:287
-async def _wait_filled(tickers, timeout: float, accept_last: bool = False):
+def _two_sided(t) -> bool:
+    return (_num(getattr(t, "bid", None)) or 0) > 0 and (_num(getattr(t, "ask", None)) or 0) > 0
+
+
+SPOT_MAX_SPREAD = 0.01   # BUG-29: a stock quote wider than 1% (after hours) says little about the price
+
+
+def underlying_price(t) -> tuple[float, str] | None:
+    """(price, where it came from) for a stock or index: the middle of a tight quote, else the last trade, else the
+    previous close. The middle of a wide after-hours quote can sit 2% away from any trade (LMT, 22 Dec 2026)."""
+    if _two_sided(t) and 0 <= t.ask - t.bid <= SPOT_MAX_SPREAD * (t.ask + t.bid) / 2:
+        return (t.bid + t.ask) / 2, "TWS now"
+    for name, src in (("last", "TWS last trade"), ("close", "TWS previous close")):
+        v = _num(getattr(t, name, None))
+        if v and v > 0:
+            return v, src
+    return None
+
+
+def _spot_ready(t) -> bool:   # the previous close alone is worth waiting past: the last trade often arrives after it
+    got = underlying_price(t)
+    return got is not None and got[1] != "TWS previous close"
+
+
+async def _wait_filled(tickers, timeout: float, ready=_two_sided):
     t0 = asyncio.get_event_loop().time()
     while asyncio.get_event_loop().time() - t0 < timeout:
         # v2.3 (review #4): only a two-sided quote counts; model Greeks often arrive before the quotes
-        done = all(((_num(getattr(t, "bid", None)) or 0) > 0 and (_num(getattr(t, "ask", None)) or 0) > 0)
-                   or (accept_last and ((_num(getattr(t, "last", None)) or 0) > 0 or (_num(getattr(t, "close", None)) or 0) > 0))
-                   for t in tickers)
-        if done:
+        if all(ready(t) for t in tickers):
             return
         await asyncio.sleep(0.25)
 
@@ -346,16 +367,8 @@ async def _tws_chain_async(settings, ib, ticker, spot_hint=None, asof=None, clas
     und = q[0] if q else und
     ut = ib.reqMktData(und, "", snapshot=True, regulatorySnapshot=False)
     stats["snapshot_flags"].append(True)
-    await _wait_filled([ut], float(c.get("tws_snapshot_wait", 4)), accept_last=True)   # indexes have no bid/ask
-    spot = None
-    for raw in (getattr(ut, "last", None), getattr(ut, "close", None)):
-        v = _num(raw)
-        if v and v > 0:
-            spot = v
-            break
-    if _num(getattr(ut, "bid", None)) and _num(getattr(ut, "ask", None)) and ut.bid > 0 and ut.ask > 0:
-        spot = (ut.bid + ut.ask) / 2
-    spot = spot or spot_hint
+    await _wait_filled([ut], float(c.get("tws_snapshot_wait", 4)), _spot_ready)   # indexes have no bid/ask
+    spot, spot_src = underlying_price(ut) or (spot_hint, None)
     if not spot:
         raise ValueError(f"{ticker}: no underlying price from TWS")
     params = await ib.reqSecDefOptParamsAsync(und.symbol, "", und.secType, und.conId)
@@ -415,7 +428,7 @@ async def _tws_chain_async(settings, ib, ticker, spot_hint=None, asof=None, clas
                 ib.cancelMktData(x[-1])      # snapshots end on their own; this frees the line either way
             except Exception:
                 pass
-    chain = {"ticker": sym, "spot": round(float(spot), 4), "source": "TWS (OPRA, read-only snapshot)",
+    chain = {"ticker": sym, "spot": round(float(spot), 4), "spot_src": spot_src, "source": "TWS (OPRA, read-only snapshot)",
              "expiries": {}, "notes": [], "earnings": None}
     for (bucket, exp, dte, k, right, _c), t in quotes:
         mg = getattr(t, "modelGreeks", None)

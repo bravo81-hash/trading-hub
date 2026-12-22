@@ -349,7 +349,7 @@ def profile(st, ticker: str, strategy: str | None = None, account: str | None = 
                 chain = OD.tws_chain(ticker, chain_settings(S, OD), reader, spot, hv=cs.hv20 or sig * 100)
                 live = True
                 if chain.get("spot"):   # strikes and deltas belong to the price now, not to the last saved close
-                    spot, spot_src = float(chain["spot"]), "TWS now"
+                    spot, spot_src = float(chain["spot"]), chain.get("spot_src") or spot_src
             else:
                 why_model = "no TWS chain reader"
         except Exception as e:  # noqa: BLE001 - said on the badge
