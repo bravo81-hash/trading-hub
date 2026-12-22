@@ -23,7 +23,7 @@ settings.example.yaml  copy to settings.local.yaml (git-ignored)
 ## Run (development)
 ```
 cd backend && python -m venv .venv && .venv\Scripts\activate   # Windows
-pip install -e .[dev]
+pip install -e .[dev,tws] -c constraints.txt                     # the versions CI tests with
 uvicorn trading_hub.app:app --port 8800 --reload
 
 cd frontend && npm install && npm run dev                        # http://localhost:5173
