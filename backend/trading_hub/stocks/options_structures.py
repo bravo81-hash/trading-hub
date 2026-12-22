@@ -16,6 +16,7 @@ from dataclasses import asdict, dataclass, field
 import numpy as np
 
 from trading_hub.core import quotes, smsf
+from trading_hub.risk.plans import COMM_SIDE
 
 from .options_data import AFTER_HOURS_NOTE, FDA_NOTE, earnings_cross
 from .options_math import bs_greeks, bs_price
@@ -1468,6 +1469,14 @@ TESTED = {
 }
 
 
+def tested_note(key: str) -> str:
+    """The card's tested line, with what was counted, what it cost and when it closed: a result means nothing without them."""
+    from .exits import card_exit_text
+    return (f"This card replayed on 78 liquid names, 2018-26, at model prices: {TESTED[key]}. Counted: every one the hub would have shown, "
+            f"Take and Watch. Costs: a 6% bid-ask on each leg (3 cents or more on a $100 stock) and US${COMM_SIDE:.2f} commission per contract, "
+            f"both ways; a cheaper stock pays more. Closed at {card_exit_text(key)}.")
+
+
 def propose(cs, chain: dict, iv: dict, account: str, settings: dict, state_override: str | None = None,
             held_itm: bool = False, held_entry: str | None = None) -> dict:
     """{'top': [Structure,...] (1-2), 'skipped': [(name, reason)], 'plan': [...]}"""
@@ -1509,7 +1518,7 @@ def propose(cs, chain: dict, iv: dict, account: str, settings: dict, state_overr
             skipped.append((st.name, st.smsf_note))
             continue
         if k in TESTED:
-            st.notes.append(f"This card replayed on 78 liquid names, 2018-26, at model prices: {TESTED[k]}.")
+            st.notes.insert(0, tested_note(k))     # first: the screen shows the first few notes only
         if cs.ticker and cs.tier != "Index / Liquid ETF":
             st.notes.append(FDA_NOTE)
         if cs.hv20 is not None and cs.hv20 < 12 and cs.tier != "Index / Liquid ETF":

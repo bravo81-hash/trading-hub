@@ -15,7 +15,7 @@ from typing import Any
 
 from trading_hub.core import clock
 
-from . import canonical, flex_export, import_store, naming_check, one_reader, reconcile, settlement, snapshots, structures, tv_list
+from . import canonical, fill_history, flex_export, import_store, naming_check, one_reader, reconcile, settlement, snapshots, structures, tv_list
 
 log = logging.getLogger(__name__)
 
@@ -198,6 +198,8 @@ async def run_cycle(ib: Any, settings: dict, kv: Kv, prints: settlement.PrintCac
         confirmed = ib is not None and bool(result["accounts"]) and not result["ibkr_errors"]
         tv_list.write(ibkr["legs"], confirmed=confirmed)  # TradingView "Hub · Positions" list (aliases only)
     result["_all_fills"] = all_fills
+    result["_fills_earlier"] = fill_history.update(kv, today=clock.us_date(now), fills_today=ibkr["fills_today"], tws_fills=all_fills,
+                                                   alias=aliases, captured_at=ibkr["captured_at"])
     result["_raw"] = raw  # kept server-side for the import CSV; never sent to the page
     return result
 

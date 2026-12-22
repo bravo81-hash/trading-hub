@@ -31,7 +31,7 @@ SPREAD = [leg(1, 100, 1.8, 2.2), leg(-1, 110, 0.6, 1.0)]     # 1.20 at mid, 1.60
 
 def add(d, now=T0, legs=SPREAD, **kw):
     a = {"source": "stocks", "rule": "stock:bull_call", "sym": "XYZ", "name": "Bull call spread · XYZ", "state": "take", "take": True, "track": True,
-         "entry": {"max_loss": 120.0, "max_profit": 880.0}, "exits": SG.stock_exits(95.0, True), "inputs": {"label": "Bull call spread", "spot": 100.0}}
+         "entry": {"max_loss": 120.0, "max_profit": 880.0}, "exits": SG.stock_exits("bull_call", 95.0), "inputs": {"label": "Bull call spread", "spot": 100.0}}
     return SG.add(d, legs=legs, now=now, **{**a, **kw})
 
 
@@ -60,7 +60,7 @@ def test_an_idea_keeps_its_quotes_inputs_and_exit_rule(d):
     assert s["id"] == sid and s["day"] == "2026-12-14" and s["ts"] == "2026-12-14T15:00:00-05:00"
     assert (s["entry"]["mid"], s["entry"]["nat"], s["entry"]["max_loss_nat"], s["entry"]["dte"]) == (120.0, 160.0, 160.0, 30)
     assert s["legs"][0]["bid"] == 1.8 and s["inputs"]["spot"] == 100.0 and s["version"] == SG.VERSION
-    assert s["exits"] == {"card": "Stocks", "tp_of_max_profit": 50, "time_dte": 7, "below": 95.0}
+    assert s["exits"] == {"card": "Stocks", "tp_of_max_profit": 60, "time_dte": 21, "below": 95.0}
 
 
 def test_same_idea_is_written_once_a_day_and_again_when_its_verdict_changes(d):
@@ -98,7 +98,10 @@ def test_paper_result_is_bought_at_the_ask_sold_at_the_bid_less_commission(d):
     assert SG.mark(d, s, rows((100, 7.0, 7.4), (110, 0.0, 0.2)), T0 + timedelta(days=2), spot=107.0) == "done"
     r = SG.view(d)["signals"][0]["result"]
     assert (r["pnl"], r["pnl_mid"], r["commission"], r["pct"], r["held"]) == (514.56, 584.56, 5.44, 321.6, 2)
-    assert r["why"] == "50% of max profit" and SG.open_tracked(d) == []
+    assert r["why"] == "60% of max profit" and SG.open_tracked(d) == []
+
+
+EXP = datetime(2027, 1, 13, 15, 50, tzinfo=clock.ET)
 
 
 def test_a_missing_quote_is_never_a_price_and_expiry_ends_it_unscored(d):
@@ -107,20 +110,23 @@ def test_a_missing_quote_is_never_a_price_and_expiry_ends_it_unscored(d):
     assert SG.mark(d, s, rows((100, 2.0, 2.4)), T0 + timedelta(days=1)) == "missing"
     v = SG.view(d)
     assert "110C" in v["signals"][0]["mark"]["why"] and v["n_open"] == 1
-    assert SG.mark(d, s, {}, datetime(2027, 1, 13, 15, 50, tzinfo=clock.ET)) == "unscored"
+    assert SG.mark(d, s, {}, EXP + timedelta(days=5)) == "missing"           # the close may still arrive
+    assert SG.mark(d, s, {}, EXP + timedelta(days=12)) == "unscored"
     y = SG.view(d)["rules"][0]["yes"]
     assert (y["done"], y["unscored"], y["avg"], y["win"], y["worst"]) == (0, 1, None, None, None)
 
 
-EXP = datetime(2027, 1, 13, 15, 50, tzinfo=clock.ET)
-
-
 @pytest.mark.parametrize("close,worth", [(104.0, 400.0), (95.0, 0.0), (130.0, 1000.0)])
 def test_a_trade_nobody_quotes_at_expiry_settles_at_the_close(d, close, worth):
-    """A worthless wing has no bid at the end. Leaving such trades out would drop losses from the average."""
+    """A worthless wing has no bid at the end. Leaving such trades out would drop losses from the average. At 15:50 the day has
+    no close yet: the trade waits for it."""
     add(d)
-    assert SG.mark(d, SG.open_tracked(d)[0], rows((100, 4.0, 4.2)), EXP, spot=close, settled=close) == "done"
+    s = SG.open_tracked(d)[0]
+    assert SG.mark(d, s, rows((100, 4.0, 4.2)), EXP, spot=close + 3, settled=None) == "missing"
+    assert "waits for the close of 13 Jan" in SG.view(d)["signals"][0]["mark"]["why"]
+    assert SG.mark(d, s, {}, EXP + timedelta(days=1), settled=close) == "done"
     r = SG.view(d)["signals"][0]["result"]
+    assert r["spot"] == close and r["held"] == 20
     assert r["why"] == "settled at expiry" and r["pnl"] == round(worth - 160 - 2 * SG.COMM, 2) and r["pnl_mid"] == round(worth - 120 - 2 * SG.COMM, 2)
 
 
@@ -133,6 +139,23 @@ def test_a_settlement_the_hub_cannot_know_stays_unscored(d):
         assert SG.mark(d, s, {}, datetime(2027, 1, 15, 15, 50, tzinfo=clock.ET), spot=100.0, settled=100.0) == "unscored"
     y = [r["yes"] for r in SG.view(d)["rules"]]
     assert [(x["done"], x["unscored"], x["avg"]) for x in y] == [(0, 1, None)] * 2
+
+
+@pytest.mark.parametrize("kind", [2, 3, 4])
+def test_a_frozen_or_delayed_quote_never_closes_a_paper_trade(d, kind):
+    """Muse, 23 Dec 2026: the same prices would fire the profit target if they were live."""
+    add(d)
+    s = SG.open_tracked(d)[0]
+    q = {k: {**v, "mdt": kind} for k, v in rows((100, 7.0, 7.4), (110, 0.0, 0.2)).items()}
+    assert SG.mark(d, s, q, T0 + timedelta(days=1)) == "missing"
+    assert SG.FROZEN[kind] in SG.view(d)["signals"][0]["mark"]["why"] and SG.view(d)["n_open"] == 1
+    assert SG.mark(d, s, {k: {**v, "mdt": 1} for k, v in q.items()}, T0 + timedelta(days=2)) == "done"
+
+
+def test_an_exit_line_that_could_not_be_read_is_named_on_the_mark(d):
+    add(d)
+    assert SG.mark(d, SG.open_tracked(d)[0], rows((100, 1.8, 2.2), (110, 0.6, 1.0)), T0 + timedelta(days=1), spot=None) == "open"
+    assert SG.view(d)["signals"][0]["mark"]["unread"] == ["the live price"]
 
 
 @pytest.mark.parametrize("table", ["signal_log", "signal_events"])
@@ -194,6 +217,37 @@ def test_index_exits_are_the_hubs_own_cards():
 
 
 # ------------------------------------------------------------------ evidence is counted, not assumed
+def test_every_stock_card_has_one_exit_definition_and_the_replay_uses_it():
+    """Card, paper trade and replay said different things (a bull call closed at 60% / 21 days in one, 50% / 7 days in another)."""
+    from pathlib import Path
+
+    from trading_hub.stocks import exits
+    from trading_hub.stocks import options_structures as OB
+    assert set(exits.CARD_EXITS) == set(OB.BUILDERS)
+    assert SG.stock_exits("csp", 90.0) == {"card": "Stocks", "tp_of_max_profit": 50, "time_dte": 7, "below": 90.0}
+    assert SG.stock_exits("zebra", 90.0) == {"card": "Stocks", "time_dte": 21, "below": 90.0}
+    assert SG.stock_exits("diagonal", None) == {"card": "Stocks", "stop": -37, "time_dte": 7}
+    root = Path(__file__).resolve().parents[2] / "research" / "structures_bt"
+    src = (root / "card_exact.py").read_text(encoding="utf-8")
+    assert "CARD_EXITS" in src and "COMM_SIDE" in src
+    for k in OB.TESTED:
+        note = OB.tested_note(k)
+        assert exits.card_exit_text(k) in note and "Take and Watch" in note and "commission" in note and "bid-ask" in note, note
+
+
+def test_the_sample_and_what_was_not_scored_stand_beside_the_average(d):
+    """The page said "first accepted and first refused per day" for every rule. Stock and bounce ideas follow other rules."""
+    bwb(d)
+    add(d)
+    add(d, now=T0 + timedelta(days=1), sym="ABC", track=False)
+    add(d, source="bounce", rule="bounce", sym="SPY")
+    by = {r["rule"]: r for r in SG.view(d)["rules"]}
+    assert "first refused" in by["a14:SPX"]["sample"] and "10 sessions" in by["stock:bull_call"]["sample"] and "Every" in by["bounce"]["sample"]
+    assert (by["stock:bull_call"]["logged"], by["stock:bull_call"]["followed"]) == (2, 1)
+    done = [{"day": "2026-12-14", "result": {"pnl": 10.0, "pnl_mid": 12.0, "pct": 1.0, "pct_mid": 1.2}}] * 3 + [{"day": "2026-12-14", "result": {"unscored": "x"}}]
+    assert SG._stats(done)["unscored_pct"] == 25 and SG._stats([])["unscored_pct"] is None
+
+
 def test_no_finished_trade_means_no_average(d):
     assert SG.view(d)["status"] == "missing" and "nothing from before today" in SG.view(d)["why"]
     add(d)
@@ -262,6 +316,30 @@ def test_a_fill_on_a_later_day_is_not_called_slippage(d):
     SG.match_fills(d, {"fills_today": [fill("BOT", 1, 6000, 70, t), fill("SLD", 2, 5900, 40, t), fill("BOT", 1, 5700, 21, t)]}, t)
     v = SG.view(d)
     assert v["trades"][0]["fill"] == 1100.0 and v["trades"][0]["vs_mid"] is None and v["slip"]["n"] == 0
+
+
+def test_a_fill_from_a_day_the_hub_was_off_matches_later(d):
+    """Filled on Tuesday with the hub down, first seen on Thursday. It belongs to Tuesday, and is written once."""
+    bwb(d)
+    tue, thu = T0 + timedelta(days=1), T0 + timedelta(days=3)
+    f = [fill("BOT", 1, 6000, 70, tue), fill("SLD", 2, 5900, 40, tue), fill("BOT", 1, 5700, 21, tue)]
+    pos = {"fills_today": [], "_fills_earlier": f}
+    assert SG.match_fills(d, pos, thu) == 1 and SG.match_fills(d, pos, thu + timedelta(minutes=5)) == 0
+    t = SG.view(d)["trades"][0]
+    assert (t["day"], t["lots"], t["vs_mid"]) == ("2026-12-15", 1, None)
+    old = [{**x, "time": (T0 + timedelta(days=1)).isoformat()} for x in f]
+    e = Db.memory()
+    bwb(e)
+    assert SG.match_fills(e, {"_fills_earlier": old}, T0 + timedelta(days=15)) == 0     # outside the stated window
+
+
+def test_a_close_from_a_day_the_hub_was_off_finishes_the_trade(d):
+    bwb(d)
+    mon, tue = T0 + timedelta(minutes=5), T0 + timedelta(days=1)
+    SG.match_fills(d, {"fills_today": [fill("BOT", 1, 6000, 60, mon), fill("SLD", 2, 5900, 40, mon), fill("BOT", 1, 5700, 21, mon)]}, mon)
+    SG.match_fills(d, {"_fills_earlier": [fill("SLD", 1, 6000, 63, tue), fill("BOT", 2, 5900, 40, tue), fill("SLD", 1, 5700, 21, tue)]}, tue + timedelta(days=1))
+    t = SG.view(d)["trades"][0]
+    assert t["closed"] == 1 and t["pnl"] == 200 * 1.5 - 6
 
 
 def test_your_own_strikes_are_kept_apart_and_compared_with_the_limit(d):
@@ -369,12 +447,6 @@ def test_after_hours_ideas_are_logged_but_not_followed(d):
     assert SG.view(d)["signals"][0]["track"] is False
 
 
-def test_every_bullish_key_is_a_real_structure():
-    from trading_hub.stocks import options_structures
-    src = open(options_structures.__file__, encoding="utf-8").read()
-    assert all(f'"{k}"' in src for k in SG.BULLISH)
-
-
 # ------------------------------------------------------------------ failures stay here
 def _chip(st):
     return next(f for f in st.fresh.all() if f["source"] == SG.SOURCE)
@@ -399,8 +471,8 @@ def test_a_write_failure_is_reported_and_never_raised(monkeypatch):
 
 # ------------------------------------------------------------------ the daily quotes
 class FakeChain:
-    def __init__(self, q, spot=101.0):
-        self.q, self.spot, self.asked = q, spot, []
+    def __init__(self, q, spot=101.0, live=True):
+        self.q, self.spot, self.live, self.asked = q, spot, live, []
 
     async def quotes(self, sym, grid):
         self.asked.append((sym, list(grid)))
@@ -409,7 +481,10 @@ class FakeChain:
         return [{"expiry": e, "strike": k, "right": r, "trading_class": c, "bid": self.q[k][0], "ask": self.q[k][1]} for e, k, r, c in grid if k in self.q]
 
     async def level(self, sym):
-        return self.spot
+        return {"VIX": 17.0, "VIX3M": 20.0}.get(sym, self.spot)
+
+    async def live_level(self, sym):
+        return await self.level(sym) if self.live else None
 
     async def option_params_for(self, sym):
         return self.spot, {"20270113": (sym, [600.0, 605.0, 620.0, 625.0], "20270113"), "20270219": (sym, [600.0], "20270219")}
@@ -431,6 +506,20 @@ def test_the_daily_pass_marks_each_name_and_reports_the_one_that_failed():
     with pytest.raises(RuntimeError):
         asyncio.run(L.mark_step(st, day2, chain=ch, bounce_view={}))
     assert [a[0] for a in ch.asked] == ["BAD"]                                   # already marked today: not asked again
+
+
+def test_exit_lines_are_read_from_live_prices_only():
+    """Spot fell under support, but TWS sent yesterday's close; and no saved VIX reading stands in for a live one."""
+    st = state.get()
+    db, day2 = L.store.from_state(st), datetime(2026, 12, 15, 15, 50, tzinfo=clock.ET)
+    add(db)
+    q = {100.0: (1.8, 2.2), 110.0: (0.6, 1.0)}
+    asyncio.run(L.mark_step(st, day2, chain=FakeChain(q, spot=90.0, live=False), bounce_view={}))
+    s = SG.view(db)["signals"][0]
+    assert s["result"] is None and s["mark"]["spot"] is None and s["mark"]["term"] is None and s["mark"]["unread"] == ["the live price"]
+    asyncio.run(L.mark_step(st, day2 + timedelta(days=1), chain=FakeChain(q, spot=90.0), bounce_view={}))
+    s = SG.view(db)["signals"][0]
+    assert s["result"]["why"] == "below support 95" and s["result"]["term"] == 0.85
 
 
 def test_a_bounce_signal_is_logged_at_listed_strikes_and_real_quotes():
@@ -465,3 +554,28 @@ def test_api_empty_then_demo():
     assert x["log"]["trades"] and any(q["yes"]["done"] >= SG.MIN_N for q in x["log"]["rules"]) and any(q["no"]["done"] for q in x["log"]["rules"])
     json.dumps(x, allow_nan=False)
     assert client.get("/api/review/signals").json()["status"] == "missing"      # demo rows never reach your database
+
+
+@pytest.mark.parametrize("ticks,kind,level,live", [
+    ([{"close": 90.0}], 1, 90.0, None),                              # only yesterday's close
+    ([{"close": 90.0}, {"last": 101.0}], 1, 101.0, 101.0),           # the close lands first, today's price just after it
+    ([{"last": 101.0}], 2, 101.0, None)])                            # frozen
+def test_a_live_level_is_never_yesterdays_close_or_a_frozen_price(monkeypatch, ticks, kind, level, live):
+    from trading_hub.market import chain as C
+    tk = NS(last=None, close=None, marketDataType=kind, marketPrice=lambda: None)
+
+    async def nap(_s):
+        for k, v in (ticks.pop(0) if ticks else {}).items():
+            setattr(tk, k, v)
+
+    async def qualify(c):
+        c.conId = 1
+        return [c]
+    monkeypatch.setattr(C.asyncio, "sleep", nap)
+    ib = NS(qualifyContractsAsync=qualify, reqMarketDataType=lambda n: None, reqMktData=lambda *a: tk, cancelMktData=lambda c: None)
+    ch = C.TwsChain(NS(ib=ib, status=NS(connected=True)))
+    again = list(ticks)
+    assert asyncio.run(ch.level("SPY")) == level
+    tk.last = tk.close = None
+    ticks[:] = again
+    assert asyncio.run(ch.live_level("SPY")) == live

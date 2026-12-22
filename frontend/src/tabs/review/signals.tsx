@@ -8,6 +8,8 @@ import { Grid, MissingBanner, Obj, SourceChips, tok, useFresh, useReview } from 
 
 type Part = "rules" | "ideas" | "fills";
 const STATE_TONE: Record<string, Tone> = { passes: "g", take: "g", smaller: "a", watch: "a", fails: "r", blocked: "r" };
+const whole = (x: number) => (pnl(Math.round(x)) ?? "").replace(/\.00$/, "");
+const low = (x: string) => x.charAt(0).toLowerCase() + x.slice(1);
 const n0 = (x: number) => <span className="num">{num(x)}</span>;
 
 /** A US$ or % figure coloured by sign, or why it is missing. */
@@ -16,7 +18,13 @@ function Fig({ v, why, as = pnl }: { v: number | null | undefined; why: string; 
 }
 /** Paid more than the reference reads as a cost, whatever the structure: red above zero. */
 const Slip = ({ v, why }: { v: number | null | undefined; why: string }) => v == null ? <Missing why={why} /> : <span className={`num ${signClass(-v)}`}>{pnl(v)}</span>;
+const JUDGE: Record<string, string> = { "enough to read": "readable", "too few to judge": "too few", "no forward evidence yet": "none yet" };
 const NONE = "no paper trade has finished yet";
+/** How many finished paper trades are missing from an average. Said beside it, so a kind average can't hide the ones that dropped out. */
+function Unscored({ g }: { g: Obj }) {
+  if (g.unscored_pct == null) return <Missing why={NONE} />;
+  return g.unscored ? <span className="num wa">{g.unscored_pct}% ({g.unscored})</span> : <span className="num muted">none</span>;
+}
 
 function exitText(x: Obj): string {
   return [x.tp != null && `target +${x.tp}%`, x.tp_of_max_profit != null && `${x.tp_of_max_profit}% of max profit`,
@@ -44,8 +52,8 @@ export default function Signals({ demo, setDemo, tick }: { demo: boolean; setDem
         <>
           <div className="tiles">
             <Tile label="Ideas logged" info="Each idea is written once a day, when it appears on live quotes. Nothing from before the first day is added." value={num(L.n)} sub={`since ${day(L.since, true)}`} />
-            <Tile label="Followed on paper" info="The first accepted and the first refused idea per rule, index and day. The others that day are the same bet a few strikes apart: logged, not followed. Quoted once a day in the last 15 minutes of the session, until the exit rule fires." value={num(L.n_followed)} sub={`${num(L.n_open)} still open · first of each day only`} />
-            <Tile label="Your fills vs mid" info="US$ per structure, fills on the day of the idea. A fill on a day the hub was off is never matched. Plus means you paid more, or took in less, than the mid when the idea appeared." value={pnl(L.slip.vs_mid)} why="no fill matched to an idea yet" sub={L.slip.n ? `average of ${L.slip.n}` : undefined} />
+            <Tile label="Followed on paper" info={`Not every idea. Index: ${low(L.sample.index)}. Stocks: ${low(L.sample.stocks)}. Bounce: ${low(L.sample.bounce)}. The others are logged, not followed. Quoted once a day in the last 15 minutes of the session, at live quotes only, until the exit rule fires.`} value={`${num(L.n_followed)} of ${num(L.n)}`} sub={`${num(L.n_open)} still open · a sample, see each rule`} />
+            <Tile label="Your fills vs mid" info={`US$ per structure, fills on the day of the idea. Fills are matched up to ${L.lookback} sessions back; one made while the hub was off counts if TWS still lists it. Plus means you paid more, or took in less, than the mid when the idea appeared.`} value={pnl(L.slip.vs_mid)} why="no fill matched to an idea yet" sub={L.slip.n ? `average of ${L.slip.n}` : undefined} />
             <Tile label="Your fills vs bid/ask" info="US$ per structure. Minus means you did better than buying at the ask and selling at the bid." value={pnl(L.slip.vs_nat)} why="no fill matched to an idea yet" sub={L.slip.n ? `average of ${L.slip.n}` : undefined} />
           </div>
           {part === "rules" && <Rules L={L} />}
@@ -61,28 +69,30 @@ function Rules({ L }: { L: Obj }) {
   const [rows, pager] = usePaged<Obj>(L.rules, 9);
   const name = (r: Obj) => `${r.label}${r.sym ? ` · ${r.sym}` : ""}${r.current ? "" : ` (rules v${r.version})`}`;
   const cols: Column<Obj>[] = [
-    { key: "r", label: "Rule", render: (r) => <b title={r.current ? undefined : "Logged under older entry or exit rules. Kept apart: the current rules start their own record."}>{name(r)}</b> },
-    { key: "l", label: "Logged", align: "r", render: (r) => n0(r.logged) },
+    { key: "r", label: "Rule", render: (r) => <b style={{ whiteSpace: "nowrap" }} title={r.current ? undefined : "Logged under older entry or exit rules. Kept apart: the current rules start their own record."}>{name(r)}</b> },
+    { key: "l", label: "Followed", align: "r", title: "Paper trades out of all ideas logged. Hover for which ones.", render: (r) => <span className="num" title={`${r.sample}.`}>{r.followed} of {r.logged}</span> },
     { key: "t", label: "You took", align: "r", title: "Ideas with a matching fill in your account", render: (r) => n0(r.taken) },
-    { key: "d", label: "Finished (periods)", align: "r", title: "Paper trades that reached their exit, and how many separate market periods they cover. Not scored = no quotes at the end and no settlement price: missing from every average here.", render: (r) => <span className="num" title={`${r.yes.open} open`}>{r.yes.done}{r.yes.done > 0 && <span className="dim"> ({r.yes.episodes})</span>}{r.yes.unscored > 0 && <span className="muted"> +{r.yes.unscored} not scored</span>}</span> },
+    { key: "d", label: "Finished (periods)", align: "r", title: "Paper trades that reached their exit, and how many separate market periods they cover.", render: (r) => <span className="num" title={`${r.yes.open} open`}>{r.yes.done}{r.yes.done > 0 && <span className="dim"> ({r.yes.episodes})</span>}</span> },
+    { key: "z", label: "Not scored", align: "r", title: "Ended with no live quotes and no settlement price, so missing from every average in this row", render: (r) => <Unscored g={r.yes} /> },
     { key: "m", label: "At mid", align: "r", title: "Average paper result, % of max loss, filled at the mid", render: (r) => <Fig v={r.yes.avg_pct_mid} why={NONE} as={(x) => pct(x, true)} /> },
     { key: "n", label: "At bid/ask", align: "r", title: "Average paper result, % of max loss, filled at the bid and ask. In grey: the 95% range, drawn by market period; it needs five of them.", render: (r) => <><Fig v={r.yes.avg_pct} why={NONE} as={(x) => pct(x, true)} />{r.yes.range && <span className="dim num"> {num(r.yes.range[0], 0)} to {num(r.yes.range[1], 0)}</span>}</> },
-    { key: "u", label: "Average $", align: "r", title: "At the bid and ask, one structure", render: (r) => <Fig v={r.yes.avg} why={NONE} /> },
+    { key: "u", label: "Average $", align: "r", title: "At the bid and ask, one structure", render: (r) => <Fig v={r.yes.avg} why={NONE} as={whole} /> },
     { key: "w", label: "Win", align: "r", render: (r) => r.yes.win == null ? <Missing why={NONE} /> : <span className="num">{r.yes.win}%</span> },
-    { key: "x", label: "Worst", align: "r", render: (r) => <Fig v={r.yes.worst} why={NONE} /> },
-    { key: "g", label: "Refused ideas", align: "r", title: "Average result of the ideas the gates refused, at the bid and ask. Better than the accepted ones = the gate isn't helping.", render: (r) => <Fig v={r.no.avg_pct} why={r.source === "index" ? "no refused idea has finished yet" : "refused ideas are followed for Index rules only"} as={(x) => pct(x, true)} /> },
-    { key: "j", label: "", render: (r) => <Pill tone={r.judge === "enough to read" ? "b" : "n"}>{r.judge}</Pill> },
+    { key: "x", label: "Worst", align: "r", render: (r) => <Fig v={r.yes.worst} why={NONE} as={whole} /> },
+    { key: "g", label: "Refused ideas", align: "r", title: "Average result of the ideas the gates refused, at the bid and ask. Better than the accepted ones = the gate isn't helping.", render: (r) => <><Fig v={r.no.avg_pct} why={r.source === "index" ? "no refused idea has finished yet" : "refused ideas are followed for Index rules only"} as={(x) => pct(x, true)} />{r.no.unscored > 0 && <span className="wa num"> {r.no.unscored} of {r.no.done + r.no.unscored} not scored</span>}</> },
+    { key: "j", label: "", render: (r) => <span title={r.judge}><Pill tone={r.judge === "enough to read" ? "b" : "n"}>{JUDGE[r.judge] ?? r.judge}</Pill></span> },
   ];
   const shown = (rows ?? []).filter((r) => r.yes.done > 0).reverse();
   const bar = (label: string, colour: string, get: (r: Obj) => number | null) => ({ name: label, type: "bar" as const, barMaxWidth: 9, itemStyle: { color: tok(colour) }, data: shown.map(get) });
   return (
-    <Grid cols="minmax(0,2.1fr) minmax(0,1fr)">
-      <Panel title="Does the edge hold up?" right={pager} info={`Paper results of accepted ideas: bought at the ask and sold at the bid when the idea appeared, closed the same way at the first daily quote where the exit rule fires, less commission. Followed: the first accepted and first refused idea per rule, index and day. Trades entered within a week of each other are one market period, not separate evidence. Under ${L.min_n} finished trades or ${L.min_periods} periods is too few to judge.`}>
+    <Grid cols="minmax(0,2.75fr) minmax(0,1fr)">
+      <Panel title="Does the edge hold up?" right={pager} info={`Paper results of accepted ideas: bought at the ask and sold at the bid when the idea appeared, closed the same way at the first daily quote where the exit rule fires, less commission. Trades entered within a week of each other are one market period, not separate evidence. Under ${L.min_n} finished trades or ${L.min_periods} periods is too few to judge.`}>
         <Table rowKey={(r: Obj) => `${r.rule}|${r.version}`} rows={rows} columns={cols} />
+        <p className="note" style={{ padding: "8px 12px" }}>These averages are a sample. {([["Index", "index"], ["Stocks", "stocks"], ["Bounce", "bounce"]] as const).map(([n, k]) => <span key={k}><b>{n}</b>: {low(L.sample[k])}. </span>)}</p>
       </Panel>
       <Panel title="Average result, % of max loss" info="The gap between the first two bars is what the bid/ask spread costs you.">
         {shown.length ? (
-          <Chart style={{ height: 330 }} option={{ tooltip: { trigger: "axis", valueFormatter: (v: unknown) => (typeof v === "number" ? pct(v, true) ?? "" : "no result") }, legend: { top: 0, textStyle: { color: tok("muted") } }, grid: { left: 8, right: 16, top: 30, bottom: 6, containLabel: true },
+          <Chart style={{ height: 330 }} option={{ tooltip: { trigger: "axis", valueFormatter: (v: unknown) => (typeof v === "number" ? pct(v, true) ?? "" : "no result") }, legend: { top: 0, itemWidth: 12, itemHeight: 8, textStyle: { color: tok("muted"), fontSize: 11 } }, grid: { left: 8, right: 16, top: 40, bottom: 6, containLabel: true },
             yAxis: { type: "category", data: shown.map(name) }, xAxis: { type: "value", axisLabel: { formatter: "{value}%" } },
             series: [bar("At mid", "blue", (r) => r.yes.avg_pct_mid), bar("At bid/ask", "amber", (r) => r.yes.avg_pct), bar("Refused, at bid/ask", "dim", (r) => r.no.avg_pct)] }} />
         ) : <p className="note" style={{ padding: 12 }}>No forward evidence yet. The first bars appear when a paper trade reaches its exit.</p>}
@@ -104,7 +114,7 @@ function Ideas({ L }: { L: Obj }) {
     { key: "s", label: "Verdict", render: (r) => <Pill tone={STATE_TONE[r.state] ?? "n"}>{r.state}</Pill> },
     { key: "m", label: "Mid", align: "r", title: "US$ for one structure: plus = you pay, minus = you take in", render: (r) => r.entry.mid == null ? <Missing why="a leg had no two-sided quote" /> : <span className="num">{money(r.entry.mid)}</span> },
     { key: "b", label: "Bid/ask", align: "r", render: (r) => r.entry.nat == null ? <Missing why="a leg had no two-sided quote" /> : <span className="num">{money(r.entry.nat)}</span> },
-    { key: "p", label: "Paper result", align: "r", render: (r) => r.result?.pnl != null ? <Fig v={r.result.pnl} why="" /> : r.result ? <Missing why={r.result.unscored} /> : !r.track ? <span className="dim" title="Followed: the first accepted and first refused idea per rule, index and day, on quotes under 30 minutes old">not followed</span> : r.mark?.pnl != null ? <span className="muted num" title={`Open, last quoted ${day(r.mark.day)}`}>{pnl(r.mark.pnl)} open</span> : <span className="dim">{r.mark?.why ? "no quote" : "open"}</span> },
+    { key: "p", label: "Paper result", align: "r", render: (r) => r.result?.pnl != null ? <Fig v={r.result.pnl} why="" /> : r.result ? <Missing why={r.result.unscored} /> : !r.track ? <span className="dim" title={`Followed: ${low(L.sample[r.source] ?? "nothing with your own strikes")}, on quotes under 30 minutes old`}>not followed</span> : r.mark?.pnl != null ? <span className="muted num" title={`Open, last quoted ${day(r.mark.day)}`}>{pnl(r.mark.pnl)} open</span> : <span className="dim">{r.mark?.why ? "no quote" : "open"}</span> },
     { key: "t", label: "You", render: (r) => r.taken.length ? <Pill tone="b">{r.taken.join(", ")}</Pill> : null },
   ];
   return (
@@ -127,6 +137,8 @@ function Ideas({ L }: { L: Obj }) {
             {s.track && <span><span className="muted">Exit rule ({s.exits.card}):</span> {exitText(s.exits)}</span>}
             {s.result?.pnl != null && <span><span className="muted">Closed after {s.result.held} sessions, {s.result.why}:</span> <Fig v={s.result.pnl} why="" /> at bid/ask, <Fig v={s.result.pnl_mid} why="" /> at mid</span>}
             {s.result?.unscored && <span className="muted">Not scored: {s.result.unscored}.</span>}
+            {!s.result && s.mark?.why && <span className="wa">No price on {day(s.mark.day)}: {s.mark.why}.</span>}
+            {!s.result && s.mark?.unread && <span className="wa">{day(s.mark.day)}: {s.mark.unread.join(" and ")} couldn't be read, so that exit line wasn't checked.</span>}
           </div>
         </Panel>
       )}
@@ -152,7 +164,7 @@ function Fills({ L }: { L: Obj }) {
   const pts = trades.filter((t) => t.vs_mid != null && t.nat != null && t.nat > t.mid).slice(0, 40).reverse();
   return (
     <Grid cols="minmax(0,2.1fr) minmax(0,1fr)">
-      <Panel title={`Your fills (${trades.length})`} right={pager} info="IBKR fills whose legs match a logged idea exactly, up to five sessions after it appeared. A trade you adjusted or closed leg by leg stays open here.">
+      <Panel title={`Your fills (${trades.length})`} right={pager} info={`IBKR fills whose legs match a logged idea exactly, up to ${L.lookback} sessions after it appeared, also from days the hub was off if TWS still lists them. A trade you adjusted or closed leg by leg stays open here.`}>
         <Table rowKey={(t: Obj) => `${t.id}${t.account}`} rows={rows} columns={cols} empty="No fill has matched a logged idea yet." />
       </Panel>
       <Panel title="How much of the spread you gave up" info="0% = filled at the mid when the idea appeared. 100% = bought at the ask and sold at the bid. The market can move in between, so single bars are noisy.">

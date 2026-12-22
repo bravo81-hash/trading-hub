@@ -146,8 +146,12 @@ def test_api_lists_and_serves_saved_files_before_the_first_cycle(run, folder):
 # ------------------------------------------------------------------ 23 Dec 2026, third review, brief 7
 def test_no_fills_after_a_failed_request_keeps_the_checked_file(run, folder):
     run([fill("e.1.01.01")])
-    run([], long_qty=1.0, errors=["reqExecutions failed: timeout"])
-    assert names(folder) == ["ONE_import_MGN_20260820.csv"]
+    empty = [{"account": "MGN", "trade_date": "2026-08-20", "rows": 0, "status": "COMPLETE"}]
+    kv = NS(get=lambda k: {}, put=lambda k, v: None)
+    for errors, left in ((True, ["ONE_import_MGN_20260820.csv"]), (False, [])):     # really no fills (all busted): then it goes
+        assert import_store.save(str(folder), files=empty, csv_for=None, all_fills=[], alias=str, kv=kv, captured_at=NOW.isoformat(),
+                                 tz_name="Australia/Melbourne", ibkr_errors=errors) is None
+        assert names(folder) == left
 
 
 def test_a_different_strike_never_covers_a_saved_fill(run, folder):

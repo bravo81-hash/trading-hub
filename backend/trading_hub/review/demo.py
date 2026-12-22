@@ -215,7 +215,7 @@ def signal_log(d: Db, start="2026-08-03", end="2026-11-24", seed=17) -> None:
         at = dt.datetime.combine(dt.date.fromisoformat(day), dt.time(15, 5), tzinfo=clock.ET)
         rule, label, sym, risk, drift, vol = kinds[i % 4]
         index = sym in ("SPX", "RUT")
-        take = i % 12 != 4 and i % 12 != 9
+        take = i % 12 not in (4, 7, 9)
         k = float(round((6500 if sym == "SPX" else 2400 if sym == "RUT" else 100) * (1 + rng.normal(0, 0.02)), 0))
         exp = (dt.date.fromisoformat(day) + dt.timedelta(days=45)).strftime("%Y%m%d")
         w = 100 if index else 5

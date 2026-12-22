@@ -102,7 +102,9 @@ async def mark_step(st, now: datetime, chain=None, bounce_view=None) -> dict:
             groups.setdefault(s["sym"], []).append(s)
     order = sorted(groups, key=lambda y: (y not in board.SYMS,
                                           min(done_today.get(s["id"], s["day"]) for s in groups[y]), y))
-    term, left, errors = board.vol_now(S.store_of(st), now=now)["term"], 0, []
+    left, errors = 0, []
+    vix, vix3m = (await chain.live_level("VIX"), await chain.live_level("VIX3M")) if order else (None, None)
+    term = round(vix / vix3m, 4) if vix and vix3m else None      # read now: a reading of hours ago must not close a trade
     for sym in order:
         if time.monotonic() - t0 > MARK_MAX_S:
             left += len(groups[sym])
@@ -110,9 +112,9 @@ async def mark_step(st, now: datetime, chain=None, bounce_view=None) -> dict:
         try:
             grid = list(dict.fromkeys(SG.tws_leg(lg) for s in groups[sym] for lg in s["legs"]))
             rows = {(q["expiry"], float(q["strike"]), q["right"], q["trading_class"]): q for q in await chain.quotes(sym, grid)}
-            spot = await chain.level(sym)
+            spot = await chain.live_level(sym)
             for s in groups[sym]:
-                SG.mark(db, s, rows, now, spot=spot, term=term, rsi2=rsi2.get(sym), settled=_settled(st, s, spot, today))
+                SG.mark(db, s, rows, now, spot=spot, term=term, rsi2=rsi2.get(sym), settled=_settled(st, s, today))
         except Exception as e:  # noqa: BLE001 - one name must not cost the others their mark
             log.exception("signal log: no mark for %s", sym)
             errors.append(f"{sym}: {type(e).__name__}: {e}")
@@ -128,16 +130,13 @@ async def mark_step(st, now: datetime, chain=None, bounce_view=None) -> dict:
     return {"names": len(order)}
 
 
-def _settled(st, s: dict, spot, today: str) -> float | None:
-    """The price an expired paper trade settled at: tonight's near-close price, or the saved close of its last day when the
-    hub was off that day."""
+def _settled(st, s: dict, today: str) -> float | None:
+    """The price an expired paper trade settled at: the finished close of its last day. On that day itself there is none yet."""
     from trading_hub.index import board
     from trading_hub.index import service as S
     end = SG._d(s["first_exp"]).isoformat()
-    if end > today:
+    if end >= today:
         return None
-    if end == today:
-        return spot
     if s["sym"] in board.SYMS:
         px = S.store_of(st).dseries(s["sym"])
         return float(px[end]) if end in px.index else None
@@ -176,7 +175,7 @@ async def _log_bounce(db, chain, r: dict, view: dict, now: datetime) -> None:
         raise LookupError("no two listed strikes near the plan's")
     q = {float(x["strike"]): x for x in await chain.quotes(sym, [(exp, lo, "C", cls), (exp, hi, "C", cls)])}
     legs = [{"qty": n, "right": "C", "strike": k, "expiry": exp, "tradingClass": cls, "bid": (q.get(k) or {}).get("bid"),
-             "ask": (q.get(k) or {}).get("ask")} for n, k in ((1, float(lo)), (-1, float(hi)))]
+             "ask": (q.get(k) or {}).get("ask"), "mdt": (q.get(k) or {}).get("mdt")} for n, k in ((1, float(lo)), (-1, float(hi)))]
     norm = [SG.norm_leg(lg, sym) for lg in legs]
     debit = SG.value(norm, "mid")
     SG.add(db, source="bounce", rule="bounce", sym=sym, name=f"Oversold bounce · {sym} {lo:g}/{hi:g}C", legs=legs, state="passes", take=True, track=True,

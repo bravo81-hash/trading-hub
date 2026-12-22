@@ -71,6 +71,30 @@ STRUCTURE_RULES = [
 ]
 
 
+# 23 Dec 2026: ONE exit definition per card. The signal log's paper trades (review/signals.py) and the card replay
+# (research/structures_bt/card_exact.py) both close by it, so their numbers can be compared. Where a card gives a range
+# ("50-75% of the maximum") this is the one value both use. `below`: a daily close under the chart's support, or under the
+# short put's own strike. Diagonals are one short-call cycle, never rolled. Change a line and both numbers are out of date.
+CARD_EXITS = {
+    "bull_put": {"tp_of_max_profit": 50, "time_dte": 7, "below": "the short strike"},
+    "csp": {"tp_of_max_profit": 50, "time_dte": 7, "below": "the short strike"},
+    "bull_call": {"tp_of_max_profit": 60, "time_dte": 21, "below": "support"},
+    "zebra": {"time_dte": 21, "below": "support"},
+    "diagonal": {"stop": -37, "time_dte": 7, "below": "support"},
+    "itm_diag": {"time_dte": 7, "below": "support"},
+    "bear_ir": {"tp_of_max_profit": 50, "time_dte": 7},
+}
+
+
+def card_exit_text(key: str) -> str:
+    x = CARD_EXITS[key]
+    cycle = " (one short-call cycle, no rolls)" if key in ("diagonal", "itm_diag") else ""
+    return ", ".join(p for p in (
+        f"{x['tp_of_max_profit']}% of the maximum profit" if "tp_of_max_profit" in x else None,
+        f"a loss of {-x['stop']}% of the debit" if "stop" in x else None,
+        f"a close under {x['below']}" if "below" in x else None) if p) + f" or {x['time_dte']} days left{cycle}"
+
+
 def _f(x) -> float | None:
     try:
         v = float(x)

@@ -12,10 +12,11 @@ Nothing is ever updated or deleted: each row carries the hash of the row before 
 How a paper trade is scored: one structure, bought at the ask and sold at the bid when the idea appeared, closed the same
 way on the first daily mark where its exit rule fires, less commissions both ways. The exit rule reads the mid, like the
 hub's own trade plans; the money is counted at the bid/ask. A trade still open when its one expiry comes, with a leg nobody
-quotes any more, is settled at what the legs are worth at the close, so a worthless wing doesn't drop a loss from the average.
+quotes any more, is settled at what the legs are worth at that day's close, so a worthless wing doesn't drop a loss from the
+average. Only a live quote decides anything: a frozen or delayed one, or yesterday's close, leaves the trade open (23 Dec 2026).
 
-Which ideas are followed: the first accepted and the first refused one per rule, index and day. The later ones that day are
-the same bet with strikes a few points apart; they are logged with their quotes, and the screen says they aren't followed.
+Which ideas are followed depends on where they come from (`SAMPLE`); the others are logged with their quotes, and the screen
+says so beside every average.
 """
 from __future__ import annotations
 
@@ -29,7 +30,7 @@ from trading_hub.core import calendar, clock, db, freshness, quotes
 from trading_hub.index import conflicts
 from trading_hub.risk import plans
 
-VERSION = "3"          # of the logging and exit rules below: raise it when either changes, old rows keep theirs
+VERSION = "4"          # of the logging and exit rules below: raise it when either changes, old rows keep theirs
 SOURCE = "signal_log"  # freshness source
 MULT = quotes.MULT
 COMM = plans.COMM_SIDE  # US$ per contract and side
@@ -38,7 +39,13 @@ MIN_EPISODES = 10      # and over at least this many separate market periods (ju
 MAX_QUOTE_MIN = 30     # an idea on older quotes isn't an idea you could have bought: Index not logged, Stocks not followed
 EPISODE_DAYS = 5       # entries within this many sessions of each other are one market bet, not separate evidence
 STOCK_REPEAT_DAYS = 10  # the same ticker and structure is followed once per this many sessions (options_journal.DEDUPE_DAYS)
-FILL_LOOKBACK = 5      # a fill is matched to an idea at most this many sessions old
+FILL_LOOKBACK = 5      # a fill is matched to an idea at most this many sessions old, and read back this many sessions
+SETTLE_WAIT = 5        # sessions an expired paper trade waits for its last day's close before it ends unscored
+FROZEN = quotes.NOT_LIVE
+# Which ideas become paper trades, per source. The later ones of an index day are the same bet a few strikes apart.
+SAMPLE = {"index": "First accepted and first refused idea of each day; never the same strikes twice at once",
+          "stocks": f"Take ideas only, once per stock and structure in {STOCK_REPEAT_DAYS} sessions; Watch ideas aren't followed",
+          "bounce": "Every signal, at the live quotes of the last 15 minutes"}
 
 freshness.register(SOURCE, "Signal log", 24 * 60, market_hours_only=False, optional=True)
 
@@ -90,8 +97,9 @@ def verify(d) -> dict:
     return {"ok": True, "why": None}
 
 
-def _event(d, sid: int, kind: str, data: dict, now: datetime) -> None:
-    _append(d, "signal_events", EVENT_COLS, {"ts": now.isoformat(timespec="seconds"), "day": clock.us_date(now).isoformat(),
+def _event(d, sid: int, kind: str, data: dict, now: datetime, day: date | None = None) -> None:
+    """`day` when it happened, `ts` when it was written down."""
+    _append(d, "signal_events", EVENT_COLS, {"ts": now.isoformat(timespec="seconds"), "day": (day or clock.us_date(now)).isoformat(),
                                              "signal_id": sid, "kind": kind, "data": json.dumps(data, sort_keys=True)})
 
 
@@ -101,7 +109,7 @@ def norm_leg(lg: dict, sym: str) -> dict:
     cls = str(lg.get("tradingClass") or lg.get("trading_class") or sym).upper()
     return {"qty": int(lg["qty"]), "right": str(lg["right"])[:1].upper(), "strike": float(lg["strike"]),
             "expiry": conflicts.settle_expiry(cls, str(lg["expiry"])), "cls": cls, "bid": _n(lg.get("bid")), "ask": _n(lg.get("ask")),
-            **({"unusable": True} if lg.get("stale") or lg.get("source") in quotes.MODEL_SOURCES else {})}
+            **({"unusable": True} if lg.get("stale") or lg.get("source") in quotes.MODEL_SOURCES or lg.get("mdt") in FROZEN else {})}
 
 
 def _n(x):
@@ -154,10 +162,19 @@ def index_exits(family: str, sym: str, dte: int) -> dict:
     return {"card": INDEX_CARDS[family], **out}
 
 
-def stock_exits(support, bullish: bool) -> dict:
-    """Stocks cards say "50% of the profit" and "wrong on a close through support" (a put spread: its short strike) in
-    words; this is that, made exact."""
-    return {"card": "Stocks", "tp_of_max_profit": 50, "time_dte": 7, **({"below": float(support)} if bullish and _n(support) else {})}
+def stock_exits(key: str, line) -> dict:
+    """The card's one exit definition (stocks/exits.CARD_EXITS, shared with the card replay). `line`: the price a daily close
+    must stay above, support or the short put's own strike; None = the chart gave none."""
+    from trading_hub.stocks.exits import CARD_EXITS
+    x = CARD_EXITS[key]
+    return {"card": "Stocks", **{k: v for k, v in x.items() if k != "below"}, **({"below": float(line)} if "below" in x and _n(line) else {})}
+
+
+def unread(x: dict, spot, term, rsi2) -> list[str]:
+    """The exit lines nobody could check on this mark."""
+    return [what for what, need, v in (("the live price", x.get("below") or x.get("below_shorts"), spot),
+                                       ("a live VIX/VIX3M", x.get("exit_term") or x.get("stop_term"), term),
+                                       ("today's RSI(2)", x.get("max_hold"), rsi2)) if need and v is None]
 
 
 def exit_reason(sig: dict, *, pnl_mid: float, day: date, spot=None, term=None, rsi2=None) -> str | None:
@@ -286,9 +303,7 @@ def log_index(d, board: dict, families: list[dict] | None, now: datetime) -> int
     return n
 
 
-# their exit also reads the support line; the short puts close under their own short strike instead
-BULLISH = {"bull_call", "diagonal", "zebra", "itm_diag"}
-SHORT_PUTS = {"bull_put", "csp"}
+SHORT_PUTS = {"bull_put", "csp"}     # they close under their own short strike, the others under the chart's support
 
 
 def log_stocks(d, out: dict, now: datetime) -> int:
@@ -317,13 +332,16 @@ def _log_card(d, r: dict, c: dict, live: bool, since: str, account: str | None, 
     sym, rule = str(cs["ticker"]).upper(), f"stock:{c['key']}"
     nat, mp = c.get("nat") or {}, c.get("max_profit")
     short_put = c["key"] in SHORT_PUTS
-    stop = next(lg["strike"] for lg in c["legs"] if lg["qty"] < 0) if short_put else cs.get("support")
+    support, at = _n(cs.get("support")), _n(c.get("spot"))
+    if support is not None and at is not None and support >= at:
+        support = None       # already under it: a line that would close the trade on its first day is no exit line
+    stop = next(lg["strike"] for lg in c["legs"] if lg["qty"] < 0) if short_put else support
     repeat = d.query("SELECT 1 FROM signal_log WHERE rule=? AND sym=? AND track=1 AND day>?", (rule, sym, since))
     return int(add(d, source="stocks", rule=rule, sym=sym, name=f"{c['name']} · {sym}", legs=c["legs"],
                    state="take" if verdict == "Take" else "watch", take=verdict == "Take", track=fresh and verdict == "Take" and not repeat,
                    entry={"max_loss": round(c["max_loss"] * MULT, 2), "max_loss_nat": nat.get("max_loss"),
                           "max_profit": None if mp is None else round(mp * MULT, 2)},
-                   exits=stock_exits(stop, c["key"] in BULLISH or short_put),
+                   exits=stock_exits(c["key"], stop),
                    inputs={"label": c["name"], "spot": c.get("spot"), "chart": cs.get("state"), "chart_score": cs.get("score"), "why": why,
                            "liquidity": c.get("liquidity"), "iv_pctile": (r.get("iv") or {}).get("pctile"), "chain": chain.get("source"),
                            "chain_ts": chain.get("fetched_at"), "quote_min": age, "after_hours": not live, "account": account},
@@ -357,24 +375,29 @@ def _units(legs: list[dict]) -> int:
 
 # ------------------------------------------------------------------ your fills
 def match_fills(d, positions: dict | None, now: datetime) -> int:
-    """Today's fills (positions cycle, account aliases) against logged structures. A fill belongs to the newest idea with
-    exactly those legs that was already on screen; every leg must be filled in the idea's ratio. Later fills or commissions
-    of the same day add a new row, and the newest row counts."""
+    """Fills (positions cycle, account aliases) against logged structures, day by day: today's, and the last FILL_LOOKBACK
+    sessions' from positions/fill_history.py, so a trade made while the hub was off is still found. A fill belongs to the
+    newest idea with exactly those legs that was already on screen; every leg must be filled in the idea's ratio. Later fills
+    or commissions of the same day add a new row, and the newest row counts."""
     from trading_hub.positions.flex_export import _parse_fill_time
-    today, legs = clock.us_date(now), {}
-    for f in (positions or {}).get("fills_today") or []:
+    today, days = clock.us_date(now), {}
+    first = _sessions_back(today, FILL_LOOKBACK)
+    for f in [*((positions or {}).get("_fills_earlier") or []), *((positions or {}).get("fills_today") or [])]:
         t = _parse_fill_time(f.get("time"))
-        if f.get("secType") not in (None, "OPT") or not f.get("strike") or t is None or clock.us_date(t) != today:
+        if f.get("secType") not in (None, "OPT") or not f.get("strike") or t is None or not first <= clock.us_date(t).isoformat() <= today.isoformat():
             continue
+        legs = days.setdefault(clock.us_date(t), {})
         cls = str(f.get("tradingClass") or f.get("underlying")).upper()
         k = (conflicts.settle_expiry(cls, str(f["expiry"])), str(f["right"])[:1], float(f["strike"]), cls)
         legs.setdefault((f.get("account"), f.get("side")), {}).setdefault(k, []).append((t, float(f["shares"]), float(f["price"]), f.get("commission")))
-    if not legs:
-        return 0
-    n, since = 0, _sessions_back(today, FILL_LOOKBACK)
-    accounts = sorted({a for a, _ in legs if a})
-    recent = [_row(r) for r in d.query("SELECT * FROM signal_log WHERE day>=? ORDER BY id DESC", (since,))]
-    opened = {(e["signal_id"], e["data"]["account"]) for e in _events(d, "fill")}
+    return sum(_match_day(d, day, days[day], now) for day in sorted(days))
+
+
+def _match_day(d, day: date, legs: dict, now: datetime) -> int:
+    n, accounts = 0, sorted({a for a, _ in legs if a})
+    recent = [_row(r) for r in d.query("SELECT * FROM signal_log WHERE day>=? AND day<=? ORDER BY id DESC",
+                                       (_sessions_back(day, FILL_LOOKBACK), day.isoformat()))]
+    opened = {(e["signal_id"], e["data"]["account"]) for e in _events(d, "fill") if e["day"] <= day.isoformat()}
     for acct in accounts:
         used: set = set()
         for s in recent:
@@ -383,13 +406,13 @@ def match_fills(d, positions: dict | None, now: datetime) -> int:
             got = _match(s, legs, acct, +1, datetime.fromisoformat(s["ts"]))
             if got:
                 used.add(s["legkey"])
-                n += _put_fill(d, s["id"], "fill", acct, got, now)
+                n += _put_fill(d, s["id"], "fill", acct, got, now, day)
                 opened.add((s["id"], acct))
         held = [sid for sid, a in opened if a == acct]
         for s in ([_row(r) for r in d.query(f"SELECT * FROM signal_log WHERE id IN ({','.join('?' * len(held))})", held)] if held else []):
             got = _match(s, legs, acct, -1, None)
             if got:
-                n += _put_fill(d, s["id"], "close", acct, got, now)
+                n += _put_fill(d, s["id"], "close", acct, got, now, day)
     return n
 
 
@@ -411,13 +434,12 @@ def _match(s: dict, legs: dict, acct: str, sign: int, after: datetime | None) ->
     return {"lots": int(k), "cost": round(cost, 2), "per_lot": round(cost / k, 2), "commission": None if comm is None else round(comm, 2)}
 
 
-def _put_fill(d, sid: int, kind: str, acct: str, got: dict, now: datetime) -> int:
-    day = clock.us_date(now).isoformat()
+def _put_fill(d, sid: int, kind: str, acct: str, got: dict, now: datetime, day: date) -> int:
     data = {"account": acct, **got}
-    last = [e for e in _events(d, kind, sid) if e["day"] == day and e["data"]["account"] == acct]
+    last = [e for e in _events(d, kind, sid) if e["day"] == day.isoformat() and e["data"]["account"] == acct]
     if last and last[-1]["data"] == data:
         return 0
-    _event(d, sid, kind, data, now)
+    _event(d, sid, kind, data, now, day)
     return 1
 
 
@@ -435,30 +457,43 @@ def tws_leg(lg: dict) -> tuple:
     return e, lg["strike"], lg["right"], lg["cls"]
 
 
+def settles(s: dict) -> bool:
+    """Can a closing price say what it was worth at the end? Not with legs that expire later, nor for an AM-settled monthly
+    (it settles on the opening print, which the hub doesn't record)."""
+    return all(lg["expiry"] == s["first_exp"] and lg["cls"] not in conflicts.INDEX_CLASSES for lg in s["legs"])
+
+
 def intrinsic(s: dict, px: float | None) -> float | None:
-    """US$ for one structure at its one expiry with the stock or index at `px`. None when it can't be known: no price, legs
-    that expire later, or an AM-settled monthly (it settles on the opening print, which the hub doesn't record)."""
-    if px is None or any(lg["expiry"] != s["first_exp"] or lg["cls"] in conflicts.INDEX_CLASSES for lg in s["legs"]):
+    """US$ for one structure at its one expiry with the stock or index at `px`. None when it can't be known."""
+    if px is None or not settles(s):
         return None
     return round(sum(lg["qty"] * max(px - lg["strike"] if lg["right"] == "C" else lg["strike"] - px, 0.0) for lg in s["legs"]) * MULT, 2)
 
 
 def mark(d, s: dict, rows: dict, now: datetime, spot=None, term=None, rsi2=None, settled=None) -> str:
-    """One paper trade against today's quotes: `rows` {tws_leg: {bid, ask}}. Writes a mark, and the result when its exit
-    fires. A leg with no quote writes why instead of a price. At expiry that settles it at `settled` (the close that day)
-    when every leg expires together, else ends it unscored: never at zero."""
-    day = clock.us_date(now)
-    legs = [{**lg, "bid": _n((rows.get(tws_leg(lg)) or {}).get("bid")), "ask": _n((rows.get(tws_leg(lg)) or {}).get("ask"))} for lg in s["legs"]]
+    """One paper trade against today's quotes: `rows` {tws_leg: {bid, ask, mdt}}. Writes a mark, and the result when its exit
+    fires. A leg with no quote, or one that isn't live, writes why instead of a price. After expiry that settles it at
+    `settled` (its last day's finished close, which it waits for) when every leg expires together, else ends it unscored:
+    never at zero, never at an old price. `spot`, `term` and `rsi2` must be live readings; None is said on the mark."""
+    day, last = clock.us_date(now), _d(s["first_exp"])
+    legs = []
+    for lg in s["legs"]:
+        q = rows.get(tws_leg(lg)) or {}
+        legs.append({**lg, "bid": _n(q.get("bid")), "ask": _n(q.get("ask")), "unusable": q.get("mdt") in FROZEN, "mdt": q.get("mdt")})
     mid, nat = value(legs, "mid"), value(legs, "close")
     if nat is None:
-        bad = next(lg for lg in legs if not quotes.two_sided(lg["bid"], lg["ask"]))
-        why = f"no bid and ask for the {bad['strike']:g}{bad['right']} {bad['expiry']} leg"
-        if day >= _d(s["first_exp"]):
-            end = intrinsic(s, settled)
+        bad = next(lg for lg in legs if lg["unusable"] or not quotes.two_sided(lg["bid"], lg["ask"]))
+        name = f"the {bad['strike']:g}{bad['right']} {bad['expiry']} leg"
+        why = f"TWS sent a {FROZEN[bad['mdt']]} quote for {name}, not a live one" if bad["unusable"] else f"no bid and ask for {name}"
+        if day >= last:
+            end = intrinsic(s, settled) if day > last else None
+            if end is None and settles(s) and calendar.trading_days_between(last, day) <= SETTLE_WAIT:
+                _event(d, s["id"], "mark", {"why": f"{why}; waits for the close of {last.day} {last:%b}"}, now)
+                return "missing"
             if end is not None:
                 e, comm = s["entry"], commissions(s["legs"]) / 2       # nothing is sold at the end, so one way only
                 pnl_mid, pnl = round(end - e["mid"] - comm, 2), round(end - e["nat"] - comm, 2)
-                _result(d, s, {"mid": end, "nat": end, "pnl_mid": pnl_mid, "pnl": pnl, "spot": settled, "term": term}, "settled at expiry", comm, day, now)
+                _result(d, s, {"mid": end, "nat": end, "pnl_mid": pnl_mid, "pnl": pnl, "spot": settled, "term": None}, "settled at expiry", comm, last, now)
                 return "done"
             _event(d, s["id"], "result", {"unscored": f"{why} by expiry"}, now)
             return "unscored"
@@ -467,6 +502,9 @@ def mark(d, s: dict, rows: dict, now: datetime, spot=None, term=None, rsi2=None,
     e, comm = s["entry"], commissions(legs)
     pnl_mid, pnl = round(mid - e["mid"] - comm, 2), round(nat - e["nat"] - comm, 2)
     m = {"mid": mid, "nat": nat, "pnl_mid": pnl_mid, "pnl": pnl, "spot": spot, "term": term}
+    blind = unread(s["exits"], spot, term, rsi2)
+    if blind:
+        m["unread"] = blind
     _event(d, s["id"], "mark", m, now)
     why = exit_reason(s, pnl_mid=pnl_mid, day=day, spot=spot, term=term, rsi2=rsi2)
     if not why:
@@ -534,7 +572,8 @@ def _stats(rows: list[dict]) -> dict:
     done = [r for r in rows if r["result"] and r["result"].get("pnl") is not None]
     pct, pct_mid = ([r["result"][k] for r in done if r["result"].get(k) is not None] for k in ("pct", "pct_mid"))
     return {"followed": len(rows), "done": len(done), "open": sum(1 for r in rows if not r["result"]),
-            "unscored": sum(1 for r in rows if r["result"] and r["result"].get("pnl") is None), "episodes": episodes([r["day"] for r in done]),
+            "unscored": (no := sum(1 for r in rows if r["result"] and r["result"].get("pnl") is None)),
+            "unscored_pct": round(100 * no / (len(done) + no)) if done or no else None, "episodes": episodes([r["day"] for r in done]),
             "avg": round(sum(r["result"]["pnl"] for r in done) / len(done), 2) if done else None,
             "avg_mid": round(sum(r["result"]["pnl_mid"] for r in done) / len(done), 2) if done else None,
             "avg_pct": round(sum(pct) / len(pct), 2) if pct else None, "avg_pct_mid": round(sum(pct_mid) / len(pct_mid), 2) if pct_mid else None,
@@ -563,7 +602,7 @@ def view(d, limit: int = 400) -> dict:
         followed = [s for s in mine if s["track"]]
         yes, no = _stats([s for s in followed if s["take"]]), _stats([s for s in followed if not s["take"]])
         rules.append({"rule": rule, "version": ver, "current": ver == VERSION, "source": mine[0]["source"], "label": mine[0]["inputs"].get("label") or rule, "sym": rule.split(":")[1] if mine[0]["source"] == "index" else None,
-                      "logged": len(mine), "taken": sum(1 for s in mine if s["taken"]), "yes": yes, "no": no,
+                      "sample": SAMPLE[mine[0]["source"]], "logged": len(mine), "followed": len(followed), "taken": sum(1 for s in mine if s["taken"]), "yes": yes, "no": no,
                       "judge": "no forward evidence yet" if not yes["done"] else "too few to judge" if yes["done"] < MIN_N or yes["episodes"] < MIN_EPISODES else "enough to read"})
     rules.sort(key=lambda r: (-r["yes"]["done"], -r["logged"], r["rule"]))
     by = {s["id"]: s for s in sig}
@@ -578,7 +617,7 @@ def view(d, limit: int = 400) -> dict:
             "rules": rules, "signals": [{k: s[k] for k in keep} for s in sig[:limit]], "trades": trades,
             "slip": {"n": len(slip), "vs_mid": round(sum(slip) / len(slip), 2) if slip else None,
                      "vs_nat": round(sum(cross) / len(cross), 2) if cross else None},
-            "min_n": MIN_N, "min_periods": MIN_EPISODES, "chain": verify(d), "version": VERSION}
+            "min_n": MIN_N, "min_periods": MIN_EPISODES, "lookback": FILL_LOOKBACK, "sample": SAMPLE, "chain": verify(d), "version": VERSION}
 
 
 def _trade(s: dict, acct: str, v: dict) -> dict:
