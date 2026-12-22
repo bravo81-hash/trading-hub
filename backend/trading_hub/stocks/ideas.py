@@ -18,7 +18,7 @@ from trading_hub.risk import graph as G
 ORDER = {"Take": 0, "Watch": 1, "Held": 2, "Skip": 3}
 
 
-EXTRA_ONLY = {"big_lizard"}
+EXTRA_ONLY = {"csp"}     # 22 Dec 2026: sized on cash, not on risk, so it is offered beside the suggested trade, never as it
 
 
 def _card_public(c: dict) -> dict:
@@ -28,7 +28,6 @@ def _card_public(c: dict) -> dict:
     out = {k: c.get(k) for k in keep}
     out["legs"] = [{k: lg.get(k) for k in ("qty", "right", "strike", "expiry", "dte", "mid", "iv", "delta")} for lg in c.get("legs") or []]
     out["payoff"] = c.get("payoff")
-    out["caution"] = (c.get("extra") or {}).get("verdict")     # 6 Dec 2026: e.g. the Big Lizard's "not recommended" verdict
     return out
 
 
@@ -73,7 +72,6 @@ def build(scan_box: dict | None, st_out: dict | None, scan_view: dict | None = N
         cs = r.get("cs") or {}
         t = cs.get("ticker")
         cards = [c for c in (r.get("top") or []) if c]
-        # 6 Dec 2026: the Big Lizard is an extra card with a "not recommended" verdict, never the suggested trade
         best = cards[0] if cards and cards[0].get("key") not in EXTRA_ONLY else None
         held = bool(r.get("held"))
         verdict, why = _verdict(best, held)

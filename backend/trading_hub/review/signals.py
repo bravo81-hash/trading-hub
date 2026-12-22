@@ -24,7 +24,7 @@ from trading_hub.core import calendar, clock, db, freshness, quotes
 from trading_hub.index import conflicts
 from trading_hub.risk import plans
 
-VERSION = "1"          # of the logging and exit rules below: raise it when either changes, old rows keep theirs
+VERSION = "2"          # of the logging and exit rules below: raise it when either changes, old rows keep theirs
 SOURCE = "signal_log"  # freshness source
 MULT = quotes.MULT
 COMM = plans.COMM_SIDE  # US$ per contract and side
@@ -143,7 +143,8 @@ def index_exits(family: str, sym: str, dte: int) -> dict:
 
 
 def stock_exits(support, bullish: bool) -> dict:
-    """Stocks cards say "50% of the profit" and "wrong on a close through support" in words; this is that, made exact."""
+    """Stocks cards say "50% of the profit" and "wrong on a close through support" (a put spread: its short strike) in
+    words; this is that, made exact."""
     return {"card": "Stocks", "tp_of_max_profit": 50, "time_dte": 7, **({"below": float(support)} if bullish and _n(support) else {})}
 
 
@@ -262,7 +263,8 @@ def log_index(d, board: dict, families: list[dict] | None, now: datetime) -> int
     return n
 
 
-BULLISH = {"bull_call", "bull_put", "diagonal", "zebra", "jade", "asym_ir", "itm_diag"}   # their exit also reads the support line
+# their exit also reads the support line (version 2: the put spread closes under its own short strike instead)
+BULLISH = {"bull_call", "diagonal", "zebra", "itm_diag"}
 
 
 def log_stocks(d, out: dict, now: datetime) -> int:
@@ -280,12 +282,13 @@ def log_stocks(d, out: dict, now: datetime) -> int:
             continue
         sym, rule = str(cs["ticker"]).upper(), f"stock:{c['key']}"
         nat, mp = c.get("nat") or {}, c.get("max_profit")
+        stop = next(lg["strike"] for lg in c["legs"] if lg["qty"] < 0) if c["key"] == "bull_put" else cs.get("support")
         repeat = d.query("SELECT 1 FROM signal_log WHERE rule=? AND sym=? AND track=1 AND day>?", (rule, sym, since))
         n += add(d, source="stocks", rule=rule, sym=sym, name=f"{c['name']} · {sym}", legs=c["legs"],
                  state="take" if verdict == "Take" else "watch", take=verdict == "Take", track=live and verdict == "Take" and not repeat,
                  entry={"max_loss": round(c["max_loss"] * MULT, 2), "max_loss_nat": nat.get("max_loss"),
                         "max_profit": None if mp is None else round(mp * MULT, 2)},
-                 exits=stock_exits(cs.get("support"), c["key"] in BULLISH),
+                 exits=stock_exits(stop, c["key"] in BULLISH or c["key"] == "bull_put"),
                  inputs={"label": c["name"], "spot": c.get("spot"), "chart": cs.get("state"), "chart_score": cs.get("score"), "why": why,
                          "liquidity": c.get("liquidity"), "iv_pctile": (r.get("iv") or {}).get("pctile"),
                          "chain": (r.get("chain") or {}).get("source"), "after_hours": not live, "account": out.get("account")},

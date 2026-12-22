@@ -53,7 +53,7 @@ export function Enter({ onLogged, entries }: { onLogged: () => void; entries: J[
         <span style={{ marginLeft: "auto" }} className="muted"><a title="Paste a plan copied from the desk study page; the hub checks it with its own rules" onClick={() => openDrawer({ title: "Check a desk-page plan", sub: "read-only · the hub wins", body: <PlanCheck account={account} /> })}>Check a desk plan</a> · Score <Tag kind="heuristic" /> · gates backtested · <a onClick={() => go("index")}>Index →</a></span>
       </div>
       {d.status !== "ok" ? <div className="panel" style={{ gridColumn: "1 / 3" }}><Missing why={d.why} /> {d.why} <a onClick={() => go("index")}>Fetch chains on Index →</a></div> : <>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gridTemplateRows: "repeat(3, minmax(0, 1fr))", gap: 10, minHeight: 0 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gridTemplateRows: `repeat(${Math.max(2, Math.ceil(cards.length / 2))}, minmax(0, 1fr))`, gap: 10, minHeight: 0 }}>
           {cards.map((c) => <Card key={c.id} c={c} sel={c.id === sel} onClick={() => setSel(c.id)} logged={c.row ? logged[c.row.id] : undefined} />)}
         </div>
         {cur && <Detail key={cur.id} c={cur} account={account} staging={!!shell?.staging_enabled} logged={cur.row ? logged[cur.row.id] : undefined}
@@ -107,7 +107,7 @@ function Shape({ legs, on }: { legs: J[]; on: boolean }) {
   const ys = xs.map((S) => legs.filter((l) => l.expiry === first).reduce((a, l) => a + l.qty * Math.max(0, l.right === "P" ? l.strike - S : S - l.strike), 0));
   const mn = Math.min(...ys), mx = Math.max(...ys), span = mx - mn || 1;
   const d = ys.map((y, i) => `${i ? "L" : "M"}${(i * 200) / 39},${46 - ((y - mn) / span) * 42}`).join(" ");
-  return <svg viewBox="0 0 200 48" preserveAspectRatio="none" style={{ flex: 1, width: "100%", minHeight: 24 }} aria-hidden="true">
+  return <svg viewBox="0 0 200 48" preserveAspectRatio="none" style={{ flex: "1 1 0", width: "100%", minHeight: 12 }} aria-hidden="true">
     <path d={`${d} L200,48 L0,48 Z`} fill={on ? "var(--blue)" : "var(--muted)"} opacity={0.1} />
     <path d={d} fill="none" stroke={on ? "var(--blue)" : "var(--muted)"} strokeWidth={1.6} vectorEffect="non-scaling-stroke" /></svg>;
 }

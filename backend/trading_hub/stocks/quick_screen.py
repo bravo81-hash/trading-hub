@@ -3,8 +3,8 @@
 Stocks -> Ideas -> Quick screen, folded in from the old separate Stocks page. Find ideas takes many minutes because it
 downloads bars and reads option chains; this answers in about a second from what is on disk, so it shows which charts are
 worth a Find ideas run or a look in the drawer. It has no opinion of its own: the chart state is options_screen.classify,
-the structures are the hub's router (options_structures.plan), the jade gate is the decision snapshot's, and a name that
-Find ideas already judged carries that verdict. Heuristic: a first look, never a trade by itself.
+the structures are the hub's router (options_structures.plan), and a name that Find ideas already judged carries that
+verdict. Heuristic: a first look, never a trade by itself.
 """
 from __future__ import annotations
 
@@ -124,32 +124,21 @@ def _iv_history(store) -> dict[str, list[tuple[str, float]]]:
     return {t: v[-IV_DAYS:] for t, v in out.items()}
 
 
-def _plan(cs, regime: str, gate: dict) -> tuple[list[dict], list[str]]:
-    """The hub's structures for this chart, best first, and the ones a VIX gate takes out today."""
-    from trading_hub.stocks import regime_gate
-    keep, out = [], []
-    for k in OB.plan(cs.state, regime, cs.tier):
-        if k == "big_lizard":      # an extra card with a "not recommended" verdict: never suggested
-            continue
-        name = OB.NAMES.get(k, k)
-        if k in regime_gate.GATED and gate["status"] == "block":
-            out.append(f"{name}: {gate['text']}")
-        else:
-            keep.append({"key": k, "name": name, **({"gate": gate["status"]} if k in regime_gate.GATED else {})})
-    return keep, out
+def _plan(cs, regime: str) -> list[dict]:
+    """The hub's structures for this chart, best first."""
+    return [{"key": k, "name": OB.NAMES.get(k, k)} for k in OB.plan(cs.state, regime, cs.tier)]
 
 
-def screen(store, S: dict, lists: list[str] | None = None, gates: dict | None = None, vix: float | None = None,
+def screen(store, S: dict, lists: list[str] | None = None, vix: float | None = None,
            held: dict | None = None, ideas: dict[str, dict] | None = None, scan: dict | None = None) -> dict:
     """Every name on `lists` with enough saved bars. `held`: {ticker: ...}, or None when positions aren't loaded (shown as
     missing, not "none held"). `ideas`: the last Find ideas verdict per ticker; `scan`: that run's bars."""
-    from trading_hub.stocks import regime_gate
     every = watchlists()
     names = [n for n in (lists or DEFAULT_LISTS) if n in every]
     tickers = list(dict.fromkeys(t for n in names for t in every[n]))
     bars = saved_bars(store, S, list(dict.fromkeys(["SPY", *tickers])), scan)
     spy = bars.get("SPY")
-    ivs, gate = _iv_history(store), regime_gate.verdict(gates)
+    ivs = _iv_history(store)
     rows, missing = [], []
     for t in tickers:
         df = bars.get(t)
@@ -162,7 +151,7 @@ def screen(store, S: dict, lists: list[str] | None = None, gates: dict | None = 
         if cs is None:
             missing.append(t)
             continue
-        rows.append(_row(t, df, cs, spy, ivs.get(t) or [], gate, S, held, (ideas or {}).get(t)))
+        rows.append(_row(t, df, cs, spy, ivs.get(t) or [], S, held, (ideas or {}).get(t)))
     rows.sort(key=lambda r: (not r["plan"], -r["score"]))
     dates = [r["date"] for r in rows]
     return {"status": "ok" if rows else "missing",
@@ -171,15 +160,14 @@ def screen(store, S: dict, lists: list[str] | None = None, gates: dict | None = 
             "with_plan": sum(1 for r in rows if r["plan"]), "no_bars": missing, "bars_as_of": max(dates, default=None),
             "sessions_behind": clock.sessions_behind(max(dates)) if dates else None,
             "older_bars": sorted(r["ticker"] for r in rows if r["date"] != max(dates)),
-            "before_close": sorted(r["ticker"] for r in rows if r["before_close"]), "gate": gate,
+            "before_close": sorted(r["ticker"] for r in rows if r["before_close"]),
             "basis": "Saved daily bars and the saved IV sweep only, no option chain. The structures are the hub's own order of "
                      "preference for the chart state and IV (heuristic)."}
 
 
-def _row(t: str, df, cs, spy, iv: list[tuple[str, float]], gate: dict, S: dict, held: dict | None, idea: dict | None) -> dict:
+def _row(t: str, df, cs, spy, iv: list[tuple[str, float]], S: dict, held: dict | None, idea: dict | None) -> dict:
     c, v = df["Close"].astype(float), df["Volume"].astype(float)
     reg = OD.iv_regime(iv[-1][1] if iv else None, cs.hv20, [x for _d, x in iv[:-1]], S, hv60=cs.hv60)
-    plan, blocked = _plan(cs, reg["regime"], gate)
     rs = None
     if spy is not None and len(c) > 21:   # both to the same date: an older series is measured against SPY on ITS last bar
         s = spy["Close"].astype(float)
@@ -196,5 +184,5 @@ def _row(t: str, df, cs, spy, iv: list[tuple[str, float]], gate: dict, S: dict, 
             "hv20": round(cs.hv20, 1) if cs.hv20 else None, "rs20": round(float(rs), 1) if rs is not None else None,
             "rvol": round(float(v.iloc[-1] / base), 2) if base else None,
             "pos20": round((cs.close - lo) / (hi - lo) * 100) if hi > lo else None, "lo20": round(lo, 2), "hi20": round(hi, 2),
-            "spark": [round(float(x), 2) for x in c.iloc[-60:]], "plan": plan, "blocked": blocked,
+            "spark": [round(float(x), 2) for x in c.iloc[-60:]], "plan": _plan(cs, reg["regime"]),
             "held": None if held is None else t in held, "idea": idea}

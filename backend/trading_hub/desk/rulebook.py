@@ -137,7 +137,7 @@ def book(limits_now: dict) -> dict:
         _r("Calendars and releases", "Calendars: one step down below the 20-day average, and one more with CPI, FOMC, payrolls, PCE or GDP inside 3 days.", "Applies to TimeEdge-style calendars only.",
            "Calendars entered under 0.90 and above the 20-day average averaged about +4% a trade in the model; the rest about −0.6%. Your June 2026 calendar losses were entries into a shock.", DESK),
         _r("Calendars paused", "SPX and RUT short calendars (TimeEdge, TimeZone): no new entries while paused. Held ones are managed as usual.",
-           "Every family row for calendars says Stand aside, paused. Switch: System → Settings → Index.",
+           "They are left out of the Index and Session screens, the strategy map and the chain fetch, and staging one shows a warning. Switch: System → Settings → Index.",
            "Real trades to 1 Dec 2026: −$8.9k over 17 SPX/RUT calendars. The model prices longer-dated vol 4–9% high, so the backtest can't vouch for them either. Revisit with more recorded quotes.",
            "You, 19 Dec 2026", "System → Settings"),
     ]
@@ -199,7 +199,8 @@ def book(limits_now: dict) -> dict:
 SETUP_TRIGGERS = [
     ("Long", "BRK26", "Close > prior 26w high, vol ≥1.5×, up day, close in upper half; weekly not against"),
     ("Long", "MA50", "Close back above 50d after closing below it in last 3 days, vol ≥1.5×"),
-    ("Long (caution)", "WASH", "Small/mid caps only. New 26w low on ≥2× vol, then an up close in the top 40%"),
+    ("Watch only (no edge)", "WASH", "Small/mid caps only. New 26w low on ≥2× vol, then an up close in the top 40%. Did no better than buying any day "
+     "in the test, so its evidence score keeps it out of the picks"),
     ("Adds 1× / weekly watch", "WKUP", "Week up ≥1.5 weekly s.d. (min 1%) on ≥1.5× weekly volume, close in upper half. Counts only with a "
      "daily 26w breakout or 50d reclaim; alone it is a weekly-watch note"),
     ("No new longs", "QUIET", "Small/mid. Within 2% of 26w low, vol <1×, below falling 50 < 200, RS < 0"),

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Dot, EnginePill, GATE_LABEL, GATE_TONE, Missing, Pill, SubTabs, Tag, Tile, type Tone } from "../../ui/components";
 import { num, pct } from "../../ui/fmt";
-import { useHub } from "../../shell/context";
+import { useCalendarsOn, useHub } from "../../shell/context";
 import { ok, useGet, type J } from "../market/data";
 import { Graph } from "../risk/trades/TradeGraph";
 import type { TradeGraph as TG } from "../risk/trades/data";
@@ -26,7 +26,7 @@ export const FAM_SHORT: Record<string, string> = { a14: "A14", f49: "F49", put_b
 export function GatesNow({ g }: { g: J | null | undefined }) {
   if (!g) return <span className="muted" title="Gates not known yet (decision snapshot not built)">gates —</span>;
   const fams: J[] = g.families ?? [];
-  const tip = [`VIX/VIX3M ${ok(g.term) ? Number(g.term).toFixed(3) : "—"} (A14 + calendars need < ${g.limits?.term ?? 0.9}; F49, BWB, fly go one size down ${g.limits?.term ?? 0.9}–${g.limits?.term_hard ?? 1}, blocked at ${g.limits?.term_hard ?? 1})`,
+  const tip = [`VIX/VIX3M ${ok(g.term) ? Number(g.term).toFixed(3) : "—"} (A14${fams.some((f) => f.family === "cal") ? " + calendars" : ""} needs < ${g.limits?.term ?? 0.9}; F49, BWB, fly go one size down ${g.limits?.term ?? 0.9}–${g.limits?.term_hard ?? 1}, blocked at ${g.limits?.term_hard ?? 1})`,
     `VIX9D/VIX ${ok(g.front) ? Number(g.front).toFixed(3) : "—"} (A14 needs < ${g.limits?.front ?? 0.96})`,
     ...fams.map((f) => `${f.label ?? f.family}: ${GATE_LABEL[f.gate] ?? f.gate}${f.flips ? ` · clears at ${f.flips}` : ""}`), `${g.src === "live" ? "live" : "last close"} · snapshot ${g.snapshot_id ?? "—"}`].join("\n");
   return (
@@ -54,6 +54,7 @@ function Spark({ r }: { r: J }) {
 
 export function BoardView() {
   const { account } = useHub();
+  const cals = useCalendarsOn();
   const b = useGet(`/api/index/board${acctQ(account)}`);
   const d: J | null = b.data;
   const [group, setGroup] = useState<Group>("all");
@@ -100,9 +101,9 @@ export function BoardView() {
           sub={<span className={cx.chain_behind ? "dn" : undefined}>chain {d.chain_ts ? `${d.chain_ts.slice(5, 10)} ${d.chain_ts.slice(11, 16)} ET` : "not fetched"}{ok(cx.chain_age_min) ? ` · ${cx.chain_age_min < 90 ? `${Math.round(cx.chain_age_min)} min` : `${Math.round(cx.chain_age_min / 60)} h`} old` : ""}</span>} />
       </div>
 
-      {/* 11 Dec 2026 (one verdict): the same six strategy cards, sizes and states Session Check/Enter and the header show
+      {/* 11 Dec 2026 (one verdict): the same strategy cards, sizes and states Session Check/Enter and the header show
           (one decision snapshot). The board's own ranking is the list below; it never names a second pick. */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(6, minmax(0, 1fr))", gap: 10 }}>
+      <div style={{ display: "grid", gridTemplateColumns: `repeat(${Math.max(1, (d.cards ?? []).length)}, minmax(0, 1fr))`, gap: 10 }}>
         {(d.cards ?? []).map((c: J) => {
           const r = c.row;
           const tone = c.state === "pass" ? "green" : c.state === "fail" ? "red" : c.state === "wait" ? "amber" : "muted";
@@ -130,7 +131,7 @@ export function BoardView() {
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             <SubTabs items={[{ id: "list", label: "Ranked list" }, { id: "heat", label: "Edge heatmap" }]} value={view} onChange={(v) => setView(v as "list" | "heat")} />
             <span style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
-              {GROUPS.map((g) => (
+              {GROUPS.filter((g) => g.id !== "cal" || cals).map((g) => (
                 <button key={g.id} className={`chip ${group === g.id ? "on" : ""}`} onClick={() => setGroup(g.id)}
                   style={{ borderColor: group === g.id ? "var(--blue)" : undefined }}>{g.label} <span className="muted">{counts[g.id] ?? 0}</span></button>
               ))}

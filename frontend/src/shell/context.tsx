@@ -11,3 +11,5 @@ export type HubCtx = {
 
 export const Hub = createContext<HubCtx>({ shell: null, account: "MGN", openDrawer: () => {}, closeDrawer: () => {}, refreshTick: 0 });
 export const useHub = () => useContext(Hub);
+/** SPX/RUT calendars are paused by default (Settings → Index). Until the shell answers, treat them as paused. */
+export const useCalendarsOn = () => { const s = useHub().shell; return !!s && !(s.paused ?? []).includes("cal"); };

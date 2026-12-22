@@ -166,6 +166,12 @@ PAUSED_WHY = {"cal": "paused by you on 19 Dec: real calendars lost $8.9k over 17
                      "(turn off in System → Settings → Index)"}
 
 
+def paused(settings: dict | None) -> tuple[str, ...]:
+    """The families you paused. 22 Dec 2026 (Bhavik: strip what is only noise): a paused family is left out of every
+    new-trade screen, scan and chain fetch. Only the warning on Stage still names it, and held trades are managed as usual."""
+    return ("cal",) if ((settings or {}).get("index") or {}).get("pause_calendars", True) else ()
+
+
 def families(rd: dict | None, ts: dict | None, soft: dict | None, front: dict | None,
              paused: tuple | list | set = ()) -> list[dict]:
     """Per-family entry size for the session. `ts` = VIX/VIX3M gate for A14 and calendars (0.90), `soft` = the same reading

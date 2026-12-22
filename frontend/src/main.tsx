@@ -21,7 +21,7 @@ const q = new URLSearchParams(window.location.search);
 const MOVED: Record<string, string> = {
   "/markets": "market", "/index": "index/board", "/index/new": "index/board", "/index/manage": "risk/graph",
   "/stocks": "stocks/screen", "/stocks/screen": "stocks/screen", "/stocks/manage": "risk/graph",
-  "/stocks/profile": q.get("t") ? `stocks/ticker?${new URLSearchParams({ t: q.get("t") as string, ...(q.get("s") ? { s: q.get("s") as string } : {}), v: "desk" })}` : "stocks/screen",
+  "/stocks/profile": q.get("t") ? `stocks/ticker?${new URLSearchParams({ t: q.get("t") as string, ...(q.get("s") ? { s: q.get("s") as string } : {}) })}` : "stocks/screen",
 };
 if (MOVED[old]) window.history.replaceState(null, "", `/#${MOVED[old]}`);
 

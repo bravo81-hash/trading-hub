@@ -9,10 +9,10 @@ import { money, num, pct, signClass } from "../../ui/fmt";
 import { ivTone, ok, stateTone, useGet } from "./data";
 import { Check, Err, Row, Seg, Spark, TextBox } from "./parts";
 
-type Plan = { key: string; name: string; gate?: string };
+type Plan = { key: string; name: string };
 type R = {
   ticker: string; state: string; reasons: string[]; close: number; date: string; before_close: boolean; ret1: number | null; score: number; iv: number | null; iv_date: string | null; iv_old: boolean; iv_regime: string; iv_basis: string;
-  hv20: number | null; rs20: number | null; rvol: number | null; pos20: number | null; lo20: number; hi20: number; spark: number[]; plan: Plan[]; blocked: string[];
+  hv20: number | null; rs20: number | null; rvol: number | null; pos20: number | null; lo20: number; hi20: number; spark: number[]; plan: Plan[];
   held: boolean | null; idea: { verdict: string; best: string | null; at: string | null } | null;
 };
 type Resp = { status: string; why: string | null; rows: R[]; lists: string[]; available: Record<string, number>; screened: number; with_plan: number; no_bars: string[]; bars_as_of: string | null; sessions_behind: number | null; older_bars: string[]; before_close: string[]; basis: string };
@@ -67,8 +67,8 @@ export function QuickScreen({ account, onOpen }: { account: string; onOpen: (t: 
     { key: "iv", label: "IV", render: (r) => r.iv == null ? <Missing why="no saved implied volatility for this name yet: the daily IV sweep adds it" />
       : <span title={`${r.iv_basis}\nsaved ${r.iv_date}`}><Pill tone={ivTone(r.iv_regime)}>{r.iv_regime}</Pill> <span className="num">{pct(r.iv, false, 0)}</span>{r.iv_old && <span className="wa"> old</span>}</span> },
     { key: "pl", label: "Structures to look at", render: (r) => r.plan.length
-      ? <span title={[...r.plan.map((p, i) => `${i + 1}. ${p.name}${p.gate === "missing" ? " (VIX gate not known)" : ""}`), ...r.blocked.map((b) => `Not today: ${b}`)].join("\n")}>{r.plan[0].name}{r.plan.length > 1 && <span className="muted"> +{r.plan.length - 1}</span>}</span>
-      : <span className="muted" title={r.blocked.join("\n") || r.reasons.join("\n")}>{r.blocked.length ? "gated today" : "none for this chart"}</span> },
+      ? <span title={r.plan.map((p, i) => `${i + 1}. ${p.name}`).join("\n")}>{r.plan[0].name}{r.plan.length > 1 && <span className="muted"> +{r.plan.length - 1}</span>}</span>
+      : <span className="muted" title={r.reasons.join("\n")}>none for this chart</span> },
     { key: "i", label: "Last Ideas", title: "What the last Find ideas build said about this name", render: (r) => r.idea ? <span title={r.idea.best ?? undefined}><Pill tone={VTONE[r.idea.verdict] ?? "n"}>{r.idea.verdict === "Skip" ? "No trade" : r.idea.verdict}</Pill></span> : <span className="muted">not checked</span> },
   ];
   return (
@@ -96,7 +96,7 @@ export function QuickScreen({ account, onOpen }: { account: string; onOpen: (t: 
       <Err e={g.err} title="Quick screen not loaded" />
       {!g.err && <FitTable columns={cols} rows={rows} rowKey={(r) => r.ticker} onRowClick={(r) => onOpen(r.ticker, r.plan[0]?.key ?? null)}
         empty={d?.why ?? "No name matches these filters."} missingWhy="loading" />}
-      <div className="note" style={{ marginTop: 6 }}>Click a name for its chart, its structures and the Desk strategies ({account}). Find ideas reads fresh bars and real option chains.</div>
+      <div className="note" style={{ marginTop: 6 }}>Click a name for its chart and its structures ({account}). Find ideas reads fresh bars and real option chains.</div>
     </Panel></div>
   );
 }

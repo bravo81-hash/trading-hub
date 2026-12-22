@@ -30,6 +30,7 @@ from trading_hub.core.tws import TwsService, port_mode
 from trading_hub.market import service as market_service
 from trading_hub.market.store import Store as MarketStore
 from trading_hub.review import signals_loop
+from trading_hub.session.check import paused
 from trading_hub.system import update
 
 TABS = ["session", "positions", "risk", "market", "index", "stocks", "review"]
@@ -137,6 +138,7 @@ def shell() -> dict:
         "staging_enabled": bool(s.get("staging", {}).get("enabled", False)),
         "configured": configured,  # False until settings.local.yaml has real account IDs
         "unconfirmed_closes": _unconfirmed_closes(st),
+        "paused": list(paused(s)),   # strategy families you paused: the pages leave them out of new-trade screens
         "phone_notes": _phone_notes(),  # 19 Dec: open notes written on the phone companion
         "snapshot": _snapshot(st),   # 11 Dec: the decision snapshot's id; the page reloads every panel when it moves
         "token": security.TOKEN,

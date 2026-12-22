@@ -44,8 +44,10 @@ def desk_page():
 
 @router.get("/playbooks")
 def get_playbooks() -> dict:
-    """Strategy playbooks next to the hub's own rules: reference text only (desk/playbooks.yaml)."""
-    return {"status": "ok", "rows": playbooks.load()}
+    """Strategy playbooks next to the hub's own rules: reference text only (desk/playbooks.yaml). Paused ones are left out."""
+    from trading_hub.session.check import paused
+    off = paused(state.get().settings)
+    return {"status": "ok", "rows": [r for r in playbooks.load() if r.get("family") not in off]}
 
 
 @router.post("/plan-check", dependencies=[Depends(security.require_token)])

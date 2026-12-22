@@ -143,8 +143,8 @@ def _fmt(v, f):
 
 # from: OD desk/pick.py:121 (inputs passed in; a missing reading is shown as unknown, never as a pass)
 def today(blob: dict | None, *, ivts: float | None, front: float | None, stats: dict, evidence_trades: list[dict],
-          gates: dict, rv: dict, backtest: dict | None = None, exit_days=14, vol_basis="rv20") -> dict:
-    """``front``: VIX9D/VIX; ``gates``: {sym: [H4 gates]}; ``rv``: {sym: 20-day realised}; ``stats``: a14_stats()."""
+          gates: dict, rv: dict, backtest: dict | None = None, exit_days=14, vol_basis="rv20", with_calendars: bool = True) -> dict:
+    """``with_calendars``: False while they are paused. ``front``: VIX9D/VIX; ``gates``: {sym: [H4 gates]}; ``rv``: {sym: 20-day realised}; ``stats``: a14_stats()."""
     if not blob:
         return {"error": "No chain yet: press Fetch chain on the A14 scanner (TWS must be connected)."}
     cal_rec = calendar_record(evidence_trades)
@@ -155,7 +155,7 @@ def today(blob: dict | None, *, ivts: float | None, front: float | None, stats: 
         vs = tr.get("vs_sma20")
         up = None if vs is None else vs > 0
         b = bwbs(blob, sym, rv.get(sym), typical, exit_days, vol_basis)
-        c = calendars(blob, sym, rv.get(sym), exit_days, vol_basis)
+        c = calendars(blob, sym, rv.get(sym), exit_days, vol_basis) if with_calendars else []
         bt = (stats.get("by_trend") or {}).get("above" if up else "below") or {"n": 0, "ret": None}
         calm = ivts is not None and IVTS_LINE < ivts < CAL_MAX_IVTS  # below the 20-day average doesn't count against an A14 here
         rec = f"your A14s averaged {bt['ret']:.1f}% ({bt['n']} trades) entered like this" if bt.get("ret") is not None else "no closed A14s entered like this yet"
@@ -178,7 +178,7 @@ def today(blob: dict | None, *, ivts: float | None, front: float | None, stats: 
             bad = [f"{c['label']} ({c['value']})" for c in g["checks"] if c["ok"] is not True]
             checks_c.append({"ok": g["pass"], "text": f"{g['name']} rules pass" if g["pass"] else f"{g['name']} rules "
                              f"{'fail' if g['pass'] is False else 'not all known'}: " + "; ".join(bad)})
-        for struct, lst, checks in (("bwb", b, checks_b), ("calendar", c, checks_c)):
+        for struct, lst, checks in (("bwb", b, checks_b), *([("calendar", c, checks_c)] if with_calendars else [])):
             passed = sum(1 for x in checks if x["ok"] is True)
             cells.append({"sym": sym, "structure": struct, "best": lst[0] if lst else None, "alts": lst[1:4],
                           "checks": checks, "checks_ok": passed == len(checks), "checks_passed": passed, "checks_n": len(checks)})

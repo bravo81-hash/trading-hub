@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Banner, Column, Missing, Panel, Pill, SubTabs, Table, Tag, Tile, Tone } from "../../ui/components";
 import { money, num } from "../../ui/fmt";
 import { postJSON } from "../../ui/api";
-import { useHub } from "../../shell/context";
+import { useCalendarsOn, useHub } from "../../shell/context";
 import { ok, useGet, type J } from "../market/data";
 import { Grid } from "../market/views";
 import { Check, Curve, Flags, Legs } from "./common";
@@ -31,10 +31,12 @@ function Source({ d }: { d: J }) {
 
 export function FlyView() {
   const { account } = useHub();
+  const cals = useCalendarsOn();
+  const strats = STRATS.filter((s) => cals || !s.id.endsWith("_cal"));   // paused calendars are left out
   const [strat, setStrat] = useState<Strat>(() => { const v = sessionStorage.getItem("idx.fly"); sessionStorage.removeItem("idx.fly"); return (STRATS.some((s) => s.id === v) ? v : "fly") as Strat; });   // preset by the strategy map
   return (
     <>
-      <Panel><SubTabs items={STRATS.map((s) => ({ id: s.id, label: s.label }))} value={strat} onChange={setStrat} /></Panel>
+      <Panel><SubTabs items={strats.map((s) => ({ id: s.id, label: s.label }))} value={strat} onChange={setStrat} /></Panel>
       {strat === "all" ? <Overview account={account} onPick={setStrat} /> : <Scan key={`${strat}-${account}`} strategy={strat} account={account} />}
     </>
   );

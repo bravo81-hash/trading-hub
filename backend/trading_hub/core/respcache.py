@@ -20,8 +20,6 @@ from starlette.responses import Response
 PREFIXES = ("/api/market/", "/api/index/", "/api/stocks/", "/api/review/", "/api/desk/")
 NO_CACHE = ("/api/market/recorder", "/api/stocks/iv", "/api/stocks/scan", "/api/stocks/quick", "/api/stocks/job",
             "/api/review/journal/export", "/api/review/signals",
-            # one ticker's Desk strategies read its live chain on every open: a kept copy would show old prices
-            "/api/stocks/desk/",
             # 22 Dec 2026: the bounce check reads TWS's forming bar in the last hour; a 120 s copy would show old prices.
             "/api/stocks/bounce")
 MAX_AGE_S = 120.0

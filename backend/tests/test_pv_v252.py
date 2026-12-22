@@ -144,7 +144,7 @@ def test_no_trade_wording_when_only_the_income_card_was_built(S):
                                    [e for e, v in chain["expiries"].items() if v["dte"] < 30 or v["dte"] > 250]})
     out = OB.propose(cs, chain2, IV_NORMAL, "MGN", S, held_itm=True)
     if [t.key for t in out["top"]] == ["itm_diag"]:
-        assert "no structure could be built" in out["no_trade"] and "only the income card" in out["no_trade"]
+        assert "no structure could be built" in out["no_trade"] and "only the extra cards" in out["no_trade"]
         assert "liquidity gate" not in out["no_trade"]
 
 

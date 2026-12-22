@@ -1,11 +1,11 @@
-// Index tab (C5, redesigned 4-5 Dec): one board of every structure (board.tsx), one card per calendar strategy, and each
+// Index tab (C5, redesigned 4-5 Dec): one board of every structure (board.tsx), one card per calendar strategy (only while they aren't paused), and each
 // strategy's own rule card (pick + a few alternatives) under "Rule cards". 5 Dec: the long per-scanner lists were cut to
 // a pick and alternatives, and the 130-day build moved into FLY's fly + call diagonal view (same family, longer tenor).
 import { useState } from "react";
 import { FreshChip, SubTabs } from "../../ui/components";
 import { postJSON } from "../../ui/api";
 import { go, useRoute } from "../../ui/route";
-import { useHub } from "../../shell/context";
+import { useCalendarsOn, useHub } from "../../shell/context";
 import { useGet, type J } from "../market/data";
 import { BoardView } from "./board";
 import { FlyView } from "./fly";
@@ -15,7 +15,7 @@ import { PlaybookView } from "../strategy/Playbook";
 
 const DETAIL = [
   { id: "pick", label: "Rule checks" }, { id: "a14", label: "A14 put BWB" }, { id: "f49", label: "F49" },
-  { id: "fly", label: "FLY (fly + call diagonal, BWB, calendars)" },
+  { id: "fly", label: "FLY (fly + call diagonal, BWB)" },
   { id: "playbook", label: "Playbooks" },
 ] as const;
 type Det = (typeof DETAIL)[number]["id"];
@@ -40,23 +40,25 @@ const SUBS = [
   { id: "map", label: "Strategy map" },
 ] as const;
 type Sub = (typeof SUBS)[number]["id"];
-// 22 Dec 2026: one part only is quicker than all six chains; what isn't fetched keeps its quotes and their own time
+// 22 Dec 2026: one part only is quicker than every chain; what isn't fetched keeps its quotes and their own time
 type Fetch = "all" | "SPX" | "RUT" | "FLY";
 const ONLY: { id: Exclude<Fetch, "all">; title: string }[] = [
-  { id: "SPX", title: "Only the SPX chain (A14, F49)" }, { id: "RUT", title: "Only the RUT chain (A14, F49)" }, { id: "FLY", title: "Only FLY's four chains (fly, BWB, calendars)" }];
+  { id: "SPX", title: "Only the SPX chain (A14, F49)" }, { id: "RUT", title: "Only the RUT chain (A14, F49)" }, { id: "FLY", title: "Only FLY's chains" }];
 const VIEWS: Record<Sub, () => JSX.Element> = { board: BoardView, cal: CalendarView, detail: ScannerDetail, map: () => <StrategyMapView /> };
 
 export default function IndexTab() {
   const route = useRoute();
   const { account } = useHub();
-  const sub: Sub = (SUBS.find((s) => s.id === route.sub)?.id ?? "board") as Sub;
+  const cals = useCalendarsOn();
+  const subs = SUBS.filter((s) => s.id !== "cal" || cals);
+  const sub: Sub = (subs.find((s) => s.id === route.sub)?.id ?? "board") as Sub;
   const [gen, setGen] = useState(0);
   const [msg, setMsg] = useState<string | null>(null);
   const meta = useGet("/api/index/a14/next", gen);
   const m: J = meta.data ?? {};
   const [busy, setBusy] = useState(false);
   const fetchChain = async (what: Fetch) => {
-    // the A14/F49 chain first, then FLY's four chains (each its own expiries and strike windows); a FLY failure keeps its model chain
+    // the A14/F49 chain first, then FLY's chains (each its own expiries and strike windows); a FLY failure keeps its model chain
     if (busy) return;
     setBusy(true);
     const notes: string[] = [];
@@ -66,7 +68,7 @@ export default function IndexTab() {
       if (r.missing?.length) notes.push(`gaps: ${r.missing.join("; ")}`);
     } catch (e) { notes.push(`${what === "all" ? "A14" : what} chain failed: ${(e as Error).message}`); }
     const acct = account && account !== "All" ? `&account=${encodeURIComponent(account)}` : "";
-    if (what === "all" || what === "FLY") for (const s of ["fly", "put_bwb", "put_cal", "call_cal"]) {
+    if (what === "all" || what === "FLY") for (const s of ["fly", "put_bwb", ...(cals ? ["put_cal", "call_cal"] : [])]) {
       setMsg(`Fetching the FLY ${s.replace("_", " ")} chain…`);
       try { await postJSON<J>(`/api/index/fly/chain?strategy=${s}${acct}`); } catch (e) { notes.push(`FLY ${s}: ${(e as Error).message}`); }
     }
@@ -78,12 +80,12 @@ export default function IndexTab() {
   return (
     <>
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-        <SubTabs items={SUBS.map((s) => ({ id: s.id, label: s.label }))} value={sub} onChange={(id) => go("index", id)} />
+        <SubTabs items={subs.map((s) => ({ id: s.id, label: s.label }))} value={sub} onChange={(id) => go("index", id)} />
         <span style={{ marginLeft: "auto", display: "flex", gap: 8, alignItems: "center" }}>
           {msg && <span className="muted" style={{ fontSize: 12 }}>{msg}</span>}
           <FreshChip f={m.freshness} label="Chain" />
           <span className="muted" style={{ fontSize: 12 }}>{m.chain_ts ? `fetched ${m.chain_ts.slice(11, 16)} ET` : "no chain yet"} · account {account}</span>
-          <button className="btn" disabled={busy} onClick={() => fetchChain("all")} title="SPX, RUT and FLY's four chains from TWS">Fetch chains</button>
+          <button className="btn" disabled={busy} onClick={() => fetchChain("all")} title="SPX, RUT and FLY's chains from TWS">Fetch chains</button>
           {ONLY.map((o) => <button key={o.id} className="btn" style={{ padding: "7px 8px" }} disabled={busy} onClick={() => fetchChain(o.id)} title={o.title}>{o.id}</button>)}</span>
       </div>
       <View key={`${sub}-${gen}-${account}`} />

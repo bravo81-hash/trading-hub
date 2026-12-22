@@ -24,7 +24,7 @@ import type { RollRow, Scan, Structurer, Universes } from "./types";
 // scanner → structurer → Ideas is one pipeline, so Find ideas on Ideas is the only run button. The raw Scanner and
 // Structurer tables sit behind "All scanned names" inside Ideas, and a ticker opens in a wide side drawer.
 // Old deep links still work: #stocks/scanner|structurer|detail → Ideas with that table, #stocks/rolls → Held & rolls,
-// #stocks/ticker?t=X&s=key → Ideas with X's drawer open on that structure (&v=desk: on its Desk strategies).
+// #stocks/ticker?t=X&s=key → Ideas with X's drawer open on that structure.
 // #stocks/screen → Quick screen (22 Dec 2026, from the old separate Stocks page).
 const SUBS = [
   { id: "ideas", label: "Ideas" },
@@ -73,13 +73,13 @@ export default function StocksTab() {
   const roll = useGet<{ status: string; rows: RollRow[] }>("/api/stocks/roll", st?.at);
   const rollNow = roll.data?.rows?.filter((r) => r.monitor?.state === "ROLL NOW").length ?? 0;
 
-  const openTicker = (t: string, prefer?: string | null, desk = false) => openDrawer({
+  const openTicker = (t: string, prefer?: string | null) => openDrawer({
     title: t, wide: true,
-    body: <TickerDrawer key={`${t}/${prefer ?? ""}/${desk}`} ticker={t} prefer={prefer} account={account} desk={desk} />,
+    body: <TickerDrawer key={`${t}/${prefer ?? ""}`} ticker={t} prefer={prefer} account={account} />,
   });
   // #stocks/ticker?t=X&s=key (the strategy map, any tab): open X's drawer once per link.
   useEffect(() => {
-    if (r0.drawer && route.params.t) openTicker(route.params.t.toUpperCase(), route.params.s ?? null, route.params.v === "desk");
+    if (r0.drawer && route.params.t) openTicker(route.params.t.toUpperCase(), route.params.s ?? null);
   }, [route.sub, route.params.t, route.params.s, route.params.v]); // eslint-disable-line react-hooks/exhaustive-deps
   // A held-only structure from the map lands on Held & rolls with its ticker.
   useEffect(() => { if (sub === "held" && route.params.t) setTicker(route.params.t.toUpperCase()); }, [sub, route.params.t]);

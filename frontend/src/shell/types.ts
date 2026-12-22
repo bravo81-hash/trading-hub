@@ -12,6 +12,8 @@ export type Shell = {
   configured: boolean;
   /** Newest index closes that jumped >25% with no next close yet: left out of charts until confirmed (index_suspect). */
   phone_notes?: number;
+  /** Strategy families paused in Settings ("cal" = SPX/RUT calendars): left out of every new-trade screen. */
+  paused?: string[];
   unconfirmed_closes?: { symbol: string; date: string; close: number; prev: number; change_pct: number }[];
   token: string;
   /** 11 Dec 2026: the decision snapshot every tab reads. When its id moves, every panel reloads together. */

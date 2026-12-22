@@ -19,6 +19,14 @@ def hub_root(tmp_path, monkeypatch):
     state.reset()
 
 
+@pytest.fixture
+def calendars_on(hub_root):
+    """SPX/RUT calendars un-paused (index.pause_calendars is on by default, and a paused family is left out of every
+    new-trade screen, scan and chain fetch)."""
+    from trading_hub import state
+    state.get().settings.setdefault("index", {})["pause_calendars"] = False
+
+
 @pytest.fixture(autouse=True)
 def _no_network_stock_bars(monkeypatch):
     """C6 (from: pv tests/conftest.py): the Options Structurer's universe bar loader stays offline."""

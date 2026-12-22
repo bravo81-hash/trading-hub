@@ -21,7 +21,7 @@ export function RowsTable({ rows, selected, onSelect, empty, compact }: { rows: 
     { key: "t", label: "Ticker", render: (r) => <><b>{r.cs.ticker}</b>{r.held && <span className="tag" title="Already held (read-only positions)">held</span>}{r.manual && <span className="tag">manual</span>}</> },
     { key: "s", label: "Chart state", render: (r) => <Pill tone={stateTone(r.cs.state)}>{r.cs.state}</Pill> },
     { key: "iv", label: "IV vs HV", title: "ATM implied vol ÷ realised vol. Cheap < 0.95, rich > 1.3.", render: (r) => <><Pill tone={ivTone(r.iv.regime)}>{r.iv.regime}</Pill> <V v={ok(r.iv.ratio) ? r.iv.ratio.toFixed(2) : null} why="no implied vol" /></> },
-    { key: "b", label: "Best structure", render: (r) => r.top[0] ? <span title={r.top[0].extra?.verdict ?? r.top[0].summary}>{r.top[0].name}{r.top[0].extra?.verdict && <span style={{ marginLeft: 6 }}><Pill tone="a">not recommended</Pill></span>}</span> : <span className="muted" title={r.no_trade ?? "no structure passed the checks"}>{r.no_trade ? "No trade" : "none"}</span> },
+    { key: "b", label: "Best structure", render: (r) => r.top[0] ? <span title={r.top[0].summary}>{r.top[0].name}</span> : <span className="muted" title={r.no_trade ?? "no structure passed the checks"}>{r.no_trade ? "No trade" : "none"}</span> },
     { key: "l", label: "Liquidity", render: (r) => r.top[0] ? <Pill tone={liqTone(r.top[0].liquidity)}>{r.top[0].liquidity}</Pill> : <V v={null} why="no structure built" /> },
     { key: "sm", label: "SMSF", render: (r) => r.top[0] ? <span title={r.top[0].smsf_note}><Pill tone={smsfTone(r.top[0].smsf)}>{r.top[0].smsf}</Pill></span> : <V v={null} why="no structure built" /> },
     { key: "ml", label: "Max loss", align: "r", render: (r) => <V v={money(per(r.top[0]?.max_loss))} why="no structure or no fixed maximum" /> },
@@ -54,13 +54,13 @@ export function StructureDetail({ row, account, prefer }: { row: StructRow; acco
   const { openDrawer } = useHub();
   const cs = row.cs;
   const cols: Column<Structure>[] = useMemo(() => [
-    { key: "n", label: "Structure", render: (x) => <><b title={x.extra?.verdict}>{x.name}</b>{x.extra?.verdict && <span style={{ marginLeft: 6 }} title={x.extra.verdict}><Pill tone="a">not recommended</Pill></span>}{x.regime_gate && <span style={{ marginLeft: 6 }} title={`${x.regime_gate.text} ${x.regime_gate.basis}.`}><Pill tone={x.regime_gate.status === "pass" ? "g" : "a"}>{x.regime_gate.status === "pass" ? "gates pass" : "gates missing"}</Pill></span>}{x.estimated && <span className="tag" title="Priced by a model for the later-dated legs, not quotes">model</span>}</> },
+    { key: "n", label: "Structure", render: (x) => <><b>{x.name}</b>{x.estimated && <span className="tag" title="Priced by a model for the later-dated legs, not quotes">model</span>}</> },
     { key: "e", label: "Expiry", render: (x) => <span className="num">{x.expiry} <span className="dim">{x.dte}d</span></span> },
     { key: "net", label: "Net", align: "r", render: (x) => <V v={netText(x)} why="no net price" /> },
     { key: "mp", label: "Max profit", align: "r", render: (x) => <V v={money(per(x.max_profit))} why="no fixed cap" /> },
     { key: "ml", label: "Max loss", align: "r", render: (x) => <V v={money(per(x.max_loss))} why="no fixed maximum" /> },
     { key: "rr", label: "R : R", align: "r", render: (x) => <V v={ok(x.rr) ? `${x.rr.toFixed(1)} : 1` : null} why="not defined" /> },
-    { key: "f", label: "Friction", align: "r", title: "Round-trip cost as % of the width (or of the debit when there is no width)", render: (x) => <V v={pct(x.friction_pct_width ?? x.friction_pct_debit)} why="no quotes to price friction" /> },
+    { key: "f", label: "Friction", align: "r", title: "Round-trip bid-ask as % of the credit for the put spread and the cash-secured put, of the width for other spreads, of the debit when there is no width", render: (x) => <V v={pct(x.friction_pct_credit ?? x.friction_pct_width ?? x.friction_pct_debit)} why="no quotes to price friction" /> },
     { key: "l", label: "Liquidity", render: (x) => <span title={x.liquidity_note}><Pill tone={liqTone(x.liquidity)}>{x.liquidity}</Pill></span> },
     { key: "sm", label: account.toUpperCase() === "SMSF" ? "SMSF (this account)" : "SMSF", render: (x) => <span title={x.smsf_note}><Pill tone={smsfTone(x.smsf)}>{x.smsf}</Pill></span> },
   ], [account]);
@@ -100,7 +100,7 @@ export function StructureDetail({ row, account, prefer }: { row: StructRow; acco
             <div className="panel">
               <div className="ph"><h3>{s.name} {pane === "playbook" && hasPb ? "playbook" : pane === "stage" ? "to Stage" : "payoff"}<Info text="Payoff: profit or loss at the first expiry across prices. Later-dated legs use Black-Scholes, so diagonals are a model, not a quote. Playbook: the hub's rule next to an outside teacher's (reference text)." /></h3>
                 <span style={{ display: "flex", gap: 6, alignItems: "center" }}><ITabs<"payoff" | "playbook" | "stage"> items={[{ id: "payoff", label: "Payoff" }, ...(hasPb ? [{ id: "playbook" as const, label: "Playbook" }] : []), { id: "stage", label: "Stage" }]} value={pane} onChange={setPane} />{s.estimated && <Tag kind="model" />}</span></div>
-              {pane === "stage" ? <StageCard ticker={row.cs.ticker} card={{ ...s, caution: s.extra?.verdict }} account={account} /> : pane === "playbook" && hasPb ? <PlaybookView where="stocks" scope={s.key} /> : <div className="sd-pay">
+              {pane === "stage" ? <StageCard ticker={row.cs.ticker} card={s} account={account} /> : pane === "playbook" && hasPb ? <PlaybookView where="stocks" scope={s.key} /> : <div className="sd-pay">
               {s.payoff ? <PayoffChart x={s.payoff.x} y={s.payoff.y} spot={s.spot} breakevens={s.breakevens ?? []} height={190} /> : <div className="muted">Payoff not available for this card.</div>}
               <div>
               <div className="sd-cards" style={{ display: "grid", gap: 6, marginTop: 6 }}>

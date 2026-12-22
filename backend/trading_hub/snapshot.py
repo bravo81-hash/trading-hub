@@ -52,7 +52,8 @@ class Snapshot:
         self.vol: dict = {}
         self.readiness: dict = {}
         self.gates: dict = {}
-        self.families: list[dict] = []
+        self.families: list[dict] = []   # what the screens show: paused families are left out
+        self.paused: list[dict] = []     # the paused ones, for the warning on Stage
         self._acct: dict[str, dict] = {}
         self._lock = threading.RLock()
 
@@ -149,8 +150,9 @@ def _fill(st, snap: Snapshot, store, blob, V: dict, now: datetime) -> Snapshot:
     front = next((g for g in board._a14_vol_gates(store, blob, V) if g["name"] == "VIX9D/VIX"), None)
     snap.gates = {"ts": ts, "soft": soft, "front": front}
     ok_rd = rd if isinstance(rd, dict) and not rd.get("missing") else None
-    paused = ("cal",) if ((st.settings or {}).get("index") or {}).get("pause_calendars", True) else ()
-    snap.families = C.families(ok_rd, ts, soft, front, paused)
+    fams = C.families(ok_rd, ts, soft, front, C.paused(st.settings))
+    snap.families = [f for f in fams if not f.get("paused")]
+    snap.paused = [f for f in fams if f.get("paused")]
     return snap
 
 
@@ -238,6 +240,7 @@ def for_account(st, account: str | None, now: datetime | None = None, snap: Snap
     """{board, check, cards, verdict} for one account picker value, computed once per snapshot. ``seen``: a page asked
     (not the background build), so this account is built ahead next time."""
     from trading_hub.index import board
+    from trading_hub.session import check as C
     from trading_hub.session import service as SV
     snap = snap or get(st, now)
     a = _akey(account)
@@ -260,7 +263,7 @@ def for_account(st, account: str | None, now: datetime | None = None, snap: Snap
             b = {"status": "missing", "why": f"{type(e).__name__}: {e}", "rows": []}
         fams = SV.with_engine(snap.families, b.get("verdicts"))   # 13 Dec (sync audit #1): FLY's yes/no on each family
         chk = {**chk, "families": fams}
-        cards = SV.cards_for(b, chk["verdict"], fams, snap.readiness)
+        cards = SV.cards_for(b, chk["verdict"], fams, snap.readiness, C.paused(st.settings))
         final = SV.final_verdict(chk["verdict"], cards, chk["window"]["open"])
         if b.get("context") is not None:
             b["context"]["families"] = fams
@@ -337,14 +340,10 @@ def entry_warning(st, source: str, symbol: str, strategy: str | None, account: s
     {level: "stand_aside" | "unknown", text}, or None when it is fine. 22 Dec 2026, his choice: warn, never refuse.
     A verdict that can't be read is said so, never taken as fine."""
     try:
+        if source == "stocks":   # no stock structure carries a VIX rule (the jade lizard was the last, removed 22 Dec 2026)
+            return None
         snap = get(st)
-        if source == "stocks":   # only the VIX-gated structures have a rule of their own
-            from trading_hub.stocks import desk_study
-            g = desk_study.gate(str(strategy), snap.gates, snap.vol)
-            if g is None or g["status"] == "pass":
-                return None
-            return {"level": "stand_aside" if g["status"] == "block" else "unknown", "text": g["text"]}
-        fam = next((f for f in snap.families if f.get("family") == ENTRY_FAMILY.get(str(strategy))), None)
+        fam = next((f for f in (*snap.families, *snap.paused) if f.get("family") == ENTRY_FAMILY.get(str(strategy))), None)
         own, day = _family_warning(fam, symbol), _day_warning(snap, account)
         return next((w for w in (own, day) if w and w["level"] == "stand_aside"), own or day)
     except Exception:  # noqa: BLE001 - said on the ticket, never a refusal
