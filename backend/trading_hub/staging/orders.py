@@ -173,8 +173,9 @@ def already_open(ib, ref: str) -> bool:
 def outcome(trade) -> tuple[str, str]:
     """("rejected" | "accepted" | "waiting", TWS's words) for a placed order.
 
-    ib_async starts every order at PendingSubmit itself, so that alone says nothing. TWS has the order once it reports
-    it back (openOrder, a permId or another status). An error that ends the order sets it to Cancelled; warnings
+    ib_async starts every order at PendingSubmit itself, so that alone says nothing. TWS reports an order back (openOrder,
+    a permId or another status) only once it is transmitted: IBKR's guide says an untransmitted one "can't be viewed"
+    from the API. So "waiting" is the normal answer for a staged order (all four tickets of 22 Dec 2026), not a fault. An error that ends the order sets it to Cancelled; warnings
     (order still live) set ValidationError. Inactive counts as a rejection only with an error beside it."""
     st = getattr(trade, "orderStatus", None)
     status = str(getattr(st, "status", "") or "")
@@ -185,3 +186,35 @@ def outcome(trade) -> tuple[str, str]:
             or getattr(trade, "serverOrder", None) is not None):
         return "accepted", said or status
     return "waiting", said or status
+
+
+def _filled(fills: list, lots: int, combo: dict) -> bool | None:
+    """Whether the executions of one combo cover all of it: True, False (some), None (none). TWS reports a combo as the bag
+    itself and as each of its legs; either one is enough."""
+    from math import gcd
+    qtys = [abs(int(lg["qty"])) for lg in combo["legs"]]
+    if not fills:
+        return None
+    bag = [float(f.execution.cumQty or 0) for f in fills if f.contract.secType == "BAG"]
+    if bag and max(bag) >= lots * gcd(*qtys):
+        return True
+    legs: dict[int, float] = {}
+    for f in fills:
+        if f.contract.secType != "BAG":
+            legs[f.contract.conId] = max(legs.get(f.contract.conId, 0.0), float(f.execution.cumQty or 0))
+    return sum(legs.values()) >= lots * sum(qtys)
+
+
+def progress(trade, fills: list, lots: int, combo: dict) -> str | None:
+    """What became of one staged combo: filled · part · cancelled · working · waiting (for Transmit). None when this
+    connection knows nothing about it (staged before a restart, and no fill today). Reads only."""
+    done = _filled(fills, lots, combo)
+    if done:
+        return "filled"
+    if trade is not None and str(trade.orderStatus.status) == "Filled":
+        return "filled"
+    if done is False:   # also when the rest was cancelled: what did fill must stay in sight
+        return "part"
+    if trade is None:
+        return None
+    return {"rejected": "cancelled", "accepted": "working", "waiting": "waiting"}[outcome(trade)[0]]

@@ -1,7 +1,7 @@
 // Today's list (src/tabs/today/list.ts): nothing he must act on is left out, "Next" always goes to what is still open.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { allItems, buildList, fitList, leftOf, newAt, nextOf, rowOf, tradeAt, type Inputs } from "../src/tabs/today/list.ts";
+import { allItems, buildList, closingTicket, fitList, inTws, leftOf, newAt, nextOf, rowOf, tradeAt, type Inputs } from "../src/tabs/today/list.ts";
 
 const trade = (id: number, act: string, over: object = {}) => ({ key: `MGN#${id}`, id: `MGN#${id}`, name: `Trade ${id}`, account: "MGN", pnl_now: 100 * id, plan: { act, label: act, why: `why ${id}` }, log: null, ...over });
 const card = (id: string, state: string, over: object = {}) => ({ id, label: id.toUpperCase(), state, why: "gate", size: "Half size", row: { id: `${id}-1`, sym: "SPX", kind: "BWB", expiry: "22 Jan 27", strikes: "1 / 2 / 3", score: 70 }, ...over });
@@ -89,4 +89,21 @@ test("a long list keeps what is to do and the row he is on, and counts the rest"
   assert.ok(shown.some((i) => i.at === at));
   assert.equal(shown.filter((i) => i.state === "todo").length, 6);
   assert.equal(rowOf(allItems(f), at) >= 0, true);
+});
+
+test("a staged ticket says what became of its orders, and one that was cancelled frees the trade", () => {
+  const t = (orders: (string | null)[] | undefined, over = {}) => ({ id: 8, closing: true, name: "Close Trade 1", status: "staged", account: "MGN", symbol: "SPX", created: "2026-12-22T15:10:00-05:00", result: { orders }, ...over });
+  assert.equal(inTws(t(["filled", "filled"]))!.text, "filled");
+  assert.equal(inTws(t(["filled", "waiting"]))!.text, "press Transmit (1 of 2)");
+  assert.equal(inTws(t(["filled", "working"]))!.id, "working");
+  assert.equal(inTws(t(undefined)), null);
+  assert.equal(inTws(t(["filled", null])), null);      // one of them unknown: no claim about the ticket
+  const stage = (x: unknown) => buildList(base({ tickets: { tickets: [x] } }))[3].items.find((i) => i.label === "Stage")!.right!.text;
+  assert.deepEqual([stage(t(["waiting"])), stage(t(["filled"])), stage(t(undefined))], ["1 to transmit", "1 filled", "1 in TWS"]);
+  assert.equal(buildList(base({ tickets: { tickets: [t(["filled", "waiting"])] } }))[1].items[0].right!.text, "transmit");
+  const row = { name: "Trade 1", account: "MGN" };
+  assert.equal(closingTicket([t(["filled"])], row)?.id, 8);
+  assert.equal(closingTicket([t(["cancelled"])], row), null);
+  const look = (x: unknown) => buildList(base({ tickets: { tickets: [x] } }))[3].items.some((i) => i.pill?.text === "Look");
+  assert.deepEqual([look(t(["filled"], { result: { orders: ["filled"], unconfirmed: false } })), look(t(undefined, { result: { unconfirmed: true } }))], [false, true]);
 });

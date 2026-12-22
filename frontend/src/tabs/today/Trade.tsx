@@ -17,7 +17,7 @@ import { EditPlan } from "../risk/trades/Plans";
 import { RatioPill, type IvRatio } from "../risk/trades/TimeSpreads";
 import { Foot, useToday, type Q } from "./ctx";
 import { useStepKeys } from "./keys";
-import { ACT, closingTicket, ticketAt } from "./list";
+import { ACT, closingTicket, inTws, ticketAt } from "./list";
 import { Decide } from "./Stock";
 
 const MARKS: Record<string, { tone: Tone; label: string; why: string }> = {
@@ -107,7 +107,7 @@ function Work({ r, warn }: { r: J; warn: ReactNode }) {
         {r.id != null && <SpreadRatio id={String(r.id)} tick={refreshTick} />}
       </div>
       <div style={{ gridColumn: "1 / -1" }}><Foot>
-        {note == null && t && <button className="go grn" onClick={() => open(ticketAt(t.id))}>Ticket #{t.id} is on Stage: {t.status === "new" ? "confirm it" : t.status} →</button>}
+        {note == null && t && <button className="go grn" onClick={() => open(ticketAt(t.id))}>Ticket #{t.id} is on Stage: {t.status === "new" ? "confirm it" : inTws(t)?.text ?? t.status} →</button>}
         {note == null && canStage && !(r.log && r.log.status !== "open") && <CloseToStage key={r.key} t={g.data!} main={act.tone === "r"} />}
         <Decide was={r.log && r.log.status !== "open" ? r.log : null} note={note} setNote={setNote} put={log} main={!t && !(canStage && act.tone === "r")} doneText={p.act === "exit" || p.act === "close" ? "✓ Closed in TWS" : "✓ Dealt with"} />
         {note == null && <button className="btn" onClick={() => openDrawer({ title: r.name, sub: "its exit plan", body: <EditPlan k={r.key} onSaved={() => { closeDrawer(); changed(); }} /> })}>Change plan</button>}

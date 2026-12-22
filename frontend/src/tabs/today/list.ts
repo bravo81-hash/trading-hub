@@ -41,10 +41,31 @@ const money = (x: number | null | undefined) => (x == null || !Number.isFinite(x
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const LIVE = new Set(["new", "confirmed", "staging", "staged"]);
 
+/** What became of a staged ticket, from what TWS tells the staging process about each of its orders (one per combo). The
+ *  least finished one speaks for the ticket. TWS says nothing about an order it holds with transmit off, so that is
+ *  "press Transmit". Null when nothing is known (staged before the hub kept this). */
+type InTws = { id: string; tone: Tone; text: string; short: string };   // short: beside a trade's name in the list
+const ORDER: InTws[] = [
+  { id: "dropped", tone: "r", text: "dropped by TWS", short: "dropped" }, { id: "waiting", tone: "a", text: "press Transmit", short: "transmit" },
+  { id: "cancelled", tone: "n", text: "cancelled in TWS", short: "cancelled" }, { id: "part", tone: "a", text: "part filled", short: "part filled" },
+  { id: "working", tone: "b", text: "working in TWS", short: "working" }, { id: "filled", tone: "g", text: "filled", short: "filled" }];
+export function inTws(t: J): InTws | null {
+  const os: (string | null)[] = t.status === "staged" ? t.result?.orders ?? [] : [];
+  if (!os.length || os.some((o) => o == null)) return null;
+  const worst = ORDER.find((o) => os.includes(o.id));
+  if (!worst) return null;
+  const n = os.filter((o) => o === worst.id).length;
+  return n < os.length ? { ...worst, text: `${worst.text} (${n} of ${os.length})` } : worst;
+}
+/** Every order of this ticket was cancelled or dropped: it no longer stands for the trade, so he can send it again. */
+const dead = (t: J) => { const os: string[] = t.status === "staged" ? t.result?.orders ?? [] : []; return os.length > 0 && os.every((o) => o === "cancelled" || o === "dropped"); };
+const onStage = (t: J) => LIVE.has(t.status) && !dead(t);
+const where = (t: J): { tone: Tone; text: string } => { const w = inTws(t); return w ? { tone: w.tone, text: w.short } : { tone: "a", text: "on Stage" }; };
+
 /** The live Stage ticket that closes this trade, or opens this structure (the names send.tsx gives them). */
-export const closingTicket = (tickets: J[], r: J): J | null => tickets.find((t) => t.closing && t.account === r.account && t.name === `Close ${r.name}` && LIVE.has(t.status)) ?? null;
+export const closingTicket = (tickets: J[], r: J): J | null => tickets.find((t) => t.closing && t.account === r.account && t.name === `Close ${r.name}` && onStage(t)) ?? null;
 export const openingTicket = (tickets: J[], row: J, account: string): J | null =>
-  tickets.find((t) => !t.closing && t.account === account && t.symbol === row.sym && t.name === `${row.kind} ${row.sym} ${row.strikes}` && LIVE.has(t.status)) ?? null;
+  tickets.find((t) => !t.closing && t.account === account && t.symbol === row.sym && t.name === `${row.kind} ${row.sym} ${row.strikes}` && onStage(t)) ?? null;
 /** Tickets made in this session: yesterday's staged orders are gone from TWS and are not today's work. */
 export const todays = (tickets: J | null, day: string | null): J[] => ((tickets?.tickets ?? []) as J[]).filter((t) => t.status === "new" || t.status === "confirmed" || t.status === "staging" || (day != null && String(t.created).slice(0, 10) === day));
 
@@ -74,7 +95,7 @@ function trades(x: Inputs, tk: J[]): Section {
     const said = flagged.length ? `From your phone: “${flagged[0].text || "look at this in the last hour"}”. ` : "";
     return { at: tradeAt(r.key), label: `${r.name}${x.account === "All" ? ` · ${r.account}` : ""}`, state: st, note: flagged.length > 0,
       pill: flagged.length && r.plan.act === "hold" ? { tone: "b", text: "Flag" } : { tone: act.tone, text: act.label },
-      right: st === "done" ? { tone: "n", text: `${r.log.status === "done" ? "done" : "skipped"} ${hm(r.log.ts)}` } : t ? { tone: "a", text: "on Stage" }
+      right: st === "done" ? { tone: "n", text: `${r.log.status === "done" ? "done" : "skipped"} ${hm(r.log.ts)}` } : t ? where(t)
         : { tone: r.plan.unverified ? "n" : r.pnl_now > 0 ? "g" : r.pnl_now < 0 ? "r" : "n", text: `${money(r.pnl_now) ?? "no P&L"}${r.plan.unverified ? " ?" : ""}` },
       why: `${said}${st === "done" && r.log.note ? `${r.log.note}` : r.plan.why}` };
   };
@@ -111,7 +132,7 @@ function fresh(x: Inputs, tk: J[]): Section {
     const log = c.row ? logs[c.row.id] : null, t = c.row ? openingTicket(tk, c.row, x.account) : null, passed = log?.status === "passed" || log?.status === "dropped";
     items.push({ at: newAt(c.id), label: c.label, state: log || t ? "done" : "todo", why: c.row ? `${c.row.sym} ${c.row.expiry} ${c.row.strikes}${c.size ? ` · ${c.size}` : ""}` : c.why,
       pill: { tone: c.state === "pass" ? "g" : c.state === "wait" ? "a" : "r", text: c.state === "pass" ? "Pass" : c.state === "wait" ? "Wait" : "Fail" },
-      right: t ? { tone: "a", text: "on Stage" } : passed ? { tone: "n", text: "not today" } : log ? { tone: "n", text: log.status === "placed" ? "placed" : "in orders" } : c.row && !c.row.stale ? { tone: "g", text: `score ${c.row.score}` } : undefined });
+      right: t ? where(t) : passed ? { tone: "n", text: "not today" } : log ? { tone: "n", text: log.status === "placed" ? "placed" : "in orders" } : c.row && !c.row.stale ? { tone: "g", text: `score ${c.row.score}` } : undefined });
   }
   for (const r of ((x.bounce?.rows ?? []) as J[]).filter((r) => r.action === "enter" || r.action === "exit"))
     items.push({ at: "today/bounce", label: `${r.ticker} bounce`, state: x.seen.has("today/bounce") ? "done" : "todo", why: r.action === "enter" ? "The oversold bounce fires on today's bar." : "The bounce trade ends today: close it in the last hour.",
@@ -131,11 +152,12 @@ function finish(x: Inputs, tk: J[]): Section {
       why: t.status === "new" ? "Waits for your tick and the typed symbol. Nothing is in TWS yet." : t.status === "failed" ? "TWS did not take every order." : "TWS did not confirm every order: look there first.", right: { tone: "n", text: `#${t.id}` } });
   }
   const orders = ((x.wrap?.entries ?? []) as J[]).filter((e) => e.kind === "entry" && e.status === "to_place");
-  const byHand = orders.filter((e) => !tk.some((t) => !t.closing && LIVE.has(t.status) && t.account === e.account && t.name === e.data?.ticket));   // sent to Stage after all
+  const byHand = orders.filter((e) => !tk.some((t) => !t.closing && onStage(t) && t.account === e.account && t.name === e.data?.ticket));   // sent to Stage after all
   if (byHand.length) items.push({ at: "today/finish", label: plural(byHand.length, "order") + " to place", state: "todo", why: byHand.map((e) => e.label).join(" · "), pill: { tone: "a", text: "Place" } });
-  const waits = tk.filter((t) => t.status === "new").length, staged = tk.filter((t) => t.status === "staged").length, going = tk.filter((t) => t.status === "confirmed" || t.status === "staging").length;
+  const waits = tk.filter((t) => t.status === "new").length, staged = tk.filter((t) => t.status === "staged"), going = tk.filter((t) => t.status === "confirmed" || t.status === "staging").length;
+  const press = staged.filter((t) => (t.result?.orders ?? []).includes("waiting")).length;
   items.push({ at: "today/stage", label: "Stage", state: "info", why: x.staging ? "Every ticket and what TWS did with it. You press Transmit in TWS." : "Staging is switched off: copy each order into TWS.",
-    right: !x.staging ? { tone: "n", text: "off" } : waits ? { tone: "a", text: `${waits} to confirm` } : going ? { tone: "b", text: `${going} going to TWS` } : staged ? { tone: "g", text: `${staged} in TWS` } : { tone: "n", text: "empty" } });
+    right: !x.staging ? { tone: "n", text: "off" } : waits ? { tone: "a", text: `${waits} to confirm` } : going ? { tone: "b", text: `${going} going to TWS` } : press ? { tone: "a", text: `${press} to transmit` } : staged.length ? { tone: "g", text: staged.every((t) => inTws(t)?.id === "filled") ? `${staged.length} filled` : `${staged.length} in TWS` } : { tone: "n", text: "empty" } });
   const day = x.wrap?.day;
   const open = ((x.wrap?.ends ?? []) as J[]).filter((e) => e.state !== "ok").length;
   items.push({ at: "today/finish", label: "Finish the day", state: day?.finished ? "done" : "todo", why: day?.finished ? `Finished at ${hm(day.finished)} ET.` : "What is still open, the day's log, and the book before and after.",

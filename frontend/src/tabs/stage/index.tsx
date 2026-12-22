@@ -9,11 +9,13 @@ import { useGet, type J } from "../market/data";
 import { Legs } from "../index/common";
 import { EntryWarning, WeakLegs } from "../index/send";
 import { Foot, useToday } from "../today/ctx";
-import { ticketAt } from "../today/list";
+import { inTws, ticketAt } from "../today/list";
 
 const TONE: Record<string, Tone> = { new: "b", confirmed: "a", staging: "a", staged: "g", failed: "r", cancelled: "n", expired: "n" };
 const POLL_MS = 5000;
 const etToday = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+/** The status word: for a staged ticket what TWS says became of its orders, when it has said it. */
+const word = (t: J): { tone: Tone; text: string } => inTws(t) ?? { tone: t.status === "staged" && t.result?.unconfirmed ? "a" : TONE[t.status] ?? "n", text: t.status };
 const old = (t: J) => t.status === "staged" && String(t.created).slice(0, 10) < etToday();
 
 export default function StageTab() {
@@ -25,8 +27,8 @@ export default function StageTab() {
   useEffect(() => { const id = window.setInterval(() => { if (!document.hidden) refresh(); }, POLL_MS); return () => window.clearInterval(id); }, []);
   const cols: Column<J>[] = [
     { key: "id", label: "#", align: "r", render: (t) => t.id },
-    { key: "st", label: "Status", render: (t) => <>{old(t) ? <span title="Staged on an earlier day. TWS drops orders that were not transmitted, so look in TWS for what became of it."><Pill tone="n">staged earlier</Pill></span>
-      : <Pill tone={t.status === "staged" && t.result?.unconfirmed ? "a" : TONE[t.status] ?? "n"}>{t.status}</Pill>}{t.closing ? <span className="muted"> close</span> : null}</> },
+    { key: "st", label: "Status", render: (t) => <>{old(t) && inTws(t)?.id !== "filled" ? <span title="Staged on an earlier day. TWS drops orders that were not transmitted, so look in TWS for what became of it."><Pill tone="n">staged earlier</Pill></span>
+      : <Pill tone={word(t).tone}>{word(t).text}</Pill>}{t.closing ? <span className="muted"> close</span> : null}</> },
     { key: "n", label: "Ticket", render: (t) => <span><b>{t.name}</b> <span className="muted">{t.symbol}{t.source === "stocks" ? " · Stocks" : ""} · {t.combos.length} combo{t.combos.length > 1 ? "s" : ""}</span>{t.checks?.warning?.level === "stand_aside" && <span title={t.checks.warning.text} style={{ marginLeft: 6 }}><Pill tone="r">stand aside</Pill></span>}</span> },
     { key: "a", label: "Account", render: (t) => t.account },
     { key: "q", label: "Lots", align: "r", render: (t) => t.quantity },
@@ -79,7 +81,7 @@ export function Ticket({ first, done }: { first: J; done: () => void }) {
   };
   return (
     <div style={{ fontSize: 12.5 }}>
-      <p><Mode d={live} /> · account {t.account} · {t.quantity} lot{t.quantity > 1 ? "s" : ""}{t.closing ? " · closing" : ""} · <Pill tone={TONE[t.status] ?? "n"}>{t.status}</Pill></p>
+      <p><Mode d={live} /> · account {t.account} · {t.quantity} lot{t.quantity > 1 ? "s" : ""}{t.closing ? " · closing" : ""} · <Pill tone={word(t).tone}>{word(t).text}</Pill></p>
       {!t.closing && (t.status === "new" ? <EntryWarning source={t.source} symbol={t.symbol} strategy={t.strategy} account={t.account} saved={t.checks?.warning} />
         : t.checks?.warning && <Banner tone={t.checks.warning.level === "stand_aside" ? "r" : "a"} title={t.checks.warning.text} />)}
       {t.combos.map((c: J, i: number) => (
