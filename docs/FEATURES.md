@@ -164,6 +164,7 @@ Live vs project copies (Grok, 2 Dec): no live code file is newer than the 2 Dec 
 | G16 | Controls: scan list selector (long / bear / dc / wash / wk / all), "step back N bars" slider, Options filter popover (chart states, hide tickers I hold), "only 6+ of 7" toggle | PV `app.py:342,432,836-838,910` | |
 | G17 | Strategy map (6 Dec 2026): stocks = chart state × IV regime from the structurer's own plan(), index = VIX/VIX3M × VIX9D/VIX gates; live marker + 4-session trail; sub-tab on Stocks and Index | new (Gemini notes idea, Bhavik picked the mock) | Heuristic placement; index gates validated. |
 | G18 | Triple oversold bounce (19 Dec 2026): SPY/QQQ/IWM, close > 200-day, 50-day rising, %B < 0.10, RSI(2) < 10, %K(14) < 20; ~30 DTE call debit spread, exit RSI(2) > 70 or 10 days; Stocks → Bounce, Session → Enter line, rule book, playbook | `stocks/bounce.py`, `/api/stocks/bounce`, `Bounce.tsx` | Research `docs/research/BOUNCE.md`; option prices are model. |
+| G19 | Where a held stock trade stands (23 Dec 2026, new): per open ONE trade on a held stock/ETF, total P&L and breakeven with past rolls included, days left, and which of the hub's own exit rules (`exits.STRUCTURE_RULES`) has fired on live marks. Stocks → Held & rolls, Session → Brief, phone Book → Stocks (also shows the earnings, ex-dividend and in-the-money put warnings) | hub `stocks/trade_stand.py` | Judgement rules, not backtested. Shown beside the 50-day status, never changes it. No market mid, no entry price or a leg IBKR no longer holds = missing. |
 
 ### H. Rules, plans and daily actions
 

@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { day, greek, money, num, pct, pnl, signClass } from "../ui/fmt";
 import { Chart, css } from "./chart";
 import type { J } from "./data";
-import { arr, isNum, lots, obj, short, tradeTitle } from "./h";
+import { ago, arr, isNum, lots, obj, short, tradeTitle } from "./h";
 import { Bullet, Card, Chip, Dot, MISSING, Paged, Pills, Sheet, Stat, useSub } from "./ui";
 
 type P = { d: J; wide: boolean; onNote: (ref: string, kind?: "note" | "flag") => void };
@@ -227,21 +227,71 @@ function Ladder({ r }: { r: J }) {
   );
 }
 
+const RULE_TONE: Record<string, string> = { fired: "act", soon: "warn", ok: "n", missing: "n" };
+const prices = (xs: unknown) => (arr(xs).length ? arr(xs).map((x) => num(x as unknown as number, 2)).join(" / ") : null);
+
+/** One held trade: P&L and breakeven with past rolls in, then the hub's exit rules, fired ones first. */
+function Stand({ t }: { t: J }) {
+  const be = prices(t.breakeven), open = prices(t.breakeven_open);
+  return (
+    <div className="stand">
+      <div className="tr-top"><b>{t.shape}</b><span className="dim tiny">{t.account} · {num(t.dte)} days left{isNum(t.long_dte) ? `, long leg ${num(t.long_dte)}` : ""}</span></div>
+      <div className="stats3">
+        <Stat k="Total P&L" v={pnl(t.pnl)} cls={signClass(t.pnl)} sub={isNum(t.pnl_pct) ? `${pct(t.pnl_pct, true, 0)} of margin` : undefined} />
+        <Stat k="Already realised" v={pnl(t.realised)} cls={signClass(t.realised)} />
+        <Stat k="Breakeven" v={be} sub={be && open && be !== open ? `${open} before rolls` : undefined} />
+      </div>
+      {t.why && <div className="am tiny">No P&L: {t.why}.</div>}
+      <ul className="rules">{arr(t.checks).map((c) => <li key={c.id}><Dot t={RULE_TONE[c.state]} /><span>{c.text}</span></li>)}</ul>
+    </div>
+  );
+}
+
+function HeldSheet({ r, d }: { r: J; d: J }) {
+  const [k, setK] = useState(0);
+  const ts = arr(r.trades), t = ts[Math.min(k, ts.length - 1)];
+  const warns = [...arr(r.flags), ...arr(r.warnings)];
+  const [tab, setTab] = useState<"stand" | "warn">("stand");
+  return (
+    <div className="col">
+      <div className="rowx"><Chip t={r.status}>{r.label ?? r.status}</Chip><span className="dim tiny">{r.why}</span></div>
+      <Pills value={tab} on={setTab} options={[{ id: "stand", label: "Where it stands" }, { id: "warn", label: "Warnings", n: warns.length }]} />
+      {tab === "stand" && <>
+        {ts.length > 1 && <Pills value={String(ts.indexOf(t))} on={(v) => setK(Number(v))} options={ts.map((x, i) => ({ id: String(i), label: x.shape }))} />}
+        {t ? <Stand t={t} /> : <div className="pempty">{d.stocks?.trades_why ?? "No open option trade on this ticker in the ONE report."}</div>}
+        {t && <div className="dim tiny">The hub's own rules, judgement not backtested{d.stocks?.marks_at ? ` · prices ${ago(d.stocks.marks_at)}` : ""}{t.delayed ? ", not live" : ""}</div>}
+      </>}
+      {tab === "warn" && (warns.length ? <ul className="rules">{warns.map((w, i) => <li key={i}><Dot t={w.level === "missing" ? "n" : "act"} /><span>{w.text}</span></li>)}</ul>
+        : <div className="pempty">No earnings, ex-dividend or in-the-money put warnings.</div>)}
+    </div>
+  );
+}
+
 function Stocks({ d, wide }: P) {
+  const [sel, setSel] = useState<string | null>(null);
   const rows = arr(d.stocks?.held);
   const order: Record<string, number> = { act: 0, review: 1, hold: 2 };
   rows.sort((a, b) => (order[a.status] ?? 3) - (order[b.status] ?? 3));
+  const cur = rows.find((r) => r.ticker === sel);
+  const fired = (r: J) => arr(r.trades).filter((t) => t.state === "fired").length;
+  const warns = (r: J) => arr(r.flags).length + arr(r.warnings).filter((w) => w.level === "warn").length;
+  const counts = Object.entries(obj(d.stocks?.held_counts)).filter(([k]) => k !== "warn" && k !== "rules");
   return (
     <div className="col fill">
-      <div className="rowx">{Object.entries(obj(d.stocks?.held_counts)).map(([k, v]) => <Chip key={k} t={k}>{k} {String(v)}</Chip>)}<span className="dim tiny">{d.stocks?.held_at ?? ""}</span></div>
+      <div className="rowx">{counts.map(([k, v]) => <Chip key={k} t={k}>{k} {String(v)}</Chip>)}<span className="dim tiny">{d.stocks?.held_at ?? ""}</span></div>
       <Paged items={rows} rowH={wide ? 96 : 104} cols={wide ? 2 : 1} render={(r) => (
-        <div key={r.ticker} className={`srow s-${r.status}`}>
+        <div key={r.ticker} className={`srow s-${r.status}`} role="button" onClick={() => setSel(r.ticker)}>
           <div className="tr-top"><b>{r.ticker}</b><Chip t={r.status}>{r.label ?? r.status}</Chip><span className="num">{num(r.close, 2)}</span></div>
           <Ladder r={r} />
-          <div className="dim tiny clamp2">{arr(r.structures).join(", ")} · {r.why}</div>
+          <div className="sfoot">
+            {fired(r) > 0 && <Chip t="act">Rule fired</Chip>}
+            {warns(r) > 0 && <Chip t="warn">⚠ {warns(r)}</Chip>}
+            <span className={`dim tiny ${fired(r) || warns(r) ? "one" : "clamp2"}`}>{arr(r.structures).join(", ")} · {r.why}</span>
+          </div>
         </div>
       )} empty="No held stock or ETF positions in the PC copy." />
       <div className="dim tiny">{d.stocks?.held_basis ?? ""}</div>
+      <Sheet open={!!cur} onClose={() => setSel(null)} title={cur?.ticker ?? ""}>{cur && <HeldSheet key={cur.ticker} r={cur} d={d} />}</Sheet>
     </div>
   );
 }

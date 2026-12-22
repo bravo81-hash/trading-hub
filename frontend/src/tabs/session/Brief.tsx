@@ -58,6 +58,8 @@ export function Brief() {
     ...(recon?.ghost_trades?.length ? [{ tone: "a" as Tone, title: "Ghost trades", body: `${recon.ghost_trades.length} trade(s) in ONE with no IBKR position` }] : []),
     ...(held.data?.counts?.act ? [{ tone: "r" as Tone, title: "Stock exits", to: () => go("stocks", "held"),
       body: `${held.data.counts.act} holding${held.data.counts.act > 1 ? "s" : ""} past ${held.data.counts.act > 1 ? "their" : "its"} exit line: ${(held.data.rows as J[]).filter((r) => r.status === "act").map((r) => r.ticker).join(", ")}` }] : []),
+    ...(held.data?.counts?.rules ? [{ tone: "a" as Tone, title: "Stock trades", to: () => go("stocks", "held"),
+      body: `An exit rule has fired on ${(held.data.rows as J[]).filter((r) => (r.trades ?? []).some((t: J) => t.state === "fired")).map((r) => r.ticker).join(", ")}` }] : []),
     ...entry.map((r: J) => ({ tone: "g" as Tone, title: "Entry window", body: `${r.label}: the FLY verdict says ${r.verdict}` })),
   ];
 

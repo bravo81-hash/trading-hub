@@ -565,7 +565,8 @@ def get_held_plans() -> dict:
     from trading_hub.index.service import store_of
     from trading_hub.stocks import exits
     st, S, pos, box = _ctx()
-    out = exits.held_plans(pos, box.get("scan"), S, store_of(st), risk=st.extras.get("risk"), structurer=box.get("structurer"))
+    out = exits.held_plans(pos, box.get("scan"), S, store_of(st), risk=st.extras.get("risk"), structurer=box.get("structurer"),
+                           inputs=risk_inputs.current(st))
     return SV.jsonable({**out, "as_of": (st.extras.get("positions") or {}).get("captured_at")})     # when the holdings were read
 
 

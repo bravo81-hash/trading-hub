@@ -393,11 +393,13 @@ def idea_plan(ticker: str, scan: dict | None, S: dict | None, store, state: str 
 
 
 def held_plans(pos: dict | None, scan: dict | None, S: dict | None, store, now: datetime | None = None,
-               risk: dict | None = None, structurer: dict | None = None) -> dict:
+               risk: dict | None = None, structurer: dict | None = None, inputs: dict | None = None) -> dict:
     """One row per held stock/ETF ticker (index options left out), with drivers. Missing positions are missing, not empty.
     12 Dec: each row also carries `warnings` (earnings / ex-dividend on short legs, held_checks.py). Warnings never
-    change the row's status."""
+    change the row's status. 23 Dec: `trades` = where each ONE trade on the ticker stands (trade_stand.py; `inputs` are the
+    risk inputs). A fired exit rule is counted and shown beside the status, never folded into it."""
     from . import held_checks as HC
+    from . import trade_stand as TS
     if not pos or pos.get("status") not in ("ok", "manual"):
         return {"status": "missing", "why": (pos or {}).get("note") or "Positions not loaded yet."}
     if (scan or {}).get("demo"):       # a demo run's bars are synthetic: they never judge a real holding
@@ -419,11 +421,18 @@ def held_plans(pos: dict | None, scan: dict | None, S: dict | None, store, now: 
         row["drivers"] = drivers(t, None if df is None else df["Close"], get, peers, long=not row.get("short"))
         row["warnings"] = HC.leg_warnings(t, by_t.get(t, []), ev.get(t.upper()), divs, marks, today)
         rows.append(row)
+    stands = TS.by_ticker(inputs, {x["ticker"]: x.get("close") for x in rows}, now)
+    for x in rows:
+        x["trades"] = stands.get(x["ticker"], [])
     order = {"act": 0, "review": 1, "hold": 2, "missing": 3}
     rows.sort(key=lambda x: (order.get(x["status"], 9), x["ticker"]))
     counts = {k: sum(1 for x in rows if x["status"] == k) for k in order}
     counts["warn"] = sum(1 for x in rows if any(w.get("level") == "warn" for w in x.get("warnings") or []))
+    counts["rules"] = sum(1 for x in rows for r in x["trades"] if r["state"] == "fired")
+    have = inputs is not None and not inputs.get("demo")
     return {"status": "ok" if rows else "missing", "why": None if rows else "No stock or ETF positions held.", "rows": rows,
+            "marks_at": inputs.get("as_of") if have else None,
+            "trades_why": None if have else "Trade checks need the ONE report and IBKR's option prices: connect TWS and refresh Risk.",
             "counts": counts, "source": pos.get("source"), "saved_at": pos.get("saved_at"), "date": str(today),
             "basis": "A held long is judged on the 50-day trail (tested); the 20-day-low and 200-day lines are judgement. "
                      "Drivers are context only. Advice: the hub never places an exit."}
