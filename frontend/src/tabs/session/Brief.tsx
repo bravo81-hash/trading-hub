@@ -75,7 +75,7 @@ export function Brief() {
     body: <DeskTrade key={r.key} r={r} text={textByKey[r.key]} /> });
   // A14 worst cases when an A14 id is open; otherwise the whole book on a stress day (both from /api/risk/limits)
   const risk = acctLim?.a14 ? { val: acctLim.a14.worst_pct, lim: acctLim.a14.lim, what: "A14 worst case" }
-    : acctLim?.stress ? { val: acctLim.stress.pct, lim: acctLim.stress.limit, what: `${acctLim.stress.move}% ${acctLim.stress.side ?? "move"} in a day${acctLim.stress.guessed ? ", estimate" : ""}` } : null;
+    : acctLim?.stress ? { val: acctLim.stress.pct, lim: acctLim.stress.limit, what: `${acctLim.stress.move}% ${acctLim.stress.side ?? "move"}${acctLim.stress.guessed ? ", estimate" : " in a day"}` } : null;
 
   const dv = dec.data?.verdict;
   // The whole book against an index move (today's curve), so the empty half of the panel shows the book's shape.

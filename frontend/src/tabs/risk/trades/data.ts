@@ -25,7 +25,7 @@ export type BookResp = Meta & {
   xs: number[]; account: string; total: { today: number[]; dated: number[] }; accounts: Record<string, { today: number[]; dated: number[] }>;
   n_trades: number; unmarked: number; pnl_now: number; day_chg: number | null; day_chg_missing: number; delta_1pct: number; theta: number; vega: number; worst: Worst | null; skipped: string[]; what_if: WhatIf;
 };
-export type GapGrid = { total: number[][]; accounts: { label: string; cells: number[][] | null; unpriced?: number }[] };
+export type GapGrid = { total: number[][]; accounts: { label: string; cells: number[][] | null; unpriced?: number; guessed?: number; legs?: number }[] };
 export type GapResp = Meta & {
   at: string; rows: string[]; gaps: (number | null)[]; vols: (string | number)[]; joint: number[]; beta: number; futures: Record<string, number> | null; futures_ts: string | null; futures_why?: string | null; no_smile?: string[];
   slid: string[]; mode: "strike" | "moneyness"; modes: Record<"strike" | "moneyness", GapGrid>; n_trades: number;

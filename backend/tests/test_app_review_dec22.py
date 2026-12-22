@@ -233,6 +233,8 @@ def test_an_account_that_cannot_be_checked_takes_no_entries_and_does_not_stop_th
     v = C.verdict([one], "Full size")
     assert v["state"] == "no_entries" and v["label"] == "Manage only · data missing"
     assert C.limits(lim, "MGN")["state"] == C.OK
+    both, _ = _check(_fly("SMSF", none), _fly("MGN", none))
+    assert C.limits(both, "All")["state"] == C.MISSING and "MGN: 1 of 3" in C.limits(both, "All")["sub"]
     mixed, _ = _check(_fly("SMSF", none), _fly("MGN", ivs))
     m = C.limits(mixed, "All")
     assert m["state"] == C.FAIL and m["blocks"] and m["value"] == "MGN over a limit · SMSF can't be checked"

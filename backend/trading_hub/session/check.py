@@ -303,7 +303,8 @@ def limits(lim: dict | None, account: str) -> dict:
     # and takes no new entries until its volatilities are back.
     unsure = [a for a in rows if not a.get("over") and (a.get("stress") or {}).get("guessed") and a["stress"].get("limit") is not None]
     if unsure and len(unsure) == len(rows):
-        return _c("limits", "Limits room", MISSING, None, unsure[0].get("reason"), link="risk/limits", asof=age(lim.get("freshness")))
+        why = " · ".join(f"{a.get('label')}: {a.get('reason')}" for a in unsure) if len(rows) > 1 else unsure[0].get("reason")
+        return _c("limits", "Limits room", MISSING, None, why, link="risk/limits", asof=age(lim.get("freshness")))
     names, unknown = [x.get("label") for x in over], [x.get("label") for x in unsure]
     free = [x.get("label") for x in rows if x not in over and x not in unsure]
     val = " · ".join(([f"{', '.join(names)} over a limit"] if names else []) + ([f"{', '.join(unknown)} can't be checked"] if unknown else []))
