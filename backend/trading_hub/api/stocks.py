@@ -536,7 +536,7 @@ def get_screen(lists: str | None = None) -> dict:
     seen = {r["ticker"]: {"verdict": r["verdict"], "best": (r["best"] or {}).get("name"), "at": built.get("at")} for r in built.get("rows") or []}
     held = pos.get("agg") if pos.get("status") != "missing" else None
     return SV.jsonable(quick_screen.screen(store_of(st), S, [x.strip() for x in lists.split(",")] if lists else None,
-                                           gates, vix, held, seen))
+                                           gates, vix, held, seen, box.get("scan")))
 
 
 @router.get("/desk/{ticker}")

@@ -47,7 +47,7 @@ export default function PlansView() {
         info="Each strategy card's exits (target / decide / stop / time stop) applied to every open trade; your saved values win. Click a row to edit its plan. The cards themselves are on the second tab.">
         <State m={data} err={err} />
         {part === "trades" && unpriced.length > 0 && <Banner tone="a" title={`${unpriced.length} open trade${unpriced.length > 1 ? "s" : ""} not priced: no plan shown`}>{unpriced.map((u) => `${u.name} (${u.account}): ${u.why}`).join(" · ")}</Banner>}
-        {part === "trades" && rows && <FitTable columns={cols} rows={rows} rowKey={(r) => r.key} onRowClick={open} empty={unpriced.length ? "No priced trades in this account." : "No open trades in this account."} />}
+        {part === "trades" && rows && <div className="plans-tbl"><FitTable columns={cols} rows={rows} rowKey={(r) => r.key} onRowClick={open} empty={unpriced.length ? "No priced trades in this account." : "No open trades in this account."} /></div>}
       {part === "cards" && data?.cards && (
         <div style={grid("repeat(auto-fill, minmax(200px, 1fr))", 10)}>
           {Object.entries(data.cards).map(([k, c]) => (

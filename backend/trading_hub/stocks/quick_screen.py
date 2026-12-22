@@ -68,6 +68,35 @@ def bars_bulk(store, symbols: list[str], tail: int = 320) -> dict:
     return out
 
 
+def saved_bars(store, S: dict | None, symbols: list[str], scan: dict | None = None, tail: int = 320) -> dict:
+    """{symbol: daily bars} from what the hub already has, never a download: the newest of the last Find ideas scan, the
+    Stocks bar cache it writes, and the market store (that order when equally new, as exits.bars_for). The market store
+    alone holds only the index, sector and held names, so most of a watchlist would be missing."""
+    from trading_hub.stocks import data as D
+    frames = getattr((scan or {}).get("res"), "frames", None) or {}
+    out: dict = {}
+
+    def offer(sym, df) -> None:
+        if df is not None and len(df) >= 60 and (sym not in out or df.index[-1] > out[sym].index[-1]):
+            out[sym] = df.iloc[-tail:] if tail else df
+
+    def behind() -> list[str]:
+        return [s for s in symbols if s not in out or clock.sessions_behind(str(out[s].index[-1])[:10])]
+    keys = {s: list(dict.fromkeys((s, s.replace(".", "-")))) for s in symbols}
+    for s in symbols:
+        for k in keys[s]:
+            offer(s, frames.get(k))
+    if S is not None:
+        for s in behind():
+            for src in ("tws", "yfinance"):
+                for k in keys[s]:
+                    offer(s, D.read_cache(S, src, k))
+    late = behind()
+    for s, df in bars_bulk(store, late, tail).items():
+        offer(s, df)
+    return out
+
+
 def _iv_history(store) -> dict[str, list[tuple[str, float]]]:
     """ticker -> [(date, ATM IV %)], oldest first: the daily Yahoo sweep, the one series kept for every name."""
     out: dict[str, list] = {}
@@ -92,14 +121,14 @@ def _plan(cs, regime: str, gate: dict) -> tuple[list[dict], list[str]]:
 
 
 def screen(store, S: dict, lists: list[str] | None = None, gates: dict | None = None, vix: float | None = None,
-           held: dict | None = None, ideas: dict[str, dict] | None = None) -> dict:
+           held: dict | None = None, ideas: dict[str, dict] | None = None, scan: dict | None = None) -> dict:
     """Every name on `lists` with enough saved bars. `held`: {ticker: ...}, or None when positions aren't loaded (shown as
-    missing, not "none held"). `ideas`: the last Find ideas verdict per ticker."""
+    missing, not "none held"). `ideas`: the last Find ideas verdict per ticker; `scan`: that run's bars."""
     from trading_hub.stocks import regime_gate
     every = watchlists()
     names = [n for n in (lists or DEFAULT_LISTS) if n in every]
     tickers = list(dict.fromkeys(t for n in names for t in every[n]))
-    bars = bars_bulk(store, list(dict.fromkeys(["SPY", *tickers])))
+    bars = saved_bars(store, S, list(dict.fromkeys(["SPY", *tickers])), scan)
     spy = bars.get("SPY")
     ivs, gate = _iv_history(store), regime_gate.verdict(gates)
     rows, missing = [], []

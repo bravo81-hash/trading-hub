@@ -114,6 +114,32 @@ def test_quick_screen_reads_saved_bars_only(client, monkeypatch):
     assert r["iv"] is None and r["idea"] is None and len(r["spark"]) > 20
 
 
+def test_quick_screen_uses_the_bars_find_ideas_saved(client):
+    """22 Dec 2026: the market store holds only a few dozen names; the scan's bar cache holds the rest of the watchlists."""
+    from types import SimpleNamespace
+
+    from trading_hub.index.service import store_of
+    from trading_hub.stocks import data as D
+    from trading_hub.stocks import demo
+    from trading_hub.stocks import quick_screen as QS
+    from trading_hub.stocks.service import settings_for
+    st = state.get()
+    S, store = settings_for(st.settings), store_of(st)
+    old, new = demo.random_walk(seed=5, start=80), demo.random_walk(seed=6, start=120)
+    _seed_bars(["AAPL"])
+    D.write_cache(S, "tws", "NVDA", new)
+    D.write_cache(S, "yfinance", "BRK-B", old)
+    D.write_cache(S, "tws", "AAPL", old.iloc[:-30])                    # older than the store's copy: the newer one wins
+    got = QS.saved_bars(store, S, ["AAPL", "NVDA", "BRK.B", "XOM"])
+    assert set(got) == {"AAPL", "NVDA", "BRK.B"}
+    assert got["AAPL"].index[-1] == QS.bars_bulk(store, ["AAPL"])["AAPL"].index[-1]
+    scan = {"res": SimpleNamespace(frames={"XOM": old})}
+    assert "XOM" in QS.saved_bars(store, S, ["XOM"], scan)
+    d = client.get("/api/stocks/screen?lists=Liquid 100").json()
+    assert "NVDA" in {r["ticker"] for r in d["rows"]} and "XOM" in d["no_bars"]
+    assert client.get("/api/stocks/desk/NVDA").json()["status"] == "ok"
+
+
 def test_quick_screen_follows_the_shared_jade_gate_and_the_last_ideas():
     from trading_hub.stocks import quick_screen as QS
 

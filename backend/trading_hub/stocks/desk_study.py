@@ -325,7 +325,7 @@ def profile(st, ticker: str, strategy: str | None = None, account: str | None = 
     if strategy is not None and strategy not in STRATEGIES:
         return {"status": "missing", "why": f"unknown strategy {strategy}", "ticker": ticker}
     S = settings_for(st.settings)
-    df = QS.bars_bulk(store_of(st), [ticker]).get(ticker)
+    df = QS.saved_bars(store_of(st), S, [ticker], (st.extras.get("stocks") or {}).get("scan")).get(ticker)
     if df is None:
         return {"status": "missing", "why": f"No saved daily bars for {ticker}: Find ideas saves them", "ticker": ticker}
     try:

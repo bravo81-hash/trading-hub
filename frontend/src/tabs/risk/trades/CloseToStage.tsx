@@ -14,6 +14,7 @@ const INDEX = ["SPX", "RUT", "SPXW", "RUTW", "XSP"];   // the rest routes as a s
 export function CloseToStage({ t, demo }: { t: TradeGraph; demo?: boolean }) {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const { closeDrawer } = useHub();
   const inFlight = useRef(false);   // state alone lets a fast double click through before the re-render
   const x = t.trade;
   const send = () => {
@@ -37,7 +38,7 @@ export function CloseToStage({ t, demo }: { t: TradeGraph; demo?: boolean }) {
         title={demo ? "Demo book: there is nothing real to close" : "Makes a closing ticket at the legs' mids. Stage asks you to confirm it; nothing transmits."}>{busy ? "Sending…" : "Close on Stage"}</button>
       <a className="btn" href={`/desk?vislab=${encodeURIComponent(x.id)}`} title="Open this trade in the Desk page's Visual Lab">Visual Lab</a>
       {msg && <span className={msg.ok ? "muted" : "dn"} style={{ fontSize: 12 }}>{msg.text}</span>}
-      {msg?.ok && <button className="btn" onClick={() => go("stage")}>Open Stage</button>}
+      {msg?.ok && <button className="btn" onClick={() => { closeDrawer(); go("stage"); }}>Open Stage</button>}
     </span>
   );
 }
