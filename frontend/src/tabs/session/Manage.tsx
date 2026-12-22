@@ -40,14 +40,19 @@ export function Manage({ q, onLogged }: { q: Q; onLogged: () => void }) {
   useStepKeys({ j: () => move(1), k: () => move(-1), Enter: () => next("manage") }, [due, i]);
   if (!d) return <div className="panel"><Missing why={q.err ?? "loading"} /> {q.err ?? "Loading the plans…"}</div>;
   if (d.status !== "ok") return <div className="panel"><Missing why={d.why} /> {d.why} <button className="go" style={{ marginLeft: 12 }} onClick={() => next("manage")}>Next: new entries →</button></div>;
-  const nearest = [...(d.hold ?? [])].filter((r: J) => r.plan?.tp != null && r.total_pct != null).sort((a: J, b: J) => (a.plan.tp - a.total_pct) - (b.plan.tp - b.total_pct))[0];
+  // Not on Hold: trades whose P&L can't be trusted until their legs are quoted. The ones that look past a line on the
+  // unverified number are named, so "nothing to do" never hides them.
+  const waiting: J[] = (d.hold ?? []).filter((r: J) => r.plan?.act === "marks"), hold: J[] = (d.hold ?? []).filter((r: J) => r.plan?.act !== "marks");
+  const past = waiting.flatMap((r) => r.total_pct == null ? [] : r.plan.tp != null && r.total_pct >= r.plan.tp ? [{ r, what: "target", line: r.plan.tp }]
+    : r.plan.stop != null && r.total_pct <= r.plan.stop ? [{ r, what: "stop", line: r.plan.stop }] : []);
+  const nearest = [...hold].filter((r: J) => r.plan?.tp != null && r.total_pct != null).sort((a: J, b: J) => (a.plan.tp - a.total_pct) - (b.plan.tp - b.total_pct))[0];
   return (
     <div className="sx-body" style={{ gridTemplateColumns: "340px minmax(0, 1fr)" }}>
       <div style={{ display: "flex", flexDirection: "column", gap: 6, minHeight: 0, overflow: "hidden" }}>
         <div className="muted" style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: ".5px" }}>Due today, most urgent first</div>
         {d.demo && <Banner tone="a" title="Demo data">Synthetic book until the live feed has run.</Banner>}
         {d.marks && d.marks.state !== "ok" && <Banner tone="r" title={`Option marks ${d.marks.state}${d.marks.age_min != null ? `, ${Math.round(d.marks.age_min)} min old` : ""}`}>P&L and plans below may be old: check prices in TWS before you act.</Banner>}
-        {!due.length && <div className="panel up">Nothing due today. Every open trade is on Hold.</div>}
+        {!due.length && <div className="panel up">{waiting.length ? "Nothing due on the trades with a verified P&L." : "Nothing due today. Every open trade is on Hold."}</div>}
         {due.slice(0, 9).map((r: J) => (
           <button key={r.key} className={`sx-q ${r.key === sel ? "sel" : ""} ${isOpen(r) ? "" : "done"}`} onClick={() => setSel(r.key)}>
             <Pill tone={ACT[r.plan.act]?.tone ?? "n"}>{ACT[r.plan.act]?.label ?? r.plan.label}</Pill>
@@ -58,7 +63,9 @@ export function Manage({ q, onLogged }: { q: Q; onLogged: () => void }) {
         ))}
         {due.length > 9 && <div className="note">+{due.length - 9} more in Risk & P&L → Plans</div>}
         <div style={{ marginTop: "auto", padding: "8px 11px", border: "1px dashed var(--line)", borderRadius: 9, fontSize: 12 }} className="muted">
-          <b style={{ color: "var(--text)" }}>{d.hold.length} on Hold</b>, nothing to do today.
+          {waiting.length > 0 && <div style={{ marginBottom: 4 }}><b className="wa">{waiting.length} not judged</b>: some legs have no live quote.
+            {past.slice(0, 2).map(({ r, what, line }) => <div key={r.key}><b style={{ color: "var(--text)" }}>{r.name}</b> looks past its {what} ({pct(r.total_pct, true)} of {pct(line, true)}, not verified): check it in TWS.</div>)}</div>}
+          <b style={{ color: "var(--text)" }}>{hold.length} on Hold</b>, nothing to do today.
           {nearest && <> Nearest target: {nearest.name}, {pct(nearest.total_pct, true)} of {pct(nearest.plan.tp, true)}.</>}{" "}
           <a onClick={() => go("risk", "plans")}>All plans →</a>
         </div>
@@ -67,7 +74,7 @@ export function Manage({ q, onLogged }: { q: Q; onLogged: () => void }) {
       </div>
       {cur ? <Work key={cur.key} r={cur} onDone={() => { onLogged(); after(); }} /> : (
         <div className="panel" style={{ display: "grid", placeItems: "center" }}>
-          <div style={{ textAlign: "center" }}><p className="up" style={{ fontSize: 16 }}>No trade needs you today.</p>
+          <div style={{ textAlign: "center" }}><p className={waiting.length ? "wa" : "up"} style={{ fontSize: 16 }}>{waiting.length ? `Nothing due yet: ${waiting.length} trade${waiting.length > 1 ? "s" : ""} can't be judged until every leg is quoted.` : "No trade needs you today."}</p>
             <button className="go" style={{ marginTop: 10 }} onClick={() => next("manage")}>Next: new entries →</button></div>
         </div>)}
     </div>

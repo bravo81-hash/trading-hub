@@ -53,7 +53,7 @@ export function day(iso: Maybe<string>, withYear = false): string | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
   if (!m) return null;
   const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
-  return `${WD[d.getUTCDay()]} ${d.getUTCDate()} ${MO[d.getUTCMonth()]}${withYear ? " " + m[1] : ""}`;
+  return `${WD[d.getUTCDay()]}\u00a0${d.getUTCDate()}\u00a0${MO[d.getUTCMonth()]}${withYear ? "\u00a0" + m[1] : ""}`;   // never breaks over two lines in a table
 }
 
 function hm(d: Date, tz: string): string {

@@ -1,6 +1,7 @@
 // G1 / G13 / G16: the scanner. Regime strip, run controls, list pills, dense table with sparklines, click for detail.
 import { useMemo, useState } from "react";
-import { Banner, Column, Info, Meter, Panel, Pill, SubTabs, Table, Tag, Tile, V } from "../../ui/components";
+import { Banner, Column, Info, Meter, Panel, Pill, SubTabs, Tag, Tile, V } from "../../ui/components";
+import { FitTable } from "../../ui/fit";
 import { money, num, pct, signClass } from "../../ui/fmt";
 import { useHub } from "../../shell/context";
 import { PickTiles, ReplayChart, TV_URL, Why } from "./Detail";
@@ -12,7 +13,6 @@ export type ScanParams = { mode: string; lists: string[]; use_defaults: boolean;
 
 type Sort = "signal" | "vol" | "wk" | "az";
 const RANK: Record<string, number> = { long: 0, bear: 1, dc: 2, wash: 3, wk: 4, none: 5, index: 6 };
-const PAGE = 60;
 
 export function Scanner(p: {
   scan: Scan | null; err: string | null; universes: Universes | null; busy: boolean; msg: string | null; list: ListId; setList: (l: ListId) => void;
@@ -35,7 +35,6 @@ export function Scanner(p: {
   const [size, setSize] = useState("all");
   const [hideHeld, setHideHeld] = useState(false);
   const [sort, setSort] = useState<Sort>("signal");
-  const [more, setMore] = useState(false);
 
   const lists = p.universes ? Array.from(new Set([...p.universes.default_lists, ...Object.keys(p.universes.watchlists)])) : [];
   const on = (n: string) => (chosen ? !!chosen[n] : !!p.universes?.default_lists.includes(n));
@@ -96,14 +95,14 @@ export function Scanner(p: {
   const idx = regime?.indexes ?? {};
   return (
     <>
-      <div className="tiles">
-        <Tile label="Regime" info={regime?.lean ?? "Index trend, volatility and breadth in one read."} value={regime?.label ?? null} why="run a scan to read the regime"
+      <div className="tiles compact">
+        <Tile label="Regime" info={(regime?.lean ? `${regime.lean} ` : "") + "Heuristic. Index trend, volatility and breadth in one read."} value={regime?.label ?? null} why="run a scan to read the regime"
           valueClass={regime ? { g: "up", r: "dn", a: "", b: "", n: "" }[regimeTone(regime.label)] : ""}
-          sub={regime ? <>VIX {num(regime.vix?.level, 1) ?? "—"} · 1y rank {pct(regime.vix?.pct_rank_1y, false, 0) ?? "—"} <Tag kind="heuristic" /></> : undefined} />
+          sub={regime ? <>VIX {num(regime.vix?.level, 1) ?? "—"} · 1y rank {pct(regime.vix?.pct_rank_1y, false, 0) ?? "—"}</> : undefined} />
         {["SPY", "QQQ", "IWM"].map((s) => (
-          <Tile key={s} label={`${s} today`} info={`Close vs the 50- and 200-day averages; distribution days in the last 25 sessions. Information only.`}
+          <Tile key={s} label={`${s} today`} info={`Close vs the 50- and 200-day averages; then distribution days (heavy selling) in the last 25 sessions. Information only.`}
             value={idx[s] ? pct(idx[s].chg_pct, true) : null} why="index not in the scan" valueClass={signClass(idx[s]?.chg_pct)}
-            sub={idx[s] ? <>50d {pct(idx[s].vs50, true, 0)} · 200d {pct(idx[s].vs200, true, 0)} · {idx[s].dist_days} dist</> : undefined} />
+            sub={idx[s] ? <>50d {pct(idx[s].vs50, true, 0)} · 200d {pct(idx[s].vs200, true, 0)} · {idx[s].dist_days}d</> : undefined} />
         ))}
         {LISTS.slice(0, 4).map((l) => (
           <Tile key={l.id} label={l.label} info={l.info} value={scan ? String(counts[l.id]) : null} why="no scan yet" onClick={() => p.setList(l.id)}
@@ -112,7 +111,7 @@ export function Scanner(p: {
       </div>
 
       {scan?.sources_used?.includes("DEMO") && <Banner tone="a" title="Demo data">Synthetic bars for a tidy demonstration, not market data. Nothing here reflects a real price or a real signal.</Banner>}
-      {scan?.notes?.filter((n) => !/PVS_DEMO/.test(n)).length ? <Banner tone="b" title="Scan notes">{scan.notes.filter((n) => !/PVS_DEMO/.test(n)).join(" · ")}</Banner> : null}
+      {scan?.notes?.filter((n) => !/PVS_DEMO/.test(n)).length ? <div className="note clip1" style={{ flexShrink: 0 }} title={scan.notes.filter((n) => !/PVS_DEMO/.test(n)).join("\n")}>Scan notes: {scan.notes.filter((n) => !/PVS_DEMO/.test(n)).join(" · ")}</div> : null}
       <Err e={p.err} title="Scan not loaded" />
 
       {p.onRun && <Panel title="Run a scan" info="Reads daily bars (TWS first, free sources as backup) and applies the price-volume rules. Look-only: it reads data and never places an order."
@@ -149,12 +148,11 @@ export function Scanner(p: {
           <TextBox label="filter ticker" value={q} onChange={setQ} placeholder="Ticker…" width={90} />
           <Seg items={[{ id: "all", label: "Any size" }, ...sizes.map((s) => ({ id: s, label: s }))]} value={size} onChange={setSize} />
           <Check checked={hideHeld} onChange={setHideHeld}>Hide held</Check>
-          <Seg items={[{ id: "signal", label: "Signal" }, { id: "vol", label: "Volume ×" }, { id: "wk", label: "Week" }, { id: "az", label: "A–Z" }] as { id: Sort; label: string }[]} value={sort} onChange={setSort} />
+          <select className="chip" aria-label="sort" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>{([["signal", "Sort: signal"], ["vol", "Sort: volume ×"], ["wk", "Sort: week"], ["az", "Sort: A–Z"]] as [Sort, string][]).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
         </Row>
         <div style={{ marginTop: 8, overflowX: "auto" }}>
-          <Table columns={cols} rows={scan ? (more ? rows : rows.slice(0, PAGE)) : null} rowKey={(x) => x.ticker} selected={p.selected} onRowClick={openPick}
+          <FitTable key={`${p.list}/${sort}`} columns={cols} rows={scan ? rows : null} rowKey={(x) => x.ticker} selected={p.selected} onRowClick={openPick}
             empty={scan ? "Nothing in this list for the current filters." : "No scan yet. Run a scan or a demo scan above."} missingWhy="no scan run yet" />
-          {!more && rows.length > PAGE && <button className="link" style={{ marginTop: 6 }} onClick={() => setMore(true)}>Show all {rows.length}</button>}
         </div>
         {scan?.evidence?.label && <div className="note" style={{ marginTop: 6 }}><Tag kind="validated" /> Edge figures use walk-forward evidence from {scan.evidence.label}, generated {scan.evidence.generated}. Survivor-biased, close-to-close, before costs.</div>}
       </Panel>

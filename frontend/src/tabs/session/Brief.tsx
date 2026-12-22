@@ -6,13 +6,14 @@ import { useMemo } from "react";
 import { Chart } from "../../ui/Chart";
 import { useHub } from "../../shell/context";
 import { go } from "../../ui/route";
-import { Banner, Column, Missing, Pill, Table, Tag, Tile, V } from "../../ui/components";
+import { Banner, Column, Info, Missing, Pill, Table, Tag, Tile, V } from "../../ui/components";
 import type { Tone } from "../../ui/components";
-import { day, greek, num, pct, pnl, signClass } from "../../ui/fmt";
+import { day, num, pct, pnl, signClass } from "../../ui/fmt";
 import { J, tok, useGet } from "../market/data";
 import { HeadsUpPanel } from "../desk/heads";
 import { Rules } from "../desk/rules";
 import { DeskTrade } from "../desk/trade";
+import { GREEKS_NOTE, useIbkrTotals } from "../risk/trades/data";
 
 /** Why a panel is empty: the request's error, "loading" while the first answer is on its way, else the reason given. */
 const W = (q: { err: string | null; loading: boolean; data: J | null }, why: string) => q.err ?? (q.loading && !q.data ? "loading…" : why);
@@ -34,9 +35,14 @@ export function Brief() {
   const heads = useGet("/api/desk/heads");
   const text = useGet("/api/desk/tws-text");
   const fly = useGet(`/api/index/fly/overview?${aq}`);
+  const ib = useIbkrTotals(account, 0);
+  const held = useGet("/api/stocks/held-plans");   // 22 Dec: a stock exit that already fired is a "do today" too, whatever account is picked
 
   const rows: J[] = useMemo(() => (plans.data?.plans ?? []).filter(mine(account)), [plans.data, account]);
   const due = rows.filter((r) => r.plan.pri <= 2);
+  // out of hours most trades read "check the marks": one line for them, so the ones that need a decision are not buried
+  const waiting = rows.filter((r) => r.plan.act === "marks"), list = rows.filter((r) => r.plan.act !== "marks");
+  const cap = window.innerHeight < 800 ? 4 : 7;
   const acctLim: J | undefined = (limits.data?.accounts ?? []).find((a: J) => account === "All" ? a.over : a.label === account) ?? (limits.data?.accounts ?? [])[0];
   const today: J | null = pnlR.data?.today ?? null;
   const pnlNow = account === "All" ? sumOf(Object.values(today?.accounts ?? {}).map((a: J) => a.nav_change)) : today?.accounts?.[account]?.nav_change;
@@ -45,31 +51,31 @@ export function Brief() {
   const drift = recon ? Object.values(recon.accounts as Record<string, J[]>).flat().filter((f) => f.actionable && !f.acknowledged).length : null;
   const textByKey = Object.fromEntries((text.data?.rows ?? []).map((r: J) => [r.key, r]));
   const entry = (fly.data?.rows ?? []).filter((r: J) => r.status === "ok" && r.decision === "yes");
-  const alerts: { tone: Tone; title: string; body: string }[] = [
+  const alerts: { tone: Tone; title: string; body: string; to?: () => void }[] = [
     ...(acctLim?.alerts ?? []).map((a: string) => ({ tone: "r" as Tone, title: `Limits ${acctLim.label}`, body: a })),
     ...(heads.data?.alerts ?? []).map((a: string) => ({ tone: "a" as Tone, title: "Heads-up", body: a })),
     ...(recon && drift ? [{ tone: "a" as Tone, title: "Reconciliation", body: `${drift} IBKR ↔ ONE difference${drift > 1 ? "s" : ""} to look at` }] : []),
     ...(recon?.ghost_trades?.length ? [{ tone: "a" as Tone, title: "Ghost trades", body: `${recon.ghost_trades.length} trade(s) in ONE with no IBKR position` }] : []),
+    ...(held.data?.counts?.act ? [{ tone: "r" as Tone, title: "Stock exits", to: () => go("stocks", "held"),
+      body: `${held.data.counts.act} holding${held.data.counts.act > 1 ? "s" : ""} past ${held.data.counts.act > 1 ? "their" : "its"} exit line: ${(held.data.rows as J[]).filter((r) => r.status === "act").map((r) => r.ticker).join(", ")}` }] : []),
     ...entry.map((r: J) => ({ tone: "g" as Tone, title: "Entry window", body: `${r.label}: the FLY verdict says ${r.verdict}` })),
   ];
 
   const cols: Column<J>[] = [
-    { key: "t", label: "Trade", render: (r) => <><b>{r.name}</b> <span className="muted">{account === "All" ? r.account : ""}</span></> },
-    { key: "s", label: "Strategy", render: (r) => r.strategy ?? <Missing why="ONE name matches no strategy card" /> },
+    { key: "t", label: "Trade", render: (r) => <span style={{ whiteSpace: "nowrap" }}><b>{r.name}</b> <span className="muted">{account === "All" ? r.account : ""}</span></span> },
     { key: "a", label: "Action", render: (r) => <Pill tone={ACT[r.plan.act]?.tone ?? "n"}>{ACT[r.plan.act]?.label ?? r.plan.label}</Pill> },
-    { key: "w", label: "Why", render: (r) => <span className="note">{r.plan.why}</span> },
+    { key: "w", label: "Why", render: (r) => <span className="note clip2" title={r.plan.why}>{r.plan.why}</span> },
     { key: "p", label: "P&L", align: "r", render: (r) => r.plan.unverified
       ? <span className="num muted" title={`Not verified: legs without a bid/ask quote (${(r.unquoted ?? []).join("; ")}). Check in TWS or ONE.`}>{pnl(r.pnl_now)} ?</span>
       : <span className={`num ${signClass(r.pnl_now)}`}>{pnl(r.pnl_now)}</span> },
     { key: "d", label: "DTE", align: "r", render: (r) => <span className="num">{num(r.plan.dte)}</span> },
-    { key: "en", label: "Entry", render: (r) => <V v={day(r.entered)} why="ONE has no open date for this trade" /> },
-    { key: "dit", label: "DIT", align: "r", render: (r) => <V v={r.dit != null ? String(r.dit) : null} why="ONE has no open date for this trade" /> },
+    { key: "dit", label: "DIT", align: "r", render: (r) => <span title={r.entered ? `Opened ${day(r.entered)}` : undefined}><V v={r.dit != null ? String(r.dit) : null} why="ONE has no open date for this trade" /></span> },
   ];
   const open = (r: J) => openDrawer({ wide: true, title: r.name, sub: `${r.strategy ?? "no card"} · ${r.account} · ${r.plan.label}`,
     body: <DeskTrade key={r.key} r={r} text={textByKey[r.key]} /> });
   // A14 worst cases when an A14 id is open; otherwise the whole book on a stress day (both from /api/risk/limits)
   const risk = acctLim?.a14 ? { val: acctLim.a14.worst_pct, lim: acctLim.a14.lim, what: "A14 worst case" }
-    : acctLim?.stress ? { val: acctLim.stress.pct, lim: acctLim.stress.limit, what: `${acctLim.stress.move}% day` } : null;
+    : acctLim?.stress ? { val: acctLim.stress.pct, lim: acctLim.stress.limit, what: `${acctLim.stress.move}% ${acctLim.stress.side ?? "move"} in a day` } : null;
 
   const dv = dec.data?.verdict;
   // The whole book against an index move (today's curve), so the empty half of the panel shows the book's shape.
@@ -96,10 +102,10 @@ export function Brief() {
           onClick={() => go("risk", "limits")} />
         <Tile label="Today's P&L" info="NAV change since the prior close (Risk & P&L → P&L); IBKR's own daily figure underneath."
           value={pnl(pnlNow)} why={W(pnlR, "no NAV capture today yet")} valueClass={signClass(pnlNow)}
-          sub={ibkrDay != null ? `IBKR ${pnl(ibkrDay)}` : undefined} onClick={() => go("risk", "today")} />
-        <Tile label="Δ 1% / Θ" info="Book dollar delta for a 1% index move, and theta per day (model)."
-          value={book.data?.status === "ok" ? `${pnl(book.data.delta_1pct)} / ${pnl(book.data.theta)}` : null} why={W(book, book.data?.why ?? "no option marks yet")}
-          sub={book.data?.status === "ok" ? <><Tag kind="model" /> vega {greek(book.data.vega)}</> : undefined} />
+          sub={ibkrDay != null ? `NAV change · IBKR ${pnl(ibkrDay)}` : "NAV change"} onClick={() => go("risk", "today")} />
+        <Tile label="Market +1% / Θ" info={GREEKS_NOTE}
+          value={ib.t?.theta != null && ib.t.move_up_1pct != null ? `${pnl(ib.t.move_up_1pct)} / ${pnl(ib.t.theta)}` : null} why={ib.why}
+          sub={ib.t ? `IBKR · −1% ${pnl(ib.t.move_down_1pct) ?? "—"} · vega ${pnl(ib.t.vega) ?? "—"}` : undefined} onClick={() => go("risk", "greeks")} />
         <Tile label="Due today" info="Open trades whose plan says exit, close, decide or review."
           value={plans.data?.status === "ok" ? String(due.length) : null} why={W(plans, plans.data?.why ?? "no plans yet")} valueClass={due.length ? "dn" : undefined}
           sub={plans.data?.status === "ok" ? Object.entries(countBy(due, (x) => x.plan.act)).map(([k, n]) => `${n} ${k}`).join(" · ") || "nothing due" : undefined}
@@ -109,35 +115,40 @@ export function Brief() {
           sub={recon ? <>{recon.ghost_trades?.length ? <Pill tone="a">{recon.ghost_trades.length} ghost</Pill> : <Pill tone="g">0 ghost</Pill>} {recon.unsettled_trades?.length ? <Pill tone="a">{recon.unsettled_trades.length} unsettled</Pill> : null}</> : undefined}
           onClick={() => go("positions")} />
         <Tile label="Today" info="The day's one verdict: the same cards, sizes and verdict Session Check and Enter, Index Trades and the header show (one decision snapshot)."
-          value={dv?.label ?? null} why={W(dec, "decision not built yet")}
+          value={dv?.label?.split(" · ")[0] ?? null} why={W(dec, "decision not built yet")}
           valueClass={({ g: "up", r: "dn", a: "wa" } as Record<string, string>)[dv?.tone ?? ""]}
-          sub={dv ? <span title={dv.why}>{dv.why}</span> : undefined} onClick={() => go("session", "enter")} />
+          sub={dv ? <span title={`${dv.label}: ${dv.why}`}>{[...dv.label.split(" · ").slice(1), dv.why].join(" · ")}</span> : undefined} onClick={() => go("session", "enter")} />
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.25fr) minmax(0, 1fr)", gap: 10, minHeight: 0 }}>
         <div className="panel" style={{ display: "flex", flexDirection: "column", minHeight: 0, overflow: "hidden" }}>
           {plans.data?.demo && <Banner tone="a" title="Demo data">Risk inputs are a synthetic book until the live feed has run.</Banner>}
-          <div className="ph"><h3>Do today</h3><a onClick={() => go("session", "manage")}>Work these in step 2 →</a></div>
+          <div className="ph"><h3>Do today<Info text="Click a trade for its risk graph, plan, legs and TWS text." /></h3>
+            <span style={{ display: "flex", gap: 14, alignItems: "center" }}>
+              <button className="link" onClick={() => openDrawer({ wide: true, title: "Rules", sub: "rule book (H2), stock rules (H5), exits", body: <Rules /> })}>Rules</button>
+              <button className="link" onClick={() => go("session", "manage")}>Work these in step 2 →</button>
+              <button className="go" style={{ padding: "4px 12px" }} onClick={() => go("session", "check")}>Next: Check →</button>
+            </span></div>
           {plans.data?.unpriced?.length > 0 && <div className="note wa">{plans.data.unpriced.length} open trade(s) not priced, so not planned: {plans.data.unpriced.map((u: J) => u.name).join(" · ")}</div>}
-          <Table columns={cols} rows={plans.data?.status === "ok" ? rows.slice(0, 7) : null} rowKey={(x) => x.key} onRowClick={open}
-            empty="No open trades with a card in this account." missingWhy={W(plans, plans.data?.why ?? "no option marks yet")} />
-          {rows.length > 7 && <div className="note">+{rows.length - 7} more in Risk & P&L → Trades & plans</div>}
-          <div className="ph" style={{ marginTop: 10 }}><h3>Alerts</h3><span className="muted" style={{ fontSize: 11 }}>{alerts.length || ""}</span></div>
-          <div style={{ display: "grid", gap: 4, minHeight: 0, overflow: "hidden" }}>
-            {alerts.length ? alerts.slice(0, 5).map((a, i) => <div key={i}><Pill tone={a.tone}>{a.title}</Pill> {a.body}</div>)
-              : <div className="muted">{heads.data && limits.data ? "No alerts." : <Missing why="alert sources not read yet" />}</div>}
-            {alerts.length > 5 && <div className="note">+{alerts.length - 5} more</div>}
-          </div>
+          <Table columns={cols} rows={plans.data?.status === "ok" ? list.slice(0, cap) : null} rowKey={(x) => x.key} onRowClick={open}
+            empty={waiting.length ? "Nothing to decide yet." : "No open trades with a card in this account."} missingWhy={W(plans, plans.data?.why ?? "no option marks yet")} />
+          {list.length > cap && <div className="note">+{list.length - cap} more in <a onClick={() => go("risk", "plans")}>Risk & P&L → Trades & plans</a></div>}
+          {waiting.length > 0 && <div className="note" title={waiting.map((r) => `${r.name}: ${pnl(r.pnl_now) ?? "—"} (not verified)`).join("\n")}>{waiting.length} trade{waiting.length > 1 ? "s" : ""} waiting for live option quotes before a target or stop can be called. <a onClick={() => go("risk", "plans")}>See them →</a></div>}
           <div className="ph" style={{ marginTop: 10 }}><h3>Book against market moves</h3>
             <span className="muted" style={{ fontSize: 11 }}><Tag kind="model" /> {bk?.worst ? <>worst in range <span className="dn">{pnl(bk.worst.pnl)}</span> · </> : null}<a onClick={() => go("risk", "bookmove")}>What-if →</a></span></div>
-          {bk ? <Chart option={bookOpt} style={{ flex: 1, height: "auto", minHeight: 120 }} />
+          {bk ? <Chart option={bookOpt} style={{ flex: "1 1 0", height: "auto", minHeight: 90 }} />
             : <div className="muted" style={{ flex: 1 }}><Missing why={W(book, book.data?.why ?? "no option marks yet")} /> No book curve yet.</div>}
-          <div style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 8 }}>
-            <button className="btn" onClick={() => openDrawer({ wide: true, title: "Rules", sub: "rule book (H2), stock rules (H5), exits", body: <Rules /> })}>Rules</button>
-            <span className="note">Click a trade for its risk graph, plan, legs and TWS text.</span>
-            <button className="go" style={{ marginLeft: "auto" }} onClick={() => go("session", "check")}>Next: Check →</button>
-          </div>
         </div>
-        <HeadsUpPanel />
+        <div style={{ display: "grid", gridTemplateRows: "auto minmax(0, 1fr)", gap: 10, minHeight: 0 }}>
+          <div className="panel">
+            <div className="ph"><h3>Alerts</h3><span className="muted" style={{ fontSize: 11 }}>{alerts.length || ""}</span></div>
+            <div style={{ display: "grid", gap: 4, flex: "none" }}>
+              {alerts.length ? alerts.slice(0, 4).map((a, i) => <div key={i} className="clip1" title={a.body}><Pill tone={a.tone}>{a.title}</Pill> {a.to ? <a onClick={a.to}>{a.body}</a> : a.body}</div>)
+                : <div className="muted">{heads.data && limits.data ? "No alerts." : <Missing why="alert sources not read yet" />}</div>}
+              {alerts.length > 4 && <div className="note" title={alerts.slice(4).map((a) => `${a.title}: ${a.body}`).join("\n")}>+{alerts.length - 4} more</div>}
+            </div>
+          </div>
+          <HeadsUpPanel />
+        </div>
       </div>
     </div>
   );

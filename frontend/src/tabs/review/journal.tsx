@@ -1,14 +1,16 @@
 // Journal (I1a–j, L5): your real trades from ONE, scored against your own rules.
 import { useMemo, useState } from "react";
 import { getJSON, postJSON } from "../../ui/api";
-import { Banner, Column, Info, Panel, Pill, Table, Tag, Tile, Tone, Missing } from "../../ui/components";
+import { Banner, Column, Panel, Pill, SubTabs, Table, Tag, Tile, Tone, Missing } from "../../ui/components";
+import { FitChart, FitTable } from "../../ui/fit";
 import { Chart } from "../../ui/Chart";
 import { day, money, num, pct, pnl, signClass } from "../../ui/fmt";
 import { useHub } from "../../shell/context";
 import { Explain, Grid, Obj, Payload, SourceChips, MissingBanner, rate, rr, tok, useFresh, useReview } from "./common";
 
-const JUDGE: Record<string, string> = { "": "n/a" };
-const judgeTone = (j: string): Tone => (j.startsWith("too few") ? "n" : j ? "a" : "n");
+type Part = "overview" | "trades" | "edge" | "behaviour" | "risk" | "notes" | "rules";
+const PARTS: { id: Part; label: string }[] = [{ id: "overview", label: "Overview" }, { id: "trades", label: "Trades" }, { id: "edge", label: "Edge & confidence" }, { id: "behaviour", label: "Discipline & behaviour" },
+  { id: "risk", label: "Open risk & to write up" }, { id: "notes", label: "Tickets & post-mortems" }, { id: "rules", label: "Thresholds" }];
 
 export default function Journal({ demo, setDemo, tick }: { demo: boolean; setDemo: (d: boolean) => void; tick: number }) {
   const { openDrawer, closeDrawer } = useHub();
@@ -17,13 +19,14 @@ export default function Journal({ demo, setDemo, tick }: { demo: boolean; setDem
   const fresh = useFresh(tick);
   const [msg, setMsg] = useState<{ tone: Tone; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [all, setAll] = useState(false);
+  const [part, setPart] = useState<Part>("overview");
 
   const J: Obj | null = p?.status === "ok" ? p.journal : null;
   const V: Obj | null = p?.status === "ok" ? p.views : null;
   const book: Obj[] = J?.book ?? [];
   const byKey = useMemo(() => new Map(book.flatMap((b) => (b.keys as string[]).map((k) => [k, b] as const))), [book]);
   const trades: Obj[] = J?.trades ?? [];
+  const newest = useMemo(() => [...trades].reverse(), [J]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const exportJson = () => getJSON<Obj>(`/api/review/journal/export${demo ? "?demo=true" : ""}`).then((d) => {
     const a = document.createElement("a");
@@ -47,6 +50,8 @@ export default function Journal({ demo, setDemo, tick }: { demo: boolean; setDem
     body: <TradeDrawer t={t} b={byKey.get(t.key) ?? null} demo={demo} onSaved={() => { setV((x) => x + 1); }} onClose={closeDrawer} />,
   });
 
+  const openDue = (r: Obj) => { const keys = book.find((b) => b.decision === r.decision)?.keys as string[] | undefined; const t = trades.find((x) => keys?.includes(x.key)); if (t) open(t); };
+
   const cols: Column<Obj>[] = [
     { key: "d", label: "Entry (US)", render: (t) => <span className="num">{day(t.entry_us) ?? <Missing why="no entry fill" />}</span> },
     { key: "n", label: "Trade", render: (t) => <>{t.name}<span className="dim" style={{ marginLeft: 6 }}>{t.ticker}</span></> },
@@ -63,16 +68,17 @@ export default function Journal({ demo, setDemo, tick }: { demo: boolean; setDem
   return (
     <>
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-        <SourceChips p={p} fresh={fresh("one_report")} label="ONE report" />
-        {J && <span className="muted" title="The trades' source file">{J.file}</span>}
+        {J && <SubTabs<Part> items={PARTS} value={part} onChange={setPart} />}
         <span className="spacer" />
-        <button className="btn" onClick={exportJson} title="L5: everything you typed into the Journal, as one JSON file">Export journal (JSON)</button>
-        <button className="btn" disabled={busy || demo} onClick={importOS} title={demo ? "Turn demo data off to import" : "One-time import of OptionStrat history; there is no live OptionStrat link"}>{busy ? "Importing…" : "Import OptionStrat history"}</button>
+        <SourceChips p={p} fresh={fresh("one_report")} label="ONE report" />
+        <button className="btn" onClick={exportJson} title={`Everything you typed into the Journal, as one JSON file${J ? ` (trades read from ${J.file})` : ""}`}>Export</button>
+        <button className="btn" disabled={busy || demo} onClick={importOS} title={demo ? "Turn demo data off to import" : "One-time import of OptionStrat history; there is no live OptionStrat link"}>{busy ? "Importing…" : "Import history"}</button>
       </div>
       {msg && <Banner tone={msg.tone} title={msg.text} />}
       <MissingBanner p={p} err={err} demo={demo} onDemo={() => setDemo(true)} />
       {J && V && ov && (
         <>
+          {part === "overview" && <>
           <div className="tiles">
             <Tile label="Trades" info="Closed and open trades ONE has, twins in two accounts counted once." value={num(ov.n)} sub={`${ov.open} open`} />
             <Tile label="Win rate" info="Wins ÷ closed trades. See Confidence below for the honest range." value={rate(ov.win_rate)} why="no closed trades" sub={`${ov.wins} wins`} />
@@ -84,7 +90,7 @@ export default function Journal({ demo, setDemo, tick }: { demo: boolean; setDem
           </div>
           <Grid cols="minmax(0,1.5fr) minmax(0,1fr)">
             <Panel title="Cumulative P&L" info="Closed trades in the order they closed. Each point is one trade.">
-              <Chart style={{ height: 220 }} option={{
+              <FitChart height={380} option={{
                 tooltip: { trigger: "axis" }, grid: { left: 52, right: 34, top: 12, bottom: 24 },
                 xAxis: { type: "category", data: ov.curve.map((c: Obj) => c.d), axisLabel: { hideOverlap: true } },
                 yAxis: { type: "value", axisLabel: { formatter: (x: number) => `$${Math.round(x / 1000)}k` } },
@@ -92,7 +98,7 @@ export default function Journal({ demo, setDemo, tick }: { demo: boolean; setDem
               }} />
             </Panel>
             <Panel title="By strategy" info="Closed trades only; strategy names come from the trade name and ONE group.">
-              <Table rowKey={(r: Obj) => r.strategy} rows={ov.by_strategy} columns={[
+              <FitTable rowKey={(r: Obj) => r.strategy} rows={ov.by_strategy} columns={[
                 { key: "s", label: "Strategy", render: (r: Obj) => r.strategy },
                 { key: "n", label: "Trades", align: "r", render: (r: Obj) => <span className="num">{r.n}</span> },
                 { key: "w", label: "Win", align: "r", render: (r: Obj) => <span className="num">{rate(r.wins / r.n)}</span> },
@@ -100,9 +106,10 @@ export default function Journal({ demo, setDemo, tick }: { demo: boolean; setDem
               ]} />
             </Panel>
           </Grid>
-          <Grid min={520}>
+          </>}
+          {part === "edge" && <Grid min={520}>
             <Panel title={<>Edge <Tag kind="heuristic" /></>} info="Expectancy in R per trade by strategy: what an average trade of that kind has made, in units of its own worst case. Needs at least 20 trades to mean anything.">
-              <Table rowKey={(r: Obj) => r.strategy} rows={V.edge} empty="No closed trades with fills yet." columns={[
+              <FitTable rowKey={(r: Obj) => r.strategy} rows={V.edge} empty="No closed trades with fills yet." columns={[
                 { key: "s", label: "Strategy", render: (r: Obj) => r.strategy },
                 { key: "n", label: "Trades", align: "r", render: (r: Obj) => <span className="num">{r.n}</span> },
                 { key: "e", label: "Expectancy", align: "r", render: (r: Obj) => <span className={`num ${signClass(r.expectancy_r)}`}>{rr(r.expectancy_r)}</span> },
@@ -114,8 +121,8 @@ export default function Journal({ demo, setDemo, tick }: { demo: boolean; setDem
               ]} />
             </Panel>
             <Confidence rows={V.confidence} min={V.min_n} />
-          </Grid>
-          <Grid min={420}>
+          </Grid>}
+          {part === "behaviour" && <Grid min={420}>
             <Panel title="Discipline" info="Of trades where at least one rule was live on the entry date: how many followed every rule, and what each group made.">
               <div className="tiles" style={{ gridTemplateColumns: "repeat(2, 1fr)" }}>
                 <Tile label="Followed" value={rr(V.discipline.mean_r_followed)} why="no followed trades yet" sub="average R" />
@@ -143,35 +150,34 @@ export default function Journal({ demo, setDemo, tick }: { demo: boolean; setDem
                 { key: "m", label: "Avg R", align: "r", render: (r: Obj) => r.mean_r == null ? <Missing why="no trades in this situation" /> : <span className={`num ${signClass(r.mean_r)}`}>{rr(r.mean_r)}</span> },
               ]} />
             </Panel>
-          </Grid>
-          <Grid cols="minmax(0,1.4fr) minmax(0,1fr)">
+          </Grid>}
+          {part === "risk" && <Grid cols="minmax(0,1.4fr) minmax(0,1fr)">
             <Panel title="Open risk (heat)" info="Plan = what the stops would lose; Risk = worst case; both as % of NAV, summed over trades open that week.">
               {Object.entries(V.risk.heat as Obj).map(([a, rows]) => (
-                <Chart key={a} style={{ height: 180 }} option={{
-                  tooltip: { trigger: "axis" }, legend: { data: ["Planned loss", "Worst case"], top: 0, right: 0 }, grid: { left: 40, right: 34, top: 26, bottom: 24 },
+                <FitChart key={a} height={360} min={120} share={1 / Object.keys(V.risk.heat as Obj).length} option={{
+                  tooltip: { trigger: "axis" }, title: { text: a, left: 0, top: 0, textStyle: { fontSize: 12, color: tok("muted") } }, legend: { data: ["Planned loss", "Worst case"], top: 0, right: 0 }, grid: { left: 40, right: 34, top: 26, bottom: 24 },
                   xAxis: { type: "category", data: (rows as Obj[]).map((r) => r.d), axisLabel: { hideOverlap: true } }, yAxis: { type: "value", axisLabel: { formatter: "{value}%" } },
                   series: [{ name: "Planned loss", type: "line", data: (rows as Obj[]).map((r) => r.plan), color: tok("amber") }, { name: "Worst case", type: "line", data: (rows as Obj[]).map((r) => r.risk), color: tok("red") }],
                 }} />
               ))}
             </Panel>
-            <Panel title="Exits due" info="Open trades where a rule says to act (stop, time stop, gate).">
-              <Table rowKey={(r: Obj) => r.decision} rows={due} empty="Nothing due." columns={[
+            <Panel title="Post-mortems to write" info="Closed trades that hit a stop or were oversized and have no post-mortem yet. Click one to write it; it leaves this list and the Review badge.">
+              <FitTable rowKey={(r: Obj) => r.decision} rows={due} empty="Nothing to write up." onRowClick={openDue} columns={[
                 { key: "t", label: "Trade", render: (r: Obj) => <>{r.ticker} {r.strategy}</> },
                 { key: "w", label: "Why", render: (r: Obj) => (r.why as string[]).map((w) => <Pill key={w} tone="r">{w}</Pill>) },
-                { key: "e", label: "Exit by", align: "r", render: (r: Obj) => <span className="num">{day(r.exit)}</span> },
+                { key: "e", label: "Closed", align: "r", render: (r: Obj) => <span className="num">{day(r.exit)}</span> },
               ]} />
             </Panel>
-          </Grid>
-          <Panel title={`Trades (${trades.length})`} info="Click a trade for its note, realised path, rule score and post-mortem.">
-            <Table rowKey={(t: Obj) => t.key} rows={[...trades].reverse().slice(0, all ? undefined : 20)} columns={cols} onRowClick={open} />
-            {trades.length > 20 && <button className="link" style={{ color: "var(--blue)", marginTop: 6 }} onClick={() => setAll(!all)}>{all ? "Show the latest 20" : `Show all ${trades.length}`}</button>}
-          </Panel>
-          <Manual J={J} />
-          <Explain title="How the Journal reads your trades">
+          </Grid>}
+          {part === "trades" && <Panel title={`Trades (${trades.length})`} info="Click a trade for its note, realised path, rule score and post-mortem.">
+            <FitTable rowKey={(t: Obj) => t.key} rows={newest} columns={cols} onRowClick={open} />
+          </Panel>}
+          {(part === "notes" || part === "rules") && <Manual J={J} part={part} />}
+          {part === "overview" && <Explain title="How the Journal reads your trades">
             Trades come from the newest ONE Detail Report (fills) or Summary Report. 1R is the worst case at entry, frozen there. Times are ONE's Sydney times shifted to the US session date.
             Rules are scored only from the date each rule started (cards {day(J.rules_from.card)}, gates {day(J.rules_from.gate)}, cap {day(J.rules_from.cap)}, A14 {day(J.rules_from.a14)}).
             Win-rate and mean-R ranges are Wilson and bootstrap intervals, rebuilt from the spec; fewer than {V.min_n} trades is "too few to judge".
-          </Explain>
+          </Explain>}
         </>
       )}
     </>
@@ -202,13 +208,13 @@ function Confidence({ rows, min }: { rows: Obj[]; min: number }) {
   );
 }
 
-function Manual({ J }: { J: Obj }) {
+function Manual({ J, part }: { J: Obj; part: "notes" | "rules" }) {
   const M = J.manual as Obj;
   const tk: Obj[] = M.journal_tickets, rv: Obj[] = M.journal_reviews;
   return (
     <Grid min={520}>
-      <Panel title="Trade tickets" info="Pre-commitments written before the trade exists (I1i): worst case, stop, mood, confidence.">
-        <Table rowKey={(r: Obj) => r.id} rows={tk} empty="No tickets yet." columns={[
+      {part === "notes" && <><Panel title="Trade tickets" info="Pre-commitments written before the trade exists (I1i): worst case, stop, mood, confidence.">
+        <FitTable rowKey={(r: Obj) => r.id} rows={tk} empty="No tickets yet." columns={[
           { key: "d", label: "Written", render: (r: Obj) => <span className="num">{day(r.created)}</span> },
           { key: "t", label: "Trade", render: (r: Obj) => <>{r.ticker} {r.strategy}</> },
           { key: "w", label: "Worst", align: "r", render: (r: Obj) => <span className="num">{money(r.worst)}</span> },
@@ -218,26 +224,26 @@ function Manual({ J }: { J: Obj }) {
         ]} />
       </Panel>
       <Panel title="Post-mortems" info="What you wrote after a trade closed (I1i): cause, emotion, rule broken, lesson.">
-        <Table rowKey={(r: Obj) => r.decision} rows={rv} empty="No post-mortems yet. Open a closed trade to write one." columns={[
+        <FitTable rowKey={(r: Obj) => r.decision} rows={rv} empty="No post-mortems yet. Open a closed trade to write one." columns={[
           { key: "d", label: "Decision", render: (r: Obj) => <span className="mono">{String(r.decision).split("|").slice(0, 3).join(" ")}</span> },
           { key: "c", label: "Cause", render: (r: Obj) => r.cause },
           { key: "e", label: "Emotion", render: (r: Obj) => r.emotion || <Missing why="not recorded" /> },
           { key: "l", label: "Lesson", render: (r: Obj) => <span className="muted">{r.lesson}</span> },
         ]} />
-      </Panel>
-      <Panel title="Settings (I1j)" info="The thresholds the Journal scores against. Defaults are OD's; changing them is a POST to /api/review/journal/settings." className="wide">
-        <Table rowKey={(r: Obj) => r.k} rows={Object.entries(J.settings as Obj).map(([k, val]) => ({ k, val, def: (J.defaults as Obj)[k] }))} columns={[
+      </Panel></>}
+      {part === "rules" && <><Panel title="Thresholds" info="What the Journal scores against, with the defaults they started from.">
+        <FitTable rowKey={(r: Obj) => r.k} rows={Object.entries(J.settings as Obj).map(([k, val]) => ({ k, val, def: (J.defaults as Obj)[k] }))} columns={[
           { key: "k", label: "Setting", render: (r: Obj) => <span className="mono">{r.k}</span> },
           { key: "v", label: "Value", align: "r", render: (r: Obj) => <span className="num">{r.val}</span> },
           { key: "d", label: "Default", align: "r", render: (r: Obj) => <span className="num dim">{r.def}{r.val !== r.def ? " (changed)" : ""}</span> },
         ]} />
       </Panel>
       <Panel title="A14 rule card" info="The A14 rules the checks use, with the date they began (I1i).">
-        <Table rowKey={(r: Obj) => r.k} rows={Object.entries(J.a14_rule as Obj).filter(([, x]) => !Array.isArray(x)).map(([k, val]) => ({ k, val }))} columns={[
+        <FitTable rowKey={(r: Obj) => r.k} rows={Object.entries(J.a14_rule as Obj).filter(([, x]) => !Array.isArray(x)).map(([k, val]) => ({ k, val }))} columns={[
           { key: "k", label: "Rule", render: (r: Obj) => <span className="mono">{r.k}</span> },
           { key: "v", label: "Value", align: "r", render: (r: Obj) => <span className="num">{String(r.val)}</span> },
         ]} />
-      </Panel>
+      </Panel></>}
     </Grid>
   );
 }

@@ -55,7 +55,7 @@ function TradeRow({ t, sel, onClick }: { t: J; sel: boolean; onClick: () => void
       <Bullet value={t.total_pct} stop={p.stop} decide={p.decide} tp={p.tp} />
       <div className="tr-bot">
         <span className="dim">{short(t.name, 34)}</span>
-        {p.label ? <Chip t={(p.pri ?? 9) > 2 ? "ok" : p.act === "marks" ? "warn" : "act"}>{p.label}</Chip> : <span className="dim">no plan</span>}
+        {p.label ? <Chip t={p.act === "marks" ? "warn" : (p.pri ?? 9) > 2 ? "ok" : "act"}>{p.label}</Chip> : <span className="dim">no plan</span>}
         <span className={`num ${signClass(t.total_pct)}`}>{pct(t.total_pct, true) ?? MISSING}</span>
       </div>
     </div>
@@ -132,7 +132,7 @@ function Greeks({ d, wide }: P) {
   const bar = (key: string, title: string) => (
     <Card title={title} grow>
       <Chart option={{
-        grid: { left: 44, right: 8, top: 6, bottom: 18 }, tooltip: { trigger: "axis", valueFormatter: (x: number) => num(x, 1) ?? "" },
+        grid: { left: 2, right: 8, top: 6, bottom: 2, containLabel: true }, tooltip: { trigger: "axis", valueFormatter: (x: number) => num(x, 1) ?? "" },
         xAxis: { type: "category", data: by.map((x) => x.t), axisLabel: { interval: 0, rotate: by.length > 8 ? 45 : 0, fontSize: 9 } },
         yAxis: { type: "value" },
         series: [{ type: "bar", data: by.map((x) => ({ value: x[key], itemStyle: { color: (x[key] ?? 0) >= 0 ? css("--green") : css("--red"), borderRadius: 2 } })) }],
@@ -146,7 +146,7 @@ function Greeks({ d, wide }: P) {
         <Card><div className="stats4">
           <Stat k="Day P&L" v={pnl(tot.daily_pnl)} cls={signClass(tot.daily_pnl)} />
           <Stat k="Unrealised" v={pnl(tot.unrealized_pnl)} cls={signClass(tot.unrealized_pnl)} />
-          <Stat k="Theta" v={pnl(tot.theta)} cls={signClass(tot.theta)} />
+          <Stat k="Theta / day" v={pnl(tot.theta)} cls={signClass(tot.theta)} />
           <Stat k="Vega" v={pnl(tot.vega)} />
         </div>{arr(tot.missing_greeks).length > 0 && <div className="dim tiny">No Greeks from IBKR for {arr(tot.missing_greeks).join(", ")}</div>}</Card>
         {bar("daily_pnl", "Day P&L by ticker")}
@@ -166,15 +166,22 @@ function WhatIf({ d, wide }: P) {
   grid.forEach((row: number[], i: number) => arr(row).forEach((v: number, j: number) => cells.push([j, i, v])));
   const vals = cells.map((c) => c[2]).filter(isNum);
   const m = Math.max(1, ...vals.map(Math.abs));
+  /** The whole book's change from now at a move, on today's curve (nearest point). */
+  const near = (x: number) => xs.reduce((b0: number, v: number, i: number) => (Math.abs(v - x) < Math.abs(xs[b0] - x) ? i : b0), 0);
+  const at = (x: number) => { const a = arr(b.total?.today)[near(x)], z = arr(b.total?.today)[near(0)]; return xs.length && isNum(a) && isNum(z) ? a - z : null; };
+  const wk = arr(b.week?.dated)[near(0)], td = arr(b.total?.today)[near(0)];
+  const flat = isNum(wk) && isNum(td) ? wk - td : null;
   const curve = (
     <Card title="Whole book vs SPX move" right={<span className="dim">{b.n_trades ?? MISSING} trades · model</span>} grow>
       <Chart option={{
-        grid: { left: 48, right: 8, top: 8, bottom: 22 }, tooltip: { trigger: "axis", valueFormatter: (x: number) => pnl(x) ?? "" },
+        grid: { left: 2, right: 8, top: 22, bottom: 2, containLabel: true }, tooltip: { trigger: "axis", valueFormatter: (x: number) => pnl(x) ?? "" },
+        legend: { top: 0, right: 0, itemWidth: 14 },
         xAxis: { type: "category", data: xs.map((x: number) => `${(x * 100).toFixed(0)}%`), axisLabel: { interval: Math.ceil(xs.length / 6) } },
         yAxis: { type: "value", axisLabel: { formatter: (x: number) => `${Math.round(x / 1000)}k` } },
         series: [
-          { name: "Today", type: "line", data: arr(b.total?.today), lineStyle: { color: css("--blue") }, areaStyle: { opacity: 0.08 } },
-          { name: "Dated", type: "line", data: arr(b.total?.dated), lineStyle: { color: css("--violet"), type: "dashed" } },
+          { name: "Today", type: "line", data: arr(b.total?.today), itemStyle: { color: css("--blue") }, lineStyle: { color: css("--blue") }, areaStyle: { opacity: 0.08 },
+            markLine: { symbol: "none", silent: true, label: { show: false }, data: [{ yAxis: 0, lineStyle: { color: css("--dim"), type: "solid" } }] } },
+          ...(arr(b.week?.dated).length ? [{ name: `In ${b.week.days} days`, type: "line", data: b.week.dated, itemStyle: { color: css("--violet") }, lineStyle: { color: css("--violet"), type: "dashed" } }] : []),
         ],
       }} />
     </Card>
@@ -182,7 +189,7 @@ function WhatIf({ d, wide }: P) {
   const heat = (
     <Card title={`What-if: ${w.horizon_days ?? 1}-day SPX move × IV change`} right={<span className="dim">SPX {num(w.spx)} · VIX {num(w.vix, 1)}</span>} grow>
       {cells.length ? <Chart option={{
-        grid: { left: 62, right: 6, top: 6, bottom: 34 },
+        grid: { left: 2, right: 6, top: 6, bottom: 2, containLabel: true },
         tooltip: { formatter: (p: J) => `${ivs[p.value[1]]?.label ?? ""}, ${sds[p.value[0]]} SD: ${pnl(p.value[2])}` },
         xAxis: { type: "category", data: sds.map((s: number, i: number) => `${s > 0 ? "+" : ""}${s} SD\n${num(arr(w.spx_levels)[i])}`), axisLabel: { fontSize: 9 } },
         yAxis: { type: "category", data: ivs.map((x: J) => x.label) },
@@ -193,10 +200,10 @@ function WhatIf({ d, wide }: P) {
   );
   const tiles = (
     <Card><div className="stats4">
-      <Stat k="Worst (−10%)" v={pnl(b.worst?.pnl)} cls="dn" />
-      <Stat k="Δ per 1%" v={pnl(b.delta_1pct)} cls={signClass(b.delta_1pct)} />
-      <Stat k="Theta" v={pnl(b.theta)} cls={signClass(b.theta)} />
-      <Stat k="Vega" v={pnl(b.vega)} />
+      <Stat k={`Worst in ±10%`} v={pnl(b.worst?.pnl)} cls="dn" sub={isNum(b.worst?.move) ? `at ${pct(b.worst.move * 100, true, 0)}` : undefined} />
+      <Stat k="−5% move" v={pnl(at(-0.05))} cls={signClass(at(-0.05))} sub="today" />
+      <Stat k="+5% move" v={pnl(at(0.05))} cls={signClass(at(0.05))} sub="today" />
+      <Stat k="Flat 7 days" v={pnl(flat)} cls={signClass(flat)} sub="model" />
     </div></Card>
   );
   return wide ? <div className="grid2"><div className="col fill">{tiles}{curve}</div><div className="col fill">{heat}</div></div> : <div className="col fill">{tiles}{curve}{heat}</div>;

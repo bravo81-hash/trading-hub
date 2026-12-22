@@ -6,7 +6,9 @@ JSON-safe dicts, and reports freshness. Everything heavy runs on a worker thread
 from __future__ import annotations
 
 import dataclasses
+import json
 import math
+import weakref
 from datetime import date, datetime
 
 import numpy as np
@@ -132,7 +134,7 @@ def _spark(entry, n: int = 60) -> list[float]:
 
 def scan_summary(b: dict | None, pos: dict | None = None) -> dict:
     if not b:
-        return {"status": "missing", "note": "No scan yet: run one (POST /api/stocks/scan)."}
+        return {"status": "missing", "note": "No scan yet: press Find ideas on Stocks → Ideas."}
     res = b["res"]
     picks = b["picks"]
     agg = (pos or {}).get("agg") or {}
@@ -275,7 +277,7 @@ def rejected_text(bad) -> list[str]:
 
 def structurer_view(out: dict | None, S: dict | None = None) -> dict:
     if not out:
-        return {"status": "missing", "note": "No structurer run yet (POST /api/stocks/structurer)."}
+        return {"status": "missing", "note": "No structures built yet: press Find ideas on Stocks → Ideas."}
     keep = {k: v for k, v in out.items() if k not in ("positions",)}
     if S is not None:       # payoff curve per card, so the UI can draw it (at the first expiry; later legs use Black-Scholes)
         rows = []
@@ -313,12 +315,28 @@ def roll_view(out: dict | None) -> dict:
     return {"status": "ok", "at": out.get("at"), "rows": rows}
 
 
+_CHARTS: dict = {"key": None, "rows": None}
+
+
+def _charts(b: dict, S: dict) -> list:
+    """Every chart state of one scan, worked out once (about 6 s for 2,000 names) until the scan or the settings change."""
+    res = b.get("res")
+    cfg = json.dumps(S, sort_keys=True, default=str)
+    k = _CHARTS["key"]
+    if res is None or k is None or k[0]() is not res or k[1] != cfg:
+        rows = OS.screen(b, S)
+        if res is None:
+            return rows
+        _CHARTS.update(key=(weakref.ref(res), cfg), rows=rows)
+    return _CHARTS["rows"]
+
+
 def diagonal_finder(b: dict | None, S: dict, only6: bool = False) -> dict:
     """G7d: 7-point LEAPS checklist + trade plan per chart (bars only, no chain); 'only 6+ of 7' filter (G16)."""
     if not b:
         return {"status": "missing", "rows": []}
     rows = []
-    for cs in OS.screen(b, S):
+    for cs in _charts(b, S):
         ck = OB.diag_checklist(cs, S)
         if only6 and (ck.get("passed") or 0) < 6:
             continue

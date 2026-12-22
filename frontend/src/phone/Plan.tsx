@@ -26,13 +26,13 @@ function Verdict({ d, wide }: P) {
   const ck = (
     <Card title="Session checks (as the PC last saw them)" grow>
       <Paged items={checks} rowH={40} cols={wide ? 1 : 2} render={(c) => (
-        <div key={c.id} className="check"><Dot t={c.state} /><div><b>{c.label}</b><span className="dim tiny">{c.value}{c.asof ? ` · ${c.asof}` : ""}</span></div></div>
+        <div key={c.id} className="check"><Dot t={c.state} /><div><b>{c.label}</b><span className="dim tiny">{c.value}{wide && c.asof ? ` · ${c.asof}` : ""}</span></div></div>
       )} />
     </Card>
   );
   const fam = (
     <Card title="Strategy families" grow>
-      <Paged items={fams} rowH={52} render={(f) => (
+      <Paged items={fams} rowH={64} render={(f) => (
         <div key={f.family} className="fam"><div className="tr-top"><b><Dot t={f.state} /> {f.label}</b><span>{f.size}</span></div>
           <div className="syms">{Object.entries(obj(f.by_sym)).map(([s, x]: [string, J]) => <Chip key={s} t={x.state}>{s}: {x.size}</Chip>)}</div></div>
       )} />
@@ -57,7 +57,7 @@ function Index({ d, wide }: P) {
   );
   const list = (
     <Card title="Index candidates" right={<span className="dim">{d.index?.model ? "model prices" : "live chain"}</span>} grow>
-      <Paged items={cards.length ? cards : cells} rowH={66} render={(c, i) => (
+      <Paged items={cards.length ? cards : cells} rowH={76} render={(c, i) => (
         <div key={c.id ?? i} className="icard"><div className="tr-top"><b><Dot t={c.state ?? (c.checks_ok ? "ok" : "fail")} /> {c.label ?? `${c.sym} ${c.structure}`}</b><span>{c.size ?? (c.rank ? `#${c.rank}` : "")}</span></div>
           <div className="dim tiny">{c.what ?? c.best?.label ?? ""}{isNum(c.score) ? ` · score ${c.score}` : ""}</div>
           <div className="tiny">{c.why ?? (c.checks_n ? `${c.checks_passed}/${c.checks_n} checks` : "")}</div></div>

@@ -2,7 +2,8 @@
 // hedge window, quick check and the diagonal (LEAPS) finder. Look-only: structures are ideas to check in TWS.
 import { useState } from "react";
 import { getJSON } from "../../ui/api";
-import { Banner, Column, Dot, Info, Meter, Panel, Pill, Table, Tag, Tile } from "../../ui/components";
+import { Banner, Column, Dot, Info, ITabs, Meter, Panel, Pill, Tag, Tile } from "../../ui/components";
+import { FitTable } from "../../ui/fit";
 import { useHub } from "../../shell/context";
 import { Fresh, stateTone, useGet } from "./data";
 import { Check, Err, Row, Seg, TextBox, grid } from "./parts";
@@ -23,6 +24,8 @@ export function StructurerView(p: {
   const [qerr, setQerr] = useState<string | null>(null);
   const [qbusy, setQbusy] = useState(false);
   const [only6, setOnly6] = useState(false);
+  const [part, setPart] = useState<"best" | "one" | "quick" | "diag">("best");
+  const pick = (t: string) => { p.setSel(t); setPart("one"); };
   const diag = useGet<{ status: string; rows: DiagRow[] }>("/api/stocks/diagonal" + (only6 ? "?only6=true" : ""), p.scan?.at ?? 0);
 
   const st = p.st?.status === "ok" ? p.st : null;
@@ -71,7 +74,8 @@ export function StructurerView(p: {
       {st?.demo && <Banner tone="a" title="Demo chains">Synthetic Black-Scholes prices, not quotes. Use it to try the screens only.</Banner>}
       {st?.errors?.length ? <Banner tone="a" title="Some names failed">{st.errors.join(" · ")}</Banner> : null}
 
-      <div className="tiles">
+      <ITabs items={[{ id: "best", label: `Finalists${rows ? ` (${rows.length})` : ""}` }, { id: "one", label: cur ? `${cur.cs.ticker} structures` : "Structures" }, { id: "quick", label: "Quick check & hedges" }, { id: "diag", label: "Diagonal finder" }]} value={part} onChange={setPart} />
+      {part === "best" && <><div className="tiles">
         <Tile label="Screened" value={st ? String(st.n_screened) : null} why="run the structurer" sub={st ? `${st.universe?.n_universe ?? "—"} in the options universe` : undefined} info="Names from the scan that have a chart state." />
         <Tile label="Cards built" value={st ? String(st.rows.reduce((n, r) => n + r.top.length, 0)) : null} why="run the structurer" sub={st ? `${st.rows.length} finalists` : undefined} />
         {st && Object.entries(st.state_counts).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, n]) => (
@@ -80,11 +84,12 @@ export function StructurerView(p: {
       </div>
 
       <Panel title="Finalists" info="Best name first: PASS liquidity before CHECK before FAIL. Click a row for its structures, payoff and risk." right={<Tag kind="model" />}>
-        <RowsTable rows={rows} selected={cur?.cs.ticker ?? null} onSelect={(r) => p.setSel(r.cs.ticker)} empty={st ? "No names passed the screen." : "Run the structurer."} />
-      </Panel>
-      {cur && <Panel title={<>{cur.cs.ticker} · structures</>}><>{st && st.account !== p.account && <div className="note" style={{ marginBottom: 6 }}>These cards were built for {st.account}. Press Run structurer to rebuild them for {p.account}.</div>}<StructureDetail row={cur} account={st?.account ?? p.account} /></></Panel>}
+        <RowsTable rows={rows} selected={cur?.cs.ticker ?? null} onSelect={(r) => pick(r.cs.ticker)} empty={st ? "No names passed the screen." : "Press Find ideas on Ideas first."} />
+      </Panel></>}
+      {part === "one" && !cur && <Panel title="Structures"><span className="muted">Pick a name under Finalists.</span></Panel>}
+      {part === "one" && cur && <Panel title={<>{cur.cs.ticker} · structures</>}><>{st && st.account !== p.account && <div className="note" style={{ marginBottom: 6 }}>These cards were built for {st.account}. Press Run structurer to rebuild them for {p.account}.</div>}<StructureDetail row={cur} account={st?.account ?? p.account} /></></Panel>}
 
-      <div style={grid("minmax(0, 1fr) minmax(0, 1fr)")}>
+      {part === "quick" && <div style={grid("minmax(0, 1fr) minmax(0, 1fr)")}>
         <Panel title="Quick check" info="Price 1-5 tickers on demand, chain and chart state included, without a scan. Read-only.">
           <Row>
             <TextBox label="quick tickers" value={qt} onChange={setQt} placeholder="1-5 tickers: AAPL MSFT" width={190} />
@@ -93,16 +98,16 @@ export function StructurerView(p: {
               return rt.length > 0 && <span className="note wa" style={{ fontSize: 12.5 }} title={rt.join("\n")}>⚠ Skipped {rt.length === 1 ? rt[0] : `${rt.length}: ${rt.map((x) => x.split(":")[0]).join(", ")}`}</span>; })()}
           </Row>
           <Err e={qerr} title="Quick check failed" />
-          {qres && <div style={{ marginTop: 8 }}><RowsTable compact rows={qres.rows} selected={cur?.cs.ticker ?? null} onSelect={(r) => p.setSel(r.cs.ticker)} /></div>}
+          {qres && <div style={{ marginTop: 8 }}><RowsTable compact rows={qres.rows} selected={cur?.cs.ticker ?? null} onSelect={(r) => pick(r.cs.ticker)} /></div>}
         </Panel>
         <Panel title="Index hedge window" info="Index and ETF names after a green day or a 3-day bounce, VIX-hot first. A place to look for a hedge, kept apart from the finalists." right={<Tag kind="heuristic" />}>
-          <RowsTable compact rows={(st?.hedges as unknown as StructRow[]) ?? null} selected={cur?.cs.ticker ?? null} onSelect={(r) => p.setSel(r.cs.ticker)} empty="No hedge window right now." />
+          <RowsTable compact rows={(st?.hedges as unknown as StructRow[]) ?? null} selected={cur?.cs.ticker ?? null} onSelect={(r) => pick(r.cs.ticker)} empty="No hedge window right now." />
         </Panel>
-      </div>
+      </div>}
 
-      <Panel title="Diagonal finder" info="Seven checks for a long-dated ITM call diagonal (PMCC): liquid, above the 200-day, weekly EMA 8 over 21, RSI 35-50 and rising, a pullback to the 20/50-day, calm volatility, no break of the 20-day low. Bars only, no chain needed."
+      {part === "diag" && <Panel title="Diagonal finder" info="Seven checks for a long-dated ITM call diagonal (PMCC): liquid, above the 200-day, weekly EMA 8 over 21, RSI 35-50 and rising, a pullback to the 20/50-day, calm volatility, no break of the 20-day low. Bars only, no chain needed."
         right={<Check checked={only6} onChange={setOnly6}>Only 6 or 7 of 7</Check>}>
-        <Table columns={diagCols} rows={diag.data?.rows ?? null} rowKey={(r) => r.ticker} missingWhy={diag.err ?? "run a scan first"} empty="No chart passes six of the seven checks."
+        <FitTable columns={diagCols} rows={diag.data?.rows ?? null} rowKey={(r) => r.ticker} missingWhy={diag.err ?? "run a scan first"} empty="No chart passes six of the seven checks."
           onRowClick={(r) => openDrawer({
             title: <>{r.ticker} <Pill tone={r.checklist.ready ? "g" : "n"}>{r.checklist.passed}/{r.checklist.total}</Pill></>, sub: r.state,
             body: <>
@@ -110,7 +115,7 @@ export function StructurerView(p: {
               {r.plan ? <table><tbody>{Object.entries(r.plan).map(([k, v]) => <tr key={k}><td className="muted">{k.replace(/_/g, " ")}</td><td>{typeof v === "object" ? JSON.stringify(v) : String(v)}</td></tr>)}</tbody></table> : <div className="note">A trade plan appears once all seven checks pass.</div>}
             </>,
           })} />
-      </Panel>
+      </Panel>}
     </>
   );
 }

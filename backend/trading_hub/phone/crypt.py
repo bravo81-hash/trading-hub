@@ -14,7 +14,7 @@ from trading_hub import config
 
 log = logging.getLogger(__name__)
 SERVICE = "trading-hub"
-NAMES = ("phone_key", "phone_github")
+NAMES = ("phone_key", "phone_github", "flex_token")   # flex_token: the IBKR statement token (pnl/flex.py)
 
 
 def _file():
@@ -54,7 +54,7 @@ def secret_set(name: str, value: str | None) -> str:
             if keyring.get_password(SERVICE, name) == value:
                 return "keyring"
     except Exception:  # noqa: BLE001 - no usable keyring: the git-ignored data file
-        log.info("phone: no keyring backend, keeping %s in data/phone_secrets.json", name)
+        log.info("no keyring backend, keeping %s in data/phone_secrets.json", name)
     f = _file()
     f.parent.mkdir(parents=True, exist_ok=True)
     try:

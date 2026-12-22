@@ -1,8 +1,8 @@
 // C7: overnight gap table/heatmap (both IV modes), the futures row and the ±2σ overnight figure.
 import type * as echarts from "echarts";
 import { useMemo, useState } from "react";
-import { Chart } from "../../../ui/Chart";
 import { Banner, HeatTable, Panel, Tile } from "../../../ui/components";
+import { FitChart } from "../../../ui/fit";
 import { day, num, pct, pnl, signClass, timeET } from "../../../ui/fmt";
 import { useHub } from "../../../shell/context";
 import { Head, State, grid, tok } from "./common";
@@ -52,19 +52,20 @@ export default function GapView() {
         <span className="subtabs" style={{ display: "inline-flex", gap: 4 }}>
           {(["moneyness", "strike"] as Mode[]).map((m) => <button key={m} className={m === mode ? "on" : ""} onClick={() => setMode(m)} title={MODE_TEXT[m]}>{m === "moneyness" ? "Sticky moneyness" : "Sticky strike"}</button>)}
         </span>} />}>
-        <div className="muted">{MODE_TEXT[mode]} {ok && ok.slid.length > 0 ? `Smile from the recorder for ${ok.slid.join(", ")}.` : ""} {mode === "moneyness" && ok && (ok.no_smile?.length ?? 0) > 0 ? `No recorded smile for ${ok.no_smile!.join(", ")}: those legs keep their own IV.` : ""}</div>
+        {(() => { const x = `${MODE_TEXT[mode]} ${ok && ok.slid.length > 0 ? `Smile from the recorder for ${ok.slid.join(", ")}. ` : ""}${mode === "moneyness" && ok && (ok.no_smile?.length ?? 0) > 0 ? `No recorded smile for ${ok.no_smile!.join(", ")}: those legs keep their own IV.` : ""}`;
+          return <div className="muted clip1" title={x}>{x}</div>; })()}
       </Panel>
       <State m={data} err={err} />
       {ok && g && (
         <>
           {ok.unpriced_total > 0 && <Banner tone="a" title={`Partial: ${ok.unpriced_total} open trade${ok.unpriced_total > 1 ? "s" : ""} not priced and left out of these cells`}>The total and any account with unpriced trades understate the gap risk by those trades.</Banner>}
-          <div className="tiles">
+          <div className="tiles compact">
             <Tile label="Next open" value={timeET(ok.at)} sub={`${timeET(ok.at, true)?.split(" · ")[1] ?? ""} · ${day(ok.at) ?? ""}`} />
             <Tile label="Book gamma / 1%" value={pnl(on?.gamma_1pct)} why="no VIX in the inputs" valueClass={signClass(on?.gamma_1pct)} />
             <Tile label="−2σ overnight" info={ON_INFO(on?.down2_flat, on?.dv_down_pts, on?.joint)} value={pnl(on?.down2)} why="no VIX in the inputs" valueClass={signClass(on?.down2)} sub={on ? `SPX ${pct(-2 * on.sd_pct, true)} · VIX ${num(on.vix, 1)}` : undefined} />
             <Tile label="+2σ overnight" info={ON_INFO(on?.up2_flat, on?.dv_up_pts, on?.joint)} value={pnl(on?.up2)} why="no VIX in the inputs" valueClass={signClass(on?.up2)} sub={on ? `SPX ${pct(2 * on.sd_pct, true)}` : undefined} />
             <Tile label="SPX futures now" value={pct(ok.futures?.SPX, true)} why={ok.futures_why ?? "no overnight futures quote yet"} sub={[ok.futures?.RUT != null ? `RUT ${pct(ok.futures.RUT, true)}` : null, ok.futures_ts ? `as of ${timeET(ok.futures_ts)}` : null].filter(Boolean).join(" · ") || undefined} />
-            <Tile label="Trades" value={String(ok.n_trades)} sub={`RUT beta ${num(ok.beta, 1)} · joint +${ok.joint[0]} / −${ok.joint[1]} IV pts per 1%`} />
+            <Tile label="Trades" value={String(ok.n_trades)} info={`RUT moves ${num(ok.beta, 1)}× SPX. "IV joint": IVs rise ${ok.joint[0]} pts per 1% fall and ease ${ok.joint[1]} pt per 1% rise.`} sub={`RUT beta ${num(ok.beta, 1)}`} />
           </div>
           <div style={grid("minmax(0, 1.15fr) minmax(0, 1fr)")}>
             <Panel title="Gap × IV heatmap" right={account === "All" ? (
@@ -79,7 +80,7 @@ export default function GapView() {
               )}
             </Panel>
             <Panel title="Gap profile">
-              <Chart option={bars} style={{ height: 330 }} />
+              <FitChart option={bars} height={330} />
             </Panel>
           </div>
         </>

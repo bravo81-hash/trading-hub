@@ -3,6 +3,7 @@ import { ReactNode, useMemo, useState } from "react";
 import { postJSON } from "../../ui/api";
 import { Chart } from "../../ui/Chart";
 import { Banner, Column, ITabs, Info, Missing, Panel, Pill, SubTabs, Table, Tag, Tile, V } from "../../ui/components";
+import { FitChart, FitTable } from "../../ui/fit";
 import { usePaged } from "../../ui/paged";
 import { day, num, pct, signClass, timeET } from "../../ui/fmt";
 import { useHub } from "../../shell/context";
@@ -33,7 +34,6 @@ export function SpyWarnings() {
   const [right, setRight] = useState<"warn" | "ready">("warn");
   const sorted = useMemo(() => (v.data ? [...v.data.conditions].sort((a: J, c: J) => rank(c) - rank(a)) : null), [v.data]);
   const nActive = sorted?.filter((c: J) => c.active).length ?? 0;
-  const [conds, condPager] = usePaged(sorted, 12);
   return (
     <>
       <div className="tiles">
@@ -47,16 +47,16 @@ export function SpyWarnings() {
       </div>
       <Grid cols="minmax(0, 1fr) minmax(0, 1fr)">
         <Panel title={<ITabs items={[{ id: "spy", label: "SPY · 20-day average" }, { id: "vix", label: <>VIX conditions{nActive > 0 && <> <Pill tone="a">{nActive} active</Pill></>}</> }]} value={left} onChange={setLeft} />}
-          right={left === "spy" ? <Fresh src="yahoo" label="Yahoo" /> : <span style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>{condPager}<Info text="Which VIX / SPX / RUT / credit conditions are active, and what followed them since 1990 (21 sessions)." /><Tag kind="heuristic" /> <Fresh src="cboe" label="CBOE" /></span>}>
-          {left === "spy" && (b ? <Chart style={{ height: 470 }} option={lineOption(b.d, [{ name: "SPY", data: b.c, color: tok("--text") }, { name: "20D SMA", data: sma, color: tok("--blue"), dash: true }])} /> : <Err e={spy.data ? spy.data.error ?? "no SPY bars" : spy.err} />)}
+          right={left === "spy" ? <Fresh src="yahoo" label="Yahoo" /> : <span style={{ display: "inline-flex", gap: 8, alignItems: "center" }}><Info text="Which VIX / SPX / RUT / credit conditions are active, and what followed them since 1990 (21 sessions)." /><Tag kind="heuristic" /> <Fresh src="cboe" label="CBOE" /></span>}>
+          {left === "spy" && (b ? <FitChart height={470} option={lineOption(b.d, [{ name: "SPY", data: b.c, color: tok("--text") }, { name: "20D SMA", data: sma, color: tok("--blue"), dash: true }])} /> : <Err e={spy.data ? spy.data.error ?? "no SPY bars" : spy.err} />)}
           {left === "vix" && (v.data ? <>
-            <Table columns={[
+            <FitTable columns={[
               { key: "a", label: "", render: (c: J) => (c.active === null ? <Missing why={c.why ?? "input not loaded yet"} /> : <Pill tone={c.active ? kindTone(c.kind) : "n"}>{c.active ? c.kind : "off"}</Pill>) },
               { key: "l", label: "Condition", render: (c: J) => <span title={c.advice}>{c.label}</span> },
               { key: "r", label: "SPX 21d", align: "r", render: (c: J) => sp(c.stats?.ret21) },
               { key: "d", label: "≥5% drop", align: "r", render: (c: J) => <V v={pct(c.stats?.dd5, false, 0)} why="fewer than 5 cases" /> },
               { key: "n", label: "n", align: "r", render: (c: J) => <span className="num">{c.stats?.n ?? "—"}</span> },
-            ] as Column<J>[]} rows={conds} rowKey={(c: J) => c.id} />
+            ] as Column<J>[]} rows={sorted} rowKey={(c: J) => c.id} />
             {v.data.timing?.map((t: string) => <div key={t} className="note">{t}</div>)}
           </> : <Err e={v.err} />)}
         </Panel>
@@ -95,7 +95,7 @@ export function Breadth() {
         })}
       </div>
       <Panel title="% of S&P 500 members above their moving averages" info="Computed from the S&P 500 members (Wikipedia list + Yahoo closes). 80 = stretched, 20 = washed out." right={<>{src(members(data?.members))} <Fresh src="members" label="Members" /> <Fresh src="breadth" label="Prices" /></>}>
-        {dates.length ? <Chart style={{ height: 260 }} option={lineOption(dates, [{ name: "> 20D", data: at(k[0]) }, { name: "> 50D", data: at(k[1]) }, { name: "> 200D", data: at(k[2]) }], { yMin: 0, yMax: 100, marks: [20, 80], digits: 1 })} />
+        {dates.length ? <FitChart height={420} option={lineOption(dates, [{ name: "> 20D", data: at(k[0]) }, { name: "> 50D", data: at(k[1]) }, { name: "> 200D", data: at(k[2]) }], { yMin: 0, yMax: 100, marks: [20, 80], digits: 1 })} />
           : <Err e={data ? s?.["BR.SPX.50"]?.why ?? "no breadth series" : err} />}
       </Panel>
     </>
@@ -139,7 +139,7 @@ export function Volatility() {
       <Grid cols="1fr 1fr 1fr">
         <Panel title="Term structure" info="SPX vol indices at fixed maturities (CBOE). E1." right={<Fresh src="cboe" label="CBOE" />}>
           {t.data && !t.data.error ? <>
-            <Chart style={{ height: 200 }} option={{
+            <FitChart height={260} option={{
               tooltip: { trigger: "axis" }, legend: { top: 0, right: 0, itemWidth: 14, itemHeight: 6 }, grid: { left: 36, right: 10, top: 22, bottom: 22 },
               xAxis: { type: "category", data: t.data.curves[0].points.map((p: J) => p.name) }, yAxis: { type: "value", scale: true },
               series: t.data.curves.map((c: J, i: number) => ({ name: c.label, type: "line", data: c.points.map((p: J) => p.v), lineStyle: { type: i ? "dashed" : "solid" } })),
@@ -153,7 +153,7 @@ export function Volatility() {
         </Panel>
         <Panel title="Skew & IV" info="30-day points from the recorded surface (E3), plus IBKR IV30 and CBOE SKEW / RVX." right={<SubTabs items={[{ id: "SPX", label: "SPX" }, { id: "RUT", label: "RUT" }]} value={sym} onChange={setSym} />}>
           {sk.data ? <>
-            <Table columns={[
+            <FitTable columns={[
               { key: "k", label: "Metric", render: (r: J) => <>{r[0]} {r[1].src === "recorded" ? <Tag kind="model" /> : null}</> },
               { key: "n", label: "Now", align: "r", render: (r: J) => <span className="num">{num(r[1].now, 2)}</span> },
               { key: "z", label: "z", align: "r", render: (r: J) => <V v={num(r[1].z, 2, true)} why="needs 21 recorded days" /> },
@@ -167,7 +167,7 @@ export function Volatility() {
             Automatic each trading day at {timeET(recAt, true)} while the hub and TWS run{rec.data?.last_record ? ` · last ${timeET(rec.data.last_record, true)}` : " · nothing recorded yet"}</div>
           {rec.data?.missed?.length > 0 && <Banner tone="a" title={`Missed ${rec.data.missed.length} session${rec.data.missed.length > 1 ? "s" : ""}: the hub or TWS was not running at 15:40 ET`}>{rec.data.missed.map((d: string) => day(d)).join(" · ")}</Banner>}
           {msg && <div className="note">{msg}</div>}
-          <Table columns={[
+          <FitTable columns={[
             { key: "s", label: "Symbol", render: (r: J) => r.symbol },
             { key: "d", label: "Session", render: (r: J) => day(r.date) },
             { key: "t", label: "Taken", render: (r: J) => timeET(r.ts, true) },
@@ -198,7 +198,7 @@ export function Sectors() {
   const live = data.rows.filter((r: J) => !r.na && ok(r.rs)).sort((a: J, b: J) => b.rs - a.rs);
   return (
     <>
-      <div className="tiles">
+      <div className="tiles compact">
         <Tile label="Risk appetite" value={data.risk_on == null ? null : data.risk_on ? "Offense leading" : "Defense leading"} why="not enough sector bars" sub={<>{num(data.offdef, 1, true)} pts over 20 days</>} />
         <Tile label="Leadership" value={`${data.beat} of ${data.live}`} sub={`sectors beat SPY (20d) · ${data.above50} above 50-day`} />
         <Tile label="RUT-heavy sectors" info="Financials, Industrials, Health Care vs SPY." value={num(data.rut_sectors_rs, 1, true)} why="not enough data" valueClass={signClass(data.rut_sectors_rs)} sub="pts vs SPY, 20 days" />
@@ -206,8 +206,8 @@ export function Sectors() {
       </div>
       <Grid cols="1fr 1.3fr">
         <Panel title="Offense ÷ defense · 90 sessions" info="XLK+XLY+XLC vs XLP+XLU+XLV, rebased to 100. Rising = money moving into risk." right={<Fresh src="yahoo" label="Yahoo" />}>
-          {data.ratio.vals ? <Chart style={{ height: 200 }} option={lineOption(data.ratio.dates, [{ name: "Offense ÷ defense", data: data.ratio.vals, color: data.risk_on ? tok("--green") : tok("--amber"), area: true }], { digits: 1 })} /> : <Err e="sector bars missing" />}
-          <Chart style={{ height: 230 }} option={{
+          {data.ratio.vals ? <FitChart height={220} min={110} share={0.5} option={lineOption(data.ratio.dates, [{ name: "Offense ÷ defense", data: data.ratio.vals, color: data.risk_on ? tok("--green") : tok("--amber"), area: true }], { digits: 1 })} /> : <Err e="sector bars missing" />}
+          <FitChart height={260} min={170} share={0.5} option={{
             tooltip: { trigger: "axis", axisPointer: { type: "shadow" } }, grid: { left: 44, right: 10, top: 6, bottom: 18 },
             xAxis: { type: "value" }, yAxis: { type: "category", data: live.map((r: J) => r.sym).reverse() },
             series: [{ type: "bar", data: live.map((r: J) => ({ value: Number(r.rs.toFixed(2)), itemStyle: { color: r.rs >= 0 ? tok("--green") : tok("--red") } })).reverse() }],
@@ -284,7 +284,7 @@ export function CrossCalendar() {
         </>}
         {right === "season" && (s.data && !s.data.error ? <>
           <div className="note">Average path of past years vs this year (D7). Descriptive statistics, not a signal.</div>
-          <Chart style={{ height: 300 }} option={lineOption(seasonDays(s.data), [
+          <FitChart height={320} option={lineOption(seasonDays(s.data), [
             { name: `Average (${s.data.n_years}y)`, data: s.data.path.avg, color: tok("--blue") }, { name: "Median", data: s.data.path.median, color: tok("--dim"), dash: true },
             { name: String(s.data.cur), data: s.data.path.cur, color: tok("--text") }], { digits: 2 })} />
           <Table columns={[
@@ -305,14 +305,13 @@ const seasonDays = (d: J): string[] => {
   return d.path.avg.map((_: number, i: number) => { const t = [...ticks].reverse().find((x) => x.i <= i); return t ? `${t.label} d${i - t.i + 1}` : `d${i + 1}`; });
 };
 
-// ------------------------------------------------------------------ D4f accounts & watchlist
+// ------------------------------------------------------------------ D4f watchlist (balances live on Positions)
 const KIND_TONE: Record<string, "g" | "r" | "n"> = { "1": "g", "2": "g", "-1": "r", "-2": "r", "0": "n" };
-export function AccountsWatch() {
+export function Watchlist() {
   const { data, err } = useGet("/api/market/watchlist");
   return (
-    <Grid cols="1.6fr 1fr">
       <Panel title="Watchlist signals" info="STFS weekly setup + daily trigger, and Bollinger(20,2) + RSI(14) extremes (OD Pine ports)." right={<><Tag kind="heuristic" /> <Fresh src="yahoo" label="Yahoo" /></>}>
-        <Table columns={[
+        <FitTable columns={[
           { key: "s", label: "Symbol", render: (r: J) => <b>{r.sym}</b> },
           { key: "c", label: "Close", align: "r", render: (r: J) => <V v={num(r.close, 2)} why={r.error ?? "no bars"} /> },
           { key: "k", label: "Weekly setup", render: (r: J) => (r.stfs ? <Pill tone={KIND_TONE[String(r.stfs.k)]}>{r.stfs.kind_label}</Pill> : <Missing why={r.error ?? "no bars"} />) },
@@ -322,14 +321,6 @@ export function AccountsWatch() {
           { key: "x", label: "RS vs SPY 20d", align: "r", render: (r: J) => sp(r.rs) },
         ] as Column<J>[]} rows={data?.watch ?? null} rowKey={(r: J) => r.sym} missingWhy={err ?? "not loaded"} />
       </Panel>
-      <Panel title="Accounts" info="Balances and fills per account come from Positions (C1).">
-        <div className="tiles">
-          <Tile label="Net liquidation" value={null} why={data?.accounts_note ?? "arrives with C1"} />
-          <Tile label="Open positions" value={null} why={data?.accounts_note ?? "arrives with C1"} />
-        </div>
-        <div className="note">{data?.accounts_note ?? "Accounts arrive with C1 (Positions)."}</div>
-      </Panel>
-    </Grid>
   );
 }
 

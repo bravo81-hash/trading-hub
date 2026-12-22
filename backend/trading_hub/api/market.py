@@ -207,7 +207,8 @@ def get_skew(symbol: str = Query("SPX", pattern="^(SPX|RUT)$"), tenor: int = Que
 
 @router.get("/expected")  # E4
 def get_expected() -> dict:
-    return _clean(surface.expected_payload(store()))
+    held = _holdings() if (state.get().extras.get("positions") or {}).get("legs") is not None else None
+    return _clean(surface.expected_payload(store(), held=held))
 
 
 @router.post("/refresh", dependencies=[Depends(security.require_token)])
@@ -238,11 +239,14 @@ async def post_record() -> dict:
 
 
 def _holdings() -> dict:
-    """{underlying: {expiry: [leg labels]}} of open option legs in the last C1 positions cycle (aliases only)."""
+    """{underlying: {settlement expiry: [leg labels]}} of open option legs in the last C1 positions cycle (aliases
+    only). TWS dates an index monthly by its last trading day; the chain here is keyed by the day it settles."""
+    from trading_hub.index.conflicts import settle_expiry
     out: dict = {}
     for lg in (state.get().extras.get("positions") or {}).get("legs") or []:
         if lg.get("right") in ("C", "P") and lg.get("qty") and lg.get("expiry"):
-            out.setdefault(lg["underlying"], {}).setdefault(str(lg["expiry"])[:8], []).append(
+            out.setdefault(lg["underlying"], {}).setdefault(
+                settle_expiry(lg.get("tradingClass") or lg["underlying"], lg["expiry"]), []).append(
                 {"label": lg.get("label"), "qty": lg["qty"], "account": lg.get("account")})
     return out
 

@@ -34,7 +34,7 @@ export function PickView() {
   const V = d.vol ?? {};
   return (
     <>
-      <div className="tiles">
+      <div className="tiles compact">
         <Tile label="Today (shared verdict)" value={d.verdict?.label ?? null} why="decision not built yet"
           valueClass={({ g: "up", r: "dn", a: "wa" } as Record<string, string>)[d.verdict?.tone ?? ""]}
           sub={<span title={d.verdict?.why}>same as Session and Index Trades</span>} />
@@ -63,7 +63,7 @@ export function PickView() {
                 </div>
               </> : <p className="muted"><Missing why="nothing on the chain" /> No candidate on the fetched chain.</p>}
               {c?.checks.map((x: J, i: number) => <Check key={i} ok={x.ok}>{x.text}</Check>)}
-              {c?.alts?.length > 0 && <div className="muted" style={{ fontSize: 11.5, marginTop: 6 }}>Next: {c.alts.map((a: J) => `${a.label} (${pc(a.exp_day, 2) ?? "—"}/day)`).join(" · ")}</div>}
+              {c?.alts?.length > 0 && (() => { const x = c.alts.map((a: J) => `${a.label} (${pc(a.exp_day, 2) ?? "—"}/day)`).join(" · "); return <div className="muted clip1" title={x} style={{ fontSize: 11.5, marginTop: 6 }}>Next: {x}</div>; })()}
             </Panel>
           );
         }))}
@@ -215,9 +215,9 @@ export function LongCard() {
   const open = () => openDrawer({ wide: true, title: `130-day fly + call diagonal · front ${exp8(d.front)} · back ${exp8(d.back)}`, sub: "recorded surface (model prices, not quotes)", body: <LongDetail d={d} /> });
   return (
     <Panel title="130-day version" right={<Tag kind="model" />} info="Put fly 40Δ/30Δ×2/equal width + short 30Δ call, long call next monthly at the zero-delta strike, ~130 DTE. Same family as the fly + call diagonal above, at the long tenor. Priced on the recorded surface (model prices, not quotes).">
-      <div className="chip" role="button" onClick={open} style={{ cursor: "pointer", justifyContent: "flex-start", borderRadius: 8, padding: "6px 8px" }}>
+      <div className="chip" role="button" onClick={open} style={{ cursor: "pointer", justifyContent: "flex-start", borderRadius: 8, padding: "2px 8px" }}>
         <b>{exp8(d.front)} ({B.front_dte}d) / {exp8(d.back)}</b><span className="muted" style={{ marginLeft: "auto" }}>open risk graph ›</span></div>
-      <div className="tiles compact" style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))", marginTop: 8 }}>
+      <div className="tiles compact" style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))", marginTop: 5 }}>
         <Tile label="Cost" value={money(B.cost)} sub={`fly ${money(B.cost_fly)} · cal ${money(B.cost_cal)}`} />
         <Tile label="θ / day" value={money(B.theta)} sub={pc(B.theta_pct, 3) ?? undefined} />
         <Tile label="Δ" value={num(B.delta, 2)} sub="back call sets this near 0" />
@@ -270,7 +270,7 @@ releases before the front: ${p.events == null ? "unknown" : p.events.map((e: J) 
     </button>
   );
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.3fr)", gap: 10, height: "calc(100vh - 194px)", minHeight: 520 }}>
+    <div className="fit" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.3fr)", gap: 10 }}>
       <div style={{ display: "flex", flexDirection: "column", gap: 10, minHeight: 0, overflow: "hidden" }}>
         {cards.map((g) => (
           <div key={g.sym + g.name} className="panel" style={{ display: "flex", flexDirection: "column", gap: 4 }}>

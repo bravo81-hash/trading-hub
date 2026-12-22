@@ -17,7 +17,7 @@ const GROUPS = [
 type Group = (typeof GROUPS)[number]["id"];
 const TAG: Record<string, string> = { a14: "--blue", f49: "--violet", fly: "--teal", put_bwb: "--blue", put_cal: "--amber", call_cal: "--amber" };
 // rows that fit the screen: the list never scrolls, it pages
-const perPage = () => Math.max(6, Math.min(20, Math.floor((window.innerHeight - 634) / 31)));
+const perPage = () => Math.max(5, Math.min(20, Math.floor((window.innerHeight - 650) / 31)));
 const acctQ = (a: string) => (a && a !== "All" ? `?account=${encodeURIComponent(a)}` : "");
 const usd0 = (x: number | null | undefined) => (x == null || !Number.isFinite(x) ? "—" : `${x < 0 ? "−" : ""}$${num(Math.abs(x), 0)}`);
 // 13 Dec (sync audit #6): short family names for the snapshot's per-family gate dots
@@ -78,7 +78,7 @@ export function BoardView() {
   for (const r of d.rows) counts[r.group] = (counts[r.group] ?? 0) + 1;
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 10, height: "calc(100vh - 192px)", minHeight: 560 }}>
+    <div className="fit" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       <div className="tiles compact" style={{ gridTemplateColumns: "minmax(0, .8fr) minmax(0, .8fr) minmax(0, 1.35fr) minmax(0, 1.15fr) minmax(0, 1.45fr) minmax(0, .8fr)" }}>
         {(["SPX", "RUT"] as const).map((s) => (
           <Tile key={s} label={s} value={num(sym(s)?.spot, 0)} why="no chain for this ticker"
@@ -137,18 +137,17 @@ export function BoardView() {
             </span>
           </div>
           {cx.chain_behind && <div className="dn" style={{ fontSize: 12, fontWeight: 600 }}>⚠ Not live: {cx.chain_behind_why}. Check TWS, or press Fetch chains.</div>}
-          {(d.rejected?.length ?? 0) > 0 && <div className="wa" style={{ fontSize: 12, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
-            title={d.rejected.slice(0, 12).map((x: J) => `${x.sym} ${x.strikes ?? ""} ${x.kind ?? x.family ?? ""}: ${x.why}`).join("\n")}>
-            ⚠ {d.rejected.length} quote{d.rejected.length === 1 ? "" : "s"} rejected as impossible (credit calendar, $0 risk or 100% P(profit)): not ranked.</div>}
-          {d.rows.some((r: J) => r.stale) && <div className="dn" style={{ fontSize: 12, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
-            title={[...new Set(d.rows.filter((r: J) => r.stale).map((r: J) => r.stale_why))].join("\n")}>
-            ⚠ {d.rows.filter((r: J) => r.stale).length} of {d.rows.length} rows not rated: chain from before today's session or FLY model prices. Press Fetch chains.</div>}
-          {(d.alerts?.alerts?.length || d.why_not_bwb) ? (
-            <div style={{ display: "flex", gap: 12, fontSize: 12, whiteSpace: "nowrap", overflow: "hidden" }}>
-              {d.alerts?.alerts?.length ? <span className="dn" style={{ overflow: "hidden", textOverflow: "ellipsis", flexShrink: 0, maxWidth: "60%" }}
+          {(d.rejected?.length || d.alerts?.alerts?.length || d.why_not_bwb || d.rows.some((r: J) => r.stale)) ? (
+            <div className="bd-notes">
+              {d.rows.some((r: J) => r.stale) && <span className="dn" title={[...new Set(d.rows.filter((r: J) => r.stale).map((r: J) => r.stale_why))].join("\n")}>
+                ⚠ {d.rows.filter((r: J) => r.stale).length} of {d.rows.length} rows not rated: old chain or model prices. Press Fetch chains.</span>}
+              {d.alerts?.alerts?.length > 0 && <span className="dn"
                 title={d.alerts.alerts.map((a: J) => `${a.name}: entered in ${a.from} (${a.ivts0}), now ${a.to} (${a.ivts}). ${a.what}`).join("\n") + `\n${d.alerts.basis}`}>
-                ⚠ Regime worse since entry on {d.alerts.alerts.length} open {d.alerts.alerts.length === 1 ? d.alerts.alerts[0].strategy : "A14/F49"}: now {d.alerts.label}</span> : null}
-              {d.why_not_bwb && <span className="muted" style={{ overflow: "hidden", textOverflow: "ellipsis" }} title={d.why_not_bwb}>{d.why_not_bwb}</span>}
+                ⚠ Regime worse since entry on {d.alerts.alerts.length} open {d.alerts.alerts.length === 1 ? d.alerts.alerts[0].strategy : "A14/F49"}: now {d.alerts.label}</span>}
+              {(d.rejected?.length ?? 0) > 0 && <span className="wa"
+                title={`Credit calendar, $0 risk or 100% P(profit): not ranked.\n${d.rejected.slice(0, 12).map((x: J) => `${x.sym} ${x.strikes ?? ""} ${x.kind ?? x.family ?? ""}: ${x.why}`).join("\n")}`}>
+                ⚠ {d.rejected.length} impossible quote{d.rejected.length === 1 ? "" : "s"} left out</span>}
+              {d.why_not_bwb && <span className="muted" title={d.why_not_bwb}>{d.why_not_bwb}</span>}
             </div>) : null}
           {view === "list" ? <BoardTable rows={shown} sel={sel} onPick={setSel} /> : <Heat d={d} group={group} onPick={pick} />}
           <div style={{ marginTop: "auto", display: "flex", gap: 6, alignItems: "center", fontSize: 12 }} className="muted">

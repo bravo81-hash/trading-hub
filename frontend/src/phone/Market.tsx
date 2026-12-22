@@ -25,10 +25,10 @@ function Vol({ d, wide }: P) {
     <Card title="VIX / VIX3M, 1 year" right={<span className="dim">now {num(ratio.now, 3) ?? MISSING} · {pct(ratio.pct, false, 0)} pct</span>} grow>
       <Chart option={{
         grid: { left: 36, right: 24, top: 8, bottom: 20 }, tooltip: { trigger: "axis" },
-        xAxis: { type: "category", data: arr(ratio.hist).map((p) => p[0]), axisLabel: { formatter: (s: string) => s.slice(5, 7) + "/" + s.slice(2, 4) } },
+        xAxis: { type: "category", data: arr(ratio.hist).map((p) => p[0]), axisLabel: { formatter: (s: string) => `${day(s)?.slice(-3) ?? ""} ’${s.slice(2, 4)}` } },
         yAxis: { type: "value", scale: true },
         series: [{ type: "line", data: arr(ratio.hist).map((p) => p[1]), lineStyle: { color: css("--teal") }, areaStyle: { opacity: 0.08 },
-          markLine: { symbol: "none", label: { formatter: "{c}", fontSize: 9 }, data: [{ yAxis: lim.term ?? 0.9, lineStyle: { color: css("--amber") } }, { yAxis: lim.term_hard ?? 1, lineStyle: { color: css("--red") } }] } }],
+          markLine: { symbol: "none", label: { formatter: "{c}", fontSize: 9, color: css("--dim"), textBorderWidth: 0 }, data: [{ yAxis: lim.term ?? 0.9, lineStyle: { color: css("--amber") } }, { yAxis: lim.term_hard ?? 1, lineStyle: { color: css("--red") } }] } }],
       }} />
     </Card>
   );
@@ -59,7 +59,7 @@ function Regime({ d, wide }: P) {
       <div className="vlabel"><Dot t={r.tone} /> {r.label ?? MISSING} <span className="dim">({r.points ?? "?"} pts)</span></div>
       <p className="vwhy">{r.lean}</p>
       <div className="idx">{idx.map(([k, v]: [string, J]) => (
-        <div key={k} className="pstat"><span>{k}</span><b className="num">{num(v.close, 2)}</b><em className={(v.chg_pct ?? 0) >= 0 ? "up" : "dn"}>{pct(v.chg_pct, true)} · {pct(v.vs200, true)} vs 200d</em></div>))}</div>
+        <div key={k} className="pstat"><span>{k}</span><b className="num">{num(v.close, 2)}</b><em className={(v.chg_pct ?? 0) >= 0 ? "up" : "dn"}>{pct(v.chg_pct, true)} on the day</em><em className={(v.vs200 ?? 0) >= 0 ? "up" : "dn"}>{pct(v.vs200, true)} vs 200d</em></div>))}</div>
     </Card>
   );
   const heat = (
@@ -94,20 +94,20 @@ function Moves({ d, wide }: P) {
   const fut = arr(d.heads?.futures);
   return (
     <div className={wide ? "grid2" : "col fill"}>
-      <Card title="Futures since the cash close" right={<span className="dim">{fut[0]?.at ? when(fut[0].at).split(" · ").slice(1).join(" · ") : ""}</span>}>
-        <div className="futs">{fut.map((f) => (
-          <div key={f.sym} className="fut"><b>{f.sym}</b><span className={`num ${(f.chg ?? 0) >= 0 ? "up" : "dn"}`}>{pct(f.chg, true, 2)}</span><Spark ys={arr(f.spark)} w={90} h={24} /><span className="dim tiny">{f.index} ≈ {num(f.implied)}</span></div>
+      <Card title="Futures since the cash close" grow={wide} right={<span className="dim">{fut[0]?.at ? when(fut[0].at).split(" · ").slice(1).join(" · ") : ""}</span>}>
+        <div className={`futs${wide ? " tall" : ""}`}>{fut.map((f) => (
+          <div key={f.sym} className="fut"><b>{f.sym}</b><span className={`num ${(f.chg ?? 0) >= 0 ? "up" : "dn"}`}>{pct(f.chg, true, 2)}</span><Spark ys={arr(f.spark)} w={wide ? 300 : 90} h={wide ? 70 : 24} zero /><span className="dim tiny">{f.index} ≈ {num(f.implied)}</span></div>
         ))}{!fut.length && <span className="dim">No futures in the PC copy.</span>}</div>
       </Card>
       <Card title="Expected moves (front expiry, ±1 SD)" grow right={<span className="dim">{d.market?.expected_ts ? when(d.market.expected_ts).split(" · ")[0] : ""}</span>}>
         <Paged items={ex} rowH={40} cols={wide ? 1 : 1} render={([s, v]: [string, J]) => {
-          const e = arr(v.expiries)[0] ?? {};
+          const e = arr(v.expiries).find((x) => isNum(x.sd)) ?? {};  // the front expiry can have no quote after hours
           const sdp = isNum(e.sd) ? (e.sd / v.spot) * 100 : null;
           return (
             <div key={s} className="em">
               <b>{s}</b>
-              <div className="em-bar"><i style={{ width: `${Math.min(100, (sdp ?? 0) * 6)}%` }} /><span className="num">±{num(e.sd, 1) ?? MISSING} ({pct(sdp)})</span></div>
-              <span className="dim tiny">{e.dte ?? "?"}d · IV {pct((e.iv ?? 0) * 100, false, 0)} · 1d ±{num(v.day_sd, 1)}</span>
+              <div className="em-bar"><i style={{ width: `${Math.min(100, (sdp ?? 0) * 6)}%` }} /><span className="num">{isNum(e.sd) ? `±${num(e.sd, 1)} (${pct(sdp)})` : "no option quote"}</span></div>
+              <span className="dim tiny">{isNum(e.sd) ? `${e.dte}d · IV ${pct(isNum(e.iv) ? e.iv * 100 : null, false, 0) ?? MISSING} · ` : ""}1d ±{num(v.day_sd, 1) ?? MISSING}</span>
             </div>
           );
         }} />
@@ -127,7 +127,7 @@ function Breadth({ d, wide }: P) {
       {lines.length ? <Chart option={{
         grid: { left: 28, right: 8, top: 22, bottom: 20 }, tooltip: { trigger: "axis", valueFormatter: (v: number) => `${v?.toFixed?.(0)}%` },
         legend: { top: 0, right: 0, itemWidth: 12, textStyle: { fontSize: 10 } },
-        xAxis: { type: "category", data: arr(ser[lines[0][0]].hist).map((h) => h[0]), axisLabel: { formatter: (x: string) => x.slice(5, 7) + "/" + x.slice(8, 10) } },
+        xAxis: { type: "category", data: arr(ser[lines[0][0]].hist).map((h) => h[0]), axisLabel: { formatter: (x: string) => day(x)?.slice(4) ?? x } },
         yAxis: { type: "value", min: 0, max: 100 },
         series: lines.map(([k, c]) => ({ name: k.replace("SPX.", "S&P ").replace("NDX.", "NDX ") + "d", type: "line", data: arr(ser[k].hist).map((h) => h[1]),
           lineStyle: { color: css(c) }, itemStyle: { color: css(c) },
@@ -147,9 +147,9 @@ function Breadth({ d, wide }: P) {
   );
   const cross = (
     <Card title="Cross-asset" right={<Chip t={String(can.state ?? "").startsWith("100% risk on") ? "ok" : "warn"}>{can.state ?? MISSING}</Chip>} grow>
-      <Paged items={arr(cr.pairs)} rowH={42} render={(x) => (
+      <Paged items={arr(cr.pairs)} rowH={wide ? 64 : 42} render={(x) => (
         <div key={x.pair} className="xa"><div><b>{x.pair}</b><span className="dim tiny">{x.desc}</span></div>
-          <Spark ys={arr(x.v)} w={wide ? 150 : 110} h={30} color={x.above ? "var(--green)" : "var(--red)"} />
+          <Spark ys={arr(x.v)} w={wide ? 170 : 110} h={wide ? 48 : 30} color={x.above ? "var(--green)" : "var(--red)"} />
           <span className={`tiny ${x.above ? "up" : "dn"}`}>{x.above ? "above" : "below"} 20d</span></div>
       )} empty="No cross-asset pairs in the PC copy." />
       {can.sleeve && <p className="tiny dim">Canary sleeve: {can.sleeve} · EEM {num(can.EEM, 2)} · AGG {num(can.AGG, 2)}</p>}

@@ -6,6 +6,8 @@
 import { ReactNode, useCallback, useEffect, useState } from "react";
 import { getJSON, postJSON } from "../../ui/api";
 import { Banner, Column, FreshChip, Info, Panel, Pill, SubTabs, Table, Tag, Tile, V } from "../../ui/components";
+import { FitTable } from "../../ui/fit";
+import { usePaged } from "../../ui/paged";
 import { Chart } from "../../ui/Chart";
 import { greek, money, num, pct, pnl, signClass, timeET } from "../../ui/fmt";
 import { go } from "../../ui/route";
@@ -127,7 +129,7 @@ function AssignmentAlert({ rows, threshold }: { rows: RadarRow[]; threshold: num
   return (
     <Banner tone="r" title={`${rows.length} short option${rows.length > 1 ? "s" : ""} at early-assignment risk`}>
       In the money with under ${threshold.toFixed(2)} of extrinsic value left, so the holder gives up almost nothing by exercising. Assignment turns these into stock overnight. Index options are left out: they are cash-settled and can't be assigned early. <Tag kind="heuristic" />
-      <Table columns={cols} rows={rows} rowKey={(x) => `${x.account}|${contract(x)}`} />
+      <FitTable columns={cols} rows={rows} rowKey={(x) => `${x.account}|${contract(x)}`} />
     </Banner>
   );
 }
@@ -196,7 +198,7 @@ function GreeksView({ rows }: { rows: TickerRow[] }) {
   ];
   return (
     <Panel title="Greeks by ticker" info="Greeks are IB's model, scaled by quantity × multiplier. IV rank and percentile use a year of IBKR daily implied vol, fetched once per US trading day.">
-      <Table columns={cols} rows={rows} rowKey={(x) => x.underlying} empty="No open options." />
+      <FitTable columns={cols} rows={rows} rowKey={(x) => x.underlying} empty="No open options." />
     </Panel>
   );
 }
@@ -220,13 +222,14 @@ function ExpiryView({ v }: { v: View }) {
     { key: "x", label: "Extrinsic", align: "r", render: (x) => <V v={num(x.extrinsic, 2)} why="no option or underlying price" /> },
     { key: "s", label: "Settles", render: (x) => x.cash_settled ? "Cash" : "Shares" },
   ];
+  const [near, pager] = usePaged(v.radar.expiring, 6);
   return (
     <>
-      <Panel title={`Expiring within ${v.radar.within_days} days`} info="Work to do before these disappear: roll, close or let settle. Days are US trading dates.">
-        <Table columns={soon} rows={v.radar.expiring} rowKey={(x) => `${x.account}|${contract(x)}`} empty="Nothing expires this week." />
+      <Panel title={`Expiring within ${v.radar.within_days} days`} right={pager} info="Work to do before these disappear: roll, close or let settle. Days are US trading dates.">
+        <Table columns={soon} rows={near} rowKey={(x) => `${x.account}|${contract(x)}`} empty="Nothing expires this week." />
       </Panel>
       <Panel title="Expiry ladder" info="Greeks and P&L per ticker and expiry.">
-        <Table columns={cols} rows={v.by_expiry} rowKey={(x) => `${x.underlying}|${x.expiry}`} empty="No open options." />
+        <FitTable columns={cols} rows={v.by_expiry} rowKey={(x) => `${x.underlying}|${x.expiry}`} empty="No open options." />
       </Panel>
     </>
   );
@@ -250,7 +253,7 @@ function MarginView({ r }: { r: RiskResult }) {
   ];
   return (
     <Panel title="Margin & accounts" info="IBKR account values in each account's base currency. Headroom is not a loss limit: margin requirements move with prices and volatility.">
-      <Table columns={cols} rows={rows} rowKey={(x) => x.alias} empty="No accounts." />
+      <FitTable columns={cols} rows={rows} rowKey={(x) => x.alias} empty="No accounts." />
     </Panel>
   );
 }

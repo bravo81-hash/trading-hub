@@ -12,7 +12,7 @@ import pandas as pd
 from trading_hub.core import freshness
 from trading_hub.sources import SourceError, fetch_text
 
-freshness.register("stooq", "Stooq", 24 * 60, market_hours_only=False)
+freshness.register("stooq", "Stooq", 24 * 60, market_hours_only=False, optional=True)   # backup source: off without a key
 URL = "https://stooq.com/q/d/l/"
 
 

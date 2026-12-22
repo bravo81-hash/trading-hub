@@ -1,7 +1,7 @@
 import { day, money, pct, pnl, signClass } from "../ui/fmt";
 import { Chart, css } from "./chart";
 import type { J } from "./data";
-import { ago, arr, obj, sum, when } from "./h";
+import { ago, arr, isNum, obj, sum, when } from "./h";
 import { Card, Chip, Dot, Limit, MISSING, Stat } from "./ui";
 
 type P = { d: J; wide: boolean; go: (s: string, sub?: string) => void; pending: number };
@@ -105,12 +105,12 @@ export function Today({ d, wide, go, pending }: P) {
     </Card>
   );
 
-  const risk = obj(d.risk), cap = obj(d.capital), book = obj(d.book);
+  const risk = obj(d.risk), cap = obj(d.capital), tot = obj(risk.totals);  // Greeks from IBKR, as on the Greeks tab
   const tiles = (
-    <Card title="Book" onClick={() => go("book", "whatif")}>
+    <Card title="Book" onClick={() => go("book", "greeks")}>
       <div className="stats4">
-        <Stat k="Theta / day" v={pnl(cap.theta_day ?? book.theta)} cls={signClass(cap.theta_day)} />
-        <Stat k="Δ per 1% SPX" v={pnl(book.delta_1pct)} cls={signClass(book.delta_1pct)} />
+        <Stat k="Theta / day" v={pnl(tot.theta)} cls={signClass(tot.theta)} sub="IBKR" />
+        <Stat k="Market +1%" v={pnl(tot.move_up_1pct)} cls={signClass(tot.move_up_1pct)} sub={isNum(tot.move_down_1pct) ? `−1%: ${pnl(tot.move_down_1pct)}` : undefined} />
         <Stat k="Margin used" v={money(cap.margin)} />
         <Stat k="Worst headroom" v={pct(risk.worst_headroom_pct)} cls={(risk.worst_headroom_pct ?? 100) < 25 ? "dn" : ""} />
       </div>

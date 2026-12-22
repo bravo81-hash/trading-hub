@@ -35,10 +35,12 @@ def test_secret_file_fallback(monkeypatch):
 
 RAW = {
     "shell": {"session": "closed", "token": "SECRET-TOKEN", "tws": {"connected": True, "mode": "live"}, "accounts": ["MGN"]},
-    "pnl": {"today": {"session": "2026-12-18", "accounts": {"MGN": {"nav": 221868.26, "nav_change": 1365.0, "currency": "AUD",
-                                                                    "by_ticker": {"SPX": {"daily": -1537.6}, "RUT": {"daily": 150.3}}}}},
+    "pnl": {"today": {"session": "2026-12-18", "accounts": {"MGN": {"nav": 100000.0, "nav_change": 900.0, "currency": "AUD",
+                                                                    "by_ticker": {"SPX": {"daily": -1200.0}, "RUT": {"daily": 100.0}}}}},
             "history": {"accounts": ["MGN"], "weeks": [{"key": "2026-12-14", "days": ["2026-12-14", "2026-12-15"],
-                                                         "acct": {"MGN": {"pnl": 5523.4, "pct": 2.55, "end_nav": 221868.26, "daily": [100.0, -50.5]}}}],
+                                                         "acct": {"MGN": {"pnl": 2000.0, "pct": 2.04, "end_nav": 100000.0, "daily": [
+                                                             {"date": "2026-12-14", "pnl": 100.0, "nav": 98000.0, "source": "IBKR Flex"},
+                                                             {"date": "2026-12-15", "pnl": -50.5, "nav": 97949.5, "source": "IBKR Flex"}]}}}],
                         "months": []}},
     "risk/trades": {"trades": [{"id": "MGN:221", "status": "ok", "model": True, "xs": [i / 100 - 0.4 for i in range(81)],
                                 "levels": list(range(81)), "steps": [{"label": "T+0", "days": 0, "ys": [float(i) for i in range(81)]}],
@@ -55,8 +57,8 @@ def test_shape_picks_fields_never_the_token():
     text = json.dumps(d)
     assert "SECRET-TOKEN" not in text and "secret_field" not in text
     assert d["hub"]["tws"] == "live"
-    assert d["pnl"]["accounts"][0]["by_ticker"][0] == {"t": "SPX", "pnl": -1537.6}
-    assert [r["d"] for r in d["pnl"]["days"]] == ["2026-12-14", "2026-12-15"]
+    assert d["pnl"]["accounts"][0]["by_ticker"][0] == {"t": "SPX", "pnl": -1200.0}
+    assert d["pnl"]["days"] == [{"d": "2026-12-14", "MGN": 100.0}, {"d": "2026-12-15", "MGN": -50.5}]  # numbers, not records
     t = d["trades"][0]
     assert len(t["xs"]) == 41 and len(t["steps"][0]["ys"]) == 41 and t["xs"][-1] == pytest.approx(0.4)
     assert t["plan"] == {"label": "Take profit", "tp": 7, "stop": -10} and t["unquoted"] == 1

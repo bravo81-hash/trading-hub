@@ -3,7 +3,7 @@
 // text on step 4, "Send to Stage" (only once staging is on) makes a Stage ticket as Index does.
 import { useEffect, useMemo, useState } from "react";
 import { postJSON } from "../../ui/api";
-import { Dot, Missing, Pill, Tag } from "../../ui/components";
+import { Dot, ITabs, Missing, Pill, Tag } from "../../ui/components";
 import type { Tone } from "../../ui/components";
 import { num, pct } from "../../ui/fmt";
 import { go } from "../../ui/route";
@@ -112,10 +112,15 @@ function Shape({ legs, on }: { legs: J[]; on: boolean }) {
     <path d={d} fill="none" stroke={on ? "var(--blue)" : "var(--muted)"} strokeWidth={1.6} vectorEffect="non-scaling-stroke" /></svg>;
 }
 
+const rank = (x: J) => (x.ok === false ? 0 : x.ok === true ? 3 : x.warn ? 1 : 2);
+
 function Detail({ c, account, staging, logged, onLogged, openStage }: { c: J; account: string; staging: boolean; logged: J | undefined; onLogged: () => void; openStage: (b: JSX.Element) => void }) {
   const r = c.row;
   const g = useGet(r ? `/api/index/board/graph?id=${encodeURIComponent(r.id)}` : null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [pane, setPane] = useState<"graph" | "gates">("graph");
+  const gates: J[] = [...(r?.gates ?? [])].sort((a: J, b: J) => rank(a) - rank(b));   // what stops the trade comes first
+  const passed = gates.filter((x) => x.ok === true).length;
   const t = g.data as TG | null;
   const one = account === "All" ? null : account;
   const log = (status: "to_place" | "passed") => r && postJSON("/api/session/log", { kind: "entry", key: r.id, label: `${c.label.includes(r.sym) ? c.label : `${c.label} · ${r.sym}`} ${r.expiry} ${r.strikes}`, status, account: one,
@@ -125,16 +130,19 @@ function Detail({ c, account, staging, logged, onLogged, openStage }: { c: J; ac
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 8, minHeight: 0 }}>
       <div className="panel" style={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 0, overflow: "hidden" }}>
-        <div className="ph" style={{ marginBottom: 2 }}><h3>{c.label} · {r.sym} {r.expiry}</h3><span className="muted" style={{ fontSize: 11 }}>{r.source === "live" ? "live chain" : "model chain"} · 1 lot</span></div>
-        {t ? (t.status === "ok" ? <Graph t={t} compact fill /> : <p className="muted"><Missing why={(t as J).why} /> {(t as J).why}</p>) : <p className="muted">{g.err ?? "Loading the risk graph…"}</p>}
-      </div>
-      <div className="panel" style={{ maxHeight: 132, overflow: "hidden" }}>
-        <div className="ph" style={{ marginBottom: 4 }}><h3>Gates</h3><span className="muted" style={{ fontSize: 11 }}>{(r.gates ?? []).filter((x: J) => x.ok).length} of {(r.gates ?? []).length} pass</span></div>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "2px 12px", fontSize: 12 }}>
-          {(r.gates ?? []).slice(0, 8).map((x: J, k: number) => (
-            <span key={k} title={x.rule ?? ""} style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-              <Dot tone={x.ok === true ? "g" : x.ok === false ? "r" : x.warn ? "a" : "n"} /> {x.name}{x.value != null && typeof x.value === "number" ? ` ${num(x.value, 2)}` : ""}</span>))}
-        </div>
+        <div className="ph" style={{ marginBottom: 2, flexWrap: "nowrap" }}><h3 className="clip1" title={`${c.label} · ${r.sym} ${r.expiry} · ${r.source === "live" ? "live chain" : "model chain"} · 1 lot`}>{r.sym} {r.expiry} <span className="muted" style={{ fontWeight: 400 }}>{r.source === "live" ? "live" : "model"} · 1 lot</span></h3>
+          <ITabs items={[{ id: "graph", label: "Risk graph" }, { id: "gates", label: <>Gates <span className={passed === gates.length ? "up" : "wa"}>{passed}/{gates.length}</span></> }]} value={pane} onChange={setPane} /></div>
+        {pane === "gates" ? (
+          <div style={{ display: "grid", gap: 5, fontSize: 12.5, alignContent: "start" }}>
+            {gates.map((x, k) => (
+              <div key={k} title={x.rule ?? ""} style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr) auto", gap: 6, alignItems: "baseline" }}>
+                <Dot tone={x.ok === true ? "g" : x.ok === false ? "r" : x.warn ? "a" : "n"} />
+                <span className="clip1"><b>{x.name}</b>{x.rule && <span className="muted"> · {x.rule}</span>}</span>
+                <span className="num">{typeof x.value === "number" ? num(x.value, 2) : x.ok == null && !x.warn ? "no data" : ""}</span>
+              </div>))}
+            {!gates.length && <span className="muted">No gates apply to this structure.</span>}
+          </div>
+        ) : t ? (t.status === "ok" ? <Graph t={t} compact fill /> : <p className="muted"><Missing why={(t as J).why} /> {(t as J).why}</p>) : <p className="muted">{g.err ?? "Loading the risk graph…"}</p>}
       </div>
       <FillLine f={r.nat} midMaxLoss={r.max_loss} />
       <div style={{ display: "flex", gap: 8, alignItems: "center" }}>

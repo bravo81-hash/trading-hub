@@ -1,11 +1,12 @@
 // System → Guide (M1): daily routine, glossary, and what to do when something looks wrong. From OD's Guide tab and
 // TM /guide, rewritten for the hub's tabs.
-import { Panel, Table } from "../../ui/components";
+import { useState } from "react";
+import { ITabs, Panel, Table } from "../../ui/components";
 
 const ROUTINE: [string, string][] = [
   ["Session", "Opens here. Step 0 Brief: do today, today's pick, events ahead, alerts and the heads-up (event risk, overnight futures, stress). Then 1 Check (go / no-go), 2 Manage, 3 Enter, 4 Stage & wrap. Keys 0-4 jump to a step; rules open from the Brief."],
   ["Positions", "Reconciliation should say every line matches for both accounts. If not, fix ONE (or use the import file) before trusting Risk."],
-  ["Risk", "Check the book move, the gap view and your limits. Plans give each trade's exit lines; Session → Manage shows them as TWS order and alert text."],
+  ["Risk & P&L", "Check the book move, the gap view and your limits. Plans give each trade's exit lines; Session → Manage shows them as TWS order and alert text."],
   ["Market", "The size call and VIX conditions. Each study says whether it is validated or heuristic."],
   ["Index", "A14, F49, calendars and FLY candidates. Send a candidate to Stage to have it staged in TWS with transmit off."],
   ["Stocks", "The PV scan, structurer and IV sweep (look-only)."],
@@ -37,14 +38,18 @@ const cols = (h1: string, h2: string) => [
   { key: "a", label: h1, render: (r: { a: string }) => <b>{r.a}</b> },
   { key: "b", label: h2, render: (r: { b: string }) => <span className="note">{r.b}</span> }];
 
+const PARTS = [
+  { id: "routine", label: "Daily routine", rows: ROUTINE, heads: ["Tab", "What to check"] },
+  { id: "trouble", label: "If something looks wrong", rows: TROUBLE, heads: ["What you see", "What to do"] },
+  { id: "words", label: "Words used here", rows: GLOSS, heads: ["Term", "Meaning"] },
+] as const;
+
 export function Guide() {
+  const [id, setId] = useState<(typeof PARTS)[number]["id"]>("routine");
+  const p = PARTS.find((x) => x.id === id)!;
   return (
-    <>
-      <Panel title="Daily routine (10 minutes)"><Table rows={rows(ROUTINE)} rowKey={(r) => r.a} columns={cols("Tab", "What to check")} /></Panel>
-      <div className="grid2">
-        <Panel title="If something looks wrong"><Table rows={rows(TROUBLE)} rowKey={(r) => r.a} columns={cols("What you see", "What to do")} /></Panel>
-        <Panel title="Glossary"><Table rows={rows(GLOSS)} rowKey={(r) => r.a} columns={cols("Term", "Meaning")} /></Panel>
-      </div>
-    </>
+    <Panel title={p.label} right={<ITabs items={PARTS.map((x) => ({ id: x.id, label: x.label }))} value={id} onChange={setId} />}>
+      <Table rows={rows(p.rows)} rowKey={(r) => r.a} columns={cols(p.heads[0], p.heads[1])} />
+    </Panel>
   );
 }

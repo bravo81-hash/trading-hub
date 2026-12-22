@@ -65,7 +65,11 @@ select.chip { color: var(--text); font: inherit; font-weight: 600; cursor: point
 .wrap.with-drawer { grid-template-columns: minmax(0, 1fr) clamp(420px, 34vw, 620px); }
 .wrap.with-drawer.wide { grid-template-columns: minmax(0, 1fr) clamp(640px, 50vw, 1100px); }
 .page { padding: 12px 14px; overflow: auto; min-width: 0; display: grid; gap: 12px; align-content: start; }
-.stage-page { margin: 12px; border: 2px solid var(--amber); border-radius: 10px; min-height: 60vh; padding: 16px; }
+/* a one-screen view (.fit) takes exactly the height the window leaves under whatever is above it */
+.page:has(> .fit) { display: flex; flex-direction: column; }
+.page > * { flex: none; }
+.page > .fit { flex: 1 1 0; height: auto !important; min-height: 440px; }
+.stage-page { border: 2px solid var(--amber); border-radius: 10px; min-height: 60vh; padding: 10px 14px; }
 aside.drawer { border-left: 1px solid var(--line); background: var(--side); padding: 14px; display: flex; flex-direction: column; gap: 10px; overflow: auto; }
 .dh { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
 .dh h2 { font-size: 16px; }
@@ -99,6 +103,10 @@ a.link { color: var(--blue); text-decoration: none; }
 .meter b { position: absolute; top: -3px; width: 2px; height: 12px; background: var(--text); }
 .card { background: var(--panel2); border-radius: 8px; padding: 6px 8px; }
 
+/* long text in a table or list: cut to one or two lines, the whole of it in the tooltip */
+.clip1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.clip2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
 /* pills, tags */
 .pill { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
 .p-g { background: var(--green-bg); color: var(--green); } .p-a { background: var(--amber-bg); color: var(--amber); }
@@ -117,6 +125,7 @@ table { width: 100%; border-collapse: collapse; }
 th { font-size: 11px; color: var(--dim); text-align: left; font-weight: 600; padding: 5px 6px; border-bottom: 1px solid var(--line); text-transform: uppercase; letter-spacing: .4px; }
 td { padding: 7px 6px; border-bottom: 1px solid var(--line2); }
 th.r, td.r { text-align: right; }
+td.r { white-space: nowrap; }  /* a minus sign never wraps away from its number */
 tbody tr.click { cursor: pointer; }
 tbody tr.click:hover td { background: var(--hover); }
 tr.sel td { background: var(--sel-bg); }
@@ -155,7 +164,7 @@ tr.sel td:first-child { box-shadow: inset 2px 0 0 var(--blue); }
 .input { background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; color: var(--text); font: inherit; padding: 4px 8px; }
 
 /* Session tab (guided last-hour workflow, 5 Dec 2026): step bar, verdict, queue, cards. Fits one screen, no scroll. */
-.sx { height: calc(100vh - 148px); min-height: 600px; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 10px; overflow: hidden; }
+.sx { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 10px; overflow: hidden; }
 .sx-steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)) 280px; gap: 8px; }
 .sx-step { display: flex; gap: 10px; align-items: center; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); cursor: pointer; min-width: 0; text-align: left; color: var(--text); }
 .sx-step .n { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 12.5px; background: var(--panel2); color: var(--muted); flex: none; }
@@ -247,7 +256,7 @@ tr.sel td:first-child { box-shadow: inset 2px 0 0 var(--blue); }
 .itabs button.on { color: var(--text); border-bottom-color: var(--blue); }
 
 /* strategy map (6 Dec 2026; 7 Dec Grok polish): large text, little of it, tinted quadrants, one screen */
-.smap-wrap { height: calc(100vh - 205px); min-height: 500px; display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: 12px; overflow: hidden; }
+.smap-wrap { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: 12px; overflow: hidden; }
 .smap { display: flex; flex-direction: column; min-height: 0; gap: 8px; }
 .smap-h { display: flex; align-items: center; gap: 10px; }
 .smap-h h3 { font-size: 18px; font-weight: 700; letter-spacing: -.01em; }
@@ -440,3 +449,30 @@ tr.sel td:first-child { box-shadow: inset 2px 0 0 var(--blue); }
 @media (max-width: 1360px) { .ds-row { grid-template-columns: minmax(0, 1.4fr) 118px 88px 100px 84px; font-size: 12.5px; } .ds-top { grid-template-columns: repeat(4, minmax(110px, 1fr)) minmax(300px, 2fr); } }
 .src-chip { cursor: pointer; }
 .src-chip:hover { border-color: var(--blue); }
+/* a risk graph that fills its panel: the number tiles show only when there is room for them, else one line */
+.gfill { flex: 1 1 0; height: 100%; min-height: 170px; display: flex; flex-direction: column; container-type: size; }
+.gfill-top { display: flex; gap: 6px; align-items: center; }
+.gfill-top .chip { padding: 2px 7px; }
+.gpick { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 4px 0; }
+.gfill-top .gpick { flex-wrap: nowrap; gap: 5px; min-width: 0; }
+.gfill-top .gpick .chip { white-space: nowrap; font-size: 12px; }
+.gfill-line { display: none; gap: 0 12px; flex-wrap: wrap; font-size: 12px; font-weight: 600; padding-top: 2px; }
+.gfill-line > span { white-space: nowrap; }
+.gfill-line i { font-style: normal; font-weight: 400; color: var(--muted); }
+/* the Index board's notes: one line, each shortened when the row is full (the whole text is in the tooltip) */
+.bd-notes { display: flex; gap: 12px; flex-shrink: 0; font-size: 12px; white-space: nowrap; overflow: hidden; }
+.bd-notes > span { overflow: hidden; text-overflow: ellipsis; min-width: 90px; }
+@container (max-height: 420px) { .gfill-tiles { display: none; } .gfill-line { display: flex; } }
+.set-cols { columns: 3 340px; column-gap: 10px; }
+.set-cols > .panel { break-inside: avoid; margin-bottom: 10px; }
+/* short windows (a 1440x900 laptop screen with the browser bar and taskbar): the same content, tighter */
+@media (max-height: 800px) {
+  td { padding-top: 4px; padding-bottom: 4px; }
+  .tiles:not(.compact) .kpi { padding-top: 7px; padding-bottom: 6px; }
+  .sx-ck { padding: 6px 10px; gap: 2px; }
+  .sx-ck .x { -webkit-line-clamp: 1; }
+  .ds-row { min-height: 29px; padding: 1px 4px; font-size: 12.5px; }
+  .ds-row .ds-last { font-size: 11px; line-height: 1.1; }
+  .ds-src b { -webkit-line-clamp: 1; }
+  .ds-top .kpi { padding-top: 6px; padding-bottom: 5px; }
+}

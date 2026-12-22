@@ -103,15 +103,15 @@ function Scan({ strategy, account }: { strategy: Exclude<Strat, "all">; account:
           title={[...(v.reasons ?? []), d.headline, `${v.heuristic ?? ""} · ${d.basis ?? ""}`].filter(Boolean).join("\n")}>
           <Pill tone={tone(v.decision)}>{v.label}</Pill>
           {v.session && <span className="muted" style={{ fontSize: 12 }}>{v.session.message}</span>}
-          {(v.chips ?? []).map((c: string) => <Pill key={c} tone="n">{c}</Pill>)}
+          {(v.chips ?? []).filter((c: string) => c !== v.session?.message).map((c: string) => <Pill key={c} tone="n">{c}</Pill>)}
           <span className="muted" style={{ fontSize: 11.5 }}>hover for the reasons</span>
         </div>
         {(d.banners ?? []).map(([t, m]: [string, string], i: number) => <Banner key={i} tone={({ danger: "r", warn: "a", fit: "g" } as Record<string, Tone>)[t] ?? "n"} title={m} />)}
-        <div className="tiles">
+        <div className="tiles compact">
           <Tile label="SPX" value={num(d.spot, 0)} sub={d.source === "live" ? "TWS chain" : `close ${d.as_of}`} />
           <Tile label="Pick θ $/day" value={usd(pick?.greeks.theta_usd)} why="no pick" />
           <Tile label="Pick max loss" value={usd(pick?.row.Max_Loss_$)} why="no pick" />
-          <Tile label="Positions" value={d.position_check?.status === "live" ? `${d.position_check.held} held` : null} why={d.position_check?.summary ?? "not checked"} sub={d.position_check?.summary} />
+          <Tile label="Positions" value={d.position_check?.status === "live" ? `${d.position_check.held} held` : null} why={d.position_check?.summary ?? "not checked"} sub={d.position_check?.summary && <span className="clip1" style={{ display: "block" }} title={d.position_check.summary}>{d.position_check.summary}</span>} />
         </div>
         {d.conflict_note && <Banner tone="a" title="Pick changed by the position check">{d.conflict_note}</Banner>}
       </Panel>

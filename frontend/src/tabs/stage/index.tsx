@@ -3,13 +3,16 @@
 // always with transmit off.
 import { useEffect, useState } from "react";
 import { postJSON } from "../../ui/api";
-import { Banner, Column, Panel, Pill, Table, Tile, Tone } from "../../ui/components";
+import { Banner, Column, Panel, Pill, Tile, Tone } from "../../ui/components";
+import { FitTable } from "../../ui/fit";
 import { useHub } from "../../shell/context";
 import { useGet, type J } from "../market/data";
 import { Legs } from "../index/common";
 
 const TONE: Record<string, Tone> = { new: "b", confirmed: "a", staging: "a", staged: "g", failed: "r", cancelled: "n", expired: "n" };
 const POLL_MS = 5000;
+const etToday = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+const old = (t: J) => t.status === "staged" && String(t.created).slice(0, 10) < etToday();
 
 export default function StageTab() {
   const { openDrawer, closeDrawer } = useHub();
@@ -20,7 +23,8 @@ export default function StageTab() {
   useEffect(() => { const id = window.setInterval(() => { if (!document.hidden) refresh(); }, POLL_MS); return () => window.clearInterval(id); }, []);
   const cols: Column<J>[] = [
     { key: "id", label: "#", align: "r", render: (t) => t.id },
-    { key: "st", label: "Status", render: (t) => <><Pill tone={t.status === "staged" && t.result?.unconfirmed ? "a" : TONE[t.status] ?? "n"}>{t.status}</Pill>{t.closing ? <span className="muted"> close</span> : null}</> },
+    { key: "st", label: "Status", render: (t) => <>{old(t) ? <span title="Staged on an earlier day. TWS drops orders that were not transmitted, so look in TWS for what became of it."><Pill tone="n">staged earlier</Pill></span>
+      : <Pill tone={t.status === "staged" && t.result?.unconfirmed ? "a" : TONE[t.status] ?? "n"}>{t.status}</Pill>}{t.closing ? <span className="muted"> close</span> : null}</> },
     { key: "n", label: "Ticket", render: (t) => <span><b>{t.name}</b> <span className="muted">{t.symbol}{t.source === "stocks" ? " · Stocks" : ""} · {t.combos.length} combo{t.combos.length > 1 ? "s" : ""}</span></span> },
     { key: "a", label: "Account", render: (t) => t.account },
     { key: "q", label: "Lots", align: "r", render: (t) => t.quantity },
@@ -39,7 +43,7 @@ export default function StageTab() {
           sub={proc?.alive ? proc.detail : "start it with: python -m trading_hub.staging (keep it running: TWS drops untransmitted orders when it disconnects)"} />
       </div>
       <Panel title="Tickets" info="Made only by Send to Stage on Index, or the Stage tab of a Stocks idea or structure card. Click a new ticket to confirm or cancel it." right={<button className="btn" onClick={refresh}>Refresh</button>}>
-        <Table columns={cols} rows={d?.tickets ?? null} rowKey={(t) => String(t.id)} missingWhy={r.err ?? undefined} empty="No tickets yet: send a candidate from Index or Stocks."
+        <FitTable columns={cols} rows={d?.tickets ?? null} rowKey={(t) => String(t.id)} missingWhy={r.err ?? undefined} empty="No tickets yet: send a candidate from Index or Stocks."
           onRowClick={(t) => openDrawer({ title: `Ticket #${t.id}`, sub: `${t.name} · ${t.account}`, body: <Ticket first={t} done={() => { closeDrawer(); refresh(); }} /> })} />
       </Panel>
     </div>

@@ -90,7 +90,7 @@ export function IdeasView({ account, onOpenTicker }: { account: string; onOpenTi
   const c = d.counts ?? {};
   const counts: Record<string, number> = { eligible: (c.Take ?? 0) + (c.Watch ?? 0), ...c };
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 10, height: "calc(100vh - 190px)", minHeight: 560 }}>
+    <div className="fit" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       {head}
       {err && <Banner tone="r" title={err} />}
       <div className="tiles compact ideas-kpis" style={{ gridTemplateColumns: "repeat(6, minmax(0, 1fr))" }}>
@@ -243,7 +243,7 @@ function IdeaDetail({ r, account, onOpen }: { r: J; account: string; onOpen?: ()
             ))}
           </div>
           {c && <FillLine f={c.nat} midMaxLoss={c.max_loss == null ? null : 100 * c.max_loss} />}
-          {gr.data ? (gr.data.status === "ok" ? <Graph t={gr.data} size0={window.innerHeight > 1000 ? "M" : "S"} compact /> : <p className="muted"><Missing why={(gr.data as J).why} /> {(gr.data as J).why}</p>)
+          {gr.data ? (gr.data.status === "ok" ? <Graph t={gr.data} compact fill /> : <p className="muted"><Missing why={(gr.data as J).why} /> {(gr.data as J).why}</p>)
             : <p className="muted">{gr.err ?? "Loading…"}</p>}
         </> : <p className="muted">{r.skip_why}</p>)}
         {tab === "stage" && c && <StageCard ticker={r.ticker} card={c} account={account} warn={r.verdict === "Watch" ? r.verdict_why : undefined} />}

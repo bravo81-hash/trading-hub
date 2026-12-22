@@ -1,6 +1,7 @@
 // G5-G9: structure cards for one chart: comparison table, payoff chart, risk tiles, notes in expanders.
 import { ReactNode, useEffect, useMemo, useState } from "react";
 import { Column, Info, ITabs, Pill, Table, Tag, Tile, V } from "../../ui/components";
+import { FitTable } from "../../ui/fit";
 import { PlaybookView, usePlaybooks } from "../strategy/Playbook";
 import { greek, money, num, pct, pnl } from "../../ui/fmt";
 import { useHub } from "../../shell/context";
@@ -28,7 +29,7 @@ export function RowsTable({ rows, selected, onSelect, empty, compact }: { rows: 
     { key: "rr", label: "R : R", align: "r", render: (r) => <V v={ok(r.top[0]?.rr) ? `${r.top[0].rr!.toFixed(1)} : 1` : null} why="reward-to-risk not defined" /> },
   ];
   if (compact) cols.splice(cols.findIndex((c) => c.key === "mp"), 1);
-  return <div style={{ overflowX: "auto" }}><Table columns={cols} rows={rows} rowKey={(r) => r.cs.ticker} selected={selected} onRowClick={onSelect} empty={empty ?? "No names passed the screen."} missingWhy="structurer not run yet" /></div>;
+  return <div style={{ overflowX: "auto" }}><FitTable columns={cols} rows={rows} rowKey={(r) => r.cs.ticker} selected={selected} onRowClick={onSelect} empty={empty ?? "No names passed the screen."} missingWhy="structurer not run yet" /></div>;
 }
 
 function Expander({ title, children }: { title: ReactNode; children: ReactNode }) {

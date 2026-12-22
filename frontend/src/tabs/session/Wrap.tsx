@@ -95,7 +95,7 @@ function Book({ start, now }: { start: J | null; now: J | null }) {
   const row = (label: string, k: string) => <div><b>{label}</b>{start ? `${pnl(start[k]) ?? "—"} → ` : ""}<span>{pnl(now?.[k]) ?? "—"}</span></div>;
   return (
     <>
-      <div className="ph" style={{ marginTop: 4, marginBottom: 2 }}><h3>Book: session start → now</h3><span className="muted" style={{ fontSize: 11 }}>P&L today vs index move (model)</span></div>
+      <div className="ph" style={{ marginTop: 4, marginBottom: 2 }}><h3>Book: session start → now</h3><span className="muted" style={{ fontSize: 11 }}>Greeks and curve: the hub's model, not IBKR's</span></div>
       <div className="sx-pt" style={{ gridTemplateColumns: "repeat(3, 1fr)" }}>{row("Δ $ per 1%", "delta_1pct")}{row("Θ / day", "theta")}{row("Vega / pt", "vega")}</div>
       {opt ? <Chart option={opt} style={{ flex: 1, height: "auto", minHeight: 110 }} /> : <div className="muted"><Missing why="no option marks yet" /> Book not priced yet.</div>}
     </>

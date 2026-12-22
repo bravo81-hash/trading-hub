@@ -16,6 +16,8 @@ ATR = 20-day average true range. R = entry − initial stop.
 """
 from __future__ import annotations
 
+import threading
+import weakref
 from datetime import date, datetime
 
 import numpy as np
@@ -225,6 +227,37 @@ def _pair(r: pd.Series, x: pd.Series) -> tuple[float, float, int] | None:
     return c, b, len(j)
 
 
+class Peers:
+    """The scanned stocks' closes with their daily returns side by side, so "most correlated" is one array sum per held
+    ticker. 22 Dec: ticker by ticker over ~2,000 scanned stocks it made Held & rolls take 11 s."""
+
+    def __init__(self, closes: dict[str, pd.Series]):
+        self.closes = closes
+        rets = {t: x for t, x in ((t, _rets(s)) for t, s in closes.items()) if x is not None}
+        self.names = list(rets)
+        self.rets = pd.concat(rets, axis=1).sort_index() if rets else pd.DataFrame()
+
+    def top(self, r: pd.Series, skip: str, n: int = 2) -> list[str]:
+        if not self.names or r is None:
+            return []
+        M = self.rets.reindex(r.index).to_numpy(float)
+        last, y = M[-WINDOW:], r.to_numpy(float)[-WINDOW:]
+        full = ~np.isnan(last).any(axis=0) & (len(y) >= MIN_N)
+        scored = []
+        if full.any():
+            X = last[:, full] - last[:, full].mean(axis=0)
+            y0 = y - y.mean()
+            sd = np.sqrt((X ** 2).sum(axis=0) * (y0 ** 2).sum())
+            with np.errstate(divide="ignore", invalid="ignore"):
+                c = (X * y0[:, None]).sum(axis=0) / sd
+            scored = [(float(v), t) for v, t in zip(c, np.array(self.names)[full]) if np.isfinite(v)]
+        for t in np.array(self.names)[~full]:       # gaps in the last WINDOW days: line the dates up one by one
+            p = _pair(r, self.rets[t].dropna())
+            if p and np.isfinite(p[0]):
+                scored.append((p[0], str(t)))
+        return [str(t) for _, t in sorted(((c, t) for c, t in scored if t != skip), reverse=True)[:n]]
+
+
 def _effect(corr: float, trend: str | None, long: bool = True) -> str:
     if trend is None or abs(corr) < NEUTRAL:
         return "neutral"
@@ -264,16 +297,9 @@ def drivers(ticker: str, closes: pd.Series | None, get, peers: dict[str, pd.Seri
         rows.append({"role": "sector", "sym": None, "label": "sector ETF", "corr": None, "beta": None, "trend": None,
                      "effect": None, "why": "no sector ETF bars in the market store"})
     if peers:
-        scored = []
-        for t, s in peers.items():
-            if t == ticker:
-                continue
-            x = _rets(s)
-            p = None if x is None else _pair(r, x)
-            if p:
-                scored.append((p[0], t))
-        for _, t in sorted(scored, reverse=True)[:2]:
-            add("peer", t, "most correlated scanned stock", peers[t])
+        peers = peers if isinstance(peers, Peers) else Peers(peers)
+        for t in peers.top(r, ticker):
+            add("peer", t, "most correlated scanned stock", peers.closes[t])
     macro = [add("macro", sym, label, get(sym), diff=(sym == "^TNX")) for sym, label in MACRO.items() if sym != ticker]
     live = [m for m in macro if m and m.get("corr") is not None and abs(m["corr"]) >= NEUTRAL]
     main = max(live, key=lambda m: abs(m["corr"])) if live else None
@@ -329,11 +355,22 @@ def bars_for(ticker: str, scan: dict | None, S: dict | None, store) -> pd.DataFr
     return _bars_from_store(store, ticker) if store is not None else None
 
 
-def _peer_closes(scan: dict | None, S: dict | None) -> dict[str, pd.Series]:
+_PEERS: dict = {"res": None, "peers": None}   # the last scan's, kept until the next Find ideas run
+_PEERS_LOCK = threading.Lock()
+
+
+def _peers(scan: dict | None, S: dict | None) -> Peers | None:
     from .universe import is_index_like
-    frames = getattr((scan or {}).get("res"), "frames", None) or {}
-    return {t: df["Close"] for t, df in frames.items()
-            if df is not None and len(df) >= MIN_N and "Close" in df and not is_index_like(t, S)}
+    res = (scan or {}).get("res")
+    frames = getattr(res, "frames", None) or {}
+    if not frames:
+        return None
+    with _PEERS_LOCK:
+        if _PEERS["res"] is None or _PEERS["res"]() is not res:
+            _PEERS["peers"] = Peers({t: df["Close"] for t, df in frames.items()
+                                     if df is not None and len(df) >= MIN_N and "Close" in df and not is_index_like(t, S)})
+            _PEERS["res"] = weakref.ref(res)
+        return _PEERS["peers"]
 
 
 def idea_plan(ticker: str, scan: dict | None, S: dict | None, store, state: str | None = None) -> dict:
@@ -349,7 +386,7 @@ def idea_plan(ticker: str, scan: dict | None, S: dict | None, store, state: str 
     if setup not in SETUPS:
         setup = STATE_SETUP.get(state or "")
     df = bars_for(ticker, scan, S, store)
-    dr = drivers(ticker, None if df is None else df["Close"], closes_getter(store, scan), _peer_closes(scan, S))
+    dr = drivers(ticker, None if df is None else df["Close"], closes_getter(store, scan), _peers(scan, S))
     plan = entry_plan(setup, levels(df), half=bool(dr.get("half_size")))
     return {"ticker": ticker, "plan": plan, "drivers": dr}
 
@@ -366,7 +403,7 @@ def held_plans(pos: dict | None, scan: dict | None, S: dict | None, store, now: 
     by_t: dict[str, list[dict]] = {}
     for r in pos.get("rows") or []:
         by_t.setdefault(r.get("symbol"), []).append(r)
-    get, peers = closes_getter(store, scan), _peer_closes(scan, S)
+    get, peers = closes_getter(store, scan), _peers(scan, S)
     ev, divs, marks = HC.events_from_structurer(structurer), HC.cached_dividends(S), HC.marks_by_leg(risk)
     rows = []
     for t, e in sorted((pos.get("agg") or {}).items()):

@@ -1,8 +1,8 @@
 // Backtest (I3): your rules replayed on index history (model-priced, not live).
 import { useState } from "react";
 import { ApiError, postJSON } from "../../ui/api";
-import { Banner, Column, Missing, Panel, Pill, Table, Tag, Tile, Tone } from "../../ui/components";
-import { Chart } from "../../ui/Chart";
+import { Banner, Column, ITabs, Missing, Panel, Pill, Table, Tag, Tile, Tone } from "../../ui/components";
+import { FitChart, FitTable } from "../../ui/fit";
 import { num, signClass } from "../../ui/fmt";
 import { Explain, Grid, MissingBanner, Obj, SourceChips, rate, tok, useFresh, useReview } from "./common";
 
@@ -14,6 +14,7 @@ export default function Backtest({ demo, setDemo, tick }: { demo: boolean; setDe
   const fresh = useFresh(tick + v);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: Tone; title: string; text?: string } | null>(null);
+  const [view, setView] = useState<"dte" | "managed" | "now">("dte");
   const [und, setUnd] = useState<"SPX" | "RUT">("SPX");
   const [tpl, setTpl] = useState<"card" | "plan" | "nostop" | "hold">("plan");
 
@@ -69,7 +70,8 @@ export default function Backtest({ demo, setDemo, tick }: { demo: boolean; setDe
       <MissingBanner p={p} err={err} demo={demo} onDemo={() => setDemo(true)} />
       {B && (
         <>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <ITabs items={[{ id: "dte", label: "By entry DTE" }, { id: "managed", label: "Managed (re-centring)" }, { id: "now", label: "Conditions today" }]} value={view} onChange={setView} />
+          {view === "dte" && <><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <div className="subtabs">{(["SPX", "RUT"] as const).map((u) => <button key={u} className={u === und ? "on" : ""} onClick={() => setUnd(u)}>{u}</button>)}</div>
             <div className="subtabs">{(["card", "plan", "nostop", "hold"] as const).map((k) => <button key={k} className={k === tpl ? "on" : ""} onClick={() => setTpl(k)}>{rules[k]}</button>)}</div>
           </div>
@@ -78,17 +80,18 @@ export default function Backtest({ demo, setDemo, tick }: { demo: boolean; setDe
               <Table rowKey={(r: Obj) => String(r.dte)} rows={rows} columns={cols} />
             </Panel>
             <Panel title="Average result by entry DTE" info="Average % of risk for each exit rule.">
-              <Chart style={{ height: 250 }} option={{
+              <FitChart height={300} option={{
                 tooltip: { trigger: "axis" }, legend: { top: 0, right: 0 }, grid: { left: 44, right: 12, top: 28, bottom: 24 },
                 xAxis: { type: "category", data: rows.map((r) => `${r.dte} DTE`) }, yAxis: { type: "value", axisLabel: { formatter: "{value}%" } },
                 series: (["card", "plan", "nostop", "hold"] as const).map((k, i) => ({ name: rules[k], type: "bar", data: rows.map((r) => stat(r, k).avg), color: [tok("blue"), tok("green"), tok("amber"), tok("violet")][i] })),
               }} />
             </Panel>
-          </Grid>
-          <Panel title="Managed A14 (re-centring)" info="A14 run with decide lines and re-centre rules, 45 DTE SPX / 60 DTE RUT.">
-            <Table rowKey={(r: Obj) => r.id} rows={managed} columns={mcols} />
-          </Panel>
-          {now && (
+          </Grid></>}
+          {view === "managed" && <Panel title="Managed A14 (re-centring)" info="A14 run with decide lines and re-centre rules, 45 DTE SPX / 60 DTE RUT.">
+            <FitTable rowKey={(r: Obj) => r.id} rows={managed} columns={mcols} />
+          </Panel>}
+          {view === "now" && !now && <Panel title="Conditions today"><Missing why="the backtest did not record today's conditions" /></Panel>}
+          {view === "now" && now && (
             <Panel title="Conditions today" info="Where the market sits on each backtest condition now, so you can look up the matching row.">
               <Table rowKey={(r: Obj) => r.k} rows={["SPX", "RUT"].map((u) => ({ k: u, ...(now[u] as Obj) }))} columns={[
                 { key: "k", label: "", render: (r: Obj) => r.k },

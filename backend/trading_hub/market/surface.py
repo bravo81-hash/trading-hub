@@ -13,6 +13,7 @@ from datetime import date, datetime, time, timedelta, timezone
 import numpy as np
 import pandas as pd
 
+from trading_hub.core import calendar as nyse
 from trading_hub.core import clock
 from trading_hub.core import pricing
 from trading_hub.core.volmath import interp_by_delta, interp_total_variance, percentile, zscore
@@ -110,17 +111,19 @@ def record_due(store, now: datetime | None = None) -> bool:
 
 # from: OD desk/recorder.py:61
 def pick_expiries(expirations, today, rec=REC):
+    """Expiries to record. A monthly is known by its settlement date, so TWS's last-trading-day dates (a Thursday, or
+    Wednesday 16 June 2027 before the Juneteenth holiday) count, once: 22 Dec 2026 the June monthly was never recorded."""
     out = []
+    listed = {datetime.strptime(e, "%Y%m%d").date() for e in expirations}
     for e in sorted(expirations):
         d = datetime.strptime(e, "%Y%m%d").date()
         dte = (d - today).days
         if dte < 1:
             continue
-        third_friday = d.weekday() == 4 and 15 <= d.day <= 21
-        nxt = (d + timedelta(days=1)).strftime("%Y%m%d")
-        third_friday = third_friday or (d.weekday() == 3 and 14 <= d.day <= 20 and nxt not in expirations)
+        settles = nyse.settle_date(d)
+        monthly = settles == nyse.monthly_settlement(d.year, d.month) and (d == settles or settles not in listed)
         if dte <= rec["all_expiries_to_dte"] or (dte <= rec["fridays_to_dte"] and d.weekday() == 4) \
-                or (dte <= rec["monthlies_to_dte"] and third_friday):
+                or (dte <= rec["monthlies_to_dte"] and monthly):
             out.append((e, dte))
     return out
 
@@ -381,11 +384,11 @@ def _live(expiry, now=None):  # from: OD desk/expected.py:42
 def pick_em_expiries(params, held, max_dte=120, now=None):
     exps = sorted(e for e in params if _live(e, now))
     pick = set(exps[:1])
-    fridays = [e for e in exps if datetime.strptime(e, "%Y%m%d").weekday() == 4]
+    fridays = [e for e in exps if nyse.is_weekly_expiry(datetime.strptime(e, "%Y%m%d").date())]
     pick |= set(fridays[:2])
     for e in exps:
         d = datetime.strptime(e, "%Y%m%d").date()
-        if d.weekday() == 4 and 15 <= d.day <= 21 and dte(e, now) <= max_dte:
+        if d == nyse.monthly_settlement(d.year, d.month) and dte(e, now) <= max_dte:
             pick.add(e)
     pick |= {e for e in held if e in params}
     return sorted(pick)
@@ -469,10 +472,16 @@ async def refresh_expected(store, chain, holdings: dict | None = None, now=None)
     return out
 
 
-def expected_payload(store, now=None) -> dict:  # from: OD desk/expected.py:158
+def expected_payload(store, now=None, held: dict | None = None) -> dict:  # from: OD desk/expected.py:158
+    """`held` ({underlying: {expiry: [legs]}}, today's positions) replaces the "held" flags saved with the last fetch,
+    so a trade opened or closed since then shows as it is now. None: positions unknown, keep the saved flags."""
     raw = store.get_meta("em_cache")
     out = json.loads(raw) if raw else {"symbols": {}, "ts": None}
-    for v in out["symbols"].values():
+    for s, v in out["symbols"].items():
         if v.get("expiries"):
             age_cache(v, now)
+            if held is not None:
+                hx = held.get(s) or {}
+                for e in v["expiries"]:
+                    e["held"], e["legs"] = e["expiry"] in hx, hx.get(e["expiry"], [])
     return out

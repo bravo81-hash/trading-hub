@@ -321,7 +321,7 @@ def limits(lim: dict | None, account: str) -> dict:
     if a14.get("worst_pct") is not None and a14.get("lim"):
         val, sub = f"{a14['worst_pct']:.0f}% of {a14['lim']:g}%", "A14 worst case vs cap"
     elif st.get("pct") is not None and st.get("limit"):
-        val, sub = f"{st['pct']:.1f}% of {st['limit']:g}%", f"{st.get('move', '?')}% day vs stress limit"
+        val, sub = f"{st['pct']:.1f}% of {st['limit']:g}%", f"{st['move']:g}% {st.get('side') or 'move'} in a day vs stress limit"
     else:
         return _c("limits", "Limits room", MISSING, None, a.get("reason") or "no limit set", link="risk/limits")
     return _c("limits", "Limits room", OK, val, sub, link="risk/limits", asof=age(lim.get("freshness")))

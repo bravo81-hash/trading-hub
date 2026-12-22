@@ -224,7 +224,7 @@ def backtest_payload(db: Db, demo: bool = False, fresh=None) -> dict:
         cur = None
     if not cur:
         return {**meta, "status": "running" if _bt_state["running"] else "missing", "error": _bt_state["error"],
-                "why": "Not computed yet: POST /api/review/backtest/run."}
+                "why": "Not run yet: press Run backtest (about ten seconds)."}
     return {**meta, "status": "ok", "backtest": cur}
 
 
