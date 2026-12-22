@@ -23,6 +23,9 @@ export type Activity = { account: string; trade_id: string | null; trade_name: s
 
 export type ImportFile = { account: string; advisor_master: boolean; rows: number; status: "COMPLETE" | "POSSIBLY_INCOMPLETE"; trade_date: string; baseline_source: string | null; commission_pending: number; file_name: string; issues: { instrument: string; expected_qty?: number; position_qty?: number; unexplained_qty?: number; executions?: number }[] };
 
+export type SavedImport = { name: string; account: string; trade_date: string; status: ImportFile["status"] | "NOT_CHECKED"; rows: number; saved_at: string };
+export type SavedImports = { folder: string | null; keep_days: number; error: string | null; files: SavedImport[] };
+
 export type Naming = { account: string; trade_id: string; current: string; conforms: boolean; warnings: string[]; suggested: string; geometry: string };
 
 export type Recon = {
@@ -42,4 +45,4 @@ export type Result = {
   recon: Recon | null; naming: Naming[]; held: Record<string, Held>;
 };
 
-export type PositionsResponse = { status: "ok" | "missing"; freshness: Record<string, FreshState>; result: Result | null };
+export type PositionsResponse = { status: "ok" | "missing"; freshness: Record<string, FreshState>; saved_imports?: SavedImports; result: Result | null };

@@ -33,6 +33,7 @@ positions:                # A16. ONE group names are private: put real ones in s
   tolerances: {price_abs: 0.05, price_pct: 0.005, expiry_days: 1}
   acknowledged: []        # "ALIAS|label" findings you've reviewed, shown as ACK
   flex_timezone: Australia/Sydney               # ONE's local time (same rules as Melbourne)
+  # one_import_dir: ~/Downloads/ONE imports     # import files are saved here by themselves and kept 7 days; "" = off
   max_snapshot_age_min: 10                      # older IBKR snapshot: no import file
 
 pnl:
