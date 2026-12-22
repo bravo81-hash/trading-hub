@@ -16,7 +16,7 @@ const CLS: Record<string, string> = { g: "up", r: "dn", a: "wa", n: "", b: "" };
 /** 13 Dec (sync audit #4/#16): the visible stamp is always a date ("11 Dec") or "live"; a read time goes in the tooltip
  *  with its day ("read Fri 11 Dec 17:27 ET"). A bare 17:27 next to an 08:17 clock read like a future time. */
 type AsOf = { live?: boolean; date?: string | null; time?: string | null; stamp?: string | null; behind?: number | null } | null;
-const asofText = (a: AsOf) => (!a ? null : a.live ? "live" : a.date ? (day(a.date) ?? a.date).replace(/^\w{3} /, "") : a.time ? a.time : null);
+const asofText = (a: AsOf) => (!a ? null : a.live ? "live" : a.date ? (day(a.date) ?? a.date).replace(/^\w{3}\s/, "") : a.time ? a.time : null);
 
 function Cell({ label, tag, value, cls, sub, why, onClick, asof, wide }: { label: string; tag?: "heuristic" | "validated"; value: ReactNode; cls?: string; sub?: ReactNode; why: string; onClick?: () => void; asof?: AsOf; wide?: boolean }) {
   const at = asofText(asof ?? null);
