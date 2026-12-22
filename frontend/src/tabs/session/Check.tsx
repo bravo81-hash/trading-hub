@@ -116,7 +116,7 @@ function Pictures({ c }: { c: J }) {
   const box = (title: string, right: string, o: echarts.EChartsOption) => (
     <div className="panel" style={{ display: "flex", flexDirection: "column", minHeight: 0 }}>
       <div className="ph" style={{ marginBottom: 2 }}><h3>{title}</h3><span className="muted" style={{ fontSize: 11.5 }}>{right}</span></div>
-      <Chart option={o} style={{ flex: 1, height: "auto", minHeight: 120 }} />
+      <Chart option={o} style={{ flex: 1, height: "auto", minHeight: 96 }} />
     </div>
   );
   return (

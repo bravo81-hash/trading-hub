@@ -100,7 +100,7 @@ export function demo(): J {
     ],
     unpriced: [],
     risk: {
-      worst_headroom_pct: 54, nav: 410000, totals: { daily_pnl: 663, unrealized_pnl: 1134, theta: 279, vega: 475, missing_greeks: [] },
+      worst_headroom_pct: 54, nav: 410000, totals: { daily_pnl: 663, unrealized_pnl: 1134, theta: 279, vega: 475, move_up_1pct: -150, move_down_1pct: 90, missing_greeks: [] },
       by_ticker: ["SPX", "RUT", "NVDA", "GLD", "PANW", "NFLX", "INTC", "GOOGL"].map((t) => ({ t, delta: (rnd() - 0.5) * 60, theta: rnd() * 90, vega: (rnd() - 0.5) * 120, daily_pnl: (rnd() - 0.5) * 2400 })),
       expiring: [{ account: "Super", underlying: "PANW", strike: 487.5, right: "C", qty: -1, dte: 5, delta: 0.51 }],
     },
@@ -108,7 +108,8 @@ export function demo(): J {
     book: {
       xs: Array.from({ length: 41 }, (_, i) => -0.1 + i * 0.005), n_trades: 25, delta_1pct: 1040, theta: 279, vega: 475, worst: { pnl: -45200, move: -0.1 },
       total: { today: Array.from({ length: 41 }, (_, i) => Math.round(2500 * Math.exp(-(((i - 21) / 9) ** 2)) - (i < 10 ? (10 - i) ** 2 * 400 : 0) - 300)),
-               dated: Array.from({ length: 41 }, (_, i) => Math.round(4200 * Math.exp(-(((i - 21) / 7) ** 2)) - (i < 10 ? (10 - i) ** 2 * 450 : 0) - 600)) },
+               dated: null },
+      week: { days: 7, dated: Array.from({ length: 41 }, (_, i) => Math.round(4200 * Math.exp(-(((i - 21) / 7) ** 2)) - (i < 10 ? (10 - i) ** 2 * 450 : 0) - 600)) },
       what_if: { horizon_days: 1, spx, vix: 17.2, sds: [-2, -1, 0, 1, 2], spx_levels: [7150, 7225, 7300, 7375, 7450], ivs: [-3, 0, 3, 6].map((p) => ({ pts: p, label: `IV ${p > 0 ? "+" : p < 0 ? "−" : "±"}${Math.abs(p)} pts` })),
         grid: [-3, 0, 3, 6].map((p) => [-2, -1, 0, 1, 2].map((s) => Math.round(400 - s * s * 900 - p * 160 + s * 120))) },
     },
@@ -140,7 +141,7 @@ export function demo(): J {
         best: { label: i % 2 ? "Jade lizard 45 DTE" : "ZEBRA 60 DTE" } })),
     },
     review: {
-      overview: { n: 154, open: 28, win_rate: 0.72, pnl: 10619, curve: Array.from({ length: 120 }, (_, i) => ({ d: iso(new Date(now.getTime() - (120 - i) * 864e5)), v: (rnd() - 0.38) * 900 })) },
+      overview: { n: 154, open: 28, win_rate: 0.72, pnl: 10619, curve: Array.from({ length: 120 }, (_, i) => ({ d: iso(new Date(now.getTime() - (120 - i) * 864e5)), v: Math.round(i * 88 + Math.sin(i / 7) * 1400) })) },
       edge: [["A14", 0.18, 79], ["F49", 0.42, 8], ["TimeEdge", -0.12, 20], ["Allantis", 0.05, 15], ["Flyagonal", 0.22, 12]].map(([strategy, expectancy_r, n]) => ({ strategy, expectancy_r, n, win_rate: 0.7, judge: "too few trades to prove" })),
       discipline: { rate: 0.73, mean_r_followed: 0.12, mean_r_broken: -0.71 },
       recent: Array.from({ length: 14 }, (_, i) => ({ strategy: ["A14", "F49", "TimeEdge"][i % 3], ticker: i % 2 ? "SPX" : "RUT", close: days[days.length - 1 - i * 3], pnl: (rnd() - 0.35) * 1500, dit: 10 + i, ret: (rnd() - 0.35) * 0.1 })),

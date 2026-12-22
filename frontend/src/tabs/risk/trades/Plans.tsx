@@ -1,7 +1,8 @@
 // C8: what to do with each open trade (strategy cards + your saved plan), with close prices and index levels.
 import { useState } from "react";
 import { postJSON } from "../../../ui/api";
-import { Banner, Column, Panel, Pill, Table, Tile, Tone, TwsText, V } from "../../../ui/components";
+import { Banner, Column, ITabs, Panel, Pill, Table, Tile, Tone, TwsText, V } from "../../../ui/components";
+import { FitTable } from "../../../ui/fit";
 import { day, num, pct, pnl, signClass, timeET } from "../../../ui/fmt";
 import { useHub } from "../../../shell/context";
 import { Head, State, grid } from "./common";
@@ -22,6 +23,7 @@ export default function PlansView() {
     body: <Editor key={r.key} r={r} saved={data?.saved[r.key] ?? null} card={r.strategy ? data?.cards?.[r.strategy] ?? null : null} onSaved={() => { reload(); closeDrawer(); }} />,
   });
 
+  const [part, setPart] = useState<"trades" | "cards">("trades");
   const cols: Column<PlanRow>[] = [
     { key: "a", label: "Do", render: (r) => <span title={r.plan.why}><Pill tone={ACT[r.plan.act]}>{r.plan.label}</Pill></span> },
     { key: "n", label: "Trade", render: (r) => <><b>{r.name}</b>{r.plan.custom && <span className="tag" style={{ marginLeft: 6 }} title="your saved values override the card">custom</span>}</> },
@@ -40,14 +42,13 @@ export default function PlansView() {
 
   return (
     <>
-      <Panel title="Trade plans" info="Each strategy card's exits (target / decide / stop / time stop) applied to every open trade; your saved values win. Click a row to edit its plan." right={<Head m={data} />}>
+      <Panel title={<ITabs items={[{ id: "trades", label: "Trade plans" }, { id: "cards", label: "Strategy cards" }]} value={part} onChange={setPart} />} right={<Head m={data} />}
+        info="Each strategy card's exits (target / decide / stop / time stop) applied to every open trade; your saved values win. Click a row to edit its plan. The cards themselves are on the second tab.">
         <State m={data} err={err} />
-        {unpriced.length > 0 && <Banner tone="a" title={`${unpriced.length} open trade${unpriced.length > 1 ? "s" : ""} not priced: no plan shown`}>{unpriced.map((u) => `${u.name} (${u.account}): ${u.why}`).join(" · ")}</Banner>}
-        {rows && <Table columns={cols} rows={rows} rowKey={(r) => r.key} onRowClick={open} empty={unpriced.length ? "No priced trades in this account." : "No open trades in this account."} />}
-      </Panel>
-      {data?.cards && (
-        <Panel title="Strategy cards" info="The exits each strategy's card sets; a trade's saved plan overrides them.">
-        <div style={grid("repeat(auto-fill, minmax(140px, 1fr))", 8)}>
+        {part === "trades" && unpriced.length > 0 && <Banner tone="a" title={`${unpriced.length} open trade${unpriced.length > 1 ? "s" : ""} not priced: no plan shown`}>{unpriced.map((u) => `${u.name} (${u.account}): ${u.why}`).join(" · ")}</Banner>}
+        {part === "trades" && rows && <FitTable columns={cols} rows={rows} rowKey={(r) => r.key} onRowClick={open} empty={unpriced.length ? "No priced trades in this account." : "No open trades in this account."} />}
+      {part === "cards" && data?.cards && (
+        <div style={grid("repeat(auto-fill, minmax(200px, 1fr))", 10)}>
           {Object.entries(data.cards).map(([k, c]) => (
             <div key={k} className="panel" style={{ padding: "7px 9px", background: "var(--panel2)" }}>
               <div className="ph" style={{ marginBottom: 4 }}><h3>{k}</h3><span className="tag">heuristic</span></div>
@@ -61,8 +62,8 @@ export default function PlansView() {
             </div>
           ))}
         </div>
-        </Panel>
       )}
+      </Panel>
     </>
   );
 }

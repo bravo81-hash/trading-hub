@@ -20,9 +20,14 @@ export function Settings() {
   const n = Object.keys(edit).length;
   return (
     <>
-      <Banner tone="n" title="Changes are written to settings.ui.yaml">{s.data.note} TWS settings take effect on restart; the rest at once.</Banner>
+      <div className="panel" style={{ display: "flex", gap: 10, alignItems: "center", padding: "6px 12px" }}>
+        <span className="note" style={{ flex: 1 }}>{s.data.note} TWS settings take effect on restart; the rest at once.</span>
+        {saved && <span className="up">Saved ✓</span>}
+        {n > 0 && <button className="btn" onClick={() => setEdit({})}>Discard</button>}
+        <button className={`btn ${n ? "primary" : ""}`} onClick={save} disabled={!n}>{n ? `Save ${n} change${n > 1 ? "s" : ""}` : "Nothing to save"}</button>
+      </div>
       {err && <Banner tone="r" title="Not saved">{err}</Banner>}
-      <div className="grid2">
+      <div className="set-cols">
         {groups.map((g) => (
           <Panel key={g} title={g}>
             {fields.filter((f) => f.group === g).map((f) => (
@@ -32,8 +37,6 @@ export function Settings() {
               </div>))}
           </Panel>))}
       </div>
-      <p><button className="btn" onClick={save} disabled={!n}>Save {n ? `${n} change${n > 1 ? "s" : ""}` : ""}</button>
-        {n > 0 && <> <button className="btn" onClick={() => setEdit({})}>Discard</button></>}{saved && <span className="note"> Saved.</span>}</p>
     </>
   );
 }

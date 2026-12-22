@@ -34,7 +34,7 @@ export default function SessionTab() {
     wrap: { s: w?.day?.finished ? `finished ${String(w.day.finished).slice(11, 16)} ET` : `${entries.filter((e) => e.status === "to_place").length} to place · log open`, tone: w?.day?.finished ? "done" : "" },
   };
   return (
-    <div className="sx">
+    <div className="sx fit">
       <div className="sx-steps">
         {STEPS.map((s, i) => (
           <button key={s} className={`sx-step ${subs[s].tone} ${s === step ? "cur" : ""}`} onClick={() => go("session", s)} title={`Key ${i}`}>

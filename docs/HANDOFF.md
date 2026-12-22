@@ -154,6 +154,7 @@ says "deploy". Merges from bot sessions are blocked: open the PR, get CI green, 
 | 11 Dec 2026 | One decision snapshot (`backend/trading_hub/snapshot.py`): every tab reads one VIX/VIX3M reading, one size per structure family, one card per strategy and one day's verdict. Rule cards' own pick is gone; its checks are labelled detail under the shared verdict. `tests/test_one_verdict.py` fails if two routes disagree. |
 | 2 Dec 2026 | Last hour (14:30–16:00 ET) opens on Index; default account MGN; today's P&L headline = OD method, IBKR figure as check; Stocks stays top-level; old apps run in parallel until Positions and Risk match for a full week. |
 | 22 Dec 2026 | Signal and fill log (I6): `review/signals.py` writes, `review/signals_loop.py` feeds it once a minute from data the hub already has, plus one read-only TWS quote pass in the last 15 minutes. Rows are never updated, deleted or backfilled. Changing a logging or exit rule means raising `signals.VERSION`. |
+| 22 Dec 2026 | App review: Greeks shown as numbers always come from IBKR (`/api/risk`); curves, pace and T+ lines are the hub's model and are labelled so. Tables that can outgrow the window use `FitTable`, charts `FitChart` (`frontend/src/ui/fit.tsx`); a one-screen view gets the class `fit`. No hard-coded `calc(100vh - …)` heights. The IBKR Flex token can be pasted in Risk & P&L → Weekly (kept in the OS keyring). |
 
 ## Done
 

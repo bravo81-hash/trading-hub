@@ -32,6 +32,8 @@ STRATS = [  # from: OD desk/trades.py:13 (label, patterns matched against group 
     ("M200", [r"M200"]),
     ("Earnings", [r"EARNINGS", r"^ER "]),
     ("Put BWB", [r"\bBWB\b", r"PUT ?BWB"]),  # the FLY app's put BWB (A14 names match A14 first)
+    # stock structures: named so the tables don't show "—"; none has an index card, so no plan is invented for them
+    ("ZEBRA", [r"\bZEBRA\b"]), ("PMCC", [r"\bPMCC\b"]), ("CSP", [r"\bCSP\b"]), ("DCS", [r"\bDCS\b"]), ("BCS", [r"\bBCS\b"]),
 ]
 EXPIRY_DAYS = 1  # ONE's OSI expiry is the Saturday for AM monthlies (same window as reconcile)
 

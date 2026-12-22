@@ -2,9 +2,11 @@
 and per account, plus the ±2σ overnight figure. Same pricing as the risk graph (model.value)."""
 from __future__ import annotations
 
+import math
 from datetime import date, datetime
 
 from trading_hub.core import calendar as nyse
+from trading_hub.core import clock
 
 from .model import RUT_BETA, ok, prep, value
 
@@ -43,25 +45,35 @@ def _yyyymmdd(s: str) -> date:
     return date(int(s[:4]), int(s[4:6]), int(s[6:8]))
 
 
-def slid(t: dict, x: float, smiles: dict) -> list[dict] | None:
+NEAR_DAYS = 10     # a recorded expiry this close to the leg's is read strike for strike
+SLIDE_FAR = True   # False is OD's rule (a leg further away keeps its IV); the golden tests use it
+
+
+def slid(t: dict, x: float, smiles: dict, now: datetime) -> list[dict] | None:
     """The legs with the smile slid to spot × (1 + x) (sticky moneyness), or None to keep each strike's IV.
 
     `smiles`: {underlying: {"YYYYMMDD": (strikes, ivs)}} from the latest recorded surface (C4 recorder).
-    Legs with no recorded smile within 10 days keep their IV."""
-    # from: od desk/risk.py:477
+    A leg further than NEAR_DAYS from every recorded expiry reads the nearest one at the strike with the same
+    moneyness per √time. 22 Dec 2026: it used to keep its own IV, so a time spread had one side slid and the other
+    not: the May/June trades showed a −$25.9k +5% day that was −$9.3k, and the account read "over a limit"."""
+    # from: od desk/risk.py:477 (the √time read is the hub's)
     sm = (smiles or {}).get(t.get("underlying")) or {}
     if not sm or not x:
         return None
+    today, s0 = clock.us_date(now), t["spot"]
     out = []
     for lg in t["legs"]:
         xd = date.fromisoformat(lg["expiry"])
         e = min(sm, key=lambda e: abs((_yyyymmdd(e) - xd).days))
-        if abs((_yyyymmdd(e) - xd).days) > 10:
-            out.append(lg)
-            continue
         ks, ivs = [float(k) for k in sm[e][0]], [float(v) for v in sm[e][1]]
-        k = lg["strike"]
-        out.append({**lg, "vol": max(0.01, lg["vol"] + interp(k / (1 + x), ks, ivs) - interp(k, ks, ivs))})
+        after, before = lg["strike"] / (1 + x), lg["strike"]
+        if abs((_yyyymmdd(e) - xd).days) > NEAR_DAYS:
+            if not SLIDE_FAR:
+                out.append(lg)
+                continue
+            r = (max((_yyyymmdd(e) - today).days, 1) / max((xd - today).days, 1)) ** 0.5
+            after, before = (s0 * math.exp(math.log(k / s0) * r) for k in (after, before))
+        out.append({**lg, "vol": max(0.01, lg["vol"] + interp(after, ks, ivs) - interp(before, ks, ivs))})
     return out
 
 
@@ -100,7 +112,7 @@ def gap_grid(trades: list[dict], now: datetime, futures: dict | None = None, bet
             row = [0.0] * len(COLS)
             for t in tt:
                 x = move(t, r)
-                moved = slid(t, x, smiles) if mode == "moneyness" else None
+                moved = slid(t, x, smiles, now) if mode == "moneyness" else None
                 for j, c in enumerate(COLS):
                     row[j] += change(t, x, joint_dv(x) if c == "joint" else c / 100, at, now, moved)
             res.append(row)
@@ -154,7 +166,7 @@ def overnight_risk(trades: list[dict], vix: float | None, now: datetime, beta: f
         tot = 0.0
         for t in book:
             x = x_of(t, k)
-            tot += change(t, x, joint_dv(x), at, now, slid(t, x, smiles) if MODE == "moneyness" and smiles else None)
+            tot += change(t, x, joint_dv(x), at, now, slid(t, x, smiles, now) if MODE == "moneyness" and smiles else None)
         return tot
     f_dn, f_up = flat(-2), flat(2)
     dn, up = (moved(-2), moved(2)) if joint else (f_dn, f_up)

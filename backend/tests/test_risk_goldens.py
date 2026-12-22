@@ -130,7 +130,14 @@ def _grid_close(a, b):
     return all(x == pytest.approx(y, rel=1e-7, abs=1e-6) for ra, rb in zip(a, b) for x, y in zip(ra, rb))
 
 
-def test_gap_grid_matches_od_both_modes_with_smile_and_futures():
+@pytest.fixture
+def od_slide(monkeypatch):
+    """OD's rule for legs with no recorded expiry within 10 days; the hub slides them too since 22 Dec 2026
+    (tests/test_app_review_dec22.py)."""
+    monkeypatch.setattr(gap, "SLIDE_FAR", False)
+
+
+def test_gap_grid_matches_od_both_modes_with_smile_and_futures(od_slide):
     out, g = gap.gap_grid(TRADES, NOW, BOOK["futures"], smiles=BOOK["smiles"]), PY["gap"]
     assert (out["at"], out["rows"], out["gaps"], out["vols"], out["slid"], out["mode"]) == \
         (datetime.fromisoformat(g["at"]).isoformat(), g["rows"], g["gaps"], g["vols"], g["slid"], g["mode"])
@@ -183,7 +190,7 @@ CFG_KEYS = {"cap_pct": "cap:A14", "cap_f49": "cap:F49", "cap_total": "cap:total"
 
 
 @pytest.mark.parametrize("name", ["none", "tight", "per_account"])
-def test_limits_check_matches_od(name):
+def test_limits_check_matches_od(name, od_slide):
     cfg = PY["limit_cfgs"][name]
     vals = {CFG_KEYS[k]: v for k, v in cfg.items() if k in CFG_KEYS}
     grid = gap.gap_grid(TRADES, NOW, BOOK["futures"], smiles=BOOK["smiles"])

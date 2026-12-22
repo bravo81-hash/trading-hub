@@ -1,6 +1,7 @@
 // G1 / G13 / G16: the scanner. Regime strip, run controls, list pills, dense table with sparklines, click for detail.
 import { useMemo, useState } from "react";
-import { Banner, Column, Info, Meter, Panel, Pill, SubTabs, Table, Tag, Tile, V } from "../../ui/components";
+import { Banner, Column, Info, Meter, Panel, Pill, SubTabs, Tag, Tile, V } from "../../ui/components";
+import { FitTable } from "../../ui/fit";
 import { money, num, pct, signClass } from "../../ui/fmt";
 import { useHub } from "../../shell/context";
 import { PickTiles, ReplayChart, TV_URL, Why } from "./Detail";
@@ -12,7 +13,6 @@ export type ScanParams = { mode: string; lists: string[]; use_defaults: boolean;
 
 type Sort = "signal" | "vol" | "wk" | "az";
 const RANK: Record<string, number> = { long: 0, bear: 1, dc: 2, wash: 3, wk: 4, none: 5, index: 6 };
-const PAGE = 60;
 
 export function Scanner(p: {
   scan: Scan | null; err: string | null; universes: Universes | null; busy: boolean; msg: string | null; list: ListId; setList: (l: ListId) => void;
@@ -35,7 +35,6 @@ export function Scanner(p: {
   const [size, setSize] = useState("all");
   const [hideHeld, setHideHeld] = useState(false);
   const [sort, setSort] = useState<Sort>("signal");
-  const [more, setMore] = useState(false);
 
   const lists = p.universes ? Array.from(new Set([...p.universes.default_lists, ...Object.keys(p.universes.watchlists)])) : [];
   const on = (n: string) => (chosen ? !!chosen[n] : !!p.universes?.default_lists.includes(n));
@@ -152,9 +151,8 @@ export function Scanner(p: {
           <Seg items={[{ id: "signal", label: "Signal" }, { id: "vol", label: "Volume ×" }, { id: "wk", label: "Week" }, { id: "az", label: "A–Z" }] as { id: Sort; label: string }[]} value={sort} onChange={setSort} />
         </Row>
         <div style={{ marginTop: 8, overflowX: "auto" }}>
-          <Table columns={cols} rows={scan ? (more ? rows : rows.slice(0, PAGE)) : null} rowKey={(x) => x.ticker} selected={p.selected} onRowClick={openPick}
+          <FitTable key={`${p.list}/${sort}`} columns={cols} rows={scan ? rows : null} rowKey={(x) => x.ticker} selected={p.selected} onRowClick={openPick}
             empty={scan ? "Nothing in this list for the current filters." : "No scan yet. Run a scan or a demo scan above."} missingWhy="no scan run yet" />
-          {!more && rows.length > PAGE && <button className="link" style={{ marginTop: 6 }} onClick={() => setMore(true)}>Show all {rows.length}</button>}
         </div>
         {scan?.evidence?.label && <div className="note" style={{ marginTop: 6 }}><Tag kind="validated" /> Edge figures use walk-forward evidence from {scan.evidence.label}, generated {scan.evidence.generated}. Survivor-biased, close-to-close, before costs.</div>}
       </Panel>

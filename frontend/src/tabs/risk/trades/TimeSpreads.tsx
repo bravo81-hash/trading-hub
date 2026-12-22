@@ -63,7 +63,7 @@ export default function TimeSpreadsView() {
   if (!rows.length) return <Banner tone="n" title="No time spreads held">No open trade has short options in a nearer expiry and long options in a later one{account !== "All" ? ` in ${account}` : ""}.</Banner>;
   const r = rows.find((x) => x.id === sel) ?? rows[0];
   return (
-    <div className="ivr" style={{ height: "calc(100vh - 234px)", minHeight: 480 }}>
+    <div className="ivr fit">
       <div className="panel ivr-list">
         <div className="ph"><h3>Held time spreads</h3><Tag kind="heuristic" /></div>
         {rows.map((x) => (

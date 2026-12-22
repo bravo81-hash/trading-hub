@@ -13,8 +13,10 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Iterable
+
+from trading_hub.core import calendar
 
 from . import cfg
 
@@ -182,10 +184,7 @@ def settle_expiry(trading_class: str, expiry: str) -> str:
         d = datetime.strptime(e, "%Y%m%d")
     except ValueError:
         return e
-    for shift in ({3: 1, 5: -1}.get(d.weekday()),):
-        if shift and 15 <= (d + timedelta(days=shift)).day <= 21:
-            return (d + timedelta(days=shift)).strftime("%Y%m%d")
-    return e
+    return calendar.settle_date(d.date()).strftime("%Y%m%d")
 
 
 def held_from_positions(positions: dict | None, account: str | None, underlying: str = "SPX") -> PositionCheck:

@@ -67,12 +67,11 @@ function Edge({ d, wide }: P) {
       <Stat k="Trades" v={num(ov.n)} sub={`${ov.open ?? "?"} open`} />
       <Stat k="Win rate" v={pct((ov.win_rate ?? NaN) * 100, false, 0)} />
       <Stat k="Total P&L" v={pnl(ov.pnl)} cls={signClass(ov.pnl)} />
-      <Stat k="Rules followed" v={pct((dis.rate ?? NaN) * 100, false, 0)} sub={`${num(dis.mean_r_followed, 2) ?? MISSING} R vs ${num(dis.mean_r_broken, 2) ?? MISSING} R broken`} />
+      <Stat k="Rules followed" v={pct((dis.rate ?? NaN) * 100, false, 0)} sub={`${num(dis.mean_r_followed, 2) ?? MISSING} vs ${num(dis.mean_r_broken, 2) ?? MISSING} R`} />
     </div></Card>
   );
   const curve = arr(ov.curve);
-  let run = 0;
-  const cum = curve.map((p) => (run += p.v ?? 0));
+  const cum = curve.map((p) => (isNum(p.v) ? p.v : null));  // the PC sends the running total already
   const cc = (
     <Card title="Closed-trade P&L, running total" grow>
       <Chart option={{
@@ -93,12 +92,12 @@ function Journal({ d, wide }: P) {
     <div className="col fill">
       <Pills value={s} on={set} options={[{ id: "recent", label: "Recent closes" }, { id: "due", label: "Reviews due", n: arr(r.due).length }]} />
       {s === "recent" ? (
-        <Paged items={arr(r.recent)} rowH={46} cols={wide ? 2 : 1} render={(t, i) => (
+        <Paged items={arr(r.recent)} rowH={54} cols={wide ? 2 : 1} render={(t, i) => (
           <div key={i} className="jrow"><div className="tr-top"><b>{t.strategy ?? "?"} · {t.ticker}</b><span className={`num ${signClass(t.pnl)}`}>{pnl(t.pnl) ?? MISSING}</span></div>
             <div className="dim tiny">closed {day(t.close) ?? "?"} · {t.dit ?? "?"} days · {isNum(t.ret) ? pct(t.ret * (Math.abs(t.ret) < 2 ? 100 : 1), true) : ""}{t.adjustments ? ` · ${t.adjustments} adj` : ""}</div></div>
         )} empty="No closed trades in the PC copy." />
       ) : (
-        <Paged items={arr(r.due)} rowH={44} cols={wide ? 2 : 1} render={(x, i) => (
+        <Paged items={arr(r.due)} rowH={60} cols={wide ? 2 : 1} render={(x, i) => (
           <div key={i} className="jrow"><div className="tr-top"><b>{x.strategy} · {x.ticker}</b><span className="dim">{day(x.exit)}</span></div>
             <div className="tiny">{arr(x.why).map((w: string) => <Chip key={w} t="warn">{w}</Chip>)}</div></div>
         )} empty="No journal reviews due." />
@@ -116,13 +115,13 @@ function Evidence({ d, wide }: P) {
   const scatter = (
     <Card title={f ? `${f.label} at entry vs result` : "Evidence"} right={<span className="dim">{e.n ?? 0} closed trades</span>} grow>
       {f ? <Chart option={{
-        grid: { left: 36, right: 10, top: 16, bottom: 20 },
+        grid: { left: 36, right: 30, top: 22, bottom: 20 },
         tooltip: { trigger: "item", formatter: (q: J) => `${q.value[2]} ${q.value[3]}<br/>${f.label} ${num(q.value[0], 3)} → ${num(q.value[1], 1)}%` },
         xAxis: { type: "value", scale: true },
         yAxis: { type: "value", axisLabel: { formatter: "{value}%" } },
         series: [
           { type: "scatter", data: pts(true), symbolSize: 8, itemStyle: { color: css("--green") },
-            markLine: isNum(r.threshold) ? { symbol: "none", label: { formatter: `skip ${r.side} ${num(r.threshold, 3)}`, fontSize: 9, position: "insideEndTop" }, lineStyle: { color: css("--amber"), type: "dashed" }, data: [{ xAxis: r.threshold }] } : undefined },
+            markLine: isNum(r.threshold) ? { symbol: "none", label: { formatter: `skip ${r.side} ${num(r.threshold, 3)}`, fontSize: 9, position: "end", color: css("--amber") }, lineStyle: { color: css("--amber"), type: "dashed" }, data: [{ xAxis: r.threshold }] } : undefined },
           { type: "scatter", data: pts(false), symbolSize: 8, itemStyle: { color: css("--red") } },
         ],
       }} /> : <div className="pempty">No evidence in the PC copy (it needs closed trades from the ONE report).</div>}

@@ -292,6 +292,21 @@ def third_friday(year: int, month: int) -> date:
     return _nth_weekday(year, month, 4, 3)
 
 
+def monthly_settlement(year: int, month: int) -> date:
+    """Settlement date of the standard monthly: the third Friday, or the trading day before it when that Friday is a
+    market holiday (June 2027: Thursday the 17th, because Juneteenth is observed on the 18th)."""
+    tf = third_friday(year, month)
+    return tf if is_trading_day(tf) else previous_trading_day(tf)
+
+
+def settle_date(d: date) -> date:
+    """The settlement date behind any date an AM-settled index monthly is listed under. TWS uses its last trading day
+    (the session before it settles: a Thursday, or Wednesday 16 June 2027), ONE's OSI symbols can use the Saturday, and
+    the third Friday itself may be a holiday. Any other date is returned unchanged."""
+    s, tf = monthly_settlement(d.year, d.month), third_friday(d.year, d.month)
+    return s if d in (previous_trading_day(s), tf, tf + timedelta(days=1)) else d
+
+
 # from: OD desk/a14rules.py:59 (weekly)
 def is_weekly_expiry(d: date) -> bool:
     """A week's own expiry: the Friday, or the Thursday when that Friday is a market holiday."""

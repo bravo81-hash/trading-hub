@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { getJSON } from "../../../ui/api";
 import type { FreshState } from "../../../ui/components";
+import type { RiskResponse, Totals } from "../types";
 
 export type Meta = { status: "ok" | "missing"; why?: string; freshness: FreshState; as_of: string | null; source: string | null; demo: boolean; model: true; unmatched_legs?: number; unmapped_one_accounts?: string[]; unclassified_trades?: number };
 export type Leg = { qty: number; strike: number; right: "C" | "P"; expiry: string; am_settled: boolean; open_price: number | null; mid: number | null; vol: number; iv_src: string; exp_at: string };
@@ -69,6 +70,16 @@ export function useRisk<T>(path: string, params: Record<string, string | number 
   }, [url]);
   useEffect(() => { load(); const id = window.setInterval(() => { if (!document.hidden) load(); }, 60_000); return () => window.clearInterval(id); }, [load, tick]);
   return { data, err, reload: load };
+}
+
+export const GREEKS_NOTE = "IBKR's own Greeks, the same totals as Risk → Greeks. The curves on this page are a Black-Scholes model without interest or dividends, so their slope can differ a little.";
+
+/** IBKR's Greek totals for the account picked in the top bar: the one set of Greeks every tab shows. */
+export function useIbkrTotals(account: string, tick: number): { t: Totals | null; why: string } {
+  const { data, err } = useRisk<RiskResponse>("/api/risk", {}, tick);
+  const r = data?.result ?? null;
+  const v = r ? (account === "All" ? r.book : r.per_account[account] ?? null) : null;
+  return { t: v?.totals ?? null, why: err ?? (!data ? "loading" : !r ? "no IBKR risk snapshot yet" : v?.totals.missing_greeks.length ? "a leg has no Greeks from IBKR" : "nothing from IBKR for this account") };
 }
 
 /** The shell's account picker ("All" / alias) as the C3 `account` query value. */

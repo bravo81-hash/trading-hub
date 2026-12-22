@@ -21,6 +21,7 @@ import hashlib
 import json
 import logging
 import threading
+import time
 from datetime import datetime
 from typing import Any
 
@@ -39,6 +40,8 @@ _CUR: Snapshot | None = None
 _BUILDING: dict = {"key": None}
 _BG = threading.Lock()             # at most one background build
 BACKGROUND = True                  # tests switch the /api/shell background build off
+_SEEN: dict[str, float] = {}       # account -> when a page last asked for it (monotonic)
+SEEN_S = 6 * 3600
 
 
 class Snapshot:
@@ -195,11 +198,21 @@ def peek(st, now: datetime | None = None) -> dict | None:
 def _bg(st) -> None:
     try:
         snap = get(st)
-        for_account(st, None, snap=snap)   # the default account's board, so the first page load after a change is quick
+        for a in _warm(st):        # each account's board takes seconds: done here, not on the first click
+            for_account(st, None if a == "All" else a, snap=snap, seen=False)
     except Exception:  # noqa: BLE001 - the next request builds it and shows the error
         log.exception("background decision snapshot failed")
     finally:
         _BG.release()
+
+
+def _warm(st) -> list[str]:
+    """The accounts to build ahead: the default one first, then those a page asked for in the last hours."""
+    names = {str(a) for a in ((st.settings or {}).get("accounts") or {})} | {"All"}
+    first = str((st.settings or {}).get("default_account") or "MGN")
+    t = time.monotonic()
+    seen = [a for a, at in sorted(_SEEN.items(), key=lambda x: -x[1]) if a in names and t - at < SEEN_S and a != first]
+    return [first, *seen]
 
 
 def reset() -> None:
@@ -209,6 +222,7 @@ def reset() -> None:
     try:
         with _LOCK:
             _CUR = None
+            _SEEN.clear()
     finally:
         if got:
             _BG.release()
@@ -220,12 +234,15 @@ def _akey(account: str | None) -> str:
     return "All" if not a or a.upper() == "ALL" else a
 
 
-def for_account(st, account: str | None, now: datetime | None = None, snap: Snapshot | None = None) -> dict:
-    """{board, check, cards, verdict} for one account picker value, computed once per snapshot."""
+def for_account(st, account: str | None, now: datetime | None = None, snap: Snapshot | None = None, seen: bool = True) -> dict:
+    """{board, check, cards, verdict} for one account picker value, computed once per snapshot. ``seen``: a page asked
+    (not the background build), so this account is built ahead next time."""
     from trading_hub.index import board
     from trading_hub.session import service as SV
     snap = snap or get(st, now)
     a = _akey(account)
+    if seen:
+        _SEEN[a] = time.monotonic()
     hit = snap._acct.get(a)
     if hit is not None:
         return hit

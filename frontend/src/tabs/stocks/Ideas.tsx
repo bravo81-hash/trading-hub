@@ -90,7 +90,7 @@ export function IdeasView({ account, onOpenTicker }: { account: string; onOpenTi
   const c = d.counts ?? {};
   const counts: Record<string, number> = { eligible: (c.Take ?? 0) + (c.Watch ?? 0), ...c };
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 10, height: "calc(100vh - 190px)", minHeight: 560 }}>
+    <div className="fit" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       {head}
       {err && <Banner tone="r" title={err} />}
       <div className="tiles compact ideas-kpis" style={{ gridTemplateColumns: "repeat(6, minmax(0, 1fr))" }}>

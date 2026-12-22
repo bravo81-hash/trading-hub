@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { getJSON, postJSON } from "../../ui/api";
 import { Banner, Column, FreshChip, Panel, Pill, SubTabs, Table, Tag, Tile, V } from "../../ui/components";
+import { FitChart, FitTable } from "../../ui/fit";
 import type { FreshState } from "../../ui/components";
 import { Chart } from "../../ui/Chart";
 import { day, money, num, pct, pnl, signClass, timeET } from "../../ui/fmt";
@@ -19,7 +20,7 @@ type DayRow = { date: string; pnl: Money; nav: number; ibkr: Money; since: strin
 type Cell = { pnl: Money; pct: Money; start_nav: Money; end_nav: Money; ibkr: Money; flows: number; daily: DayRow[] };
 type Bucket = { key: string; days: string[]; acct: Record<string, Cell>; notes?: string[]; complete?: boolean; trading_days?: number };
 type History = { accounts: string[]; weeks: Bucket[]; months: Bucket[]; nav: Record<string, { d: string; v: number }[]>; first: string | null; last: string | null };
-type FlexInfo = { configured: boolean; through: string | null; tried: string | null; error: string | null; last: { flows: number; nav_days: number; missing: string[] } | null };
+type FlexInfo = { configured: boolean; token_in?: string | null; through: string | null; tried: string | null; error: string | null; last: { flows: number; nav_days: number; missing: string[] } | null };
 type PnlResponse = { freshness: Record<string, FreshState>; today: Today | null; history: History; flex: FlexInfo; seeded: Record<string, { rows: number } | null> };
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -97,8 +98,28 @@ function AccountToday({ alias, x, t, right }: { alias: string; x: AcctToday | un
         <Tile label="IBKR daily P&L" info="IBKR's own account figure (reqPnL). A check only: it marks options at official closes, often stale for far-OTM index puts." value={pnl(x.ibkr_daily)} why="IBKR sent no daily P&L" valueClass={signClass(x.ibkr_daily)} sub={<Pill tone="n">check</Pill>} />
         <Tile label="Net liquidation" value={money(x.nav)} why="IBKR sent no NAV" sub={x.currency ?? undefined} />
       </div>
-      <Table columns={cols} rows={rows} rowKey={(r) => r.sym} empty="Nothing held or traded today." />
+      <FitTable columns={cols} rows={rows} rowKey={(r) => r.sym} empty="Nothing held or traded today." />
     </Panel>
+  );
+}
+
+/** The statement token lapses after a year at most. Paste the new one here instead of editing settings.local.yaml. */
+function FlexToken({ error, where }: { error: string; where?: string | null }) {
+  const [t, setT] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const save = () => {
+    setBusy(true); setMsg(null);
+    postJSON<{ detail?: string }>("/api/pnl/flex/token", { token: t.trim() }).then((r) => { setT(""); setMsg(`Saved. ${r.detail ?? ""}`); }).catch((e) => setMsg(e.message)).finally(() => setBusy(false));
+  };
+  return (
+    <Banner tone="a" title="No new IBKR statements: official NAV and deposits stop at the last one">
+      <span>{error} </span>
+      <span className="muted">Client Portal → Performance &amp; Reports → Flex Queries → Flex Web Service → generate a token, then paste it here{where === "keyring" ? " (it replaces the one saved on this PC)" : ""}: </span>
+      <input className="input" type="password" autoComplete="off" placeholder="New Flex token" value={t} onChange={(e) => setT(e.target.value)} style={{ width: 190 }} />{" "}
+      <button className="btn" disabled={busy || t.trim().length < 8} onClick={save}>{busy ? "Checking…" : "Save and fetch"}</button>
+      {msg && <span className="note"> {msg}</span>}
+    </Banner>
   );
 }
 
@@ -123,7 +144,7 @@ function HistoryView({ h, flex, accounts, right }: { h: History; flex: FlexInfo;
   return (
     <>
       {!flex.configured && <Banner tone="n" title="IBKR Flex not set up">Without a statement, deposits must be listed in settings (pnl.cash_flows) or they count as profit, and NAV stays our own capture. Add pnl.flex.token and pnl.flex.query_id to settings.local.yaml.</Banner>}
-      {flex.error && <Banner tone="a" title="Last Flex fetch failed">{flex.error}</Banner>}
+      {flex.error && <FlexToken error={flex.error} where={flex.token_in} />}
       <Panel title="Weekly & monthly P&L" right={right} info="P&L = change in net liquidation between recorded sessions, less deposits and transfers. IBKR's summed daily P&L is shown as a check: OD found it overstated growth about threefold.">
         <div style={{ display: "flex", gap: 10, alignItems: "center", marginBottom: 8, flexWrap: "wrap" }}>
           <SubTabs<"weeks" | "months"> value={period} onChange={setPeriod} items={[{ id: "weeks", label: "Weekly" }, { id: "months", label: "Monthly" }]} />
@@ -131,10 +152,10 @@ function HistoryView({ h, flex, accounts, right }: { h: History; flex: FlexInfo;
           <span className="muted">{h.first ? `History ${day(h.first, true)} – ${day(h.last, true)}` : "No NAV history yet"}{flex.through ? ` · official NAV through ${day(flex.through, true)}` : ""}</span>
           <Tag kind="validated" />
         </div>
-        <Table columns={cols} rows={period === "weeks" ? h.weeks : h.months} rowKey={(b) => b.key} empty="No NAV recorded yet. It starts with the first P&L collection, or set pnl.seed_* to import the old apps' history." />
+        <FitTable key={period} columns={cols} rows={period === "weeks" ? h.weeks : h.months} rowKey={(b) => b.key} empty="No NAV recorded yet. It starts with the first P&L collection, or set pnl.seed_* to import the old apps' history." />
       </Panel>
       <Panel title="Equity curve" info="Net liquidation at each recorded session (official Flex NAV where a statement covers the day). Deposits move this line; the grid above takes them out.">
-        {nav.some((s) => s.data.length) ? <Chart style={{ height: 260 }} option={{
+        {nav.some((s) => s.data.length) ? <FitChart height={300} option={{
           grid: { left: 70, right: 20, top: 30, bottom: 30 }, legend: { top: 0 },
           xAxis: { type: "time" }, yAxis: { type: "value", scale: true },
           tooltip: { trigger: "axis", valueFormatter: (v) => money(Number(v)) ?? "" }, series: nav,

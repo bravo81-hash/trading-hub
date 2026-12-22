@@ -36,7 +36,7 @@ export function BounceView() {
   const ok = rows.filter((r) => r.status === "ok");
   const holding = ok.filter((r) => r.action === "hold" || r.action === "exit").map((r) => r.ticker);
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 10, height: "calc(100vh - 190px)", minHeight: 540 }}>
+    <div className="fit" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       <div className="tiles compact" style={{ gridTemplateColumns: "repeat(5, minmax(0, 1fr))" }}>
         <Tile label="Signal today" info="Strict rule: close above the 200-day, 50-day higher than 10 sessions ago, %B under 0.10, RSI(2) under 10 and Stochastic %K(14) under 20, on the forming daily bar."
           value={d.firing?.length ? d.firing.join(" ") : ok.length ? "none" : null} why="no bars yet" sub={<>strict rule <Tag kind="validated" /></>} />

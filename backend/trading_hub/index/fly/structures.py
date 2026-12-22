@@ -413,6 +413,18 @@ def hedge_label(kind: str, width: float = 0.0) -> str:
     return kind.replace("_", " ")
 
 
+def smsf_scores(d: np.ndarray, th: np.ndarray, v: np.ndarray, settings: dict | None = None) -> np.ndarray:
+    """smsf_filter_from_usd's score for arrays of dollar greeks (same formula, tested against it)."""
+    cfg = (settings or {}).get("smsf", {}) if settings else {}
+    dmax, tmin = float(cfg.get("delta_abs_max_usd", 5.0)), float(cfg.get("theta_min_usd", 15.0))
+    vmin, vmax = float(cfg.get("vega_min_usd", 0.0)), float(cfg.get("vega_max_usd", 250.0))
+    ok_d, ok_t, ok_v = np.abs(d) <= dmax + 1e-9, th >= tmin - 1e-9, (v >= vmin - 1e-9) & (v <= vmax + 1e-9)
+    slack_d = np.where(ok_d, 1.0 - np.abs(d) / max(dmax, 1e-6), -np.abs(d) / max(dmax, 1.0))
+    slack_v = np.where(ok_v, np.minimum(v - vmin, vmax - v) / max(vmax - vmin, 1.0),
+                       np.where(v < vmin, (v - vmin) / max(abs(vmin) if vmin else 50.0, 1.0), (vmax - v) / max(vmax, 1.0)))
+    return (ok_d.astype(int) + ok_t + ok_v) * 100.0 + slack_d + (th - tmin) / max(abs(tmin), 1.0) + slack_v
+
+
 def smsf_filter_from_usd(d: float, th: float, v: float,
                          settings: dict | None = None) -> tuple[int, float, dict]:
     """Score dollar greeks against the SMSF filters. Higher is better."""
@@ -564,28 +576,26 @@ def _smsf_put_calendar_best(
     if pf is None or pb is None or pf.empty or pb.empty:
         return None
 
-    best = None
-    best_score = -1e18
-    for _, short in pf.iterrows():
-        avoid = list(fly_strikes or ()) + ([fly_body_strike] if fly_body_strike is not None else [])
-        if any(abs(float(short["strike"]) - float(x)) < 1e-9 for x in avoid):   # never on any fly put strike (wing or body)
-            # Don't triple the fly body; the calendar is a separate short.
-            continue
-        sd, stheta, sv = float(short["delta"]), float(short["theta"]), float(short["vega"])
-        for _, long in pb.iterrows():
-            net_d = fly_delta - sd + float(long["delta"])
-            net_t = fly_theta - stheta + float(long["theta"])
-            net_v = fly_vega - sv + float(long["vega"])
-            _n, score, _m = smsf_filter_from_usd(net_d * 100.0, net_t * 100.0, net_v * 100.0, settings)
-            # Tiny preference for a same-strike calendar when scores tie.
-            width = abs(float(long["strike"]) - float(short["strike"]))
-            score -= 0.001 * (width / max(step, 1))
-            if score > best_score:
-                best_score = score
-                best = (short, long, width)
-    if best is None:
+    # never on any fly put strike (wing or body): don't triple the fly body, the calendar is a separate short
+    ks, kl = (df["strike"].to_numpy(float) for df in (pf, pb))
+    keep = np.ones(len(ks), bool)
+    for x in list(fly_strikes or ()) + ([fly_body_strike] if fly_body_strike is not None else []):
+        keep &= np.abs(ks - float(x)) >= 1e-9
+    if not keep.any():
         return None
-    short, long, width = best
+    # hub (22 Dec): every short x long pair at once. Row by row this was 175,000 pairs and 14 of the 23 s it took to
+    # open the SMSF account.
+    def net(col: str, fly: float) -> np.ndarray:
+        return (fly - pf[col].to_numpy(float)[:, None] + pb[col].to_numpy(float)[None, :]) * 100.0
+    width = np.abs(kl[None, :] - ks[:, None])
+    score = smsf_scores(net("delta", fly_delta), net("theta", fly_theta), net("vega", fly_vega), settings)
+    score = score - 0.001 * (width / max(step, 1))   # a tiny preference for a same-strike calendar when scores tie
+    score[~keep, :] = -np.inf
+    score[np.isnan(score)] = -np.inf
+    i, j = np.unravel_index(int(np.argmax(score)), score.shape)
+    if not np.isfinite(score[i, j]):
+        return None
+    short, long, width = pf.iloc[i], pb.iloc[j], width[i, j]
     kind = "put_calendar" if width < 1.0 else "put_diagonal"
     return kind, float(width), short, long
 

@@ -13,7 +13,8 @@ from trading_hub.core import clock
 log = logging.getLogger(__name__)
 SCHEMA = 1
 
-PATHS = ["shell", "freshness", "pnl", "risk", "risk/trades", "risk/plans", "risk/book", "risk/capital", "decision",
+PATHS = ["shell", "freshness", "pnl", "risk", "risk/trades", "risk/plans", "risk/book", "risk/book?days=7", "risk/capital",
+         "decision",
          "session/check", "desk/heads", "market/regime", "market/term", "market/readiness", "market/expected",
          "index/pick", "stocks/held-plans", "stocks/ideas", "review/journal", "review/scoreboard", "alerts/tradingview",
          "market/breadth", "market/cross-asset", "desk/playbooks", "review/evidence",
@@ -119,12 +120,11 @@ def _pnl(raw):
     for w in reversed(h.get("weeks") or []):
         ac = w.get("acct") or {}
         weeks.append({"key": w.get("key"), "acct": {n: pick(ac.get(n), "pnl", "pct", "end_nav") for n in names if ac.get(n)}})
-        for i, d in enumerate(w.get("days") or []):
-            row = {"d": d}
-            for n in names:
-                dl = (ac.get(n) or {}).get("daily") or []
-                row[n] = rnd(dl[i]) if i < len(dl) else None
-            days.append(row)
+        # one record a day per account ({"date", "pnl", "nav", ...}); 22 Dec: the whole record was sent as the number,
+        # so the phone's daily P&L calendar and 30-day bars were blank
+        daily = {n: {x.get("date"): x.get("pnl") for x in (ac.get(n) or {}).get("daily") or [] if isinstance(x, dict)} for n in names}
+        for d in w.get("days") or []:
+            days.append({"d": d, **{n: rnd(daily[n].get(d)) for n in names}})
     for m in reversed(h.get("months") or []):
         ac = m.get("acct") or {}
         months.append({"key": m.get("key"), "acct": {n: pick(ac.get(n), "pnl", "pct", "end_nav") for n in names if ac.get(n)}})
@@ -191,7 +191,10 @@ def _book(raw):
     if not b:
         return {}
     wi = b.get("what_if") or {}
-    return {**pick(b, "xs", "pnl_now", "delta_1pct", "theta", "vega", "worst", "n_trades", "as_of", "source", "model"),
+    # `total.dated` is the curve on the asked date, and the plain route asks for today: the second line needs its own request
+    wk = ok(raw, "risk/book?days=7").get("total") or {}
+    return {"week": {"days": 7, "dated": slim(wk.get("dated"))} if wk.get("dated") else None,
+            **pick(b, "xs", "pnl_now", "delta_1pct", "theta", "vega", "worst", "n_trades", "as_of", "source", "model"),
             "total": slim(b.get("total")), "accounts": slim(b.get("accounts")),
             "what_if": pick(wi, "status", "sd_pct", "horizon_days", "vix", "spx", "sds", "spx_levels", "ivs", "grid", "accounts")}
 

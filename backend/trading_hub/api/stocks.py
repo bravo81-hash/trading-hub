@@ -88,7 +88,7 @@ def _record_cards(st, out: dict, b: dict) -> dict:
 def _need_scan(box: dict) -> dict:
     b = box.get("scan")
     if not b:
-        raise HTTPException(409, "No scan yet: run POST /api/stocks/scan first")
+        raise HTTPException(409, "No scan yet: press Find ideas on Stocks → Ideas")
     return b
 
 
@@ -562,8 +562,8 @@ def _bounce_iv(S, store):
             if day and clock.sessions_behind(day) is not None and clock.sessions_behind(day) <= 5:
                 for fam in ("TWS", "Yahoo"):
                     iv = OD.iv_on(S, day, t, fam)
-                    if iv:
-                        return float(iv), f"{fam} ATM IV {day}"
+                    if iv:   # iv_hist holds percent (13.8); the pricer wants a fraction (22 Dec: read as 1,380%)
+                        return float(iv) / 100.0, f"{fam} ATM IV {day}"
         except Exception:  # noqa: BLE001 - no IV table yet: fall through to the vol index
             log.debug("bounce iv_hist read failed for %s", t, exc_info=True)
         idx = bounce.VOL_INDEX.get(t)

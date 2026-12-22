@@ -3,9 +3,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException
 
 from trading_hub import state
 from trading_hub.core import calendar as nyse
@@ -125,6 +126,26 @@ def _config_flows(st) -> list[dict]:
 @router.post("/check", dependencies=[Depends(security.require_token)])
 async def post_check() -> dict:
     return {"status": "ok", "today": await check_now()}
+
+
+@router.post("/flex/token", dependencies=[Depends(security.require_token)])
+async def post_flex_token(body: dict = Body(...)) -> dict:
+    """Save a new IBKR Flex token (OS keyring, never a file in the repo) and fetch with it at once. A token IBKR turns
+    down is dropped again, so a typo can't replace one that works."""
+    from trading_hub.phone.crypt import secret_get, secret_set
+    token = str(body.get("token") or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9]{8,128}", token):
+        raise HTTPException(422, "That doesn't look like a Flex token: letters and digits only, no spaces.")
+    before = secret_get("flex_token")
+    secret_set("flex_token", token)
+    if not flex.key(state.get().settings):
+        secret_set("flex_token", before)
+        raise HTTPException(409, "The query ID is missing: add pnl.flex.query_id to settings.local.yaml first.")
+    res = await flex_now()
+    if res.get("error"):
+        secret_set("flex_token", before)
+        raise HTTPException(502, f"Not saved: {res['error']}")
+    return res
 
 
 @router.post("/flex", dependencies=[Depends(security.require_token)])

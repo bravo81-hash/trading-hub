@@ -8,8 +8,9 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
-from datetime import datetime, timedelta
+from datetime import datetime
 
+from trading_hub.core import calendar as nyse
 from trading_hub.core import quotes
 
 UNDER_WAIT_S = 10  # longest wait for the underlying's price
@@ -23,6 +24,7 @@ SHORT_TTL_S = 20     # a line that came back without greeks or a price is read a
 _QUAL: dict = {}     # (sym, expiry, strike, right, class) -> qualified Option, or None when TWS has no such contract
 _QUOTES: dict = {}   # same key -> (monotonic time, row, ttl seconds)
 log = logging.getLogger(__name__)
+AM_INDEXES = ("SPX", "RUT", "NDX")   # their standard monthlies settle at the open; TWS lists them a session early
 INDEX_EXCH = {"SPX": "CBOE", "RUT": "RUSSELL", "NDX": "NASDAQ", "XSP": "CBOE", "VIX": "CBOE", "VIX9D": "CBOE", "VIX3M": "CBOE"}
 
 
@@ -80,12 +82,10 @@ class TwsChain:
         for p in params:
             for e in p.expirations:
                 d = datetime.strptime(e, "%Y%m%d").date()
-                key = e
-                if p.tradingClass == std and d.weekday() == 3 and 15 <= (d + timedelta(days=1)).day <= 21:
-                    key = (d + timedelta(days=1)).strftime("%Y%m%d")
-                k = datetime.strptime(key, "%Y%m%d").date()
-                third_fri = k.weekday() == 4 and 15 <= k.day <= 21
-                prefer = (p.tradingClass == std) if third_fri else (p.tradingClass != std)
+                k = nyse.settle_date(d) if p.tradingClass == std and sym in AM_INDEXES else d
+                key = k.strftime("%Y%m%d")
+                monthly = k == nyse.monthly_settlement(k.year, k.month)
+                prefer = (p.tradingClass == std) if monthly else (p.tradingClass != std)
                 if key not in out or prefer:
                     out[key] = (p.tradingClass, sorted(p.strikes), e)
         return spot, out

@@ -58,13 +58,19 @@ class FlexPending(FlexError):
         super().__init__(f"IBKR is still building the statement ({msg or 'no reason given'}, code {self.code or '?'})")
 
 
+def saved_token() -> str | None:
+    """A token pasted in Risk & P&L → Weekly. It wins over the settings file: it is always the newer one."""
+    from trading_hub.phone.crypt import secret_get
+    return (secret_get("flex_token") or "").strip() or None
+
+
 def key(settings: dict) -> dict | None:
     f = ((settings.get("pnl") or {}).get("flex") or {})
-    token, qid = str(f.get("token") or "").strip(), str(f.get("query_id") or "").strip()
+    token, qid = saved_token() or str(f.get("token") or "").strip(), str(f.get("query_id") or "").strip()
     if not (token and qid) and f.get("key_file"):  # options-desk's own key file, read in place (legacy.py)
         try:
             k = json.loads(Path(f["key_file"]).expanduser().read_text(encoding="utf-8"))
-            token, qid = str(k.get("token") or "").strip(), str(k.get("query_id") or "").strip()
+            token, qid = saved_token() or str(k.get("token") or "").strip(), str(k.get("query_id") or "").strip()
         except (OSError, ValueError, AttributeError):
             return None
     return {"token": token, "query_id": qid} if token and qid else None
@@ -205,5 +211,5 @@ def skip_reason(st: Store, settings: dict, now: datetime, last_session: str) -> 
 def info(st: Store, settings: dict) -> dict:
     """Status for the page. Never the token."""
     last, tried = st.meta("flex_last"), st.meta("flex_try")
-    return {"configured": bool(key(settings)), "last": last or None, "through": last.get("through"),
+    return {"configured": bool(key(settings)), "token_in": "keyring" if saved_token() else "settings", "last": last or None, "through": last.get("through"),
             "tried": tried.get("ts"), "error": tried.get("error"), "pending": tried.get("pending")}

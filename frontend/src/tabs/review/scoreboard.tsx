@@ -1,7 +1,8 @@
 // Process scoreboard (B6): did you follow your own process? Calls, rules, drawdown.
 import { useState } from "react";
 import { postJSON } from "../../ui/api";
-import { Banner, Column, Missing, Panel, Pill, Table, Tag, Tile, Tone } from "../../ui/components";
+import { Banner, Column, Missing, Panel, SubTabs, Pill, Table, Tag, Tile, Tone } from "../../ui/components";
+import { FitChart, FitTable } from "../../ui/fit";
 import { Chart } from "../../ui/Chart";
 import { day, pct, signClass } from "../../ui/fmt";
 import { Explain, Grid, MissingBanner, Obj, SourceChips, rate, tok, useReview } from "./common";
@@ -12,6 +13,7 @@ export default function Scoreboard({ demo, setDemo, tick }: { demo: boolean; set
   const [v, setV] = useState(0);
   const { data: p, err } = useReview<Obj>("scoreboard", demo, tick, [v]);
   const [msg, setMsg] = useState<string | null>(null);
+  const [part, setPart] = useState<"calls" | "log">("calls");
   const S: Obj | null = p?.status === "ok" ? p.scoreboard : null;
   const C: Obj | null = S?.calls ?? null;
   const call = (mine: string) => postJSON("/api/review/scoreboard/call", { mine, demo }).then(() => { setMsg(`Your call for ${day(C?.today)}: ${mine}.`); setV((x) => x + 1); }).catch((e) => setMsg(String(e.message ?? e)));
@@ -39,6 +41,8 @@ export default function Scoreboard({ demo, setDemo, tick }: { demo: boolean; set
   return (
     <>
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+        {S && C && sc && <SubTabs<"calls" | "log"> items={[{ id: "calls", label: "Calls & drawdown" }, { id: "log", label: `Decision log (${S.log.rows.length})` }]} value={part} onChange={setPart} />}
+        <span className="spacer" />
         <SourceChips p={p} label="Scoreboard" />
         <Tag kind="heuristic" />
         {S && <span className="muted">rules counted from {day(S.log.since)}</span>}
@@ -58,24 +62,24 @@ export default function Scoreboard({ demo, setDemo, tick }: { demo: boolean; set
               </div>
             </Tile>
           </div>
-          <Grid cols="minmax(0,1.2fr) minmax(0,1fr)">
+          {part === "calls" && <Grid cols="minmax(0,1.2fr) minmax(0,1fr)">
             <Panel title="Call log" info="Each call, what the next week then did, and whether it was right. A rough week is known as soon as it happens.">
-              <Table rowKey={(r: Obj) => r.date} rows={C.rows} columns={callCols} empty="No calls yet." />
+              <FitTable rowKey={(r: Obj) => r.date} rows={C.rows} columns={callCols} empty="No calls yet." />
               {C.base && <p className="note" style={{ marginTop: 6 }}>Over all history: {Object.entries(C.base as Obj).map(([k, n]) => `${k} ${n}%`).join(" · ")} of weeks.</p>}
             </Panel>
             <Panel title="Drawdown from peak" info="Weekly account value against its high. Needs C2's account history; shown as missing when it is not loaded.">
               {dd.length ? dd.map(([a, w]) => (
                 <div key={a}>
                   <div className="muted" style={{ fontSize: 11.5 }}>{a}: now {pct((w as Obj).now, true, 1)} · worst {pct((w as Obj).worst, true, 1)}</div>
-                  <Chart style={{ height: 110 }} option={{ tooltip: { trigger: "axis" }, grid: { left: 40, right: 34, top: 6, bottom: 18 }, xAxis: { type: "category", data: ((w as Obj).series as Obj[]).map((x) => x.d), axisLabel: { hideOverlap: true } }, yAxis: { type: "value", axisLabel: { formatter: "{value}%" } },
+                  <FitChart height={180} min={80} share={1 / dd.length} option={{ tooltip: { trigger: "axis" }, grid: { left: 40, right: 34, top: 6, bottom: 18 }, xAxis: { type: "category", data: ((w as Obj).series as Obj[]).map((x) => x.d), axisLabel: { hideOverlap: true } }, yAxis: { type: "value", axisLabel: { formatter: "{value}%" } },
                     series: [{ type: "line", data: ((w as Obj).series as Obj[]).map((x) => x.v), color: tok("red"), areaStyle: { opacity: 0.1 } }] }} />
                 </div>
               )) : <span className="muted"><Missing why={ddWhy} /> No drawdown without account history.</span>}
             </Panel>
-          </Grid>
-          <Panel title={`Decision log (${S.log.rows.length})`} info="One line per decision, twins in two accounts together: as planned, or how it differed.">
-            <Table rowKey={(r: Obj) => r.key} rows={S.log.rows} columns={logCols} empty="No decisions since the rules began." />
-          </Panel>
+          </Grid>}
+          {part === "log" && <Panel title={`Decision log (${S.log.rows.length})`} info="One line per decision, twins in two accounts together: as planned, or how it differed.">
+            <FitTable rowKey={(r: Obj) => r.key} rows={S.log.rows} columns={logCols} empty="No decisions since the rules began." />
+          </Panel>}
           <Explain title="How the scoreboard is built">
             The decision log is automatic: it reads the Journal's rule checks on your fills and counts only rules that existed at the time. Calls are scored against SPX closes over the next {C.defs.ahead} sessions.
             Limits-based checks (over the cap or stress limit that day) need C3's daily snapshot and are shown only when it has been recorded.

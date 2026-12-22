@@ -107,8 +107,10 @@ export function SubTabs<T extends string>({ items, value, onChange }: { items: {
 
 export type Column<R> = { key: string; label: ReactNode; render: (r: R) => ReactNode; align?: "r"; title?: string };
 
+export type TableProps<R> = { columns: Column<R>[]; rows: R[] | null | undefined; rowKey: (r: R) => string; onRowClick?: (r: R) => void; selected?: string | null; empty?: string; missingWhy?: string };
+
 /** Table: rows open the drawer via onRowClick; `selected` highlights a row. */
-export function Table<R>(props: { columns: Column<R>[]; rows: R[] | null | undefined; rowKey: (r: R) => string; onRowClick?: (r: R) => void; selected?: string | null; empty?: string; missingWhy?: string }) {
+export function Table<R>(props: TableProps<R>) {
   const { columns, rows } = props;
   return (
     <table>

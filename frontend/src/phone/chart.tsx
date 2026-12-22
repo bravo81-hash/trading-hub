@@ -1,11 +1,11 @@
 // Phone charts: ECharts (tree-shaken core) with the hub's theme tokens, so the phone and the PC look alike.
 import { BarChart, GaugeChart, HeatmapChart, LineChart, ScatterChart } from "echarts/charts";
-import { GridComponent, MarkAreaComponent, MarkLineComponent, MarkPointComponent, TooltipComponent, VisualMapComponent } from "echarts/components";
+import { GridComponent, LegendComponent, MarkAreaComponent, MarkLineComponent, MarkPointComponent, TooltipComponent, VisualMapComponent } from "echarts/components";
 import * as echarts from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
 import { CSSProperties, useEffect, useRef } from "react";
 
-echarts.use([LineChart, BarChart, HeatmapChart, GaugeChart, ScatterChart, GridComponent, TooltipComponent, MarkLineComponent,
+echarts.use([LineChart, BarChart, HeatmapChart, GaugeChart, ScatterChart, GridComponent, LegendComponent, TooltipComponent, MarkLineComponent,
   MarkAreaComponent, MarkPointComponent, VisualMapComponent, CanvasRenderer]);
 
 export const css = (n: string) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
@@ -23,6 +23,7 @@ function theme(): string {
       valueAxis: { axisLine: { show: false }, axisLabel: { color: dim, fontSize: 10 }, splitLine: { lineStyle: { color: line, type: "dashed" } } },
       timeAxis: { axisLine: { lineStyle: { color: line } }, axisLabel: { color: dim, fontSize: 10 }, splitLine: { show: false } },
       tooltip: { backgroundColor: css("--panel2"), borderColor: line, textStyle: { color: css("--text"), fontSize: 12 }, confine: true },
+      legend: { textStyle: { color: css("--muted"), fontSize: 10 }, inactiveColor: line },
       line: { symbol: "none", lineStyle: { width: 1.8 } },
     });
     themed = true;

@@ -1,8 +1,8 @@
 // C7: overnight gap table/heatmap (both IV modes), the futures row and the ±2σ overnight figure.
 import type * as echarts from "echarts";
 import { useMemo, useState } from "react";
-import { Chart } from "../../../ui/Chart";
 import { Banner, HeatTable, Panel, Tile } from "../../../ui/components";
+import { FitChart } from "../../../ui/fit";
 import { day, num, pct, pnl, signClass, timeET } from "../../../ui/fmt";
 import { useHub } from "../../../shell/context";
 import { Head, State, grid, tok } from "./common";
@@ -79,7 +79,7 @@ export default function GapView() {
               )}
             </Panel>
             <Panel title="Gap profile">
-              <Chart option={bars} style={{ height: 330 }} />
+              <FitChart option={bars} height={330} />
             </Panel>
           </div>
         </>

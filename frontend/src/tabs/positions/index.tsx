@@ -1,7 +1,8 @@
 // Positions (chunk C1): IBKR is the truth, ONE is checked against it. Read-only.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getJSON, postJSON } from "../../ui/api";
-import { Banner, Column, FreshChip, Info, Panel, Pill, SubTabs, Table, Tag, Tile, Tone, V } from "../../ui/components";
+import { Banner, Column, FreshChip, Info, Panel, Pill, SubTabs, Tag, Tile, Tone, V } from "../../ui/components";
+import { FitTable } from "../../ui/fit";
 import { day, num, pnl, signClass, timeET } from "../../ui/fmt";
 import { go, useRoute } from "../../ui/route";
 import { useHub } from "../../shell/context";
@@ -25,7 +26,7 @@ const qty = (x: number | null | undefined) => num(x, 0, true);
 const inAccount = (acct: string | null | undefined, sel: string) => sel === "All" || acct === sel;
 
 export default function PositionsTab() {
-  const { account, openDrawer, refreshTick } = useHub();
+  const { account, openDrawer, refreshTick, shell } = useHub();
   const route = useRoute();
   const sub = (["recon", "held", "changes", "import", "naming", "cost", "legs"].includes(route.sub) ? route.sub : "recon") as Sub;
   const [data, setData] = useState<PositionsResponse | null>(null);
@@ -94,7 +95,7 @@ export default function PositionsTab() {
       {r && sub === "import" && <ImportView files={files} />}
       {r && sub === "naming" && <NamingView rows={naming} />}
       {r && sub === "cost" && <CostView r={r} account={account} />}
-      {r && sub === "legs" && <LegsView legs={r.legs.filter((l) => inAccount(l.account, account))} />}
+      {r && sub === "legs" && <LegsView legs={r.legs.filter((l) => inAccount(l.account, account))} live={!!shell?.tws.connected} />}
     </>
   );
 }
@@ -131,14 +132,14 @@ function ReconView({ r, findings, actionable, unsettled, ghosts, busted, openDra
 
       {recon && (
         <Panel title="IBKR vs ONE" info={`Matched on class, right and strike, then the nearest expiry within ${recon.tolerances.expiry_days} day (AM monthlies: IBKR shows Thursday, ONE Friday). Price tolerance $${recon.tolerances.price_abs} or ${(recon.tolerances.price_pct * 100).toFixed(1)}%.`} right={<Tag kind="validated" />}>
-          <Table columns={cols} rows={findings} rowKey={(f) => `${f.account}|${f.label}|${f.status}`} empty="No legs on either side."
+          <FitTable columns={cols} rows={findings} rowKey={(f) => `${f.account}|${f.label}|${f.status}`} empty="No legs on either side."
             onRowClick={(f) => openDrawer({ title: f.label, sub: `${f.account} · ${STATUS[f.status].text}`, body: <FindingDetail f={f} /> })} />
         </Panel>
       )}
 
       {unsettled.length > 0 && (
         <Panel title="Unsettled expiries" info="Settle price is the leg's intrinsic value against the print that settled it. Zero only if it finished out of the money.">
-          <Table columns={[
+          <FitTable columns={[
             { key: "a", label: "Acct", render: (t: Unsettled) => t.ibkr_account ?? <span className="dim">{t.account}</span> },
             { key: "n", label: "ONE trade", render: (t) => <b>{t.trade_name}</b> },
             { key: "e", label: "Expired", render: (t) => <V v={day(yyyymmdd(t.expiry))} why="no expiry" /> },
@@ -179,7 +180,7 @@ function SettleTable({ t }: { t: Unsettled }) {
 function ChangesView({ rows, openDrawer }: { rows: Activity[]; openDrawer: OpenDrawer }) {
   return (
     <Panel title="Changes since the ONE report" info="Today's IBKR fills after the ONE report was saved, grouped by time and matched to the ONE trade they most likely belong to. Replicate these in ONE." right={<Tag kind="heuristic" />}>
-      <Table columns={[
+      <FitTable columns={[
         { key: "t", label: "Time", render: (a: Activity) => <V v={timeET(a.timestamp.replace(" ", "T"))} why="no time" /> },
         { key: "a", label: "Acct", render: (a) => a.account },
         { key: "s", label: "What", render: (a) => <Pill tone={a.status === "NEW_TRADE" ? "b" : "a"}>{a.status_label}</Pill> },
@@ -194,7 +195,7 @@ function ChangesView({ rows, openDrawer }: { rows: Activity[]; openDrawer: OpenD
 function ImportView({ files }: { files: ImportFile[] }) {
   return (
     <Panel title="ONE import file" info="Today's real IBKR option fills in the Flex format ONE imports, one file per account. You still link trades to positions in ONE's wizard after importing.">
-      <Table columns={[
+      <FitTable columns={[
         { key: "a", label: "Acct", render: (f: ImportFile) => <>{f.account}{f.advisor_master && <span className="tag">advisor</span>}</> },
         { key: "s", label: "Status", render: (f) => f.status === "COMPLETE" ? <Pill tone="g">Complete</Pill> : <span title="Position changes that today's fills don't explain. Importing this file could put wrong fills into ONE."><Pill tone="r">Possibly incomplete</Pill></span> },
         { key: "n", label: "Fills", align: "r", render: (f) => <span className="num">{f.rows}</span> },
@@ -209,11 +210,12 @@ function ImportView({ files }: { files: ImportFile[] }) {
 
 function NamingView({ rows }: { rows: Naming[] }) {
   return (
-    <Panel title="Trade names" info="Checks each open ONE trade against the naming convention ACCOUNT.TICKER.STRATEGY.EXPIRY - N LOTS. The suggestion leaves the strategy as ? because IBKR can't know it.">
-      <Table columns={[
+    <Panel title="Trade names" info="Your ONE names (EXPIRY.STRATEGY.ACCOUNT.TICKER - N LOTS) checked against the legs: account, ticker, lots and expiry. The strategy is never judged: only you know it. The suggestion is your name with the wrong word replaced.">
+      <FitTable columns={[
         { key: "a", label: "Acct", render: (n: Naming) => n.account },
         { key: "c", label: "Name in ONE", render: (n) => <span className="mono">{n.current}</span> },
-        { key: "ok", label: "OK?", render: (n) => n.conforms ? <Pill tone="g">OK</Pill> : <span title={n.warnings.join("; ")}><Pill tone="a">Fix</Pill></span> },
+        { key: "ok", label: "OK?", render: (n) => n.conforms ? <Pill tone="g">OK</Pill> : <Pill tone="a">Fix</Pill> },
+        { key: "w", label: "What's wrong", render: (n) => n.conforms ? <span className="muted">—</span> : n.warnings.join("; ") },
         { key: "s", label: "Suggested", render: (n) => n.conforms ? <span className="muted">—</span> : <span className="mono">{n.suggested}</span> },
         { key: "g", label: "Shape", render: (n) => <span className="muted">{n.geometry}</span> },
       ]} rows={rows} rowKey={(n) => `${n.account}|${n.trade_id}`} empty="No open ONE trades." missingWhy="no ONE report" />
@@ -233,7 +235,7 @@ function CostView({ r, account }: { r: Result; account: string }) {
         {account === "All" && d && Object.entries(d.by_account).map(([a, v]) => <Tile key={a} label={a} value={pnl(v)} />)}
       </div>
       <Panel title="By ticker">
-        <Table columns={[
+        <FitTable columns={[
           { key: "t", label: "Ticker", render: (x: [string, number]) => <b>{x[0]}</b> },
           { key: "v", label: "IBKR minus ONE", align: "r", render: (x) => <V v={pnl(x[1])} why="—" /> },
         ]} rows={tickers} rowKey={(x) => x[0]} empty="No differences." missingWhy="no ONE report" />
@@ -242,10 +244,15 @@ function CostView({ r, account }: { r: Result; account: string }) {
   );
 }
 
-function LegsView({ legs }: { legs: Leg[] }) {
+function LegsView({ legs: all, live }: { legs: Leg[]; live: boolean }) {
+  // a leg closed today comes back from TWS at quantity 0: it is not a position. Order: account, ticker, expiry, strike.
+  const legs = all.filter((l) => l.qty !== 0).sort((a, b) => a.account.localeCompare(b.account) || a.underlying.localeCompare(b.underlying)
+    || (a.expiry ?? "").localeCompare(b.expiry ?? "") || (a.strike ?? 0) - (b.strike ?? 0));
+  const closed = all.length - legs.length;
   return (
-    <Panel title="IBKR legs" info="The canonical snapshot: every position in every account, per-share average price (IBKR includes commission)." right={<Tag kind="live" />}>
-      <Table columns={[
+    <Panel title="IBKR legs" info="The canonical snapshot: every position in every account, per-share average price (IBKR includes commission)."
+      right={<>{closed > 0 && <span className="muted" title="TWS still lists them today, at quantity 0">{closed} closed today, not shown</span>} {live ? <Tag kind="live" /> : <span className="tag" title="TWS is not connected: this is the last snapshot the hub took">last snapshot</span>}</>}>
+      <FitTable columns={[
         { key: "a", label: "Acct", render: (l: Leg) => l.account },
         { key: "l", label: "Contract", render: (l) => <b>{l.label}</b> },
         { key: "q", label: "Qty", align: "r", render: (l) => <V v={qty(l.qty)} why="—" className={signClass(l.qty)} /> },
@@ -260,7 +267,7 @@ function HeldView({ held, account, openDrawer }: { held: Record<string, Held>; a
   const tone = (b: string): Tone => (b.startsWith("Long") ? "g" : b.startsWith("Short") ? "r" : "n");
   return (
     <Panel title="Held by ticker" info="Every position grouped by underlying, with rough structure names per account. The Stocks tab uses this for its Already held badge." right={<Tag kind="heuristic" />}>
-      <Table columns={[
+      <FitTable columns={[
         { key: "t", label: "Ticker", render: (h: Held) => <b>{h.ticker}</b> },
         { key: "a", label: "Accounts", render: (h) => h.accounts.join(", ") },
         { key: "s", label: "Structures", render: (h) => <>{h.structures.join(" · ")}{h.multi && <span className="tag" title="More than one structure on this ticker">multiple</span>}</> },

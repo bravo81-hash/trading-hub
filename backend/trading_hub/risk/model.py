@@ -48,10 +48,12 @@ def _date(x) -> date:
 
 
 def am_settled(root: str | None, expiry: date) -> bool:
-    """AM-settled: an SPX/RUT/NDX standard monthly (third Friday, root without the W)."""
+    """AM-settled: an SPX/RUT/NDX standard monthly (third Friday, or the day before when it is a holiday; root without
+    the W)."""
     # from: od desk/risk.py:686
     r = (root or "").upper()
-    return r in AM_ROOTS and expiry == nyse.third_friday(expiry.year, expiry.month)
+    return r in AM_ROOTS and expiry in (nyse.third_friday(expiry.year, expiry.month),
+                                        nyse.monthly_settlement(expiry.year, expiry.month))
 
 
 def normalise(t: dict) -> dict:

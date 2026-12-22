@@ -303,7 +303,7 @@ function IndexMap() {
 
 export function StrategyMapView() {
   return (
-    <div className="smap-wrap">
+    <div className="smap-wrap fit">
       <StocksMap />
       <IndexMap />
     </div>

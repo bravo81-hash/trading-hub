@@ -6,7 +6,7 @@ import { Banner, Column, Missing, Panel, Pill, Table, Tile, V } from "../../../u
 import { day, money, num, pct, pnl, signClass } from "../../../ui/fmt";
 import { useHub } from "../../../shell/context";
 import { Head, ITabs, State, grid, tok, usePaged } from "./common";
-import { Bucket, CapitalResp, SlowRow, Split, acctParam, useRisk } from "./data";
+import { Bucket, CapitalResp, SlowRow, Split, acctParam, useIbkrTotals, useRisk } from "./data";
 
 type By = "by_account" | "by_ticker" | "by_strategy" | "by_expiry";
 const BY: { id: By; label: string }[] = [{ id: "by_account", label: "Account" }, { id: "by_ticker", label: "Ticker" }, { id: "by_strategy", label: "Strategy" }, { id: "by_expiry", label: "Expiry" }];
@@ -18,6 +18,7 @@ export default function CapitalView() {
   const [view, setView] = useState<"pace" | "slow" | "split">("pace");
   const { data, err } = useRisk<CapitalResp>("/api/risk/capital", { account: acctParam(account) }, refreshTick);
   const ok = data?.status === "ok" ? data : null;
+  const ib = useIbkrTotals(account, refreshTick);
   const [slow, slowPager] = usePaged(ok?.slow, 12);
   const [split, splitPager] = usePaged(ok?.[by], 12);
 
@@ -75,7 +76,7 @@ export default function CapitalView() {
           <div className="tiles">
             <Tile label="Margin in use" value={money(ok.margin)} />
             <Tile label="Book pace" value={pct(ok.book_pace, false, 2)} why="no trade has a pace and a margin" sub={ok.pace_missing.length ? `θ / margin per day · partial: ${ok.pace_missing.length} without a margin or pace` : "θ / margin per day"} valueClass={ok.book_pace == null ? "" : ok.book_pace < ok.speed.slow ? "dn" : ok.book_pace >= ok.speed.target ? "up" : ""} />
-            <Tile label="Theta / day" value={pnl(ok.theta_day)} valueClass={signClass(ok.theta_day)} />
+            <Tile label="Theta / day (model)" info="The hub's own model, because pace is worked out trade by trade. IBKR's total for the same account is underneath; the other tabs show IBKR's." value={pnl(ok.theta_day)} valueClass={signClass(ok.theta_day)} sub={ib.t?.theta != null ? `IBKR says ${pnl(ib.t.theta)}` : `IBKR: ${ib.why}`} />
             <Tile label="Slow margin" value={money(ok.slow_margin)} sub={`${ok.slow_n} trades · ${pct(100 * ok.slow_share)} of margin`} meter={{ fill: ok.slow_share, tone: ok.slow_share > 0.3 ? "a" : "g" }} />
             <Tile label="$/day short of target" value={money(ok.gap_day)} sub="on the slow trades" />
           </div>

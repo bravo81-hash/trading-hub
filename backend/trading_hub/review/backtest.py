@@ -580,8 +580,17 @@ def sd_now(D, u, dte):
 def shape_score(D, u, dte, x, rule=None):
     """Replay a put BWB with strikes at ln(K/S) = x * sd (x = upper, short, lower in model sd units) on every
     Friday since 2009 at the same DTE, with the trade-plan exits. Vectorised over all entries. Returns a summary
-    for all entries and for each VIX/VIX3M band at entry."""
+    for all entries and for each VIX/VIX3M band at entry. Kept on ``D`` (one load of the history): the Index board asks
+    for the same few hundred shapes on every rebuild, about 4 s of work each time."""
     rule = rule or plan_rule(dte)
+    memo = D.setdefault("_shapes", {})
+    k = (u, dte, tuple(x), repr(sorted(rule.items())))
+    if k not in memo:
+        memo[k] = _shape_score(D, u, dte, x, rule)
+    return dict(memo[k])
+
+
+def _shape_score(D, u, dte, x, rule):
     o = D.get("ord")
     if o is None:
         o = D["ord"] = np.array([d.toordinal() for d in D["date"]])

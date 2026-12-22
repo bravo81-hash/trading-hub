@@ -30,6 +30,7 @@ from trading_hub.core.pricing import bs_greeks, bs_price
 TICKERS = ("SPY", "QQQ", "IWM")
 # Each ETF's own implied-vol index, used only when the hub has no real IV for the ETF (model price, labelled).
 VOL_INDEX = {"SPY": "VIX", "QQQ": "VXN", "IWM": "RVX"}
+IV_OK = (0.03, 1.5)   # annual IV an index ETF can plausibly have (the 2020 peak was near 0.85)
 RULES = {
     "bb_len": 20, "bb_mult": 2.0, "pctb_max": 0.10, "rsi_len": 2, "rsi_in": 10.0, "rsi_in_loose": 15.0, "rsi_out": 70.0,
     "stoch_len": 14, "stoch_len_loose": 5, "stoch_smooth": 3, "stoch_max": 20.0, "trend_len": 200, "max_hold": 10,
@@ -209,7 +210,10 @@ def ticker_view(ticker: str, df: pd.DataFrame | None, iv: tuple[float, str] | No
         {"key": "k14", "label": f"Stochastic %K(14) below {R['stoch_max']:g}", "value": _f(last["k14"], 1),
          "limit": R["stoch_max"], "pass": None if pd.isna(last["k14"]) else bool(last["k14"] < R["stoch_max"])},
     ]
-    plan = None
+    plan, iv_bad = None, None
+    if iv and not IV_OK[0] <= iv[0] <= IV_OK[1]:   # a unit or data slip must never become a price and a lot count
+        iv_bad = f"The IV read for {ticker} is {iv[0] * 100:,.0f}% ({iv[1]}), outside {IV_OK[0]:.0%}-{IV_OK[1]:.0%}: no prices"
+        iv = None
     if iv:
         plan = {**spread_plan(float(last["close"]), iv[0], rules=R), "iv_source": iv[1]}
     done = [t for t in trades if t["why"] != "open"]
@@ -235,7 +239,7 @@ def ticker_view(ticker: str, df: pd.DataFrame | None, iv: tuple[float, str] | No
              "exits": [_date(t["exit"]) for t in done if t["exit"] >= tail.index[0]]}
     return {"ticker": ticker, "status": "ok", "as_of": as_of.isoformat(), "sessions_behind": behind, "live_bar": live,
             "tests": tests, "setup_today": bool(ent.iat[-1]), "loose_today": loose_today, "state": st, "action": action,
-            "plan": plan, "iv_missing": None if iv else "No IV for this ETF yet (Yahoo IV sweep or vol index): no prices",
+            "plan": plan, "iv_missing": iv_bad or (None if iv else "No IV for this ETF yet (Yahoo IV sweep or vol index): no prices"),
             "history": hist, "stats": stats, "chart": chart}
 
 
