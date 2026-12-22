@@ -1,24 +1,31 @@
-import { useCallback, useEffect, useState } from "react";
-import { Book } from "./Book";
-import { Desk } from "./Desk";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Book, BOOK } from "./Book";
 import { enqueue, fetchSnapshot, flush, J, newNote, Note, Pair, queued, sentLocal, takePairing, unpair } from "./data";
 import { demo } from "./demo";
-import { Market } from "./Market";
+import { FreshSheet, SyncBar } from "./Fresh";
+import { arr } from "./h";
+import { Ideas, IDEAS } from "./Ideas";
 import { Compose, Draft, NoteList } from "./Notes";
-import { Plan } from "./Plan";
 import { Review } from "./Review";
-import { AsOfStrip, SyncBar, Today } from "./Today";
-import { Sheet } from "./ui";
+import { Today, TODAY } from "./Today";
+import { flags } from "./todo";
+import { Sheet, subOf } from "./ui";
 
+// The same four areas as on the PC (shell/nav.ts), 23 Dec 2026.
 const SCREENS = [
   { id: "today", label: "Today", icon: "◉" },
   { id: "book", label: "Book", icon: "▤" },
-  { id: "market", label: "Market", icon: "∿" },
-  { id: "plan", label: "Plan", icon: "◎" },
+  { id: "ideas", label: "Ideas", icon: "◎" },
   { id: "review", label: "Review", icon: "▦" },
-  { id: "desk", label: "Desk", icon: "◈" },
 ] as const;
 type Screen = (typeof SCREENS)[number]["id"];
+
+/** The screen to open: the one he left, also when it was one of the six screens of before. */
+function lastScreen(): Screen {
+  const s = localStorage.getItem("hubPhone.screen") ?? "today", was: Record<string, string> = { market: "market", plan: "index", desk: "desk" };
+  if (was[s]) { localStorage.setItem("hubPhone.sub.ideas", was[s]); localStorage.setItem("hubPhone.screen", "ideas"); return "ideas"; }
+  return SCREENS.some((x) => x.id === s) ? (s as Screen) : "today";
+}
 
 function useWide(): boolean {
   const q = "(min-width: 600px)";
@@ -37,12 +44,18 @@ export function App() {
   const [from, setFrom] = useState<"network" | "cache" | "demo">("demo");
   const [err, setErr] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
-  const [screen, setScreen] = useState<Screen>(() => (localStorage.getItem("hubPhone.screen") as Screen) || "today");
+  const [screen, setScreen] = useState<Screen>(lastScreen);
   const [nonce, setNonce] = useState(0);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [notes, setNotes] = useState(false);
   const [q, setQ] = useState<Note[]>(queued);
+  const [fresh, setFresh] = useState(false);
   const wide = useWide();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t); }, []);
+  const [, setTurn] = useState(0);
+  useEffect(() => { const f = () => setTurn((n) => n + 1); window.addEventListener("hubphone:sub", f); return () => window.removeEventListener("hubphone:sub", f); }, []);
+  const page = `${screen}/${screen === "today" ? subOf("today", TODAY) : screen === "book" ? subOf("book", BOOK) : screen === "ideas" ? subOf("ideas", IDEAS) : ""}`;
 
   const load = useCallback(async () => {
     if (!pair) { setData(demo()); setFrom("demo"); return; }
@@ -51,7 +64,7 @@ export function App() {
       await flush(pair);
       setQ(queued());
       const r = await fetchSnapshot(pair);
-      setData(r.data); setFrom(r.from); setErr(r.error);
+      setData(r.data); setFrom(r.from); setErr(r.error); setNow(Date.now());
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
       // Keep what is already on screen; only an empty app falls back to the demo.
@@ -75,23 +88,25 @@ export function App() {
   const onNote = (ref: string, kind: Note["kind"] = "note") => setDraft({ kind, ref });
   const send = async (n: { kind: Note["kind"]; text: string; ref?: string; tag?: string }) => {
     setDraft(null);
-    if (from === "demo" && !pair) return;
+    if (from === "demo" && !pair) { if (n.kind === "flag" && n.ref) setTried((x) => new Set(x).add(n.ref!)); return; }
     enqueue(newNote(n.kind, n.text, n.ref, n.tag));
     setQ(queued());
     await flush(pair);
     setQ(queued());
   };
 
+  const [tried, setTried] = useState<Set<string>>(new Set());   // flags tried on the demo data: they go nowhere
+  const flagged = useMemo(() => new Set([...flags(data, q, sentLocal()), ...tried]), [data, q, tried]);
+  const waiting = q.length + arr(data?.inbox).filter((n) => !n.done_at).length;
+
   if (!data) return <div className="pboot">Opening…</div>;
-  const props = { d: data, wide, onNote };
+  const props = { d: data, wide, onNote, flagged };
   const body = (
     <main key={`${screen}-${nonce}`} className="pmain">
-      {screen === "today" && <Today d={data} wide={wide} go={go} pending={q.length} />}
+      {screen === "today" && <Today {...props} go={go} />}
       {screen === "book" && <Book {...props} />}
-      {screen === "market" && <Market d={data} wide={wide} />}
-      {screen === "plan" && <Plan {...props} />}
+      {screen === "ideas" && <Ideas {...props} />}
       {screen === "review" && <Review d={data} wide={wide} />}
-      {screen === "desk" && <Desk d={data} />}
     </main>
   );
   const nav = (
@@ -99,19 +114,18 @@ export function App() {
       {SCREENS.map((s) => (
         <button key={s.id} className={s.id === screen ? "on" : ""} onClick={() => go(s.id)}><i>{s.icon}</i><span>{s.label}</span></button>
       ))}
-      <button className={notes ? "on" : ""} onClick={() => setNotes(true)}><i>✎</i><span>Notes{q.length ? ` ·${q.length}` : ""}</span></button>
     </nav>
   );
   return (
     <div className={`papp ${wide ? "wide" : "narrow"}`}>
       {wide && nav}
       <div className="pcol">
-        <SyncBar d={data} from={from} err={err} onRefresh={load} busy={busy} />
-        <AsOfStrip d={data} screen={screen} />
+        <SyncBar d={data} page={page} from={from} err={err} now={now} busy={busy} notes={waiting} onOpen={() => setFresh(true)} onNotes={() => setNotes(true)} onRefresh={load} />
         {body}
       </div>
       {!wide && nav}
-      <Sheet open={!!draft} onClose={() => setDraft(null)} title="New note for the PC">{draft && <Compose draft={draft} onSend={send} demo={!pair} />}</Sheet>
+      <Sheet open={!!draft} onClose={() => setDraft(null)} title={draft?.kind === "flag" ? "Flag for the last hour" : "New note for the PC"}>{draft && <Compose draft={draft} onSend={send} demo={!pair} />}</Sheet>
+      <FreshSheet open={fresh} onClose={() => setFresh(false)} d={data} from={from} err={err} now={now} onRefresh={load} />
       <Sheet open={notes} onClose={() => setNotes(false)} title="Notes for the PC">
         <button className="pbtn primary grow0" onClick={() => setDraft({ kind: "note" })}>+ New note</button>
         <NoteList d={data} queued={q} sent={sentLocal()} />

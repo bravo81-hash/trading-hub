@@ -159,7 +159,8 @@ function Breadth({ d, wide }: P) {
     : <div className="col fill">{nums}{chart}{cross}</div>;
 }
 
-function Calendar({ d, wide }: P) {
+/** The coming releases and earnings: Today › Events. */
+export function Events({ d, wide }: P) {
   const ev = [
     ...arr(d.heads?.macro).map((m) => ({ at: m.date, what: m.title, sub: [m.period, m.forecast != null ? `fcst ${m.forecast}` : "", m.previous != null ? `prev ${m.previous}` : ""].filter(Boolean).join(" · "), imp: m.importance ?? 0 })),
     ...arr(d.heads?.earnings).map((e) => ({ at: e.when, what: `${e.sym} earnings`, sub: `${e.name ?? ""} · ${e.session ?? ""}${e.weight ? ` · ${num(e.weight, 2)}% of SPX` : ""}`, imp: e.top ? 2 : 1 })),
@@ -179,15 +180,14 @@ function Calendar({ d, wide }: P) {
 }
 
 export function Market(p: P) {
-  const [s, set] = useSub<"vol" | "regime" | "breadth" | "moves" | "calendar">("market", "vol");
+  const [s, set] = useSub("market", ["vol", "regime", "breadth", "moves"] as const);
   return (
-    <div className="screen">
-      <Pills value={s} on={set} options={[{ id: "vol", label: "Vol" }, { id: "regime", label: "Regime" }, { id: "breadth", label: "Breadth" }, { id: "moves", label: "Moves" }, { id: "calendar", label: "Events" }]} />
+    <div className="screen inner">
+      <Pills small value={s} on={set} options={[{ id: "vol", label: "Vol" }, { id: "regime", label: "Regime" }, { id: "breadth", label: "Breadth" }, { id: "moves", label: "Moves" }]} />
       {s === "vol" && <Vol {...p} />}
       {s === "regime" && <Regime {...p} />}
       {s === "breadth" && <Breadth {...p} />}
       {s === "moves" && <Moves {...p} />}
-      {s === "calendar" && <Calendar {...p} />}
     </div>
   );
 }

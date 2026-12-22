@@ -87,7 +87,7 @@ function Edge({ d, wide }: P) {
 
 function Journal({ d, wide }: P) {
   const r = obj(d.review);
-  const [s, set] = useSub<"recent" | "due">("journal", "recent");
+  const [s, set] = useSub("journal", ["recent", "due"] as const);
   return (
     <div className="col fill">
       <Pills value={s} on={set} options={[{ id: "recent", label: "Recent closes" }, { id: "due", label: "Reviews due", n: arr(r.due).length }]} />
@@ -147,7 +147,7 @@ function Evidence({ d, wide }: P) {
 }
 
 export function Review(p: P) {
-  const [s, set] = useSub<"pnl" | "edge" | "evidence" | "journal">("review", "pnl");
+  const [s, set] = useSub("review", ["pnl", "edge", "evidence", "journal"] as const);
   return (
     <div className="screen">
       <Pills value={s} on={set} options={[{ id: "pnl", label: "P&L" }, { id: "edge", label: "Edge" }, { id: "evidence", label: "Evidence" }, { id: "journal", label: "Journal" }]} />

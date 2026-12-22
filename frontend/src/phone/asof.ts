@@ -1,28 +1,95 @@
-// When were these figures read? The PC's copy can be minutes old and still hold positions from yesterday: after a restart
-// with TWS closed the hub sends its last good reading (phone/service.py keep_last). Every screen that shows positions,
-// P&L or Greeks says so under the top bar. Plain logic, tested in tests/asof.test.ts.
+// "Is this from today's session?" (23 Dec 2026). The bar on top answers it in two parts: how old the PC's copy is, and when
+// what this screen shows was read. The copy can be minutes old and still hold yesterday's positions: after a restart with
+// TWS closed the hub sends its last good reading (phone/service.py keep_last). Plain logic, tested in tests/asof.test.ts.
 import type { J } from "./data";
 
-export const SCREEN_VIEWS: Record<string, string[]> = {
-  today: ["pnl", "risk", "risk/trades", "risk/plans", "risk/capital", "stocks/held-plans"],
-  book: ["risk", "risk/trades", "risk/plans", "risk/book", "risk/book?days=7", "stocks/held-plans"],
-  plan: ["risk", "risk/book"],
-  desk: ["desk/live-positions"],
+/** The TWS-fed views each page shows. A page that isn't here holds no positions, P&L or Greeks. */
+export const PAGE_VIEWS: Record<string, string[]> = {
+  "today/do": ["pnl", "risk", "risk/trades", "risk/plans", "risk/capital", "stocks/held-plans"],
+  "today/check": ["risk", "risk/book"],
+  "book/trades": ["risk/trades", "risk/plans"],
+  "book/greeks": ["risk"],
+  "book/whatif": ["risk/book", "risk/book?days=7"],
+  "book/stocks": ["stocks/held-plans"],
+  "ideas/desk": ["desk/live-positions"],
 };
 const LAG_MIN = 90;   // the hub reads TWS every few minutes: a reading this much older than the copy isn't current
 
-export type AsOf = { at: string | null; kept: boolean; why: string | null; lost: string[] };
+export type AsOf = { at: string | null; kept: boolean; late: boolean; why: string | null; lost: string[] };
 
-/** What the strip under the top bar has to say, or null when everything on this screen was read with the copy. */
-export function asOf(d: J, screen: string): AsOf | null {
-  const views = SCREEN_VIEWS[screen] ?? [];
+/** When this page's TWS figures were read (the oldest one counts), whether they are a kept reading, and what is missing. */
+export function asOf(d: J, page: string): AsOf | null {
+  const views = PAGE_VIEWS[page] ?? [];
   if (!d || !views.length) return null;
   const kept = views.filter((v) => (d.kept?.views ?? []).includes(v));
   const lost = views.filter((v) => typeof d.missing?.[v] === "string");
   const times = views.map((v) => d.read_at?.[v] ?? (kept.includes(v) ? d.kept?.at : null)).filter((t): t is string => !!t && !Number.isNaN(Date.parse(t)));
   const at = times.length ? times.reduce((a, b) => (Date.parse(b) < Date.parse(a) ? b : a)) : null;
   const late = at != null && Date.parse(d.built) - Date.parse(at) > LAG_MIN * 60_000;
-  if (!kept.length && !late && !lost.length) return null;
   const why = kept.map((v) => d.kept?.why?.[v]).find(Boolean) ?? lost.map((v) => d.missing[v]).find(Boolean) ?? null;
-  return { at: kept.length || late ? at : null, kept: kept.length > 0, why, lost };
+  return { at, kept: kept.length > 0, late, why, lost };
+}
+
+// ---------------------------------------------------------------- the US session
+const OPEN = 570, CLOSE = 960;   // 9:30 and 16:00 ET, in minutes
+type Et = { day: string; min: number; wd: number };
+
+/** A moment as a US Eastern date, minute of the day and weekday (0 = Sunday). */
+export function et(ms: number): Et {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+    .formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  const day = `${p.year}-${p.month}-${p.day}`;
+  return { day, min: Number(p.hour) * 60 + Number(p.minute), wd: new Date(`${day}T12:00:00Z`).getUTCDay() };
+}
+
+/** The session now running or last run. The phone knows weekdays, not holidays: a copy built today says which day the
+ *  hub counts as the session. */
+export function session(d: J, now: number): { day: string; open: boolean } {
+  const n = et(now), week = n.wd > 0 && n.wd < 6;
+  let day = n.day;
+  if (!week || n.min < OPEN) {
+    const x = new Date(`${n.day}T12:00:00Z`);
+    do { x.setUTCDate(x.getUTCDate() - 1); } while (x.getUTCDay() % 6 === 0);
+    day = x.toISOString().slice(0, 10);
+  }
+  const hub = d?.pnl?.session, b = d?.built ? et(Date.parse(d.built)) : null;
+  if (hub && hub < day && b && b.day === n.day && b.min >= OPEN && d.pnl.in_session === false) return { day: hub, open: false };
+  return { day, open: week && n.min >= OPEN && n.min < CLOSE };
+}
+
+const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const hm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+const wd = (day: string) => WD[new Date(`${day}T12:00:00Z`).getUTCDay()];
+
+export type Part = { text: string; tone: "ok" | "warn" | "n" };
+/** Tone of a reading taken at `at`: green when it is this session's (or, once shut, at or after its close). */
+export function reading(at: string, d: J, now: number): Part {
+  const t = et(Date.parse(at)), s = session(d, now);
+  const old: Part = { text: `Old: ${wd(t.day)} ${hm(t.min)} ET`, tone: "warn" };
+  if (s.open) {
+    if (t.day !== s.day || t.min < OPEN) return old;
+    return now - Date.parse(at) <= 45 * 60_000 ? { text: `Today ${hm(t.min)} ET`, tone: "ok" } : { text: `Old: ${hm(t.min)} ET`, tone: "warn" };
+  }
+  if (t.day > s.day || (t.day === s.day && t.min >= CLOSE - 30)) return { text: `${wd(s.day)}'s close`, tone: "ok" };
+  return old;
+}
+
+const agoWord = (ms: number) => { const m = ms / 60_000; return m < 1.5 ? "just now" : m < 90 ? `${Math.round(m)} min ago` : m < 2160 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
+
+/** The bar's two parts. `read` is null on a page that shows nothing read from a market or an account. */
+export function freshness(d: J, page: string, from: string, err: string | undefined, now: number): { pc: Part; read: Part | null } {
+  if (from === "demo") return { pc: { text: "Demo data, not paired", tone: "n" }, read: null };
+  const built = Date.parse(d?.built ?? ""), age = now - built, open = session(d, now).open;
+  const pc: Part = Number.isNaN(built) ? { text: "No copy from the PC", tone: "warn" }
+    : { text: `PC ${agoWord(age)}${err ? " · offline" : ""}`, tone: err || age > (open ? 45 : 26 * 60) * 60_000 ? "warn" : "ok" };
+  const a = asOf(d, page);
+  if (a) {
+    if (!a.at) return { pc, read: a.lost.length ? { text: "Some missing", tone: "warn" } : { text: "Time unknown", tone: "warn" } };
+    const r = reading(a.at, d, now);
+    return { pc, read: a.lost.length ? { text: `${r.text}, some missing`, tone: "warn" } : r };
+  }
+  if (page === "ideas/index") return { pc, read: d?.index?.chain_ts ? { ...reading(d.index.chain_ts, d, now) } : { text: "No quotes read", tone: "warn" } };
+  if (page === "ideas/stocks") return { pc, read: d?.stocks?.ideas_at && !Number.isNaN(Date.parse(d.stocks.ideas_at)) ? reading(d.stocks.ideas_at, d, now) : null };
+  if (page === "ideas/market" && d?.market?.term?.date) return { pc, read: { text: `Closes of ${wd(d.market.term.date)} ${Number(d.market.term.date.slice(8, 10))}`, tone: "n" } };
+  return { pc, read: null };
 }
