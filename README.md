@@ -14,7 +14,7 @@ backend/trading_hub/   FastAPI app
 backend/tests/         pytest
 frontend/              React + TypeScript + Vite + ECharts
   src/ui/              shared kit (theme tokens, components, Chart, fmt, api); open #kit to see it
-  src/shell/           top bar, status bar, Ctrl+K, keys
+  src/shell/           nav.ts (the map of every page), top bar, data line, Ctrl+K, keys
   src/tabs/<tab>/      one folder per tab
 docs/                  FEATURES, HANDOFF, PROPOSALS, briefs
 settings.example.yaml  copy to settings.local.yaml (git-ignored)
