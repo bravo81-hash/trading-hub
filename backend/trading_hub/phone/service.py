@@ -129,14 +129,41 @@ def pull_inbox(repo: Repo, key: str) -> int:
 
 
 # ------------------------------------------------------------------ snapshot (hub -> phone)
-def collect() -> dict:
+def _get(paths: list[str]) -> dict:
+    """GET each route from the running hub over HTTP, so the calls share its event loop. In-process TestClient calls
+    run on a second loop and fail on the response cache's shared semaphore/futures ("Task ... attached to a different
+    loop", 22 Dec: breadth, cross-asset, index pick, desk positions went missing). Falls back to in-process calls when
+    no server is listening (tests, scripts)."""
+    import httpx
+
     from trading_hub.app import app
     from trading_hub.system import share
+    port = int(((state.get().settings or {}).get("app") or {}).get("port", 8800))
+    out: dict = {}
+    try:
+        with httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=120.0, trust_env=False) as c:  # never via a proxy
+            c.get("/api/health", timeout=3.0)
+            for p in paths:
+                try:
+                    r = c.get(f"/api/{p}")
+                    out[p] = r.json() if r.status_code == 200 else {"missing": f"HTTP {r.status_code}: {r.text[:160]}"}
+                except Exception as e:  # noqa: BLE001 - one broken view must not stop the copy; it says so
+                    out[p] = {"missing": f"{type(e).__name__}: {e}"[:200]}
+        return out
+    except httpx.TransportError:
+        return share.collect(app, paths)
+
+
+def collect() -> dict:
     fast = [p for p in payload.PATHS if p not in payload.SLOW]
-    raw = share.collect(app, fast)
+    raw = _get(fast)
     if time.monotonic() - _SLOW["at"] > 3600 or not _SLOW["raw"]:
-        _SLOW["raw"] = share.collect(app, sorted(payload.SLOW) + payload.desk_paths(raw))
+        _SLOW["raw"] = _get(sorted(payload.SLOW) + payload.desk_paths(raw))
         _SLOW["at"] = time.monotonic()
+    else:  # an hourly view that was missing (still building after a restart) is tried again every cycle
+        again = [p for p, v in _SLOW["raw"].items() if payload.gone(v)]
+        if again:
+            _SLOW["raw"].update(_get(again))
     raw.update(_SLOW["raw"])
     return raw
 

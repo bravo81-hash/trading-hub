@@ -196,7 +196,7 @@ def test_desk_copy_and_new_sections():
     raw = {"desk/live-positions": {"trades": [{"workspace": "stocks", "underlying": "TSLA"}, {"workspace": "index", "underlying": "SPX"}]},
            "market/vix-conditions": {"vix": 15.2}, "stocks/iv": {"missing": "HTTP 500: x"},
            "market/ohlcv?symbol=AAPL&interval=1D&count=120": {"success": True, "bars": {"c": [float(i) for i in range(120)]}},
-           "market/breadth": {"series": {"BR": {"SPX": {"50": {"label": "S&P 500 above 50DMA", "now": 42.9, "hist": [{"d": "2026-12-01", "v": 40.0}]}}}}},
+           "market/breadth": {"series": {"BR.SPX.50": {"label": "S&P 500 above 50DMA", "now": 42.9, "hist": [{"d": "2026-12-01", "v": 40.0}]}}},
            "desk/playbooks": {"rows": [{"id": "a14", "name": "A14", "verdict": "differs", "hub_rule": {"entry": "Fri"}, "playbook": {"entry": "21 DTE"}}]}}
     paths = payload.desk_paths(raw)
     assert "market/ohlcv?symbol=TSLA&interval=1D&count=120" in paths and "stocks/iv?ticker=SPY" in paths
@@ -208,3 +208,25 @@ def test_desk_copy_and_new_sections():
     assert "/api/stocks/iv" not in d  # a missing route stays missing (the page then says so)
     assert out["breadth"]["series"]["SPX.50"]["now"] == 42.9
     assert out["playbooks"][0]["book"]["entry"] == "21 DTE"
+
+
+def test_collect_retries_missing_hourly_views(monkeypatch):
+    calls = []
+
+    def fake_get(paths):
+        calls.append(list(paths))
+        return {p: ({"missing": "building"} if p == "market/breadth" and len(calls) <= 2 else {"ok": 1}) for p in paths}
+    monkeypatch.setattr(service, "_get", fake_get)
+    monkeypatch.setitem(service._SLOW, "at", 0.0)
+    monkeypatch.setitem(service._SLOW, "raw", {})
+    assert service.collect()["market/breadth"] == {"missing": "building"}  # cycle 1: fast + hourly, breadth not built yet
+    assert service.collect()["market/breadth"] == {"ok": 1}  # cycle 2: fast, then breadth alone again
+    assert calls[-1] == ["market/breadth"]
+
+
+def test_get_falls_back_in_process_when_no_server(monkeypatch):
+    from trading_hub import state
+    app_cfg = state.get().settings.setdefault("app", {})
+    monkeypatch.setitem(app_cfg, "port", 1)  # nothing listens there
+    out = service._get(["health"])
+    assert out["health"].get("missing") is None
