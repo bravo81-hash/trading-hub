@@ -17,7 +17,7 @@ const GROUPS = [
 type Group = (typeof GROUPS)[number]["id"];
 const TAG: Record<string, string> = { a14: "--blue", f49: "--violet", fly: "--teal", put_bwb: "--blue", put_cal: "--amber", call_cal: "--amber" };
 // rows that fit the screen: the list never scrolls, it pages
-const perPage = () => Math.max(6, Math.min(20, Math.floor((window.innerHeight - 634) / 31)));
+const perPage = () => Math.max(5, Math.min(20, Math.floor((window.innerHeight - 650) / 31)));
 const acctQ = (a: string) => (a && a !== "All" ? `?account=${encodeURIComponent(a)}` : "");
 const usd0 = (x: number | null | undefined) => (x == null || !Number.isFinite(x) ? "—" : `${x < 0 ? "−" : ""}$${num(Math.abs(x), 0)}`);
 // 13 Dec (sync audit #6): short family names for the snapshot's per-family gate dots

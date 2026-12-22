@@ -3,7 +3,7 @@
 import type * as echarts from "echarts";
 import { useMemo } from "react";
 import { Chart } from "../../ui/Chart";
-import { EnginePill, Missing, Pill, Tag } from "../../ui/components";
+import { EnginePill, Info, Missing, Pill, Tag } from "../../ui/components";
 import type { Tone } from "../../ui/components";
 import { num } from "../../ui/fmt";
 import { go } from "../../ui/route";
@@ -38,7 +38,7 @@ export function Check({ q }: { q: { data: J | null; err: string | null; loading:
           <div style={{ marginTop: 6 }}>{v.why}</div>
         </div>
         <div className="panel" style={{ flex: 1, display: "flex", flexDirection: "column", gap: 6, minHeight: 0, overflow: "hidden" }}>
-          <div className="ph"><h3>What it allows today</h3><Tag kind="heuristic" /></div>
+          <div className="ph"><h3>What it allows today<Info text="Readiness's size, then each structure's own gates. Hover a row for what lifts it. No data never counts as a pass. In market hours, stale IBKR positions, option marks or chain block new entries; daily signals (regime, big-move, readiness) are meant to use the last close and say so." /></h3><Tag kind="heuristic" /></div>
           <div className="sx-row" title="Manage: open trades whose plan says act today"><b>Manage</b><span className="sx-pills"><Pill tone="r">first</Pill></span></div>
           {(d.families ?? []).map((f: J) => (
             <div key={f.family} className="sx-row" title={[f.engine?.text, f.why, f.flips ? `Lifts at ${f.flips}` : null].filter(Boolean).join("\n")}>
@@ -55,7 +55,6 @@ export function Check({ q }: { q: { data: J | null; err: string | null; loading:
             </div>
           ))}
           {!d.families?.length && <div className="muted"><Missing why="readiness not computed" /> No per-structure sizes (Market readiness).</div>}
-          <div className="note" style={{ marginTop: "auto" }}>Readiness's size, then each structure's own gates. Hover a row for what lifts it. No data never counts as a pass. In market hours, stale IBKR positions, option marks or chain block new entries; daily signals (regime, big-move, readiness) are meant to use the last close and say so.</div>
         </div>
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gridTemplateRows: "auto auto auto minmax(0, 1fr)", gap: 10, minHeight: 0 }}>

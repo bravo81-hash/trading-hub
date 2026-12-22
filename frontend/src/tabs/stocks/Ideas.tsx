@@ -243,7 +243,7 @@ function IdeaDetail({ r, account, onOpen }: { r: J; account: string; onOpen?: ()
             ))}
           </div>
           {c && <FillLine f={c.nat} midMaxLoss={c.max_loss == null ? null : 100 * c.max_loss} />}
-          {gr.data ? (gr.data.status === "ok" ? <Graph t={gr.data} size0={window.innerHeight > 1000 ? "M" : "S"} compact /> : <p className="muted"><Missing why={(gr.data as J).why} /> {(gr.data as J).why}</p>)
+          {gr.data ? (gr.data.status === "ok" ? <Graph t={gr.data} compact fill /> : <p className="muted"><Missing why={(gr.data as J).why} /> {(gr.data as J).why}</p>)
             : <p className="muted">{gr.err ?? "Loading…"}</p>}
         </> : <p className="muted">{r.skip_why}</p>)}
         {tab === "stage" && c && <StageCard ticker={r.ticker} card={c} account={account} warn={r.verdict === "Watch" ? r.verdict_why : undefined} />}

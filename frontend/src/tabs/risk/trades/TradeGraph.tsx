@@ -163,11 +163,18 @@ export function Graph({ t, days = 0, size0 = "M", compact = false, fill = false 
     </span>
   );
   if (fill) return (
-    <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
-      <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>{picker}<span style={{ marginLeft: "auto" }}>
-        <button className="btn" title="Open the graph in a large window (Esc closes)" onClick={() => setBig(true)}>⤢ Expand</button></span></div>
-      <Chart option={option} style={{ flex: 1, height: "auto", minHeight: 220 }} />
-      {tiles}
+    <div className="gfill">
+      <div className="gfill-top">{picker}
+        <button className="btn" style={{ marginLeft: "auto" }} title="Open the graph in a large window (Esc closes)" aria-label="Expand" onClick={() => setBig(true)}>⤢</button></div>
+      <Chart option={option} style={{ flex: 1, height: "auto", minHeight: 90 }} />
+      <div className="gfill-line num">
+        <span className="muted">Breakevens</span> {be.length ? be.map((b) => num(b)).join(" · ") : "none in range"}
+        <span className="muted">Best</span> <span className={signClass(maxE)}>{pnl(maxE)}</span>
+        <span className="muted">Worst</span> <span className={signClass(minE)}>{pnl(minE)}</span>
+        <span className="muted">Θ/day</span> <span className={signClass(t.greeks.theta)}>{pnl(t.greeks.theta)}</span>
+        <span className="muted">Vega</span> <span className={signClass(t.greeks.vega)}>{pnl(t.greeks.vega)}</span>
+      </div>
+      <div className="gfill-tiles">{tiles}</div>
       {big && <Big t={t} head={head} picker={picker} option={option} tiles={tiles} close={() => setBig(false)} />}
     </div>
   );

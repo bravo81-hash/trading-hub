@@ -115,7 +115,7 @@ function FlexToken({ error, where }: { error: string; where?: string | null }) {
   return (
     <Banner tone="a" title="No new IBKR statements: official NAV and deposits stop at the last one">
       <span>{error} </span>
-      <span className="muted">Client Portal → Performance &amp; Reports → Flex Queries → Flex Web Service → generate a token, then paste it here{where === "keyring" ? " (it replaces the one saved on this PC)" : ""}: </span>
+      <span className="muted">In Client Portal: Performance &amp; Reports → Flex Queries → Flex Web Service. New token{where === "keyring" ? " (it replaces the one saved on this PC)" : ""}: </span>
       <input className="input" type="password" autoComplete="off" placeholder="New Flex token" value={t} onChange={(e) => setT(e.target.value)} style={{ width: 190 }} />{" "}
       <button className="btn" disabled={busy || t.trim().length < 8} onClick={save}>{busy ? "Checking…" : "Save and fetch"}</button>
       {msg && <span className="note"> {msg}</span>}
@@ -125,7 +125,7 @@ function FlexToken({ error, where }: { error: string; where?: string | null }) {
 
 function HistoryView({ h, flex, accounts, right }: { h: History; flex: FlexInfo; accounts: string[]; right: React.ReactNode }) {
   const [unit, setUnit] = useState<"$" | "%">("$");
-  const [period, setPeriod] = useState<"weeks" | "months">("weeks");
+  const [period, setPeriod] = useState<"weeks" | "months" | "curve">("weeks");
   const shown = accounts.filter((a) => h.accounts.includes(a));
   const cell = (c: Cell | undefined) => {
     const v = unit === "$" ? pnl(c?.pnl) : pct(c?.pct, true, 2);
@@ -147,19 +147,18 @@ function HistoryView({ h, flex, accounts, right }: { h: History; flex: FlexInfo;
       {flex.error && <FlexToken error={flex.error} where={flex.token_in} />}
       <Panel title="Weekly & monthly P&L" right={right} info="P&L = change in net liquidation between recorded sessions, less deposits and transfers. IBKR's summed daily P&L is shown as a check: OD found it overstated growth about threefold.">
         <div style={{ display: "flex", gap: 10, alignItems: "center", marginBottom: 8, flexWrap: "wrap" }}>
-          <SubTabs<"weeks" | "months"> value={period} onChange={setPeriod} items={[{ id: "weeks", label: "Weekly" }, { id: "months", label: "Monthly" }]} />
-          <SubTabs<"$" | "%"> value={unit} onChange={setUnit} items={[{ id: "$", label: "$" }, { id: "%", label: "% of NAV" }]} />
+          <SubTabs<"weeks" | "months" | "curve"> value={period} onChange={setPeriod} items={[{ id: "weeks", label: "Weekly" }, { id: "months", label: "Monthly" }, { id: "curve", label: "Equity curve" }]} />
+          {period !== "curve" && <SubTabs<"$" | "%"> value={unit} onChange={setUnit} items={[{ id: "$", label: "$" }, { id: "%", label: "% of NAV" }]} />}
           <span className="muted">{h.first ? `History ${day(h.first, true)} – ${day(h.last, true)}` : "No NAV history yet"}{flex.through ? ` · official NAV through ${day(flex.through, true)}` : ""}</span>
           <Tag kind="validated" />
         </div>
-        <FitTable key={period} columns={cols} rows={period === "weeks" ? h.weeks : h.months} rowKey={(b) => b.key} empty="No NAV recorded yet. It starts with the first P&L collection, or set pnl.seed_* to import the old apps' history." />
-      </Panel>
-      <Panel title="Equity curve" info="Net liquidation at each recorded session (official Flex NAV where a statement covers the day). Deposits move this line; the grid above takes them out.">
-        {nav.some((s) => s.data.length) ? <FitChart height={300} option={{
+        {period !== "curve" && <FitTable key={period} columns={cols} rows={period === "weeks" ? h.weeks : h.months} rowKey={(b) => b.key} empty="No NAV recorded yet. It starts with the first P&L collection, or set pnl.seed_* to import the old apps' history." />}
+        {period === "curve" && (nav.some((s) => s.data.length) ? <FitChart height={420} option={{
           grid: { left: 70, right: 20, top: 30, bottom: 30 }, legend: { top: 0 },
           xAxis: { type: "time" }, yAxis: { type: "value", scale: true },
           tooltip: { trigger: "axis", valueFormatter: (v) => money(Number(v)) ?? "" }, series: nav,
-        }} /> : <p className="muted">No NAV history yet.</p>}
+        }} /> : <p className="muted">No NAV history yet.</p>)}
+        {period === "curve" && <div className="note">Net liquidation at each recorded session. Deposits move this line; the tables take them out.</div>}
       </Panel>
     </>
   );

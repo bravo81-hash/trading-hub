@@ -39,7 +39,7 @@ WAIT_S, TRIES = 10, 18  # a year of statements can take a couple of minutes to b
 RETRY_H = 3             # today's statement isn't out yet: ask again this much later
 LATER = {"1001", "1004", "1005", "1006", "1007", "1008", "1009", "1018", "1019", "1021"}
 FIXES = {
-    "1012": "The Flex token has expired: make a new one in Client Portal and put it in settings.local.yaml.",
+    "1012": "The Flex token has expired: make a new one in Client Portal and paste it in Risk & P&L → Weekly.",
     "1013": "IBKR refused this computer's IP address: remove the IP restriction on the Flex token.",
     "1014": "IBKR doesn't recognise that Query ID.",
     "1015": "IBKR doesn't recognise that token.",

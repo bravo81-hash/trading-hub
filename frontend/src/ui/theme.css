@@ -449,6 +449,13 @@ tr.sel td:first-child { box-shadow: inset 2px 0 0 var(--blue); }
 @media (max-width: 1360px) { .ds-row { grid-template-columns: minmax(0, 1.4fr) 118px 88px 100px 84px; font-size: 12.5px; } .ds-top { grid-template-columns: repeat(4, minmax(110px, 1fr)) minmax(300px, 2fr); } }
 .src-chip { cursor: pointer; }
 .src-chip:hover { border-color: var(--blue); }
+/* a risk graph that fills its panel: the number tiles show only when there is room for them, else one line */
+.gfill { flex: 1 1 0; height: 100%; min-height: 170px; display: flex; flex-direction: column; container-type: size; }
+.gfill-top { display: flex; gap: 6px; align-items: center; }
+.gfill-top .chip { padding: 2px 7px; }
+.gfill-line { display: none; gap: 2px 6px; flex-wrap: wrap; font-size: 12.5px; font-weight: 600; padding-top: 2px; }
+.gfill-line .muted { font-weight: 400; margin-left: 6px; }
+@container (max-height: 420px) { .gfill-tiles { display: none; } .gfill-line { display: flex; } }
 .set-cols { columns: 3 340px; column-gap: 10px; }
 .set-cols > .panel { break-inside: avoid; margin-bottom: 10px; }
 /* short windows (a 1440x900 laptop screen with the browser bar and taskbar): the same content, tighter */

@@ -130,7 +130,7 @@ function Detail({ c, account, staging, logged, onLogged, openStage }: { c: J; ac
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 8, minHeight: 0 }}>
       <div className="panel" style={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 0, overflow: "hidden" }}>
-        <div className="ph" style={{ marginBottom: 2 }}><h3>{c.label} · {r.sym} {r.expiry}</h3><span className="muted" style={{ fontSize: 11 }}>{r.source === "live" ? "live chain" : "model chain"} · 1 lot</span>
+        <div className="ph" style={{ marginBottom: 2, flexWrap: "nowrap" }}><h3 className="clip1" title={`${c.label} · ${r.sym} ${r.expiry} · ${r.source === "live" ? "live chain" : "model chain"} · 1 lot`}>{r.sym} {r.expiry} <span className="muted" style={{ fontWeight: 400 }}>{r.source === "live" ? "live" : "model"} · 1 lot</span></h3>
           <ITabs items={[{ id: "graph", label: "Risk graph" }, { id: "gates", label: <>Gates <span className={passed === gates.length ? "up" : "wa"}>{passed}/{gates.length}</span></> }]} value={pane} onChange={setPane} /></div>
         {pane === "gates" ? (
           <div style={{ display: "grid", gap: 5, fontSize: 12.5, alignContent: "start" }}>

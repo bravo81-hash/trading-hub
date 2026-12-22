@@ -23,10 +23,15 @@ function room(page: HTMLElement, el: HTMLElement): number {
   return page.clientHeight - (box(el).bottom - box(page).top + page.scrollTop + below);
 }
 
-/** Calls `use(free, page height)` after layout and whenever the page or anything on it changes size. */
+/** Calls `use(free, page height)` after each layout and whenever the page or anything on it changes size. `use` must
+ * settle: it sets state only when the size really has to change. */
 function useRoom(el: RefObject<HTMLElement>, use: (free: number, h: number) => void) {
   const fn = useRef(use);
   fn.current = use;
+  useLayoutEffect(() => {   // after every render, before the browser paints: the first thing on screen already fits
+    const page = el.current?.closest<HTMLElement>(".page");
+    if (page && el.current) fn.current(room(page, el.current), page.clientHeight);
+  });
   useLayoutEffect(() => {
     const page = el.current?.closest<HTMLElement>(".page");
     if (!page) return;
