@@ -101,9 +101,9 @@ export function BoardView() {
           sub={<span className={cx.chain_behind ? "dn" : undefined}>chain {d.chain_ts ? `${d.chain_ts.slice(5, 10)} ${d.chain_ts.slice(11, 16)} ET` : "not fetched"}{ok(cx.chain_age_min) ? ` · ${cx.chain_age_min < 90 ? `${Math.round(cx.chain_age_min)} min` : `${Math.round(cx.chain_age_min / 60)} h`} old` : ""}</span>} />
       </div>
 
-      {/* 11 Dec 2026 (one verdict): the same six strategy cards, sizes and states Session Check/Enter and the header show
+      {/* 11 Dec 2026 (one verdict): the same strategy cards, sizes and states Session Check/Enter and the header show
           (one decision snapshot). The board's own ranking is the list below; it never names a second pick. */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(6, minmax(0, 1fr))", gap: 10 }}>
+      <div style={{ display: "grid", gridTemplateColumns: `repeat(${Math.max(1, (d.cards ?? []).length)}, minmax(0, 1fr))`, gap: 10 }}>
         {(d.cards ?? []).map((c: J) => {
           const r = c.row;
           const tone = c.state === "pass" ? "green" : c.state === "fail" ? "red" : c.state === "wait" ? "amber" : "muted";

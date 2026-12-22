@@ -96,7 +96,7 @@ export function QuickScreen({ account, onOpen }: { account: string; onOpen: (t: 
       <Err e={g.err} title="Quick screen not loaded" />
       {!g.err && <FitTable columns={cols} rows={rows} rowKey={(r) => r.ticker} onRowClick={(r) => onOpen(r.ticker, r.plan[0]?.key ?? null)}
         empty={d?.why ?? "No name matches these filters."} missingWhy="loading" />}
-      <div className="note" style={{ marginTop: 6 }}>Click a name for its chart, its structures and the Desk strategies ({account}). Find ideas reads fresh bars and real option chains.</div>
+      <div className="note" style={{ marginTop: 6 }}>Click a name for its chart and its structures ({account}). Find ideas reads fresh bars and real option chains.</div>
     </Panel></div>
   );
 }

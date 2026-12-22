@@ -58,14 +58,14 @@ function Clock({ w }: { w: J | null }) {
   const left = w.minutes_left, to = w.minutes_to_start;
   const hm = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
   return (
-    <div className="sx-clock" title="The last-hour window runs from 90 minutes before the close (ET).">
+    <div className="sx-clock" title={`The last-hour window runs from 90 minutes before the close${w.start ? ` (${w.start} ET)` : ""}.`}>
       <div className="row">
-        <span className="muted" style={{ fontSize: 11 }}>{left != null ? (w.last_hour ? "LAST HOUR · CLOSE IN" : "CLOSE IN") : to != null ? "OPENS" : "MARKET"}</span>
-        <span className="big num">{left != null ? hm(left) : w.phase === "pre" ? "pre-market" : w.phase === "closed" ? "closed" : "after close"}</span>
-        <span className="muted num" style={{ fontSize: 11.5 }}>{w.close ? `${w.close} ET · ${w.close_mel} MEL` : "no session today"}</span>
+        {left != null && <span className="muted" style={{ fontSize: 11 }}>CLOSE IN</span>}
+        <span className="big num" style={left == null ? { fontSize: 15 } : undefined}>{left != null ? hm(left) : w.phase === "pre" ? "pre-market" : w.phase === "closed" ? "closed" : "after close"}</span>
+        <span className="muted num" style={{ fontSize: 11.5 }}>{w.close ? `${left == null ? "close " : ""}${w.close} ET · ${w.close_mel} MEL` : "no session today"}</span>
       </div>
       <div className="sx-bar"><i style={{ width: `${100 * (w.elapsed ?? (left == null && to == null ? 1 : 0))}%` }} /></div>
-      <div className="row muted" style={{ fontSize: 11 }}><span>{w.start ? (w.last_hour ? "in the last-hour window" : to != null ? `last hour from ${w.start} ET (in ${hm(to)})` : "") : ""}</span><span>{w.et} ET · {w.melbourne} MEL</span></div>
+      <div className="row muted" style={{ fontSize: 11 }}><span>{w.start ? (w.last_hour ? "in the last-hour window" : to != null ? `last hour in ${hm(to)}` : "") : ""}</span><span>{w.et} ET · {w.melbourne} MEL</span></div>
     </div>
   );
 }
