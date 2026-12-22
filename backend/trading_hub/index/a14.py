@@ -90,11 +90,13 @@ async def fetch_chain(chain, symbols=("SPX", "RUT"), dte_min=7, dte_max=110, now
 
 
 TS_KEY = "index_chain_ts"  # the chain's fetch time on its own, so the decision snapshot's key needn't parse the blob
+SYM_TS_KEY = "index_chain_sym_ts"  # {"SPX": ts, "RUT": ts}: each index's own fetch time, for the same reason
 
 
 def save_chain(store, blob: dict) -> None:
     store.set_meta(META_KEY, json.dumps(blob))
     store.set_meta(TS_KEY, str(blob.get("ts") or ""))
+    store.set_meta(SYM_TS_KEY, json.dumps({s: sym_ts(blob, s) for s in blob.get("symbols") or {}}))
 
 
 def load_chain(store) -> dict | None:
@@ -107,6 +109,15 @@ def sym_ts(blob: dict | None, sym: str) -> str | None:
     newest of the two (chains saved before 22 Dec 2026 have just that one time)."""
     d = ((blob or {}).get("symbols") or {}).get(sym)
     return (d.get("ts") or blob.get("ts")) if d else None
+
+
+def saved_ts(store) -> dict[str, str | None]:
+    """{index: when its saved quotes were read}, without reading the quotes. A chain saved by an older hub is read once."""
+    raw = store.get_meta(SYM_TS_KEY)
+    if raw:
+        return json.loads(raw)
+    blob = load_chain(store)
+    return {s: sym_ts(blob, s) for s in (blob or {}).get("symbols") or {}}
 
 
 def oldest_ts(blob: dict | None) -> str | None:

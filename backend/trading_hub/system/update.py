@@ -327,7 +327,7 @@ def full_keys(st, now: datetime | None = None) -> list[str]:
     keys = list(SCOPES["startup"])
     try:
         from trading_hub.api import stocks
-        running = bool(stocks.job_view().get("running"))
+        running = bool(stocks.job_view().get("state") == "running")
     except Exception:  # noqa: BLE001
         running = False
     if not running and ideas_behind(st, now):
@@ -357,7 +357,7 @@ def ideas_intraday_due(st, now: datetime | None = None) -> bool:
         return False
     try:
         from trading_hub.api import stocks
-        if stocks.job_view().get("running"):
+        if stocks.job_view().get("state") == "running":
             return False
     except Exception:  # noqa: BLE001
         return False
@@ -454,6 +454,17 @@ async def loop() -> None:
         await asyncio.sleep(15 if not _auto["boot_done"] else 60)
 
 
+def auto_words(st) -> dict:
+    """What updates without being asked, in plain words. The full timer is off since 18 Dec 2026 unless
+    workspaces.legacy_auto_refresh is on; the pages kept promising a "next automatic" update that never came."""
+    from trading_hub.api import index
+    if legacy_auto(st.settings) and cfg(st.settings)["enabled"]:
+        return {"timer": True, "text": "Everything updates on the timer, and when you press Refresh."}
+    last = index.auto_cfg(st.settings)["last_hour"]
+    return {"timer": False, "text": "Positions, risk and P&L update by themselves while TWS is connected."
+            + (" So do SPX, RUT and VIX quotes in the last hour." if last else "") + " Everything else waits for Refresh."}
+
+
 def payload(st) -> dict:
     base = dict(status)
     if not base["steps"]:
@@ -466,6 +477,7 @@ def payload(st) -> dict:
     base["tab_steps"] = TAB_STEPS
     built = ((st.extras.get("stocks") or {}).get("structurer") or {}).get("at_iso")
     base["find_built"] = built   # "Everything" nudges with how old the Ideas build is
-    nxt = next_auto(st)
-    return {**base, "every": cfg(st.settings), "next_auto": nxt.isoformat(timespec="seconds") if nxt else None,
+    auto = auto_words(st)
+    nxt = next_auto(st) if auto["timer"] else None
+    return {**base, "every": cfg(st.settings), "auto": auto, "next_auto": nxt.isoformat(timespec="seconds") if nxt else None,
             "session": clock.session_phase()}

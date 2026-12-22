@@ -157,6 +157,23 @@ def _combo(c: dict, symbol: str, classes: set[str]) -> dict:
     return {"name": str(c.get("name") or "Combo")[:80], "legs": legs, "limit": lim}
 
 
+def legs_only(body: dict, source: str, symbol: str) -> list[dict]:
+    """The request's combos with their legs read and no limit asked for: what can be checked before he sets one."""
+    check_symbol(source, symbol)
+    combos = [{"name": str(c.get("name") or "Combo")[:80], "legs": [_leg(lg, symbol, classes_for(source, symbol)) for lg in c.get("legs") or []]}
+              for c in body.get("combos") or []]
+    if not any(c["legs"] for c in combos):
+        raise TicketError("a ticket needs at least one combo")
+    return combos
+
+
+def lots_of(body: dict) -> int:
+    try:
+        return int(body.get("quantity") or 1)
+    except (TypeError, ValueError):
+        return 1        # `create` says what is wrong with it
+
+
 def account_alias(settings: dict | None, account) -> str:
     """The account alias, upper-cased, refused unless it is one of yours: a typo such as SMSF1 must never slip past
     the SMSF rules or scope the clash check to an account that doesn't exist."""
@@ -233,7 +250,8 @@ def price_problem(settings: dict | None, prices: dict | None, now: datetime | No
     old = clock.chain_age(prices.get("ts"), t)
     if old["stale"]:
         return f"these prices are old ({old['why']}): fetch the chain again, then send it"
-    age, limit = (t - datetime.fromisoformat(prices["ts"])).total_seconds() / 60, ttl_min(settings)[0]
+    age = (t - datetime.fromisoformat(prices["ts"])).total_seconds() / 60
+    limit = min(ttl_min(settings)[0], prices.get("max_min") or math.inf)
     if calendar.is_rth(t, index_options=True) and age > limit:
         return f"these prices are {age:.0f} minutes old: fetch the chain again, then send it"
     return None
@@ -300,6 +318,9 @@ def create(con, settings: dict, body: dict, now: datetime | None = None, positio
     if warning and not closing:
         check["warning"] = warning
     name = str(body.get("name") or f"{source.title()} candidate")[:120]
+    # `max_min` is the limit for sending. Once made, a ticket lives by its own `ticket_ttl_min`: a confirm in the last
+    # minutes before the close must not fail because the quotes turned 31 minutes old while it waited.
+    kept = {k: v for k, v in (prices or {}).items() if k != "max_min"}
     twin = _twin(con, source, account, symbol, name, qty, combos, closing, now)
     if twin is not None and not priced:
         return {**twin, "clash_check": check, "duplicate": True}
@@ -307,7 +328,7 @@ def create(con, settings: dict, body: dict, now: datetime | None = None, positio
         "INSERT INTO stage_tickets (created, source, strategy, account, symbol, name, quantity, combos, note, closing, checks, priced, prices) "
         "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (clock.now_et(now).isoformat(timespec="seconds"), body["source"], body.get("strategy"), account, symbol,
-         name, qty, json.dumps(combos), body.get("note"), int(closing), json.dumps(check), priced, json.dumps(prices) if prices else None))
+         name, qty, json.dumps(combos), body.get("note"), int(closing), json.dumps(check), priced, json.dumps(kept) if kept else None))
     con.commit()
     return {**get(con, cur.lastrowid), "clash_check": check}
 

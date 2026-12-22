@@ -3,8 +3,9 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Body, Depends, HTTPException
 
-from trading_hub import snapshot, state, ticket_prices, tickets
+from trading_hub import snapshot, state, ticket_checks, ticket_prices, tickets
 from trading_hub.core import security, smsf
+from trading_hub.index import service as index_service
 from trading_hub.risk import inputs
 from trading_hub.stocks import cash
 
@@ -49,14 +50,7 @@ def get_warning(source: str, symbol: str, strategy: str | None = None, account: 
 def _cash(st, body: dict) -> dict | None:
     """The cash behind a lone short put (stocks/cash.py), or None for any other ticket."""
     k = cash.lone_put(body)
-    return None if k is None else cash.behind_put(inputs.current(st), str(body.get("account") or ""), k, _lots(body))
-
-
-def _lots(body: dict) -> int:
-    try:
-        return int(body.get("quantity") or 1)
-    except (TypeError, ValueError):
-        return 1        # tickets.create says what is wrong with it
+    return None if k is None else cash.behind_put(inputs.current(st), str(body.get("account") or ""), k, tickets.lots_of(body))
 
 
 def _no_cash(body: dict, c: dict | None) -> str | None:
@@ -74,11 +68,19 @@ def _symbol_problem(body: dict) -> str | None:
 @router.post("/check", dependencies=[Depends(security.require_token)])
 def post_check(body: dict = Body(...)) -> dict:
     """What every Send to Stage button asks before it is pressed, with the same body and the same rules the ticket will meet:
-    {block: why it can't go | null, warning, prices, cash: for a lone short put}. Makes nothing."""
+    {block: why it can't go | null, warning, prices, cash: for a lone short put, lines: what was checked (ticket_checks),
+    nav: the account's net liquidation in US$, to size the trade against}. Makes nothing."""
     st = state.get()
-    prices, money = ticket_prices.look_up(st, body), _cash(st, body)
+    prices, money, warning = ticket_prices.look_up(st, body), _cash(st, body), _warning(st, body)
+    lines = ticket_checks.rows(st, body, prices, warning, money)
     block = _symbol_problem(body) or (None if body.get("closing") is True else tickets.price_problem(st.settings, prices)) or _no_cash(body, money)
-    return {"block": block, "warning": _warning(st, body), "prices": prices, "cash": money}
+    return {"block": block or ticket_checks.first_stop(lines), "warning": warning, "prices": prices, "cash": money, "lines": lines,
+            "nav": _nav(st, str(body.get("account") or ""))}
+
+
+def _nav(st, account: str) -> float | None:
+    """This account's own NAV or nothing: `nav_min` falls back to the smallest of all accounts."""
+    return index_service.nav_min(st, account) if account in ((st.extras.get("risk") or {}).get("per_account") or {}) else None
 
 
 @router.post("/tickets", dependencies=[Depends(security.require_token)])

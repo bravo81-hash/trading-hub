@@ -32,6 +32,9 @@ FIELDS: list[dict] = [
     {"key": "index.pause_calendars", "label": "Pause SPX/RUT short calendars", "type": "bool", "group": "Index",
      "why": "On since 19 Dec 2026: real calendars lost $8.9k over 17 trades and the model can't price them. While on, "
             "they are left out of the new-trade screens and the chain fetch. Off = they come back, on their gates."},
+    {"key": "index.auto.last_hour", "label": "Refresh SPX, RUT and VIX quotes by themselves in the last hour", "type": "bool", "group": "Index",
+     "why": "Every 15 minutes from 14:30 to 16:00 ET, one index at a time, and never while TWS is reading something you asked "
+            "for. Off = quotes only change when you press Refresh."},
     # G15: PV behaviour switches (Stocks)
     {"key": "stocks.shorts.allow_promote", "label": "Promote graded SHORT side", "type": "bool", "group": "Stocks",
      "why": "Off by default: 'No new longs' is a filter only (PV v2.3 out-of-sample result)."},
@@ -47,7 +50,7 @@ FIELDS: list[dict] = [
     {"key": "stocks.iv_sweep.include_pv_longs", "label": "IV sweep includes PV longs", "type": "bool", "group": "Stocks"},
 ]
 BY_KEY = {f["key"]: f for f in FIELDS}
-DEFAULTS = {"index.pause_calendars": True, "phone.enabled": False, "phone.every_min": 10, "phone.repo": "", "scheduler.enabled": True, "scheduler.open_min": 15, "scheduler.closed_min": 60}
+DEFAULTS = {"index.pause_calendars": True, "index.auto.last_hour": True, "phone.enabled": False, "phone.every_min": 10, "phone.repo": "", "scheduler.enabled": True, "scheduler.open_min": 15, "scheduler.closed_min": 60}
 
 
 def _get(d: dict, path: str) -> Any:

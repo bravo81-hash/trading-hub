@@ -219,11 +219,12 @@ def payload(st, now: datetime | None = None) -> dict:
     counts: dict[str, int] = {}
     for r in rs:
         counts[r["status"]["state"]] = counts.get(r["status"]["state"], 0) + 1
-    nxt = update.next_auto(st)
+    auto = update.auto_words(st)
+    nxt = update.next_auto(st) if auto["timer"] else None
     from trading_hub.core import calendar as nyse
     return {"sources": rs, "counts": counts, "progress": progress(update.status),
             "now": clock.et_and_melbourne(datetime.now(UTC)), "last_session": nyse.last_completed_session(now).isoformat(),
-            "next_auto": clock.et_and_melbourne(nxt) if nxt else None, "session": clock.session_phase(now)}
+            "auto": auto, "next_auto": clock.et_and_melbourne(nxt) if nxt else None, "session": clock.session_phase(now)}
 
 
 def step_of(source_id: str) -> str | None:

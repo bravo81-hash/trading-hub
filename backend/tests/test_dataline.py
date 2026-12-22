@@ -1,0 +1,278 @@
+"""One rule for how old is too old, one data line that says it, and the last-hour quote refresh (23 Dec 2026)."""
+import asyncio
+from datetime import datetime, timedelta
+from types import SimpleNamespace
+
+import pytest
+from fastapi import HTTPException
+from fastapi.testclient import TestClient
+from test_ticket_prices import _body, _chains, _post
+
+from trading_hub import snapshot, state, tickets
+from trading_hub.api import index as api
+from trading_hub.api import stocks as stocks_api
+from trading_hub.app import app
+from trading_hub.core import clock
+from trading_hub.index import a14, board
+from trading_hub.market.store import Store
+from trading_hub.system import dataline, sources, update
+
+ET = clock.ET
+NOW = datetime(2026, 12, 2, 15, 0, tzinfo=ET)      # a Wednesday, last hour
+client = TestClient(app, base_url="http://localhost:8800")
+
+
+def _min(n):
+    return timedelta(minutes=n)
+
+
+@pytest.fixture(autouse=True)
+def _clock(monkeypatch):
+    real = clock.now_et
+    monkeypatch.setattr(clock, "now_et", lambda now=None: real(now or NOW))
+    api._TRIED.clear()
+
+
+@pytest.fixture
+def tws(monkeypatch):
+    t = SimpleNamespace(ib=object(), status=SimpleNamespace(connected=True, last_error=None))
+    monkeypatch.setattr(state.get(), "tws", t)
+    return t
+
+
+def _rows(now=NOW):
+    return {r["id"]: r for r in dataline.payload(state.get(), now)["rows"]}
+
+
+# ------------------------------------------------------------------ the rule
+@pytest.mark.parametrize(("read", "now", "old"), [
+    ((15, 0), (15, 30), False), ((15, 0), (15, 31), True),       # the limit itself is still good
+    ((15, 40), (16, 14), True), ((15, 40), (16, 20), False),     # index options trade to 16:15; after it the last quotes stand
+    ((9, 0), (15, 0), True)])
+def test_quotes_are_old_after_half_an_hour_while_index_options_trade(read, now, old):
+    d = datetime(2026, 12, 2, tzinfo=ET)
+    got = clock.quote_age(d.replace(hour=read[0], minute=read[1]).isoformat(), d.replace(hour=now[0], minute=now[1]))
+    assert got["stale"] is old
+    if old:
+        assert f"{read[0]:02d}:{read[1]:02d} ET" in got["why"] and got["short"]
+
+
+def test_last_sessions_quotes_stand_before_the_open_and_not_after_it():
+    last = datetime(2026, 12, 1, 15, 50, tzinfo=ET).isoformat()
+    assert not clock.quote_age(last, NOW.replace(hour=8))["stale"]
+    assert clock.quote_age(last, NOW.replace(hour=9, minute=31))["stale"]
+    assert clock.quote_age(None, NOW)["stale"] and clock.quote_age("soon", NOW)["stale"]
+
+
+def test_check_index_stage_and_the_line_agree_on_the_same_quotes():
+    """31-minute-old SPX quotes were stopped by Check, called LIVE by Index and taken by Stage."""
+    blob, st = _chains(spx=NOW - _min(31), rut=NOW - _min(5)), state.get()
+    st.fresh.ok("index_chain", now=NOW - _min(31))
+    assert st.fresh.status("index_chain", NOW)["state"] == "stale"                                 # Check reads this
+    rows = board.build(st, "MGN", now=NOW)["rows"]
+    by = {s: {r["stale"] for r in rows if r["sym"] == s and r["family"] == "a14"} for s in ("SPX", "RUT")}
+    assert by == {"SPX": {True}, "RUT": {False}}
+    assert "31 minutes old" in _post(_body(blob), "check").json()["block"] and _post(_body(blob)).status_code == 422
+    line = _rows()
+    assert line["spx"]["state"] == "old" and line["rut"]["state"] == "ok" and line["spx"]["steps"] == ["index_chain"]
+
+
+def test_a_ticket_sent_in_time_can_still_be_confirmed_after_the_limit():
+    b = _body(_chains(spx=NOW - _min(25)))
+    prices = _post(b).json()["prices"]
+    later = NOW + _min(10)
+    assert "max_min" not in prices and tickets.price_problem(state.get().settings, prices, later) is None
+    assert tickets.price_problem(state.get().settings, {**prices, "max_min": clock.QUOTE_MAX_MIN}, later)     # a new one would not go
+
+
+def test_a_new_snapshot_is_built_when_quotes_turn_old():
+    """Nothing is fetched at that moment, so nothing else would tell the cards to stop rating them."""
+    st = state.get()
+    _chains(spx=NOW - _min(29), rut=NOW - _min(10))
+    before = snapshot.key(st, NOW)
+    assert snapshot.key(st, NOW + _min(1)) == before
+    assert snapshot.key(st, NOW + _min(2)) != before
+
+
+def test_saved_times_are_read_without_the_quotes_and_from_an_older_hubs_chain():
+    store = Store(state.get().con, state.get().lock)
+    _chains(spx=NOW, rut=NOW - _min(40))
+    assert a14.saved_ts(store) == {"SPX": NOW.isoformat(), "RUT": (NOW - _min(40)).isoformat()}
+    store.write("DELETE FROM market_meta WHERE k=?", (a14.SYM_TS_KEY,))
+    assert a14.saved_ts(store)["RUT"] == (NOW - _min(40)).isoformat()
+
+
+# ------------------------------------------------------------------ the line
+def test_nothing_read_yet_is_missing_never_ok():
+    got = _rows()
+    assert not [k for k, r in got.items() if r["state"] == "ok"]
+    assert got["tws"]["state"] == "failed" and got["spx"]["state"] == "missing" and got["ideas"]["why"]
+
+
+def test_the_line_gives_each_thing_its_own_time(tws):
+    st = state.get()
+    st.fresh.ok("ibkr_positions", now=NOW - _min(2))
+    st.fresh.ok("risk_marks", now=NOW - _min(40))
+    st.fresh.failed("ibkr_pnl", "TWS said no", now=NOW - _min(1))
+    got = _rows()
+    assert got["tws"]["state"] == "ok" and got["positions"]["state"] == "ok" and got["positions"]["at"] == (NOW - _min(2)).isoformat()
+    assert got["marks"]["state"] == "old" and got["marks"]["steps"] == ["risk"]
+    assert got["pnl"]["state"] == "failed" and got["pnl"]["why"] == "TWS said no"
+
+
+def test_one_unreadable_source_does_not_take_the_line_down(monkeypatch):
+    monkeypatch.setattr(dataline, "_ideas", lambda *a: 1 / 0)
+    got = _rows()
+    assert got["ideas"]["state"] == "missing" and "ZeroDivisionError" in got["ideas"]["why"] and len(got) == 13
+
+
+def test_vix_on_yesterdays_close_is_old_only_while_the_market_trades(monkeypatch):
+    monkeypatch.setattr(board, "vol_now", lambda *a, **k: {"src": "close", "asof": "2026-12-01"})
+    assert _rows()["vix"]["state"] == "old" and _rows()["vix"]["close"] == "2026-12-01"
+    assert _rows(NOW.replace(hour=8))["vix"]["state"] == "ok"
+
+
+def test_the_route_answers():
+    d = client.get("/api/system/line").json()
+    assert d["live"] is True and d["phase"] == "last_hour" and d["quote_max_min"] == 30 and d["session"] == "2026-12-02"
+    assert d["auto"]["timer"] is False and "last hour" in d["auto"]["text"]
+
+
+def test_a_time_is_never_promised_for_a_timer_that_is_off():
+    st = state.get()
+    assert sources.payload(st, NOW)["next_auto"] is None and update.payload(st)["next_auto"] is None
+    st.settings.setdefault("index", {})["auto"] = {"last_hour": False}
+    assert "last hour" not in update.auto_words(st)["text"]
+    st.settings["workspaces"] = {"legacy_auto_refresh": True}
+    assert sources.payload(st, NOW)["next_auto"] and update.auto_words(st)["timer"] is True
+
+
+# ------------------------------------------------------------------ the last-hour refresh
+@pytest.fixture
+def fetches(monkeypatch, tws):
+    calls = []
+
+    async def fake(*a, symbols=None, **k):
+        calls.append(symbols)
+    monkeypatch.setattr(api, "refresh_index_chain", fake)
+    return calls
+
+
+def _tick(now=NOW):
+    return asyncio.run(api.quotes_tick(now))
+
+
+def test_it_reads_only_what_is_old_one_index_at_a_time(fetches):
+    _chains(spx=NOW - _min(16), rut=NOW - _min(5))
+    assert _tick() == ["SPX"] and fetches == [("SPX",)]
+    assert _tick(NOW + _min(11)) == ["SPX", "RUT"]      # the fake saves nothing, so SPX is still old
+
+
+def test_only_in_the_last_hour_with_tws_and_the_switch_on(fetches, tws):
+    assert _tick(NOW.replace(hour=11)) == [] and _tick(NOW.replace(hour=16, minute=5)) == []
+    tws.status.connected = False
+    assert _tick() == []
+    tws.status.connected = True
+    st = state.get()
+    st.settings.setdefault("index", {})["auto"] = {"last_hour": False}
+    assert _tick() == []
+    st.settings["index"]["auto"] = {"on": False}        # the older switch turns every chain refresh off
+    assert _tick() == [] and fetches == []
+
+
+def test_it_steps_back_while_tws_reads_something_he_asked_for(fetches, monkeypatch):
+    with monkeypatch.context() as m:
+        m.setitem(update.status, "running", True)
+        assert _tick() == []
+    with monkeypatch.context() as m:
+        m.setattr(stocks_api, "job_view", lambda: {"state": "running"})
+        assert _tick() == []
+    assert _tick() == ["SPX", "RUT"]
+
+
+def test_a_refresh_he_presses_meanwhile_goes_before_the_next_index(monkeypatch, tws):
+    order = []
+
+    async def fake(*a, symbols=None, **k):
+        async with api._FETCH_LOCK:
+            order.append(symbols or "his")
+            await asyncio.sleep(0.01)
+    monkeypatch.setattr(api, "refresh_index_chain", fake)
+    monkeypatch.setattr(api, "_FETCH_LOCK", asyncio.Lock())
+
+    async def go():
+        t = asyncio.create_task(api.quotes_tick(NOW))
+        await asyncio.sleep(0.005)
+        await asyncio.gather(t, api.refresh_index_chain())
+    asyncio.run(go())
+    assert order == [("SPX",), "his"]                   # RUT waits for the next minute
+
+
+def test_a_failing_read_is_not_tried_every_minute(monkeypatch, tws):
+    tries = []
+
+    async def fake(*a, symbols=None, **k):
+        tries.append(symbols[0])
+        raise HTTPException(502, "no quotes")
+    monkeypatch.setattr(api, "refresh_index_chain", fake)
+    assert _tick() == [] and _tick(NOW + _min(1)) == [] and tries == ["SPX", "RUT"]
+    _tick(NOW + _min(6))
+    assert tries == ["SPX", "RUT"] * 2
+
+
+# ------------------------------------------------------------------ the lines beside Send
+def _lines(body):
+    return {x["id"]: x for x in _post(body, "check").json()["lines"]}
+
+
+def _held(right_qty, strike, expiry, account="MGN", at=NOW):
+    state.get().extras["positions"] = {"captured_at": at.isoformat(), "accounts": ["MGN", "SMSF"], "legs": [
+        {"account": account, "underlying": "SPX", "tradingClass": "SPXW", "right": "P", "qty": right_qty, "strike": strike, "expiry": expiry}]}
+
+
+def test_the_lines_say_what_was_checked_and_what_could_not_be():
+    b = _body(_chains(spx=NOW - _min(4)))
+    got = _lines(b)
+    assert got["prices"]["state"] == "ok" and got["clash"]["state"] == "missing" and "not been read" in got["clash"]["text"]
+    assert "smsf" not in got and got["verdict"]["state"] in ("ok", "warn", "missing")
+    _held(1, 1000.0, "20270115")
+    assert _lines(b)["clash"]["state"] == "ok"
+    _held(1, 1000.0, "20270115", at=NOW - _min(20))
+    assert _lines(b)["clash"]["state"] == "warn" and "20 min old" in _lines(b)["clash"]["text"]
+
+
+def test_a_clash_shows_before_send_and_only_in_its_own_account():
+    b = _body(_chains())
+    lg = b["combos"][0]["legs"][0]
+    _held(-1, lg["strike"], lg["expiry"])
+    c = _post(b, "check").json()
+    assert "leg clash" in c["block"] and {x["id"]: x["state"] for x in c["lines"]}["clash"] == "stop"
+    assert _post(b).status_code == 422                                     # the same answer the ticket gets
+    _held(-1, lg["strike"], lg["expiry"], account="SMSF")
+    assert _post(b, "check").json()["block"] is None
+
+
+def test_the_smsf_line_and_the_verdict_line():
+    b = {**_body(_chains()), "account": "SMSF"}
+    lg = b["combos"][0]["legs"][0]
+    assert _lines(b)["smsf"]["state"] == "ok"
+    c = _post({**b, "combos": [{"legs": [{**lg, "right": "C", "qty": -1}, {**lg, "right": "C", "expiry": "20270618"}]}]}, "check").json()
+    assert {x["id"]: x["state"] for x in c["lines"]}["smsf"] == "stop" and c["block"]
+    w = {"level": "stand_aside", "text": "The hub says Stand aside"}
+    from trading_hub import ticket_checks
+    assert ticket_checks._verdict(w)["state"] == "warn"                    # his rule: warn, never refuse
+    assert ticket_checks._verdict({"level": "unknown", "text": "x"})["state"] == "missing" and ticket_checks._verdict(None)["state"] == "ok"
+
+
+def test_the_account_and_unreadable_legs_are_named():
+    b = _body(_chains())
+    assert _lines({**b, "account": "All"})["account"]["state"] == "stop"
+    assert _lines({**b, "combos": [{"legs": [{"qty": 1}]}]})["legs"]["state"] == "stop"
+
+
+def test_nav_is_this_accounts_own_or_missing():
+    b = _body(_chains())
+    state.get().extras["risk"] = {"per_account": {"SMSF": {"nav": 500_000, "nav_currency": "USD"}}}
+    assert _post(b, "check").json()["nav"] is None                         # not the SMSF's, borrowed
+    state.get().extras["risk"]["per_account"]["MGN"] = {"nav": 90_000, "nav_currency": "USD"}
+    assert _post(b, "check").json()["nav"] == 90_000

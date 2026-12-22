@@ -73,7 +73,7 @@ def _index(st, sym: str, keys: list[tuple]) -> dict:
         quoted = {(str(r.get("trading_class") or r.get("tradingClass") or sym).upper(), _exp(r["expiry"]), r["right"], round(float(r["strike"]), 2)): r
                   for r in rows}
         if keys and all(k in quoted for k in keys):
-            hits.append(_found("tws", _iso(ts), "TWS chain", keys, quoted))
+            hits.append({**_found("tws", _iso(ts), "TWS chain", keys, quoted), "max_min": clock.QUOTE_MAX_MIN})
     return _newest(hits, "the hub has no TWS quotes for these legs (model prices, or no chain fetched yet)")
 
 
@@ -122,8 +122,8 @@ def _marks(st, sym: str, account: str, keys: list[tuple]) -> dict:
 
 
 def look_up(st, body: dict) -> dict:
-    """{source: tws | yahoo | demo | marks | none, ts, text, legs: [{bid, ask, mid}], weak: ["leg: why"]}. A request whose legs
-    can't be read is `none`; `tickets.create` says what is wrong with them."""
+    """{source: tws | yahoo | demo | marks | none, ts, text, legs: [{bid, ask, mid}], weak: ["leg: why"]}, plus `max_min` on index
+    quotes: the age every screen stops trusting them at. A request whose legs can't be read is `none`; `tickets.create` says what is wrong with them."""
     sym = str(body.get("symbol") or "").strip().upper()
     try:
         keys = _legs(body, sym)

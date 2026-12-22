@@ -10,13 +10,13 @@ import threading
 import time
 from typing import Any
 
-from trading_hub.core import freshness, smsf
+from trading_hub.core import clock, freshness, smsf
 from trading_hub.market import vix_readiness
 from trading_hub.market.store import Store
 
 from . import a14, cfg, conflicts
 
-freshness.register("index_chain", "Index chain (TWS)", 30, market_hours_only=True)
+freshness.register("index_chain", "Index chain (TWS)", clock.QUOTE_MAX_MIN, market_hours_only=True)
 
 _LOCK = threading.Lock()
 _CACHE: dict = {}
