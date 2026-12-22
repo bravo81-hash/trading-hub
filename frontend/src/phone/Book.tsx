@@ -228,7 +228,7 @@ function Ladder({ r }: { r: J }) {
 }
 
 const RULE_TONE: Record<string, string> = { fired: "act", soon: "warn", ok: "n", missing: "n" };
-const prices = (xs: unknown) => (arr(xs).length ? arr(xs).map((x) => num(x as unknown as number, 2)).join(" / ") : null);
+const prices = (xs: unknown) => (arr(xs).length ? arr(xs).map((x) => num(x as unknown as number, arr(xs).length > 1 ? 0 : 2)).join(" / ") : null);
 
 /** One held trade: P&L and breakeven with past rolls in, then the hub's exit rules, fired ones first. */
 function Stand({ t }: { t: J }) {

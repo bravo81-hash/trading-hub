@@ -9,7 +9,7 @@ type J = any;
 const MARK: Record<string, { cls: string; sign: string; label: string }> = {
   fired: { cls: "dn", sign: "●", label: "rule fired" }, soon: { cls: "wa", sign: "●", label: "close" },
   ok: { cls: "muted", sign: "○", label: "not reached" }, missing: { cls: "muted", sign: "?", label: "can't be checked" } };
-const prices = (xs?: number[] | null) => (xs?.length ? xs.map((x) => num(x, 2)).join(" / ") : null);
+const prices = (xs?: number[] | null) => (xs?.length ? xs.map((x) => num(x, xs.length > 1 ? 0 : 2)).join(" / ") : null);
 
 /** One line under the breakeven: what past rolls did to it, when that is more than half a percent. */
 export function breakevenNote(t: J): string | null {
@@ -28,7 +28,7 @@ export function TradeStand({ trades, why, at }: { trades: J[]; why?: string | nu
         <button key={x.id ?? i} className="chip" aria-pressed={x === t} style={x === t ? { borderColor: "var(--blue)", color: "var(--text)" } : undefined} onClick={() => setK(i)}>
           <span className={MARK[x.state].cls}>{MARK[x.state].sign}</span> {x.shape} · {x.dte}d</button>))}</div>}
       <div className="muted" style={{ fontSize: 12 }}>{t.shape} · {t.account} · {t.legs}</div>
-      <div className="tiles compact" style={{ gridTemplateColumns: "repeat(4, minmax(0, 1fr))" }}>
+      <div className="tiles compact" style={{ gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 0.75fr)" }}>
         <Tile label="Total P&L" info="Everything this trade has made or lost: open legs at the bid/ask midpoint plus closed legs and commissions. The percentage is of ONE's margin." value={pnl(t.pnl)} valueClass={signClass(t.pnl)} why={t.why ?? undefined}
           sub={t.pnl_pct != null ? `${pct(t.pnl_pct, true, 0)} of margin` : undefined} />
         <Tile label="Already realised" info="Closed legs (past rolls) and commissions in this ONE trade." value={pnl(t.realised)} valueClass={signClass(t.realised)} why={t.why ?? undefined} />
