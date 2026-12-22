@@ -1,4 +1,4 @@
-// Session step 0, Brief (was the Desk tab's Today page, moved 6 Dec 2026 after Grok's audit; Bhavik chose the mock):
+// Today › Book and events (was Session › Brief, before that the Desk tab):
 // the book in KPIs, what is due, alerts, and the heads-up lists. Rules open in a drawer. The regime / readiness / event
 // readings are the shell's context strip, so they are not repeated here. Composes other tabs' routes on the client.
 import type * as echarts from "echarts";
@@ -11,7 +11,7 @@ import type { Tone } from "../../ui/components";
 import { day, num, pct, pnl, signClass } from "../../ui/fmt";
 import { J, tok, useGet } from "../market/data";
 import { HeadsUpPanel } from "../desk/heads";
-import { Rules } from "../desk/rules";
+import { Foot } from "./ctx";
 import { DeskTrade } from "../desk/trade";
 import { GREEKS_NOTE, useIbkrTotals } from "../risk/trades/data";
 
@@ -95,14 +95,14 @@ export function Brief() {
     };
   }, [bk]);
   return (
-    <div className="sx-body" style={{ gridTemplateRows: "auto minmax(0, 1fr)" }}>
+    <div className="td-body" style={{ gridTemplateRows: "auto minmax(0, 1fr) auto" }}>
       <div className="tiles compact" style={{ gridTemplateColumns: "repeat(6, minmax(0, 1fr))" }}>
-        <Tile label="Open risk · % NAV" info="A14 ids at their worst case, added up, against your cap; with no open A14 trade, the book's loss on a stress day against your stress limit (Risk & P&L → Limits & capital)."
+        <Tile label="Open risk · % NAV" info="A14 ids at their worst case, added up, against your cap; with no open A14 trade, the book's loss on a stress day against your stress limit (Book › Limits)."
           value={pct(risk?.val)} why={limits.err ?? acctLim?.reason ?? "limits not checked yet"}
           sub={acctLim && risk ? `${acctLim.label} · ${risk.what} · ${risk.lim != null ? `limit ${pct(risk.lim)}` : "limit not set"}` : undefined}
           meter={risk && risk.val != null && risk.lim ? { fill: Math.min(risk.val / risk.lim, 1), tone: acctLim.over ? "r" : "a", limit: 1 } : undefined}
           onClick={() => go("risk", "limits")} />
-        <Tile label="Today's P&L" info="NAV change since the prior close (Risk & P&L → P&L); IBKR's own daily figure underneath."
+        <Tile label="Today's P&L" info="NAV change since the prior close (Book › P&L); IBKR's own daily figure underneath."
           value={pnl(pnlNow)} why={W(pnlR, "no NAV capture today yet")} valueClass={signClass(pnlNow)}
           sub={ibkrDay != null ? `NAV change · IBKR ${pnl(ibkrDay)}` : "NAV change"} onClick={() => go("risk", "today")} />
         <Tile label="Market +1% / Θ" info={GREEKS_NOTE}
@@ -111,29 +111,25 @@ export function Brief() {
         <Tile label="Due today" info="Open trades whose plan says exit, close, decide or review."
           value={plans.data?.status === "ok" ? String(due.length) : null} why={W(plans, plans.data?.why ?? "no plans yet")} valueClass={due.length ? "dn" : undefined}
           sub={plans.data?.status === "ok" ? Object.entries(countBy(due, (x) => x.plan.act)).map(([k, n]) => `${n} ${k}`).join(" · ") || "nothing due" : undefined}
-          onClick={() => go("session", "manage")} />
-        <Tile label="Reconciliation" info="IBKR is the source of truth; ONE is checked against it (Positions)."
+          onClick={() => go("today", "trade")} />
+        <Tile label="Reconciliation" info="IBKR is the source of truth; ONE is checked against it (Book › ONE check)."
           value={recon ? (drift ? `${drift} to check` : "Matched") : null} why={W(pos, "positions not checked yet")} valueClass={recon && !drift ? "up" : undefined}
           sub={recon ? <>{recon.ghost_trades?.length ? <Pill tone="a">{recon.ghost_trades.length} ghost</Pill> : <Pill tone="g">0 ghost</Pill>} {recon.unsettled_trades?.length ? <Pill tone="a">{recon.unsettled_trades.length} unsettled</Pill> : null}</> : undefined}
           onClick={() => go("positions")} />
-        <Tile label="Today" info="The day's one verdict: the same cards, sizes and verdict Session Check and Enter, Index Trades and the header show (one decision snapshot)."
+        <Tile label="Today" info="The day's one verdict: the same cards, sizes and verdict every other screen shows (one decision snapshot)."
           value={dv?.label?.split(" · ")[0] ?? null} why={W(dec, "decision not built yet")}
           valueClass={({ g: "up", r: "dn", a: "wa" } as Record<string, string>)[dv?.tone ?? ""]}
-          sub={dv ? <span title={`${dv.label}: ${dv.why}`}>{[...dv.label.split(" · ").slice(1), dv.why].join(" · ")}</span> : undefined} onClick={() => go("session", "enter")} />
+          sub={dv ? <span title={`${dv.label}: ${dv.why}`}>{[...dv.label.split(" · ").slice(1), dv.why].join(" · ")}</span> : undefined} onClick={() => go("today", "new")} />
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.25fr) minmax(0, 1fr)", gap: 10, minHeight: 0 }}>
         <div className="panel" style={{ display: "flex", flexDirection: "column", minHeight: 0, overflow: "hidden" }}>
           {plans.data?.demo && <Banner tone="a" title="Demo data">Risk inputs are a synthetic book until the live feed has run.</Banner>}
           <div className="ph"><h3>Do today<Info text="Click a trade for its risk graph, plan, legs and TWS text." /></h3>
-            <span style={{ display: "flex", gap: 14, alignItems: "center" }}>
-              <button className="link" onClick={() => openDrawer({ wide: true, title: "Rules", sub: "rule book (H2), stock rules (H5), exits", body: <Rules /> })}>Rules</button>
-              <button className="link" onClick={() => go("session", "manage")}>Work these in step 2 →</button>
-              <button className="go" style={{ padding: "4px 12px" }} onClick={() => go("session", "check")}>Next: Check →</button>
-            </span></div>
+            <button className="link" onClick={() => go("today", "trade")}>Work these →</button></div>
           {plans.data?.unpriced?.length > 0 && <div className="note wa">{plans.data.unpriced.length} open trade(s) not priced, so not planned: {plans.data.unpriced.map((u: J) => u.name).join(" · ")}</div>}
           <Table columns={cols} rows={plans.data?.status === "ok" ? list.slice(0, cap) : null} rowKey={(x) => x.key} onRowClick={open}
             empty={waiting.length ? "Nothing to decide yet." : "No open trades with a card in this account."} missingWhy={W(plans, plans.data?.why ?? "no option marks yet")} />
-          {list.length > cap && <div className="note">+{list.length - cap} more in <a onClick={() => go("risk", "plans")}>Risk & P&L → Trades & plans</a></div>}
+          {list.length > cap && <div className="note">+{list.length - cap} more in <a onClick={() => go("risk", "plans")}>Book › Exit plans</a></div>}
           {waiting.length > 0 && <div className="note" title={waiting.map((r) => `${r.name}: ${pnl(r.pnl_now) ?? "—"} (not verified)`).join("\n")}>{waiting.length} trade{waiting.length > 1 ? "s" : ""} waiting for live option quotes before a target or stop can be called. <a onClick={() => go("risk", "plans")}>See them →</a></div>}
           <div className="ph" style={{ marginTop: 10 }}><h3>Book against market moves</h3>
             <span className="muted" style={{ fontSize: 11 }}><Tag kind="model" /> {bk?.worst ? <>worst in range <span className="dn">{pnl(bk.worst.pnl)}</span> · </> : null}<a onClick={() => go("risk", "bookmove")}>What-if →</a></span></div>
@@ -152,6 +148,7 @@ export function Brief() {
           <HeadsUpPanel />
         </div>
       </div>
+      <Foot />
     </div>
   );
 }

@@ -134,7 +134,7 @@ def _spark(entry, n: int = 60) -> list[float]:
 
 def scan_summary(b: dict | None, pos: dict | None = None) -> dict:
     if not b:
-        return {"status": "missing", "note": "No scan yet: press Find ideas on Stocks → Ideas."}
+        return {"status": "missing", "note": "No scan yet: press Find ideas on Ideas → Stocks."}
     res = b["res"]
     picks = b["picks"]
     agg = (pos or {}).get("agg") or {}
@@ -278,7 +278,7 @@ def rejected_text(bad) -> list[str]:
 
 def structurer_view(out: dict | None, S: dict | None = None) -> dict:
     if not out:
-        return {"status": "missing", "note": "No structures built yet: press Find ideas on Stocks → Ideas."}
+        return {"status": "missing", "note": "No structures built yet: press Find ideas on Ideas → Stocks."}
     keep = {k: v for k, v in out.items() if k not in ("positions",)}
     if S is not None:       # payoff curve per card, so the UI can draw it (at the first expiry; later legs use Black-Scholes)
         rows = []

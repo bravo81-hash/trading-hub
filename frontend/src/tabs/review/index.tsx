@@ -1,8 +1,8 @@
 // Review (chunk C7): your Journal, Evidence, Backtest, Track records, Scoreboard and Learn. Look-only: nothing here can reach an order path.
 import { useState } from "react";
-import { SubTabs } from "../../ui/components";
-import { go, useRoute } from "../../ui/route";
+import { useRoute } from "../../ui/route";
 import { useHub } from "../../shell/context";
+import { NavSlot } from "../../shell/navSlot";
 import Backtest from "./backtest";
 import { Disclaimer, readDemo, writeDemo } from "./common";
 import Evidence from "./evidence";
@@ -12,28 +12,22 @@ import Scoreboard from "./scoreboard";
 import Signals from "./signals";
 import Track from "./track";
 
-type Sub = "journal" | "evidence" | "backtest" | "track" | "signals" | "scoreboard" | "learn" | "quiz";
-const SUBS: { id: Sub; label: string }[] = [
-  { id: "journal", label: "Journal" }, { id: "evidence", label: "Evidence" }, { id: "backtest", label: "Backtest" },
-  { id: "track", label: "Track records" }, { id: "signals", label: "Signal log" }, { id: "scoreboard", label: "Scoreboard" }, { id: "learn", label: "Learn" }, { id: "quiz", label: "Quiz me" },
-];
+const SUBS = ["journal", "evidence", "backtest", "track", "signals", "scoreboard", "learn", "quiz"];
 
 export default function ReviewTab() {
   const { refreshTick } = useHub();
   const route = useRoute();
-  const sub = (SUBS.some((s) => s.id === route.sub) ? route.sub : "journal") as Sub;
+  const sub = SUBS.includes(route.sub) ? route.sub : "journal";
   const [demo, setDemoState] = useState(readDemo);
   const setDemo = (d: boolean) => { writeDemo(d); setDemoState(d); };
   const p = { demo, setDemo, tick: refreshTick };
   return (
     <>
-      <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-        <SubTabs<Sub> items={SUBS} value={sub} onChange={(id) => go("review", id)} />
-        <span className="spacer" />
+      <NavSlot>
         <label className="chip" style={{ cursor: "pointer" }} title="Synthetic, seeded data with the same shapes as the live inputs. Never written to your database.">
           <input type="checkbox" checked={demo} onChange={(e) => setDemo(e.target.checked)} /> Demo data
         </label>
-      </div>
+      </NavSlot>
       {sub === "journal" && <Journal {...p} />}
       {sub === "evidence" && <Evidence {...p} />}
       {sub === "backtest" && <Backtest {...p} />}

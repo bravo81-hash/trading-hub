@@ -482,7 +482,7 @@ def build(st, account: str | None = None, now: datetime | None = None, V: dict |
         elif r.get("source") == "live":
             age = clock.quote_age(r.get("chain_ts"), now)
         else:
-            age = {"stale": True, "why": "FLY priced this from its model chain, not quotes: fetch chains", "short": "FLY model prices, no quotes"}
+            age = {"stale": True, "why": "FLY priced this from its model chain, not quotes: press Refresh", "short": "FLY model prices, no quotes"}
         sc = score(m, r.get("hist_day"), r["gates"], bool(r.get("blocked")), w)
         _LAST[rid] = trade
         rows.append({"id": rid, "family": r["family"], "group": GROUPS[r["family"]], "kind": FAMILY[r["family"]],

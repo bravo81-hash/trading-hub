@@ -1,17 +1,15 @@
 // Risk & P&L (chunk C2, risk book part). Ported from TWS Matcher's Risk & Greeks page. Read-only.
-// The shell of the Risk tab: one header panel with the pill row for every sub-tab (C2 book, C2 P&L, C3), and the
-// assignment alert above every one of them. It renders C2's four book views and the P&L views itself; for a C3
-// view index.tsx passes it as `children`. index.tsx owns the registry and the route; C2's data loading and state
-// are unchanged.
+// It wraps every Book › risk page: the assignment alert sits above each of them. It renders C2's four book views and the
+// P&L views itself; for a C3 view index.tsx passes it as `children`. index.tsx owns the registry and the route.
 import { ReactNode, useCallback, useEffect, useState } from "react";
-import { getJSON, postJSON } from "../../ui/api";
-import { Banner, Column, FreshChip, Info, Panel, Pill, SubTabs, Table, Tag, Tile, V } from "../../ui/components";
+import { getJSON } from "../../ui/api";
+import { Banner, Column, Panel, Pill, Table, Tag, Tile, V } from "../../ui/components";
 import { FitTable } from "../../ui/fit";
 import { usePaged } from "../../ui/paged";
 import { Chart } from "../../ui/Chart";
 import { greek, money, num, pct, pnl, signClass, timeET } from "../../ui/fmt";
-import { go } from "../../ui/route";
 import { useHub } from "../../shell/context";
+import { useNavCounts } from "../../shell/navSlot";
 import { PnlView } from "./pnl";
 import type { Balances, ExpiryRow, RadarRow, RiskResponse, RiskResult, TickerRow, View } from "./types";
 
@@ -24,63 +22,28 @@ const contract = (r: RadarRow) => `${r.underlying} ${r.expiry_label} ${num(r.str
 const MISSING_GREEKS = "a leg has no Greeks or underlying price";
 const totalWhy = (t: { currency: string | null }) => (t.currency == null ? "options in more than one currency" : MISSING_GREEKS);
 
-type Group = { id: string; label: string; views: { id: string; label: string }[] };
-const lastView = (g: string) => { try { return localStorage.getItem(`hub.risk.${g}`); } catch { return null; } };
-
-/** `sub` is the current view id; `groups` are the six sub-tabs and their views. `children` is the C3 view when `sub` is not a C2 one. */
-export default function RiskBook({ sub, groups, children }: { sub: string; groups: Group[]; children?: ReactNode }) {
+/** `sub` is the current view id. `children` is the C3 view when `sub` is not a C2 one. */
+export default function RiskBook({ sub, children }: { sub: string; children?: ReactNode }) {
   const { account, refreshTick } = useHub();
   const [data, setData] = useState<RiskResponse | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
 
   const load = useCallback(() => {
     getJSON<RiskResponse>("/api/risk").then((d) => { setData(d); setErr(null); }).catch((e) => setErr(String(e.message ?? e)));
   }, []);
   useEffect(() => { load(); const id = window.setInterval(() => { if (!document.hidden) load(); }, 60_000); return () => window.clearInterval(id); }, [load, refreshTick]);
 
-  const checkNow = () => {
-    setBusy(true);
-    postJSON("/api/risk/check").then(() => { load(); setErr(null); })
-      .catch((e) => setErr(String(e.message ?? e))).finally(() => setBusy(false));
-  };
-
-  const group = groups.find((g) => g.views.some((x) => x.id === sub)) ?? groups[0];
   const r = data?.result ?? null;
   const v: View | null = r ? (account === "All" ? r.book : r.per_account[account] ?? null) : null;
-  const header = (
-    <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
-      <FreshChip f={data?.freshness?.ibkr_risk} label="Greeks" />
-      <button className="btn" onClick={checkNow} disabled={busy} title="Collect Greeks, IV, balances and P&L from IBKR now (takes ~20 s)">{busy ? "Collecting…" : "Refresh risk"}</button>
-    </span>
-  );
+  useNavCounts({ "risk/book": v?.radar.assignment_risk.length, "risk/expiry": v?.radar.expiring.length });
 
   return (
     <>
-      {/* one row: the six sub-tabs, the views inside the current one, then freshness and refresh (fits one screen) */}
-      <div className="panel" style={{ display: "flex", alignItems: "center", gap: 14, padding: "7px 12px" }}>
-        <SubTabs<string> value={group.id} onChange={(id) => {
-          const g = groups.find((x) => x.id === id)!;
-          const last = lastView(id);
-          go("risk", g.views.some((x) => x.id === last) ? last! : g.views[0].id);
-        }} items={groups.map((g) => ({
-          id: g.id, label: g.label, badge: g.id === "book" ? v?.radar.assignment_risk.length : g.id === "greeks" ? v?.radar.expiring.length : undefined,
-        }))} />
-        {group.views.length > 1 && <div className="itabs" role="tablist" style={{ borderBottom: "none", borderLeft: "1px solid var(--line)", paddingLeft: 10 }}>
-          {group.views.map((x) => <button key={x.id} role="tab" aria-selected={x.id === sub} className={x.id === sub ? "on" : ""}
-            onClick={() => { try { localStorage.setItem(`hub.risk.${group.id}`, x.id); } catch { /* private window */ } go("risk", x.id); }}>{x.label}</button>)}
-        </div>}
-        <span style={{ marginLeft: "auto", display: "inline-flex", gap: 6, alignItems: "center" }}>
-          <Info text="Open options per account, from IBKR. Collected every 5 minutes while the market is open. Nothing on this page can place an order." />
-          {header}
-        </span>
-      </div>
-
       {r && v && <AssignmentAlert rows={v.radar.assignment_risk} threshold={v.radar.extrinsic_threshold} />}
       {PNL_SUBS.includes(sub) && <PnlView sub={sub as "today" | "history"} />}
       {BOOK_SUBS.includes(sub) && <>
         {err && <Banner tone="r" title="Couldn't load risk">{err}</Banner>}
-        {!r && !err && <Banner tone="n" title="No risk data yet">Press Refresh risk once TWS is connected. It needs option market data, so the first collection takes about 20 seconds.</Banner>}
+        {!r && !err && <Banner tone="n" title="No risk data yet">Press Refresh once TWS is connected. It needs option market data, so the first collection takes about 20 seconds.</Banner>}
         {r && !v && <Banner tone="a" title={`No risk data for ${account}`}>IBKR returned no positions or balances for this account in the last collection.</Banner>}
         {r && v && <Warnings r={r} v={v} />}
 

@@ -1,7 +1,7 @@
 // Strategy playbooks (12 Dec 2026, Bhavik: text only). The hub's own rule next to an outside teacher's playbook, from
 // backend desk/playbooks.yaml. Where they differ the hub rule is the rule; the playbook reads "reference, not tested".
 // Nothing here feeds a verdict, a size or a check. Shown under Index > Rule cards, a Stocks structure's card, and
-// Stocks > Held & rolls.
+// Book → Stocks held → Playbooks.
 import { Fragment, useEffect, useState } from "react";
 import { Missing, Pill, Tag, type Tone } from "../../ui/components";
 import { useGet } from "../stocks/data";

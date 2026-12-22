@@ -2,7 +2,7 @@
 // L3 public market page, L4 encrypted offline file), self-update (N8) and the guide (M1).
 import { useEffect, useState } from "react";
 import { getToken, postJSON } from "../../ui/api";
-import { Banner, FreshChip, Missing, Panel, Pill, SubTabs, Table, Tag, Tile } from "../../ui/components";
+import { Banner, FreshChip, Missing, Panel, Pill, Table, Tag, Tile } from "../../ui/components";
 import type { FreshState, Tone } from "../../ui/components";
 import { timeET } from "../../ui/fmt";
 import { useGet, type J } from "../market/data";
@@ -18,11 +18,8 @@ const ST: Record<string, Tone> = { done: "g", partial: "a", failed: "r", skipped
 export default function SystemTab() {
   const { sub } = useRoute();
   const part: Part = (["health", "sources", "settings", "sharing", "phone", "guide"] as Part[]).includes(sub as Part) ? (sub as Part) : "health";
-  const setPart = (p: Part) => go("system", p);
   return (
     <>
-      <SubTabs items={[{ id: "health", label: "Health & updates" }, { id: "sources", label: "Data sources" }, { id: "settings", label: "Settings" }, { id: "sharing", label: "Sharing" }, { id: "phone", label: "Phone" }, { id: "guide", label: "Guide" }]}
-        value={part} onChange={setPart} />
       {part === "health" && <Health />}
       {part === "sources" && <DataSources />}
       {part === "settings" && <Settings />}
@@ -51,8 +48,8 @@ function Health() {
       {a.data?.demo && <Banner tone="a" title="Demo data">Risk is reading a synthetic book (risk.demo_inputs). Remove it from settings.local.yaml for live data.</Banner>}
       <div className="tiles">
         <Tile label="Last update" value={d?.finished ? timeET(d.finished, true) : null} why="never run" sub={d?.source ? `${d.source} · session ${d.session}` : undefined} />
-        <Tile label="Next automatic" value={d?.next_auto ? timeET(d.next_auto, true) : d ? "off" : null} why="not loaded"
-          sub={d ? `every ${d.every.open_min} min open · ${d.every.closed_min} min closed` : undefined} />
+        <Tile label="Next automatic" value={d?.next_auto ? timeET(d.next_auto, true) : d ? "No timer" : null} why="not loaded"
+          sub={d?.auto?.text} />
         <Tile label="Sources failing" info="Failed or out of date. Sources not run yet are counted apart: they run from their own page (Stocks, Review) or in US market hours (index chain, surface recorder)."
           value={f.data ? String(bad.length) : null} why={f.err ?? "loading"} valueClass={bad.length ? "dn" : "up"}
           sub={f.data ? `of ${f.data.length}${notRun.length ? ` · ${notRun.length} not run yet` : ""}` : undefined} />

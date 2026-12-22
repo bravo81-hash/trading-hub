@@ -1,12 +1,15 @@
-// 8 Dec 2026 (Bhavik, via Grok's spec on PR 75): one "Refresh all" in the status bar (Quick / Everything), one Refresh
-// button per tab in the same spot (right end of the context strip), and freshness chips that refresh their own source.
-// All of them drive POST /api/system/update (scope=quick|all|<tab>, or steps=a,b). TWS steps run one at a time on the
+// One Refresh, at the right end of the data line on every screen (23 Dec 2026; before, a Refresh all, a button per tab and
+// a fetch button on most pages). It reads again what is not current on this screen; its menu has Quick and Everything.
+// Clicking a reading on the data line refreshes that one. All drive POST /api/system/update (scope=quick|all, or steps=a,b). TWS steps run one at a time on the
 // hub; web steps run alongside. When a run ends, every page reloads (the "hub:refreshed" event) and a toast lists
 // what failed or was skipped.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { getJSON, postJSON } from "../ui/api";
 import { age } from "../ui/fmt";
+import { go } from "../ui/route";
+import { refreshSteps, type RowId } from "./line";
+import { useLine } from "./useLine";
 
 export type Step = { key: string; label: string; feeds: string; tws?: boolean; state: "waiting" | "running" | "done" | "partial" | "skipped" | "failed"; detail?: string; secs?: number };
 export type UpdateStatus = {
@@ -23,22 +26,10 @@ export const SOURCE_STEP: Record<string, string | string[]> = {
   forexfactory: "heads", tradingview_cal: "heads", fed_fomc: "heads",
 };
 
-/** Each tab's Refresh button: the scope the backend knows (update.TAB_STEPS), and its tooltip. */
-export function tabScope(tab: string, sub: string): { scope: string; label: string; tip: string } | null {
-  if (tab === "positions") return { scope: "positions", label: "Positions", tip: "IBKR positions + ONE report" };
-  if (tab === "risk") return { scope: "risk", label: "Risk & P&L", tip: "Greeks, margin, today's P&L, Flex if due" };
-  if (tab === "market") return { scope: "market", label: "Market", tip: "Market data, breadth, CBOE, events" };
-  if (tab === "index") return { scope: "index", label: "Index chains", tip: "SPX/RUT chain + the four FLY chains (TWS)" };
-  if (tab === "stocks" && sub === "held") return { scope: "held", label: "Held chains", tip: "Positions + the held names' option chains (TWS, ~4 min)" };
-  if (tab === "stocks" && sub === "macro") return { scope: "macro", label: "Macro", tip: "Macro ETF and driver bars (Yahoo)" };
-  if (tab === "stocks") return { scope: "stocks", label: "Find ideas", tip: "Scan + structures (~18 min, runs on the hub)" };
-  return null;
-}
+const SHORT: Record<string, string> = { positions: "positions", risk: "risk", pnl: "P&L", index_chain: "SPX and RUT quotes",
+  fly_chains: "FLY chains", held_chains: "held options", expected: "expected moves", find: "Find ideas" };
 
-const SHORT: Record<string, string> = { positions: "positions", risk: "risk", pnl: "P&L", index_chain: "Index chain",
-  fly_chains: "FLY chains", held_chains: "held chains", expected: "expected moves", find: "Find ideas" };
-
-// --- one shared store, so the status bar, the strip button and the chips all see the same run ----------------
+// --- one shared store, so the button, the data line and the chips all see the same run ----------------
 let cur: UpdateStatus | null = null;
 let toast: { tone: "g" | "a" | "r"; text: string; lines: string[] } | null = null;
 const subs = new Set<() => void>();
@@ -75,7 +66,7 @@ function finished(s: UpdateStatus) {
   soft.push(...offline);
   toast = bad.length ? { tone: "r", text: `${bad.length} of ${s.steps.length} failed`, lines }
     : soft.length ? { tone: "a", text: `Done · ${soft.length} skipped or partial`, lines }
-    : { tone: "g", text: `Refreshed ${s.steps.length} source${s.steps.length === 1 ? "" : "s"}`, lines: [] };
+    : { tone: "g", text: `Read again: ${s.steps.map((x) => SHORT[x.key] ?? x.label).join(", ")}`, lines: [] };
   window.setTimeout(() => { toast = null; emit(); }, bad.length ? 15000 : 6000);
 }
 
@@ -103,26 +94,33 @@ export function useRefresh(): { s: UpdateStatus | null; toast: typeof toast } {
   return { s: v, toast: t };
 }
 
-/** Steps this run covers that are still to finish, e.g. "step 3/7 · Risk marks". */
+/** Steps this run covers that are still to finish, e.g. "3 of 7 · risk". */
 function stepLine(s: UpdateStatus): string {
   const p = s.progress ?? { done: s.steps.filter((x) => !["waiting", "running"].includes(x.state)).length, total: s.steps.length };
-  const run = s.steps.filter((x) => x.state === "running").map((x) => x.label.split(" (")[0]);
+  const run = s.steps.filter((x) => x.state === "running").map((x) => SHORT[x.key] ?? x.label);
   const sub = s.sub?.stage ? ` · ${s.sub.stage} ${Math.round((s.sub.pct ?? 0) * 100)}%` : "";
-  return `step ${Math.min(p.done + 1, p.total)}/${p.total}${run.length ? ` · ${run.join(" + ")}` : ""}${sub}`;
+  return `${Math.min(p.done + 1, p.total)} of ${p.total}${run.length ? ` · ${run.join(" + ")}` : ""}${sub}`;
 }
 
-/** Status-bar split button: Refresh all (Quick) + a menu with Everything. Thin progress bar while it runs. */
-export function RefreshAll({ account, findAge }: { account: string; findAge?: number | null }) {
+/** The one Refresh. `needs`: the readings this screen uses, so it knows what is not current here. Key r presses it. */
+export function RefreshHere({ account, needs, also = [] }: { account: string; needs: readonly RowId[]; also?: readonly string[] }) {
   const { s, toast: t } = useRefresh();
+  const { line } = useLine();
   const [menu, setMenu] = useState(false);
   const [tip, setTip] = useState(false);
   const ref = useRef<HTMLSpanElement>(null);
   const running = !!s?.running;
   const p = s?.progress;
-  const fa = findAge ?? (s?.find_built ? (Date.now() - Date.parse(s.find_built)) / 3_600_000 : null);
+  const { steps, fixes } = refreshSteps(line, needs, also);
+  const names = steps.map((k) => SHORT[k] ?? k).join(", ");
+  const built = s?.find_built ? (Date.now() - Date.parse(s.find_built)) / 3_600_000 : null;
   const frac = running && p?.total ? (p.done + 0.5) / p.total : 0;
   const r = ref.current?.getBoundingClientRect();
-  // Grok 8 Dec: the menu closes on Escape, a click outside it, or a tab change (it used to stay open until hovered off)
+  const press = () => { if (!running && steps.length) void startRefresh({ steps, account }); };
+  const pressed = useRef(press);
+  pressed.current = press;
+  useEffect(() => { const f = () => pressed.current(); window.addEventListener("hub:refresh-here", f); return () => window.removeEventListener("hub:refresh-here", f); }, []);
+  // the menu closes on Escape, a click outside it, or a change of page
   useEffect(() => {
     if (!menu) return;
     const close = () => setMenu(false);
@@ -131,21 +129,23 @@ export function RefreshAll({ account, findAge }: { account: string; findAge?: nu
     window.addEventListener("keydown", key); window.addEventListener("mousedown", down); window.addEventListener("hashchange", close);
     return () => { window.removeEventListener("keydown", key); window.removeEventListener("mousedown", down); window.removeEventListener("hashchange", close); };
   }, [menu]);
+  const label = running && s ? stepLine(s) : steps.length === 1 && steps[0] === "find" ? "Find ideas" : fixes ? "Refresh what's old" : "Refresh";
   return (
-    <span ref={ref} className="rfa" onMouseEnter={() => setTip(true)} onMouseLeave={() => setTip(false)}>
-      <button className="btn rfa-main" disabled={running} onClick={() => startRefresh({ scope: "quick", account })}
-        title="Quick: positions, risk, P&L, market, heads-up, Flex if due, then the Index, FLY and held-stock chains">
-        {running ? "⟳ Refreshing…" : "⟳ Refresh all"}
+    <span ref={ref} className={`rfa ${fixes && !running ? "fix" : ""}`} onMouseEnter={() => setTip(true)} onMouseLeave={() => setTip(false)}>
+      <button className="btn rfa-main" disabled={running || !steps.length} onClick={press}
+        title={running ? "" : steps.length ? `Reads again: ${names}${steps.includes("find") ? " (about 18 min, in the background)" : ""}\nKey r${line?.auto ? `\n\n${line.auto.text}` : ""}` : "This page uses no live data"}>
+        <span className={running ? "spin" : ""}>⟳</span> <span className="rfa-l">{label}</span>
       </button>
-      <button className="btn rfa-more" disabled={running} onClick={() => setMenu((m) => !m)} aria-label="refresh options">▾</button>
+      <button className="btn rfa-more" disabled={running} onClick={() => setMenu((m) => !m)} aria-label="refresh more">▾</button>
       {running && <i className="rfa-bar" style={{ width: `${Math.round(frac * 100)}%` }} />}
       {menu && r && createPortal(
         <div className="rfa-menu" style={{ top: r.bottom + 4, left: Math.max(8, r.right - 300) }} onMouseLeave={() => setMenu(false)}>
           <button onClick={() => { setMenu(false); void startRefresh({ scope: "quick", account }); }}>
-            <b>Quick</b><span>Positions, risk, P&L, market, heads-up, Flex, Index + FLY + held-stock chains · ~5 min</span></button>
+            <b>Everything quick</b><span>Positions, risk, P&L, market, events, statements, all option quotes · about 5 min</span></button>
           <button onClick={() => { setMenu(false); void startRefresh({ scope: "all", account }); }}>
-            <b>Everything</b><span>Quick + expected moves + macro, then starts Find ideas (~18 min, in the background)
-              {fa != null && Number.isFinite(fa) ? <em className={fa > 24 ? "wa" : ""}> · ideas built {age(fa * 60)} ago</em> : <em className="wa"> · no Ideas build yet</em>}</span></button>
+            <b>Everything</b><span>The same plus expected moves and macro, then Find ideas (about 18 min, in the background)
+              {built != null && Number.isFinite(built) ? <em className={built > 24 ? "wa" : ""}> · ideas built {age(built * 60)} ago</em> : <em className="wa"> · no ideas built yet</em>}</span></button>
+          <button onClick={() => { setMenu(false); go("today", "data"); }}><b>What is read when</b><span>{line?.auto?.text ?? "Every reading, its age and its source"}</span></button>
         </div>, document.body)}
       {tip && running && s && r && createPortal(
         <div className="statusbar-tip" style={{ top: r.bottom + 8, left: Math.max(8, r.left - 120) }}>
@@ -161,21 +161,6 @@ export function RefreshAll({ account, findAge }: { account: string; findAge?: nu
 }
 
 const ST: Record<Step["state"], string> = { waiting: "·", running: "⟳", done: "✓", partial: "◐", skipped: "–", failed: "✗" };
-
-/** The per-tab Refresh button, in the same spot on every tab (right end of the context strip). */
-export function TabRefresh({ tab, sub, account }: { tab: string; sub: string; account: string }) {
-  const { s } = useRefresh();
-  const sc = tabScope(tab, sub);
-  if (!sc) return null;
-  const running = !!s?.running;
-  const mine = running && s?.scope === sc.scope;
-  return (
-    <button className="cx-refresh" disabled={running} title={running ? (s ? stepLine(s) : "") : `Refresh ${sc.label}: ${sc.tip}`}
-      onClick={() => startRefresh({ scope: sc.scope, account })}>
-      <span className={mine ? "spin" : ""}>⟳</span> {mine ? "Refreshing…" : sc.label}
-    </button>
-  );
-}
 
 /** Refresh one freshness source (a clickable chip). False when the source has no refresh step. */
 export function refreshSource(source: string, account?: string): boolean {

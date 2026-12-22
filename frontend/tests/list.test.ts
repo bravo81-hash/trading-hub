@@ -1,0 +1,92 @@
+// Today's list (src/tabs/today/list.ts): nothing he must act on is left out, "Next" always goes to what is still open.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { allItems, buildList, fitList, leftOf, newAt, nextOf, rowOf, tradeAt, type Inputs } from "../src/tabs/today/list.ts";
+
+const trade = (id: number, act: string, over: object = {}) => ({ key: `MGN#${id}`, id: `MGN#${id}`, name: `Trade ${id}`, account: "MGN", pnl_now: 100 * id, plan: { act, label: act, why: `why ${id}` }, log: null, ...over });
+const card = (id: string, state: string, over: object = {}) => ({ id, label: id.toUpperCase(), state, why: "gate", size: "Half size", row: { id: `${id}-1`, sym: "SPX", kind: "BWB", expiry: "22 Jan 27", strikes: "1 / 2 / 3", score: 70 }, ...over });
+const base = (over: Partial<Inputs> = {}): Inputs => ({
+  account: "MGN", seen: new Set(["today/check", "today/brief"]), staging: true, notes: [], fresh: { tone: "g", text: "Everything here is current", bad: 0 },
+  check: { verdict: { state: "go", tone: "g", label: "Go · half size", why: "ok" } }, manage: { status: "ok", due: [trade(1, "exit"), trade(2, "review")], hold: [trade(3, "hold"), trade(4, "marks")], unpriced: [] },
+  enter: { status: "ok", cards: [card("a14", "pass"), card("f49", "fail")] }, wrap: { today: "2026-12-22", entries: [], ends: [], day: null }, tickets: { tickets: [] }, held: { rows: [] }, bounce: { rows: [] }, ...over });
+const labels = (x: Inputs, n: number) => buildList(x)[n].items.map((i) => `${i.label}:${i.state}`);
+
+test("the order is ready, open trades, new trades, finish, and every due trade is there", () => {
+  const s = buildList(base());
+  assert.deepEqual(s.map((x) => x.id), ["ready", "trades", "new", "finish"]);
+  assert.deepEqual(labels(base(), 1), ["Trade 1:todo", "Trade 2:todo"]);
+  assert.equal(s[1].foot!.text, "1 on Hold · 1 not judged: no price");
+  assert.equal(leftOf(s), 4);   // two trades, one passing card, finish
+});
+
+test("old quotes and unread pages are still to do; missing answers are never done", () => {
+  assert.deepEqual(labels(base({ fresh: { tone: "a", text: "2 things", bad: 2 }, seen: new Set() }), 0), ["Fresh data:todo", "Go / no-go:todo", "Book and events:todo"]);
+  assert.equal(buildList(base({ fresh: null, check: null }))[0].items.filter((i) => i.state === "done").length, 1);   // only the page he read
+  assert.deepEqual(labels(base({ manage: { status: "missing", why: "no option marks yet" } }), 1), ["Plans can't be worked out:todo"]);
+});
+
+test("a phone flag puts a trade on Hold on the list, says his words, and no flag is lost", () => {
+  const notes = [{ id: "a", kind: "flag", ref: "MGN#3", text: "roll if weak" }, { id: "b", kind: "flag", ref: "AAPL", text: "look" }, { id: "c", kind: "note", ref: "MGN#1", text: "x" }];
+  const s = buildList(base({ notes }))[1];
+  const flagged = s.items.find((i) => i.at === tradeAt("MGN#3"))!;
+  assert.match(flagged.why, /roll if weak/);
+  assert.equal(flagged.pill!.text, "Flag");
+  assert.equal(s.foot!.text, "1 not judged: no price");
+  assert.equal(s.items.find((i) => i.at === "today/notes")!.label, "2 phone notes");   // the ticker's flag and the note
+});
+
+test("a trade due in another account is named, not hidden, and not counted here", () => {
+  const manage = { status: "ok", due: [trade(1, "exit"), trade(2, "exit", { account: "SMSF", key: "SMSF#2" }), trade(5, "exit", { account: "SMSF", key: "SMSF#5", log: { status: "done", ts: "2026-12-22T15:01:00-05:00" } })], hold: [] };
+  const s = buildList(base({ manage }));
+  assert.deepEqual([s[1].items.map((i) => i.label), s[1].others], [["Trade 1"], [{ account: "SMSF", n: 1 }]]);
+  assert.equal(buildList(base({ manage, account: "All" }))[1].others, undefined);
+});
+
+test("a stock whose exit fired is on the list until it is logged", () => {
+  const held = { rows: [{ ticker: "XYZ", status: "act", why: "below both lines", trades: [] }, { ticker: "OK", status: "hold", trades: [] }, { ticker: "RULE", status: "hold", trades: [{ state: "fired" }] }] };
+  assert.deepEqual(labels(base({ held }), 1).slice(2), ["XYZ:todo", "RULE:todo"]);
+  const wrap = { today: "2026-12-22", entries: [{ kind: "manage", key: "stock:XYZ", status: "done", ts: "2026-12-22T15:20:00-05:00" }], ends: [], day: null };
+  assert.deepEqual(labels(base({ held, wrap }), 1).slice(2), ["XYZ:done", "RULE:todo"]);
+});
+
+test("tickets: a waiting one is to do, a trade or card on Stage says so, yesterday's staged ticket is not today's", () => {
+  const t = (o: object) => ({ id: 7, status: "new", account: "MGN", symbol: "SPX", name: "BWB SPX 1 / 2 / 3", closing: false, created: "2026-12-22T15:10:00-05:00", ...o });
+  const s = buildList(base({ tickets: { tickets: [t({}), t({ id: 8, closing: true, name: "Close Trade 1", status: "staged" }), t({ id: 9, status: "staged", created: "2026-12-21T15:10:00-05:00" })] } }));
+  assert.equal(s[1].items[0].right!.text, "on Stage");
+  assert.equal(s[1].items[0].state, "todo");   // he still has to say it is closed
+  assert.deepEqual([s[2].items[0].right!.text, s[2].items[0].state], ["on Stage", "done"]);
+  assert.deepEqual(s[3].items.map((i) => i.label), ["BWB SPX 1 / 2 / 3", "Stage", "Finish the day"]);
+  assert.equal(s[3].items[1].right!.text, "1 to confirm");
+});
+
+test("an order he said he would place by hand stays until it is placed, and goes away when it went to Stage", () => {
+  const entries = [{ kind: "entry", key: "a14-1", label: "A14 · SPX", status: "to_place", account: "MGN", data: { ticket: "BWB SPX 1 / 2 / 3" } }];
+  const wrap = { today: "2026-12-22", entries, ends: [], day: null };
+  assert.equal(buildList(base({ wrap }))[3].items[0].label, "1 order to place");
+  const tickets = { tickets: [{ id: 7, status: "staged", account: "MGN", symbol: "SPX", name: "BWB SPX 1 / 2 / 3", created: "2026-12-22T15:10:00-05:00" }] };
+  assert.equal(buildList(base({ wrap, tickets }))[3].items[0].label, "Stage");
+});
+
+test("next goes forward, wraps to what was skipped, and is null only when nothing is left", () => {
+  const s = buildList(base());
+  assert.equal(nextOf(s, "today/brief")!.label, "Trade 1");
+  assert.equal(nextOf(s, tradeAt("MGN#2"))!.at, newAt("a14"));
+  assert.equal(nextOf(s, "today/finish")!.label, "Trade 1");
+  assert.equal(nextOf(buildList(base({ seen: new Set() })), "today/finish")!.label, "Trade 1");   // an open trade before an unread page
+  assert.equal(nextOf(s, "today/new")!.label, "Finish the day");   // the overview row sits after the passing card
+  const done = base({ manage: { status: "ok", due: [], hold: [] }, enter: { status: "ok", cards: [] }, wrap: { today: "d", entries: [], ends: [], day: { finished: "2026-12-22T15:50:00-05:00" } } });
+  assert.equal(nextOf(buildList(done), "today/check"), null);
+  assert.equal(leftOf(buildList(done)), 0);
+});
+
+test("a long list keeps what is to do and the row he is on, and counts the rest", () => {
+  const due = Array.from({ length: 14 }, (_, i) => trade(i + 1, "exit", i < 8 ? { log: { status: "done", ts: "2026-12-22T15:01:00-05:00" } } : {}));
+  const s = buildList(base({ manage: { status: "ok", due, hold: [] } })), at = tradeAt("MGN#2");
+  const f = fitList(s, 20, at), shown = f[1].items;
+  const rows = f.reduce((n, x) => n + 1 + x.items.length + (x.more ? 1 : 0) + (x.foot ? 1 : 0), 0);
+  assert.ok(rows <= 20, `${rows} lines`);
+  assert.equal(shown.length + f[1].more!, 14);
+  assert.ok(shown.some((i) => i.at === at));
+  assert.equal(shown.filter((i) => i.state === "todo").length, 6);
+  assert.equal(rowOf(allItems(f), at) >= 0, true);
+});

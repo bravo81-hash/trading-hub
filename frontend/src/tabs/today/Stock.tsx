@@ -1,0 +1,48 @@
+// Today › a stock you hold whose exit line or exit rule has fired: where it stands, the levels, and done or skipped.
+// The numbers and the rules are the ones of Book › Stocks held › Exit plans. Nothing here places an order.
+import { useState } from "react";
+import { postJSON } from "../../ui/api";
+import { Missing } from "../../ui/components";
+import { HeldLevels, HeldTop } from "../stocks/Exits";
+import { TradeStand } from "../stocks/TradeStand";
+import type { J } from "../market/data";
+import { Foot, useToday, type Q } from "./ctx";
+import { useStepKeys } from "./keys";
+import { stockKey } from "./list";
+
+export function Stock({ q, t, log }: { q: Q; t: string; log: J[] }) {
+  const { changed, goNext, go } = useToday();
+  const [note, setNote] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const r: J = (q.data?.rows ?? []).find((x: J) => x.ticker === t);
+  const key = stockKey(t), was: J = log.find((e) => e.kind === "manage" && e.key === key && e.status !== "open");
+  const put = (status: "done" | "skipped" | "open", n?: string) => postJSON("/api/session/log", { kind: "manage", key, label: `Exit ${t} (stock)`, status, note: n, data: { why: r?.why } })
+    .then(() => { setErr(null); setNote(null); changed(); if (status !== "open") goNext(); }).catch((e) => setErr(e.message));
+  useStepKeys({ d: () => r && put("done"), s: () => r && setNote("") }, [t, !!r, goNext]);
+  if (!r) return <div className="td-body" style={{ gridTemplateRows: "minmax(0, 1fr) auto" }}><div className="panel"><Missing why={q.err ?? "not held"} /> {q.data ? `${t} is not in the held stocks any more.` : q.err ?? "Loading…"}</div><Foot /></div>;
+  return (
+    <div className="td-body" style={{ gridTemplateRows: "minmax(0, 1fr) auto" }}>
+      <div className="td-two">
+        <div className="panel td-col"><HeldTop r={r} /><h3>Where the trade stands</h3><TradeStand trades={r.trades ?? []} why={q.data?.trades_why} at={q.data?.marks_at} /></div>
+        <div className="panel td-col td-side2"><h3>Levels and drivers</h3><HeldLevels r={r} /></div>
+      </div>
+      <Foot>
+        <Decide was={was} note={note} setNote={setNote} put={put} />
+        <button className="btn" onClick={() => go(`stocks/ticker?t=${encodeURIComponent(t)}`)}>Everything on {t}</button>
+        {err && <span className="dn">{err}</span>}
+      </Foot>
+    </div>
+  );
+}
+
+/** Done / skip with a note / undo: the same three for a trade and a stock. */
+export function Decide({ was, note, setNote, put, main = true, doneText = "✓ Done in TWS" }: { was: J | null | undefined; note: string | null; setNote: (n: string | null) => void; put: (s: "done" | "skipped" | "open", n?: string) => void; main?: boolean; doneText?: string }) {
+  if (note != null) return <>
+    <input className="input" autoFocus style={{ flex: "1 1 260px" }} placeholder="Why skip? e.g. hold to tomorrow's close, CPI first" value={note}
+      onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && note.trim()) put("skipped", note.trim()); if (e.key === "Escape") setNote(null); }} />
+    <button className="btn amb" disabled={!note.trim()} onClick={() => put("skipped", note.trim())}>Skip</button>
+    <button className="btn" onClick={() => setNote(null)}>Cancel</button></>;
+  if (was) return <><span className="muted">{was.status === "done" ? "Done" : "Skipped"} at {String(was.ts).slice(11, 16)} ET{was.note ? `: “${was.note}”` : ""}</span><button className="btn" onClick={() => put("open")}>Undo</button></>;
+  return <><button className={main ? "go grn" : "btn"} onClick={() => put("done")}>{doneText} <span className="k">D</span></button>
+    <button className="btn" onClick={() => setNote("")}>Skip, with a note <span className="k">S</span></button></>;
+}

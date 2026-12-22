@@ -90,7 +90,7 @@ def _record_cards(st, out: dict, b: dict) -> dict:
 def _need_scan(box: dict) -> dict:
     b = box.get("scan")
     if not b:
-        raise HTTPException(409, "No scan yet: press Find ideas on Stocks → Ideas")
+        raise HTTPException(409, "No scan yet: press Find ideas on Ideas → Stocks")
     return b
 
 

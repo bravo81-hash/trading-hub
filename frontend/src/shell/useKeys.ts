@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { ALL } from "./tabs";
+import { KEYS } from "./nav";
 
 type Handlers = { palette: () => void; tab: (id: string) => void; nextAccount: () => void; refresh: () => void; help: () => void };
 
@@ -13,9 +13,8 @@ export function useKeys(h: Handlers) {
       if (e.ctrlKey || e.metaKey || e.altKey || t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName)) return;
       if (Date.now() - gAt < 1200) {
         gAt = 0;
-        const hit = ALL.find((x) => x.key === e.key.toLowerCase());
-        if (hit) h.tab(hit.id);
-        else if (e.key.toLowerCase() === "d") h.tab("desk"); // old Desk key: the Brief step of Session
+        const hit = KEYS.find((x) => x.key === e.key.toLowerCase());
+        if (hit) { e.stopImmediatePropagation(); h.tab(hit.at); }
         return;
       }
       if (e.key === "g") gAt = Date.now();
@@ -23,7 +22,7 @@ export function useKeys(h: Handlers) {
       else if (e.key === "r") h.refresh();
       else if (e.key === "?") h.help();
     };
-    window.addEventListener("keydown", f);
-    return () => window.removeEventListener("keydown", f);
+    window.addEventListener("keydown", f, true);   // before the page's own keys, so "g then s" never also skips a trade
+    return () => window.removeEventListener("keydown", f, true);
   }, [h]);
 }

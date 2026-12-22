@@ -1,11 +1,11 @@
 // Send to Stage: limits, when Send is allowed, and how legs split into combos (src/tabs/index/stage.ts).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { closingCombos, combosFor, net, parseLimit, rootOf, sendBlock, sourceOf, startLimits, type Combo, type StageCheck } from "../src/tabs/index/stage.ts";
+import { closingCombos, combosFor, limitLine, net, parseLimit, rootOf, sendBlock, sizeLine, sourceOf, startLimits, type Combo, type StageCheck } from "../src/tabs/index/stage.ts";
 
 const leg = (qty: number, strike: number, right = "P", expiry = "2027-01-15", mid: number | null = 5) => ({ qty, strike, right, expiry, mid });
 const check = (over: Partial<StageCheck["prices"]> = {}, block: string | null = null): StageCheck =>
-  ({ block, warning: null, prices: { source: "tws", ts: "2026-12-22T14:40:00-05:00", text: "TWS chain", legs: [], weak: [], ...over } });
+  ({ block, warning: null, lines: [], nav: null, prices: { source: "tws", ts: "2026-12-22T14:40:00-05:00", text: "TWS chain", legs: [], weak: [], ...over } });
 const good = { account: "MGN", limits: ["-1.25"], seen: false };
 
 test("Send waits for the hub's price check and never goes on a block", () => {
@@ -61,4 +61,23 @@ test("no combo has more than four legs, and no leg is lost", () => {
   assert.equal(combos.flatMap((c) => c.legs).length, 7);
   assert.deepEqual(combos.map((c) => c.name), ["Put fly", "Put calendar", "Call diagonal"]);
   assert.equal(combosFor("a14", "SPX put BWB", fly)[0].name, "SPX put BWB");
+});
+
+const sc = (legs: { bid?: number | null; ask?: number | null }[]) => ({ block: null, warning: null, nav: 100_000, lines: [], prices: { source: "tws", ts: null, text: "", legs, weak: [] } }) as unknown as StageCheck;
+const fly = [{ name: "BWB", legs: [{ qty: 1, right: "P", strike: 100, expiry: "20270115" }, { qty: -2, right: "P", strike: 95, expiry: "20270115" }] }];
+
+test("the limit line says where the limit sits, and never guesses without a bid and an ask", () => {
+  const c = sc([{ bid: 2.9, ask: 3.1 }, { bid: 1.9, ask: 2.0 }]);   // now: 3.1 − 3.8 = −0.70 · best: 2.9 − 4.0 = −1.10 · mid −0.90
+  assert.deepEqual([limitLine(fly, ["-0.90"], c).state, limitLine(fly, ["-0.90"], c).text], ["ok", "0.90 credit; the mid is 0.90 credit, filling right now costs 0.70 credit"]);
+  assert.match(limitLine(fly, ["-0.40"], c).text, /worse than the market/);
+  assert.match(limitLine(fly, ["-1.50"], c).text, /will not fill/);
+  assert.equal(limitLine(fly, [""], c).state, "missing");
+  assert.equal(limitLine(fly, ["-0.9"], sc([{ bid: 2.9, ask: null }, { bid: 1.9, ask: 2 }])).state, "missing");
+  assert.equal(limitLine(fly, ["-0.9"], sc([])).state, "missing");
+});
+
+test("the size line counts lots and never shows a share of an unknown account", () => {
+  assert.match(sizeLine(2467, 2, 100_000).text, /\$4,934 can be lost on 2 lots, 4\.9%/);
+  assert.equal(sizeLine(2467, 1, null).state, "missing");
+  assert.equal(sizeLine(null, 1, 100_000).state, "missing");
 });

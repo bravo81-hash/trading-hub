@@ -13,6 +13,15 @@ const ACT: Record<PlanRow["plan"]["act"], Tone> = { exit: "r", close: "a", decid
 const lvl = (l: Level) => (!l ? null : l.past ? "already past" : [l.dn != null ? `↓ ${num(l.dn)}` : null, l.up != null ? `↑ ${num(l.up)}` : null].filter(Boolean).join(" · ") || null);
 const closeText = (c: CloseAt) => `${c.side} ${c.lots ?? ""} @ ${num(c.px, 2)}  (≈ ${pnl(c.total)} total)\n${c.ratio.split(", ").join("\n")}`;
 
+/** One trade's plan editor where only its key is at hand (Today opens it beside the trade). */
+export function EditPlan({ k, onSaved }: { k: string; onSaved: () => void }) {
+  const { refreshTick } = useHub();
+  const { data, err } = useRisk<PlansResp>("/api/risk/plans", {}, refreshTick);
+  const r = data?.plans?.find((p) => p.key === k);
+  if (!r) return <span className="muted">{err ?? data?.why ?? (data ? "This trade has no plan to change." : "Loading the plan…")}</span>;
+  return <Editor r={r} saved={data?.saved[r.key] ?? null} card={r.strategy ? data?.cards?.[r.strategy] ?? null : null} onSaved={onSaved} />;
+}
+
 export default function PlansView() {
   const { account, refreshTick, openDrawer, closeDrawer } = useHub();
   const { data, err, reload } = useRisk<PlansResp>("/api/risk/plans", {}, refreshTick);

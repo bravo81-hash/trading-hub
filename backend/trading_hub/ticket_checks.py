@@ -6,8 +6,10 @@ missing. `missing` is "the hub could not check this", never a pass. Read-only: n
 """
 from __future__ import annotations
 
+from datetime import datetime
+
 from trading_hub import ticket_prices, tickets
-from trading_hub.core import smsf
+from trading_hub.core import clock, smsf
 
 OK, WARN, STOP, MISSING = "ok", "warn", "stop", "missing"
 
@@ -46,6 +48,24 @@ def _verdict(warning: dict | None) -> dict:
     return _line("verdict", "Hub's verdict", WARN if warning["level"] == "stand_aside" else MISSING, warning["text"])
 
 
+def _exit(source: str, symbol: str, strategy: str, combos: list[dict]) -> dict | None:
+    """How the hub will tell him to leave this trade (the trade card its Exit plan will use). None for stocks, whose exit
+    is on the idea itself."""
+    if source != "index":
+        return None
+    from trading_hub.review import signals
+    if strategy not in signals.INDEX_CARDS:
+        return _line("exit", "Exit plan", MISSING, "no trade card for this strategy: the hub won't plan its exit")
+    first = min(str(lg["expiry"]).replace("-", "")[:8] for c in combos for lg in c["legs"])
+    x = signals.index_exits(strategy, symbol, (datetime.strptime(first, "%Y%m%d").date() - clock.us_date()).days)
+    bits = [f"close at +{x['tp']:g}% of margin" if "tp" in x else None,
+            f"stop {x['stop']:g}%".replace("-", "−") + (f" (when VIX/VIX3M closes at {x['stop_term']:g} or more)" if "stop_term" in x else "") if "stop" in x else None,
+            "stop on a close below the short strikes" if x.get("below_shorts") else None,
+            f"out when VIX/VIX3M closes at {x['exit_term']:g} or more" if "exit_term" in x else None,
+            f"out at {x['time_dte']:g} days to expiry" if "time_dte" in x else f"out after {100 * x['time_frac']:.0f}% of its days" if "time_frac" in x else None]
+    return _line("exit", "Exit plan", OK, f"{', '.join(b for b in bits if b)} ({x['card']} card)")
+
+
 def rows(st, body: dict, prices: dict, warning: dict | None, money: dict | None) -> list[dict]:
     """The lines for a new ticket or a close, in the order he reads them."""
     s, closing = st.settings, body.get("closing") is True
@@ -72,7 +92,13 @@ def rows(st, body: dict, prices: dict, warning: dict | None, money: dict | None)
     if money:
         short = money["level"] == "short"
         out.append(_line("cash", "Cash behind it", OK if money["level"] == "ok" else MISSING if not short else STOP if smsf.is_smsf(account) else WARN, money["text"]))
-    return out if closing else [*out, _verdict(warning)]
+    if closing:
+        return out
+    try:
+        leave = _exit(source, symbol, str(body.get("strategy") or ""), combos)
+    except (ValueError, KeyError, TypeError) as e:   # an odd expiry must not hide the other lines
+        leave = _line("exit", "Exit plan", MISSING, f"could not be worked out: {e}"[:120])
+    return [*out, *([leave] if leave else []), _verdict(warning)]
 
 
 def first_stop(lines: list[dict]) -> str | None:

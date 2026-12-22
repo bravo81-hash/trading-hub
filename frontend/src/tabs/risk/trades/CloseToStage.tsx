@@ -1,12 +1,12 @@
-// Close an open trade as a Stage ticket, or look at it in the Desk page's Visual Lab. Used by Session → Manage and by the
-// Risk drawers (22 Dec 2026, from the old separate Index and Stocks pages). It makes a ticket only: Stage still asks for a
+// Close an open trade as a Stage ticket, or look at it in the Desk page's Visual Lab. Used by Today and by the
+// Book drawers (22 Dec 2026, from the old separate Index and Stocks pages). It makes a ticket only: Stage still asks for a
 // tick and the typed symbol, the hub checks the legs against live IBKR holdings, and the order waits in TWS, transmit off.
 import { useHub } from "../../../shell/context";
 import { SendToStage } from "../../index/send";
 import { closingCombos, rootOf, sourceOf } from "../../index/stage";
 import { Meta, TradeGraph, useRisk } from "./data";
 
-export function CloseToStage({ t, demo }: { t: TradeGraph; demo?: boolean }) {
+export function CloseToStage({ t, demo, main }: { t: TradeGraph; demo?: boolean; main?: boolean }) {
   const { openDrawer } = useHub();
   const x = t.trade;
   const source = sourceOf(x.underlying);
@@ -16,14 +16,14 @@ export function CloseToStage({ t, demo }: { t: TradeGraph; demo?: boolean }) {
       note={source === "stocks" ? "Closes the options only: any shares you hold with them stay." : undefined} /> });
   return (
     <span style={{ display: "inline-flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-      <button className="btn amb" disabled={demo} onClick={open}
+      <button className={main ? "go grn" : "btn amb"} disabled={demo} onClick={open}
         title={demo ? "Demo book: there is nothing real to close" : "Check the limits, then make a closing ticket. Stage asks you to confirm it; nothing transmits."}>Close on Stage</button>
       <a className="btn" href={`/desk?vislab=${encodeURIComponent(x.id)}`} title="Open this trade in the Desk page's Visual Lab">Visual Lab</a>
     </span>
   );
 }
 
-/** The same buttons where only the trade's id is at hand (Risk → Plans). */
+/** The same buttons where only the trade's id is at hand (Book › Exit plans). */
 export function CloseTrade({ id }: { id: string }) {
   const { refreshTick } = useHub();
   const g = useRisk<TradeGraph & Meta>(`/api/risk/trades/${encodeURIComponent(id)}`, { range: 10 }, refreshTick);

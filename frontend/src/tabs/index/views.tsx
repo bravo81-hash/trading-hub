@@ -37,7 +37,7 @@ export function PickView() {
       <div className="tiles compact">
         <Tile label="Today (shared verdict)" value={d.verdict?.label ?? null} why="decision not built yet"
           valueClass={({ g: "up", r: "dn", a: "wa" } as Record<string, string>)[d.verdict?.tone ?? ""]}
-          sub={<span title={d.verdict?.why}>same as Session and Index Trades</span>} />
+          sub={<span title={d.verdict?.why}>same as Today and All trades</span>} />
         <Tile label="VIX / VIX3M" value={num(V.term ?? d.ivts, 3)} why="no VIX3M" sub={`A14 needs < 0.90 · ${V.src === "live" ? "live" : V.asof ? `close ${V.asof}` : "last close"}`} />
         <Tile label="VIX9D / VIX" value={num(V.front ?? d.front, 3)} why="no VIX9D" />
         <Tile label="Exit horizon" value={`${exitDays} days`} sub={<select value={exitDays} onChange={(e) => setExit(+e.target.value)}>{[7, 10, 14, 21].map((x) => <option key={x}>{x}</option>)}</select>} />
@@ -52,7 +52,7 @@ export function PickView() {
               {(() => { const k = cardOf(sym, s); return k ? <Pill tone={k.state === "pass" ? "g" : k.state === "fail" ? "r" : "a"}>{`verdict: ${k.state}${k.size ? ` · ${String(k.size).toLowerCase()}` : ""}`}</Pill> : null; })()}</>}
               right={<Tag kind="model" />}>
               {(() => { const k = cardOf(sym, s); return k?.what ? <div className="muted" style={{ fontSize: 11.5, marginBottom: 4 }}
-                title="The day's verdict uses the Index board's card for this strategy (same as Session and Trades). This rule model ranks shapes its own way; its best is shown below as detail.">
+                title="The day's verdict uses the Index board's card for this strategy (same as Today and All trades). This rule model ranks shapes its own way; its best is shown below as detail.">
                 Verdict trade: <b>{k.what}</b> · below: this rule model's own ranking (detail)</div> : null; })()}
               {b ? <>
                 <div style={{ display: "flex", justifyContent: "space-between", cursor: "pointer" }} onClick={() => openDrawer({ wide: true, title: b.label, sub: "model at the exit horizon", body: <CandDetail c={b} /> })}>

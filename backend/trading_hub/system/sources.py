@@ -1,4 +1,4 @@
-"""11 Dec 2026 (Bhavik): Settings → System → Data sources. Every data source the hub reads, with its provider, when it
+"""11 Dec 2026 (Bhavik): System → Data sources. Every data source the hub reads, with its provider, when it
 was last refreshed (ET and Melbourne), the date its data is for (`as_of`), a plain status and the update step that
 refreshes it. Progress comes from the update runner (system.update): overall done/total plus each step's own share.
 
@@ -23,19 +23,19 @@ ROWS: list[tuple[str, str, str, str | None, str | None, str]] = [
     ("one_report", "ONE report", "File", "positions", "one_report", "ONE Summary/Detail export · Positions ↔ ONE"),
     ("ibkr_risk", "Greeks & margin", "TWS", "risk", "ibkr_risk", "Risk, Desk"),
     ("risk_marks", "Option marks", "TWS", "risk", "risk_marks", "Risk marks, P&L"),
-    ("ibkr_pnl", "Today's P&L / NAV", "TWS", "pnl", "ibkr_pnl", "Risk → P&L"),
+    ("ibkr_pnl", "Today's P&L / NAV", "TWS", "pnl", "ibkr_pnl", "Book → P&L"),
     ("ibkr_flex", "IBKR statements", "Flex", "flex", "ibkr_flex", "P&L history, deposits"),
     ("index_chain", "Index chain SPX · RUT · VIX", "TWS", "index_chain", "index_chain", "Index A14, F49, board, live VIX gates"),
     ("fly_chains", "FLY chains", "TWS", "fly_chains", None, "Index FLY cards, strategy map"),
-    ("held_chains", "Held stocks' chains", "TWS", "held_chains", "yahoo_chains", "Stocks → Held & rolls, Chains chip"),
-    ("expected", "Expected moves", "TWS", "expected", None, "Market → Volatility"),
-    ("stocks_bars", "Stock candles & Ideas", "TWS", "find", "stocks_bars", "Stocks → Ideas, ticker drawer candles"),
+    ("held_chains", "Held stocks' chains", "TWS", "held_chains", "yahoo_chains", "Book → Stocks held, Chains chip"),
+    ("expected", "Expected moves", "TWS", "expected", None, "Ideas → Market → Expected moves"),
+    ("stocks_bars", "Stock candles & Ideas", "TWS", "find", "stocks_bars", "Ideas → Stocks → Ideas, ticker drawer candles"),
     ("yahoo", "Index & VIX closes", "Yahoo", "market", "yahoo", "Market, regime strip, readiness, 200-day"),
     ("cboe", "CBOE indexes", "CBOE", "market", "cboe", "VIX term structure, SKEW, closes"),
-    ("breadth", "Breadth", "Yahoo", "market", "breadth", "Market → Breadth, heads-up"),
+    ("breadth", "Breadth", "Yahoo", "market", "breadth", "Ideas → Market → Breadth, heads-up"),
     ("members", "Index members", "Web", "market", "members", "Breadth universe"),
-    ("macro", "Macro bars", "Yahoo", "macro", None, "Stocks → Macro"),
-    ("heads", "Heads-up", "Web", "heads", None, "Desk → Heads-up: events, futures, leaders"),
+    ("macro", "Macro bars", "Yahoo", "macro", None, "Ideas → Market → Macro ETFs"),
+    ("heads", "Heads-up", "Web", "heads", None, "Today → Book and events: events, futures, leaders"),
     ("forexfactory", "Forex Factory calendar", "Web", "market", "forexfactory", "Economic calendar"),
     ("tradingview_cal", "TradingView calendar", "Web", "market", "tradingview_cal", "Economic calendar"),
     ("fed_fomc", "Fed FOMC dates", "Web", "market", "fed_fomc", "Event gates"),

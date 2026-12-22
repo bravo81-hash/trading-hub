@@ -160,7 +160,7 @@
   where: {stocks: [itm_diag], held: [rolls]}
   hub_rule:
     status: judgement
-    basis: Stocks structurer card and the roll monitor (Held & rolls)
+    basis: Stocks structurer card and the roll monitor (Stocks held → Rolls & hedges)
     entry: Structurer builds a LEAPS long call and an ITM short call; friction is gated against the debit; ex-dividend check on the short.
     target: Collect the short call's time value, roll after roll.
     defense: Roll the short when 10-20% of the collected time value is left, or at 5-7 DTE (roll monitor).

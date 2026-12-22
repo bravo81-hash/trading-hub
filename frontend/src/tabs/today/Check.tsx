@@ -1,4 +1,4 @@
-// Session step 1: the go / no-go verdict, the checks it is built from, and three daily pictures (SPX with a one-week
+// Today › Go / no-go: the verdict, the checks it is built from, and three daily pictures (SPX with a one-week
 // VIX band, the two ratio gates, the VIX curve). The verdict is worked out by the backend (session/check.py), never typed.
 import type * as echarts from "echarts";
 import { useMemo } from "react";
@@ -6,9 +6,15 @@ import { Chart } from "../../ui/Chart";
 import { EnginePill, Info, Missing, Pill, Tag } from "../../ui/components";
 import type { Tone } from "../../ui/components";
 import { num } from "../../ui/fmt";
+import { refreshSteps } from "../../shell/line";
+import { viewOf } from "../../shell/nav";
+import { startRefresh } from "../../shell/Refresh";
+import { useLine } from "../../shell/useLine";
+import { useHub } from "../../shell/context";
 import { go } from "../../ui/route";
 import { tok, type J } from "../market/data";
-import { next, useStepKeys } from "./common";
+import { Foot } from "./ctx";
+import { useStepKeys } from "./keys";
 
 const MARK: Record<string, { s: string; c: string }> = { ok: { s: "✓", c: "up" }, warn: { s: "!", c: "wa" }, fail: { s: "✕", c: "dn" }, missing: { s: "?", c: "muted" } };
 const sizeTone = (s: string | null | undefined): Tone => (!s ? "n" : s === "Full size" ? "g" : s === "Stand aside" ? "r" : s.startsWith("Unknown") ? "n" : "a");
@@ -26,11 +32,16 @@ const SHORT: Record<string, string> = { "Full size": "Full", "Half size": "Half"
 
 export function Check({ q }: { q: { data: J | null; err: string | null; loading: boolean; reload: () => void } }) {
   const d: J = q.data;
-  useStepKeys({ Enter: () => next("check"), R: q.reload }, [q.reload]);
+  const { line } = useLine();
+  const { account } = useHub();
+  // Checking again only means something on fresh quotes: read what is old first, then the page reloads by itself.
+  const { steps, fixes } = refreshSteps(line, viewOf("today/check")!.needs);
+  const again = () => (fixes ? void startRefresh({ steps, account }) : q.reload());
+  useStepKeys({ R: again }, [fixes, steps.join(), account, q.reload]);
   if (!d) return <div className="panel"><Missing why={q.err ?? "loading"} /> {q.err ?? "Running the checks…"}</div>;
   const v = d.verdict;
   return (
-    <div className="sx-body" style={{ gridTemplateColumns: "380px minmax(0, 1fr)", gridTemplateRows: "minmax(0, 1fr) auto" }}>
+    <div className="td-body" style={{ gridTemplateColumns: "minmax(270px, 330px) minmax(0, 1fr)", gridTemplateRows: "minmax(0, 1fr) auto" }}>
       <div style={{ display: "flex", flexDirection: "column", gap: 10, minHeight: 0 }}>
         <div className={`sx-verdict ${v.tone}`}>
           <div className="l">Today's verdict</div>
@@ -54,7 +65,7 @@ export function Check({ q }: { q: { data: J | null; err: string | null; loading:
               ) : <span className="sx-pills"><EnginePill e={f.engine} /><FamPill f={f} v={v} /></span>}
             </div>
           ))}
-          {!d.families?.length && <div className="muted"><Missing why="readiness not computed" /> No per-structure sizes (Market readiness).</div>}
+          {!d.families?.length && <div className="muted"><Missing why="readiness not computed" /> No size per strategy yet: the readings behind it are missing.</div>}
         </div>
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gridTemplateRows: "auto auto auto minmax(0, 1fr)", gap: 10, minHeight: 0 }}>
@@ -68,12 +79,10 @@ export function Check({ q }: { q: { data: J | null; err: string | null; loading:
         ))}
         <Pictures c={d.charts} />
       </div>
-      <div className="sx-next" style={{ gridColumn: "1 / 3" }}>
-        <span className="keys"><span className="k">Enter</span> next · <span className="k">1</span>–<span className="k">4</span> jump to a step · <span className="k">R</span> re-check · click a check to open its tab</span>
-        <span style={{ flex: 1 }} />
-        <button className="btn" onClick={q.reload}>{q.loading ? "Checking…" : "Re-check now"}</button>
-        <button className="go" onClick={() => next("check")}>Next: manage open trades →</button>
-      </div>
+      <div style={{ gridColumn: "1 / 3" }}><Foot>
+        <button className={fixes ? "go grn" : "btn"} onClick={again} title={fixes ? "Some of these checks stand on old readings. This reads them again, then checks." : "Every reading is current: work the checks out again."}>{fixes ? "⟳ Refresh what's old, then check again" : q.loading ? "Checking…" : "Check again"}</button>
+        <span className="note">Click a check to open its page</span>
+      </Foot></div>
     </div>
   );
 }
@@ -111,7 +120,7 @@ function Pictures({ c }: { c: J }) {
     };
     return { spx, ratios, curve };
   }, [c]);
-  if (!opts) return <div className="panel" style={{ gridColumn: "1 / 4" }}><Missing why={c?.error ?? "no market history"} /> No market history for the pictures yet (Market → refresh).</div>;
+  if (!opts) return <div className="panel" style={{ gridColumn: "1 / 4" }}><Missing why={c?.error ?? "no market history"} /> No market history for the pictures yet (press Refresh).</div>;
   const box = (title: string, right: string, o: echarts.EChartsOption) => (
     <div className="panel" style={{ display: "flex", flexDirection: "column", minHeight: 0 }}>
       <div className="ph" style={{ marginBottom: 2 }}><h3>{title}</h3><span className="muted" style={{ fontSize: 11.5 }}>{right}</span></div>

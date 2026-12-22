@@ -46,7 +46,7 @@ export function Rolls({ bump }: { bump: unknown }) {
       <Err e={roll.err} title="Roll monitor not loaded" />
       <Panel title="Short-call roll monitor" info="Re-prices each held ITM diagonal's short call: time value left (mid minus intrinsic) against what was collected. Roll at 10-20% left or 5-7 days. Roll pays? = the structurer's new short as the roll: credit ÷ capital at risk (LEAPS fill − short fill) ÷ months added must be at least 1% a month, else close or hold (judgement, warning only). Look-only: it never places the roll."
         right={<span style={{ display: "flex", gap: 6, alignItems: "center" }}><Tag kind="heuristic" /><Fresh src="ibkr_positions" label="Positions" /><Fresh src="yahoo_chains" label="Chains" /></span>}>
-        <FitTable columns={cols} rows={rows} rowKey={(r) => r.ticker} missingWhy={roll.data?.status === "missing" ? "press Find ideas on Stocks → Ideas first" : (roll.err ?? "loading")}
+        <FitTable columns={cols} rows={rows} rowKey={(r) => r.ticker} missingWhy={roll.data?.status === "missing" ? "press Find ideas on Ideas → Stocks first" : (roll.err ?? "loading")}
           empty="No held ITM-diagonal short calls found in your positions." onRowClick={(r) => openDrawer({
             title: <>{r.ticker} <Pill tone={rollTone(r.monitor?.state)}>{r.monitor?.state ?? "n/a"}</Pill></>, sub: r.source,
             body: <>

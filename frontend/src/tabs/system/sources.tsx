@@ -15,7 +15,7 @@ export type SourceRow = {
   last: When; as_of: string | null; status: Status; detail?: string | null; refreshing: boolean; step_state: string | null; pct: number | null;
 };
 type Prog = { running: boolean; done: number; total: number; pct: number; current: string | null; current_label: string | null; steps: Record<string, number | null>; source?: string | null; started?: string | null; finished?: string | null };
-export type SourcesPayload = { sources: SourceRow[]; counts: Record<string, number>; progress: Prog; now: When; last_session: string; next_auto: When; session: string };
+export type SourcesPayload = { sources: SourceRow[]; counts: Record<string, number>; progress: Prog; now: When; last_session: string; next_auto: When; auto?: { timer: boolean; text: string }; session: string };
 
 const TONE: Record<string, Tone> = { ok: "g", warn: "a", bad: "r", dim: "n" };
 const PROV: Record<string, string> = { TWS: "prov-tws", Yahoo: "prov-yahoo", CBOE: "prov-cboe", Flex: "prov-flex", File: "prov-file", Web: "prov-web" };
@@ -81,8 +81,8 @@ export function DataSources({ demo }: { demo?: SourcesPayload | null }) {
         <div className="panel kpi"><div className="lab">Fresh</div><div className="val up">{c.fresh ?? 0}<span className="ds-of"> / {rows.length}</span></div><div className="sub">optional {c.optional ?? 0}</div></div>
         <div className="panel kpi" title="Daily data older than the last finished session, or older than its limit in the session"><div className="lab">Behind / stale</div><div className={`val ${warn ? "wa" : "up"}`}>{warn}</div><div className="sub">last session {asOfText(data.last_session)}</div></div>
         <div className="panel kpi" title="Failed on its last try, or never fetched on this hub"><div className="lab">Failed / never</div><div className={`val ${bad ? "dn" : "up"}`}>{bad}</div><div className="sub">{c.failed ?? 0} failed · {c.never ?? 0} never</div></div>
-        <div className="panel kpi" title="The hub refreshes by itself on start, on the first TWS connect, 5 min after the close and on its timer"><div className="lab">Next automatic</div>
-          <div className="val ds-when">{data.next_auto ? data.next_auto.et : "off"}</div><div className="sub">{data.next_auto ? data.next_auto.mel : "timer off in Settings"}</div></div>
+        <div className="panel kpi" title={data.auto?.text}><div className="lab">Next automatic</div>
+          <div className="val ds-when">{data.next_auto ? data.next_auto.et : "No timer"}</div><div className="sub">{data.next_auto ? data.next_auto.mel : "the rest waits for you"}</div></div>
         <div className="panel kpi ds-all">
           <div className="ds-allhead">
             <div className="lab">Refresh all <Info text="Quick: everything that changes in a session (about 2 min). Everything adds expected moves and Find ideas (about 20 min). TWS steps run one at a time; web sources alongside." /></div>

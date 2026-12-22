@@ -30,6 +30,7 @@ from trading_hub.core.tws import TwsService, port_mode
 from trading_hub.market import service as market_service
 from trading_hub.market.store import Store as MarketStore
 from trading_hub.review import signals_loop
+from trading_hub.session import service as session_service
 from trading_hub.session.check import paused
 from trading_hub.system import update
 
@@ -132,6 +133,7 @@ def shell() -> dict:
         "melbourne": t.astimezone(clock.MELBOURNE).strftime("%H:%M"),
         "session": clock.session_phase(t),
         "minutes_to_last_hour": clock.minutes_to_last_hour(t),
+        "clock": session_service.window(t),   # 23 Dec: the one clock and countdown, in the top bar
         "account": s.get("app", {}).get("default_account", "MGN"),
         "accounts": sorted(accounts),  # aliases only, never IDs
         "tws": tws,

@@ -1,4 +1,4 @@
-// Heads-up (D5), shown in Session → Brief: events, overnight futures and VX, leader spillover, the 11 stress signals, feed health.
+// Heads-up (D5), shown in Today → Book and events: events, overnight futures and VX, leader spillover, the 11 stress signals, feed health.
 // Information only: nothing here sizes, gates or ranks.
 import { useState } from "react";
 import { postJSON } from "../../ui/api";
@@ -13,7 +13,7 @@ type View = "events" | "stress" | "hours";
 const VIEWS: { id: View; label: string }[] = [{ id: "events", label: "Events" }, { id: "stress", label: "Stress & leaders" }, { id: "hours", label: "Top 10 out of hours" }];
 const TOP = ["CPI", "FOMC", "Payrolls", "Election"];
 
-/** Session → Brief's right panel (was Desk → Heads-up). The event and stress levels are in the shell's context strip;
+/** Today → Book and events's right panel (was Desk → Heads-up). The event and stress levels are in the shell's context strip;
  * this panel holds the lists behind them, one view at a time, so the Brief fits one screen. */
 export function HeadsUpPanel() {
   const h = useGet("/api/desk/heads");

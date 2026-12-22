@@ -4,17 +4,17 @@
 import { useEffect, useRef, useState } from "react";
 import { postJSON } from "../../ui/api";
 import { Banner, Tag } from "../../ui/components";
-import { go } from "../../ui/route";
+import { goWith } from "../../ui/route";
 import { useHub } from "../../shell/context";
 import { useGet, type J } from "../market/data";
-import { parseLimit, sendBlock, startLimits, type Combo, type StageCheck } from "./stage";
+import { limitLine, parseLimit, sendBlock, sizeLine, startLimits, type CheckLine, type Combo, type StageCheck } from "./stage";
 
 const RECHECK_MS = 60_000;
 
-/** The shared verdict on this NEW trade, beside Send and on its ticket: red when the hub says Stand aside (or a VIX gate
+/** The shared verdict on this NEW trade, on its ticket: red when the hub says Stand aside (or a VIX gate
  *  fails), amber when the verdict can't be read. It only warns: the ticket can still go (his choice, 22 Dec 2026). */
-function Verdict({ w, blocked }: { w: J; blocked?: boolean }) {
-  return w.level === "stand_aside" ? <Banner tone="r" title={w.text}>{blocked ? null : "You can still send it."}</Banner> : <Banner tone="a" title={w.text} />;
+function Verdict({ w }: { w: J }) {
+  return w.level === "stand_aside" ? <Banner tone="r" title={w.text}>You can still send it.</Banner> : <Banner tone="a" title={w.text} />;
 }
 
 export function EntryWarning({ source, symbol, strategy, account, saved }: { source: string; symbol: string; strategy: string | null; account: string; saved?: J | null }) {
@@ -29,14 +29,29 @@ export function WeakLegs({ weak }: { weak: string[] }) {
   return <Banner tone="a" title={`Not a live bid/ask on ${weak.length} leg${weak.length > 1 ? "s" : ""}: the limit is a guess`}>{weak.join(" · ")}</Banner>;
 }
 
-export function SendToStage({ combos, symbol, account, strategy, name, source = "index", bare, closing, note }: { combos: Combo[]; symbol: string; account: string; strategy: string; name: string; source?: "index" | "stocks"; bare?: boolean; closing?: boolean; note?: string }) {
-  const { refreshTick } = useHub();
+const MARK: Record<CheckLine["state"], { s: string; c: string }> = { ok: { s: "✓", c: "up" }, warn: { s: "!", c: "wa" }, stop: { s: "✕", c: "dn" }, missing: { s: "?", c: "wa" }, info: { s: "•", c: "muted" } };
+const CHECK_ORDER = ["prices", "limit", "size", "cash", "clash", "smsf", "legs", "account", "exit", "verdict"];
+
+/** What was checked about this ticket, one line each, in the order he reads them. ✕ stops it, ! and ? are his to weigh. */
+function CheckList({ lines }: { lines: CheckLine[] }) {
+  const at = (x: CheckLine) => (CHECK_ORDER.indexOf(x.id) + 1 || CHECK_ORDER.length + 1);
+  return (
+    <div className="ckl">
+      {[...lines].sort((a, b) => at(a) - at(b)).map((x) => (
+        <div key={x.id} className={`ck-${x.state}`}><b className={MARK[x.state].c} aria-label={x.state}>{MARK[x.state].s}</b><span className="muted">{x.label}</span>
+          <span>{x.text}{x.id === "verdict" && x.state === "warn" ? ". You can still send it." : ""}</span></div>))}
+    </div>
+  );
+}
+
+export function SendToStage({ combos, symbol, account, strategy, name, source = "index", bare, closing, note, maxLoss }: { combos: Combo[]; symbol: string; account: string; strategy: string; name: string; source?: "index" | "stocks"; bare?: boolean; closing?: boolean; note?: string; maxLoss?: number | null }) {
+  const { refreshTick, closeDrawer } = useHub();
   const [lots, setLots] = useState(1);
   const [typed, setTyped] = useState<Record<number, string>>({});   // only what he typed: the rest follows the hub's quotes
   const [seen, setSeen] = useState(false);
   const [check, setCheck] = useState<StageCheck | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [msg, setMsg] = useState<{ tone: "g" | "r"; text: string } | null>(null);
+  const [msg, setMsg] = useState<{ tone: "g" | "r"; text: string; id?: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);   // state alone lets a fast double click through before the re-render
   const key = `${name}|${account}|${combos.map((c) => `${c.name}:${c.legs.map((l) => `${l.qty}${l.strike}${l.right}${l.expiry}`).join(",")}`).join("|")}`;
@@ -61,7 +76,7 @@ export function SendToStage({ combos, symbol, account, strategy, name, source = 
     inFlight.current = true;
     setBusy(true);
     postJSON<J>("/api/stage/tickets", { ...body, combos: combos.map((c, i) => ({ name: c.name, legs: c.legs, limit: parseLimit(limits[i]) })) })
-      .then((t) => setMsg({ tone: "g", text: t.duplicate ? `Already on Stage as ticket #${t.id}: no second ticket was made.` : `Ticket #${t.id} is on Stage, waiting for your confirm there.` }))
+      .then((t) => { window.dispatchEvent(new Event("hub:badges")); setMsg({ tone: "g", id: t.id, text: t.duplicate ? `Already on Stage as ticket #${t.id}: no second ticket was made.` : `Ticket #${t.id} is on Stage. It waits for your confirm.` }); })
       .catch((e) => setMsg({ tone: "r", text: e.message }))
       .finally(() => { inFlight.current = false; setBusy(false); });
   };
@@ -78,17 +93,16 @@ export function SendToStage({ combos, symbol, account, strategy, name, source = 
         </div>
       ))}
       </div>
-      {check && !check.block && <p className="muted" style={{ fontSize: 12, margin: "6px 0 0" }}>{check.prices.text}</p>}
+      {check ? <CheckList lines={[...check.lines, limitLine(combos, limits, check), ...(closing || maxLoss === undefined ? [] : [sizeLine(maxLoss, lots, check.nav)])]} />
+        : <p className="muted" style={{ fontSize: 12, margin: "6px 0 0" }}>{err ? `Not checked: ${err}` : "Checking prices, clashes and the verdict…"}</p>}
       {check && !check.block && check.prices.weak.length > 0 && <>
         <WeakLegs weak={check.prices.weak} />
         <label style={{ display: "flex", gap: 6, fontSize: 12.5 }}><input type="checkbox" checked={seen} onChange={(e) => setSeen(e.target.checked)} />I have checked this limit against TWS.</label>
       </>}
-      {check?.cash && !check.block && (check.cash.level === "ok" ? <p className="muted" style={{ fontSize: 12, margin: "6px 0 0" }}>{check.cash.text}</p> : <Banner tone="a" title={check.cash.text} />)}
-      {check?.warning && <Verdict w={check.warning} blocked={!!check.block} />}
       <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
         <button className="btn primary" onClick={send} disabled={!!why || busy} title={why ?? undefined}>{busy ? "Sending…" : "Send to Stage"}</button>
         {why && <span className="muted" style={{ fontSize: 12, alignSelf: "center" }}>{why}</span>}
-        {msg?.tone === "g" && <button className="btn" onClick={() => go("stage")}>Open Stage</button>}
+        {msg?.tone === "g" && <button className="go grn" onClick={() => { closeDrawer(); goWith("today", "ticket", { id: String(msg.id) }); }}>Confirm it now →</button>}
       </div>
       {msg && <Banner tone={msg.tone} title={msg.text} />}
       <p className="muted" style={{ fontSize: 12, marginBottom: 0 }}>{note ? `${note} ` : ""}Makes a ticket only. Stage asks you to tick a box and type {symbol}; the order is then created in TWS with transmit off ({account}).</p>

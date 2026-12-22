@@ -45,7 +45,7 @@ def get_line() -> dict:
     return dataline.payload(state.get())
 
 
-@router.get("/sources")  # 11 Dec: Settings → System → Data sources
+@router.get("/sources")  # 11 Dec: System → Data sources
 def get_sources() -> dict:
     from trading_hub.system import sources
     return sources.payload(state.get())

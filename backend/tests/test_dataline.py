@@ -264,6 +264,16 @@ def test_the_smsf_line_and_the_verdict_line():
     assert ticket_checks._verdict({"level": "unknown", "text": "x"})["state"] == "missing" and ticket_checks._verdict(None)["state"] == "ok"
 
 
+def test_the_exit_line_is_the_trade_card_the_plan_will_use():
+    b = _body(_chains())
+    a14 = _lines(b)["exit"]
+    assert a14["state"] == "ok" and "+7% of margin" in a14["text"] and "7 days to expiry" in a14["text"] and "A14 card" in a14["text"]
+    assert "0.95" in a14["text"]                                          # SPX: the stop only counts in a stressed curve
+    assert "short strikes" in _lines({**b, "strategy": "f49"})["exit"]["text"]
+    assert _lines({**b, "strategy": "something"})["exit"]["state"] == "missing"
+    assert "exit" not in _lines({**b, "closing": True})
+
+
 def test_the_account_and_unreadable_legs_are_named():
     b = _body(_chains())
     assert _lines({**b, "account": "All"})["account"]["state"] == "stop"

@@ -10,7 +10,44 @@ export type StageCheck = {
   warning: { level: string; text: string } | null;
   cash?: { level: "ok" | "short" | "unknown"; text: string } | null;   // the cash behind a lone short put
   prices: { source: "tws" | "yahoo" | "demo" | "marks" | "none"; ts: string | null; text: string; legs: Quote[]; weak: string[] };
+  lines: CheckLine[];   // what the hub checked, in reading order (ticket_checks.py)
+  nav: number | null;   // this account's own net value in US$, or null: never another account's
 };
+/** One line of the list beside Send. `info`: a fact to weigh, no rule behind it. */
+export type CheckLine = { id: string; label: string; state: "ok" | "warn" | "stop" | "missing" | "info"; text: string };
+
+const cr = (x: number) => (x === 0 ? "even" : `${Math.abs(x).toFixed(2)} ${x > 0 ? "debit" : "credit"}`);
+
+/** Where the typed limit sits in the market: between the mid and the price he would get right now, or outside both sides.
+ *  A leg without a bid and an ask means it can't be compared, and says so. */
+export function limitLine(combos: Combo[], limits: string[], check: StageCheck): CheckLine {
+  const line = (state: CheckLine["state"], text: string): CheckLine => ({ id: "limit", label: "Your limit", state, text });
+  const n = combos.reduce((s, c) => s + c.legs.length, 0), q = check.prices.legs;
+  if (q.length !== n) return line("missing", "can't be compared: the hub has no quotes for these legs");
+  let at = 0;
+  const parts: { state: CheckLine["state"]; text: string }[] = combos.map((c, i) => {
+    const legs = c.legs.map((l, k) => ({ qty: l.qty, ...q[at + k] })), who = combos.length > 1 ? `${c.name}: ` : "", L = parseLimit(limits[i]);
+    at += c.legs.length;
+    if (L == null) return { state: "missing" as const, text: `${who}no limit typed` };
+    if (legs.some((l) => l.bid == null || l.ask == null)) return { state: "missing" as const, text: `${who}can't be compared: a leg has no bid and ask` };
+    const sum = (f: (l: (typeof legs)[number]) => number) => Math.round(legs.reduce((s, l) => s + l.qty * f(l), 0) * 100) / 100;
+    const now = sum((l) => (l.qty > 0 ? l.ask! : l.bid!)), best = sum((l) => (l.qty > 0 ? l.bid! : l.ask!)), mid = Math.round(((now + best) / 2) * 100) / 100;
+    if (L > now + 0.005) return { state: "warn" as const, text: `${who}${cr(L)} is worse than the market: it would fill at once at about ${cr(now)}` };
+    if (L < best - 0.005) return { state: "warn" as const, text: `${who}${cr(L)} is better than anyone offers (${cr(best)}): it will not fill` };
+    return { state: "ok" as const, text: `${who}${cr(L)}; the mid is ${cr(mid)}, filling right now costs ${cr(now)}` };
+  });
+  const worst = parts.some((p) => p.state === "warn") ? "warn" : parts.some((p) => p.state === "missing") ? "missing" : "ok";
+  return line(worst, parts.map((p) => p.text).join(" · "));
+}
+
+/** What can be lost, in dollars and as a share of this account. A fact, not a rule: the rules are the hub's own lines. */
+export function sizeLine(maxLoss: number | null | undefined, lots: number, nav: number | null | undefined): CheckLine {
+  const line = (state: CheckLine["state"], text: string): CheckLine => ({ id: "size", label: "Size", state, text });
+  if (maxLoss == null || !Number.isFinite(maxLoss)) return line("missing", "the largest loss is not known for this trade");
+  const all = Math.abs(maxLoss) * lots, usd = `$${Math.round(all).toLocaleString("en-US")}`, n = `${lots} lot${lots > 1 ? "s" : ""}`;
+  if (nav == null || !(nav > 0)) return line("missing", `at most ${usd} can be lost on ${n}; the account's value has not been read, so no share of it`);
+  return line("info", `at most ${usd} can be lost on ${n}, ${((100 * all) / nav).toFixed(1)}% of this account`);
+}
 
 /** Net of the legs' mids (+ debit, − credit), or null when any leg has no mid: a missing price is never zero. */
 export const net = (legs: { qty: number; mid?: number | null }[]) =>
