@@ -150,7 +150,7 @@ def test_update_bars_asks_only_for_the_names_that_are_behind(client, monkeypatch
     from trading_hub.stocks.service import settings_for
     S = settings_for(state.get().settings)
     monkeypatch.setattr(QS, "watchlists", lambda: {"Mine": ["NVDA", "PFE", "BRK.B"]})
-    monkeypatch.setattr(clock, "session_phase", lambda t: "closed")
+    monkeypatch.setattr(clock, "latest_bar_date", lambda now=None: (nyse.last_completed_session(), False))
     now = demo.random_walk(seed=5, start=80)
     now.index = pd.bdate_range(end=pd.Timestamp(nyse.last_completed_session()), periods=len(now))
     for t in ("SPY", "NVDA"):
@@ -166,6 +166,71 @@ def test_update_bars_asks_only_for_the_names_that_are_behind(client, monkeypatch
     d = client.post("/api/stocks/screen/update", json={"lists": ["Mine"]}, headers=H).json()
     assert asked == [(["PFE", "BRK-B"], "free")]
     assert (d["asked"], d["updated"], d["late"]) == (2, 1, ["BRK.B"])
+
+
+def test_a_bar_saved_before_the_close_is_not_the_close(client, monkeypatch):
+    """BUG-30: Find ideas at 15:50 ET saves the day's bar as it stands. After the close it must read as early, lose to a
+    finished bar of the same day, and be asked for again by Update bars."""
+    from datetime import datetime
+    from types import SimpleNamespace
+
+    import pandas as pd
+
+    from trading_hub.stocks import data as D
+    from trading_hub.stocks import demo, exits
+    from trading_hub.stocks import quick_screen as QS
+    from trading_hub.stocks.service import settings_for
+    S = settings_for(state.get().settings)
+    monkeypatch.setattr(QS, "watchlists", lambda: {"Mine": ["NVDA"]})
+    day, et = pd.Timestamp("2026-12-21"), clock.now_et().tzinfo
+
+    def at(h, m):
+        return datetime(2026, 12, 21, h, m, tzinfo=et)
+    early = demo.random_walk(seed=5, start=80)
+    early.index = pd.bdate_range(end=day, periods=len(early))
+    final = early.copy()
+    final.iloc[-1, final.columns.get_loc("Close")] += 5
+    scan = {"res": SimpleNamespace(frames={"NVDA": early, "SPY": early}, source_by_ticker={}), "fetched_at": at(15, 50).timestamp()}
+    assert not D.saved_before_close(early, scan["fetched_at"], at(15, 55))        # still forming: that is all there is
+    assert D.saved_before_close(early, scan["fetched_at"], at(16, 1))
+    assert not D.saved_before_close(early, at(16, 5).timestamp(), at(16, 6))      # nothing better to ask for yet
+    assert D.saved_before_close(early, at(16, 5).timestamp(), at(16, 20))         # Yahoo runs 15 minutes late
+    assert D.scan_fetched_at({"projected": True}, "NVDA") == 0.0                  # a run saved before this fix
+    assert D.scan_fetched_at({"projected": False}, "NVDA") is None
+
+    monkeypatch.setattr(clock, "now_et", lambda now=None: now or at(20, 0))
+    got = QS.saved_bars(_NoStore(), S, ["NVDA"], scan)
+    assert got["NVDA"].attrs["before_close"] and "before_close" not in early.attrs
+    d = QS.screen(_NoStore(), S, ["Mine"], scan=scan)
+    assert d["before_close"] == ["NVDA"] and d["rows"][0]["before_close"] and d["sessions_behind"] == 0
+
+    def load(_S, tickers, mode=None):
+        for t in tickers:
+            D.write_cache(S, "yfinance", t, final)
+        D.mark_fetched(S, "yfinance", tickers, at(19, 59).timestamp())
+    assert QS.update(_NoStore(), S, ["Mine"], scan, load) == {"status": "ok", "asked": 2, "updated": 2, "late": []}
+    d = QS.screen(_NoStore(), S, ["Mine"], scan=scan)
+    assert d["before_close"] == [] and d["rows"][0]["close"] == round(float(final["Close"].iloc[-1]), 2)
+    assert exits.bars_for("NVDA", scan, S, None)["Close"].iloc[-1] == final["Close"].iloc[-1]
+
+
+class _NoStore:
+    def query(self, *_a):
+        return []
+
+
+def test_a_held_stock_is_judged_on_the_newest_bars_not_the_last_scan(client):
+    from types import SimpleNamespace
+
+    from trading_hub.stocks import data as D
+    from trading_hub.stocks import demo, exits
+    from trading_hub.stocks.service import settings_for
+    S = settings_for(state.get().settings)
+    new = demo.random_walk(seed=5, start=80)
+    scan = {"res": SimpleNamespace(frames={"NVDA": new.iloc[:-4]}, source_by_ticker={}), "fetched_at": 1.0}
+    assert len(exits.bars_for("NVDA", scan, S, None)) == len(new) - 4
+    D.write_cache(S, "tws", "NVDA", new)
+    assert exits.bars_for("NVDA", scan, S, None).index[-1] == new.index[-1]
 
 
 def test_quick_screen_follows_the_shared_jade_gate_and_the_last_ideas():

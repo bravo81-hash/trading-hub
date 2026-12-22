@@ -13,15 +13,19 @@ own average, so the units cancel out.
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pandas as pd
+
+from trading_hub.core import calendar as nyse
+from trading_hub.core import clock
 
 from .paths import cache_dir
 from .timeutil import now_et
@@ -91,6 +95,85 @@ def write_cache(settings: dict, source: str, ticker: str, df: pd.DataFrame) -> P
 def cache_age_days(settings: dict, source: str, ticker: str) -> float | None:
     files = _cache_files(settings, source, ticker)
     return (time.time() - files[0].stat().st_mtime) / 86400 if files else None
+
+
+# ---------------------------------------------------------------- was the newest bar finished when it was saved? (BUG-30)
+# A Find ideas run in the last hour saves today's bar as it stands at, say, 15:50 ET. After the close that bar carries the
+# right date and the wrong close, so its date alone can't say it is up to date.
+BAR_SETTLE = 15 * 60     # seconds after the close before a free source's daily bar is final
+
+
+def _fetched_file(settings: dict, source: str) -> Path:
+    return _cache_path(settings, source, "x").with_name("_fetched.json")
+
+
+def fetch_marks(settings: dict, source: str) -> dict:
+    try:
+        return json.loads(_fetched_file(settings, source).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def mark_fetched(settings: dict, source: str, tickers: Iterable[str], at: float) -> None:
+    """Remember when these names were last asked for (the start of the download). The file time can't say it: the Yahoo
+    cache keeps the time of its last full download there."""
+    f = _fetched_file(settings, source)
+    tmp = f.with_suffix(".tmp")
+    try:
+        tmp.write_text(json.dumps({**fetch_marks(settings, source), **{t: round(at) for t in tickers}}), encoding="utf-8")
+        os.replace(tmp, f)
+    except OSError:      # never lose a scan over this: the bars then read as saved earlier, and are asked for again
+        pass
+
+
+def fetched_at(settings: dict, source: str, ticker: str, marks: dict | None = None) -> float | None:
+    got = (fetch_marks(settings, source) if marks is None else marks).get(ticker)
+    if got is not None:
+        return float(got)
+    files = _cache_files(settings, source, ticker)
+    return files[0].stat().st_mtime if files else None
+
+
+def scan_fetched_at(scan: dict | None, ticker: str) -> float | None:
+    """When a Find ideas run asked for this name's bars. 0 (before any close) when the run fell back to old cached bars, or
+    when a run saved before 22 Dec 2026 has no time but projected its volume: the session was open. None = nothing says
+    the bars were early."""
+    b = scan or {}
+    if (getattr(b.get("res"), "source_by_ticker", None) or {}).get(ticker, "").endswith("cache"):
+        return 0.0
+    return b.get("fetched_at") if b.get("fetched_at") is not None else 0.0 if b.get("projected") else None
+
+
+def saved_before_close(df: pd.DataFrame, fetched: float | None, now=None) -> bool:
+    """The newest bar's session is over, but the bar was saved while it was still trading."""
+    if fetched is None:
+        return False
+    end = nyse.session_close(df.index[-1].date())
+    past = (clock.now_et(now) - end).total_seconds() if end is not None else -1
+    return past >= 0 and fetched < end.timestamp() + (BAR_SETTLE if past >= BAR_SETTLE else 0)
+
+
+def is_current(df: pd.DataFrame, now=None) -> bool:
+    """These bars (from newest_bars) can't be bettered now: today's bar in the session, else the last finished day's close."""
+    return df.index[-1].date() >= clock.latest_bar_date(now)[0] and not df.attrs["before_close"]
+
+
+def newest_bars(options: Iterable, now=None) -> pd.DataFrame | None:
+    """The best of (bars, when they were fetched) pairs, read one by one: the newest last day, a finished bar before one
+    saved mid-session, then the order given. Stops at the first that can't be beaten. `attrs["before_close"]` on the
+    result says its last bar is not the day's close."""
+    best, rank = None, None
+    for df, fetched in options:
+        if df is None or not len(df):
+            continue
+        early = saved_before_close(df, fetched, now)
+        r = (df.index[-1], not early)
+        if rank is None or r > rank:
+            best, rank = df.iloc[:], r
+            best.attrs["before_close"] = early
+        if is_current(best, now):
+            break
+    return best
 
 
 # from: pv scanner/data.py:92
@@ -282,6 +365,7 @@ async def tws_latest_daily(ib, ticker: str, classes=None, timeout: float = 15.0)
 # from: pv scanner/data.py:245
 def fetch_tws(settings: dict, tws: TwsReader, tickers: list[str], progress=None, classes=None, force: bool = False):
     """Daily bars from the shared read-only TWS connection (scheduled on its event loop)."""
+    t0 = time.time()
     olds = {t: read_cache(settings, "tws", t) for t in tickers}
     budget = 30 + len(tickers) * float(settings.get("tws", {}).get("history_timeout", 30)) / max(
         1, int(settings.get("tws", {}).get("concurrency", 6)))
@@ -299,6 +383,7 @@ def fetch_tws(settings: dict, tws: TwsReader, tickers: list[str], progress=None,
         merged = normalise(df) if force else merge_tail(olds.get(t), df)    # a forced full download replaces the cache
         write_cache(settings, "tws", t, merged)
         frames[t] = merged
+    mark_fetched(settings, "tws", frames, t0)
     return frames, errs
 
 
@@ -337,6 +422,7 @@ def fetch_yfinance(settings: dict, tickers: list[str], force: bool = False, prog
     full_days = float(settings.get("data", {}).get("full_refresh_days", 7))
     full, tail = [], []
     olds = {}
+    t0 = time.time()
     for t in tickers:
         old = read_cache(settings, "yfinance", t)
         age = cache_age_days(settings, "yfinance", t)
@@ -381,6 +467,7 @@ def fetch_yfinance(settings: dict, tickers: list[str], force: bool = False, prog
                 errs[t] = "no data returned"
         if progress:
             progress(n / max(1, len(chunks)), f"Yahoo batch {n}/{len(chunks)}")
+    mark_fetched(settings, "yfinance", frames, t0)
     return frames, errs
 
 

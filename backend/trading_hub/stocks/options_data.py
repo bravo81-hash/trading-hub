@@ -327,8 +327,8 @@ def underlying_price(t) -> tuple[float, str] | None:
     previous close. The middle of a wide after-hours quote can sit 2% away from any trade (LMT, 22 Dec 2026)."""
     if _two_sided(t) and 0 <= t.ask - t.bid <= SPOT_MAX_SPREAD * (t.ask + t.bid) / 2:
         return (t.bid + t.ask) / 2, "TWS now"
-    for name, src in (("last", "TWS last trade"), ("close", "TWS previous close")):
-        v = _num(getattr(t, name, None))
+    for raw, src in ((getattr(t, "last", None), "TWS last trade"), (getattr(t, "close", None), "TWS previous close")):
+        v = _num(raw)
         if v and v > 0:
             return v, src
     return None

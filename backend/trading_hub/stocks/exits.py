@@ -341,18 +341,19 @@ def closes_getter(store, scan: dict | None = None):
 
 
 def bars_for(ticker: str, scan: dict | None, S: dict | None, store) -> pd.DataFrame | None:
-    """Daily bars: the last scan's frames first, then the Stocks bar cache, then the market store."""
+    """Daily bars, the newest of: the last scan's frames, the Stocks bar cache, the market store (that order when equally
+    new). BUG-30: the scan's always won, so a held stock's exit was judged on the last Find ideas run, however old."""
+    from . import data as D
     frames = getattr((scan or {}).get("res"), "frames", None) or {}
-    df = frames.get(ticker)
-    if df is not None and len(df):
-        return df
-    if S is not None:
-        from . import data as D
-        for src in ("tws", "yfinance"):
-            df = D.read_cache(S, src, ticker)
-            if df is not None and len(df):
-                return df
-    return _bars_from_store(store, ticker) if store is not None else None
+
+    def options():
+        yield frames.get(ticker), D.scan_fetched_at(scan, ticker)
+        if S is not None:
+            for src in ("tws", "yfinance"):
+                yield D.read_cache(S, src, ticker), D.fetched_at(S, src, ticker)
+        if store is not None:
+            yield _bars_from_store(store, ticker), None
+    return D.newest_bars(options())
 
 
 _PEERS: dict = {"res": None, "peers": None}   # the last scan's, kept until the next Find ideas run

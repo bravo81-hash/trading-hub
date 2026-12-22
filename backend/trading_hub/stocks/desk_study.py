@@ -337,7 +337,7 @@ def profile(st, ticker: str, strategy: str | None = None, account: str | None = 
     cs = OS.classify(ticker, df, S, None, vol.get("vix"))
     if cs is None:
         return {"status": "missing", "why": f"Too few daily bars for {ticker}", "ticker": ticker}
-    spot, spot_src = float(cs.close), f"close {cs.date}"
+    spot, spot_src = float(cs.close), f"{'saved before the close of' if df.attrs['before_close'] else 'close'} {cs.date}"
     iv = saved_iv(st, ticker)
     sig = ((iv or {}).get("iv") or cs.hv20 or 30.0) / 100
     chain, live, why_model = None, False, "TWS is not connected"
