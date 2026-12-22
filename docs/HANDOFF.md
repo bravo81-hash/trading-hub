@@ -126,7 +126,7 @@ says "deploy". Merges from bot sessions are blocked: open the PR, get CI green, 
 |---|---|---|
 | Stand-in VVIX/RVX closes (`market/service.py` `VIX_MIRROR`) | In the PR after #98 | Merge, deploy, then check after a US close that readiness isn't "data missing" |
 | SPX 111 | Checked against recorded quotes: not recommended (`docs/research/new-strategies.md`, top) | Nothing to build. Look again only with more recorded days in 2027 |
-| Monday US session | Watch | All tabs show one snapshot id and verdict while chains refresh. Check `data/hub.log` "chain quotes" timings. Jade cards show a "gates pass" or "gates missing" pill. Held warnings fill in on Exit plans and Rolls & hedges |
+| Monday US session | Watch | All tabs show one snapshot id and verdict while chains refresh. Check `data/hub.log` "chain quotes" timings. Held warnings fill in on Exit plans and Rolls & hedges |
 | `data/stocks/last_ideas.pkl` is about 500 MB | Restores fine (checked hub.log 12 Dec) | Optional: save less (drop bar frames the Ideas tab doesn't read) |
 | Cutover check X | Open | `python -m trading_hub cutover` until 5 clean trading days, then the old apps go off (Bhavik's call) |
 | Open threads waiting on Bhavik | — | "Make Desk and Index screens actionable" and "Find winners that turned into losers" are ready for review. "Review Live Market Console for hub ideas" needs his answer |
@@ -156,6 +156,7 @@ says "deploy". Merges from bot sessions are blocked: open the PR, get CI green, 
 | 22 Dec 2026 | Signal and fill log (I6): `review/signals.py` writes, `review/signals_loop.py` feeds it once a minute from data the hub already has, plus one read-only TWS quote pass in the last 15 minutes. Rows are never updated, deleted or backfilled. Changing a logging or exit rule means raising `signals.VERSION`. |
 | 22 Dec 2026 | App review: Greeks shown as numbers always come from IBKR (`/api/risk`); curves, pace and T+ lines are the hub's model and are labelled so. Tables that can outgrow the window use `FitTable`, charts `FitChart` (`frontend/src/ui/fit.tsx`); a one-screen view gets the class `fit`. No hard-coded `calc(100vh - …)` heights. The IBKR Flex token can be pasted in Risk & P&L → Weekly (kept in the OS keyring). |
 | 22 Dec 2026 | No separate workspaces: `/markets`, `/index` and `/stocks` are gone as pages (N11) and only redirect. A new screen goes into a tab and reads the shared snapshot. Stage warns on a Stand aside trade but never refuses it for that (`snapshot.entry_warning`); closing trades get no warning. |
+| 22 Dec 2026 | Strategies ranked by edge (`docs/research/STRATEGY_REVIEW.md`, `STOCK_STRUCTURES.md`); the noise goes. Stock cards are bull call, diagonal, ZEBRA, bull put 20/5, cash-secured put, ITM diagonal and the bearish hedge. A new structure needs a test after costs first. A paused family (`session/check.paused`) is left out of the new-trade screens and the signal log, but staging one still warns. Changing a stock structure's shape means raising `options_structures.SHAPES`. |
 
 ## Done
 
