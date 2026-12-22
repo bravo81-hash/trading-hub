@@ -46,6 +46,8 @@ test("after the close the sentence says whose session it is, and rows show the c
   assert.equal(summary(l, ["spx", "closes"], sat).text, "Market closed: everything here is from the last session (Thu)");
   assert.equal(rowWord(l.rows[1], l, sat), "Thu 12:58");
   assert.equal(rowWord(l.rows[2], l, sat), "Thu close");
+  assert.equal(rowWord(row("closes", { at: null, close: "2026-12-04" }), l, sat), "4 Dec close");   // a weekday would name the wrong week
+  assert.equal(rowWord(row("spx", { at: "2026-12-04T12:58:00-05:00", state: "old" }), l, sat), "4 Dec 12:58");
 });
 
 test("yesterday's reading in the session shows its day, not a short age", () => {

@@ -62,6 +62,8 @@ test("in the session only today's reading is green, and only for 45 minutes", ()
   assert.deepEqual(reading("2026-12-22T20:02:00Z", {}, now), { text: "Today 15:02 ET", tone: "ok" });
   assert.deepEqual(reading("2026-12-22T17:00:00Z", {}, now), { text: "Old: 12:00 ET", tone: "warn" });
   assert.deepEqual(reading(OLD, {}, now), { text: "Old: Mon 15:42 ET", tone: "warn" });
+  assert.equal(reading("2026-12-16T20:42:00Z", {}, now).text, "Old: Wed 15:42 ET");   // six days back: still one Wednesday
+  assert.equal(reading("2026-12-15T20:42:00Z", {}, now).text, "Old: 15 Dec 15:42 ET");   // a week back "Tue" would read as today
 });
 
 test("after the close the closing reading is right, one from before it is not", () => {

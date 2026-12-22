@@ -20,6 +20,13 @@ const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const etDay = (ms: number) => new Intl.DateTimeFormat("en-CA", { timeZone: ET, year: "numeric", month: "2-digit", day: "2-digit" }).format(ms);
 const etTime = (ms: number) => new Intl.DateTimeFormat("en-GB", { timeZone: ET, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(ms);
 const weekday = (iso: string) => WD[new Date(`${iso}T12:00:00Z`).getUTCDay()];
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** A US day as he should read it today: "Mon" within the last week, "5 Oct" before that, because by then "Mon" would be
+ *  taken for the last Monday. Both are YYYY-MM-DD; the phone uses it too. */
+export function dayWord(iso: string, today: string): string {
+  const days = (Date.parse(`${today}T12:00:00Z`) - Date.parse(`${iso}T12:00:00Z`)) / 86_400_000;
+  return days < 7 ? weekday(iso) : `${Number(iso.slice(8, 10))} ${MON[Number(iso.slice(5, 7)) - 1]}`;
+}
 
 /** 0 → "just now", 4 → "4 min", 75 → "1 h 15 min". Null stays null: no time is never "just now". */
 export function ageWords(min: number | null | undefined): string | null {
@@ -43,8 +50,9 @@ export function rowWord(r: Row, line: Line, nowMs: number): string {
   if (r.state === "updating") return "updating";
   if (r.state === "missing") return "not read";
   const min = ageMin(r.at, nowMs);
-  const when = r.close ? `${weekday(r.close)} close` : min == null || !r.at ? null
-    : line.live && etDay(Date.parse(r.at)) === etDay(nowMs) ? ageWords(min) : `${weekday(etDay(Date.parse(r.at)))} ${etTime(Date.parse(r.at))}`;
+  const today = etDay(nowMs);
+  const when = r.close ? `${dayWord(r.close, today)} close` : min == null || !r.at ? null
+    : line.live && etDay(Date.parse(r.at)) === today ? ageWords(min) : `${dayWord(etDay(Date.parse(r.at)), today)} ${etTime(Date.parse(r.at))}`;
   if (r.state === "failed") return when ? `failed, last ${when}` : "failed";
   return when ?? "time unknown";
 }

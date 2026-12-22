@@ -36,7 +36,7 @@ export function FreshSheet({ open, onClose, d, from, err, now, onRefresh }: { op
           <li><Dot t={f.pc.tone} /><div><b>Copy from the PC</b><span>{f.pc.text}</span><span className="dim tiny">{when(d?.built)} · TWS was {d?.hub?.tws ?? "unknown"}</span></div></li>
           {ROWS.map(([v, l]) => { const x = one(v); return line(l, x.at, x.why); })}
           {line("SPX and RUT option quotes", d?.index?.chain_ts)}
-          <li><Dot t="n" /><div><b>Daily closes</b><span>{d?.market?.term?.date ?? "not read"}</span></div></li>
+          <li><Dot t="n" /><div><b>Daily closes</b><span>{d?.market?.term?.date ? freshness(d, "ideas/market", "network", undefined, now).read?.text : "not read"}</span></div></li>
         </ul></>}
       <span className="spacer" />
       <button className="pbtn primary grow0" onClick={() => { onRefresh(); onClose(); }}>Get the newest copy</button>

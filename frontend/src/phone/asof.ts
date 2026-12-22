@@ -2,6 +2,7 @@
 // what this screen shows was read. The copy can be minutes old and still hold yesterday's positions: after a restart with
 // TWS closed the hub sends its last good reading (phone/service.py keep_last). Plain logic, tested in tests/asof.test.ts.
 import type { J } from "./data";
+import { dayWord } from "../shell/line.ts";   // the extension lets `npm test` run this file as it is
 
 /** The TWS-fed views each page shows. A page that isn't here holds no positions, P&L or Greeks. */
 export const PAGE_VIEWS: Record<string, string[]> = {
@@ -65,7 +66,7 @@ export type Part = { text: string; tone: "ok" | "warn" | "n" };
 /** Tone of a reading taken at `at`: green when it is this session's (or, once shut, at or after its close). */
 export function reading(at: string, d: J, now: number): Part {
   const t = et(Date.parse(at)), s = session(d, now);
-  const old: Part = { text: `Old: ${wd(t.day)} ${hm(t.min)} ET`, tone: "warn" };
+  const old: Part = { text: `Old: ${dayWord(t.day, et(now).day)} ${hm(t.min)} ET`, tone: "warn" };
   if (s.open) {
     if (t.day !== s.day || t.min < OPEN) return old;
     return now - Date.parse(at) <= 45 * 60_000 ? { text: `Today ${hm(t.min)} ET`, tone: "ok" } : { text: `Old: ${hm(t.min)} ET`, tone: "warn" };
