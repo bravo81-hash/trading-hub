@@ -16,6 +16,7 @@ from typing import Any, Callable
 
 from trading_hub import config, tickets
 from trading_hub.core import clock, db
+from trading_hub.core.tws import port_mode
 
 from . import orders
 
@@ -62,19 +63,26 @@ async def qualify(ib, symbol: str, legs: list[dict]) -> tuple[dict, list[str]]:
     return out, missing
 
 
-def account_id(settings: dict, alias: str) -> str | None:
-    """The IBKR account ID for a ticket's alias, from settings ``accounts`` (settings.local.yaml); None if unset."""
-    want = str(alias or "").strip().upper()   # tickets hold BORG, settings may say Borg
-    v = next((str(x or "").strip() for k, x in ((settings or {}).get("accounts") or {}).items()
-              if str(k).strip().upper() == want), "")
-    return v if v and v != "U0000000" else None
+def wrong_login(acct: str, port: int | None) -> str | None:
+    """IBKR's paper accounts start with D (DU, DF), live ones never do. The Stage tab says LIVE or PAPER from the port, so
+    an account of the other kind means that label is wrong: stop. None when they agree or the port isn't a standard one."""
+    mode, paper = port_mode(port), acct.upper().startswith("D")
+    if mode == "unknown" or paper == (mode == "paper"):
+        return None
+    return f"port {port} is TWS's {mode} port, but this account is a {'paper' if paper else 'live'} one: check TWS and settings.local.yaml"
 
 
-async def stage_ticket(ib, t: dict, settings: dict | None = None) -> dict:
-    """Stage one ticket's combos in the ticket's account. Returns {"status": staged | failed, "messages": [...]}."""
-    acct = account_id(settings or {}, t["account"])
-    if not acct:
-        return {"status": "failed", "messages": [f"no IBKR account ID for {t['account']} in settings.local.yaml (accounts)"]}
+async def stage_ticket(ib, t: dict, settings: dict | None = None, port: int | None = None) -> dict:
+    """Stage one ticket's combos in the account it was confirmed for (`t["account_id"]`, saved at confirm). When settings
+    now give that alias another account, nothing is sent: only you can say which one was meant.
+    Returns {"status": staged | failed, "messages": [...]}."""
+    acct, now_acct = t.get("account_id"), tickets.account_id(settings, t["account"])
+    if not now_acct:
+        return {"status": "failed", "staged": 0, "messages": [f"no IBKR account ID for {t['account']} in settings.local.yaml (accounts)"]}
+    if acct != now_acct:
+        return {"status": "failed", "staged": 0, "messages": [
+            f"{t['account']}'s IBKR account in settings.local.yaml is not the one this ticket was confirmed for, so nothing was sent: "
+            "check settings, restart the hub, then send it again"]}
     mine = [a for a in getattr(ib, "managedAccounts", list)() if a]
     if not mine:
         return {"status": "failed", "staged": 0, "messages": [
@@ -82,6 +90,8 @@ async def stage_ticket(ib, t: dict, settings: dict | None = None) -> dict:
     if acct not in mine:
         return {"status": "failed", "staged": 0, "messages": [
             f"the TWS you are logged in to doesn't have {t['account']}'s account: check the login (paper or live) and accounts in settings.local.yaml"]}
+    if why := wrong_login(acct, port if port is not None else ((settings or {}).get("tws") or {}).get("port")):
+        return {"status": "failed", "staged": 0, "messages": [f"nothing was sent: {why}"]}
     legs = [lg for c in t["combos"] for lg in c["legs"]]
     con_ids, missing = await qualify(ib, t["symbol"], legs)
     if missing:
@@ -178,23 +188,30 @@ def heartbeat(con, connected: bool, port: int | None, detail: str = "") -> None:
     con.commit()
 
 
-async def tick(ib, con, settings: dict) -> int:
-    """One pass over confirmed tickets. A ticket confirmed while staging was on is still refused if it was
-    switched off since. Returns how many tickets were handled."""
+async def tick(ib, con, settings: dict, port: int | None = None, reload: Callable[[], dict] | None = None) -> int:
+    """One pass over confirmed tickets. Placing one can take seconds, so the settings and the time limit are read again
+    before each: switching staging off, or a ticket running out of time, stops the next one of the same pass.
+    Returns how many tickets were handled."""
     tickets.expire(con, settings)
-    rows = [tickets.get(con, r["id"]) for r in con.execute("SELECT id FROM stage_tickets WHERE status='confirmed' ORDER BY id")]
-    for t in rows:
-        if not _claim(con, t["id"]):
+    ids = [r["id"] for r in con.execute("SELECT id FROM stage_tickets WHERE status='confirmed' ORDER BY id")]
+    for n, tid in enumerate(ids):
+        if n:
+            if reload is not None:
+                with contextlib.suppress(Exception):   # half-written file: `run` reports it on the next pass
+                    settings = reload()
+            tickets.expire(con, settings)
+        if not _claim(con, tid):
             continue
         if not tickets.enabled(settings):
-            _finish(con, t["id"], {"status": "failed", "messages": ["staging was switched off before this ticket was staged"]})
+            _finish(con, tid, {"status": "failed", "messages": ["staging was switched off before this ticket was staged"]})
             continue
         try:
-            res = await stage_ticket(ib, t, settings)
+            t = {**tickets.get(con, tid), "account_id": tickets.frozen_account(con, tid)}
+            res = await stage_ticket(ib, t, settings, port)
         except Exception as e:  # noqa: BLE001  the ticket shows why; the loop keeps the session alive
             res = {"status": "failed", "messages": [f"{type(e).__name__}: {e}"]}
-        _finish(con, t["id"], res)
-    return len(rows)
+        _finish(con, tid, res)
+    return len(ids)
 
 
 async def run(settings: dict | None = None, con=None, ib_factory: Callable[[], Any] = _ib_factory,
@@ -215,7 +232,7 @@ async def run(settings: dict | None = None, con=None, ib_factory: Callable[[], A
     if recover(con):
         log.warning("tickets left mid-staging by a previous run were marked failed: check TWS")
     ib = ib_factory()
-    loops, bad_settings = 0, ""
+    loops, bad_settings, broke = 0, "", ""
     while max_loops is None or loops < max_loops:
         loops += 1
         if reload is not None:
@@ -224,10 +241,13 @@ async def run(settings: dict | None = None, con=None, ib_factory: Callable[[], A
             except Exception as e:  # noqa: BLE001  a half-written settings file: keep the last good copy
                 bad_settings = f" · settings file unreadable ({type(e).__name__}): using the last good copy"
                 log.warning("could not re-read settings, keeping the last copy: %s", e)
+        ttl = tickets.ttl_min(settings)[2]
         try:
-            await _pass(ib, con, settings, host, port, cid, tws, bad_settings)
-        except sqlite3.Error:   # a busy or full database must not end the process: TWS would delete the staged orders
-            log.exception("staging: database error, retrying")
+            await _pass(ib, con, settings, host, port, cid, tws, bad_settings + (f" · {ttl}" if ttl else "") + broke, reload)
+            broke = ""
+        except Exception as e:  # noqa: BLE001  nothing may end the process (a busy database, a bad setting): TWS would delete the staged orders
+            log.exception("staging: this pass failed, retrying")
+            broke = f" · the last pass failed ({type(e).__name__}), retrying"
             with contextlib.suppress(sqlite3.Error):
                 con.rollback()
                 recover(con)   # passes run one at a time, so a ticket still in `staging` here was interrupted
@@ -235,7 +255,7 @@ async def run(settings: dict | None = None, con=None, ib_factory: Callable[[], A
     return "stopped"
 
 
-async def _pass(ib, con, settings, host, port, cid, tws, bad_settings) -> None:
+async def _pass(ib, con, settings, host, port, cid, tws, bad_settings, reload=None) -> None:
     """Connect if needed, heartbeat, then stage what is confirmed."""
     if not ib.isConnected():
         try:
@@ -243,8 +263,8 @@ async def _pass(ib, con, settings, host, port, cid, tws, bad_settings) -> None:
             log.info("staging connected to %s:%s as client %s", host, port, cid)
             note_drop(con)   # any new connection, a restart of this process included, means the last one ended
         except Exception as e:  # noqa: BLE001  retried; the Stage tab shows the detail
-            heartbeat(con, False, port, f"connect failed: {type(e).__name__}: {e}")
+            heartbeat(con, False, port, f"connect failed: {type(e).__name__}: {e}{bad_settings}")
             return
     heartbeat(con, True, port, (f"client {cid}" if tickets.enabled(settings) else
               f"client {cid} · staging switched off: new tickets are refused, staged orders stay in TWS") + bad_settings)
-    await tick(ib, con, settings)
+    await tick(ib, con, settings, port, reload)

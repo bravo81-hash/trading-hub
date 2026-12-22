@@ -127,3 +127,22 @@ def et_and_melbourne(ts: str | datetime | None) -> dict | None:
         t = t.replace(tzinfo=ET)
     e, m = t.astimezone(ET), t.astimezone(MELBOURNE)
     return {"iso": e.isoformat(timespec="seconds"), "et": f"{e:%a} {e.day} {e:%b %H:%M} ET", "mel": f"{m:%a} {m.day} {m:%b %H:%M} MEL"}
+
+
+def chain_age(ts: str | None, now: datetime) -> dict:
+    """Stale = fetched before the current (or last) session opened. A stale or missing chain is shown but not rated:
+    no score, no 'gates pass', no pick."""
+    if not ts:
+        return {"stale": True, "why": "no chain fetched", "short": "no chain"}
+    try:
+        t = datetime.fromisoformat(ts)
+    except ValueError:
+        return {"stale": True, "why": "chain time unreadable", "short": "chain time unreadable"}
+    d = us_date(now)
+    if session_phase(now) in ("closed", "pre"):  # before today's open, the last session's chain is current
+        d -= timedelta(days=1)
+        while not is_trading_day(d):
+            d -= timedelta(days=1)
+    t_d = (t.astimezone(ET) if t.tzinfo else t).date()
+    return {"stale": t_d < d, "why": f"chain fetched {t_d.isoformat()} ({ts[11:16]} ET), before the {d.isoformat()} session"
+            if t_d < d else None, "short": f"chain from {t_d:%d %b}" if t_d < d else None}

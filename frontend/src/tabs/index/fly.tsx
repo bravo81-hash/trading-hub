@@ -7,7 +7,8 @@ import { useCalendarsOn, useHub } from "../../shell/context";
 import { ok, useGet, type J } from "../market/data";
 import { Grid } from "../market/views";
 import { Check, Curve, Flags, Legs } from "./common";
-import { combosFor, SendToStage } from "./send";
+import { SendToStage } from "./send";
+import { combosFor } from "./stage";
 import { LongCard } from "./views";
 
 const STRATS = [
@@ -33,7 +34,7 @@ export function FlyView() {
   const { account } = useHub();
   const cals = useCalendarsOn();
   const strats = STRATS.filter((s) => cals || !s.id.endsWith("_cal"));   // paused calendars are left out
-  const [strat, setStrat] = useState<Strat>(() => { const v = sessionStorage.getItem("idx.fly"); sessionStorage.removeItem("idx.fly"); return (STRATS.some((s) => s.id === v) ? v : "fly") as Strat; });   // preset by the strategy map
+  const [strat, setStrat] = useState<Strat>(() => { const v = sessionStorage.getItem("idx.fly"); sessionStorage.removeItem("idx.fly"); return (strats.some((s) => s.id === v) ? v : "fly") as Strat; });   // preset by the strategy map
   return (
     <>
       <Panel><SubTabs items={strats.map((s) => ({ id: s.id, label: s.label }))} value={strat} onChange={setStrat} /></Panel>
@@ -80,7 +81,7 @@ function Scan({ strategy, account }: { strategy: Exclude<Strat, "all">; account:
   const items: J[] = d.items ?? [];
   const byId = Object.fromEntries(items.map((x) => [x.id, x]));
   const pick: J | undefined = byId[d.pick_id];
-  const open = (x: J) => openDrawer({ wide: true, title: x.id, sub: `${d.label} · ${d.source === "live" ? "TWS chain" : "model prices"}`, body: <Detail x={x} strategy={strategy} account={account} priceSource={d.source === "live" ? "LIVE" : "MODELLED"} /> });
+  const open = (x: J) => openDrawer({ wide: true, title: x.id, sub: `${d.label} · ${d.source === "live" ? "TWS chain" : "model prices"}`, body: <Detail x={x} strategy={strategy} account={account} /> });
   const altRank: Record<string, number> = Object.fromEntries((d.alternatives ?? []).map((a: J) => [a.id, a.rank]));
   const differs: Record<string, string> = Object.fromEntries((d.alternatives ?? []).map((a: J) => [a.id, `differs: ${a.differs.join(", ")}`]));
   const picked: J[] = [pick, ...(d.alternatives ?? []).slice(0, 4).map((a: J) => byId[a.id])].filter(Boolean);
@@ -128,7 +129,7 @@ function Scan({ strategy, account }: { strategy: Exclude<Strat, "all">; account:
   );
 }
 
-function Detail({ x, strategy, account, priceSource }: { x: J; strategy: string; account: string; priceSource: string }) {
+function Detail({ x, strategy, account }: { x: J; strategy: string; account: string }) {
   const [shock, setShock] = useState(0);
   const g = useGet(`/api/index/fly/risk?strategy=${strategy}&id=${encodeURIComponent(x.id)}&iv_shock=${shock}${acctQ(account)}`);
   const G = g.data;
@@ -150,7 +151,7 @@ function Detail({ x, strategy, account, priceSource }: { x: J; strategy: string;
         {Object.entries(x.filters as Record<string, J>).map(([k, f]) => <Check key={k} ok={typeof f === "object" ? f.ok : null} value={typeof f === "object" ? num(f.value, 1) : String(f)}>{k}</Check>)}</>}
       {(x.reasons ?? []).length > 0 && <><h3 style={{ marginTop: 10 }}>Why</h3>{x.reasons.map((r: string, i: number) => <p key={i}>{r}</p>)}</>}
       {(x.quality_notes ?? []).map((n: string, i: number) => <p key={i} className="muted">{n}</p>)}
-      {!x.blocked && x.smsf?.status !== "Blocked" && <SendToStage combos={combosFor(strategy, x.kind_label ?? x.row.Structure, x.legs)} symbol="SPX" account={account} strategy={strategy} name={x.id} priceSource={priceSource} />}
+      {!x.blocked && x.smsf?.status !== "Blocked" && <SendToStage combos={combosFor(strategy, x.kind_label ?? x.row.Structure, x.legs)} symbol="SPX" account={account} strategy={strategy} name={x.id} />}
     </div>
   );
 }

@@ -55,6 +55,23 @@ class PartialAllocationTests(unittest.TestCase):
         self.assertEqual(sorted(f["account"] for f in out), ["U1", "U2"])
         self.assertFalse(any(f.get("allocated_from") for f in out))
 
+    def test_two_masters_on_one_contract_never_claim_the_same_shares(self):
+        """Nothing says which client belongs to which master: both stay on the masters, flagged as incomplete."""
+        fills = [fill("F1", "BOT", 2.0, 32.0, 2610.0), fill("F2", "BOT", 2.0, 32.0, 2610.0)]
+        for pos in ({key("U1", 2610.0): 2.0}, {key("U1", 2610.0): 2.0, key("U2", 2610.0): 2.0}):
+            out = flex_export.allocate_advisor_fills(fills, {}, pos)
+            self.assertEqual(sorted((f["account"], f["shares"]) for f in out), [("F1", 2.0), ("F2", 2.0)])
+
+    def test_two_masters_on_opposite_sides_are_told_apart(self):
+        fills = [fill("F1", "BOT", 2.0, 32.0, 2610.0), fill("F2", "SLD", 1.0, 33.0, 2610.0)]
+        out = flex_export.allocate_advisor_fills(fills, {}, {key("U1", 2610.0): 2.0, key("U2", 2610.0): -1.0})
+        self.assertEqual(sorted((f["account"], f["side"], f["shares"]) for f in out), [("U1", "BOT", 2.0), ("U2", "SLD", 1.0)])
+
+    def test_a_sale_is_split_between_three_clients(self):
+        fills = [fill("F1", "SLD", 6.0, 32.0, 2610.0)]
+        out = flex_export.allocate_advisor_fills(fills, {}, {key("U1", 2610.0): -1.0, key("U2", 2610.0): -2.0, key("U3", 2610.0): -3.0})
+        self.assertEqual(sorted((f["account"], f["side"], f["shares"]) for f in out), [("U1", "SLD", 1.0), ("U2", "SLD", 2.0), ("U3", "SLD", 3.0)])
+
 
 if __name__ == "__main__":
     unittest.main()

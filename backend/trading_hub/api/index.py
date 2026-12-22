@@ -32,6 +32,15 @@ def _sym(symbol: str) -> str:
     return s
 
 
+PAUSED = "SPX and RUT calendars are paused, so no new ones are offered. Calendars you hold are managed as usual."
+
+
+def _off(strategy: str = "cal") -> bool:
+    """The calendar routes follow the pause too (22 Dec 2026): an old address or a bookmark must not bring back what every
+    new-trade screen leaves out."""
+    return "cal" in strategy and "cal" in paused(state.get().settings)
+
+
 def _chain_meta(st, blob, sym: str | None = None) -> dict:
     return {"chain_ts": a14.sym_ts(blob, sym) if sym else a14.oldest_ts(blob), "chain_missing": (blob or {}).get("missing") or [],
             "freshness": st.fresh.status("index_chain")}
@@ -169,6 +178,8 @@ def get_calendars(symbol: str = "SPX", account: str | None = None, front_min: in
                   gap_min: int = Query(5, ge=1), gap_max: int = Query(60, le=365)) -> dict:
     st = state.get()
     sym = _sym(symbol)
+    if _off():
+        return {"status": "missing", "why": PAUSED}
     J = S.journal(st)
     out = calendars.calendar_scan(S.store_of(st), sym, front_min, front_max, gap_min, gap_max, S.entry_days(J["trades"]))
     if "error" in out:
@@ -181,12 +192,16 @@ def get_calendars(symbol: str = "SPX", account: str | None = None, front_min: in
 
 @router.get("/calendars/pair")
 def get_calendar_pair(symbol: str, front: str = Query(..., pattern=r"^\d{8}$"), back: str = Query(..., pattern=r"^\d{8}$")) -> dict:
+    if _off():
+        return {"status": "missing", "why": PAUSED}
     return _clean(calendars.pair_detail(S.store_of(state.get()), _sym(symbol), front, back))
 
 
 @router.get("/calendars/curve")
 def get_calendar_curve(symbol: str, front: str = Query(..., pattern=r"^\d{8}$"), back: str = Query(..., pattern=r"^\d{8}$"),
                        strike: float | None = Query(None, gt=0)) -> dict:
+    if _off():
+        return {"status": "missing", "why": PAUSED}
     return _clean(calendars.calendar_curve(S.store_of(state.get()), _sym(symbol), front, back, strike))
 
 
@@ -277,6 +292,8 @@ def _fly_events(store) -> list[dict]:
 @router.post("/fly/chain", dependencies=[Depends(security.require_token)])  # F5/F6 live chain
 async def post_fly_chain(strategy: str = Query("fly", pattern=FLY_STRATS), account: str | None = None) -> dict:
     """Fetch the SPX expiries and strike windows one FLY scan needs (read-only connection, client 50)."""
+    if _off(strategy):
+        raise HTTPException(409, PAUSED)
     return await refresh_fly_chain(strategy, account)
 
 
@@ -314,6 +331,8 @@ def get_fly(strategy: str = Query("fly", pattern=FLY_STRATS), account: str | Non
     st = state.get()
     store = S.store_of(st)
     acct = S.account_mode(st, account)
+    if _off(strategy):
+        return {"status": "missing", "why": PAUSED, "strategy": strategy, "account": acct}
     try:
         out = FE.scan(strategy, store, st.settings, acct, st.extras.get("positions"), events=_fly_events(store),
                       scope=S.clash_scope(account))
@@ -326,6 +345,8 @@ def get_fly(strategy: str = Query("fly", pattern=FLY_STRATS), account: str | Non
 def get_fly_risk(id: str, strategy: str = Query("fly", pattern=FLY_STRATS), account: str | None = None,
                  iv_shock: float = Query(0.0, ge=-20, le=40)) -> dict:
     from trading_hub.index.fly import engine as FE
+    if _off(strategy):
+        return {"status": "missing", "why": PAUSED}
     st = state.get()
     store = S.store_of(st)
     try:

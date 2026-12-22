@@ -15,5 +15,5 @@ export function FillLine({ f, midMaxLoss }: { f: Fill | null | undefined; midMax
     f.exp_pnl != null ? `expected P&L ${usd(f.exp_pnl)}` : null,
     f.breakevens?.length ? `breakeven ${f.breakevens.map((b) => b.toLocaleString("en-US", { maximumFractionDigits: b < 1000 ? 2 : 0 })).join(" / ")}` : null,
   ].filter(Boolean).join(" · ");
-  return <div style={{ fontSize: 12 }} title={FILL_TIP}><b>At bid/ask</b> <span className="wa">{usd(f.slip ?? 0)} worse than mid</span> <span className="muted">· {parts}</span></div>;
+  return <div style={{ fontSize: 12 }} title={FILL_TIP}><b>At bid/ask</b> {(f.slip ?? 0) >= 1 ? <span className="wa">{usd(f.slip ?? 0)} worse than mid</span> : <span>same as mid</span>} <span className="muted">· {parts}</span></div>;
 }

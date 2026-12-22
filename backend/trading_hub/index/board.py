@@ -31,6 +31,8 @@ from trading_hub.session.check import paused
 from . import a14, conflicts, f49
 from . import service as S
 
+chain_age = clock.chain_age   # stale = fetched before the current (or last) session opened: shown but not rated
+
 SYMS = ("SPX", "RUT")
 FAMILY = {"a14": "A14 put BWB", "f49": "F49 put fly", "fly": "Fly + call diagonal", "put_bwb": "Put BWB",
           "put_cal": "Put calendar", "call_cal": "Call calendar"}
@@ -337,25 +339,6 @@ def _ts_gate(store, blob=None, family: str = "a14", V: dict | None = None) -> di
     return ts_gate_for(family, r, src, v3)
 
 
-def chain_age(ts: str | None, now: datetime) -> dict:
-    """Stale = fetched before the current (or last) session opened. A stale or missing chain is shown but not rated:
-    no score, no 'gates pass', no pick."""
-    if not ts:
-        return {"stale": True, "why": "no chain fetched", "short": "no chain"}
-    try:
-        t = datetime.fromisoformat(ts)
-    except ValueError:
-        return {"stale": True, "why": "chain time unreadable", "short": "chain time unreadable"}
-    d = clock.us_date(now)
-    if clock.session_phase(now) in ("closed", "pre"):  # before today's open, the last session's chain is current
-        d -= timedelta(days=1)
-        while not clock.is_trading_day(d):
-            d -= timedelta(days=1)
-    t_d = (t.astimezone(clock.ET) if t.tzinfo else t).date()
-    return {"stale": t_d < d, "why": f"chain fetched {t_d.isoformat()} ({ts[11:16]} ET), before the {d.isoformat()} session"
-            if t_d < d else None, "short": f"chain from {t_d:%d %b}" if t_d < d else None}
-
-
 def rows_a14(st, blob, now, V: dict | None = None) -> list[dict]:
     store = S.store_of(st)
     J = S.journal(st)
@@ -508,11 +491,13 @@ def build(st, account: str | None = None, now: datetime | None = None, V: dict |
                      "theta": m["theta"], "pop": m["pop"], "exp_pnl": m["exp_pnl"], "exit_days": m["exit_days"], "move_basis": m["move_basis"],
                      "delta_1pct": m["delta_1pct"], "vega": m["vega"],
                      # the same idea at the bid/ask, shown beside the mid; the score and gates above read the mid
-                     "nat": quotes.at_fill(r["legs"], m["cost"], m["max_loss"], exp_pnl=m["exp_pnl"]), "gates": r["gates"], "rule": r["rule"],
+                     "nat": {"why": age.get("short") or age["why"]} if age["stale"]
+                     else quotes.at_fill(r["legs"], m["cost"], m["max_loss"], exp_pnl=m["exp_pnl"]), "gates": r["gates"], "rule": r["rule"],
                      "blocked": bool(r.get("blocked")), "conflicts": (r["src"] or {}).get("conflicts") or [],
                      "smsf": (r["src"] or {}).get("smsf"), "source": r["source"],
                      # A14/F49 are always priced off the fetched chain; a FLY family without a chain is synthetic
-                     "price_source": "MODELLED" if r["family"] not in ("a14", "f49") and r["source"] != "live" else "LIVE", "notes": r.get("notes") or [],
+                     "price_source": "MODELLED" if r["family"] not in ("a14", "f49") and r["source"] != "live" else "STALE" if age["stale"] else "LIVE",
+                     "chain_ts": a14.sym_ts(blob, r["sym"]) if r["family"] in ("a14", "f49") else r.get("chain_ts"), "notes": r.get("notes") or [],
                      "legs": [{k: lg.get(k) for k in ("qty", "right", "strike", "expiry", "tradingClass", "mid", "bid", "ask")} for lg in r["legs"]],
                      "value": leg_value((blob or {}).get("symbols", {}).get(r["sym"]), r["legs"]) if r["family"] in BWB else None,
                      **sc, "stale": age["stale"], "stale_why": age["why"], "stale_short": age.get("short")})

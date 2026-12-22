@@ -86,8 +86,9 @@ def gone(v: Any) -> bool:
 
 
 def has_data(v: Any) -> bool:
-    """A TWS-fed view that holds a reading. An empty book that was read (`as_of` set) is a reading; "not loaded" is not."""
-    return (isinstance(v, dict) and bool(v) and not gone(v) and v.get("status") != "missing"
+    """A TWS-fed view that holds a reading. An empty book that was read (`as_of` set) is a reading; "not loaded" is not, and
+    neither is the hub's demo book."""
+    return (isinstance(v, dict) and bool(v) and not gone(v) and not v.get("demo") and v.get("status") != "missing"
             and not (v.get("status") == "empty" and not v.get("as_of")))
 
 
@@ -402,9 +403,10 @@ SECTIONS = {"hub": _hub, "freshness": _freshness, "pnl": _pnl, "risk": _risk, "b
 def shape(raw: dict, inbox: list[dict] | None = None) -> dict:
     out: dict = {"schema": SCHEMA, "built": datetime.now(UTC).isoformat(timespec="seconds"),
                  "built_et": clock.now_et().isoformat(timespec="minutes"),
-                 "missing": {k: v["missing"] for k, v in raw.items() if gone(v)}}
+                 "missing": {**{k: v["missing"] for k, v in raw.items() if gone(v)}, **(raw.get("_lost") or {})}}
     kept = raw.get("_kept") or {}
-    out["kept"] = {"at": min(kept.values()), "views": sorted(kept)} if kept else None
+    out["kept"] = {"at": min(kept.values()), "views": sorted(kept), "why": raw.get("_why") or {}} if kept else None
+    out["read_at"] = raw.get("_read_at") or {}      # each TWS-fed view's own time: the phone says so when it is old
     for name, fn in SECTIONS.items():
         try:
             out[name] = fn(raw)

@@ -18,6 +18,7 @@ from trading_hub.review import signals_loop as L
 from trading_hub.review.store import Db
 
 client = TestClient(app, base_url="http://localhost:8800")
+SG_VERSION = SG.VERSION
 T0 = datetime(2026, 12, 14, 15, 0, tzinfo=clock.ET)       # a Monday, last hour
 
 
@@ -109,6 +110,59 @@ def test_a_missing_quote_is_never_a_price_and_expiry_ends_it_unscored(d):
     assert SG.mark(d, s, {}, datetime(2027, 1, 13, 15, 50, tzinfo=clock.ET)) == "unscored"
     y = SG.view(d)["rules"][0]["yes"]
     assert (y["done"], y["unscored"], y["avg"], y["win"], y["worst"]) == (0, 1, None, None, None)
+
+
+EXP = datetime(2027, 1, 13, 15, 50, tzinfo=clock.ET)
+
+
+@pytest.mark.parametrize("close,worth", [(104.0, 400.0), (95.0, 0.0), (130.0, 1000.0)])
+def test_a_trade_nobody_quotes_at_expiry_settles_at_the_close(d, close, worth):
+    """A worthless wing has no bid at the end. Leaving such trades out would drop losses from the average."""
+    add(d)
+    assert SG.mark(d, SG.open_tracked(d)[0], rows((100, 4.0, 4.2)), EXP, spot=close, settled=close) == "done"
+    r = SG.view(d)["signals"][0]["result"]
+    assert r["why"] == "settled at expiry" and r["pnl"] == round(worth - 160 - 2 * SG.COMM, 2) and r["pnl_mid"] == round(worth - 120 - 2 * SG.COMM, 2)
+
+
+def test_a_settlement_the_hub_cannot_know_stays_unscored(d):
+    monthly = [leg(1, 6900, 20, 21, "P", "20270115", "SPX"), leg(-1, 6800, 10, 11, "P", "20270115", "SPX")]
+    two = [leg(1, 100, 5, 5.2, expiry="20270219"), leg(-1, 100, 3, 3.2)]
+    add(d, legs=monthly, sym="SPX", rule="a14:SPX", exits={})      # settles on the opening print, which the hub doesn't record
+    add(d, legs=two, rule="stock:diagonal", exits={})              # the long leg lives on
+    for s in SG.open_tracked(d):
+        assert SG.mark(d, s, {}, datetime(2027, 1, 15, 15, 50, tzinfo=clock.ET), spot=100.0, settled=100.0) == "unscored"
+    y = [r["yes"] for r in SG.view(d)["rules"]]
+    assert [(x["done"], x["unscored"], x["avg"]) for x in y] == [(0, 1, None)] * 2
+
+
+@pytest.mark.parametrize("table", ["signal_log", "signal_events"])
+def test_rows_cut_off_the_end_are_noticed(d, table):
+    for k in (0, 1):
+        add(d, now=T0 + timedelta(days=k))
+        SG.mark(d, SG.open_tracked(d)[0], rows((100, 1.8, 2.2), (110, 0.6, 1.0)), T0 + timedelta(days=k + 1))
+    d.write(f"DELETE FROM {table} WHERE id=(SELECT MAX(id) FROM {table})")
+    out = SG.verify(d)
+    assert out["ok"] is False and f"last 1 rows of {table}" in out["why"]
+
+
+def test_a_changed_rule_starts_its_record_over(d, monkeypatch):
+    add(d)
+    monkeypatch.setattr(SG, "VERSION", "99")
+    add(d, now=T0 + timedelta(days=1), legs=[leg(1, 101, 1.8, 2.2), leg(-1, 111, 0.6, 1.0)])
+    r = {x["version"]: x for x in SG.view(d)["rules"]}
+    assert {v: (x["logged"], x["current"]) for v, x in r.items()} == {SG_VERSION: (1, False), "99": (1, True)}
+
+
+def _done(day, pct):
+    return {"day": day, "result": {"pnl": pct, "pnl_mid": pct, "pct": pct, "pct_mid": pct}}
+
+
+def test_forty_trades_of_one_week_are_not_enough_to_read():
+    week = SG._stats([_done("2026-12-14", 5.0)] * 40)
+    assert week["done"] == 40 and week["episodes"] == 1 and week["range"] is None
+    many = SG._stats([_done(f"2026-{m:02d}-02", 10.0 if m % 2 else -5.0) for m in range(1, 13)])
+    lo, hi = many["range"]
+    assert many["episodes"] == 12 and lo < many["avg_pct"] < hi
 
 
 def sig(exits, max_loss=1000.0, legs=(), first="20270201", dte=49, **e):
@@ -229,8 +283,8 @@ def test_a_ticket_for_a_logged_idea_adds_nothing(d):
 # ------------------------------------------------------------------ the index board
 def _board(d_gates, legs=BWB, **kw):
     r = {"family": "a14", "group": "a14", "sym": "SPX", "kind": "A14", "strikes": "6000/5900/5700", "expiry": "2027-01-15", "dte": 32, "score": 70, "max_loss": 9000.0,
-         "exp_pnl": 50.0, "legs": legs, "gates": d_gates, "blocked": False, "stale": False, "price_source": "LIVE", **kw}
-    return {"rows": [r], "vol": {"vix": 16.0, "term": 0.88}, "context": {"symbols": {"SPX": {"spot": 6100.0}}}, "chain_ts": "x"}
+         "exp_pnl": 50.0, "legs": legs, "gates": d_gates, "blocked": False, "stale": False, "price_source": "LIVE", "chain_ts": T0.isoformat(), **kw}
+    return {"rows": [r], "vol": {"vix": 16.0, "term": 0.88}, "context": {"symbols": {"SPX": {"spot": 6100.0}}}}
 
 
 OK, BAD = {"name": "VIX/VIX3M", "ok": True, "value": 0.88}, {"name": "VIX/VIX3M", "ok": False, "value": 0.99}
@@ -243,11 +297,12 @@ def test_index_ideas_keep_their_gates_and_refused_ones_are_followed_apart(d):
     s = SG.open_tracked(d)
     assert [(x["state"], x["take"], x["track"]) for x in s] == [("fails", False, True), ("passes", True, True)]
     assert s[1]["inputs"]["gates"] == [OK] and s[1]["inputs"]["spot"] == 6100.0 and s[1]["exits"]["card"] == "A14"
-    SG.log_index(d, _board([OK]), FULL, T0 + timedelta(days=1))
+    SG.log_index(d, _board([OK], chain_ts=(T0 + timedelta(days=1)).isoformat()), FULL, T0 + timedelta(days=1))
     assert len(SG.open_tracked(d)) == 2                                              # the same legs are still followed from yesterday
 
 
 @pytest.mark.parametrize("kw,fams,now,want", [({"stale": True}, FULL, T0, []), ({"price_source": "MODELLED"}, FULL, T0, []), ({}, FULL, T0.replace(hour=18), []),
+                                              ({"chain_ts": (T0 - timedelta(minutes=31)).isoformat()}, FULL, T0, []), ({"chain_ts": None}, FULL, T0, []),
                                               ({}, [{"family": "a14", "size": "Stand aside"}], T0, ["stand aside"]), ({"blocked": True}, FULL, T0, ["blocked"]),
                                               ({}, [{"family": "a14", "size": "Stand aside", "paused": True}], T0, ["paused"])])
 def test_what_counts_as_a_live_index_idea(d, kw, fams, now, want):
@@ -272,7 +327,7 @@ def test_the_real_board_is_logged_with_two_sided_quotes():
 def _ideas(**card):
     c = {"key": "bull_call", "name": "Bull call spread", "legs": SPREAD, "max_loss": 1.2, "max_profit": 8.8, "liquidity": "PASS", "ok": True, "spot": 100.0,
          "nat": {"max_loss": 160.0}, **card}
-    return {"at_iso": T0.isoformat(), "account": "MGN", "rows": [{"cs": {"ticker": "XYZ", "state": "Pullback", "support": 95.0}, "top": [c]}]}
+    return {"at_iso": T0.isoformat(), "account": "MGN", "rows": [{"cs": {"ticker": "XYZ", "state": "Pullback", "support": 95.0}, "chain": {"fetched_at": T0.isoformat()}, "top": [c]}]}
 
 
 def test_stock_takes_are_followed_and_watches_only_logged(d):
@@ -283,6 +338,30 @@ def test_stock_takes_are_followed_and_watches_only_logged(d):
     assert [(x["state"], x["track"]) for x in s] == [("take", True), ("watch", False), ("take", False)]
     assert s[0]["entry"]["max_loss_nat"] == 160.0 and s[0]["exits"]["below"] == 95.0
     assert SG.log_stocks(d, {**_ideas(), "demo": True}, T0 + timedelta(days=2)) == 0
+
+
+PUT = {"key": "csp", "name": "Cash-secured put", "legs": [leg(-1, 90, 1.0, 1.1, "P")], "max_loss": 89.0, "max_profit": 1.05, "liquidity": "PASS",
+       "ok": True, "spot": 100.0, "nat": {"max_loss": 8900.0}}
+
+
+def test_the_cash_secured_put_is_followed_under_its_own_rule_and_strike(d):
+    """23 Dec 2026: it is never the suggested trade, so it was never logged; both short puts close under their own strike."""
+    run = _ideas()
+    run["rows"][0]["top"].append(PUT)
+    assert SG.log_stocks(d, run, T0) == 2
+    call, put = SG.open_tracked(d)
+    assert (put["rule"], put["exits"]["below"], put["entry"]["nat"]) == ("stock:csp", 90.0, -100.0) and call["exits"]["below"] == 95.0
+    held = rows((90, 1.0, 1.1), right="P")
+    assert SG.mark(d, put, held, T0 + timedelta(days=1), spot=92.0) == "open"          # under support, over the strike
+    assert SG.mark(d, put, held, T0 + timedelta(days=2), spot=89.9) == "done"
+    assert SG.view(d)["signals"][0]["result"]["why"] == "below support 90"
+
+
+@pytest.mark.parametrize("ts", [None, "yesterday", (T0 - timedelta(minutes=31)).isoformat(), (T0 + timedelta(hours=1)).isoformat()])
+def test_ideas_on_old_quotes_are_never_followed(d, ts):
+    run = _ideas()
+    run["rows"][0]["chain"]["fetched_at"] = ts
+    assert SG.log_stocks(d, run, T0) == 1 and SG.open_tracked(d) == []
 
 
 def test_after_hours_ideas_are_logged_but_not_followed(d):

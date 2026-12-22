@@ -11,24 +11,31 @@ Nothing is ever updated or deleted: each row carries the hash of the row before 
 
 How a paper trade is scored: one structure, bought at the ask and sold at the bid when the idea appeared, closed the same
 way on the first daily mark where its exit rule fires, less commissions both ways. The exit rule reads the mid, like the
-hub's own trade plans; the money is counted at the bid/ask.
+hub's own trade plans; the money is counted at the bid/ask. A trade still open when its one expiry comes, with a leg nobody
+quotes any more, is settled at what the legs are worth at the close, so a worthless wing doesn't drop a loss from the average.
+
+Which ideas are followed: the first accepted and the first refused one per rule, index and day. The later ones that day are
+the same bet with strikes a few points apart; they are logged with their quotes, and the screen says they aren't followed.
 """
 from __future__ import annotations
 
 import hashlib
 import json
 import math
+import random
 from datetime import date, datetime
 
 from trading_hub.core import calendar, clock, db, freshness, quotes
 from trading_hub.index import conflicts
 from trading_hub.risk import plans
 
-VERSION = "2"          # of the logging and exit rules below: raise it when either changes, old rows keep theirs
+VERSION = "3"          # of the logging and exit rules below: raise it when either changes, old rows keep theirs
 SOURCE = "signal_log"  # freshness source
 MULT = quotes.MULT
 COMM = plans.COMM_SIDE  # US$ per contract and side
 MIN_N = 30             # finished paper trades before a rule's average is worth reading (same as the other track records)
+MIN_EPISODES = 10      # and over at least this many separate market periods (judgement, 23 Dec 2026)
+MAX_QUOTE_MIN = 30     # an idea on older quotes isn't an idea you could have bought: Index not logged, Stocks not followed
 EPISODE_DAYS = 5       # entries within this many sessions of each other are one market bet, not separate evidence
 STOCK_REPEAT_DAYS = 10  # the same ticker and structure is followed once per this many sessions (options_journal.DEDUPE_DAYS)
 FILL_LOOKBACK = 5      # a fill is matched to an idea at most this many sessions old
@@ -68,13 +75,18 @@ def _append(d, table: str, cols: tuple, row: dict) -> int:
 
 
 def verify(d) -> dict:
-    """Re-reads both chains. `ok` False names the first row that no longer matches what was written."""
+    """Re-reads both chains. `ok` False names the first row that no longer matches what was written. SQLite's own counter
+    remembers the last row ever written, so rows cut off the end are seen too. It catches accidents and edits, not someone
+    who rewrites the whole file."""
     for table, cols in (("signal_log", LOG_COLS), ("signal_events", EVENT_COLS)):
         prev, want = "", 1
         for r in d.query(f"SELECT id, {', '.join(cols)}, prev, hash FROM {table} ORDER BY id"):
             if r["id"] != want or r["prev"] != prev or r["hash"] != _hash(prev, [r[c] for c in cols]):
                 return {"ok": False, "why": f"{table} row {want} was changed or removed after it was written"}
             prev, want = r["hash"], want + 1
+        last = d.query("SELECT seq FROM sqlite_sequence WHERE name=?", (table,))
+        if last and last[0]["seq"] != want - 1:
+            return {"ok": False, "why": f"the last {last[0]['seq'] - want + 1} rows of {table} were removed after they were written"}
     return {"ok": True, "why": None}
 
 
@@ -184,6 +196,16 @@ def _d(yyyymmdd: str) -> date:
 
 
 # ------------------------------------------------------------------ writing ideas
+def quote_age(ts: str | None, now: datetime) -> float | None:
+    """Minutes since these quotes were read, or None when nobody knows (also for a time in the future)."""
+    try:
+        t = datetime.fromisoformat(str(ts))
+    except ValueError:
+        return None
+    age = (now - (t if t.tzinfo else t.replace(tzinfo=clock.ET))).total_seconds() / 60
+    return round(max(age, 0.0), 1) if age >= -1 else None
+
+
 def in_session(now: datetime) -> bool:
     return clock.session_phase(now) in ("open", "last_hour")
 
@@ -241,7 +263,8 @@ def log_index(d, board: dict, families: list[dict] | None, now: datetime) -> int
     v = board.get("vol") or {}
     n, seen, day = 0, set(), clock.us_date(now).isoformat()
     for r in board.get("rows") or []:           # best score first
-        if r.get("stale") or r.get("price_source") != "LIVE" or (r["family"], r["sym"]) in seen:
+        age = quote_age(r.get("chain_ts"), now)
+        if r.get("stale") or r.get("price_source") != "LIVE" or (r["family"], r["sym"]) in seen or age is None or age > MAX_QUOTE_MIN:
             continue
         seen.add((r["family"], r["sym"]))
         fam = size.get(r["group"]) or {}
@@ -256,44 +279,55 @@ def log_index(d, board: dict, families: list[dict] | None, now: datetime) -> int
                  state=state, take=take, track=_follow(d, day, rule, r["sym"], leg_key(legs, r["sym"]), take),
                  entry={"max_loss": round(r["max_loss"], 2), "exp_pnl": round(r["exp_pnl"], 2)},
                  exits=index_exits(r["family"], r["sym"], r["dte"]),
-                 inputs={"label": r["kind"], "score": r["score"], "spot": (spots.get(r["sym"]) or {}).get("spot"), "size": fam.get("size"), "chain_ts": board.get("chain_ts"),
+                 inputs={"label": r["kind"], "score": r["score"], "spot": (spots.get(r["sym"]) or {}).get("spot"), "size": fam.get("size"), "chain_ts": r["chain_ts"], "quote_min": age,
                          "vix": v.get("vix"), "vix3m": v.get("vix3m"), "vix9d": v.get("vix9d"), "term": v.get("term"),
                          "vol_src": v.get("src"), "gates": [{k: g.get(k) for k in ("name", "ok", "value")} for g in r["gates"]]},
                  now=now) is not None
     return n
 
 
-# their exit also reads the support line (version 2: the put spread closes under its own short strike instead)
+# their exit also reads the support line; the short puts close under their own short strike instead
 BULLISH = {"bull_call", "diagonal", "zebra", "itm_diag"}
+SHORT_PUTS = {"bull_put", "csp"}
 
 
 def log_stocks(d, out: dict, now: datetime) -> int:
-    """The suggested structure of every Take and Watch in a live Find ideas run (stocks/ideas.py verdicts)."""
+    """The suggested structure of every Take and Watch in a live Find ideas run (stocks/ideas.py verdicts), and the
+    cash-secured put beside it, which has its own rule: it is never the suggested trade."""
     from trading_hub.stocks import ideas
     if not out or out.get("demo"):
         return 0
     live, n = in_session(now), 0
     since = _sessions_back(clock.us_date(now), STOCK_REPEAT_DAYS)
     for r in out.get("rows") or []:
-        cs, cards = r.get("cs") or {}, [c for c in r.get("top") or [] if c]
-        c = cards[0] if cards and cards[0].get("key") not in ideas.EXTRA_ONLY else None
-        verdict, why = ideas._verdict(c, bool(r.get("held")))
-        if c is None or verdict not in ("Take", "Watch") or not c.get("legs"):
-            continue
-        sym, rule = str(cs["ticker"]).upper(), f"stock:{c['key']}"
-        nat, mp = c.get("nat") or {}, c.get("max_profit")
-        stop = next(lg["strike"] for lg in c["legs"] if lg["qty"] < 0) if c["key"] == "bull_put" else cs.get("support")
-        repeat = d.query("SELECT 1 FROM signal_log WHERE rule=? AND sym=? AND track=1 AND day>?", (rule, sym, since))
-        n += add(d, source="stocks", rule=rule, sym=sym, name=f"{c['name']} · {sym}", legs=c["legs"],
-                 state="take" if verdict == "Take" else "watch", take=verdict == "Take", track=live and verdict == "Take" and not repeat,
-                 entry={"max_loss": round(c["max_loss"] * MULT, 2), "max_loss_nat": nat.get("max_loss"),
-                        "max_profit": None if mp is None else round(mp * MULT, 2)},
-                 exits=stock_exits(stop, c["key"] in BULLISH or c["key"] == "bull_put"),
-                 inputs={"label": c["name"], "spot": c.get("spot"), "chart": cs.get("state"), "chart_score": cs.get("score"), "why": why,
-                         "liquidity": c.get("liquidity"), "iv_pctile": (r.get("iv") or {}).get("pctile"),
-                         "chain": (r.get("chain") or {}).get("source"), "after_hours": not live, "account": out.get("account")},
-                 now=now) is not None
+        cards = [c for c in r.get("top") or [] if c]
+        for c in cards[:1] + [x for x in cards[1:] if x.get("key") in ideas.EXTRA_ONLY]:
+            n += _log_card(d, r, c, live, since, out.get("account"), now)
     return n
+
+
+def _log_card(d, r: dict, c: dict, live: bool, since: str, account: str | None, now: datetime) -> int:
+    from trading_hub.stocks import ideas
+    cs, chain = r.get("cs") or {}, r.get("chain") or {}
+    verdict, why = ideas._verdict(c, bool(r.get("held")))
+    if verdict not in ("Take", "Watch") or not c.get("legs"):
+        return 0
+    age = quote_age(chain.get("fetched_at"), now)
+    fresh = live and age is not None and age <= MAX_QUOTE_MIN
+    sym, rule = str(cs["ticker"]).upper(), f"stock:{c['key']}"
+    nat, mp = c.get("nat") or {}, c.get("max_profit")
+    short_put = c["key"] in SHORT_PUTS
+    stop = next(lg["strike"] for lg in c["legs"] if lg["qty"] < 0) if short_put else cs.get("support")
+    repeat = d.query("SELECT 1 FROM signal_log WHERE rule=? AND sym=? AND track=1 AND day>?", (rule, sym, since))
+    return int(add(d, source="stocks", rule=rule, sym=sym, name=f"{c['name']} · {sym}", legs=c["legs"],
+                   state="take" if verdict == "Take" else "watch", take=verdict == "Take", track=fresh and verdict == "Take" and not repeat,
+                   entry={"max_loss": round(c["max_loss"] * MULT, 2), "max_loss_nat": nat.get("max_loss"),
+                          "max_profit": None if mp is None else round(mp * MULT, 2)},
+                   exits=stock_exits(stop, c["key"] in BULLISH or short_put),
+                   inputs={"label": c["name"], "spot": c.get("spot"), "chart": cs.get("state"), "chart_score": cs.get("score"), "why": why,
+                           "liquidity": c.get("liquidity"), "iv_pctile": (r.get("iv") or {}).get("pctile"), "chain": chain.get("source"),
+                           "chain_ts": chain.get("fetched_at"), "quote_min": age, "after_hours": not live, "account": account},
+                   now=now) is not None)
 
 
 def _sessions_back(day: date, n: int) -> str:
@@ -401,9 +435,18 @@ def tws_leg(lg: dict) -> tuple:
     return e, lg["strike"], lg["right"], lg["cls"]
 
 
-def mark(d, s: dict, rows: dict, now: datetime, spot=None, term=None, rsi2=None) -> str:
+def intrinsic(s: dict, px: float | None) -> float | None:
+    """US$ for one structure at its one expiry with the stock or index at `px`. None when it can't be known: no price, legs
+    that expire later, or an AM-settled monthly (it settles on the opening print, which the hub doesn't record)."""
+    if px is None or any(lg["expiry"] != s["first_exp"] or lg["cls"] in conflicts.INDEX_CLASSES for lg in s["legs"]):
+        return None
+    return round(sum(lg["qty"] * max(px - lg["strike"] if lg["right"] == "C" else lg["strike"] - px, 0.0) for lg in s["legs"]) * MULT, 2)
+
+
+def mark(d, s: dict, rows: dict, now: datetime, spot=None, term=None, rsi2=None, settled=None) -> str:
     """One paper trade against today's quotes: `rows` {tws_leg: {bid, ask}}. Writes a mark, and the result when its exit
-    fires. A leg with no quote writes why instead of a price; at expiry that ends it unscored, never at zero."""
+    fires. A leg with no quote writes why instead of a price. At expiry that settles it at `settled` (the close that day)
+    when every leg expires together, else ends it unscored: never at zero."""
     day = clock.us_date(now)
     legs = [{**lg, "bid": _n((rows.get(tws_leg(lg)) or {}).get("bid")), "ask": _n((rows.get(tws_leg(lg)) or {}).get("ask"))} for lg in s["legs"]]
     mid, nat = value(legs, "mid"), value(legs, "close")
@@ -411,6 +454,12 @@ def mark(d, s: dict, rows: dict, now: datetime, spot=None, term=None, rsi2=None)
         bad = next(lg for lg in legs if not quotes.two_sided(lg["bid"], lg["ask"]))
         why = f"no bid and ask for the {bad['strike']:g}{bad['right']} {bad['expiry']} leg"
         if day >= _d(s["first_exp"]):
+            end = intrinsic(s, settled)
+            if end is not None:
+                e, comm = s["entry"], commissions(s["legs"]) / 2       # nothing is sold at the end, so one way only
+                pnl_mid, pnl = round(end - e["mid"] - comm, 2), round(end - e["nat"] - comm, 2)
+                _result(d, s, {"mid": end, "nat": end, "pnl_mid": pnl_mid, "pnl": pnl, "spot": settled, "term": term}, "settled at expiry", comm, day, now)
+                return "done"
             _event(d, s["id"], "result", {"unscored": f"{why} by expiry"}, now)
             return "unscored"
         _event(d, s["id"], "mark", {"why": why}, now)
@@ -422,10 +471,15 @@ def mark(d, s: dict, rows: dict, now: datetime, spot=None, term=None, rsi2=None)
     why = exit_reason(s, pnl_mid=pnl_mid, day=day, spot=spot, term=term, rsi2=rsi2)
     if not why:
         return "open"
-    base, pct = e.get("max_loss_nat"), lambda x, of: round(100 * x / of, 2) if of else None
-    _event(d, s["id"], "result", {**m, "why": why, "commission": comm, "pct": pct(pnl, base), "pct_mid": pct(pnl_mid, e.get("max_loss")),
-                                  "held": calendar.trading_days_between(date.fromisoformat(s["day"]), day)}, now)
+    _result(d, s, m, why, comm, day, now)
     return "done"
+
+
+def _result(d, s: dict, m: dict, why: str, comm: float, day: date, now: datetime) -> None:
+    e = s["entry"]
+    base, pct = e.get("max_loss_nat"), lambda x, of: round(100 * x / of, 2) if of else None
+    _event(d, s["id"], "result", {**m, "why": why, "commission": comm, "pct": pct(m["pnl"], base), "pct_mid": pct(m["pnl_mid"], e.get("max_loss")),
+                                  "held": calendar.trading_days_between(date.fromisoformat(s["day"]), day)}, now)
 
 
 # ------------------------------------------------------------------ reading it back
@@ -441,12 +495,38 @@ def _events(d, kind: str, sid: int | None = None) -> list[dict]:
     return [{**r, "data": json.loads(r["data"])} for r in d.query(q + " ORDER BY id", a)]
 
 
-def episodes(days: list[str]) -> int:
-    n, start = 0, None
-    for x in sorted(date.fromisoformat(v) for v in set(days)):
+def _periods(days: list[str]) -> dict[str, int]:
+    """{day: which market period it belongs to}."""
+    out, n, start = {}, 0, None
+    for v in sorted(set(days)):
+        x = date.fromisoformat(v)
         if start is None or calendar.trading_days_between(start, x) > EPISODE_DAYS:
             n, start = n + 1, x
-    return n
+        out[v] = n
+    return out
+
+
+def episodes(days: list[str]) -> int:
+    return len(set(_periods(days).values()))
+
+
+def _range(done: list[dict], draws: int = 1000) -> list[float] | None:
+    """95% range of the average % at the bid/ask, drawing whole market periods. None under five of them: a range from less
+    would look like knowledge."""
+    period = _periods([r["day"] for r in done])
+    groups: dict = {}
+    for r in done:
+        if r["result"].get("pct") is not None:
+            groups.setdefault(period[r["day"]], []).append(r["result"]["pct"])
+    g = [(sum(x), len(x)) for x in groups.values()]
+    if len(g) < 5:
+        return None
+    rng, means = random.Random(1), []
+    for _ in range(draws):
+        pick = rng.choices(g, k=len(g))
+        means.append(sum(x for x, _ in pick) / sum(k for _, k in pick))
+    means.sort()
+    return [round(means[int(.025 * draws)], 2), round(means[int(.975 * draws) - 1], 2)]
 
 
 def _stats(rows: list[dict]) -> dict:
@@ -458,7 +538,7 @@ def _stats(rows: list[dict]) -> dict:
             "avg": round(sum(r["result"]["pnl"] for r in done) / len(done), 2) if done else None,
             "avg_mid": round(sum(r["result"]["pnl_mid"] for r in done) / len(done), 2) if done else None,
             "avg_pct": round(sum(pct) / len(pct), 2) if pct else None, "avg_pct_mid": round(sum(pct_mid) / len(pct_mid), 2) if pct_mid else None,
-            "win": round(100 * sum(1 for r in done if r["result"]["pnl"] > 0) / len(done)) if done else None,
+            "range": _range(done), "win": round(100 * sum(1 for r in done if r["result"]["pnl"] > 0) / len(done)) if done else None,
             "worst": min((r["result"]["pnl"] for r in done), default=None)}
 
 
@@ -478,13 +558,13 @@ def view(d, limit: int = 400) -> dict:
     for s in sig:
         s["result"], s["mark"], s["taken"] = res.get(s["id"]), last.get(s["id"]), sorted(taken.get(s["id"], []))
     rules = []
-    for rule in dict.fromkeys(s["rule"] for s in sig if s["source"] != "ticket"):
-        mine = [s for s in sig if s["rule"] == rule]
+    for rule, ver in dict.fromkeys((s["rule"], s["version"]) for s in sig if s["source"] != "ticket"):    # changed rules start over
+        mine = [s for s in sig if (s["rule"], s["version"]) == (rule, ver)]
         followed = [s for s in mine if s["track"]]
         yes, no = _stats([s for s in followed if s["take"]]), _stats([s for s in followed if not s["take"]])
-        rules.append({"rule": rule, "source": mine[0]["source"], "label": mine[0]["inputs"].get("label") or rule, "sym": rule.split(":")[1] if mine[0]["source"] == "index" else None,
+        rules.append({"rule": rule, "version": ver, "current": ver == VERSION, "source": mine[0]["source"], "label": mine[0]["inputs"].get("label") or rule, "sym": rule.split(":")[1] if mine[0]["source"] == "index" else None,
                       "logged": len(mine), "taken": sum(1 for s in mine if s["taken"]), "yes": yes, "no": no,
-                      "judge": "no forward evidence yet" if not yes["done"] else "too few to judge" if yes["done"] < MIN_N else "enough to read"})
+                      "judge": "no forward evidence yet" if not yes["done"] else "too few to judge" if yes["done"] < MIN_N or yes["episodes"] < MIN_EPISODES else "enough to read"})
     rules.sort(key=lambda r: (-r["yes"]["done"], -r["logged"], r["rule"]))
     by = {s["id"]: s for s in sig}
     trades = [_trade(by[i], a, v) for (i, a), v in fills.items() if v["fill"] and i in by]
@@ -498,7 +578,7 @@ def view(d, limit: int = 400) -> dict:
             "rules": rules, "signals": [{k: s[k] for k in keep} for s in sig[:limit]], "trades": trades,
             "slip": {"n": len(slip), "vs_mid": round(sum(slip) / len(slip), 2) if slip else None,
                      "vs_nat": round(sum(cross) / len(cross), 2) if cross else None},
-            "min_n": MIN_N, "chain": verify(d), "version": VERSION}
+            "min_n": MIN_N, "min_periods": MIN_EPISODES, "chain": verify(d), "version": VERSION}
 
 
 def _trade(s: dict, acct: str, v: dict) -> dict:

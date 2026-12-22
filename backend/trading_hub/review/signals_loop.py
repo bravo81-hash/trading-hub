@@ -112,7 +112,7 @@ async def mark_step(st, now: datetime, chain=None, bounce_view=None) -> dict:
             rows = {(q["expiry"], float(q["strike"]), q["right"], q["trading_class"]): q for q in await chain.quotes(sym, grid)}
             spot = await chain.level(sym)
             for s in groups[sym]:
-                SG.mark(db, s, rows, now, spot=spot, term=term, rsi2=rsi2.get(sym))
+                SG.mark(db, s, rows, now, spot=spot, term=term, rsi2=rsi2.get(sym), settled=_settled(st, s, spot, today))
         except Exception as e:  # noqa: BLE001 - one name must not cost the others their mark
             log.exception("signal log: no mark for %s", sym)
             errors.append(f"{sym}: {type(e).__name__}: {e}")
@@ -126,6 +126,28 @@ async def mark_step(st, now: datetime, chain=None, bounce_view=None) -> dict:
     if errors or left:
         raise RuntimeError("; ".join(errors[:3] + ([f"{left} paper trades not marked in time"] if left else [])))
     return {"names": len(order)}
+
+
+def _settled(st, s: dict, spot, today: str) -> float | None:
+    """The price an expired paper trade settled at: tonight's near-close price, or the saved close of its last day when the
+    hub was off that day."""
+    from trading_hub.index import board
+    from trading_hub.index import service as S
+    end = SG._d(s["first_exp"]).isoformat()
+    if end > today:
+        return None
+    if end == today:
+        return spot
+    if s["sym"] in board.SYMS:
+        px = S.store_of(st).dseries(s["sym"])
+        return float(px[end]) if end in px.index else None
+    from trading_hub.stocks import exits
+    from trading_hub.stocks import service as SV
+    box = st.extras.get("stocks") or {}
+    df = exits.bars_for(s["sym"], None if (box.get("scan") or {}).get("demo") else box.get("scan"), SV.settings_for(st.settings), S.store_of(st))
+    if df is None or end not in df.index or (df.index[-1].date().isoformat() == end and df.attrs.get("before_close")):
+        return None
+    return float(df["Close"][end])
 
 
 async def _bounce() -> dict:

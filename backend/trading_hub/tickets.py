@@ -10,8 +10,9 @@ with transmit=False and writes back `staged` or `failed`. The hub never imports 
 from __future__ import annotations
 
 import json
-import re
 import math
+import re
+from dataclasses import replace
 from datetime import datetime, timedelta
 
 from trading_hub.core import calendar, clock, db, smsf
@@ -50,6 +51,14 @@ ALTER TABLE stage_tickets ADD COLUMN closing INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE stage_tickets ADD COLUMN checks TEXT
 """)
 
+# 23 Dec 2026 (second review): when a retried ticket's limits were first set, the quotes behind them, and the IBKR
+# account the alias meant when it was confirmed. The account ID stays in this file: `_row` never returns it.
+db.migration("stage:3", """
+ALTER TABLE stage_tickets ADD COLUMN priced TEXT;
+ALTER TABLE stage_tickets ADD COLUMN prices TEXT;
+ALTER TABLE stage_tickets ADD COLUMN account_id TEXT
+""")
+
 SYMBOLS = {"SPX": {"SPX", "SPXW"}, "RUT": {"RUT", "RUTW"}}
 STATUSES = ("new", "confirmed", "staging", "staged", "failed", "cancelled", "expired")
 SOURCES = ("index", "stocks")
@@ -62,6 +71,7 @@ TTL_NEW_MIN = 60          # staging.ticket_ttl_min: an unconfirmed ticket's limi
 TTL_CONFIRMED_MIN = 10    # staging.confirmed_ttl_min: a confirmed ticket never waits for a later session
 SAME_TICKET_S = 120       # an identical ticket sent again inside this window is a double click, not a second order
 BASE_ACCOUNTS = ("MGN", "SMSF")
+LIVE_SOURCES = ("tws", "yahoo")   # ticket_prices.look_up: a real quote for every leg (Yahoo's are late, and say so)
 
 
 class TicketError(ValueError):
@@ -70,6 +80,27 @@ class TicketError(ValueError):
 
 def enabled(settings: dict | None) -> bool:
     return bool(((settings or {}).get("staging") or {}).get("enabled", False))
+
+
+def ttl_min(settings: dict | None) -> tuple[float, float, str]:
+    """(minutes an unconfirmed ticket lasts, minutes a confirmed one waits, what is wrong in settings or ""). A value that
+    isn't a positive number falls back to the default and is said on the Stage tab; it must never stop the staging process."""
+    s, out, bad = (settings or {}).get("staging") or {}, [], []
+    for key, default in (("ticket_ttl_min", TTL_NEW_MIN), ("confirmed_ttl_min", TTL_CONFIRMED_MIN)):
+        v = s.get(key, default)
+        good = isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and v > 0
+        out.append(float(v if good else default))
+        if not good:
+            bad.append(f"staging.{key} is {v!r}, not a number of minutes: using {default}")
+    return out[0], out[1], "; ".join(bad)
+
+
+def account_id(settings: dict | None, alias: str) -> str | None:
+    """The IBKR account ID for a ticket's alias, from settings ``accounts`` (settings.local.yaml); None if unset."""
+    want = str(alias or "").strip().upper()   # tickets hold BORG, settings may say Borg
+    v = next((str(x or "").strip() for k, x in ((settings or {}).get("accounts") or {}).items()
+              if str(k).strip().upper() == want), "")
+    return v if v and v != "U0000000" else None
 
 
 def classes_for(source: str, symbol: str) -> set[str]:
@@ -120,6 +151,9 @@ def _combo(c: dict, symbol: str, classes: set[str]) -> dict:
     lim = round(float(lim), 2)
     if len(legs) == 1 and (lim == 0 or (legs[0]["qty"] > 0) != (lim > 0)):  # one leg is sent as a plain option order
         raise TicketError(f"{c.get('name') or 'combo'}: a bought option is a debit (+), a sold one a credit (−), never zero")
+    unit = math.gcd(*(abs(lg["qty"]) for lg in legs))
+    if lim and round(lim / unit, 2) == 0:   # sell 3 at -0.01 in total goes out per option, and that rounds to a free sale
+        raise TicketError(f"{c.get('name') or 'combo'}: {lim:+.2f} is under a cent for each of the {unit} units TWS is sent")
     return {"name": str(c.get("name") or "Combo")[:80], "legs": legs, "limit": lim}
 
 
@@ -144,33 +178,43 @@ def _held_net(held) -> dict:
 
 
 def closing_check(chk, account: str, symbol: str, combos: list[dict], lots: int) -> None:
-    """A closing ticket may only reduce what the account holds, leg by leg. Raises TicketError otherwise."""
-    net, want = _held_net(chk.held), {}
+    """A closing ticket may only reduce what the account holds: every leg of every combo, on its own. Combos are never set
+    off against each other, or a close in one would hide the same contract being opened in the next."""
+    net, want, bad = _held_net(chk.held), {}, []
     for lg in (lg for c in combos for lg in c["legs"]):
         k = (lg["tradingClass"], clash.settle_expiry(lg["tradingClass"], lg["expiry"]), lg["right"], round(lg["strike"], 2))
-        want[k] = want.get(k, 0) + lg["qty"] * lots
-    bad = [k for k, q in want.items() if q and (net.get(k, 0.0) * q >= 0 or abs(q) > abs(net.get(k, 0.0)) + 1e-9)]
+        q, held = lg["qty"] * lots, net.get(k, 0.0)
+        want[k] = want.get(k, 0) + abs(q)
+        if (held * q >= 0 or want[k] > abs(held) + 1e-9) and k not in bad:
+            bad.append(k)
     if bad:
         raise TicketError(f"not a close: {account} doesn't hold enough of " + ", ".join(
             f"{c} {e} {s:g}{r}" for c, e, r, s in bad[:3]) + " at IBKR. Refresh positions, or close it in TWS")
 
 
 def positions_problem(settings: dict | None, positions: dict | None, account: str, now: datetime | None = None) -> str | None:
-    """Why the last IBKR positions read can't be trusted for the clash check now, or None."""
-    if not (clash.cfg(settings).get("check_live", True)):
-        return None   # switched off in settings
+    """Why the last IBKR positions read can't be trusted for the clash check now, or None. `index.check_live: false` turns
+    the check off on the screens; it never lets a ticket be confirmed without it. `ibkr_errors` is not read here: those are
+    about today's fills, not what is held."""
     if not positions or positions.get("legs") is None:
         return "IBKR positions haven't been read yet"
     if positions.get("source"):
         return "only the Risk book was checked, not live IBKR positions"
     accts = {str(a).upper() for a in positions.get("accounts") or []}
-    if accts and account not in accts:
+    if not accts:
+        return "the last IBKR positions read doesn't say which accounts it covers"
+    if account not in accts:
         return f"IBKR's last read has no {account} account"
     at = positions.get("captured_at")
     if not at:
         return "the last IBKR positions read has no time on it"
-    t, got = clock.now_et(now), datetime.fromisoformat(str(at).replace("Z", "+00:00"))
-    age = (t - got).total_seconds() / 60
+    try:
+        t, got = clock.now_et(now), datetime.fromisoformat(str(at).replace("Z", "+00:00"))
+        age = (t - got).total_seconds() / 60
+    except (TypeError, ValueError):      # unreadable, or no time zone
+        return "the time on the last IBKR positions read can't be understood"
+    if age < -1:
+        return "the last IBKR positions read is dated in the future: check this PC's clock"
     limit = float(((settings or {}).get("positions") or {}).get("max_snapshot_age_min") or 10)
     if calendar.is_rth(t, index_options=True):
         return f"the last IBKR positions read is {age:.0f} min old" if age > limit else None
@@ -178,15 +222,35 @@ def positions_problem(settings: dict | None, positions: dict | None, account: st
     return "the last IBKR positions read is from before the last close" if last and got < last else None
 
 
+def price_problem(settings: dict | None, prices: dict | None, now: datetime | None = None) -> str | None:
+    """Why a NEW trade can't go at these prices, or None. `prices` is what the hub's own saved chains say about the legs
+    (ticket_prices.look_up), never what the request claims. A close is never held up by this: it is warned about instead."""
+    if prices is None:          # not looked up; the routes always do
+        return None
+    if prices["source"] not in LIVE_SOURCES:
+        return f"{prices['text']}: not staged"
+    t = clock.now_et(now)
+    old = clock.chain_age(prices.get("ts"), t)
+    if old["stale"]:
+        return f"these prices are old ({old['why']}): fetch the chain again, then send it"
+    age, limit = (t - datetime.fromisoformat(prices["ts"])).total_seconds() / 60, ttl_min(settings)[0]
+    if calendar.is_rth(t, index_options=True) and age > limit:
+        return f"these prices are {age:.0f} minutes old: fetch the chain again, then send it"
+    return None
+
+
 def clash_check(settings: dict | None, account: str, symbol: str, combos: list[dict], positions: dict | None,
-                closing: bool = False, lots: int = 1) -> dict:
+                closing: bool = False, lots: int = 1, must: bool = False) -> dict:
     """A13 on the server: the ticket's legs against the account's IBKR positions and the avoid list.
-    Raises TicketError on a blocking clash (opposite side, avoid list, or same side with `index.skip_same_side`)."""
-    chk = clash.position_check(positions, settings, account, symbol)
+    Raises TicketError on a blocking clash (opposite side, avoid list, or same side with `index.skip_same_side`).
+    `must` (confirm) reads the positions even with `index.check_live: false`. A close of something on the avoid list is
+    flagged, not refused: the list is there to keep new trades off a contract, and a close can only shrink what you hold."""
+    chk = clash.position_check(positions, settings, account, symbol, must)
     if closing:
         if chk.status == "live":
             closing_check(chk, account, symbol, combos, lots)
-        return {"status": chk.status, "scope": chk.scope, "summary": chk.summary, "flags": [], "closing": True}
+        avoided = clash.find_conflicts([lg for c in combos for lg in c["legs"]], replace(chk, held=[]))
+        return {"status": chk.status, "scope": chk.scope, "summary": chk.summary, "flags": [c.text for c in avoided if c.kind == "avoid"], "closing": True}
     found = clash.find_conflicts([lg for c in combos for lg in c["legs"]], chk,
                                  bool(clash.cfg(settings).get("skip_same_side", False)))
     blocking = [c for c in found if c.blocking]
@@ -207,10 +271,12 @@ def smsf_check(settings: dict | None, account: str, symbol: str, combos: list[di
 
 
 def create(con, settings: dict, body: dict, now: datetime | None = None, positions: dict | None = None,
-           warning: dict | None = None) -> dict:
+           warning: dict | None = None, prices: dict | None = None, priced: str | None = None) -> dict:
     """A new ticket from Index or Stocks. Checks the SMSF rules for the account (core/smsf.guard) and the A13 leg clash against
     that account's IBKR positions (`positions` = the C1 cycle) up front. A clash is refused (422), whatever the UI showed.
-    `warning` (snapshot.entry_warning) is kept on the ticket and shown there; it never refuses one."""
+    `warning` (snapshot.entry_warning) is kept on the ticket and shown there; it never refuses one. `prices`
+    (ticket_prices.look_up) does refuse a new trade whose legs the hub has no fresh quote for. `priced`: when the limits
+    were first set, for a ticket sent again."""
     if body.get("source") not in SOURCES:
         raise TicketError("only Index or Stocks can send a candidate to Stage")
     source = body["source"]
@@ -227,19 +293,21 @@ def create(con, settings: dict, body: dict, now: datetime | None = None, positio
     combos = [_combo(c, symbol, classes_for(source, symbol)) for c in body.get("combos") or []]
     if not combos:
         raise TicketError("a ticket needs at least one combo")
+    if not closing and (why := price_problem(settings, prices, now)):
+        raise TicketError(why)
     check = clash_check(settings, account, symbol, combos, positions, closing, qty)
     smsf_check(settings, account, symbol, combos, check, now)
     if warning and not closing:
         check["warning"] = warning
     name = str(body.get("name") or f"{source.title()} candidate")[:120]
     twin = _twin(con, source, account, symbol, name, qty, combos, closing, now)
-    if twin is not None:
+    if twin is not None and not priced:
         return {**twin, "clash_check": check, "duplicate": True}
     cur = con.execute(
-        "INSERT INTO stage_tickets (created, source, strategy, account, symbol, name, quantity, combos, note, closing, checks) "
-        "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO stage_tickets (created, source, strategy, account, symbol, name, quantity, combos, note, closing, checks, priced, prices) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (clock.now_et(now).isoformat(timespec="seconds"), body["source"], body.get("strategy"), account, symbol,
-         name, qty, json.dumps(combos), body.get("note"), int(closing), json.dumps(check)))
+         name, qty, json.dumps(combos), body.get("note"), int(closing), json.dumps(check), priced, json.dumps(prices) if prices else None))
     con.commit()
     return {**get(con, cur.lastrowid), "clash_check": check}
 
@@ -256,11 +324,10 @@ def _twin(con, source, account, symbol, name, qty, combos, closing, now) -> dict
 
 def expire(con, settings: dict | None, now: datetime | None = None) -> int:
     """Tickets left too long become `expired`: the limit came from old prices, so it can't be confirmed or staged."""
-    s, t, n = (settings or {}).get("staging") or {}, clock.now_et(now), 0
-    for status, col, key, default, why in (
-            ("new", "created", "ticket_ttl_min", TTL_NEW_MIN, "not confirmed"),
-            ("confirmed", "confirmed", "confirmed_ttl_min", TTL_CONFIRMED_MIN, "not picked up by the staging process")):
-        mins = float(s.get(key) or default)
+    new, confirmed, _ = ttl_min(settings)
+    t, n = clock.now_et(now), 0
+    for status, col, mins, why in (("new", "COALESCE(priced, created)", new, "not confirmed"),
+                                   ("confirmed", "confirmed", confirmed, "not picked up by the staging process")):
         for r in con.execute(f"SELECT id, {col} AS at FROM stage_tickets WHERE status=?", (status,)).fetchall():
             if t - datetime.fromisoformat(r["at"]) > timedelta(minutes=mins):
                 msg = {"status": "expired", "messages": [f"{why} within {mins:g} minutes, so its limit is out of date: send it again"]}
@@ -275,6 +342,8 @@ def _row(r) -> dict:
     d["combos"] = json.loads(d["combos"])
     d["result"] = json.loads(d["result"]) if d.get("result") else None
     d["checks"] = json.loads(d["checks"]) if d.get("checks") else None
+    d["prices"] = json.loads(d["prices"]) if d.get("prices") else None
+    d.pop("account_id", None)     # an account ID never leaves this module by the normal way out (frozen_account)
     d["closing"] = bool(d.get("closing"))
     return d
 
@@ -284,6 +353,12 @@ def get(con, tid: int) -> dict:
     if r is None:
         raise KeyError(tid)
     return _row(r)
+
+
+def frozen_account(con, tid: int) -> str | None:
+    """The IBKR account ID this ticket was confirmed for. For the staging process only."""
+    r = con.execute("SELECT account_id FROM stage_tickets WHERE id=?", (tid,)).fetchone()
+    return r["account_id"] if r else None
 
 
 def listing(con, limit: int = 50) -> list[dict]:
@@ -307,15 +382,20 @@ def confirm(con, settings: dict, tid: int, typed: str, ticked: bool, now: dateti
     if (typed or "").strip().upper() != t["symbol"]:
         raise TicketError(f"type {t['symbol']} to confirm")
     account_alias(settings, t["account"])
+    acct = account_id(settings, t["account"])
+    if not acct:
+        raise TicketError(f"no IBKR account ID for {t['account']} in settings.local.yaml (accounts)")
+    if not t["closing"] and (why := price_problem(settings, t["prices"], now)):
+        raise TicketError(why)
     why = positions_problem(settings, positions, t["account"], now)
     if why:
         raise TicketError(f"leg clash not checked: {why}. Refresh positions, then confirm")
-    check = clash_check(settings, t["account"], t["symbol"], t["combos"], positions, t["closing"], t["quantity"])
+    check = clash_check(settings, t["account"], t["symbol"], t["combos"], positions, t["closing"], t["quantity"], must=True)
     smsf_check(settings, t["account"], t["symbol"], t["combos"], check, now)   # the rules may have changed since it was made
     if warning and not t["closing"]:
         check["warning"] = warning   # the verdict as it stood when this was confirmed
-    con.execute("UPDATE stage_tickets SET status='confirmed', confirmed=?, checks=? WHERE id=? AND status='new'",
-                (clock.now_et(now).isoformat(timespec="seconds"), json.dumps(check), tid))
+    con.execute("UPDATE stage_tickets SET status='confirmed', confirmed=?, checks=?, account_id=? WHERE id=? AND status='new'",
+                (clock.now_et(now).isoformat(timespec="seconds"), json.dumps(check), acct, tid))
     con.commit()
     return get(con, tid)
 
@@ -331,7 +411,8 @@ def require_process(con, settings: dict, now: datetime | None = None) -> None:
 
 def retry(con, settings: dict, tid: int, now: datetime | None = None, positions: dict | None = None,
           warning: dict | None = None) -> dict:
-    """A new ticket holding only the combos of a failed one that never reached TWS. It needs its own confirm."""
+    """A new ticket holding only the combos of a failed one that never reached TWS. It needs its own confirm, and it keeps
+    the time its limits were set: sending it again doesn't make old prices new."""
     t = get(con, tid)
     res = t["result"] or {}
     if t["status"] != "failed" or res.get("staged") is None:
@@ -341,8 +422,13 @@ def retry(con, settings: dict, tid: int, now: datetime | None = None, positions:
     left = t["combos"][int(res["staged"]):]
     if not left:
         raise TicketError("every combo of this ticket reached TWS")
+    priced = t["priced"] or t["created"]
+    age, limit = (clock.now_et(now) - datetime.fromisoformat(priced)).total_seconds() / 60, ttl_min(settings)[0]
+    if age > limit:
+        raise TicketError(f"its limits were set at {priced[11:16]} ET on {priced[:10]}, more than {limit:g} minutes ago: "
+                          "make the ticket again at today's prices")
     out = create(con, settings, {**{k: t[k] for k in ("source", "symbol", "account", "strategy", "name", "quantity", "closing")},
-                                 "combos": left, "note": f"the rest of ticket #{tid}"}, now, positions, warning)
+                                 "combos": left, "note": f"the rest of ticket #{tid}"}, now, positions, warning, t["prices"], priced)
     con.execute("UPDATE stage_tickets SET result=? WHERE id=?", (json.dumps({**res, "retried_as": out["id"]}), tid))
     con.commit()
     return out
@@ -371,6 +457,6 @@ def status(con, settings: dict, now: datetime | None = None) -> dict:
     port = hb["port"] if alive and hb["port"] else tws.get("port")
     return {"enabled": enabled(settings), "port": port, "mode": port_mode(port),
             "port_mismatch": bool(alive and hb["port"] and tws.get("port") and int(hb["port"]) != int(tws["port"])),
-            "client_id": tws.get("staging_client_id", 77), "process": {
+            "client_id": tws.get("staging_client_id", 77), "settings_problem": ttl_min(settings)[2] or None, "process": {
                 "alive": alive, "connected": bool(hb["connected"]) if hb is not None and alive else False,
                 "last_seen": hb["ts"] if hb is not None else None, "detail": hb["detail"] if hb is not None else None}}

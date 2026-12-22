@@ -8,7 +8,7 @@ import { FitTable } from "../../ui/fit";
 import { useHub } from "../../shell/context";
 import { useGet, type J } from "../market/data";
 import { Legs } from "../index/common";
-import { EntryWarning } from "../index/send";
+import { EntryWarning, WeakLegs } from "../index/send";
 
 const TONE: Record<string, Tone> = { new: "b", confirmed: "a", staging: "a", staged: "g", failed: "r", cancelled: "n", expired: "n" };
 const POLL_MS = 5000;
@@ -38,6 +38,7 @@ export default function StageTab() {
       <p><b style={{ color: "var(--amber)" }}>ORDER STAGING: nothing transmits.</b> Orders are created in TWS with transmit off; you send them from TWS.</p>
       {!d?.enabled && <Banner tone="n" title="Staging is switched off (staging.enabled: false)">Tickets can still be made from Index or Stocks; nothing is staged until it is switched on.</Banner>}
       {d?.port_mismatch && <Banner tone="a" title={`The staging process is still on port ${d.port}, not the port in settings`}>Restart it to use the new one. The live/paper label here is the port it is really on.</Banner>}
+      {d?.settings_problem && <Banner tone="a" title={d.settings_problem} />}
       <div className="tiles">
         <Tile label="TWS" value={d?.mode ?? null} why="not loaded" sub={<>{mode} · client {d?.client_id ?? 77}</>} />
         <Tile label="Staging process" value={proc ? (proc.alive ? (proc.connected ? "connected" : "not connected") : "not running") : null} why="not loaded"
@@ -86,6 +87,8 @@ function Ticket({ first, done }: { first: J; done: () => void }) {
           <Legs legs={c.legs} />
         </div>
       ))}
+      {t.prices && <p className="muted" title="The quotes the limits came from. A new trade can't be confirmed on old ones.">Prices: {t.prices.text}</p>}
+      {t.prices?.weak?.length > 0 && <WeakLegs weak={t.prices.weak} />}
       {t.checks && <p className={t.checks.status === "live" ? "muted" : "dn"}>{t.closing ? "Holdings" : "Leg clash"} {t.checks.status === "live" ? "checked against IBKR" : "not checked against live IBKR positions"}: {t.checks.summary}{t.checks.flags?.length ? ` · ${t.checks.flags.join("; ")}` : ""}</p>}
       {t.result?.unconfirmed ? <Banner tone="a" title="TWS did not confirm every order">Look for them in TWS before you send anything again.</Banner> : null}
       {t.result?.messages?.map((m: string, i: number) => <p key={i} className={t.status === "failed" ? "dn" : "muted"}>{m}</p>)}

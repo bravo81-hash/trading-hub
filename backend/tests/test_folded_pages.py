@@ -191,7 +191,10 @@ def test_a_bar_saved_before_the_close_is_not_the_close(client, monkeypatch):
     scan = {"res": SimpleNamespace(frames={"NVDA": early, "SPY": early}, source_by_ticker={}), "fetched_at": at(15, 50).timestamp()}
     assert not D.saved_before_close(early, scan["fetched_at"], at(15, 55))        # still forming: that is all there is
     assert D.saved_before_close(early, scan["fetched_at"], at(16, 1))
-    assert not D.saved_before_close(early, at(16, 5).timestamp(), at(16, 6))      # nothing better to ask for yet
+    # 23 Dec 2026 (second review, brief 5): it reads as early from the first minute; only asking again waits for Yahoo
+    assert D.saved_before_close(early, at(16, 5).timestamp(), at(16, 6))
+    soon = D.newest_bars([(early, at(16, 5).timestamp())], at(16, 6))
+    assert soon.attrs["before_close"] and D.is_current(soon, at(16, 6)) and not D.is_current(soon, at(16, 16))
     assert D.saved_before_close(early, at(16, 5).timestamp(), at(16, 20))         # Yahoo runs 15 minutes late
     assert D.scan_fetched_at({"projected": True}, "NVDA") == 0.0                  # a run saved before this fix
     assert D.scan_fetched_at({"projected": False}, "NVDA") is None
@@ -210,6 +213,83 @@ def test_a_bar_saved_before_the_close_is_not_the_close(client, monkeypatch):
     d = QS.screen(_NoStore(), S, ["Mine"], scan=scan)
     assert d["before_close"] == [] and d["rows"][0]["close"] == round(float(final["Close"].iloc[-1]), 2)
     assert exits.bars_for("NVDA", scan, S, None)["Close"].iloc[-1] == final["Close"].iloc[-1]
+
+
+def _day_bars(n=80, bump=0.0, day="2026-12-21"):
+    import pandas as pd
+
+    from trading_hub.stocks import demo
+    f = demo.random_walk(seed=5, start=80)
+    f = f.iloc[-min(n, len(f)):].copy()
+    f.index = pd.bdate_range(end=pd.Timestamp(day), periods=len(f))
+    f.iloc[-1, f.columns.get_loc("Close")] += bump
+    return f
+
+
+def _at(h, m, day=21):
+    from datetime import datetime
+    return datetime(2026, 12, day, h, m, tzinfo=clock.ET)
+
+
+def test_yahoo_sending_the_same_early_bar_again_does_not_make_it_the_close(monkeypatch):
+    from trading_hub.stocks import data as D
+    from trading_hub.stocks.service import settings_for
+    S, bar = settings_for(state.get().settings), _day_bars()
+    now = {}
+    monkeypatch.setattr(D.time, "time", lambda: now["t"].timestamp())
+
+    def fetch(t, df):
+        now["t"] = t
+        D.fetch_yfinance(S, ["NVDA"], downloader=lambda ts, period: dict.fromkeys(ts, df))
+        got = D.newest_bars([(D.read_cache(S, "yfinance", "NVDA"), D.fetched_at(S, "yfinance", "NVDA"))], t)
+        return got.attrs["before_close"], D.is_current(got, t)
+    assert fetch(_at(15, 50), bar) == (False, True)           # still trading
+    assert fetch(_at(16, 20), bar) == (True, False)           # the same delayed bar: asked for again next time
+    assert fetch(_at(16, 40), _day_bars(bump=2)) == (False, True)
+    D.mark_fetched(S, "yfinance", ["NVDA"], _at(15, 50).timestamp())
+    assert fetch(_at(18, 1), _day_bars(bump=2)) == (False, True)     # two hours on, an unchanged bar is simply the close
+
+
+def test_a_bar_nobody_can_date_never_beats_a_finished_one():
+    from trading_hub.stocks import data as D
+    known, unknown, now = (_day_bars(bump=1), _at(17, 0).timestamp()), (_day_bars(bump=9), None), _at(20, 0)
+    for order in ([known, unknown], [unknown, known]):
+        got = D.newest_bars(order, now)
+        assert got["Close"].iloc[-1] == known[0]["Close"].iloc[-1] and D.is_current(got, now)
+    alone = D.newest_bars([unknown, (_day_bars(), _at(15, 50).timestamp())], now)
+    assert not alone.attrs["before_close"] and not alone.attrs["dated"] and not D.is_current(alone, now)
+    short = (_day_bars(5, day="2026-12-22"), _at(17, 0, 22).timestamp())
+    assert len(D.newest_bars([known, short], _at(20, 0, 22))) == 80      # five newer bars can't be judged
+
+
+def test_marks_survive_two_downloads_at_once_and_a_broken_file():
+    from concurrent.futures import ThreadPoolExecutor
+
+    from trading_hub.stocks import data as D
+    from trading_hub.stocks.service import settings_for
+    S = settings_for(state.get().settings)
+    with ThreadPoolExecutor(8) as ex:
+        list(ex.map(lambda i: D.mark_fetched(S, "yfinance", [f"T{i}"], i), range(40)))
+    assert D.fetch_marks(S, "yfinance") == {f"T{i}": i for i in range(40)}
+    for bad in ("[1, 2]", '"x"', "{"):
+        D._fetched_file(S, "yfinance").write_text(bad, encoding="utf-8")
+        assert D.fetch_marks(S, "yfinance") == {}
+
+
+def test_an_exit_judged_on_an_early_price_says_so_and_demo_bars_judge_nothing():
+    from trading_hub.stocks import exits
+    from trading_hub.stocks import quick_screen as QS
+    from trading_hub.stocks.service import settings_for
+    S = settings_for(state.get().settings)
+    pos = {"status": "ok", "agg": {"NVDA": {"shares": {"MGN": 100}, "accounts": ["MGN"]}}, "rows": [{"symbol": "NVDA", "account": "MGN", "sec": "STK", "qty": 100}]}
+    from trading_hub.stocks.data import FetchResult
+    scan = {"res": FetchResult(frames={"NVDA": _day_bars()}), "fetched_at": _at(15, 50).timestamp()}
+    row = exits.held_plans(pos, scan, S, None, now=_at(20, 0))["rows"][0]
+    assert row["close"] and "saved before that day's close" in row["early"]
+    assert "early" not in exits.held_plans(pos, scan, S, None, now=_at(15, 55))["rows"][0]
+    demo = {**scan, "demo": True}
+    assert exits.held_plans(pos, demo, S, None, now=_at(20, 0))["rows"][0].get("close") is None
+    assert QS.saved_bars(_NoStore(), S, ["NVDA"], demo) == {}
 
 
 class _NoStore:
@@ -252,6 +332,13 @@ def _bwb(**kw):
                 {"qty": 1, "right": "P", "strike": 4850, "expiry": "2027-03-19"}]}], **kw}
 
 
+@pytest.fixture
+def quoted(monkeypatch):
+    """Every leg has a fresh TWS quote: for the tests below that are about something else (test_ticket_prices.py has the rest)."""
+    from trading_hub import ticket_prices
+    monkeypatch.setattr(ticket_prices, "look_up", lambda st, body: {"source": "tws", "ts": clock.now_et().isoformat(), "text": "TWS chain", "legs": [], "weak": []})
+
+
 def _families(monkeypatch, **size):
     from types import SimpleNamespace
     fams = [{"family": f, "label": lab, "size": size.get(f, C.FULL), "state": "ok", "why": "curve inverted"} for f, lab in C.FAMILIES]
@@ -268,7 +355,7 @@ def _day(monkeypatch, verdict, smsf=None):
     monkeypatch.setattr(SV, "check_core", lambda a, snap, t: {"verdict": smsf if smsf and a == "SMSF" else verdict})
 
 
-def test_a_manage_only_day_warns_too(client, monkeypatch):
+def test_a_manage_only_day_warns_too(client, monkeypatch, quoted):
     """The top bar says no new entries, so the ticket must say so even when the structure's own size is fine."""
     _families(monkeypatch)
     stop = {"state": "no_entries", "tone": "r", "label": "Manage only · no new entries", "why": "Limits room: over"}
@@ -283,7 +370,7 @@ def test_a_manage_only_day_warns_too(client, monkeypatch):
     assert client.get(ask + "MGN").json()["warning"]["level"] == "unknown"
 
 
-def test_stand_aside_warns_on_the_ticket_and_never_refuses(client, monkeypatch):
+def test_stand_aside_warns_on_the_ticket_and_never_refuses(client, monkeypatch, quoted):
     """His choice on 22 Dec 2026: warn, but let the ticket through."""
     _families(monkeypatch, a14=C.STAND_ASIDE, cal=C.STAND_ASIDE)
     w = client.get("/api/stage/warning?source=index&symbol=SPX&strategy=a14").json()["warning"]
@@ -299,7 +386,7 @@ def test_stand_aside_warns_on_the_ticket_and_never_refuses(client, monkeypatch):
     assert shut.status_code == 200 and "warning" not in shut.json()["checks"]   # closing only takes risk off
 
 
-def test_a_verdict_that_cannot_be_read_is_said_not_taken_as_fine(client, monkeypatch):
+def test_a_verdict_that_cannot_be_read_is_said_not_taken_as_fine(client, monkeypatch, quoted):
     def broken(st, now=None):
         raise RuntimeError("no data")
     monkeypatch.setattr(snapshot, "get", broken)
@@ -315,7 +402,7 @@ def test_the_warning_is_read_again_on_confirm():
 
     from trading_hub.core import db
     con, now = db.open_db(":memory:"), datetime(2026, 12, 22, 15, 0, tzinfo=clock.ET)
-    on = {"staging": {"enabled": True}, "index": {"check_live": False}, "conflicts": {"check_live": False}}
+    on = {"staging": {"enabled": True}, "accounts": {"MGN": "DU1234567"}}
     t = tickets.create(con, on, _bwb(), now, warning={"level": "stand_aside", "text": "x"})
     assert t["checks"]["warning"]["text"] == "x"
     pos = {"legs": [], "accounts": ["MGN"], "captured_at": now.isoformat()}
@@ -331,15 +418,27 @@ def _spread(**kw):
                 {"qty": -1, "right": "C", "strike": 430, "expiry": "2027-02-19"}]}], **kw}
 
 
-def test_stock_tickets_refuse_model_prices_and_need_the_token(client):
+def test_stock_tickets_refuse_model_prices_and_need_the_token(client, quoted):
     assert client.post("/api/stage/tickets", json=_spread()).status_code == 403
     bad = client.post("/api/stage/tickets", json=_spread(price_source="MODELLED"), headers=H)
     assert bad.status_code == 422 and "MODELLED" in bad.text
     ok = client.post("/api/stage/tickets", json=_spread(), headers=H)
-    assert ok.status_code == 200 and "warning" not in ok.json()["checks"]
+    assert ok.status_code == 200
+    assert "limits could not be checked" in ok.json()["checks"]["warning"]["text"]       # nothing read yet: said, not refused
 
 
-def test_a_leg_clash_is_still_refused(client):
+@pytest.mark.parametrize("state_,level", [("ok", None), ("warn", None), ("fail", "stand_aside"), ("missing", "unknown")])
+def test_a_stock_trade_is_warned_about_the_accounts_limits_only(monkeypatch, state_, level):
+    """23 Dec 2026: the top bar said "no new entries" for an account over its limit and a stock ticket said nothing."""
+    from trading_hub import snapshot
+    checks = [{"id": "ivts", "state": "fail", "sub": "VIX over VIX3M"}, {"id": "limits", "state": state_, "sub": "MGN is over its stress limit."}]
+    monkeypatch.setattr(snapshot, "_check", lambda snap, account: {"checks": checks, "verdict": {"state": "no_entries"}})
+    monkeypatch.setattr(snapshot, "get", lambda st: None)
+    w = snapshot.entry_warning(state.get(), "stocks", "AVGO", "bull_call", "MGN")
+    assert (w or {}).get("level") == level and (level is None or "MGN is over its stress limit" in w["text"])
+
+
+def test_a_leg_clash_is_still_refused(client, quoted):
     st = state.get()
     st.extras["positions"] = {"accounts": ["MGN"], "captured_at": clock.now_et().isoformat(), "legs": [
         {"account": "MGN", "underlying": "AVGO", "tradingClass": "AVGO", "expiry": "20270219", "strike": 430.0, "right": "C", "qty": 1}]}

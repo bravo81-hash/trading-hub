@@ -179,6 +179,7 @@ def _finish(chain: dict, settings: dict, now: datetime | None = None) -> dict:
     if chain["after_hours"] or zero:
         chain["notes"].append(f"{AFTER_HOURS_NOTE} ({zero} of {total} quotes one-sided or zero-bid"
                               f"{'; US market closed' if chain['after_hours'] else ''}).")
+    chain.setdefault("fetched_at", now.astimezone(ET).isoformat(timespec="seconds"))
     chain.setdefault("fetched", f"{now.astimezone(ET):%a %d %b %H:%M} ET · {now.astimezone(MEL):%a %d %b %H:%M} Melbourne")
     return chain
 
@@ -339,13 +340,14 @@ def _spot_ready(t) -> bool:   # the previous close alone is worth waiting past: 
     return got is not None and got[1] != "TWS previous close"
 
 
-async def _wait_filled(tickers, timeout: float, ready=_two_sided):
-    t0 = asyncio.get_event_loop().time()
-    while asyncio.get_event_loop().time() - t0 < timeout:
-        # v2.3 (review #4): only a two-sided quote counts; model Greeks often arrive before the quotes
-        if all(ready(t) for t in tickers):
-            return
-        await asyncio.sleep(0.25)
+async def _wait_filled(tickers, timeout: float, ready=_two_sided, poll: float = 0.25):
+    """Until every ticker is ready or the time is up. The last sleep ends on the deadline, so a slow machine still gets as
+    many looks as a fast one."""
+    clock = asyncio.get_running_loop().time
+    end = clock() + timeout
+    # v2.3 (review #4): only a two-sided quote counts; model Greeks often arrive before the quotes
+    while not all(ready(t) for t in tickers) and (left := end - clock()) > 0:
+        await asyncio.sleep(min(poll, left))
 
 
 # from: pv scanner/options_data.py:299

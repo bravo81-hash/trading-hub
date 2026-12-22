@@ -41,6 +41,25 @@ def test_switching_the_pause_off_brings_them_back(client, calendars_on):
     assert "cal" in fams and "cal" in cards
 
 
+CAL_ROUTES = ("calendars?symbol=SPX", "calendars/pair?symbol=SPX&front=20270115&back=20270219",
+              "calendars/curve?symbol=RUT&front=20270115&back=20270219", "fly?strategy=put_cal", "fly?strategy=call_cal",
+              "fly/risk?strategy=put_cal&id=x")
+
+
+def test_no_old_address_brings_a_paused_calendar_back(client):
+    from trading_hub.core import security
+    for p in CAL_ROUTES:
+        d = client.get(f"/api/index/{p}").json()
+        assert d["status"] == "missing" and "paused" in d["why"], p
+    r = client.post("/api/index/fly/chain?strategy=call_cal", headers={"X-Hub-Token": security.TOKEN})
+    assert r.status_code == 409 and "paused" in r.json()["detail"]
+    assert "paused" not in str(client.get("/api/index/fly?strategy=fly").json().get("why"))
+
+
+def test_the_calendar_routes_work_again_when_they_are_on(client, calendars_on):
+    assert not any("paused" in str(client.get(f"/api/index/{p}").json().get("why")) for p in CAL_ROUTES)
+
+
 def test_the_pause_is_on_unless_switched_off():
     assert C.paused({}) == C.paused(None) == C.paused({"index": {}}) == ("cal",)
     assert C.paused({"index": {"pause_calendars": False}}) == ()

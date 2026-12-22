@@ -8,7 +8,8 @@ import { ok, useGet, type J } from "../market/data";
 import { Graph } from "../risk/trades/TradeGraph";
 import type { TradeGraph as TG } from "../risk/trades/data";
 import { FILL_TIP, FillLine } from "../../ui/fill";
-import { combosFor, SendToStage } from "./send";
+import { SendToStage } from "./send";
+import { combosFor } from "./stage";
 
 const GROUPS = [
   { id: "all", label: "All" }, { id: "a14", label: "A14 put BWB" }, { id: "f49", label: "F49 put fly" },
@@ -256,7 +257,7 @@ function Detail({ r, account, clash }: { r: J; account: string; clash?: J }) {
         {tab === "legs" && <Legs r={r} clash={clash} />}
         {tab === "stage" && (r.blocked
           ? <div className="dn" style={{ fontSize: 13 }}>Can't stage: a leg clashes with a position or the avoid list (see Gates and rules).</div>
-          : <SendToStage bare combos={combosFor(r.family, r.kind, r.legs)} symbol={r.sym} account={account} strategy={r.family} name={`${r.kind} ${r.sym} ${r.strikes}`} priceSource={r.price_source} />)}
+          : <SendToStage bare combos={combosFor(r.family, r.kind, r.legs)} symbol={r.sym} account={account} strategy={r.family} name={`${r.kind} ${r.sym} ${r.strikes}`} />)}
       </div>
     </>
   );

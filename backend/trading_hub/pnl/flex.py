@@ -210,6 +210,7 @@ def skip_reason(st: Store, settings: dict, now: datetime, last_session: str) -> 
 
 def info(st: Store, settings: dict) -> dict:
     """Status for the page. Never the token."""
+    from trading_hub.phone.crypt import secret_where
     last, tried = st.meta("flex_last"), st.meta("flex_try")
-    return {"configured": bool(key(settings)), "token_in": "keyring" if saved_token() else "settings", "last": last or None, "through": last.get("through"),
+    return {"configured": bool(key(settings)), "token_in": secret_where("flex_token") or "settings", "last": last or None, "through": last.get("through"),
             "tried": tried.get("ts"), "error": tried.get("error"), "pending": tried.get("pending")}

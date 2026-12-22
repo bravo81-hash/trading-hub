@@ -340,7 +340,7 @@ def closes_getter(store, scan: dict | None = None):
     return get
 
 
-def bars_for(ticker: str, scan: dict | None, S: dict | None, store) -> pd.DataFrame | None:
+def bars_for(ticker: str, scan: dict | None, S: dict | None, store, now: datetime | None = None) -> pd.DataFrame | None:
     """Daily bars, the newest of: the last scan's frames, the Stocks bar cache, the market store (that order when equally
     new). BUG-30: the scan's always won, so a held stock's exit was judged on the last Find ideas run, however old."""
     from . import data as D
@@ -353,7 +353,7 @@ def bars_for(ticker: str, scan: dict | None, S: dict | None, store) -> pd.DataFr
                 yield D.read_cache(S, src, ticker), D.fetched_at(S, src, ticker)
         if store is not None:
             yield _bars_from_store(store, ticker), None
-    return D.newest_bars(options())
+    return D.newest_bars(options(), now)
 
 
 _PEERS: dict = {"res": None, "peers": None}   # the last scan's, kept until the next Find ideas run
@@ -400,6 +400,8 @@ def held_plans(pos: dict | None, scan: dict | None, S: dict | None, store, now: 
     from . import held_checks as HC
     if not pos or pos.get("status") not in ("ok", "manual"):
         return {"status": "missing", "why": (pos or {}).get("note") or "Positions not loaded yet."}
+    if (scan or {}).get("demo"):       # a demo run's bars are synthetic: they never judge a real holding
+        scan = None
     today = clock.us_date(now)
     by_t: dict[str, list[dict]] = {}
     for r in pos.get("rows") or []:
@@ -410,8 +412,10 @@ def held_plans(pos: dict | None, scan: dict | None, S: dict | None, store, now: 
     for t, e in sorted((pos.get("agg") or {}).items()):
         if not t or t.upper() in INDEX_OPT:
             continue
-        df = bars_for(t, scan, S, store)
+        df = bars_for(t, scan, S, store, now)
         row = held_plan(t, e, by_t.get(t, []), levels(df), today)
+        if df is not None and df.attrs.get("before_close"):      # the status below was judged on a price from before the close
+            row["early"] = f"Judged on the {df.index[-1]:%d %b} price saved before that day's close, not on the close. Update bars, then look again."
         row["drivers"] = drivers(t, None if df is None else df["Close"], get, peers, long=not row.get("short"))
         row["warnings"] = HC.leg_warnings(t, by_t.get(t, []), ev.get(t.upper()), divs, marks, today)
         rows.append(row)

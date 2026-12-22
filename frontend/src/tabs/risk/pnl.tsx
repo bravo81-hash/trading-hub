@@ -115,7 +115,7 @@ function FlexToken({ error, where }: { error: string; where?: string | null }) {
   return (
     <Banner tone="a" title="No new IBKR statements: official NAV and deposits stop at the last one">
       <span>{error} </span>
-      <span className="muted">In Client Portal: Performance &amp; Reports → Flex Queries → Flex Web Service. New token{where === "keyring" ? " (it replaces the one saved on this PC)" : ""}: </span>
+      <span className="muted">In Client Portal: Performance &amp; Reports → Flex Queries → Flex Web Service. New token{where === "keyring" || where === "file" ? ` (it replaces the one saved ${where === "file" ? "in data/phone_secrets.json: no OS keyring found" : "on this PC"})` : ""}: </span>
       <input className="input" type="password" autoComplete="off" placeholder="New Flex token" value={t} onChange={(e) => setT(e.target.value)} style={{ width: 190 }} />{" "}
       <button className="btn" disabled={busy || t.trim().length < 8} onClick={save}>{busy ? "Checking…" : "Save and fetch"}</button>
       {msg && <span className="note"> {msg}</span>}

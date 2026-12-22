@@ -20,6 +20,8 @@ from trading_hub.review import options_journal as OJ
 from trading_hub.review import pv_journal as PJ
 from trading_hub.review import signals_loop
 from trading_hub.review import store as review_store
+from trading_hub.risk import inputs as risk_inputs
+from trading_hub.stocks import cash
 from trading_hub.stocks import data as D
 from trading_hub.stocks import iv_auto as IVA
 from trading_hub.stocks import russell
@@ -333,6 +335,9 @@ async def get_quick(tickers: str, account: str = Query("MGN", pattern="^(MGN|SMS
     b = box.get("scan") or {}
     tws = None if demo else D.reader_from_state(st, asyncio.get_running_loop())
     out = await asyncio.to_thread(SV.run_quick, b, S, pos, tickers, account, tws, demo)
+    quick = box.setdefault("quick", {})       # Stage looks a card's quotes up here (ticket_prices.py)
+    for r in out.get("rows") or []:
+        quick[r["cs"]["ticker"]] = r
     return {"status": out.get("status", "ok"), **SV.jsonable({k: v for k, v in out.items() if k != "positions"})}
 
 
@@ -464,6 +469,7 @@ def get_ideas() -> dict:
     st, _S, pos, box = _ctx()
     view = SV.scan_summary(box.get("scan"), pos) if box.get("scan") else None
     out = SV.jsonable(ideas.build(box.get("scan"), box.get("structurer"), view, _tws_iv(st)))
+    cash.on_cards(risk_inputs.current(st), [c for r in out.get("rows") or [] for c in (r["best"], *r["alts"])])
     if box.get("restored") and isinstance(out, dict):
         out["restored"] = True     # kept from before the last hub restart
     if isinstance(out, dict) and out.get("status") == "ok":
@@ -512,7 +518,7 @@ def get_screen(lists: str | None = None) -> dict:
     except Exception:  # noqa: BLE001 - the chart states then use no VIX
         log.exception("quick screen: decision snapshot unavailable")
         vix = None
-    built = ideas.build(box.get("scan"), box.get("structurer")) if box.get("structurer") else {}
+    built = ideas.build(box.get("scan"), box["structurer"]) if box.get("structurer") and not box["structurer"].get("demo") else {}
     seen = {r["ticker"]: {"verdict": r["verdict"], "best": (r["best"] or {}).get("name"), "at": built.get("at")} for r in built.get("rows") or []}
     held = pos.get("agg") if pos.get("status") != "missing" else None
     return SV.jsonable(quick_screen.screen(store_of(st), S, [x.strip() for x in lists.split(",")] if lists else None,
@@ -559,8 +565,8 @@ def get_held_plans() -> dict:
     from trading_hub.index.service import store_of
     from trading_hub.stocks import exits
     st, S, pos, box = _ctx()
-    return SV.jsonable(exits.held_plans(pos, box.get("scan"), S, store_of(st), risk=st.extras.get("risk"),
-                                        structurer=box.get("structurer")))
+    out = exits.held_plans(pos, box.get("scan"), S, store_of(st), risk=st.extras.get("risk"), structurer=box.get("structurer"))
+    return SV.jsonable({**out, "as_of": (st.extras.get("positions") or {}).get("captured_at")})     # when the holdings were read
 
 
 # ------------------------------------------------------------------ oversold bounce (docs/research/BOUNCE.md)

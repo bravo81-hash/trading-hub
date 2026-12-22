@@ -7,7 +7,7 @@ import { Market } from "./Market";
 import { Compose, Draft, NoteList } from "./Notes";
 import { Plan } from "./Plan";
 import { Review } from "./Review";
-import { SyncBar, Today } from "./Today";
+import { AsOfStrip, SyncBar, Today } from "./Today";
 import { Sheet } from "./ui";
 
 const SCREENS = [
@@ -107,6 +107,7 @@ export function App() {
       {wide && nav}
       <div className="pcol">
         <SyncBar d={data} from={from} err={err} onRefresh={load} busy={busy} />
+        <AsOfStrip d={data} screen={screen} />
         {body}
       </div>
       {!wide && nav}

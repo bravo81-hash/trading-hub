@@ -323,12 +323,27 @@ def public(snap: Snapshot) -> dict[str, Any]:
 ENTRY_FAMILY = {"a14": "a14", "f49": "f49", "fly": "fly", "put_bwb": "put_bwb", "put_cal": "cal", "call_cal": "cal", "cal": "cal"}
 
 
-def _day_warning(snap: Snapshot, account: str | None) -> dict | None:
-    """The top bar's "Manage only · no new entries" (data, connection, the account's limits) as an entry warning."""
+def _check(snap: Snapshot, account: str | None) -> dict:
     from trading_hub.session import service as SV
     a = _akey(account)
     done = getattr(snap, "_acct", {}).get(a)      # the page that shows Send has usually built it already
-    v = (done["check"] if done else SV.check_core(a, snap, clock.now_et()))["verdict"]
+    return done["check"] if done else SV.check_core(a, snap, clock.now_et())
+
+
+def _limits_warning(snap: Snapshot, account: str | None) -> dict | None:
+    """A new stock trade: only the account's own limits speak against it. The VIX gates were tested on the index
+    structures, not on stocks, and stay out of it."""
+    c = next((c for c in _check(snap, account)["checks"] if c["id"] == "limits"), None)
+    if c is None or c["state"] not in ("fail", "missing"):
+        return None
+    why = str(c.get("sub") or c.get("value") or "").rstrip(".")
+    return {"level": "stand_aside", "text": f"No room under this account's limits: {why}."} if c["state"] == "fail" else {
+        "level": "unknown", "text": f"This account's limits could not be checked: {why}."}
+
+
+def _day_warning(snap: Snapshot, account: str | None) -> dict | None:
+    """The top bar's "Manage only · no new entries" (data, connection, the account's limits) as an entry warning."""
+    v = _check(snap, account)["verdict"]
     if v.get("state") != "no_entries":
         return None
     return {"level": "stand_aside" if v.get("tone") == "r" else "unknown",
@@ -340,9 +355,9 @@ def entry_warning(st, source: str, symbol: str, strategy: str | None, account: s
     {level: "stand_aside" | "unknown", text}, or None when it is fine. 22 Dec 2026, his choice: warn, never refuse.
     A verdict that can't be read is said so, never taken as fine."""
     try:
-        if source == "stocks":   # no stock structure carries a VIX rule (the jade lizard was the last, removed 22 Dec 2026)
-            return None
         snap = get(st)
+        if source == "stocks":
+            return _limits_warning(snap, account)
         fam = next((f for f in (*snap.families, *snap.paused) if f.get("family") == ENTRY_FAMILY.get(str(strategy))), None)
         own, day = _family_warning(fam, symbol), _day_warning(snap, account)
         return next((w for w in (own, day) if w and w["level"] == "stand_aside"), own or day)

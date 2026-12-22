@@ -1,0 +1,114 @@
+// The plain logic behind Send to Stage: limits, when Send is allowed, and how legs split into combos. No React here, so
+// `npm test` can run it (tests/stage.test.ts).
+
+export type Leg = { qty: number; right: string; strike: number; expiry: string; tradingClass?: string; mid?: number | null };
+export type Combo = { name: string; legs: Leg[] };
+type Quote = { bid?: number | null; ask?: number | null; mid?: number | null };
+/** What POST /api/stage/check says about a ticket before it is made. `legs` are in the ticket's leg order. */
+export type StageCheck = {
+  block: string | null;
+  warning: { level: string; text: string } | null;
+  cash?: { level: "ok" | "short" | "unknown"; text: string } | null;   // the cash behind a lone short put
+  prices: { source: "tws" | "yahoo" | "demo" | "marks" | "none"; ts: string | null; text: string; legs: Quote[]; weak: string[] };
+};
+
+/** Net of the legs' mids (+ debit, − credit), or null when any leg has no mid: a missing price is never zero. */
+export const net = (legs: { qty: number; mid?: number | null }[]) =>
+  (legs.length && legs.every((l) => l.mid != null) ? Math.round(legs.reduce((s, l) => s + l.qty * (l.mid as number), 0) * 100) / 100 : null);
+
+/** A typed limit as a plain decimal, or null. Number() alone reads " " as 0 and accepts "1e2" and "0x10". */
+export const parseLimit = (s: string | undefined): number | null => {
+  const t = (s ?? "").trim().replace(/^−/, "-");
+  return /^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(t) ? Number(t) : null;
+};
+
+/** Starting limits, one per combo, "" where a leg has no price. The hub's own quotes win over the ones on the screen, so
+ *  the limit and the quote time beside it are about the same prices. */
+export function startLimits(combos: Combo[], check: StageCheck | null): string[] {
+  const n = combos.reduce((s, c) => s + c.legs.length, 0);
+  const quotes = check?.prices.legs.length === n ? check.prices.legs : null;
+  let at = 0;
+  return combos.map((c) => {
+    const legs = quotes ? c.legs.map((l, i) => ({ qty: l.qty, mid: quotes[at + i].mid })) : c.legs;
+    at += c.legs.length;
+    return (net(legs) ?? "").toString();
+  });
+}
+
+/** Why Send is off, or null when it may go. One rule for every screen that sends to Stage; the server applies its own again. */
+export function sendBlock(x: { account: string; check: StageCheck | null; error?: string | null; limits: string[]; seen: boolean }): string | null {
+  if (!x.account || x.account === "All") return "Pick one account in the top bar";
+  if (!x.check) return x.error ? `Prices not checked: ${x.error}` : "Checking the prices…";
+  if (x.check.block) return x.check.block;
+  if (x.limits.some((l) => parseLimit(l) == null)) return "Set a limit on every combo, as a plain number such as -1.25";
+  if (x.check.prices.weak.length && !x.seen) return "Check the limit, then tick the box";
+  return null;
+}
+
+/** The ticker a position closes under. TWS calls the weeklies SPXW and RUTW; the ticket's legs keep their own class. */
+export const rootOf = (underlying: string) => ({ SPXW: "SPX", RUTW: "RUT" } as Record<string, string>)[underlying.toUpperCase()] ?? underlying.toUpperCase();
+export const sourceOf = (underlying: string): "index" | "stocks" => (["SPX", "RUT"].includes(rootOf(underlying)) ? "index" : "stocks");
+
+/** An open trade turned round, piece by piece. Each leg keeps its own class: a weekly (SPXW) has to close as a weekly. */
+export function closingCombos(strategy: string, legs: (Leg & { root?: string | null })[]): Combo[] {
+  const parts = combosFor(strategy, "Close", legs.map((l) => ({ qty: -l.qty, right: l.right, strike: l.strike, expiry: l.expiry, mid: l.mid, tradingClass: l.root ?? undefined })));
+  return parts.map((c) => ({ ...c, name: parts.length > 1 ? `Close ${c.name}` : c.name }));
+}
+
+function hedgeLabel(legs: Leg[]): string {
+  const side = legs.every((l) => l.right === "C") ? "Call" : legs.every((l) => l.right === "P") ? "Put" : "Hedge";
+  const exps = new Set(legs.map((l) => String(l.expiry).replace(/-/g, "").slice(0, 8)));
+  const strikes = new Set(legs.map((l) => Number(l.strike)));
+  if (exps.size === 2) return `${side} ${strikes.size === 1 ? "calendar" : "diagonal"}`;
+  if (exps.size === 1) return `${side} vertical`;
+  return `${side} hedge`;
+}
+
+const expKey = (l: Leg) => String(l.expiry).replace(/-/g, "").slice(0, 8);
+
+/** Name one piece by what it is: fly/BWB (3 legs, one expiry), calendar/diagonal/vertical (2 legs), else by side. */
+function pieceLabel(legs: Leg[]): string {
+  const side = legs.every((l) => l.right === "C") ? "Call" : legs.every((l) => l.right === "P") ? "Put" : "Mixed";
+  if (legs.length === 2) return hedgeLabel(legs);
+  if (legs.length === 3 && new Set(legs.map(expKey)).size === 1) {
+    const k = [...legs].sort((a, b) => a.strike - b.strike);
+    const ratio = k[0].qty === k[2].qty && k[1].qty === -2 * k[0].qty;
+    return `${side} ${ratio && k[1].strike - k[0].strike === k[2].strike - k[1].strike ? "fly" : ratio ? "BWB" : "3-leg"}`;
+  }
+  return legs.length === 1 ? `${side} ${legs[0].strike}` : `${side} side`;
+}
+
+function findFly3(sameExp: Leg[]): Leg[] | null {
+  const k = [...sameExp].sort((a, b) => a.strike - b.strike);
+  for (let i = 0; i < k.length; i++)
+    for (let j = i + 1; j < k.length; j++)
+      for (let m = j + 1; m < k.length; m++)
+        if (k[i].qty === k[m].qty && k[j].qty === -2 * k[i].qty) return [k[i], k[j], k[m]];
+  return null;
+}
+
+/** Split legs so no piece has more than 4 (the Stage/TWS cap). Puts and calls go apart first; a side with more than
+ *  4 legs gives up a 1:-2:1 fly/BWB at one expiry; anything left over goes in chunks of 4. */
+function splitLegs(legs: Leg[]): Leg[][] {
+  if (legs.length <= 4) return [legs];
+  const bySide = ["P", "C"].map((r) => legs.filter((l) => l.right === r)).filter((g) => g.length);
+  if (bySide.length > 1) return bySide.flatMap(splitLegs);
+  // A 1:-2:1 fly/BWB at one expiry, even when that expiry holds more legs (SMSF put fly + put calendar puts the
+  // calendar's short put on the fly's expiry: 4 front puts + 1 back put, 19 Dec 2026, Gemini).
+  for (const e of new Set(legs.map(expKey))) {
+    const fly = findFly3(legs.filter((l) => expKey(l) === e));
+    if (fly) return [fly, ...splitLegs(legs.filter((l) => !fly.includes(l)))];
+  }
+  const out: Leg[][] = [];
+  for (let i = 0; i < legs.length; i += 4) out.push(legs.slice(i, i + 4));
+  return out;
+}
+
+/** Up to 4 legs → 1 combo. More → one combo per piece, e.g. hub FLY (put fly + call diagonal), Flyagonal
+ *  (put calendar + call BWB), SMSF put fly + put calendar, or a 6+ leg position being closed. */
+export function combosFor(_strategy: string, label: string, legs: Leg[]): Combo[] {
+  const parts = splitLegs(legs);
+  if (parts.length === 1) return [{ name: label, legs }];
+  const names = parts.map(pieceLabel);
+  return parts.map((p, i) => ({ name: names.filter((n) => n === names[i]).length > 1 ? `${names[i]} ${i + 1}` : names[i], legs: p }));
+}

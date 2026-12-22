@@ -11,7 +11,7 @@ import json
 import logging
 import threading
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from trading_hub import state
 from trading_hub.core import db
@@ -137,6 +137,16 @@ def pull_inbox(repo: Repo, key: str) -> int:
 
 
 # ------------------------------------------------------------------ snapshot (hub -> phone)
+GET_MAX_S = 300   # one round of views; what isn't read by then says so, and the next round asks again
+
+
+def _is_hub(r) -> bool:
+    try:
+        return r.json().get("app") == "trading-hub"
+    except (ValueError, AttributeError):
+        return False
+
+
 def _get(paths: list[str]) -> dict:
     """GET each route from the running hub over HTTP, so the calls share its event loop. In-process TestClient calls
     run on a second loop and fail on the response cache's shared semaphore/futures ("Task ... attached to a different
@@ -149,21 +159,31 @@ def _get(paths: list[str]) -> dict:
     port = int(((state.get().settings or {}).get("app") or {}).get("port", 8800))
     out: dict = {}
     try:
-        with httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=120.0, trust_env=False) as c:  # never via a proxy
-            c.get("/api/health", timeout=3.0)
+        with httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=60.0, trust_env=False) as c:  # never via a proxy
+            r = c.get("/api/health", timeout=3.0)
+            if r.status_code != 200 or not _is_hub(r):
+                raise httpx.ConnectError(f"port {port} is answered by something else")
+            until = time.monotonic() + GET_MAX_S
             for p in paths:
+                if time.monotonic() > until:
+                    out[p] = {"missing": "the hub was too slow this time"}
+                    continue
                 try:
                     r = c.get(f"/api/{p}")
-                    out[p] = r.json() if r.status_code == 200 else {"missing": f"HTTP {r.status_code}: {r.text[:160]}"}
+                    out[p] = r.json() if r.status_code == 200 else {"missing": f"HTTP {r.status_code}"}
+                    if r.status_code != 200:   # the reason stays in the hub's own log; the copy says only that it failed
+                        log.warning("phone: %s: HTTP %s %s", p, r.status_code, r.text[:160])
                 except Exception as e:  # noqa: BLE001 - one broken view must not stop the copy; it says so
-                    out[p] = {"missing": f"{type(e).__name__}: {e}"[:200]}
+                    log.warning("phone: %s: %s: %s", p, type(e).__name__, e)
+                    out[p] = {"missing": type(e).__name__}
         return out
-    except httpx.TransportError:
+    except httpx.TransportError as e:
+        log.info("phone: reading the views in-process (%s)", e)
         return share.collect(app, paths)
 
 
 def _data_time(v: dict) -> str | None:
-    """When a view's figures were read from TWS (its own time, not the time of this copy), in UTC."""
+    """When a view's figures were read from TWS (its own time, not the time of this copy), in UTC. None = nobody knows."""
     for x in (v.get("as_of"), v.get("captured_at"), (v.get("result") or {}).get("captured_at")):
         try:
             t = datetime.fromisoformat(str(x))
@@ -174,48 +194,91 @@ def _data_time(v: dict) -> str | None:
     return None
 
 
+KEEP_DAYS = 4   # a kept reading stands in this long (a long weekend), then the view says missing (default, 23 Dec 2026)
+
+
+def _reading(raw: dict, p: str):
+    """The part of a view that is lost when TWS closes: of the P&L only today's reading, its history is on disk."""
+    v = raw.get(p)
+    return (None if payload.gone(v) or not isinstance(v, dict) else v.get("today")) if p == "pnl" else v
+
+
+def _why_missing(raw: dict, p: str) -> str:
+    v = raw.get(p)
+    if payload.gone(v):
+        return v["missing"]
+    if isinstance(v, dict) and v.get("demo"):
+        return "the hub is showing its demo book"
+    return str((v.get("why") if isinstance(v, dict) else None) or "not read from TWS yet")[:160]
+
+
+def _stand_in(st, raw: dict, p: str, out: dict) -> None:
+    """One view: keep a good reading, or put the last kept one in its place. Raises when the database or the kept row can't
+    be read; keep_last turns that into a reason."""
+    v = _reading(raw, p)
+    at = _data_time(v) if payload.has_data(v) else None
+    if at:
+        out["read_at"][p] = at
+        body = json.dumps({k: x for k, x in v.items() if k != "freshness"}, sort_keys=True, default=str)
+        with st.lock:
+            st.con.execute("INSERT INTO phone_kept(path, at, body) VALUES(?,?,?) ON CONFLICT(path) DO UPDATE SET "
+                           "at=excluded.at, body=excluded.body WHERE body <> excluded.body", (p, at, body))
+            st.con.commit()
+        return
+    if payload.has_data(v):     # a reading that doesn't say when it was taken goes out as it is, and is never kept
+        return
+    why = _why_missing(raw, p)
+    with st.lock:
+        row = st.con.execute("SELECT at, body FROM phone_kept WHERE path=?", (p,)).fetchone()
+    if not row:
+        if isinstance(v, dict) and v.get("demo"):
+            raw[p] = {"missing": why}
+        return
+    if datetime.now(UTC) - datetime.fromisoformat(row[0]) > timedelta(days=KEEP_DAYS):
+        out["lost"][p] = f"{why}; the last reading ({row[0][:10]}) is over {KEEP_DAYS} days old"
+        if isinstance(v, dict) and v.get("demo"):
+            raw[p] = {"missing": out["lost"][p]}
+        return
+    old = json.loads(row[1])
+    if "tws_connected" in old:  # the Desk page must not read an old reading as a live feed
+        old.update(tws_connected=False, spot_live=False)
+    raw[p] = {**(raw["pnl"] if isinstance(raw.get("pnl"), dict) and not payload.gone(raw["pnl"]) else {}), "today": old} if p == "pnl" else old
+    out["kept"][p] = out["read_at"][p] = row[0]
+    out["why"][p] = why
+
+
 def keep_last(raw: dict) -> dict:
     """The TWS-fed views live in the hub's memory: after a restart with TWS closed they are empty until it opens, and the
     phone, which is for when the PC is off, lost its positions (22 Dec 2026). So the last good reading of each is kept in
-    the database and stands in while the hub has none. `_kept` gives each one's own time; the phone shows the oldest."""
+    the database (as plain text, like the rest of the hub's own database) and stands in for up to KEEP_DAYS while the hub
+    has none. `_kept` gives each one's own time and `_why` the reason it was needed; `_read_at` is every view's own time.
+    One view that can't be kept or read back never stops the copy: it goes out as missing, with the reason."""
+    out: dict = {"kept": {}, "why": {}, "read_at": {}, "lost": {}}
     st = _db()
-    kept: dict = {}
     for p in payload.TWS_FED:
-        v = raw.get(p)
-        if p == "pnl":  # the history is on disk; only today's reading is lost
-            if not isinstance(v, dict) or payload.gone(v):
-                continue
-            v = v.get("today")
-        if payload.has_data(v):
-            body = json.dumps({k: x for k, x in v.items() if k != "freshness"}, sort_keys=True, default=str)
-            at = _data_time(v) or datetime.now(UTC).isoformat(timespec="seconds")
-            with st.lock:
-                st.con.execute("INSERT INTO phone_kept(path, at, body) VALUES(?,?,?) ON CONFLICT(path) DO UPDATE SET "
-                               "at=excluded.at, body=excluded.body WHERE body <> excluded.body", (p, at, body))
-                st.con.commit()
-            continue
-        with st.lock:
-            row = st.con.execute("SELECT at, body FROM phone_kept WHERE path=?", (p,)).fetchone()
-        if row:
-            old = json.loads(row[1])
-            if "tws_connected" in old:  # the Desk page must not read an old reading as a live feed
-                old.update(tws_connected=False, spot_live=False)
-            raw[p] = {**raw["pnl"], "today": old} if p == "pnl" else old
-            kept[p] = row[0]
-    raw["_kept"] = kept
+        try:
+            _stand_in(st, raw, p, out)
+        except Exception as e:  # noqa: BLE001
+            log.exception("phone: last reading of %s", p)
+            out["lost"][p] = f"{_why_missing(raw, p)}; the kept reading could not be used ({type(e).__name__})" if p not in out["read_at"] else f"not kept ({type(e).__name__})"
+    raw.update(_kept=out["kept"], _why=out["why"], _read_at=out["read_at"], _lost=out["lost"])
     return raw
+
+
+RETRIES = 3   # an hourly view that failed is asked for again this often before the next hourly round
 
 
 def collect() -> dict:
     fast = [p for p in payload.PATHS if p not in payload.SLOW]
     raw = keep_last(_get(fast))
     if time.monotonic() - _SLOW["at"] > 3600 or not _SLOW["raw"]:
-        _SLOW["raw"] = _get(sorted(payload.SLOW) + payload.desk_paths(raw))
-        _SLOW["at"] = time.monotonic()
-    else:  # an hourly view that was missing (still building after a restart) is tried again every cycle
-        again = [p for p, v in _SLOW["raw"].items() if payload.gone(v)]
+        _SLOW.update(raw=_get(sorted(payload.SLOW) + payload.desk_paths(raw)), at=time.monotonic(), tries={})
+    else:  # an hourly view that was missing (still building after a restart) is tried again
+        tries = _SLOW.setdefault("tries", {})
+        again = [p for p, v in _SLOW["raw"].items() if payload.gone(v) and tries.get(p, 0) < RETRIES]
         if again:
             _SLOW["raw"].update(_get(again))
+            tries.update({p: tries.get(p, 0) + 1 for p in again})
     raw.update(_SLOW["raw"])
     return raw
 

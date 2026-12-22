@@ -1,0 +1,61 @@
+78 names, 2018-12-21 to 2026-11-09, 29,813 looks. Average % of the money at risk per trade (cash-secured put: % of the strike).
+
+headline: IV 1.05 x realised, bid-ask 6% of each leg, at least 0.03% of the stock
+     card     n  shown %  after costs       95% range  at mid  won %   worst  days  per 30 days  next open  to 2021  2022 on
+    zebra   894     3.00         2.26   [-4.40, 9.55]   13.38  29.87 -100.13 25.52         2.65       2.70     5.00     0.54
+ bull_put  8168    27.40         0.78   [-0.34, 1.82]    2.29  82.59  -94.39 11.63         2.02       1.24     2.22    -0.03
+      csp  5396    18.10         0.42    [0.20, 0.60]    0.54  84.23  -28.32 10.90         1.14       0.50     0.66     0.29
+ diagonal  6082    20.40        -4.48  [-6.86, -2.50]    3.74  45.26  -59.54 19.32        -6.96      -3.58    -4.46    -4.50
+bull_call 11343    38.05        -9.51 [-14.89, -4.76]    8.75  33.13 -101.69 27.94       -10.22      -9.53    -7.86   -10.67
+
+tight quotes: IV 1.05 x realised, bid-ask 3% of each leg, at least 0.02% of the stock
+     card     n  shown %  after costs     95% range  at mid  won %   worst  days  per 30 days  next open  to 2021  2022 on
+    zebra   894     3.00         7.86 [0.77, 15.65]   13.71  30.65 -100.14 25.52         9.24       8.32    10.72     6.07
+ bull_put  8090    27.14         1.38  [0.27, 2.41]    2.32  82.69  -90.06 11.63         3.57       1.83     2.78     0.59
+      csp  5396    18.10         0.47  [0.26, 0.66]    0.54  84.23  -27.84 10.90         1.30       0.56     0.72     0.35
+ diagonal  5891    19.76        -0.41 [-2.90, 1.70]    3.93  47.24  -58.14 19.25        -0.64       0.49    -0.64    -0.22
+bull_call 11713    39.29        -1.46 [-7.35, 3.80]    8.85  33.71 -102.46 28.00        -1.57      -1.52     0.20    -2.62
+
+IV 10 points lower: IV 0.95 x realised, bid-ask 6% of each leg, at least 0.03% of the stock
+     card     n  shown %  after costs       95% range  at mid  won %   worst  days  per 30 days  next open  to 2021  2022 on
+    zebra   894     3.00         3.77  [-3.48, 11.79]   15.10  29.98 -100.14 25.52         4.43       4.26     6.73     1.91
+      csp  4991    16.74         0.30    [0.09, 0.49]    0.42  82.75  -29.27 10.28         0.88       0.38     0.56     0.17
+ bull_put  7731    25.93         0.07   [-1.04, 1.07]    1.62  80.78  -99.80 10.93         0.19       0.49     1.52    -0.76
+ diagonal  6221    20.87        -5.74  [-8.03, -3.62]    2.60  45.27  -61.79 19.30        -8.93      -4.94    -5.68    -5.80
+bull_call 11269    37.80        -9.63 [-15.01, -4.65]    9.75  34.14 -102.24 26.87       -10.75      -9.49    -7.68   -10.99
+
+IV 10 points higher: IV 1.15 x realised, bid-ask 6% of each leg, at least 0.03% of the stock
+     card     n  shown %  after costs       95% range  at mid  won %   worst  days  per 30 days  next open  to 2021  2022 on
+ bull_put  8548    28.67         1.42    [0.39, 2.34]    2.90  83.82  -88.32 12.26         3.47       1.94     2.67     0.72
+    zebra   894     3.00         1.06   [-5.07, 7.84]   12.00  29.64 -100.12 25.52         1.25       1.47     3.57    -0.51
+      csp  5752    19.29         0.55    [0.34, 0.74]    0.69  85.66  -27.21 11.40         1.45       0.66     0.78     0.44
+ diagonal  5991    20.10        -3.28  [-5.47, -1.40]    4.86  45.65  -56.67 19.33        -5.09      -2.30    -3.57    -3.06
+bull_call 11341    38.04       -10.06 [-15.26, -5.37]    7.18  32.01 -101.52 28.81       -10.48     -10.12    -8.78   -10.97
+
+headline, only the cards whose bid-ask passes the hub's gate (PASS: what the list calls Take)
+     card    n  shown %  after costs       95% range  at mid  won %   worst  days  per 30 days  next open  to 2021  2022 on
+    zebra  894     3.00         2.26   [-4.40, 9.55]   13.38  29.87 -100.13 25.52         2.65       2.70     5.00     0.54
+ bull_put 8168    27.40         0.78   [-0.34, 1.82]    2.29  82.59  -94.39 11.63         2.02       1.24     2.22    -0.03
+      csp 5396    18.10         0.42    [0.20, 0.60]    0.54  84.23  -28.32 10.90         1.14       0.50     0.66     0.29
+ diagonal 6082    20.40        -4.48  [-6.86, -2.50]    3.74  45.26  -59.54 19.32        -6.96      -3.58    -4.46    -4.50
+bull_call 9251    31.03        -7.56 [-13.07, -2.72]    9.71  33.62 -100.71 28.19        -8.05      -7.53    -5.23    -9.17
+
+headline by state: after costs, and how many
+                    mean                                                                    size                                                         
+state     Fresh Breakout Jumped / Extended Today Pullback to Support Range / Chop Fresh Breakout Jumped / Extended Today Pullback to Support Range / Chop
+key                                                                                                                                                      
+bull_call          -8.99                   -8.84              -10.67          NaN          140.0                  7014.0              4189.0          NaN
+bull_put           -3.69                    1.52                0.39         0.05           21.0                  3342.0              3342.0       1463.0
+csp                -0.69                    0.50                0.38         0.16           21.0                  3032.0              1702.0        641.0
+diagonal           -6.17                   -3.89                 NaN        -5.83          108.0                  4251.0                 NaN       1723.0
+zebra               7.23                     NaN                2.04          NaN           38.0                     NaN               856.0          NaN
+
+headline by regime: after costs, and how many
+           mean                  size                
+regime    Cheap Normal   Rich   Cheap  Normal    Rich
+key                                                  
+bull_call -8.87  -8.51 -18.13  6235.0  4160.0   948.0
+bull_put   0.06   1.12   0.78  2097.0  4453.0  1618.0
+csp         NaN   0.39   0.47     NaN  3891.0  1505.0
+diagonal  -3.94  -6.69    NaN  4877.0  1205.0     NaN
+zebra      2.39  -9.28    NaN   884.0    10.0     NaN

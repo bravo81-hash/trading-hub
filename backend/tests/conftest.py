@@ -1,4 +1,6 @@
+import copy
 import shutil
+import sys
 from pathlib import Path
 
 import pytest
@@ -17,6 +19,26 @@ def hub_root(tmp_path, monkeypatch):
     state.reset()
     yield tmp_path
     state.reset()
+
+
+# What the hub remembers between calls, in module globals. A test must not read what the one before it left (23 Dec 2026):
+# phone's _READY goes by the connection's id(), which Python hands out again, so a new database could skip its tables.
+CACHES = {"trading_hub.review.signals_loop": {"_seen": {}, "_failing": set()}, "trading_hub.review.service": {"_J_CACHE": {}},
+          "trading_hub.api.index": {"_PICK": {}}, "trading_hub.desk.book": {"_POS": {"at": 0.0, "data": None}},
+          "trading_hub.stocks.service": {"_CHARTS": {"key": None, "rows": None}}, "trading_hub.stocks.exits": {"_PEERS": {"res": None, "peers": None}},
+          "trading_hub.index.service": {"_CACHE": {}}, "trading_hub.index.calendars": {"_FRAME": {}, "_CACHE": {}},
+          "trading_hub.market.chain": {"_QUAL": {}, "_QUOTES": {}}, "trading_hub.positions.settlement": {"_provisional": {}},
+          "trading_hub.phone.service": {"_READY": set(), "_SLOW": {"at": 0.0, "raw": {}}}}
+
+
+@pytest.fixture(autouse=True)
+def _fresh_caches(hub_root):
+    for module, names in CACHES.items():
+        if module in sys.modules:
+            for name, empty in names.items():
+                box = getattr(sys.modules[module], name)
+                box.clear()
+                box.update(copy.deepcopy(empty))
 
 
 @pytest.fixture
@@ -48,6 +70,14 @@ def _no_internet(monkeypatch):
             raise requests.exceptions.ConnectionError(f"internet is off in tests: {req.url[:80]}")
         return real(self, req, *a, **k)
     monkeypatch.setattr(requests.adapters.HTTPAdapter, "send", send)
+    try:      # yfinance talks through curl_cffi, not requests: six calls to Yahoo got out of the suite (23 Dec 2026)
+        import curl_cffi.requests as curl
+    except ImportError:
+        pass
+    else:
+        def off(self, method, url, *a, **k):
+            raise curl.exceptions.ConnectionError(f"internet is off in tests: {str(url)[:80]}")
+        monkeypatch.setattr(curl.Session, "request", off)
     # GET /api/desk/heads starts a background refresh thread; in tests it outlived the test and wrote to the store
     # while the next fixture closed it (segfault in CI). Tests of heads.refresh call it directly.
     from trading_hub.api import desk

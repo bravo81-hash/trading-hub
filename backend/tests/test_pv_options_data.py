@@ -371,3 +371,17 @@ def test_tws_unlisted_strikes_are_replaced(S):
     assert stats["unlisted"] == 3 and stats["substituted"] == 3
     calls = next(iter(ch["expiries"].values()))["calls"]
     assert 95.0 not in [r["strike"] for r in calls] and len(calls) == len(next(iter(ch["expiries"].values()))["puts"])
+
+
+def test_wait_filled_ends_on_its_deadline_and_takes_a_last_look():
+    """23 Dec 2026: on a busy machine the last quarter-second sleep ran past the end, and a quote that came in meanwhile was
+    missed (the flaky chain test)."""
+    from types import SimpleNamespace as NS
+    looks = []
+
+    def ready(t):
+        looks.append(1)
+        return False
+    t0 = time.time()
+    asyncio.run(OD._wait_filled([NS()], 0.1, ready, poll=30.0))
+    assert time.time() - t0 < 5 and len(looks) == 2                            # once at the start, once at the end

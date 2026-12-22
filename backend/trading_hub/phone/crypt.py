@@ -38,6 +38,29 @@ def secret_get(name: str) -> str | None:
         return None
 
 
+def _forget_file(name: str) -> None:
+    f = _file()
+    try:
+        d = json.loads(f.read_text(encoding="utf-8"))
+        if d.pop(name, None) is not None:
+            f.write_text(json.dumps(d), encoding="utf-8")
+    except (OSError, ValueError, AttributeError):
+        pass
+
+
+def secret_where(name: str) -> str | None:
+    """Where secret_get finds it: "environment", "keyring", "file", or None."""
+    if os.environ.get(f"TRADING_HUB_{name.upper()}"):
+        return "environment"
+    try:
+        import keyring  # optional
+        if keyring.get_password(SERVICE, name):
+            return "keyring"
+    except Exception:  # noqa: BLE001 - no keyring backend
+        pass
+    return "file" if secret_get(name) else None
+
+
 def secret_set(name: str, value: str | None) -> str:
     """Store (or with None, forget) a secret. Returns where it went: "keyring" or "file"."""
     if name not in NAMES:
@@ -52,6 +75,7 @@ def secret_set(name: str, value: str | None) -> str:
         else:
             keyring.set_password(SERVICE, name, value)
             if keyring.get_password(SERVICE, name) == value:
+                _forget_file(name)      # a copy from before the keyring worked must not stay on disk
                 return "keyring"
     except Exception:  # noqa: BLE001 - no usable keyring: the git-ignored data file
         log.info("no keyring backend, keeping %s in data/phone_secrets.json", name)

@@ -109,7 +109,7 @@ async def localhost_only(request: Request, call_next):
 
 @app.get("/api/health")
 def health() -> dict:
-    return {"ok": True}
+    return {"ok": True, "app": "trading-hub"}     # the phone copy checks it is really talking to the hub
 
 
 @app.get("/api/shell")
