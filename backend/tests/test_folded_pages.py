@@ -252,6 +252,13 @@ def _bwb(**kw):
                 {"qty": 1, "right": "P", "strike": 4850, "expiry": "2027-03-19"}]}], **kw}
 
 
+@pytest.fixture
+def quoted(monkeypatch):
+    """Every leg has a fresh TWS quote: for the tests below that are about something else (test_ticket_prices.py has the rest)."""
+    from trading_hub import ticket_prices
+    monkeypatch.setattr(ticket_prices, "look_up", lambda st, body: {"source": "tws", "ts": clock.now_et().isoformat(), "text": "TWS chain", "legs": [], "weak": []})
+
+
 def _families(monkeypatch, **size):
     from types import SimpleNamespace
     fams = [{"family": f, "label": lab, "size": size.get(f, C.FULL), "state": "ok", "why": "curve inverted"} for f, lab in C.FAMILIES]
@@ -268,7 +275,7 @@ def _day(monkeypatch, verdict, smsf=None):
     monkeypatch.setattr(SV, "check_core", lambda a, snap, t: {"verdict": smsf if smsf and a == "SMSF" else verdict})
 
 
-def test_a_manage_only_day_warns_too(client, monkeypatch):
+def test_a_manage_only_day_warns_too(client, monkeypatch, quoted):
     """The top bar says no new entries, so the ticket must say so even when the structure's own size is fine."""
     _families(monkeypatch)
     stop = {"state": "no_entries", "tone": "r", "label": "Manage only · no new entries", "why": "Limits room: over"}
@@ -283,7 +290,7 @@ def test_a_manage_only_day_warns_too(client, monkeypatch):
     assert client.get(ask + "MGN").json()["warning"]["level"] == "unknown"
 
 
-def test_stand_aside_warns_on_the_ticket_and_never_refuses(client, monkeypatch):
+def test_stand_aside_warns_on_the_ticket_and_never_refuses(client, monkeypatch, quoted):
     """His choice on 22 Dec 2026: warn, but let the ticket through."""
     _families(monkeypatch, a14=C.STAND_ASIDE, cal=C.STAND_ASIDE)
     w = client.get("/api/stage/warning?source=index&symbol=SPX&strategy=a14").json()["warning"]
@@ -299,7 +306,7 @@ def test_stand_aside_warns_on_the_ticket_and_never_refuses(client, monkeypatch):
     assert shut.status_code == 200 and "warning" not in shut.json()["checks"]   # closing only takes risk off
 
 
-def test_a_verdict_that_cannot_be_read_is_said_not_taken_as_fine(client, monkeypatch):
+def test_a_verdict_that_cannot_be_read_is_said_not_taken_as_fine(client, monkeypatch, quoted):
     def broken(st, now=None):
         raise RuntimeError("no data")
     monkeypatch.setattr(snapshot, "get", broken)
@@ -315,7 +322,7 @@ def test_the_warning_is_read_again_on_confirm():
 
     from trading_hub.core import db
     con, now = db.open_db(":memory:"), datetime(2026, 12, 22, 15, 0, tzinfo=clock.ET)
-    on = {"staging": {"enabled": True}, "index": {"check_live": False}, "conflicts": {"check_live": False}}
+    on = {"staging": {"enabled": True}, "accounts": {"MGN": "DU1234567"}}
     t = tickets.create(con, on, _bwb(), now, warning={"level": "stand_aside", "text": "x"})
     assert t["checks"]["warning"]["text"] == "x"
     pos = {"legs": [], "accounts": ["MGN"], "captured_at": now.isoformat()}
@@ -331,7 +338,7 @@ def _spread(**kw):
                 {"qty": -1, "right": "C", "strike": 430, "expiry": "2027-02-19"}]}], **kw}
 
 
-def test_stock_tickets_refuse_model_prices_and_need_the_token(client):
+def test_stock_tickets_refuse_model_prices_and_need_the_token(client, quoted):
     assert client.post("/api/stage/tickets", json=_spread()).status_code == 403
     bad = client.post("/api/stage/tickets", json=_spread(price_source="MODELLED"), headers=H)
     assert bad.status_code == 422 and "MODELLED" in bad.text
@@ -339,7 +346,7 @@ def test_stock_tickets_refuse_model_prices_and_need_the_token(client):
     assert ok.status_code == 200 and "warning" not in ok.json()["checks"]
 
 
-def test_a_leg_clash_is_still_refused(client):
+def test_a_leg_clash_is_still_refused(client, quoted):
     st = state.get()
     st.extras["positions"] = {"accounts": ["MGN"], "captured_at": clock.now_et().isoformat(), "legs": [
         {"account": "MGN", "underlying": "AVGO", "tradingClass": "AVGO", "expiry": "20270219", "strike": 430.0, "right": "C", "qty": 1}]}

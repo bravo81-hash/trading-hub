@@ -286,7 +286,7 @@ def build_row(cs, chain, iv, prop, pos: dict, manual: list[str], watch: dict | N
     return {
         "cs": cs.to_dict(), "iv": iv, "chain": {k2: chain.get(k2) for k2 in ("source", "spot", "atm_iv", "atm_iv_stale", "earnings",
                                                                              "earnings_unknown", "notes", "after_hours",
-                                                                             "stale_share", "fetched", "term", "dividend")},
+                                                                             "stale_share", "fetched", "fetched_at", "term", "dividend")},
         "expiries": {e: v["dte"] for e, v in chain["expiries"].items()},
         "top": [s.to_dict() for s in prop["top"]], "skipped": prop["skipped"], "plan": prop["plan"],
         "no_trade": prop.get("no_trade"),

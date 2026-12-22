@@ -333,6 +333,9 @@ async def get_quick(tickers: str, account: str = Query("MGN", pattern="^(MGN|SMS
     b = box.get("scan") or {}
     tws = None if demo else D.reader_from_state(st, asyncio.get_running_loop())
     out = await asyncio.to_thread(SV.run_quick, b, S, pos, tickers, account, tws, demo)
+    quick = box.setdefault("quick", {})       # Stage looks a card's quotes up here (ticket_prices.py)
+    for r in out.get("rows") or []:
+        quick[r["cs"]["ticker"]] = r
     return {"status": out.get("status", "ok"), **SV.jsonable({k: v for k, v in out.items() if k != "positions"})}
 
 

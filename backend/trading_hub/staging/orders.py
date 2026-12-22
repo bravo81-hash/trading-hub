@@ -83,8 +83,8 @@ class BagOrderSpec:
         keys = [(lg.tradingClass, lg.expiry, float(lg.strike), lg.right) for lg in self.legs if lg.expiry]
         if len(set(keys)) != len(keys):
             raise ValueError(f"{self.name}: two combo legs are the same contract (expiry, strike, right): not staged")
-        if len(self.legs) == 1 and (self.legs[0].action == "BUY") != (self.limit_price > 0):
-            raise ValueError("one leg: a bought option needs a debit (+) limit, a sold one a credit (−)")
+        if len(self.legs) == 1 and (self.limit_price == 0 or (self.legs[0].action == "BUY") != (self.limit_price > 0)):
+            raise ValueError("one leg: a bought option needs a debit (+) limit, a sold one a credit (−), never zero")
 
     @property
     def single(self) -> bool:
@@ -123,8 +123,11 @@ def spec_for(combo: dict, symbol: str, lots: int, con_ids: dict, account: str, r
                                  action="BUY" if lg["qty"] > 0 else "SELL", exchange=route, tradingClass=lg["tradingClass"],
                                  strike=float(lg["strike"]), right=lg["right"], expiry=lg["expiry"]))
     # the ticket's limit is for the legs as listed; per combo unit it is divided by the ratio gcd
+    total, unit = float(combo["limit"]), round(float(combo["limit"]) / g, 2) + 0.0   # + 0.0: never "-0.0"
+    if total and not unit:
+        raise ValueError(f"{combo['name']}: {total:+.2f} for {g} units is under a cent each: not staged")
     return BagOrderSpec(name=combo["name"], symbol=symbol, legs=legs, quantity=lots * g,
-                        limit_price=round(float(combo["limit"]) / g, 2), account=account, exchange=route, ref=ref)
+                        limit_price=unit, account=account, exchange=route, ref=ref)
 
 
 def _ib():

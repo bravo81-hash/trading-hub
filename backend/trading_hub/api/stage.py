@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Body, Depends, HTTPException
 
-from trading_hub import snapshot, state, tickets
+from trading_hub import snapshot, state, ticket_prices, tickets
 from trading_hub.core import security
 
 router = APIRouter(prefix="/api/stage", tags=["stage"])
@@ -44,12 +44,31 @@ def get_warning(source: str, symbol: str, strategy: str | None = None, account: 
     return {"warning": _warning(state.get(), {"source": source, "symbol": symbol, "strategy": strategy, "account": account})}
 
 
+def _symbol_problem(body: dict) -> str | None:
+    try:
+        tickets.check_symbol(str(body.get("source") or ""), str(body.get("symbol") or "").strip().upper())
+    except tickets.TicketError as e:
+        return str(e)
+    return None
+
+
+@router.post("/check", dependencies=[Depends(security.require_token)])
+def post_check(body: dict = Body(...)) -> dict:
+    """What every Send to Stage button asks before it is pressed, with the same body and the same rules the ticket will meet:
+    {block: why it can't go | null, warning, prices}. Makes nothing."""
+    st = state.get()
+    prices = ticket_prices.look_up(st, body)
+    block = _symbol_problem(body) or (None if body.get("closing") is True else tickets.price_problem(st.settings, prices))
+    return {"block": block, "warning": _warning(st, body), "prices": prices}
+
+
 @router.post("/tickets", dependencies=[Depends(security.require_token)])
 def post_ticket(body: dict = Body(...)) -> dict:
     """Send to Stage: {source: index | stocks, symbol, account, name, strategy, quantity, combos: [{name, legs, limit}]}.
-    A trade the hub marks Stand aside still goes through, with the warning on its ticket (his choice, 22 Dec 2026)."""
+    A trade the hub marks Stand aside still goes through, with the warning on its ticket (his choice, 22 Dec 2026). One
+    without a fresh quote for every leg doesn't: the hub looks the legs up itself, whatever the request says."""
     st = state.get()
-    return _run(tickets.create, st.settings, body, positions=st.extras.get("positions"), warning=_warning(st, body))
+    return _run(tickets.create, st.settings, body, positions=st.extras.get("positions"), warning=_warning(st, body), prices=ticket_prices.look_up(st, body))
 
 
 @router.post("/tickets/{tid}/confirm", dependencies=[Depends(security.require_token)])

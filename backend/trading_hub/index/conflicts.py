@@ -207,10 +207,10 @@ def held_from_positions(positions: dict | None, account: str | None, underlying:
 
 
 def position_check(positions: dict | None, settings: dict | None, account: str | None,
-                   underlying: str = "SPX") -> PositionCheck:
-    """Positions (unless `index.check_live: false`) plus the manual avoid list."""
+                   underlying: str = "SPX", must: bool = False) -> PositionCheck:
+    """Positions (unless `index.check_live: false`, which `must` overrides) plus the manual avoid list."""
     c = cfg(settings)
-    if c.get("check_live", True):
+    if must or c.get("check_live", True):
         chk = held_from_positions(positions, account, underlying)
     else:
         chk = PositionCheck(status="not_checked", note="index.check_live is off")

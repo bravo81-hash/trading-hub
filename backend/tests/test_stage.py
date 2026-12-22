@@ -12,9 +12,9 @@ from trading_hub.core import clock, db
 from trading_hub.staging import orders, runner
 
 NOW = datetime(2026, 12, 2, 15, 0, tzinfo=clock.ET)
-ON = {"staging": {"enabled": True}, "tws": {"port": 7497, "staging_client_id": 77}, "accounts": {"MGN": "DU1234567"}}
+ON = {"staging": {"enabled": True}, "tws": {"port": 7497, "staging_client_id": 77}, "accounts": {"MGN": "DU1234567", "SMSF": "DU2222222"}}
 OFF = {"staging": {"enabled": False}}
-FLAT = {"legs": [], "captured_at": "2026-12-02T14:58:00-05:00"}   # a live IBKR positions read with nothing held
+FLAT = {"legs": [], "accounts": ["MGN", "SMSF", "BORG"], "captured_at": "2026-12-02T14:58:00-05:00"}   # a live IBKR positions read with nothing held
 
 
 @pytest.fixture(autouse=True)
@@ -176,7 +176,9 @@ def test_orders_go_to_the_tickets_account_and_a_missing_id_fails(con):
     assert ib.placed and all(o.account == "DU1234567" for _, o in ib.placed)
     no_id = {**ON, "accounts": {"MGN": "U0000000"}}
     t2 = tickets.create(con, no_id, fly_body(), NOW)
-    tickets.confirm(con, no_id, t2["id"], "SPX", True, NOW, FLAT)
+    with pytest.raises(tickets.TicketError, match="no IBKR account ID"):     # said at confirm, not only at staging
+        tickets.confirm(con, no_id, t2["id"], "SPX", True, NOW, FLAT)
+    tickets.confirm(con, ON, t2["id"], "SPX", True, NOW, FLAT)
     ib2 = FakeIB()
     asyncio.run(runner.tick(ib2, con, no_id))
     r = tickets.get(con, t2["id"])
@@ -335,9 +337,9 @@ def test_the_real_entry_point_reads_settings_again_every_pass(con, hub_root, mon
         return await runner.run(con=con, ib_factory=lambda: ib, max_loops=4)
     real_tick = runner.tick
 
-    async def tick(ib_, con_, settings):
+    async def tick(ib_, con_, settings, *a):
         passes.append((tickets.enabled(settings), con.execute("SELECT detail FROM stage_heartbeat").fetchone()[0]))
-        n = await real_tick(ib_, con_, settings)
+        n = await real_tick(ib_, con_, settings, *a)
         if len(passes) == 1:
             local.write_text("staging:\n  enabled: false\n")
             tickets.confirm(con, ON, t["id"], "SPX", True, NOW, FLAT)
@@ -459,8 +461,12 @@ def test_confirm_needs_a_live_positions_read_and_checks_the_clash_again(con):
     held = {"account": "MGN", "tradingClass": "SPX", "underlying": "SPX", "right": "P", "strike": 6725, "expiry": "20270114", "qty": -1}
     for pos, why in ((None, "haven't been read"), ({"legs": [], "source": "Risk book (demo)"}, "Risk book"),
                      ({"legs": [], "accounts": ["SMSF"]}, "no MGN account"),
-                     ({"legs": [], "captured_at": (NOW - timedelta(minutes=30)).isoformat()}, "30 min old"),
-                     ({"legs": [held]}, "leg clash")):            # held under TWS's Thursday date
+                     ({"legs": [], "accounts": []}, "which accounts it covers"),
+                     ({**FLAT, "captured_at": (NOW - timedelta(minutes=30)).isoformat()}, "30 min old"),
+                     ({**FLAT, "captured_at": (NOW + timedelta(minutes=30)).isoformat()}, "in the future"),
+                     ({**FLAT, "captured_at": "yesterday"}, "can't be understood"),
+                     ({**FLAT, "captured_at": "2026-12-02T14:58:00"}, "can't be understood"),
+                     ({**FLAT, "legs": [held]}, "leg clash")):            # held under TWS's Thursday date
         with pytest.raises(tickets.TicketError, match=why):
             tickets.confirm(con, ON, t["id"], "SPX", True, NOW, pos)
     fresh = {"legs": [], "accounts": ["MGN"], "captured_at": (NOW - timedelta(minutes=1)).isoformat()}
@@ -528,7 +534,7 @@ def test_a_zero_limit_on_one_leg_is_refused(con):
 
 
 def test_positions_without_a_time_are_not_trusted():
-    assert "no time" in tickets.positions_problem(ON, {"legs": []}, "MGN", NOW)
+    assert "no time" in tickets.positions_problem(ON, {"legs": [], "accounts": ["MGN"]}, "MGN", NOW)
 
 
 def test_the_smsf_rules_do_not_block_a_close_of_what_it_holds(con):
@@ -561,3 +567,133 @@ def test_a_flapping_connection_leaves_one_note(con, monkeypatch):
     for _ in range(3):
         runner.note_drop(con)
     assert sum("connection dropped" in m for m in tickets.get(con, done["id"])["result"]["messages"]) == 1
+
+
+# ------------------------------------------------------------------ 23 Dec 2026: second review, briefs 1 and 2
+def _prices(**kw):
+    return {"source": "tws", "ts": NOW.isoformat(), "text": "TWS chain", **kw}
+
+
+def test_sending_the_rest_again_does_not_make_old_limits_new(con):
+    ib = FakeIB()
+    ib.managedAccounts = lambda: []
+    done = staged(con, ib)
+    assert done["status"] == "failed"
+    with pytest.raises(tickets.TicketError, match="more than 60 minutes ago"):
+        tickets.retry(con, ON, done["id"], NOW + timedelta(hours=20), FLAT)
+    again = tickets.retry(con, ON, done["id"], NOW + timedelta(minutes=50), FLAT)
+    assert again["priced"] == done["created"] != again["created"]
+    with pytest.raises(tickets.TicketError, match="out of date"):       # 65 minutes after the limits, 15 after the retry
+        tickets.confirm(con, ON, again["id"], "SPX", True, NOW + timedelta(minutes=65), FLAT)
+
+
+def test_a_close_in_one_combo_does_not_hide_an_opening_in_the_next(con):
+    leg = {"right": "P", "strike": 6725, "expiry": "20270115", "tradingClass": "SPX"}
+    held = {**FLAT, "legs": [{"account": "MGN", "tradingClass": "SPX", "underlying": "SPX", "right": "P", "strike": 6725, "expiry": "20270114", "qty": 1}]}
+    shut, reopen = ({"name": n, "legs": [{**leg, "qty": q}], "limit": lim} for n, q, lim in (("A", -1, -5.0), ("B", 1, 5.0)))
+    with pytest.raises(tickets.TicketError, match="not a close"):
+        tickets.create(con, ON, fly_body(closing=True, quantity=1, combos=[shut, reopen]), NOW, held)
+    with pytest.raises(tickets.TicketError, match="not a close"):       # the same contract closed twice
+        tickets.create(con, ON, fly_body(closing=True, quantity=1, combos=[shut, {**shut, "name": "B"}]), NOW, held)
+    avoid = {**ON, "index": {"avoid": ["SPX 20270115 P 6725"]}}
+    ok = tickets.create(con, avoid, fly_body(closing=True, quantity=1, combos=[shut]), NOW, held)
+    assert ok["checks"]["flags"] and "avoid" in ok["checks"]["flags"][0]      # said, but a close is never held up by it
+
+
+def test_confirm_reads_live_positions_even_with_the_check_switched_off(con):
+    off = {**ON, "index": {"check_live": False}}
+    t = tickets.create(con, off, fly_body(), NOW)
+    with pytest.raises(tickets.TicketError, match="haven't been read"):
+        tickets.confirm(con, off, t["id"], "SPX", True, NOW, None)
+    held = {"account": "MGN", "tradingClass": "SPX", "underlying": "SPX", "right": "P", "strike": 6725, "expiry": "20270114", "qty": -1}
+    with pytest.raises(tickets.TicketError, match="leg clash"):
+        tickets.confirm(con, off, t["id"], "SPX", True, NOW, {**FLAT, "legs": [held]})
+
+
+def test_a_ticket_only_goes_to_the_account_it_was_confirmed_for(con):
+    t = tickets.create(con, ON, fly_body(), NOW)
+    done = tickets.confirm(con, ON, t["id"], "SPX", True, NOW, FLAT)
+    assert "DU1234567" not in str(done) + str(tickets.listing(con)) and tickets.frozen_account(con, t["id"]) == "DU1234567"
+    ib = FakeIB()
+    ib.connected = True
+    asyncio.run(runner.tick(ib, con, {**ON, "accounts": {"MGN": "DU7654321"}}))     # swapped after the confirm
+    r = tickets.get(con, t["id"])
+    assert r["status"] == "failed" and "not the one this ticket was confirmed for" in r["result"]["messages"][0] and not ib.placed
+
+
+def test_a_paper_account_on_the_live_port_is_refused(con):
+    ib = FakeIB()
+    done = staged(con, ib, settings={**ON, "tws": {"port": 7496}})
+    assert done["status"] == "failed" and "live port" in done["result"]["messages"][0] and not ib.placed
+    assert runner.wrong_login("U1", 7496) is None and runner.wrong_login("DU1", 7497) is None and runner.wrong_login("U1", 9999) is None
+    assert "paper port" in runner.wrong_login("U1", 7497)
+
+
+def test_a_limit_under_a_cent_a_unit_is_refused(con):
+    legs = [{"qty": -3, "right": "P", "strike": 6000, "expiry": "20270115", "tradingClass": "SPX"}]
+    with pytest.raises(tickets.TicketError, match="under a cent"):
+        tickets.create(con, ON, fly_body(combos=[{"name": "Short puts", "legs": legs, "limit": -0.01}]), NOW, FLAT)
+    ids = {("SPX", "20270115", 6000.0, "P"): 1}
+    with pytest.raises(ValueError, match="under a cent"):
+        orders.spec_for({"name": "x", "limit": -0.01, "legs": legs}, "SPX", 1, ids, "DU1")
+    with pytest.raises(ValueError, match="never zero"):
+        orders.spec_for({"name": "x", "limit": 0.0, "legs": legs}, "SPX", 1, ids, "DU1")
+    assert orders.spec_for({"name": "x", "limit": -0.03, "legs": legs}, "SPX", 1, ids, "DU1").limit_price == -0.01
+
+
+def test_switching_staging_off_stops_the_next_ticket_of_the_same_pass(con):
+    ids = []
+    for n in ("one", "two"):
+        t = tickets.create(con, ON, fly_body(name=n), NOW)
+        ids.append(tickets.confirm(con, ON, t["id"], "SPX", True, NOW, FLAT)["id"])
+    ib = FakeIB()
+    ib.connected = True
+    asyncio.run(runner.tick(ib, con, ON, 7497, lambda: OFF if ib.placed else ON))
+    a, b = (tickets.get(con, i) for i in ids)
+    assert a["status"] == "staged" and b["status"] == "failed" and "switched off" in b["result"]["messages"][0] and len(ib.placed) == 2
+
+
+@pytest.mark.parametrize("bad", ["soon", 0, -5, True, float("nan"), None])
+def test_a_bad_time_limit_is_said_and_never_stops_the_process(con, bad):
+    s = {**ON, "staging": {"enabled": True, "ticket_ttl_min": bad}}
+    assert tickets.ttl_min(s)[0] == 60
+    ib = FakeIB()
+    assert asyncio.run(runner.run(s, con, lambda: ib, max_loops=2)) == "stopped"
+    st = tickets.status(con, s)
+    assert st["process"]["alive"] and "ticket_ttl_min" in st["process"]["detail"] and "using 60" in st["settings_problem"]
+
+
+def test_an_unexpected_error_does_not_end_the_process(con, monkeypatch):
+    calls = []
+
+    async def tick(*a):
+        calls.append(1)
+        if len(calls) == 1:
+            raise KeyError("oops")
+    monkeypatch.setattr(runner, "tick", tick)
+    ib = FakeIB()
+    assert asyncio.run(runner.run(ON, con, lambda: ib, max_loops=2)) == "stopped" and len(calls) == 2
+    assert "last pass failed (KeyError)" in tickets.status(con, ON)["process"]["detail"]
+
+
+@pytest.mark.parametrize("prices, why", [
+    ({"source": "none", "text": "no TWS chain has these legs"}, "no TWS chain"),
+    ({"source": "demo", "text": "demo prices"}, "demo prices"),
+    ({"source": "tws", "ts": (NOW - timedelta(days=1)).isoformat()}, "these prices are old"),
+    ({"source": "tws", "ts": (NOW - timedelta(minutes=75)).isoformat()}, "75 minutes old"),
+])
+def test_a_new_trade_needs_fresh_quotes_and_a_close_does_not(con, prices, why):
+    with pytest.raises(tickets.TicketError, match=why):
+        tickets.create(con, ON, fly_body(), NOW, FLAT, prices=prices)
+    held = {**FLAT, "legs": [{"account": "MGN", "tradingClass": "SPX", "underlying": "SPX", "right": "P", "strike": 6725, "expiry": "20270114", "qty": 1}]}
+    shut = fly_body(closing=True, quantity=1, combos=[{"name": "Close", "limit": -5.0, "legs": [
+        {"qty": -1, "right": "P", "strike": 6725, "expiry": "20270115", "tradingClass": "SPX"}]}])
+    t = tickets.create(con, ON, shut, NOW, held, prices=prices)
+    assert t["prices"] == prices and tickets.confirm(con, ON, t["id"], "SPX", True, NOW, held)["status"] == "confirmed"
+
+
+def test_prices_that_aged_since_the_ticket_was_made_stop_the_confirm(con):
+    t = tickets.create(con, ON, fly_body(), NOW, FLAT, prices=_prices(ts=(NOW - timedelta(minutes=50)).isoformat()))
+    later = NOW + timedelta(minutes=15)
+    with pytest.raises(tickets.TicketError, match="65 minutes old"):
+        tickets.confirm(con, ON, t["id"], "SPX", True, later, {**FLAT, "captured_at": later.isoformat()})
