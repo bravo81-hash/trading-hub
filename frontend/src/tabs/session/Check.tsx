@@ -20,7 +20,7 @@ function FamPill({ f, v, sym }: { f: J; v: J; sym?: string }) {
 
 /** 11 Dec (guardrails): one account over its limit blocks that account only: "SMSF over limit · Borg, MGN open". */
 const limitsValue = (c: J) => (c.id === "limits" && c.blocked?.length && c.open?.length
-  ? <>{c.blocked.join(", ")} over limit <span style={{ fontSize: 13.5, fontWeight: 600, color: "var(--green)" }}>· {c.open.join(", ")} open</span></>
+  ? <>{c.unsure?.length ? c.value : `${c.blocked.join(", ")} over limit`} <span style={{ fontSize: 13.5, fontWeight: 600, color: "var(--green)" }}>· {c.open.join(", ")} open</span></>
   : c.value);
 const SHORT: Record<string, string> = { "Full size": "Full", "Half size": "Half", "Quarter size": "Quarter", "Stand aside": "Aside" };
 

@@ -50,8 +50,8 @@ function Account({ a, narrow }: { a: LimitAcct; narrow: boolean }) {
     <Panel title={a.label} right={<>{a.over ? <Pill tone="r">over a limit</Pill> : a.alerts.length ? <Pill tone="a">{a.alerts.length} alert{a.alerts.length > 1 ? "s" : ""}</Pill> : !a.checked ? <span title={a.unchecked_reasons.join("; ")}><Pill tone="a">can't check: {a.reason}</Pill></span> : <Pill tone="g">inside</Pill>}<span className="muted num" style={{ marginLeft: 8 }}>NAV {money(a.nav_usd) ?? "—"}</span></>}>
       <div className={`tiles${narrow ? " compact" : ""}`}>
         <Tile label={`Stress: ±${num(s.move, 0)}% day`} info={`The worse side of an SPX ±${s.move}% day (RUT ${num(1.2 * s.move, 1)}%), ${s.mode}, as % of NAV. Sticky strike beside it.`}
-          value={pct(s.pct)} why="needs NAV" valueClass={s.limit != null && s.pct != null && s.pct > s.limit ? "dn" : ""}
-          sub={<>limit <V v={pct(s.limit)} why="no stress limit set" /> · strike {pct(s.strike_pct) ?? "—"}</>} meter={s.limit ? { fill: stressFill, tone: stressFill > 1 ? "r" : stressFill > 0.8 ? "a" : "g", limit: 1 } : undefined} />
+          value={pct(s.pct)} why="needs NAV" valueClass={s.guessed ? "wa" : s.limit != null && s.pct != null && s.pct > s.limit ? "dn" : ""}
+          sub={<>{s.guessed ? <b className="wa">estimate · </b> : null}limit <V v={pct(s.limit)} why="no stress limit set" /> · strike {pct(s.strike_pct) ?? "—"}</>} meter={s.limit ? { fill: stressFill, tone: s.guessed ? "a" : stressFill > 1 ? "r" : stressFill > 0.8 ? "a" : "g", limit: 1 } : undefined} />
         <Tile label={`SPX −${num(s.move, 0)}% / +${num(s.move, 0)}%`} value={pnl(s.down)} why="not priced" valueClass={signClass(s.down)} sub={<>up side <span className={signClass(s.up)}>{pnl(s.up) ?? "—"}</span></>} />
         <Tile label="±10% day" value={pnl(Math.min(...s.ten.filter((x): x is number => x != null)))} why="not priced" valueClass="dn" sub={`down ${pnl(s.ten[0]) ?? "—"} · up ${pnl(s.ten[1]) ?? "—"}`} />
         <Tile label="All-strategy cap" value={pct(a.cap)} why="no total cap set" />

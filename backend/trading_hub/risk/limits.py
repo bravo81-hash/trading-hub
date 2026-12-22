@@ -31,6 +31,10 @@ STOP_NAV = 1.5
 A14_STOP = 20
 CAP = 4
 WORST_NAV = 100 * STOP_NAV / A14_STOP  # 7.5% of NAV
+# True is OD's rule (a stress figure counts whatever volatility it was priced on); the golden tests use it. 22 Dec 2026:
+# with TWS closed, half the legs had no IV and the stand-in made an account read "over your limit" that was inside it on
+# live IVs. The hub now shows that figure as an estimate and calls the limit unchecked, neither over nor inside.
+TRUST_STAND_IN_IV = False
 
 
 # ------------------------------------------------------------------ worst case (intrinsic)
@@ -183,9 +187,11 @@ def evaluate(trades: list[dict], margins: dict | None, gaps: dict, vals: dict, m
         hard = (round(100 * worst_of(strike[a]) / nav, 1) if nav and known and strike.get(a) is not None
                 and gaps.get("mode") != "strike" else None)
         cap = value_for(vals, "stress", a)
+        guessed = 0 if TRUST_STAND_IN_IV else int(acc.get("guessed") or 0)
+        breach = cap is not None and pct is not None and pct > cap and not guessed
         r = rule.get(a) or {}
         alerts = list(r.get("alerts") or [])
-        if cap is not None and pct is not None and pct > cap:
+        if breach:
             alerts.append(f"a {move:g}% day with IVs moving with it would cost {pct:.1f}% of NAV, over your {cap:g}% limit")
         caps = []
         for key in ("A14", "F49", "total"):
@@ -200,7 +206,7 @@ def evaluate(trades: list[dict], margins: dict | None, gaps: dict, vals: dict, m
                               else f"{'a trade' if key == 'total' else f'an {key} id'} has no ceiling: over your {lim:g}% cap")
             caps.append({"key": key, "pct": w["pct"], "cap": lim, "over": over, "n": w["n"],
                          "open_ended": w["open_ended"], "unpriced": w["unpriced"]})
-        over = bool((cap is not None and pct is not None and pct > cap) or any(c["over"] for c in caps))
+        over = bool(breach or any(c["over"] for c in caps))
         # Missing is not a pass: with no NAV, no stress figure or an unpriced id the limits could not be checked,
         # so `over` and an empty `alerts` must not read as "inside".
         unpriced = max([int(r.get("unpriced") or 0)] + [int(c["unpriced"] or 0) for c in caps])  # "total" repeats the strategy rows
@@ -209,12 +215,14 @@ def evaluate(trades: list[dict], margins: dict | None, gaps: dict, vals: dict, m
             unchecked.append("no NAV for this account")
         elif pct is None:
             unchecked.append("no stress figure: the book could not be priced at the gap")
+        elif guessed and cap is not None:
+            unchecked.append(f"{guessed} of {acc.get('legs')} option legs have no live volatility, so the stress figure is an estimate")
         unpriced = max(unpriced, int(acc.get("unpriced") or 0))
         if unpriced:
             unchecked.append(f"{unpriced} trade id{'s' if unpriced > 1 else ''} not priced")
         out.append({"label": a, "checked": not unchecked, "reason": "; ".join(unchecked) or None, "unchecked_reasons": unchecked, "nav_usd": round(nav) if nav else None, "a14": r or None,
                     "stress": {"move": move, "side": side, "down": down, "up": up, "pct": pct, "limit": cap, "ten": [cell(-10.0), cell(10.0)],
-                               "mode": gaps.get("mode") or "strike", "strike_pct": hard},
+                               "mode": gaps.get("mode") or "strike", "strike_pct": hard, "guessed": guessed},
                     "cap": value_for(vals, "cap:A14", a), "caps": caps, "over": over, "alerts": alerts})
     return out
 

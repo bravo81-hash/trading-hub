@@ -55,7 +55,7 @@ def slid(t: dict, x: float, smiles: dict, now: datetime) -> list[dict] | None:
     `smiles`: {underlying: {"YYYYMMDD": (strikes, ivs)}} from the latest recorded surface (C4 recorder).
     A leg further than NEAR_DAYS from every recorded expiry reads the nearest one at the strike with the same
     moneyness per √time. 22 Dec 2026: it used to keep its own IV, so a time spread had one side slid and the other
-    not: the May/June trades showed a −$25.9k +5% day that was −$9.3k, and the account read "over a limit"."""
+    not: a +5% day read about three times too big, and the account read "over a limit"."""
     # from: od desk/risk.py:477 (the √time read is the hub's)
     sm = (smiles or {}).get(t.get("underlying")) or {}
     if not sm or not x:
@@ -123,9 +123,14 @@ def gap_grid(trades: list[dict], now: datetime, futures: dict | None = None, bet
     names = sorted({t["account"] for t in trades})
     unpriced = {a: sum(1 for t in trades if t["account"] == a) - sum(1 for t in book if t["account"] == a) for a in names}
 
+    def stand_in(tt):
+        """Legs priced on a stand-in volatility (model.prep: their expiry's average, or 20%), and all legs."""
+        legs = [lg for t in tt for lg in t["legs"]]
+        return {"guessed": sum(1 for lg in legs if lg["iv_src"] != "TWS"), "legs": len(legs)}
+
     def acct(a, m):
         mine = [t for t in book if t["account"] == a]
-        return {"label": a, "cells": cells(mine, m) if mine else None, "unpriced": unpriced[a]}
+        return {"label": a, "cells": cells(mine, m) if mine else None, "unpriced": unpriced[a], **stand_in(mine)}
     grids = {m: {"total": cells(book, m), "accounts": [acct(a, m) for a in names]} for m in MODES}
     return {"at": at.isoformat(), "rows": [r["label"] for r in R], "gaps": [r["gap"] for r in R], "vols": list(COLS),
             "joint": list(JOINT), "beta": beta, "futures": fut or None, "futures_ts": (futures or {}).get("ts"),
@@ -133,7 +138,7 @@ def gap_grid(trades: list[dict], now: datetime, futures: dict | None = None, bet
             "slid": sorted({t["underlying"] for t in book if smiles.get(t["underlying"])}), "mode": MODE,
             **grids[MODE], "modes": grids, "model": True, "n_trades": len(book),
             # trades left out of every cell for want of a price: the total covers the rest only
-            "unpriced_total": len(trades) - len(book)}
+            "unpriced_total": len(trades) - len(book), **stand_in(book)}
 
 
 def overnight_risk(trades: list[dict], vix: float | None, now: datetime, beta: float = RUT_BETA,

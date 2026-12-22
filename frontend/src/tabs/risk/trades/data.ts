@@ -25,11 +25,11 @@ export type BookResp = Meta & {
   xs: number[]; account: string; total: { today: number[]; dated: number[] }; accounts: Record<string, { today: number[]; dated: number[] }>;
   n_trades: number; unmarked: number; pnl_now: number; day_chg: number | null; day_chg_missing: number; delta_1pct: number; theta: number; vega: number; worst: Worst | null; skipped: string[]; what_if: WhatIf;
 };
-export type GapGrid = { total: number[][]; accounts: { label: string; cells: number[][] | null; unpriced?: number }[] };
+export type GapGrid = { total: number[][]; accounts: { label: string; cells: number[][] | null; unpriced?: number; guessed?: number; legs?: number }[] };
 export type GapResp = Meta & {
   at: string; rows: string[]; gaps: (number | null)[]; vols: (string | number)[]; joint: number[]; beta: number; futures: Record<string, number> | null; futures_ts: string | null; futures_why?: string | null; no_smile?: string[];
   slid: string[]; mode: "strike" | "moneyness"; modes: Record<"strike" | "moneyness", GapGrid>; n_trades: number;
-  unpriced_total: number;
+  unpriced_total: number; guessed?: number; legs?: number;
   overnight: { gamma_1pct: number; sd_pct: number; down2: number; up2: number; at: string; vix: number; down2_flat?: number; up2_flat?: number; joint?: boolean; dv_down_pts?: number; dv_up_pts?: number } | null;
 };
 export type CloseAt = { side: "Sell" | "Buy"; px: number; units: number; ratio: string; shape: string; lots: number | null; cash: number; n_legs: number; total: number; now: number | null };
@@ -52,7 +52,7 @@ export type CapitalResp = Meta & {
 };
 export type Cap = { key: string; pct: number | null; cap: number | null; over: boolean; n: number; open_ended: number; unpriced: number };
 export type A14 = { ids: Record<string, number>; cap: number; lim: number; over: { id: string; name: string; pct: number | null; before: boolean }[]; worst_usd: number | null; worst_pct: number | null; unpriced: number; largest: number | null; alerts: string[] };
-export type LimitAcct = { label: string; checked: boolean; reason: string | null; unchecked_reasons: string[]; nav_usd: number | null; a14: A14 | null; stress: { move: number; down: number | null; up: number | null; pct: number | null; limit: number | null; ten: (number | null)[]; mode: string; strike_pct: number | null }; cap: number | null; caps: Cap[]; over: boolean; alerts: string[] };
+export type LimitAcct = { label: string; checked: boolean; reason: string | null; unchecked_reasons: string[]; nav_usd: number | null; a14: A14 | null; stress: { move: number; down: number | null; up: number | null; pct: number | null; limit: number | null; ten: (number | null)[]; mode: string; strike_pct: number | null; guessed?: number }; cap: number | null; caps: Cap[]; over: boolean; alerts: string[] };
 export type LimitChange = { id: number; made: string; key: string; old: number | null; new: number | null; effective: string };
 export type LimitsConfig = { values: Record<string, number | Record<string, number> | null>; pending: LimitChange[]; log: LimitChange[]; names: Record<string, string>; strategies: string[]; move: number; today: string };
 export type LimitsResp = Meta & { config: LimitsConfig; accounts?: LimitAcct[] };

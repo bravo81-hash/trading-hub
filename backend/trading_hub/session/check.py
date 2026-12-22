@@ -299,21 +299,26 @@ def limits(lim: dict | None, account: str) -> dict:
     if not rows:
         return _c("limits", "Limits room", MISSING, None, f"no limits row for {account}", link="risk/limits")
     over = [a for a in rows if a.get("over")]
-    if over and len(over) == len(rows):
-        a = over[0]
-        c = _c("limits", "Limits room", FAIL, f"{a.get('label')} over a limit" if len(rows) == 1 else "every account over a limit",
-               (a.get("alerts") or ["over"])[0], blocks=True, link="risk/limits")
-        c["blocked"] = [x.get("label") for x in over]
+    # 22 Dec 2026: a stress figure priced on stand-in volatilities can't say over or inside, so that account is "not known"
+    # and takes no new entries until its volatilities are back.
+    unsure = [a for a in rows if not a.get("over") and (a.get("stress") or {}).get("guessed") and a["stress"].get("limit") is not None]
+    if unsure and len(unsure) == len(rows):
+        why = " · ".join(f"{a.get('label')}: {a.get('reason')}" for a in unsure) if len(rows) > 1 else unsure[0].get("reason")
+        return _c("limits", "Limits room", MISSING, None, why, link="risk/limits", asof=age(lim.get("freshness")))
+    names, unknown = [x.get("label") for x in over], [x.get("label") for x in unsure]
+    free = [x.get("label") for x in rows if x not in over and x not in unsure]
+    val = " · ".join(([f"{', '.join(names)} over a limit"] if names else []) + ([f"{', '.join(unknown)} can't be checked"] if unknown else []))
+    why = (over[0].get("alerts") or ["over"])[0] if over else unsure[0].get("reason") if unsure else None
+    if over and not free:
+        c = _c("limits", "Limits room", FAIL, val if len(rows) == 1 or unknown else "every account over a limit", why, blocks=True, link="risk/limits")
+        c.update(blocked=names + unknown, unsure=unknown)
         return c
-    if over:
+    if over or unsure:
         # 11 Dec (guardrails): one account over its limit stops new entries in THAT account only. Under "All" it used to
         # block the whole session, so SMSF over its 10% day-move limit stopped Borg and MGN too.
-        names = [x.get("label") for x in over]
-        free = [x.get("label") for x in rows if not x.get("over")]
-        c = _c("limits", "Limits room", WARN, f"{', '.join(names)} over a limit",
-               f"no new entries in {', '.join(names)} ({(over[0].get('alerts') or ['over'])[0]}) · open in {', '.join(free)}",
+        c = _c("limits", "Limits room", WARN, val, f"no new entries in {', '.join(names + unknown)} ({why}) · open in {', '.join(free)}",
                link="risk/limits", asof=age(lim.get("freshness")))
-        c.update(blocked=names, open=free)
+        c.update(blocked=names + unknown, unsure=unknown, open=free)
         return c
     a = rows[0]
     st = a.get("stress") or {}
