@@ -79,3 +79,15 @@ def test_held_endpoint_missing_then_ok():
     body = c.get("/api/positions/held").json()
     assert body["status"] == "ok"
     assert body["tickers"]["NVDA"]["badge"].startswith("Already held: 2 accounts")
+
+
+def test_equal_lots_are_call_spreads_not_zebras():
+    """BUG-40: +2/-2 was named a ZEBRA plus a naked short call. Only longs in excess of the shorts above make a ZEBRA."""
+    def names(*legs):
+        return POS.detect_structures([{"secType": "OPT", "right": "C", "strike": k, "expiry": "2027-02-19", "qty": q}
+                                      for q, k in legs])
+    assert names((2, 280.0), (-2, 310.0)) == ["bull call spread"] * 2
+    assert names((2, 280.0), (-1, 310.0), (-1, 320.0)) == ["bull call spread"] * 2
+    assert names((2, 30.0), (-1, 35.0)) == ["ZEBRA"]
+    assert names((8, 37.0), (-4, 43.0)) == ["ZEBRA"] * 4
+    assert sorted(names((4, 45.0), (-3, 57.0))) == ["ZEBRA", "bull call spread", "bull call spread"]

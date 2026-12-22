@@ -299,7 +299,7 @@ def _stocks(raw):
     hp = ok(raw, "stocks/held-plans")
     ide = ok(raw, "stocks/ideas")
     held = [pick(r, "ticker", "accounts", "structures", "bias", "status", "label", "why", "close", "date", "atr", "ma20", "ma50",
-                 "ma200", "line", "line_basis", "dist_atr", "line_dist_atr", "tag", "flags", "warnings", "rules")
+                 "ma200", "line", "line_basis", "dist_atr", "line_dist_atr", "tag", "flags", "warnings", "rules", "trades")
             for r in hp.get("rows") or []]
     rank = {"Take": 0, "Watch": 1, "Held": 2, "Skip": 3}
     rows = sorted((r for r in ide.get("rows") or [] if isinstance(r, dict)),
@@ -312,6 +312,7 @@ def _stocks(raw):
                       "reasons": (r.get("reasons") or [])[:3] if isinstance(r.get("reasons"), list) else r.get("reasons"),
                       "best": pick(best, "name", "label", "structure", "expiry", "dte", "credit", "debit", "max_risk", "pop", "score")})
     return {"held": held, "held_counts": slim(hp.get("counts")), "held_basis": hp.get("basis"), "held_at": hp.get("saved_at"),
+            "trades_why": hp.get("trades_why"), "marks_at": hp.get("marks_at"),
             "ideas": ideas, "idea_counts": slim(ide.get("counts")), "ideas_at": ide.get("at"),
             "regime": pick(ide.get("regime"), "label", "tone", "lean", "points")}
 

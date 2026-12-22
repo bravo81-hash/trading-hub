@@ -132,9 +132,9 @@ export function demo(): J {
     },
     index: { model: true, cells: [] },
     stocks: {
-      held_counts: { act: 2, review: 1, hold: 3 }, held_basis: "A held long is judged on the 50-day trail (tested); other lines are judgement.",
+      held_counts: { act: 2, review: 1, hold: 3, warn: 1, rules: 2 }, marks_at: now.toISOString(), held_basis: "A held long is judged on the 50-day trail (tested); other lines are judgement.",
       held: [["GLD", "act", "Exit: below 50 & 200", 334.9, 336.9, 355.7, 393.5], ["NVDA", "hold", "Hold: above the 50-day", 140, 136, 131, 120], ["NKE", "review", "Review: near the 20-day low", 32.3, 33.1, 34.8, 39.2], ["GOOGL", "hold", "Hold", 283, 276, 262, 230], ["SLV", "act", "Exit: lost the 50-day", 38.7, 39.5, 40.2, 35.1], ["JNJ", "hold", "Hold", 255, 250, 244, 236]]
-        .map(([ticker, status, label, close, ma20, ma50, ma200]) => ({ ticker, status, label, close, ma20, ma50, ma200, line: ma50, structures: ["ZEBRA (Super)"], why: `${label}.` })),
+        .map(([ticker, status, label, close, ma20, ma50, ma200]) => ({ ticker, status, label, close, ma20, ma50, ma200, line: ma50, structures: ["ZEBRA (Super)"], why: `${label}.`, ...standDemo(ticker as string, close as number) })),
       idea_counts: { Take: 1, Watch: 5, Skip: 2 },
       ideas: ["PEP", "MRK", "CAT", "AMD", "LLY", "XOM"].map((ticker, i) => ({ ticker, verdict: i === 0 ? "Take" : i < 4 ? "Watch" : "Skip", close: 50 + rnd() * 300,
         signal: { setup: i % 2 ? "Pullback to the 20-day" : "Heavy-volume reclaim of the 50-day", one_line: "1.8x volume, holding", spark: Array.from({ length: 30 }, (_, j) => 100 + j * 0.4 + (rnd() - 0.5) * 4) },
@@ -178,4 +178,17 @@ export function demo(): J {
     desk: {},
     inbox: [],
   };
+}
+
+/** Demo trades for the held rows: one ZEBRA with a fired time rule, one ticker with two trades and a past roll, one with no quotes. */
+function standDemo(ticker: string, close: number) {
+  const z = { shape: "ZEBRA", account: "Super", dte: 59, long_dte: null, pnl: 240, pnl_pct: 6, realised: -4, breakeven: [close * 0.98], breakeven_open: [close * 0.98], why: null, state: "ok",
+    checks: [{ id: "time", state: "ok", text: "59 days left; the time exit is at about 21" }, { id: "strike", state: "ok", text: "Price is above the long strike" }] };
+  if (ticker === "NKE") return { trades: [{ ...z, dte: 20, pnl: -210, pnl_pct: -26, state: "fired", checks: [{ id: "time", state: "fired", text: "20 days left: exit or roll out" }, z.checks[1]] }] };
+  if (ticker === "JNJ") return { trades: [{ ...z, pnl: null, pnl_pct: null, breakeven: null, why: "a leg has no two-sided market quote", state: "ok" }] };
+  if (ticker === "NVDA") return { flags: [{ text: "Short 150 put is 10.00 in the money, 177 days left: close or roll out for a credit." }],
+    warnings: [{ level: "warn", text: "Earnings fall before the short put expires: close or roll it before the report, or hold it knowingly." }],
+    trades: [{ ...z, shape: "short put", dte: 177, pnl: -900, pnl_pct: -6, realised: -1200, breakeven: [146], breakeven_open: [134], state: "fired",
+      checks: [{ id: "strike", state: "fired", text: "Closed through the 150 strike: close, or roll out for a credit (never down for a debit)" }, { id: "profit", state: "ok", text: "19% of the credit made; take it at 50%" }, { id: "time", state: "ok", text: "177 days left; close it by 7" }] }, z] };
+  return { trades: [z] };
 }

@@ -76,10 +76,11 @@ export function Today({ d, wide, go, pending }: P) {
         ))}
         {(held.act ?? 0) > 0 && <Chip t="act" onClick={() => go("book", "stocks")}>Stock exits ×{held.act}</Chip>}
         {(held.review ?? 0) > 0 && <Chip t="review" onClick={() => go("book", "stocks")}>Stock reviews ×{held.review}</Chip>}
+        {(held.rules ?? 0) > 0 && <Chip t="act" onClick={() => go("book", "stocks")}>Stock trade rules ×{held.rules}</Chip>}
         {arr(d.risk?.expiring).length > 0 && <Chip t="warn" onClick={() => go("book", "greeks")}>Expiring ≤7d ×{arr(d.risk?.expiring).length}</Chip>}
         {arr(d.unpriced).length > 0 && <Chip t="warn">Unpriced trades ×{arr(d.unpriced).length}</Chip>}
         {pending > 0 && <Chip t="n">Notes waiting to send ×{pending}</Chip>}
-        {Object.keys(planCounts).length + (held.act ?? 0) + (held.review ?? 0) + arr(d.risk?.expiring).length + arr(d.unpriced).length + pending === 0 && <span className="dim">Nothing due: every plan says hold.</span>}
+        {Object.keys(planCounts).length + (held.act ?? 0) + (held.review ?? 0) + (held.rules ?? 0) + arr(d.risk?.expiring).length + arr(d.unpriced).length + pending === 0 && <span className="dim">Nothing due: every plan says hold.</span>}
       </div>
     </Card>
   );

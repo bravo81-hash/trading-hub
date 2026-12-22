@@ -61,11 +61,13 @@ def detect_structures(rows: list[dict]) -> list[str]:
         a[3] -= n if a[3] > 0 else -n
         b[3] -= n if b[3] > 0 else -n
 
-    # ZEBRA: +2 lower calls / -1 higher call, same expiry
+    # ZEBRA: +2 lower calls / -1 higher call, same expiry. BUG-40: only longs in excess of the shorts above them make a
+    # ZEBRA, so +2/-2 is two bull call spreads (it read as a ZEBRA plus a naked short call).
     for L in legs:
         for Sh in legs:
             if L[0] == Sh[0] == "C" and L[1] == Sh[1] and L[3] >= 2 and Sh[3] <= -1 and Sh[2] > L[2]:
-                n = int(min(L[3] // 2, -Sh[3]))
+                above = sum(x[3] for x in legs if x[0] == "C" and x[1] == L[1] and x[2] > L[2] and x[3] < 0)
+                n = int(min(L[3] // 2, -Sh[3], max(L[3] + above, 0)))
                 for _ in range(n):
                     out.append("ZEBRA")
                 L[3] -= 2 * n
