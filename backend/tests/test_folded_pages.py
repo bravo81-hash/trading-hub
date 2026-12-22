@@ -140,6 +140,34 @@ def test_quick_screen_uses_the_bars_find_ideas_saved(client):
     assert client.get("/api/stocks/desk/NVDA").json()["status"] == "ok"
 
 
+def test_update_bars_asks_only_for_the_names_that_are_behind(client, monkeypatch):
+    import pandas as pd
+
+    from trading_hub.core import calendar as nyse
+    from trading_hub.stocks import data as D
+    from trading_hub.stocks import demo
+    from trading_hub.stocks import quick_screen as QS
+    from trading_hub.stocks.service import settings_for
+    S = settings_for(state.get().settings)
+    monkeypatch.setattr(QS, "watchlists", lambda: {"Mine": ["NVDA", "PFE", "BRK.B"]})
+    monkeypatch.setattr(clock, "session_phase", lambda t: "closed")
+    now = demo.random_walk(seed=5, start=80)
+    now.index = pd.bdate_range(end=pd.Timestamp(nyse.last_completed_session()), periods=len(now))
+    for t in ("SPY", "NVDA"):
+        D.write_cache(S, "tws", t, now)
+    D.write_cache(S, "tws", "PFE", now.iloc[:-9])
+    asked = []
+
+    def fake(_S, tickers, mode=None):
+        asked.append((tickers, mode))
+        D.write_cache(S, "yfinance", "PFE", now)                      # Yahoo has nothing for BRK-B this time
+    monkeypatch.setattr(D, "load_universe", fake)
+    assert client.post("/api/stocks/screen/update", json={"lists": ["Mine"]}).status_code in (401, 403)
+    d = client.post("/api/stocks/screen/update", json={"lists": ["Mine"]}, headers=H).json()
+    assert asked == [(["PFE", "BRK-B"], "free")]
+    assert (d["asked"], d["updated"], d["late"]) == (2, 1, ["BRK.B"])
+
+
 def test_quick_screen_follows_the_shared_jade_gate_and_the_last_ideas():
     from trading_hub.stocks import quick_screen as QS
 

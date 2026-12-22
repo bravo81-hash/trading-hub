@@ -327,7 +327,7 @@ def profile(st, ticker: str, strategy: str | None = None, account: str | None = 
     S = settings_for(st.settings)
     df = QS.saved_bars(store_of(st), S, [ticker], (st.extras.get("stocks") or {}).get("scan")).get(ticker)
     if df is None:
-        return {"status": "missing", "why": f"No saved daily bars for {ticker}: Find ideas saves them", "ticker": ticker}
+        return {"status": "missing", "why": f"No saved daily bars for {ticker}: run Find ideas, or Update bars on the Quick screen if it is on a list", "ticker": ticker}
     try:
         snap = snapshot.get(st)
         gates, vol = snap.gates, snap.vol

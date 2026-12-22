@@ -539,6 +539,22 @@ def get_screen(lists: str | None = None) -> dict:
                                            gates, vix, held, seen, box.get("scan")))
 
 
+class ScreenUpdateIn(BaseModel):
+    lists: list[str] | None = None
+
+
+@router.post("/screen/update", dependencies=[Depends(security.require_token)])
+async def post_screen_update(body: ScreenUpdateIn) -> dict:
+    """Quick screen -> Update bars: free daily bars for the listed names that are behind. Data only."""
+    from trading_hub.index.service import store_of
+    from trading_hub.stocks import quick_screen
+    if _busy.locked():     # both write the same bar files
+        raise HTTPException(409, "Find ideas or a scan is running and downloads bars itself: try again when it has finished.")
+    st, S, _pos, box = _ctx()
+    async with _busy:
+        return SV.jsonable(await asyncio.to_thread(quick_screen.update, store_of(st), S, body.lists, box.get("scan")))
+
+
 @router.get("/desk/{ticker}")
 async def get_desk_strategies(ticker: str = Path(..., pattern=r"^[A-Za-z0-9.\-]{1,12}$"), strategy: str | None = None,
                               account: str = Query("MGN", pattern="^(MGN|SMSF)$")) -> dict:

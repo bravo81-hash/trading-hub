@@ -2,6 +2,7 @@
 // saved, in about a second. Find ideas stays the real build (fresh bars, option chains, verdicts); this only shows which
 // charts are worth it. The structures are the hub's own order of preference for the chart, so it can't disagree with Ideas.
 import { useMemo, useState } from "react";
+import { postJSON } from "../../ui/api";
 import { Column, Missing, Panel, Pill, Tag, V, type Tone } from "../../ui/components";
 import { FitTable } from "../../ui/fit";
 import { money, num, pct, signClass } from "../../ui/fmt";
@@ -40,6 +41,13 @@ export function QuickScreen({ account, onOpen }: { account: string; onOpen: (t: 
   const [sort, setSort] = useState<Sort>("score");
   const g = useGet<Resp>(`/api/stocks/screen${lists ? `?lists=${encodeURIComponent(lists.join(","))}` : ""}`);
   const d = g.data, on = d?.lists ?? lists ?? [];
+  const [upd, setUpd] = useState<{ busy?: boolean; text?: string; bad?: boolean }>({});
+  const update = () => {
+    setUpd({ busy: true });
+    postJSON<{ asked: number; updated: number; late: string[] }>("/api/stocks/screen/update", { lists: on })
+      .then((r) => { setUpd({ text: r.late.length ? `${r.updated} of ${r.asked} updated; no newer bar for ${r.late.join(", ")}` : r.asked ? `${r.updated} updated` : "already up to date", bad: r.late.length > 0 }); g.reload(); })
+      .catch((e) => setUpd({ text: String(e.message ?? e), bad: true }));
+  };
   const states = useMemo(() => [...new Set((d?.rows ?? []).map((r) => r.state))].sort(), [d]);
   const rows = useMemo(() => {
     const t = q.trim().toUpperCase();
@@ -67,7 +75,9 @@ export function QuickScreen({ account, onOpen }: { account: string; onOpen: (t: 
     <div className="qscreen"><Panel title={<>Quick screen <Tag kind="heuristic" /></>} info={d?.basis ?? "Saved daily bars only, no option chain."}
       right={d && <span className="note">{d.screened} names · {d.with_plan} with a structure · bars to {d.bars_as_of ?? "—"}{ok(d.sessions_behind) && d.sessions_behind > 0 && <b className="wa"> ({d.sessions_behind} session{d.sessions_behind > 1 ? "s" : ""} behind)</b>}
         {d.no_bars.length > 0 && <span className="wa" title={d.no_bars.join(", ")}> · {d.no_bars.length} without saved bars</span>}
-        {d.older_bars.length > 0 && <span className="wa" title={d.older_bars.join(", ")}> · {d.older_bars.length} on older bars</span>}</span>}>
+        {d.older_bars.length > 0 && <span className="wa" title={d.older_bars.join(", ")}> · {d.older_bars.length} on older bars</span>}
+        {upd.text && <span className={upd.bad ? "wa" : "muted"} title={upd.text}> · {upd.text.slice(0, 48)}{upd.text.length > 48 && "…"}</span>}
+        <button className="link" style={{ marginLeft: 8 }} disabled={upd.busy || !on.length} onClick={update} title="Free daily bars (Yahoo) for the names that are behind. No option chains.">{upd.busy ? "Updating…" : "Update bars"}</button></span>}>
       <Row gap={12}>
         <details style={{ position: "relative" }}>
           <summary className="btn" style={{ cursor: "pointer", listStyle: "none" }}>Lists: {on.length ? on.join(", ") : "…"} ▾</summary>

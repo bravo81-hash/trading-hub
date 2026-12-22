@@ -74,7 +74,7 @@ export default function StocksTab() {
   const rollNow = roll.data?.rows?.filter((r) => r.monitor?.state === "ROLL NOW").length ?? 0;
 
   const openTicker = (t: string, prefer?: string | null, desk = false) => openDrawer({
-    title: t, sub: prefer ? `opened on ${prefer.replace(/_/g, " ")}` : "chart, replay and structures", wide: true,
+    title: t, wide: true,
     body: <TickerDrawer key={`${t}/${prefer ?? ""}/${desk}`} ticker={t} prefer={prefer} account={account} desk={desk} />,
   });
   // #stocks/ticker?t=X&s=key (the strategy map, any tab): open X's drawer once per link.

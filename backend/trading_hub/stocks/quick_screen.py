@@ -97,6 +97,28 @@ def saved_bars(store, S: dict | None, symbols: list[str], scan: dict | None = No
     return out
 
 
+def update(store, S: dict, lists: list[str] | None = None, scan: dict | None = None, load=None, now=None) -> dict:
+    """Free daily bars (Yahoo) for the names on these lists whose saved bars are behind: no TWS, no option chain. In market
+    hours that means every name without today's forming bar. `late`: names still behind afterwards."""
+    from trading_hub.core import calendar as nyse
+    from trading_hub.stocks import data as D
+    every = watchlists()
+    names = [n for n in (lists or DEFAULT_LISTS) if n in every]
+    tickers = list(dict.fromkeys(["SPY", *(t for n in names for t in every[n])]))
+    live = clock.session_phase(clock.now_et(now)) in ("open", "last_hour")
+    want = (clock.us_date(now) if live else nyse.last_completed_session(now)).isoformat()
+
+    def behind(ts: list[str]) -> list[str]:
+        have = saved_bars(store, S, ts, scan)
+        return [t for t in ts if t not in have or str(have[t].index[-1])[:10] < want]
+    late = behind(tickers)
+    if not late:
+        return {"status": "ok", "asked": 0, "updated": 0, "late": []}
+    (load or D.load_universe)(S, [t.replace(".", "-") for t in late], mode="free")
+    left = behind(late)
+    return {"status": "ok", "asked": len(late), "updated": len(late) - len(left), "late": left}
+
+
 def _iv_history(store) -> dict[str, list[tuple[str, float]]]:
     """ticker -> [(date, ATM IV %)], oldest first: the daily Yahoo sweep, the one series kept for every name."""
     out: dict[str, list] = {}
@@ -147,7 +169,7 @@ def screen(store, S: dict, lists: list[str] | None = None, gates: dict | None = 
     rows.sort(key=lambda r: (not r["plan"], -r["score"]))
     dates = [r["date"] for r in rows]
     return {"status": "ok" if rows else "missing",
-            "why": None if rows else "No saved daily bars for these lists yet: press Find ideas once, it saves them.",
+            "why": None if rows else "No saved daily bars for these lists yet: press Update bars.",
             "rows": rows, "lists": names, "available": {k: len(v) for k, v in every.items()}, "screened": len(rows),
             "with_plan": sum(1 for r in rows if r["plan"]), "no_bars": missing, "bars_as_of": max(dates, default=None),
             "sessions_behind": clock.sessions_behind(max(dates)) if dates else None,

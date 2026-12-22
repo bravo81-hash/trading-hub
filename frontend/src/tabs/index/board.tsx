@@ -234,7 +234,7 @@ function Heat({ d, group, onPick }: { d: J; group: Group; onPick: (id: string) =
 }
 
 function Detail({ r, account, clash }: { r: J; account: string; clash?: J }) {
-  const [tab, setTab] = useState<"risk" | "score" | "gates" | "legs">("risk");
+  const [tab, setTab] = useState<"risk" | "score" | "gates" | "legs" | "stage">("risk");
   const g = useGet(`/api/index/board/graph?id=${encodeURIComponent(r.id)}`);
   const t = g.data as TG | null;
   return (
@@ -245,14 +245,17 @@ function Detail({ r, account, clash }: { r: J; account: string; clash?: J }) {
         <span style={{ marginLeft: "auto" }}>{r.stale ? <Pill tone="a">Not rated</Pill> : <Pill tone={scoreTone(r.score)}>Score {r.score}</Pill>}</span>
       </div>
       <FillLine f={r.nat} midMaxLoss={r.max_loss} />
-      <SubTabs items={[{ id: "risk", label: "Risk graph" }, { id: "score", label: "Score" }, { id: "gates", label: "Gates and rules" }, { id: "legs", label: "Legs and Stage" }]}
+      <SubTabs items={[{ id: "risk", label: "Risk graph" }, { id: "score", label: "Score" }, { id: "gates", label: "Gates and rules" }, { id: "legs", label: "Legs" }, { id: "stage", label: "Stage" }]}
         value={tab} onChange={(v) => setTab(v as typeof tab)} />
-      <div style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
+      <div style={{ flex: 1, minHeight: 0, overflow: tab === "risk" ? "hidden" : "auto" }}>
         {tab === "risk" && (t ? (t.status === "ok" ? <Graph t={t} compact fill /> : <p className="muted"><Missing why={(t as J).why} /> {(t as J).why}</p>)
           : <p className="muted">{g.err ?? "Loading…"}</p>)}
         {tab === "score" && <ScoreParts r={r} />}
         {tab === "gates" && <Gates r={r} />}
-        {tab === "legs" && <LegsStage r={r} account={account} clash={clash} />}
+        {tab === "legs" && <Legs r={r} clash={clash} />}
+        {tab === "stage" && (r.blocked
+          ? <div className="dn" style={{ fontSize: 13 }}>Can't stage: a leg clashes with a position or the avoid list (see Gates and rules).</div>
+          : <SendToStage bare combos={combosFor(r.family, r.kind, r.legs)} symbol={r.sym} account={account} strategy={r.family} name={`${r.kind} ${r.sym} ${r.strikes}`} priceSource={r.price_source} />)}
       </div>
     </>
   );
@@ -304,7 +307,7 @@ function valueTitle(r: J): string {
     `Net ${v.net_pts > 0 ? "+" : ""}${v.net_pts} pts in your favour. ${v.basis}`].join("\n");
 }
 
-function LegsStage({ r, account, clash }: { r: J; account: string; clash?: J }) {
+function Legs({ r, clash }: { r: J; clash?: J }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
       {r.legs.map((l: J, i: number) => (
@@ -322,9 +325,6 @@ function LegsStage({ r, account, clash }: { r: J; account: string; clash?: J }) 
         title="Leg clash check (A13): opposite side of a held contract or the avoid list blocks; Stage refuses it too">
         Leg clash {clash?.status === "live" ? `checked: ${clash.scope}` : `not checked${clash?.note ? ` (${clash.note})` : ""}`}
       </div>
-      {r.blocked
-        ? <div className="dn" style={{ fontSize: 13 }}>Can't stage: a leg clashes with a position or the avoid list (see Gates and rules).</div>
-        : <SendToStage combos={combosFor(r.family, r.kind, r.legs)} symbol={r.sym} account={account} strategy={r.family} name={`${r.kind} ${r.sym} ${r.strikes}`} priceSource={r.price_source} />}
     </div>
   );
 }

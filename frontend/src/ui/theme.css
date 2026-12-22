@@ -413,8 +413,10 @@ a.btn { color: inherit; text-decoration: none; }
 .tdrawer .sdetail > .tiles .kpi { padding: 5px 8px 4px; }
 .tdrawer .sdetail > .tiles .lab { font-size: 10px; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tdrawer .sdetail > .tiles .val { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tdrawer .sdetail > .tiles .sub { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tdrawer .sdetail > .tiles .sub { display: none; }
 .tdrawer .sd-grid { grid-template-columns: minmax(0, 1fr) !important; }
+.tdrawer .sd-grid > .panel:first-child > .ph, .tdrawer .sd-grid > .panel:first-child :is(th, td):nth-child(7) { display: none; }   /* friction: said under the payoff */
+.tdrawer .sd-grid th { white-space: nowrap; }
 .tdrawer .sd-grid td, .tdrawer .sd-grid th { font-size: 12px; padding-left: 5px; padding-right: 5px; }
 .tdrawer .sd-pay { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
 .tdrawer .sd-pay .sd-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 0 !important; }
