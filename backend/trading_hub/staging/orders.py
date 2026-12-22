@@ -175,8 +175,9 @@ def outcome(trade) -> tuple[str, str]:
 
     ib_async starts every order at PendingSubmit itself, so that alone says nothing. TWS reports an order back (openOrder,
     a permId or another status) only once it is transmitted: IBKR's guide says an untransmitted one "can't be viewed"
-    from the API. So "waiting" is the normal answer for a staged order (all four tickets of 22 Dec 2026), not a fault. An error that ends the order sets it to Cancelled; warnings
-    (order still live) set ValidationError. Inactive counts as a rejection only with an error beside it."""
+    from the API. So "waiting" is the normal answer for a staged order (all four tickets of 22 Dec 2026), not a fault, and
+    not proof that TWS has it either. An error that ends the order sets it to Cancelled; warnings (order still live) set
+    ValidationError. Inactive counts as a rejection only with an error beside it."""
     st = getattr(trade, "orderStatus", None)
     status = str(getattr(st, "status", "") or "")
     said = "; ".join(str(e.message) for e in getattr(trade, "log", None) or [] if getattr(e, "errorCode", 0))
@@ -188,33 +189,58 @@ def outcome(trade) -> tuple[str, str]:
     return "waiting", said or status
 
 
-def _filled(fills: list, lots: int, combo: dict) -> bool | None:
-    """Whether the executions of one combo cover all of it: True, False (some), None (none). TWS reports a combo as the bag
-    itself and as each of its legs; either one is enough."""
+def filled_legs(fills: list, lots: int, combo: dict, con_ids: list[int] | None = None) -> list[float]:
+    """Contracts filled of each leg, in the combo's leg order. TWS reports a combo as the bag itself and as each of its
+    legs; the larger of the two counts. `con_ids`: which contract each leg went out as; without it a leg's own executions
+    are shared out in order, which is right for a combo that fills whole."""
     from math import gcd
     qtys = [abs(int(lg["qty"])) for lg in combo["legs"]]
-    if not fills:
-        return None
-    bag = [float(f.execution.cumQty or 0) for f in fills if f.contract.secType == "BAG"]
-    if bag and max(bag) >= lots * gcd(*qtys):
-        return True
-    legs: dict[int, float] = {}
+    g = gcd(*qtys)
+    units = max([float(f.execution.cumQty or 0) for f in fills if f.contract.secType == "BAG"], default=0.0)
+    seen: dict[int, float] = {}
     for f in fills:
         if f.contract.secType != "BAG":
-            legs[f.contract.conId] = max(legs.get(f.contract.conId, 0.0), float(f.execution.cumQty or 0))
-    return sum(legs.values()) >= lots * sum(qtys)
+            seen[f.contract.conId] = max(seen.get(f.contract.conId, 0.0), float(f.execution.cumQty or 0))
+    if con_ids:
+        by_leg = [seen.get(c, 0.0) for c in con_ids]
+    else:
+        left, by_leg = sum(seen.values()), []
+        for q in qtys:
+            by_leg.append(min(left, float(q * lots)))
+            left -= by_leg[-1]
+    return [min(max(units * q / g, x), float(q * lots)) for q, x in zip(qtys, by_leg, strict=True)]
 
 
-def progress(trade, fills: list, lots: int, combo: dict) -> str | None:
-    """What became of one staged combo: filled · part · cancelled · working · waiting (for Transmit). None when this
-    connection knows nothing about it (staged before a restart, and no fill today). Reads only."""
-    done = _filled(fills, lots, combo)
-    if done:
+def is_ours(contract, account: str, ours: str | None, con_ids: list[int] | None) -> bool:
+    """Whether an order or a fill with our reference is really this combo: the account it was confirmed for and the
+    contracts that were sent. A reference alone can be left over from another database or another day."""
+    if ours and account and account != ours:
+        return False
+    ids = {int(x) for x in con_ids or []}
+    if not ids:             # sent before the hub kept them
+        return True
+    legs = {int(lg.conId) for lg in getattr(contract, "comboLegs", None) or []}
+    if contract.secType == "BAG":
+        return not legs or legs == ids       # an execution of the bag itself lists no legs
+    return int(contract.conId or 0) in ids
+
+
+def progress(trade, done: list[float], lots: int, combo: dict) -> str | None:
+    """What became of one staged combo. `done`: filled_legs. Reads only.
+    sent_unseen  TWS has said nothing about it. Normal while transmit is off, so it proves nothing: he has to look
+    waiting      TWS reported it and it isn't working yet
+    working · filled · cancelled
+    part         some filled, the rest can still fill · part_off: some filled, the rest was cancelled
+    None         this connection knows nothing about it (staged before a restart, and no fill today)"""
+    full = [abs(int(lg["qty"])) * lots for lg in combo["legs"]]
+    status = str(trade.orderStatus.status) if trade is not None else ""
+    if status == "Filled" or all(d >= f for d, f in zip(done, full, strict=True)):
         return "filled"
-    if trade is not None and str(trade.orderStatus.status) == "Filled":
-        return "filled"
-    if done is False:   # also when the rest was cancelled: what did fill must stay in sight
-        return "part"
-    if trade is None:
+    seen = None if trade is None else outcome(trade)[0]
+    if any(done):   # what did fill must stay in sight, whatever became of the rest
+        return "part_off" if seen == "rejected" else "part"
+    if seen is None:
         return None
-    return {"rejected": "cancelled", "accepted": "working", "waiting": "waiting"}[outcome(trade)[0]]
+    if seen == "accepted":
+        return "waiting" if status in ("", "PendingSubmit", "ValidationError", "Inactive") else "working"
+    return {"rejected": "cancelled", "waiting": "sent_unseen"}[seen]

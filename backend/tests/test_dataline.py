@@ -274,6 +274,29 @@ def test_the_exit_line_is_the_trade_card_the_plan_will_use():
     assert "exit" not in _lines({**b, "closing": True})
 
 
+def test_a_stock_ticket_says_how_it_will_be_left_too():
+    leg = {"qty": -1, "right": "P", "strike": 100.0, "expiry": "20270115"}
+    b = lambda key: {"source": "stocks", "symbol": "NVDA", "account": "MGN", "strategy": key, "quantity": 1, "combos": [{"legs": [leg]}]}  # noqa: E731
+    assert "50% of the credit" in _lines(b("csp"))["exit"]["text"] and "judgement" in _lines(b("csp"))["exit"]["text"]
+    assert {k: _lines(b(k))["exit"]["state"] for k in ("bull_call", "zebra", "diagonal", "bull_put", "itm_diag", "")} == {
+        "bull_call": "ok", "zebra": "ok", "diagonal": "ok", "bull_put": "ok", "itm_diag": "info", "": "missing"}
+
+
+def test_the_size_is_measured_against_his_own_caps(monkeypatch):
+    from trading_hub.risk import inputs
+    leg = lambda q, k, px: {"qty": q, "right": "P", "strike": k, "expiry": "2027-01-15", "open_price": px}  # noqa: E731
+    trade = {"account": "MGN", "strategy": "A14", "legs": [leg(1, 100.0, 5.0), leg(-1, 90.0, 2.0)], "one_pnl": 0.0}
+    book = {"trades": [trade], "margins": {"MGN": {"nav": 15_000.0, "rate": 1.5, "currency": "AUD"}}}        # US$10,000; at most $300 to lose
+    monkeypatch.setattr(inputs, "current", lambda st: book)
+    b = _body(_chains())
+    assert _post(b, "check").json()["room"] == []                          # no cap set: nothing is measured, and the page says so
+    state.get().settings.setdefault("risk", {})["limits"] = {"cap:A14": 7.5, "cap:total": {"MGN": 20}}
+    assert _post(b, "check").json()["room"] == [{"name": "all A14 trades", "used": 3.0, "cap": 7.5}, {"name": "all open trades", "used": 3.0, "cap": 20}]
+    trade["legs"][0]["open_price"] = None                                  # one trade without a worst case: not known, never 0
+    assert [r["used"] for r in _post(b, "check").json()["room"]] == [None, None]
+    assert _post({**b, "closing": True}, "check").json()["room"] == []
+
+
 def test_the_account_and_unreadable_legs_are_named():
     b = _body(_chains())
     assert _lines({**b, "account": "All"})["account"]["state"] == "stop"

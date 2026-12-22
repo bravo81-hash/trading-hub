@@ -26,6 +26,8 @@ RETRY_S = 10.0
 ACK_S = 6.0        # how long to wait for TWS to report an order back
 SETTLE_S = 1.0     # an accepted order can still be refused a moment later
 PING_S = 4.0       # how long TWS may take to answer after an order it said nothing about
+SENT = "STAGED (not transmitted)"
+UNSEEN = "SENT to TWS (not transmitted). Press Transmit there; if it isn't listed, don't send it again before you have checked."
 AM_CLASSES = ("SPX", "RUT")   # AM monthlies: TWS lists them on the Thursday before the settlement date
 
 
@@ -101,11 +103,17 @@ async def stage_ticket(ib, t: dict, settings: dict | None = None, port: int | No
              for k, c in enumerate(t["combos"])]
     msgs: list[str] = []
     ids: list[int] = []
-    unsure = False
+    # one entry per combo that went out: what became of it, and which contracts it was (`follow` checks them). The result is
+    # shown on the Stage tab, so the account ID stays out of it
+    out: dict = {"messages": msgs, "order_ids": ids, "orders": [], "con_ids": []}
+    quiet: list[int] = []      # the messages about orders TWS said nothing about
     for k, s in enumerate(specs):
         try:
+            sent = [lg.conId for lg in s.legs]
             if orders.already_open(ib, s.ref):
                 msgs.append(f"{s.name}: already in TWS as {s.ref}, not placed again")
+                out["orders"].append("waiting")
+                out["con_ids"].append(sent)
                 continue
             if not ib.isConnected():
                 raise ConnectionError("TWS disconnected before this combo was sent")
@@ -115,20 +123,33 @@ async def stage_ticket(ib, t: dict, settings: dict | None = None, port: int | No
             state, said = await _acknowledged(trade)
             if state == "rejected":
                 raise RuntimeError(f"TWS rejected it: {said}")
-            head = "STAGED (not transmitted)"
-            # TWS says nothing about an untransmitted order it accepts. That it still answers, and sent no error, is the sign.
-            if state == "waiting" and not await _answers(ib):   # not failed: sending it again could put a second copy in TWS
-                unsure, head = True, "SENT, but TWS did not confirm it: look for it in TWS before sending again."
+            head = SENT
+            if state == "waiting":
+                quiet.append(len(msgs))
+                head = UNSEEN
             msgs.append(f"{head} {s.summary()} | TWS orderId {oid} | ref {s.ref}" + (f" | TWS says: {said}" if said else ""))
+            out["orders"].append(orders.progress(trade, [0.0] * len(s.legs), int(t["quantity"]), t["combos"][k]))
+            out["con_ids"].append(sent)
         except Exception as e:  # noqa: BLE001  report what is already in TWS, never only the error
             left = ", ".join(x.name for x in specs[k + 1:])
             msgs.append(f"FAILED {s.name}: {type(e).__name__}: {e}")
             if left:
                 msgs.append(f"not sent: {left}")
             if k:
-                msgs.append(f"{k} of {len(specs)} combo(s) above ARE staged in TWS (not transmitted): check TWS before sending again")
-            return {"status": "failed", "messages": msgs, "staged": k, "order_ids": ids, "unconfirmed": unsure}
-    return {"status": "staged", "messages": msgs, "staged": len(specs), "order_ids": ids, "unconfirmed": unsure}
+                msgs.append(f"{k} of {len(specs)} combo(s) above went to TWS (not transmitted): check TWS before sending again")
+            return {"status": "failed", "staged": k, "unconfirmed": await _unsure(ib, msgs, quiet), **out}
+    return {"status": "staged", "staged": len(specs), "unconfirmed": await _unsure(ib, msgs, quiet), **out}
+
+
+async def _unsure(ib, msgs: list[str], quiet: list[int]) -> bool:
+    """TWS says nothing about an untransmitted order it accepts. One plain question after the last of them, once a ticket:
+    TWS reads requests in order, so an answer means it has read them all, and it sent no error. Without an answer the
+    messages say so; the ticket is not failed, because sending it again could put a second copy in TWS."""
+    if not quiet or await _answers(ib):
+        return False
+    for i in quiet:
+        msgs[i] = msgs[i].replace(UNSEEN, "SENT, but TWS did not confirm it: look for it in TWS before sending again.", 1)
+    return True
 
 
 async def _acknowledged(trade) -> tuple[str, str]:
@@ -147,7 +168,7 @@ async def _acknowledged(trade) -> tuple[str, str]:
 
 
 async def _answers(ib) -> bool:
-    """TWS answers a plain question on the same connection. It takes requests in order, so by then it has read the order."""
+    """TWS answers a plain question on the same connection."""
     try:
         return bool(await asyncio.wait_for(ib.reqCurrentTimeAsync(), PING_S)) and ib.isConnected()
     except Exception:  # noqa: BLE001  no answer in time, or the connection went
@@ -164,8 +185,8 @@ def _claim(con, tid: int) -> bool:
 
 def recover(con) -> int:
     """At start-up: tickets left in `staging` by a crash may or may not be in TWS. Mark them failed, never re-place."""
-    cur = con.execute("UPDATE stage_tickets SET status='failed', result=? WHERE status='staging'",
-                      (json.dumps({"status": "failed", "messages": [
+    cur = con.execute("UPDATE stage_tickets SET status='failed', staged=?, result=? WHERE status='staging'",
+                      (clock.now_et().isoformat(timespec="seconds"), json.dumps({"status": "failed", "messages": [
                           "the staging process stopped while placing this ticket: check TWS before sending it again"]}),))
     con.commit()
     return cur.rowcount
@@ -177,28 +198,54 @@ def _finish(con, tid: int, res: dict) -> None:
     con.commit()
 
 
+def _todays(con) -> list:
+    """Today's tickets with an order in TWS: staged ones, and failed ones whose first combos went out. Orders are for the day."""
+    return con.execute("SELECT id, status, quantity, combos, result, account_id FROM stage_tickets WHERE status IN ('staged', 'failed') AND staged >= ?",
+                       (clock.now_et().date().isoformat(),)).fetchall()
+
+
+def _sent(r, res: dict, trades: dict) -> int:
+    """How many of a ticket's combos went to TWS. When a pass broke off while placing it, the connection's own orders say."""
+    n = len(json.loads(r["combos"]))
+    if r["status"] == "staged":
+        return n
+    if res.get("staged") is not None:
+        return int(res["staged"])
+    return max(len(res.get("orders") or []), next((k for k in range(n) if f"hub-{r['id']}-{k + 1}" not in trades), n))
+
+
 def note_drop(con) -> None:
-    """After a dropped connection: TWS has deleted this client's untransmitted orders, so say so on today's tickets."""
-    day = clock.now_et().date().isoformat()
-    for r in con.execute("SELECT id, result FROM stage_tickets WHERE status='staged' AND staged >= ?", (day,)).fetchall():
+    """After a dropped connection: TWS has deleted this client's untransmitted orders, so say so on today's tickets. An
+    order the hub knows nothing about counts as one of them: `follow` puts it right if TWS says it is working or filled."""
+    for r in _todays(con):
         res = json.loads(r["result"] or "{}")
-        if res.get("dropped"):
+        n = _sent(r, res, {})
+        if res.get("dropped") or not n:
             continue   # already told: the first drop removed them, a flapping connection adds nothing
         res["dropped"] = True
-        if res.get("orders"):
-            res["orders"] = ["dropped" if o == "waiting" else o for o in res["orders"]]
+        os = res.get("orders") or [None] * n
+        res["orders"] = ["dropped" if o in tickets.UNSEEN or o == "waiting" else o for o in os]
         res.setdefault("messages", []).append(f"{clock.now_et():%H:%M} ET: the TWS connection dropped. Orders you had not "
                                               "transmitted were removed by TWS: check there before sending again")
         con.execute("UPDATE stage_tickets SET result=? WHERE id=?", (json.dumps(res), r["id"]))
     con.commit()
 
 
+def _stray(ref: str) -> None:
+    if ref not in _told:       # once, not every two seconds
+        _told.add(ref)
+        log.warning("TWS has an order or a fill called %s that is not that ticket's (other account or contracts): ignored", ref)
+
+
+_told: set[str] = set()
+
+
 def follow(ib, con) -> int:
-    """Write on today's staged tickets what TWS says became of each combo (`orders.progress`), so Stage can say filled,
-    working or still waiting for Transmit. Reads the connection's own orders and fills; places and changes nothing.
-    A combo this connection knows nothing about keeps what was last written. Returns how many tickets changed."""
-    day, n = clock.now_et().date().isoformat(), 0
-    rows = con.execute("SELECT id, quantity, combos, result FROM stage_tickets WHERE status='staged' AND staged >= ?", (day,)).fetchall()
+    """Write on today's tickets what TWS says became of each combo (`orders.progress`), and how much of each leg filled, so
+    Stage can say filled, working or still unseen. An order or a fill counts only when its account and contracts are the
+    ticket's own. Reads the connection's own orders and fills; places and changes nothing. A combo this connection knows
+    nothing about keeps what was last written. Returns how many tickets changed."""
+    n, rows = 0, _todays(con)
     if not rows:
         return 0
     trades = {t.order.orderRef: t for t in ib.trades() if getattr(t.order, "orderRef", "")}
@@ -206,15 +253,34 @@ def follow(ib, con) -> int:
     for f in ib.fills():
         fills.setdefault(f.execution.orderRef, []).append(f)
     for r in rows:
-        res, combos = json.loads(r["result"] or "{}"), json.loads(r["combos"])
-        was = res.get("orders") or [None] * len(combos)
-        refs = [f"hub-{r['id']}-{k + 1}" for k in range(len(combos))]
-        now = [orders.progress(trades.get(ref), fills.get(ref, []), int(r["quantity"]), c) or was[k]
-               for k, (ref, c) in enumerate(zip(refs, combos, strict=True))]
-        if now == was:
+        res = json.loads(r["result"] or "{}")
+        combos, lots = json.loads(r["combos"])[:_sent(r, res, trades)], int(r["quantity"])
+        if not combos:
+            continue
+        none = [None] * len(combos)
+        was, had, ids = res.get("orders") or none, (res.get("fills") or {}).get("legs") or none, res.get("con_ids") or none
+        now, legs = [], []
+        for k, c in enumerate(combos):
+            ref = f"hub-{r['id']}-{k + 1}"
+            t, every = trades.get(ref), fills.get(ref, [])
+            mine = [f for f in every if orders.is_ours(f.contract, getattr(f.execution, "acctNumber", ""), r["account_id"], ids[k])]
+            if t is not None and not orders.is_ours(t.contract, getattr(t.order, "account", ""), r["account_id"], ids[k]):
+                t = None
+            if (ref in trades and t is None) or len(mine) < len(every):
+                _stray(ref)
+            done = orders.filled_legs(mine, lots, c, ids[k])
+            if had[k] and sum(had[k]) > sum(done):     # a new connection may not list the first fills again
+                done = had[k]
+            now.append(orders.progress(t, done, lots, c) or was[k])
+            legs.append([float(abs(int(lg["qty"])) * lots) for lg in c["legs"]] if now[k] == "filled" else done)
+        if now == was and legs == had:
             continue
         res["orders"] = now
-        if all(o in ("filled", "part", "working", "cancelled") for o in now):
+        if legs != had and any(any(x) for x in legs):
+            res["fills"] = {"at": clock.now_et().isoformat(timespec="seconds"), "legs": legs}
+        elif now == was:
+            continue
+        if all(o in ("filled", "part", "part_off", "working", "cancelled") for o in now):
             res["unconfirmed"] = False   # TWS has now said something about every one of them
         con.execute("UPDATE stage_tickets SET result=? WHERE id=?", (json.dumps(res), r["id"]))
         n += 1

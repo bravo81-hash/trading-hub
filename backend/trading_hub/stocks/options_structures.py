@@ -15,7 +15,7 @@ from dataclasses import asdict, dataclass, field
 
 import numpy as np
 
-from trading_hub.core import quotes
+from trading_hub.core import quotes, smsf
 
 from .options_data import AFTER_HOURS_NOTE, FDA_NOTE, earnings_cross
 from .options_math import bs_greeks, bs_price
@@ -1505,7 +1505,7 @@ def propose(cs, chain: dict, iv: dict, account: str, settings: dict, state_overr
             skipped.append((st.name, st.checks[-1] if st.checks else "short leg open through earnings"))
             continue
         smsf_tag(st, cs.tier, settings)
-        if account == "SMSF" and st.smsf == "Blocked":
+        if smsf.is_smsf(account) and st.smsf == "Blocked":
             skipped.append((st.name, st.smsf_note))
             continue
         if k in TESTED:

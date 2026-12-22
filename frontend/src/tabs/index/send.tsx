@@ -7,7 +7,7 @@ import { Banner, Tag } from "../../ui/components";
 import { goWith } from "../../ui/route";
 import { useHub } from "../../shell/context";
 import { useGet, type J } from "../market/data";
-import { limitLine, parseLimit, sendBlock, sizeLine, startLimits, type CheckLine, type Combo, type StageCheck } from "./stage";
+import { amber, limitLine, parseLimit, sendBlock, sizeLine, startLimits, type CheckLine, type Combo, type StageCheck } from "./stage";
 
 const RECHECK_MS = 60_000;
 
@@ -66,11 +66,12 @@ export function SendToStage({ combos, symbol, account, strategy, name, source = 
     const id = window.setInterval(() => { if (!document.hidden) ask(); }, RECHECK_MS);
     return () => { live = false; window.clearInterval(id); };
   }, [key, lots, refreshTick]);
-  const weak = check?.prices.weak.join("|") ?? "";
-  useEffect(() => setSeen(false), [weak]);   // a new list of guessed legs needs a new look
   const start = startLimits(combos, check);
   const limits = combos.map((_, i) => typed[i] ?? start[i]);
-  const why = sendBlock({ account, check, error: err, limits, seen });
+  const lines = check ? [...check.lines, limitLine(combos, limits, check), ...(closing || maxLoss === undefined ? [] : [sizeLine(maxLoss, lots, check.nav, check.room)])] : [];
+  const ask = amber(lines), asked = [...ask.map((x) => `${x.id}:${x.state}`), ...(check?.prices.weak ?? [])].join("|");
+  useEffect(() => setSeen(false), [asked]);   // a new amber line, or a new guessed leg, needs a new look
+  const why = sendBlock({ account, check, error: err, limits, seen, lines });
   const send = () => {
     if (why || inFlight.current) return;
     inFlight.current = true;
@@ -93,12 +94,11 @@ export function SendToStage({ combos, symbol, account, strategy, name, source = 
         </div>
       ))}
       </div>
-      {check ? <CheckList lines={[...check.lines, limitLine(combos, limits, check), ...(closing || maxLoss === undefined ? [] : [sizeLine(maxLoss, lots, check.nav)])]} />
+      {check ? <CheckList lines={lines} />
         : <p className="muted" style={{ fontSize: 12, margin: "6px 0 0" }}>{err ? `Not checked: ${err}` : "Checking prices, clashes and the verdict…"}</p>}
-      {check && !check.block && check.prices.weak.length > 0 && <>
-        <WeakLegs weak={check.prices.weak} />
-        <label style={{ display: "flex", gap: 6, fontSize: 12.5 }}><input type="checkbox" checked={seen} onChange={(e) => setSeen(e.target.checked)} />I have checked this limit against TWS.</label>
-      </>}
+      {check && !check.block && check.prices.weak.length > 0 && <WeakLegs weak={check.prices.weak} />}
+      {check && !check.block && asked && <label style={{ display: "flex", gap: 6, fontSize: 12.5 }}><input type="checkbox" checked={seen} onChange={(e) => setSeen(e.target.checked)} />
+        {check.prices.weak.length > 0 ? "I have checked this limit against TWS and read the amber lines." : `I have read the amber line${ask.length > 1 ? "s" : ""}. Let me send it.`}</label>}
       <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
         <button className="btn primary" onClick={send} disabled={!!why || busy} title={why ?? undefined}>{busy ? "Sending…" : "Send to Stage"}</button>
         {why && <span className="muted" style={{ fontSize: 12, alignSelf: "center" }}>{why}</span>}

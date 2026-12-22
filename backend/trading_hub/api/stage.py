@@ -6,7 +6,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException
 from trading_hub import snapshot, state, ticket_checks, ticket_prices, tickets
 from trading_hub.core import security, smsf
 from trading_hub.index import service as index_service
-from trading_hub.risk import inputs
+from trading_hub.risk import inputs, limits
 from trading_hub.stocks import cash
 
 router = APIRouter(prefix="/api/stage", tags=["stage"])
@@ -47,14 +47,18 @@ def get_warning(source: str, symbol: str, strategy: str | None = None, account: 
     return {"warning": _warning(state.get(), {"source": source, "symbol": symbol, "strategy": strategy, "account": account})}
 
 
+def _mine(body: dict) -> dict:
+    """The request with its account named the way every rule names it, once, here: " smsf " must not pick another set of rules."""
+    return {**body, "account": smsf.alias(body.get("account"))}
+
+
 def _cash(st, body: dict) -> dict | None:
-    """The cash behind a lone short put (stocks/cash.py), or None for any other ticket."""
-    k = cash.lone_put(body)
-    return None if k is None else cash.behind_put(inputs.current(st), str(body.get("account") or ""), k, tickets.lots_of(body))
-
-
-def _no_cash(body: dict, c: dict | None) -> str | None:
-    return c["text"] if c and c["level"] == "short" and smsf.is_smsf(str(body.get("account") or "")) else None
+    """The cash behind the short puts a new Stocks ticket leaves bare, or None for any other ticket."""
+    try:
+        with st.lock:
+            return tickets.cash_check(st.con, st.settings, inputs.current(st), body["account"], cash.opens(body), tickets.lots_of(body))
+    except (KeyError, TypeError, ValueError):   # a leg that can't be read: the Legs line, or `create`, says so
+        return None
 
 
 def _symbol_problem(body: dict) -> str | None:
@@ -68,14 +72,14 @@ def _symbol_problem(body: dict) -> str | None:
 @router.post("/check", dependencies=[Depends(security.require_token)])
 def post_check(body: dict = Body(...)) -> dict:
     """What every Send to Stage button asks before it is pressed, with the same body and the same rules the ticket will meet:
-    {block: why it can't go | null, warning, prices, cash: for a lone short put, lines: what was checked (ticket_checks),
-    nav: the account's net liquidation in US$, to size the trade against}. Makes nothing."""
-    st = state.get()
+    {block: why it can't go | null, warning, prices, cash: behind bare short puts, lines: what was checked (ticket_checks),
+    nav: the account's net liquidation in US$, to size the trade against, room: what your own caps leave}. Makes nothing."""
+    st, body = state.get(), _mine(body)
     prices, money, warning = ticket_prices.look_up(st, body), _cash(st, body), _warning(st, body)
     lines = ticket_checks.rows(st, body, prices, warning, money)
-    block = _symbol_problem(body) or (None if body.get("closing") is True else tickets.price_problem(st.settings, prices)) or _no_cash(body, money)
+    block = _symbol_problem(body) or (None if body.get("closing") is True else tickets.price_problem(st.settings, prices)) or cash.problem(body["account"], money)
     return {"block": block or ticket_checks.first_stop(lines), "warning": warning, "prices": prices, "cash": money, "lines": lines,
-            "nav": _nav(st, str(body.get("account") or ""))}
+            "nav": _nav(st, body["account"]), "room": _room(st, body)}
 
 
 def _nav(st, account: str) -> float | None:
@@ -83,15 +87,32 @@ def _nav(st, account: str) -> float | None:
     return index_service.nav_min(st, account) if account in ((st.extras.get("risk") or {}).get("per_account") or {}) else None
 
 
+def _room(st, body: dict) -> list[dict]:
+    """Your worst-case caps this trade counts towards (risk/limits.py): [{name, used, cap}] in % of NAV, `used` by what is
+    open now. A cap you have not set is left out; `used` is null when an open trade can't be priced at its worst."""
+    book, acct = inputs.current(st), body["account"]
+    if body.get("closing") is True or not book or book.get("demo"):
+        return []
+    vals = limits.Limits(st.con, st.lock, st.settings).current()["values"]
+    by = limits.worst_by(book.get("trades") or [], limits.navs_usd(book.get("margins"))).get(acct) or {}
+    out = []
+    for key, name in ((str(body.get("strategy") or "").upper(), None), ("total", "all open trades")):
+        cap = limits.value_for(vals, f"cap:{key}", acct)
+        if cap is None:
+            continue
+        w = by.get(key) or {"pct": 0.0, "open_ended": 0, "unpriced": 0}
+        out.append({"name": name or f"all {key} trades", "used": None if w["open_ended"] or w["unpriced"] else w["pct"], "cap": cap})
+    return out
+
+
 @router.post("/tickets", dependencies=[Depends(security.require_token)])
 def post_ticket(body: dict = Body(...)) -> dict:
     """Send to Stage: {source: index | stocks, symbol, account, name, strategy, quantity, combos: [{name, legs, limit}]}.
     A trade the hub marks Stand aside still goes through, with the warning on its ticket (his choice, 22 Dec 2026). One
     without a fresh quote for every leg doesn't: the hub looks the legs up itself, whatever the request says."""
-    st = state.get()
-    if why := _no_cash(body, _cash(st, body)):
-        raise HTTPException(422, why)
-    return _run(tickets.create, st.settings, body, positions=st.extras.get("positions"), warning=_warning(st, body), prices=ticket_prices.look_up(st, body))
+    st, body = state.get(), _mine(body)
+    return _run(tickets.create, st.settings, body, positions=st.extras.get("positions"), warning=_warning(st, body), prices=ticket_prices.look_up(st, body),
+                book=inputs.current(st))
 
 
 @router.post("/tickets/{tid}/confirm", dependencies=[Depends(security.require_token)])
@@ -99,14 +120,20 @@ def post_confirm(tid: int, body: dict = Body(...)) -> dict:
     st = state.get()
     _run(tickets.require_process, st.settings)
     return _run(tickets.confirm, st.settings, tid, str(body.get("symbol") or ""), body.get("ticked") is True,
-                positions=st.extras.get("positions"), warning=_warning(st, _run(tickets.get, tid)))
+                positions=st.extras.get("positions"), warning=_warning(st, _run(tickets.get, tid)), book=inputs.current(st))
 
 
 @router.post("/tickets/{tid}/retry", dependencies=[Depends(security.require_token)])
 def post_retry(tid: int) -> dict:
     """The combos of a failed ticket that never reached TWS, as a new ticket to confirm."""
     st = state.get()
-    return _run(tickets.retry, st.settings, tid, positions=st.extras.get("positions"), warning=_warning(st, _run(tickets.get, tid)))
+    return _run(tickets.retry, st.settings, tid, positions=st.extras.get("positions"), warning=_warning(st, _run(tickets.get, tid)), book=inputs.current(st))
+
+
+@router.post("/tickets/{tid}/not-in-tws", dependencies=[Depends(security.require_token)])
+def post_not_in_tws(tid: int) -> dict:
+    """He looked and the order isn't in TWS: the hub stops counting it. Changes the hub's own note only, nothing in TWS."""
+    return _run(tickets.not_in_tws, tid)
 
 
 @router.post("/tickets/{tid}/cancel", dependencies=[Depends(security.require_token)])

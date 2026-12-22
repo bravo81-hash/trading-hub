@@ -18,7 +18,7 @@ export function StageCard({ ticker, card, account, warn }: { ticker: string; car
       <div><b>{card.name}</b> <span className="muted">{ticker} · {legs[0].expiry.replace(/(\d{4})(\d\d)(\d\d)/, "$1-$2-$3")} · {strikes}</span></div>
       {warn?.length ? <div className="muted"><Pill tone="a">Watch</Pill> {warn.join("; ")}</div> : null}
       {smsfBlocked ? <Banner tone="r" title={`Not allowed in SMSF: ${card.smsf_note ?? "blocked"}`} />
-        : <SendToStage bare source="stocks" combos={[{ name: card.name, legs }]} symbol={ticker} account={account} strategy={card.key ?? card.kind ?? "stocks"} name={`${card.name} ${ticker} ${strikes} ${legs[0].expiry}`} />}
+        : <SendToStage bare source="stocks" combos={[{ name: card.name, legs }]} symbol={ticker} account={account} strategy={card.key ?? card.kind ?? "stocks"} maxLoss={card.max_loss > 0 ? 100 * card.max_loss : null} name={`${card.name} ${ticker} ${strikes} ${legs[0].expiry}`} />}
       <p className="muted" style={{ fontSize: 11.5 }}>The limit starts at the mids for the legs (per share, as TWS quotes the combo: + debit, − credit). Check the price in TWS before you transmit.</p>
     </div>
   );

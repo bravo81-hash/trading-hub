@@ -114,12 +114,17 @@ def _long_dte(pairs, today: date | None) -> int | None:
 def guard(account_mode: str, underlying: str, legs: Iterable[dict], settings: dict | None = None,
           today: date | None = None) -> None:
     """Raise ValueError when the SMSF may not hold these legs (staging uses this; a no-op for MGN)."""
-    if str(account_mode or "MGN").upper() != "SMSF":
+    if not is_smsf(account_mode):
         return
     res = check(underlying, legs, settings, today=today)
     if res["status"] == BLOCKED:
         raise ValueError(res["note"])
 
 
+def alias(account: str | None) -> str:
+    """An account name as every rule compares it: " smsf " and "SMSF" are one account, and pick one set of rules."""
+    return str(account or "").strip().upper()
+
+
 def is_smsf(account_mode: str | None) -> bool:
-    return str(account_mode or "").upper() == "SMSF"
+    return alias(account_mode) == "SMSF"

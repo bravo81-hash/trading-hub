@@ -89,7 +89,7 @@ WHY_FAVOURABLE = {
 
 
 def allowed_strategies(account_mode: str = "MGN") -> list[str]:
-    if (account_mode or "MGN").upper() == "SMSF":
+    if (account_mode or "MGN").strip().upper() == "SMSF":
         return [s for s in ALL_STRATEGIES if s != CALL_CAL]
     return list(ALL_STRATEGIES)
 

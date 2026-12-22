@@ -9,7 +9,7 @@ import { useGet, type J } from "../market/data";
 import { Legs } from "../index/common";
 import { EntryWarning, WeakLegs } from "../index/send";
 import { Foot, useToday } from "../today/ctx";
-import { inTws, ticketAt } from "../today/list";
+import { inTws, partOff, ticketAt, ticketKey, ticketLogged, unseen } from "../today/list";
 
 const TONE: Record<string, Tone> = { new: "b", confirmed: "a", staging: "a", staged: "g", failed: "r", cancelled: "n", expired: "n" };
 const POLL_MS = 5000;
@@ -62,6 +62,7 @@ function Mode({ d }: { d: J | null }) {
 
 /** Re-reads its ticket while open, so one that expired or changed can't be confirmed from an old copy. */
 export function Ticket({ first, done }: { first: J; done: () => void }) {
+  const { log, changed } = useToday();
   const [gen, setGen] = useState(0);
   const [busy, setBusy] = useState(false);
   useEffect(() => { const id = window.setInterval(() => { if (!document.hidden) setGen((g) => g + 1); }, POLL_MS); return () => window.clearInterval(id); }, []);
@@ -79,6 +80,7 @@ export function Ticket({ first, done }: { first: J; done: () => void }) {
     setBusy(true); setErr(null);
     postJSON<J>(`/api/stage/tickets/${t.id}/${path}`, body).then(done).catch((e) => setErr(e.message)).finally(() => setBusy(false));
   };
+  const dealt = () => postJSON("/api/session/log", { kind: "manage", key: ticketKey(t), label: `Ticket #${t.id} ${t.name}`, status: "done", account: t.account }).then(changed).catch((e) => setErr(e.message));
   return (
     <div style={{ fontSize: 12.5 }}>
       <p><Mode d={live} /> · account {t.account} · {t.quantity} lot{t.quantity > 1 ? "s" : ""}{t.closing ? " · closing" : ""} · <Pill tone={word(t).tone}>{word(t).text}</Pill></p>
@@ -93,7 +95,9 @@ export function Ticket({ first, done }: { first: J; done: () => void }) {
       {t.prices && <p className="muted" title="The quotes the limits came from. A new trade can't be confirmed on old ones.">Prices: {t.prices.text}</p>}
       {t.prices?.weak?.length > 0 && <WeakLegs weak={t.prices.weak} />}
       {t.checks && <p className={t.checks.status === "live" ? "muted" : "dn"}>{t.closing ? "Holdings" : "Leg clash"} {t.checks.status === "live" ? "checked against IBKR" : "not checked against live IBKR positions"}: {t.checks.summary}{t.checks.flags?.length ? ` · ${t.checks.flags.join("; ")}` : ""}</p>}
-      {t.result?.unconfirmed ? <Banner tone="a" title="TWS did not confirm every order">Look for them in TWS before you send anything again.</Banner> : null}
+      {t.result?.unconfirmed ? <Banner tone="a" title="TWS did not confirm every order">Look for them in TWS before you send anything again.</Banner>
+        : unseen(t) && !old(t) ? <Banner tone="a" title="Sent to TWS: press Transmit there">TWS doesn't report an order it holds with transmit off, so the hub can't see whether it is there. If it isn't listed, don't send it again: check TWS first.</Banner> : null}
+      {partOff(t) && <Banner tone="r" title="Part of it filled, and the rest was cancelled">Check what you hold now in TWS and in Book, then send what is left.</Banner>}
       {t.result?.messages?.map((m: string, i: number) => <p key={i} className={t.status === "failed" ? "dn" : "muted"}>{m}</p>)}
       {t.status === "new" && (
         <div style={{ border: "1px solid var(--amber)", borderRadius: 6, padding: 8 }}>
@@ -110,6 +114,10 @@ export function Ticket({ first, done }: { first: J; done: () => void }) {
       {t.status === "staging" && <p className="muted">Being placed in TWS now (not transmitted).</p>}
       {t.status === "confirmed" && <><p className="muted">Waiting for the staging process to pick it up.</p><button className="btn" onClick={() => act("cancel")}>Cancel ticket</button></>}
       {canRetry && <button className="btn" disabled={busy} onClick={() => act("retry")} title="A new ticket with only the combos that never reached TWS. It needs its own confirm.">Send the rest again ({t.combos.length - t.result.staged} of {t.combos.length})</button>}
+      {!old(t) && (t.result?.orders ?? []).some((o: string | null) => o == null || o === "sent_unseen") && <button className="btn" disabled={busy} onClick={() => act("not-in-tws")}
+        title="Press this after you looked and the order isn't there, for example because you deleted it. The hub then stops counting it, so you can send the trade again. It changes nothing in TWS.">It isn't in TWS</button>}
+      {!old(t) && (t.status === "failed" || partOff(t) || t.result?.unconfirmed) && (ticketLogged(t, log) ? <p className="muted">In the day's log: dealt with.</p>
+        : <button className="btn" disabled={busy} onClick={dealt} title="Writes a line in the day's log and takes this ticket off what is left to do.">I've dealt with it</button>)}
       {t.result?.retried_as && <p className="muted">Sent again as ticket #{t.result.retried_as}.</p>}
       {err && <Banner tone="r" title={err} />}
     </div>

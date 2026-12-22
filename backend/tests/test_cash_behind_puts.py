@@ -1,10 +1,10 @@
-"""Is the cash behind a cash-secured put there? (23 Dec 2026, second review, brief 6.) All balances here are made up."""
+"""Is the cash behind a short put there? (23 Dec 2026, second review, brief 6; third review, brief 1.) All balances here are made up."""
 from datetime import datetime
 
 import pytest
 from fastapi.testclient import TestClient
 
-from trading_hub import state
+from trading_hub import state, ticket_claims, tickets
 from trading_hub.app import app
 from trading_hub.core import clock, security
 from trading_hub.risk import inputs
@@ -20,32 +20,65 @@ def book(smsf=None, mgn=None, cur="AUD", rate=1.5, **kw):
     return {"margins": {"SMSF": m(smsf), "MGN": m(mgn)}, "as_of": "2026-12-14T15:00:00-05:00", **kw}
 
 
+def leg(qty=-1, strike=100.0, right="P", expiry="20270115", **kw):
+    return {"qty": qty, "right": right, "strike": strike, "expiry": expiry, **kw}
+
+
+def behind(b, account="SMSF", legs=None, lots=1, **kw):
+    return cash.behind(b, account, legs or [leg()], lots, now=NOW, **kw)
+
+
 def test_available_funds_are_compared_in_us_dollars():
-    ok = cash.behind_put(book(smsf=15_000), "SMSF", 100.0)              # A$15,000 at 1.5 = US$10,000: exactly enough
+    ok = behind(book(smsf=15_000))              # A$15,000 at 1.5 = US$10,000: exactly enough
     assert ok["level"] == "ok" and "$10,000 buys the shares" in ok["text"] and "margin" not in ok["text"]
-    assert cash.behind_put(book(smsf=14_999), "SMSF", 100.0)["level"] == "short"
-    assert cash.behind_put(book(smsf=15_000), "SMSF", 100.0, lots=2)["level"] == "short"
-    assert cash.behind_put(book(smsf=10_000, cur="USD", rate=None), "SMSF", 100.0)["level"] == "ok"
+    assert behind(book(smsf=14_999))["level"] == "short"
+    assert behind(book(smsf=15_000), lots=2)["level"] == "short"
+    assert behind(book(smsf=10_000, cur="USD", rate=None))["level"] == "ok"
+    for name in (" SMSF ", "smsf", "Smsf\t"):
+        assert behind(book(smsf=15_000), name) == ok
+
+
+@pytest.mark.parametrize("legs,usd,n", [
+    ([leg(-10)], 100_000, 10),                                             # ten puts in one leg are ten puts
+    ([leg(), leg(strike=50.0)], 15_000, 2),                                # each leg counts, whatever combo it is in
+    ([leg(), leg(1, 90.0)], 0, 0),                                         # a spread: its loss is capped
+    ([leg(-2), leg(1, 90.0)], 10_000, 1),                                  # one of the two is bare
+    ([leg(), leg(1, 90.0, expiry="20270219")], 0, 0),                      # the long lasts longer: still covered
+    ([leg(expiry="20270219"), leg(1, 90.0)], 10_000, 1),                   # the long is gone first: not covered
+    ([leg(right="C"), leg(1, 90.0)], 0, 0),
+])
+def test_every_short_put_no_long_put_covers_is_counted(legs, usd, n):
+    assert cash.need(legs) == (usd, n) and cash.need(legs, 3) == (3 * usd, 3 * n)
+    assert (behind(book(smsf=1e9), legs=legs) is None) == (usd == 0)
 
 
 @pytest.mark.parametrize("b,why", [(None, "no Available Funds"), (book(), "no Available Funds"), (book(smsf=1e6, rate=None), "no AUD rate"),
-                                   (book(smsf=1e6, demo=True), "demo book")])
-def test_a_missing_figure_is_not_checked_never_enough(b, why):
-    out = cash.behind_put(b, "SMSF", 100.0)
+                                   (book(smsf=1e6, demo=True), "demo book"), ({**book(smsf=1e6), "as_of": "2026-12-14T14:50:00-05:00"}, "read 15 minutes ago"),
+                                   ({**book(smsf=1e6), "as_of": None}, "no time on it")])
+def test_a_missing_or_old_figure_is_not_checked_never_enough(b, why):
+    out = behind(b)
     assert out["level"] == "unknown" and "Cash not checked" in out["text"] and why in out["text"]
+    assert why in cash.problem(" smsf ", out) and cash.problem("MGN", out) is None
 
 
-def test_mgn_is_told_it_is_on_margin():
-    assert "sold on margin, not secured by cash" in cash.behind_put(book(mgn=1e6), "MGN", 100.0)["text"]
+def test_out_of_hours_the_last_close_is_recent_enough():
+    late, before = datetime(2026, 12, 14, 20, 0, tzinfo=clock.ET), "2026-12-14T15:55:00-05:00"
+    assert cash.behind({**book(smsf=1e6), "as_of": before}, "SMSF", [leg()], now=late)["level"] == "unknown"
+    assert cash.behind({**book(smsf=1e6), "as_of": "2026-12-14T16:04:00-05:00"}, "SMSF", [leg()], now=late)["level"] == "ok"
+
+
+def test_mgn_is_told_it_is_on_margin_checked_or_not():
+    for b in (book(mgn=1e6), book()):
+        assert "sold on margin, not secured by cash" in behind(b, "MGN")["text"]
 
 
 def test_the_card_shows_both_accounts_and_the_smsf_verdict():
     def card():
-        return {"key": "csp", "smsf": "Check", "legs": [{"qty": -1, "right": "P", "strike": 100.0}]}
+        return {"key": "csp", "smsf": "Check", "legs": [leg()]}
     a, b, c, other = card(), card(), card(), {"key": "bull_put", "smsf": "Allowed", "legs": [{"strike": 1}]}
-    cash.on_cards(book(smsf=15_000, mgn=1), [a, other, None])
-    cash.on_cards(book(smsf=1), [b])
-    cash.on_cards(None, [c])
+    cash.on_cards(book(smsf=15_000, mgn=1), [a, other, None], NOW)
+    cash.on_cards(book(smsf=1), [b], NOW)
+    cash.on_cards(None, [c], NOW)
     assert [x["smsf"] for x in (a, b, c)] == ["Allowed", "Blocked", "Check"] and a["cash"]["MGN"]["level"] == "short"
     assert "cash" not in other and other["smsf"] == "Allowed"
 
@@ -68,6 +101,10 @@ def quoted(monkeypatch):
     (put(), False), (put(quantity=2), True), (put("MGN", 2), False),
     (put(quantity=2, strategy="", name="x"), True),                    # what the request calls it doesn't matter
     (put(quantity=2, closing=True), False),
+    (put(" smsf ", 2), True),                                          # a stray space is not another account
+    (put(combos=[{"name": "A", "limit": -2.0, "legs": [leg(-2)]}]), True),
+    (put(combos=[{"name": n, "limit": -1.0, "legs": [leg(strike=k)]} for n, k in (("A", 60.0), ("B", 50.0))]), True),   # each alone fits
+    (put(combos=[{"name": "Spread", "limit": -1.0, "legs": [leg(-5), leg(5, 90.0)]}]), False),
 ])
 def test_an_smsf_put_the_cash_cannot_cover_is_refused_here_not_at_ibkr(monkeypatch, quoted, body, blocked):
     monkeypatch.setattr(inputs, "current", lambda st: book(smsf=15_000, mgn=15_000))
@@ -77,4 +114,37 @@ def test_an_smsf_put_the_cash_cannot_cover_is_refused_here_not_at_ibkr(monkeypat
         assert r.status_code == 422 and "not enough" in r.text and "not enough" in c["block"]
     else:
         assert "not enough" not in r.text and "not enough" not in str(c["block"])
-    assert (c["cash"] is None) == bool(body.get("closing"))
+    assert (c["cash"] is None) == bool(body.get("closing") or body["combos"][0]["name"] == "Spread")
+
+
+@pytest.mark.parametrize("b", [None, book(), {**book(smsf=1e6, mgn=1e6), "as_of": "2026-12-14T14:40:00-05:00"}])
+def test_unknown_or_old_cash_stops_the_smsf_and_is_said_in_mgn(monkeypatch, quoted, b):
+    monkeypatch.setattr(inputs, "current", lambda st: b)
+    r, c = client.post("/api/stage/tickets", json=put(), headers=H), client.post("/api/stage/check", json=put(), headers=H).json()
+    assert r.status_code == 422 and "Cash not checked" in r.text and "Cash not checked" in c["block"]
+    line = next(x for x in client.post("/api/stage/check", json=put("MGN"), headers=H).json()["lines"] if x["id"] == "cash")
+    assert line["state"] == "missing" and line["label"] == "Sold on margin" and "Cash not checked" in line["text"]
+    assert client.post("/api/stage/tickets", json=put("MGN"), headers=H).status_code == 200
+
+
+ON = {"staging": {"enabled": True}, "accounts": {"SMSF": "DU2222222", "MGN": "DU1234567"}}
+FLAT = {"legs": [], "accounts": ["MGN", "SMSF"], "captured_at": NOW.isoformat()}
+
+
+def test_two_tickets_cannot_count_on_the_same_cash(quoted):
+    from trading_hub.core import db
+    con, b = db.open_db(":memory:"), book(smsf=22_500)                      # US$15,000: one put at 100, not two
+    make = lambda n: tickets.create(con, ON, put(name=n), NOW, FLAT, book=b)  # noqa: E731
+    ok = lambda t, b=b: tickets.confirm(con, ON, t["id"], "NVDA", True, NOW, FLAT, book=b)  # noqa: E731
+    one, two = make("one"), make("two")                                     # both can wait: neither is an order yet
+    ok(one)
+    with pytest.raises(tickets.TicketError, match=rf"\$10,000 of it already behind ticket #{one['id']}, not enough"):
+        ok(two)
+    with pytest.raises(tickets.TicketError, match="not enough"):
+        make("three")
+    with pytest.raises(tickets.TicketError, match="Cash not checked"):      # and the reading must be there at confirm too
+        ok(two, None)
+    tickets.cancel(con, one["id"])
+    assert ok(two)["status"] == "confirmed"
+    assert [o["id"] for o in ticket_claims.on_the_way(con, "SMSF", now=NOW)] == [two["id"]]
+    con.close()
