@@ -323,6 +323,7 @@ Severity: **High** = can show wrong numbers or wrong trade info; **Med** = wrong
 | BUG-19 | High | hub `stocks/bounce.py` (22 Dec 2026 review, fixed) | One IV source stores percent (13.79), the pricing wants a fraction (0.1379): Bounce priced spreads at 1,379% vol. Now converted, and a vol outside 3–300% is refused and says so. |
 | BUG-20 | Med | hub `phone/payload.py`, `frontend/src/phone/Book.tsx` (22 Dec 2026 review, fixed) | The phone's running P&L line added deposits and an account's first capture as profit, and the daily bars were blank. Now it is the same day P&L as the PC's weekly table. |
 | BUG-21 | Med | hub `frontend/src/tabs/session/Manage.tsx`, `frontend/src/tabs/review/journal.tsx` (22 Dec 2026 review, fixed) | Manage counted trades with an unverified P&L as "on Hold, nothing to do today", so two trades past their target on last marks were hidden; they now read "not judged" and are named. The Journal's "Exits due" listed closed trades with no post-mortem as if they were open; it now says "Post-mortems to write" and a click opens the trade. |
+| BUG-22 | Med | hub `phone/service.py` (22 Dec 2026, found on deploy, fixed) | Restarting the hub with TWS closed emptied positions, Greeks and today's P&L on the phone, because the hub only holds them in memory. The last good reading of each TWS-fed view is now kept in the database and stands in until TWS opens; the phone's top bar says what time it is from. |
 
 ### Security notes (not bugs in logic, but need action)
 

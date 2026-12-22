@@ -22,6 +22,9 @@ PATHS = ["shell", "freshness", "pnl", "risk", "risk/trades", "risk/plans", "risk
          "desk/live-positions", "market/vix-conditions", "market/volatility", "stocks/iv"]
 SLOW = {"review/journal", "review/scoreboard", "stocks/ideas", "market/term", "market/expected", "market/breadth",
         "market/cross-asset", "desk/playbooks", "review/evidence", "stocks/iv"}  # rebuilt hourly
+# Views the hub only has while TWS feeds it; service.keep_last holds their last good reading over a restart.
+TWS_FED = ["risk", "risk/trades", "risk/plans", "risk/book", "risk/book?days=7", "risk/capital", "stocks/held-plans",
+           "desk/live-positions", "pnl"]
 # The Desk page's own ticker list (DRILL_ORDER in static/desk.html); held stock tickers are added to it.
 DESK_TICKERS = ["SPY", "QQQ", "IWM", "GLD", "GDX", "AAPL", "INTC", "NVDA", "MSFT", "META"]
 DESK_DIRECT = ["desk/live-positions", "market/vix-conditions", "market/volatility", "stocks/iv"]
@@ -80,6 +83,12 @@ def every(xs: Any, n: int) -> list:
 def gone(v: Any) -> bool:
     """A view the collector could not read ({"missing": "why"}). Routes that carry their own `missing: false` are fine."""
     return isinstance(v, dict) and isinstance(v.get("missing"), str)
+
+
+def has_data(v: Any) -> bool:
+    """A TWS-fed view that holds a reading. An empty book that was read (`as_of` set) is a reading; "not loaded" is not."""
+    return (isinstance(v, dict) and bool(v) and not gone(v) and v.get("status") != "missing"
+            and not (v.get("status") == "empty" and not v.get("as_of")))
 
 
 def ok(raw: dict, path: str) -> dict:
@@ -394,6 +403,8 @@ def shape(raw: dict, inbox: list[dict] | None = None) -> dict:
     out: dict = {"schema": SCHEMA, "built": datetime.now(UTC).isoformat(timespec="seconds"),
                  "built_et": clock.now_et().isoformat(timespec="minutes"),
                  "missing": {k: v["missing"] for k, v in raw.items() if gone(v)}}
+    kept = raw.get("_kept") or {}
+    out["kept"] = {"at": min(kept.values()), "views": sorted(kept)} if kept else None
     for name, fn in SECTIONS.items():
         try:
             out[name] = fn(raw)

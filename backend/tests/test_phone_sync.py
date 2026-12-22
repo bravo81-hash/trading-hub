@@ -232,3 +232,47 @@ def test_get_falls_back_in_process_when_no_server(monkeypatch):
     monkeypatch.setitem(app_cfg, "port", 1)  # nothing listens there
     out = service._get(["health"])
     assert out["health"].get("missing") is None
+
+
+LIVE = {"risk": {"status": "ok", "result": {"captured_at": "2026-12-21T19:54:59-05:00", "book": {"nav": 100000}}, "freshness": {"age_min": 1}},
+        "risk/trades": {"status": "ok", "as_of": "2026-12-21T19:42:41-05:00", "trades": [{"trade": {"id": "MGN:1", "name": "T1"}, "xs": []}]},
+        "desk/live-positions": {"status": "ok", "as_of": "2026-12-21T19:42:41-05:00", "tws_connected": True, "trades": [{"underlying": "SLV", "workspace": "stocks"}]},
+        "pnl": {"history": {"accounts": ["MGN"]}, "today": {"session": "2026-12-21", "captured_at": "2026-12-21T19:47:05-05:00", "accounts": {"MGN": {"nav": 100000}}}}}
+RESTARTED = {"risk": {"status": "missing", "freshness": {}}, "risk/trades": {"status": "missing", "why": "not read"},
+             "desk/live-positions": {"status": "empty", "as_of": None, "trades": []}, "pnl": {"history": {"accounts": ["MGN"]}, "today": None}}
+
+
+def _fresh_kept():
+    st = service._db()
+    with st.lock:
+        st.con.execute("DELETE FROM phone_kept")
+        st.con.commit()
+
+
+def test_phone_keeps_positions_when_the_hub_restarts_with_tws_closed():
+    _fresh_kept()
+    first = service.keep_last(json.loads(json.dumps(LIVE)))
+    assert first["_kept"] == {} and payload.shape(first)["kept"] is None  # live figures: nothing stands in
+    raw = service.keep_last(json.loads(json.dumps(RESTARTED)))
+    out = payload.shape(raw)
+    assert out["trades"][0]["name"] == "T1" and out["risk"]["nav"] == 100000
+    assert out["pnl"]["accounts"][0]["alias"] == "MGN" and out["pnl"]["session"] == "2026-12-21"
+    assert out["desk"]["/api/desk/live-positions"]["tws_connected"] is False
+    assert "stocks/iv?ticker=SLV" in payload.desk_paths(raw)  # the Desk page still gets its held tickers
+    assert out["kept"]["at"] == "2026-12-22T00:42:41+00:00"  # the oldest reading's own time, never the time of the copy
+    assert set(out["kept"]["views"]) == {"risk", "risk/trades", "desk/live-positions", "pnl"}
+
+
+def test_an_empty_book_that_was_read_replaces_the_kept_one():
+    _fresh_kept()
+    service.keep_last(json.loads(json.dumps(LIVE)))
+    flat = {**json.loads(json.dumps(LIVE)), "risk/trades": {"status": "ok", "as_of": "2026-12-22T10:00:00-05:00", "trades": []}}
+    assert payload.shape(service.keep_last(flat))["trades"] == []
+    again = payload.shape(service.keep_last(json.loads(json.dumps(RESTARTED))))
+    assert again["trades"] == [] and "risk/trades" in again["kept"]["views"]  # closed trades do not come back
+
+
+def test_nothing_kept_yet_stays_missing():
+    _fresh_kept()
+    out = payload.shape(service.keep_last(json.loads(json.dumps(RESTARTED))))
+    assert out["kept"] is None and out["trades"] == [] and out["risk"]["nav"] is None
