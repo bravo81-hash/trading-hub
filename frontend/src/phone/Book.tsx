@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { day, greek, money, num, pct, pnl, signClass } from "../ui/fmt";
+import { emptyText } from "./asof";
 import { Chart, css } from "./chart";
 import type { J } from "./data";
 import { ago, arr, isNum, lots, obj, short, tradeTitle } from "./h";
@@ -119,8 +120,8 @@ function Trades({ d, wide, onNote, flagged }: P) {
   const list = (
     <div className="col fill">
       <div className="rowx"><Pills value={acct} on={setAcct} options={accts.map((a) => ({ id: a, label: a }))} />
-        <span className="dim tiny">{shown.length} trades · {pnl(shown.reduce((s, t) => s + (t.pnl_now ?? 0), 0))}</span></div>
-      <Paged items={shown} rowH={74} render={(t) => <TradeRow key={t.id} t={t} sel={t.id === sel} flag={flagged.has(t.id)} onClick={() => setSel(t.id)} />} empty="No trades in the PC copy." />
+        <span className="dim tiny">{ts.length > 0 && <>{shown.length} trades · {pnl(shown.reduce((s, t) => s + (t.pnl_now ?? 0), 0))}</>}</span></div>
+      <Paged items={shown} rowH={74} render={(t) => <TradeRow key={t.id} t={t} sel={t.id === sel} flag={flagged.has(t.id)} onClick={() => setSel(t.id)} />} empty={emptyText(d, "risk/trades", "No open trades.")} />
     </div>
   );
   if (wide) return <div className="split">{list}<Card title={cur ? cur.name : "Pick a trade"} grow>{cur && <TradeDetail t={cur} onNote={onNote} flagged={flagged} />}</Card></div>;
@@ -196,7 +197,7 @@ function WhatIf({ d, wide }: P) {
         yAxis: { type: "category", data: ivs.map((x: J) => x.label) },
         visualMap: { show: false, min: -m, max: m, inRange: { color: [css("--red"), css("--panel2"), css("--green")] } },
         series: [{ type: "heatmap", data: cells, label: { show: true, fontSize: 10, color: css("--text"), formatter: (p: J) => (Math.abs(p.value[2]) >= 1000 ? `${(p.value[2] / 1000).toFixed(1)}k` : Math.round(p.value[2])) } }],
-      }} /> : <div className="pempty">No what-if grid in the PC copy.</div>}
+      }} /> : <div className="pempty">{emptyText(d, "risk/book", "No what-if grid in the PC copy.")}</div>}
     </Card>
   );
   const tiles = (
@@ -293,7 +294,7 @@ function Stocks({ d, wide, onNote, flagged }: P) {
             <span className={`dim tiny ${fired(r) || warns(r) ? "one" : "clamp2"}`}>{arr(r.structures).join(", ")} · {r.why}</span>
           </div>
         </div>
-      )} empty="No held stock or ETF positions in the PC copy." />
+      )} empty={emptyText(d, "stocks/held-plans", "No held stock or ETF positions.")} />
       <div className="dim tiny">{d.stocks?.held_basis ?? ""}</div>
       <Sheet open={!!cur} onClose={() => setSel(null)} title={cur?.ticker ?? ""}>{cur && <HeldSheet key={cur.ticker} r={cur} d={d} onNote={onNote} flagged={flagged} />}</Sheet>
     </div>

@@ -301,6 +301,8 @@ def limits(lim: dict | None, account: str) -> dict:
     accts = (lim or {}).get("accounts") or []
     if not lim or lim.get("status") != "ok" or not accts:
         return _c("limits", "Limits room", MISSING, None, (lim or {}).get("why") or "limits not checked yet", link="risk/limits")
+    if lim.get("demo"):   # 23 Dec 2026: the demo book's room is not his, and here (and on the phone) nothing else says demo
+        return _c("limits", "Limits room", MISSING, None, "this is the demo book, not yours: nothing about your limits is known", link="risk/limits")
     rows = accts if account == "All" else [a for a in accts if a.get("label") == account]
     if not rows:
         return _c("limits", "Limits room", MISSING, None, f"no limits row for {account}", link="risk/limits")

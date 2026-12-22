@@ -85,10 +85,21 @@ def gone(v: Any) -> bool:
     return isinstance(v, dict) and isinstance(v.get("missing"), str)
 
 
+DEMO = "the hub is showing its demo book, not yours"
+DEMO_RUN = "the hub's last run used demo data, not the market"
+
+
+def is_demo(v: Any) -> bool:
+    """Made-up data, by its own label. No screen of the phone may show it: it would read as his."""
+    if not isinstance(v, dict):
+        return False
+    return bool(v.get("demo")) or str(v.get("source") or "").lower().startswith("demo") or is_demo(v.get("result"))
+
+
 def has_data(v: Any) -> bool:
     """A TWS-fed view that holds a reading. An empty book that was read (`as_of` set) is a reading; "not loaded" is not, and
     neither is the hub's demo book."""
-    return (isinstance(v, dict) and bool(v) and not gone(v) and not v.get("demo") and v.get("status") != "missing"
+    return (isinstance(v, dict) and bool(v) and not gone(v) and not is_demo(v) and v.get("status") != "missing"
             and not (v.get("status") == "empty" and not v.get("as_of")))
 
 
@@ -402,6 +413,8 @@ SECTIONS = {"hub": _hub, "freshness": _freshness, "pnl": _pnl, "risk": _risk, "b
 
 
 def shape(raw: dict, inbox: list[dict] | None = None) -> dict:
+    # the last gate, whatever happened before it: a view that says demo goes out as missing, with that reason
+    raw = {k: {"missing": DEMO if k in TWS_FED else DEMO_RUN} if is_demo(v) else v for k, v in raw.items()}
     out: dict = {"schema": SCHEMA, "built": datetime.now(UTC).isoformat(timespec="seconds"),
                  "built_et": clock.now_et().isoformat(timespec="minutes"),
                  "missing": {**{k: v["missing"] for k, v in raw.items() if gone(v)}, **(raw.get("_lost") or {})}}

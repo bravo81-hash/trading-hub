@@ -1,5 +1,6 @@
 // Ideas on the phone: what the hub would trade (Index, Stocks), the market behind it, the rules, and the Desk page.
 import { day, num, pct } from "../ui/fmt";
+import { emptyText } from "./asof";
 import { Chart, css, Spark } from "./chart";
 import type { J } from "./data";
 import { arr, isNum, obj } from "./h";
@@ -65,7 +66,7 @@ function Index({ d, wide, onNote, flagged }: P) {
         <div key={c.id ?? i} className="icard"><div className="tr-top"><b><Dot t={c.state ?? (c.checks_ok ? "ok" : "fail")} /> {c.label ?? `${c.sym} ${c.structure}`}</b><span>{c.size ?? (c.rank ? `#${c.rank}` : "")}</span></div>
           <div className="dim tiny">{c.what ?? c.best?.label ?? ""}{isNum(c.score) ? ` · score ${c.score}` : ""}</div>
           <div className="tr-bot"><span className="dim tiny">{c.why ?? (c.checks_n ? `${c.checks_passed}/${c.checks_n} checks` : "")}</span>{c.label && <FlagLink id={c.label} {...{ onNote, flagged }} />}</div></div>
-      )} empty="No Index candidates in the PC copy." />
+      )} empty={emptyText(d, "index/pick", "No Index candidates in the PC copy.")} />
     </Card>
   );
   return wide ? <div className="grid2"><div className="col fill">{list}</div><div className="col fill">{chart}</div></div> : <div className="col fill">{chart}{list}</div>;
@@ -88,7 +89,7 @@ function Stocks({ d, wide, onNote, flagged }: P) {
               <button className="plink" onClick={() => onNote(r.ticker, "watch")}>+ watch</button><FlagLink id={r.ticker} {...{ onNote, flagged }} /></div>
           </div>
         );
-      }} empty="No ideas in the PC copy." />
+      }} empty={emptyText(d, "stocks/ideas", "No ideas in the PC copy.")} />
     </div>
   );
 }

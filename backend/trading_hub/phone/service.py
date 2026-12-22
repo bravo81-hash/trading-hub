@@ -194,6 +194,20 @@ def _data_time(v: dict) -> str | None:
     return None
 
 
+def _kept_body(row) -> tuple[dict | None, str, str]:
+    """(the kept reading or None, its own time, why it can't be used). Rows written before the checks existed could hold the
+    demo book or a reading with no time on it (third review, 23 Dec 2026), so what is stored is judged again every time."""
+    old = json.loads(row[1])
+    if payload.is_demo(old):
+        return None, row[0], "the kept reading was the demo book"
+    at = _data_time(old) if isinstance(old, dict) else None
+    if not at:
+        return None, row[0], "the kept reading doesn't say when it was taken"
+    if datetime.now(UTC) - datetime.fromisoformat(at) > timedelta(days=KEEP_DAYS):
+        return None, at, f"the last reading ({at[:10]}) is over {KEEP_DAYS} days old"
+    return old, at, ""
+
+
 KEEP_DAYS = 4   # a kept reading stands in this long (a long weekend), then the view says missing (default, 23 Dec 2026)
 
 
@@ -207,8 +221,8 @@ def _why_missing(raw: dict, p: str) -> str:
     v = raw.get(p)
     if payload.gone(v):
         return v["missing"]
-    if isinstance(v, dict) and v.get("demo"):
-        return "the hub is showing its demo book"
+    if payload.is_demo(v):
+        return payload.DEMO
     return str((v.get("why") if isinstance(v, dict) else None) or "not read from TWS yet")[:160]
 
 
@@ -231,19 +245,17 @@ def _stand_in(st, raw: dict, p: str, out: dict) -> None:
     with st.lock:
         row = st.con.execute("SELECT at, body FROM phone_kept WHERE path=?", (p,)).fetchone()
     if not row:
-        if isinstance(v, dict) and v.get("demo"):
-            raw[p] = {"missing": why}
+        out["lost"].setdefault(p, why)
         return
-    if datetime.now(UTC) - datetime.fromisoformat(row[0]) > timedelta(days=KEEP_DAYS):
-        out["lost"][p] = f"{why}; the last reading ({row[0][:10]}) is over {KEEP_DAYS} days old"
-        if isinstance(v, dict) and v.get("demo"):
-            raw[p] = {"missing": out["lost"][p]}
+    old, at, bad = _kept_body(row)
+    if old is None:
+        out["lost"][p] = f"{why}; {bad}"
         return
-    old = json.loads(row[1])
     if "tws_connected" in old:  # the Desk page must not read an old reading as a live feed
         old.update(tws_connected=False, spot_live=False)
     raw[p] = {**(raw["pnl"] if isinstance(raw.get("pnl"), dict) and not payload.gone(raw["pnl"]) else {}), "today": old} if p == "pnl" else old
-    out["kept"][p] = out["read_at"][p] = row[0]
+    out["lost"].pop(p, None)
+    out["kept"][p] = out["read_at"][p] = at
     out["why"][p] = why
 
 
@@ -252,10 +264,14 @@ def keep_last(raw: dict) -> dict:
     phone, which is for when the PC is off, lost its positions (22 Dec 2026). So the last good reading of each is kept in
     the database (as plain text, like the rest of the hub's own database) and stands in for up to KEEP_DAYS while the hub
     has none. `_kept` gives each one's own time and `_why` the reason it was needed; `_read_at` is every view's own time.
-    One view that can't be kept or read back never stops the copy: it goes out as missing, with the reason."""
+    One view that can't be kept or read back never stops the copy: it goes out as missing, with the reason. The demo book is
+    taken out first, so nothing that fails after that can send it."""
     out: dict = {"kept": {}, "why": {}, "read_at": {}, "lost": {}}
     st = _db()
     for p in payload.TWS_FED:
+        if payload.is_demo(_reading(raw, p)):
+            raw[p] = {**raw[p], "today": None, "why": payload.DEMO} if p == "pnl" else {"missing": payload.DEMO}
+            out["lost"][p] = payload.DEMO
         try:
             _stand_in(st, raw, p, out)
         except Exception as e:  # noqa: BLE001

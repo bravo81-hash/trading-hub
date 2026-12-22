@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { asOf, freshness, PAGE_VIEWS, reading, session } from "../src/phone/asof.ts";
+import { asOf, emptyText, freshness, lostLine, PAGE_VIEWS, reading, session } from "../src/phone/asof.ts";
 
 // Tuesday 22 Dec 2026: 14:00 UTC is 9:00 ET, 20:42 UTC on Monday is 15:42 ET
 const BUILT = "2026-12-22T14:00:00+00:00", OLD = "2026-12-21T20:42:41+00:00", NEW = "2026-12-22T13:58:00+00:00";
@@ -88,4 +88,23 @@ test("ideas say when their own quotes were read; demo data never looks like a re
   assert.deepEqual(freshness(d, "ideas/market", "network", undefined, now).read, { text: "Closes of Mon 21", tone: "n" });
   assert.equal(freshness({ ...d, index: {} }, "ideas/index", "network", undefined, now).read!.tone, "warn");
   assert.deepEqual(freshness(d, "today/do", "demo", undefined, now), { pc: { text: "Demo data, not paired", tone: "n" }, read: null });
+});
+
+test("what a page can't show is said in words, with the hub's reason; an empty list never reads as nothing held", () => {
+  const demo = "the hub is showing its demo book, not yours";
+  const d = { ...live, missing: { "risk/trades": demo, "risk/plans": demo, "stocks/ideas": "the hub's last run used demo data, not the market" } };
+  assert.equal(lostLine(d, "book/trades"), `Missing: open trades, exit plans (${demo})`);
+  assert.equal(lostLine(d, "book/greeks"), null);
+  assert.match(lostLine(d, "ideas/stocks")!, /stock ideas \(the hub's last run used demo data/);
+  assert.equal(emptyText(d, "risk/trades", "No open trades."), `Not known: ${demo}.`);
+  assert.equal(emptyText(live, "risk/trades", "No open trades."), "No open trades.");
+  const kept = { ...d, kept: { at: OLD, views: ["risk/trades", "risk/plans"], why: {} } };
+  assert.equal(lostLine(kept, "book/trades"), null);   // a kept reading is on screen: the bar gives its time instead
+});
+
+test("closes from over a week ago carry their month", () => {
+  const now = at("2026-12-22T14:00:00Z"), page = (date: string) => freshness({ ...live, market: { term: { date } } }, "ideas/market", "network", undefined, now).read!.text;
+  assert.equal(page("2026-12-21"), "Closes of Mon 21");
+  assert.equal(page("2026-12-15"), "Closes of 15 Dec");
+  assert.equal(page("2026-11-24"), "Closes of 24 Nov");
 });

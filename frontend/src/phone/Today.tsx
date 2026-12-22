@@ -2,6 +2,7 @@
 // list for the last hour; a flag from here joins it there (todo.ts). Nothing on the phone trades.
 import { useState } from "react";
 import { day, money, pct, pnl, signClass } from "../ui/fmt";
+import { emptyText } from "./asof";
 import { HeldSheet, TradeDetail } from "./Book";
 import { Chart, css } from "./chart";
 import type { J } from "./data";
@@ -79,7 +80,7 @@ function Do({ d, wide, go, flagged, onNote }: P) {
             <button className={x.flagged ? "flagb on" : "flagb"} aria-label={x.flagged ? "Flagged for the last hour" : "Flag for the last hour"} disabled={x.flagged} onClick={(e) => { e.stopPropagation(); onNote(x.id, "flag"); }}>⚑</button></div>
           <div className="tr-bot"><span className="dim">{x.why}</span>{x.kind === "trade" && <span className={`num ${signClass(x.pnl)}`}>{pnl(x.pnl) ?? MISSING}</span>}</div>
         </div>
-      )} empty="Nothing due: every plan says hold." />
+      )} empty={emptyText(d, "risk/trades", emptyText(d, "risk/plans", "Nothing due: every plan says hold."))} />
       {(expiring > 0 || unpriced > 0) && <div className="needs">
         {expiring > 0 && <Chip t="warn" onClick={() => go("book", "greeks")}>{expiring} expiring within 7 days</Chip>}
         {unpriced > 0 && <Chip t="warn">{unpriced} without a price</Chip>}
