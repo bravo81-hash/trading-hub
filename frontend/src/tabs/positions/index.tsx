@@ -6,7 +6,7 @@ import { FitTable } from "../../ui/fit";
 import { day, num, pnl, signClass, timeET } from "../../ui/fmt";
 import { go, useRoute } from "../../ui/route";
 import { useHub } from "../../shell/context";
-import type { Activity, Finding, Ghost, Held, ImportFile, Leg, Naming, PositionsResponse, Result, Status, Unsettled } from "./types";
+import type { Activity, Finding, Ghost, Held, ImportFile, Leg, Naming, PositionsResponse, Result, SavedImport, SavedImports, Status, Unsettled } from "./types";
 
 type Sub = "recon" | "held" | "changes" | "import" | "naming" | "cost" | "legs";
 
@@ -93,6 +93,7 @@ export default function PositionsTab() {
       {r && sub === "held" && <HeldView held={r.held} account={account} openDrawer={openDrawer} />}
       {r && sub === "changes" && <ChangesView rows={changes} openDrawer={openDrawer} />}
       {r && sub === "import" && <ImportView files={files} />}
+      {sub === "import" && data?.saved_imports && <SavedView saved={data.saved_imports} account={account} />}
       {r && sub === "naming" && <NamingView rows={naming} />}
       {r && sub === "cost" && <CostView r={r} account={account} />}
       {r && sub === "legs" && <LegsView legs={r.legs.filter((l) => inAccount(l.account, account))} live={!!shell?.tws.connected} />}
@@ -204,6 +205,30 @@ function ImportView({ files }: { files: ImportFile[] }) {
         { key: "d", label: "", render: (f) => f.rows ? <a className="link" href={`/api/positions/import/${encodeURIComponent(f.account)}.csv`} download={f.file_name}>Download</a> : <span className="dim" title="ONE rejects a file with no fills">no fills</span> },
       ]} rows={files} rowKey={(f) => f.account} empty="No accounts." />
       <p className="note" style={{ marginTop: 6 }}>Times are written in ONE's local time zone. A file is refused once the IBKR snapshot is older than the limit in settings.</p>
+    </Panel>
+  );
+}
+
+const SAVED: Record<SavedImport["status"], { tone: Tone; text: string; why: string }> = {
+  COMPLETE: { tone: "g", text: "Complete", why: "The fills explained every position change when this file was saved." },
+  POSSIBLY_INCOMPLETE: { tone: "r", text: "Possibly incomplete", why: "Some fills may be missing. Compare it with your trades in TWS before importing." },
+  NOT_CHECKED: { tone: "a", text: "Not checked", why: "The hub missed part of that day, so this file was rebuilt from TWS afterwards and couldn't be checked against position changes. Compare it with your trades in TWS before importing." },
+};
+
+function SavedView({ saved, account }: { saved: SavedImports; account: string }) {
+  return (
+    <Panel title="Saved files" info={`Saved by the hub on every check, one per account and US trading day, and kept ${saved.keep_days} days. Accounts with no option fills get no file.`}>
+      {saved.error && <Banner tone="r" title="Couldn't save the import files">{saved.error}. If a file is open in another program, close it: the hub tries again on the next check.</Banner>}
+      {!saved.folder ? <p className="muted">Automatic saving is off (positions.one_import_dir in settings).</p> : <>
+        <FitTable columns={[
+          { key: "t", label: "Trade date (US)", render: (f: SavedImport) => day(f.trade_date) },
+          { key: "a", label: "Acct", render: (f) => f.account },
+          { key: "s", label: "Status", render: (f) => <span title={SAVED[f.status].why}><Pill tone={SAVED[f.status].tone}>{SAVED[f.status].text}</Pill></span> },
+          { key: "n", label: "Fills", align: "r", render: (f) => <span className="num">{f.rows}</span> },
+          { key: "d", label: "", render: (f) => <a className="link" href={`/api/positions/saved/${encodeURIComponent(f.name)}`} download={f.name}>Download</a> },
+        ]} rows={saved.files.filter((f) => inAccount(f.account, account))} rowKey={(f) => f.name} empty="No files saved in the last week." />
+        <p className="note" style={{ marginTop: 6 }}>Folder: <span className="mono">{saved.folder}</span>. A file keeps changing until an hour after the close, so import it after that, and only once.</p>
+      </>}
     </Panel>
   );
 }

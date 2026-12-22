@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -10,7 +11,7 @@ from fastapi.responses import PlainTextResponse
 
 from trading_hub import state
 from trading_hub.core import calendar, clock, security
-from trading_hub.positions import service, settlement, snapshots, structures
+from trading_hub.positions import import_store, service, settlement, snapshots, structures
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/positions", tags=["positions"])
@@ -34,13 +35,15 @@ async def check_now() -> dict:
     ib = _ib(st)
     if ib is None:
         raise HTTPException(503, (st.tws.status.last_error if st.tws else None) or "TWS is not connected")
+    kv = service.Kv(st.con, st.lock)
     async with _busy:
         try:
-            res = await service.run_cycle(ib, st.settings, service.Kv(st.con, st.lock),
+            res = await service.run_cycle(ib, st.settings, kv,
                                           settlement.PrintCache(st.con, st.lock))
         except Exception as exc:  # noqa: BLE001  reported, not hidden
             st.fresh.failed("ibkr_positions", str(exc))
             raise HTTPException(502, f"IBKR snapshot failed: {exc}") from exc
+        st.extras["one_import_error"] = service.save_imports(res, st.settings, kv)
     from trading_hub import snapshot
     prev_fp = snapshot.positions_fingerprint(st.extras.get("positions"))
     new_fp = snapshot.positions_fingerprint(res)
@@ -82,7 +85,25 @@ def get_positions() -> dict:
     res = st.extras.get("positions")
     return {"status": "ok" if res else "missing",
             "freshness": {s["source"]: s for s in st.fresh.all() if s["source"] in ("ibkr_positions", "one_report")},
+            "saved_imports": _saved_imports(st),   # outside result: yesterday's files show before today's first cycle
             "result": service.public(res)}
+
+
+def _saved_imports(st) -> dict:
+    folder = service.config(st.settings)["one_import_dir"]
+    home = os.path.expanduser("~")
+    return {"folder": folder.replace(home, "~", 1) if folder else None, "keep_days": import_store.KEEP_DAYS,
+            "error": st.extras.get("one_import_error"), "files": import_store.listing(folder)}
+
+
+@router.get("/saved/{name}", response_class=PlainTextResponse)
+def saved_import(name: str) -> PlainTextResponse:
+    """One automatically saved ONE import file, today's or an earlier day's."""
+    text = import_store.read(service.config(state.get().settings)["one_import_dir"], name)
+    if text is None:
+        raise HTTPException(404, f"No saved file {name}")
+    return PlainTextResponse(text, media_type="text/csv",
+                             headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
 @router.post("/check", dependencies=[Depends(security.require_token)])

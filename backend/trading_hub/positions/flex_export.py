@@ -3,7 +3,7 @@
 # from: TWS Matcher flex_export.py (project-folder copy). Changes: the
 # execution journal is passed in and returned (the caller keeps it in SQLite)
 # instead of a JSON file; BUG-1 fixed (journal age uses ``now``); the time zone
-# is a setting (positions.flex_timezone); no file writing or CLI.
+# is a setting (positions.flex_timezone); no CLI, and import_store.py writes the files.
 
 ONE still needs its manual "link trades into positions" step after import,
 but the typing is gone.

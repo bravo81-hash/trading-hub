@@ -41,6 +41,13 @@ def _fresh_caches(hub_root):
                 box.update(copy.deepcopy(empty))
 
 
+@pytest.fixture(autouse=True)
+def _import_files_in_tmp(tmp_path, monkeypatch):
+    """The automatic ONE import files never go to the real Downloads folder."""
+    from trading_hub.positions import import_store
+    monkeypatch.setattr(import_store, "DEFAULT_DIR", str(tmp_path / "ONE imports"))
+
+
 @pytest.fixture
 def calendars_on(hub_root):
     """SPX/RUT calendars un-paused (index.pause_calendars is on by default, and a paused family is left out of every

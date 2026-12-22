@@ -15,7 +15,7 @@ from typing import Any
 
 from trading_hub.core import clock
 
-from . import canonical, flex_export, naming_check, one_reader, reconcile, settlement, snapshots, structures, tv_list
+from . import canonical, flex_export, import_store, naming_check, one_reader, reconcile, settlement, snapshots, structures, tv_list
 
 log = logging.getLogger(__name__)
 
@@ -51,6 +51,9 @@ def config(settings: dict) -> dict:
         "acknowledged": list(p.get("acknowledged") or []),  # "ALIAS|label"
         "flex_timezone": p.get("flex_timezone") or flex_export.DEFAULT_TZ,
         "one_export_dirs": [os.path.expanduser(d) for d in (p.get("one_export_dirs") or [])] or None,
+        # "" turns the automatic saving off
+        "one_import_dir": os.path.expanduser(import_store.DEFAULT_DIR if p.get("one_import_dir") is None
+                                             else str(p["one_import_dir"])) or None,
         "max_snapshot_age_min": float(p.get("max_snapshot_age_min") or DEFAULT_MAX_AGE_MIN),
     }
 
@@ -117,7 +120,7 @@ def import_files(snap_raw: dict, completeness: dict, aliases: Aliases, tz_name: 
             "issues": [{k: v for k, v in i.items() if k != "execution_ids"}
                        | ({"executions": len(i["execution_ids"])} if i.get("execution_ids") else {})
                        for i in comp.get("discrepancies") or []],
-            "file_name": flex_export.file_name(alias.replace(" ", "_").replace("…", ""), trade_date, status),
+            "file_name": flex_export.file_name(import_store.label(alias), trade_date, status),
         })
     return out
 
@@ -135,6 +138,7 @@ async def run_cycle(ib: Any, settings: dict, kv: Kv, prints: settlement.PrintCac
     now = now or datetime.now(timezone.utc)
 
     raw = await canonical.build_snapshot(ib, now=now)
+    all_fills = raw.get("fills_today") or []  # TWS can still report earlier days; the journal keeps today only
     raw, completeness, journal = flex_export.update_execution_journal(raw, kv.get("flex_journal"), now=now)
     aliases = Aliases.for_snapshot(settings.get("accounts"), raw)
     kv.put("flex_journal", journal)
@@ -193,8 +197,21 @@ async def run_cycle(ib: Any, settings: dict, kv: Kv, prints: settlement.PrintCac
     if (settings.get("tradingview") or {}).get("positions_list", True):
         confirmed = ib is not None and bool(result["accounts"]) and not result["ibkr_errors"]
         tv_list.write(ibkr["legs"], confirmed=confirmed)  # TradingView "Hub · Positions" list (aliases only)
+    result["_all_fills"] = all_fills
     result["_raw"] = raw  # kept server-side for the import CSV; never sent to the page
     return result
+
+
+def save_imports(result: dict, settings: dict, kv: Kv) -> str | None:
+    """Save this cycle's ONE import files (one_import_dir). Returns the error text, or None."""
+    cfg = config(settings)
+    raw = result["_raw"]
+    aliases = Aliases.for_snapshot(settings.get("accounts"), raw)
+    return import_store.save(
+        cfg["one_import_dir"], files=result["import_files"],
+        csv_for=lambda alias: import_csv(raw, aliases, alias, cfg["flex_timezone"]),
+        all_fills=result["_all_fills"], alias=aliases, kv=kv, captured_at=result["captured_at"],
+        tz_name=cfg["flex_timezone"], ibkr_errors=bool(result["ibkr_errors"]))
 
 
 def public(result: dict | None) -> dict | None:
