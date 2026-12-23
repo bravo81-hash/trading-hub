@@ -1,6 +1,7 @@
 // Small shared pieces of the Stocks tab: sparkline, price chart, payoff chart, form controls.
 import { CSSProperties, ReactNode, useMemo } from "react";
 import { Chart } from "../../ui/Chart";
+import { FitChart } from "../../ui/fit";
 import { Banner } from "../../ui/components";
 import { ok, tok } from "./data";
 import type { Bar } from "./types";
@@ -80,7 +81,8 @@ export function PriceChart({ bars, invalidation, height = 300 }: { bars: Bar[]; 
 }
 
 /** Profit and loss per structure ($) across the price range, with breakevens and spot marked. */
-export function PayoffChart({ x, y, now, spot, breakevens, height = 200 }: { x: number[]; y: number[]; now?: number[]; spot: number; breakevens: number[]; height?: number }) {
+/** `fit`: gives up height before the page scrolls. */
+export function PayoffChart({ x, y, now, spot, breakevens, height = 200, fit }: { x: number[]; y: number[]; now?: number[]; spot: number; breakevens: number[]; height?: number; fit?: boolean }) {
   const option = useMemo(() => {
     const g = tok("--green"), r = tok("--red");
     return {
@@ -106,7 +108,7 @@ export function PayoffChart({ x, y, now, spot, breakevens, height = 200 }: { x: 
       ],
     };
   }, [x, y, now, spot, breakevens]);
-  return <Chart style={{ height }} option={option} />;
+  return fit ? <FitChart height={height} option={option} /> : <Chart style={{ height }} option={option} />;
 }
 
 function nearest(xs: number[], v: number): number {

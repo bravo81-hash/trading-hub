@@ -41,8 +41,10 @@ function Expander({ title, children }: { title: ReactNode; children: ReactNode }
   );
 }
 
-/** One chart's full set: levels strip, structure table, payoff + risk tiles for the chosen card. */
-export function StructureDetail({ row, account, prefer }: { row: StructRow; account: string; prefer?: string }) {
+/** One chart's full set: levels strip, structure table, payoff + risk tiles for the chosen card. `page`: on a page of its own,
+ * which must fit the window: the figures go under the table and the chart gets the other column; a playbook gets the full width, and Stage the wide
+ * column with only the figures beside it. */
+export function StructureDetail({ row, account, prefer, page }: { row: StructRow; account: string; prefer?: string; page?: boolean }) {
   // `prefer`: a structure key to open on (the strategy map's clicked cell), when this ticker has one built.
   const first = () => Math.max(0, prefer ? row.top.findIndex((x) => (x as Structure).key === prefer) : 0);
   const [i, setI] = useState(first);
@@ -51,11 +53,12 @@ export function StructureDetail({ row, account, prefer }: { row: StructRow; acco
   // 12 Dec 2026: the structure's outside playbook (reference text) as an in-panel tab beside the payoff
   const [pane, setPane] = useState<"payoff" | "playbook" | "stage">("payoff");
   const hasPb = usePlaybooks("stocks", s?.key).rows.length > 0;
+  const wide = !!page && pane === "playbook" && hasPb, staging = !!page && pane === "stage";
   const { openDrawer } = useHub();
   const cs = row.cs;
   const cols: Column<Structure>[] = useMemo(() => [
     { key: "n", label: "Structure", render: (x) => <><b>{x.name}</b>{x.estimated && <span className="tag" title="Priced by a model for the later-dated legs, not quotes">model</span>}</> },
-    { key: "e", label: "Expiry", render: (x) => <span className="num">{x.expiry} <span className="dim">{x.dte}d</span></span> },
+    { key: "e", label: "Expiry", render: (x) => <span className="num" style={{ whiteSpace: "nowrap" }}>{x.expiry} <span className="dim">{x.dte}d</span></span> },
     { key: "net", label: "Net", align: "r", render: (x) => <V v={netText(x)} why="no net price" /> },
     { key: "mp", label: "Max profit", align: "r", render: (x) => <V v={money(per(x.max_profit))} why="no fixed cap" /> },
     { key: "ml", label: "Max loss", align: "r", render: (x) => <V v={money(per(x.max_loss))} why="no fixed maximum" /> },
@@ -79,9 +82,48 @@ export function StructureDetail({ row, account, prefer }: { row: StructRow; acco
     ),
   });
 
+  const legs = s && (
+    <>
+      <table><thead><tr><th>Leg</th><th className="r">Bid</th><th className="r">Ask</th><th className="r">Δ</th><th className="r">IV</th></tr></thead>
+        <tbody>{s.legs.map((l) => (
+          <tr key={`${l.expiry}${l.strike}${l.right}`}><td>{l.qty > 0 ? "+" : "−"}{Math.abs(l.qty)} {l.expiry} {l.strike}{l.right}{l.stale && <span className="tag" title="One-sided or zero-bid quote">stale</span>}</td>
+            <td className="r"><V v={num(l.bid, 2)} why="no bid" /></td><td className="r"><V v={num(l.ask, 2)} why="no ask" /></td>
+            <td className="r"><V v={num(l.delta, 2)} why="no Greeks" /></td><td className="r"><V v={ok(l.iv) ? pct(l.iv * 100) : null} why="no implied vol" /></td></tr>
+        ))}</tbody></table>
+                  {s.tv && <a className="link" href={s.tv} target="_blank" rel="noreferrer">Open the chart in TradingView ↗</a>}
+    </>
+  );
+  // On its own page nothing may scroll, so the long texts open in the drawer; inside the ticker's drawer they fold.
+  const more: [string, ReactNode][] = s ? [
+    ...(s.rules?.length > 0 ? [["Rules for this structure", s.rules.map((r) => <div key={r}>{r}</div>)] as [string, ReactNode]] : []),
+    ...(s.notes?.length > 0 ? [[`Notes (${s.notes.length})`, s.notes.map((r) => <div key={r}>{r}</div>)] as [string, ReactNode]] : []),
+    ["Legs and quotes", legs],
+  ] : [];
+  const facts = s && (
+    <div>
+      <div className="sd-cards" style={{ display: "grid", gap: 6, marginTop: 6 }}>
+        <div className="card"><div className="note">Max loss</div><V v={pnl(ok(s.max_loss) ? -s.max_loss * 100 : null)} why="no fixed maximum" className="dn" /></div>
+        <div className="card"><div className="note">Max profit</div><V v={pnl(per(s.max_profit))} why="no fixed cap" className="up" /></div>
+        <div className="card"><div className="note">Breakeven</div><V v={s.breakevens?.length ? s.breakevens.map((b) => b.toFixed(2)).join(" / ") : null} why="no breakeven in range" /></div>
+        <div className="card"><div className="note">Net Δ · Θ · ν</div>
+          <span style={{ display: "inline-flex", gap: 6 }}>
+            <V v={greek(s.greeks?.delta ?? null) ?? null} why={s.greeks_note || "no delta in the quotes"} />·
+            <V v={num(s.greeks?.theta ?? null, 1) ?? null} why={s.greeks_note || "no theta in the quotes"} />·
+            <V v={num(s.greeks?.vega ?? null, 1) ?? null} why={s.greeks_note || "no vega in the quotes"} />
+          </span></div>
+      </div>
+      <div style={{ display: "grid", gap: 4, marginTop: 8 }}>
+        <FillLine f={s.nat} midMaxLoss={per(s.max_loss)} />
+        <div className="note">{s.summary} · crossing to the natural price costs {pct(s.entry_cost_pct) ?? "—"} of the width <Info text="Legs, quotes and what to check in TWS. Nothing is placed from here: the Stage tab above only makes a Stage ticket." /></div>
+        {page ? <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{more.map(([t, body]) => <button key={t} className="chip" onClick={() => openDrawer({ title: <>{cs.ticker} · {s.name}</>, sub: t, body: <div style={{ display: "grid", gap: 6, lineHeight: 1.5 }}>{body}</div> })}>{t}</button>)}</div>
+          : more.map(([t, body]) => <Expander key={t} title={t}>{body}</Expander>)}
+      </div>
+    </div>
+  );
+
   return (
     <div className="sdetail" style={{ display: "grid", gap: 10 }}>
-      <div className="tiles">
+      <div className={page ? "tiles compact" : "tiles"}>
         <Tile label="Spot" value={money(cs.close)} why="no close" sub={<>{cs.date} · {cs.tier}</>} onClick={openContext} info="Click for the chart-state reasons, IV basis and chain notes." />
         <Tile label="Support" info="The level the 'wrong if' rule uses." value={money(cs.support)} why="no support level" sub={<>50d {money(cs.ma50) ?? "—"} · 200d {money(cs.ma200) ?? "—"}</>} />
         <Tile label="ATR(20)" info="Average true range: a typical daily move, the simple average of the last 20 days' true range (the ATR the exit rules in EXITS.md and the PV Screener use)." value={money(cs.atr)} why="no ATR" sub={<>{ok(cs.ext_atr) ? `${cs.ext_atr.toFixed(1)} ATR above the 20d` : "—"}</>} />
@@ -91,45 +133,20 @@ export function StructureDetail({ row, account, prefer }: { row: StructRow; acco
       </div>
       {row.no_trade && <div className="note">No trade: {row.no_trade}</div>}
       {row.top.length > 0 && (
-        <div className="sd-grid" style={grid("minmax(0, 1.25fr) minmax(0, 1fr)")}>
-          <div className="panel">
+        <div className={`sd-grid${page ? " sd-page" : ""}${staging ? " sd-staging" : ""}`} style={grid(wide ? "minmax(0, 1fr)" : staging ? "minmax(0, 1fr) minmax(0, 1.6fr)" : "minmax(0, 1.25fr) minmax(0, 1fr)")}>
+          {staging && s && <div className="panel"><div className="ph"><h3>{cs.ticker} · {s.name}</h3></div>{facts}</div>}
+          {!wide && !staging && <div className="panel">
             <div className="ph"><h3>Structures<Info text="Ranked cards for this chart state and IV regime. Prices are mid quotes per 1 structure (100 shares). Click one for its payoff." /></h3></div>
             <Table columns={cols} rows={row.top} rowKey={(x) => x.key + x.expiry} selected={s ? s.key + s.expiry : null} onRowClick={(x) => setI(row.top.indexOf(x))} />
-          </div>
+            {page && s && <div style={{ borderTop: "1px solid var(--line)", marginTop: 10, paddingTop: 4 }}>{facts}</div>}
+          </div>}
           {s && (
             <div className="panel">
               <div className="ph"><h3>{s.name} {pane === "playbook" && hasPb ? "playbook" : pane === "stage" ? "to Stage" : "payoff"}<Info text="Payoff: profit or loss at the first expiry across prices. Later-dated legs use Black-Scholes, so diagonals are a model, not a quote. Playbook: the hub's rule next to an outside teacher's (reference text)." /></h3>
                 <span style={{ display: "flex", gap: 6, alignItems: "center" }}><ITabs<"payoff" | "playbook" | "stage"> items={[{ id: "payoff", label: "Payoff" }, ...(hasPb ? [{ id: "playbook" as const, label: "Playbook" }] : []), { id: "stage", label: "Stage" }]} value={pane} onChange={setPane} />{s.estimated && <Tag kind="model" />}</span></div>
               {pane === "stage" ? <StageCard ticker={row.cs.ticker} card={s} account={account} /> : pane === "playbook" && hasPb ? <PlaybookView where="stocks" scope={s.key} /> : <div className="sd-pay">
-              {s.payoff ? <PayoffChart x={s.payoff.x} y={s.payoff.y} spot={s.spot} breakevens={s.breakevens ?? []} height={190} /> : <div className="muted">Payoff not available for this card.</div>}
-              <div>
-              <div className="sd-cards" style={{ display: "grid", gap: 6, marginTop: 6 }}>
-                <div className="card"><div className="note">Max loss</div><V v={pnl(ok(s.max_loss) ? -s.max_loss * 100 : null)} why="no fixed maximum" className="dn" /></div>
-                <div className="card"><div className="note">Max profit</div><V v={pnl(per(s.max_profit))} why="no fixed cap" className="up" /></div>
-                <div className="card"><div className="note">Breakeven</div><V v={s.breakevens?.length ? s.breakevens.map((b) => b.toFixed(2)).join(" / ") : null} why="no breakeven in range" /></div>
-                <div className="card"><div className="note">Net Δ · Θ · ν</div>
-                  <span style={{ display: "inline-flex", gap: 6 }}>
-                    <V v={greek(s.greeks?.delta ?? null) ?? null} why={s.greeks_note || "no delta in the quotes"} />·
-                    <V v={num(s.greeks?.theta ?? null, 1) ?? null} why={s.greeks_note || "no theta in the quotes"} />·
-                    <V v={num(s.greeks?.vega ?? null, 1) ?? null} why={s.greeks_note || "no vega in the quotes"} />
-                  </span></div>
-              </div>
-              <div style={{ display: "grid", gap: 4, marginTop: 8 }}>
-                <FillLine f={s.nat} midMaxLoss={per(s.max_loss)} />
-                <div className="note">{s.summary} · crossing to the natural price costs {pct(s.entry_cost_pct) ?? "—"} of the width <Info text="Legs, quotes and what to check in TWS. Nothing is placed from here: the Stage tab above only makes a Stage ticket." /></div>
-                {s.rules?.length > 0 && <Expander title="Rules for this structure">{s.rules.map((r) => <div key={r}>{r}</div>)}</Expander>}
-                {s.notes?.length > 0 && <Expander title={`Notes (${s.notes.length})`}>{s.notes.map((r) => <div key={r}>{r}</div>)}</Expander>}
-                <Expander title="Legs and quotes">
-                  <table><thead><tr><th>Leg</th><th className="r">Bid</th><th className="r">Ask</th><th className="r">Δ</th><th className="r">IV</th></tr></thead>
-                    <tbody>{s.legs.map((l) => (
-                      <tr key={`${l.expiry}${l.strike}${l.right}`}><td>{l.qty > 0 ? "+" : "−"}{Math.abs(l.qty)} {l.expiry} {l.strike}{l.right}{l.stale && <span className="tag" title="One-sided or zero-bid quote">stale</span>}</td>
-                        <td className="r"><V v={num(l.bid, 2)} why="no bid" /></td><td className="r"><V v={num(l.ask, 2)} why="no ask" /></td>
-                        <td className="r"><V v={num(l.delta, 2)} why="no Greeks" /></td><td className="r"><V v={ok(l.iv) ? pct(l.iv * 100) : null} why="no implied vol" /></td></tr>
-                    ))}</tbody></table>
-                  {s.tv && <a className="link" href={s.tv} target="_blank" rel="noreferrer">Open the chart in TradingView ↗</a>}
-                </Expander>
-              </div>
-              </div>
+              {s.payoff ? <PayoffChart x={s.payoff.x} y={s.payoff.y} spot={s.spot} breakevens={s.breakevens ?? []} height={page ? 340 : 190} fit={page} /> : <div className="muted">Payoff not available for this card.</div>}
+              {!page && facts}
               </div>}
             </div>
           )}

@@ -60,7 +60,7 @@ export function FitTable<R>({ min = 5, start = 12, ...t }: TableProps<R> & { min
     const c = cap.current;
     if (c.h !== h || c.total !== total) cap.current = { h, total, n: Infinity };
     const rowH = trs.reduce((s, x) => s + x.getBoundingClientRect().height, 0) / trs.length || 30;
-    if (free < -2) {
+    if (free < -0.5) {
       const next = Math.max(min, Math.min(n, trs.length) - Math.ceil(-free / rowH));
       cap.current.n = Math.min(cap.current.n, next);
       if (next < n) setN(next);
