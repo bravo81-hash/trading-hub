@@ -164,7 +164,7 @@ def get_limits() -> dict:
         return {**_missing(st), "config": cfg}
     grid = gap.gap_grid(data["trades"], _now(data), data.get("futures"), gap.RUT_BETA, data.get("smiles"))
     return {"status": "ok", "config": cfg, "accounts": limits.evaluate(data["trades"], data.get("margins"), grid,
-                                                                         cfg["values"], cfg["move"]), **_meta(st, data)}
+                                                                         cfg["values"], cfg["move"], data.get("behind")), **_meta(st, data)}
 
 
 @router.post("/limits", dependencies=[Depends(security.require_token)])

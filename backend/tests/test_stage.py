@@ -767,6 +767,42 @@ def test_a_staged_ticket_follows_its_orders_from_waiting_to_filled(con, on_the_d
     assert len(ib.placed) == 2                                                        # it only read
 
 
+def test_a_size_changed_in_tws_is_the_size_the_hub_counts(con, on_the_day):
+    """BUG-70: a ticket for 1 lot filled at 2 on 23 Dec 2026, and the hub went on counting 1."""
+    ib = Quiet()
+    t = staged(con, ib)             # 2 lots of a 1/-2/1 put fly and a call diagonal
+    tid, (a, b) = t["id"], [o.orderRef for _, o in ib.placed]
+    read = lambda: tickets.get(con, tid)["result"]  # noqa: E731
+    left = lambda: [lg["left"] for lg in next(r for r in tickets.others(con, ON, t["account"], None, None, True, NOW) if r["id"] == tid)["legs"]]  # noqa: E731
+    cost = lambda: next(r for r in tickets.others(con, ON, t["account"], None, None, True, NOW) if r["id"] == tid)["cost"]  # noqa: E731
+    runner.follow(ib, con)
+    assert "lots" not in read() and left() == [2, 4, 2, 2, 2]
+    was = cost()
+    ib.placed[0][1].totalQuantity = ib.placed[1][1].totalQuantity = 5        # he raises both before he presses Transmit
+    ib.book[0].orderStatus.status = ib.book[1].orderStatus.status = "Submitted"
+    runner.follow(ib, con)
+    assert read()["lots"] == [5.0, 5.0] and left() == [5, 10, 5, 5, 5] and cost() == pytest.approx(2.5 * was)
+    assert "size was changed in TWS" in read()["messages"][-1] and "This ticket was for 2" in read()["messages"][-1]
+    ib.done = [_fill(a, "BAG", 0, 2)]                                        # the ticket's own size is not all of it any more
+    runner.follow(ib, con)
+    assert read()["orders"] == ["part", "working"]
+    ib.done = [_fill(a, "BAG", 0, 5)]
+    runner.follow(ib, con)
+    assert read()["orders"][0] == "filled" and read()["fills"]["legs"][0] == [5.0, 10.0, 5.0]
+    n = len(read()["messages"])
+    assert not runner.follow(ib, con) and len(read()["messages"]) == n
+
+
+def test_more_filled_than_the_ticket_said_counts_even_without_the_order(con, on_the_day):
+    ib = Quiet()
+    t = staged(con, ib)
+    a = ib.placed[0][1].orderRef
+    ib.book, ib.done = [], [_fill(a, "BAG", 0, 4)]                           # a new connection lists the fills, not the filled order
+    runner.follow(ib, con)
+    res = tickets.get(con, t["id"])["result"]
+    assert res["lots"] == [4.0, 2.0] and res["orders"][0] == "filled" and res["fills"]["legs"][0] == [4.0, 8.0, 4.0]
+
+
 def test_after_a_restart_todays_fills_still_settle_a_ticket_and_the_rest_stays_as_last_known(con, on_the_day):
     ib = Quiet()
     done = staged(con, ib)

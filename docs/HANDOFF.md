@@ -168,6 +168,7 @@ says "deploy". Merges from bot sessions are blocked: open the PR, get CI green, 
 | 23 Dec 2026 | Fifth review (Gemini and Meta Muse, PR 142; BUG-62 to 66). Whether the book shows a ticket is a question of numbers (`api/stage._waiting`: filled, and the book holds what IBKR holds), never of the same strikes. Not changed: one tick for all amber lines, and paper exits judged in the last 15 minutes (both in `docs/DECISIONS.md`). Staging code changed: restart the staging process too. |
 | 23 Dec 2026 | Sixth review (Gemini and Meta Muse, PR 143; BUG-67 and 68). Any change to a paper exit raises `signals.VERSION`, however rare the case. Not changed: a combo's open/close flag is always the default, so there is nothing to compare; an error while handing over an order is not counted as sent, because `ib_async` does all its checks before it sends. |
 | 24 Dec 2026 | Staging stopped overnight (BUG-69). When deploying from a Claude session, start the hub, staging and the launcher through Windows (`Start-Module` in `launcher/common.ps1`), never with `Start-Process`: a child of the session is closed when the Claude app updates. Restart the launcher too when `launcher/` changes, since the running one keeps its old script. |
+| 24 Dec 2026 | A size changed in TWS counts (BUG-70), and the limits say when the ONE report is behind IBKR (BUG-71). Contracts IBKR holds that ONE lacks are named, not yet priced into the stress figure. |
 
 ## Done
 

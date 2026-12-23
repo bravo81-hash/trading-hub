@@ -14,7 +14,12 @@ from trading_hub.core import clock
 GONE = ("cancelled", "dropped", "part_off")   # what is left of this order will never trade
 
 
-def _part(res: dict, k: int, combo: dict, lots: int, since: datetime | None, at: str | None) -> list[dict]:
+def _lots(res: dict, k: int, lots: int) -> float:
+    """The combo's size in TWS when he changed it there (BUG-70), else the ticket's."""
+    return (((res.get("lots") or [])[k:k + 1] or [None])[0]) or lots
+
+
+def _part(res: dict, k: int, combo: dict, lots: float, since: datetime | None, at: str | None) -> list[dict]:
     """One combo's legs with `left`: contracts that can still trade, plus those that filled after the reading in `since`
     (positions, or funds) was taken, because that reading doesn't know about them yet."""
     state = (res.get("orders") or [])[k:k + 1]
@@ -56,8 +61,9 @@ def on_the_way(con, account: str, since=None, skip: int | None = None, new: bool
             combos = combos[:int(res["staged"]) if res.get("staged") is not None else len(res.get("orders") or [])]
         lots, legs, cost = int(r["quantity"]), [], 0.0
         for k, c in enumerate(combos):
-            part = _part(res, k, c, lots, since_t, r["staged"])
-            cost += 100 * lots * float(c["limit"]) * min(lg["left"] / (abs(int(lg["qty"])) * lots) for lg in part)
+            size = _lots(res, k, lots)
+            part = _part(res, k, c, size, since_t, r["staged"])
+            cost += 100 * size * float(c["limit"]) * min(lg["left"] / (abs(int(lg["qty"])) * size) for lg in part)
             legs += [lg for lg in part if lg["left"] > 0]
         if legs:
             out.append({**{k: r[k] for k in ("id", "status", "source", "symbol", "strategy")}, "closing": bool(r["closing"]), "cost": cost, "legs": legs})
