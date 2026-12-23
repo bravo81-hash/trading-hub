@@ -1,7 +1,7 @@
 // Send to Stage: limits, when Send is allowed, and how legs split into combos (src/tabs/index/stage.ts).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { closingCombos, combosFor, limitLine, net, parseLimit, rootOf, sendBlock, sizeLine, sourceOf, startLimits, type CheckLine, type Combo, type StageCheck } from "../src/tabs/index/stage.ts";
+import { closingCombos, combosFor, limitLine, net, parseLimit, rootOf, sendBlock, sendLabel, sizeLine, sourceOf, startLimits, type CheckLine, type Combo, type StageCheck } from "../src/tabs/index/stage.ts";
 
 const leg = (qty: number, strike: number, right = "P", expiry = "2027-01-15", mid: number | null = 5) => ({ qty, strike, right, expiry, mid });
 const check = (over: Partial<StageCheck["prices"]> = {}, block: string | null = null): StageCheck =>
@@ -97,4 +97,10 @@ test("the size line counts lots and never shows a share of an unknown account", 
   assert.equal(sizeLine(2467, 1, 100_000, [{ ...room[1], used: null }]).state, "missing");     // unknown is never "fits"
   assert.equal(sizeLine(2467, 1, null).state, "missing");
   assert.equal(sizeLine(null, 1, 100_000).state, "missing");
+});
+
+test("the button names the account its ticket is for (BUG-54)", () => {
+  assert.equal(sendLabel("SMSF"), "Send to Stage · SMSF");
+  assert.equal(sendLabel("MGN"), "Send to Stage · MGN");
+  for (const none of ["", "All"]) assert.equal(sendLabel(none), "Send to Stage");
 });
