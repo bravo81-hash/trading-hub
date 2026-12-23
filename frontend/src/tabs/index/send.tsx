@@ -7,7 +7,7 @@ import { Banner, Tag } from "../../ui/components";
 import { goWith } from "../../ui/route";
 import { useHub } from "../../shell/context";
 import { useGet, type J } from "../market/data";
-import { amber, limitLine, parseLimit, sendBlock, sizeLine, startLimits, type CheckLine, type Combo, type StageCheck } from "./stage";
+import { amber, limitLine, parseLimit, sendBlock, sendLabel, sizeLine, startLimits, type CheckLine, type Combo, type StageCheck } from "./stage";
 
 const RECHECK_MS = 60_000;
 
@@ -100,7 +100,7 @@ export function SendToStage({ combos, symbol, account, strategy, name, source = 
       {check && !check.block && asked && <label style={{ display: "flex", gap: 6, fontSize: 12.5 }}><input type="checkbox" checked={seen} onChange={(e) => setSeen(e.target.checked)} />
         {check.prices.weak.length > 0 ? "I have checked this limit against TWS and read the amber lines." : `I have read the amber line${ask.length > 1 ? "s" : ""}. Let me send it.`}</label>}
       <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
-        <button className="btn primary" onClick={send} disabled={!!why || busy} title={why ?? undefined}>{busy ? "Sending…" : "Send to Stage"}</button>
+        <button className="btn primary" onClick={send} disabled={!!why || busy} title={why ?? undefined}>{busy ? "Sending…" : sendLabel(account)}</button>
         {why && <span className="muted" style={{ fontSize: 12, alignSelf: "center" }}>{why}</span>}
         {msg?.tone === "g" && <button className="go grn" onClick={() => { closeDrawer(); goWith("today", "ticket", { id: String(msg.id) }); }}>Confirm it now →</button>}
       </div>

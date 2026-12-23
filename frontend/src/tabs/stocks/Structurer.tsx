@@ -59,14 +59,14 @@ export function StructurerView(p: {
       {part !== "one" && <Panel title="Options structurer" info="Takes the chart states from the last scan, reads option chains (read-only) and builds the defined-risk structures that fit each chart and IV regime. Ideas to check in TWS, never orders."
         right={<span style={{ display: "flex", gap: 6, alignItems: "center" }}><Fresh src="yahoo_chains" label="Chains" /><Fresh src="ibkr_positions" label="Positions" /></span>}>
         <Row gap={14}>
-          <span className="muted" style={{ fontSize: 12 }}>Account <Info text="SMSF blocks naked short options and margin-only structures; MGN allows any defined-risk structure. Only changes the Allowed / Blocked flag and which cards are built." /></span>
+          <span className="muted" style={{ fontSize: 12 }}>Account <Info text="SMSF blocks naked short options and margin-only structures; MGN allows any defined-risk structure. It sets which cards are built and which account a Stage ticket is made for." /></span>
           <Seg items={ACCOUNTS} value={p.account as "MGN"} onChange={p.setAccount} />
           {p.onRun && <TextBox label="tickers" value={tick} onChange={setTick} placeholder="Only these (optional): SPY QQQ…" width={210} />}
           {p.onRun && <Check checked={hideHeld} onChange={setHideHeld} title="Leave out tickers you already hold (read-only positions)">Hide held</Check>}
           <span className="spacer" />
           {st && <span className="note">{st.data_source} · {st.secs}s · {st.at}</span>}
           {p.onRun ? <button className="btn" disabled={p.busy || !p.scan} onClick={() => p.onRun?.({ tickers, hide_held: hideHeld })} title={p.scan ? "" : "Run a scan first"}>{p.busy ? "Building…" : p.demo ? "Run structurer (demo)" : "Run structurer"}</button>
-            : <span className="note">Built by Find ideas on Ideas</span>}
+            : <span className="note">Built{st ? ` for ${st.account}` : ""} by Find ideas on Ideas{st?.account === "SMSF" && p.account !== "SMSF" ? ": what the SMSF can't hold is left out" : ""}</span>}
         </Row>
         {p.msg && <div className="note" style={{ marginTop: 6 }}>{p.msg}</div>}
       </Panel>}
@@ -87,7 +87,7 @@ export function StructurerView(p: {
         <RowsTable rows={rows} selected={cur?.cs.ticker ?? null} onSelect={(r) => pick(r.cs.ticker)} empty={st ? "No names passed the screen." : "Press Find ideas on Ideas first."} />
       </Panel></>}
       {part === "one" && !cur && <Panel title="Structures"><span className="muted">Pick a name under Finalists.</span></Panel>}
-      {part === "one" && cur && <>{st && st.account !== p.account && <div className="note" style={{ marginBottom: 6 }}>These cards were built for {st.account}. Press Run structurer to rebuild them for {p.account}.</div>}<StructureDetail page row={cur} account={st?.account ?? p.account} /></>}
+      {part === "one" && cur && <StructureDetail page row={cur} account={p.account} />}
 
       {part === "quick" && <div style={grid("minmax(0, 1fr) minmax(0, 1fr)")}>
         <Panel title="Quick check" info="Price 1-5 tickers on demand, chain and chart state included, without a scan. Read-only.">

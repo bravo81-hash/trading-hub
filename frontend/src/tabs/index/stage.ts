@@ -92,6 +92,9 @@ export function sendBlock(x: { account: string; check: StageCheck | null; error?
   return null;
 }
 
+/** The button names the account: the stock pages keep MGN or SMSF even when the top bar shows both (BUG-54). */
+export const sendLabel = (account: string) => (!account || account === "All" ? "Send to Stage" : `Send to Stage · ${account}`);
+
 /** The ticker a position closes under. TWS calls the weeklies SPXW and RUTW; the ticket's legs keep their own class. */
 export const rootOf = (underlying: string) => ({ SPXW: "SPX", RUTW: "RUT" } as Record<string, string>)[underlying.toUpperCase()] ?? underlying.toUpperCase();
 export const sourceOf = (underlying: string): "index" | "stocks" => (["SPX", "RUT"].includes(rootOf(underlying)) ? "index" : "stocks");
