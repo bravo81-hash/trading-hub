@@ -1,4 +1,5 @@
 # N2: starts trading-hub when TWS, IB Gateway or TradingView starts, then opens it in the browser.
+# While one of them is open it also brings back the hub or the staging process within about 2 minutes if either stops.
 # Installed at login by install-launcher.ps1 (a shortcut in your Startup folder). Remove with uninstall-launcher.ps1.
 # Ported from options-desk desk-launcher.ps1, TM tws_watcher.pyw and FLY fly-launcher.ps1: one launcher for one app.
 param([int]$Port = 8800)
@@ -11,39 +12,18 @@ $watch    = @('tws', 'ibgateway', 'TradingView')   # process names (TradingView 
 $settle   = @{ tws = 90; ibgateway = 90; TradingView = 5 }   # seconds to wait after the app starts
 $interval = 5                       # seconds between checks
 $quiet    = 15                      # minutes: don't reopen the page twice for one start
+$check    = 30                      # seconds between looks at the hub and staging while one of those apps is open
 
 $created = $false
 $mutex = New-Object System.Threading.Mutex($true, 'Local\TradingHubLauncher', [ref]$created)
 if (-not $created) { exit }   # one launcher only
 
-function Test-Hub {
-    try { (Invoke-WebRequest -UseBasicParsing "${url}api/health" -TimeoutSec 5).StatusCode -eq 200 } catch { $false }
-}
-
-function Start-Hub {
-    if (Test-Hub) { return $true }
-    $venv = Join-Path $backend '.venv\Scripts\pythonw.exe'
-    $py = if (Test-Path $venv) { $venv } else { (Get-Command pythonw -ErrorAction SilentlyContinue).Source }
-    if (-not $py) { return $false }
-    # the hub holds its own single-instance lock (N4), so a second start exits by itself
-    Start-Process -FilePath $py -ArgumentList '-m', 'trading_hub', 'serve' -WorkingDirectory $backend -WindowStyle Hidden
-    for ($i = 0; $i -lt 30; $i++) { Start-Sleep -Seconds 2; if (Test-Hub) { return $true } }
-    return $false
-}
-
-function Start-Staging {
-    # C10: the staging process (client 77) stages confirmed Stage tickets untransmitted. It refuses to start
-    # while staging.enabled is false and holds its own single-instance lock, so starting it every time is safe.
-    # Keep it running while orders are staged: TWS drops untransmitted orders when their client disconnects.
-    $venv = Join-Path $backend '.venv\Scripts\pythonw.exe'
-    $py = if (Test-Path $venv) { $venv } else { (Get-Command pythonw -ErrorAction SilentlyContinue).Source }
-    if (-not $py) { return }
-    Start-Process -FilePath $py -ArgumentList '-m', 'trading_hub.staging' -WorkingDirectory $backend -WindowStyle Hidden
-}
+. (Join-Path $PSScriptRoot 'common.ps1')
 
 $was = @{}
 foreach ($p in $watch) { $was[$p] = $false }
 $lastOpen = [datetime]::MinValue
+$lastLook = [datetime]::MinValue
 while ($true) {
     foreach ($p in $watch) {
         $running = [bool](Get-Process -Name $p -ErrorAction SilentlyContinue)
@@ -55,6 +35,11 @@ while ($true) {
             if (Start-Hub) { Start-Staging; Start-Process $openUrl; $lastOpen = Get-Date }
         }
         $was[$p] = $running
+    }
+    # both can stop while TWS stays open (24 Dec 2026: closed overnight, and nothing brought staging back)
+    if (($was.Values -contains $true) -and ((Get-Date) - $lastLook).TotalSeconds -ge $check) {
+        Watch-Hub
+        $lastLook = Get-Date
     }
     Start-Sleep -Seconds $interval
 }

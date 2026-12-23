@@ -469,7 +469,7 @@ def require_process(con, settings: dict, now: datetime | None = None) -> None:
     """Confirming needs the staging process up and connected: otherwise the ticket would sit and go stale."""
     p = status(con, settings, now)["process"]
     if not p["alive"]:
-        raise TicketError("the staging process isn't running: restart the hub launcher, then confirm")
+        raise TicketError("the staging process isn't running: click the Trading Hub button on your desktop, wait a minute, then confirm")
     if not p["connected"]:
         raise TicketError(f"the staging process isn't connected to TWS: {p['detail'] or 'check TWS'}")
 

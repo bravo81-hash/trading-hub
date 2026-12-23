@@ -155,8 +155,9 @@ def navs_usd(margins: dict | None) -> dict:
     return {a: m["nav"] / m["rate"] for a, m in (margins or {}).items() if m.get("nav") and m.get("rate")}
 
 
-def evaluate(trades: list[dict], margins: dict | None, gaps: dict, vals: dict, move: float = 5.0) -> list[dict]:
-    """Per account: stress, caps and the A14 rule page, with alerts and `over`. `gaps` is gap.gap_grid's output."""
+def evaluate(trades: list[dict], margins: dict | None, gaps: dict, vals: dict, move: float = 5.0, behind: dict | None = None) -> list[dict]:
+    """Per account: stress, caps and the A14 rule page, with alerts and `over`. `gaps` is gap.gap_grid's output, `behind`
+    feed.build's: where the ONE report and IBKR's positions differ, so the book being judged isn't the one he holds."""
     # from: od desk/risk.py:564 (limits)
     navs = navs_usd(margins)
     ids_cap = value_for(vals, "ids:A14")
@@ -211,16 +212,21 @@ def evaluate(trades: list[dict], margins: dict | None, gaps: dict, vals: dict, m
         # so `over` and an empty `alerts` must not read as "inside".
         unpriced = max([int(r.get("unpriced") or 0)] + [int(c["unpriced"] or 0) for c in caps])  # "total" repeats the strategy rows
         unchecked = []
+        diff = (behind or {}).get(a) or {}
+        gone, left_out = int(diff.get("gone") or 0), int(diff.get("left_out") or 0)
+        if gone:   # BUG-71: closed at IBKR, still open in the report. It has no price or volatility because it isn't there
+            unchecked.append(f"the ONE report still has {gone} option leg{'s' if gone > 1 else ''} IBKR no longer holds: record the trades in ONE and export it again")
         if not nav:
             unchecked.append("no NAV for this account")
         elif pct is None:
             unchecked.append("no stress figure: the book could not be priced at the gap")
-        elif guessed and cap is not None:
+        elif guessed > gone and cap is not None:
             unchecked.append(f"{guessed} of {acc.get('legs')} option legs have no live volatility, so the stress figure is an estimate")
         unpriced = max(unpriced, int(acc.get("unpriced") or 0))
         if unpriced:
             unchecked.append(f"{unpriced} trade id{'s' if unpriced > 1 else ''} not priced")
-        out.append({"label": a, "checked": not unchecked, "reason": "; ".join(unchecked) or None, "unchecked_reasons": unchecked, "nav_usd": round(nav) if nav else None, "a14": r or None,
+        out.append({"label": a, "checked": not unchecked, "reason": "; ".join(unchecked) or None, "unchecked_reasons": unchecked,
+                    "ibkr_gone": gone, "left_out": f"{left_out} option contract{'s' if left_out > 1 else ''} at IBKR {'are' if left_out > 1 else 'is'} not in the ONE report at the size you hold, so these figures leave that out: export it again" if left_out else None, "nav_usd": round(nav) if nav else None, "a14": r or None,
                     "stress": {"move": move, "side": side, "down": down, "up": up, "pct": pct, "limit": cap, "ten": [cell(-10.0), cell(10.0)],
                                "mode": gaps.get("mode") or "strike", "strike_pct": hard, "guessed": guessed},
                     "cap": value_for(vals, "cap:A14", a), "caps": caps, "over": over, "alerts": alerts})

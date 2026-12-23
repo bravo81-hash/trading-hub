@@ -167,6 +167,8 @@ def build(one_trades: list[dict], trade_rows: list[dict], marks: list[dict], acc
     for k, n in closed_tx.items():
         closed[k] = closed.get(k, 0) + n
     trades, unmapped, unmatched = [], set(), 0
+    behind: dict[str, dict] = {}            # {account: {gone: ONE legs IBKR no longer holds, left_out: IBKR contracts ONE has less or more of}}
+    in_one: dict[int, float] = {}
     for t in one_trades:
         alias = resolve_one_account(t["account"], account_map)
         if not alias:
@@ -178,8 +180,11 @@ def build(one_trades: list[dict], trade_rows: list[dict], marks: list[dict], acc
             m = _match(lg, alias, marks)
             if m is None:
                 unmatched += 1
-            elif m["spot"] is not None:
-                spots.append(m["spot"])
+                behind.setdefault(alias, {"gone": 0, "left_out": 0})["gone"] += 1
+            else:
+                in_one[id(m)] = in_one.get(id(m), 0.0) + float(lg["qty"])
+                if m["spot"] is not None:
+                    spots.append(m["spot"])
             legs.append({"qty": lg["qty"], "strike": lg["strike"], "right": lg["right"],
                          "expiry": lg.get("expiry_listed") or lg["expiry"], "root": lg["tradingClass"],
                          "open_price": None if lg.get("open_price_missing") else lg.get("open_price"),
@@ -203,12 +208,15 @@ def build(one_trades: list[dict], trade_rows: list[dict], marks: list[dict], acc
                        "one_key": f"{t['account']}#{t['trade_id']}",  # the Review journal's key for this trade
                        "one_pnl": real,
                        "realized_missing": bool(n_closed) and real is None, "closed_legs": n_closed})
+    for m in marks:
+        if abs(in_one.get(id(m), 0.0) - float(m["qty"])) > 1e-9:
+            behind.setdefault(m["account"], {"gone": 0, "left_out": 0})["left_out"] += 1
     margins = {a: {"nav": b.get("NetLiquidation"), "excess": b.get("ExcessLiquidity"),
                    "available": b.get("AvailableFunds"), "maint": b.get("MaintMarginReq"),
                    "currency": b.get("currency"), "rate": _rate(b.get("currency"), (usd_rates or {}).get(a))}
                for a, b in balances.items()}
     return {"as_of": now.isoformat(), "source": "IBKR marks + ONE trades", "trades": trades, "margins": margins,
-            "unmatched_legs": unmatched, "unmapped_one_accounts": sorted(unmapped),
+            "unmatched_legs": unmatched, "behind": behind, "unmapped_one_accounts": sorted(unmapped),
             "unclassified_trades": sum(1 for t in trades if t["strategy"] is None)}
 
 

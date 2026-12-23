@@ -59,6 +59,15 @@ test("tickets: a waiting one is to do, a trade or card on Stage says so, yesterd
   assert.equal(s[3].items[1].right!.text, "1 to confirm");
 });
 
+test("Stage says in red when the staging process has stopped, whatever else waits there", () => {
+  const stage = (process: unknown, over = {}) => buildList(base({ tickets: { tickets: [], process }, ...over }))[3].items.find((i) => i.label === "Stage")!;
+  assert.deepEqual(stage({ alive: false }).right, { tone: "r", text: "not running" });
+  assert.match(stage({ alive: false }).why, /Trading Hub button/);
+  assert.equal(stage({ alive: true }).right!.text, "empty");
+  assert.equal(stage(undefined).right!.text, "empty");   // not read yet is not "stopped"
+  assert.equal(stage({ alive: false }, { staging: false }).right!.text, "off");
+});
+
 test("an order he said he would place by hand stays until it is placed, and goes away when it went to Stage", () => {
   const entries = [{ kind: "entry", key: "a14-1", label: "A14 · SPX", status: "to_place", account: "MGN", data: { ticket: "BWB SPX 1 / 2 / 3" } }];
   const wrap = { today: "2026-12-22", entries, ends: [], day: null };

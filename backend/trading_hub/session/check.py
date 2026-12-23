@@ -309,7 +309,7 @@ def limits(lim: dict | None, account: str) -> dict:
     over = [a for a in rows if a.get("over")]
     # 22 Dec 2026: a stress figure priced on stand-in volatilities can't say over or inside, so that account is "not known"
     # and takes no new entries until its volatilities are back.
-    unsure = [a for a in rows if not a.get("over") and (a.get("stress") or {}).get("guessed") and a["stress"].get("limit") is not None]
+    unsure = [a for a in rows if not a.get("over") and ((a.get("stress") or {}).get("guessed") and a["stress"].get("limit") is not None or a.get("ibkr_gone"))]
     if unsure and len(unsure) == len(rows):
         why = " · ".join(f"{a.get('label')}: {a.get('reason')}" for a in unsure) if len(rows) > 1 else unsure[0].get("reason")
         return _c("limits", "Limits room", MISSING, None, why, link="risk/limits", asof=age(lim.get("freshness")))
@@ -337,6 +337,10 @@ def limits(lim: dict | None, account: str) -> dict:
         val, sub = f"{st['pct']:.1f}% of {st['limit']:g}%", f"{st['move']:g}% {st.get('side') or 'move'} in a day vs stress limit"
     else:
         return _c("limits", "Limits room", MISSING, None, a.get("reason") or "no limit set", link="risk/limits")
+    out = [x for x in rows if x.get("left_out")]
+    if out:   # BUG-71: room worked out on a book that lacks something he holds is not a pass; it stops nothing by itself
+        return _c("limits", "Limits room", WARN, val, " · ".join((f"{x['label']}: " if len(rows) > 1 else "") + x["left_out"] for x in out), link="risk/limits",
+                  asof=age(lim.get("freshness")))
     return _c("limits", "Limits room", OK, val, sub, link="risk/limits", asof=age(lim.get("freshness")))
 
 

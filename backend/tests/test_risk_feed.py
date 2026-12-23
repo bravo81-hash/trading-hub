@@ -147,6 +147,31 @@ def test_f49_hold_says_the_close_was_not_checked():
     assert plans.plan_of(t, NOW)["close_unchecked"] is False
 
 
+def test_a_report_behind_ibkr_says_so_instead_of_blaming_volatility():
+    """BUG-71: legs closed at IBKR but still open in the ONE report read "no live volatility"; contracts opened since were left out unsaid."""
+    from trading_hub.risk import gap, limits
+    from trading_hub.session import check as C
+    raw = cycle()["_feed"]
+    look = lambda marks: feed.build(one_trades()[:1], ROWS, marks, ONE_MAP, raw["balances"], NOW)  # noqa: E731
+    legs = one_trades()[:1][0]["legs"]
+    acct = "MGN"
+    mine = [{"account": acct, "tradingClass": x["tradingClass"], "underlying": "SPX", "expiry": x.get("expiry_listed") or x["expiry"], "right": x["right"],
+             "strike": float(x["strike"]), "qty": float(x["qty"]), "mid": 20.0, "quote": "live", "price_src": None, "iv": 0.2, "spot": 7000.0} for x in legs]
+
+    def judged(marks):
+        data = inputs.validate(look(marks))
+        a = next(a for a in limits.evaluate(data["trades"], data["margins"], gap.gap_grid(data["trades"], NOW), {"stress": 90}, 5.0, data["behind"]) if a["label"] == acct)
+        return a, C.limits({"status": "ok", "accounts": [a]}, acct)
+    a, c = judged(mine[1:])                                   # one leg closed at IBKR
+    assert a["checked"] is False and "1 option leg IBKR no longer holds" in a["reason"] and "volatility" not in a["reason"]
+    assert c["state"] == C.MISSING and "export it again" in c["sub"]
+    a, c = judged([*mine, {**mine[0], "strike": 1234.0}])      # one opened since the report
+    assert "option contract" in a["left_out"] and a["ibkr_gone"] == 0
+    assert c["state"] != C.OK and "export it again" in c["sub"]
+    a, _ = judged(mine)
+    assert a["ibkr_gone"] == 0
+
+
 def test_unpriced_account_keeps_a_row_and_is_unchecked():
     from trading_hub.risk import gap, limits
     raw = cycle()["_feed"]

@@ -271,7 +271,7 @@ def follow(ib, con) -> int:
             continue
         none = [None] * len(combos)
         was, had, ids = res.get("orders") or none, (res.get("fills") or {}).get("legs") or none, res.get("con_ids") or none
-        now, legs = [], []
+        now, legs, sizes, had_sizes = [], [], [], res.get("lots") or none
         for k, c in enumerate(combos):
             ref = f"hub-{r['id']}-{k + 1}"
             t, every = trades.get(ref), fills.get(ref, [])
@@ -280,17 +280,24 @@ def follow(ib, con) -> int:
                 t = None
             if (ref in trades and t is None) or len(mine) < len(every):
                 _stray(ref)
-            done = orders.filled_legs(mine, lots, c, ids[k])
+            size = orders.real_lots(t, mine, had_sizes[k] or lots, c, ids[k])
+            sizes.append(size)
+            done = orders.filled_legs(mine, size, c, ids[k])
             if had[k] and sum(had[k]) > sum(done):     # a new connection may not list the first fills again
                 done = had[k]
-            now.append(orders.progress(t, done, lots, c) or was[k])
-            legs.append([float(abs(int(lg["qty"])) * lots) for lg in c["legs"]] if now[k] == "filled" else done)
-        if now == was and legs == had:
+            now.append(orders.progress(t, done, size, c) or was[k])
+            legs.append([float(abs(int(lg["qty"])) * size) for lg in c["legs"]] if now[k] == "filled" else done)
+        resized = sizes != [x or float(lots) for x in had_sizes]
+        if now == was and legs == had and not resized:
             continue
         res["orders"] = now
+        if resized:
+            res["lots"] = sizes
+            res.setdefault("messages", []).append(f"{clock.now_et():%H:%M} ET: the size was changed in TWS. " + ", ".join(
+                f"{c['name']}: {s:g} lot{'' if s == 1 else 's'}" for c, s in zip(combos, sizes, strict=True)) + f". This ticket was for {lots}")
         if legs != had and any(any(x) for x in legs):
             res["fills"] = {"at": clock.now_et().isoformat(timespec="seconds"), "legs": legs}
-        elif now == was:
+        elif now == was and not resized:
             continue
         if all(o in ("filled", "part", "part_off", "working", "cancelled") for o in now):
             res["unconfirmed"] = False   # TWS has now said something about every one of them

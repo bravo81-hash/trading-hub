@@ -15,6 +15,7 @@ export default function LimitsView() {
   const accts = data?.accounts?.filter((a) => account === "All" || a.label === account) ?? null;
   const alerts = accts?.flatMap((a) => a.alerts.map((t) => `${a.label}: ${t}`)) ?? [];
   const unchecked = accts?.filter((a) => !a.checked) ?? [];
+  const short = accts?.filter((a) => a.left_out) ?? [];
   const [view, setView] = useState<"check" | "change">("check");
   const pend = data?.config?.pending.length ?? 0;
 
@@ -26,7 +27,8 @@ export default function LimitsView() {
         {alerts.length > 0 && <Banner tone="r" title={`${alerts.length} limit alert${alerts.length > 1 ? "s" : ""}`}>{alerts.join(" · ")}</Banner>}
         {data?.status === "ok" && accts && accts.length === 0 && <Banner tone="n" title="No account was checked">{account === "All" ? "No account has a priced trade in the inputs." : `No priced trade for ${account} in the inputs.`} Nothing is shown as inside its limits.</Banner>}
         {unchecked.length > 0 && <Banner tone="a" title={`Can't check ${unchecked.map((a) => a.label).join(", ")}`}>{unchecked.map((a) => `${a.label}: ${a.reason}`).join(" · ")}. Missing is not a pass.</Banner>}
-        {accts && accts.length > 0 && alerts.length === 0 && unchecked.length === 0 && <Banner tone="g" title="Every account is inside its limits" />}
+        {short.length > 0 && <Banner tone="a" title="These limits leave out something you hold">{short.map((a) => `${a.label}: ${a.left_out}`).join(" · ")}.</Banner>}
+        {accts && accts.length > 0 && alerts.length === 0 && unchecked.length === 0 && short.length === 0 && <Banner tone="g" title="Every account is inside its limits" />}
       </Panel>
       {view === "check" && accts && <div style={grid(`repeat(${Math.max(1, accts.length)}, minmax(0, 1fr))`)}>{accts.map((a) => <Account key={a.label} a={a} narrow={accts.length > 1} />)}</div>}
       {view === "change" && data?.config && <Form cfg={data.config} onSaved={reload} />}
@@ -47,7 +49,7 @@ function Account({ a, narrow }: { a: LimitAcct; narrow: boolean }) {
   const stressFill = s.pct != null && s.limit ? s.pct / s.limit : 0;
   const [caps, capPager] = usePaged(a.caps, narrow ? 5 : 8);
   return (
-    <Panel title={a.label} right={<>{a.over ? <Pill tone="r">over a limit</Pill> : a.alerts.length ? <Pill tone="a">{a.alerts.length} alert{a.alerts.length > 1 ? "s" : ""}</Pill> : !a.checked ? <span title={a.unchecked_reasons.join("; ")}><Pill tone="a">can't check: {a.reason}</Pill></span> : <Pill tone="g">inside</Pill>}<span className="muted num" style={{ marginLeft: 8 }}>NAV {money(a.nav_usd) ?? "—"}</span></>}>
+    <Panel title={a.label} right={<>{a.over ? <Pill tone="r">over a limit</Pill> : a.alerts.length ? <Pill tone="a">{a.alerts.length} alert{a.alerts.length > 1 ? "s" : ""}</Pill> : !a.checked ? <span title={a.unchecked_reasons.join("; ")}><Pill tone="a">can't check: {a.reason}</Pill></span> : a.left_out ? <span title={a.left_out}><Pill tone="a">ONE report behind</Pill></span> : <Pill tone="g">inside</Pill>}<span className="muted num" style={{ marginLeft: 8 }}>NAV {money(a.nav_usd) ?? "—"}</span></>}>
       <div className={`tiles${narrow ? " compact" : ""}`}>
         <Tile label={`Stress: ±${num(s.move, 0)}% day`} info={`The worse side of an SPX ±${s.move}% day (RUT ${num(1.2 * s.move, 1)}%), ${s.mode}, as % of NAV. Sticky strike beside it.`}
           value={pct(s.pct)} why="needs NAV" valueClass={s.guessed ? "wa" : s.limit != null && s.pct != null && s.pct > s.limit ? "dn" : ""}

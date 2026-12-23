@@ -200,7 +200,7 @@ def outcome(trade) -> tuple[str, str]:
     return "waiting", said or status
 
 
-def filled_legs(fills: list, lots: int, combo: dict, con_ids: list[int] | None = None) -> list[float]:
+def filled_legs(fills: list, lots: float, combo: dict, con_ids: list[int] | None = None) -> list[float]:
     """Contracts filled of each leg, in the combo's leg order. TWS reports a combo as the bag itself and as each of its
     legs; the larger of the two counts. `con_ids`: which contract each leg went out as; without it a leg's own executions
     are shared out in order, which is right for a combo that fills whole."""
@@ -222,6 +222,22 @@ def filled_legs(fills: list, lots: int, combo: dict, con_ids: list[int] | None =
     return [min(max(units * q / g, x), float(q * lots)) for q, x in zip(qtys, by_leg, strict=True)]
 
 
+def real_lots(trade, fills: list, lots: float, combo: dict, con_ids: list[int] | None = None) -> float:
+    """The lots this combo is really for. He can change an order's size in TWS before he transmits it: on 23 Dec 2026 a
+    ticket for 1 filled at 2, and the hub went on counting 1 (BUG-70). The order's own size when this connection has it,
+    else `lots` (what was last known), and never less than what filled."""
+    from math import ceil, gcd
+    qtys = [abs(int(lg["qty"])) for lg in combo["legs"]]
+    g = gcd(*qtys)
+    size = float(getattr(trade.order, "totalQuantity", 0) or 0) / g if trade is not None else 0.0
+    done = [float(f.execution.cumQty or 0) / g for f in fills if f.contract.secType == "BAG"]
+    for c, q in zip(con_ids or [], qtys, strict=False):
+        done += [float(f.execution.cumQty or 0) / q for f in fills if f.contract.secType != "BAG" and f.contract.conId == c]
+    most = max(done, default=0.0)
+    size = size or float(lots)
+    return size if size >= most - 1e-9 else float(ceil(most - 1e-9))
+
+
 def is_ours(contract, account: str, ours: str | None, con_ids: list[int] | None) -> bool:
     """Whether an order or a fill with our reference is really this combo: the account it was confirmed for and the
     contracts that were sent. A reference alone can be left over from another database or another day."""
@@ -236,7 +252,7 @@ def is_ours(contract, account: str, ours: str | None, con_ids: list[int] | None)
     return int(contract.conId or 0) in ids
 
 
-def progress(trade, done: list[float], lots: int, combo: dict) -> str | None:
+def progress(trade, done: list[float], lots: float, combo: dict) -> str | None:
     """What became of one staged combo. `done`: filled_legs. Reads only.
     sent_unseen  TWS has said nothing about it. Normal while transmit is off, so it proves nothing: he has to look
     waiting      TWS reported it and it isn't working yet

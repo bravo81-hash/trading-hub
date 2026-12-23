@@ -45,7 +45,7 @@ export default function StageTab() {
       <div className="tiles">
         <Tile label="TWS" value={d?.mode ?? null} why="not loaded" sub={<>{mode} · client {d?.client_id ?? 77}</>} />
         <Tile label="Staging process" value={proc ? (proc.alive ? (proc.connected ? "connected" : "not connected") : "not running") : null} why="not loaded"
-          sub={proc?.alive ? proc.detail : "start it with: python -m trading_hub.staging (keep it running: TWS drops untransmitted orders when it disconnects)"} />
+          sub={proc?.alive ? proc.detail : "the Trading Hub button on your desktop starts it (keep it running: TWS drops untransmitted orders when it disconnects)"} />
       </div>
       <Panel title="Tickets" info="Made only by Send to Stage on a new trade, or Close on Stage on an open one. Click a ticket to confirm, cancel or read it." right={<button className="btn" onClick={refresh}>Refresh</button>}>
         <FitTable columns={cols} rows={d?.tickets ?? null} rowKey={(t) => String(t.id)} missingWhy={r.err ?? undefined} empty="No tickets. Send one from a new trade, from Ideas, or close an open trade."
@@ -70,7 +70,7 @@ export function Ticket({ first, done }: { first: J; done: () => void }) {
   const t: J = live?.tickets?.find((x: J) => x.id === first.id) ?? first;
   const enabled = !!live?.enabled;
   const proc = live?.process;
-  const notUp = !proc ? "Loading…" : !proc.alive ? "The staging process isn't running: restart the hub launcher." : !proc.connected ? "The staging process isn't connected to TWS." : null;
+  const notUp = !proc ? "Loading…" : !proc.alive ? "The staging process isn't running. The launcher should bring it back within 2 minutes; if not, click the Trading Hub button on your desktop." : !proc.connected ? "The staging process isn't connected to TWS." : null;
   const canRetry = t.status === "failed" && t.result?.staged != null && t.result.staged < t.combos.length && !t.result.retried_as;
   const [ticked, setTicked] = useState(false);
   const [typed, setTyped] = useState("");
@@ -97,6 +97,7 @@ export function Ticket({ first, done }: { first: J; done: () => void }) {
       {t.checks && <p className={t.checks.status === "live" ? "muted" : "dn"}>{t.closing ? "Holdings" : "Leg clash"} {t.checks.status === "live" ? "checked against IBKR" : "not checked against live IBKR positions"}: {t.checks.summary}{t.checks.flags?.length ? ` · ${t.checks.flags.join("; ")}` : ""}</p>}
       {t.result?.unconfirmed ? <Banner tone="a" title="TWS did not confirm every order">Look for them in TWS before you send anything again.</Banner>
         : unseen(t) && !old(t) ? <Banner tone="a" title="Sent to TWS: press Transmit there">TWS doesn't report an order it holds with transmit off, so the hub can't see whether it is there. If it isn't listed, don't send it again: check TWS first.</Banner> : null}
+      {t.result?.lots && <Banner tone="a" title={`Not the ${t.quantity} lot${t.quantity > 1 ? "s" : ""} on this ticket`}>The size was changed in TWS: {t.combos.slice(0, t.result.lots.length).map((c: J, i: number) => `${c.name} ${t.result.lots[i]}`).join(" · ")}. The hub counts what is in TWS.</Banner>}
       {partOff(t) && <Banner tone="r" title="Part of it filled, and the rest was cancelled">Check what you hold now in TWS and in Book, then send what is left.</Banner>}
       {t.result?.messages?.map((m: string, i: number) => <p key={i} className={t.status === "failed" ? "dn" : "muted"}>{m}</p>)}
       {t.status === "new" && (
