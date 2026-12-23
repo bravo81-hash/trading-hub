@@ -13,6 +13,8 @@ import { FillLine } from "../../ui/fill";
 
 const per = (x: number | null | undefined) => (ok(x) ? x * 100 : null);   // per-share prices -> $ per structure (x100)
 
+const friction = (x: Structure) => pct(x.friction_pct_credit ?? x.friction_pct_width ?? x.friction_pct_debit);
+
 /** Plain-English kind: debit or credit, from the net price. */
 const netText = (s: Structure) => (ok(s.net_mid) ? `${s.net_mid >= 0 ? "debit" : "credit"} ${money(Math.abs(s.net_mid * 100))}` : null);
 
@@ -57,16 +59,16 @@ export function StructureDetail({ row, account, prefer, page }: { row: StructRow
   const { openDrawer } = useHub();
   const cs = row.cs;
   const cols: Column<Structure>[] = useMemo(() => [
-    { key: "n", label: "Structure", render: (x) => <><b>{x.name}</b>{x.estimated && <span className="tag" title="Priced by a model for the later-dated legs, not quotes">model</span>}</> },
+    { key: "n", label: "Structure", render: (x) => <><b>{x.name}</b>{page && x.liquidity !== "PASS" && <span className="sd-liq" title={x.liquidity_note}> <Pill tone={liqTone(x.liquidity)}>{x.liquidity}</Pill></span>}{x.estimated && <span className="tag" title="Priced by a model for the later-dated legs, not quotes">model</span>}</> },
     { key: "e", label: "Expiry", render: (x) => <span className="num" style={{ whiteSpace: "nowrap" }}>{x.expiry} <span className="dim">{x.dte}d</span></span> },
     { key: "net", label: "Net", align: "r", render: (x) => <V v={netText(x)} why="no net price" /> },
     { key: "mp", label: "Max profit", align: "r", render: (x) => <V v={money(per(x.max_profit))} why="no fixed cap" /> },
     { key: "ml", label: "Max loss", align: "r", render: (x) => <V v={money(per(x.max_loss))} why="no fixed maximum" /> },
     { key: "rr", label: "R : R", align: "r", render: (x) => <V v={ok(x.rr) ? `${x.rr.toFixed(1)} : 1` : null} why="not defined" /> },
-    { key: "f", label: "Friction", align: "r", title: "Round-trip bid-ask as % of the credit for the put spread and the cash-secured put, of the width for other spreads, of the debit when there is no width", render: (x) => <V v={pct(x.friction_pct_credit ?? x.friction_pct_width ?? x.friction_pct_debit)} why="no quotes to price friction" /> },
+    { key: "f", label: "Friction", align: "r", title: "Round-trip bid-ask as % of the credit for the put spread and the cash-secured put, of the width for other spreads, of the debit when there is no width", render: (x) => <V v={friction(x)} why="no quotes to price friction" /> },
     { key: "l", label: "Liquidity", render: (x) => <span title={x.liquidity_note}><Pill tone={liqTone(x.liquidity)}>{x.liquidity}</Pill></span> },
     { key: "sm", label: account.toUpperCase() === "SMSF" ? "SMSF (this account)" : "SMSF", render: (x) => <span title={x.smsf_note}><Pill tone={smsfTone(x.smsf)}>{x.smsf}</Pill></span> },
-  ], [account]);
+  ], [account, page]);
 
   const openContext = () => openDrawer({
     title: <>{cs.ticker} <Pill tone={stateTone(cs.state)}>{cs.state}</Pill></>,
@@ -114,6 +116,7 @@ export function StructureDetail({ row, account, prefer, page }: { row: StructRow
       </div>
       <div style={{ display: "grid", gap: 4, marginTop: 8 }}>
         <FillLine f={s.nat} midMaxLoss={per(s.max_loss)} />
+        {page && <div className="note sd-more">Out of the table while it is narrow: R : R {ok(s.rr) ? `${s.rr.toFixed(1)} : 1` : "not defined"} · friction {friction(s) ?? "unknown"} · liquidity {s.liquidity}</div>}
         <div className="note">{s.summary} · crossing to the natural price costs {pct(s.entry_cost_pct) ?? "—"} of the width <Info text="Legs, quotes and what to check in TWS. Nothing is placed from here: the Stage tab above only makes a Stage ticket." /></div>
         {page ? <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{more.map(([t, body]) => <button key={t} className="chip" onClick={() => openDrawer({ title: <>{cs.ticker} · {s.name}</>, sub: t, body: <div style={{ display: "grid", gap: 6, lineHeight: 1.5 }}>{body}</div> })}>{t}</button>)}</div>
           : more.map(([t, body]) => <Expander key={t} title={t}>{body}</Expander>)}

@@ -203,6 +203,8 @@ def _kept_body(row) -> tuple[dict | None, str, str]:
     at = _data_time(old) if isinstance(old, dict) else None
     if not at:
         return None, row[0], "the kept reading doesn't say when it was taken"
+    if not payload.has_data(old):       # a row that says "not loaded" would stand in as "you hold nothing"
+        return None, at, "the kept reading holds no positions data"
     if datetime.now(UTC) - datetime.fromisoformat(at) > timedelta(days=KEEP_DAYS):
         return None, at, f"the last reading ({at[:10]}) is over {KEEP_DAYS} days old"
     return old, at, ""
@@ -226,7 +228,7 @@ def _why_missing(raw: dict, p: str) -> str:
     return str((v.get("why") if isinstance(v, dict) else None) or "not read from TWS yet")[:160]
 
 
-def _stand_in(st, raw: dict, p: str, out: dict) -> None:
+def _stand_in(raw: dict, p: str, out: dict) -> None:
     """One view: keep a good reading, or put the last kept one in its place. Raises when the database or the kept row can't
     be read; keep_last turns that into a reason."""
     v = _reading(raw, p)
@@ -234,6 +236,7 @@ def _stand_in(st, raw: dict, p: str, out: dict) -> None:
     if at:
         out["read_at"][p] = at
         body = json.dumps({k: x for k, x in v.items() if k != "freshness"}, sort_keys=True, default=str)
+        st = _db()
         with st.lock:
             st.con.execute("INSERT INTO phone_kept(path, at, body) VALUES(?,?,?) ON CONFLICT(path) DO UPDATE SET "
                            "at=excluded.at, body=excluded.body WHERE body <> excluded.body", (p, at, body))
@@ -242,6 +245,7 @@ def _stand_in(st, raw: dict, p: str, out: dict) -> None:
     if payload.has_data(v):     # a reading that doesn't say when it was taken goes out as it is, and is never kept
         return
     why = _why_missing(raw, p)
+    st = _db()
     with st.lock:
         row = st.con.execute("SELECT at, body FROM phone_kept WHERE path=?", (p,)).fetchone()
     if not row:
@@ -264,19 +268,19 @@ def keep_last(raw: dict) -> dict:
     phone, which is for when the PC is off, lost its positions (22 Dec 2026). So the last good reading of each is kept in
     the database (as plain text, like the rest of the hub's own database) and stands in for up to KEEP_DAYS while the hub
     has none. `_kept` gives each one's own time and `_why` the reason it was needed; `_read_at` is every view's own time.
-    One view that can't be kept or read back never stops the copy: it goes out as missing, with the reason. The demo book is
-    taken out first, so nothing that fails after that can send it."""
+    One view that can't be read back never stops the copy: it goes out as missing, with the reason; a live reading that only
+    couldn't be stored goes out as it is. The demo book is taken out first, so nothing that fails after that can send it."""
     out: dict = {"kept": {}, "why": {}, "read_at": {}, "lost": {}}
-    st = _db()
     for p in payload.TWS_FED:
         if payload.is_demo(_reading(raw, p)):
             raw[p] = {**raw[p], "today": None, "why": payload.DEMO} if p == "pnl" else {"missing": payload.DEMO}
             out["lost"][p] = payload.DEMO
         try:
-            _stand_in(st, raw, p, out)
+            _stand_in(raw, p, out)
         except Exception as e:  # noqa: BLE001
             log.exception("phone: last reading of %s", p)
-            out["lost"][p] = f"{_why_missing(raw, p)}; the kept reading could not be used ({type(e).__name__})" if p not in out["read_at"] else f"not kept ({type(e).__name__})"
+            if p not in out["read_at"]:     # else today's reading is in the copy: it is not missing, only not stored
+                out["lost"][p] = f"{_why_missing(raw, p)}; the kept reading could not be used ({type(e).__name__})"
     raw.update(_kept=out["kept"], _why=out["why"], _read_at=out["read_at"], _lost=out["lost"])
     return raw
 
@@ -303,7 +307,13 @@ def build() -> dict:
     """The phone copy, scrubbed and checked for leaks. Raises ValueError when the leak gate fails."""
     from trading_hub.system.scrub import leaks, scrubber
     st = state.get()
-    data = scrubber(st.settings)(payload.shape(collect(), inbox(30)))
+    raw = collect()
+    try:
+        notes = inbox(30)
+    except Exception as e:  # noqa: BLE001 - the notes are the least of the copy: positions still go out
+        log.exception("phone: notes not read")
+        notes, raw["_lost"] = [], {**(raw.get("_lost") or {}), "inbox": f"the hub could not read its notes ({type(e).__name__})"}
+    data = scrubber(st.settings)(payload.shape(raw, notes))
     bad = leaks(json.dumps(data, default=str), st.settings)
     if bad:
         raise ValueError(f"phone copy not sent: it still holds {', '.join(bad)}")

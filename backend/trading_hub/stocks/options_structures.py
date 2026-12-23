@@ -1472,8 +1472,8 @@ TESTED = {
 def tested_note(key: str) -> str:
     """The card's tested line, with what was counted, what it cost and when it closed: a result means nothing without them."""
     from .exits import card_exit_text
-    return (f"This card replayed on 78 liquid names, 2018-26, at model prices: {TESTED[key]}. Counted: every one the hub would have shown, "
-            f"Take and Watch. Costs: a 6% bid-ask on each leg (3 cents or more on a $100 stock) and US${COMM_SIDE:.2f} commission per contract, "
+    return (f"This card replayed on 78 names that are liquid today, 2018-26, at model prices: {TESTED[key]}. Counted: every one the card's own "
+            f"rules built on every fifth trading day, Take and Watch, earnings not left out. Costs: a 6% bid-ask on each leg (3 cents or more on a $100 stock) and US${COMM_SIDE:.2f} commission per contract, "
             f"both ways; a cheaper stock pays more. Closed at {card_exit_text(key)}.")
 
 
