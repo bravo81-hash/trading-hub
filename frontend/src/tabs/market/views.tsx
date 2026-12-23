@@ -68,7 +68,7 @@ export function SpyWarnings() {
             { key: "o", label: "Now", render: (c: J) => (c.on === null ? <Missing why={c.why ?? "input not loaded yet"} /> : <Pill tone={c.on ? "a" : "g"}>{c.on ? "on" : "off"}</Pill>) },
             { key: "d", label: "5% drop odds", align: "r", render: (c: J) => <V v={pct(c.stats?.dd5, false, 0)} why="fewer than 10 cases" /> },
           ] as Column<J>[]} rows={w.data.components} rowKey={(c: J) => c.id} /> : <Err e={w.err} />)}
-          {right === "ready" && (rd.data ? <ReadinessDetail r={rd.data} /> : <Err e={rd.err} />)}
+          {right === "ready" && (rd.data ? <ReadinessDetail r={rd.data} page /> : <Err e={rd.err} />)}
         </Panel>
       </Grid>
     </>
@@ -214,14 +214,14 @@ export function Sectors() {
           }} />
         </Panel>
         <Panel title="Returns and breadth" info="Strength vs SPY (RS) and % of members above 50-day. ‘thin’: ETF above its 50-day while most members aren't.">
-          <Table columns={[
-            { key: "n", label: "Sector", render: (r: J) => <>{r.name} <span className="muted">{r.sym}</span></> },
+          <FitTable min={8} columns={[
+            { key: "n", label: "Sector", render: (r: J) => <span style={{ whiteSpace: "nowrap" }}>{r.name} <span className="muted">{r.sym}</span></span> },
             { key: "1", label: "1D", align: "r", render: (r: J) => sp(r.d1, 2) },
             { key: "5", label: "5D", align: "r", render: (r: J) => sp(r.d5) },
             { key: "20", label: "20D", align: "r", render: (r: J) => sp(r.d20) },
             { key: "rs", label: "RS 20D", align: "r", render: (r: J) => <>{sp(r.rs)} <span className="muted">#{r.rsRank ?? "—"}</span></> },
-            { key: "t", label: "Trend", render: (r: J) => (r.na ? <Missing why="no bars" /> : <><Pill tone={r.ab20 ? "g" : "r"}>20</Pill> <Pill tone={r.ab50 ? "g" : "r"}>50</Pill></>) },
-            { key: "b", label: "Breadth", align: "r", render: (r: J) => <>{<V v={pct(r.br, false, 0)} why="no member breadth for this ETF" />}{r.thin && <Pill tone="a">thin</Pill>}</> },
+            { key: "t", label: "Trend", render: (r: J) => (r.na ? <Missing why="no bars" /> : <span style={{ whiteSpace: "nowrap" }}><Pill tone={r.ab20 ? "g" : "r"}>20</Pill> <Pill tone={r.ab50 ? "g" : "r"}>50</Pill></span>) },
+            { key: "b", label: "Breadth", align: "r", render: (r: J) => <span style={{ whiteSpace: "nowrap" }}>{<V v={pct(r.br, false, 0)} why="no member breadth for this ETF" />}{r.thin && <> <Pill tone="a">thin</Pill></>}</span> },
           ] as Column<J>[]} rows={data.rows} rowKey={(r: J) => r.sym} />
         </Panel>
       </Grid>

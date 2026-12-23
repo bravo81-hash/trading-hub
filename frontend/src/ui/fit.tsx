@@ -94,7 +94,7 @@ export function FitChart({ option, height, min = 150, share = 1, style, onClick 
   useEffect(() => setH(height), [height]);
   useRoom(box, (free) => {
     const next = Math.round(Math.min(height, Math.max(min, h + free * share)));
-    if (Math.abs(next - h) > 2) setH(next);
+    if (next < h || next - h > 2) setH(next);   // one pixel too tall is already a scroll bar
   });
   return <div ref={box}><Chart option={option} style={{ ...style, height: h }} onClick={onClick} /></div>;
 }

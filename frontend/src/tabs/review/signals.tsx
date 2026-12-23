@@ -67,9 +67,10 @@ export default function Signals({ demo, setDemo, tick }: { demo: boolean; setDem
 }
 
 function Rules({ L }: { L: Obj }) {
-  const name = (r: Obj) => `${r.label}${r.sym ? ` · ${r.sym}` : ""}${r.current ? "" : ` (rules v${r.version})`}`;
+  const plain = (r: Obj) => `${r.label}${r.sym ? ` · ${r.sym}` : ""}`;
+  const name = (r: Obj) => `${plain(r)}${r.current ? "" : ` (v${r.version})`}`;
   const cols: Column<Obj>[] = [
-    { key: "r", label: "Rule", render: (r) => <b style={{ display: "block", maxWidth: "clamp(120px, 28vw - 213px, 210px)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={`${name(r)}${r.current ? "" : ". Logged under older entry or exit rules. Kept apart: the current rules start their own record."}`}>{name(r)}</b> },
+    { key: "r", label: "Rule", render: (r) => <span style={{ display: "flex", gap: 6 }} title={r.current ? plain(r) : `${plain(r)}. Logged under version ${r.version} of the entry and exit rules. Kept apart: the current rules start their own record.`}><b style={{ maxWidth: "clamp(120px, 28vw - 213px, 210px)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{plain(r)}</b>{!r.current && <span className="dim num">v{r.version}</span>}</span> },
     { key: "l", label: "Followed", align: "r", title: "Paper trades out of all ideas logged. Hover for which ones.", render: (r) => <span className="num" title={`${r.sample}.`}>{r.followed} of {r.logged}</span> },
     { key: "t", label: "You took", align: "r", title: "Ideas with a matching fill in your account", render: (r) => n0(r.taken) },
     { key: "d", label: "Finished (periods)", align: "r", title: "Paper trades that reached their exit, and how many separate market periods they cover.", render: (r) => <span className="num" title={`${r.yes.open} open`}>{r.yes.done}{r.yes.done > 0 && <span className="dim"> ({r.yes.episodes})</span>}</span> },
@@ -80,7 +81,7 @@ function Rules({ L }: { L: Obj }) {
     { key: "w", label: "Win", align: "r", render: (r) => r.yes.win == null ? <Missing why={NONE} /> : <span className="num">{r.yes.win}%</span> },
     { key: "x", label: "Worst", align: "r", render: (r) => <Fig v={r.yes.worst} why={NONE} as={whole} /> },
     { key: "g", label: "Refused ideas", align: "r", title: "Average result of the ideas the gates refused, at the bid and ask. Better than the accepted ones = the gate isn't helping.", render: (r) => <span style={TWO}><Fig v={r.no.avg_pct} why={r.source === "index" ? "no refused idea has finished yet" : "refused ideas are followed for Index rules only"} as={(x) => pct(x, true)} />{r.no.unscored > 0 && <> <span className="wa num" style={ONE} title={`${r.no.unscored} of ${r.no.done + r.no.unscored} finished with no price, so they are not in this average`}>{r.no.unscored} not scored</span></>}</span> },
-    { key: "j", label: "", render: (r) => <span title={r.judge}><Pill tone={r.judge === "enough to read" ? "b" : "n"}>{JUDGE[r.judge] ?? r.judge}</Pill></span> },
+    { key: "j", label: "", render: (r) => <span title={r.judge} style={ONE}><Pill tone={r.judge === "enough to read" ? "b" : "n"}>{JUDGE[r.judge] ?? r.judge}</Pill></span> },
   ];
   const shown = (L.rules as Obj[]).filter((r) => r.yes.done > 0).slice(0, BARS).reverse();   // the most finished first, as the hub sorts them
   const bar = (label: string, colour: string, get: (r: Obj) => number | null) => ({ name: label, type: "bar" as const, barMaxWidth: 9, itemStyle: { color: tok(colour) }, data: shown.map(get) });
@@ -108,13 +109,13 @@ function Ideas({ L }: { L: Obj }) {
   const list = all.filter((s) => only === "All" || (only === "Open" ? s.track && !s.result : only === "Finished" ? !!s.result : s.taken.length > 0));
   const s = list.find((x) => x.id === sel) ?? list[0];
   const cols: Column<Obj>[] = [
-    { key: "d", label: "Logged (ET)", render: (r) => <span className="num">{day(r.day)} {r.ts.slice(11, 16)}</span> },
+    { key: "d", label: "Logged (ET)", render: (r) => <span className="num" style={ONE}>{day(r.day)} {r.ts.slice(11, 16)}</span> },
     { key: "n", label: "Idea", render: (r) => <b>{r.name}</b> },
     { key: "s", label: "Verdict", render: (r) => <Pill tone={STATE_TONE[r.state] ?? "n"}>{r.state}</Pill> },
     { key: "m", label: "Mid", align: "r", title: "US$ for one structure: plus = you pay, minus = you take in", render: (r) => r.entry.mid == null ? <Missing why="a leg had no two-sided quote" /> : <span className="num">{money(r.entry.mid)}</span> },
     { key: "b", label: "Bid/ask", align: "r", render: (r) => r.entry.nat == null ? <Missing why="a leg had no two-sided quote" /> : <span className="num">{money(r.entry.nat)}</span> },
     { key: "p", label: "Paper result", align: "r", render: (r) => r.result?.pnl != null ? <Fig v={r.result.pnl} why="" /> : r.result ? <Missing why={r.result.unscored} /> : !r.track ? <span className="dim" title={`Followed: ${low(L.sample[r.source] ?? "nothing with your own strikes")}, on quotes under 30 minutes old`}>not followed</span> : r.mark?.pnl != null ? <span className="muted num" title={`Open, last quoted ${day(r.mark.day)}`}>{pnl(r.mark.pnl)} open</span> : <span className="dim">{r.mark?.why ? "no quote" : "open"}</span> },
-    { key: "t", label: "You", render: (r) => r.taken.length ? <Pill tone="b">{r.taken.join(", ")}</Pill> : null },
+    { key: "t", label: "You", render: (r) => r.taken.length ? <span style={ONE}><Pill tone="b">{r.taken.join(", ")}</Pill></span> : null },
   ];
   return (
     <Grid cols="minmax(0,1.9fr) minmax(0,1fr)">
