@@ -8,7 +8,7 @@ import { useHub } from "../../shell/context";
 import { ivTone, liqTone, ok, smsfTone, stateTone } from "./data";
 import { PayoffChart, grid } from "./parts";
 import type { StructRow, Structure } from "./types";
-import { StageCard } from "./StageCard";
+import { LimitNote, StageCard } from "./StageCard";
 import { FillLine } from "../../ui/fill";
 
 const per = (x: number | null | undefined) => (ok(x) ? x * 100 : null);   // per-share prices -> $ per structure (x100)
@@ -43,7 +43,7 @@ function Expander({ title, children }: { title: ReactNode; children: ReactNode }
 
 /** One chart's full set: levels strip, structure table, payoff + risk tiles for the chosen card. `page`: on a page of its own,
  * which must fit the window: the figures go under the table and the chart gets the other column; a playbook gets the full width, and Stage the wide
- * column with only the figures beside it. */
+ * column with the figures and the stock's tiles beside it. */
 export function StructureDetail({ row, account, prefer, page }: { row: StructRow; account: string; prefer?: string; page?: boolean }) {
   // `prefer`: a structure key to open on (the strategy map's clicked cell), when this ticker has one built.
   const first = () => Math.max(0, prefer ? row.top.findIndex((x) => (x as Structure).key === prefer) : 0);
@@ -121,20 +121,24 @@ export function StructureDetail({ row, account, prefer, page }: { row: StructRow
     </div>
   );
 
+  const tiles = (
+    <div className={page ? "tiles compact" : "tiles"}>
+      <Tile label="Spot" value={money(cs.close)} why="no close" sub={<>{cs.date} · {cs.tier}</>} onClick={openContext} info="Click for the chart-state reasons, IV basis and chain notes." />
+      <Tile label="Support" info="The level the 'wrong if' rule uses." value={money(cs.support)} why="no support level" sub={<>50d {money(cs.ma50) ?? "—"} · 200d {money(cs.ma200) ?? "—"}</>} />
+      <Tile label="ATR(20)" info="Average true range: a typical daily move, the simple average of the last 20 days' true range (the ATR the exit rules in EXITS.md and the PV Screener use)." value={money(cs.atr)} why="no ATR" sub={<>{ok(cs.ext_atr) ? `${cs.ext_atr.toFixed(1)} ATR above the 20d` : "—"}</>} />
+      <Tile label="ATM implied vol" value={pct(row.iv.iv)} why="no two-sided quotes for the at-the-money strike" sub={<>HV20 {pct(row.iv.hv20) ?? "—"} · {row.iv.regime}</>} />
+      <Tile label="Earnings" value={row.chain.earnings ?? "none seen"} why="" sub={row.chain.earnings ? "check before holding through" : "none in the chain window"} />
+      <Tile label="Positions" value={row.held || "not held"} why="" sub={row.held_detail.length ? row.held_detail.join(" · ") : "read-only positions"} />
+    </div>
+  );
+
   return (
     <div className="sdetail" style={{ display: "grid", gap: 10 }}>
-      <div className={page ? "tiles compact" : "tiles"}>
-        <Tile label="Spot" value={money(cs.close)} why="no close" sub={<>{cs.date} · {cs.tier}</>} onClick={openContext} info="Click for the chart-state reasons, IV basis and chain notes." />
-        <Tile label="Support" info="The level the 'wrong if' rule uses." value={money(cs.support)} why="no support level" sub={<>50d {money(cs.ma50) ?? "—"} · 200d {money(cs.ma200) ?? "—"}</>} />
-        <Tile label="ATR(20)" info="Average true range: a typical daily move, the simple average of the last 20 days' true range (the ATR the exit rules in EXITS.md and the PV Screener use)." value={money(cs.atr)} why="no ATR" sub={<>{ok(cs.ext_atr) ? `${cs.ext_atr.toFixed(1)} ATR above the 20d` : "—"}</>} />
-        <Tile label="ATM implied vol" value={pct(row.iv.iv)} why="no two-sided quotes for the at-the-money strike" sub={<>HV20 {pct(row.iv.hv20) ?? "—"} · {row.iv.regime}</>} />
-        <Tile label="Earnings" value={row.chain.earnings ?? "none seen"} why="" sub={row.chain.earnings ? "check before holding through" : "none in the chain window"} />
-        <Tile label="Positions" value={row.held || "not held"} why="" sub={row.held_detail.length ? row.held_detail.join(" · ") : "read-only positions"} />
-      </div>
+      {!staging && tiles}
       {row.no_trade && <div className="note">No trade: {row.no_trade}</div>}
       {row.top.length > 0 && (
         <div className={`sd-grid${page ? " sd-page" : ""}${staging ? " sd-staging" : ""}`} style={grid(wide ? "minmax(0, 1fr)" : staging ? "minmax(0, 1fr) minmax(0, 1.6fr)" : "minmax(0, 1.25fr) minmax(0, 1fr)")}>
-          {staging && s && <div className="panel"><div className="ph"><h3>{cs.ticker} · {s.name}</h3></div>{facts}</div>}
+          {staging && s && <div className="panel"><div className="ph"><h3>{cs.ticker} · {s.name}</h3></div>{facts}{tiles}<LimitNote /></div>}
           {!wide && !staging && <div className="panel">
             <div className="ph"><h3>Structures<Info text="Ranked cards for this chart state and IV regime. Prices are mid quotes per 1 structure (100 shares). Click one for its payoff." /></h3></div>
             <Table columns={cols} rows={row.top} rowKey={(x) => x.key + x.expiry} selected={s ? s.key + s.expiry : null} onRowClick={(x) => setI(row.top.indexOf(x))} />
@@ -144,7 +148,7 @@ export function StructureDetail({ row, account, prefer, page }: { row: StructRow
             <div className="panel">
               <div className="ph"><h3>{s.name} {pane === "playbook" && hasPb ? "playbook" : pane === "stage" ? "to Stage" : "payoff"}<Info text="Payoff: profit or loss at the first expiry across prices. Later-dated legs use Black-Scholes, so diagonals are a model, not a quote. Playbook: the hub's rule next to an outside teacher's (reference text)." /></h3>
                 <span style={{ display: "flex", gap: 6, alignItems: "center" }}><ITabs<"payoff" | "playbook" | "stage"> items={[{ id: "payoff", label: "Payoff" }, ...(hasPb ? [{ id: "playbook" as const, label: "Playbook" }] : []), { id: "stage", label: "Stage" }]} value={pane} onChange={setPane} />{s.estimated && <Tag kind="model" />}</span></div>
-              {pane === "stage" ? <StageCard ticker={row.cs.ticker} card={s} account={account} /> : pane === "playbook" && hasPb ? <PlaybookView where="stocks" scope={s.key} /> : <div className="sd-pay">
+              {pane === "stage" ? <StageCard ticker={row.cs.ticker} card={s} account={account} page={page} /> : pane === "playbook" && hasPb ? <PlaybookView where="stocks" scope={s.key} /> : <div className="sd-pay">
               {s.payoff ? <PayoffChart x={s.payoff.x} y={s.payoff.y} spot={s.spot} breakevens={s.breakevens ?? []} height={page ? 340 : 190} fit={page} /> : <div className="muted">Payoff not available for this card.</div>}
               {!page && facts}
               </div>}
