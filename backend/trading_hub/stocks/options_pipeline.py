@@ -25,17 +25,17 @@ from .timeutil import both_zones
 # from: pv scanner/options_pipeline.py:24
 def _bars_for(tickers: list[str], settings: dict, mode: str):
     from .data import load_universe
-    t0 = time.time()
     res = load_universe(settings, tickers, mode=mode)
-    return _timed(settings, res, t0)
+    return _timed(settings, res)
 
 
-def _timed(settings: dict, res, t0: float) -> dict:
-    """The frames, each with `attrs["bars_at"]`: when its newest bar was asked for (data.bar_kind reads it)."""
+def _timed(settings: dict, res) -> dict:
+    """The frames, each with `attrs["bars_at"]`: when its newest bar was asked for (data.bar_kind reads it), or None when
+    nobody knows. Never the time of this call: that would make an old bar the day's close."""
     from .data import bar_times
     at = bar_times(settings, res)
     for t, df in res.frames.items():
-        df.attrs["bars_at"] = at.get(t, t0)
+        df.attrs["bars_at"] = at.get(t)
     return res.frames
 
 
@@ -388,9 +388,8 @@ def parse_tickers(text, max_n: int = 5) -> tuple[list[str], list[str]]:
 def _quick_bars(tickers: list[str], settings: dict, mode: str, tws=None):
     from .data import load_universe
     load = {INDEX_BARS.get(t, t): t for t in tickers}
-    t0 = time.time()
     res = load_universe(settings, list(load) + ["SPY"], mode=mode, tws=tws)
-    frames = {load.get(k, k): v for k, v in _timed(settings, res, t0).items()}
+    frames = {load.get(k, k): v for k, v in _timed(settings, res).items()}
     return frames, res
 
 

@@ -196,7 +196,8 @@ def _held_net(held) -> dict:
     return net
 
 
-def _key(lg: dict) -> tuple:
+def contract(lg: dict) -> tuple:
+    """One option contract by its class and settlement day: IBKR and ONE date the same monthly a day apart."""
     return (lg["tradingClass"], clash.settle_expiry(lg["tradingClass"], lg["expiry"]), lg["right"], round(float(lg["strike"]), 2))
 
 
@@ -209,11 +210,11 @@ def closing_check(chk, account: str, symbol: str, combos: list[dict], lots: int,
     taken: dict = {}
     for o in others or []:
         for lg in o["legs"] if o["closing"] else []:
-            t = taken.setdefault(_key(lg), [0.0, []])
+            t = taken.setdefault(contract(lg), [0.0, []])
             t[0] += lg["left"]
             t[1].append(o)
     for lg in (lg for c in combos for lg in c["legs"]):
-        k = _key(lg)
+        k = contract(lg)
         q, held = lg["qty"] * lots, net.get(k, 0.0)
         want[k] = want.get(k, 0) + abs(q)
         if (held * q >= 0 or want[k] > abs(held) + 1e-9) and k not in bad:

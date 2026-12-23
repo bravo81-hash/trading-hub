@@ -302,7 +302,7 @@ def test_names_the_scan_did_not_have_carry_the_time_of_their_own_download(monkey
     monkeypatch.setattr(OP.time, "time", lambda: 5000.0)
     D.mark_fetched(S, "yfinance", ["NVDA"], 1000)
     frames, _ = OP._quick_bars(["NVDA", "AMD"], S, "auto")
-    assert (frames["NVDA"].attrs["bars_at"], frames["AMD"].attrs["bars_at"]) == (1000, 5000.0)
+    assert (frames["NVDA"].attrs["bars_at"], frames["AMD"].attrs["bars_at"]) == (1000, None)      # BUG-63: not the time of the call
 
 
 def test_marks_survive_two_downloads_at_once_and_a_broken_file():

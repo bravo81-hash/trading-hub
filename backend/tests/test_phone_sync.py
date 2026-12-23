@@ -397,6 +397,9 @@ def test_a_demo_or_undated_row_kept_by_an_older_hub_never_stands_in():
     _put_kept("risk/trades", now, {"status": "missing", "as_of": now, "trades": []})      # "not loaded" is not "you hold nothing"
     out = payload.shape(service.keep_last(_copy(RESTARTED)))
     assert out["kept"] is None and "no positions data" in out["missing"]["risk/trades"]
+    _put_kept("risk/trades", now, _live(-9)[0]["risk/trades"])                            # nine days ahead: a wrong clock
+    out = payload.shape(service.keep_last(_copy(RESTARTED)))
+    assert out["kept"] is None and "in the future" in out["missing"]["risk/trades"]
 
 
 def test_the_four_days_count_from_the_readings_own_time_not_the_rows():

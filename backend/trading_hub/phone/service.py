@@ -205,6 +205,8 @@ def _kept_body(row) -> tuple[dict | None, str, str]:
         return None, row[0], "the kept reading doesn't say when it was taken"
     if not payload.has_data(old):       # a row that says "not loaded" would stand in as "you hold nothing"
         return None, at, "the kept reading holds no positions data"
+    if datetime.fromisoformat(at) - datetime.now(UTC) > timedelta(minutes=5):       # a wrong clock: it would never grow old
+        return None, at, f"the kept reading is dated in the future ({at[:10]})"
     if datetime.now(UTC) - datetime.fromisoformat(at) > timedelta(days=KEEP_DAYS):
         return None, at, f"the last reading ({at[:10]}) is over {KEEP_DAYS} days old"
     return old, at, ""

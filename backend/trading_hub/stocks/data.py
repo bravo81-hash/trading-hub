@@ -169,7 +169,8 @@ def scan_fetched_at(scan: dict | None, ticker: str) -> float | None:
     b = scan or {}
     if (getattr(b.get("res"), "source_by_ticker", None) or {}).get(ticker, "").endswith("cache"):
         return 0.0
-    at = (b.get("bar_marks") or {}).get(ticker, b.get("fetched_at"))
+    marks = b.get("bar_marks")
+    at = marks.get(ticker) if marks else b.get("fetched_at")        # a run with marks but none for this name: nobody knows
     return at if at is not None else 0.0 if b.get("projected") else None
 
 

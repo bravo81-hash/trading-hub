@@ -112,6 +112,7 @@ async def stage_ticket(ib, t: dict, settings: dict | None = None, port: int | No
         nothing = [0.0] * len(s.legs)
         try:
             if (there := orders.already_open(ib, s)) is not None:
+                went = True      # it is in TWS, whatever breaks below
                 msgs.append(f"{s.name}: already in TWS as {s.ref}, not placed again")
                 out["orders"].append(orders.progress(there, nothing, int(t["quantity"]), t["combos"][k]))
                 out["con_ids"].append(sent)
@@ -191,13 +192,14 @@ def _claim(con, tid: int) -> bool:
 def recover(con) -> int:
     """At start-up, or after a pass broke off: tickets left in `staging` may or may not be in TWS. Mark them failed, never
     re-place. Every combo counts as sent until something says otherwise (`follow`, a new connection, or he looks in TWS and
-    says it isn't there), so the hub can't let the same contract be closed twice or the same cash be used twice (BUG-55)."""
-    rows = con.execute("SELECT id, combos FROM stage_tickets WHERE status='staging'").fetchall()
+    says it isn't there), so the hub can't let the same contract be closed twice or the same cash be used twice (BUG-55).
+    The time on it is the confirm's, not the restart's: an order is for its day, so yesterday's must not hold today's close."""
+    rows = con.execute("SELECT id, combos, confirmed FROM stage_tickets WHERE status='staging'").fetchall()
     for r in rows:
         res = {"status": "failed", "orders": [None] * len(json.loads(r["combos"])), "messages": [
             "the staging process stopped while placing this ticket: check TWS before sending it again"]}
         con.execute("UPDATE stage_tickets SET status='failed', staged=?, result=? WHERE id=? AND status='staging'",
-                    (clock.now_et().isoformat(timespec="seconds"), json.dumps(res), r["id"]))
+                    (r["confirmed"] or clock.now_et().isoformat(timespec="seconds"), json.dumps(res), r["id"]))
     con.commit()
     return len(rows)
 
