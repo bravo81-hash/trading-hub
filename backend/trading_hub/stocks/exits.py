@@ -71,6 +71,30 @@ STRUCTURE_RULES = [
 ]
 
 
+# 23 Dec 2026: ONE exit definition per card. The signal log's paper trades (review/signals.py) and the card replay
+# (research/structures_bt/card_exact.py) both close by it, so their numbers can be compared. Where a card gives a range
+# ("50-75% of the maximum") this is the one value both use. `below`: a daily close under the chart's support, or under the
+# short put's own strike. Diagonals are one short-call cycle, never rolled. Change a line and both numbers are out of date.
+CARD_EXITS = {
+    "bull_put": {"tp_of_max_profit": 50, "time_dte": 7, "below": "the short strike"},
+    "csp": {"tp_of_max_profit": 50, "time_dte": 7, "below": "the short strike"},
+    "bull_call": {"tp_of_max_profit": 60, "time_dte": 21, "below": "support"},
+    "zebra": {"time_dte": 21, "below": "support"},
+    "diagonal": {"stop": -37, "time_dte": 7, "below": "support"},
+    "itm_diag": {"time_dte": 7, "below": "support"},
+    "bear_ir": {"tp_of_max_profit": 50, "time_dte": 7},
+}
+
+
+def card_exit_text(key: str) -> str:
+    x = CARD_EXITS[key]
+    cycle = " (one short-call cycle, no rolls)" if key in ("diagonal", "itm_diag") else ""
+    return ", ".join(p for p in (
+        f"{x['tp_of_max_profit']}% of the maximum profit" if "tp_of_max_profit" in x else None,
+        f"a loss of {-x['stop']}% of the debit" if "stop" in x else None,
+        f"a close under {x['below']}" if "below" in x else None) if p) + f" or {x['time_dte']} days left{cycle}"
+
+
 def _f(x) -> float | None:
     try:
         v = float(x)
@@ -349,10 +373,10 @@ def bars_for(ticker: str, scan: dict | None, S: dict | None, store, now: datetim
     def options():
         yield frames.get(ticker), D.scan_fetched_at(scan, ticker)
         if S is not None:
-            for src in ("tws", "yfinance"):
+            for src in D.SOURCES:
                 yield D.read_cache(S, src, ticker), D.fetched_at(S, src, ticker)
         if store is not None:
-            yield _bars_from_store(store, ticker), None
+            yield _bars_from_store(store, ticker), D.stored_at(store, ticker)
     return D.newest_bars(options(), now)
 
 
@@ -392,12 +416,30 @@ def idea_plan(ticker: str, scan: dict | None, S: dict | None, store, state: str 
     return {"ticker": ticker, "plan": plan, "drivers": dr}
 
 
+EARLY = {"early": "saved before that day's close, not on the close.",
+         "undated": "that nobody knows the time of: it may be from before the close."}
+
+
+def last_close(df: pd.DataFrame | None, now: datetime | None = None) -> dict | None:
+    """{close, date, kind} of the last finished session in these bars: today's forming bar is a price, not a close."""
+    from . import data as D
+    if df is None or not len(df):
+        return None
+    kind = D.close_kind(df, now)
+    if kind == "forming":
+        if len(df) < 2:
+            return None
+        df, kind = df.iloc[:-1], "close"
+    return {"close": round(float(df["Close"].iloc[-1]), 4), "date": df.index[-1].date().isoformat(), "kind": kind}
+
+
 def held_plans(pos: dict | None, scan: dict | None, S: dict | None, store, now: datetime | None = None,
                risk: dict | None = None, structurer: dict | None = None, inputs: dict | None = None) -> dict:
     """One row per held stock/ETF ticker (index options left out), with drivers. Missing positions are missing, not empty.
     12 Dec: each row also carries `warnings` (earnings / ex-dividend on short legs, held_checks.py). Warnings never
     change the row's status. 23 Dec: `trades` = where each ONE trade on the ticker stands (trade_stand.py; `inputs` are the
     risk inputs). A fired exit rule is counted and shown beside the status, never folded into it."""
+    from . import data as D
     from . import held_checks as HC
     from . import trade_stand as TS
     if not pos or pos.get("status") not in ("ok", "manual"):
@@ -410,18 +452,21 @@ def held_plans(pos: dict | None, scan: dict | None, S: dict | None, store, now: 
         by_t.setdefault(r.get("symbol"), []).append(r)
     get, peers = closes_getter(store, scan), _peers(scan, S)
     ev, divs, marks = HC.events_from_structurer(structurer), HC.cached_dividends(S), HC.marks_by_leg(risk)
-    rows = []
+    rows, finished = [], {}
     for t, e in sorted((pos.get("agg") or {}).items()):
         if not t or t.upper() in INDEX_OPT:
             continue
         df = bars_for(t, scan, S, store, now)
         row = held_plan(t, e, by_t.get(t, []), levels(df), today)
-        if df is not None and df.attrs.get("before_close"):      # the status below was judged on a price from before the close
-            row["early"] = f"Judged on the {df.index[-1]:%d %b} price saved before that day's close, not on the close. Update bars, then look again."
+        finished[t] = last_close(df, now)
+        if df is not None:
+            row["close_kind"] = D.close_kind(df, now)
+            if row["close_kind"] in EARLY:      # the status was judged on a price that may not be the close
+                row["early"] = f"Judged on the {df.index[-1]:%d %b} price {EARLY[row['close_kind']]} Update bars, then look again."
         row["drivers"] = drivers(t, None if df is None else df["Close"], get, peers, long=not row.get("short"))
         row["warnings"] = HC.leg_warnings(t, by_t.get(t, []), ev.get(t.upper()), divs, marks, today)
         rows.append(row)
-    stands = TS.by_ticker(inputs, {x["ticker"]: x.get("close") for x in rows}, now)
+    stands = TS.by_ticker(inputs, finished, now)
     for x in rows:
         x["trades"] = stands.get(x["ticker"], [])
     order = {"act": 0, "review": 1, "hold": 2, "missing": 3}

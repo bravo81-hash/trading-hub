@@ -4,8 +4,8 @@ import type { J } from "../market/data";
 import type { Item } from "./list";
 
 export type Q = { data: J | null; err: string | null; loading: boolean; reload: () => void };
-export type Today = { next: Item | null; goNext: () => void; go: (at: string) => void; changed: () => void; notes: J[]; clearFlags: (ref: string) => void; tickets: J[] };
-export const TodayCtx = createContext<Today>({ next: null, goNext: () => undefined, go: () => undefined, changed: () => undefined, notes: [], clearFlags: () => undefined, tickets: [] });
+export type Today = { next: Item | null; goNext: () => void; go: (at: string) => void; changed: () => void; notes: J[]; clearFlags: (ref: string) => void; tickets: J[]; log: J[] };
+export const TodayCtx = createContext<Today>({ next: null, goNext: () => undefined, go: () => undefined, changed: () => undefined, notes: [], clearFlags: () => undefined, tickets: [], log: [] });
 export const useToday = () => useContext(TodayCtx);
 
 /** "Next: SPX TimeEdge →", always bottom right, always the next thing that is still to do. */

@@ -1,61 +1,69 @@
-78 names, 2018-12-21 to 2026-11-09, 29,813 looks. Average % of the money at risk per trade (cash-secured put: % of the strike).
+78 names, 2018-12-31 to 2026-11-02, 29,801 looks. Average % of the money at risk per trade (cash-secured put: % of the strike).
 
-headline: IV 1.05 x realised, bid-ask 6% of each leg, at least 0.03% of the stock
+headline: IV 1.05 x realised, bid-ask 6% of each leg, at least 0.03% of the stock, commission 0.0136% of the stock per contract and side ($1.36 at $100). Take and Watch cards.
      card     n  shown %  after costs       95% range  at mid  won %   worst  days  per 30 days  next open  to 2021  2022 on
-    zebra   894     3.00         2.26   [-4.40, 9.55]   13.38  29.87 -100.13 25.52         2.65       2.70     5.00     0.54
- bull_put  8168    27.40         0.78   [-0.34, 1.82]    2.29  82.59  -94.39 11.63         2.02       1.24     2.22    -0.03
-      csp  5396    18.10         0.42    [0.20, 0.60]    0.54  84.23  -28.32 10.90         1.14       0.50     0.66     0.29
- diagonal  6082    20.40        -4.48  [-6.86, -2.50]    3.74  45.26  -59.54 19.32        -6.96      -3.58    -4.46    -4.50
-bull_call 11343    38.05        -9.51 [-14.89, -4.76]    8.75  33.13 -101.69 27.94       -10.22      -9.53    -7.86   -10.67
+ bull_put  7974    26.76         0.44   [-0.71, 1.40]    2.35  82.59  -95.28 11.89         1.11       0.90     1.72    -0.27
+      csp  5191    17.42         0.43    [0.20, 0.60]    0.57  84.94  -29.15 11.14         1.15       0.52     0.73     0.29
+    zebra  1009     3.39         0.00   [-6.48, 6.14]   11.48  29.34 -100.36 26.99         0.00      -0.44     5.56    -3.91
+ diagonal  6131    20.57        -4.81  [-7.04, -2.94]    3.86  44.97  -60.67 19.63        -7.35      -3.94    -4.86    -4.77
+bull_call 11237    37.71       -11.83 [-16.90, -7.33]    8.06  32.84 -103.63 28.17       -12.60     -11.76   -10.56   -12.74
 
-tight quotes: IV 1.05 x realised, bid-ask 3% of each leg, at least 0.02% of the stock
-     card     n  shown %  after costs     95% range  at mid  won %   worst  days  per 30 days  next open  to 2021  2022 on
-    zebra   894     3.00         7.86 [0.77, 15.65]   13.71  30.65 -100.14 25.52         9.24       8.32    10.72     6.07
- bull_put  8090    27.14         1.38  [0.27, 2.41]    2.32  82.69  -90.06 11.63         3.57       1.83     2.78     0.59
-      csp  5396    18.10         0.47  [0.26, 0.66]    0.54  84.23  -27.84 10.90         1.30       0.56     0.72     0.35
- diagonal  5891    19.76        -0.41 [-2.90, 1.70]    3.93  47.24  -58.14 19.25        -0.64       0.49    -0.64    -0.22
-bull_call 11713    39.29        -1.46 [-7.35, 3.80]    8.85  33.71 -102.46 28.00        -1.57      -1.52     0.20    -2.62
+tight quotes: IV 1.05 x realised, bid-ask 3% of each leg, at least 0.02% of the stock, commission 0.0136% of the stock per contract and side ($1.36 at $100). Take and Watch cards.
+     card     n  shown %  after costs      95% range  at mid  won %   worst  days  per 30 days  next open  to 2021  2022 on
+    zebra  1009     3.39         5.46 [-1.43, 12.00]   11.77  30.43 -100.37 26.99         6.07       4.98    11.35     1.32
+ bull_put  7881    26.45         1.03  [-0.10, 1.96]    2.37  82.67  -91.04 11.90         2.59       1.48     2.29     0.32
+      csp  5191    17.42         0.49   [0.26, 0.65]    0.57  84.95  -28.65 11.14         1.31       0.58     0.78     0.35
+ diagonal  5961    20.00        -0.70  [-2.97, 1.52]    4.08  46.92  -59.27 19.55        -1.08       0.17    -0.96    -0.50
+bull_call 11617    38.98        -4.04  [-9.71, 0.83]    8.18  33.44 -105.29 28.22        -4.29      -4.02    -2.66    -5.02
 
-IV 10 points lower: IV 0.95 x realised, bid-ask 6% of each leg, at least 0.03% of the stock
+$30 stock: IV 1.05 x realised, bid-ask 6% of each leg, at least 0.1% of the stock, commission 0.0453% of the stock per contract and side ($1.36 at $30). Take and Watch cards.
+     card     n  shown %  after costs        95% range  at mid  won %   worst  days  per 30 days  next open  to 2021  2022 on
+      csp  5191    17.42         0.32     [0.10, 0.49]    0.57  84.94  -29.20 11.14         0.87       0.42     0.62     0.18
+ bull_put  5814    19.51        -1.07   [-2.23, -0.08]    2.85  83.32  -95.57 12.03        -2.66      -0.50     0.61    -1.97
+    zebra  1009     3.39        -1.93    [-8.39, 4.22]   11.38  28.44 -101.19 26.99        -2.15      -2.37     3.59    -5.82
+ diagonal  6769    22.71        -6.75   [-8.84, -4.65]    3.71  43.82  -61.41 19.89       -10.18      -5.90    -6.66    -6.82
+bull_call 10797    36.23       -18.07 [-23.13, -13.71]    7.64  31.76 -109.92 28.28       -19.17     -18.03   -16.69   -19.04
+
+IV 10 points lower: IV 0.95 x realised, bid-ask 6% of each leg, at least 0.03% of the stock, commission 0.0136% of the stock per contract and side ($1.36 at $100). Take and Watch cards.
      card     n  shown %  after costs       95% range  at mid  won %   worst  days  per 30 days  next open  to 2021  2022 on
-    zebra   894     3.00         3.77  [-3.48, 11.79]   15.10  29.98 -100.14 25.52         4.43       4.26     6.73     1.91
-      csp  4991    16.74         0.30    [0.09, 0.49]    0.42  82.75  -29.27 10.28         0.88       0.38     0.56     0.17
- bull_put  7731    25.93         0.07   [-1.04, 1.07]    1.62  80.78  -99.80 10.93         0.19       0.49     1.52    -0.76
- diagonal  6221    20.87        -5.74  [-8.03, -3.62]    2.60  45.27  -61.79 19.30        -8.93      -4.94    -5.68    -5.80
-bull_call 11269    37.80        -9.63 [-15.01, -4.65]    9.75  34.14 -102.24 26.87       -10.75      -9.49    -7.68   -10.99
+    zebra  1009     3.39         1.33   [-5.73, 8.03]   13.08  29.63 -100.37 26.99         1.48       0.87     7.41    -2.94
+      csp  4803    16.12         0.30    [0.07, 0.47]    0.44  83.68  -30.16 10.43         0.85       0.38     0.62     0.14
+ bull_put  7510    25.20        -0.30   [-1.53, 0.68]    1.67  81.03 -100.54 11.18        -0.80       0.15     1.02    -1.03
+ diagonal  6281    21.08        -6.01  [-8.20, -3.82]    2.83  45.02  -64.58 19.67        -9.17      -5.30    -5.94    -6.06
+bull_call 11158    37.44       -12.08 [-17.32, -7.43]    9.16  34.02 -104.98 27.13       -13.35     -11.94   -10.71   -13.04
 
-IV 10 points higher: IV 1.15 x realised, bid-ask 6% of each leg, at least 0.03% of the stock
+IV 10 points higher: IV 1.15 x realised, bid-ask 6% of each leg, at least 0.03% of the stock, commission 0.0136% of the stock per contract and side ($1.36 at $100). Take and Watch cards.
      card     n  shown %  after costs       95% range  at mid  won %   worst  days  per 30 days  next open  to 2021  2022 on
- bull_put  8548    28.67         1.42    [0.39, 2.34]    2.90  83.82  -88.32 12.26         3.47       1.94     2.67     0.72
-    zebra   894     3.00         1.06   [-5.07, 7.84]   12.00  29.64 -100.12 25.52         1.25       1.47     3.57    -0.51
-      csp  5752    19.29         0.55    [0.34, 0.74]    0.69  85.66  -27.21 11.40         1.45       0.66     0.78     0.44
- diagonal  5991    20.10        -3.28  [-5.47, -1.40]    4.86  45.65  -56.67 19.33        -5.09      -2.30    -3.57    -3.06
-bull_call 11341    38.04       -10.06 [-15.26, -5.37]    7.18  32.01 -101.52 28.81       -10.48     -10.12    -8.78   -10.97
+ bull_put  8343    28.00         1.16    [0.22, 2.07]    3.01  84.32  -89.41 12.53         2.78       1.68     2.33     0.51
+      csp  5538    18.58         0.56    [0.34, 0.74]    0.72  86.60  -28.23 11.66         1.45       0.67     0.86     0.43
+    zebra  1009     3.39        -1.05   [-7.06, 4.61]   10.20  28.54 -100.32 26.99        -1.17      -1.48     4.09    -4.67
+ diagonal  6068    20.36        -3.71  [-5.72, -1.80]    4.84  44.83  -57.27 19.65        -5.66      -2.80    -3.92    -3.54
+bull_call 11168    37.48       -12.04 [-17.05, -7.68]    6.68  31.69 -103.61 29.09       -12.42     -12.03   -11.15   -12.68
 
 headline, only the cards whose bid-ask passes the hub's gate (PASS: what the list calls Take)
      card    n  shown %  after costs       95% range  at mid  won %   worst  days  per 30 days  next open  to 2021  2022 on
-    zebra  894     3.00         2.26   [-4.40, 9.55]   13.38  29.87 -100.13 25.52         2.65       2.70     5.00     0.54
- bull_put 8168    27.40         0.78   [-0.34, 1.82]    2.29  82.59  -94.39 11.63         2.02       1.24     2.22    -0.03
-      csp 5396    18.10         0.42    [0.20, 0.60]    0.54  84.23  -28.32 10.90         1.14       0.50     0.66     0.29
- diagonal 6082    20.40        -4.48  [-6.86, -2.50]    3.74  45.26  -59.54 19.32        -6.96      -3.58    -4.46    -4.50
-bull_call 9251    31.03        -7.56 [-13.07, -2.72]    9.71  33.62 -100.71 28.19        -8.05      -7.53    -5.23    -9.17
+ bull_put 7974    26.76         0.44   [-0.71, 1.40]    2.35  82.59  -95.28 11.89         1.11       0.90     1.72    -0.27
+      csp 5191    17.42         0.43    [0.20, 0.60]    0.57  84.94  -29.15 11.14         1.15       0.52     0.73     0.29
+    zebra 1009     3.39         0.00   [-6.48, 6.14]   11.48  29.34 -100.36 26.99         0.00      -0.44     5.56    -3.91
+ diagonal 6131    20.57        -4.81  [-7.04, -2.94]    3.86  44.97  -60.67 19.63        -7.35      -3.94    -4.86    -4.77
+bull_call 9074    30.45        -9.66 [-14.52, -5.02]    8.85  33.29 -102.28 28.53       -10.16      -9.54    -8.58   -10.43
 
 headline by state: after costs, and how many
                     mean                                                                    size                                                         
 state     Fresh Breakout Jumped / Extended Today Pullback to Support Range / Chop Fresh Breakout Jumped / Extended Today Pullback to Support Range / Chop
 key                                                                                                                                                      
-bull_call          -8.99                   -8.84              -10.67          NaN          140.0                  7014.0              4189.0          NaN
-bull_put           -3.69                    1.52                0.39         0.05           21.0                  3342.0              3342.0       1463.0
-csp                -0.69                    0.50                0.38         0.16           21.0                  3032.0              1702.0        641.0
-diagonal           -6.17                   -3.89                 NaN        -5.83          108.0                  4251.0                 NaN       1723.0
-zebra               7.23                     NaN                2.04          NaN           38.0                     NaN               856.0          NaN
+bull_call         -11.39                  -10.50              -14.09          NaN          142.0                  6961.0              4134.0          NaN
+bull_put           -2.12                    1.22               -0.07        -0.09           21.0                  3231.0              3268.0       1454.0
+csp                -0.01                    0.48                0.42         0.23           18.0                  2932.0              1624.0        617.0
+diagonal           -4.23                   -4.28                 NaN        -6.12          100.0                  4259.0                 NaN       1772.0
+zebra              -9.55                     NaN                0.38          NaN           38.0                     NaN               971.0          NaN
 
 headline by regime: after costs, and how many
-           mean                  size                
-regime    Cheap Normal   Rich   Cheap  Normal    Rich
-key                                                  
-bull_call -8.87  -8.51 -18.13  6235.0  4160.0   948.0
-bull_put   0.06   1.12   0.78  2097.0  4453.0  1618.0
-csp         NaN   0.39   0.47     NaN  3891.0  1505.0
-diagonal  -3.94  -6.69    NaN  4877.0  1205.0     NaN
-zebra      2.39  -9.28    NaN   884.0    10.0     NaN
+            mean                  size                
+regime     Cheap Normal   Rich   Cheap  Normal    Rich
+key                                                   
+bull_call -11.10 -10.75 -20.90  6287.0  3966.0   984.0
+bull_put   -0.67   1.10   0.15  2100.0  4232.0  1642.0
+csp          NaN   0.44   0.40     NaN  3671.0  1520.0
+diagonal   -4.10  -7.84    NaN  4968.0  1163.0     NaN
+zebra       0.20 -12.42    NaN   993.0    16.0     NaN

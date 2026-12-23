@@ -42,11 +42,12 @@ const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const LIVE = new Set(["new", "confirmed", "staging", "staged"]);
 
 /** What became of a staged ticket, from what TWS tells the staging process about each of its orders (one per combo). The
- *  least finished one speaks for the ticket. TWS says nothing about an order it holds with transmit off, so that is
- *  "press Transmit". Null when nothing is known (staged before the hub kept this). */
+ *  least finished one speaks for the ticket. TWS says nothing about an order it holds with transmit off, so "sent_unseen"
+ *  never claims the order is there: it was sent, and he has to look. Null when nothing is known. */
 type InTws = { id: string; tone: Tone; text: string; short: string };   // short: beside a trade's name in the list
 const ORDER: InTws[] = [
-  { id: "dropped", tone: "r", text: "dropped by TWS", short: "dropped" }, { id: "waiting", tone: "a", text: "press Transmit", short: "transmit" },
+  { id: "dropped", tone: "r", text: "not in TWS any more", short: "dropped" }, { id: "part_off", tone: "r", text: "part filled, rest cancelled", short: "part filled" },
+  { id: "sent_unseen", tone: "a", text: "sent: transmit it in TWS", short: "transmit" }, { id: "waiting", tone: "a", text: "in TWS: press Transmit", short: "transmit" },
   { id: "cancelled", tone: "n", text: "cancelled in TWS", short: "cancelled" }, { id: "part", tone: "a", text: "part filled", short: "part filled" },
   { id: "working", tone: "b", text: "working in TWS", short: "working" }, { id: "filled", tone: "g", text: "filled", short: "filled" }];
 export function inTws(t: J): InTws | null {
@@ -57,8 +58,17 @@ export function inTws(t: J): InTws | null {
   const n = os.filter((o) => o === worst.id).length;
   return n < os.length ? { ...worst, text: `${worst.text} (${n} of ${os.length})` } : worst;
 }
-/** Every order of this ticket was cancelled or dropped: it no longer stands for the trade, so he can send it again. */
-const dead = (t: J) => { const os: string[] = t.status === "staged" ? t.result?.orders ?? [] : []; return os.length > 0 && os.every((o) => o === "cancelled" || o === "dropped"); };
+const ordersOf = (t: J): (string | null)[] => (t.status === "staged" ? t.result?.orders ?? [] : []);
+/** Nothing of this ticket will still trade: it no longer stands for the trade, so he can send the rest again. */
+const dead = (t: J) => { const os = ordersOf(t); return os.length > 0 && os.every((o) => o === "cancelled" || o === "dropped" || o === "part_off"); };
+/** TWS has said nothing about an order of this ticket: only he can see whether it is there. */
+export const unseen = (t: J) => ordersOf(t).includes("sent_unseen");
+export const partOff = (t: J) => ordersOf(t).includes("part_off");
+/** The log key of "I've dealt with it" on a ticket. */
+export const ticketKey = (t: J) => `ticket:${t.id}`;
+/** Whether the day's log says this ticket is dealt with: its own line, or the line of the trade it closes or opens. */
+export const ticketLogged = (t: J, entries: J[]) => entries.some((e) => e.status !== "open" && e.status !== "to_place" && (e.key === ticketKey(t)
+  || (e.account === t.account && String(e.ts) > String(t.created) && (t.closing ? e.kind === "manage" && t.name.startsWith("Close ") && String(e.label).endsWith(` ${t.name.slice(6)}`) : e.kind === "entry" && e.data?.ticket === t.name))));
 const onStage = (t: J) => LIVE.has(t.status) && !dead(t);
 const where = (t: J): { tone: Tone; text: string } => { const w = inTws(t); return w ? { tone: w.tone, text: w.short } : { tone: "a", text: "on Stage" }; };
 
@@ -147,17 +157,20 @@ function fresh(x: Inputs, tk: J[]): Section {
 
 function finish(x: Inputs, tk: J[]): Section {
   const items: Item[] = [];
-  for (const t of tk.filter((t) => t.status === "new" || (t.status === "failed" && !t.result?.retried_as) || t.result?.unconfirmed)) {
-    items.push({ at: ticketAt(t.id), label: t.name, state: "todo", pill: t.status === "new" ? { tone: "a", text: "Confirm" } : { tone: "r", text: t.status === "failed" ? "Failed" : "Look" },
-      why: t.status === "new" ? "Waits for your tick and the typed symbol. Nothing is in TWS yet." : t.status === "failed" ? "TWS did not take every order." : "TWS did not confirm every order: look there first.", right: { tone: "n", text: `#${t.id}` } });
+  const said = (x.wrap?.entries ?? []) as J[];
+  for (const t of tk.filter((t) => t.status === "new" || (t.status === "failed" && !t.result?.retried_as) || t.result?.unconfirmed || partOff(t))) {
+    const part = partOff(t), done = t.status !== "new" && ticketLogged(t, said);
+    items.push({ at: ticketAt(t.id), label: t.name, state: done ? "done" : "todo", pill: t.status === "new" ? { tone: "a", text: "Confirm" } : { tone: "r", text: t.status === "failed" ? "Failed" : part ? "Part" : "Look" },
+      why: t.status === "new" ? "Waits for your tick and the typed symbol. Nothing is in TWS yet." : t.status === "failed" ? "TWS did not take every order."
+        : part ? "Part of it filled and the rest was cancelled: check what you hold now." : "TWS did not confirm every order: look there first.", right: { tone: "n", text: `#${t.id}` } });
   }
   const orders = ((x.wrap?.entries ?? []) as J[]).filter((e) => e.kind === "entry" && e.status === "to_place");
   const byHand = orders.filter((e) => !tk.some((t) => !t.closing && onStage(t) && t.account === e.account && t.name === e.data?.ticket));   // sent to Stage after all
   if (byHand.length) items.push({ at: "today/finish", label: plural(byHand.length, "order") + " to place", state: "todo", why: byHand.map((e) => e.label).join(" · "), pill: { tone: "a", text: "Place" } });
   const waits = tk.filter((t) => t.status === "new").length, staged = tk.filter((t) => t.status === "staged"), going = tk.filter((t) => t.status === "confirmed" || t.status === "staging").length;
-  const press = staged.filter((t) => (t.result?.orders ?? []).includes("waiting")).length;
+  const press = staged.filter((t) => ordersOf(t).some((o) => o === "waiting" || o === "sent_unseen")).length;
   items.push({ at: "today/stage", label: "Stage", state: "info", why: x.staging ? "Every ticket and what TWS did with it. You press Transmit in TWS." : "Staging is switched off: copy each order into TWS.",
-    right: !x.staging ? { tone: "n", text: "off" } : waits ? { tone: "a", text: `${waits} to confirm` } : going ? { tone: "b", text: `${going} going to TWS` } : press ? { tone: "a", text: `${press} to transmit` } : staged.length ? { tone: "g", text: staged.every((t) => inTws(t)?.id === "filled") ? `${staged.length} filled` : `${staged.length} in TWS` } : { tone: "n", text: "empty" } });
+    right: !x.staging ? { tone: "n", text: "off" } : waits ? { tone: "a", text: `${waits} to confirm` } : going ? { tone: "b", text: `${going} going to TWS` } : press ? { tone: "a", text: `${press} to transmit` } : staged.length ? { tone: "g", text: staged.every((t) => inTws(t)?.id === "filled") ? `${staged.length} filled` : `${staged.length} staged` } : { tone: "n", text: "empty" } });
   const day = x.wrap?.day;
   const open = ((x.wrap?.ends ?? []) as J[]).filter((e) => e.state !== "ok").length;
   items.push({ at: "today/finish", label: "Finish the day", state: day?.finished ? "done" : "todo", why: day?.finished ? `Finished at ${hm(day.finished)} ET.` : "What is still open, the day's log, and the book before and after.",

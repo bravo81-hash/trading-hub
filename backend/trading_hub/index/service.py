@@ -121,7 +121,7 @@ def entry_days(trades: list[dict]) -> dict:
 
 def account_mode(st, account: str | None) -> str:
     """The account picker's alias (MGN / SMSF ...); default `default_account`."""
-    return (account or (st.settings or {}).get("default_account") or "MGN").upper()
+    return smsf.alias(account) or smsf.alias((st.settings or {}).get("default_account")) or "MGN"
 
 
 def clash_scope(account: str | None) -> str | None:

@@ -109,7 +109,7 @@ export default function TodayTab() {
   const clearFlags = useCallback((ref: string) => {
     void Promise.all(notes.filter((n) => n.kind === "flag" && n.ref === ref).map((n) => postJSON(`/api/phone/inbox/${encodeURIComponent(n.id)}`, { done: true }))).catch(() => undefined).finally(inbox.reload);
   }, [inbox.data]);
-  const ctx: Today = { next, goNext, go, changed, notes, clearFlags, tickets };
+  const ctx: Today = { next, goNext, go, changed, notes, clearFlags, tickets, log: wrap.data?.entries ?? [] };
   const move = (k: number) => { const i = rowOf(items, at); if (items.length) go(items[(Math.max(0, i) + k + items.length) % items.length].at); };
   const jump = (n: number) => { const s = sections[n].items; go((s.find((i) => i.state === "todo") ?? s[0]).at); };
   useStepKeys({ Enter: goNext, j: () => move(1), k: () => move(-1), "1": () => jump(0), "2": () => jump(1), "3": () => jump(2), "4": () => jump(3) }, [sections, at, goNext]);

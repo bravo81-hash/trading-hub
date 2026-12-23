@@ -3,6 +3,7 @@ import { Book, BOOK } from "./Book";
 import { enqueue, fetchSnapshot, flush, J, newNote, Note, Pair, queued, sentLocal, takePairing, unpair } from "./data";
 import { demo } from "./demo";
 import { FreshSheet, SyncBar } from "./Fresh";
+import { lostLine } from "./asof";
 import { arr } from "./h";
 import { Ideas, IDEAS } from "./Ideas";
 import { Compose, Draft, NoteList } from "./Notes";
@@ -100,7 +101,7 @@ export function App() {
   const waiting = q.length + arr(data?.inbox).filter((n) => !n.done_at).length;
 
   if (!data) return <div className="pboot">Opening…</div>;
-  const props = { d: data, wide, onNote, flagged };
+  const props = { d: data, wide, onNote, flagged }, lost = from === "demo" ? null : lostLine(data, page);
   const body = (
     <main key={`${screen}-${nonce}`} className="pmain">
       {screen === "today" && <Today {...props} go={go} />}
@@ -121,6 +122,7 @@ export function App() {
       {wide && nav}
       <div className="pcol">
         <SyncBar d={data} page={page} from={from} err={err} now={now} busy={busy} notes={waiting} onOpen={() => setFresh(true)} onNotes={() => setNotes(true)} onRefresh={load} />
+        {lost && <button className="plost" onClick={() => setFresh(true)}>{lost}</button>}
         {body}
       </div>
       {!wide && nav}

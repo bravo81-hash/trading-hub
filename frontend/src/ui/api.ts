@@ -25,16 +25,29 @@ const post = (url: string, body?: unknown) =>
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 
-/** POST with the token. The token changes each time the hub starts, so a page left open across a restart gets a
- *  403 "X-Hub-Token": fetch the new token from /api/shell and retry once. */
-export async function postJSON<T>(url: string, body?: unknown): Promise<T> {
-  let r = await post(url, body);
+/** Sends with the token. It changes each time the hub starts, so a page left open across a restart gets a 403
+ *  "X-Hub-Token": fetch the new token from /api/shell and retry once. */
+async function withToken(send: () => Promise<Response>): Promise<Response> {
+  let r = await send();
   if (r.status === 403) {
     const detail = await r.clone().json().then((j) => String(j?.detail ?? "")).catch(() => "");
     if (detail.includes("X-Hub-Token")) {
       try { setToken((await getJSON<{ token: string }>("/api/shell")).token); } catch { /* hub still down: report the 403 */ }
-      r = await post(url, body);
+      r = await send();
     }
   }
-  return handle<T>(r);
+  return r;
+}
+
+export const postJSON = async <T>(url: string, body?: unknown): Promise<T> => handle<T>(await withToken(() => post(url, body)));
+
+/** Saves a file of his fills from the hub. The hub gives it only to its own page, so a plain link can't fetch it. */
+export async function download(url: string, name: string): Promise<void> {
+  const r = await withToken(() => fetch(url, { headers: { "X-Hub-Token": token } }));
+  if (!r.ok) { await handle(r); return; }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(await r.blob());
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
 }

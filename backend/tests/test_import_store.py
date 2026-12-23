@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from test_positions_service import SETTINGS, StubIB, contract, kv  # noqa: F401  (kv is a fixture)
 from trading_hub import state
 from trading_hub.app import app
+from trading_hub.core import security
 from trading_hub.positions import import_store, service
 
 NOW = datetime(2026, 8, 20, 18, 0, tzinfo=timezone.utc)   # Thursday 14:00 ET
@@ -131,7 +132,69 @@ def test_api_lists_and_serves_saved_files_before_the_first_cycle(run, folder):
     assert body["result"] is None and state.get().extras.get("positions") is None
     [f] = body["saved_imports"]["files"]
     assert (f["account"], f["trade_date"], f["status"], f["rows"]) == ("MGN", "2026-08-20", "COMPLETE", 1)
-    r = client.get(f"/api/positions/saved/{f['name']}")
+    mine = {"X-Hub-Token": security.TOKEN}
+    r = client.get(f"/api/positions/saved/{f['name']}", headers=mine)
     assert r.status_code == 200 and r.text.startswith("DateTime,Buy/Sell")
     for bad in ("settings.local.yaml", "..%5Csettings.local.yaml", "ONE_import_MGN_20260101.csv"):
-        assert client.get(f"/api/positions/saved/{bad}").status_code == 404
+        assert client.get(f"/api/positions/saved/{bad}", headers=mine).status_code == 404
+    # third review, 23 Dec 2026: his fills go to the hub's own page only
+    for url in (f"/api/positions/saved/{f['name']}", "/api/positions/import/MGN.csv"):
+        assert client.get(url).status_code == 403 and client.get(url, headers={"X-Hub-Token": "x"}).status_code == 403
+        assert client.get(url, headers={**mine, "Origin": "https://example.com"}).status_code == 403
+
+
+# ------------------------------------------------------------------ 23 Dec 2026, third review, brief 7
+def test_no_fills_after_a_failed_request_keeps_the_checked_file(run, folder):
+    run([fill("e.1.01.01")])
+    empty = [{"account": "MGN", "trade_date": "2026-08-20", "rows": 0, "status": "COMPLETE"}]
+    kv = NS(get=lambda k: {}, put=lambda k, v: None)
+    for errors, left in ((True, ["ONE_import_MGN_20260820.csv"]), (False, [])):     # really no fills (all busted): then it goes
+        assert import_store.save(str(folder), files=empty, csv_for=None, all_fills=[], alias=str, kv=kv, captured_at=NOW.isoformat(),
+                                 tz_name="Australia/Melbourne", ibkr_errors=errors) is None
+        assert names(folder) == left
+
+
+def test_a_different_strike_never_covers_a_saved_fill(run, folder):
+    """The symbol in ONE's file is the whole contract, strike included."""
+    run([fill("e.1.01.01")])
+    run([fill("e.9.01.01", 7400.0, "2026-08-20 20:10:00+00:00")], now=NOW + timedelta(days=1))
+    assert names(folder) == ["ONE_import_MGN_20260820_POSSIBLY_INCOMPLETE.csv"]
+    assert "P07300000" in (folder / names(folder)[0]).read_text()
+
+
+def test_links_are_not_our_files(run, folder, tmp_path):
+    secret = tmp_path / "settings.local.yaml"
+    secret.write_text("a\nsecret")
+    folder.mkdir()
+    old, new = folder / "ONE_import_MGN_20200101.csv", folder / "ONE_import_MGN_20260819.csv"
+    try:
+        old.symlink_to(secret)
+        new.symlink_to(secret)
+    except OSError:
+        pytest.skip("no links on this system")
+    run([])
+    assert import_store.listing(str(folder)) == [] and import_store.read(str(folder), new.name) is None
+    assert old.is_symlink() and new.is_symlink() and secret.read_text() == "a\nsecret"
+
+
+def test_an_account_name_can_not_leave_the_folder_or_share_a_file():
+    odd = ["../../x", "a/b", "a\\b", "a:b", "a b", "a_b", "a _b", "..", "…", "Ünï"]
+    got = [import_store.label(x) for x in odd]
+    assert len(set(got)) == len(odd) and all(import_store.re.fullmatch(r"[A-Za-z0-9_~-]+", x) for x in got)
+    assert import_store.label("Account 1") == "Account_1" and import_store.label("MGN") == "MGN"
+
+
+def test_listing_leaves_out_what_is_no_date_and_reads_a_file_once(run, folder, monkeypatch):
+    run([fill("e.1.01.01")])
+    (folder / "ONE_import_MGN_20261399.csv").write_text("x")
+    first = import_store.listing(str(folder))
+    monkeypatch.setattr(import_store, "_read", lambda p: pytest.fail("read again"))
+    assert import_store.listing(str(folder)) == first and [f["name"] for f in first] == ["ONE_import_MGN_20260820.csv"]
+
+
+def test_the_folder_shows_as_he_knows_it(run, folder, monkeypatch):
+    from trading_hub.api import positions
+    monkeypatch.setattr(positions.os.path, "expanduser", lambda p: str(folder.parent) if p == "~" else p)
+    assert client.get("/api/positions").json()["saved_imports"]["folder"] == "~/ONE imports"
+    monkeypatch.setattr(positions.os.path, "expanduser", lambda p: "/home/someone" if p == "~" else p)
+    assert client.get("/api/positions").json()["saved_imports"]["folder"] == "ONE imports"

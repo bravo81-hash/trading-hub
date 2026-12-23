@@ -12,6 +12,7 @@ export type StageCheck = {
   prices: { source: "tws" | "yahoo" | "demo" | "marks" | "none"; ts: string | null; text: string; legs: Quote[]; weak: string[] };
   lines: CheckLine[];   // what the hub checked, in reading order (ticket_checks.py)
   nav: number | null;   // this account's own net value in US$, or null: never another account's
+  room?: { name: string; used: number | null; cap: number }[];   // your worst-case caps, % of NAV, and what is open now
 };
 /** One line of the list beside Send. `info`: a fact to weigh, no rule behind it. */
 export type CheckLine = { id: string; label: string; state: "ok" | "warn" | "stop" | "missing" | "info"; text: string };
@@ -40,13 +41,19 @@ export function limitLine(combos: Combo[], limits: string[], check: StageCheck):
   return line(worst, parts.map((p) => p.text).join(" · "));
 }
 
-/** What can be lost, in dollars and as a share of this account. A fact, not a rule: the rules are the hub's own lines. */
-export function sizeLine(maxLoss: number | null | undefined, lots: number, nav: number | null | undefined): CheckLine {
+/** What can be lost, in dollars, as a share of this account, and against the worst-case caps he set (Risk > Limits). */
+export function sizeLine(maxLoss: number | null | undefined, lots: number, nav: number | null | undefined, room: StageCheck["room"] = []): CheckLine {
   const line = (state: CheckLine["state"], text: string): CheckLine => ({ id: "size", label: "Size", state, text });
   if (maxLoss == null || !Number.isFinite(maxLoss)) return line("missing", "the largest loss is not known for this trade");
   const all = Math.abs(maxLoss) * lots, usd = `$${Math.round(all).toLocaleString("en-US")}`, n = `${lots} lot${lots > 1 ? "s" : ""}`;
   if (nav == null || !(nav > 0)) return line("missing", `at most ${usd} can be lost on ${n}; the account's value has not been read, so no share of it`);
-  return line("info", `at most ${usd} can be lost on ${n}, ${((100 * all) / nav).toFixed(1)}% of this account`);
+  const pct = (100 * all) / nav, head = `at most ${usd} can be lost on ${n}, ${pct.toFixed(1)}% of this account`;
+  if (!room.length) return line("info", `${head}. You have no cap set for it`);
+  const over = room.find((r) => r.used != null && r.used + pct > r.cap), blind = room.find((r) => r.used == null);
+  if (over) return line("warn", `${head}. With it, ${over.name} at their worst add to ${(over.used! + pct).toFixed(1)}%, over your ${over.cap}% cap`);
+  if (blind) return line("missing", `${head}. Your ${blind.cap}% cap on ${blind.name} can't be checked: one of them has no worst case`);
+  const near = room.reduce((a, b) => (b.cap - b.used! < a.cap - a.used! ? b : a));
+  return line("ok", `${head}. With it, ${near.name} at their worst add to ${(near.used! + pct).toFixed(1)}% of your ${near.cap}% cap`);
 }
 
 /** Net of the legs' mids (+ debit, − credit), or null when any leg has no mid: a missing price is never zero. */
@@ -72,13 +79,16 @@ export function startLimits(combos: Combo[], check: StageCheck | null): string[]
   });
 }
 
+/** The lines he has to say he has read before Send lights up: anything amber or not checked. One tick for all of them. */
+export const amber = (lines: CheckLine[]) => lines.filter((x) => x.state === "warn" || x.state === "missing");
+
 /** Why Send is off, or null when it may go. One rule for every screen that sends to Stage; the server applies its own again. */
-export function sendBlock(x: { account: string; check: StageCheck | null; error?: string | null; limits: string[]; seen: boolean }): string | null {
+export function sendBlock(x: { account: string; check: StageCheck | null; error?: string | null; limits: string[]; seen: boolean; lines?: CheckLine[] }): string | null {
   if (!x.account || x.account === "All") return "Pick one account in the top bar";
   if (!x.check) return x.error ? `Prices not checked: ${x.error}` : "Checking the prices…";
   if (x.check.block) return x.check.block;
   if (x.limits.some((l) => parseLimit(l) == null)) return "Set a limit on every combo, as a plain number such as -1.25";
-  if (x.check.prices.weak.length && !x.seen) return "Check the limit, then tick the box";
+  if (!x.seen && (x.check.prices.weak.length || amber(x.lines ?? x.check.lines).length)) return "Read the amber lines, then tick the box";
   return null;
 }
 

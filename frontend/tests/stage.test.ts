@@ -1,7 +1,7 @@
 // Send to Stage: limits, when Send is allowed, and how legs split into combos (src/tabs/index/stage.ts).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { closingCombos, combosFor, limitLine, net, parseLimit, rootOf, sendBlock, sizeLine, sourceOf, startLimits, type Combo, type StageCheck } from "../src/tabs/index/stage.ts";
+import { closingCombos, combosFor, limitLine, net, parseLimit, rootOf, sendBlock, sizeLine, sourceOf, startLimits, type CheckLine, type Combo, type StageCheck } from "../src/tabs/index/stage.ts";
 
 const leg = (qty: number, strike: number, right = "P", expiry = "2027-01-15", mid: number | null = 5) => ({ qty, strike, right, expiry, mid });
 const check = (over: Partial<StageCheck["prices"]> = {}, block: string | null = null): StageCheck =>
@@ -24,6 +24,15 @@ test("a guessed leg price needs the tick, and says so", () => {
   const c = check({ source: "marks", weak: ["6575P 2027-01-15: IB model"] });
   assert.match(sendBlock({ ...good, check: c })!, /tick the box/);
   assert.equal(sendBlock({ ...good, seen: true, check: c }), null);
+});
+
+test("one tick stands for every amber or unchecked line, and an information line needs none", () => {
+  const line = (state: CheckLine["state"], id = "verdict"): CheckLine => ({ id, label: id, state, text: "x" });
+  for (const state of ["warn", "missing"] as const) {
+    assert.match(sendBlock({ ...good, check: check(), lines: [line("ok"), line(state)] })!, /amber lines/);
+    assert.equal(sendBlock({ ...good, seen: true, check: check(), lines: [line("ok"), line(state)] }), null);   // it never refuses
+  }
+  assert.equal(sendBlock({ ...good, check: check(), lines: [line("ok"), line("info", "size")] }), null);
 });
 
 test("limits: plain decimals only, with the typographic minus", () => {
@@ -78,6 +87,14 @@ test("the limit line says where the limit sits, and never guesses without a bid 
 
 test("the size line counts lots and never shows a share of an unknown account", () => {
   assert.match(sizeLine(2467, 2, 100_000).text, /\$4,934 can be lost on 2 lots, 4\.9%/);
+  assert.match(sizeLine(2467, 2, 100_000).text, /no cap set/);
+  const room = [{ name: "all A14 trades", used: 2, cap: 7.5 }, { name: "all open trades", used: 14, cap: 20 }];
+  const fits = sizeLine(2467, 2, 100_000, room), over = sizeLine(2467, 3, 100_000, room);
+  assert.equal(fits.state, "ok");
+  assert.match(fits.text, /all A14 trades at their worst add to 6\.9% of your 7\.5% cap/);
+  assert.equal(over.state, "warn");
+  assert.match(over.text, /9\.4%, over your 7\.5% cap/);
+  assert.equal(sizeLine(2467, 1, 100_000, [{ ...room[1], used: null }]).state, "missing");     // unknown is never "fits"
   assert.equal(sizeLine(2467, 1, null).state, "missing");
   assert.equal(sizeLine(null, 1, 100_000).state, "missing");
 });

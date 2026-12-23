@@ -19,6 +19,7 @@ QUOTE_WAIT_S = 10.0  # longest wait for one batch
 NEARLY_S, NEARLY_FRAC = 4.0, 0.95   # after this long, stop once this share of the batch has its greeks
 POLL_S = 0.2
 BA_GRACE_S = 0.6     # a line with its greeks waits this long for bid/ask (a no-bid line never gets one) before it counts as done
+CLOSE_GRACE_S = 1.0  # only yesterday's close has arrived: wait this long for a price of today
 QUOTE_TTL_S = 120    # a quote this fresh is reused (the four FLY scans ask for many of the same SPX lines)
 SHORT_TTL_S = 20     # a line that came back without greeks or a price is read again after this long, not after QUOTE_TTL_S
 _QUAL: dict = {}     # (sym, expiry, strike, right, class) -> qualified Option, or None when TWS has no such contract
@@ -37,6 +38,7 @@ class TwsChain:
         if tws is None or tws.ib is None or not tws.status.connected:
             raise RuntimeError("TWS is not connected (read-only connection on client 50).")
         self.ib = tws.ib
+        self.live: dict = {}     # sym -> did the last level come from a live quote (not frozen, delayed or yesterday's close)?
 
     async def _underlying(self, sym):
         from ib_async import Index, Stock
@@ -47,12 +49,15 @@ class TwsChain:
         self.ib.reqMarketDataType(2)  # live in session, frozen close otherwise
         # streamed, not reqTickersAsync: a snapshot never completes for an index (no bid/ask) and hung (seen live)
         tk = self.ib.reqMktData(c, "", False, False)
-        px, waited = None, 0.0
+        px, now, waited, had_close = None, None, 0.0, 0.0
         try:
-            while px is None and waited < UNDER_WAIT_S:
+            while now is None and waited < UNDER_WAIT_S and had_close < CLOSE_GRACE_S:
                 await asyncio.sleep(0.25)
                 waited += 0.25
-                px = next((v for v in (tk.last, tk.marketPrice(), tk.close) if _num(v, 1e-9)), None)
+                now = next((v for v in (tk.last, tk.marketPrice()) if _num(v, 1e-9)), None)
+                px = now if now is not None else tk.close if _num(tk.close, 1e-9) else None
+                had_close += 0.25 if px is not None else 0.0     # yesterday's close can land just before today's price does
+            self.live[sym] = now is not None and getattr(tk, "marketDataType", None) not in quotes.NOT_LIVE
         finally:
             self.ib.cancelMktData(c)
         return c, px
@@ -63,6 +68,11 @@ class TwsChain:
             return (await self._underlying(sym))[1]
         except LookupError:
             return None
+
+    async def live_level(self, sym):
+        """The same, but None unless it is a live quote: yesterday's close must not decide anything today."""
+        px = await self.level(sym)
+        return px if self.live.get(sym) else None
 
     async def index_spot_and_params(self, sym, exchange):
         """(spot, [{trading_class, expirations, strikes}]) for the SMART option chain."""

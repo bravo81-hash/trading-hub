@@ -50,9 +50,9 @@ def run(settings: dict, mode: str = "auto", lists: list[str] | None = None, use_
             res.notes.append("PVS_DEMO=1: synthetic bars for testing, not market data.")
     else:
         res = load_universe(settings, names, mode=mode, force=force, progress=progress, tws=tws)
-    from .data import fetch_marks
-    marks = {} if frames_override is not None else {src: fetch_marks(settings, src) for src in ("tws", "yfinance")}
-    cache_of = {"TWS": "tws", "Yahoo": "yfinance"}
+    from .data import SOURCES, fetch_marks
+    marks = {} if frames_override is not None else {src: fetch_marks(settings, src) for src in SOURCES}
+    cache_of = {"TWS": "tws", "Yahoo": "yfinance", "Stooq": "stooq"}
     bar_marks = {t: marks[c][t] for t, label in res.source_by_ticker.items() if (c := cache_of.get(label.split()[0])) in marks and t in marks[c]}
     if asof:
         cut = pd.Timestamp(asof)

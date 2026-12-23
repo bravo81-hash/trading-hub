@@ -1,18 +1,21 @@
 """Where each held stock/ETF option trade stands (23 Dec 2026, Bhavik's pick from the Options Goddess page review).
 
 One entry per open ONE trade: total P&L with everything already realised in it (past rolls, commissions), breakeven with
-those included, days left, and the hub's own exit rules for that shape (exits.STRUCTURE_RULES) checked against live marks.
+those included, days left, and the hub's own exit rules for that shape (exits.STRUCTURE_RULES).
 No new rules: the thresholds are the ones already written on the cards, and all of them are judgement, not backtested.
 
 P&L uses the market's bid/ask midpoint only. A leg without one, a leg IBKR no longer holds or an unknown realised P&L
 makes the figures and the P&L rules missing, never zero and never "fine". Nothing here changes a held status or places
-an order, and nothing is fetched.
+an order, and nothing is fetched. Third review, 23 Dec 2026:
+- a rule about closes is judged on the last finished close, with its date, never on the price now;
+- a rule about P&L is judged only on option prices that are not old (one session limit, `old_marks`);
+- a profit rule counts what past rolls already lost or made.
 """
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime, timedelta
 
-from trading_hub.core import clock
+from trading_hub.core import calendar, clock, freshness
 from trading_hub.risk import model as M
 
 ok = M.ok
@@ -25,6 +28,8 @@ CAMPAIGN_TAKE, CAMPAIGN_STOP = (50, 100), -30   # diagonal: % of the long call's
 ORDER = {"fired": 0, "soon": 1, "missing": 2, "ok": 3}
 NAMES = {"zebra": "ZEBRA", "call_spread": "bull call spread", "diagonal": "call diagonal", "short_put": "short put",
          "put_spread": "bull put spread", "other": "other shape"}
+NOT_LIVE = ("frozen", "delayed", "delayed frozen", "prior close")   # TWS's own words for a price that isn't moving with the market
+MATERIAL = 0.05                  # past rolls count in a profit rule from 5% of what the rule measures; below that it is commissions
 TAG = "judgement (the card's own rule, not backtested)"
 
 
@@ -56,35 +61,79 @@ def shape_of(legs: list[dict]) -> tuple[str, dict | None, dict | None]:
     return "other", None, None
 
 
-def breakevens(legs: list[dict], realised: float) -> list[float] | None:
-    """Prices where the trade is flat at the first expiry, `realised` included. A later leg is model-priced at its own TWS
-    volatility; without one the answer is unknown (None). An empty list: no breakeven in the range looked at."""
+def _at_first_expiry(legs: list[dict], realised: float):
+    """P&L at the first expiry as a function of the price, or None: a later leg is model-priced at its own TWS volatility."""
     first = min(x["exp_at"] for x in legs)
     if any(x["exp_at"] > first and x.get("iv_src") != "TWS" for x in legs):
         return None
     cost = sum(x["qty"] * M.MULT * x["open_price"] for x in legs)
 
     def f(s: float) -> float:
-        return realised - cost + M.value({"legs": legs}, s, first)
+        y = realised - cost + M.value({"legs": legs}, s, first)
+        return 0.0 if abs(y) < 0.005 else y       # half a cent is rounding, not a side
+    return f
+
+
+def _grid(legs: list[dict], n: int = 400) -> list[float]:
     ks = [x["strike"] for x in legs]
-    lo, hi, n = min(ks) * 0.2, max(ks) * 2.5, 400
-    xs = [lo + (hi - lo) * i / n for i in range(n + 1)]
+    lo, hi = min(ks) * 0.01, max(ks) * 2.5
+    return [lo + (hi - lo) * i / n for i in range(n + 1)]
+
+
+def _edge(f, a: float, b: float, same) -> float:
+    """Where f stops being `same(y)` between a (it is) and b (it isn't)."""
+    for _ in range(40):
+        mid = (a + b) / 2
+        a, b = (mid, b) if same(f(mid)) else (a, mid)
+    return (a + b) / 2
+
+
+def breakevens(legs: list[dict], realised: float) -> list[float] | None:
+    """Prices where the trade is flat at the first expiry, `realised` included; None when that can't be known. An empty list:
+    see breakeven_none. A wing that is flat at exactly zero counts once, at the price where it ends: every price on it used
+    to be listed (Gemini, 23 Dec 2026)."""
+    f = _at_first_expiry(legs, realised)
+    if f is None:
+        return None
+    xs = _grid(legs)
     ys = [f(x) for x in xs]
     out = []
-    for a, b, ya, yb in zip(xs, xs[1:], ys, ys[1:]):
-        if ya == 0:
-            out.append(a)
-        elif ya * yb < 0:
-            for _ in range(40):
-                mid = (a + b) / 2
-                ym = f(mid)
-                a, b, ya = (mid, b, ym) if ya * ym > 0 else (a, mid, ya)
-            out.append((a + b) / 2)
+    for i in range(len(xs) - 1):
+        a, b, ya, yb = xs[i], xs[i + 1], ys[i], ys[i + 1]
+        if ya * yb < 0:
+            out.append(_edge(f, a, b, lambda y, up=ya > 0: (y > 0) == up and y != 0))
+        elif ya == 0 and yb != 0:
+            out.append(_edge(f, a, b, lambda y: y == 0))
+        elif ya != 0 and yb == 0 and i + 2 < len(xs) and ys[i + 2] == 0:      # a flat stretch starts here; a single zero is counted above
+            out.append(_edge(f, a, b, lambda y: y != 0))
+    if len(ys) > 1 and ys[-1] == 0 and ys[-2] != 0:
+        out.append(xs[-1])
     return [round(x, 2) for x in out]
 
 
-def _chk(cid: str, state: str, text: str) -> dict:
-    return {"id": cid, "state": state, "text": text}
+def breakeven_none(legs: list[dict], realised: float) -> dict | None:
+    """{short, text} for a trade that is flat nowhere in the range looked at: a bound, or the best (or worst) it can do."""
+    f = _at_first_expiry(legs, realised)
+    if f is None:
+        return None
+    xs = _grid(legs)
+    ys = [f(x) for x in xs]
+    if ys[-1] < 0 < ys[-1] - ys[-2] and ys[-1] - ys[-2] > 0.01:
+        return {"short": f"above {xs[-1]:.0f}", "text": f"Breakeven is above {xs[-1]:.0f}, further than the hub looks"}
+    if all(y > 0 for y in ys):
+        return {"short": "any price", "text": f"With past rolls counted it makes money at any price at this expiry: at least {_usd(min(ys))}"}
+    if all(y < 0 for y in ys):
+        return {"short": "none", "text": f"No price at this expiry gets the trade back to even: the best is {_usd(max(ys))}, with past rolls counted"}
+    return {"short": "none", "text": "The trade is flat at every price at this expiry"}
+
+
+def _usd(x: float) -> str:
+    return f"{'−' if x < 0 else '+'}${abs(x):,.0f}"
+
+
+def _chk(cid: str, state: str, text: str, basis: str = "days") -> dict:
+    """`basis`: what the rule was judged on (days | close | marks), so the phone can tell which ones an old copy takes away."""
+    return {"id": cid, "state": state, "text": text, "basis": basis}
 
 
 def _time(dte: int, limit: int, fired: str, ok_text: str) -> dict:
@@ -93,56 +142,99 @@ def _time(dte: int, limit: int, fired: str, ok_text: str) -> dict:
                 f"{dte} days left: {fired.split(':')[0]} at {limit} days" if dte <= limit + 7 else ok_text)
 
 
-def _checks(kind: str, lo: dict | None, s: dict | None, dte: int, close: float | None, spot: float | None, pnl: float | None, bad: str | None) -> list[dict]:
-    """The card's exit rules for one shape. `bad`: why no P&L rule can be judged (None when every leg has a market mid).
-    Strike rules use the daily close; time value needs the live price that goes with the option's mark."""
+def _day(d) -> str:
+    x = date.fromisoformat(str(d)[:10])
+    return f"{x.day} {x:%b}"
+
+
+def _strike(px: dict | None, live: float | None, k: float, at_or_below: bool, what: str, act: str) -> dict:
+    """A rule about the daily close. `px`: {close, date, kind} of the last finished session; `live`: a fresh price while the
+    session is open, else None. Only a finished close fires it: a price through the strike now is a warning, and a close
+    that is missing, old or not in yet is said to be so."""
+    def through(x: float) -> bool:
+        return x <= k if at_or_below else x < k
+    word = "at or below" if at_or_below else "below"
+    c = (px or {}).get("close")
+    behind = clock.sessions_behind(px["date"], px.get("now")) if c is not None and px.get("date") else None
+    if c is None or behind is None:
+        out = ("missing", f"No daily close, so the {k:g} {what} can't be checked")
+    elif behind > 0:
+        out = ("missing", f"The last close the hub has is from {_day(px['date'])}, {behind} session{'s' if behind > 1 else ''} old: "
+                          f"the {k:g} {what} can't be checked")
+    elif px.get("kind") != "close":
+        how = "saved before the close" if px.get("kind") == "early" else "of unknown time"
+        out = ("soon", f"The {_day(px['date'])} price {how} ({c:g}) is {word} the {k:g} {what}: check the close") if through(c) else (
+            "missing", f"No {_day(px['date'])} close yet; the price {how} ({c:g}) was above the {k:g} {what}")
+    elif through(c):
+        out = ("fired", f"Closed at {c:g} on {_day(px['date'])}, {word} the {k:g} {what}: {act}")
+    else:
+        out = ("ok", f"Closed at {c:g} on {_day(px['date'])}, above the {k:g} {what}")
+    if live is not None and through(live) and out[0] in ("ok", "missing"):
+        out = ("soon", f"Trading at {live:g}, {word} the {k:g} {what}: a close there means {act}" + (
+            f". Last close {c:g} on {_day(px['date'])}" if out[0] == "ok" else ". The last close isn't known"))
+    return _chk("strike", *out, "close")
+
+
+def _profit(got: float, base: float, realised: float | None, take: int, done: str, take_text: str, short_of: str) -> dict:
+    """A profit rule for the open legs, with what past rolls did counted (third review, brief 6). `got`: % of `base` ($) the
+    open legs have made. Past rolls count from MATERIAL of `base`: under that it is commissions. The rule fires only when
+    the open legs and the whole trade both reach it."""
+    if realised is None:
+        note = " (current legs only: what past rolls made isn't in the ONE report)"
+        return _chk("profit", "soon", f"{done}{note}: look before taking it", "marks") if got >= take else _chk("profit", "ok", short_of + note, "marks")
+    whole = got / 100 * base + realised
+    if abs(realised) < MATERIAL * base:
+        return _chk("profit", "fired" if got >= take else "ok", f"{done}: {take_text}" if got >= take else short_of, "marks")
+    note = f"past rolls {_usd(realised)}, whole trade {_usd(whole)}"
+    if got >= take and whole >= take / 100 * base:
+        return _chk("profit", "fired", f"{done}: {take_text}; {note}", "marks")
+    if got >= take:
+        return _chk("profit", "soon", f"{done} on the current legs, but not on the trade: {note}", "marks")
+    return _chk("profit", "ok", f"{short_of} (current legs only; {note})", "marks")
+
+
+def _checks(kind: str, lo: dict | None, s: dict | None, dte: int, px: dict | None, spot: float | None, live: float | None,
+            pnl: float | None, realised: float | None, bad: str | None) -> list[dict]:
+    """The card's exit rules for one shape. `bad`: why no P&L rule can be judged (None when every leg has a market mid that
+    isn't old). `px`, `live`: see _strike. Time value needs the price that goes with the option's mark (`spot`)."""
     out: list[dict] = []
     if kind == "zebra":
         out.append(_time(dte, TIME_DTE, "exit or roll out", f"{dte} days left; the time exit is at about {TIME_DTE}"))
-        if close is None:
-            out.append(_chk("strike", "missing", "No price for the stock, so the long strike can't be checked"))
-        elif close <= lo["strike"] and dte > TIME_DTE:
-            out.append(_chk("strike", "fired", f"At or below the {lo['strike']:g} long strike: close it, and re-open nearer the price only if the "
-                                               "chart still holds"))
-        else:
-            below = close <= lo["strike"]
-            out.append(_chk("strike", "ok", f"Price is {'below' if below else 'above'} the {lo['strike']:g} long strike"))
+        if dte > TIME_DTE:      # after that the time exit is the rule
+            out.append(_strike(px, live, lo["strike"], True, "long strike", "close it, and re-open nearer the price only if the chart still holds"))
     elif kind == "call_spread":
         width = s["strike"] - lo["strike"]
         most = width - (lo["open_price"] - s["open_price"])
         if bad:
-            out.append(_chk("profit", "missing", f"Profit rule not checked: {bad}"))
+            out.append(_chk("profit", "missing", f"Profit rule not checked: {bad}", "marks"))
         elif most <= 0:
-            out.append(_chk("profit", "missing", "Profit rule not checked: the entry prices leave no maximum profit"))
+            out.append(_chk("profit", "missing", "Profit rule not checked: the entry prices leave no maximum profit", "marks"))
         else:
             got = 100 * ((lo["mid"] - s["mid"]) - (lo["open_price"] - s["open_price"])) / most
             a, b = SPREAD_TAKE
-            out.append(_chk("profit", "fired" if got >= a else "ok", f"{got:.0f}% of the maximum profit: take it ({a}-{b}% rule)" if got >= a else
-                            f"{got:.0f}% of the maximum profit; take it at {a}-{b}%" if got >= 0 else
-                            f"The spread is losing; the profit rule is {a}-{b}% of the maximum"))
+            out.append(_profit(got, most * M.MULT * lo["qty"], realised, a, f"{got:.0f}% of the maximum profit", f"take it ({a}-{b}% rule)",
+                               f"{got:.0f}% of the maximum profit; take it at {a}-{b}%" if got >= 0 else
+                               f"The spread is losing; the profit rule is {a}-{b}% of the maximum"))
         out.append(_time(dte, TIME_DTE, "close: don't hold the last 21 days for the full width",
                          f"{dte} days left; out before the last {TIME_DTE}"))
     elif kind in ("short_put", "put_spread"):
         credit = s["open_price"] - (lo["open_price"] if lo else 0.0)
         if bad:
-            out.append(_chk("profit", "missing", f"Profit rule not checked: {bad}"))
+            out.append(_chk("profit", "missing", f"Profit rule not checked: {bad}", "marks"))
         elif credit <= 0:
-            out.append(_chk("profit", "missing", "Profit rule not checked: the entry prices show no credit"))
+            out.append(_chk("profit", "missing", "Profit rule not checked: the entry prices show no credit", "marks"))
         else:
             got = 100 * (credit - (s["mid"] - (lo["mid"] if lo else 0.0))) / credit
-            out.append(_chk("profit", "fired" if got >= PUT_TAKE else "ok",
-                            f"{got:.0f}% of the credit made: take it ({PUT_TAKE}% rule)" if got >= PUT_TAKE else
-                            f"{got:.0f}% of the credit made; take it at {PUT_TAKE}%" if got >= 0 else
-                            f"The {'spread' if lo else 'put'} costs {1 - got / 100:.1f}x its credit to buy back; the profit rule is {PUT_TAKE}% of the credit"))
-        out.append(_chk("strike", "missing", "No daily close, so the strike can't be checked") if close is None else
-                   _chk("strike", "fired", f"Closed through the {s['strike']:g} strike: close, or roll out for a credit (never down for a debit)")
-                   if close < s["strike"] else _chk("strike", "ok", f"Closed above the {s['strike']:g} strike"))
+            out.append(_profit(got, credit * M.MULT * -s["qty"], realised, PUT_TAKE, f"{got:.0f}% of the credit made", f"take it ({PUT_TAKE}% rule)",
+                               f"{got:.0f}% of the credit made; take it at {PUT_TAKE}%" if got >= 0 else
+                               f"The {'spread' if lo else 'put'} costs {1 - got / 100:.1f}x its credit to buy back; the profit rule is {PUT_TAKE}% of the credit"))
+        out.append(_strike(px, live, s["strike"], False, "short strike", "close, or roll out for a credit (never down for a debit)"))
         out.append(_time(dte, PUT_DTE, "close it", f"{dte} days left; close it by {PUT_DTE}"))
     elif kind == "diagonal":
         by_time = "fired" if dte <= ROLL_DTE[0] else "soon" if dte <= ROLL_DTE[1] else "ok"
-        if s["mid"] is None or s["src"] != M.MID_SRC or spot is None or not s["open_price"]:
+        if bad or s["mid"] is None or s["src"] != M.MID_SRC or spot is None or not s["open_price"]:
             if by_time == "ok":
-                out.append(_chk("roll", "missing", f"Short call's time value not checked: {bad or 'no price for the stock from IBKR'}"))
+                out.append(_chk("roll", "missing", f"Short call's time value not checked: {bad or 'no price for the stock from IBKR'}", "marks"))
             else:
                 out.append(_chk("roll", by_time, f"Short call has {dte} days left: roll it ({ROLL_DTE[0]}-{ROLL_DTE[1]} day rule)"))
         else:
@@ -154,24 +246,35 @@ def _checks(kind: str, lo: dict | None, s: dict | None, dte: int, close: float |
             state = min(by_time, by_decay, key=ORDER.get)
             text = f"Short call: {left:.2f} time value left, {pct:.0f}% of the {s['open_price']:.2f} it was sold for, {dte} days left"
             out.append(_chk("roll", state, text + (": roll it" if state == "fired" else ": roll soon" if state == "soon" else
-                                                   f"; roll at {ROLL_LEFT[0]}-{ROLL_LEFT[1]}% or {ROLL_DTE[0]}-{ROLL_DTE[1]} days")))
+                                                   f"; roll at {ROLL_LEFT[0]}-{ROLL_LEFT[1]}% or {ROLL_DTE[0]}-{ROLL_DTE[1]} days"),
+                            "days" if by_time == state != "ok" else "marks"))
         cost = lo["open_price"] * M.MULT * lo["qty"]
         if bad or pnl is None or cost <= 0:
-            out.append(_chk("campaign", "missing", f"Campaign target and stop not checked: {bad or 'no P&L'}"))
+            out.append(_chk("campaign", "missing", f"Campaign target and stop not checked: {bad or 'no P&L'}", "marks"))
         else:
             got = 100 * pnl / cost
             a, b = CAMPAIGN_TAKE
             out.append(_chk("campaign", "fired" if got >= a or got <= CAMPAIGN_STOP else "ok",
                             f"Whole trade {got:+.0f}% of the long call's cost: " + (
                                 f"take it (+{a}-{b}% rule)" if got >= a else f"stop ({CAMPAIGN_STOP}% rule)" if got <= CAMPAIGN_STOP else
-                                f"target +{a}-{b}%, stop {CAMPAIGN_STOP}%")))
+                                f"target +{a}-{b}%, stop {CAMPAIGN_STOP}%"), "marks"))
     return sorted(out, key=lambda c: ORDER[c["state"]])
 
 
-def stand(t: dict, close: float | None, now: datetime) -> dict:
-    """One trade. `t`: a risk.inputs trade (account is an alias). `close`: the held row's daily close, else None."""
+def old_marks(as_of, now: datetime) -> str | None:
+    """Why the option prices are too old to judge a P&L rule on, or None. The same limit the data line has for them."""
+    age = getattr(freshness.sources().get("risk_marks"), "max_age", timedelta(minutes=12))
+    old = clock.reading_old(as_of, age, now, before_close=age)
+    return f"the option price reading {old}" if old else None
+
+
+def stand(t: dict, px: dict | None, now: datetime, as_of=None) -> dict:
+    """One trade. `t`: a risk.inputs trade (account is an alias). `px`: the last finished close {close, date, kind}, else
+    None. `as_of`: when the marks and the stock's price were read."""
+    old = old_marks(as_of, now)
+    rth = calendar.is_rth(now)
     spot = t.get("spot") if ok(t.get("spot")) else None
-    p = M.prep({**t, "spot": spot if spot is not None else close}, now)
+    p = M.prep(t, now)
     legs = [{**x, "src": (x.get("mark") or {}).get("src")} for x in p["legs"]]
     kind, lo, s = shape_of(legs)
     first, last = min(x["exp_at"] for x in legs), max(x["exp_at"] for x in legs)
@@ -179,10 +282,13 @@ def stand(t: dict, close: float | None, now: datetime) -> dict:
     out = {"id": t.get("id"), "account": t.get("account"), "name": t.get("name"), "kind": kind, "shape": NAMES[kind], "tag": TAG,
            "legs": " / ".join(f"{x['qty']:+g} {x['expiry']} {x['strike']:g}{x['right']}" for x in legs),
            "dte": dte, "long_dte": M.dte_of(last, now) if last > first else None,
-           "pnl": None, "pnl_pct": None, "realised": None, "breakeven": None, "breakeven_open": None, "breakeven_model": last > first,
-           "why": None, "delayed": False}
+           "pnl": None, "pnl_pct": None, "realised": None, "breakeven": None, "breakeven_open": None, "breakeven_none": None,
+           "breakeven_model": last > first, "why": None, "old": old, "delayed": False}
     unheld = [x for x in legs if x.get("mark") is None]
     unquoted = [x for x in legs if x.get("mark") is not None and (x["mid"] is None or x["src"] != M.MID_SRC)]
+    still = sorted({q for x in legs if (q := (x.get("mark") or {}).get("quote")) in NOT_LIVE}) if rth else []
+    if still and not old:      # read just now, but TWS itself is sending an old price
+        out["old"] = old = f"TWS is sending {' and '.join(still)} prices for {'this leg' if len(legs) == 1 else 'these legs'}"
     no_entry = any(x.get("open_price") is None for x in legs)
     bad = ("a leg isn't in IBKR's positions (the ONE report may be older than your last roll)" if unheld else
            "a leg has no entry price in the ONE report" if no_entry else
@@ -198,18 +304,23 @@ def stand(t: dict, close: float | None, now: datetime) -> dict:
         out["realised"] = round(realised, 2)
         if not no_entry and not unheld:
             out["breakeven"], out["breakeven_open"] = breakevens(legs, realised), breakevens(legs, 0.0)
+            if out["breakeven"] == []:
+                out["breakeven_none"] = breakeven_none(legs, realised)
     if no_entry or unheld:      # nothing about the open legs can be trusted: say so once instead of judging rules on them
         out["checks"] = [_chk("legs", "missing", f"Exit rules not checked: {bad}")]
     elif kind == "other":
-        out["checks"] = [_chk("shape", "missing", "The hub has no exit rule for this shape: manage it by hand")]
+        out["checks"] = [_chk("shape", "missing", "The shape changed since entry, so the card's exit rules no longer fit: manage it by hand"
+                              if t.get("closed_legs") else "The hub has no exit rule for this shape: manage it by hand")]
     else:
-        out["checks"] = _checks(kind, lo, s, dte, close if close is not None else spot, spot, out["pnl"], bad)
+        out["checks"] = _checks(kind, lo, s, dte, None if px is None else {**px, "now": now}, None if old else spot,
+                                spot if rth and not old else None, out["pnl"], realised, bad or old)
     out["state"] = min((c["state"] for c in out["checks"]), key=ORDER.get)
     return out
 
 
-def by_ticker(inputs: dict | None, closes: dict[str, float | None], now: datetime | None = None) -> dict[str, list[dict]]:
-    """{ticker: [stand, ...]} for the held tickers in `closes`, most urgent first. Demo marks never judge a real holding."""
+def by_ticker(inputs: dict | None, closes: dict[str, dict | None], now: datetime | None = None) -> dict[str, list[dict]]:
+    """{ticker: [stand, ...]} for the held tickers in `closes` ({close, date, kind} of the last finished session), most urgent
+    first. Demo marks never judge a real holding."""
     if not inputs or inputs.get("demo"):
         return {}
     now = now or clock.now_et()
@@ -218,7 +329,7 @@ def by_ticker(inputs: dict | None, closes: dict[str, float | None], now: datetim
     for t in inputs.get("trades") or []:
         k = want.get(norm(t.get("underlying")))
         if k is not None and t.get("legs"):
-            out.setdefault(k, []).append(stand(t, closes[k], now))
+            out.setdefault(k, []).append(stand(t, closes[k], now, inputs.get("as_of")))
     for rows in out.values():
         rows.sort(key=lambda r: (ORDER[r["state"]], r["dte"]))
     return out

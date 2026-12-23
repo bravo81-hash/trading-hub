@@ -228,6 +228,17 @@ def test_bull_put_rejects_a_pinned_credit(S):
     assert out["top"] and any("takeover" in n for n in out["top"][0].notes)
 
 
+def test_a_tested_card_says_so_first(S):
+    """The screen shows the first four notes: the tested line was the last one of a card and could fall off."""
+    seen = set()
+    for state in ("Fresh Breakout", "Pullback to Support"):
+        for card in OB.propose(cs_for("SPY", state=state), OD.synthetic_chain("SPY", 500.0, 20, S), {"regime": "Normal"}, "MGN", S)["top"]:
+            if card.key in OB.TESTED:
+                seen.add(card.key)
+                assert card.notes[0] == OB.tested_note(card.key)
+    assert {"bull_call", "bull_put"} & seen
+
+
 def test_the_numbers_on_the_cards_are_the_replays_own():
     """23 Dec 2026: every tested figure on a card comes from the run that measured that exact card."""
     import re

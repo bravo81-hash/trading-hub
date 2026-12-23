@@ -15,7 +15,8 @@ from dataclasses import asdict, dataclass, field
 
 import numpy as np
 
-from trading_hub.core import quotes
+from trading_hub.core import quotes, smsf
+from trading_hub.risk.plans import COMM_SIDE
 
 from .options_data import AFTER_HOURS_NOTE, FDA_NOTE, earnings_cross
 from .options_math import bs_greeks, bs_price
@@ -1460,12 +1461,20 @@ def smsf_tag(st: Structure, tier: str, settings: dict) -> Structure:
 # What each card did when it was replayed exactly as it is offered here (research/structures_bt/card_exact.txt, "headline":
 # a 6% bid-ask on every leg, crossed both ways). Change a card's rules and its line is out of date: run the replay again.
 TESTED = {
-    "bull_put": "83% won, +0.8% of the risk per trade after costs; the 95% range (-0.3 to +1.8) includes zero, and 2022-26 alone made nothing",
-    "csp": "84% won, +0.4% of the strike per trade after costs (95% range +0.2 to +0.6); the worst lost 28% of the strike",
-    "zebra": "30% won, +2.3% of the risk per trade after costs; the 95% range (-4.4 to +9.6) includes zero",
-    "bull_call": "33% won. Filled at the mid it made 8.8% of the risk per trade, crossing the bid-ask it lost 9.5%: only a fill near the mid is worth having",
-    "diagonal": "45% won. Filled at the mid it made 3.7% of the risk per trade, crossing the bid-ask it lost 4.5%; one short call only, no rolls",
+    "bull_put": "83% won, +0.4% of the risk per trade after costs; the 95% range (-0.7 to +1.4) includes zero. 2022-26 alone lost 0.3%, and a $30 stock lost 1.1%",
+    "csp": "85% won, +0.4% of the strike per trade after costs (95% range +0.2 to +0.6); the worst lost 29% of the strike",
+    "zebra": "29% won, +0.0% of the risk per trade after costs, so it only broke even (95% range -6.5 to +6.1). Filled at the mid it made 11.5%",
+    "bull_call": "33% won. Filled at the mid it made 8.1% of the risk per trade, crossing the bid-ask it lost 11.8%: only a fill near the mid is worth having",
+    "diagonal": "45% won. Filled at the mid it made 3.9% of the risk per trade, crossing the bid-ask it lost 4.8%; one short call only, no rolls",
 }
+
+
+def tested_note(key: str) -> str:
+    """The card's tested line, with what was counted, what it cost and when it closed: a result means nothing without them."""
+    from .exits import card_exit_text
+    return (f"This card replayed on 78 liquid names, 2018-26, at model prices: {TESTED[key]}. Counted: every one the hub would have shown, "
+            f"Take and Watch. Costs: a 6% bid-ask on each leg (3 cents or more on a $100 stock) and US${COMM_SIDE:.2f} commission per contract, "
+            f"both ways; a cheaper stock pays more. Closed at {card_exit_text(key)}.")
 
 
 def propose(cs, chain: dict, iv: dict, account: str, settings: dict, state_override: str | None = None,
@@ -1505,11 +1514,11 @@ def propose(cs, chain: dict, iv: dict, account: str, settings: dict, state_overr
             skipped.append((st.name, st.checks[-1] if st.checks else "short leg open through earnings"))
             continue
         smsf_tag(st, cs.tier, settings)
-        if account == "SMSF" and st.smsf == "Blocked":
+        if smsf.is_smsf(account) and st.smsf == "Blocked":
             skipped.append((st.name, st.smsf_note))
             continue
         if k in TESTED:
-            st.notes.append(f"This card replayed on 78 liquid names, 2018-26, at model prices: {TESTED[k]}.")
+            st.notes.insert(0, tested_note(k))     # first: the screen shows the first few notes only
         if cs.ticker and cs.tier != "Index / Liquid ETF":
             st.notes.append(FDA_NOTE)
         if cs.hv20 is not None and cs.hv20 < 12 and cs.tier != "Index / Liquid ETF":

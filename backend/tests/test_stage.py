@@ -228,7 +228,7 @@ def test_a_partial_placement_says_which_combos_are_already_in_tws(con):
     assert done["status"] == "failed" and len(ib.placed) == 1
     assert "STAGED (not transmitted) Put fly" in msgs[0]
     assert any("FAILED Call diagonal" in m for m in msgs)
-    assert any("1 of 2 combo(s) above ARE staged in TWS" in m for m in msgs)
+    assert any("1 of 2 combo(s) above went to TWS" in m for m in msgs)
     assert done["result"]["staged"] == 1
 
 
@@ -404,14 +404,21 @@ def test_silence_about_an_untransmitted_order_is_normal_but_a_tws_that_stops_ans
     # 22 Dec 2026: every ticket said "TWS did not confirm it", though all six orders were there and filled
     done = staged(con, Quiet())
     assert done["status"] == "staged" and not done["result"]["unconfirmed"]
-    assert all(m.startswith("STAGED (not transmitted)") for m in done["result"]["messages"])
+    # third review: an answer on the connection doesn't show that the order landed, so nothing may say it did
+    assert done["result"]["orders"] == ["sent_unseen", "sent_unseen"]
+    assert all(m.startswith("SENT to TWS (not transmitted)") and "don't send it again before you have checked" in m for m in done["result"]["messages"])
+
+    asked = []
 
     class Hangs(Quiet):
         async def reqCurrentTimeAsync(self):
+            asked.append(1)
             await asyncio.sleep(60)
     monkeypatch.setattr(runner, "PING_S", 0.05)
     done = staged(con, Hangs())
-    assert done["status"] == "staged" and done["result"]["unconfirmed"] and "did not confirm" in done["result"]["messages"][0]
+    assert done["status"] == "staged" and done["result"]["unconfirmed"]
+    assert all("did not confirm" in m for m in done["result"]["messages"]) and len(done["result"]["messages"]) == 2
+    assert len(asked) == 1          # one question a ticket, not one a combo
 
 
 def test_a_warning_is_not_a_rejection():
@@ -726,8 +733,8 @@ def test_prices_that_aged_since_the_ticket_was_made_stop_the_confirm(con):
 
 
 # ------------------------------------------------------------------ 23 Dec 2026: what became of a staged order (BUG-44)
-def _fill(ref, sec, con_id, cum):
-    return SimpleNamespace(contract=SimpleNamespace(secType=sec, conId=con_id), execution=SimpleNamespace(orderRef=ref, cumQty=cum))
+def _fill(ref, sec, con_id, cum, acct="DU1234567"):
+    return SimpleNamespace(contract=SimpleNamespace(secType=sec, conId=con_id), execution=SimpleNamespace(orderRef=ref, cumQty=cum, acctNumber=acct))
 
 
 def _orders(con, ib, tid):
@@ -745,14 +752,17 @@ def test_a_staged_ticket_follows_its_orders_from_waiting_to_filled(con, on_the_d
     ib = Quiet()
     done = staged(con, ib)          # 2 lots: a 1/-2/1 put fly and a call diagonal
     tid, (a, b) = done["id"], [o.orderRef for _, o in ib.placed]
-    assert _orders(con, ib, tid) == ["waiting", "waiting"]
+    short, long = done["result"]["con_ids"][1]
+    assert _orders(con, ib, tid) == ["sent_unseen", "sent_unseen"]
+    ib.book[0].orderStatus.permId = 9                                                 # TWS names it, but it isn't working
+    assert _orders(con, ib, tid) == ["waiting", "sent_unseen"]
     ib.book[0].orderStatus.status, ib.book[0].orderStatus.permId = "Submitted", 9     # he pressed Transmit on the first
-    assert _orders(con, ib, tid) == ["working", "waiting"]
+    assert _orders(con, ib, tid) == ["working", "sent_unseen"]
     ib.done = [_fill(a, "BAG", 0, 1)]
-    assert _orders(con, ib, tid) == ["part", "waiting"]
-    ib.done += [_fill(a, "BAG", 0, 2), _fill(b, "OPT", 11, 2)]                        # the diagonal: one leg reported so far
+    assert _orders(con, ib, tid) == ["part", "sent_unseen"]
+    ib.done += [_fill(a, "BAG", 0, 2), _fill(b, "OPT", short, 2)]                        # the diagonal: one leg reported so far
     assert _orders(con, ib, tid) == ["filled", "part"]
-    ib.done += [_fill(b, "OPT", 12, 2)]
+    ib.done += [_fill(b, "OPT", long, 2)]
     assert _orders(con, ib, tid) == ["filled", "filled"]
     assert not runner.follow(ib, con)                                                 # nothing new: nothing written
     assert len(ib.placed) == 2                                                        # it only read
@@ -764,7 +774,7 @@ def test_after_a_restart_todays_fills_still_settle_a_ticket_and_the_rest_stays_a
     refs = [o.orderRef for _, o in ib.placed]
     con.execute("UPDATE stage_tickets SET result=? WHERE id=?", (json.dumps({**done["result"], "unconfirmed": True}), done["id"]))
     new = Quiet()                   # a new connection: no trades, only the day's executions
-    assert _orders(con, new, done["id"]) is None and tickets.get(con, done["id"])["result"]["unconfirmed"]
+    assert _orders(con, new, done["id"]) == ["sent_unseen", "sent_unseen"] and tickets.get(con, done["id"])["result"]["unconfirmed"]
     new.done = [_fill(r, "BAG", 0, 2) for r in refs]
     assert _orders(con, new, done["id"]) == ["filled", "filled"]
     assert tickets.get(con, done["id"])["result"]["unconfirmed"] is False
@@ -775,11 +785,132 @@ def test_an_order_deleted_in_tws_or_lost_with_the_connection_is_not_called_waiti
     done = staged(con, ib)
     ib.book[0].orderStatus.status = "Cancelled"
     ib.done = [_fill(ib.placed[0][1].orderRef, "BAG", 0, 1)]
-    assert _orders(con, ib, done["id"]) == ["part", "waiting"]      # one lot filled before he cancelled the rest
-    ib.done = []
-    assert _orders(con, ib, done["id"]) == ["cancelled", "waiting"]
+    assert _orders(con, ib, done["id"]) == ["part_off", "sent_unseen"]      # one lot filled before he cancelled the rest
+    ib.done = []                                                            # a fill once seen is never forgotten
+    assert _orders(con, ib, done["id"]) == ["part_off", "sent_unseen"]
+    ib.book[1].orderStatus.status = "Cancelled"
+    assert _orders(con, ib, done["id"]) == ["part_off", "cancelled"]
+
+
+def test_a_connection_lost_before_the_first_follow_up_still_marks_the_orders_dropped(con, on_the_day):
+    """Gemini, 23 Dec 2026: with nothing written about the orders yet, a drop left a green "staged"."""
+    done = staged(con, Quiet())
     runner.note_drop(con)
-    assert tickets.get(con, done["id"])["result"]["orders"] == ["cancelled", "dropped"]
+    assert tickets.get(con, done["id"])["result"]["orders"] == ["dropped", "dropped"]
+    bare = {k: v for k, v in done["result"].items() if k != "orders"}       # a ticket staged by the version before this one
+    con.execute("UPDATE stage_tickets SET result=? WHERE id=?", (json.dumps(bare), done["id"]))
+    runner.note_drop(con)
+    assert tickets.get(con, done["id"])["result"]["orders"] == ["dropped", "dropped"]
+
+
+def test_an_order_or_a_fill_with_our_reference_but_not_our_account_or_contracts_is_ignored(con, on_the_day, caplog):
+    ib = Quiet()
+    done = staged(con, ib)
+    a, b = [o.orderRef for _, o in ib.placed]
+    ib.done = [_fill(a, "BAG", 0, 2, acct="DU9999999"), _fill(b, "OPT", 555, 2)]
+    ib.book[1].order.account, ib.book[1].orderStatus.status = "DU9999999", "Submitted"
+    assert _orders(con, ib, done["id"]) == ["sent_unseen", "sent_unseen"]
+    assert a in caplog.text and b in caplog.text and "DU9999999" not in caplog.text
+    n = len(caplog.records)
+    runner.follow(ib, con)
+    assert len(caplog.records) == n             # said once, not every two seconds
+    assert "DU" not in json.dumps(tickets.get(con, done["id"]))          # and no account ID on the ticket he sees
+
+
+# ------------------------------------------------------------------ 23 Dec 2026: third review, one contract is closed once
+def _held(*legs, at=None):
+    return {**FLAT, "captured_at": at or FLAT["captured_at"], "legs": [
+        {"account": "MGN", "tradingClass": "SPX", "underlying": "SPX", "right": "P", "strike": k, "expiry": "20270114", "qty": q} for k, q in legs]}
+
+
+def _shut(*legs, lots=1, limit=-4.0, name="Close"):
+    return fly_body(closing=True, quantity=lots, name=name, combos=[{"name": name, "limit": limit, "legs": [
+        {"qty": q, "right": "P", "strike": k, "expiry": "20270115", "tradingClass": "SPX"} for k, q in legs]}])
+
+
+def _ok(con, t, held, now=NOW):
+    return tickets.confirm(con, ON, t["id"], "SPX", True, now, held)
+
+
+def test_the_same_contract_is_never_closed_twice(con):
+    held = _held((6725, 1))
+    first = tickets.create(con, ON, _shut((6725, -1)), NOW, held)
+    assert tickets.create(con, ON, _shut((6725, -1)), NOW, held)["duplicate"]               # a double click is still one ticket
+    with pytest.raises(tickets.TicketError, match=rf"already being closed by ticket #{first['id']} \(not confirmed yet\)"):
+        tickets.create(con, ON, _shut((6725, -1), limit=-3.9), NOW, held)
+    sneaked = tickets.create(con, ON, _shut((6725, -1), limit=-3.8), NOW, None)             # made while positions weren't read
+    _ok(con, first, held)
+    with pytest.raises(tickets.TicketError, match="on its way to TWS"):
+        _ok(con, sneaked, held)
+    tickets.cancel(con, first["id"])
+    assert _ok(con, sneaked, held)["status"] == "confirmed"                                 # let go: the contract is free again
+
+
+def test_two_closes_that_fit_both_go_and_a_third_does_not(con):
+    held = _held((6725, 2), (6575, -2))
+    for name, k, q, limit in (("A", 6725, -1, -4.0), ("B", 6725, -1, -4.0), ("C", 6575, 1, 3.0)):
+        _ok(con, tickets.create(con, ON, _shut((k, q), name=name, limit=limit), NOW, held), held)
+    with pytest.raises(tickets.TicketError, match="already being closed"):
+        tickets.create(con, ON, _shut((6725, -1), name="D"), NOW, held)
+    assert tickets.create(con, ON, _shut((6575, 1), name="E", limit=3.0), NOW, held)["status"] == "new"    # counted by contract, not by ticket
+    late = NOW + timedelta(minutes=11)                                                      # never picked up: it expires and lets go
+    assert tickets.create(con, ON, _shut((6725, -1), name="F"), late, {**held, "captured_at": late.isoformat()})["status"] == "new"
+
+
+def test_a_close_already_in_tws_holds_its_contracts_until_the_positions_say_so(con, on_the_day):
+    held, ib = _held((6725, 3)), Quiet()
+    ib.connected = True
+    t = tickets.create(con, ON, _shut((6725, -1), lots=2), NOW, held)
+    _ok(con, t, held)
+    asyncio.run(runner.tick(ib, con, ON))
+    again = lambda name, held, lots=2: tickets.create(con, ON, _shut((6725, -1), lots=lots, name=name), NOW, held)  # noqa: E731
+    with pytest.raises(tickets.TicketError, match=r"\(sent to TWS\)"):
+        again("B", held)
+    ref, con_id = ib.placed[0][1].orderRef, tickets.get(con, t["id"])["result"]["con_ids"][0][0]
+    ib.done = [_fill(ref, "OPT", con_id, 1)]
+    runner.follow(ib, con)                                      # one of the two sold; TWS's positions were read before that
+    with pytest.raises(tickets.TicketError):
+        again("B", held)
+    after = _held((6725, 2), at=(NOW + timedelta(seconds=30)).isoformat())                  # read after the fill: 2 left, 1 still for sale
+    with pytest.raises(tickets.TicketError):
+        again("B", after)
+    assert tickets.cancel(con, again("C", after, 1)["id"])["status"] == "cancelled"
+    ib.book[0].orderStatus.status = "Cancelled"                 # he cancels the rest: only what was not sold is free
+    runner.follow(ib, con)
+    assert tickets.get(con, t["id"])["result"]["orders"] == ["part_off"]
+    with pytest.raises(tickets.TicketError):
+        again("B", _held((6725, 3)), 3)                         # the old reading still says 3
+    assert again("B", after)["status"] == "new"
+
+
+def test_an_order_he_deleted_in_tws_can_be_let_go(con, on_the_day):
+    """TWS never tells the hub about an order it holds with transmit off, so only he can say it's gone."""
+    held, ib = _held((6725, 1)), Quiet()
+    ib.connected = True
+    t = tickets.create(con, ON, _shut((6725, -1)), NOW, held)
+    with pytest.raises(tickets.TicketError, match="nothing to clear"):
+        tickets.not_in_tws(con, t["id"], NOW)
+    _ok(con, t, held)
+    asyncio.run(runner.tick(ib, con, ON))
+    with pytest.raises(tickets.TicketError, match="open that ticket and say so"):
+        tickets.create(con, ON, _shut((6725, -1), limit=-3.0), NOW, held)
+    assert tickets.not_in_tws(con, t["id"], NOW)["result"]["orders"] == ["dropped"]
+    assert tickets.create(con, ON, _shut((6725, -1), limit=-3.0), NOW, held)["status"] == "new"
+
+
+def test_the_part_of_a_failed_close_that_reached_tws_still_counts(con, on_the_day):
+    held = _held((6725, 1), (6375, 1))
+    ib = FailSecondIB()
+    ib.connected = True
+    two = _shut((6725, -1))
+    two["combos"].append({**_shut((6375, -1))["combos"][0], "name": "Second"})
+    t = tickets.create(con, ON, two, NOW, held)
+    _ok(con, t, held)
+    asyncio.run(runner.tick(ib, con, ON))
+    assert tickets.get(con, t["id"])["status"] == "failed"
+    with pytest.raises(tickets.TicketError, match="already being closed"):
+        tickets.create(con, ON, _shut((6725, -1), name="x"), NOW, held)
+    assert [c["name"] for c in tickets.retry(con, ON, t["id"], NOW, held)["combos"]] == ["Second"]
 
 
 def test_a_report_that_fails_never_disturbs_staging(con):

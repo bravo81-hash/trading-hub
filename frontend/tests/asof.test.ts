@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { asOf, freshness, PAGE_VIEWS, reading, session } from "../src/phone/asof.ts";
+import { asOf, emptyText, freshness, lostLine, PAGE_VIEWS, reading, rulesNow, session } from "../src/phone/asof.ts";
 
 // Tuesday 22 Dec 2026: 14:00 UTC is 9:00 ET, 20:42 UTC on Monday is 15:42 ET
 const BUILT = "2026-12-22T14:00:00+00:00", OLD = "2026-12-21T20:42:41+00:00", NEW = "2026-12-22T13:58:00+00:00";
@@ -88,4 +88,36 @@ test("ideas say when their own quotes were read; demo data never looks like a re
   assert.deepEqual(freshness(d, "ideas/market", "network", undefined, now).read, { text: "Closes of Mon 21", tone: "n" });
   assert.equal(freshness({ ...d, index: {} }, "ideas/index", "network", undefined, now).read!.tone, "warn");
   assert.deepEqual(freshness(d, "today/do", "demo", undefined, now), { pc: { text: "Demo data, not paired", tone: "n" }, read: null });
+});
+
+test("what a page can't show is said in words, with the hub's reason; an empty list never reads as nothing held", () => {
+  const demo = "the hub is showing its demo book, not yours";
+  const d = { ...live, missing: { "risk/trades": demo, "risk/plans": demo, "stocks/ideas": "the hub's last run used demo data, not the market" } };
+  assert.equal(lostLine(d, "book/trades"), `Missing: open trades, exit plans (${demo})`);
+  assert.equal(lostLine(d, "book/greeks"), null);
+  assert.match(lostLine(d, "ideas/stocks")!, /stock ideas \(the hub's last run used demo data/);
+  assert.equal(emptyText(d, "risk/trades", "No open trades."), `Not known: ${demo}.`);
+  assert.equal(emptyText(live, "risk/trades", "No open trades."), "No open trades.");
+  const kept = { at: OLD, views: ["risk/trades", "risk/plans"], why: {} };
+  assert.equal(lostLine({ ...live, kept }, "book/trades"), null);   // a kept reading is on screen: the bar gives its time instead
+  assert.equal(emptyText({ ...d, kept }, "risk/trades", "No open trades."), `Not known: ${demo}.`);   // both at once: missing wins
+});
+
+test("closes from over a week ago carry their month", () => {
+  const now = at("2026-12-22T14:00:00Z"), page = (date: string) => freshness({ ...live, market: { term: { date } } }, "ideas/market", "network", undefined, now).read!.text;
+  assert.equal(page("2026-12-21"), "Closes of Mon 21");
+  assert.equal(page("2026-12-15"), "Closes of 15 Dec");
+  assert.equal(page("2026-11-24"), "Closes of 24 Nov");
+});
+
+test("on an old copy the P&L rules of a held trade are not checked; days and dated closes still stand", () => {
+  const checks = [{ id: "profit", basis: "marks", state: "fired", text: "52% of the credit made: take it" }, { id: "strike", basis: "close", state: "fired", text: "Closed at 88 on 21 Dec" }, { id: "time", basis: "days", state: "ok", text: "59 days left" }];
+  const now = at("2026-12-22T20:10:00Z");
+  assert.deepEqual(rulesNow({ checks }, "2026-12-22T20:02:00Z", {}, now), { checks, old: null });
+  const r = rulesNow({ checks }, "2026-12-22T15:00:00Z", {}, now);
+  assert.deepEqual(r.checks.map((c) => c.state), ["missing", "fired", "ok"]);
+  assert.match(r.checks[0].text, /^Not checked on today's prices\. Before: 52%/);
+  assert.equal(r.old, "option prices from 10:00 ET");
+  assert.match(rulesNow({ checks }, null, {}, now).old!, /no time/);
+  assert.equal(rulesNow({ checks, old: "the option price reading is 40 minutes old" }, "2026-12-22T20:02:00Z", {}, now).old, "the option price reading is 40 minutes old");
 });

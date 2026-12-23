@@ -96,7 +96,7 @@ export default function Track({ demo, setDemo, tick }: { demo: boolean; setDemo:
           {part === "structurer" && (
             <>
                 <ITabs items={[{ id: "structure", label: "By structure" }, { id: "state", label: "By stock state" }, { id: "cards", label: `Every card (${(T.cards as Obj[]).length})` }]} value={cards} onChange={setCards} />
-                {cards === "structure" && <Panel title="By structure" info="Paper-scored at expiry using the natural price (the worse side of the bid/ask). Calendars and diagonals are not scored.">
+                {cards === "structure" && <Panel title="By structure · held to expiry, at the bid/ask" info="Paper-scored at expiry using the natural price (the worse side of the bid/ask), no commission. Not the same measure as the Signal log or the line on the card, which close by the card's exit rule. Calendars and diagonals are not scored.">
                   <FitTable rowKey={(r: Obj) => r.structure + r.status} rows={T.structurer.by_structure} empty="No scored cards yet." columns={[
                     { key: "s", label: "Structure", render: (r: Obj) => r.structure }, { key: "st", label: "Liquidity", render: (r: Obj) => <Pill tone={r.status === "PASS" ? "g" : "a"}>{r.status}</Pill> },
                     { key: "c", label: "Cards", align: "r", render: (r: Obj) => <span className="num">{r.cards}</span> }, { key: "sc", label: "Scored", align: "r", render: (r: Obj) => <span className="num">{r.scored}</span> },

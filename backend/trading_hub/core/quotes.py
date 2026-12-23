@@ -10,6 +10,7 @@ import math
 
 MULT = 100.0
 MODEL_SOURCES = ("model",)
+NOT_LIVE = {2: "frozen", 3: "delayed", 4: "delayed and frozen"}   # TWS's market data types other than 1, live
 
 
 def two_sided(bid, ask) -> bool:

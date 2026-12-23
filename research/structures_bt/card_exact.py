@@ -20,18 +20,25 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from scipy.special import ndtr
-from structures_bt import COMMISSION, EVERY, IV_MULT, RATE, bars, interval, liquid_names, model_vol, price, skewed_vol
+from structures_bt import EVERY, IV_MULT, RATE, bars, interval, liquid_names, model_vol, price, skewed_vol
+
+from trading_hub.risk.plans import COMM_SIDE
+from trading_hub.stocks.exits import CARD_EXITS
 
 warnings.filterwarnings("ignore")
 CARDS = ("bull_put", "csp", "bull_call", "zebra", "diagonal")
-# name: (IV as a multiple of realised vol, quoted bid-ask as a share of each leg's mid, its floor as a share of the stock price)
-CASES = {"headline": (1.05, .06, .0003),                  # 6% of the mid, at least 3 cents on a $100 stock
-         "tight quotes": (1.05, .03, .0002),              # what structures_bt.py called full cost
-         "IV 10 points lower": (0.95, .06, .0003), "IV 10 points higher": (1.15, .06, .0003)}
+COMM = COMM_SIDE / 100 / 100      # what Bhavik pays per contract and side, as a share of a $100 stock's price
+# name: (IV as a multiple of realised vol, quoted bid-ask as a share of each leg's mid, its floor and the commission per contract
+# and side, both as a share of the stock price). Shares, not dollars: the bars are split-adjusted, so an old price can be a
+# tenth of what the stock really traded at. "$30 stock" shows what the same dollars do to a cheap stock.
+CASES = {"headline": (1.05, .06, .0003, COMM),            # 6% of the mid, at least 3 cents on a $100 stock
+         "tight quotes": (1.05, .03, .0002, COMM),        # what structures_bt.py called full cost
+         "$30 stock": (1.05, .06, .0010, COMM * 100 / 30),
+         "IV 10 points lower": (0.95, .06, .0003, COMM), "IV 10 points higher": (1.15, .06, .0003, COMM)}
 GRID = np.arange(.60, 1.45, .005)                         # strikes, as a share of the stock price
 
 
-def chain(S: float, atm: float, day: pd.Timestamp, spread: tuple[float, float], settings: dict) -> dict:
+def chain(S: float, atm: float, day: pd.Timestamp, spread: tuple, settings: dict) -> dict:
     """The chain the cards are built from, in the hub's own row format. Expiries are the real Fridays."""
     from trading_hub.stocks import options_data as OD
     fridays = [d.date().isoformat() for d in pd.date_range(day, periods=26, freq="W-FRI")]
@@ -53,16 +60,15 @@ def chain(S: float, atm: float, day: pd.Timestamp, spread: tuple[float, float], 
 
 
 def exits(st, support: float | None) -> dict:
-    """The card's own rule. `out`: days left on the short leg. The diagonal is one short-call cycle, then closed: no rolls."""
-    if st.key in ("bull_put", "csp"):
-        return {"out": 7, "below": next(lg.strike for lg in st.legs if lg.qty < 0), "tp": .5 * -st.net_mid}
-    stop = {"support": support} if support and support < st.spot else {}
-    if st.key == "bull_call":
-        return {"out": 21, "tp": .6 * st.max_profit, **stop}
-    return {"out": 21, **stop} if st.key == "zebra" else {"out": 7, "sl": .37 * st.net_mid, **stop}
+    """The hub's one exit definition for the card (stocks/exits.CARD_EXITS), the same one the signal log's paper trades close
+    by. `out`: days left on the short leg. The diagonal is one short-call cycle, then closed: no rolls."""
+    x = CARD_EXITS[st.key]
+    line = next(lg.strike for lg in st.legs if lg.qty < 0) if x["below"] == "the short strike" else support if support and support < st.spot else None
+    return {"out": x["time_dte"], **({"tp": x["tp_of_max_profit"] / 100 * st.max_profit} if "tp_of_max_profit" in x else {}),
+            **({"sl": -x["stop"] / 100 * st.net_mid} if "stop" in x else {}), **({"below": line} if line is not None else {})}
 
 
-def follow(st, X: dict, C, O, atm, cal, e: int, spread: tuple[float, float]):
+def follow(st, X: dict, C, O, atm, cal, e: int, spread: tuple):
     """(% of the money at risk after costs, at mid, days held, the same trade closed at the next open) or None."""
     last = min(lg.dte for lg in st.legs) - X["out"]
     j = np.arange(e, min(len(C) - 1, e + 130))
@@ -75,12 +81,11 @@ def follow(st, X: dict, C, O, atm, cal, e: int, spread: tuple[float, float]):
         return [price(S, lg.strike, (lg.dte - days) / 365, vol, lg.right) for lg in st.legs]
 
     def crossing(mids, S):                                # half the bid-ask on every leg, plus commission
-        return sum(abs(lg.qty) * (min(max(spread[0] * m, spread[1] * S) / 2, m) + COMMISSION * S) for lg, m in zip(st.legs, mids))
+        return sum(abs(lg.qty) * (min(max(spread[0] * m, spread[1] * S) / 2, m) + spread[2] * S) for lg, m in zip(st.legs, mids))
 
     pnl = sum(lg.qty * v for lg, v in zip(st.legs, legs_at(C[j], dd, atm[j]))) - st.net_mid
     hit = np.zeros(len(j), bool)
     if "below" in X: hit |= C[j] < X["below"]
-    if "support" in X: hit |= C[j] < X["support"]
     if "tp" in X: hit |= pnl >= X["tp"]
     if "sl" in X: hit |= pnl <= -X["sl"]
     z = int(np.argmax(hit)) if hit.any() else len(j) - 1
@@ -145,7 +150,8 @@ if __name__ == "__main__":
     print(f"{df.t.nunique()} names, {df.date.min().date()} to {df.date.max().date()}, {looks:,} looks. Average % of the money at risk per trade "
           "(cash-secured put: % of the strike).")
     for case in CASES:
-        print(f"\n{case}: IV {CASES[case][0]} x realised, bid-ask {100 * CASES[case][1]:g}% of each leg, at least {100 * CASES[case][2]:g}% of the stock")
+        print(f"\n{case}: IV {CASES[case][0]} x realised, bid-ask {100 * CASES[case][1]:g}% of each leg, at least {100 * CASES[case][2]:g}% of the stock, "
+              f"commission {100 * CASES[case][3]:.4f}% of the stock per contract and side (${COMM_SIDE:.2f} at ${COMM_SIDE / 100 / CASES[case][3]:.0f}). Take and Watch cards.")
         print(table(df[df.case == case], looks).to_string(index=False))
     head = df[df.case == "headline"]
     print("\nheadline, only the cards whose bid-ask passes the hub's gate (PASS: what the list calls Take)")

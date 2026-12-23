@@ -14,6 +14,30 @@ export const PAGE_VIEWS: Record<string, string[]> = {
   "book/stocks": ["stocks/held-plans"],
   "ideas/desk": ["desk/live-positions"],
 };
+/** The other views a page is made of: nothing read from an account, but an empty list still has to say why. */
+const OTHER_VIEWS: Record<string, string[]> = {
+  "today/check": ["decision", "session/check"], "today/events": ["desk/heads"], "ideas/index": ["index/pick"], "ideas/stocks": ["stocks/ideas"],
+  "ideas/market": ["market/regime", "market/term"], "ideas/rules": ["desk/playbooks"], "review/": ["review/journal"],
+};
+const VIEW_NAME: Record<string, string> = {
+  pnl: "today's P&L", risk: "Greeks and margin", "risk/trades": "open trades", "risk/plans": "exit plans", "risk/capital": "capital use", "risk/book": "the what-if",
+  "risk/book?days=7": "the 7-day what-if", "stocks/held-plans": "held stocks", "desk/live-positions": "Desk positions", decision: "the verdict", "session/check": "the checks",
+  "desk/heads": "events", "index/pick": "Index candidates", "stocks/ideas": "stock ideas", "market/regime": "the market regime", "market/term": "the VIX curve",
+  "desk/playbooks": "the playbooks", "review/journal": "the journal",
+};
+
+/** What this page can't show, in words, with the hub's own reason: "Missing: open trades, exit plans (the hub is showing its
+ *  demo book, not yours)". Null when everything came. An empty list alone would read as "you hold nothing". */
+export function lostLine(d: J, page: string): string | null {
+  const views = [...new Set([...(PAGE_VIEWS[page] ?? []), ...(OTHER_VIEWS[page] ?? [])])].filter((v) => typeof d?.missing?.[v] === "string");
+  if (!views.length) return null;
+  const why = [...new Set(views.map((v) => d.missing[v] as string))];
+  return `Missing: ${views.map((v) => VIEW_NAME[v] ?? v).join(", ")} (${why[0]}${why.length > 1 ? ", and other reasons: tap the time above" : ""})`;
+}
+/** The text for an empty list: `fine` only when the view it is made from really came. */
+export const emptyText = (d: J, view: string, fine: string): string =>
+  typeof d?.missing?.[view] === "string" ? `Not known: ${d.missing[view]}.` : fine;
+
 const LAG_MIN = 90;   // the hub reads TWS every few minutes: a reading this much older than the copy isn't current
 
 export type AsOf = { at: string | null; kept: boolean; late: boolean; why: string | null; lost: string[] };
@@ -30,6 +54,20 @@ export function asOf(d: J, page: string): AsOf | null {
   const why = kept.map((v) => d.kept?.why?.[v]).find(Boolean) ?? lost.map((v) => d.missing[v]).find(Boolean) ?? null;
   return { at, kept: kept.length > 0, late, why, lost };
 }
+
+// ---------------------------------------------------------------- a held trade's exit rules
+/** The PC judged a trade's rules when it wrote the copy; the phone may show it hours later. Rules about P&L then can't be
+ *  checked any more (they need today's option prices), the same as on the PC. Strike rules carry their own date. */
+export function rulesNow(t: J, marksAt: string | null | undefined, d: J, now: number): { checks: J[]; old: string | null } {
+  const list: J[] = Array.isArray(t?.checks) ? t.checks : [];
+  const r = marksAt && !Number.isNaN(Date.parse(marksAt)) ? reading(marksAt, d, now) : null;
+  const old = t?.old ?? (!r ? "the option prices have no time on them" : r.tone === "warn" ? `option prices ${r.text.replace(/^Old: /, "from ")}` : null);
+  if (!old || t?.old) return { checks: list, old };
+  return { old, checks: list.map((c) => (onMarks(c) && c.state !== "missing" ? { ...c, state: "missing", text: `Not checked on today's prices. Before: ${c.text}` } : c)) };
+}
+const onMarks = (c: J) => (c.basis ?? (["profit", "campaign", "roll"].includes(c.id) ? "marks" : "days")) === "marks";   // a copy from an older hub has no basis
+/** Whether a held trade has a rule that fired and still counts. */
+export const firedNow = (t: J, marksAt: string | null | undefined, d: J, now: number): boolean => rulesNow(t, marksAt, d, now).checks.some((c) => c.state === "fired");
 
 // ---------------------------------------------------------------- the US session
 const OPEN = 570, CLOSE = 960;   // 9:30 and 16:00 ET, in minutes
@@ -75,6 +113,8 @@ export function reading(at: string, d: J, now: number): Part {
   return old;
 }
 
+/** "Tue 22", and "15 Dec" once a week has passed: "Tue 15" alone read as this week's (third review, 23 Dec 2026). */
+const closeDay = (day: string, now: number) => { const w = dayWord(day, et(now).day); return w.length === 3 ? `${w} ${Number(day.slice(8, 10))}` : w; };
 const agoWord = (ms: number) => { const m = ms / 60_000; return m < 1.5 ? "just now" : m < 90 ? `${Math.round(m)} min ago` : m < 2160 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
 
 /** The bar's two parts. `read` is null on a page that shows nothing read from a market or an account. */
@@ -87,10 +127,10 @@ export function freshness(d: J, page: string, from: string, err: string | undefi
   if (a) {
     if (!a.at) return { pc, read: a.lost.length ? { text: "Some missing", tone: "warn" } : { text: "Time unknown", tone: "warn" } };
     const r = reading(a.at, d, now);
-    return { pc, read: a.lost.length ? { text: `${r.text}, some missing`, tone: "warn" } : r };
+    return { pc, read: a.lost.length ? { text: r.text, tone: "warn" } : r };
   }
   if (page === "ideas/index") return { pc, read: d?.index?.chain_ts ? { ...reading(d.index.chain_ts, d, now) } : { text: "No quotes read", tone: "warn" } };
   if (page === "ideas/stocks") return { pc, read: d?.stocks?.ideas_at && !Number.isNaN(Date.parse(d.stocks.ideas_at)) ? reading(d.stocks.ideas_at, d, now) : null };
-  if (page === "ideas/market" && d?.market?.term?.date) return { pc, read: { text: `Closes of ${wd(d.market.term.date)} ${Number(d.market.term.date.slice(8, 10))}`, tone: "n" } };
+  if (page === "ideas/market" && d?.market?.term?.date) return { pc, read: { text: `Closes of ${closeDay(d.market.term.date, now)}`, tone: "n" } };
   return { pc, read: null };
 }

@@ -9,6 +9,8 @@ kept KEEP_DAYS days. from: TWS Matcher flex_export.py save_account_files / save_
 from __future__ import annotations
 
 import csv
+import functools
+import hashlib
 import io
 import logging
 import os
@@ -31,7 +33,20 @@ _NAME = re.compile(rf"ONE_import_(?P<acct>.+?)_(?P<day>\d{{8}})(?:_(?P<status>{f
 
 
 def label(alias: str) -> str:
-    return alias.replace(" ", "_").replace("…", "")
+    """The alias as it goes into a file name: letters, digits, "-" and "_" only, so it can't point outside the folder. A
+    name that lost anything but its spaces gets a short mark of the original: two accounts never share a file."""
+    plain = alias.replace(" ", "_").replace("…", "")
+    safe = re.sub(r"[^A-Za-z0-9_-]+", "_", plain).strip("_")
+    clash = safe != plain or not safe or "_" in alias      # "a b" is written a_b, so a name that really has the _ is marked
+    return f"{safe or 'account'}~{hashlib.sha1(alias.encode()).hexdigest()[:4]}" if clash else safe
+
+
+def _date(m: re.Match) -> str | None:
+    """The file's trade date, None when the digits aren't a date (then the file isn't one of ours)."""
+    try:
+        return datetime.strptime(m["day"], "%Y%m%d").date().isoformat()
+    except ValueError:
+        return None
 
 
 def _name(account: str, day: str, status: str) -> str:
@@ -40,6 +55,9 @@ def _name(account: str, day: str, status: str) -> str:
 
 
 def _read(path: Path) -> str | None:
+    """None when there is no such file, or when it is a link: the hub writes none, so it isn't ours and could lead anywhere."""
+    if path.is_symlink():
+        return None
     try:
         with open(path, newline="", encoding="utf-8") as fh:
             return fh.read()
@@ -65,8 +83,9 @@ def _write(folder: Path, account: str, day: str, status: str, text: str) -> None
 
 def _drop(folder: Path, account: str, day: str, keep: str | None = None) -> None:
     for status in STATUSES:
-        if status != keep:
-            (folder / _name(account, day, status)).unlink(missing_ok=True)
+        path = folder / _name(account, day, status)
+        if status != keep and not path.is_symlink():
+            path.unlink(missing_ok=True)
 
 
 def _saved(folder: Path, account: str, day: str) -> tuple[str, str] | None:
@@ -78,6 +97,7 @@ def _saved(folder: Path, account: str, day: str) -> tuple[str, str] | None:
 
 
 def _contracts(text: str) -> dict[tuple, float]:
+    """Quantity per contract and side. ONE's Symbol column is the full OSI symbol: root, expiry, right and strike."""
     out: dict[tuple, float] = defaultdict(float)
     for row in csv.DictReader(io.StringIO(text)):
         out[(row["Symbol"], row["Buy/Sell"])] += abs(float(row["Quantity"]))
@@ -93,7 +113,8 @@ def _save_today(folder: Path, files: list[dict], csv_for, ibkr_errors: bool) -> 
     for f in files:
         account, day = label(f["account"]), f["trade_date"]
         if not f["rows"]:            # ONE rejects a header-only file; every fill of the day was busted
-            _drop(folder, account, day)
+            if not ibkr_errors:      # after a failed request, no fills means nothing was heard, not that there are none
+                _drop(folder, account, day)
             continue
         text, status = csv_for(f["account"]), f["status"]
         if ibkr_errors and status != flex_export.COMPLETE and _saved(folder, account, day) == (flex_export.COMPLETE, text):
@@ -139,7 +160,7 @@ def _prune(folder: Path, today: str) -> None:
     cutoff = (datetime.fromisoformat(today) - timedelta(days=KEEP_DAYS)).strftime("%Y%m%d")
     for p in folder.glob("ONE_import_*.csv"):
         m = _NAME.fullmatch(p.name)
-        if m and m["day"] < cutoff:
+        if m and _date(m) and m["day"] < cutoff and not p.is_symlink():
             p.unlink(missing_ok=True)
 
 
@@ -170,19 +191,25 @@ def save(folder: str | None, *, files: list[dict], csv_for, all_fills: list[dict
         return f"{type(exc).__name__}: {exc}"
 
 
+@functools.lru_cache(maxsize=256)
+def _rows(path: Path, _mtime: int, _size: int) -> int:
+    """Fills in a saved file, read once per version of it: the page asks for the list every few seconds."""
+    return max(0, len((_read(path) or "").splitlines()) - 1)
+
+
 def listing(folder: str | None) -> list[dict]:
     """Saved files, newest trading day first."""
     out = []
     for p in Path(folder).glob("ONE_import_*.csv") if folder else ():
         m = _NAME.fullmatch(p.name)
-        if not m:
+        if not m or not _date(m) or p.is_symlink():
             continue
         try:
-            rows, at = max(0, len((_read(p) or "").splitlines()) - 1), p.stat().st_mtime
+            was = p.stat()
+            rows, at = _rows(p, was.st_mtime_ns, was.st_size), was.st_mtime
         except OSError:
             continue
-        d = m["day"]
-        out.append({"name": p.name, "account": m["acct"].replace("_", " "), "trade_date": f"{d[:4]}-{d[4:6]}-{d[6:]}",
+        out.append({"name": p.name, "account": m["acct"].split("~")[0].replace("_", " "), "trade_date": _date(m),
                     "status": m["status"] or flex_export.COMPLETE, "rows": rows,
                     "saved_at": datetime.fromtimestamp(at, timezone.utc).isoformat()})
     out.sort(key=lambda f: f["account"])

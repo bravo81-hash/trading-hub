@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { day, greek, money, num, pct, pnl, signClass } from "../ui/fmt";
+import { emptyText, firedNow, rulesNow } from "./asof";
 import { Chart, css } from "./chart";
 import type { J } from "./data";
 import { ago, arr, isNum, lots, obj, short, tradeTitle } from "./h";
@@ -119,8 +120,8 @@ function Trades({ d, wide, onNote, flagged }: P) {
   const list = (
     <div className="col fill">
       <div className="rowx"><Pills value={acct} on={setAcct} options={accts.map((a) => ({ id: a, label: a }))} />
-        <span className="dim tiny">{shown.length} trades · {pnl(shown.reduce((s, t) => s + (t.pnl_now ?? 0), 0))}</span></div>
-      <Paged items={shown} rowH={74} render={(t) => <TradeRow key={t.id} t={t} sel={t.id === sel} flag={flagged.has(t.id)} onClick={() => setSel(t.id)} />} empty="No trades in the PC copy." />
+        <span className="dim tiny">{ts.length > 0 && <>{shown.length} trades · {pnl(shown.reduce((s, t) => s + (t.pnl_now ?? 0), 0))}</>}</span></div>
+      <Paged items={shown} rowH={74} render={(t) => <TradeRow key={t.id} t={t} sel={t.id === sel} flag={flagged.has(t.id)} onClick={() => setSel(t.id)} />} empty={emptyText(d, "risk/trades", "No open trades.")} />
     </div>
   );
   if (wide) return <div className="split">{list}<Card title={cur ? cur.name : "Pick a trade"} grow>{cur && <TradeDetail t={cur} onNote={onNote} flagged={flagged} />}</Card></div>;
@@ -196,7 +197,7 @@ function WhatIf({ d, wide }: P) {
         yAxis: { type: "category", data: ivs.map((x: J) => x.label) },
         visualMap: { show: false, min: -m, max: m, inRange: { color: [css("--red"), css("--panel2"), css("--green")] } },
         series: [{ type: "heatmap", data: cells, label: { show: true, fontSize: 10, color: css("--text"), formatter: (p: J) => (Math.abs(p.value[2]) >= 1000 ? `${(p.value[2] / 1000).toFixed(1)}k` : Math.round(p.value[2])) } }],
-      }} /> : <div className="pempty">No what-if grid in the PC copy.</div>}
+      }} /> : <div className="pempty">{emptyText(d, "risk/book", "No what-if grid in the PC copy.")}</div>}
     </Card>
   );
   const tiles = (
@@ -228,22 +229,29 @@ function Ladder({ r }: { r: J }) {
   );
 }
 
+const CLOSE_WORD: Record<string, string> = { early: "before the close", undated: "time unknown", forming: "today, still open" };
 const RULE_TONE: Record<string, string> = { fired: "act", soon: "warn", ok: "n", missing: "n" };
 const prices = (xs: unknown) => (arr(xs).length ? arr(xs).map((x) => num(x as unknown as number, arr(xs).length > 1 ? 0 : 2)).join(" / ") : null);
 
 /** One held trade: P&L and breakeven with past rolls in, then the hub's exit rules, fired ones first. */
-function Stand({ t }: { t: J }) {
-  const be = prices(t.breakeven), open = prices(t.breakeven_open);
+function Stand({ t, d }: { t: J; d: J }) {
+  const be = prices(t.breakeven), open = prices(t.breakeven_open), none = t.breakeven_none;
+  const { checks, old } = rulesNow(t, d.stocks?.marks_at, d, Date.now());
+  const model = t.breakeven_model ? (old ? "model, old volatility" : "model") : undefined;
   return (
     <div className="stand">
       <div className="tr-top"><b>{t.shape}</b><span className="dim tiny">{t.account} · {num(t.dte)} days left{isNum(t.long_dte) ? `, long leg ${num(t.long_dte)}` : ""}</span></div>
+      {t.legs && <div className="dim tiny">{t.legs}</div>}
       <div className="stats3">
-        <Stat k="Total P&L" v={pnl(t.pnl)} cls={signClass(t.pnl)} sub={isNum(t.pnl_pct) ? `${pct(t.pnl_pct, true, 0)} of margin` : undefined} />
+        <Stat k="Total P&L" v={pnl(t.pnl)} cls={signClass(t.pnl)} sub={old && isNum(t.pnl) ? "old prices" : isNum(t.pnl_pct) ? `${pct(t.pnl_pct, true, 0)} of margin` : undefined} />
         <Stat k="Already realised" v={pnl(t.realised)} cls={signClass(t.realised)} />
-        <Stat k="Breakeven" v={be} sub={be && open && be !== open ? `${open} before rolls` : undefined} />
+        <Stat k="Breakeven" v={none ? none.short : be} sub={none ? undefined : be && open && be !== open ? `${open} before rolls` : model} />
       </div>
+      {none && <div className="dim tiny">{none.text}.</div>}
+      {!none && !be && !t.why && <div className="dim tiny">No breakeven: the later leg has no TWS volatility.</div>}
       {t.why && <div className="am tiny">No P&L: {t.why}.</div>}
-      <ul className="rules">{arr(t.checks).map((c) => <li key={c.id}><Dot t={RULE_TONE[c.state]} /><span>{c.text}</span></li>)}</ul>
+      {old && <div className="am tiny">Profit rules not checked: {old}.</div>}
+      <ul className="rules">{checks.map((c) => <li key={c.id}><Dot t={RULE_TONE[c.state]} /><span>{c.text}</span></li>)}</ul>
     </div>
   );
 }
@@ -256,10 +264,11 @@ export function HeldSheet({ r, d, onNote, flagged }: { r: J; d: J; onNote: P["on
   return (
     <div className="col">
       <div className="rowx"><Chip t={r.status}>{r.label ?? r.status}</Chip><span className="dim tiny">{r.why}</span></div>
+      {r.early && <div className="am tiny">{r.early}</div>}
       <Pills value={tab} on={setTab} options={[{ id: "stand", label: "Where it stands" }, { id: "warn", label: "Warnings", n: warns.length }]} />
       {tab === "stand" && <>
         {ts.length > 1 && <Pills value={String(ts.indexOf(t))} on={(v) => setK(Number(v))} options={ts.map((x, i) => ({ id: String(i), label: x.shape }))} />}
-        {t ? <Stand t={t} /> : <div className="pempty">{d.stocks?.trades_why ?? "No open option trade on this ticker in the ONE report."}</div>}
+        {t ? <Stand t={t} d={d} /> : <div className="pempty">{d.stocks?.trades_why ?? "No open option trade on this ticker in the ONE report."}</div>}
         {t && <div className="dim tiny">The hub's own rules, judgement not backtested{d.stocks?.marks_at ? ` · prices ${ago(d.stocks.marks_at)}` : ""}{t.delayed ? ", not live" : ""}</div>}
       </>}
       {tab === "warn" && (warns.length ? <ul className="rules">{warns.map((w, i) => <li key={i}><Dot t={w.level === "missing" ? "n" : "act"} /><span>{w.text}</span></li>)}</ul>
@@ -277,7 +286,7 @@ function Stocks({ d, wide, onNote, flagged }: P) {
   const order: Record<string, number> = { act: 0, review: 1, hold: 2 };
   rows.sort((a, b) => (order[a.status] ?? 3) - (order[b.status] ?? 3));
   const cur = rows.find((r) => r.ticker === sel);
-  const fired = (r: J) => arr(r.trades).filter((t) => t.state === "fired").length;
+  const fired = (r: J) => arr(r.trades).filter((t) => firedNow(t, d.stocks?.marks_at, d, Date.now())).length;
   const warns = (r: J) => arr(r.flags).length + arr(r.warnings).filter((w) => w.level === "warn").length;
   const counts = Object.entries(obj(d.stocks?.held_counts)).filter(([k]) => k !== "warn" && k !== "rules");
   return (
@@ -285,7 +294,7 @@ function Stocks({ d, wide, onNote, flagged }: P) {
       <div className="rowx">{counts.map(([k, v]) => <Chip key={k} t={k}>{k} {String(v)}</Chip>)}<span className="dim tiny">{d.stocks?.held_at ?? ""}</span></div>
       <Paged items={rows} rowH={wide ? 96 : 104} cols={wide ? 2 : 1} render={(r) => (
         <div key={r.ticker} className={`srow s-${r.status}`} role="button" onClick={() => setSel(r.ticker)}>
-          <div className="tr-top"><b>{flagged.has(r.ticker) && <span className="flagged">⚑</span>}{r.ticker}</b><Chip t={r.status}>{r.label ?? r.status}</Chip><span className="num">{num(r.close, 2)}</span></div>
+          <div className="tr-top"><b>{flagged.has(r.ticker) && <span className="flagged">⚑</span>}{r.ticker}</b><Chip t={r.status}>{r.label ?? r.status}</Chip><span className="num">{num(r.close, 2)}{CLOSE_WORD[r.close_kind] && <span className={`tiny ${r.close_kind === "forming" ? "dim" : "am"}`}> {CLOSE_WORD[r.close_kind]}</span>}</span></div>
           <Ladder r={r} />
           <div className="sfoot">
             {fired(r) > 0 && <Chip t="act">Rule fired</Chip>}
@@ -293,7 +302,7 @@ function Stocks({ d, wide, onNote, flagged }: P) {
             <span className={`dim tiny ${fired(r) || warns(r) ? "one" : "clamp2"}`}>{arr(r.structures).join(", ")} · {r.why}</span>
           </div>
         </div>
-      )} empty="No held stock or ETF positions in the PC copy." />
+      )} empty={emptyText(d, "stocks/held-plans", "No held stock or ETF positions.")} />
       <div className="dim tiny">{d.stocks?.held_basis ?? ""}</div>
       <Sheet open={!!cur} onClose={() => setSel(null)} title={cur?.ticker ?? ""}>{cur && <HeldSheet key={cur.ticker} r={cur} d={d} onNote={onNote} flagged={flagged} />}</Sheet>
     </div>

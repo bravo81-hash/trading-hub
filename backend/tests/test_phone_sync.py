@@ -354,6 +354,84 @@ def test_the_copy_goes_out_whatever_is_wrong_with_the_kept_rows(monkeypatch):
     assert out["trades"][0]["name"] == "T1" and "not kept" in out["missing"]["risk/trades"]     # today's reading still goes out
 
 
+# ------------------------------------------------------------------ 23 Dec 2026, third review, brief 2
+def _put_kept(path, at, body):
+    """A row as an older hub wrote it, before kept readings were checked."""
+    st = service._db()
+    with st.lock:
+        st.con.execute("INSERT OR REPLACE INTO phone_kept(path, at, body) VALUES(?,?,?)", (path, at, body if isinstance(body, str) else json.dumps(body)))
+        st.con.commit()
+
+
+def _demo_views():
+    """Every TWS-fed view as the hub's demo book writes it; the marker must be nowhere in the copy."""
+    trades = [{"trade": {"id": "D:1", "name": "DEMO-MARK"}, "xs": []}]
+    v = _copy(_live()[0])
+    for p in ("risk/trades", "risk/plans", "risk/book", "risk/book?days=7", "risk/capital", "desk/live-positions"):
+        v[p] = {"status": "ok", "demo": True, "source": "demo: c3_book.json", "as_of": v["risk/trades"]["as_of"], "trades": trades, "rows": trades}
+    v["risk"]["result"].update(source="demo: c3_book.json", book={"nav": 987654})
+    v["pnl"]["today"].update(source="demo: c3_book.json", accounts={"MGN": {"nav": 987654}})
+    return v
+
+
+def test_a_demo_or_undated_row_kept_by_an_older_hub_never_stands_in():
+    from datetime import UTC, datetime
+    _fresh_kept()
+    now = datetime.now(UTC).isoformat(timespec="seconds")
+    good = _live()[0]["risk/trades"]
+    for body in ({**good, "demo": True}, {**good, "source": "demo: c3_book.json"}, {k: x for k, x in good.items() if k != "as_of"}):
+        _put_kept("risk/trades", now, body)
+        out = payload.shape(service.keep_last(_copy(RESTARTED)))
+        assert out["trades"] == [] and out["kept"] is None and "risk/trades" not in out["read_at"]
+        assert "kept reading" in out["missing"]["risk/trades"]
+
+
+def test_the_four_days_count_from_the_readings_own_time_not_the_rows():
+    from datetime import UTC, datetime
+    _fresh_kept()
+    _put_kept("risk/trades", datetime.now(UTC).isoformat(timespec="seconds"), _live(5)[0]["risk/trades"])
+    out = payload.shape(service.keep_last(_copy(RESTARTED)))
+    assert out["trades"] == [] and out["kept"] is None and "over 4 days old" in out["missing"]["risk/trades"]
+    first, at = _live(2)
+    _put_kept("risk/trades", datetime.now(UTC).isoformat(timespec="seconds"), first["risk/trades"])
+    assert payload.shape(service.keep_last(_copy(RESTARTED)))["read_at"]["risk/trades"] == at
+
+
+def test_the_demo_book_goes_nowhere_when_the_kept_rows_or_the_database_fail(monkeypatch):
+    import sqlite3
+    from types import SimpleNamespace
+    _fresh_kept()
+    for p in payload.TWS_FED:
+        _put_kept(p, "2026-12-22T00:00:00+00:00", "{broken")
+    st = service._db()
+
+    class Locked:
+        def execute(self, *a):
+            raise sqlite3.OperationalError("database is locked")
+    broken = SimpleNamespace(lock=st.lock, con=Locked())
+    for db in (st, broken):
+        monkeypatch.setattr(service, "_db", lambda db=db: db)
+        out = payload.shape(service.keep_last({**_demo_views(), "market/term": {"date": "2026-12-22"}}))
+        text = json.dumps(out)
+        assert "DEMO-MARK" not in text and "987654" not in text
+        for p in ("risk", "risk/trades", "risk/plans", "desk/live-positions", "pnl"):
+            assert "demo book" in out["missing"][p], p
+        assert out["market"]["term"]["date"] == "2026-12-22"            # the other screens still go out
+
+
+def test_the_phone_copy_itself_refuses_anything_that_says_demo():
+    out = payload.shape({"stocks/ideas": {"status": "ok", "demo": True, "at": "2026-12-22 10:00", "rows": [{"ticker": "DEMO-MARK"}]}})
+    assert out["stocks"]["ideas"] == [] and "demo data" in out["missing"]["stocks/ideas"]
+
+
+def test_the_demo_books_limits_are_not_his():
+    from trading_hub.session import check as C
+    acct = {"label": "MGN", "over": False, "stress": {"pct": 5, "limit": 10, "move": 5}}
+    assert C.limits({"status": "ok", "accounts": [acct]}, "MGN")["state"] == "ok"
+    x = C.limits({"status": "ok", "demo": True, "accounts": [acct]}, "MGN")
+    assert x["state"] == "missing" and "demo book" in x["sub"]
+
+
 def test_a_view_that_keeps_failing_is_not_asked_for_every_cycle(monkeypatch):
     calls = []
     monkeypatch.setattr(service, "_get", lambda paths: calls.append(list(paths)) or {p: {"missing": "HTTP 500"} if p == "market/breadth" else {"ok": 1} for p in paths})

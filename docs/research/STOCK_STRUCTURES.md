@@ -9,23 +9,28 @@ second decimal.
 **Read this first (23 Dec 2026).** The table under "Result" opened every shape every fifth day, at a cost that turned out too
 kind. Replaying the cards exactly as the hub offers them, at normal bid-ask widths, changes the picture:
 
-| Card | Shown on | After costs | 95% range | All fills at mid | Tight quotes (3%) | First table |
-|---|---|---|---|---|---|---|
-| **Cash-secured put** (% of the strike) | 18% of looks | **+0.42%** | 0.20 to 0.60 | +0.54% | +0.47% | +0.23% |
-| **Bull put spread** | 27% | **+0.8%** | -0.3 to 1.8 | +2.3% | +1.4% (0.3 to 2.4) | +0.9% |
-| **ZEBRA** | 3% | **+2.3%** | -4.4 to 9.6 | +13.4% | +7.9% (0.8 to 15.7) | +5.2% |
-| **Call diagonal** (one short call, no rolls) | 20% | **-4.5%** | -6.9 to -2.5 | +3.7% | -0.4% (-2.9 to 1.7) | +1.0% |
-| **Bull call spread** | 38% | **-9.5%** | -14.9 to -4.8 | +8.8% | -1.5% (-7.4 to 3.8) | +4.0% |
+| Card | Shown on | After costs | 95% range | All fills at mid | Tight quotes (3%) | $30 stock | First table |
+|---|---|---|---|---|---|---|---|
+| **Cash-secured put** (% of the strike) | 17% of looks | **+0.43%** | 0.20 to 0.60 | +0.57% | +0.49% (0.26 to 0.65) | +0.32% (0.10 to 0.49) | +0.23% |
+| **Bull put spread** | 27% | **+0.4%** | -0.7 to 1.4 | +2.4% | +1.0% (-0.1 to 2.0) | -1.1% (-2.2 to -0.1) | +0.9% |
+| **ZEBRA** | 3% | **0.0%** | -6.5 to 6.1 | +11.5% | +5.5% (-1.4 to 12.0) | -1.9% (-8.4 to 4.2) | +5.2% |
+| **Call diagonal** (one short call, no rolls) | 21% | **-4.8%** | -7.0 to -2.9 | +3.9% | -0.7% (-3.0 to 1.5) | -6.8% (-8.8 to -4.7) | +1.0% |
+| **Bull call spread** | 38% | **-11.8%** | -16.9 to -7.3 | +8.1% | -4.0% (-9.7 to 0.8) | -18.1% (-23.1 to -13.7) | +4.0% |
 
+- **Run again the same day with the commission Bhavik really pays:** US$1.36 per contract and side, where the first run used the
+  equal of US$0.50 on a $100 stock. The bull put went from +0.8% to +0.4%, ZEBRA from +2.3% to 0.0%, the diagonal from -4.5% to
+  -4.8%, the bull call from -9.5% to -11.8%; the cash-secured put did not move.
+- **Most of ZEBRA's drop is not commission.** At the mid, where no cost counts, it fell from +13.4% to +11.5%, because the second
+  run looked on slightly different days. Two points either way is what its numbers are worth.
 - "After costs" crosses a bid-ask of 6% of each leg's price, at least 3 cents on a $100 stock, in and out. On the recorded
   chains (23 Nov 2026) QQQ was 1-4% wide, NVDA 3-10%, a mid cap (INSM) 12-58%. So 3% is an index ETF, 6% a big stock.
 - **The bull call spread and the diagonal are only as good as the fill.** The bull call gives back its whole edge when you
-  give up about half of the bid-ask. That was true in 2018-21 and in 2022-26.
+  give up about a third of a 6% bid-ask. That was true in 2018-21 and in 2022-26.
 - **The cash-secured put is the only card whose range stays above zero** at every cost and IV setting. It is small.
-- **The bull put spread made its money before 2022:** +2.2% to 2021, 0.0% since. With option prices 10% cheaper than assumed
-  it makes +0.1%, 10% dearer +1.4%.
-- Per 30 days held: ZEBRA +2.7%, bull put +2.0%, cash-secured put +1.1%, diagonal -7.0%, bull call -10.2%.
-- Closing at the next morning's open instead of that day's close changes no sign. Raw output with every case, chart state and IV
+- **The bull put spread made its money before 2022:** +1.7% to 2021, -0.3% since. With option prices 10% cheaper than assumed
+  it loses 0.3%, 10% dearer it makes +1.2%. On a $30 stock it loses, with its whole range below zero.
+- Per 30 days held: cash-secured put +1.15%, bull put +1.11%, ZEBRA 0.00%, diagonal -7.35%, bull call -12.60%.
+- Closing at the next morning's open instead of that day's close changes no verdict. Raw output with every case, chart state and IV
   regime: `research/structures_bt/card_exact.txt`.
 - Not in it: earnings, real skew and term structure (the diagonal needs them most), names that died.
 

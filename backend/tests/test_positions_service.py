@@ -137,15 +137,15 @@ def test_import_file_served_and_refused_when_stale(monkeypatch, kv):
     res = cycle(StubIB(fills=[fill("e.1.01.01", "BOT", 1.0, 7300.0)]), kv)
     st.extras["positions"] = res
     # captured at NOW (Aug 2026): far older than 10 minutes -> refused
-    assert client.get("/api/positions/import/MGN.csv").status_code == 409
+    assert client.get("/api/positions/import/MGN.csv", headers={"X-Hub-Token": security.TOKEN}).status_code == 409
     res["_raw"]["captured_at"] = datetime.now(timezone.utc).isoformat()
-    r = client.get("/api/positions/import/MGN.csv")
+    r = client.get("/api/positions/import/MGN.csv", headers={"X-Hub-Token": security.TOKEN})
     assert r.status_code == 200
     lines = r.text.strip().splitlines()
     assert lines[0].startswith("DateTime,Buy/Sell")
     assert "SPXW  260904P07300000" in lines[1]
     assert 'ONE_import_MGN_20260820.csv' in r.headers["content-disposition"]
-    assert client.get("/api/positions/import/SMSF.csv").status_code == 404
+    assert client.get("/api/positions/import/SMSF.csv", headers={"X-Hub-Token": security.TOKEN}).status_code == 404
 
 
 def test_empty_commission_report_is_pending_not_zero(kv):

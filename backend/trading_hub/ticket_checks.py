@@ -2,7 +2,8 @@
 
 Nothing here decides anything new. Each line runs the rule `tickets.create` and `tickets.confirm` will run (or the shared
 verdict), so a red line is a ticket that would be refused, and he sees it before he presses. State: ok · warn · stop ·
-missing. `missing` is "the hub could not check this", never a pass. Read-only: no order code here.
+missing · info. `missing` is "the hub could not check this", never a pass; the page asks for one tick when a line is warn or
+missing, and `info` is a fact with no rule behind it. Read-only: no order code here.
 """
 from __future__ import annotations
 
@@ -10,8 +11,10 @@ from datetime import datetime
 
 from trading_hub import ticket_prices, tickets
 from trading_hub.core import clock, smsf
+from trading_hub.stocks import cash
+from trading_hub.stocks import trade_stand as T  # noqa: N812
 
-OK, WARN, STOP, MISSING = "ok", "warn", "stop", "missing"
+OK, WARN, STOP, MISSING, INFO = "ok", "warn", "stop", "missing", "info"
 
 
 def _line(cid: str, label: str, state: str, text: str) -> dict:
@@ -28,15 +31,16 @@ def _prices(settings: dict, prices: dict, closing: bool) -> dict:
     return _line("prices", "Prices", OK, prices["text"])
 
 
-def _clash(settings: dict, account: str, symbol: str, combos: list[dict], positions: dict | None, closing: bool, lots: int) -> dict:
+def _clash(settings: dict, account: str, symbol: str, combos: list[dict], positions: dict | None, closing: bool, lots: int,
+           others: list[dict]) -> dict:
     label = "You hold it" if closing else "Clash with open trades"
-    chk = tickets.clash_check(settings, account, symbol, combos, positions, closing, lots)
+    chk = tickets.clash_check(settings, account, symbol, combos, positions, closing, lots, others=others)
     if chk["status"] == "not_checked":
         return _line("clash", label, MISSING, "IBKR positions have not been read yet")
     if why := tickets.positions_problem(settings, positions, account):
         return _line("clash", label, WARN, f"{why}: refresh positions before you confirm")
     if closing:
-        return _line("clash", label, OK, f"{account} holds every leg at IBKR")
+        return _line("clash", label, OK, f"{account} holds every leg at IBKR, and no other ticket closes it")
     if chk["flags"]:
         return _line("clash", label, WARN, "; ".join(chk["flags"][:2]))
     return _line("clash", label, OK, f"no strike shared with {account}'s open {symbol} trades")
@@ -48,11 +52,25 @@ def _verdict(warning: dict | None) -> dict:
     return _line("verdict", "Hub's verdict", WARN if warning["level"] == "stand_aside" else MISSING, warning["text"])
 
 
-def _exit(source: str, symbol: str, strategy: str, combos: list[dict]) -> dict | None:
-    """How the hub will tell him to leave this trade (the trade card its Exit plan will use). None for stocks, whose exit
-    is on the idea itself."""
+_SHORT_PUT = (f"take {T.PUT_TAKE}% of the credit; close or roll out when the stock closes through the short strike; "
+              f"out by {T.PUT_DTE} days to expiry")
+STOCK_EXITS = {   # the rules Held & rolls will check once he holds it (stocks/trade_stand.py)
+    "bull_call": f"take {T.SPREAD_TAKE[0]}-{T.SPREAD_TAKE[1]}% of the maximum; out before the last {T.TIME_DTE} days",
+    "zebra": f"exit on a close below support, or at about {T.TIME_DTE} days to expiry",
+    "csp": _SHORT_PUT, "bull_put": _SHORT_PUT,
+    "diagonal": (f"roll the short call at {T.ROLL_LEFT[0]}-{T.ROLL_LEFT[1]}% of its price or {T.ROLL_DTE[0]}-{T.ROLL_DTE[1]} days; "
+                 f"take +{T.CAMPAIGN_TAKE[0]}-{T.CAMPAIGN_TAKE[1]}% of the long call's cost, stop at {T.CAMPAIGN_STOP}%".replace("-30", "−30")),
+}
+
+
+def _exit(source: str, symbol: str, strategy: str, combos: list[dict]) -> dict:
+    """How the hub will tell him to leave this trade: the trade card its Exit plan will use, or the stock structure's rules."""
     if source != "index":
-        return None
+        if strategy in STOCK_EXITS:
+            return _line("exit", "Exit plan", OK, f"{STOCK_EXITS[strategy]} (judgement)")
+        if strategy in ("itm_diag", "bear_ir"):
+            return _line("exit", "Exit plan", INFO, "its exit rules are on its own card; Held & rolls doesn't check them")
+        return _line("exit", "Exit plan", MISSING, "no exit rules for this structure: the hub won't plan its exit")
     from trading_hub.review import signals
     if strategy not in signals.INDEX_CARDS:
         return _line("exit", "Exit plan", MISSING, "no trade card for this strategy: the hub won't plan its exit")
@@ -80,7 +98,10 @@ def rows(st, body: dict, prices: dict, warning: dict | None, money: dict | None)
     except tickets.TicketError as e:
         return [*out, _line("legs", "Legs", STOP, str(e))]
     try:
-        out.append(_clash(s, account, symbol, combos, st.extras.get("positions"), closing, tickets.lots_of(body)))
+        held = st.extras.get("positions")
+        with st.lock:
+            others = tickets.others(st.con, s, account, (held or {}).get("captured_at")) if closing else []
+        out.append(_clash(s, account, symbol, combos, held, closing, tickets.lots_of(body), others))
     except tickets.TicketError as e:
         out.append(_line("clash", "You hold it" if closing else "Clash with open trades", STOP, str(e)))
     if smsf.is_smsf(account) and not closing:
@@ -90,15 +111,16 @@ def rows(st, body: dict, prices: dict, warning: dict | None, money: dict | None)
         except tickets.TicketError as e:
             out.append(_line("smsf", "SMSF rules", STOP, str(e)))
     if money:
-        short = money["level"] == "short"
-        out.append(_line("cash", "Cash behind it", OK if money["level"] == "ok" else MISSING if not short else STOP if smsf.is_smsf(account) else WARN, money["text"]))
+        why = cash.problem(account, money)
+        out.append(_line("cash", "Cash behind it" if smsf.is_smsf(account) else "Sold on margin",
+                         STOP if why else {"ok": OK, "short": WARN}.get(money["level"], MISSING), why or money["text"]))
     if closing:
         return out
     try:
         leave = _exit(source, symbol, str(body.get("strategy") or ""), combos)
     except (ValueError, KeyError, TypeError) as e:   # an odd expiry must not hide the other lines
         leave = _line("exit", "Exit plan", MISSING, f"could not be worked out: {e}"[:120])
-    return [*out, *([leave] if leave else []), _verdict(warning)]
+    return [*out, leave, _verdict(warning)]
 
 
 def first_stop(lines: list[dict]) -> str | None:
