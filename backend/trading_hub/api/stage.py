@@ -1,6 +1,8 @@
 """Stage routes (J1, hub side). Tickets only: the staging process (client 77) places them, never this server."""
 from __future__ import annotations
 
+import math
+
 from fastapi import APIRouter, Body, Depends, HTTPException
 
 from trading_hub import snapshot, state, ticket_checks, ticket_prices, tickets
@@ -87,21 +89,48 @@ def _nav(st, account: str) -> float | None:
     return index_service.nav_min(st, account) if account in ((st.extras.get("risk") or {}).get("per_account") or {}) else None
 
 
+def _waiting(st, book: dict, account: str) -> list[tuple[int, str, float]]:
+    """[(id, STRATEGY, US$ it can lose)] for today's other new trades on Stage or in TWS that the book doesn't show yet,
+    at their own limits and by the caps' own measure (limits.worst): two trades sent in one session must not each be
+    checked as if the other weren't there."""
+    held = {(str(t.get("underlying") or "").upper(), str(lg["expiry"])[:10].replace("-", ""), float(lg["strike"]), lg["right"], float(lg["qty"]) > 0)
+            for t in book.get("trades") or [] if t.get("account") == account for lg in t["legs"]}
+    out = []
+    with st.lock:
+        rows = tickets.others(st.con, st.settings, account)
+    for r in rows:
+        legs = [(lg["expiry"], float(lg["strike"]), lg["right"], lg["left"] if lg["qty"] > 0 else -lg["left"]) for lg in r["legs"]]
+        if r["closing"] or all((r["symbol"], e, k, right, q > 0) in held for e, k, right, q in legs):
+            continue
+        pos: dict = {}
+        for e, k, right, q in legs:
+            pos[(e, k, right)] = pos.get((e, k, right), 0.0) + q
+        out.append((r["id"], str(r["strategy"] or "").upper(), math.inf if limits.uncapped(pos) else -min(limits.worst(pos, -r["cost"]), 0.0)))
+    return out
+
+
 def _room(st, body: dict) -> list[dict]:
-    """Your worst-case caps this trade counts towards (risk/limits.py): [{name, used, cap}] in % of NAV, `used` by what is
-    open now. A cap you have not set is left out; `used` is null when an open trade can't be priced at its worst."""
+    """Your worst-case caps this trade counts towards (risk/limits.py): [{name, used, cap, waiting}] in % of NAV, `used` by
+    what is open now and by the tickets in `waiting` (_waiting). A cap you have not set is left out; `used` is null when one
+    of them can't be priced at its worst."""
     book, acct = inputs.current(st), body["account"]
     if body.get("closing") is True or not book or book.get("demo"):
         return []
     vals = limits.Limits(st.con, st.lock, st.settings).current()["values"]
-    by = limits.worst_by(book.get("trades") or [], limits.navs_usd(book.get("margins"))).get(acct) or {}
+    navs = limits.navs_usd(book.get("margins"))
+    by, sent = limits.worst_by(book.get("trades") or [], navs).get(acct) or {}, None
     out = []
     for key, name in ((str(body.get("strategy") or "").upper(), None), ("total", "all open trades")):
         cap = limits.value_for(vals, f"cap:{key}", acct)
         if cap is None:
             continue
         w = by.get(key) or {"pct": 0.0, "open_ended": 0, "unpriced": 0}
-        out.append({"name": name or f"all {key} trades", "used": None if w["open_ended"] or w["unpriced"] else w["pct"], "cap": cap})
+        sent = _waiting(st, book, acct) if sent is None else sent
+        mine = [x for x in sent if key in ("total", x[1])]
+        more = sum(usd for *_, usd in mine)
+        blind = w["open_ended"] or w["unpriced"] or w["pct"] is None or (mine and (math.isinf(more) or not navs.get(acct)))
+        out.append({"name": name or f"all {key} trades", "used": None if blind else round(w["pct"] + (100 * more / navs[acct] if mine else 0.0), 1),
+                    "cap": cap, "waiting": [i for i, *_ in mine]})
     return out
 
 

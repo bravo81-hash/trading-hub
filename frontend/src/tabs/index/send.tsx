@@ -7,7 +7,7 @@ import { Banner, Tag } from "../../ui/components";
 import { goWith } from "../../ui/route";
 import { useHub } from "../../shell/context";
 import { useGet, type J } from "../market/data";
-import { amber, limitLine, parseLimit, sendBlock, sendLabel, sizeLine, startLimits, type CheckLine, type Combo, type StageCheck } from "./stage";
+import { amber, limitLine, parseLimit, sendBlock, sendLabel, sizeLine, startLimits, tickKey, type CheckLine, type Combo, type StageCheck } from "./stage";
 
 const RECHECK_MS = 60_000;
 
@@ -56,7 +56,7 @@ export function SendToStage({ combos, symbol, account, strategy, name, source = 
   const inFlight = useRef(false);   // state alone lets a fast double click through before the re-render
   const key = `${name}|${account}|${combos.map((c) => `${c.name}:${c.legs.map((l) => `${l.qty}${l.strike}${l.right}${l.expiry}`).join(",")}`).join("|")}`;
   const body = { source, symbol, account, strategy, name, closing, quantity: closing ? 1 : lots, combos: combos.map((c) => ({ name: c.name, legs: c.legs })) };
-  useEffect(() => { setTyped({}); setSeen(false); setCheck(null); setErr(null); setMsg(null); }, [key]);
+  useEffect(() => { setLots(1); setTyped({}); setSeen(false); setCheck(null); setErr(null); setMsg(null); }, [key]);
   useEffect(() => {
     let live = true;
     const ask = () => postJSON<StageCheck>("/api/stage/check", body)
@@ -68,9 +68,10 @@ export function SendToStage({ combos, symbol, account, strategy, name, source = 
   }, [key, lots, refreshTick]);
   const start = startLimits(combos, check);
   const limits = combos.map((_, i) => typed[i] ?? start[i]);
-  const lines = check ? [...check.lines, limitLine(combos, limits, check), ...(closing || maxLoss === undefined ? [] : [sizeLine(maxLoss, lots, check.nav, check.room)])] : [];
-  const ask = amber(lines), asked = [...ask.map((x) => `${x.id}:${x.state}`), ...(check?.prices.weak ?? [])].join("|");
-  useEffect(() => setSeen(false), [asked]);   // a new amber line, or a new guessed leg, needs a new look
+  const lines = check ? [...check.lines, limitLine(combos, limits, check), ...(closing ? [] : [sizeLine(maxLoss, lots, check.nav, check.room)])] : [];
+  const ask = amber(lines), asked = ask.length > 0 || !!check?.prices.weak.length;
+  const read = tickKey(lines, lots, limits, check?.prices.weak);
+  useEffect(() => setSeen(false), [read]);   // more lots, another limit or a changed amber line needs a new look (BUG-59)
   const why = sendBlock({ account, check, error: err, limits, seen, lines });
   const send = () => {
     if (why || inFlight.current) return;

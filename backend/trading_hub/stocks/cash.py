@@ -1,7 +1,8 @@
 """Is the cash behind a short put there? (23 Dec 2026, second review: the card said cash-secured and nothing checked.)
 
 The need is strike x 100 for every short put on the ticket that no long put covers, in US$: all legs, all combos, all lots.
-A put with a long put on the same ticket that lasts at least as long is a spread: its loss is capped and shown as the size.
+A put with a long put in the same order that lasts at least as long is a spread: its loss is capped and shown as the size.
+A long put in another combo of the ticket covers nothing: each combo is its own order in TWS, and one can fill alone.
 What is free is IBKR's Available Funds for that account from the last risk reading, turned into US$ at IBKR's own rate, less
 what other confirmed tickets already count on. In the SMSF (a cash account) that is the cash a new put can use, so a
 shortfall blocks the trade there, and so does a figure that is missing or old (third review). In MGN the same put is sold on
@@ -12,6 +13,11 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 from trading_hub.core import clock, freshness, smsf
+
+
+def legs_of(combos: list[dict]) -> list[dict]:
+    """Every leg of a ticket, each with the number of the order (combo) it goes out in."""
+    return [{**lg, "order": k} for k, c in enumerate(combos or []) for lg in c.get("legs") or []]
 
 
 def _puts(legs: list[dict]) -> list[tuple[str, float, float]]:
@@ -26,17 +32,18 @@ def _puts(legs: list[dict]) -> list[tuple[str, float, float]]:
 
 
 def need(legs: list[dict], lots: int = 1) -> tuple[float, float]:
-    """(US$ to buy the shares, contracts) if every short put here that no long put covers is assigned."""
-    puts = _puts(legs)
-    longs = [[e, q] for e, _, q in puts if q > 0]
+    """(US$ to buy the shares, contracts) if every short put here that no long put of the same order covers is assigned."""
     usd = n = 0.0
-    for e, k, q in sorted((p for p in puts if p[2] < 0), key=lambda p: (p[0], p[1]), reverse=True):   # the longest is the hardest to cover
-        bare = -q
-        for lg in longs:
-            if lg[0] >= e and bare > 0:
-                used = min(bare, lg[1])
-                bare, lg[1] = bare - used, lg[1] - used
-        usd, n = usd + bare * k * 100, n + bare
+    for order in {lg.get("order") for lg in legs}:
+        puts = _puts([lg for lg in legs if lg.get("order") == order])
+        longs = [[e, q] for e, _, q in puts if q > 0]
+        for e, k, q in sorted((p for p in puts if p[2] < 0), key=lambda p: (p[0], p[1]), reverse=True):   # the longest is the hardest to cover
+            bare = -q
+            for lg in longs:
+                if lg[0] >= e and bare > 0:
+                    used = min(bare, lg[1])
+                    bare, lg[1] = bare - used, lg[1] - used
+            usd, n = usd + bare * k * 100, n + bare
     lots = max(int(lots), 1)
     return usd * lots, n * lots
 
@@ -85,7 +92,7 @@ def opens(body: dict) -> list[dict]:
     """The legs a new Stocks ticket opens, or [] for a close or an index ticket (cash-settled: no shares to buy)."""
     if body.get("source") != "stocks" or body.get("closing") is True:
         return []
-    return [lg for c in body.get("combos") or [] for lg in c.get("legs") or []]
+    return legs_of(body.get("combos"))
 
 
 def on_cards(book: dict | None, cards: list[dict | None], now: datetime | None = None) -> None:

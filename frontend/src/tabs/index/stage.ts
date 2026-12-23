@@ -12,7 +12,7 @@ export type StageCheck = {
   prices: { source: "tws" | "yahoo" | "demo" | "marks" | "none"; ts: string | null; text: string; legs: Quote[]; weak: string[] };
   lines: CheckLine[];   // what the hub checked, in reading order (ticket_checks.py)
   nav: number | null;   // this account's own net value in US$, or null: never another account's
-  room?: { name: string; used: number | null; cap: number }[];   // your worst-case caps, % of NAV, and what is open now
+  room?: { name: string; used: number | null; cap: number; waiting?: number[] }[];   // your worst-case caps, % of NAV: open now plus the tickets in `waiting`
 };
 /** One line of the list beside Send. `info`: a fact to weigh, no rule behind it. */
 export type CheckLine = { id: string; label: string; state: "ok" | "warn" | "stop" | "missing" | "info"; text: string };
@@ -50,10 +50,11 @@ export function sizeLine(maxLoss: number | null | undefined, lots: number, nav: 
   const pct = (100 * all) / nav, head = `at most ${usd} can be lost on ${n}, ${pct.toFixed(1)}% of this account`;
   if (!room.length) return line("info", `${head}. You have no cap set for it`);
   const over = room.find((r) => r.used != null && r.used + pct > r.cap), blind = room.find((r) => r.used == null);
-  if (over) return line("warn", `${head}. With it, ${over.name} at their worst add to ${(over.used! + pct).toFixed(1)}%, over your ${over.cap}% cap`);
+  const withIt = (r: { waiting?: number[] }) => `With it${r.waiting?.length ? ` and ticket${r.waiting.length > 1 ? "s" : ""} ${r.waiting.map((i) => `#${i}`).join(", ")}` : ""}`;
+  if (over) return line("warn", `${head}. ${withIt(over)}, ${over.name} at their worst add to ${(over.used! + pct).toFixed(1)}%, over your ${over.cap}% cap`);
   if (blind) return line("missing", `${head}. Your ${blind.cap}% cap on ${blind.name} can't be checked: one of them has no worst case`);
   const near = room.reduce((a, b) => (b.cap - b.used! < a.cap - a.used! ? b : a));
-  return line("ok", `${head}. With it, ${near.name} at their worst add to ${(near.used! + pct).toFixed(1)}% of your ${near.cap}% cap`);
+  return line("ok", `${head}. ${withIt(near)}, ${near.name} at their worst add to ${(near.used! + pct).toFixed(1)}% of your ${near.cap}% cap`);
 }
 
 /** Net of the legs' mids (+ debit, − credit), or null when any leg has no mid: a missing price is never zero. */
@@ -81,6 +82,12 @@ export function startLimits(combos: Combo[], check: StageCheck | null): string[]
 
 /** The lines he has to say he has read before Send lights up: anything amber or not checked. One tick for all of them. */
 export const amber = (lines: CheckLine[]) => lines.filter((x) => x.state === "warn" || x.state === "missing");
+
+/** What his tick stands for: the lots, the limits and every amber line as he read it. When one of them changes the box is
+ *  empty again. A clock time or an age moves by itself, and the size and cash figures drift with the account's value, so
+ *  those alone don't ask twice. */
+export const tickKey = (lines: CheckLine[], lots: number, limits: string[], weak: string[] = []) =>
+  [lots, ...limits, ...amber(lines).map((x) => `${x.id}:${x.state}:${x.text.replace(x.id === "size" || x.id === "cash" ? /[\d.,]+/g : /\d+ min\w*|\d{1,2}:\d{2}/g, "")}`), ...weak].join("|");
 
 /** Why Send is off, or null when it may go. One rule for every screen that sends to Stage; the server applies its own again. */
 export function sendBlock(x: { account: string; check: StageCheck | null; error?: string | null; limits: string[]; seen: boolean; lines?: CheckLine[] }): string | null {
