@@ -1,6 +1,7 @@
 // The detail views behind the market readings (Readings.tsx): D1 regime (heuristic), D2 big-move (validated), D3 size call.
 import { useCalendarsOn } from "../../shell/context";
 import { Missing, Pill, Table } from "../../ui/components";
+import { FitTable } from "../../ui/fit";
 import { num, pct } from "../../ui/fmt";
 import { J, kindTone, sizeLabel, sizeTone } from "./data";
 
@@ -33,20 +34,22 @@ export function BigMoveDetail({ b }: { b: J }) {
   );
 }
 
-export function ReadinessDetail({ r }: { r: J }) {
+/** `page`: on a page, which must not scroll, each reason is cut to two lines (hover for all of it). A drawer shows it whole. */
+export function ReadinessDetail({ r, page }: { r: J; page?: boolean }) {
   const cals = useCalendarsOn();
+  const Inputs = page ? FitTable<J> : Table<J>;
   return (
-    <div style={{ display: "grid", gap: 8 }}>
+    <div style={{ display: "grid", gap: page ? 5 : 8 }}>
       <p>{r.why}</p>
-      <Table rows={r.inputs as J[]} rowKey={(i) => i.name} columns={[
-        { key: "n", label: "Input", render: (i) => i.name },
+      <Inputs rows={r.inputs as J[]} rowKey={(i) => i.name} columns={[
+        { key: "n", label: "Input", render: (i) => <span style={page ? { whiteSpace: "nowrap" } : undefined}>{i.name}</span> },
         { key: "r", label: "Reading", render: (i) => <span className="muted">{i.reading}</span> },
         { key: "d", label: "5% drop odds", align: "r", render: (i) => <span className="num">{i.dd5 == null ? <Missing why="too few cases" /> : pct(i.dd5, false, 0)}</span> },
         { key: "c", label: "n", align: "r", render: (i) => <span className="num">{i.n ?? <Missing why="too few cases" />}</span> }]} />
       <Table rows={(r.strategies as J[]).filter((s) => cals || !String(s.name).startsWith("Calendar"))} rowKey={(s) => s.name} columns={[
         { key: "n", label: "Structure", render: (s) => s.name },
-        { key: "z", label: "Size", render: (s) => <span title={s.size}><Pill tone={sizeTone(s.size)}>{sizeLabel(s.size)}</Pill></span> },
-        { key: "w", label: "Why", render: (s) => <span className="note">{s.notes.join(" · ")}</span> }]} />
+        { key: "z", label: "Size", render: (s) => <span title={s.size} style={{ whiteSpace: "nowrap" }}><Pill tone={sizeTone(s.size)}>{sizeLabel(s.size)}</Pill></span> },
+        { key: "w", label: "Why", render: (s) => <span className={page ? "note clip2" : "note"} title={page ? s.notes.join(" · ") : undefined}>{s.notes.join(" · ")}</span> }]} />
       {r.opportunities?.length > 0 && <div className="note">Opportunities: {r.opportunities.join("; ")}</div>}
       {r.events?.length > 0 && <div className="note">High-impact releases in 3 days: {r.events.map((e: J) => e.title).join(", ")}</div>}
     </div>
