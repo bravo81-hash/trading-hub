@@ -2,8 +2,7 @@
 import { useState } from "react";
 import { Banner, Column, Missing, Panel, Pill, SubTabs, Table, Tag, Tile, Tone } from "../../ui/components";
 import { day, money, num, pct, pnl, signClass } from "../../ui/fmt";
-import { Chart } from "../../ui/Chart";
-import { usePaged } from "../../ui/paged";
+import { FitChart, FitTable } from "../../ui/fit";
 import { Grid, MissingBanner, Obj, SourceChips, tok, useFresh, useReview } from "./common";
 
 type Part = "rules" | "ideas" | "fills";
@@ -20,6 +19,8 @@ function Fig({ v, why, as = pnl }: { v: number | null | undefined; why: string; 
 const Slip = ({ v, why }: { v: number | null | undefined; why: string }) => v == null ? <Missing why={why} /> : <span className={`num ${signClass(-v)}`}>{pnl(v)}</span>;
 const JUDGE: Record<string, string> = { "enough to read": "readable", "too few to judge": "too few", "no forward evidence yet": "none yet" };
 const NONE = "no paper trade has finished yet";
+const TWO = { whiteSpace: "normal" } as const, ONE = { whiteSpace: "nowrap" } as const;   // a second figure drops to its own line when the window is narrow
+const BARS = 8;   // rules in the bar chart: more than this and the names run into each other
 /** How many finished paper trades are missing from an average. Said beside it, so a kind average can't hide the ones that dropped out. */
 function Unscored({ g }: { g: Obj }) {
   if (g.unscored_pct == null) return <Missing why={NONE} />;
@@ -66,34 +67,33 @@ export default function Signals({ demo, setDemo, tick }: { demo: boolean; setDem
 }
 
 function Rules({ L }: { L: Obj }) {
-  const [rows, pager] = usePaged<Obj>(L.rules, 9);
   const name = (r: Obj) => `${r.label}${r.sym ? ` · ${r.sym}` : ""}${r.current ? "" : ` (rules v${r.version})`}`;
   const cols: Column<Obj>[] = [
-    { key: "r", label: "Rule", render: (r) => <b style={{ whiteSpace: "nowrap" }} title={r.current ? undefined : "Logged under older entry or exit rules. Kept apart: the current rules start their own record."}>{name(r)}</b> },
+    { key: "r", label: "Rule", render: (r) => <b style={{ display: "block", maxWidth: "clamp(120px, 28vw - 213px, 210px)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={`${name(r)}${r.current ? "" : ". Logged under older entry or exit rules. Kept apart: the current rules start their own record."}`}>{name(r)}</b> },
     { key: "l", label: "Followed", align: "r", title: "Paper trades out of all ideas logged. Hover for which ones.", render: (r) => <span className="num" title={`${r.sample}.`}>{r.followed} of {r.logged}</span> },
     { key: "t", label: "You took", align: "r", title: "Ideas with a matching fill in your account", render: (r) => n0(r.taken) },
     { key: "d", label: "Finished (periods)", align: "r", title: "Paper trades that reached their exit, and how many separate market periods they cover.", render: (r) => <span className="num" title={`${r.yes.open} open`}>{r.yes.done}{r.yes.done > 0 && <span className="dim"> ({r.yes.episodes})</span>}</span> },
     { key: "z", label: "Not scored", align: "r", title: "Ended with no live quotes and no settlement price, so missing from every average in this row", render: (r) => <Unscored g={r.yes} /> },
     { key: "m", label: "At mid", align: "r", title: "Average paper result, % of max loss, filled at the mid", render: (r) => <Fig v={r.yes.avg_pct_mid} why={NONE} as={(x) => pct(x, true)} /> },
-    { key: "n", label: "At bid/ask", align: "r", title: "Average paper result, % of max loss, filled at the bid and ask. In grey: the 95% range, drawn by market period; it needs five of them.", render: (r) => <><Fig v={r.yes.avg_pct} why={NONE} as={(x) => pct(x, true)} />{r.yes.range && <span className="dim num"> {num(r.yes.range[0], 0)} to {num(r.yes.range[1], 0)}</span>}</> },
+    { key: "n", label: "At bid/ask", align: "r", title: "Average paper result, % of max loss, filled at the bid and ask. In grey: the 95% range, drawn by market period; it needs five of them.", render: (r) => <span style={TWO}><Fig v={r.yes.avg_pct} why={NONE} as={(x) => pct(x, true)} />{r.yes.range && <> <span className="dim num" style={ONE}>{num(r.yes.range[0], 0)} to {num(r.yes.range[1], 0)}</span></>}</span> },
     { key: "u", label: "Average $", align: "r", title: "At the bid and ask, one structure", render: (r) => <Fig v={r.yes.avg} why={NONE} as={whole} /> },
     { key: "w", label: "Win", align: "r", render: (r) => r.yes.win == null ? <Missing why={NONE} /> : <span className="num">{r.yes.win}%</span> },
     { key: "x", label: "Worst", align: "r", render: (r) => <Fig v={r.yes.worst} why={NONE} as={whole} /> },
-    { key: "g", label: "Refused ideas", align: "r", title: "Average result of the ideas the gates refused, at the bid and ask. Better than the accepted ones = the gate isn't helping.", render: (r) => <><Fig v={r.no.avg_pct} why={r.source === "index" ? "no refused idea has finished yet" : "refused ideas are followed for Index rules only"} as={(x) => pct(x, true)} />{r.no.unscored > 0 && <span className="wa num"> {r.no.unscored} of {r.no.done + r.no.unscored} not scored</span>}</> },
+    { key: "g", label: "Refused ideas", align: "r", title: "Average result of the ideas the gates refused, at the bid and ask. Better than the accepted ones = the gate isn't helping.", render: (r) => <span style={TWO}><Fig v={r.no.avg_pct} why={r.source === "index" ? "no refused idea has finished yet" : "refused ideas are followed for Index rules only"} as={(x) => pct(x, true)} />{r.no.unscored > 0 && <> <span className="wa num" style={ONE} title={`${r.no.unscored} of ${r.no.done + r.no.unscored} finished with no price, so they are not in this average`}>{r.no.unscored} not scored</span></>}</span> },
     { key: "j", label: "", render: (r) => <span title={r.judge}><Pill tone={r.judge === "enough to read" ? "b" : "n"}>{JUDGE[r.judge] ?? r.judge}</Pill></span> },
   ];
-  const shown = (rows ?? []).filter((r) => r.yes.done > 0).reverse();
+  const shown = (L.rules as Obj[]).filter((r) => r.yes.done > 0).slice(0, BARS).reverse();   // the most finished first, as the hub sorts them
   const bar = (label: string, colour: string, get: (r: Obj) => number | null) => ({ name: label, type: "bar" as const, barMaxWidth: 9, itemStyle: { color: tok(colour) }, data: shown.map(get) });
   return (
     <Grid cols="minmax(0,2.75fr) minmax(0,1fr)">
-      <Panel title="Does the edge hold up?" right={pager} info={`Paper results of accepted ideas: bought at the ask and sold at the bid when the idea appeared, closed the same way at the first daily quote where the exit rule fires, less commission. Trades entered within a week of each other are one market period, not separate evidence. Under ${L.min_n} finished trades or ${L.min_periods} periods is too few to judge.`}>
-        <Table rowKey={(r: Obj) => `${r.rule}|${r.version}`} rows={rows} columns={cols} />
+      <Panel title="Does the edge hold up?" info={`Paper results of accepted ideas: bought at the ask and sold at the bid when the idea appeared, closed the same way at the first daily quote where the exit rule fires, less commission. Trades entered within a week of each other are one market period, not separate evidence. Under ${L.min_n} finished trades or ${L.min_periods} periods is too few to judge.`}>
+        <FitTable min={3} start={9} rowKey={(r: Obj) => `${r.rule}|${r.version}`} rows={L.rules as Obj[]} columns={cols} />
         <p className="note" style={{ padding: "8px 12px" }}>These averages are a sample. {([["Index", "index"], ["Stocks", "stocks"], ["Bounce", "bounce"]] as const).map(([n, k]) => <span key={k}><b>{n}</b>: {low(L.sample[k])}. </span>)}</p>
       </Panel>
-      <Panel title="Average result, % of max loss" info="The gap between the first two bars is what the bid/ask spread costs you.">
+      <Panel title="Average result, % of max loss" info={`The gap between the first two bars is what the bid/ask spread costs you. The ${BARS} rules with the most finished paper trades.`}>
         {shown.length ? (
-          <Chart style={{ height: 330 }} option={{ tooltip: { trigger: "axis", valueFormatter: (v: unknown) => (typeof v === "number" ? pct(v, true) ?? "" : "no result") }, legend: { top: 0, itemWidth: 12, itemHeight: 8, textStyle: { color: tok("muted"), fontSize: 11 } }, grid: { left: 8, right: 16, top: 40, bottom: 6, containLabel: true },
-            yAxis: { type: "category", data: shown.map(name) }, xAxis: { type: "value", axisLabel: { formatter: "{value}%" } },
+          <FitChart height={330} option={{ tooltip: { trigger: "axis", valueFormatter: (v: unknown) => (typeof v === "number" ? pct(v, true) ?? "" : "no result") }, legend: { top: 0, itemWidth: 12, itemHeight: 8, textStyle: { color: tok("muted"), fontSize: 11 } }, grid: { left: 8, right: 16, top: 40, bottom: 6, containLabel: true },
+            yAxis: { type: "category", data: shown.map(name) }, xAxis: { type: "value", axisLabel: { formatter: "{value}%", hideOverlap: true } },
             series: [bar("At mid", "blue", (r) => r.yes.avg_pct_mid), bar("At bid/ask", "amber", (r) => r.yes.avg_pct), bar("Refused, at bid/ask", "dim", (r) => r.no.avg_pct)] }} />
         ) : <p className="note" style={{ padding: 12 }}>No forward evidence yet. The first bars appear when a paper trade reaches its exit.</p>}
       </Panel>
@@ -106,7 +106,6 @@ function Ideas({ L }: { L: Obj }) {
   const [only, setOnly] = useState("All");
   const [sel, setSel] = useState<number | null>(null);
   const list = all.filter((s) => only === "All" || (only === "Open" ? s.track && !s.result : only === "Finished" ? !!s.result : s.taken.length > 0));
-  const [rows, pager] = usePaged<Obj>(list, 11);
   const s = list.find((x) => x.id === sel) ?? list[0];
   const cols: Column<Obj>[] = [
     { key: "d", label: "Logged (ET)", render: (r) => <span className="num">{day(r.day)} {r.ts.slice(11, 16)}</span> },
@@ -120,8 +119,8 @@ function Ideas({ L }: { L: Obj }) {
   return (
     <Grid cols="minmax(0,1.9fr) minmax(0,1fr)">
       <Panel title={`Ideas (${list.length})`} right={<span style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>
-        <select className="chip" value={only} onChange={(e) => setOnly(e.target.value)} aria-label="Which ideas">{["All", "Open", "Finished", "Taken by you"].map((x) => <option key={x}>{x}</option>)}</select>{pager}</span>}>
-        <Table rowKey={(r: Obj) => String(r.id)} rows={rows} columns={cols} selected={s ? String(s.id) : null} onRowClick={(r) => setSel(r.id)} empty="None of these yet." />
+        <select className="chip" value={only} onChange={(e) => setOnly(e.target.value)} aria-label="Which ideas">{["All", "Open", "Finished", "Taken by you"].map((x) => <option key={x}>{x}</option>)}</select></span>}>
+        <FitTable start={11} rowKey={(r: Obj) => String(r.id)} rows={list} columns={cols} selected={s ? String(s.id) : null} onRowClick={(r) => setSel(r.id)} empty="None of these yet." />
       </Panel>
       {s && (
         <Panel title={s.name}>
@@ -148,7 +147,6 @@ function Ideas({ L }: { L: Obj }) {
 
 function Fills({ L }: { L: Obj }) {
   const trades = L.trades as Obj[];
-  const [rows, pager] = usePaged<Obj>(trades, 9);
   const cols: Column<Obj>[] = [
     { key: "d", label: "Filled", render: (t) => <span className="num">{day(t.day)}</span> },
     { key: "a", label: "Account", render: (t) => t.account },
@@ -164,12 +162,12 @@ function Fills({ L }: { L: Obj }) {
   const pts = trades.filter((t) => t.vs_mid != null && t.nat != null && t.nat > t.mid).slice(0, 40).reverse();
   return (
     <Grid cols="minmax(0,2.1fr) minmax(0,1fr)">
-      <Panel title={`Your fills (${trades.length})`} right={pager} info={`IBKR fills whose legs match a logged idea exactly, up to ${L.lookback} sessions after it appeared, also from days the hub was off if TWS still lists them. A trade you adjusted or closed leg by leg stays open here.`}>
-        <Table rowKey={(t: Obj) => `${t.id}${t.account}`} rows={rows} columns={cols} empty="No fill has matched a logged idea yet." />
+      <Panel title={`Your fills (${trades.length})`} info={`IBKR fills whose legs match a logged idea exactly, up to ${L.lookback} sessions after it appeared, also from days the hub was off if TWS still lists them. A trade you adjusted or closed leg by leg stays open here.`}>
+        <FitTable start={9} rowKey={(t: Obj) => `${t.id}${t.account}`} rows={trades} columns={cols} empty="No fill has matched a logged idea yet." />
       </Panel>
       <Panel title="How much of the spread you gave up" info="0% = filled at the mid when the idea appeared. 100% = bought at the ask and sold at the bid. The market can move in between, so single bars are noisy.">
         {pts.length ? (
-          <Chart style={{ height: 330 }} option={{ tooltip: { trigger: "axis", valueFormatter: (v: unknown) => pct(v as number, false, 0) ?? "" }, grid: { left: 8, right: 12, top: 14, bottom: 6, containLabel: true },
+          <FitChart height={330} option={{ tooltip: { trigger: "axis", valueFormatter: (v: unknown) => pct(v as number, false, 0) ?? "" }, grid: { left: 8, right: 12, top: 14, bottom: 6, containLabel: true },
             xAxis: { type: "category", data: pts.map((t) => day(t.day) ?? "") }, yAxis: { type: "value", axisLabel: { formatter: "{value}%" } },
             series: [{ name: "of the spread", type: "bar", barMaxWidth: 14, itemStyle: { color: tok("blue") }, data: pts.map((t) => Math.round((100 * t.vs_mid) / (t.nat - t.mid))),
               markLine: { symbol: "none", silent: true, lineStyle: { color: tok("amber") }, label: { formatter: "bid/ask", position: "insideEndTop" }, data: [{ yAxis: 100 }] } }] }} />
