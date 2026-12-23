@@ -29,14 +29,14 @@ const VIEW_NAME: Record<string, string> = {
 /** What this page can't show, in words, with the hub's own reason: "Missing: open trades, exit plans (the hub is showing its
  *  demo book, not yours)". Null when everything came. An empty list alone would read as "you hold nothing". */
 export function lostLine(d: J, page: string): string | null {
-  const views = [...new Set([...(PAGE_VIEWS[page] ?? []), ...(OTHER_VIEWS[page] ?? [])])].filter((v) => typeof d?.missing?.[v] === "string" && !(d.kept?.views ?? []).includes(v));
+  const views = [...new Set([...(PAGE_VIEWS[page] ?? []), ...(OTHER_VIEWS[page] ?? [])])].filter((v) => typeof d?.missing?.[v] === "string");
   if (!views.length) return null;
   const why = [...new Set(views.map((v) => d.missing[v] as string))];
   return `Missing: ${views.map((v) => VIEW_NAME[v] ?? v).join(", ")} (${why[0]}${why.length > 1 ? ", and other reasons: tap the time above" : ""})`;
 }
 /** The text for an empty list: `fine` only when the view it is made from really came. */
 export const emptyText = (d: J, view: string, fine: string): string =>
-  typeof d?.missing?.[view] === "string" && !(d.kept?.views ?? []).includes(view) ? `Not known: ${d.missing[view]}.` : fine;
+  typeof d?.missing?.[view] === "string" ? `Not known: ${d.missing[view]}.` : fine;
 
 const LAG_MIN = 90;   // the hub reads TWS every few minutes: a reading this much older than the copy isn't current
 
@@ -127,7 +127,7 @@ export function freshness(d: J, page: string, from: string, err: string | undefi
   if (a) {
     if (!a.at) return { pc, read: a.lost.length ? { text: "Some missing", tone: "warn" } : { text: "Time unknown", tone: "warn" } };
     const r = reading(a.at, d, now);
-    return { pc, read: a.lost.length ? { text: `${r.text}, some missing`, tone: "warn" } : r };
+    return { pc, read: a.lost.length ? { text: r.text, tone: "warn" } : r };
   }
   if (page === "ideas/index") return { pc, read: d?.index?.chain_ts ? { ...reading(d.index.chain_ts, d, now) } : { text: "No quotes read", tone: "warn" } };
   if (page === "ideas/stocks") return { pc, read: d?.stocks?.ideas_at && !Number.isNaN(Date.parse(d.stocks.ideas_at)) ? reading(d.stocks.ideas_at, d, now) : null };

@@ -98,8 +98,9 @@ test("what a page can't show is said in words, with the hub's reason; an empty l
   assert.match(lostLine(d, "ideas/stocks")!, /stock ideas \(the hub's last run used demo data/);
   assert.equal(emptyText(d, "risk/trades", "No open trades."), `Not known: ${demo}.`);
   assert.equal(emptyText(live, "risk/trades", "No open trades."), "No open trades.");
-  const kept = { ...d, kept: { at: OLD, views: ["risk/trades", "risk/plans"], why: {} } };
-  assert.equal(lostLine(kept, "book/trades"), null);   // a kept reading is on screen: the bar gives its time instead
+  const kept = { at: OLD, views: ["risk/trades", "risk/plans"], why: {} };
+  assert.equal(lostLine({ ...live, kept }, "book/trades"), null);   // a kept reading is on screen: the bar gives its time instead
+  assert.equal(emptyText({ ...d, kept }, "risk/trades", "No open trades."), `Not known: ${demo}.`);   // both at once: missing wins
 });
 
 test("closes from over a week ago carry their month", () => {
