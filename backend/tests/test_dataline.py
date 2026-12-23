@@ -283,6 +283,26 @@ def test_a_stock_ticket_says_how_it_will_be_left_too():
         "bull_call": "ok", "zebra": "ok", "diagonal": "ok", "bull_put": "ok", "itm_diag": "info", "": "missing"}
 
 
+def test_the_check_says_what_one_lot_does_to_the_limits_for_a_trade_and_a_bad_day(monkeypatch):
+    from trading_hub.risk import inputs
+    leg = lambda q, k, px: {"qty": q, "right": "P", "strike": k, "expiry": "2027-01-15", "open_price": px, "mark": {"mid": px, "iv": 0.2}}  # noqa: E731
+    trade = {"id": "1", "name": "x", "account": "MGN", "underlying": "SPX", "spot": 6900.0, "strategy": "TimeEdge", "margin": 5000.0, "one_pnl": 0.0,
+             "legs": [leg(1, 6800.0, 90.0), leg(-1, 6700.0, 70.0)]}
+    book = {"trades": [trade], "margins": {"MGN": {"nav": 150_000.0, "rate": 1.5, "currency": "AUD"}}}
+    monkeypatch.setattr(inputs, "current", lambda st: book)
+    b = {**_body(_chains()), "max_loss": -2000.0}
+    assert _post(b, "check").json()["fits"] == []                          # none set, none being tried
+    state.get().settings.setdefault("risk", {})["limits"] = {"trade": 3, "stress": 10}
+    got = {x["key"]: x for x in _post(b, "check").json()["fits"]}
+    assert set(got) == {"trade", "stress"} and got["trade"]["limit"] == 3 and got["trade"]["trial"] is None
+    assert -2.0 <= got["trade"]["lot"][0] < 0                              # never more than all it can lose: 2,000 of US$100,000
+    assert got["stress"]["why"] is None and len(got["stress"]["base"]) == len(got["stress"]["lot"]) == 2
+    trade["spot"] = None                                                   # an open trade without a price: not known, never room
+    blind = {x["key"]: x for x in _post(b, "check").json()["fits"]}["stress"]
+    assert blind["lot"] is None and blind["why"]
+    assert _post({**b, "closing": True}, "check").json()["fits"] == []
+
+
 def test_the_size_is_measured_against_his_own_caps(monkeypatch):
     from trading_hub.risk import inputs
     leg = lambda q, k, px: {"qty": q, "right": "P", "strike": k, "expiry": "2027-01-15", "open_price": px}  # noqa: E731

@@ -1,5 +1,9 @@
 """C10 limits check and editable limits.
 
+24 Dec 2026: three limits he can recognise lead the page (`badday.py`): one trade's bad result, a 5% day, a 10% crash. The worst
+cases at expiry stay as limits he may still set. Each can be set per account (key `stress@MGN`), tried out first (`Limits.trial`,
+which nothing in force reads) and then kept (`Limits.keep`).
+
 Each account's open book against the A14 rule page (ids per ticker, each id's worst case against
 7.5% of NAV), against your worst-case caps (one per strategy and one on all strategies together)
 and against the stress limit (the loss on a `move` % day either way with IVs moving with it, the
@@ -11,6 +15,7 @@ closes, blocks or sizes anything.
 """
 from __future__ import annotations
 
+import json
 import sqlite3
 import threading
 from datetime import date, datetime, time, timezone
@@ -22,8 +27,10 @@ from . import store  # noqa: F401  registers the risk_trades:1 migration
 
 # from: od desk/limitcfg.py:13
 STRATEGIES = ("A14", "F49")
-KEYS = tuple(f"cap:{s}" for s in STRATEGIES) + ("cap:total", "stress", "ids:A14")
-NAMES = {"cap:A14": "A14 worst-case cap", "cap:F49": "F49 worst-case cap", "cap:total": "cap on all strategies together",
+KEYS = tuple(f"cap:{s}" for s in STRATEGIES) + ("cap:total", "stress", "ids:A14", "trade", "crash", "id:A14", "bad:A14")
+PER_ACCOUNT = ("trade", "stress", "crash", "id:A14", "cap:A14", "cap:F49", "cap:total")
+NAMES = {"trade": "one trade that goes badly", "crash": "10% crash", "id:A14": "one A14 at its worst at expiry", "bad:A14": "what a bad A14 loses, % of its margin",
+         "cap:A14": "A14 worst-case cap", "cap:F49": "F49 worst-case cap", "cap:total": "cap on all strategies together",
          "stress": "stress limit", "ids:A14": "A14 ids per ticker and account"}
 # from: od desk/a14rules.py:20 and od desk/positions.py:22 (the A14 card)
 RULES_FROM = "2026-11-02"
@@ -31,6 +38,8 @@ STOP_NAV = 1.5
 A14_STOP = 20
 CAP = 4
 WORST_NAV = 100 * STOP_NAV / A14_STOP  # 7.5% of NAV
+A14_BAD = 28.0       # % of margin: how a bad one of his closed A14s ended (his ONE history, 24 Dec 2026)
+DEFAULTS = {"id:A14": WORST_NAV, "bad:A14": A14_BAD}
 # True is OD's rule (a stress figure counts whatever volatility it was priced on); the golden tests use it. 22 Dec 2026:
 # with TWS closed, half the legs had no IV and the stand-in made an account read "over your limit" that was inside it on
 # live IVs. The hub now shows that figure as an estimate and calls the limit unchecked, neither over nor inside.
@@ -87,14 +96,15 @@ def _over_txt(o: dict, lim: float) -> str:
     return f"{o['name']}: worst case {size}, over the rule's {lim:g}%" + (" (opened before the 2 Nov rules)" if o["before"] else "")
 
 
-def a14_book(rows: list[dict], navs: dict, cap: int = CAP) -> dict:
-    """The open A14 book per account: ids per ticker against the cap, each id's worst case against 7.5% of NAV."""
+def a14_book(rows: list[dict], navs: dict, cap: int = CAP, vals: dict | None = None) -> dict:
+    """The open A14 book per account: ids per ticker against the cap, each id's worst case against 7.5% of NAV, or against
+    what he set instead (`vals`; None = he switched that limit off)."""
     # from: od desk/a14rules.py:203
-    lim = WORST_NAV
     out: dict = {}
     for t in rows:
         if t.get("strategy") != "A14":
             continue
+        lim = value_for(vals, "id:A14", t["account"]) if vals and "id:A14" in vals else WORST_NAV
         a = out.setdefault(t["account"], {"ids": {}, "cap": cap, "lim": lim, "over": [], "worst_usd": 0.0, "unpriced": 0, "largest": None})
         a["ids"][t["underlying"]] = a["ids"].get(t["underlying"], 0) + 1
         w, nav = id_worst(t), navs.get(t["account"])
@@ -106,7 +116,7 @@ def a14_book(rows: list[dict], navs: dict, cap: int = CAP) -> dict:
         if nav:
             pct = 100 * loss / nav
             a["largest"] = max(a["largest"] or 0.0, pct)
-            if pct > lim:
+            if lim is not None and pct > lim:
                 ent = _entered_us(t)
                 a["over"].append({"id": t.get("id"), "name": t.get("name"), "pct": None if pct == float("inf") else round(pct, 1),
                                   "before": bool(ent) and ent < RULES_FROM})
@@ -116,7 +126,7 @@ def a14_book(rows: list[dict], navs: dict, cap: int = CAP) -> dict:
         a["largest"] = None if a["largest"] is None or a["largest"] == float("inf") else round(a["largest"], 1)
         a["worst_usd"] = None if a["worst_usd"] == float("inf") else round(a["worst_usd"])
         a["alerts"] = ([f"{n} {u} ids open: the rule's cap is {cap}" for u, n in sorted(a["ids"].items()) if n > cap]
-                       + [_over_txt(o, lim) for o in a["over"]])
+                       + [_over_txt(o, a["lim"]) for o in a["over"]])
     return out
 
 
@@ -143,10 +153,10 @@ def worst_by(rows: list[dict], navs: dict) -> dict:
 
 
 def value_for(vals: dict, key: str, acct: str | None = None):
-    """One limit for one account: a settings value may be {alias: number}; one set in the app is one number."""
+    """One limit for one account: a value may be {alias: number}, with "*" for the accounts it doesn't name."""
     # from: od desk/limitcfg.py:65
     v = vals.get(key)
-    return v.get(acct) if isinstance(v, dict) else v
+    return v.get(acct, v.get("*")) if isinstance(v, dict) else v
 
 
 def navs_usd(margins: dict | None) -> dict:
@@ -155,13 +165,15 @@ def navs_usd(margins: dict | None) -> dict:
     return {a: m["nav"] / m["rate"] for a, m in (margins or {}).items() if m.get("nav") and m.get("rate")}
 
 
-def evaluate(trades: list[dict], margins: dict | None, gaps: dict, vals: dict, move: float = 5.0, behind: dict | None = None) -> list[dict]:
+def evaluate(trades: list[dict], margins: dict | None, gaps: dict, vals: dict, move: float = 5.0, behind: dict | None = None,
+             each: list[dict] | None = None) -> list[dict]:
     """Per account: stress, caps and the A14 rule page, with alerts and `over`. `gaps` is gap.gap_grid's output, `behind`
-    feed.build's: where the ONE report and IBKR's positions differ, so the book being judged isn't the one he holds."""
+    feed.build's: where the ONE report and IBKR's positions differ, so the book being judged isn't the one he holds. `each`:
+    badday.rows, one trade at a time."""
     # from: od desk/risk.py:564 (limits)
     navs = navs_usd(margins)
     ids_cap = value_for(vals, "ids:A14")
-    rule = a14_book(trades, navs, CAP if ids_cap is None else int(ids_cap))
+    rule = a14_book(trades, navs, CAP if ids_cap is None else int(ids_cap), vals)
     by = worst_by(trades, navs)
     gi = {g: i for i, g in enumerate(gaps.get("gaps") or []) if g is not None}
     vols = gaps.get("vols") or []
@@ -190,10 +202,17 @@ def evaluate(trades: list[dict], margins: dict | None, gaps: dict, vals: dict, m
         cap = value_for(vals, "stress", a)
         guessed = 0 if TRUST_STAND_IN_IV else int(acc.get("guessed") or 0)
         breach = cap is not None and pct is not None and pct > cap and not guessed
+        big, big_cap = [cell(-10.0), cell(10.0)], value_for(vals, "crash", a)
+        big_pct = round(100 * -min(0.0, *(v for v in big if v is not None)) / nav, 1) if nav and any(v is not None for v in big) else None
+        crashed = big_cap is not None and big_pct is not None and big_pct > big_cap and not guessed
+        one = _one_trade([x for x in each or [] if x["account"] == a], nav, value_for(vals, "trade", a))
         r = rule.get(a) or {}
         alerts = list(r.get("alerts") or [])
         if breach:
             alerts.append(f"a {move:g}% day with IVs moving with it would cost {pct:.1f}% of NAV, over your {cap:g}% limit")
+        if crashed:
+            alerts.append(f"a 10% crash or jump would cost {big_pct:.1f}% of NAV, over your {big_cap:g}% limit")
+        alerts += [f"{o['name']}: a bad result costs {o['pct']:.1f}% of NAV, over your {one['limit']:g}% for one trade" for o in one["over"]]
         caps = []
         for key in ("A14", "F49", "total"):
             w, lim = (by.get(a) or {}).get(key), value_for(vals, f"cap:{key}", a)
@@ -207,7 +226,7 @@ def evaluate(trades: list[dict], margins: dict | None, gaps: dict, vals: dict, m
                               else f"{'a trade' if key == 'total' else f'an {key} id'} has no ceiling: over your {lim:g}% cap")
             caps.append({"key": key, "pct": w["pct"], "cap": lim, "over": over, "n": w["n"],
                          "open_ended": w["open_ended"], "unpriced": w["unpriced"]})
-        over = bool(breach or any(c["over"] for c in caps))
+        over = bool(breach or crashed or any(c["over"] for c in caps))
         # Missing is not a pass: with no NAV, no stress figure or an unpriced id the limits could not be checked,
         # so `over` and an empty `alerts` must not read as "inside".
         unpriced = max([int(r.get("unpriced") or 0)] + [int(c["unpriced"] or 0) for c in caps])  # "total" repeats the strategy rows
@@ -220,7 +239,7 @@ def evaluate(trades: list[dict], margins: dict | None, gaps: dict, vals: dict, m
             unchecked.append("no NAV for this account")
         elif pct is None:
             unchecked.append("no stress figure: the book could not be priced at the gap")
-        elif guessed > gone and cap is not None:
+        elif guessed > gone and (cap is not None or big_cap is not None):
             unchecked.append(f"{guessed} of {acc.get('legs')} option legs have no live volatility, so the stress figure is an estimate")
         unpriced = max(unpriced, int(acc.get("unpriced") or 0))
         if unpriced:
@@ -229,11 +248,44 @@ def evaluate(trades: list[dict], margins: dict | None, gaps: dict, vals: dict, m
                     "ibkr_gone": gone, "left_out": f"{left_out} option contract{'s' if left_out > 1 else ''} at IBKR {'are' if left_out > 1 else 'is'} not in the ONE report at the size you hold, so these figures leave that out: export it again" if left_out else None, "nav_usd": round(nav) if nav else None, "a14": r or None,
                     "stress": {"move": move, "side": side, "down": down, "up": up, "pct": pct, "limit": cap, "ten": [cell(-10.0), cell(10.0)],
                                "mode": gaps.get("mode") or "strike", "strike_pct": hard, "guessed": guessed},
+                    "crash": {"down": big[0], "up": big[1], "pct": big_pct, "limit": big_cap}, "one": one, "tightest": _tightest(pct, cap, big_pct, big_cap, one, caps, r, move, side),
                     "cap": value_for(vals, "cap:A14", a), "caps": caps, "over": over, "alerts": alerts})
     return out
 
 
+def _one_trade(rows: list[dict], nav: float | None, lim: float | None) -> dict:
+    """{limit, largest, name, over: [{id, name, pct}], unknown}: each trade's bad result against the limit for one trade."""
+    known = [{"id": x["id"], "name": x["name"], "pct": round(100 * x["bad"] / nav, 1)} for x in rows if x["bad"] is not None] if nav else []
+    top = max(known, key=lambda x: x["pct"], default=None)
+    return {"limit": lim, "largest": top and top["pct"], "name": top and top["name"], "over": [x for x in known if lim is not None and x["pct"] > lim],
+            "unknown": len(rows) - len(known)}
+
+
+def _tightest(pct, cap, big_pct, big_cap, one: dict, caps: list[dict], a14: dict, move: float, side: str) -> dict | None:
+    """{what, pct, limit}: the limit with the largest part used, for the one-line summaries (Today, the phone). Each figure is
+    beside its own limit: until 24 Dec 2026 they showed all A14s together against the limit for one (BUG-73)."""
+    xs = [(f"{move:g}% {side} in a day", pct, cap), ("10% crash", big_pct, big_cap), ("largest bad trade", one["largest"], one["limit"]),
+          ("largest A14 at its worst", a14.get("largest"), a14.get("lim"))]
+    xs += [("every trade at its worst" if c["key"] == "total" else f"every {c['key']} at its worst", c["pct"], c["cap"]) for c in caps]
+    best = max(((w, p, lim) for w, p, lim in xs if p is not None and lim), key=lambda x: x[1] / x[2], default=None)
+    return best and {"what": best[0], "pct": best[1], "limit": best[2]}
+
+
 # ------------------------------------------------------------------ editable limits (SQLite)
+def loosest(v) -> float | None:
+    """One number for a limit that differs per account: the loosest. None when an account has none."""
+    if not isinstance(v, dict):
+        return v
+    return max(v.values()) if v and all(x is not None for x in v.values()) else None
+
+
+def _put(vals: dict, key: str, new) -> None:
+    """One change on top of the values before it. `stress@MGN` sets one account and leaves the others as they were."""
+    base, _, acct = key.partition("@")
+    was = vals.get(base)
+    vals[base] = {**(was if isinstance(was, dict) else {"*": was}), acct: new} if acct else new
+
+
 def session_date(now: datetime | None = None) -> date:
     """The US session a moment belongs to: before 09:30 ET, weekends and holidays map to the prior session."""
     # from: od desk/recorder.py:28 (holidays now count too, via core.calendar)
@@ -250,7 +302,7 @@ class Limits:
     def __init__(self, con: sqlite3.Connection, lock: threading.RLock, settings: dict | None = None):
         self.con, self.lock = con, lock
         cfg = ((settings or {}).get("risk") or {}).get("limits") or {}
-        self.base = {k: cfg.get(k) for k in KEYS}
+        self.base = {k: cfg.get(k, DEFAULTS.get(k)) for k in KEYS}
         self.move = float(cfg.get("move") or 5)
 
     def _rows(self) -> list[dict]:
@@ -264,27 +316,30 @@ class Limits:
         rows = self._rows()
         for r in rows:
             if r["effective"] <= today:
-                vals[r["key"]] = r["new"]
+                _put(vals, r["key"], r["new"])
             else:
                 pending.append(r)
         wait = {p["key"]: p for p in pending}
-        return {"values": vals, "pending": list(wait.values()), "log": rows[::-1][:30], "names": NAMES,
-                "strategies": list(STRATEGIES), "move": self.move, "today": today}
+        return {"values": vals, "pending": list(wait.values()), "log": rows[::-1][:60], "names": NAMES, "trial": self.trial(),
+                "per_account": list(PER_ACCOUNT), "strategies": list(STRATEGIES), "move": self.move, "today": today}
 
     def on(self, key: str, day: str) -> float | None:
         """One limit as it stood on a US session date (ISO): what a trade entered that day is scored against."""
         # from: od desk/limitcfg.py:56
-        v = self.base.get(key)
+        vals = {key: self.base.get(key)}
         for r in self._rows():
-            if r["key"] == key and r["effective"] <= day:
-                v = r["new"]
-        return v
+            if r["key"].partition("@")[0] == key and r["effective"] <= day:
+                _put(vals, r["key"], r["new"])
+        return vals[key]
 
     def save(self, key: str, new, now: datetime | None = None) -> dict:
         """Set one limit (None removes it). Tighter: from this session. Looser or removed: from the next."""
         # from: od desk/limitcfg.py:71
-        if key not in KEYS:
+        base, _, acct = str(key).partition("@")
+        if base not in KEYS or (acct and base not in PER_ACCOUNT):
             return {"error": f"Unknown limit: {key}."}
+        if new is None and base == "bad:A14":
+            return {"error": "What a bad A14 loses needs a number."}
         if new is not None:
             try:
                 new = float(new)
@@ -296,20 +351,75 @@ class Limits:
             return {"error": "An id cap must be a whole number."}
         now = now or datetime.now(timezone.utc)
         cur = self.current(now)
-        was = cur["values"].get(key)
+        was = value_for(cur["values"], base, acct) if acct else cur["values"].get(key)
         # A per-account value ({MGN: 20, SMSF: 10}) replaced by one number can tighten one account and loosen
         # another. The change counts as tighter only when it is no looser for any account (so the lowest old value
         # decides); a mixed change waits, whole, for the next session. The log shows the highest as the old value.
         per_account = isinstance(was, dict) and bool(was)
-        old = max(was.values()) if per_account else (None if isinstance(was, dict) else was)
-        floor = min(was.values()) if per_account else old
+        old = loosest(was)
+        floor = min((x for x in was.values() if x is not None), default=None) if per_account else old
         today = session_date(now)
         with self.lock:
             self.con.execute("DELETE FROM risk_limit_changes WHERE key=? AND effective>?", (key, today.isoformat()))
+            if not acct:      # one number for all accounts replaces what waits for one of them
+                self.con.execute("DELETE FROM risk_limit_changes WHERE key LIKE ? AND effective>?", (f"{key}@%", today.isoformat()))
             if per_account or new != old:
-                tighter = new is not None and (floor is None or (new <= floor if per_account else new < floor))
+                tighter = new > old if base == "bad:A14" else new is not None and (floor is None or (new <= floor if per_account else new < floor))
                 eff = today if tighter else nyse.next_trading_day(today)
                 self.con.execute("INSERT INTO risk_limit_changes (made, key, old, new, effective) VALUES (?,?,?,?,?)",
                                  (now.astimezone(timezone.utc).isoformat(timespec="seconds"), key, old, new, eff.isoformat()))
             self.con.commit()
         return self.current(now)
+
+    # -------------------------------------------------------------- limits he is trying out
+    def trial(self) -> dict | None:
+        """{made, values: {key or key@account: number or None}}, or None. Nothing in force reads it."""
+        with self.lock:
+            r = self.con.execute("SELECT made, vals FROM risk_limit_trial WHERE id=1").fetchone()
+        return {"made": r["made"], "values": json.loads(r["vals"])} if r else None
+
+    def set_trial(self, values: dict | None, now: datetime | None = None) -> dict:
+        """Remember the values he typed, so he can come back to them tomorrow. None or {} clears them."""
+        if values:
+            if err := next((e for k, v in values.items() if (e := self._bad(k, v))), None):
+                return {"error": err}
+        with self.lock:
+            if values:
+                self.con.execute("INSERT INTO risk_limit_trial (id, made, vals) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET made=excluded.made, vals=excluded.vals",
+                                 ((now or datetime.now(timezone.utc)).astimezone(timezone.utc).isoformat(timespec="seconds"), json.dumps(values)))
+            else:
+                self.con.execute("DELETE FROM risk_limit_trial")
+            self.con.commit()
+        return self.current(now)
+
+    def trial_values(self, now: datetime | None = None) -> dict | None:
+        """The values in force with the ones he is trying on top, or None when he isn't trying any."""
+        if not (t := self.trial()):
+            return None
+        vals = dict(self.current(now)["values"])
+        for k, v in t["values"].items():
+            _put(vals, k, v)
+        return vals
+
+    def keep(self, values: dict, now: datetime | None = None) -> dict:
+        """Put every value he tried in force, all or none: a tighter one from this session, a looser one from the next."""
+        if not values:
+            return {"error": "Nothing to keep: change a value first."}
+        if err := next((e for k, v in values.items() if (e := self._bad(k, v))), None):
+            return {"error": err}
+        now = now or datetime.now(timezone.utc)      # one moment for all of them, across midnight too
+        for k, v in values.items():
+            self.save(k, v, now)
+        return self.set_trial(None, now)
+
+    @staticmethod
+    def _bad(key: str, v) -> str | None:
+        """Why this value can't be a limit, or None. The same rules as `save`, asked before anything is written."""
+        base, _, acct = str(key).partition("@")
+        if base not in KEYS or (acct and base not in PER_ACCOUNT):
+            return f"Unknown limit: {key}."
+        if v is None:
+            return "What a bad A14 loses needs a number." if base == "bad:A14" else None
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 < v <= 100:
+            return f"{NAMES[base]}: a number between 0 and 100."
+        return "An id cap must be a whole number." if base == "ids:A14" and not float(v).is_integer() else None

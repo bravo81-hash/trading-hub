@@ -7,7 +7,7 @@ import { Banner, Tag } from "../../ui/components";
 import { goWith } from "../../ui/route";
 import { useHub } from "../../shell/context";
 import { useGet, type J } from "../market/data";
-import { amber, limitLine, parseLimit, sendBlock, sendLabel, sizeLine, startLimits, tickKey, type CheckLine, type Combo, type StageCheck } from "./stage";
+import { amber, limitLine, parseLimit, sendBlock, sendLabel, fitLine, sizeLine, startLimits, tickKey, type CheckLine, type Combo, type StageCheck } from "./stage";
 
 const RECHECK_MS = 60_000;
 
@@ -59,7 +59,7 @@ export function SendToStage({ combos, symbol, account, strategy, name, source = 
   useEffect(() => { setLots(lots0); setTyped({}); setSeen(false); setCheck(null); setErr(null); setMsg(null); }, [key]);
   useEffect(() => {
     let live = true;
-    const ask = () => postJSON<StageCheck>("/api/stage/check", body)
+    const ask = () => postJSON<StageCheck>("/api/stage/check", { ...body, max_loss: maxLoss ?? null })
       .then((c) => { if (live) { setCheck(c); setErr(null); } })
       .catch((e) => { if (live) { setCheck(null); setErr(e.message); } });
     ask();
@@ -68,7 +68,7 @@ export function SendToStage({ combos, symbol, account, strategy, name, source = 
   }, [key, lots, refreshTick]);
   const start = startLimits(combos, check);
   const limits = combos.map((_, i) => typed[i] ?? start[i]);
-  const lines = check ? [...check.lines, limitLine(combos, limits, check), ...(closing || rolling ? [] : [sizeLine(maxLoss, lots, check.nav, check.room)])] : [];
+  const lines = check ? [...check.lines, limitLine(combos, limits, check), ...(closing || rolling ? [] : [sizeLine(maxLoss, lots, check.nav, check.room), fitLine(check.fits, lots)].filter((l): l is CheckLine => !!l))] : [];
   const ask = amber(lines), asked = ask.length > 0 || !!check?.prices.weak.length;
   const read = tickKey(lines, lots, limits, check?.prices.weak);
   useEffect(() => setSeen(false), [read]);   // more lots, another limit or a changed amber line needs a new look (BUG-59)

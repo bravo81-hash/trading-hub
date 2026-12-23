@@ -51,8 +51,10 @@ function Limits() {
           {!a.checked && <Banner tone="a" title={`Can't be checked: ${a.reason ?? "no data"}`}>Missing is not a pass.</Banner>}
           {(a.alerts as string[]).map((t) => <Banner key={t} tone="r" title={t} />)}
           {a.stress && line(`${num(a.stress.move, 0)}% ${a.stress.side ?? "move"} in a day${a.stress.guessed ? " (estimate)" : ""}`, pct(a.stress.pct), pct(a.stress.limit), a.stress.limit != null && a.stress.pct > a.stress.limit)}
-          {(a.caps as J[]).map((c) => line(c.key === "total" ? "All strategies, worst case" : `${c.key}, worst case`, pct(c.pct), pct(c.cap), c.over))}
-          {a.a14 && line("A14, largest trade", pct(a.a14.largest), pct(a.a14.lim), a.a14.over?.length > 0)}
+          {a.crash && line("10% crash or jump", pct(a.crash.pct), pct(a.crash.limit), a.crash.limit != null && a.crash.pct > a.crash.limit)}
+          {a.one && line("Largest trade, if it goes badly", pct(a.one.largest), pct(a.one.limit), a.one.over?.length > 0)}
+          {(a.caps as J[]).filter((c) => c.cap != null).map((c) => line(c.key === "total" ? "All strategies, worst case" : `${c.key}, worst case`, pct(c.pct), pct(c.cap), c.over))}
+          {a.a14 && a.a14.lim != null && line("Largest A14, worst at expiry", pct(a.a14.largest), pct(a.a14.lim), a.a14.over?.length > 0)}
           <div className="note">Net value {money(a.nav_usd) ?? "not read"}{a.stress ? ` · down day ${pnl(a.stress.down) ?? "—"}, up day ${pnl(a.stress.up) ?? "—"}` : ""}</div>
         </div>))}
       <a onClick={() => go("risk", "limits")}>Limits page →</a>

@@ -63,6 +63,10 @@ risk:
     cap:total: null       # all strategies together
     stress: null          # loss on a `move` % day with IVs moving with it
     ids:A14: null         # A14 ids per ticker and account (null = the rule page's 4)
+    trade: null           # what one trade may cost when it goes badly (24 Dec 2026: these three lead the Limits page)
+    crash: null           # loss on a 10% gap either way, IVs moving with it
+    # id:A14: 7.5         # one A14 at its worst at expiry (left out = 7.5; null = off)
+    # bad:A14: 28         # what a bad A14 loses, % of its margin (left out = 28, measured on closed A14s)
     move: 5               # % index move for the stress limit
   # demo_inputs: backend/tests/fixtures/c3_book.json   # synthetic book for demo mode / screenshots only
 

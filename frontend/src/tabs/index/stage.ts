@@ -12,6 +12,8 @@ export type StageCheck = {
   prices: { source: "tws" | "yahoo" | "demo" | "marks" | "none"; ts: string | null; text: string; legs: Quote[]; weak: string[] };
   lines: CheckLine[];   // what the hub checked, in reading order (ticket_checks.py)
   nav: number | null;   // this account's own net value in US$, or null: never another account's
+  /** What the account and one lot of this trade lose or gain, % of NAV, on a fall and a rise ([one] for a bad result): against the limits in force and the ones he tries. */
+  fits?: { key: string; name: string; limit: number | null; trial: number | null; base: number[] | null; lot: number[] | null; how: string | null; why: string | null }[];
   room?: { name: string; used: number | null; cap: number; waiting?: number[] }[];   // your worst-case caps, % of NAV: open now plus the tickets in `waiting`
 };
 /** One line of the list beside Send. `info`: a fact to weigh, no rule behind it. */
@@ -56,6 +58,27 @@ export function sizeLine(maxLoss: number | null | undefined, lots: number, nav: 
   const near = room.reduce((a, b) => (b.cap - b.used! < a.cap - a.used! ? b : a));
   return line("ok", `${head}. ${withIt(near)}, ${near.name} at their worst add to ${(near.used! + pct).toFixed(1)}% of your ${near.cap}% cap`);
 }
+
+/** This many lots against the limits for one trade, a bad day and a crash (Book > Limits), and how many would fit. Over a limit in
+ *  force is a warning; over one he is only trying is told, never warned about. Null when he has neither. */
+export function fitLine(fits: StageCheck["fits"], lots: number): CheckLine | null {
+  if (!fits?.length) return null;
+  const line = (state: CheckLine["state"], text: string): CheckLine => ({ id: "fits", label: "Your limits", state, text });
+  type Fit = NonNullable<StageCheck["fits"]>[number];
+  const cost = (f: Fit, n: number) => Math.max(0, ...f.base!.map((b, i) => -(b + n * f.lot![i])));
+  const most = (f: Fit, lim: number) => { let n = 0; while (n < 50 && cost(f, n + 1) <= lim + 0.05) n += 1; return n; };
+  const known = fits.filter((f) => f.base && f.lot), real = known.filter((f) => f.limit != null), blind = fits.filter((f) => f.limit != null && !(f.base && f.lot));
+  const say = (f: Fit) => `${f.name} ${f.key === "trade" ? "costs" : "would cost the account"} ${cost(f, lots).toFixed(1)}%`;
+  const over = real.filter((f) => cost(f, lots) > f.limit! + 0.05);
+  const fit = (fs: Fit[], lim: (f: Fit) => number) => Math.min(...fs.map((f) => most(f, lim(f)))), lotsOf = (n: number) => (n === 0 ? "no lot fits" : n >= 50 ? "50 lots or more fit" : `${n} lot${n > 1 ? "s" : ""} fit${n > 1 ? "" : "s"}`);
+  const tried = known.filter((f) => f.trial != null && f.trial !== f.limit), tryOver = tried.filter((f) => cost(f, lots) > f.trial! + 0.05);
+  const trial = tried.length ? ` The values you are trying: ${tryOver.length ? `over ${tryOver.map((f) => `${f.trial}% for ${f.name}`).join(" and ")}` : "inside all"}, ${lotsOf(fit(tried, (f) => f.trial!))}.` : "";
+  if (over.length) return line("warn", `${over.map((f) => `${say(f)}, over your ${f.limit}%`).join("; ")}. ${cap(lotsOf(fit(real, (f) => f.limit!)))}.${trial}`);
+  if (blind.length) return line("missing", `can't check ${blind.map((f) => f.name).join(" and ")}: ${blind[0].why}.${trial}`);
+  if (real.length) return line("ok", `${real.map((f) => `${say(f)} of your ${f.limit}%`).join("; ")}. ${cap(lotsOf(fit(real, (f) => f.limit!)))}.${trial}`);
+  return trial ? line("info", trial.trim()) : null;
+}
+const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 /** Net of the legs' mids (+ debit, − credit), or null when any leg has no mid: a missing price is never zero. */
 export const net = (legs: { qty: number; mid?: number | null }[]) =>
