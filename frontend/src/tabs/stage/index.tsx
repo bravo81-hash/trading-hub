@@ -28,7 +28,7 @@ export default function StageTab() {
   const cols: Column<J>[] = [
     { key: "id", label: "#", align: "r", render: (t) => t.id },
     { key: "st", label: "Status", render: (t) => <>{old(t) && inTws(t)?.id !== "filled" ? <span title="Staged on an earlier day. TWS drops orders that were not transmitted, so look in TWS for what became of it."><Pill tone="n">staged earlier</Pill></span>
-      : <Pill tone={word(t).tone}>{word(t).text}</Pill>}{t.closing ? <span className="muted"> close</span> : null}</> },
+      : <Pill tone={word(t).tone}>{word(t).text}</Pill>}{t.closing || t.rolling ? <span className="muted"> {t.closing ? "close" : "roll"}</span> : null}</> },
     { key: "n", label: "Ticket", render: (t) => <span><b>{t.name}</b> <span className="muted">{t.symbol}{t.source === "stocks" ? " · Stocks" : ""} · {t.combos.length} combo{t.combos.length > 1 ? "s" : ""}</span>{t.checks?.warning?.level === "stand_aside" && <span title={t.checks.warning.text} style={{ marginLeft: 6 }}><Pill tone="r">stand aside</Pill></span>}</span> },
     { key: "a", label: "Account", render: (t) => t.account },
     { key: "q", label: "Lots", align: "r", render: (t) => t.quantity },
@@ -47,7 +47,7 @@ export default function StageTab() {
         <Tile label="Staging process" value={proc ? (proc.alive ? (proc.connected ? "connected" : "not connected") : "not running") : null} why="not loaded"
           sub={proc?.alive ? proc.detail : "the Trading Hub button on your desktop starts it (keep it running: TWS drops untransmitted orders when it disconnects)"} />
       </div>
-      <Panel title="Tickets" info="Made only by Send to Stage on a new trade, or Close on Stage on an open one. Click a ticket to confirm, cancel or read it." right={<button className="btn" onClick={refresh}>Refresh</button>}>
+      <Panel title="Tickets" info="Made only by Send to Stage on a new trade, or Roll or Close on Stage on an open one. Click a ticket to confirm, cancel or read it." right={<button className="btn" onClick={refresh}>Refresh</button>}>
         <FitTable columns={cols} rows={d?.tickets ?? null} rowKey={(t) => String(t.id)} missingWhy={r.err ?? undefined} empty="No tickets. Send one from a new trade, from Ideas, or close an open trade."
           onRowClick={(t) => go(ticketAt(t.id))} />
       </Panel>
@@ -83,8 +83,8 @@ export function Ticket({ first, done }: { first: J; done: () => void }) {
   const dealt = () => postJSON("/api/session/log", { kind: "manage", key: ticketKey(t), label: `Ticket #${t.id} ${t.name}`, status: "done", account: t.account }).then(changed).catch((e) => setErr(e.message));
   return (
     <div style={{ fontSize: 12.5 }}>
-      <p><Mode d={live} /> · account {t.account} · {t.quantity} lot{t.quantity > 1 ? "s" : ""}{t.closing ? " · closing" : ""} · <Pill tone={word(t).tone}>{word(t).text}</Pill></p>
-      {!t.closing && (t.status === "new" ? <EntryWarning source={t.source} symbol={t.symbol} strategy={t.strategy} account={t.account} saved={t.checks?.warning} />
+      <p><Mode d={live} /> · account {t.account} · {t.quantity} lot{t.quantity > 1 ? "s" : ""}{t.closing ? " · closing" : t.rolling ? " · rolling" : ""} · <Pill tone={word(t).tone}>{word(t).text}</Pill></p>
+      {!t.closing && !t.rolling && (t.status === "new" ? <EntryWarning source={t.source} symbol={t.symbol} strategy={t.strategy} account={t.account} saved={t.checks?.warning} />
         : t.checks?.warning && <Banner tone={t.checks.warning.level === "stand_aside" ? "r" : "a"} title={t.checks.warning.text} />)}
       {t.combos.map((c: J, i: number) => (
         <div key={i} style={{ marginBottom: 8 }}>
@@ -94,7 +94,7 @@ export function Ticket({ first, done }: { first: J; done: () => void }) {
       ))}
       {t.prices && <p className="muted" title="The quotes the limits came from. A new trade can't be confirmed on old ones.">Prices: {t.prices.text}</p>}
       {t.prices?.weak?.length > 0 && <WeakLegs weak={t.prices.weak} />}
-      {t.checks && <p className={t.checks.status === "live" ? "muted" : "dn"}>{t.closing ? "Holdings" : "Leg clash"} {t.checks.status === "live" ? "checked against IBKR" : "not checked against live IBKR positions"}: {t.checks.summary}{t.checks.flags?.length ? ` · ${t.checks.flags.join("; ")}` : ""}</p>}
+      {t.checks && <p className={t.checks.status === "live" ? "muted" : "dn"}>{t.closing || t.rolling ? "Holdings" : "Leg clash"} {t.checks.status === "live" ? "checked against IBKR" : "not checked against live IBKR positions"}: {t.checks.summary}{t.checks.flags?.length ? ` · ${t.checks.flags.join("; ")}` : ""}</p>}
       {t.result?.unconfirmed ? <Banner tone="a" title="TWS did not confirm every order">Look for them in TWS before you send anything again.</Banner>
         : unseen(t) && !old(t) ? <Banner tone="a" title="Sent to TWS: press Transmit there">TWS doesn't report an order it holds with transmit off, so the hub can't see whether it is there. If it isn't listed, don't send it again: check TWS first.</Banner> : null}
       {t.result?.lots && <Banner tone="a" title={`Not the ${t.quantity} lot${t.quantity > 1 ? "s" : ""} on this ticket`}>The size was changed in TWS: {t.combos.slice(0, t.result.lots.length).map((c: J, i: number) => `${c.name} ${t.result.lots[i]}`).join(" · ")}. The hub counts what is in TWS.</Banner>}

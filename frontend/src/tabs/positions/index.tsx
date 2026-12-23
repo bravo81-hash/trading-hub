@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { download, getJSON, postJSON } from "../../ui/api";
 import { Banner, Column, FreshChip, Info, Panel, Pill, Tag, Tile, Tone, V } from "../../ui/components";
 import { FitTable } from "../../ui/fit";
+import { usePick } from "../../ui/pickbar";
 import { day, num, pnl, signClass, timeET } from "../../ui/fmt";
 import { useRoute } from "../../ui/route";
 import { useHub } from "../../shell/context";
@@ -267,31 +268,36 @@ function LegsView({ legs: all, live }: { legs: Leg[]; live: boolean }) {
   const legs = all.filter((l) => l.qty !== 0).sort((a, b) => a.account.localeCompare(b.account) || a.underlying.localeCompare(b.underlying)
     || (a.expiry ?? "").localeCompare(b.expiry ?? "") || (a.strike ?? 0) - (b.strike ?? 0));
   const closed = all.length - legs.length;
+  const pick = usePick(legs, (l) => ({ ticker: l.underlying, name: l.label, expiries: l.expiry ? [l.expiry] : [] }), true);
   return (
     <Panel title="IBKR legs" info="The canonical snapshot: every position in every account, per-share average price (IBKR includes commission)."
       right={<>{closed > 0 && <span className="muted" title="TWS still lists them today, at quantity 0">{closed} closed today, not shown</span>} {live ? <Tag kind="live" /> : <span className="tag" title="TWS is not connected: this is the last snapshot the hub took">last snapshot</span>}</>}>
+      {pick.bar}
       <FitTable columns={[
-        { key: "a", label: "Acct", render: (l: Leg) => l.account },
-        { key: "l", label: "Contract", render: (l) => <b>{l.label}</b> },
-        { key: "q", label: "Qty", align: "r", render: (l) => <V v={qty(l.qty)} why="—" className={signClass(l.qty)} /> },
+        { key: "a", label: "Acct", sort: (l: Leg) => l.account, render: (l: Leg) => l.account },
+        { key: "l", label: "Contract", sort: (l) => l.label, render: (l) => <b>{l.label}</b> },
+        { key: "e", label: "Expiry", sort: (l) => l.expiry, render: (l) => (l.expiry ? day(l.expiry, true) : <span className="muted">—</span>) },
+        { key: "q", label: "Qty", align: "r", sort: (l) => l.qty, render: (l) => <V v={qty(l.qty)} why="—" className={signClass(l.qty)} /> },
         { key: "p", label: "Avg price", align: "r", render: (l) => <V v={px(l.avg_price)} why="—" /> },
-      ]} rows={legs} rowKey={(l) => `${l.account}|${l.label}`} empty="No positions." />
+      ]} rows={pick.rows} rowKey={(l) => `${l.account}|${l.label}`} empty={pick.on ? "No leg matches the filter." : "No positions."} />
     </Panel>
   );
 }
 
 function HeldView({ held, account, openDrawer }: { held: Record<string, Held>; account: string; openDrawer: OpenDrawer }) {
   const rows = Object.values(held).filter((h) => account === "All" || h.accounts.includes(account));
+  const pick = usePick(rows, (h) => ({ ticker: h.ticker, name: h.structures.join(" "), expiries: h.legs.flatMap((x) => x.match(/\b20\d{2}-?\d{2}-?\d{2}\b/g) ?? []) }), true);
   const tone = (b: string): Tone => (b.startsWith("Long") ? "g" : b.startsWith("Short") ? "r" : "n");
   return (
     <Panel title="Held by ticker" info="Every position grouped by underlying, with rough structure names per account. The Stocks tab uses this for its Already held badge." right={<Tag kind="heuristic" />}>
+      {pick.bar}
       <FitTable columns={[
-        { key: "t", label: "Ticker", render: (h: Held) => <b>{h.ticker}</b> },
+        { key: "t", label: "Ticker", sort: (h: Held) => h.ticker, render: (h: Held) => <b>{h.ticker}</b> },
         { key: "a", label: "Accounts", render: (h) => h.accounts.join(", ") },
         { key: "s", label: "Structures", render: (h) => <>{h.structures.join(" · ")}{h.multi && <span className="tag" title="More than one structure on this ticker">multiple</span>}</> },
-        { key: "b", label: "Direction", render: (h) => <Pill tone={tone(h.bias)}>{h.bias}</Pill> },
-        { key: "sh", label: "Shares", align: "r", render: (h) => h.shares ? <span className="num">{num(h.shares)}</span> : <span className="muted">—</span> },
-      ]} rows={rows} rowKey={(h) => h.ticker} empty="No positions."
+        { key: "b", label: "Direction", sort: (h) => h.bias, render: (h) => <Pill tone={tone(h.bias)}>{h.bias}</Pill> },
+        { key: "sh", label: "Shares", align: "r", sort: (h) => h.shares, render: (h) => h.shares ? <span className="num">{num(h.shares)}</span> : <span className="muted">—</span> },
+      ]} rows={pick.rows} rowKey={(h) => h.ticker} empty={pick.on ? "No ticker matches the filter." : "No positions."}
         onRowClick={(h) => openDrawer({ title: h.ticker, sub: `${h.bias} · ${h.accounts.join(", ")}`, body: <ul style={{ paddingLeft: 16 }}>{h.legs.map((x) => <li key={x} className="num">{x}</li>)}</ul> })} />
     </Panel>
   );

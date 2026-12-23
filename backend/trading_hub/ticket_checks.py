@@ -46,6 +46,15 @@ def _clash(settings: dict, account: str, symbol: str, combos: list[dict], positi
     return _line("clash", label, OK, f"no strike shared with {account}'s open {symbol} trades")
 
 
+def _roll(settings: dict, account: str, symbol: str, combos: list[dict], positions: dict | None, lots: int, others: list[dict]) -> dict:
+    chk = tickets.roll_check(settings, account, symbol, combos, lots, positions, others)
+    if why := tickets.positions_problem(settings, positions, account):
+        return _line("clash", "You hold it", WARN, f"{why}: refresh positions before you confirm")
+    if chk["flags"]:
+        return _line("clash", "You hold it", WARN, "; ".join(chk["flags"][:2]))
+    return _line("clash", "You hold it", OK, f"{account} holds the legs it closes, and the new short is covered as before")
+
+
 def _verdict(warning: dict | None) -> dict:
     if warning is None:
         return _line("verdict", "Hub's verdict", OK, "not against this trade")
@@ -54,7 +63,7 @@ def _verdict(warning: dict | None) -> dict:
 
 _SHORT_PUT = (f"take {T.PUT_TAKE}% of the credit; close or roll out when the stock closes through the short strike; "
               f"out by {T.PUT_DTE} days to expiry")
-STOCK_EXITS = {   # the rules Held & rolls will check once he holds it (stocks/trade_stand.py)
+STOCK_EXITS = {   # the rules Book > Manage will check once he holds it (stocks/trade_stand.py)
     "bull_call": f"take {T.SPREAD_TAKE[0]}-{T.SPREAD_TAKE[1]}% of the maximum; out before the last {T.TIME_DTE} days",
     "zebra": f"exit on a close below support, or at about {T.TIME_DTE} days to expiry",
     "csp": _SHORT_PUT, "bull_put": _SHORT_PUT,
@@ -69,7 +78,7 @@ def _exit(source: str, symbol: str, strategy: str, combos: list[dict]) -> dict:
         if strategy in STOCK_EXITS:
             return _line("exit", "Exit plan", OK, f"{STOCK_EXITS[strategy]} (judgement)")
         if strategy in ("itm_diag", "bear_ir"):
-            return _line("exit", "Exit plan", INFO, "its exit rules are on its own card; Held & rolls doesn't check them")
+            return _line("exit", "Exit plan", INFO, "its exit rules are on its own card; Book > Manage doesn't check them")
         return _line("exit", "Exit plan", MISSING, "no exit rules for this structure: the hub won't plan its exit")
     from trading_hub.review import signals
     if strategy not in signals.INDEX_CARDS:
@@ -85,8 +94,8 @@ def _exit(source: str, symbol: str, strategy: str, combos: list[dict]) -> dict:
 
 
 def rows(st, body: dict, prices: dict, warning: dict | None, money: dict | None) -> list[dict]:
-    """The lines for a new ticket or a close, in the order he reads them."""
-    s, closing = st.settings, body.get("closing") is True
+    """The lines for a new ticket, a close or a roll, in the order he reads them."""
+    s, closing, rolling = st.settings, body.get("closing") is True, body.get("rolling") is True
     source, symbol = str(body.get("source") or ""), str(body.get("symbol") or "").strip().upper()
     out = [_prices(s, prices, closing)]
     try:
@@ -100,11 +109,13 @@ def rows(st, body: dict, prices: dict, warning: dict | None, money: dict | None)
     try:
         held = st.extras.get("positions")
         with st.lock:
-            others = tickets.others(st.con, s, account, (held or {}).get("captured_at")) if closing else []
-        out.append(_clash(s, account, symbol, combos, held, closing, tickets.lots_of(body), others))
+            others = tickets.others(st.con, s, account, (held or {}).get("captured_at")) if closing or rolling else []
+        if rolling:
+            combos = tickets.mark_roll(s, account, symbol, combos, held)
+        out.append(_roll(s, account, symbol, combos, held, tickets.lots_of(body), others) if rolling else _clash(s, account, symbol, combos, held, closing, tickets.lots_of(body), others))
     except tickets.TicketError as e:
-        out.append(_line("clash", "You hold it" if closing else "Clash with open trades", STOP, str(e)))
-    if smsf.is_smsf(account) and not closing:
+        out.append(_line("clash", "You hold it" if closing or rolling else "Clash with open trades", STOP, str(e)))
+    if smsf.is_smsf(account) and not (closing or rolling):
         try:
             tickets.smsf_check(s, account, symbol, combos, {}, None)
             out.append(_line("smsf", "SMSF rules", OK, "the hub's SMSF blocks (index call calendars and diagonals) don't apply here"))
@@ -114,7 +125,7 @@ def rows(st, body: dict, prices: dict, warning: dict | None, money: dict | None)
         why = cash.problem(account, money)
         out.append(_line("cash", "Cash behind it" if smsf.is_smsf(account) else "Sold on margin",
                          STOP if why else {"ok": OK, "short": WARN}.get(money["level"], MISSING), why or money["text"]))
-    if closing:
+    if closing or rolling:
         return out
     try:
         leave = _exit(source, symbol, str(body.get("strategy") or ""), combos)

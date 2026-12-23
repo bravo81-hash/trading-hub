@@ -1,7 +1,7 @@
 """Where a Stage ticket's prices come from, read from what the hub itself has saved, never from the request (23 Dec 2026).
 
 A screen says "live chain" from its own row, and a request can say anything. So the server looks every leg up again: in the
-SPX/RUT and FLY chains for Index, in the last Find ideas run or ticker check for Stocks, in IBKR's marks for a close.
+SPX/RUT and FLY chains for Index, in the last Find ideas run, ticker check or Manage reading for Stocks, in IBKR's marks for a close.
 `tickets.price_problem` refuses a new trade on the answer; a close is only warned about. Read-only: no order code here.
 """
 from __future__ import annotations
@@ -92,6 +92,13 @@ def _stock(st, sym: str, keys: list[tuple]) -> dict:
             continue
         kind = "tws" if src.startswith("TWS") else "yahoo" if src.startswith("Yahoo") else "demo"
         hits.append(_found(kind, ts, {"tws": "TWS chain", "yahoo": "Yahoo chain (delayed: check the limit in TWS)", "demo": "Demo prices"}[kind], keys, quoted))
+    for c in (box.get("rolls") or {}).values():      # the strikes read for one held trade (stocks/roll_chain.py)
+        if str(c.get("ticker") or "").upper().replace("-", ".") != sym:
+            continue
+        quoted = {(sym, _exp(e), right, round(float(k), 2)): q for (e, k, right), q in c["quotes"].items()}
+        if keys and all(k in quoted and quoted[k]["mid"] is not None for k in keys):
+            kind = c["source"]
+            hits.append(_found(kind, _iso(c["fetched_at"]), {"tws": "TWS chain", "yahoo": "Yahoo chain (delayed: check the limit in TWS)", "demo": "Demo prices"}[kind], keys, quoted))
     return _newest(hits, f"the hub has no quotes for these {sym} legs: check the ticker or run Find ideas again")
 
 

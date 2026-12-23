@@ -84,4 +84,3 @@ export function rangePos(p: Pick): number | null {
 
 export const stateTone = (s: string): Tone =>
   /downtrend|avoid|broke/i.test(s) ? "r" : /pullback|reclaim|breakout/i.test(s) ? "g" : /jumped|extended|hedge/i.test(s) ? "a" : /range|chop/i.test(s) ? "b" : "n";
-export const rollTone = (s: string | undefined): Tone => (s === "ROLL NOW" ? "r" : s === "ROLL SOON" ? "a" : s === "HOLD" ? "g" : "n");

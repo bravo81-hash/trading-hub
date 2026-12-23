@@ -30,7 +30,7 @@ FRESH = [{"source": k, "label": k, "state": "ok", "age_min": 1.0} for k in C.KEY
 def _all_ok() -> list[dict]:
     tws = {"connected": True, "mode": "live", "client_id": 50}
     reg = {"big_move": {"n_on": 0, "cluster": False, "strong_cluster": False}, "banner": {"label": "Calm", "tone": "green"}}
-    lim = {"status": "ok", "accounts": [{"label": "MGN", "over": False, "a14": {"worst_pct": 12.0, "lim": 40}}]}
+    lim = {"status": "ok", "accounts": [{"label": "MGN", "over": False, "tightest": {"what": "5% fall in a day", "pct": 4.0, "limit": 10}}]}
     return [C.connection(tws, FRESH), C.recon({"result": {"recon": {"accounts": {"MGN": []}}}}), C.big_move(reg), C.regime(reg),
             C.readiness({"size": "Full size", "why": "calm"}), C.gate("ivts", "VIX / VIX3M", {"ok": True, "value": 0.86}, "all"),
             C.gate("front", "VIX9D / VIX", {"ok": True, "value": 0.9}, "A14"), C.events({"score": {"level": "green", "why": []}}, {}),

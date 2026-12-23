@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 import math
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Body, Depends, HTTPException
 
 from trading_hub import snapshot, state, ticket_checks, ticket_prices, tickets
 from trading_hub.core import security, smsf
 from trading_hub.index import service as index_service
-from trading_hub.risk import inputs, limits
+from trading_hub.risk import badday, inputs, limits
 from trading_hub.stocks import cash
 
 router = APIRouter(prefix="/api/stage", tags=["stage"])
@@ -37,8 +38,8 @@ def get_tickets() -> dict:
 
 
 def _warning(st, t: dict) -> dict | None:
-    """The shared verdict on a new trade, or None for a close. Read before the ticket lock is taken: it can build a snapshot."""
-    if t.get("closing") is True:
+    """The shared verdict on a new trade, or None for a close or a roll. Read before the ticket lock is taken: it can build a snapshot."""
+    if t.get("closing") is True or t.get("rolling") is True:
         return None
     return snapshot.entry_warning(st, str(t.get("source") or ""), str(t.get("symbol") or "").strip().upper(), t.get("strategy"), t.get("account"))
 
@@ -57,8 +58,12 @@ def _mine(body: dict) -> dict:
 def _cash(st, body: dict) -> dict | None:
     """The cash behind the short puts a new Stocks ticket leaves bare, or None for any other ticket."""
     try:
+        legs, freed = cash.opens(body), None
+        if body.get("rolling") is True and legs:
+            sym = str(body.get("symbol") or "").strip().upper()
+            legs, freed = tickets.roll_cash(tickets.mark_roll(st.settings, body["account"], sym, tickets.legs_only(body, "stocks", sym), st.extras.get("positions")))
         with st.lock:
-            return tickets.cash_check(st.con, st.settings, inputs.current(st), body["account"], cash.opens(body), tickets.lots_of(body))
+            return tickets.cash_check(st.con, st.settings, inputs.current(st), body["account"], legs, tickets.lots_of(body), freed=freed)
     except (KeyError, TypeError, ValueError):   # a leg that can't be read: the Legs line, or `create`, says so
         return None
 
@@ -75,13 +80,14 @@ def _symbol_problem(body: dict) -> str | None:
 def post_check(body: dict = Body(...)) -> dict:
     """What every Send to Stage button asks before it is pressed, with the same body and the same rules the ticket will meet:
     {block: why it can't go | null, warning, prices, cash: behind bare short puts, lines: what was checked (ticket_checks),
-    nav: the account's net liquidation in US$, to size the trade against, room: what your own caps leave}. Makes nothing."""
+    nav: the account's net liquidation in US$, to size the trade against, room: what your own caps leave,
+    fits: what one lot does to the limits for one trade, a bad day and a crash}. Makes nothing."""
     st, body = state.get(), _mine(body)
     prices, money, warning = ticket_prices.look_up(st, body), _cash(st, body), _warning(st, body)
     lines = ticket_checks.rows(st, body, prices, warning, money)
     block = _symbol_problem(body) or (None if body.get("closing") is True else tickets.price_problem(st.settings, prices)) or cash.problem(body["account"], money)
     return {"block": block or ticket_checks.first_stop(lines), "warning": warning, "prices": prices, "cash": money, "lines": lines,
-            "nav": _nav(st, body["account"]), "room": _room(st, body)}
+            "nav": _nav(st, body["account"]), "room": _room(st, body), "fits": _fits(st, body, prices)}
 
 
 def _nav(st, account: str) -> float | None:
@@ -114,7 +120,7 @@ def _waiting(st, book: dict, account: str) -> list[tuple[int, str, float]]:
         k, side = tickets.contract(lg), 1 if lg["qty"] > 0 else -1
         return side * (held.get(k, 0.0) - at_ib.get(k, 0.0)) > -1e-9
     for r in rows:
-        if r["closing"] or (r["id"] not in open_yet and all(in_book(lg) for lg in r["legs"])):
+        if r["closing"] or r["rolling"] or (r["id"] not in open_yet and all(in_book(lg) for lg in r["legs"])):
             continue
         legs = [(lg["expiry"], float(lg["strike"]), lg["right"], lg["left"] if lg["qty"] > 0 else -lg["left"]) for lg in r["legs"]]
         pos: dict = {}
@@ -129,7 +135,7 @@ def _room(st, body: dict) -> list[dict]:
     what is open now and by the tickets in `waiting` (_waiting). A cap you have not set is left out; `used` is null when one
     of them can't be priced at its worst."""
     book, acct = inputs.current(st), body["account"]
-    if body.get("closing") is True or not book or book.get("demo"):
+    if body.get("closing") is True or body.get("rolling") is True or not book or book.get("demo"):
         return []
     vals = limits.Limits(st.con, st.lock, st.settings).current()["values"]
     navs = limits.navs_usd(book.get("margins"))
@@ -149,9 +155,36 @@ def _room(st, body: dict) -> list[dict]:
     return out
 
 
+def _spot(st, book: dict, sym: str) -> float | None:
+    """The price behind a new trade: a trade he holds on it, else the last Find ideas read."""
+    held = next((t["spot"] for t in book.get("trades") or [] if str(t.get("underlying") or "").upper() == sym and t.get("spot")), None)
+    if held or sym == "SPX":
+        return held or book.get("spx")
+    box = st.extras.get("stocks") or {}
+    rows = [*(box.get("quick") or {}).values(), *((box.get("structurer") or {}).get("rows") or [])]
+    return next((s for r in rows if str((r.get("cs") or {}).get("ticker") or "").upper().replace("-", ".") == sym and (s := (r.get("chain") or {}).get("spot"))), None)
+
+
+def _fits(st, body: dict, prices: dict) -> list[dict]:
+    """How many lots of this trade fit under the limits for one trade, a bad day and a crash (risk/badday.headroom), against
+    the limits in force and the ones he is trying. Nothing for a close or a roll, or without a real book."""
+    book, acct = inputs.current(st), body["account"]
+    if body.get("closing") is True or body.get("rolling") is True or not book or book.get("demo"):
+        return []
+    lm = limits.Limits(st.con, st.lock, st.settings)
+    cur, now = lm.current(), datetime.now(timezone.utc)
+    try:
+        ticket = badday.of_ticket(body, [q.get("mid") for q in prices.get("legs") or []], _spot(st, book, str(body.get("symbol") or "").strip().upper()), now)
+        most = body.get("max_loss")
+        return badday.headroom(book.get("trades") or [], ticket, float(most) if isinstance(most, (int, float)) and not isinstance(most, bool) else None,
+                               limits.navs_usd(book.get("margins")).get(acct), acct, cur["values"], lm.trial_values(), now, book.get("smiles"), cur["move"])
+    except (KeyError, TypeError, ValueError):   # a leg that can't be read: the Legs line, or `create`, says so
+        return []
+
+
 @router.post("/tickets", dependencies=[Depends(security.require_token)])
 def post_ticket(body: dict = Body(...)) -> dict:
-    """Send to Stage: {source: index | stocks, symbol, account, name, strategy, quantity, combos: [{name, legs, limit}]}.
+    """Send to Stage: {source: index | stocks, symbol, account, name, strategy, quantity, combos: [{name, legs, limit}]}, with `closing` for a close and `rolling` for a stock roll sent as one order.
     A trade the hub marks Stand aside still goes through, with the warning on its ticket (his choice, 22 Dec 2026). One
     without a fresh quote for every leg doesn't: the hub looks the legs up itself, whatever the request says."""
     st, body = state.get(), _mine(body)

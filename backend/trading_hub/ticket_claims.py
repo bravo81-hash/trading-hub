@@ -45,10 +45,11 @@ def _time(ts) -> datetime | None:
 
 
 def on_the_way(con, account: str, since=None, skip: int | None = None, new: bool = True, now: datetime | None = None) -> list[dict]:
-    """[{id, status, closing, source, symbol, strategy, cost, legs: [{qty, right, strike, expiry, tradingClass, order, left}]}]: every other ticket
+    """[{id, status, closing, rolling, source, symbol, strategy, cost, legs: [{qty, right, strike, expiry, tradingClass, order, left}]}]: every other ticket
     of this account that is or can still become an order. Orders are for the day, so only today's staged tickets count, and
     of a failed one only the combos that reached TWS. `new`: also count tickets not confirmed yet. `cost`: US$ those
-    contracts cost at the ticket's own limits (a credit is negative)."""
+    contracts cost at the ticket's own limits (a credit is negative). A roll is two rows with its number, both `rolling`: what it
+    closes, and what it opens with the held legs it lets go in `freed`."""
     day, since_t = clock.us_date(now).isoformat(), _time(since) if since else None
     rows = con.execute("SELECT id, status, closing, source, symbol, strategy, quantity, combos, staged, result FROM stage_tickets WHERE account=? AND id IS NOT ? "
                        "AND (status IN ('new', 'confirmed', 'staging') OR (status IN ('staged', 'failed') AND staged >= ?)) ORDER BY id", (account, skip, day))
@@ -65,8 +66,15 @@ def on_the_way(con, account: str, since=None, skip: int | None = None, new: bool
             part = _part(res, k, c, size, since_t, r["staged"])
             cost += 100 * size * float(c["limit"]) * min(lg["left"] / (abs(int(lg["qty"])) * size) for lg in part)
             legs += [lg for lg in part if lg["left"] > 0]
-        if legs:
-            out.append({**{k: r[k] for k in ("id", "status", "source", "symbol", "strategy")}, "closing": bool(r["closing"]), "cost": cost, "legs": legs})
+        base = {k: r[k] for k in ("id", "status", "source", "symbol", "strategy")}
+        off = [lg for lg in legs if lg.get("off")]
+        if off:
+            out.append({**base, "closing": True, "rolling": True, "cost": 0.0, "legs": off})
+            legs = [lg for lg in legs if not lg.get("off")]
+            if legs:
+                out.append({**base, "closing": False, "rolling": True, "cost": cost, "legs": legs, "freed": [{**lg, "qty": -lg["qty"]} for lg in off]})
+        elif legs:
+            out.append({**base, "closing": bool(r["closing"]), "rolling": False, "cost": cost, "legs": legs})
     return out
 
 

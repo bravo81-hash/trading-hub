@@ -4,6 +4,7 @@ import { ReactNode, useEffect, useMemo, useState } from "react";
 import { Chart } from "../../../ui/Chart";
 import { Column, Panel, Pill, SubTabs, Table, Tile, V } from "../../../ui/components";
 import { FitChart, FitTable } from "../../../ui/fit";
+import { usePick } from "../../../ui/pickbar";
 import { day, greek, money, num, pct, pnl, signClass } from "../../../ui/fmt";
 import { useHub } from "../../../shell/context";
 import { CloseToStage } from "./CloseToStage";
@@ -29,20 +30,20 @@ export default function TradeGraphView() {
   const [sel, setSel] = useState<string | null>(null);
   const { data, err } = useRisk<TradesResp>("/api/risk/trades", { days, dv, range, account: acctParam(account) }, refreshTick);
   const trades = data?.status === "ok" ? data.trades : null;
-  const cur = trades?.find((t) => t.id === sel) ?? trades?.[0] ?? null;
+  const pick = usePick(trades, (t) => ({ name: t.trade.name, ticker: t.trade.underlying, strategy: t.trade.strategy, expiries: t.trade.legs.map((l) => l.expiry) }));
+  const cur = trades?.find((t) => t.id === sel) ?? pick.rows?.[0] ?? null;
 
   const cols: Column<TG>[] = [
-    { key: "n", label: "Trade", render: (t) => <b>{t.trade.name}</b> },
-    { key: "a", label: "Acct", render: (t) => t.trade.account },
-    { key: "s", label: "Strategy", render: (t) => t.trade.strategy ?? <span className="dim">—</span> },
-    { key: "en", label: "Entry", render: (t) => <V v={day(t.trade.entered)} why="ONE has no open date for this trade" /> },
-    { key: "dit", label: "DIT", align: "r", render: (t) => <V v={ok(t.trade.dit_now) ? String(t.trade.dit_now) : null} why="ONE has no open date for this trade" /> },
-    { key: "p", label: "P&L now", align: "r", render: (t) => <V v={pnl(t.trade.pnl_now)} why="no spot or marks" className={signClass(t.trade.pnl_now)} /> },
-    { key: "pc", label: "% margin", align: "r", render: (t) => <V v={pct(t.trade.total_pct, true)} why="no ONE margin for this trade" className={signClass(t.trade.total_pct)} /> },
-    { key: "d", label: "Delta / 1%", align: "r", render: (t) => <V v={pnl(t.greeks?.dollar_delta_1pct)} why="not priced" /> },
-    { key: "th", label: "Theta / day", align: "r", render: (t) => <V v={pnl(t.greeks?.theta)} why="not priced" className={signClass(t.greeks?.theta)} /> },
-    { key: "w", label: `Worst in ±${range}%`, align: "r", render: (t) => <V v={pnl(t.worst?.dated.pnl)} why="not priced" className="dn" /> },
-    { key: "b", label: "Marks", render: (t) => <span title={t.trade.quotes?.join(", ")}><Pill tone={t.trade.basis === "live" ? "g" : t.trade.basis === "full" || t.trade.basis === "snapshot" ? "a" : "r"}>{t.trade.basis}</Pill></span> },
+    { key: "n", label: "Trade", sort: (t) => t.trade.name, render: (t) => <b>{t.trade.name}</b> },
+    { key: "a", label: "Acct", sort: (t) => t.trade.account, render: (t) => t.trade.account },
+    { key: "x", label: "Expiry", title: "The first expiry", sort: (t) => t.trade.first_exp, render: (t) => <V v={day(t.trade.first_exp)} why="no legs" /> },
+    { key: "dit", label: "DIT", title: "Days in the trade", align: "r", sort: (t) => t.trade.dit_now, render: (t) => <span title={t.trade.entered ? `Opened ${day(t.trade.entered, true)}` : undefined}><V v={ok(t.trade.dit_now) ? String(t.trade.dit_now) : null} why="ONE has no open date for this trade" /></span> },
+    { key: "p", label: "P&L now", align: "r", sort: (t) => t.trade.pnl_now, render: (t) => <V v={pnl(t.trade.pnl_now)} why="no spot or marks" className={signClass(t.trade.pnl_now)} /> },
+    { key: "pc", label: "% margin", align: "r", sort: (t) => t.trade.total_pct, render: (t) => <V v={pct(t.trade.total_pct, true)} why="no ONE margin for this trade" className={signClass(t.trade.total_pct)} /> },
+    { key: "d", label: "Delta / 1%", align: "r", sort: (t) => t.greeks?.dollar_delta_1pct, render: (t) => <V v={pnl(t.greeks?.dollar_delta_1pct)} why="not priced" /> },
+    { key: "th", label: "Theta / day", align: "r", sort: (t) => t.greeks?.theta, render: (t) => <V v={pnl(t.greeks?.theta)} why="not priced" className={signClass(t.greeks?.theta)} /> },
+    { key: "w", label: "Worst", title: `The worst it gets within ±${range}%, ${days ? `at T+${days}` : "on the way to expiry"}`, align: "r", sort: (t) => t.worst?.dated.pnl, render: (t) => <V v={pnl(t.worst?.dated.pnl)} why="not priced" className="dn" /> },
+    { key: "b", label: "", title: "Are its option prices live?", render: (t) => <span title={[BASIS[t.trade.basis], t.trade.quotes?.join(", ")].filter(Boolean).join("\n")} className={t.trade.basis === "live" ? "up" : t.trade.basis === "partial" ? "dn" : "wa"}>●</span> },
   ];
 
   return (
@@ -56,7 +57,8 @@ export default function TradeGraphView() {
       {trades && (
         <div className="tgv" style={grid("minmax(0, 1.25fr) minmax(0, 1fr)")}>
           <Panel title="Open trades" info="Click a trade to draw it; the ⓘ drawer shows its legs.">
-            <FitTable columns={cols} rows={trades} rowKey={(t) => t.id} selected={cur?.id ?? null}
+            {pick.bar}
+            <FitTable columns={cols} rows={pick.rows} empty={pick.on ? "No trade matches the filter." : undefined} rowKey={(t) => t.id} selected={cur?.id ?? null}
               onRowClick={(t) => { setSel(t.id); openDrawer({ title: t.trade.name, sub: `${t.trade.account} · ${t.trade.underlying} · ${BASIS[t.trade.basis]}`, body: <><CloseToStage t={t} demo={data?.demo} /><Legs t={t} /></> }); }} />
           </Panel>
           {cur && <Graph t={cur} days={days} />}
@@ -93,7 +95,9 @@ function curvesOf(t: TG, days: number): { label: string; ys: number[]; worst: { 
 }
 
 /** `fill`: no panel and no size picker; the chart takes the height its parent leaves (side panels on Index and Stocks). */
-export function Graph({ t, days = 0, size0 = "M", compact = false, fill = false }: { t: TG; days?: number; size0?: keyof typeof SIZES; compact?: boolean; fill?: boolean }) {
+export function Graph({ t, days = 0, size0 = "M", compact = false, fill = false, ghost, marks }: { t: TG; days?: number; size0?: keyof typeof SIZES; compact?: boolean; fill?: boolean;
+  /** A second line to compare with, over the same prices (the trade as it is, beside the trade after a roll). */ ghost?: { label: string; levels: number[]; ys: number[] } | null;
+  /** Prices worth seeing: strikes and breakevens, as thin upright lines. */ marks?: { x: number; label: string; tone?: string; top?: boolean }[] }) {
   const [size, setSize] = useState<keyof typeof SIZES>(size0);
   const [off, setOff] = useState<Set<string>>(new Set());
   const [big, setBig] = useState(false);
@@ -121,12 +125,16 @@ export function Graph({ t, days = 0, size0 = "M", compact = false, fill = false 
           return { name: l.label, type: "line" as const, data: pts(l.ys), lineStyle: { color: color(i, last), width: i === 0 ? 2.2 : 1.6, type: last ? ("dashed" as const) : ("solid" as const) },
             itemStyle: { color: color(i, last) } };
         }),
+        ...(ghost ? [{ name: ghost.label, type: "line" as const, data: ghost.levels.map((x, i) => [x, ghost.ys[i]]), lineStyle: { color: tok("--muted"), width: 1.6, type: "dotted" as const }, itemStyle: { color: tok("--muted") }, z: 1 }] : []),
+        ...(marks?.length ? [{ name: "levels", type: "line" as const, data: [], markLine: { symbol: "none", silent: true, animation: false,
+          data: marks.map((m) => ({ xAxis: m.x, lineStyle: { color: tok(m.tone ?? "--violet"), type: "solid" as const, width: 1, opacity: 0.7 },
+            label: { formatter: m.label, color: tok(m.tone ?? "--violet"), fontSize: 11, position: (m.top ? "insideEndBottom" : "insideStartTop") as "insideStartTop", rotate: 0, distance: 4 } })) } }] : []),
         { name: "spot", type: "line" as const, data: [], markLine: { symbol: "none", silent: true, lineStyle: { color: tok("--amber"), type: "dotted" as const }, label: { formatter: "spot", color: tok("--amber") },
           data: [{ xAxis: t.spot }, { yAxis: 0, ...zeroLine() }] },
           markPoint: { symbol: "circle", symbolSize: 8, itemStyle: { color: tok("--amber") }, label: { show: false }, data: t.trade.pnl_now != null ? [{ name: "now", coord: [t.spot, t.trade.pnl_now] }] : [] } },
       ],
     };
-  }, [t, days, off]);
+  }, [t, days, off, ghost, marks]);
   const toggle = (k: string) => setOff((o) => { const n = new Set(o); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const picker = (
     <div className="gpick">

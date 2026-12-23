@@ -442,7 +442,7 @@ def test_the_phone_copy_itself_refuses_anything_that_says_demo():
 
 def test_the_demo_books_limits_are_not_his():
     from trading_hub.session import check as C
-    acct = {"label": "MGN", "over": False, "stress": {"pct": 5, "limit": 10, "move": 5}}
+    acct = {"label": "MGN", "over": False, "tightest": {"what": "5% fall in a day", "pct": 5, "limit": 10}}
     assert C.limits({"status": "ok", "accounts": [acct]}, "MGN")["state"] == "ok"
     x = C.limits({"status": "ok", "demo": True, "accounts": [acct]}, "MGN")
     assert x["state"] == "missing" and "demo book" in x["sub"]

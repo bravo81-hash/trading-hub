@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { getJSON } from "../../../ui/api";
 import type { FreshState } from "../../../ui/components";
 import type { RiskResponse, Totals } from "../types";
+import type { Each, Value } from "./limitRules";
 
 export type Meta = { status: "ok" | "missing"; why?: string; freshness: FreshState; as_of: string | null; source: string | null; demo: boolean; model: true; unmatched_legs?: number; unmapped_one_accounts?: string[]; unclassified_trades?: number };
 export type Leg = { qty: number; strike: number; right: "C" | "P"; expiry: string; root?: string | null; am_settled: boolean; open_price: number | null; mid: number | null; vol: number; iv_src: string; exp_at: string };
@@ -40,7 +41,7 @@ export type Plan = {
   lv: { tp: number; decide: number | null; stop: number | null }; band: [number, number] | null; close_at: CloseAt | null; stop_close_at: CloseAt | null;
   at: { decide: Level; stop: Level; stop_iv: Level }; custom: boolean; notes: string | null; basis: string;
 };
-export type PlanRow = { key: string; id: string; name: string; account: string; underlying: string; strategy: string | null; total_pct: number | null; pnl_now: number; unquoted?: string[]; spot: number; entered: string | null; dit: number | null; plan: Plan };
+export type PlanRow = { key: string; id: string; name: string; account: string; underlying: string; strategy: string | null; total_pct: number | null; pnl_now: number; unquoted?: string[]; spot: number; entered: string | null; dit: number | null; expiries?: string[]; plan: Plan };
 export type Saved = { trade_key: string; target_pct: number | null; decide_pct: number | null; stop_pct: number | null; time_dte: number | null; adjust: string | null; notes: string | null; updated_at: string };
 export type PlansResp = Meta & { plans?: PlanRow[]; unpriced?: { id: string; name: string; account: string; strategy: string | null; why: string }[]; cards?: Record<string, Record<string, unknown>>; rule?: Record<string, number | string>; saved: Record<string, Saved> };
 export type Bucket = { bucket: string; n: number; margin: number; share: number; pnl: number; return_pct: number | null; avg_days: number; per_day_so_far: number | null; pace_now: number | null; benchmark: { per_day: number; n: number; dit: number } | null };
@@ -51,11 +52,11 @@ export type CapitalResp = Meta & {
   skipped?: string[]; buckets: Bucket[]; slow: SlowRow[]; by_account: Split[]; by_ticker: Split[]; by_strategy: Split[]; by_expiry: Split[];
 };
 export type Cap = { key: string; pct: number | null; cap: number | null; over: boolean; n: number; open_ended: number; unpriced: number };
-export type A14 = { ids: Record<string, number>; cap: number; lim: number; over: { id: string; name: string; pct: number | null; before: boolean }[]; worst_usd: number | null; worst_pct: number | null; unpriced: number; largest: number | null; alerts: string[] };
-export type LimitAcct = { label: string; checked: boolean; reason: string | null; left_out?: string | null; unchecked_reasons: string[]; nav_usd: number | null; a14: A14 | null; stress: { move: number; down: number | null; up: number | null; pct: number | null; limit: number | null; ten: (number | null)[]; mode: string; strike_pct: number | null; guessed?: number }; cap: number | null; caps: Cap[]; over: boolean; alerts: string[] };
+export type A14 = { ids: Record<string, number>; cap: number; lim: number | null; over: { id: string; name: string; pct: number | null; before: boolean }[]; worst_usd: number | null; worst_pct: number | null; unpriced: number; largest: number | null; alerts: string[] };
+export type LimitAcct = { label: string; checked: boolean; reason: string | null; left_out?: string | null; unchecked_reasons: string[]; nav_usd: number | null; a14: A14 | null; stress: { move: number; down: number | null; up: number | null; pct: number | null; limit: number | null; ten: (number | null)[]; mode: string; strike_pct: number | null; guessed?: number }; crash: { down: number | null; up: number | null; pct: number | null; limit: number | null }; one: { limit: number | null; largest: number | null; name: string | null; over: { id: string; name: string; pct: number }[]; unknown: number }; tightest: { what: string; pct: number; limit: number } | null; cap: number | null; caps: Cap[]; over: boolean; alerts: string[] };
 export type LimitChange = { id: number; made: string; key: string; old: number | null; new: number | null; effective: string };
-export type LimitsConfig = { values: Record<string, number | Record<string, number> | null>; pending: LimitChange[]; log: LimitChange[]; names: Record<string, string>; strategies: string[]; move: number; today: string };
-export type LimitsResp = Meta & { config: LimitsConfig; accounts?: LimitAcct[] };
+export type LimitsConfig = { values: Record<string, Value>; trial: { made: string; values: Record<string, number | null> } | null; pending: LimitChange[]; log: LimitChange[]; names: Record<string, string>; strategies: string[]; move: number; today: string };
+export type LimitsResp = Meta & { config: LimitsConfig; accounts?: LimitAcct[]; each?: Each[] };
 
 export const ok = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
 

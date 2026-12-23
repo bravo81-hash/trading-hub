@@ -362,7 +362,7 @@ def log_tickets(d, tickets: list[dict], now: datetime) -> int:
     """A ticket whose strikes match no logged idea is yours, not the hub's: kept so its fill can be compared with its limit."""
     day, n = clock.us_date(now).isoformat(), 0
     for t in tickets:
-        if t.get("closing") or t.get("status") not in ("confirmed", "staging", "staged") or str(t["created"])[:10] != day:
+        if t.get("closing") or t.get("rolling") or t.get("status") not in ("confirmed", "staging", "staged") or str(t["created"])[:10] != day:
             continue
         legs = [norm_leg(lg, t["symbol"]) for c in t["combos"] for lg in c["legs"]]
         if d.query("SELECT 1 FROM signal_log WHERE legkey=? AND day>=?", (leg_key(legs, t["symbol"]), _sessions_back(clock.us_date(now), FILL_LOOKBACK))):

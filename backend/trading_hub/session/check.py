@@ -329,12 +329,9 @@ def limits(lim: dict | None, account: str) -> dict:
         c.update(blocked=names + unknown, unsure=unknown, open=free)
         return c
     a = rows[0]
-    st = a.get("stress") or {}
-    a14 = a.get("a14") or {}
-    if a14.get("worst_pct") is not None and a14.get("lim"):
-        val, sub = f"{a14['worst_pct']:.0f}% of {a14['lim']:g}%", "A14 worst case vs cap"
-    elif st.get("pct") is not None and st.get("limit"):
-        val, sub = f"{st['pct']:.1f}% of {st['limit']:g}%", f"{st['move']:g}% {st.get('side') or 'move'} in a day vs stress limit"
+    near = a.get("tightest")   # BUG-73: this read every A14's worst case together against the limit for one
+    if near:
+        val, sub = f"{near['pct']:.1f}% of {near['limit']:g}%", f"{near['what']}, the limit closest to being used up"
     else:
         return _c("limits", "Limits room", MISSING, None, a.get("reason") or "no limit set", link="risk/limits")
     out = [x for x in rows if x.get("left_out")]

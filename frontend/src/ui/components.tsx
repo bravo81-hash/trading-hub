@@ -1,6 +1,7 @@
 // Shared building blocks (style checklist item 2). Tabs compose these; they don't restyle them.
-import { CSSProperties, ReactNode, useEffect } from "react";
+import { CSSProperties, ReactNode, useEffect, useMemo, useState } from "react";
 import { age, pnl, signClass } from "./fmt";
+import { nextSort, sortRows, type Sort, type SortVal } from "./pick";
 import { SOURCE_STEP, refreshSource } from "../shell/Refresh";
 
 /** Missing data: an em dash with the reason on hover. Never 0, never PASS. */
@@ -105,17 +106,37 @@ export function SubTabs<T extends string>({ items, value, onChange }: { items: {
   );
 }
 
-export type Column<R> = { key: string; label: ReactNode; render: (r: R) => ReactNode; align?: "r"; title?: string };
+export type Column<R> = { key: string; label: ReactNode; render: (r: R) => ReactNode; align?: "r"; title?: string;
+  /** What the column sorts by; with it, a click on the header sorts (up, down, the page's own order). */ sort?: (r: R) => SortVal };
+export type Sorter<R> = { rows: R[] | null | undefined; at: Sort; click: (key: string) => void };
 
-export type TableProps<R> = { columns: Column<R>[]; rows: R[] | null | undefined; rowKey: (r: R) => string; onRowClick?: (r: R) => void; selected?: string | null; empty?: string; missingWhy?: string };
+/** One column title; with a `sort` it is a button. */
+export function Th<R>({ c, s }: { c: Column<R>; s: Sorter<R> }) {
+  const on = s.at?.key === c.key;
+  if (!c.sort) return <th className={c.align} title={c.title}>{c.label}</th>;
+  return <th className={c.align} title={c.title} aria-sort={on ? (s.at!.desc ? "descending" : "ascending") : undefined}>
+    <button className={`th-sort ${on ? "on" : ""}`} title={c.title ?? "Sort"} onClick={() => s.click(c.key)}>{c.label}<i>{on ? (s.at!.desc ? "▼" : "▲") : "↕"}</i></button></th>;
+}
+
+/** The rows in the order he clicked. FitTable sorts before it pages and hands the result to Table as `sorter`. */
+export function useSorted<R>(columns: Column<R>[], rows: R[] | null | undefined): Sorter<R> {
+  const [at, setAt] = useState<Sort>(null);
+  const val = at ? columns.find((c) => c.key === at.key)?.sort : undefined;
+  const out = useMemo(() => (rows && val ? sortRows(rows, val, at!.desc) : rows), [rows, at]);   // eslint-disable-line react-hooks/exhaustive-deps
+  return { rows: out, at, click: (key) => setAt((s) => nextSort(s, key)) };
+}
+
+export type TableProps<R> = { sorter?: Sorter<R>; columns: Column<R>[]; rows: R[] | null | undefined; rowKey: (r: R) => string; onRowClick?: (r: R) => void; selected?: string | null; empty?: string; missingWhy?: string };
 
 /** Table: rows open the drawer via onRowClick; `selected` highlights a row. */
 export function Table<R>(props: TableProps<R>) {
-  const { columns, rows } = props;
+  const { columns } = props;
+  const own = useSorted(columns, props.sorter ? null : props.rows), s = props.sorter ?? own;
+  const rows = props.sorter ? props.rows : own.rows;
   return (
     <table>
       <thead>
-        <tr>{columns.map((c) => <th key={c.key} className={c.align} title={c.title}>{c.label}</th>)}</tr>
+        <tr>{columns.map((c) => <Th key={c.key} c={c} s={s} />)}</tr>
       </thead>
       <tbody>
         {rows == null ? (

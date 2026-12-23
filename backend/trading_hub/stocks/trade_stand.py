@@ -61,7 +61,7 @@ def shape_of(legs: list[dict]) -> tuple[str, dict | None, dict | None]:
     return "other", None, None
 
 
-def _at_first_expiry(legs: list[dict], realised: float):
+def at_first_expiry(legs: list[dict], realised: float):
     """P&L at the first expiry as a function of the price, or None: a later leg is model-priced at its own TWS volatility."""
     first = min(x["exp_at"] for x in legs)
     if any(x["exp_at"] > first and x.get("iv_src") != "TWS" for x in legs):
@@ -74,7 +74,7 @@ def _at_first_expiry(legs: list[dict], realised: float):
     return f
 
 
-def _grid(legs: list[dict], n: int = 400) -> list[float]:
+def grid(legs: list[dict], n: int = 400) -> list[float]:
     ks = [x["strike"] for x in legs]
     lo, hi = min(ks) * 0.01, max(ks) * 2.5
     return [lo + (hi - lo) * i / n for i in range(n + 1)]
@@ -92,10 +92,10 @@ def breakevens(legs: list[dict], realised: float) -> list[float] | None:
     """Prices where the trade is flat at the first expiry, `realised` included; None when that can't be known. An empty list:
     see breakeven_none. A wing that is flat at exactly zero counts once, at the price where it ends: every price on it used
     to be listed (Gemini, 23 Dec 2026)."""
-    f = _at_first_expiry(legs, realised)
+    f = at_first_expiry(legs, realised)
     if f is None:
         return None
-    xs = _grid(legs)
+    xs = grid(legs)
     ys = [f(x) for x in xs]
     out = []
     for i in range(len(xs) - 1):
@@ -113,21 +113,21 @@ def breakevens(legs: list[dict], realised: float) -> list[float] | None:
 
 def breakeven_none(legs: list[dict], realised: float) -> dict | None:
     """{short, text} for a trade that is flat nowhere in the range looked at: a bound, or the best (or worst) it can do."""
-    f = _at_first_expiry(legs, realised)
+    f = at_first_expiry(legs, realised)
     if f is None:
         return None
-    xs = _grid(legs)
+    xs = grid(legs)
     ys = [f(x) for x in xs]
     if ys[-1] < 0 < ys[-1] - ys[-2] and ys[-1] - ys[-2] > 0.01:
         return {"short": f"above {xs[-1]:.0f}", "text": f"Breakeven is above {xs[-1]:.0f}, further than the hub looks"}
     if all(y > 0 for y in ys):
-        return {"short": "any price", "text": f"With past rolls counted it makes money at any price at this expiry: at least {_usd(min(ys))}"}
+        return {"short": "any price", "text": f"With past rolls counted it makes money at any price at this expiry: at least {usd(min(ys))}"}
     if all(y < 0 for y in ys):
-        return {"short": "none", "text": f"No price at this expiry gets the trade back to even: the best is {_usd(max(ys))}, with past rolls counted"}
+        return {"short": "none", "text": f"No price at this expiry gets the trade back to even: the best is {usd(max(ys))}, with past rolls counted"}
     return {"short": "none", "text": "The trade is flat at every price at this expiry"}
 
 
-def _usd(x: float) -> str:
+def usd(x: float) -> str:
     return f"{'−' if x < 0 else '+'}${abs(x):,.0f}"
 
 
@@ -142,7 +142,7 @@ def _time(dte: int, limit: int, fired: str, ok_text: str) -> dict:
                 f"{dte} days left: {fired.split(':')[0]} at {limit} days" if dte <= limit + 7 else ok_text)
 
 
-def _day(d) -> str:
+def day_text(d) -> str:
     x = date.fromisoformat(str(d)[:10])
     return f"{x.day} {x:%b}"
 
@@ -159,19 +159,19 @@ def _strike(px: dict | None, live: float | None, k: float, at_or_below: bool, wh
     if c is None or behind is None:
         out = ("missing", f"No daily close, so the {k:g} {what} can't be checked")
     elif behind > 0:
-        out = ("missing", f"The last close the hub has is from {_day(px['date'])}, {behind} session{'s' if behind > 1 else ''} old: "
+        out = ("missing", f"The last close the hub has is from {day_text(px['date'])}, {behind} session{'s' if behind > 1 else ''} old: "
                           f"the {k:g} {what} can't be checked")
     elif px.get("kind") != "close":
         how = "saved before the close" if px.get("kind") == "early" else "of unknown time"
-        out = ("soon", f"The {_day(px['date'])} price {how} ({c:g}) is {word} the {k:g} {what}: check the close") if through(c) else (
-            "missing", f"No {_day(px['date'])} close yet; the price {how} ({c:g}) was above the {k:g} {what}")
+        out = ("soon", f"The {day_text(px['date'])} price {how} ({c:g}) is {word} the {k:g} {what}: check the close") if through(c) else (
+            "missing", f"No {day_text(px['date'])} close yet; the price {how} ({c:g}) was above the {k:g} {what}")
     elif through(c):
-        out = ("fired", f"Closed at {c:g} on {_day(px['date'])}, {word} the {k:g} {what}: {act}")
+        out = ("fired", f"Closed at {c:g} on {day_text(px['date'])}, {word} the {k:g} {what}: {act}")
     else:
-        out = ("ok", f"Closed at {c:g} on {_day(px['date'])}, above the {k:g} {what}")
+        out = ("ok", f"Closed at {c:g} on {day_text(px['date'])}, above the {k:g} {what}")
     if live is not None and through(live) and out[0] in ("ok", "missing"):
         out = ("soon", f"Trading at {live:g}, {word} the {k:g} {what}: a close there means {act}" + (
-            f". Last close {c:g} on {_day(px['date'])}" if out[0] == "ok" else ". The last close isn't known"))
+            f". Last close {c:g} on {day_text(px['date'])}" if out[0] == "ok" else ". The last close isn't known"))
     return _chk("strike", *out, "close")
 
 
@@ -185,7 +185,7 @@ def _profit(got: float, base: float, realised: float | None, take: int, done: st
     whole = got / 100 * base + realised
     if abs(realised) < MATERIAL * base:
         return _chk("profit", "fired" if got >= take else "ok", f"{done}: {take_text}" if got >= take else short_of, "marks")
-    note = f"past rolls {_usd(realised)}, whole trade {_usd(whole)}"
+    note = f"past rolls {usd(realised)}, whole trade {usd(whole)}"
     if got >= take and whole >= take / 100 * base:
         return _chk("profit", "fired", f"{done}: {take_text}; {note}", "marks")
     if got >= take:
@@ -281,7 +281,7 @@ def stand(t: dict, px: dict | None, now: datetime, as_of=None) -> dict:
     dte = M.dte_of(first, now)
     out = {"id": t.get("id"), "account": t.get("account"), "name": t.get("name"), "kind": kind, "shape": NAMES[kind], "tag": TAG,
            "legs": " / ".join(f"{x['qty']:+g} {x['expiry']} {x['strike']:g}{x['right']}" for x in legs),
-           "dte": dte, "long_dte": M.dte_of(last, now) if last > first else None,
+           "expiries": sorted({x["expiry"] for x in legs}), "dte": dte, "long_dte": M.dte_of(last, now) if last > first else None,
            "pnl": None, "pnl_pct": None, "realised": None, "breakeven": None, "breakeven_open": None, "breakeven_none": None,
            "breakeven_model": last > first, "why": None, "old": old, "delayed": False}
     unheld = [x for x in legs if x.get("mark") is None]

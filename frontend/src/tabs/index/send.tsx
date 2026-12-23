@@ -7,7 +7,7 @@ import { Banner, Tag } from "../../ui/components";
 import { goWith } from "../../ui/route";
 import { useHub } from "../../shell/context";
 import { useGet, type J } from "../market/data";
-import { amber, limitLine, parseLimit, sendBlock, sendLabel, sizeLine, startLimits, tickKey, type CheckLine, type Combo, type StageCheck } from "./stage";
+import { amber, limitLine, parseLimit, sendBlock, sendLabel, fitLine, sizeLine, startLimits, tickKey, type CheckLine, type Combo, type StageCheck } from "./stage";
 
 const RECHECK_MS = 60_000;
 
@@ -44,9 +44,9 @@ function CheckList({ lines }: { lines: CheckLine[] }) {
   );
 }
 
-export function SendToStage({ combos, symbol, account, strategy, name, source = "index", bare, closing, note, maxLoss }: { combos: Combo[]; symbol: string; account: string; strategy: string; name: string; source?: "index" | "stocks"; bare?: boolean; closing?: boolean; note?: string; maxLoss?: number | null }) {
+export function SendToStage({ combos, symbol, account, strategy, name, source = "index", bare, closing, rolling, lots0 = 1, note, maxLoss }: { combos: Combo[]; symbol: string; account: string; strategy: string; name: string; source?: "index" | "stocks"; bare?: boolean; closing?: boolean; /** one order that closes held legs and opens their replacement (stocks only) */ rolling?: boolean; /** the lots he holds: a roll starts there and never goes above */ lots0?: number; note?: string; maxLoss?: number | null }) {
   const { refreshTick, closeDrawer } = useHub();
-  const [lots, setLots] = useState(1);
+  const [lots, setLots] = useState(lots0), most = rolling ? lots0 : 50;
   const [typed, setTyped] = useState<Record<number, string>>({});   // only what he typed: the rest follows the hub's quotes
   const [seen, setSeen] = useState(false);
   const [check, setCheck] = useState<StageCheck | null>(null);
@@ -55,11 +55,11 @@ export function SendToStage({ combos, symbol, account, strategy, name, source = 
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);   // state alone lets a fast double click through before the re-render
   const key = `${name}|${account}|${combos.map((c) => `${c.name}:${c.legs.map((l) => `${l.qty}${l.strike}${l.right}${l.expiry}`).join(",")}`).join("|")}`;
-  const body = { source, symbol, account, strategy, name, closing, quantity: closing ? 1 : lots, combos: combos.map((c) => ({ name: c.name, legs: c.legs })) };
-  useEffect(() => { setLots(1); setTyped({}); setSeen(false); setCheck(null); setErr(null); setMsg(null); }, [key]);
+  const body = { source, symbol, account, strategy, name, closing, rolling, quantity: closing ? 1 : lots, combos: combos.map((c) => ({ name: c.name, legs: c.legs })) };
+  useEffect(() => { setLots(lots0); setTyped({}); setSeen(false); setCheck(null); setErr(null); setMsg(null); }, [key]);
   useEffect(() => {
     let live = true;
-    const ask = () => postJSON<StageCheck>("/api/stage/check", body)
+    const ask = () => postJSON<StageCheck>("/api/stage/check", { ...body, max_loss: maxLoss ?? null })
       .then((c) => { if (live) { setCheck(c); setErr(null); } })
       .catch((e) => { if (live) { setCheck(null); setErr(e.message); } });
     ask();
@@ -68,7 +68,7 @@ export function SendToStage({ combos, symbol, account, strategy, name, source = 
   }, [key, lots, refreshTick]);
   const start = startLimits(combos, check);
   const limits = combos.map((_, i) => typed[i] ?? start[i]);
-  const lines = check ? [...check.lines, limitLine(combos, limits, check), ...(closing ? [] : [sizeLine(maxLoss, lots, check.nav, check.room)])] : [];
+  const lines = check ? [...check.lines, limitLine(combos, limits, check), ...(closing || rolling ? [] : [sizeLine(maxLoss, lots, check.nav, check.room), fitLine(check.fits, lots)].filter((l): l is CheckLine => !!l))] : [];
   const ask = amber(lines), asked = ask.length > 0 || !!check?.prices.weak.length;
   const read = tickKey(lines, lots, limits, check?.prices.weak);
   useEffect(() => setSeen(false), [read]);   // more lots, another limit or a changed amber line needs a new look (BUG-59)
@@ -84,9 +84,9 @@ export function SendToStage({ combos, symbol, account, strategy, name, source = 
   };
   return (
     <div className="stage-send" style={{ marginTop: bare ? 0 : 12, padding: 8, border: "1px solid var(--amber)", borderRadius: 6 }}>
-      {!bare && <h3>{closing ? "Close on Stage" : "Send to Stage"} <Tag kind="read-only" /></h3>}
+      {!bare && <h3>{closing ? "Close on Stage" : rolling ? "Roll on Stage" : "Send to Stage"} <Tag kind="read-only" /></h3>}
       <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 16px", alignItems: "center" }}>
-      {!closing && <label className="muted">Lots <input type="number" min={1} max={50} value={lots} onChange={(e) => setLots(Math.min(50, Math.max(1, Math.floor(+e.target.value || 1))))} style={{ width: 60 }} /></label>}
+      {!closing && <label className="muted">Lots <input type="number" min={1} max={most} value={lots} title={rolling ? `You hold ${lots0}` : undefined} onChange={(e) => setLots(Math.min(most, Math.max(1, Math.floor(+e.target.value || 1))))} style={{ width: 60 }} /></label>}
       {combos.map((c, i) => (
         <div key={`${i}${c.name}`} style={{ display: "flex", gap: 8, alignItems: "center" }}>
           <span>{c.name}</span>

@@ -24,3 +24,12 @@ CREATE TABLE IF NOT EXISTS risk_limit_changes (
 );
 CREATE INDEX IF NOT EXISTS risk_limit_changes_key ON risk_limit_changes(key, effective)
 """)
+
+# 24 Dec 2026: limits he is trying out. One row, kept until he keeps or clears it; nothing in force reads it.
+migration("risk_trades:2", """
+CREATE TABLE IF NOT EXISTS risk_limit_trial (
+    id           INTEGER PRIMARY KEY CHECK (id = 1),
+    made         TEXT NOT NULL,         -- ISO UTC
+    vals         TEXT NOT NULL          -- JSON {limit key or key@account: number or null}
+);
+""")

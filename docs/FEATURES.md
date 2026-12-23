@@ -89,6 +89,7 @@ Live vs project copies (Grok, 2 Dec): no live code file is newer than the 2 Dec 
 | C8 | Trade plan per open trade (target, decide line, hard stop, time stop, adjustment allowed) | OD Risk grid "Trade plan", `desk/a14rules.py`, `web/plan.js` | OD only. |
 | C9 | Capital use: margin and days tied up by DTE at entry vs closed A14s | OD Risk grid "Capital use" | OD only. |
 | C10 | Limits check (% NAV, ids per ticker/account), editable limits | OD Now tab, Rules tab, `desk/limitcfg.py` | OD only. |
+| C12 | Limits he can try (24 Dec 2026, new): the most one bad trade, a bad day (5%) and a 10% crash may cost, per account. Typed values answer at once, are remembered as a trial that judges nothing, and are kept together. The older worst-case limits stay beside them and can be switched off. Send to Stage says how many lots fit | hub `risk/badday.py`, `risk/limits.py`, `tabs/risk/trades/limitRules.ts` | Hub only. |
 | C11 | Cost-basis convention panel (ONE moving average vs IBKR FIFO, divergence by ticker) | TM `/risk` | Related to A4. |
 
 ### D. Market regime and conditions
@@ -165,6 +166,8 @@ Live vs project copies (Grok, 2 Dec): no live code file is newer than the 2 Dec 
 | G17 | Strategy map (6 Dec 2026): stocks = chart state × IV regime from the structurer's own plan(), index = VIX/VIX3M × VIX9D/VIX gates; live marker + 4-session trail; sub-tab on Stocks and Index | new (Gemini notes idea, Bhavik picked the mock) | Heuristic placement; index gates validated. |
 | G18 | Triple oversold bounce (19 Dec 2026): SPY/QQQ/IWM, close > 200-day, 50-day rising, %B < 0.10, RSI(2) < 10, %K(14) < 20; ~30 DTE call debit spread, exit RSI(2) > 70 or 10 days; Stocks → Bounce, Session → Enter line, rule book, playbook | `stocks/bounce.py`, `/api/stocks/bounce`, `Bounce.tsx` | Research `docs/research/BOUNCE.md`; option prices are model. |
 | G19 | Where a held stock trade stands (23 Dec 2026, new): per open ONE trade on a held stock/ETF, total P&L and breakeven with past rolls included, days left, and which of the hub's own exit rules (`exits.STRUCTURE_RULES`) has fired on live marks. Stocks → Held & rolls, Session → Brief, phone Book → Stocks (also shows the earnings, ex-dividend and in-the-money put warnings) | hub `stocks/trade_stand.py` | Judgement rules, not backtested. Shown beside the 50-day status, never changes it. No market mid, no entry price or a leg IBKR no longer holds = missing. |
+| G20 | Manage one held trade (24 Dec 2026, new; replaces the Roll page): hold, roll or close on one screen. Every strike and expiry in a grid with the credit or debit, delta, breakeven and time value of each choice, today's and the new risk graph on one chart, extrinsic left, the exit rules and the size of the order. Book → Trades → Manage, and inside Today | hub `stocks/roll.py`, `stocks/roll_chain.py`, `api/manage.py`, `tabs/manage` |
+| G21 | Held trades: sort any column, filter by name or ticker and by expiry (24 Dec 2026, new). Plans, Risk graphs, Stocks held, Held by ticker, legs | hub `ui/pick.ts`, `ui/pickbar.tsx` |
 
 ### H. Rules, plans and daily actions
 
@@ -197,6 +200,7 @@ Live vs project copies (Grok, 2 Dec): no live code file is newer than the 2 Dec 
 |---|---|---|---|
 | J1 | Stage Cboe BAG combo (split fly + diagonal or unified 5-leg) with `transmit=False`, confirmation checkbox, persistent staging connection (client 77) so staged orders survive | FLY `orders.py`, `staging_session.py`, Stage tab | **The only order-capable code in all 4 apps.** Every other app promises read-only. Phase 2 must decide how to isolate this. |
 | J2 | "Orders & alerts to have in TWS" (suggested GTC target + 2 alerts per open trade; text only) | OD Actions | Read-only. |
+| J11 | Roll a held stock trade as one order (24 Dec 2026, new): closes the held legs and opens the replacement, at most the lots he holds, same tick, type-the-ticker and `transmit=False` as every ticket | hub `tickets.py`, `ticket_claims.py` | Stocks and ETFs only. Index trades still roll as a close and a new trade. |
 
 ### K. Data sources
 
@@ -378,6 +382,8 @@ Severity: **High** = can show wrong numbers or wrong trade info; **Med** = wrong
 | BUG-69 | High | hub `launcher/`, `staging/__main__.py` (24 Dec 2026, fixed) | Nothing could be staged for 6 hours: staging was closed overnight, almost certainly by a Claude app update (the deploy had started it from a Claude session), and nothing brought it back. The launcher starts things only when TWS opens, and the desktop button started the hub alone. Now the launcher looks at both every 30 s and restarts what stopped, the button starts both, Windows starts them (not as a child of the caller), Today shows "not running" in red, and staging keeps `data/staging.log`. |
 | BUG-70 | High | hub `staging/orders.py`, `staging/runner.py`, `ticket_claims.py` (24 Dec 2026, fixed) | A size he changed in TWS was ignored: a ticket for 1 lot that filled at 2 still counted as 1 in the caps, the cash check and the close check. The order's own size counts now, or what filled if that is more, and the ticket says the size differs. |
 | BUG-71 | Med | hub `risk/feed.py`, `risk/limits.py`, `session/check.py` (24 Dec 2026, fixed) | With the ONE report a day behind, legs already closed at IBKR read "no live volatility", and contracts opened since were left out of the limits without a word. The limits now say the ONE report is behind, and room worked out without something he holds is a warning, not a pass. |
+| BUG-72 | Med | hub `stocks/pipeline` roll page (24 Dec 2026, fixed) | Find ideas doesn't fetch the strikes he is already short, so the old Roll page had no price for the leg to buy back and stayed blank. The Manage screen reads its own strikes for the one trade he opens (`stocks/roll_chain.py`). |
+| BUG-73 | High | hub `session/check.py`, `today/Brief.tsx` (24 Dec 2026, fixed) | "Limits room" and Today's "Open risk" set every open A14's worst case, added up, against the 7.5% limit for one A14, so the figure looked far over a limit it has nothing to do with. Both now show the limit with the largest part used, beside its own figure. |
 
 ### Security notes (not bugs in logic, but need action)
 

@@ -429,7 +429,7 @@ def plans(trades: list[dict], now: datetime, saved: dict | None = None, stats: d
             out.append({"key": key, "id": t.get("id"), "name": t.get("name"), "account": t.get("account"),
                         "underlying": t.get("underlying"), "strategy": t.get("strategy"), "total_pct": t["total_pct"],
                         "pnl_now": t["pnl_now"], "unquoted": t.get("unquoted") or [], "spot": t["spot"], "entered": t.get("entered"),
-                        "dit": t.get("dit_now"), "plan": p})
+                        "dit": t.get("dit_now"), "expiries": sorted({x["expiry"] for x in t["legs"]}), "plan": p})
     return sorted(out, key=lambda r: (r["plan"]["pri"], r["total_pct"] if ok(r["total_pct"]) else 0))
 
 

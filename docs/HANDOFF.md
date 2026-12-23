@@ -169,6 +169,8 @@ says "deploy". Merges from bot sessions are blocked: open the PR, get CI green, 
 | 23 Dec 2026 | Sixth review (Gemini and Meta Muse, PR 143; BUG-67 and 68). Any change to a paper exit raises `signals.VERSION`, however rare the case. Not changed: a combo's open/close flag is always the default, so there is nothing to compare; an error while handing over an order is not counted as sent, because `ib_async` does all its checks before it sends. |
 | 24 Dec 2026 | Staging stopped overnight (BUG-69). When deploying from a Claude session, start the hub, staging and the launcher through Windows (`Start-Module` in `launcher/common.ps1`), never with `Start-Process`: a child of the session is closed when the Claude app updates. Restart the launcher too when `launcher/` changes, since the running one keeps its old script. |
 | 24 Dec 2026 | A size changed in TWS counts (BUG-70), and the limits say when the ONE report is behind IBKR (BUG-71). Contracts IBKR holds that ONE lacks are named, not yet priced into the stress figure. |
+| 24 Dec 2026 | Manage screen (G20, G21, J11): `api/manage.py` gives one held trade with its rolls; `stocks/roll_chain.py` reads the strikes for that trade only. The old Roll page is gone. A roll ticket has `rolling: true` and counts only for the lots he holds (`tickets.mark_roll`). |
+| 24 Dec 2026 | Limits (C12): `risk/badday.py` works out what each open trade adds; `limitRules.ts` repeats only the sums, so a typed value answers at once: change both together. A value can be set per account (key `stress@MGN` in `risk_limit_changes`). The trial is one row in `risk_limit_trial`; nothing that judges reads it, except one extra sentence beside Send to Stage. |
 
 ## Done
 

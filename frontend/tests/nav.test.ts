@@ -44,9 +44,9 @@ test("the links the backend sends land too", () => {
 });
 
 test("an area opens where he left it, or on its first page; an unknown name leads nowhere", () => {
-  assert.equal(resolve("book"), "risk/graph");
+  assert.equal(resolve("book"), "risk/manage");
   assert.equal(resolve("book", { book: "risk/limits" }), "risk/limits");
-  assert.equal(resolve("book", { book: "market/spy" }), "risk/graph");   // a page of another area is not his place in Book
+  assert.equal(resolve("book", { book: "market/spy" }), "risk/manage");   // a page of another area is not his place in Book
   assert.equal(resolve("nonsense"), null);
   assert.equal(resolve("risk/gone"), "risk/graph");
   assert.equal(resolve("today/gone"), "today");

@@ -12,6 +12,7 @@ import datetime as dt
 import json
 
 from trading_hub.core import clock
+from trading_hub.risk.limits import loosest
 
 ET = clock.ET
 FROM = "2026-11-11"  # limits are scored against entries from here
@@ -228,8 +229,7 @@ def payload(db, J, W=None, limits=None, risk=None, now=None, closes=None):
     except Exception as e:  # noqa: BLE001  shown, not hidden
         lg = {"error": f"Log unavailable: {e}", "rows": [], "n": 0, "planned": 0}
     dd = drawdown(W) if W else {"status": "missing", "why": "no NAV history yet (account_daily)"}
-    one = lambda x: max(x.values()) if isinstance(x, dict) and x else x  # noqa: E731
     v = limits or {}
     return {"calls": c, "log": lg, "drawdown": dd,
-            "limits": {"cap_pct": one(v.get("cap:A14")), "limit_pct": one(v.get("stress")), "caps": {k: one(x) for k, x in v.items()}} if limits else None,
+            "limits": {"cap_pct": loosest(v.get("cap:A14")), "limit_pct": loosest(v.get("stress")), "caps": {k: loosest(x) for k, x in v.items()}} if limits else None,
             "from": FROM}

@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Chart } from "../../../ui/Chart";
 import { Banner, Missing, Pill, Tag, Tile, type Tone } from "../../../ui/components";
 import { num } from "../../../ui/fmt";
+import { usePick } from "../../../ui/pickbar";
 import { useHub } from "../../../shell/context";
 import { State, tok } from "./common";
 import { Meta, useRisk } from "./data";
@@ -56,16 +57,18 @@ export function RatioChart({ r, height = "100%" }: { r: IvRatio; height?: number
 export default function TimeSpreadsView() {
   const { account, refreshTick } = useHub();
   const { data, err } = useRisk<Resp>("/api/risk/ivratio", { account: account === "All" ? undefined : account }, refreshTick);
-  const rows = data?.status === "ok" ? data.trades : [];
+  const all = data?.status === "ok" ? data.trades : [];
+  const pick = usePick(data?.status === "ok" ? data.trades : null, (x) => ({ name: x.name, ticker: x.underlying, expiries: [x.front.expiry, x.back.expiry] }), true), rows = pick.rows ?? [];
   const [sel, setSel] = useState<string | null>(null);
   useEffect(() => { if (rows.length && !rows.some((r) => r.id === sel)) setSel(rows[0].id); }, [rows]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!data || data.status !== "ok") return <State m={data} err={err} />;
-  if (!rows.length) return <Banner tone="n" title="No time spreads held">No open trade has short options in a nearer expiry and long options in a later one{account !== "All" ? ` in ${account}` : ""}.</Banner>;
-  const r = rows.find((x) => x.id === sel) ?? rows[0];
+  if (!all.length) return <Banner tone="n" title="No time spreads held">No open trade has short options in a nearer expiry and long options in a later one{account !== "All" ? ` in ${account}` : ""}.</Banner>;
+  const r = rows.find((x) => x.id === sel) ?? rows[0] ?? all[0];
   return (
     <div className="ivr fit">
       <div className="panel ivr-list">
         <div className="ph"><h3>Held time spreads</h3><Tag kind="heuristic" /></div>
+        {pick.bar}{!rows.length && <p className="muted">No time spread matches the filter.</p>}
         {rows.map((x) => (
           <button key={x.id} className={`ivr-row ${x.id === r.id ? "on" : ""}`} onClick={() => setSel(x.id)}>
             <span className="ivr-n"><b>{x.name}</b><span className="muted">{x.account} · {x.underlying} · {exp(x.front.expiry)}/{exp(x.back.expiry)}</span></span>

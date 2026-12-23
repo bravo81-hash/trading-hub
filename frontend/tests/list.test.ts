@@ -1,7 +1,7 @@
 // Today's list (src/tabs/today/list.ts): nothing he must act on is left out, "Next" always goes to what is still open.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { allItems, buildList, closingTicket, fitList, inTws, leftOf, newAt, nextOf, rowOf, tradeAt, type Inputs } from "../src/tabs/today/list.ts";
+import { allItems, buildList, closingTicket, fitList, inTws, leftOf, newAt, nextOf, rowOf, ticketLogged, tradeAt, type Inputs } from "../src/tabs/today/list.ts";
 
 const trade = (id: number, act: string, over: object = {}) => ({ key: `MGN#${id}`, id: `MGN#${id}`, name: `Trade ${id}`, account: "MGN", pnl_now: 100 * id, plan: { act, label: act, why: `why ${id}` }, log: null, ...over });
 const card = (id: string, state: string, over: object = {}) => ({ id, label: id.toUpperCase(), state, why: "gate", size: "Half size", row: { id: `${id}-1`, sym: "SPX", kind: "BWB", expiry: "22 Jan 27", strikes: "1 / 2 / 3", score: 70 }, ...over });
@@ -128,4 +128,13 @@ test("a ticket that part filled and was then cancelled stays to do until the day
   assert.equal(state([e({ key: "ticket:8", label: "Ticket #8" })]).state, "done");              // or the ticket itself
   for (const o of [{ ts: "2026-12-22T15:01:00-05:00" }, { status: "open" }, { account: "SMSF" }, { label: "Exit Trade 11", key: "MGN#11" }]) assert.equal(state([e(o)]).state, "todo");
   assert.equal(state([e({ key: "ticket:8" })], { status: "new", result: null }).state, "todo");  // a ticket waiting for his confirm is never logged away
+});
+
+test("a stock's roll or close on Stage shows on its row, and its day's log settles the ticket", () => {
+  const held = { rows: [{ ticker: "XYZ", status: "act", why: "roll it", trades: [{ name: "XYZ diagonal", account: "SMSF" }] }] };
+  const t = { id: 9, source: "stocks", symbol: "XYZ", account: "SMSF", name: "Roll XYZ diagonal", rolling: true, closing: false, status: "new", created: "2026-12-22T15:10:00-05:00" };
+  const right = (tk: object, account = "SMSF") => buildList(base({ held, account, tickets: { tickets: [tk] } }))[1].items.find((i) => i.label === "XYZ")!.right!.text;
+  assert.deepEqual([right(t), right({ ...t, rolling: false, closing: true, name: "Close XYZ diagonal" }), right({ ...t, status: "cancelled" }), right({ ...t, account: "MGN" }, "All")], ["on Stage", "on Stage", "stock", "stock"]);
+  const log = (o: object) => [{ kind: "manage", key: "stock:XYZ", status: "done", ts: "2026-12-22T15:20:00-05:00", ...o }];
+  assert.deepEqual([ticketLogged(t, log({})), ticketLogged(t, log({ status: "open" })), ticketLogged(t, log({ ts: "2026-12-22T15:00:00-05:00" })), ticketLogged({ ...t, rolling: false }, log({}))], [true, false, false, false]);
 });

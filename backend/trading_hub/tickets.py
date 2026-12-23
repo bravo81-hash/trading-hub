@@ -230,6 +230,73 @@ def closing_check(chk, account: str, symbol: str, combos: list[dict], lots: int,
                           f"close would open a new trade. {'Confirm that one or cancel it' if by[0]['status'] == 'new' else 'Use that order; if it is no longer in TWS, open that ticket and say so'}")
 
 
+def _netted(legs: list[dict]) -> dict:
+    out: dict = {}
+    for lg in legs:
+        out[contract(lg)] = out.get(contract(lg), 0.0) + lg["qty"]
+    return out
+
+
+def _bare(net: dict, right: str) -> float:
+    """Short calls (or puts) in `net` that no long one lasting at least as long stands behind."""
+    # cash.need does this count for puts; a call spread is covered the same way
+    return cash.need([{"right": "P", "expiry": e, "strike": k, "qty": q} for (_, e, r, k), q in net.items() if r == right and q])[1]
+
+
+def _parts(combos: list[dict]) -> tuple[list[dict], list[dict]]:
+    """(legs that close what is held, legs that open) of a roll whose legs are marked (`mark_roll`)."""
+    legs = [lg for c in combos for lg in c["legs"]]
+    return [lg for lg in legs if lg.get("off")], [lg for lg in legs if not lg.get("off")]
+
+
+def mark_roll(settings: dict | None, account: str, symbol: str, combos: list[dict], positions: dict | None) -> list[dict]:
+    """The combos of a roll with `off` on every leg that takes off something the account holds at IBKR. Read from the positions,
+    never from the request: that is what makes the other legs the new trade."""
+    chk = clash.position_check(positions, settings, account, symbol, True)
+    if chk.status != "live":
+        raise TicketError("a roll needs a live IBKR positions read, to know which legs you hold: refresh positions first")
+    net = _held_net(chk.held)
+    return [{**c, "legs": [{**lg, "off": True} if net.get(contract(lg), 0.0) * lg["qty"] < 0 else {k: v for k, v in lg.items() if k != "off"} for lg in c["legs"]]}
+            for c in combos]
+
+
+def roll_check(settings: dict | None, account: str, symbol: str, combos: list[dict], lots: int, positions: dict | None,
+               others: list[dict] | None = None) -> dict:
+    """A roll: one order that closes legs he holds and opens the ones that replace them. The closing legs meet the rules of a
+    close, the new ones those of a new trade, and what is left may not have more uncovered shorts than there were before."""
+    off, new = _parts(combos)
+    if len(combos) != 1 or not off or not new:
+        raise TicketError(f"not a roll: it needs legs {account} holds at IBKR and legs that replace them, in one order. Refresh positions, or roll it in TWS")
+    chk = clash.position_check(positions, settings, account, symbol, True)
+    closing_check(chk, account, symbol, [{"legs": off}], lots, others)
+    before = _held_net(chk.held)
+    left = dict(before)
+    for k, q in _netted(off).items():
+        left[k] += q * lots
+    after = dict(left)
+    for k, q in _netted(new).items():
+        after[k] = after.get(k, 0.0) + q * lots
+    for right, word in (("C", "call"), ("P", "put")):
+        sold = -sum(lg["qty"] for lg in new if lg["right"] == right and lg["qty"] < 0)
+        back = sum(lg["qty"] for lg in off if lg["right"] == right and lg["qty"] > 0)
+        if sold > back:
+            raise TicketError(f"not a roll: it sells {sold * lots} {word}{'s' if sold * lots > 1 else ''} and buys back {back * lots}")
+        if _bare(after, right) > _bare(before, right) + 1e-9:
+            raise TicketError(f"this roll would leave a short {word} with no long {word} behind it: not staged")
+    held = [replace(h, qty=left[k]) for h in chk.held if left.get(k := (h.trading_class, *h.key))]
+    found = clash.find_conflicts(new, replace(chk, held=held), bool(clash.cfg(settings).get("skip_same_side", False)))
+    if blocking := [c for c in found if c.blocking]:
+        raise TicketError("leg clash, not staged: " + "; ".join(c.text for c in blocking[:3]))
+    avoided = [c for c in clash.find_conflicts(off, replace(chk, held=[])) if c.kind == "avoid"]
+    return {"status": chk.status, "scope": chk.scope, "summary": chk.summary, "flags": [c.text for c in [*found, *avoided]], "rolling": True}
+
+
+def roll_cash(combos: list[dict]) -> tuple[list[dict], list[dict]]:
+    """(the legs a roll opens, the held legs it lets go) for the cash behind a bare short put: only the difference is new."""
+    off, new = _parts(combos)
+    return new, [{**lg, "qty": -lg["qty"]} for lg in off]
+
+
 def others(con, settings: dict | None, account: str, since=None, skip: int | None = None, new: bool = True, now: datetime | None = None) -> list[dict]:
     """The other tickets that can still trade in this account (ticket_claims), once those out of time are let go."""
     expire(con, settings, now)
@@ -237,12 +304,13 @@ def others(con, settings: dict | None, account: str, since=None, skip: int | Non
 
 
 def cash_check(con, settings: dict | None, book: dict | None, account: str, legs: list[dict], lots: int, skip: int | None = None,
-               now: datetime | None = None) -> dict | None:
+               now: datetime | None = None, freed: list[dict] | None = None) -> dict | None:
     """The cash behind the bare short puts of a new Stocks ticket (stocks/cash.behind), less what confirmed tickets already
-    count on. A ticket still waiting for its confirm has not taken anything: it is checked again when he confirms it."""
+    count on. A ticket still waiting for its confirm has not taken anything: it is checked again when he confirms it.
+    `freed`: the held legs a roll lets go."""
     if not cash.need(legs, lots)[0]:
         return None
-    return cash.behind(book, account, legs, lots, others(con, settings, account, (book or {}).get("as_of"), skip, False, now), now)
+    return cash.behind(book, account, legs, lots, others(con, settings, account, (book or {}).get("as_of"), skip, False, now), now, freed)
 
 
 def positions_problem(settings: dict | None, positions: dict | None, account: str, now: datetime | None = None) -> str | None:
@@ -330,7 +398,8 @@ def create(con, settings: dict, body: dict, now: datetime | None = None, positio
     that account's IBKR positions (`positions` = the C1 cycle) up front. A clash is refused (422), whatever the UI showed.
     `warning` (snapshot.entry_warning) is kept on the ticket and shown there; it never refuses one. `prices`
     (ticket_prices.look_up) does refuse a new trade whose legs the hub has no fresh quote for. `priced`: when the limits
-    were first set, for a ticket sent again. `book` (risk.inputs.current): the funds behind a bare short put."""
+    were first set, for a ticket sent again. `book` (risk.inputs.current): the funds behind a bare short put. `rolling` (Stocks): one order that closes held legs and opens the ones that
+    replace them (roll_check); it is no new trade, so it carries no verdict."""
     if body.get("source") not in SOURCES:
         raise TicketError("only Index or Stocks can send a candidate to Stage")
     source = body["source"]
@@ -343,20 +412,26 @@ def create(con, settings: dict, body: dict, now: datetime | None = None, positio
     if isinstance(qty, bool) or not isinstance(qty, int) or not 1 <= qty <= MAX_LOTS:
         raise TicketError(f"lots must be a whole number from 1 to {MAX_LOTS}")
     account = account_alias(settings, body.get("account"))
-    closing = body.get("closing") is True
+    closing, rolling = body.get("closing") is True, body.get("rolling") is True
+    if rolling and (closing or source != "stocks"):
+        raise TicketError("only a stock trade is rolled as one order")
     combos = [_combo(c, symbol, classes_for(source, symbol)) for c in body.get("combos") or []]
     if not combos:
         raise TicketError("a ticket needs at least one combo")
     if not closing and (why := price_problem(settings, prices, now)):
         raise TicketError(why)
+    if rolling:
+        combos = mark_roll(settings, account, symbol, combos, positions)
     name = str(body.get("name") or f"{source.title()} candidate")[:120]
     twin = None if priced else _twin(con, source, account, symbol, name, qty, combos, closing, now)
-    check = clash_check(settings, account, symbol, combos, positions, closing, qty,
-                        others=others(con, settings, account, (positions or {}).get("captured_at"), twin and twin["id"], now=now) if closing else None)
-    smsf_check(settings, account, symbol, combos, check, now)
-    if source == "stocks" and not closing and (why := cash.problem(account, cash_check(con, settings, book, account, cash.legs_of(combos), qty, now=now))):
+    already = others(con, settings, account, (positions or {}).get("captured_at"), twin and twin["id"], now=now) if closing or rolling else None
+    check = roll_check(settings, account, symbol, combos, qty, positions, already) if rolling else clash_check(
+        settings, account, symbol, combos, positions, closing, qty, others=already)
+    opened, freed = roll_cash(combos) if rolling else (cash.legs_of(combos), None)
+    smsf_check(settings, account, symbol, [{"legs": opened}] if rolling else combos, check, now)
+    if source == "stocks" and not closing and (why := cash.problem(account, cash_check(con, settings, book, account, opened, qty, now=now, freed=freed))):
         raise TicketError(why)
-    if warning and not closing:
+    if warning and not (closing or rolling):
         check["warning"] = warning
     # `max_min` is the limit for sending. Once made, a ticket lives by its own `ticket_ttl_min`: a confirm in the last
     # minutes before the close must not fail because the quotes turned 31 minutes old while it waited.
@@ -405,6 +480,7 @@ def _row(r) -> dict:
     d["prices"] = json.loads(d["prices"]) if d.get("prices") else None
     d.pop("account_id", None)     # an account ID never leaves this module by the normal way out (frozen_account)
     d["closing"] = bool(d.get("closing"))
+    d["rolling"] = not d["closing"] and any(lg.get("off") for c in d["combos"] for lg in c["legs"])   # marked by `mark_roll`
     return d
 
 
@@ -451,13 +527,18 @@ def confirm(con, settings: dict, tid: int, typed: str, ticked: bool, now: dateti
     why = positions_problem(settings, positions, t["account"], now)
     if why:
         raise TicketError(f"leg clash not checked: {why}. Refresh positions, then confirm")
-    check = clash_check(settings, t["account"], t["symbol"], t["combos"], positions, t["closing"], t["quantity"], must=True,
-                        others=others(con, settings, t["account"], positions.get("captured_at"), tid, False, now) if t["closing"] else None)
-    smsf_check(settings, t["account"], t["symbol"], t["combos"], check, now)   # the rules may have changed since it was made
+    rolling = t["rolling"]
+    if rolling and mark_roll(settings, t["account"], t["symbol"], t["combos"], positions) != t["combos"]:
+        raise TicketError("what you hold has changed since this roll was made: make it again")
+    already = others(con, settings, t["account"], positions.get("captured_at"), tid, False, now) if t["closing"] or rolling else None
+    check = roll_check(settings, t["account"], t["symbol"], t["combos"], t["quantity"], positions, already) if rolling else clash_check(
+        settings, t["account"], t["symbol"], t["combos"], positions, t["closing"], t["quantity"], must=True, others=already)
+    opened, freed = roll_cash(t["combos"]) if rolling else (cash.legs_of(t["combos"]), None)
+    smsf_check(settings, t["account"], t["symbol"], [{"legs": opened}] if rolling else t["combos"], check, now)   # the rules may have changed since it was made
     if t["source"] == "stocks" and not t["closing"] and (why := cash.problem(t["account"], cash_check(
-            con, settings, book, t["account"], cash.legs_of(t["combos"]), t["quantity"], tid, now))):
+            con, settings, book, t["account"], opened, t["quantity"], tid, now, freed))):
         raise TicketError(why)
-    if warning and not t["closing"]:
+    if warning and not (t["closing"] or rolling):
         check["warning"] = warning   # the verdict as it stood when this was confirmed
     con.execute("UPDATE stage_tickets SET status='confirmed', confirmed=?, checks=?, account_id=? WHERE id=? AND status='new'",
                 (clock.now_et(now).isoformat(timespec="seconds"), json.dumps(check), acct, tid))
@@ -492,7 +573,7 @@ def retry(con, settings: dict, tid: int, now: datetime | None = None, positions:
     if age > limit:
         raise TicketError(f"its limits were set at {priced[11:16]} ET on {priced[:10]}, more than {limit:g} minutes ago: "
                           "make the ticket again at today's prices")
-    out = create(con, settings, {**{k: t[k] for k in ("source", "symbol", "account", "strategy", "name", "quantity", "closing")},
+    out = create(con, settings, {**{k: t[k] for k in ("source", "symbol", "account", "strategy", "name", "quantity", "closing", "rolling")},
                                  "combos": left, "note": f"the rest of ticket #{tid}"}, now, positions, warning, t["prices"], priced, book)
     con.execute("UPDATE stage_tickets SET result=? WHERE id=?", (json.dumps({**res, "retried_as": out["id"]}), tid))
     con.commit()

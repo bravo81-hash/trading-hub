@@ -11,6 +11,7 @@ from trading_hub.market import vix_readiness as readiness
 from trading_hub.review import a14_scoring as a14rules
 from trading_hub.review import scoreboard as process
 from trading_hub.review.positions import CARDS
+from trading_hub.risk.limits import loosest
 from trading_hub.risk.plans import CARDS as PLAN_CARDS
 
 YOU2, YOU10, YOU11, DESK = "You, 2 Nov 2026", "You, 10 Nov 2026", "You, 11 Nov 2026", "Desk default"
@@ -25,9 +26,7 @@ def _r(name, rule, what, why, who, where=""):
 def book(limits_now: dict) -> dict:
     """limits_now: risk.limits.Limits(...).current() (values, pending, move)."""
     R, L = a14rules.rule(stop=CARDS["A14"]["stop"], time_dte=CARDS["A14"]["time"]), limits_now
-    one = lambda v: max(v.values()) if isinstance(v, dict) and v else v  # noqa: E731
-    V = {k: one(v) for k, v in L["values"].items()}
-    V = {k: V.get(k) for k in ("cap:A14", "cap:F49", "cap:total", "stress")}
+    V = {k: loosest(L["values"].get(k)) for k in ("cap:A14", "cap:F49", "cap:total", "stress", "trade", "crash", "id:A14", "bad:A14")}
     cap, capf, capt, stress, move = V["cap:A14"], V["cap:F49"], V["cap:total"], V["stress"], L["move"]
     pc = lambda v: "not set" if v is None else f"{v:g}%"  # noqa: E731
     full2 = int((cap or 0) // R["worst_nav"]) if cap else None
@@ -35,6 +34,11 @@ def book(limits_now: dict) -> dict:
     soon = lambda k: f" Changes to {pc(wait[k]['new'])} from {wait[k]['effective']}." if k in wait else ""  # noqa: E731
 
     limits = [
+        _r("One trade that goes badly", f"A bad result on any one trade costs no more than {pc(V['trade'])} of NAV." + soon("trade"),
+           f"What each strategy loses when it goes wrong, not the most it could ever lose: an A14 {V['bad:A14'] or 28:g}% of its margin, a card with a stop 1.4 times its stop, a bare short put its stock 20% lower, anything else all it can lose.",
+           "A size that survives a bad result is a size you can trade again next week. The A14 share is measured on your own closed trades; the others are a judgement.", "My suggestion, 24 Dec 2026 (yours to set)", "Book → Limits"),
+        _r("10% crash", f"A 10% gap either way, with volatility moving with it, costs no more than {pc(V['crash'])} of NAV, per account." + soon("crash"),
+           "The same repricing as the stress limit, for the kind of day that comes once in years.", "It is the day the stops do not work: the market opens past them.", "My suggestion, 24 Dec 2026 (yours to set)", "Book → Limits"),
         _r("A14 worst-case cap", f"All open A14 ids, each at its worst case, add to no more than {pc(cap)} of NAV, per account." + soon("cap:A14"),
            "Worst case is what an id loses if the index finishes at the worst possible price, whatever happens to volatility. The cap adds those up.",
            f"Before the cap, the ladder's worst cases could add up to most of an account, and one bad session could take a large part of it. The cap sets the most a bad month can take. At full size it fits {full2} ids." if full2 is not None else "Sets the most a bad month can take.",

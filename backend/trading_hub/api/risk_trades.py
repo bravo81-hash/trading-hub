@@ -11,7 +11,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query
 
 from trading_hub import state
 from trading_hub.core import security
-from trading_hub.risk import capital, gap, graph, inputs, ivratio, limits, plans
+from trading_hub.risk import badday, capital, gap, graph, inputs, ivratio, limits, plans
 
 router = APIRouter(prefix="/api/risk", tags=["risk"])
 
@@ -155,7 +155,8 @@ def _limits_store(st) -> limits.Limits:
 
 @router.get("/limits")
 def get_limits() -> dict:
-    """C10: limits in force (with pending changes and log), and each account checked against them."""
+    """C10: limits in force (with pending changes and log), the ones he is trying out, each account checked against the ones
+    in force, and what every open trade adds to each (`each`), so the page can answer a typed value at once."""
     st, data = _inputs()
     lm = _limits_store(st)
     now = _now()
@@ -163,8 +164,35 @@ def get_limits() -> dict:
     if not data:
         return {**_missing(st), "config": cfg}
     grid = gap.gap_grid(data["trades"], _now(data), data.get("futures"), gap.RUT_BETA, data.get("smiles"))
-    return {"status": "ok", "config": cfg, "accounts": limits.evaluate(data["trades"], data.get("margins"), grid,
-                                                                         cfg["values"], cfg["move"], data.get("behind")), **_meta(st, data)}
+    each = badday.rows(data["trades"], _now(data), data.get("smiles"), cfg["move"], limits.value_for(cfg["values"], "bad:A14"))
+    return {"status": "ok", "config": cfg, "each": each,
+            "accounts": limits.evaluate(data["trades"], data.get("margins"), grid, cfg["values"], cfg["move"], data.get("behind"), each), **_meta(st, data)}
+
+
+@router.post("/limits/trial", dependencies=[Depends(security.require_token)])
+def post_trial(body: dict = Body(...)) -> dict:
+    """Remember the limits he is trying: {"values": {"trade": 3, "stress@MGN": 8, "cap:A14": null}}; empty clears them.
+    They judge nothing but the Limits page and one line beside Send to Stage."""
+    return _saved(_limits_store(state.get()).set_trial(_typed(body)))
+
+
+@router.post("/limits/keep", dependencies=[Depends(security.require_token)])
+def post_keep(body: dict = Body(...)) -> dict:
+    """Put all the values he tried in force, or none of them. Tighter now, looser or removed from the next US session."""
+    return _saved(_limits_store(state.get()).keep(_typed(body)))
+
+
+def _typed(body: dict) -> dict:
+    v = body.get("values")
+    if v is not None and not isinstance(v, dict):
+        raise HTTPException(400, "values must be {limit: number or null}")
+    return v or {}
+
+
+def _saved(res: dict) -> dict:
+    if "error" in res:
+        raise HTTPException(400, res["error"])
+    return {"status": "ok", "config": res}
 
 
 @router.post("/limits", dependencies=[Depends(security.require_token)])

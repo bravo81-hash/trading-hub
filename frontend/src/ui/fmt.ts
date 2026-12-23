@@ -20,6 +20,9 @@ export function pnl(x: Maybe<number>): string | null {
   return x > 0 ? "+" + m : x < 0 ? MINUS + m : m;
 }
 
+/** pnl() in whole dollars: a table of outcomes, where cents are noise. */
+export const pnl0 = (x: Maybe<number>): string | null => (ok(x) ? `${Math.round(x) > 0 ? "+" : Math.round(x) < 0 ? MINUS : ""}$${Math.abs(Math.round(x)).toLocaleString("en-US")}` : null);
+
 /** 6.8% (one decimal). `signed` adds +/−. Input is a percent, not a fraction. */
 export function pct(x: Maybe<number>, signed = false, digits = 1): string | null {
   if (!ok(x)) return null;

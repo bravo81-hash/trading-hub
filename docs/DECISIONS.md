@@ -28,3 +28,8 @@ Update the row when he decides; don't add a second one.
 | The phone calls a reading old after 45 minutes in the session | PR 136 | Pending | 45 minutes. The PC is stricter, but the copy itself is only made about every 10 minutes |
 | Python packages are pinned by version, without file hashes | PR 138 | Pending | `backend/constraints.txt` |
 | A stock idea built before the close can still say Take | fifth review | Pending. Muse suggests lowering it | Stays Take, with "before the close" beside the price. He trades in the last hour, so nearly every idea would be lowered |
+| Limits are values he types, tries and then keeps | 24 Dec 2026 | **Accepted** 24 Dec 2026 ("build in a way where I can input values myself and test it out as I go and once I'm happy with it, I'll keep it") | Book → Limits → Try values. A trial changes nothing in force |
+| The three limits that lead the page: one bad trade, a 5% day, a 10% crash | 24 Dec 2026 | Pending | Shown first, off until he sets them. The older worst-case limits stay as they were until he switches them off |
+| A kept value that is looser waits for the next US session; a tighter one applies now | 11 Nov 2026, kept 24 Dec 2026 | Pending for the new page | Same rule as before, said beside the Keep button |
+| What a "bad result" is: A14 28% of margin (measured), a card with a stop 1.4 times it, a bare short put its stock 20% lower, anything else all it can lose | 24 Dec 2026 | Pending. Only the A14 share is measured, the rest is judgement | The A14 share is a value he can change on the page |
+| A roll goes to Stage as one order, never more lots than he holds | 24 Dec 2026 | Pending | Stocks and ETFs. TWS may fill it as one combo only |

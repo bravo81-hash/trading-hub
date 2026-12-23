@@ -31,6 +31,7 @@ export const AREAS: Area[] = [
   ] },
   { id: "book", label: "Book", key: "b", say: "What you hold: each trade, its risk, limits and P&L.", groups: [
     { id: "trades", label: "Trades", views: [
+      v("risk/manage", "Manage", "Every open trade: hold it, roll it or close it, with each strike and expiry priced.", TRADES, ["held"]),
       v("risk/graph", "Risk graphs", "One open trade at a time: its payoff today, on the way and at expiry.", TRADES),
       v("risk/plans", "Exit plans", "Every open trade's target, stop and time exit, and what to do now.", TRADES),
       v("risk/spreads", "Time spreads", "Front against back IV of each calendar and diagonal since you opened it.", TRADES),
@@ -56,7 +57,6 @@ export const AREAS: Area[] = [
     ] },
     { id: "stocks", label: "Stocks held", views: [
       v("stocks/held", "Exit plans", "Each stock you hold: its exit line and what to do.", ["positions", "held", "closes"]),
-      v("stocks/rolls", "Rolls & hedges", "Which short options to roll, and what a hedge would cost.", ["positions", "held"]),
       v("stocks/playbooks", "Playbooks", "How each stock strategy is meant to be run."),
     ] },
     { id: "one", label: "ONE check", views: [
@@ -134,7 +134,7 @@ export const TABS = [...new Set(VIEWS.map((x) => x.at.split("/")[0]))];
 const MOVED: Record<string, string> = {
   "session": "today", "session/brief": "today/brief", "session/check": "today/check", "session/manage": "today/trade", "session/enter": "today/new", "session/wrap": "today/finish",
   "desk": "today/brief", "desk/heads": "today/brief", "stage": "today/stage",
-  "stocks/detail": "stocks/scanner", "stocks/strategy-map": "stocks/map", "stocks/plans": "stocks/held", "stocks/playbook": "stocks/playbooks",
+  "stocks/detail": "stocks/scanner", "stocks/strategy-map": "stocks/map", "stocks/plans": "stocks/held", "stocks/playbook": "stocks/playbooks", "stocks/rolls": "risk/manage",
   "positions": "positions/recon", "risk": "risk/graph", "market": "market/spy", "index": "index/board", "stocks": "stocks/ideas",
 };
 // Pages that are real but not in the menu: a drawer opens on top of the page they name.
@@ -173,7 +173,7 @@ export const KEYS: { key: string; at: string; label: string }[] = [
 // The names these pages had before 23 Dec 2026: he may still type them.
 const WAS: Record<string, string> = {
   "today/check": "session check verdict", "today/brief": "session brief desk heads-up", "today/trade": "session manage", "today/new": "session enter", "today/finish": "session wrap",
-  "risk/graph": "risk & p&l", "risk/today": "risk & p&l", "stocks/held": "held & rolls", "stocks/rolls": "held & rolls", "market/spy": "readiness size", "index/detail": "a14 f49 fly", "positions/recon": "positions reconciliation",
+  "risk/graph": "risk & p&l", "risk/today": "risk & p&l", "stocks/held": "held & rolls", "risk/manage": "held & rolls roll monitor strike expiry breakeven", "market/spy": "readiness size", "index/detail": "a14 f49 fly", "positions/recon": "positions reconciliation",
 };
 
 /** Search the menu by name, area, description or old name: every word typed has to appear somewhere. */
