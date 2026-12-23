@@ -293,6 +293,12 @@ def test_an_idea_says_when_its_price_is_not_the_close():
     assert D.bar_times(S, res) == {"A": 1000, "B": 0.0}
 
 
+def test_a_run_that_kept_no_download_times_does_not_lend_its_own():
+    from trading_hub.stocks import data as D
+    assert D.scan_fetched_at({"fetched_at": 5000.0, "bar_marks": {}}, "A") is None
+    assert D.scan_fetched_at({"fetched_at": 5000.0}, "A") == 5000.0                    # a run saved before the times were kept
+
+
 def test_names_the_scan_did_not_have_carry_the_time_of_their_own_download(monkeypatch):
     from trading_hub.stocks import data as D
     from trading_hub.stocks import options_pipeline as OP

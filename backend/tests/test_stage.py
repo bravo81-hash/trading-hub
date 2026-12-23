@@ -1000,7 +1000,7 @@ def test_an_order_that_went_out_counts_even_when_reading_the_answer_broke(con, o
     assert [c["name"] for c in tickets.retry(con, ON, t["id"], NOW, held)["combos"]] == ["Second"]
 
 
-@pytest.mark.parametrize("change", ["account", "size", "leg", "side", "limit"])
+@pytest.mark.parametrize("change", ["account", "size", "leg", "side", "limit", "tif", "type"])
 def test_another_order_under_the_same_name_is_not_taken_for_this_one(con, on_the_day, change):
     """BUG-56 (Meta Muse): ticket numbers start again with a new database, and the name alone was believed."""
     ib = FakeIB()
@@ -1012,6 +1012,10 @@ def test_another_order_under_the_same_name_is_not_taken_for_this_one(con, on_the
         old.order.totalQuantity = 5
     elif change == "limit":
         old.order.lmtPrice = float(old.order.lmtPrice) + 0.5
+    elif change == "tif":
+        old.order.tif = "GTC"
+    elif change == "type":
+        old.order.orderType = "MKT"
     elif change == "leg":
         old.contract.comboLegs[0].conId = 42
     else:

@@ -373,6 +373,8 @@ Severity: **High** = can show wrong numbers or wrong trade info; **Med** = wrong
 | BUG-64 | Med | hub `api/stage.py` (23 Dec 2026, fixed) | Size caps: adding lots to contracts already held was not counted until the book caught up. A ticket counts until it has filled and the book holds as many contracts as IBKR. |
 | BUG-65 | Low | hub `tabs/index/stage.ts` (23 Dec 2026, fixed) | The tick survived when the size went much further over a cap, or much more cash was missing. It clears at each whole point of the account, or tenth of the cash needed; small drift still asks nothing. |
 | BUG-66 | Low | hub `staging/runner.py`, `review/signals.py`, `phone/service.py` (23 Dec 2026, fixed) | A ticket cut off by a crash was dated at the restart, so yesterday's could block today's close until TWS connected. The diagonal's paper stop is a share of the debit, as on its card. A kept phone reading dated in the future is refused. |
+| BUG-67 | Low | hub `api/stage.py` (23 Dec 2026, fixed) | Size caps: the book's contracts were matched by date and strike alone. A monthly that ONE and IBKR date differently stayed counted twice after it filled, and a weekly could stand in for a monthly. Class and settlement day are compared now. |
+| BUG-68 | Low | hub `staging/orders.py`, `review/signals.py`, `stocks/data.py` (23 Dec 2026, fixed; `VERSION` 6) | "Already in TWS" also compares order type and how long the order stands. The diagonal's stop changed without a new version, so two rules could share one average. A run whose download times were all lost says "time unknown". |
 
 ### Security notes (not bugs in logic, but need action)
 

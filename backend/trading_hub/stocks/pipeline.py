@@ -51,7 +51,7 @@ def run(settings: dict, mode: str = "auto", lists: list[str] | None = None, use_
     else:
         res = load_universe(settings, names, mode=mode, force=force, progress=progress, tws=tws)
     from .data import bar_times
-    bar_marks = {} if frames_override is not None else bar_times(settings, res)
+    bar_marks = None if frames_override is not None else bar_times(settings, res)
     if asof:
         cut = pd.Timestamp(asof)
         res.frames = {t: df.loc[:cut] for t, df in res.frames.items() if len(df.loc[:cut])}
