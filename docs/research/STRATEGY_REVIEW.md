@@ -17,9 +17,9 @@ Return on capital = P&L ÷ (margin × days held) × 365.
 | **HV7** | No edge in the model (VIDEO_REVIEW / Live Market Console research) | 2 trades +$2,373 | Not a hub card; keep it that way |
 | **Stocks PV setups** (BRK26, MA50, WASH) | Walk-forward on 624 tickers 2017-26, exits tested in both halves; survivor-biased | Mixed small single-stock trades: about breakeven | **Keep** with the tested exits |
 | **Jade lizard, big lizard, iron condor, asymmetric iron reversal** (Stocks) | Model on 78 names, 2017-26: −3.8%, −2.1%, −5.4% and −0.9% a trade after half costs (STOCK_STRUCTURES.md) | none | **Removed** 22 Dec 2026 |
-| **ZEBRA, bull call spread** (Stocks) | Cards replayed exactly (23 Dec): +2.3% and −9.5% a trade crossing a normal bid-ask, +13.4% and +8.8% at the mid; the edge is the stocks' own rise | few | **Keep** ZEBRA on tight quotes; bull call loses unless filled near the mid |
-| **Bull put spread** (20/5 delta), **cash-secured put** | Cards replayed exactly (23 Dec): +0.8% of the risk (range includes zero) and +0.42% of the strike (range above zero), 83-84% won | few | **Keep, small.** New shape and new card 22 Dec 2026. On capital, SMSF put spreads beat CSPs (CAPITAL_EFFICIENCY, PR #54) |
-| **PMCC, ITM diagonal** | PMCC card replayed: −4.5% crossing a normal bid-ask, +3.7% at the mid, one short-call cycle; ITM diagonal −1.5% (first test). The rolling can't be tested on hub data | few | PMCC loses unless filled near the mid |
+| **ZEBRA, bull call spread** (Stocks) | Cards replayed exactly (23 Dec, his real commission): 0.0% and −11.8% a trade crossing a normal bid-ask, +11.5% and +8.1% at the mid; the edge is the stocks' own rise | few | **Keep** ZEBRA on tight quotes; bull call loses unless filled near the mid |
+| **Bull put spread** (20/5 delta), **cash-secured put** | Cards replayed exactly (23 Dec, his real commission): +0.4% of the risk (range includes zero; −1.1% on a $30 stock) and +0.43% of the strike (range above zero), 83-85% won | few | **Keep, small.** New shape and new card 22 Dec 2026. On capital, SMSF put spreads beat CSPs (CAPITAL_EFFICIENCY, PR #54) |
+| **PMCC, ITM diagonal** | PMCC card replayed: −4.8% crossing a normal bid-ask, +3.9% at the mid, one short-call cycle; ITM diagonal −1.5% (first test). The rolling can't be tested on hub data | few | PMCC loses unless filled near the mid |
 | **Macro 40-week trend** | Tested: +2.3% a trade, both halves | n/a | **Keep.** Support pullbacks alone have no edge |
 | **Triple oversold bounce** (new) | Signal tested on bars (83% win, both halves); spread model PF 2.85 with the rising 50-day filter (2022-26 PF 2.0) | none | **Add, small** (3% of NAV a trade, clusters share). Paper-trade the first signals (BOUNCE.md) |
 | SPX 111, Big Lizard, Tom King weekly PMCC, Carl Allen 21D BWB, 112 | Tested and rejected (new-strategies.md) | n/a | **Stay out** |
@@ -47,10 +47,10 @@ trades. Index and stock numbers come from different tests, so compare inside a l
 | 1 | Oversold bounce (SPY/QQQ/IWM) | 83% of signals won, both halves | Paper-trade first |
 | 2 | Macro 40-week trend | +2.3% a trade, both halves | Keep |
 | 3 | MA50 reclaim | +3.3% a trade in shares, better than any uptrend day in both halves | Keep |
-| 4 | Cash-secured put, wide bull put spread | card replay 23 Dec: +0.42% of the strike (range above zero); +0.8% of the risk (range includes zero) | Keep, small |
-| 5 | ZEBRA | card replay: +2.3% of the risk (range includes zero); leverage on the stock's own rise | Keep, tight quotes only |
+| 4 | Cash-secured put, wide bull put spread | card replay 23 Dec: +0.43% of the strike (range above zero); +0.4% of the risk (range includes zero; loses on a $30 stock) | Keep, small |
+| 5 | ZEBRA | card replay: 0.0% of the risk, +5.5% on tight quotes (both ranges include zero); leverage on the stock's own rise | Keep, tight quotes only |
 | 6 | Breakout (BRK26) | no better than any uptrend day, except on large caps | Keep for large caps |
-| 7 | Bull call spread, PMCC, ITM diagonal | card replay: −9.5% and −4.5% crossing a normal bid-ask, +8.8% and +3.7% at the mid; ITM diagonal −1.5% (first test) | Loses unless filled near the mid; Bhavik decides |
+| 7 | Bull call spread, PMCC, ITM diagonal | card replay: −11.8% and −4.8% crossing a normal bid-ask, +8.1% and +3.9% at the mid; ITM diagonal −1.5% (first test) | Loses unless filled near the mid; Bhavik decides |
 | Hedge | Bearish iron reversal | loses on average, pays when the index falls more than 5% | Hedge only |
 
 The scanner-setup numbers (MA50, BRK26; WASH was no better than any other day) are from a one-off run on 300 names on

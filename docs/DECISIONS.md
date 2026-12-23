@@ -8,6 +8,7 @@ Update the row when he decides; don't add a second one.
 |---|---|---|---|
 | A new trade against the hub's verdict is warned about, never refused | PR 130 | **Accepted** 22 Dec 2026 ("Warn, but let me send it") | Amber line on the ticket. It needs the tick, like every amber line |
 | Bull call spread and call diagonal cards stay, with their test result on the card | PR 133 | **Accepted** 22 Dec 2026 (card) | The tested line is the card's first note |
+| The ZEBRA card stays, though with his real commission it only breaks even at a normal bid-ask | PR 138 | Pending | Shown, with that result as the card's first note |
 | The new layout as a whole, on PC and phone | PR 136 | **Accepted** 23 Dec 2026 ("Merge and deploy") | Today, Book, Ideas, Review |
 | The first area is called "Today", not "Now" | PR 136 | Pending | "Today" |
 | The old Desk page (`/desk`) stays | PR 136 | Pending | Still there; nothing new is built on it |

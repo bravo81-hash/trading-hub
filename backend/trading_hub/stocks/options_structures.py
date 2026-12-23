@@ -1461,11 +1461,11 @@ def smsf_tag(st: Structure, tier: str, settings: dict) -> Structure:
 # What each card did when it was replayed exactly as it is offered here (research/structures_bt/card_exact.txt, "headline":
 # a 6% bid-ask on every leg, crossed both ways). Change a card's rules and its line is out of date: run the replay again.
 TESTED = {
-    "bull_put": "83% won, +0.8% of the risk per trade after costs; the 95% range (-0.3 to +1.8) includes zero, and 2022-26 alone made nothing",
-    "csp": "84% won, +0.4% of the strike per trade after costs (95% range +0.2 to +0.6); the worst lost 28% of the strike",
-    "zebra": "30% won, +2.3% of the risk per trade after costs; the 95% range (-4.4 to +9.6) includes zero",
-    "bull_call": "33% won. Filled at the mid it made 8.8% of the risk per trade, crossing the bid-ask it lost 9.5%: only a fill near the mid is worth having",
-    "diagonal": "45% won. Filled at the mid it made 3.7% of the risk per trade, crossing the bid-ask it lost 4.5%; one short call only, no rolls",
+    "bull_put": "83% won, +0.4% of the risk per trade after costs; the 95% range (-0.7 to +1.4) includes zero. 2022-26 alone lost 0.3%, and a $30 stock lost 1.1%",
+    "csp": "85% won, +0.4% of the strike per trade after costs (95% range +0.2 to +0.6); the worst lost 29% of the strike",
+    "zebra": "29% won, +0.0% of the risk per trade after costs, so it only broke even (95% range -6.5 to +6.1). Filled at the mid it made 11.5%",
+    "bull_call": "33% won. Filled at the mid it made 8.1% of the risk per trade, crossing the bid-ask it lost 11.8%: only a fill near the mid is worth having",
+    "diagonal": "45% won. Filled at the mid it made 3.9% of the risk per trade, crossing the bid-ask it lost 4.8%; one short call only, no rolls",
 }
 
 
