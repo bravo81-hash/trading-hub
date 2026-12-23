@@ -18,6 +18,6 @@ Update the row when he decides; don't add a second one.
 | The avoid list never blocks a close | PR 133 | Pending | The line is shown, the close goes through |
 | Signal log follows a sample of ideas, not all of them | PR 125, 133 | Pending. Muse suggests all | Sample, named beside the averages (`signals.SAMPLE`). Claude would keep it: the ideas left out are mostly the same bet a few strikes apart |
 | The same daily bar sent again within 2 hours stays "early" | PR 133 | Pending | 2 hours (`core/bars.SAME_BAR`) |
-| Cash-secured put in the SMSF when the cash is unknown or old | PR 133 | **Changed** 23 Dec 2026, Pending | Was a warning. Now refused in the SMSF; in MGN it needs the tick and reads "on margin" |
+| Cash-secured put in the SMSF when the cash is unknown or old | PR 133, 138 | **Changed**, then **Accepted** 23 Dec 2026 (card; the other option was to keep the warning) | Was a warning. Now refused in the SMSF; in MGN it needs the tick and reads "on margin" |
 | Check list beside Send | PR 136 | **Changed** 23 Dec 2026, Pending | Was: amber lines could be sent past. Now: red = no send; any amber or missing line = one tick for all of them |
 | No answer from TWS about a staged order is normal | PR 137 | Pending | Reads "Sent to TWS: press Transmit there". The hub no longer claims it has seen the order |
