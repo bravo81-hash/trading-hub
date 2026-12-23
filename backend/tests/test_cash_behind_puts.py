@@ -1,4 +1,5 @@
 """Is the cash behind a short put there? (23 Dec 2026, second review, brief 6; third review, brief 1.) All balances here are made up."""
+import re
 from datetime import datetime
 
 import pytest
@@ -33,6 +34,7 @@ def test_available_funds_are_compared_in_us_dollars():
     assert ok["level"] == "ok" and "$10,000 buys the shares" in ok["text"] and "margin" not in ok["text"]
     assert behind(book(smsf=14_999))["level"] == "short"
     assert behind(book(smsf=15_000), lots=2)["level"] == "short"
+    assert re.match(r"\$[\d,]+ buys .* \$[\d,]+ free ", behind(book(smsf=9_000))["text"])      # howBad in tabs/index/stage.ts reads this wording
     assert behind(book(smsf=10_000, cur="USD", rate=None))["level"] == "ok"
     for name in (" SMSF ", "smsf", "Smsf\t"):
         assert behind(book(smsf=15_000), name) == ok

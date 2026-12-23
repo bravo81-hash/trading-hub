@@ -12,7 +12,7 @@ Nothing is ever updated or deleted: each row carries the hash of the row before 
 How a paper trade is scored: one structure, bought at the ask and sold at the bid when the idea appeared, closed the same
 way on the first daily mark where its exit rule fires, less commissions both ways. The exit rule reads the mid, like the
 hub's own trade plans; the money is counted at the bid/ask. A stock card's rule reads the mid before commissions, as its
-replay does (version 5). The one difference left: a mark is made in the last 15 minutes, so "a close below support" means
+replay does (version 5), and the diagonal's stop is a share of the debit (version 6). The one difference left: a mark is made in the last 15 minutes, so "a close below support" means
 the live price then, and the replay reads the close itself. A trade still open when its one expiry comes, with a leg nobody
 quotes any more, is settled at what the legs are worth at that day's close, so a worthless wing doesn't drop a loss from the
 average. Only a live quote decides anything: a frozen or delayed one, or yesterday's close, leaves the trade open (23 Dec 2026).
@@ -32,7 +32,7 @@ from trading_hub.core import calendar, clock, db, freshness, quotes
 from trading_hub.index import conflicts
 from trading_hub.risk import plans
 
-VERSION = "5"          # of the logging and exit rules below: raise it when either changes, old rows keep theirs
+VERSION = "6"          # of the logging and exit rules below: raise it when either changes, old rows keep theirs
 SOURCE = "signal_log"  # freshness source
 MULT = quotes.MULT
 COMM = plans.COMM_SIDE  # US$ per contract and side

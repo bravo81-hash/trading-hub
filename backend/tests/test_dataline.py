@@ -329,6 +329,15 @@ def test_a_trade_already_sent_counts_towards_the_caps_before_the_book_shows_it(m
     for lg in book["trades"][0]["legs"]:
         lg["qty"] *= 2
     assert room()["all open trades"] == (6.0, [])                          # the book has them all: counted once
+    # BUG-67: the book may carry ONE's Saturday and IBKR the Thursday of the same monthly; a weekly beside it is another contract
+    for lg in book["trades"][0]["legs"]:
+        lg["expiry"] = "2027-01-16"
+    for lg in st.extras["positions"]["legs"]:
+        lg["expiry"] = "20270114"
+    assert room()["all open trades"] == (6.0, [])
+    for lg in book["trades"][0]["legs"]:
+        lg.update(expiry="2027-01-15", root="SPXW")
+    assert room()["all open trades"] == (9.0, [one["id"]])
     st.extras.pop("positions")
     st.con.execute("UPDATE stage_tickets SET status='new', result=NULL WHERE id=?", (one["id"],))
     book["trades"] = []
