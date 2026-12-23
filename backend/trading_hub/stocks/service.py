@@ -276,10 +276,11 @@ def rejected_text(bad) -> list[str]:
     return out
 
 
-def structurer_view(out: dict | None, S: dict | None = None) -> dict:
+def structurer_view(out: dict | None, S: dict | None = None, scan: dict | None = None) -> dict:
     if not out:
         return {"status": "missing", "note": "No structures built yet: press Find ideas on Ideas → Stocks."}
     keep = {k: v for k, v in out.items() if k not in ("positions",)}
+    from . import ideas
     if S is not None:       # payoff curve per card, so the UI can draw it (at the first expiry; later legs use Black-Scholes)
         rows = []
         for r in out.get("rows") or []:
@@ -291,7 +292,7 @@ def structurer_view(out: dict | None, S: dict | None = None) -> dict:
                 except Exception:  # noqa: BLE001
                     st = {**st, "payoff": None}
                 top.append(st)
-            rows.append({**r, "top": top})
+            rows.append({**r, "top": top, "close_kind": ideas.price_kind(scan, out, r)})
         keep["rows"] = rows
     keep["positions_source"] = (out.get("positions") or {}).get("source")
     return {"status": "ok", **jsonable(keep)}

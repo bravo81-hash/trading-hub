@@ -19,6 +19,7 @@ import threading
 import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -172,10 +173,37 @@ def scan_fetched_at(scan: dict | None, ticker: str) -> float | None:
     return at if at is not None else 0.0 if b.get("projected") else None
 
 
-def _since_close(df: pd.DataFrame, now=None) -> float:
-    """Seconds since the newest bar's session closed; negative while it still trades."""
-    end = nyse.session_close(df.index[-1].date())
+def bar_times(settings: dict, res) -> dict[str, float]:
+    """{name: when its newest bar was asked for} for what `load_universe` returned: 0 for a name served from old saved bars,
+    and nothing for one whose source keeps no time."""
+    marks = {src: fetch_marks(settings, src) for src in SOURCES}
+    out = {}
+    for t, label in res.source_by_ticker.items():
+        got = marks.get({"TWS": "tws", "Yahoo": "yfinance", "Stooq": "stooq"}.get(label.split()[0]), {})
+        if label.endswith("cache"):
+            out[t] = 0.0
+        elif t in got:
+            out[t] = got[t]
+    return out
+
+
+def _since(day, now=None) -> float:
+    """Seconds since that day's session closed; negative while it still trades."""
+    end = nyse.session_close(day)
     return (clock.now_et(now) - end).total_seconds() if end is not None else -1.0
+
+
+def _since_close(df: pd.DataFrame, now=None) -> float:
+    return _since(df.index[-1].date(), now)
+
+
+def bar_kind(day, fetched: float | None, now=None) -> str:
+    """`close_kind` for a price kept without its bars (an idea's close and date): what it is now, not when it was saved. A
+    price saved at 15:50 was "forming" then and is "early" after the bell. No time, or bars from an old file: "undated"."""
+    past = _since(date.fromisoformat(str(day)[:10]), now)
+    if past < 0:
+        return "forming"
+    return "undated" if not fetched else "early" if fetched < clock.now_et(now).timestamp() - past + BAR_SETTLE else "close"
 
 
 def saved_before_close(df: pd.DataFrame, fetched: float | None, now=None) -> bool:

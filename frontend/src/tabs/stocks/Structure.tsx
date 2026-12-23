@@ -3,7 +3,7 @@ import { ReactNode, useEffect, useMemo, useState } from "react";
 import { Column, Info, ITabs, Pill, Table, Tag, Tile, V } from "../../ui/components";
 import { FitTable } from "../../ui/fit";
 import { PlaybookView, usePlaybooks } from "../strategy/Playbook";
-import { greek, money, num, pct, pnl } from "../../ui/fmt";
+import { closeNote, greek, money, num, pct, pnl } from "../../ui/fmt";
 import { useHub } from "../../shell/context";
 import { ivTone, liqTone, ok, smsfTone, stateTone } from "./data";
 import { PayoffChart, grid } from "./parts";
@@ -123,7 +123,7 @@ export function StructureDetail({ row, account, prefer, page }: { row: StructRow
 
   const tiles = (
     <div className={page ? "tiles compact" : "tiles"}>
-      <Tile label="Spot" value={money(cs.close)} why="no close" sub={<>{cs.date} · {cs.tier}</>} onClick={openContext} info="Click for the chart-state reasons, IV basis and chain notes." />
+      <Tile label="Spot" value={money(cs.close)} why="no close" sub={<>{cs.date}{closeNote(row.close_kind) && <span className={row.close_kind === "forming" ? undefined : "wa"}>, {closeNote(row.close_kind)}</span>} · {cs.tier}</>} onClick={openContext} info="Click for the chart-state reasons, IV basis and chain notes." />
       <Tile label="Support" info="The level the 'wrong if' rule uses." value={money(cs.support)} why="no support level" sub={<>50d {money(cs.ma50) ?? "—"} · 200d {money(cs.ma200) ?? "—"}</>} />
       <Tile label="ATR(20)" info="Average true range: a typical daily move, the simple average of the last 20 days' true range (the ATR the exit rules in EXITS.md and the PV Screener use)." value={money(cs.atr)} why="no ATR" sub={<>{ok(cs.ext_atr) ? `${cs.ext_atr.toFixed(1)} ATR above the 20d` : "—"}</>} />
       <Tile label="ATM implied vol" value={pct(row.iv.iv)} why="no two-sided quotes for the at-the-money strike" sub={<>HV20 {pct(row.iv.hv20) ?? "—"} · {row.iv.regime}</>} />

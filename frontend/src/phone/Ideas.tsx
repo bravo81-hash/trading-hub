@@ -7,7 +7,7 @@ import { arr, isNum, obj } from "./h";
 import { useState } from "react";
 import { Desk } from "./Desk";
 import { Market } from "./Market";
-import { Card, Chip, Dot, MISSING, Paged, Pills, Sheet, useSub } from "./ui";
+import { Card, Chip, CloseNote, Dot, MISSING, Paged, Pills, Sheet, useSub } from "./ui";
 
 type P = { d: J; wide: boolean; flagged: Set<string>; onNote: (ref: string, kind?: "note" | "flag" | "watch") => void };
 
@@ -83,7 +83,7 @@ function Stocks({ d, wide, onNote, flagged }: P) {
         const sg = obj(r.signal);
         return (
           <div key={r.ticker} className="idea">
-            <div className="tr-top"><b>{r.ticker}</b><Chip t={r.verdict === "Take" ? "ok" : r.verdict === "Watch" ? "warn" : "n"}>{r.verdict ?? r.state}</Chip><span className="num">{num(r.close, 2)}</span></div>
+            <div className="tr-top"><b>{r.ticker}</b><Chip t={r.verdict === "Take" ? "ok" : r.verdict === "Watch" ? "warn" : "n"}>{r.verdict ?? r.state}</Chip><span className="num">{num(r.close, 2)}<CloseNote kind={r.close_kind} /></span></div>
             <div className="idea-mid"><Spark ys={arr(sg.spark)} w={96} h={28} /><div className="tiny"><b>{sg.setup ?? r.state}</b><br /><span className="dim">{sg.one_line ?? ""}</span></div></div>
             <div className="tr-bot"><span className="dim tiny">{r.best?.label ?? r.best?.name ?? r.verdict_why ?? ""}</span>
               <button className="plink" onClick={() => onNote(r.ticker, "watch")}>+ watch</button><FlagLink id={r.ticker} {...{ onNote, flagged }} /></div>

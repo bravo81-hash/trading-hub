@@ -57,6 +57,7 @@ export type Monitor = { state?: string; text?: string; left?: number | null; pct
 export type IncomeWatch = { source: string; basis: string; short: string; leaps: string; monitor: Monitor | null; exit_flags: unknown; so_far: unknown; so_far_break: unknown };
 
 export type StructRow = {
+  close_kind?: string | null;   // what cs.close is now: close, early, undated, forming (stocks/data.bar_kind)
   cs: ChartState; iv: IvRegime; chain: { source: string; spot: number; atm_iv: number | null; earnings: string | null; notes: string[]; fetched: string | null };
   expiries: Record<string, number>; top: Structure[]; skipped: [string, string][]; plan: string[]; no_trade: string | null;
   held: string; held_detail: string[]; income_watch: IncomeWatch | null; manual: boolean;

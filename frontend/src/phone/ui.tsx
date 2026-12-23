@@ -1,5 +1,6 @@
 // Small phone kit: cards, segmented pills, paged lists (no scrolling: lists page by swipe), bullet and limit bars.
 import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { closeNote } from "../ui/fmt";
 
 export const MISSING = "—";
 export const tone = (s?: string | null) =>
@@ -11,6 +12,12 @@ export function Dot({ t }: { t?: string | null }) { return <i className={`pdot $
 
 export function Chip({ t, children, onClick }: { t?: string | null; children: ReactNode; onClick?: () => void }) {
   return <span className={`pchip ${tone(t)}`} onClick={onClick}>{children}</span>;
+}
+
+/** Says so beside a stock price that isn't the day's close. */
+export function CloseNote({ kind }: { kind?: string | null }) {
+  const s = closeNote(kind);
+  return s ? <span className={`tiny ${kind === "forming" ? "dim" : "am"}`}> {s}</span> : null;
 }
 
 export function Card({ title, right, children, className, onClick, grow }: { title?: ReactNode; right?: ReactNode; children: ReactNode; className?: string; onClick?: () => void; grow?: boolean }) {

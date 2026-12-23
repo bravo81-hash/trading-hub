@@ -62,7 +62,19 @@ def _verdict(card: dict | None, held: bool) -> tuple[str, list[str]]:
     return ("Watch" if why else "Take"), why
 
 
-def build(scan_box: dict | None, st_out: dict | None, scan_view: dict | None = None, tws_iv=None) -> dict:
+def price_kind(scan_box: dict | None, st_out: dict, r: dict, now: datetime | None = None) -> str | None:
+    """What a structurer row's close is now (data.bar_kind). None for demo rows and rows without a date. A row saved before
+    23 Dec 2026 has no time of its own: the scan's counts for the names the scan itself had."""
+    from . import data as D
+    cs = r.get("cs") or {}
+    if st_out.get("demo") or not cs.get("date"):
+        return None
+    t = cs.get("ticker")
+    at = r["bars_at"] if "bars_at" in r else D.scan_fetched_at(scan_box, t) if t in ((scan_box or {}).get("analysed") or {}) else None
+    return D.bar_kind(cs["date"], at, now)
+
+
+def build(scan_box: dict | None, st_out: dict | None, scan_view: dict | None = None, tws_iv=None, now: datetime | None = None) -> dict:
     """tws_iv(ticker) -> {iv_percentile, iv_rank, samples} from IBKR's 1-year IV bars (Risk's iv_daily), or None."""
     if not st_out:
         return {"status": "missing", "why": "No ideas yet: press Find ideas (runs the scan, then builds structures)."}
@@ -90,6 +102,7 @@ def build(scan_box: dict | None, st_out: dict | None, scan_view: dict | None = N
             skip_why = skip_why or "no structure fits this chart"
         rows.append({
             "ticker": t, "state": cs.get("state"), "tier": cs.get("tier"), "close": cs.get("close"), "date": cs.get("date"),
+            "close_kind": price_kind(scan_box, st_out, r, now),
             "chart_score": cs.get("score"), "reasons": cs.get("reasons") or [], "ma20": cs.get("ma20"), "ma50": cs.get("ma50"),
             "ma200": cs.get("ma200"), "support": cs.get("support"), "rsi14": cs.get("rsi14"), "adx14": cs.get("adx14"),
             "signal": {"side": p.get("side"), "setup": p.get("setup_name"), "one_line": p.get("one_line"), "grade": p.get("grade"),
@@ -103,7 +116,7 @@ def build(scan_box: dict | None, st_out: dict | None, scan_view: dict | None = N
     rows.sort(key=lambda x: (ORDER[x["verdict"]], -(x["chart_score"] or -1e9)))
     counts = {v: sum(1 for x in rows if x["verdict"] == v) for v in ORDER}
     return {"status": "ok" if rows else "missing", "why": None if rows else "The structurer screened no tickers.",
-            "rows": rows, "counts": counts, "at": st_out.get("at"), "account": st_out.get("account"),
+            "rows": rows, "counts": counts, "not_closes": sum(1 for x in rows if x["close_kind"] in ("early", "undated")), "at": st_out.get("at"), "account": st_out.get("account"),
             "demo": bool(st_out.get("demo")), "data_source": st_out.get("data_source"),
             "scan_at": (scan_view or {}).get("at"), "regime": (scan_view or {}).get("regime"),
             "n_scanned": (scan_view or {}).get("n_tickers"), "basis": "Verdicts are rules on the built structure "

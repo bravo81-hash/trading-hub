@@ -4,7 +4,7 @@ import { emptyText, firedNow, rulesNow } from "./asof";
 import { Chart, css } from "./chart";
 import type { J } from "./data";
 import { ago, arr, isNum, lots, obj, short, tradeTitle } from "./h";
-import { Bullet, Card, Chip, Dot, MISSING, Paged, Pills, Sheet, Stat, useSub } from "./ui";
+import { Bullet, Card, Chip, CloseNote, Dot, MISSING, Paged, Pills, Sheet, Stat, useSub } from "./ui";
 
 type P = { d: J; wide: boolean; flagged: Set<string>; onNote: (ref: string, kind?: "note" | "flag") => void };
 const STEP_COLORS = ["--blue", "--teal", "--violet", "--amber", "--red"];
@@ -229,7 +229,6 @@ function Ladder({ r }: { r: J }) {
   );
 }
 
-const CLOSE_WORD: Record<string, string> = { early: "before the close", undated: "time unknown", forming: "today, still open" };
 const RULE_TONE: Record<string, string> = { fired: "act", soon: "warn", ok: "n", missing: "n" };
 const prices = (xs: unknown) => (arr(xs).length ? arr(xs).map((x) => num(x as unknown as number, arr(xs).length > 1 ? 0 : 2)).join(" / ") : null);
 
@@ -294,7 +293,7 @@ function Stocks({ d, wide, onNote, flagged }: P) {
       <div className="rowx">{counts.map(([k, v]) => <Chip key={k} t={k}>{k} {String(v)}</Chip>)}<span className="dim tiny">{d.stocks?.held_at ?? ""}</span></div>
       <Paged items={rows} rowH={wide ? 96 : 104} cols={wide ? 2 : 1} render={(r) => (
         <div key={r.ticker} className={`srow s-${r.status}`} role="button" onClick={() => setSel(r.ticker)}>
-          <div className="tr-top"><b>{flagged.has(r.ticker) && <span className="flagged">⚑</span>}{r.ticker}</b><Chip t={r.status}>{r.label ?? r.status}</Chip><span className="num">{num(r.close, 2)}{CLOSE_WORD[r.close_kind] && <span className={`tiny ${r.close_kind === "forming" ? "dim" : "am"}`}> {CLOSE_WORD[r.close_kind]}</span>}</span></div>
+          <div className="tr-top"><b>{flagged.has(r.ticker) && <span className="flagged">⚑</span>}{r.ticker}</b><Chip t={r.status}>{r.label ?? r.status}</Chip><span className="num">{num(r.close, 2)}<CloseNote kind={r.close_kind} /></span></div>
           <Ladder r={r} />
           <div className="sfoot">
             {fired(r) > 0 && <Chip t="act">Rule fired</Chip>}
