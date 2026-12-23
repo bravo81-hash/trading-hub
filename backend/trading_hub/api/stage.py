@@ -37,8 +37,8 @@ def get_tickets() -> dict:
 
 
 def _warning(st, t: dict) -> dict | None:
-    """The shared verdict on a new trade, or None for a close. Read before the ticket lock is taken: it can build a snapshot."""
-    if t.get("closing") is True:
+    """The shared verdict on a new trade, or None for a close or a roll. Read before the ticket lock is taken: it can build a snapshot."""
+    if t.get("closing") is True or t.get("rolling") is True:
         return None
     return snapshot.entry_warning(st, str(t.get("source") or ""), str(t.get("symbol") or "").strip().upper(), t.get("strategy"), t.get("account"))
 
@@ -57,8 +57,12 @@ def _mine(body: dict) -> dict:
 def _cash(st, body: dict) -> dict | None:
     """The cash behind the short puts a new Stocks ticket leaves bare, or None for any other ticket."""
     try:
+        legs, freed = cash.opens(body), None
+        if body.get("rolling") is True and legs:
+            sym = str(body.get("symbol") or "").strip().upper()
+            legs, freed = tickets.roll_cash(tickets.mark_roll(st.settings, body["account"], sym, tickets.legs_only(body, "stocks", sym), st.extras.get("positions")))
         with st.lock:
-            return tickets.cash_check(st.con, st.settings, inputs.current(st), body["account"], cash.opens(body), tickets.lots_of(body))
+            return tickets.cash_check(st.con, st.settings, inputs.current(st), body["account"], legs, tickets.lots_of(body), freed=freed)
     except (KeyError, TypeError, ValueError):   # a leg that can't be read: the Legs line, or `create`, says so
         return None
 
@@ -114,7 +118,7 @@ def _waiting(st, book: dict, account: str) -> list[tuple[int, str, float]]:
         k, side = tickets.contract(lg), 1 if lg["qty"] > 0 else -1
         return side * (held.get(k, 0.0) - at_ib.get(k, 0.0)) > -1e-9
     for r in rows:
-        if r["closing"] or (r["id"] not in open_yet and all(in_book(lg) for lg in r["legs"])):
+        if r["closing"] or r["rolling"] or (r["id"] not in open_yet and all(in_book(lg) for lg in r["legs"])):
             continue
         legs = [(lg["expiry"], float(lg["strike"]), lg["right"], lg["left"] if lg["qty"] > 0 else -lg["left"]) for lg in r["legs"]]
         pos: dict = {}
@@ -129,7 +133,7 @@ def _room(st, body: dict) -> list[dict]:
     what is open now and by the tickets in `waiting` (_waiting). A cap you have not set is left out; `used` is null when one
     of them can't be priced at its worst."""
     book, acct = inputs.current(st), body["account"]
-    if body.get("closing") is True or not book or book.get("demo"):
+    if body.get("closing") is True or body.get("rolling") is True or not book or book.get("demo"):
         return []
     vals = limits.Limits(st.con, st.lock, st.settings).current()["values"]
     navs = limits.navs_usd(book.get("margins"))
@@ -151,7 +155,7 @@ def _room(st, body: dict) -> list[dict]:
 
 @router.post("/tickets", dependencies=[Depends(security.require_token)])
 def post_ticket(body: dict = Body(...)) -> dict:
-    """Send to Stage: {source: index | stocks, symbol, account, name, strategy, quantity, combos: [{name, legs, limit}]}.
+    """Send to Stage: {source: index | stocks, symbol, account, name, strategy, quantity, combos: [{name, legs, limit}]}, with `closing` for a close and `rolling` for a stock roll sent as one order.
     A trade the hub marks Stand aside still goes through, with the warning on its ticket (his choice, 22 Dec 2026). One
     without a fresh quote for every leg doesn't: the hub looks the legs up itself, whatever the request says."""
     st, body = state.get(), _mine(body)

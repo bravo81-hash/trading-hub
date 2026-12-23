@@ -4,6 +4,8 @@
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type J = any;
+/** Rolls sent to Stage carry this name, so Today can find the ticket of a trade. */
+export const rollName = (name: string) => `Roll ${name}`;
 export type Tone = "g" | "r" | "a" | "b" | "n";
 /** todo: his to do. done: finished today. info: something to know or a page to open, never counted. */
 export type ItemState = "todo" | "done" | "info";
@@ -68,14 +70,19 @@ export const partOff = (t: J) => ordersOf(t).includes("part_off");
 export const ticketKey = (t: J) => `ticket:${t.id}`;
 /** Whether the day's log says this ticket is dealt with: its own line, or the line of the trade it closes or opens. */
 export const ticketLogged = (t: J, entries: J[]) => entries.some((e) => e.status !== "open" && e.status !== "to_place" && (e.key === ticketKey(t)
+  || (heldStock(t) && e.kind === "manage" && e.key === stockKey(t.symbol) && String(e.ts) > String(t.created))   // the stock rows carry no account
   || (e.account === t.account && String(e.ts) > String(t.created) && (t.closing ? e.kind === "manage" && t.name.startsWith("Close ") && String(e.label).endsWith(` ${t.name.slice(6)}`) : e.kind === "entry" && e.data?.ticket === t.name))));
+const heldStock = (t: J) => t.source === "stocks" && (t.closing || t.rolling);
 const onStage = (t: J) => LIVE.has(t.status) && !dead(t);
 const where = (t: J): { tone: Tone; text: string } => { const w = inTws(t); return w ? { tone: w.tone, text: w.short } : { tone: "a", text: "on Stage" }; };
 
 /** The live Stage ticket that closes this trade, or opens this structure (the names send.tsx gives them). */
 export const closingTicket = (tickets: J[], r: J): J | null => tickets.find((t) => t.closing && t.account === r.account && t.name === `Close ${r.name}` && onStage(t)) ?? null;
+/** The live ticket that closes or rolls one of the trades he holds on this stock. */
+export const stockTicket = (tickets: J[], r: J): J | null => tickets.find((t) => heldStock(t) && onStage(t)
+  && ((r.trades ?? []) as J[]).some((x) => x.account === t.account && (t.name === `Close ${x.name}` || t.name === rollName(x.name)))) ?? null;
 export const openingTicket = (tickets: J[], row: J, account: string): J | null =>
-  tickets.find((t) => !t.closing && t.account === account && t.symbol === row.sym && t.name === `${row.kind} ${row.sym} ${row.strikes}` && onStage(t)) ?? null;
+  tickets.find((t) => !t.closing && !t.rolling && t.account === account && t.symbol === row.sym && t.name === `${row.kind} ${row.sym} ${row.strikes}` && onStage(t)) ?? null;
 /** Tickets made in this session: yesterday's staged orders are gone from TWS and are not today's work. */
 export const todays = (tickets: J | null, day: string | null): J[] => ((tickets?.tickets ?? []) as J[]).filter((t) => t.status === "new" || t.status === "confirmed" || t.status === "staging" || (day != null && String(t.created).slice(0, 10) === day));
 
@@ -117,9 +124,9 @@ function trades(x: Inputs, tk: J[]): Section {
   for (const r of (x.held?.rows ?? []) as J[]) {
     const rules = ((r.trades ?? []) as J[]).filter((t) => t.state === "fired").length;
     if (r.status !== "act" && !rules) continue;
-    const log = logs[stockKey(r.ticker)], st = logState(log);
+    const log = logs[stockKey(r.ticker)], st = logState(log), t = stockTicket(tk, r);
     items.push({ at: stockAt(r.ticker), label: r.ticker, state: st, why: r.status === "act" ? r.why : `${plural(rules, "exit rule")} fired on this trade.`, pill: { tone: r.status === "act" ? "r" : "a", text: r.status === "act" ? "Exit" : "Rule" },
-      right: st === "done" ? { tone: "n", text: `${log.status === "done" ? "done" : "skipped"} ${hm(log.ts)}` } : { tone: "n", text: "stock" } });
+      right: st === "done" ? { tone: "n", text: `${log.status === "done" ? "done" : "skipped"} ${hm(log.ts)}` } : t ? where(t) : { tone: "n", text: "stock" } });
   }
   const shown = new Set([...(every?.due ?? []), ...(every?.hold ?? [])].map((r: J) => r.key));   // a flag on another account's trade shows there
   const loose = notes.filter((n) => !(n.kind === "flag" && shown.has(n.ref)));
@@ -165,7 +172,7 @@ function finish(x: Inputs, tk: J[]): Section {
         : part ? "Part of it filled and the rest was cancelled: check what you hold now." : "TWS did not confirm every order: look there first.", right: { tone: "n", text: `#${t.id}` } });
   }
   const orders = ((x.wrap?.entries ?? []) as J[]).filter((e) => e.kind === "entry" && e.status === "to_place");
-  const byHand = orders.filter((e) => !tk.some((t) => !t.closing && onStage(t) && t.account === e.account && t.name === e.data?.ticket));   // sent to Stage after all
+  const byHand = orders.filter((e) => !tk.some((t) => !t.closing && !t.rolling && onStage(t) && t.account === e.account && t.name === e.data?.ticket));   // sent to Stage after all
   if (byHand.length) items.push({ at: "today/finish", label: plural(byHand.length, "order") + " to place", state: "todo", why: byHand.map((e) => e.label).join(" · "), pill: { tone: "a", text: "Place" } });
   const waits = tk.filter((t) => t.status === "new").length, staged = tk.filter((t) => t.status === "staged"), going = tk.filter((t) => t.status === "confirmed" || t.status === "staging").length;
   const press = staged.filter((t) => ordersOf(t).some((o) => o === "waiting" || o === "sent_unseen")).length;

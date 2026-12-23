@@ -40,7 +40,7 @@ export type Plan = {
   lv: { tp: number; decide: number | null; stop: number | null }; band: [number, number] | null; close_at: CloseAt | null; stop_close_at: CloseAt | null;
   at: { decide: Level; stop: Level; stop_iv: Level }; custom: boolean; notes: string | null; basis: string;
 };
-export type PlanRow = { key: string; id: string; name: string; account: string; underlying: string; strategy: string | null; total_pct: number | null; pnl_now: number; unquoted?: string[]; spot: number; entered: string | null; dit: number | null; plan: Plan };
+export type PlanRow = { key: string; id: string; name: string; account: string; underlying: string; strategy: string | null; total_pct: number | null; pnl_now: number; unquoted?: string[]; spot: number; entered: string | null; dit: number | null; expiries?: string[]; plan: Plan };
 export type Saved = { trade_key: string; target_pct: number | null; decide_pct: number | null; stop_pct: number | null; time_dte: number | null; adjust: string | null; notes: string | null; updated_at: string };
 export type PlansResp = Meta & { plans?: PlanRow[]; unpriced?: { id: string; name: string; account: string; strategy: string | null; why: string }[]; cards?: Record<string, Record<string, unknown>>; rule?: Record<string, number | string>; saved: Record<string, Saved> };
 export type Bucket = { bucket: string; n: number; margin: number; share: number; pnl: number; return_pct: number | null; avg_days: number; per_day_so_far: number | null; pace_now: number | null; benchmark: { per_day: number; n: number; dit: number } | null };

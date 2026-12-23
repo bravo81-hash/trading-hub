@@ -2,8 +2,9 @@
 // a status per held ticker (Held plans). Kept light: one line per decision, the reasoning sits in tooltips and in
 // Today → Rules. Advice only: nothing here places an order.
 import { useEffect, useMemo, useState } from "react";
-import { Info, Missing, Pill, Tag, Tile, type Tone } from "../../ui/components";
-import { num } from "../../ui/fmt";
+import { Column, Info, Missing, Pill, Tag, Th, Tile, useSorted, type Tone } from "../../ui/components";
+import { usePick } from "../../ui/pickbar";
+import { day, num } from "../../ui/fmt";
 import { useGet } from "./data";
 import { TradeStand } from "./TradeStand";
 
@@ -14,7 +15,7 @@ const EFFECT: Record<string, Tone> = { tailwind: "g", headwind: "r", neutral: "n
 const STATUS: Record<string, { tone: Tone; label: string }> = {
   act: { tone: "r", label: "Act" }, review: { tone: "a", label: "Review" }, hold: { tone: "g", label: "Hold" }, missing: { tone: "n", label: "No data" } };
 const TagOf = ({ t }: { t?: string }) => (t === "tested" ? <Tag kind="validated" /> : t ? <Tag kind="heuristic" /> : null);
-const perPage = () => Math.max(6, Math.min(16, Math.floor((window.innerHeight - 330) / 40)));
+const perPage = () => Math.max(6, Math.min(16, Math.floor((window.innerHeight - 368) / 40)));
 
 /** Driver map: one row per driver, correlation and trend, tailwind/headwind. Details in each row's tooltip. */
 export function Drivers({ d, rows = 9 }: { d: J; rows?: number }) {
@@ -66,6 +67,14 @@ export function ExitPlan({ ticker, state }: { ticker: string; state?: string | n
   );
 }
 
+const RANK: Record<string, number> = { act: 0, review: 1, hold: 2, missing: 3 };
+const HEAD: Column<J>[] = ([["ticker", "Ticker", (r) => r.ticker], ["status", "Status", (r) => RANK[r.status]], ["close", "Close", (r) => r.close, "r"],
+  ["line", "Line", (r) => r.line, "r", "Exit on a daily close below this line"], ["dist", "To line", (r) => r.line_dist_atr, "r", "Distance from the close to the line, in ATRs"],
+  ["hard", "Hard", (r) => r.hard, "r", "The 200-day: the hard line"], ["exp", "Next expiry", (r) => firstExp(r), undefined, "The first of your option legs on this name to expire"], ["drivers", "Drivers", undefined]] as [string, string, ((r: J) => string | number | null) | undefined, "r"?, string?][])
+  .map(([key, label, sort, align, title]) => ({ key, label, sort, align, title, render: () => null }));
+const expsOf = (r: J): string[] => [...new Set(((r.trades ?? []) as J[]).flatMap((t) => t.expiries ?? []))] as string[];
+const firstExp = (r: J): string | null => expsOf(r).sort()[0] ?? null;
+
 /** Book → Stocks held → Exit plans: one row per held stock/ETF with its status, line and drivers. Paged, no scrolling. */
 export function HeldPlans() {
   const g = useGet<J>("/api/stocks/held-plans");
@@ -74,7 +83,9 @@ export function HeldPlans() {
   const [page, setPage] = useState(0);
   const [per, setPer] = useState(perPage);
   useEffect(() => { const h = () => setPer(perPage()); window.addEventListener("resize", h); return () => window.removeEventListener("resize", h); }, []);
-  const rows: J[] = useMemo(() => d?.rows ?? [], [d]);
+  const pick = usePick<J>(useMemo(() => d?.rows ?? [], [d]), (r) => ({ ticker: r.ticker, name: ((r.trades ?? []) as J[]).map((t) => t.name).join(" "), expiries: expsOf(r), strategy: null }), true);
+  const sorted = useSorted(HEAD, pick.rows), rows: J[] = sorted.rows ?? [];
+  useEffect(() => setPage(0), [sorted.at, rows.length]);
   useEffect(() => { if (rows.length && !rows.some((r) => r.ticker === sel)) setSel(rows[0].ticker); }, [rows]);
   if (!d) return <p className="muted">{g.err ?? "Loading…"}</p>;
   if (d.status !== "ok") return <p className="muted"><Missing why={d.why} /> {d.why}</p>;
@@ -95,8 +106,9 @@ export function HeldPlans() {
       </div>
       <div style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: "minmax(0, 1.45fr) minmax(0, 1fr)", gap: 10 }}>
         <div className="panel" style={{ display: "flex", flexDirection: "column", gap: 8, minHeight: 0, overflow: "hidden" }}>
+          {pick.bar}
           <table style={{ fontSize: 12.5 }}>
-            <thead><tr><th>Ticker</th><th>Status</th><th className="r">Close</th><th className="r" title="Exit on a daily close below this line">Line</th><th className="r" title="Distance from the close to the line, in ATRs">To line</th><th className="r" title="The 200-day: the hard line">Hard</th><th>Drivers</th></tr></thead>
+            <thead><tr>{HEAD.map((c) => <Th key={c.key} c={c} s={sorted} />)}</tr></thead>
             <tbody>{shown.map((r) => {
               const s = STATUS[r.status] ?? STATUS.missing;
               const dr = (r.drivers?.rows ?? []) as J[];
@@ -109,6 +121,7 @@ export function HeldPlans() {
                   <td className="r" title={r.line_basis}>{px(r.line) ?? "—"}</td>
                   <td className="r">{r.line_dist_atr == null ? "—" : `${num(r.line_dist_atr, 1)} ATR`}</td>
                   <td className="r">{px(r.hard) ?? "—"}</td>
+                  <td>{day(firstExp(r)) ?? <span className="muted">—</span>}</td>
                   <td>{r.drivers?.status === "ok" ? <><span className="up">{n("tailwind")}▲</span> <span className="dn">{n("headwind")}▼</span>{r.drivers.half_size && <> <Pill tone="a">no adds</Pill></>}</> : <span className="muted">—</span>}</td>
                 </tr>);
             })}</tbody>
@@ -121,7 +134,7 @@ export function HeldPlans() {
           </div>
         </div>
         <div className="panel" style={{ display: "flex", flexDirection: "column", gap: 8, minHeight: 0, overflow: "hidden" }}>
-          {cur ? <HeldDetail key={cur.ticker} r={cur} why={d.trades_why} at={d.marks_at} /> : <p className="muted">Pick a row.</p>}
+          {cur ? <HeldDetail key={cur.ticker} r={cur} why={d.trades_why} at={d.marks_at} /> : <p className="muted">{pick.on ? "No held stock matches the filter." : "Pick a row."}</p>}
         </div>
       </div>
     </div>
@@ -175,6 +188,7 @@ function HeldDetail({ r, why, at }: { r: J; why?: string | null; at?: string | n
         <button className={tab === "stock" ? "on" : ""} onClick={() => setTab("stock")}>Levels & drivers</button>
       </div>
       {tab === "trade" ? <TradeStand trades={r.trades ?? []} why={why} at={at} /> : <HeldLevels r={r} />}
+      {tab === "trade" && (r.trades ?? []).length > 0 && <a className="btn" style={{ marginTop: "auto", alignSelf: "start" }} href={`#risk/manage?t=${encodeURIComponent(r.ticker)}`} title="Hold, roll or close it: every strike and expiry priced, on the risk graph">Roll or close {r.ticker} →</a>}
     </>
   );
 }

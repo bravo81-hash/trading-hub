@@ -1,8 +1,9 @@
 // C8: what to do with each open trade (strategy cards + your saved plan), with close prices and index levels.
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { postJSON } from "../../../ui/api";
 import { Banner, Column, ITabs, Panel, Pill, Table, Tile, Tone, TwsText, V } from "../../../ui/components";
 import { FitTable } from "../../../ui/fit";
+import { usePick } from "../../../ui/pickbar";
 import { day, num, pct, pnl, signClass, timeET } from "../../../ui/fmt";
 import { useHub } from "../../../shell/context";
 import { Head, State, grid } from "./common";
@@ -25,7 +26,8 @@ export function EditPlan({ k, onSaved }: { k: string; onSaved: () => void }) {
 export default function PlansView() {
   const { account, refreshTick, openDrawer, closeDrawer } = useHub();
   const { data, err, reload } = useRisk<PlansResp>("/api/risk/plans", {}, refreshTick);
-  const rows = data?.plans?.filter((p) => account === "All" || p.account === account) ?? null;
+  const mine = useMemo(() => data?.plans?.filter((p) => account === "All" || p.account === account) ?? null, [data, account]);
+  const pick = usePick(mine, (r) => ({ name: r.name, ticker: r.underlying, strategy: r.strategy, expiries: r.expiries ?? [] })), rows = pick.rows;
   const unpriced = data?.unpriced?.filter((p) => account === "All" || p.account === account) ?? [];
 
   const open = (r: PlanRow) => openDrawer({
@@ -35,16 +37,16 @@ export default function PlansView() {
 
   const [part, setPart] = useState<"trades" | "cards">("trades");
   const cols: Column<PlanRow>[] = [
-    { key: "a", label: "Do", render: (r) => <span title={r.plan.why}><Pill tone={ACT[r.plan.act]}>{r.plan.label}</Pill></span> },
-    { key: "n", label: "Trade", render: (r) => <><b>{r.name}</b>{r.plan.custom && <span className="tag" style={{ marginLeft: 6 }} title="your saved values override the card">custom</span>}</> },
-    { key: "ac", label: "Acct", render: (r) => r.account },
-    { key: "en", label: "Entry", render: (r) => <V v={day(r.entered)} why="ONE has no open date for this trade" /> },
-    { key: "dit", label: "DIT", align: "r", render: (r) => <V v={r.dit != null ? String(r.dit) : null} why="ONE has no open date for this trade" /> },
-    { key: "p", label: "P&L % margin", align: "r", render: (r) => <V v={pct(r.total_pct, true)} why="no ONE margin" className={signClass(r.total_pct)} /> },
-    { key: "t", label: "Target", align: "r", render: (r) => <span className="num">{pct(r.plan.tp, true)}</span> },
+    { key: "a", label: "Do", sort: (r) => r.plan.pri, render: (r) => <span title={r.plan.why}><Pill tone={ACT[r.plan.act]}>{r.plan.label}</Pill></span> },
+    { key: "n", label: "Trade", sort: (r) => r.name, render: (r) => <><b>{r.name}</b>{r.plan.custom && <span className="tag" style={{ marginLeft: 6 }} title="your saved values override the card">custom</span>}</> },
+    { key: "ac", label: "Acct", sort: (r) => r.account, render: (r) => r.account },
+    { key: "en", label: "Entry", sort: (r) => r.entered, render: (r) => <V v={day(r.entered)} why="ONE has no open date for this trade" /> },
+    { key: "dit", label: "DIT", align: "r", sort: (r) => r.dit, render: (r) => <V v={r.dit != null ? String(r.dit) : null} why="ONE has no open date for this trade" /> },
+    { key: "p", label: "P&L % margin", align: "r", sort: (r) => r.total_pct, render: (r) => <V v={pct(r.total_pct, true)} why="no ONE margin" className={signClass(r.total_pct)} /> },
+    { key: "t", label: "Target", align: "r", sort: (r) => r.plan.tp, render: (r) => <span className="num">{pct(r.plan.tp, true)}</span> },
     { key: "d", label: "Decide", align: "r", render: (r) => <V v={pct(r.plan.decide, true)} why="this card has no decide line" /> },
-    { key: "s", label: "Stop", align: "r", render: (r) => <V v={pct(r.plan.stop, true)} why="this card has no stop: watch the time stop" /> },
-    { key: "dte", label: "DTE / time stop", align: "r", render: (r) => <span className="num">{r.plan.dte} / <V v={r.plan.time_dte != null ? String(r.plan.time_dte) : null} why="no time stop on this card" />{r.plan.max_days != null && <span className="muted"> · day {r.plan.dit ?? "?"} of {r.plan.max_days}</span>}</span> },
+    { key: "s", label: "Stop", align: "r", sort: (r) => r.plan.stop, render: (r) => <V v={pct(r.plan.stop, true)} why="this card has no stop: watch the time stop" /> },
+    { key: "dte", label: "DTE / time stop", align: "r", sort: (r) => r.plan.dte, render: (r) => <span className="num">{r.plan.dte} / <V v={r.plan.time_dte != null ? String(r.plan.time_dte) : null} why="no time stop on this card" />{r.plan.max_days != null && <span className="muted"> · day {r.plan.dit ?? "?"} of {r.plan.max_days}</span>}</span> },
     { key: "c", label: "Close at", align: "r", render: (r) => <V v={r.plan.close_at ? `${r.plan.close_at.side} ${num(r.plan.close_at.px, 2)}` : null} why="needs marks and a ratio" /> },
     { key: "lv", label: "Index at stop", align: "r", render: (r) => <V v={lvl(r.plan.at.stop)} why="no stop, or not reachable in ±25%" /> },
     { key: "adj", label: "Adjust?", render: (r) => <span title={r.plan.adj.why}>{r.plan.adj.ok}</span> },
@@ -56,7 +58,7 @@ export default function PlansView() {
         info="Each strategy card's exits (target / decide / stop / time stop) applied to every open trade; your saved values win. Click a row to edit its plan. The cards themselves are on the second tab.">
         <State m={data} err={err} />
         {part === "trades" && unpriced.length > 0 && <Banner tone="a" title={`${unpriced.length} open trade${unpriced.length > 1 ? "s" : ""} not priced: no plan shown`}>{unpriced.map((u) => `${u.name} (${u.account}): ${u.why}`).join(" · ")}</Banner>}
-        {part === "trades" && rows && <div className="plans-tbl"><FitTable columns={cols} rows={rows} rowKey={(r) => r.key} onRowClick={open} empty={unpriced.length ? "No priced trades in this account." : "No open trades in this account."} /></div>}
+        {part === "trades" && rows && <div className="plans-tbl">{pick.bar}<FitTable columns={cols} rows={rows} rowKey={(r) => r.key} onRowClick={open} empty={pick.on ? "No trade matches the filter." : unpriced.length ? "No priced trades in this account." : "No open trades in this account."} /></div>}
       {part === "cards" && data?.cards && (
         <div style={grid("repeat(auto-fill, minmax(200px, 1fr))", 10)}>
           {Object.entries(data.cards).map(([k, c]) => (

@@ -6,29 +6,28 @@ import { StrategyMapView } from "../strategy/StrategyMap";
 import { PlaybookView } from "../strategy/Playbook";
 import { useRoute } from "../../ui/route";
 import { useHub } from "../../shell/context";
-import { NavSlot, useNavCounts } from "../../shell/navSlot";
+import { NavSlot } from "../../shell/navSlot";
 import { EvidenceView } from "./Evidence";
 import { HeldPlans } from "./Exits";
 import { IdeasView } from "./Ideas";
 import { BounceView } from "./Bounce";
 import { MacroView } from "./Macro";
-import { Rolls } from "./Rolls";
 import { QuickScreen } from "./Screen";
 import { Scanner } from "./Scanner";
 import { StructurerView } from "./Structurer";
 import { TickerDrawer } from "./TickerDrawer";
 import { FreshCtx, ListId, useFreshMap, useGet } from "./data";
-import type { RollRow, Scan, Structurer, Universes } from "./types";
+import type { Scan, Structurer, Universes } from "./types";
 
 // 8 Dec (Bhavik via Grok's PR 75 spec): scanner → structurer → Ideas is one pipeline, so Find ideas is the only run button;
 // a ticker opens in a wide side drawer. 23 Dec: every page is its own address in the menu row (shell/nav.ts).
 // #stocks/ticker?t=X&s=key → Ideas with X's drawer open on that structure.
-type Page = "ideas" | "screen" | "scanner" | "structurer" | "held" | "rolls" | "playbooks" | "bounce" | "macro" | "map" | "evidence";
-const PAGES: Page[] = ["ideas", "screen", "scanner", "structurer", "held", "rolls", "playbooks", "bounce", "macro", "map", "evidence"];
+type Page = "ideas" | "screen" | "scanner" | "structurer" | "held" | "playbooks" | "bounce" | "macro" | "map" | "evidence";
+const PAGES: Page[] = ["ideas", "screen", "scanner", "structurer", "held", "playbooks", "bounce", "macro", "map", "evidence"];
 
 export default function StocksTab() {
   const route = useRoute();
-  const page: Page = route.sub === "held" && route.params.v === "rolls" ? "rolls" : (PAGES as string[]).includes(route.sub) ? (route.sub as Page) : "ideas";
+  const page: Page = (PAGES as string[]).includes(route.sub) ? (route.sub as Page) : "ideas";
   const { account: hubAccount, refreshTick, openDrawer } = useHub();
   const fresh = useFreshMap(refreshTick);
 
@@ -43,8 +42,6 @@ export default function StocksTab() {
   const st = stGet.data?.status === "ok" ? stGet.data : null;
   const uni = useGet<Universes>("/api/stocks/universes");
   const demo = !!scan?.sources_used?.includes("DEMO");
-  const roll = useGet<{ status: string; rows: RollRow[] }>("/api/stocks/roll", st?.at);
-  useNavCounts({ "stocks/rolls": roll.data?.rows?.filter((r) => r.monitor?.state === "ROLL NOW").length });
 
   const openTicker = (t: string, prefer?: string | null) => openDrawer({
     title: t, wide: true,
@@ -55,7 +52,7 @@ export default function StocksTab() {
     if (route.sub === "ticker" && route.params.t) openTicker(route.params.t.toUpperCase(), route.params.s ?? null);
   }, [route.sub, route.params.t, route.params.s, route.params.v]); // eslint-disable-line react-hooks/exhaustive-deps
   // A held-only structure from the map lands on the held pages with its ticker.
-  useEffect(() => { if ((page === "held" || page === "rolls") && route.params.t) setTicker(route.params.t.toUpperCase()); }, [page, route.params.t]);
+  useEffect(() => { if (page === "held" && route.params.t) setTicker(route.params.t.toUpperCase()); }, [page, route.params.t]);
 
   return (
     <FreshCtx.Provider value={fresh}>
@@ -66,7 +63,6 @@ export default function StocksTab() {
         selected={ticker} onPick={setTicker} onFull={(t) => openTicker(t)} />}
       {page === "structurer" && <StructurerView scan={scan} st={st} err={null} busy={false} msg={null} account={account} setAccount={setAccount} demo={demo} sel={ticker} setSel={setTicker} />}
       {page === "held" && <HeldPlans />}
-      {page === "rolls" && <Rolls bump={st?.at} />}
       {page === "playbooks" && <PlaybookView where="held" />}
       {page === "bounce" && <BounceView />}
       {page === "macro" && <MacroView />}

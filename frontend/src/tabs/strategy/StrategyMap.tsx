@@ -22,11 +22,11 @@ function stockXY(p: J, nRows: number): { x: number; y: number } | null {
 }
 
 /** 8 Dec: a click opens that ticker with that structure on Stocks (#stocks/ticker?t=..&s=..), from any tab. A hedge-only
- * structure (the Down row) opens Held & rolls on the ticker instead. Before, the Index tab's copy fell back to Ideas with no
+ * structure (the Down row) opens Book › Manage on the ticker instead. Before, the Index tab's copy fell back to Ideas with no
  * ticker and Stocks picked its first row (XLF). */
 export function mapTarget(ticker: string | null | undefined, item: { key: string; hedge_only?: boolean }): { tab: string; sub: string; params: Record<string, string> } | null {
   if (!ticker) return null;
-  return item.hedge_only ? { tab: "stocks", sub: "held", params: { t: ticker, s: item.key, v: "rolls" } }
+  return item.hedge_only ? { tab: "risk", sub: "manage", params: { t: ticker } }
     : { tab: "stocks", sub: "ticker", params: { t: ticker, s: item.key } };
 }
 

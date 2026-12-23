@@ -11,7 +11,7 @@ const ROUTINE: [string, string][] = [
   ["Book (B)", "What you hold: a graph and an exit plan per trade, the whole book's risk, what-if moves, limits, P&L, stocks held, and ONE against IBKR."],
   ["Ideas (I)", "What you could trade: every index structure, stock ideas and the bounce, and the market behind them."],
   ["Review (V)", "Your closed trades, how the hub's calls did, the tests, and the patterns to learn."],
-  ["Find anything (Ctrl K)", "Type a screen's name or what it is for: limits, gap, statement. The old names work too: Session, Manage, Readiness, Held & rolls."],
+  ["Find anything (Ctrl K)", "Type a screen's name or what it is for: limits, gap, statement. The old names work too: Session, Readiness, Held & rolls."],
   ["After the close", "The hub records the option surface at 15:40 ET, the final NAV after 16:15 ET, and reads the IBKR statement (Flex) the next morning."],
 ];
 const GLOSS: [string, string][] = [

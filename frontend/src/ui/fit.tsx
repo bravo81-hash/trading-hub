@@ -4,7 +4,7 @@
 import { CSSProperties, RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type * as echarts from "echarts";
 import { Chart } from "./Chart";
-import { Table, TableProps } from "./components";
+import { Table, TableProps, useSorted } from "./components";
 
 /** Pixels free under `el`'s own column (negative: the page scrolls by that much because of it). Columns beside it do not
  * count: a short table next to a long one must not shrink. */
@@ -54,6 +54,8 @@ export function FitTable<R>({ min = 5, start = 12, ...t }: TableProps<R> & { min
   const [first, setFirst] = useState(0);
   const cap = useRef({ h: 0, total: 0, n: Infinity });  // after a shrink, do not grow back at the same window size
   const total = t.rows?.length ?? 0;
+  const sorter = useSorted(t.columns, t.rows);
+  useEffect(() => setFirst(0), [sorter.at]);
   useRoom(box, (free, h) => {
     const trs = [...(box.current?.querySelectorAll<HTMLElement>("tbody > tr") ?? [])];
     if (!trs.length || !t.rows?.length) return;
@@ -71,10 +73,10 @@ export function FitTable<R>({ min = 5, start = 12, ...t }: TableProps<R> & { min
   });
   useEffect(() => { if (first >= total && first > 0) setFirst(0); }, [first, total]);
   const at = Math.min(first, Math.max(0, total - 1));
-  const rows = t.rows ? t.rows.slice(at, at + n) : t.rows;
+  const rows = sorter.rows ? sorter.rows.slice(at, at + n) : sorter.rows;
   return (
     <div ref={box}>
-      <Table {...t} rows={rows} />
+      <Table {...t} rows={rows} sorter={sorter} />
       {total > n && (
         <div className="muted num" style={{ display: "flex", gap: 6, alignItems: "center", justifyContent: "flex-end", fontSize: 11.5, paddingTop: 5 }}>
           <button className="btn" style={{ padding: "1px 8px" }} disabled={at === 0} onClick={() => setFirst(Math.max(0, at - n))} aria-label="Previous rows">‹</button>

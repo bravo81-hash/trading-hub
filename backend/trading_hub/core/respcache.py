@@ -22,6 +22,8 @@ NO_CACHE = ("/api/market/recorder", "/api/stocks/iv", "/api/stocks/scan", "/api/
             "/api/review/journal/export", "/api/review/signals",
             # 22 Dec 2026: the bounce check reads TWS's forming bar in the last hour; a 120 s copy would show old prices.
             "/api/stocks/bounce")
+# A POST that only reads prices for its own page: no kept answer depends on it.
+QUIET_POSTS = ("/api/manage/", "/api/stage/check")
 MAX_AGE_S = 120.0
 MAX_ITEMS = 300
 HEAVY_SLOTS = 3
@@ -70,7 +72,7 @@ async def middleware(request: Request, call_next):
     global _slots
     if request.method != "GET":
         resp = await call_next(request)
-        if resp.status_code < 400 and request.url.path.startswith("/api/"):
+        if resp.status_code < 400 and request.url.path.startswith("/api/") and not request.url.path.startswith(QUIET_POSTS):
             bump()
         return resp
     if not cacheable(request):
