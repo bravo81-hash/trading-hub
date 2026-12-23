@@ -68,6 +68,16 @@ def exits(st, support: float | None) -> dict:
             **({"sl": -x["stop"] / 100 * st.net_mid} if "stop" in x else {}), **({"below": line} if line is not None else {})}
 
 
+def fires(X: dict, close, pnl):
+    """Which days a price or profit rule closes the card: `close` is the day's close, `pnl` the profit at the mid before costs.
+    The signal log must fire on the same numbers (tests/test_signals.py runs both)."""
+    hit = np.zeros(len(pnl), bool)
+    if "below" in X: hit |= close < X["below"]
+    if "tp" in X: hit |= pnl >= X["tp"]
+    if "sl" in X: hit |= pnl <= -X["sl"]
+    return hit
+
+
 def follow(st, X: dict, C, O, atm, cal, e: int, spread: tuple):
     """(% of the money at risk after costs, at mid, days held, the same trade closed at the next open) or None."""
     last = min(lg.dte for lg in st.legs) - X["out"]
@@ -84,10 +94,7 @@ def follow(st, X: dict, C, O, atm, cal, e: int, spread: tuple):
         return sum(abs(lg.qty) * (min(max(spread[0] * m, spread[1] * S) / 2, m) + spread[2] * S) for lg, m in zip(st.legs, mids))
 
     pnl = sum(lg.qty * v for lg, v in zip(st.legs, legs_at(C[j], dd, atm[j]))) - st.net_mid
-    hit = np.zeros(len(j), bool)
-    if "below" in X: hit |= C[j] < X["below"]
-    if "tp" in X: hit |= pnl >= X["tp"]
-    if "sl" in X: hit |= pnl <= -X["sl"]
+    hit = fires(X, C[j], pnl)
     z = int(np.argmax(hit)) if hit.any() else len(j) - 1
     paid = crossing([lg.mid for lg in st.legs], st.spot)
     risk = (st.legs[0].strike if st.key == "csp" else st.max_loss) + paid

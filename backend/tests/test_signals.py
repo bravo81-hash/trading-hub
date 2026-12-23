@@ -60,7 +60,7 @@ def test_an_idea_keeps_its_quotes_inputs_and_exit_rule(d):
     assert s["id"] == sid and s["day"] == "2026-12-14" and s["ts"] == "2026-12-14T15:00:00-05:00"
     assert (s["entry"]["mid"], s["entry"]["nat"], s["entry"]["max_loss_nat"], s["entry"]["dte"]) == (120.0, 160.0, 160.0, 30)
     assert s["legs"][0]["bid"] == 1.8 and s["inputs"]["spot"] == 100.0 and s["version"] == SG.VERSION
-    assert s["exits"] == {"card": "Stocks", "tp_of_max_profit": 60, "time_dte": 21, "below": 95.0}
+    assert s["exits"] == {"card": "Stocks", "before_costs": True, "tp_of_max_profit": 60, "time_dte": 21, "below": 95.0}
 
 
 def test_same_idea_is_written_once_a_day_and_again_when_its_verdict_changes(d):
@@ -224,15 +224,56 @@ def test_every_stock_card_has_one_exit_definition_and_the_replay_uses_it():
     from trading_hub.stocks import exits
     from trading_hub.stocks import options_structures as OB
     assert set(exits.CARD_EXITS) == set(OB.BUILDERS)
-    assert SG.stock_exits("csp", 90.0) == {"card": "Stocks", "tp_of_max_profit": 50, "time_dte": 7, "below": 90.0}
-    assert SG.stock_exits("zebra", 90.0) == {"card": "Stocks", "time_dte": 21, "below": 90.0}
-    assert SG.stock_exits("diagonal", None) == {"card": "Stocks", "stop": -37, "time_dte": 7}
+    assert SG.stock_exits("csp", 90.0) == {"card": "Stocks", "before_costs": True, "tp_of_max_profit": 50, "time_dte": 7, "below": 90.0}
+    assert SG.stock_exits("zebra", 90.0) == {"card": "Stocks", "before_costs": True, "time_dte": 21, "below": 90.0}
+    assert SG.stock_exits("diagonal", None) == {"card": "Stocks", "before_costs": True, "stop": -37, "time_dte": 7}
     root = Path(__file__).resolve().parents[2] / "research" / "structures_bt"
     src = (root / "card_exact.py").read_text(encoding="utf-8")
     assert "CARD_EXITS" in src and "COMM_SIDE" in src
     for k in OB.TESTED:
         note = OB.tested_note(k)
         assert exits.card_exit_text(k) in note and "Take and Watch" in note and "commission" in note and "bid-ask" in note, note
+
+
+def _replay_rules():
+    """`exits` and `fires` of the card replay itself, without what it needs to price options (scipy isn't one of the hub's packages)."""
+    import ast
+    from pathlib import Path
+
+    import numpy as np
+
+    from trading_hub.stocks.exits import CARD_EXITS
+    src = (Path(__file__).resolve().parents[2] / "research/structures_bt/card_exact.py").read_text(encoding="utf-8")
+    ns = {"np": np, "CARD_EXITS": CARD_EXITS}
+    for f in ast.parse(src).body:
+        if isinstance(f, ast.FunctionDef) and f.name in ("exits", "fires"):
+            exec(compile(ast.Module([f], []), "card_exact.py", "exec"), ns)  # noqa: S102 - our own file
+    return ns["exits"], ns["fires"]
+
+
+@pytest.mark.parametrize("key", ["bull_put", "csp", "bull_call", "zebra", "diagonal"])
+def test_the_paper_trade_and_the_replay_close_on_the_same_numbers(d, monkeypatch, key):
+    """23 Dec 2026 (Meta Muse): the rules were shared, but the log took commissions off before it compared, and the replay
+    didn't. The same day's price and mid now give the same answer in both, cent by cent around every line."""
+    import numpy as np
+    exits, fires = _replay_rules()
+    # (qty, right, strike, mid): one trade per card on a stock at 100, with support (or the short put) at 95
+    legs = {"bull_put": [(-1, "P", 95, 1.5), (1, "P", 90, .5)], "csp": [(-1, "P", 95, 1.5)], "bull_call": [(1, "C", 100, 4.0), (-1, "C", 110, 1.0)],
+            "zebra": [(2, "C", 90, 12.0), (-1, "C", 100, 4.0)], "diagonal": [(1, "C", 90, 14.0), (-1, "C", 105, 2.0)]}[key]
+    net, top = sum(q * m for q, _, _, m in legs), {"bull_put": 1.0, "csp": 1.5, "bull_call": 7.0}.get(key)
+    X = exits(NS(key=key, spot=100.0, net_mid=net, max_profit=top, legs=[NS(qty=q, strike=k) for q, _, k, _ in legs]), 95.0)
+    add(d, rule=f"stock:{key}", sym="XYZ", legs=[leg(q, k, m, m, r) for q, r, k, m in legs], exits=SG.stock_exits(key, 95.0),
+        entry={"max_loss": 100 * (net if net > 0 else 5 + net), "max_profit": None if top is None else 100 * top})
+    s, seen = SG.open_tracked(d)[0], set()
+    monkeypatch.setattr(SG, "_result", lambda *a: None)       # the trade stays open, so every number meets the same one
+    for close in (94.99, 95.0, 101.0):
+        for pnl in [x + c / 100 for x in (0.0, X.get("tp", 0.0), -X.get("sl", 0.0)) for c in (-6, -1, 0, 1, 6)]:
+            q, r, k, m = legs[0]                              # the whole move on the first leg
+            quote = {t: v for q2, r2, k2, m2 in legs[1:] for t, v in rows((k2, m2, m2), right=r2).items()} | rows((k, *[round(m + pnl / q, 4)] * 2), right=r)
+            got = SG.mark(d, s, quote, T0 + timedelta(days=1), spot=close) == "done"
+            assert got == bool(fires(X, np.array([close]), np.array([round(pnl, 4)]))[0]), (close, pnl)
+            seen.add(got)
+    assert seen == {True, False}
 
 
 def test_the_sample_and_what_was_not_scored_stand_beside_the_average(d):
