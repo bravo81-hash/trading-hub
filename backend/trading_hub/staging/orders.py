@@ -164,10 +164,21 @@ def place(ib, spec: BagOrderSpec):
     return ib.placeOrder(bag, order)
 
 
-def already_open(ib, ref: str) -> bool:
-    """True when an order with this reference is already in TWS from this session (never placed twice)."""
-    trades = getattr(ib, "openTrades", list)()
-    return bool(ref) and any(getattr(t.order, "orderRef", "") == ref for t in trades)
+def already_open(ib, spec: BagOrderSpec):
+    """This very order when it is already in TWS from this session (never placed twice), or None. A reference alone doesn't
+    say it is: ticket numbers start again with a new database, so the same name can belong to another trade. That is an
+    error, and nothing is sent: two live orders under one name could not be told apart afterwards."""
+    t = next((t for t in getattr(ib, "openTrades", list)() if spec.ref and getattr(t.order, "orderRef", "") == spec.ref), None)
+    if t is None:
+        return None
+
+    def shape(contract, order) -> tuple:
+        legs = [(contract.conId, 1, "")] if contract.secType != "BAG" else [(lg.conId, lg.ratio, lg.action) for lg in contract.comboLegs or []]
+        return str(order.account or ""), str(order.action), float(order.totalQuantity), sorted((int(c), int(n), str(a)) for c, n, a in legs)
+
+    if shape(t.contract, t.order) != shape(*to_ib(spec)):
+        raise ValueError(f"TWS already holds a different order called {spec.ref} (another account, contract or size): look at it in TWS, then make this ticket again")
+    return t
 
 
 def outcome(trade) -> tuple[str, str]:

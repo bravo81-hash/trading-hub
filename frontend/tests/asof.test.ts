@@ -110,6 +110,19 @@ test("closes from over a week ago carry their month", () => {
   assert.equal(page("2026-11-24"), "Closes of 24 Nov");
 });
 
+test("a copy that is behind a session no longer vouches for days left or closes; what fired stays, with its day", () => {
+  const checks = [{ id: "time", basis: "days", state: "ok", text: "59 days left" }, { id: "strike", basis: "close", state: "ok", text: "Above the short strike" }, { id: "x", basis: "close", state: "fired", text: "Closed at 88" }];
+  const states = (built: string, now: string) => rulesNow({ checks, old: "x" }, null, { built }, at(now)).checks.map((c) => c.state);
+  const fri = "2026-12-18T21:30:00Z";                                                             // Friday 16:30 ET
+  assert.deepEqual(states(fri, "2026-12-19T15:00:00Z"), ["ok", "ok", "fired"]);                    // Saturday
+  assert.deepEqual(states(fri, "2026-12-21T15:00:00Z"), ["missing", "ok", "fired"]);               // Monday 10:00: no newer close yet
+  assert.deepEqual(states(fri, "2026-12-21T21:05:00Z"), ["missing", "missing", "fired"]);          // Monday, after the close
+  assert.deepEqual(states("2026-12-18T15:00:00Z", "2026-12-19T15:00:00Z"), ["ok", "missing", "fired"]);   // built before Friday's close
+  const r = rulesNow({ checks, old: "x" }, null, { built: fri }, at("2026-12-22T21:05:00Z")).checks;
+  assert.match(r[0].text, /^Not checked since Fri 18\. Before: 59 days left/);
+  assert.match(r[2].text, /^On Fri 18: Closed at 88/);
+});
+
 test("on an old copy the P&L rules of a held trade are not checked; days and dated closes still stand", () => {
   const checks = [{ id: "profit", basis: "marks", state: "fired", text: "52% of the credit made: take it" }, { id: "strike", basis: "close", state: "fired", text: "Closed at 88 on 21 Dec" }, { id: "time", basis: "days", state: "ok", text: "59 days left" }];
   const now = at("2026-12-22T20:10:00Z");

@@ -349,9 +349,19 @@ def test_the_copy_goes_out_whatever_is_wrong_with_the_kept_rows(monkeypatch):
         def execute(self, *a):
             raise sqlite3.OperationalError("database is locked")
     from types import SimpleNamespace
-    monkeypatch.setattr(service, "_db", lambda: SimpleNamespace(lock=st.lock, con=Locked()))
-    out = payload.shape(service.keep_last(_live()[0]))
-    assert out["trades"][0]["name"] == "T1" and "not kept" in out["missing"]["risk/trades"]     # today's reading still goes out
+    def gone():
+        raise sqlite3.OperationalError("disk I/O error")
+    for bad in (lambda: SimpleNamespace(lock=st.lock, con=Locked()), gone):     # a statement fails, or the file can't be opened at all
+        monkeypatch.setattr(service, "_db", bad)
+        live, at = _live()
+        out = payload.shape(service.keep_last(live))
+        # today's reading goes out as today's: it could not be stored, which is not the same as missing
+        assert out["trades"][0]["name"] == "T1" and out["read_at"]["risk/trades"] == at and "risk/trades" not in out["missing"]
+        out = payload.shape(service.keep_last(_copy(RESTARTED)))
+        assert out["trades"] == [] and "could not be used" in out["missing"]["risk/trades"]
+        monkeypatch.setattr(service, "collect", lambda: service.keep_last(_live()[0]))
+        out = service.build()
+        assert out["trades"][0]["name"] == "T1" and out["inbox"] == [] and "could not read its notes" in out["missing"]["inbox"]
 
 
 # ------------------------------------------------------------------ 23 Dec 2026, third review, brief 2
@@ -384,6 +394,9 @@ def test_a_demo_or_undated_row_kept_by_an_older_hub_never_stands_in():
         out = payload.shape(service.keep_last(_copy(RESTARTED)))
         assert out["trades"] == [] and out["kept"] is None and "risk/trades" not in out["read_at"]
         assert "kept reading" in out["missing"]["risk/trades"]
+    _put_kept("risk/trades", now, {"status": "missing", "as_of": now, "trades": []})      # "not loaded" is not "you hold nothing"
+    out = payload.shape(service.keep_last(_copy(RESTARTED)))
+    assert out["kept"] is None and "no positions data" in out["missing"]["risk/trades"]
 
 
 def test_the_four_days_count_from_the_readings_own_time_not_the_rows():

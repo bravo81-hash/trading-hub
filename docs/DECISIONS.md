@@ -7,9 +7,9 @@ Update the row when he decides; don't add a second one.
 | Choice | From | Status | What the hub does now |
 |---|---|---|---|
 | A new trade against the hub's verdict is warned about, never refused | PR 130 | **Accepted** 22 Dec 2026 ("Warn, but let me send it") | Amber line on the ticket. It needs the tick, like every amber line |
-| Bull call spread and call diagonal cards stay, with their test result on the card | PR 133 | **Accepted** 22 Dec 2026 (card) | The tested line is the card's first note |
+| Bull call spread and call diagonal cards stay, with their test result on the card | PR 133 | **Accepted** 22 Dec 2026 (card), on that day's numbers. The replay with his real commission is a little worse: bull call -11.8% (was -9.5%), diagonal -4.8% (was -4.5%), crossing the bid-ask | The tested line is the card's first note |
 | The ZEBRA card stays, though with his real commission it only breaks even at a normal bid-ask | PR 138 | Pending | Shown, with that result as the card's first note |
-| The new layout as a whole, on PC and phone | PR 136 | **Accepted** 23 Dec 2026 ("Merge and deploy") | Today, Book, Ideas, Review |
+| The new layout as a whole, on PC and phone | PR 136 | Pending. He asked for it ("Pick the best from all these and yours and then build it", 23 Dec 2026) and had it merged; he has not said yet whether it works for him. It stood here as accepted for a day, against the rule above | Today, Book, Ideas, Review |
 | The first area is called "Today", not "Now" | PR 136 | Pending | "Today" |
 | The old Desk page (`/desk`) stays | PR 136 | Pending | Still there; nothing new is built on it |
 | All layout steps in one pull request | PR 136 | Pending | Done that way. Claude's threads have one branch each |
@@ -21,3 +21,9 @@ Update the row when he decides; don't add a second one.
 | Cash-secured put in the SMSF when the cash is unknown or old | PR 133, 138 | **Changed**, then **Accepted** 23 Dec 2026 (card; the other option was to keep the warning) | Was a warning. Now refused in the SMSF; in MGN it needs the tick and reads "on margin" |
 | Check list beside Send | PR 136 | **Changed** 23 Dec 2026, Pending | Was: amber lines could be sent past. Now: red = no send; any amber or missing line = one tick for all of them |
 | No answer from TWS about a staged order is normal | PR 137 | Pending | Reads "Sent to TWS: press Transmit there". The hub no longer claims it has seen the order |
+| Tickets sent today count toward the size caps until the book shows them | fourth review | Pending | The size line names them: "With it and ticket #12, ..." |
+| A long put covers a short put only inside the same order | fourth review | Pending | Two separate orders: the short put needs its full cash, since one can fill without the other |
+| Changing the account or the structure sets the lots back to 1 and clears the tick | fourth review | Pending | Done that way |
+| Paper trades are judged on the price in the last 15 minutes, which stands in for the close | PR 133, fourth review | Pending. Muse suggests yesterday's close | Last 15 minutes. Yesterday's close would act a full day late |
+| The phone calls a reading old after 45 minutes in the session | PR 136 | Pending | 45 minutes. The PC is stricter, but the copy itself is only made about every 10 minutes |
+| Python packages are pinned by version, without file hashes | PR 138 | Pending | `backend/constraints.txt` |

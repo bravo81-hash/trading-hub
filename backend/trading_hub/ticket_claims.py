@@ -27,7 +27,7 @@ def _part(res: dict, k: int, combo: dict, lots: int, since: datetime | None, at:
     for i, lg in enumerate(combo["legs"]):
         total = abs(int(lg["qty"])) * lots
         filled = float(total) if state == "filled" else min(float(done[0][i]) if done and done[0] else 0.0, total)
-        out.append({**lg, "left": (0.0 if state in GONE else total - filled) + (filled if unseen else 0.0)})
+        out.append({**lg, "order": k, "left": (0.0 if state in GONE else total - filled) + (filled if unseen else 0.0)})
     return out
 
 
@@ -40,11 +40,12 @@ def _time(ts) -> datetime | None:
 
 
 def on_the_way(con, account: str, since=None, skip: int | None = None, new: bool = True, now: datetime | None = None) -> list[dict]:
-    """[{id, status, closing, source, symbol, legs: [{qty, right, strike, expiry, tradingClass, left}]}]: every other ticket
+    """[{id, status, closing, source, symbol, strategy, cost, legs: [{qty, right, strike, expiry, tradingClass, order, left}]}]: every other ticket
     of this account that is or can still become an order. Orders are for the day, so only today's staged tickets count, and
-    of a failed one only the combos that reached TWS. `new`: also count tickets not confirmed yet."""
+    of a failed one only the combos that reached TWS. `new`: also count tickets not confirmed yet. `cost`: US$ those
+    contracts cost at the ticket's own limits (a credit is negative)."""
     day, since_t = clock.us_date(now).isoformat(), _time(since) if since else None
-    rows = con.execute("SELECT id, status, closing, source, symbol, quantity, combos, staged, result FROM stage_tickets WHERE account=? AND id IS NOT ? "
+    rows = con.execute("SELECT id, status, closing, source, symbol, strategy, quantity, combos, staged, result FROM stage_tickets WHERE account=? AND id IS NOT ? "
                        "AND (status IN ('new', 'confirmed', 'staging') OR (status IN ('staged', 'failed') AND staged >= ?)) ORDER BY id", (account, skip, day))
     out = []
     for r in rows.fetchall():
@@ -53,9 +54,13 @@ def on_the_way(con, account: str, since=None, skip: int | None = None, new: bool
         res, combos = json.loads(r["result"] or "{}"), json.loads(r["combos"])
         if r["status"] == "failed":
             combos = combos[:int(res["staged"]) if res.get("staged") is not None else len(res.get("orders") or [])]
-        legs = [lg for k, c in enumerate(combos) for lg in _part(res, k, c, int(r["quantity"]), since_t, r["staged"]) if lg["left"] > 0]
+        lots, legs, cost = int(r["quantity"]), [], 0.0
+        for k, c in enumerate(combos):
+            part = _part(res, k, c, lots, since_t, r["staged"])
+            cost += 100 * lots * float(c["limit"]) * min(lg["left"] / (abs(int(lg["qty"])) * lots) for lg in part)
+            legs += [lg for lg in part if lg["left"] > 0]
         if legs:
-            out.append({**{k: r[k] for k in ("id", "status", "source", "symbol")}, "closing": bool(r["closing"]), "legs": legs})
+            out.append({**{k: r[k] for k in ("id", "status", "source", "symbol", "strategy")}, "closing": bool(r["closing"]), "cost": cost, "legs": legs})
     return out
 
 

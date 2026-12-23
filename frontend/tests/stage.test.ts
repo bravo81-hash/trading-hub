@@ -1,7 +1,7 @@
 // Send to Stage: limits, when Send is allowed, and how legs split into combos (src/tabs/index/stage.ts).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { closingCombos, combosFor, limitLine, net, parseLimit, rootOf, sendBlock, sendLabel, sizeLine, sourceOf, startLimits, type CheckLine, type Combo, type StageCheck } from "../src/tabs/index/stage.ts";
+import { closingCombos, combosFor, limitLine, net, parseLimit, rootOf, sendBlock, sendLabel, sizeLine, sourceOf, startLimits, tickKey, type CheckLine, type Combo, type StageCheck } from "../src/tabs/index/stage.ts";
 
 const leg = (qty: number, strike: number, right = "P", expiry = "2027-01-15", mid: number | null = 5) => ({ qty, strike, right, expiry, mid });
 const check = (over: Partial<StageCheck["prices"]> = {}, block: string | null = null): StageCheck =>
@@ -97,6 +97,26 @@ test("the size line counts lots and never shows a share of an unknown account", 
   assert.equal(sizeLine(2467, 1, 100_000, [{ ...room[1], used: null }]).state, "missing");     // unknown is never "fits"
   assert.equal(sizeLine(2467, 1, null).state, "missing");
   assert.equal(sizeLine(null, 1, 100_000).state, "missing");
+});
+
+test("the size line counts the tickets already on their way, and names them", () => {
+  const room = [{ name: "all open trades", used: 17, cap: 20, waiting: [12, 14] }];
+  assert.match(sizeLine(2467, 1, 100_000, room).text, /With it and tickets #12, #14, all open trades at their worst add to 19\.5% of your 20% cap/);
+  assert.match(sizeLine(4000, 1, 100_000, [{ ...room[0], waiting: [12] }]).text, /With it and ticket #12, .* 21\.0%, over your 20% cap/);
+});
+
+test("his tick is for these lots, this limit and these amber lines (BUG-59)", () => {
+  const w = (id: string, text: string, state: CheckLine["state"] = "warn"): CheckLine => ({ id, label: id, state, text });
+  const over = (lots: number) => [w("clash", "same side as your 6500P"), sizeLine(9000, lots, 100_000, [{ name: "all open trades", used: 14, cap: 20 }])];
+  const was = tickKey(over(1), 1, ["-1.25"], ["6500P"]);
+  assert.equal(over(1)[1].state, over(2)[1].state);                                    // still one amber line: only what it says got worse
+  assert.notEqual(tickKey(over(2), 2, ["-1.25"], ["6500P"]), was);
+  assert.notEqual(tickKey(over(1), 1, ["-0.75"], ["6500P"]), was);                    // another limit
+  assert.notEqual(tickKey([w("clash", "opposite side of your 6400P"), over(1)[1]], 1, ["-1.25"], ["6500P"]), was);
+  assert.notEqual(tickKey(over(1), 1, ["-1.25"], ["6500P", "6400P"]), was);
+  assert.equal(tickKey([w("clash", "the last read is 11 min old")], 1, []), tickKey([w("clash", "the last read is 12 min old")], 1, []));      // time passing asks nothing
+  assert.equal(tickKey([w("cash", "$9,000 needed; $8,100 free (14:05 ET)")], 1, []), tickKey([w("cash", "$9,000 needed; $8,094 free (14:06 ET)")], 1, []));
+  assert.equal(tickKey([w("exit", "a", "ok")], 1, []), tickKey([w("exit", "b", "ok")], 1, []));                                               // green lines carry no tick
 });
 
 test("the button names the account its ticket is for (BUG-54)", () => {

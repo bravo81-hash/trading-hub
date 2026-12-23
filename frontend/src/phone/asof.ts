@@ -57,15 +57,22 @@ export function asOf(d: J, page: string): AsOf | null {
 
 // ---------------------------------------------------------------- a held trade's exit rules
 /** The PC judged a trade's rules when it wrote the copy; the phone may show it hours later. Rules about P&L then can't be
- *  checked any more (they need today's option prices), the same as on the PC. Strike rules carry their own date. */
+ *  checked any more (they need today's option prices), the same as on the PC. Days left and closes stand until the copy is
+ *  behind a session (or a close): then "fine" is no longer known, and a warning says which day it is from. */
 export function rulesNow(t: J, marksAt: string | null | undefined, d: J, now: number): { checks: J[]; old: string | null } {
   const list: J[] = Array.isArray(t?.checks) ? t.checks : [];
   const r = marksAt && !Number.isNaN(Date.parse(marksAt)) ? reading(marksAt, d, now) : null;
   const old = t?.old ?? (!r ? "the option prices have no time on them" : r.tone === "warn" ? `option prices ${r.text.replace(/^Old: /, "from ")}` : null);
-  if (!old || t?.old) return { checks: list, old };
-  return { old, checks: list.map((c) => (onMarks(c) && c.state !== "missing" ? { ...c, state: "missing", text: `Not checked on today's prices. Before: ${c.text}` } : c)) };
+  const b = d?.built && !Number.isNaN(Date.parse(d.built)) ? et(Date.parse(d.built)) : null, s = session(d, now), closed = s.open ? weekdayBefore(s.day) : s.day;
+  const behind = (c: J) => !!b && (basis(c) === "close" ? b.day < closed || (b.day === closed && b.min < CLOSE) : b.day < s.day);
+  return { old, checks: list.map((c) => {
+    if (c.state === "missing") return c;
+    if (basis(c) === "marks") return old && !t?.old ? { ...c, state: "missing", text: `Not checked on today's prices. Before: ${c.text}` } : c;
+    if (!behind(c)) return c;
+    return c.state === "ok" ? { ...c, state: "missing", text: `Not checked since ${closeDay(b!.day, now)}. Before: ${c.text}` } : { ...c, text: `On ${closeDay(b!.day, now)}: ${c.text}` };
+  }) };
 }
-const onMarks = (c: J) => (c.basis ?? (["profit", "campaign", "roll"].includes(c.id) ? "marks" : "days")) === "marks";   // a copy from an older hub has no basis
+const basis = (c: J): string => c.basis ?? (["profit", "campaign", "roll"].includes(c.id) ? "marks" : "days");   // a copy from an older hub has no basis
 /** Whether a held trade has a rule that fired and still counts. */
 export const firedNow = (t: J, marksAt: string | null | undefined, d: J, now: number): boolean => rulesNow(t, marksAt, d, now).checks.some((c) => c.state === "fired");
 
@@ -81,16 +88,18 @@ export function et(ms: number): Et {
   return { day, min: Number(p.hour) * 60 + Number(p.minute), wd: new Date(`${day}T12:00:00Z`).getUTCDay() };
 }
 
+const weekdayBefore = (day: string): string => {
+  const x = new Date(`${day}T12:00:00Z`);
+  do { x.setUTCDate(x.getUTCDate() - 1); } while (x.getUTCDay() % 6 === 0);
+  return x.toISOString().slice(0, 10);
+};
+
 /** The session now running or last run. The phone knows weekdays, not holidays: a copy built today says which day the
  *  hub counts as the session. */
 export function session(d: J, now: number): { day: string; open: boolean } {
   const n = et(now), week = n.wd > 0 && n.wd < 6;
   let day = n.day;
-  if (!week || n.min < OPEN) {
-    const x = new Date(`${n.day}T12:00:00Z`);
-    do { x.setUTCDate(x.getUTCDate() - 1); } while (x.getUTCDay() % 6 === 0);
-    day = x.toISOString().slice(0, 10);
-  }
+  if (!week || n.min < OPEN) day = weekdayBefore(n.day);
   const hub = d?.pnl?.session, b = d?.built ? et(Date.parse(d.built)) : null;
   if (hub && hub < day && b && b.day === n.day && b.min >= OPEN && d.pnl.in_session === false) return { day: hub, open: false };
   return { day, open: week && n.min >= OPEN && n.min < CLOSE };

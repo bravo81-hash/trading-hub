@@ -11,7 +11,9 @@ Nothing is ever updated or deleted: each row carries the hash of the row before 
 
 How a paper trade is scored: one structure, bought at the ask and sold at the bid when the idea appeared, closed the same
 way on the first daily mark where its exit rule fires, less commissions both ways. The exit rule reads the mid, like the
-hub's own trade plans; the money is counted at the bid/ask. A trade still open when its one expiry comes, with a leg nobody
+hub's own trade plans; the money is counted at the bid/ask. A stock card's rule reads the mid before commissions, as its
+replay does (version 5). The one difference left: a mark is made in the last 15 minutes, so "a close below support" means
+the live price then, and the replay reads the close itself. A trade still open when its one expiry comes, with a leg nobody
 quotes any more, is settled at what the legs are worth at that day's close, so a worthless wing doesn't drop a loss from the
 average. Only a live quote decides anything: a frozen or delayed one, or yesterday's close, leaves the trade open (23 Dec 2026).
 
@@ -30,7 +32,7 @@ from trading_hub.core import calendar, clock, db, freshness, quotes
 from trading_hub.index import conflicts
 from trading_hub.risk import plans
 
-VERSION = "4"          # of the logging and exit rules below: raise it when either changes, old rows keep theirs
+VERSION = "5"          # of the logging and exit rules below: raise it when either changes, old rows keep theirs
 SOURCE = "signal_log"  # freshness source
 MULT = quotes.MULT
 COMM = plans.COMM_SIDE  # US$ per contract and side
@@ -167,7 +169,7 @@ def stock_exits(key: str, line) -> dict:
     must stay above, support or the short put's own strike; None = the chart gave none."""
     from trading_hub.stocks.exits import CARD_EXITS
     x = CARD_EXITS[key]
-    return {"card": "Stocks", **{k: v for k, v in x.items() if k != "below"}, **({"below": float(line)} if "below" in x and _n(line) else {})}
+    return {"card": "Stocks", "before_costs": True, **{k: v for k, v in x.items() if k != "below"}, **({"below": float(line)} if "below" in x and _n(line) else {})}
 
 
 def unread(x: dict, spot, term, rsi2) -> list[str]:
@@ -502,11 +504,12 @@ def mark(d, s: dict, rows: dict, now: datetime, spot=None, term=None, rsi2=None,
     e, comm = s["entry"], commissions(legs)
     pnl_mid, pnl = round(mid - e["mid"] - comm, 2), round(nat - e["nat"] - comm, 2)
     m = {"mid": mid, "nat": nat, "pnl_mid": pnl_mid, "pnl": pnl, "spot": spot, "term": term}
+    judged = round(mid - e["mid"], 2) if s["exits"].get("before_costs") else pnl_mid      # rows logged before version 5 keep their rule
     blind = unread(s["exits"], spot, term, rsi2)
     if blind:
         m["unread"] = blind
     _event(d, s["id"], "mark", m, now)
-    why = exit_reason(s, pnl_mid=pnl_mid, day=day, spot=spot, term=term, rsi2=rsi2)
+    why = exit_reason(s, pnl_mid=judged, day=day, spot=spot, term=term, rsi2=rsi2)
     if not why:
         return "open"
     _result(d, s, m, why, comm, day, now)

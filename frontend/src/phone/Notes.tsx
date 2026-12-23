@@ -40,6 +40,7 @@ export function NoteList({ d, queued, sent }: { d: J; queued: Note[]; sent: Note
   return (
     <div className="col fill">
       <Pills value={f} on={setF} options={[{ id: "open", label: "Open" }, { id: "all", label: "All" }]} />
+      {d?.missing?.inbox && <div className="tiny am">What the PC has done with your notes is not known: {d.missing.inbox}.</div>}
       <Paged items={shown} rowH={66} render={(n) => (
         <div key={n.id} className="jrow"><div className="tr-top"><b>{n.kind === "watch" ? `Watch ${n.ref}` : n.kind === "flag" ? `Flag ${n.ref}` : n.ref || "Note"}</b><Chip t={n.t}>{n.st}</Chip></div>
           <div className="tiny clamp2">{n.text || "—"}</div><div className="dim tiny">{n.tag ? `${n.tag} · ` : ""}{ago(n.created)}</div></div>

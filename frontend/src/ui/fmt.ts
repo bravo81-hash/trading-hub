@@ -40,6 +40,10 @@ export function greek(x: Maybe<number>): string | null {
   return num(x, Math.abs(x) < 10 ? 2 : 0, true);
 }
 
+/** What a stock price is when it isn't the day's close (`close_kind` from the hub); "" when it is, or on demo rows. */
+export const closeNote = (kind: Maybe<string>): string =>
+  ({ early: "before the close", undated: "time unknown", forming: "today, still open" } as Record<string, string>)[kind ?? ""] ?? "";
+
 export function signClass(x: Maybe<number>): string {
   return !ok(x) || x === 0 ? "" : x > 0 ? "up" : "dn";
 }

@@ -353,7 +353,7 @@ def create(con, settings: dict, body: dict, now: datetime | None = None, positio
     check = clash_check(settings, account, symbol, combos, positions, closing, qty,
                         others=others(con, settings, account, (positions or {}).get("captured_at"), twin and twin["id"], now=now) if closing else None)
     smsf_check(settings, account, symbol, combos, check, now)
-    if source == "stocks" and not closing and (why := cash.problem(account, cash_check(con, settings, book, account, [lg for c in combos for lg in c["legs"]], qty, now=now))):
+    if source == "stocks" and not closing and (why := cash.problem(account, cash_check(con, settings, book, account, cash.legs_of(combos), qty, now=now))):
         raise TicketError(why)
     if warning and not closing:
         check["warning"] = warning
@@ -454,7 +454,7 @@ def confirm(con, settings: dict, tid: int, typed: str, ticked: bool, now: dateti
                         others=others(con, settings, t["account"], positions.get("captured_at"), tid, False, now) if t["closing"] else None)
     smsf_check(settings, t["account"], t["symbol"], t["combos"], check, now)   # the rules may have changed since it was made
     if t["source"] == "stocks" and not t["closing"] and (why := cash.problem(t["account"], cash_check(
-            con, settings, book, t["account"], [lg for c in t["combos"] for lg in c["legs"]], t["quantity"], tid, now))):
+            con, settings, book, t["account"], cash.legs_of(t["combos"]), t["quantity"], tid, now))):
         raise TicketError(why)
     if warning and not t["closing"]:
         check["warning"] = warning   # the verdict as it stood when this was confirmed

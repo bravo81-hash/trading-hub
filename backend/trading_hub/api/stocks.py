@@ -310,7 +310,7 @@ def get_evidence() -> dict:
 @router.get("/structurer")
 def get_structurer() -> dict:
     _st, S, _pos, box = _ctx()
-    return SV.structurer_view(box.get("structurer"), S)
+    return SV.structurer_view(box.get("structurer"), S, box.get("scan"))
 
 
 @router.post("/structurer", dependencies=[Depends(security.require_token)])
@@ -325,7 +325,7 @@ async def post_structurer(body: StructurerIn) -> dict:
     box["structurer"] = out
     box.pop("restored", None)
     await asyncio.to_thread(SV.save_last, box)
-    return SV.structurer_view(out, S)
+    return SV.structurer_view(out, S, b)
 
 
 @router.get("/quick")

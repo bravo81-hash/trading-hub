@@ -108,36 +108,41 @@ async def stage_ticket(ib, t: dict, settings: dict | None = None, port: int | No
     out: dict = {"messages": msgs, "order_ids": ids, "orders": [], "con_ids": []}
     quiet: list[int] = []      # the messages about orders TWS said nothing about
     for k, s in enumerate(specs):
+        sent, went = [lg.conId for lg in s.legs], False
+        nothing = [0.0] * len(s.legs)
         try:
-            sent = [lg.conId for lg in s.legs]
-            if orders.already_open(ib, s.ref):
+            if (there := orders.already_open(ib, s)) is not None:
                 msgs.append(f"{s.name}: already in TWS as {s.ref}, not placed again")
-                out["orders"].append("waiting")
+                out["orders"].append(orders.progress(there, nothing, int(t["quantity"]), t["combos"][k]))
                 out["con_ids"].append(sent)
                 continue
             if not ib.isConnected():
                 raise ConnectionError("TWS disconnected before this combo was sent")
             trade = orders.place(ib, s)
+            went = True
             oid = getattr(trade.order, "orderId", None)
             ids.append(oid)
             state, said = await _acknowledged(trade)
             if state == "rejected":
+                went = False
                 raise RuntimeError(f"TWS rejected it: {said}")
             head = SENT
             if state == "waiting":
                 quiet.append(len(msgs))
                 head = UNSEEN
             msgs.append(f"{head} {s.summary()} | TWS orderId {oid} | ref {s.ref}" + (f" | TWS says: {said}" if said else ""))
-            out["orders"].append(orders.progress(trade, [0.0] * len(s.legs), int(t["quantity"]), t["combos"][k]))
+            out["orders"].append(orders.progress(trade, nothing, int(t["quantity"]), t["combos"][k]))
             out["con_ids"].append(sent)
         except Exception as e:  # noqa: BLE001  report what is already in TWS, never only the error
             left = ", ".join(x.name for x in specs[k + 1:])
             msgs.append(f"FAILED {s.name}: {type(e).__name__}: {e}")
             if left:
                 msgs.append(f"not sent: {left}")
-            if k:
-                msgs.append(f"{k} of {len(specs)} combo(s) above went to TWS (not transmitted): check TWS before sending again")
-            return {"status": "failed", "staged": k, "unconfirmed": await _unsure(ib, msgs, quiet), **out}
+            n = k + int(went)      # an order that went out counts, whatever broke while its answer was read
+            out["orders"], out["con_ids"] = (out["orders"] + [None])[:n], (out["con_ids"] + [sent])[:n]
+            if n:
+                msgs.append(f"{n} of {len(specs)} combo(s) above went to TWS (not transmitted): check TWS before sending again")
+            return {"status": "failed", "staged": n, "unconfirmed": await _unsure(ib, msgs, quiet), **out}
     return {"status": "staged", "staged": len(specs), "unconfirmed": await _unsure(ib, msgs, quiet), **out}
 
 
@@ -184,12 +189,17 @@ def _claim(con, tid: int) -> bool:
 
 
 def recover(con) -> int:
-    """At start-up: tickets left in `staging` by a crash may or may not be in TWS. Mark them failed, never re-place."""
-    cur = con.execute("UPDATE stage_tickets SET status='failed', staged=?, result=? WHERE status='staging'",
-                      (clock.now_et().isoformat(timespec="seconds"), json.dumps({"status": "failed", "messages": [
-                          "the staging process stopped while placing this ticket: check TWS before sending it again"]}),))
+    """At start-up, or after a pass broke off: tickets left in `staging` may or may not be in TWS. Mark them failed, never
+    re-place. Every combo counts as sent until something says otherwise (`follow`, a new connection, or he looks in TWS and
+    says it isn't there), so the hub can't let the same contract be closed twice or the same cash be used twice (BUG-55)."""
+    rows = con.execute("SELECT id, combos FROM stage_tickets WHERE status='staging'").fetchall()
+    for r in rows:
+        res = {"status": "failed", "orders": [None] * len(json.loads(r["combos"])), "messages": [
+            "the staging process stopped while placing this ticket: check TWS before sending it again"]}
+        con.execute("UPDATE stage_tickets SET status='failed', staged=?, result=? WHERE id=? AND status='staging'",
+                    (clock.now_et().isoformat(timespec="seconds"), json.dumps(res), r["id"]))
     con.commit()
-    return cur.rowcount
+    return len(rows)
 
 
 def _finish(con, tid: int, res: dict) -> None:
@@ -369,12 +379,17 @@ async def _pass(ib, con, settings, host, port, cid, tws, bad_settings, reload=No
             await ib.connectAsync(host, port, clientId=cid, timeout=int(tws.get("connect_timeout_s", 8)))
             log.info("staging connected to %s:%s as client %s", host, port, cid)
             note_drop(con)   # any new connection, a restart of this process included, means the last one ended
+            _look(ib, con)   # before anything new is placed: an order he did transmit is working or filled, not dropped
         except Exception as e:  # noqa: BLE001  retried; the Stage tab shows the detail
             heartbeat(con, False, port, f"connect failed: {type(e).__name__}: {e}{bad_settings}")
             return
     heartbeat(con, True, port, (f"client {cid}" if tickets.enabled(settings) else
               f"client {cid} · staging switched off: new tickets are refused, staged orders stay in TWS") + bad_settings)
     await tick(ib, con, settings, port, reload)
+    _look(ib, con)
+
+
+def _look(ib, con) -> None:
     try:
         follow(ib, con)
     except Exception as e:  # noqa: BLE001  a report, not an order: it must never disturb the staging pass

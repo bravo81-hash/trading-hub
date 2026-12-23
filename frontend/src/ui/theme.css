@@ -376,6 +376,7 @@ a.btn { color: inherit; text-decoration: none; }
 .sd-cards { grid-template-columns: repeat(4, 1fr); }
 /* one structure in the ticker drawer: six small tiles in a row, the table, then the payoff beside its numbers */
 .tdrawer .sdetail > .tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.wrap.with-drawer .page .sdetail > .tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
 .tdrawer .sdetail > .tiles .kpi { padding: 5px 8px 4px; }
 .tdrawer .sdetail > .tiles .lab { font-size: 10px; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tdrawer .sdetail > .tiles .val { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -539,8 +540,13 @@ a.btn { color: inherit; text-decoration: none; }
 .ckl > div { display: grid; grid-template-columns: 14px 92px minmax(0, 1fr); gap: 6px; padding: 3px 6px; border-radius: 6px; background: var(--panel2); } .ckl > .ck-warn, .ckl > .ck-missing { background: var(--amber-bg); } .ckl > .ck-stop { background: var(--red-bg); }
 .sd-staging .ckl > div { grid-template-columns: 14px 136px minmax(0, 1fr); }   /* room for "Clash with open trades" on one line */
 .sd-staging .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 10px 0 8px; }
-/* beside an open drawer: R:R, friction and liquidity step out of the table so it stays in its panel */
+.sd-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; } .sd-who { display: flex; align-items: center; gap: 8px; font-size: 12px; white-space: nowrap; } .sd-who .subtabs { margin: 0; } .sd-who > *, .sd-who .seg { flex-wrap: nowrap; flex: none; } .sd-head button { white-space: nowrap; }
+.wrap.with-drawer .sd-head { gap: 4px; } .wrap.with-drawer .sd-head > :first-child button { padding-left: 6px; padding-right: 6px; } .wrap.with-drawer .sd-who { gap: 5px; }
+.rd-n { white-space: nowrap; } .wrap.with-drawer .rd-n { white-space: normal; }
+@container sdpage (max-width: 900px) { .sd-page.sd-page > .panel:first-child > table :is(th, td) { font-size: 11.5px; padding-left: 3px; padding-right: 3px; } .sd-page > .panel:first-child > table .pill { font-size: 10px; padding: 1px 5px; } }
+/* beside an open drawer: R:R, friction and liquidity step out of the table so it stays in its panel; the line under it gives them */
 .sd-page { container: sdpage / inline-size; }
+.sd-more, .sd-liq { display: none; } @container sdpage (max-width: 1100px) { .sd-more { display: block; } .sd-liq { display: inline; } }
 @container sdpage (max-width: 1100px) { .sd-page > .panel:first-child > table :is(th, td):is(:nth-child(6), :nth-child(7), :nth-child(8)) { display: none; } .sd-page > .panel:first-child > table :is(th, td) { font-size: 12px; padding-left: 5px; padding-right: 5px; } }
 .td-flag .link, .td-foot .link, .td-foot a:not(.btn) { color: var(--blue); }
 .stage-send input:not([type="checkbox"]), .td-ticket input:not([type="checkbox"]) { padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); font: inherit; font-weight: 650; }

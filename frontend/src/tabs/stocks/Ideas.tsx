@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { getJSON, postJSON } from "../../ui/api";
 import { Banner, Missing, Pill, SubTabs, Tag, Tile, type Tone } from "../../ui/components";
-import { num, pct } from "../../ui/fmt";
+import { closeNote, num, pct } from "../../ui/fmt";
 import { Graph } from "../risk/trades/TradeGraph";
 import type { TradeGraph as TG } from "../risk/trades/data";
 import { ReplayChart } from "./Detail";
@@ -164,6 +164,7 @@ function BuiltAt({ d }: { d: J }) {
     <span className={`built-at ${d.stale ? "stale" : ""}`} title={`${d.at ?? ""}${why ? `\nStale: ${why}. Press Find ideas for today's.` : ""}`}>
       {d.stale && "⚠ "}built {when ?? <Missing why="this build has no time on it" />}{why && <> · {why}</>}
       {!d.stale && d.intraday && <> · <span className="wa" title="Today's candle is still forming: high, low, close and volume move until 16:00 ET">intraday · forming bar</span></>}
+      {d.not_closes > 0 && <> · <span className="wa" title="Built before that session closed, or from saved bars with no time on them. Find ideas reads them again.">{d.not_closes === d.rows.length ? "" : `${d.not_closes} of ${d.rows.length} `}prices not the day's close</span></>}
       <span className="muted"> · {d.data_source ?? ""} · {d.account}{d.demo && <> · <Tag kind="model" /> demo</>}</span>
     </span>
   );
@@ -226,7 +227,7 @@ function IdeaDetail({ r, account, onOpen }: { r: J; account: string; onOpen?: ()
     <>
       <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
         <h2 style={{ fontSize: 16, margin: 0 }}>{r.ticker}</h2>
-        <span className="muted" style={{ fontSize: 12 }}>{num(r.close, 2)} · {r.state}{r.signal?.setup ? ` · ${r.signal.setup}` : ""}</span>
+        <span className="muted" style={{ fontSize: 12 }}>{num(r.close, 2)}{closeNote(r.close_kind) && <span className={r.close_kind === "forming" ? undefined : "wa"}> {closeNote(r.close_kind)}</span>} · {r.state}{r.signal?.setup ? ` · ${r.signal.setup}` : ""}</span>
         <span style={{ marginLeft: "auto", display: "flex", gap: 8, alignItems: "center" }}>
           {onOpen && <button className="btn" onClick={onOpen} title="Chart with replay, the call, and every structure built for this ticker">Open ticker ⤢</button>}
           <Pill tone={VTONE[r.verdict]}>{r.verdict === "Skip" ? "No trade" : r.verdict}</Pill></span>

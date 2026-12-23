@@ -291,10 +291,36 @@ def test_the_size_is_measured_against_his_own_caps(monkeypatch):
     b = _body(_chains())
     assert _post(b, "check").json()["room"] == []                          # no cap set: nothing is measured, and the page says so
     state.get().settings.setdefault("risk", {})["limits"] = {"cap:A14": 7.5, "cap:total": {"MGN": 20}}
-    assert _post(b, "check").json()["room"] == [{"name": "all A14 trades", "used": 3.0, "cap": 7.5}, {"name": "all open trades", "used": 3.0, "cap": 20}]
+    assert _post(b, "check").json()["room"] == [
+        {"name": "all A14 trades", "used": 3.0, "cap": 7.5, "waiting": []}, {"name": "all open trades", "used": 3.0, "cap": 20, "waiting": []}]
     trade["legs"][0]["open_price"] = None                                  # one trade without a worst case: not known, never 0
     assert [r["used"] for r in _post(b, "check").json()["room"]] == [None, None]
     assert _post({**b, "closing": True}, "check").json()["room"] == []
+
+
+def test_a_trade_already_sent_counts_towards_the_caps_before_the_book_shows_it(monkeypatch):
+    """23 Dec 2026 (Meta Muse): two trades sent in one session were each checked as if the other weren't there."""
+    from trading_hub import tickets
+    from trading_hub.risk import inputs
+    book = {"trades": [], "margins": {"MGN": {"nav": 10_000.0, "rate": 1.0, "currency": "USD"}, "SMSF": {"nav": 10_000.0, "rate": 1.0, "currency": "USD"}}}
+    monkeypatch.setattr(inputs, "current", lambda st: book)
+    st = state.get()
+    st.settings.setdefault("risk", {})["limits"] = {"cap:A14": 7.5, "cap:total": 20}
+    legs = [{"qty": q, "right": "P", "strike": k, "expiry": "20270115", "tradingClass": "SPX"} for q, k in ((1, 6500), (-1, 6495))]
+    t = lambda **kw: tickets.create(st.con, st.settings, {"source": "index", "symbol": "SPX", "account": "MGN", "strategy": "f49", "name": "spread", "quantity": 2,  # noqa: E731
+                                                          "combos": [{"name": "spread", "legs": legs, "limit": 1.5}], **kw})
+    one = t()                                                              # 2 lots at 1.50: at most $300, 3% of the account
+    t(account="SMSF", name="other account")
+    room = lambda: {r["name"]: (r["used"], r["waiting"]) for r in _post(_body(_chains()), "check").json()["room"]}  # noqa: E731
+    assert room() == {"all A14 trades": (0.0, []), "all open trades": (3.0, [one["id"]])}
+    book["trades"] = [{"account": "MGN", "underlying": "SPX", "strategy": "F49", "one_pnl": 0.0, "legs": [
+        {**lg, "qty": 2 * lg["qty"], "expiry": "2027-01-15", "open_price": px} for lg, px in zip(legs, (5.0, 3.5), strict=True)]}]
+    assert room()["all open trades"] == (3.0, [])                          # filled and in the book: counted once
+    book["trades"] = []
+    tickets.cancel(st.con, one["id"])
+    assert room()["all open trades"] == (0.0, [])
+    naked = t(name="naked", quantity=1, combos=[{"name": "call", "legs": [{**legs[0], "qty": -1, "right": "C"}], "limit": -4.0}])
+    assert room()["all open trades"] == (None, [naked["id"]])              # no ceiling: the share isn't known
 
 
 def test_the_account_and_unreadable_legs_are_named():

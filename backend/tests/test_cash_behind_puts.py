@@ -131,6 +131,13 @@ ON = {"staging": {"enabled": True}, "accounts": {"SMSF": "DU2222222", "MGN": "DU
 FLAT = {"legs": [], "accounts": ["MGN", "SMSF"], "captured_at": NOW.isoformat()}
 
 
+def test_a_long_put_in_another_order_covers_nothing():
+    """23 Dec 2026 (Meta Muse): each combo is its own order, and the short one can fill alone."""
+    one = cash.legs_of([{"legs": [leg(-1, 100.0), leg(1, 90.0)]}])
+    two = cash.legs_of([{"legs": [leg(-1, 100.0)]}, {"legs": [leg(1, 90.0)]}])
+    assert cash.need(one) == (0, 0) and cash.need(two) == (10_000.0, 1.0)
+
+
 def test_two_tickets_cannot_count_on_the_same_cash(quoted):
     from trading_hub.core import db
     con, b = db.open_db(":memory:"), book(smsf=22_500)                      # US$15,000: one put at 100, not two

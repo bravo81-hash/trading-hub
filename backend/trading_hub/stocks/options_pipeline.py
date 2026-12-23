@@ -16,6 +16,7 @@ from . import options_data as OD
 from . import options_screen as OS
 from . import options_structures as OB
 from . import universe as U
+from .data import scan_fetched_at
 
 INDEX_BARS = {"SPX": "^SPX", "RUT": "^RUT", "NDX": "^NDX"}     # cash indexes: bars from the index series
 from .timeutil import both_zones
@@ -24,7 +25,17 @@ from .timeutil import both_zones
 # from: pv scanner/options_pipeline.py:24
 def _bars_for(tickers: list[str], settings: dict, mode: str):
     from .data import load_universe
+    t0 = time.time()
     res = load_universe(settings, tickers, mode=mode)
+    return _timed(settings, res, t0)
+
+
+def _timed(settings: dict, res, t0: float) -> dict:
+    """The frames, each with `attrs["bars_at"]`: when its newest bar was asked for (data.bar_kind reads it)."""
+    from .data import bar_times
+    at = bar_times(settings, res)
+    for t, df in res.frames.items():
+        df.attrs["bars_at"] = at.get(t, t0)
     return res.frames
 
 
@@ -68,6 +79,7 @@ def _run(bundle: dict, settings: dict, account: str = "MGN", tickers: list[str] 
     have = {s.ticker for s in states}
     missing = list(dict.fromkeys([t for t in manual if t not in have] + ([] if only_tickers else want_uni)))
     bars = {t: f for t, (f, _p) in (bundle.get("analysed") or {}).items()}
+    bars_at = {t: scan_fetched_at(bundle, t) for t in bars}
     if missing and not demo:
         load = {INDEX_BARS.get(t, t): t for t in missing}
         try:
@@ -79,6 +91,7 @@ def _run(bundle: dict, settings: dict, account: str = "MGN", tickers: list[str] 
         for src, t in load.items():
             if src in frames:
                 bars[t] = frames[src]
+                bars_at[t] = frames[src].attrs.get("bars_at")
                 cs = OS.classify(t, frames[src], settings, (bundle.get("sizes") or {}).get(t), vix, None)
                 if cs:
                     states.append(cs)
@@ -94,7 +107,7 @@ def _run(bundle: dict, settings: dict, account: str = "MGN", tickers: list[str] 
                          positions=pos)
 
     def row_for(cs, chain, iv, prop):
-        return build_row(cs, chain, iv, prop, pos, manual)
+        return build_row(cs, chain, iv, prop, pos, manual, bars_at=bars_at.get(cs.ticker))
 
     workers = 1 if (tws and not demo) else int((settings.get("options") or {}).get("workers", 4))
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, workers)) as ex:
@@ -108,7 +121,7 @@ def _run(bundle: dict, settings: dict, account: str = "MGN", tickers: list[str] 
             except Exception as e:
                 errors.append(f"{cs.ticker}: {type(e).__name__}: {e}")
                 continue
-            out_rows.append(build_row(cs, chain, iv, prop, pos, manual, watch))
+            out_rows.append(build_row(cs, chain, iv, prop, pos, manual, watch, bars_at.get(cs.ticker)))
     order = {s.ticker: i for i, s in enumerate(fin)}
     out_rows.sort(key=lambda r: order.get(r["cs"]["ticker"], 999))
     out_rows = sort_by_status(out_rows)            # v2.4.4: PASS > CHECK > FAIL > none, stable within each group
@@ -281,9 +294,10 @@ def income_watch(cs, chain: dict, src: dict, settings: dict, logged: dict | None
 
 
 # from: pv scanner/options_pipeline.py:266
-def build_row(cs, chain, iv, prop, pos: dict, manual: list[str], watch: dict | None = None) -> dict:
+def build_row(cs, chain, iv, prop, pos: dict, manual: list[str], watch: dict | None = None, bars_at: float | None = None) -> dict:
     entry = pos["agg"].get(cs.ticker)
     return {
+        "bars_at": bars_at,
         "cs": cs.to_dict(), "iv": iv, "chain": {k2: chain.get(k2) for k2 in ("source", "spot", "atm_iv", "atm_iv_stale", "earnings",
                                                                              "earnings_unknown", "notes", "after_hours",
                                                                              "stale_share", "fetched", "fetched_at", "term", "dividend")},
@@ -374,8 +388,9 @@ def parse_tickers(text, max_n: int = 5) -> tuple[list[str], list[str]]:
 def _quick_bars(tickers: list[str], settings: dict, mode: str, tws=None):
     from .data import load_universe
     load = {INDEX_BARS.get(t, t): t for t in tickers}
+    t0 = time.time()
     res = load_universe(settings, list(load) + ["SPY"], mode=mode, tws=tws)
-    frames = {load.get(k, k): v for k, v in res.frames.items()}
+    frames = {load.get(k, k): v for k, v in _timed(settings, res, t0).items()}
     return frames, res
 
 
@@ -475,7 +490,7 @@ def _quick(bundle, settings, tickers, account, tws, demo, loaders, positions, ba
                 say(cs.ticker, "error", 0.0, type(e).__name__)
                 continue
             timings[cs.ticker] = secs
-            row = build_row(cs, chain, iv, prop, pos, names, watch)
+            row = build_row(cs, chain, iv, prop, pos, names, watch, frames[cs.ticker].attrs.get("bars_at"))
             rows.append(row)
             say(cs.ticker, "done", secs, row_status(row))
     order = {t: i for i, t in enumerate(names)}

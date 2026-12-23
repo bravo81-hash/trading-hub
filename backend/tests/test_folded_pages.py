@@ -267,6 +267,44 @@ def test_a_bar_nobody_can_date_never_beats_a_finished_one():
     assert len(D.newest_bars([known, short], _at(20, 0, 22))) == 80      # five newer bars can't be judged
 
 
+def test_an_idea_says_when_its_price_is_not_the_close():
+    """BUG-57 (Meta Muse): Find ideas at 15:50 kept today's price, and after the bell the list and the phone called it the close."""
+    from trading_hub.phone import payload
+    from trading_hub.stocks import data as D
+    from trading_hub.stocks import ideas, service
+    row = lambda t, **kw: {"cs": {"ticker": t, "close": 80.0, "date": "2026-12-21", "state": "x"}, "iv": {}, "chain": {"spot": 80.0}, "top": [], **kw}  # noqa: E731
+    built = {"rows": [row("EARLY", bars_at=_at(15, 50).timestamp()), row("CLOSE", bars_at=_at(17, 0).timestamp()), row("CACHED", bars_at=0.0),
+                      row("NOTIME", bars_at=None), row("OLDSCAN"), row("OLDLOOKUP")]}
+    scan = {"analysed": {"OLDSCAN": ()}, "fetched_at": _at(15, 50).timestamp()}      # rows saved before this fix have no time of their own
+    kinds = lambda now, out=built: {r["ticker"]: r["close_kind"] for r in ideas.build(scan, out, now=now)["rows"]}  # noqa: E731
+    assert kinds(_at(20, 0)) == {"EARLY": "early", "CLOSE": "close", "CACHED": "undated", "NOTIME": "undated", "OLDSCAN": "early", "OLDLOOKUP": "undated"}
+    assert set(kinds(_at(15, 55)).values()) == {"forming"}                          # the same rows while the session is open
+    assert ideas.build(scan, built, now=_at(20, 0))["not_closes"] == 5
+    assert set(kinds(_at(20, 0), {**built, "demo": True}).values()) == {None}
+    d = ideas.build(scan, built, now=_at(20, 0))
+    sent = payload.shape({"stocks/ideas": {**d, "at": "x"}})["stocks"]["ideas"]
+    assert {r["ticker"]: r["close_kind"] for r in sent}["EARLY"] == "early"
+    from trading_hub.stocks.service import settings_for
+    assert service.structurer_view({"rows": built["rows"][:1]}, settings_for(state.get().settings), scan)["rows"][0]["close_kind"] in ("early", "forming", "close")
+    f = _day_bars()
+    res = D.FetchResult(frames={"A": f, "B": f.copy(), "C": f.copy()}, source_by_ticker={"A": "Yahoo", "B": "Yahoo cache", "C": "Yahoo"})
+    S = settings_for(state.get().settings)
+    D.mark_fetched(S, "yfinance", ["A", "B"], 1000)
+    assert D.bar_times(S, res) == {"A": 1000, "B": 0.0}
+
+
+def test_names_the_scan_did_not_have_carry_the_time_of_their_own_download(monkeypatch):
+    from trading_hub.stocks import data as D
+    from trading_hub.stocks import options_pipeline as OP
+    from trading_hub.stocks.service import settings_for
+    S, f = settings_for(state.get().settings), _day_bars()
+    monkeypatch.setattr(D, "load_universe", lambda S, names, **kw: D.FetchResult(frames={t: f.copy() for t in names}, source_by_ticker=dict.fromkeys(names, "Yahoo")))
+    monkeypatch.setattr(OP.time, "time", lambda: 5000.0)
+    D.mark_fetched(S, "yfinance", ["NVDA"], 1000)
+    frames, _ = OP._quick_bars(["NVDA", "AMD"], S, "auto")
+    assert (frames["NVDA"].attrs["bars_at"], frames["AMD"].attrs["bars_at"]) == (1000, 5000.0)
+
+
 def test_marks_survive_two_downloads_at_once_and_a_broken_file():
     from concurrent.futures import ThreadPoolExecutor
 

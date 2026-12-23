@@ -91,7 +91,7 @@ class FakeIB:
 
     def __init__(self, missing=()):
         self.book, self.done = [], []
-        self.placed, self.missing, self.connected, self.n = [], set(missing), False, 0
+        self.placed, self.missing, self.connected, self.ids = [], set(missing), False, {}
 
     def isConnected(self):
         return self.connected
@@ -104,8 +104,7 @@ class FakeIB:
         key = (c.tradingClass, c.lastTradeDateOrContractMonth, c.strike, c.right)
         if key in self.missing or c.lastTradeDateOrContractMonth.endswith("15"):  # AM monthly listed on the Thursday
             return []
-        self.n += 1
-        c.conId = 1000 + self.n
+        c.conId = self.ids.setdefault(key, 1001 + len(self.ids))       # like TWS: one contract, one id
         return [c]
 
     def managedAccounts(self):
@@ -911,6 +910,115 @@ def test_the_part_of_a_failed_close_that_reached_tws_still_counts(con, on_the_da
     with pytest.raises(tickets.TicketError, match="already being closed"):
         tickets.create(con, ON, _shut((6725, -1), name="x"), NOW, held)
     assert [c["name"] for c in tickets.retry(con, ON, t["id"], NOW, held)["combos"]] == ["Second"]
+
+
+# ------------------------------------------------------------------ 23 Dec 2026: fourth review, a crash in the middle
+def _crashed(con, held, ib=None, body=None):
+    """A close that was being placed when the process stopped: with `ib`, the order had gone out and only the note was lost."""
+    t = tickets.create(con, ON, body or _shut((6725, -1)), NOW, held)
+    _ok(con, t, held)
+    if ib is not None:
+        ib.connected = True
+        asyncio.run(runner.tick(ib, con, ON))
+    con.execute("UPDATE stage_tickets SET status='staging', staged=NULL, result=NULL WHERE id=?", (t["id"],))
+    assert runner.recover(con) == 1
+    return t["id"]
+
+
+def test_a_ticket_cut_off_while_being_placed_still_holds_its_contracts(con, on_the_day):
+    """BUG-55 (Meta Muse): the hub said "check TWS", and let the same contract be closed again at the same time."""
+    held, ib = _held((6725, 1)), Quiet()
+    tid = _crashed(con, held, ib)
+    assert tickets.get(con, tid)["status"] == "failed"
+    with pytest.raises(tickets.TicketError, match="already being closed"):
+        tickets.create(con, ON, _shut((6725, -1), limit=-3.0), NOW, held)
+    with pytest.raises(tickets.TicketError, match="check TWS"):
+        tickets.retry(con, ON, tid, NOW, held)
+    assert _orders(con, ib, tid) == ["sent_unseen"]                         # the same connection still knows the order
+    ib.book[0].orderStatus.status = "Submitted"
+    assert _orders(con, ib, tid) == ["working"]
+    with pytest.raises(tickets.TicketError, match="already being closed"):
+        tickets.create(con, ON, _shut((6725, -1), limit=-3.0), NOW, held)
+
+
+def test_after_a_crash_he_can_say_it_never_reached_tws(con, on_the_day):
+    held = _held((6725, 1))
+    tid = _crashed(con, held)
+    assert _orders(con, Quiet(), tid) == [None]
+    assert tickets.not_in_tws(con, tid, NOW)["result"]["orders"] == ["dropped"]
+    assert tickets.create(con, ON, _shut((6725, -1), limit=-3.0), NOW, held)["status"] == "new"
+
+
+@pytest.mark.parametrize("state, free", [("PendingSubmit", True), ("Submitted", False)])
+def test_a_restart_lets_go_of_what_tws_dropped_and_keeps_what_he_transmitted(con, on_the_day, monkeypatch, state, free):
+    """A new connection means TWS removed what was not transmitted. An order it still lists as working is no such order,
+    and the hub reads that before it places anything new."""
+    held, ib = _held((6725, 1)), Quiet()
+    tid = _crashed(con, held, ib)
+    ib.connected, ib.book[0].orderStatus.status = False, state
+    if free:
+        ib.book.clear()
+    seen = []
+
+    async def tick(*a):
+        seen.append(tickets.get(con, tid)["result"]["orders"])
+        return 0
+    monkeypatch.setattr(runner, "tick", tick)
+    asyncio.run(runner.run(ON, con, lambda: ib, max_loops=1))
+    assert seen == [["dropped"] if free else ["working"]]
+    if free:
+        assert tickets.create(con, ON, _shut((6725, -1), limit=-3.0), NOW, held)["status"] == "new"
+    else:
+        with pytest.raises(tickets.TicketError, match="already being closed"):
+            tickets.create(con, ON, _shut((6725, -1), limit=-3.0), NOW, held)
+
+
+def test_an_order_that_went_out_counts_even_when_reading_the_answer_broke(con, on_the_day, monkeypatch):
+    async def broken(trade):
+        raise OSError("connection reset")
+    monkeypatch.setattr(runner, "_acknowledged", broken)
+    held, ib = _held((6725, 1), (6375, 1)), Quiet()
+    two = _shut((6725, -1))
+    two["combos"].append({**_shut((6375, -1))["combos"][0], "name": "Second"})
+    t = tickets.create(con, ON, two, NOW, held)
+    _ok(con, t, held)
+    ib.connected = True
+    asyncio.run(runner.tick(ib, con, ON))
+    res = tickets.get(con, t["id"])["result"]
+    assert (res["staged"], res["orders"], len(res["con_ids"]), len(ib.placed)) == (1, [None], 1, 1)
+    with pytest.raises(tickets.TicketError, match="already being closed"):
+        tickets.create(con, ON, _shut((6725, -1), name="x"), NOW, held)
+    assert [c["name"] for c in tickets.retry(con, ON, t["id"], NOW, held)["combos"]] == ["Second"]
+
+
+@pytest.mark.parametrize("change", ["account", "size", "leg", "side"])
+def test_another_order_under_the_same_name_is_not_taken_for_this_one(con, on_the_day, change):
+    """BUG-56 (Meta Muse): ticket numbers start again with a new database, and the name alone was believed."""
+    ib = FakeIB()
+    done = staged(con, ib)
+    old = ib.book[0]
+    if change == "account":
+        old.order.account = "DU7654321"
+    elif change == "size":
+        old.order.totalQuantity = 5
+    elif change == "leg":
+        old.contract.comboLegs[0].conId = 42
+    else:
+        old.contract.comboLegs[0].action = "SELL"
+    con.execute("UPDATE stage_tickets SET status='confirmed', confirmed=? WHERE id=?", (NOW.isoformat(), done["id"]))
+    asyncio.run(runner.tick(ib, con, ON))
+    res = tickets.get(con, done["id"])
+    assert res["status"] == "failed" and res["result"]["staged"] == 0 and len(ib.placed) == 2
+    assert "a different order called hub-" in res["result"]["messages"][0] and "DU" not in json.dumps(res["result"])
+
+
+def test_an_order_already_in_tws_keeps_the_state_tws_gives_it(con, on_the_day):
+    ib = Quiet()
+    done = staged(con, ib)
+    ib.book[1].orderStatus.status = "Submitted"
+    con.execute("UPDATE stage_tickets SET status='confirmed', confirmed=? WHERE id=?", (NOW.isoformat(), done["id"]))
+    asyncio.run(runner.tick(ib, con, ON))
+    assert tickets.get(con, done["id"])["result"]["orders"] == ["sent_unseen", "working"] and len(ib.placed) == 2
 
 
 def test_a_report_that_fails_never_disturbs_staging(con):

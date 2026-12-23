@@ -32,6 +32,8 @@ export function StructurerView(p: {
   const rows = st?.rows ?? null;
   const pool = [...(rows ?? []), ...(st?.hedges as unknown as StructRow[] ?? []), ...(qres?.rows ?? [])];
   const cur = pool.find((r) => r.cs.ticker === p.sel) ?? rows?.[0] ?? null;
+  // which account these cards were built for: the top panel says it on the list, and the line beside the tabs inside a stock
+  const built = (cur && qres?.rows?.includes(cur) ? qres.account : st?.account) ?? null;
   const tickers = tick.split(/[\s,]+/).filter(Boolean).map((x) => x.toUpperCase());
 
   const quick = async () => {
@@ -74,7 +76,10 @@ export function StructurerView(p: {
       {st?.demo && <Banner tone="a" title="Demo chains">Synthetic Black-Scholes prices, not quotes. Use it to try the screens only.</Banner>}
       {st?.errors?.length ? <Banner tone="a" title="Some names failed">{st.errors.join(" · ")}</Banner> : null}
 
-      <ITabs items={[{ id: "best", label: `Finalists${rows ? ` (${rows.length})` : ""}` }, { id: "one", label: cur ? `${cur.cs.ticker} structures` : "Structures" }, { id: "quick", label: "Quick check & hedges" }, { id: "diag", label: "Diagonal finder" }]} value={part} onChange={setPart} />
+      <div className="sd-head"><ITabs items={[{ id: "best", label: `Finalists${rows ? ` (${rows.length})` : ""}` }, { id: "one", label: cur ? `${cur.cs.ticker} structures` : "Structures" }, { id: "quick", label: "Quick check & hedges" }, { id: "diag", label: "Diagonal finder" }]} value={part} onChange={setPart} />
+        {part === "one" && cur && <span className="sd-who"><Seg items={ACCOUNTS} value={p.account as "MGN"} onChange={p.setAccount} />
+          {built && <span className={built === p.account ? "muted" : "wa"} title={built === "SMSF" ? "Find ideas ran for the SMSF: what it can't hold was left out" : `Find ideas ran for ${built}. The SMSF column says what the SMSF can hold`}>built for {built}</span>}
+          <Fresh src="yahoo_chains" label="Chains" /><Fresh src="ibkr_positions" label="Positions" /></span>}</div>
       {part === "best" && <><div className="tiles">
         <Tile label="Screened" value={st ? String(st.n_screened) : null} why="run the structurer" sub={st ? `${st.universe?.n_universe ?? "—"} in the options universe` : undefined} info="Names from the scan that have a chart state." />
         <Tile label="Cards built" value={st ? String(st.rows.reduce((n, r) => n + r.top.length, 0)) : null} why="run the structurer" sub={st ? `${st.rows.length} finalists` : undefined} />
