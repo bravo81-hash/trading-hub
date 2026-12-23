@@ -941,6 +941,15 @@ def test_a_ticket_cut_off_while_being_placed_still_holds_its_contracts(con, on_t
         tickets.create(con, ON, _shut((6725, -1), limit=-3.0), NOW, held)
 
 
+def test_yesterdays_crashed_ticket_does_not_hold_todays_close(con, on_the_day):
+    """BUG-66: the restart stamped its own time on it, so an order that ended with its day blocked a close the next one."""
+    held = _held((6725, 1))
+    tid = _crashed(con, held)
+    con.execute("UPDATE stage_tickets SET status='staging', confirmed=? WHERE id=?", ((NOW - timedelta(days=1)).isoformat(), tid))
+    runner.recover(con)
+    assert tickets.create(con, ON, _shut((6725, -1), limit=-3.0), NOW, held)["status"] == "new"
+
+
 def test_after_a_crash_he_can_say_it_never_reached_tws(con, on_the_day):
     held = _held((6725, 1))
     tid = _crashed(con, held)
@@ -991,7 +1000,7 @@ def test_an_order_that_went_out_counts_even_when_reading_the_answer_broke(con, o
     assert [c["name"] for c in tickets.retry(con, ON, t["id"], NOW, held)["combos"]] == ["Second"]
 
 
-@pytest.mark.parametrize("change", ["account", "size", "leg", "side"])
+@pytest.mark.parametrize("change", ["account", "size", "leg", "side", "limit"])
 def test_another_order_under_the_same_name_is_not_taken_for_this_one(con, on_the_day, change):
     """BUG-56 (Meta Muse): ticket numbers start again with a new database, and the name alone was believed."""
     ib = FakeIB()
@@ -1001,6 +1010,8 @@ def test_another_order_under_the_same_name_is_not_taken_for_this_one(con, on_the
         old.order.account = "DU7654321"
     elif change == "size":
         old.order.totalQuantity = 5
+    elif change == "limit":
+        old.order.lmtPrice = float(old.order.lmtPrice) + 0.5
     elif change == "leg":
         old.contract.comboLegs[0].conId = 42
     else:

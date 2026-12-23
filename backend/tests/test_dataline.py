@@ -1,5 +1,6 @@
 """One rule for how old is too old, one data line that says it, and the last-hour quote refresh (23 Dec 2026)."""
 import asyncio
+import json
 from datetime import datetime, timedelta
 from types import SimpleNamespace
 
@@ -315,7 +316,21 @@ def test_a_trade_already_sent_counts_towards_the_caps_before_the_book_shows_it(m
     assert room() == {"all A14 trades": (0.0, []), "all open trades": (3.0, [one["id"]])}
     book["trades"] = [{"account": "MGN", "underlying": "SPX", "strategy": "F49", "one_pnl": 0.0, "legs": [
         {**lg, "qty": 2 * lg["qty"], "expiry": "2027-01-15", "open_price": px} for lg, px in zip(legs, (5.0, 3.5), strict=True)]}]
-    assert room()["all open trades"] == (3.0, [])                          # filled and in the book: counted once
+    assert room()["all open trades"] == (6.0, [one["id"]])                 # he held 2 already and adds 2: not filled, so both count (BUG-64)
+    ib = lambda n, at: st.extras.__setitem__("positions", {"captured_at": at, "legs": [  # noqa: E731
+        {**lg, "account": "MGN", "underlying": "SPX", "qty": n * lg["qty"]} for lg in legs]})
+    now = clock.now_et()
+    st.con.execute("UPDATE stage_tickets SET status='staged', staged=?, result=? WHERE id=?", (now.isoformat(), json.dumps(
+        {"orders": ["filled"], "fills": {"at": now.isoformat(), "legs": [[2.0, 2.0]]}}), one["id"]))
+    ib(2, (now - timedelta(minutes=1)).isoformat())
+    assert room()["all open trades"] == (6.0, [one["id"]])                 # filled after IBKR's positions were read
+    ib(4, (now + timedelta(seconds=1)).isoformat())
+    assert room()["all open trades"] == (6.0, [one["id"]])                 # IBKR has 4, the book still 2
+    for lg in book["trades"][0]["legs"]:
+        lg["qty"] *= 2
+    assert room()["all open trades"] == (6.0, [])                          # the book has them all: counted once
+    st.extras.pop("positions")
+    st.con.execute("UPDATE stage_tickets SET status='new', result=NULL WHERE id=?", (one["id"],))
     book["trades"] = []
     tickets.cancel(st.con, one["id"])
     assert room()["all open trades"] == (0.0, [])

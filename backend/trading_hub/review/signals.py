@@ -169,7 +169,7 @@ def stock_exits(key: str, line) -> dict:
     must stay above, support or the short put's own strike; None = the chart gave none."""
     from trading_hub.stocks.exits import CARD_EXITS
     x = CARD_EXITS[key]
-    return {"card": "Stocks", "before_costs": True, **{k: v for k, v in x.items() if k != "below"}, **({"below": float(line)} if "below" in x and _n(line) else {})}
+    return {"card": "Stocks", "before_costs": True, **({"stop_of": "debit"} if "stop" in x else {}), **{k: v for k, v in x.items() if k != "below"}, **({"below": float(line)} if "below" in x and _n(line) else {})}
 
 
 def unread(x: dict, spot, term, rsi2) -> list[str]:
@@ -183,6 +183,8 @@ def exit_reason(sig: dict, *, pnl_mid: float, day: date, spot=None, term=None, r
     """Why the paper trade closes on this mark, or None. A line that can't be read (no VIX/VIX3M, no spot) never fires."""
     x, e = sig["exits"], sig["entry"]
     pct = 100 * pnl_mid / e["max_loss"] if e.get("max_loss") else None
+    # the card's stop is a share of the debit, which is not always the most it can lose (a diagonal on a crossed width)
+    of_stop = 100 * pnl_mid / e["mid"] if x.get("stop_of") == "debit" and (e.get("mid") or 0) > 0 else pct
     held = calendar.trading_days_between(date.fromisoformat(sig["day"]), day)
     dte = (_d(sig["first_exp"]) - day).days
     if x.get("max_hold"):
@@ -195,7 +197,7 @@ def exit_reason(sig: dict, *, pnl_mid: float, day: date, spot=None, term=None, r
         return f"{x['tp_of_max_profit']}% of max profit"
     if x.get("exit_term") and term is not None and term >= x["exit_term"]:
         return f"VIX/VIX3M at {x['exit_term']:.2f} or higher"
-    if pct is not None and x.get("stop") and pct <= x["stop"] and (x.get("stop_term") is None or (term is not None and term >= x["stop_term"])):
+    if of_stop is not None and x.get("stop") and of_stop <= x["stop"] and (x.get("stop_term") is None or (term is not None and term >= x["stop_term"])):
         return f"stop {x['stop']:g}%"
     if x.get("below_shorts") and spot is not None:
         shorts = [lg["strike"] for lg in sig["legs"] if lg["qty"] < 0 and lg["right"] == "P"]

@@ -174,10 +174,10 @@ def already_open(ib, spec: BagOrderSpec):
 
     def shape(contract, order) -> tuple:
         legs = [(contract.conId, 1, "")] if contract.secType != "BAG" else [(lg.conId, lg.ratio, lg.action) for lg in contract.comboLegs or []]
-        return str(order.account or ""), str(order.action), float(order.totalQuantity), sorted((int(c), int(n), str(a)) for c, n, a in legs)
+        return str(order.account or ""), str(order.action), float(order.totalQuantity), round(float(order.lmtPrice), 4), sorted((int(c), int(n), str(a)) for c, n, a in legs)
 
     if shape(t.contract, t.order) != shape(*to_ib(spec)):
-        raise ValueError(f"TWS already holds a different order called {spec.ref} (another account, contract or size): look at it in TWS, then make this ticket again")
+        raise ValueError(f"TWS already holds a different order called {spec.ref} (another account, contract, size or limit): look at it in TWS, then make this ticket again")
     return t
 
 

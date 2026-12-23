@@ -2,7 +2,7 @@
 import asyncio
 import json
 import sqlite3
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from types import SimpleNamespace as NS
 
 import pytest
@@ -226,7 +226,7 @@ def test_every_stock_card_has_one_exit_definition_and_the_replay_uses_it():
     assert set(exits.CARD_EXITS) == set(OB.BUILDERS)
     assert SG.stock_exits("csp", 90.0) == {"card": "Stocks", "before_costs": True, "tp_of_max_profit": 50, "time_dte": 7, "below": 90.0}
     assert SG.stock_exits("zebra", 90.0) == {"card": "Stocks", "before_costs": True, "time_dte": 21, "below": 90.0}
-    assert SG.stock_exits("diagonal", None) == {"card": "Stocks", "before_costs": True, "stop": -37, "time_dte": 7}
+    assert SG.stock_exits("diagonal", None) == {"card": "Stocks", "before_costs": True, "stop_of": "debit", "stop": -37, "time_dte": 7}
     root = Path(__file__).resolve().parents[2] / "research" / "structures_bt"
     src = (root / "card_exact.py").read_text(encoding="utf-8")
     assert "CARD_EXITS" in src and "COMM_SIDE" in src
@@ -274,6 +274,12 @@ def test_the_paper_trade_and_the_replay_close_on_the_same_numbers(d, monkeypatch
             assert got == bool(fires(X, np.array([close]), np.array([round(pnl, 4)]))[0]), (close, pnl)
             seen.add(got)
     assert seen == {True, False}
+
+
+def test_the_diagonals_stop_is_a_share_of_the_debit_not_of_the_most_it_can_lose():
+    sig = {"day": "2026-12-14", "first_exp": "20270115", "legs": [], "entry": {"mid": 1000.0, "max_loss": 1500.0}, "exits": SG.stock_exits("diagonal", None)}
+    assert SG.exit_reason(sig, pnl_mid=-371.0, day=date(2026, 12, 15)) == "stop -37%"
+    assert SG.exit_reason(sig, pnl_mid=-369.0, day=date(2026, 12, 15)) is None
 
 
 def test_the_sample_and_what_was_not_scored_stand_beside_the_average(d):

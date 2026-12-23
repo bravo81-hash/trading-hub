@@ -92,16 +92,31 @@ def _nav(st, account: str) -> float | None:
 def _waiting(st, book: dict, account: str) -> list[tuple[int, str, float]]:
     """[(id, STRATEGY, US$ it can lose)] for today's other new trades on Stage or in TWS that the book doesn't show yet,
     at their own limits and by the caps' own measure (limits.worst): two trades sent in one session must not each be
-    checked as if the other weren't there."""
-    held = {(str(t.get("underlying") or "").upper(), str(lg["expiry"])[:10].replace("-", ""), float(lg["strike"]), lg["right"], float(lg["qty"]) > 0)
-            for t in book.get("trades") or [] if t.get("account") == account for lg in t["legs"]}
+    checked as if the other weren't there. The book (ONE's trades) shows one once it has filled and the book holds as many
+    of each contract as IBKR does: adding to a spread he already had looks the same but for the number."""
+    held: dict = {}
+    for t in book.get("trades") or []:
+        for lg in t["legs"] if t.get("account") == account else []:
+            k = (str(t.get("underlying") or "").upper(), str(lg["expiry"])[:10].replace("-", ""), float(lg["strike"]), lg["right"])
+            held[k] = held.get(k, 0.0) + float(lg["qty"])
+    ibkr = st.extras.get("positions") or {}
+    read, at_ib = ibkr.get("captured_at"), {}
+    for lg in ibkr.get("legs") or []:
+        if lg.get("account") == account and lg.get("right"):
+            k = tickets.contract(lg)
+            at_ib[k] = at_ib.get(k, 0.0) + float(lg["qty"])
     out = []
     with st.lock:
         rows = tickets.others(st.con, st.settings, account)
+        open_yet = {r["id"] for r in tickets.others(st.con, st.settings, account, read)} if read else {r["id"] for r in rows}
+
+    def in_book(sym: str, lg: dict) -> bool:
+        side = 1 if lg["qty"] > 0 else -1
+        return side * (held.get((sym, lg["expiry"], float(lg["strike"]), lg["right"]), 0.0) - at_ib.get(tickets.contract(lg), 0.0)) > -1e-9
     for r in rows:
-        legs = [(lg["expiry"], float(lg["strike"]), lg["right"], lg["left"] if lg["qty"] > 0 else -lg["left"]) for lg in r["legs"]]
-        if r["closing"] or all((r["symbol"], e, k, right, q > 0) in held for e, k, right, q in legs):
+        if r["closing"] or (r["id"] not in open_yet and all(in_book(r["symbol"], lg) for lg in r["legs"])):
             continue
+        legs = [(lg["expiry"], float(lg["strike"]), lg["right"], lg["left"] if lg["qty"] > 0 else -lg["left"]) for lg in r["legs"]]
         pos: dict = {}
         for e, k, right, q in legs:
             pos[(e, k, right)] = pos.get((e, k, right), 0.0) + q

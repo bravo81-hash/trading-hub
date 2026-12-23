@@ -116,6 +116,13 @@ test("his tick is for these lots, this limit and these amber lines (BUG-59)", ()
   assert.notEqual(tickKey(over(1), 1, ["-1.25"], ["6500P", "6400P"]), was);
   assert.equal(tickKey([w("clash", "the last read is 11 min old")], 1, []), tickKey([w("clash", "the last read is 12 min old")], 1, []));      // time passing asks nothing
   assert.equal(tickKey([w("cash", "$9,000 needed; $8,100 free (14:05 ET)")], 1, []), tickKey([w("cash", "$9,000 needed; $8,094 free (14:06 ET)")], 1, []));
+  // BUG-65: the same trade, but much worse than what he read
+  const size = (used: number) => sizeLine(2000, 1, 100_000, [{ name: "all open trades", used, cap: 20 }]);
+  assert.equal(tickKey([size(19)], 1, []), tickKey([size(19.1)], 1, []));
+  assert.notEqual(tickKey([size(19)], 1, []), tickKey([size(24)], 1, []));
+  const cash = (free: string) => [w("cash", `$9,000 buys the shares if this put is assigned; MGN has $${free} free (14:05 ET), not enough.`)];
+  assert.equal(tickKey(cash("8,100"), 1, []), tickKey(cash("8,094"), 1, []));
+  assert.notEqual(tickKey(cash("8,100"), 1, []), tickKey(cash("1,200"), 1, []));
   assert.equal(tickKey([w("exit", "a", "ok")], 1, []), tickKey([w("exit", "b", "ok")], 1, []));                                               // green lines carry no tick
 });
 

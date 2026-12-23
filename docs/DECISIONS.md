@@ -27,3 +27,4 @@ Update the row when he decides; don't add a second one.
 | Paper trades are judged on the price in the last 15 minutes, which stands in for the close | PR 133, fourth review | Pending. Muse suggests yesterday's close | Last 15 minutes. Yesterday's close would act a full day late |
 | The phone calls a reading old after 45 minutes in the session | PR 136 | Pending | 45 minutes. The PC is stricter, but the copy itself is only made about every 10 minutes |
 | Python packages are pinned by version, without file hashes | PR 138 | Pending | `backend/constraints.txt` |
+| A stock idea built before the close can still say Take | fifth review | Pending. Muse suggests lowering it | Stays Take, with "before the close" beside the price. He trades in the last hour, so nearly every idea would be lowered |

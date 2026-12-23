@@ -85,9 +85,19 @@ export const amber = (lines: CheckLine[]) => lines.filter((x) => x.state === "wa
 
 /** What his tick stands for: the lots, the limits and every amber line as he read it. When one of them changes the box is
  *  empty again. A clock time or an age moves by itself, and the size and cash figures drift with the account's value, so
- *  those alone don't ask twice. */
+ *  those alone don't ask twice; a whole point further over a cap, or a tenth more of the cash missing, does. */
 export const tickKey = (lines: CheckLine[], lots: number, limits: string[], weak: string[] = []) =>
-  [lots, ...limits, ...amber(lines).map((x) => `${x.id}:${x.state}:${x.text.replace(x.id === "size" || x.id === "cash" ? /[\d.,]+/g : /\d+ min\w*|\d{1,2}:\d{2}/g, "")}`), ...weak].join("|");
+  [lots, ...limits, ...amber(lines).map((x) => `${x.id}:${x.state}:${x.text.replace(x.id === "size" || x.id === "cash" ? /[\d.,]+/g : /\d+ min\w*|\d{1,2}:\d{2}/g, "")}${howBad(x.text)}`), ...weak].join("|");
+
+/** How bad a size or cash line is, in steps too coarse for drift: whole points of the account over the cap, or tenths of the
+ *  cash that is not there. */
+function howBad(text: string): string {
+  const over = text.match(/add to ([\d.]+)%, over your ([\d.]+)% cap/);
+  if (over) return `+${Math.round(Number(over[1]) - Number(over[2]))}`;
+  const usd = (m: RegExpMatchArray | null) => (m ? Number(m[1].replace(/,/g, "")) : null);
+  const need = usd(text.match(/^\$([\d,]+)/)), free = usd(text.match(/\$([\d,]+) free/)), taken = usd(text.match(/\$([\d,]+) of it already/)) ?? 0;
+  return need && free != null ? `-${Math.round((10 * Math.max(need - free + taken, 0)) / need)}` : "";
+}
 
 /** Why Send is off, or null when it may go. One rule for every screen that sends to Stage; the server applies its own again. */
 export function sendBlock(x: { account: string; check: StageCheck | null; error?: string | null; limits: string[]; seen: boolean; lines?: CheckLine[] }): string | null {
