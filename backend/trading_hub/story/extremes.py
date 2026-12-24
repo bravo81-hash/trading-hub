@@ -59,17 +59,18 @@ def load(db) -> dict[str, list[dict]]:
     return out
 
 
-def view(days: list[dict], seen: list[dict], pnl: float | None, now: datetime, since: str | None = None) -> dict | None:
+def view(days: list[dict], seen: list[dict], pnl: float | None, now: datetime, since: str | None = None, live: bool = True) -> dict | None:
     """{best, worst: {usd, date, at, src}, up, days}: `src` "seen" is a reading of the session, "close" a day's kept or real close, "model" a
-    day the replay worked out. The P&L now joins them in the session only (24 Dec 2026: one read overnight stood as a best). None before
+    day the replay worked out. The P&L now joins them in the session and on live prices (`live`) only (24 Dec 2026: one read overnight stood as a best). None before
     there is anything to compare."""
-    pts = [(d["pnl"], d["d"], None, "model" if d["src"] == "model" else "close") for d in days if d.get("pnl") is not None]
+    pts = [(d["pnl"], d["d"], None, "model" if d["src"] == "model" else "close") for d in days if d.get("pnl") is not None and d["src"] != "real"]
     today = clock.us_date(now).isoformat()
     for r in seen:
         if since and r["date"] < since:           # the same group and number used for an older trade
             continue
         pts += [(r["hi"], r["date"], r["hi_at"], "seen"), (r["lo"], r["date"], r["lo_at"], "seen")]
-    if pnl is not None and (counts(now) or not pts):
+    # the last day of an open trade's replay is the P&L now under another name ("real"), so it meets the same rule here
+    if pnl is not None and (counts(now) and live or not pts and not seen):
         pts.append((pnl, today, None, "now"))
     if not pts:
         return None

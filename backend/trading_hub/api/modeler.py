@@ -294,8 +294,7 @@ def _look(st, chain: dict, now: datetime, account=None) -> dict:
         out = L.index(t, df, fams)
     else:
         out = L.stock(t, df, chain["iv"], chain["source"], S_, now) if df is not None else {"state": None, "facts": [], "fits": {}, "basis": why}
-        aside = _aside(st, t, out["fits"], account)
-    out = L.without(out, aside)
+    out = L.without(out, _aside(st, t, out["fits"], account))
     return {**chart, **(out if C.is_index(t) else L.earnings(out, MG._events(st, t.replace(".", "-")), {k: _soonest(chain, k, now) for k in out["fits"]}, clock.us_date(now)))}
 
 

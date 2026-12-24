@@ -9,6 +9,7 @@ from trading_hub import state
 from trading_hub.api import modeler as MD  # noqa: N812
 from trading_hub.core import clock, security
 from trading_hub.own_alerts import rules, service
+from trading_hub.phone import alerts as PA  # noqa: N812
 from trading_hub.risk import plans
 from trading_hub.risk import model as M  # noqa: N812
 from trading_hub.stocks import service as SV  # noqa: N812
@@ -83,6 +84,8 @@ def post_save(body: dict = Body(...)) -> dict:
         raise HTTPException(422, f"minutes run from 0 to {rules.HOLD_MOST}")
     if old is None and len(s.all(demo, "on")) >= MOST_ON:
         raise HTTPException(409, f"{MOST_ON} alerts are on already: take one away first")
+    if aid is not None:
+        PA.own_drop(aid)
     aid = s.save({"demo": demo, "symbol": MD._ticker(t["underlying"] if t else body.get("ticker")), "account": t.get("account") if t else None, "trade_key": plans.trade_key(t) if t else None,
                   "trade_name": str(t.get("name") or "")[:120] or None if t else None, "clauses": clauses, "hold": hold, "any_time": body.get("any_time") is True,
                   "note": str(body.get("note") or "").strip()[:300] or None, "plan": _plan(body.get("plan"), t)}, aid)
@@ -98,6 +101,7 @@ def post_set(aid: int, body: dict = Body(...)) -> dict:
         raise HTTPException(422, str(exc)) from exc
     if not ok:
         raise HTTPException(404, "this alert is gone")
+    PA.own_drop(aid)
     return get_all()
 
 
@@ -105,4 +109,5 @@ def post_set(aid: int, body: dict = Body(...)) -> dict:
 def post_delete(aid: int) -> dict:
     if not service.store_of(state.get()).delete(aid):
         raise HTTPException(404, "this alert is gone")
+    PA.own_drop(aid)
     return get_all()

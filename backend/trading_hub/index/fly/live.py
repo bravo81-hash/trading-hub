@@ -126,7 +126,7 @@ def row_of(q: dict, expiry: str, cls: str, spot: float, dte: int, r: float, rate
     return {"conId": int(q.get("con_id") or 0), "expiry": expiry, "tradingClass": q.get("trading_class") or cls,
             "exchange": "CBOE", "strike": k, "right": right, "bid": q["bid"] if q.get("bid") is not None else mid,
             "ask": q["ask"] if q.get("ask") is not None else mid, "mid": float(mid), "delta": float(d), "theta": float(th),
-            "vega": float(v), "gamma": float(g), "iv": float(iv if iv > 2.0 else iv * 100.0), "dte": dte, "source": source}
+            "vega": float(v), "gamma": float(g), "iv": float(iv if iv > 2.0 else iv * 100.0), "dte": dte, "source": source, "mdt": q.get("mdt")}
 
 
 async def fetch(chain, strategy: str, settings: dict, account_mode: str, vix: float, now: datetime | None = None) -> dict:

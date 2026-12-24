@@ -10,7 +10,7 @@ import logging
 from datetime import datetime, timedelta
 
 from trading_hub import state
-from trading_hub.core import clock
+from trading_hub.core import clock, quotes
 from trading_hub.modeler import chain as C  # noqa: N812
 from trading_hub.modeler import figures as F  # noqa: N812
 from trading_hub.risk import greeklines, metrics, plans
@@ -136,9 +136,9 @@ async def read_spots(ib, symbols: list[str], now: datetime | None = None) -> dic
     await _wait_filled([t for _, t in subs], WAIT_S, _spot_ready)
     at = clock.now_et(now).isoformat()
     for sym, t in subs:
-        got, late = underlying_price(t), getattr(t, "marketDataType", None) in (3, 4)
+        got, late = underlying_price(t), getattr(t, "marketDataType", None) in quotes.NOT_LIVE
         out[sym] = ({"v": None, "why": "TWS sent no price"} if got is None or got[1] == "TWS previous close" else
-                    {"v": None, "why": "TWS sends this price late"} if late else {"v": got[0], "at": at})
+                    {"v": None, "why": f"TWS sends this price {quotes.NOT_LIVE[t.marketDataType]}, not live"} if late else {"v": got[0], "at": at})
     for sym in symbols[MOST_TICKERS:]:
         out[sym] = {"v": None, "why": f"only {MOST_TICKERS} tickers are followed at once"}
     return out

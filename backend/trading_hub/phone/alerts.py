@@ -237,12 +237,21 @@ def say(msg: dict) -> int:
 OWN_WAITS = timedelta(hours=24)
 
 
+def own_drop(aid: int) -> None:
+    """He put the alert away, changed it or deleted it: what still waits to be sent about it goes too."""
+    st = _db()
+    with st.lock:
+        st.con.execute("DELETE FROM phone_alerts WHERE grp='own' AND sent IS NULL AND rule IN (?,?)", (f"own:{aid}", f"own:{aid}:any"))
+        st.con.commit()
+
+
 def own_note(a: dict, now: datetime | None = None) -> None:
     """One of his own alerts came true: write it down to be sent. With alerts off or no phone there is nothing to send, now or later."""
     c = cfg()
     if not (c["on"] and c["own"] and phones()):
         return
     st, rule = _db(), f"own:{a['id']}{':any' if a['any_time'] else ''}"
+    own_drop(a["id"])           # the same alert, true again: one message, the newest
     with st.lock:
         st.con.execute("INSERT OR REPLACE INTO phone_alerts(trade, rule, day, grp, title, text, at) VALUES(?,?,?,'own',?,?,?)",
                        (a["trade"] or rule, rule, clock.us_date(clock.now_et(now)).isoformat(), a["title"], a["text"],
@@ -300,11 +309,15 @@ def check(now: datetime | None = None) -> dict:
     stamp = (data.get("as_of"), clock.us_date(now))
     if stamp != _SEEN["stamp"]:
         got = PL.get_all()
-        note_down(unsure(got.get("trades") or [], data.get("trades") or []), c, clock.us_date(now).isoformat())
-        _SEEN["stamp"] = stamp
-    xs = [a for a in waiting() if c[a["grp"]]]
+        trades = unsure(got.get("trades") or [], data.get("trades") or [])
+        note_down(trades, c, clock.us_date(now).isoformat())
+        _SEEN.update(stamp=stamp, true=set(reached(trades, c)))
+    held = [a for a in waiting() if c[a["grp"]]]
+    xs = [a for a in held if (a["trade"], a["rule"]) in _SEEN["true"]]        # one from the night that no live price confirms now is not sent
     if not xs:
-        return {"sent": 0, "why": None}
+        if held:
+            status["why"] = f"{len(held)} waiting for a live price"
+        return {"sent": 0, "why": status["why"]}
     if not in_hours(c, now):
         status["why"] = f"{len(xs)} waiting for {c['from']}"
         return {"sent": 0, "why": status["why"]}

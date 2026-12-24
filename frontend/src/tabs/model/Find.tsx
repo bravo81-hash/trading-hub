@@ -79,7 +79,7 @@ export default function Finder() {
         <div className={`panel fd-list ${busy === "find" ? "wait" : ""}`}>
           <div className="fd-top"><ITabs items={MODES.map((m) => ({ id: m.id, label: <span title={m.tip}>{m.label}</span> }))} value={mode} onChange={(m) => { setMode(m); write("hub.find.mode", m); }} />{busy === "find" && <span className="muted">Working…</span>}</div>
           {err ? <Banner tone="a" title={err} /> : !x ? <p className="muted">Reading the strikes around your price.</p> : !rows.length ? <p className="muted">Nothing makes money at that price for ${num(risk)} at risk. {leftOut(x)}</p> : <>
-            <div className="fd-h"><span title={`Profit and loss by price on ${sh(x.on)}`}>By price</span><span /><span title="Averaged a little either side of your price: nobody hits it to the cent. Before trading costs">About right</span><span title="At the first expiry, at any price, before trading costs. With the cost of getting in it still stays inside what you typed">Most lost</span><span title="How often the price ends that day where the trade makes money, going by what its options cost. After trading costs. A model's share, not a forecast, and it doesn't know your view">Odds</span></div>
+            <div className="fd-h"><span title={`Profit and loss by price on ${sh(x.on)}`}>By price</span><span /><span title="Averaged a little either side of your price: nobody hits it to the cent. Before trading costs">About right</span><span title="At the first expiry, at any price, with the cost of getting in. With a later option in it: at least all it costs">Most lost</span><span title="How often the price ends that day where the trade makes money, going by what its options cost. After trading costs. A model's share, not a forecast, and it doesn't know your view">Odds</span></div>
             <div className="fd-rows">{rows.map((r) => <Row key={r.id} x={x} r={r} on={r === cur} onPick={() => setSel(r.id)} onOpen={() => model(r)} />)}</div></>}
           <p className="fd-note">Ranked by what pays if you're right. That doesn't show the trade has an edge. Lots fit the amount you typed, not your limits or cash. {x && <span title={leftOut(x)}>{num(x.tried)} tried.</span>}</p>
         </div>
@@ -104,7 +104,7 @@ function Row({ x, r, on, onPick, onOpen }: { x: Finds; r: Found; on: boolean; on
       <Mini x={x} r={r} />
       <span className="nm"><b>{r.lots > 1 && `${r.lots}× `}{r.name}{r.card && <i title="A strategy the hub has rules for"> ●</i>}{r.events?.earnings && <em title={`Earnings ${sh(r.events.earnings)}, before it expires: the price can gap past anything`}>earnings</em>}</b>
         <span>{r.aside && <em title={r.aside}>not now</em>}{shortLegs(r.legs)}{r.later && <i> {sh(r.legs.find((l) => l.expiry !== r.end)!.expiry)}</i>}</span></span>
-      <b className="up">{pnl0(r.gain)}</b><b className="dn">{pnl0(r.max_loss)}</b>
+      <b className="up">{pnl0(r.gain)}</b><b className="dn">{pnl0(r.at_risk ?? r.max_loss)}</b>
       <span className="od"><b>{num(100 * r.pop)}%</b><i><i style={{ width: `${100 * r.pop}%` }} /></i></span>
     </button>
   );
