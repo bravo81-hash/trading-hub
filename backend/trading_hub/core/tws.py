@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Callable
@@ -138,11 +139,26 @@ async def let_go(ib: Any, timeout: float = CLOSE_S) -> None:
 async def answer(work: Any, what: str, seconds: float = ANSWER_S) -> Any:
     """Wait for TWS's answer, but not for ever (BUG-115). When the computer sleeps, the end of an answer can get lost while the
     connection lives on. ib_async has no limit of its own, and every later call for the same thing (positions, orders) joins the
-    one that never ends. Giving up here ends that request, so the next one is sent afresh."""
+    one that never ends. Giving up here ends that request, so the next one is sent afresh. An answer that the computer slept
+    through is not taken either: part of it is from before the sleep."""
+    began = time.time()
     try:
-        return await asyncio.wait_for(work, seconds)
+        got = await asyncio.wait_for(work, seconds)
     except (TimeoutError, asyncio.TimeoutError):
         raise TimeoutError(f"TWS did not answer within {seconds:g} s: {what}") from None
+    if time.time() - began > seconds + 5:
+        raise TimeoutError(f"the computer slept during the read: {what}")
+    return got
+
+
+async def nap(seconds: float, step: float = 10, wake: Callable[[], Any] | None = None) -> None:
+    """Sleep by the wall clock: the timer of `asyncio.sleep` can stand still while the computer sleeps, and the rest of the
+    pause was then still waited out. `wake`: ends it early once this says so."""
+    end = time.time() + seconds
+    while 0 < (left := end - time.time()) <= seconds:
+        await asyncio.sleep(min(step, left))
+        if wake and wake():
+            return
 
 
 def _taken(code: int, msg: str) -> bool:

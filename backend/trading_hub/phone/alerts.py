@@ -131,7 +131,7 @@ def take(note: dict) -> bool:
 
 
 # ------------------------------------------------------------------ what is worth one
-MONEY = ("target", "stop", "decide")
+MONEY = ("target", "stop", "decide", "pace")      # and any rule judged on option prices (`basis`), as a roll by time value is
 
 
 def unsure(trades: list[dict], book: list[dict]) -> list[dict]:
@@ -140,7 +140,7 @@ def unsure(trades: list[dict], book: list[dict]) -> list[dict]:
     late = {str(t.get("id")) for t in book for x in t.get("legs") or []
             if ((x.get("mark") or {}).get("quote") or "live") != "live" or (x.get("mark") or {}).get("src") not in (None, MID_SRC)}
     return [t if str(t["id"]) not in late or not t.get("plan") else {**t, "plan": {**t["plan"], "rules": [
-        {**r, "state": "missing"} if r.get("kind") in MONEY else r for r in t["plan"].get("rules") or []]}} for t in trades]
+        {**r, "state": "missing"} if r.get("kind") in MONEY or r.get("basis") == "marks" else r for r in t["plan"].get("rules") or []]}} for t in trades]
 
 
 def reached(trades: list[dict], c: dict) -> dict[tuple[str, str], dict]:

@@ -128,7 +128,12 @@ export function Limit({ label, value, limit, hard, digits = 2, lowGood = true }:
   );
 }
 
+let sheets = 0;
+/** Some sheet is open, on whichever page: a new version must not close it. */
+export const sheetOpen = () => sheets > 0;
+
 export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode }) {
+  useEffect(() => { if (!open) return; sheets++; return () => { sheets--; }; }, [open]);
   if (!open) return null;
   return (
     <div className="psheet-bg" onClick={onClose}>
