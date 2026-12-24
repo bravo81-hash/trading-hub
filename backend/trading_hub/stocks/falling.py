@@ -100,6 +100,13 @@ def held(positions: dict | None, account: str) -> dict[str, float]:
     return out
 
 
+def _older(*times: str) -> str:
+    def at(t: str) -> datetime:
+        d = datetime.fromisoformat(t.replace("Z", "+00:00"))
+        return d if d.tzinfo else d.replace(tzinfo=clock.ET)
+    return min(times, key=at)
+
+
 def book_of(risk: dict | None, positions: dict | None, max_age: timedelta, now: datetime) -> dict:
     """When the account values and the positions were read (the older of the two), and why that is too old to size on, if it is."""
     got = [x.get("captured_at") for x in (risk, positions) if x]
@@ -108,8 +115,7 @@ def book_of(risk: dict | None, positions: dict | None, max_age: timedelta, now: 
     if not all(got):
         return {"as_of": None, "old": "has no time on it"}
     olds = [clock.reading_old(t, max_age, now, before_close=max_age) for t in got]
-    first = min(got, key=lambda t: datetime.fromisoformat(str(t).replace("Z", "+00:00")))
-    return {"as_of": str(first), "old": next((o for o in olds if o), None)}
+    return {"as_of": _older(*(str(t) for t in got)), "old": next((o for o in olds if o), None)}
 
 
 def slice_for(acc: dict, positions: dict | None, prices: dict[str, float | None], cfg: dict, old: str | None = None) -> dict:
@@ -274,10 +280,10 @@ def build(get, light: dict | None, vol: dict | None, risk: dict | None, position
     plan, why = None, tr.get("why") or term_why
     if tr["side"] and term:
         # Today's price only beside today's VIX and a fresh reading of TWS; else both are closes, as in the test.
-        live = (vol or {}).get("src") == "live" and book["as_of"] and not book["old"]
+        live = (vol or {}).get("src") == "live" and vol.get("asof") and book["as_of"] and not book["old"]
         plan = put_spread(tr["price"] if live or tr["close"] is None else tr["close"], term, now.date())
         if plan:
-            plan |= {"priced": "now" if live else "close", "priced_at": book["as_of"] if live else tr["as_of"]}
+            plan |= {"priced": "now" if live else "close", "priced_at": _older(book["as_of"], str(vol["asof"])) if live else tr["as_of"]}
         why = None if plan else "the model gave no sensible price today"
     state = {"below": "only_if_bearish", "above": "not_now"}.get(tr["side"])
     sized = plan and state == "only_if_bearish"      # over the average the spread is an example to look at, never a size

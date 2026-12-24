@@ -181,6 +181,8 @@ def test_the_price_says_what_it_was_made_on(risk):
     assert p["priced"] == "close" and p["priced_at"] == "2026-12-23"
     live = {**VOL, "src": "live", "asof": READ}
     assert build(risk, {"captured_at": READ, "legs": []}, vol=live)["put"]["plan"]["priced"] == "now"
+    early = {**live, "asof": "2026-12-23T10:05:00-05:00"}
+    assert build(risk, {"captured_at": READ, "legs": []}, vol=early)["put"]["plan"]["priced_at"] == early["asof"]      # the older reading counts
     assert build(vol=live)["put"]["plan"]["priced"] == "close"        # no reading of TWS beside it
 
 
