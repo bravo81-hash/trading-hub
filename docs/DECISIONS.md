@@ -72,3 +72,5 @@ Update the row when he decides; don't add a second one.
 | The fall is measured on weekly account values in the account's own currency | 25 Dec 2026 | Pending. His November reviews suggested US$ | The hub stores no daily exchange rate. A fall inside a week shows when the week's last value does |
 | A looser fall level waits for the next US session, as the other limits do | 25 Dec 2026 | Pending | A tighter one counts at once |
 | The phone app follows the phone's day or night setting until he taps the sun or moon | 25 Dec 2026 | Pending | His tap is remembered on that phone |
+| Leaders is in the hub as a heuristic list, not as a strategy with a size | 25 Dec 2026 | Pending. He asked to add it "if it's worthy" | 15.6% a year since 2010 against 14.0% for the index fund, deeper falls, not proven. The page names SPMO, a fund that does the same |
+| The SK template is shown beside each stock and does not pick | 25 Dec 2026 | Pending. He asked to mix them only if it does better | Mixed in, it lowered the result in both halves of the test |

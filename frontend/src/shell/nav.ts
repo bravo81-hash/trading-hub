@@ -92,6 +92,7 @@ export const AREAS: Area[] = [
     { id: "stocks", label: "Stocks", views: [
       v("stocks/ideas", "Ideas", "Stocks that pass the rules, each with its best option structure.", ["ideas", "positions"], ["find"]),
       v("stocks/bounce", "Bounce", "SPY, QQQ and IWM oversold bounce: enter or exit today?", ["closes"], ["market"]),
+      v("stocks/leaders", "Leaders", "The strongest big stocks, picked again once a month: the hub's hunt for multi-baggers."),
       v("stocks/screen", "Quick screen", "Trend, IV and setup of every name on your lists.", ["ideas"], ["find"]),
       v("stocks/scanner", "All scanned", "The full table behind Ideas.", ["ideas"], ["find"]),
       v("stocks/structurer", "All structures", "Every option structure priced for the scanned names.", ["ideas"], ["find"]),
