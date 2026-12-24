@@ -1,7 +1,7 @@
 // The Modeler's own rules (src/tabs/model/logic.ts).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addLeg, alive, axisDays, best, closes, cone, deltaFlip, flipText, freeSlot, inSight, legWords, lotsThatFit, netLegs, restore, rowsOf, shiftExpiry, shiftStrikes, undrag, slide, ticketsOf, type Head, type Leg, type Result } from "../src/tabs/model/logic.ts";
+import { addLeg, alive, axisDays, best, closes, cone, deltaFlip, flipText, freeSlot, inSight, legWords, lotsThatFit, netLegs, recent, restore, rowsOf, shiftExpiry, shiftStrikes, undrag, slide, ticketsOf, type Head, type Leg, type Result } from "../src/tabs/model/logic.ts";
 
 const E = ["2026-12-18", "2027-01-15", "2027-02-19"];
 const head = { expiries: E.map((expiry) => ({ expiry, dte: 17, monthly: true, iv: .3, read: true })), strikes: { [E[0]]: "XYZ", [E[1]]: "XYZ", [E[2]]: [90, 100, 110] }, classes: { XYZ: [90, 95, 100, 105, 110] } } as unknown as Head;
@@ -83,6 +83,7 @@ test("a leg dragged onto a strike without a bid and ask goes back", () => {
   assert.equal(undrag(bad, true, now, now), null, "the quote went away later: no endless going back");
   assert.equal(undrag({ status: "ok" }, true, was, now), null);
   assert.equal(undrag({ status: "missing", unquoted: [] }, true, was, now), null, "missing for another reason");
+  assert.deepEqual([undefined, 0, 1].map((at) => recent(at, 5 * 60_000)), [false, false, true], "passed over for five minutes, then tried again");
 });
 
 test("a dragged strike jumps between listed strikes and never onto another leg", () => {

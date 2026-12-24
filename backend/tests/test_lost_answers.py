@@ -107,3 +107,27 @@ def test_the_day_is_closed_by_its_own_bell():
             return []
     at = lambda d, h, m: surface.record_due(Empty(), datetime(2026, 12, d, h, m, tzinfo=clock.ET))  # noqa: E731
     assert at(24, 12, 45) and not at(24, 15, 45) and at(23, 15, 45) and not at(23, 12, 45) and not at(25, 12, 45)
+
+
+def test_another_error_between_two_lost_answers_does_not_hide_them(monkeypatch):
+    from trading_hub.positions import service
+    renewed, errors = [], iter([TimeoutError("late"), ValueError("odd"), TimeoutError("late")])
+
+    async def renew():
+        renewed.append(1)
+
+    async def cycle(*a):
+        raise next(errors)
+    st = NS(tws=NS(ib=DeafIB(), renew=renew, status=NS(connected=True, last_error=None)), settings={}, con=None, lock=None, fresh=Fresh(), extras={})
+    monkeypatch.setattr(state, "get", lambda: st)
+    monkeypatch.setattr(service, "run_cycle", cycle)
+    monkeypatch.setattr(positions, "_unanswered", 0)
+
+    async def go():
+        monkeypatch.setattr(positions, "_busy", asyncio.Lock())
+        for want in (0, 0, 1):
+            with pytest.raises(HTTPException):
+                await positions.check_now()
+            assert len(renewed) == want
+
+    asyncio.run(go())

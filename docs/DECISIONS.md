@@ -76,6 +76,8 @@ Update the row when he decides; don't add a second one.
 | Dip size: 20% of the account per ETF, 40% with the strict signal, both halved for the first 20 trades | 25 Dec 2026 | Pending. My default from the test | He switches the halving off in System → Settings |
 | The strict signal restarts the dip trade's ten days | 25 Dec 2026 | Pending. Simplest rule that keeps the tested result | One position per ETF with one clock |
 | Index dips are on by default among the phone alerts, inside his alert hours | 25 Dec 2026 | Pending | Only when alerts are on. Never sent after the open the order is for |
+| Leaders is in the hub as a heuristic list, not as a strategy with a size | 25 Dec 2026 | Pending. He asked to add it "if it's worthy" | 15.6% a year since 2010 against 14.0% for the index fund, deeper falls, not proven. The page names SPMO, a fund that does the same |
+| The SK template is shown beside each stock and does not pick | 25 Dec 2026 | Pending. He asked to mix them only if it does better | Mixed in, it lowered the result in both halves of the test |
 | A read of positions or P&L gives up after 2 minutes, of prices and Greeks after 5; two positions reads without an answer reconnect to TWS | 25 Dec 2026 | Pending | Prices take about 25 seconds, once 158 after a restart |
 | A strike dragged onto one without a bid and ask goes back by itself; one picked in the leg list stays, with the reason | 25 Dec 2026 | Pending | |
 | The hub fetches the daily closes of held stocks from Yahoo after each session without being asked | 25 Dec 2026 | Pending | One short request, no TWS data lines. Everything else on Stocks still waits for Refresh |

@@ -72,13 +72,13 @@ async def flex_now() -> dict:
 
 
 async def _pause(step: float = 10) -> None:
-    """Until the next cycle. A hub that has just started finds TWS not connected yet: it reads as soon as TWS is there, not
-    five minutes later (25 Dec 2026)."""
-    up = lambda: bool((t := state.get().tws) and t.status.connected)  # noqa: E731
-    was, end = up(), asyncio.get_running_loop().time() + CYCLE_S
+    """Until the next cycle, or until a new connection to TWS: after a start, or when the computer slept and the link was lost
+    and made again between two looks (25 Dec 2026)."""
+    link = lambda: t.status.connected_at if (t := state.get().tws) and t.status.connected else None  # noqa: E731
+    was, end = link(), asyncio.get_running_loop().time() + CYCLE_S
     while (left := end - asyncio.get_running_loop().time()) > 0:
         await asyncio.sleep(min(step, left))
-        if not was and up():
+        if link() not in (None, was):
             return
 
 

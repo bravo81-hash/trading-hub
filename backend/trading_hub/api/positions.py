@@ -23,7 +23,7 @@ LIMIT_S = 120  # one whole read: past this it has failed, says so, and the next 
 # at 16:00, so 16:13 SPX fills never reached the ONE import file (18 Dec 2026).
 AFTER_CLOSE = timedelta(hours=1)
 _busy = asyncio.Lock()
-DEAF = 2           # reads in a row without an answer before the hub hangs up and connects again
+DEAF = 2           # reads without an answer, and no good one between them, before the hub hangs up and connects again
 _unanswered = 0
 
 
@@ -46,7 +46,7 @@ async def check_now() -> dict:
             res = await answer(service.run_cycle(ib, st.settings, kv, settlement.PrintCache(st.con, st.lock)), "the whole read", LIMIT_S)
         except Exception as exc:  # noqa: BLE001  reported, not hidden
             st.fresh.failed("ibkr_positions", str(exc))
-            _unanswered = _unanswered + 1 if isinstance(exc, TimeoutError) else 0
+            _unanswered += isinstance(exc, TimeoutError)      # another error says nothing about TWS answering: only a good read clears it
             if _unanswered >= DEAF:
                 _unanswered = 0
                 await st.tws.renew()

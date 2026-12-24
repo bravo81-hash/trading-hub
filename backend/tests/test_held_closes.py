@@ -68,21 +68,50 @@ def test_only_the_missing_ones_are_asked_and_what_stays_missing_is_named(saved, 
     assert HC.refresh(st, et(24, 10), fetch) == {"asked": [], "still": []} and len(asked) == 1
 
 
-def test_pnl_is_read_as_soon_as_tws_connects_after_a_start(monkeypatch):
-    status = NS(connected=False)
+def test_a_hung_download_is_said_and_never_doubled(monkeypatch, caplog):
+    import threading
+    let_go, calls = threading.Event(), []
+
+    def hung(st):
+        calls.append(1)
+        let_go.wait(5)
+        return {"asked": ["SLV"], "still": []}
+    monkeypatch.setattr(HC, "refresh", hung)
+    monkeypatch.setattr(state, "get", lambda: None)
+    for k, v in (("EVERY_S", 0.01), ("LIMIT_S", 0.03), ("RETRY_S", 0.05)):
+        monkeypatch.setattr(HC, k, v)
+
+    async def go():
+        t = asyncio.create_task(HC.loop())
+        await asyncio.sleep(0.2)
+        during = len(calls)
+        let_go.set()
+        await asyncio.sleep(0.3)
+        t.cancel()
+        return during
+
+    assert asyncio.run(go()) == 1 and len(calls) > 1, "one request while it hangs, new ones once it has ended"
+    assert "has not answered" in caplog.text
+
+
+def test_pnl_is_read_as_soon_as_tws_connects(monkeypatch):
+    status = NS(connected=False, connected_at=None)
     monkeypatch.setattr(state, "get", lambda: NS(tws=NS(status=status)))
     monkeypatch.setattr(pnl, "CYCLE_S", 0.6)
 
-    async def waited():
-        t = asyncio.get_running_loop().time
-        a = t()
+    async def waited(**change):
+        loop = asyncio.get_running_loop()
+        a = loop.time()
+        if change:
+            loop.call_later(0.05, lambda: status.__dict__.update(change))
         await pnl._pause(0.02)
-        return t() - a
+        return loop.time() - a
 
     async def go():
-        asyncio.get_running_loop().call_later(0.05, lambda: setattr(status, "connected", True))
-        first = await waited()
-        return first, await waited()
+        return [await waited(connected=True, connected_at="a"), await waited(), await waited(connected_at="b"), await waited(connected=False)]
 
-    first, second = asyncio.run(go())
-    assert first < 0.4 and second >= 0.55, "connected all along: the usual five minutes"
+    start, steady, slept, lost = asyncio.run(go())
+    assert start < 0.4, "a hub that has just started"
+    assert steady >= 0.55, "connected all along: the usual five minutes"
+    assert slept < 0.4, "lost and made again between two looks"
+    assert lost >= 0.55, "a lost link alone is nothing to read"

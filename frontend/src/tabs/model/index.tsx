@@ -20,7 +20,7 @@ import { Ideas, Ladder, LegEditor, Start } from "./Legs";
 import Finder from "./Find";
 import { Handles, type Drag } from "./Handles";
 import { LookChart } from "./Look";
-import { addLeg, alive, best, COLOR, contractKey, deltaFlip, FIX, flipText, freeSlot, legWords, lotsThatFit, MAX, netLegs, restore, SLOTS, strikesOf, ticketsOf, undrag, type Base, type Facts, type Figures, type Head, type Held, type Idea, type Leg, type Look, type MenuItem, type Opened, type Result, type Scenario } from "./logic";
+import { addLeg, alive, best, COLOR, contractKey, deltaFlip, FIX, flipText, freeSlot, legWords, lotsThatFit, MAX, netLegs, restore, SLOTS, recent, strikesOf, ticketsOf, undrag, type Base, type Facts, type Figures, type Head, type Held, type Idea, type Leg, type Look, type MenuItem, type Opened, type Result, type Scenario } from "./logic";
 
 const RECHECK_MS = 60_000, WAIT_MS = 220;
 type Left = "ideas" | "start" | "legs" | "chain";
@@ -47,7 +47,7 @@ function Modeler({ t0, base0, shape0, pick0 }: { pick0: string | null; t0: strin
   const [days, setDays] = useState(0), [dv, setDv] = useState(0);
   const [own, setOwn] = useState<Record<string, Own>>({});   // his target, stop and date for each trade, by its legs
   // A dragged leg: the last legs that had prices, the contracts found without a bid and ask, and what to say about it (BUG-114)
-  const priced = useRef<{ on: string; legs: Leg[] } | null>(null), dragged = useRef(false), dead = useRef(new Set<string>()), [back, setBack] = useState<string | null>(null);
+  const priced = useRef<{ on: string; legs: Leg[] } | null>(null), dragged = useRef(false), dead = useRef(new Map<string, number>()), [back, setBack] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null), asked = useRef(0), first = useRef(shape0);
 
   const build = useCallback((t: string, m: MenuItem) => postJSON<{ legs: Leg[] }>("/api/modeler/build", { ticker: t, shape: m.key }).then((x): Omit<Scenario, "id"> => ({ name: m.name, shape: m.key, lots: 1, legs: x.legs })), []);
@@ -64,7 +64,7 @@ function Modeler({ t0, base0, shape0, pick0 }: { pick0: string | null; t0: strin
 
   const open = useCallback((t: string, b: string | null, fresh = false) => {
     const n = ++asked.current;
-    setOpening(true); setErr(null); setBack(null); dead.current = new Set(); dragged.current = false;
+    setOpening(true); setErr(null); setBack(null); dead.current = new Map(); dragged.current = false;
     const seen = fresh ? null : postJSON<Look>("/api/modeler/look", { ticker: t, account }).then((x) => { if (n === asked.current) setLook(x); return x; }).catch(() => null);
     if (!fresh) setLook(null);
     postJSON<Opened>("/api/modeler/open", { ticker: t, fresh }).then(async (x) => {
@@ -105,7 +105,7 @@ function Modeler({ t0, base0, shape0, pick0 }: { pick0: string | null; t0: strin
     const ask = () => postJSON<Figures>("/api/modeler/figures", JSON.parse(say)).then((x) => { if (live) {
       const r = x.scenarios.find((s) => s.id === sel), to = undrag(r, dragged.current, priced.current?.on === on ? priced.current.legs : null, legs);
       if (to) {
-        for (const c of r!.unquoted!) dead.current.add(contractKey(c));
+        for (const c of r!.unquoted!) dead.current.set(contractKey(c), Date.now());
         const c = r!.unquoted![0];
         setLegs(to); setBack(`No bid and ask for ${+c.strike.toFixed(2)}${c.right} ${day(c.expiry)}, so that leg went back.`);
         return;
@@ -155,7 +155,7 @@ function Modeler({ t0, base0, shape0, pick0 }: { pick0: string | null; t0: strin
               : left === "legs" ? <>{base && f?.base?.status === "ok" && <HeldLegs b={f.base} legs={cur?.legs ?? []} onChange={setLegs} />}<LegEditor head={head} legs={cur?.legs ?? []} quoted={f?.scenarios.find((x) => x.id === sel)?.legs ?? null} onChange={setLegs} /></>
               : <>{base && f?.base?.status === "ok" && <HeldLegs b={f.base} legs={cur?.legs ?? []} onChange={setLegs} />}<Ladder head={head} legs={cur?.legs ?? []} stamp={head.fetched_at} onChange={setLegs} onHead={(h) => setO((p) => (p ? { ...p, head: h } : p))} /></>}
           </div>
-          <Picture f={f} back={back} err={figErr} sel={sel} base={base} every={every} setEvery={setEvery} look={look} menu={o.menu} busy={!!busy} onStart={start} days={days} setDays={setDays} dv={dv} setDv={setDv} account={account} own={own} setOwn={setOwn} drag={cur?.legs.length ? { held: f?.base?.status === "ok" ? f.base.legs.map(plain) : [], legs: cur.legs, listed: (e, r) => strikesOf(head, e).filter((k) => !dead.current.has(contractKey({ expiry: e, strike: k, right: r }))), onLegs: (l) => setLegs(l, true) } : null} />
+          <Picture f={f} back={back} err={figErr} sel={sel} base={base} every={every} setEvery={setEvery} look={look} menu={o.menu} busy={!!busy} onStart={start} days={days} setDays={setDays} dv={dv} setDv={setDv} account={account} own={own} setOwn={setOwn} drag={cur?.legs.length ? { held: f?.base?.status === "ok" ? f.base.legs.map(plain) : [], legs: cur.legs, listed: (e, r) => strikesOf(head, e).filter((k) => !recent(dead.current.get(contractKey({ expiry: e, strike: k, right: r })), Date.now())), onLegs: (l) => setLegs(l, true) } : null} />
           <Compare sc={sc} f={f} sel={sel} base={base} every={every} held={o.held} idea={ideas?.rows.find((i) => FIX + i.key === cur?.shape) ?? null} demo={o.demo} account={account} head={head} onSel={setSel} own={own} />
         </>}
     </div>

@@ -90,6 +90,8 @@ export type Contract = { expiry: string; strike: number; right: string };
 /** The strikes a leg can be dragged to, for its expiry and kind. */
 export type Listed = (expiry: string, right: string) => number[];
 export const contractKey = (c: Contract) => `${c.expiry}|${+c.strike.toFixed(4)}|${c.right}`;
+/** A strike found without a bid and ask is passed over for five minutes, then tried again: a quote can come back. */
+export const recent = (at: number | undefined, now: number) => at != null && now - at < 5 * 60_000;
 /** After a drag: the legs to go back to when the new ones can't be priced, or null. `was`: the last legs that had prices.
  *  Without this the graph, and the flags on it, would be gone and the leg could not be dragged back (BUG-114). */
 export const undrag = (r: Pick<Result, "status" | "unquoted"> | undefined, dragged: boolean, was: Leg[] | null, now: Leg[]): Leg[] | null =>
