@@ -13,9 +13,10 @@ echarts.use([LineChart, BarChart, HeatmapChart, GaugeChart, ScatterChart, GridCo
 export const css = (n: string) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 export type Opt = echarts.EChartsCoreOption;
 
-let themed = false;
+let themed = "";   // the colors the theme was made with: day or night
 function theme(): string {
-  if (!themed) {
+  const now = document.documentElement.dataset.theme ?? "dark";
+  if (themed !== now) {
     const line = css("--line"), dim = css("--dim");
     echarts.registerTheme("phone", {
       color: [css("--blue"), css("--green"), css("--amber"), css("--violet"), css("--teal"), css("--red")],
@@ -28,7 +29,7 @@ function theme(): string {
       legend: { textStyle: { color: css("--muted"), fontSize: 10 }, inactiveColor: line },
       line: { symbol: "none", lineStyle: { width: 1.8 } },
     });
-    themed = true;
+    themed = now;
   }
   return "phone";
 }

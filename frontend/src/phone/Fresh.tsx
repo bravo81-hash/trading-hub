@@ -4,15 +4,17 @@ import { asOf, freshness, Part, reading } from "./asof";
 import type { J } from "./data";
 import { when } from "./h";
 import { Dot, Sheet } from "./ui";
+import { BUILD } from "./version";
 
 const Pill = ({ p }: { p: Part }) => <span className={`fpill ${p.tone}`}><Dot t={p.tone} />{p.text}</span>;
 
-export function SyncBar({ d, page, from, err, now, busy, notes, onOpen, onNotes, onRefresh, onAlerts, bell }: { d: J; page: string; from: string; err?: string; now: number; busy: boolean; notes: number; onOpen: () => void; onNotes: () => void; onAlerts: () => void; bell: boolean; onRefresh: () => void }) {
+export function SyncBar({ d, page, from, err, now, busy, notes, onOpen, onNotes, onRefresh, onAlerts, bell, day, onDay }: { d: J; page: string; from: string; err?: string; now: number; busy: boolean; notes: number; onOpen: () => void; onNotes: () => void; onAlerts: () => void; bell: boolean; day: boolean; onDay: () => void; onRefresh: () => void }) {
   const f = freshness(d, page, from, err, now);
   return (
     <div className="psync">
       <button className="fpills" onClick={onOpen} aria-label="How fresh is this?"><Pill p={f.pc} />{f.read && <Pill p={f.read} />}</button>
       <span className="spacer" />
+      <button className="syncb bell" onClick={onDay} aria-label={day ? "Night colors" : "Day colors"}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{day ? <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" /> : <><circle cx="12" cy="12" r="4.2" /><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" /></>}</svg></button>
       <button className={`syncb bell${bell ? " on" : ""}`} onClick={onAlerts} aria-label={bell ? "Alerts are on" : "Alerts are off"}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7 2.5 7h-17S6 15 6 9M10 20a2.2 2.2 0 0 0 4 0" />{!bell && <path d="M4 3l16 18" />}</svg></button>
       <button className="syncb" onClick={onNotes} aria-label="Notes for the PC">✎{notes > 0 && <b className="pbadge hot">{notes}</b>}</button>
       <button className={`syncb${busy ? " spin" : ""}`} onClick={onRefresh} aria-label="Get the newest copy">↻</button>
@@ -40,6 +42,7 @@ export function FreshSheet({ open, onClose, d, from, err, now, onRefresh }: { op
           <li><Dot t="n" /><div><b>Daily closes</b><span>{d?.market?.term?.date ? freshness(d, "ideas/market", "network", undefined, now).read?.text : "not read"}</span></div></li>
         </ul></>}
       <span className="spacer" />
+      {BUILD && <p className="dim tiny">This app was made {when(BUILD.at)} ({BUILD.sha}). It moves to a newer version by itself when you open it.</p>}
       <button className="pbtn primary grow0" onClick={() => { onRefresh(); onClose(); }}>Get the newest copy</button>
     </Sheet>
   );

@@ -287,3 +287,5 @@ textarea.pin { resize: none; }
 .oap .h, .oap .f { display: flex; gap: 8px; align-items: center; justify-content: space-between; min-width: 0; font-size: 13px; } .oap .h b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .oap .f { font-size: 12px; } .oap .l3 { display: none; }
 .plink { white-space: nowrap; }
 @media (max-width: 380px) { .psheet .al-w em { display: none; } }
+/* four buttons beside the two readings on the folded phone */
+@media (max-width: 380px) { .psync { gap: 1px; padding: 0 2px 0 6px; } .syncb { width: 28px; } .psync .fpills { gap: 3px; } .psync .fpill { padding-left: 6px; padding-right: 6px; gap: 4px; font-size: 11px; } }
