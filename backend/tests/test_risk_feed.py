@@ -24,6 +24,15 @@ def one_trades():
 ROWS = [{"account": "Margin", "trade_id": "41", "margin": 18000.0, "open_date": "03/08/2026"}]
 
 
+def test_the_held_shares_are_every_accounts_and_never_an_option():
+    """BUG-125: the loop over the accounts reused the name, so the last account's options went out as shares of the index."""
+    from types import SimpleNamespace as NS
+    ib = book()                                               # the last account holds an option; the shares sit in the first
+    ib._pos.append(NS(account="U1111111", position=100.0, avgCost=0.0, contract=NS(conId=7, symbol="SPY", secType="STK", currency="USD", multiplier="", exchange="", tradingClass="SPY")))
+    got = asyncio.run(service.run_cycle(ib, SETTINGS, None, now=NOW))["_feed"]["held"]
+    assert [(r["symbol"], r["kind"], r["qty"], r["account"]) for r in got] == [("SPY", "STK", 100.0, "MGN")]
+
+
 def cycle():
     return asyncio.run(service.run_cycle(book(), SETTINGS, None, now=NOW))
 
