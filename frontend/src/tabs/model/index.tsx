@@ -13,27 +13,26 @@ import { Graph } from "../risk/trades/TradeGraph";
 import { SHIFT_TIP, ShiftNote } from "../risk/trades/common";
 import { DraftPlan } from "../plan/Draft";
 import type { Own } from "../plan/logic";
+import { Facts0, read, slotKey, write } from "./bits";
 import { Curves, Heat, type Curve, type When } from "./Curves";
 import { Ideas, Ladder, LegEditor, Start } from "./Legs";
+import Finder from "./Find";
 import { LookChart } from "./Look";
 import { addLeg, alive, best, COLOR, deltaFlip, FIX, flipText, freeSlot, legWords, lotsThatFit, MAX, netLegs, restore, SLOTS, ticketsOf, type Base, type Facts, type Figures, type Head, type Held, type Idea, type Leg, type Look, type MenuItem, type Opened, type Result, type Scenario } from "./logic";
 
-const SOURCE = { tws: "TWS", yahoo: "Yahoo, about 15 min late", demo: "demo prices" };
 const RECHECK_MS = 60_000, WAIT_MS = 220;
-const read = (k: string): unknown => { try { return JSON.parse(localStorage.getItem(k) ?? "null"); } catch { return null; } };
-const write = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window */ } };
-const slotKey = (t: string, base: string | null) => `hub.model.${t}${base ? `.${base}` : ""}`;
 type Left = "ideas" | "start" | "legs" | "chain";
 /** One trade's plan values follow its legs: another strike is another plan. */
 const planKey = (r: Result) => `${r.lots}|${legWords(r.legs)}`;
 const usd = (v: number | null | undefined) => pnl0(v);
 
 export default function ModelTab() {
-  const { params } = useRoute();
-  return <Modeler key={`${params.t ?? ""}|${params.base ?? ""}|${params.shape ?? ""}`} t0={params.t?.toUpperCase() ?? null} base0={params.base ?? null} shape0={params.shape ?? null} />;
+  const { sub, params } = useRoute();
+  if (sub === "find") return <Finder key={params.t ?? ""} />;
+  return <Modeler key={`${params.t ?? ""}|${params.base ?? ""}|${params.shape ?? ""}|${params.pick ?? ""}`} pick0={params.pick ?? null} t0={params.t?.toUpperCase() ?? null} base0={params.base ?? null} shape0={params.shape ?? null} />;
 }
 
-function Modeler({ t0, base0, shape0 }: { t0: string | null; base0: string | null; shape0: string | null }) {
+function Modeler({ t0, base0, shape0, pick0 }: { pick0: string | null; t0: string | null; base0: string | null; shape0: string | null }) {
   const { account, refreshTick } = useHub();
   const [ticker, setTicker] = useState<string | null>(() => t0 ?? (read("hub.model.last") as string | null));
   const [typed, setTyped] = useState("");
@@ -69,7 +68,7 @@ function Modeler({ t0, base0, shape0 }: { t0: string | null; base0: string | nul
       setO(x); setTicker(x.head.ticker); write("hub.model.last", x.head.ticker);
       if (fresh) return;
       const kept = alive(x.head, restore(read(slotKey(x.head.ticker, b))));
-      setF(null); setDays(0); setDv(0); setSc(kept); setSel(kept[0]?.id ?? "A"); setLeft(b ? "ideas" : kept.length ? "legs" : "start");
+      setF(null); setDays(0); setDv(0); setSc(kept); setSel((kept.find((s) => s.id === pick0) ?? kept[0])?.id ?? "A"); setLeft(b ? "ideas" : kept.length ? "legs" : "start");
       if (b) { readIdeas(b, !kept.length, n); return; }
       const asks = first.current ? x.menu.find((m) => m.key === first.current) : undefined;
       first.current = null;
@@ -87,7 +86,7 @@ function Modeler({ t0, base0, shape0 }: { t0: string | null; base0: string | nul
       const got = await Promise.all(want.map((m) => build(x.head.ticker, m).catch(() => null)));
       if (n === asked.current) setSc(got.filter((g): g is Omit<Scenario, "id"> => !!g).map((g, i) => ({ ...g, id: SLOTS[i] })));
     }).catch((e) => { if (n === asked.current) { setErr(e.message); if (!fresh) setO(null); } }).finally(() => { if (n === asked.current) setOpening(false); });
-  }, [build, readIdeas, account]);
+  }, [build, readIdeas, account, pick0]);
   useEffect(() => { if (ticker) open(ticker, base); else input.current?.focus(); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const head = o?.head ?? null, name = head?.ticker ?? null;
@@ -145,19 +144,6 @@ function Modeler({ t0, base0, shape0 }: { t0: string | null; base0: string | nul
           <Picture f={f} err={figErr} sel={sel} base={base} every={every} setEvery={setEvery} look={look} menu={o.menu} busy={!!busy} onStart={start} days={days} setDays={setDays} dv={dv} setDv={setDv} account={account} own={own} setOwn={setOwn} />
           <Compare f={f} sel={sel} base={base} every={every} held={o.held} idea={ideas?.rows.find((i) => FIX + i.key === cur?.shape) ?? null} demo={o.demo} account={account} head={head} onSel={setSel} own={own} />
         </>}
-    </div>
-  );
-}
-
-function Facts0({ head: h }: { head: Head }) {
-  const e = h.events, old = h.source !== "tws", sh = (d: string) => day(d)?.replace(/^\w+\s/, "");
-  return (
-    <div className="md-facts num">
-      <span><b className="tk">{h.ticker}</b> <b>{num(h.spot, h.spot < 1000 ? 2 : 0)}</b></span>
-      <span title="The volatility its at-the-money options are priced at"><i>IV</i> <b>{pct(h.iv == null ? null : 100 * h.iv, false, 0) ?? <Missing why="no at-the-money quote" />}</b></span>
-      {!h.index && <span title="A trade open over earnings can gap past any stop"><i>Earnings</i> <b>{e.earnings ? sh(e.earnings) : <Missing why="date unknown: check it before you trade" />}</b></span>}
-      {e.dividend?.date && <span><i>Ex-div</i> <b>{sh(e.dividend.date)}</b></span>}
-      <span className={old ? "wa" : "muted"} title={h.why_not_tws ?? undefined}>{SOURCE[h.source]}{h.source !== "demo" && ` · ${timeET(h.fetched_at) ?? "?"}`}{h.source === "tws" && !h.open_market ? " · market shut" : ""}</span>
     </div>
   );
 }

@@ -9,7 +9,7 @@ import asyncio
 import logging
 import re
 import time
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, Body, Depends, HTTPException
 
@@ -19,6 +19,7 @@ from trading_hub.api import stage as ST  # noqa: N812
 from trading_hub.core import calendar, clock, respcache, security
 from trading_hub.modeler import chain as C
 from trading_hub.modeler import figures as F
+from trading_hub.modeler import finder
 from trading_hub.modeler import look as L
 from trading_hub.modeler import repairs as R
 from trading_hub.modeler import shapes as S
@@ -265,10 +266,11 @@ def _bars(st, t: str, S_: dict, now: datetime):
 def _aside(st, t: str, keys, account) -> dict[str, str]:
     """{shape: why} of the new trades Stage would tell him to stand aside from today."""
     from trading_hub import snapshot
-    acct, out = ST._mine({"account": account})["account"], {}
+    acct, out, snap = ST._mine({"account": account})["account"], {}, None
     for k in keys:
         try:
-            w = snapshot.entry_warning(st, "index" if C.is_index(t) else "stocks", t, k, None if acct in (None, "ALL") else acct)
+            snap = snap or snapshot.get(st)         # one reading for all of them
+            w = snapshot.entry_warning(st, "index" if C.is_index(t) else "stocks", t, k, None if acct in (None, "ALL") else acct, snap)
         except Exception:  # noqa: BLE001 - Stage asks again and says why it can't tell
             log.warning("modeler: no verdict for %s %s", t, k, exc_info=True)
             continue
@@ -302,6 +304,49 @@ async def post_repairs(body: dict = Body(...)) -> dict:
     book = _book(st)
     _ch, out, why = await repairs_of(st, book, MG._find(book, str(body.get("base") or "")), _now(book))
     return SV.jsonable({"status": "ok", "ideas": out, "why": why})
+
+
+@router.post("/find", dependencies=[Depends(security.require_token)])
+async def post_find(body: dict = Body(...)) -> dict:
+    """His view to structures: {ticker, target, by, risk, account} to the ones that make most if he is right, at most `risk` at stake."""
+    st = state.get()
+    book, t = _book(st), _ticker(body.get("ticker"))
+    now, S_ = _now(book), SV.settings_for(st.settings)
+    today = clock.us_date(now)
+    try:
+        target, risk, by = float(body["target"]), float(body["risk"]), date.fromisoformat(str(body["by"]))
+    except (KeyError, TypeError, ValueError) as exc:
+        raise HTTPException(422, "Type a price, a date and the most you would risk") from exc
+    if not today < by <= today + timedelta(days=400):
+        raise HTTPException(422, "Pick a date from tomorrow to about a year away")
+    if not M.ok(target) or not M.ok(risk) or not 20 <= risk <= 1_000_000:
+        raise HTTPException(422, "Type the most you would risk, at least $20")
+    async with _locks.setdefault(t, asyncio.Lock()):
+        chain = await _chain(st, book, t, now)
+        if not C.REACH[0] * chain["spot"] <= target <= C.REACH[1] * chain["spot"]:
+            raise HTTPException(422, f"{target:g} is too far from the {chain['spot']:g} {t} trades at now")
+        try:
+            near, later = finder.expiries(chain, by, now)
+            es = [e for e in (near, later) if e]
+            strips = [e for e in es if e not in chain["strips"] or C.old(chain, C.wants_of(chain, e, now), now)]
+            if chain["source"] == "yahoo" and strips:         # Yahoo's strikes are only known once an expiry is read
+                await _add(st, chain, [], strips, S_, now)
+                strips = []
+            extra = finder.wants(chain, es, target)
+            due = [*C.missing(chain, extra), *C.old(chain, extra, now)]
+            if strips or due:
+                await _add(st, chain, due, strips, S_, now)
+            out = await asyncio.to_thread(finder.find, chain, target, by, risk, near, later, now)
+        except S.NoShape as exc:
+            raise HTTPException(409, f"{str(exc)[0].upper()}{str(exc)[1:]}") from exc
+    keys = {r["key"] for r in out["rows"].values()}
+    if C.is_index(t):           # a stock is only asked about the account's limits; an index strategy has its own verdict, where the hub trades it
+        keys &= set(S.INDEX)
+    aside = await asyncio.to_thread(_aside, st, t, sorted(keys), body.get("account"))
+    for r in out["rows"].values():
+        r["card"], r["aside"] = r["card"] and not C.is_index(t), aside.get(r["key"])
+        r["events"] = _in_life(st, chain, r["legs"], today)
+    return SV.jsonable({"status": "ok", "demo": bool(book.get("demo")), "head": _head(st, chain, now), **out})
 
 
 async def repairs_of(st, book: dict, base: dict, now: datetime) -> tuple[dict | None, list[dict], str | None]:

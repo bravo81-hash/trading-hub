@@ -74,6 +74,7 @@ export const AREAS: Area[] = [
   { id: "ideas", label: "Ideas", key: "i", say: "What you could trade, and the market behind it.", groups: [
     { id: "model", label: "Modeler", views: [
       v("model/trade", "Modeler", "Any ticker, priced from TWS: build a trade, compare up to four, send one to Stage.", ["positions", "verdict"]),
+      v("model/find", "Trade finder", "Say where you expect a price, by when and what you'd risk: the trades that fit, best first.", ["verdict"]),
     ] },
     { id: "strategies", label: "Strategies", views: [
       v("strategy/how", "How each works", "One strategy at a time: its picture, when to use it, how it goes wrong, its plan and its test."),
@@ -184,7 +185,7 @@ export const KEYS: { key: string; at: string; label: string }[] = [
 
 // The names these pages had before 23 Dec 2026: he may still type them.
 const WAS: Record<string, string> = {
-  "strategy/how": "playbooks study desk page html app visual lab video", "strategy/compare": "desk compare timing", "strategy/fit": "strategy map router", "strategy/out": "rejected lizard condor 111 112", "model/trade": "what if scenario compare payoff risk profile",
+  "strategy/how": "playbooks study desk page html app visual lab video", "strategy/compare": "desk compare timing", "strategy/fit": "strategy map router", "strategy/out": "rejected lizard condor 111 112", "model/trade": "what if scenario compare payoff risk profile", "model/find": "optionstrat optimizer target price expect find a trade",
   "today/check": "session check verdict", "today/brief": "session brief desk heads-up", "today/trade": "session manage", "today/new": "session enter", "today/finish": "session wrap",
   "risk/graph": "risk & p&l", "risk/today": "risk & p&l", "stocks/held": "held & rolls", "risk/manage": "held & rolls roll monitor strike expiry breakeven", "market/spy": "readiness size", "index/detail": "a14 f49 fly", "positions/recon": "positions reconciliation",
 };
