@@ -31,7 +31,7 @@ export function Hedge({ d, wide }: { d: J; wide: boolean }) {
   const tile = (m: number) => { const v = 100 * b.slope[J(m)]; return <Stat key={m} k={m ? `S&P ${signed(m, "%")}` : "Now"} v={side(v)} sub={nav ? `${num(Math.abs(v) / nav, 2)}× NAV` : undefined} />; };
   const most = Math.max(4, n, Math.ceil(1.6 * sizeFor(b.slope[J(-10)], u, J(-10), 1))), tr = ok.triggers.trend, c = ok.triggers.curve, five = nav ? (100 * b.slope[J(-5)]) / nav : null;
   const names = byName(items, J(0), 99), top = Math.max(1, ...names.map((r) => Math.abs(r.v)));
-  const head = <><Pills value={acct} on={setAcct} options={["All", ...ok.accounts.map((a) => a.id)].map((a) => ({ id: a, label: a }))} /><Card><div className="stats4">{[0, -5, -10, 5].map(tile)}</div></Card></>;
+  const head = <><Pills value={acct} on={setAcct} options={["All", ...ok.accounts.map((a) => a.id)].map((a) => ({ id: a, label: a }))} /><Card><div className={wide ? "stats4 two" : "stats4"}>{[0, -5, -10, 5].map(tile)}</div></Card></>;
   const chart = <Card title="How long you are" right={<span className="dim">in US$ of the S&P</span>} grow><Chart option={option} /></Card>;
   const size = (
     <Card title={`Hedge in ${place?.id ?? MISSING}`} right={<Pills small value={String(at)} on={(v) => { setAt(Number(v)); setTyped(null); }} options={[0, -5, -10].map((m) => ({ id: String(m), label: m ? signed(m, "%") : "Now" }))} />} className="phg">
