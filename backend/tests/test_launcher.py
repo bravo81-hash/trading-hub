@@ -175,5 +175,5 @@ if [ "$2" = status ]; then cat '{link}'; elif [ {int(obeys)} = 1 ]; then : > '{l
         f.chmod(0o755)
     r = subprocess.run(["bash", str(LAUNCHER / "mac" / "uninstall.sh")], capture_output=True, text=True,
                        env={**os.environ, "HOME": str(tmp_path), "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}"})
-    assert r.returncode == 0 and "serve --https=443 off" in asked.read_text() and "STILL OPEN on the trading PC" in r.stdout
+    assert r.returncode == 0 and "serve --https=443 off" in asked.read_text(encoding="utf-8") and "STILL OPEN on the trading PC" in r.stdout
     assert ("is closed" in r.stdout and not r.stderr) if obeys else ("WARNING" in r.stderr and "127.0.0.1:8800" in r.stderr)
