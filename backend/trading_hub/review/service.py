@@ -240,8 +240,22 @@ def scoreboard_payload(db: Db, settings: dict, demo: bool = False, now=None) -> 
         J = jp.get("journal") or {}
         W, closes = SB.weekly_from_db(db, settings), None
     out = SB.payload(d, J, W, None, None, now, closes)
+    if W and not demo:      # his level belongs to his accounts: the demo's have none
+        out["fall"] = _falls(db, settings, W, now)
     return jsonable({**_meta(demo, spx="demo" if demo else ("bars_daily" if db.has_table("bars_daily") else "missing"),
                              nav="demo" if demo else ("account_daily" if W else "missing")), "status": "ok", "scoreboard": out})
+
+
+def _falls(db: Db, settings: dict, W: dict, now=None) -> dict:
+    return SB.fall_lines(SB.drawdown(W), LM.Limits(db.con, db.lock, settings).current(now), W.get("asof"), clock.us_date(now))
+
+
+def fall_payload(db: Db, settings: dict, now=None) -> dict:
+    """Each account's fall from peak against the level he set, without the rest of the scoreboard (Today reads this)."""
+    W = SB.weekly_from_db(db, settings)
+    if not W:
+        return {"status": "missing", "why": "no NAV history yet (account_daily)", "accounts": {}}
+    return jsonable({"status": "ok", "accounts": _falls(db, settings, W, now)})
 
 
 # ------------------------------------------------------------------ PV track records (G10a-d)

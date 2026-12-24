@@ -58,8 +58,9 @@ CONDITIONS = [
      "Best backdrop for premium selling: A14 / short premium at normal size."),
     ("rvx_wide", "take", "RVX 8+ pts above VIX (rich RUT premium)",
      "Favours RUT A14s over SPX."),
-    ("hv7", "take", "HV7: SPX down 2%+ and VIX 27+ today",
-     "Your HV7 entry (3:45–4:00 pm), small size: the next 5% leg down still followed often."),
+    # "note": counts in the readiness odds like the others, but is neither a caution nor an opportunity (BUG-110)
+    ("hv7", "note", "SPX down 2%+ with VIX at 27+ today",
+     "No signal to enter. HV7 buys a put BWB on such a day and showed no edge in the hub's test; the next 5% leg down still followed often."),
     ("vix_up5", "take", "VIX up 5 days in a row",
      "Usually a buying opportunity rather than a warning."),
 ]

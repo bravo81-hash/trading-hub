@@ -390,7 +390,8 @@ def _review(raw):
             "due": [pick(d, "decision", "ticker", "strategy", "why", "exit") for d in ((j.get("due") or {}).get("due") or [])[:20]],
             "streak": (j.get("due") or {}).get("streak"),
             "recent": [pick(t, "name", "ticker", "strategy", "open", "close", "pnl", "ret", "dit", "adjustments") for t in closed[:30]],
-            "drawdown": slim(sb.get("drawdown"))}
+            "drawdown": slim(sb.get("drawdown")),
+            "fall": {a: pick(x, "level", "state", "asof") for a, x in (sb.get("fall") or {}).items()}}
 
 
 def _breadth(raw):

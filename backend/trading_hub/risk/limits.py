@@ -4,6 +4,9 @@
 cases at expiry stay as limits he may still set. Each can be set per account (key `stress@MGN`), tried out first (`Limits.trial`,
 which nothing in force reads) and then kept (`Limits.keep`).
 
+25 Dec 2026: `fall@MGN` is his own fall-from-peak level per account. It is off until he types one, set on Review > Scoreboard and
+judged there (`review/scoreboard.fall_lines`), not in `evaluate`: it says how far the account is down, not what a trade may cost.
+
 Each account's open book against the A14 rule page (ids per ticker, each id's worst case against
 7.5% of NAV), against your worst-case caps (one per strategy and one on all strategies together)
 and against the stress limit (the loss on a `move` % day either way with IVs moving with it, the
@@ -27,11 +30,11 @@ from . import store  # noqa: F401  registers the risk_trades:1 migration
 
 # from: od desk/limitcfg.py:13
 STRATEGIES = ("A14", "F49")
-KEYS = tuple(f"cap:{s}" for s in STRATEGIES) + ("cap:total", "stress", "ids:A14", "trade", "crash", "id:A14", "bad:A14")
-PER_ACCOUNT = ("trade", "stress", "crash", "id:A14", "cap:A14", "cap:F49", "cap:total")
+KEYS = tuple(f"cap:{s}" for s in STRATEGIES) + ("cap:total", "stress", "ids:A14", "trade", "crash", "id:A14", "bad:A14", "fall")
+PER_ACCOUNT = ("trade", "stress", "crash", "id:A14", "cap:A14", "cap:F49", "cap:total", "fall")
 NAMES = {"trade": "one trade that goes badly", "crash": "10% crash", "id:A14": "one A14 at its worst at expiry", "bad:A14": "what a bad A14 loses, % of its margin",
          "cap:A14": "A14 worst-case cap", "cap:F49": "F49 worst-case cap", "cap:total": "cap on all strategies together",
-         "stress": "stress limit", "ids:A14": "A14 ids per ticker and account"}
+         "stress": "stress limit", "fall": "fall from peak to stop and reassess", "ids:A14": "A14 ids per ticker and account"}
 # from: od desk/a14rules.py:20 and od desk/positions.py:22 (the A14 card)
 RULES_FROM = "2026-11-02"
 STOP_NAV = 1.5
