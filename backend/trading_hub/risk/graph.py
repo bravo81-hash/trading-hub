@@ -54,7 +54,7 @@ def frame(trades: list[dict], now: datetime) -> tuple[list[float], tuple[float, 
             if be is not None and min(-2 * em, min(ks) - room) <= be <= max(2 * em, max(ks) + room):
                 ends.append(be + math.copysign(0.02, be))
     lo, hi = max(lo, -min(ends)), max(hi, max(ends))
-    lo = min(lo, 0.9)
+    lo, hi = min(max(lo, 0.35 * hi), 0.9), max(hi, 0.35 * lo)      # never all on one side: a diagonal days from its expiry still shows some upside
     return axis(lo, hi, {*ks, -WORST_IN * trades[0]["beta"], WORST_IN * trades[0]["beta"]}), (lo, hi)
 
 
@@ -113,9 +113,12 @@ def trade_graph(trade: dict, now: datetime, days: float = 0, dv: float = 0.0, rn
         xs, view, within = [x / t["beta"] for x in at_], [t["spot"] * (1 - lo), t["spot"] * (1 + hi)], WORST_IN
     else:
         xs, view, within = xs_pct(rng, n), None, None
-    c = curves(t, xs, now, days, dv)
-    return {"id": t.get("id"), "status": "ok", "model": True, "xs": xs, "spot": t["spot"], "steps": steps(t, xs, now, dv, within=within),
-            "levels": [t["spot"] * (1 + x * t["beta"]) for x in xs], **({"view": view} if view else {}), **c,
+    c, st = curves(t, xs, now, days, dv), steps(t, xs, now, dv, within=within)
+    if view:      # to the cent: twice the points should not mean twice the reading
+        c, st = {k: [round(y, 2) for y in v] for k, v in c.items()}, [{**s, "ys": [round(y, 2) for y in s["ys"]]} for s in st]
+        xs = [round(x, 8) for x in xs]
+    return {"id": t.get("id"), "status": "ok", "model": True, "xs": xs, "spot": t["spot"], "steps": st,
+            "levels": [round(t["spot"] * (1 + x * t["beta"]), 4) for x in xs], **({"view": view} if view else {}), **c,
             "worst": {k: _worst(c[k], xs, within) for k in ("today", "dated", "expiry")},
             "at": min(now + timedelta(days=days), t["first_exp"]).isoformat(),
             "greeks": greeks(t, now), "trade": _public(t, now)}

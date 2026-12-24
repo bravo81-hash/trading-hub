@@ -34,6 +34,13 @@ def test_it_opens_on_every_strike_and_breakeven_and_runs_on_past_them(t):
     assert g["levels"][5] == pytest.approx(t["spot"] * (1 + g["xs"][5] * g["trade"]["beta"]))
 
 
+def test_neither_side_is_squeezed_away():
+    near = trade("XYZ", 100.0, (1, 82, "C", "2027-06-18", 20.0, .3), (-1, 101, "C", "2026-12-04", 1.0, .25))
+    g = graph.trade_graph(near, NOW, rng=None)
+    left, right = 100 - g["view"][0], g["view"][1] - 100
+    assert left > 18 and right >= .34 * left
+
+
 def test_a_short_puts_breakeven_below_its_strike_is_on_screen():
     assert graph.trade_graph(PUT, NOW, rng=None)["view"][0] < 89
 
