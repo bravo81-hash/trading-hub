@@ -9,13 +9,13 @@
   --blue-bg: rgba(88,166,255,.15); --teal-bg: rgba(57,197,187,.15); --sel-bg: rgba(88,166,255,.08); --stage-bg: rgba(227,165,53,.08);
   color-scheme: dark;
 }
-/* 24 Dec 2026: softer, he found the white one too bright. Nothing is white; the brightest surface is a warm light grey. */
+/* 24 Dec 2026: softer, he found the white one too bright. Nothing is white; the brightest surface is a warm sand tone ("make it even warmer"). */
 :root[data-theme="light"] {
-  --bg: #d9d8d3; --panel: #e8e7e3; --panel2: #dfded9; --line: #bdbcb5; --line2: #d2d1cb;
-  --text: #26282b; --muted: #494c50; --dim: #56595d; --red-text: #8f0c21; --on-red: #ffffff;
+  --bg: #ddd2bd; --panel: #ece4d4; --panel2: #e3d9c6; --line: #c3b69d; --line2: #d6cbb6;
+  --text: #2b2620; --muted: #51493e; --dim: #5e5548; --red-text: #8f0c21; --on-red: #ffffff;
   --green: #11622a; --red: #b01c29; --amber: #774e00; --blue: #0757b0; --violet: #6b3cc4; --teal: #125f65;
-  --bar: #e1e0db; --side: #e4e3df; --track: #c8c7c0; --neutral: #d6d5cf; --hover: #e0dfda; --code: #dfded9; --code-text: #26282b;
-  --green-bg: rgba(17,98,42,.13); --red-bg: rgba(176,28,41,.12); --amber-bg: rgba(140,92,0,.15);
+  --bar: #e5dcca; --side: #e8dfce; --track: #cec2ab; --neutral: #dacfba; --hover: #e3d9c5; --code: #e3d9c6; --code-text: #2b2620;
+  --green-bg: rgba(17,98,42,.13); --red-bg: rgba(176,28,41,.12); --amber-bg: rgba(168,98,0,.19);
   --blue-bg: rgba(7,87,176,.12); --teal-bg: rgba(18,95,101,.13); --sel-bg: rgba(7,87,176,.08); --stage-bg: rgba(140,92,0,.10);
   color-scheme: light;
 }
