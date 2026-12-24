@@ -420,6 +420,7 @@ Severity: **High** = can show wrong numbers or wrong trade info; **Med** = wrong
 | BUG-84 | High | frontend `phone/` (24 Dec 2026, fixed) | `Alerts.tsx` beside `alerts.ts`: the same import on Windows, so PR 153 did not build on the PC. Renamed, and a test refuses names that differ only by capitals. |
 | BUG-85 | Medium | hub `stocks/exits.py` (`Peers.top`), `stocks/trade_stand.py` (24 Dec 2026, fixed) | Finding the scanned stocks most like each holding took 3.6 s on the PC about once a minute, and whichever of Manage, Trade plans or Exit orders came next waited for it. One array sum now, the same answer. |
 | BUG-86 | Low | hub `story/extremes.py` (24 Dec 2026, fixed) | A price read overnight could stand as a trade's best or worst. It is still shown as the P&L now, and counts only in the session, past its first 15 minutes. |
+| BUG-87 | Low | hub `core/tws.py`, `staging/runner.py` (24 Dec 2026, fixed) | After a move to the other computer's TWS the first connection always failed ("Peer closed connection during the handshake") and the next came half a minute later: ib_async took the end of the old socket for a refusal by the new TWS. The hub and staging now wait until the old socket is closed (`let_go`). |
 
 ### Security notes (not bugs in logic, but need action)
 

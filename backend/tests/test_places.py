@@ -140,6 +140,44 @@ def test_it_moves_when_he_logs_in_on_the_pc_and_back(make):
     asyncio.run(go())
 
 
+def test_the_first_try_after_a_move_works_on_a_real_socket():
+    """BUG-87, seen on his Mac 24 Dec: the end of the old connection was taken for a refusal by the next TWS."""
+    ib_async = pytest.importorskip("ib_async")
+
+    async def tws_program(r, w):
+        def say(body):
+            w.write(len(body).to_bytes(4, "big") + body)
+        try:
+            await r.readexactly(4)
+            await r.readexactly(int.from_bytes(await r.readexactly(4), "big"))
+            say(b"226\x0020261224 22:18:16 AEDT\0")
+            await r.readexactly(int.from_bytes(await r.readexactly(4), "big"))
+            say((209).to_bytes(4, "big") + b"\x08\x01")          # next order id 1, as protobuf
+            say((215).to_bytes(4, "big") + b"\x0a\x03DU1")       # the accounts
+            await r.read()
+        except asyncio.IncompleteReadError:
+            pass
+        finally:
+            w.close()
+
+    async def go():
+        servers = [await asyncio.start_server(tws_program, "127.0.0.1", 0) for _ in range(2)]
+        a, b = (s.sockets[0].getsockname()[1] for s in servers)
+        ib = ib_async.IB()
+        await ib.client.connectAsync("127.0.0.1", a, 150, 5)
+        ib.disconnect()
+        with pytest.raises(Exception, match="handshake"):        # why let_go is there; when ib_async mends it, this line goes
+            await ib.client.connectAsync("127.0.0.1", b, 150, 5)
+        await tws.let_go(ib)
+        for port in (a, b, a):
+            await ib.client.connectAsync("127.0.0.1", port, 150, 5)
+            assert ib.client.isReady()
+            await tws.let_go(ib)
+        for s in servers:
+            s.close()
+    asyncio.run(go())
+
+
 def test_a_taken_login_is_noticed_without_a_lost_connection(make):
     async def go():
         w = World({"pc", "127.0.0.1"}, "pc")

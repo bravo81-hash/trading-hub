@@ -9,7 +9,7 @@ Bhavik's choice, 24 Dec 2026. One hub and one database, on the Mac, running all 
 | The hub reads from, and stages into | TWS on the PC | TWS on the Mac |
 | He looks at it | in the PC's browser | through remote access, or on the phone |
 
-When he logs in on the PC, IBKR ends the Mac's login. The hub notices within about a minute and moves over. After trading he logs the Mac's TWS in again. Orders staged but not transmitted stay in the TWS they were sent to, and TWS removes them when the hub moves, so transmit or cancel them before you change computers.
+When he logs in on the PC, IBKR ends the Mac's login. The hub notices and moves over by itself, within about two minutes. After trading he logs the Mac's TWS in again. Orders staged but not transmitted stay in the TWS they were sent to, and TWS removes them when the hub moves, so transmit or cancel them before you change computers.
 
 ## What protects it
 
@@ -39,7 +39,7 @@ Nothing on the PC changes until step 6.
    ```
 
    Then `tailscale serve --bg 8800`.
-6. **PC, on the day he moves:** switch the phone copy off in System → Phone (only one hub may send it), close the PC's hub and staging, run `tailscale serve --bg --tcp 17496 tcp://localhost:7496`, and put `https://<mac>.<tailnet>.ts.net` in `launcher/mac-hub.txt`. The desktop button and the launcher now open the Mac's hub, and each new ONE report in Downloads or Documents is sent to it within a minute.
+6. **PC, on the day he moves:** switch the phone copy off in System → Phone (only one hub may send it), close the PC's hub and staging, run `tailscale serve --bg --tcp 17496 tcp://127.0.0.1:7496` (with `localhost` TWS asked him to accept each connection), check that 127.0.0.1 is under Trusted IPs in TWS's API settings, and put `https://<mac>.<tailnet>.ts.net` in `launcher/mac-hub.txt`. The desktop button and the launcher now open the Mac's hub, and each new ONE report in Downloads or Documents is sent to it within a minute.
 
 **Going back:** delete `launcher/mac-hub.txt` on the PC and stop the Mac's hub with `launcher/mac/uninstall.sh`. The PC's own hub is still there, with its data from the day of the move. Two hubs never run on the same TWS: both use client IDs 50 and 77, and TWS refuses the second.
 
@@ -52,4 +52,6 @@ Nothing on the PC changes until step 6.
 
 ## Checked and not checked
 
-The tests and the installer run on a real Mac in the automatic checks. Not checked until it is set up: two real TWS programs on one login, and the private link between his two computers.
+The tests and the installer run on a real Mac in the automatic checks. Tried on his own computers on 24 Dec 2026 with an empty hub and staging off: the page opened on the PC over the private link, and other logins, made-up names and a faked login were refused; the hub read the PC's TWS, followed his login to the Mac and back by itself, and read all positions each time. It was without TWS for 2:45 and 2:08 minutes, part of it BUG-87, fixed since. TWS said only error 1100 when its login went.
+
+Not checked until the move: staging into the PC's TWS from the Mac, ONE's report sent by the launcher, and the move of the real data.

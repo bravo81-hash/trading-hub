@@ -47,6 +47,7 @@ SETTLE_S = 2.0       # TWS says within a moment of connecting that it is out of 
 PROOF_S = 10.0       # one daily bar of SPX: only a TWS that holds the login can fetch it
 AWAY_S = 45.0        # out of touch this long before another place is tried
 RETRY_PLACE_S = 120.0  # a place that answered but isn't logged in is left alone this long
+CLOSE_S = 2.0        # how long the end of an old connection may take
 AGO_S = 120          # `where()`: how old the hub's word may be
 LOST = {1100, 2110}
 TAKEN = 10197        # "No market data during competing live session"
@@ -117,6 +118,20 @@ async def reach(p: Place, timeout: float = REACH_S) -> bool:
         return False
     w.close()
     return True
+
+
+async def let_go(ib: Any, timeout: float = CLOSE_S) -> None:
+    """Disconnect, and wait until the socket is really closed. ib_async takes the end of the old socket for a refusal by
+    the next TWS ("Peer closed connection during the handshake") when the same IB connects again at once (BUG-87)."""
+    ib.disconnect()
+    conn = getattr(getattr(ib, "client", None), "conn", None)
+    for last in (False, True):
+        end = asyncio.get_running_loop().time() + timeout
+        while getattr(conn, "transport", None) is not None and asyncio.get_running_loop().time() < end:
+            await asyncio.sleep(0.02)
+        if (t := getattr(conn, "transport", None)) is None or last:
+            return
+        t.abort()                # the other computer went away without a word: don't wait for its goodbye
 
 
 def _taken(code: int, msg: str) -> bool:
@@ -241,8 +256,8 @@ class TwsService:
         log.warning("TWS: moving from %s to %s", self.place.name, p.name)
         self._moving = True
         try:
-            if self.ib is not None and self._is_connected():
-                self.ib.disconnect()
+            if self.ib is not None:
+                await let_go(self.ib)
         finally:
             self._moving = False
         self.status.connected = False

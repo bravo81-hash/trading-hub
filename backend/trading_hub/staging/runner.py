@@ -16,7 +16,7 @@ from typing import Any, Callable
 
 from trading_hub import config, tickets
 from trading_hub.core import clock, db
-from trading_hub.core.tws import Place, places, port_mode, where
+from trading_hub.core.tws import Place, let_go, places, port_mode, where
 
 from . import orders
 
@@ -374,7 +374,7 @@ async def run(settings: dict | None = None, con=None, ib_factory: Callable[[], A
         ttl = tickets.ttl_min(settings)[2]
         try:
             if many:
-                place = follow_hub(ib, con, all_places, place)
+                place = await follow_hub(ib, con, all_places, place)
             await _pass(ib, con, settings, place, many, cid, tws, bad_settings + (f" · {ttl}" if ttl else "") + broke, reload)
             broke = ""
         except Exception as e:  # noqa: BLE001  nothing may end the process (a busy database, a bad setting): TWS would delete the staged orders
@@ -387,7 +387,7 @@ async def run(settings: dict | None = None, con=None, ib_factory: Callable[[], A
     return "stopped"
 
 
-def follow_hub(ib, con, all_places: list[Place], now: Place | None) -> Place | None:
+async def follow_hub(ib, con, all_places: list[Place], now: Place | None) -> Place | None:
     """With TWS on two computers: the TWS the hub reads from is the one that holds his login, so orders are staged there and
     nowhere else. The hub silent (a restart): stay where we are, or wait. Moving ends the connection, and TWS then removes
     orders he had not transmitted: those sat in a TWS whose login has gone to the other computer, and `note_drop` says so."""
@@ -396,7 +396,7 @@ def follow_hub(ib, con, all_places: list[Place], now: Place | None) -> Place | N
         return now
     if ib.isConnected():
         log.warning("staging moves to TWS on %s", want.name)
-        ib.disconnect()
+        await let_go(ib)
     return want
 
 
