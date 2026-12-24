@@ -5,13 +5,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export type J = any;
 export type Pair = { r: string; t: string; k: string };
-export type Note = { id: string; kind: "note" | "watch" | "flag"; text: string; ref?: string; tag?: string; created: string };
+export type Note = { id: string; kind: "note" | "watch" | "flag" | "alerts"; text: string; ref?: string; tag?: string; created: string };
 
 const CFG = "hubPhone.pair", SNAP = "hubPhone.snap", ETAG = "hubPhone.etag", QUEUE = "hubPhone.queue", SENT = "hubPhone.sent";
 const AAD = new TextEncoder().encode("hub-phone/1");
 const API = "https://api.github.com";
 
-function b64urlToBytes(s: string): Uint8Array {
+export function b64urlToBytes(s: string): Uint8Array {
   s = s.replace(/-/g, "+").replace(/_/g, "/");
   while (s.length % 4) s += "=";
   return Uint8Array.from(atob(s), (c) => c.charCodeAt(0));

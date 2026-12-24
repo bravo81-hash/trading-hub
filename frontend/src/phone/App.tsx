@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Alerts } from "./Alerts";
+import { asked, can, repair, standing } from "./alerts";
 import { Book, BOOK } from "./Book";
 import { enqueue, fetchSnapshot, flush, J, newNote, Note, Pair, queued, sentLocal, takePairing, unpair } from "./data";
 import { demo } from "./demo";
@@ -29,6 +31,15 @@ function lastScreen(): Screen {
   return SCREENS.some((x) => x.id === s) ? (s as Screen) : "today";
 }
 
+/** The trade an alert was about, when a tap on it opened the app. */
+function takeTrade(): string | null {
+  const m = location.hash.match(/trade=([^&]+)/);
+  if (!m) return null;
+  history.replaceState(null, "", location.pathname + location.search);
+  localStorage.setItem("hubPhone.sub.book", "trades"); localStorage.setItem("hubPhone.screen", "book");
+  try { return decodeURIComponent(m[1]); } catch { return null; }
+}
+
 function useWide(): boolean {
   const q = "(min-width: 600px)";
   const [w, setW] = useState(() => matchMedia(q).matches);
@@ -46,12 +57,14 @@ export function App() {
   const [from, setFrom] = useState<"network" | "cache" | "demo">("demo");
   const [err, setErr] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
+  const [trade, setTrade] = useState<string | null>(takeTrade);
   const [screen, setScreen] = useState<Screen>(lastScreen);
   const [nonce, setNonce] = useState(0);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [notes, setNotes] = useState(false);
   const [q, setQ] = useState<Note[]>(queued);
   const [fresh, setFresh] = useState(false);
+  const [bell, setBell] = useState(false);
   const wide = useWide();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t); }, []);
@@ -66,6 +79,7 @@ export function App() {
       await flush(pair);
       setQ(queued());
       const r = await fetchSnapshot(pair);
+      if (r.from === "network") repair(r.data?.push).then((again) => { if (again) flush(pair); }).catch(() => undefined);
       setData(r.data); setFrom(r.from); setErr(r.error); setNow(Date.now());
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
@@ -83,10 +97,17 @@ export function App() {
   }, [load]);
 
   const go = (s: string, sub?: string) => {
+    setTrade(null);
     if (sub) localStorage.setItem(`hubPhone.sub.${s}`, sub);
     localStorage.setItem("hubPhone.screen", s);
     setScreen(s as Screen); setNonce((n) => n + 1);
   };
+  const openTrade = (id: string) => { setBell(false); setNotes(false); setFresh(false); setDraft(null); go("book", "trades"); setTrade(id); };
+  useEffect(() => {
+    const on = (e: MessageEvent) => { if (e.data?.trade) { openTrade(String(e.data.trade)); load(); } };
+    navigator.serviceWorker?.addEventListener("message", on);
+    return () => navigator.serviceWorker?.removeEventListener("message", on);
+  }, [load]); // eslint-disable-line react-hooks/exhaustive-deps
   const onNote = (ref: string, kind: Note["kind"] = "note") => setDraft({ kind, ref });
   const send = async (n: { kind: Note["kind"]; text: string; ref?: string; tag?: string }) => {
     setDraft(null);
@@ -99,14 +120,16 @@ export function App() {
 
   const [tried, setTried] = useState<Set<string>>(new Set());   // flags tried on the demo data: they go nowhere
   const flagged = useMemo(() => new Set([...flags(data, q, sentLocal()), ...tried]), [data, q, tried]);
-  const waiting = q.length + arr(data?.inbox).filter((n) => !n.done_at).length;
+  const waiting = q.filter((n) => n.kind !== "alerts").length + arr(data?.inbox).filter((n) => !n.done_at).length;
+
+  const alertsOn = !!standing(data?.push, pair ? asked() : null).cfg?.on && (!pair || can() === "yes");
 
   if (!data) return <div className="pboot">Opening…</div>;
   const props = { d: data, wide, onNote, flagged }, lost = from === "demo" ? null : lostLine(data, page);
   const body = (
     <main key={`${screen}-${nonce}`} className="pmain">
       {screen === "today" && <Today {...props} go={go} />}
-      {screen === "book" && <Book {...props} />}
+      {screen === "book" && <Book {...props} open={trade} />}
       {screen === "ideas" && <Ideas {...props} />}
       {screen === "review" && <Review d={data} wide={wide} />}
     </main>
@@ -122,13 +145,14 @@ export function App() {
     <div className={`papp ${wide ? "wide" : "narrow"}`}>
       {wide && nav}
       <div className="pcol">
-        <SyncBar d={data} page={page} from={from} err={err} now={now} busy={busy} notes={waiting} onOpen={() => setFresh(true)} onNotes={() => setNotes(true)} onRefresh={load} />
+        <SyncBar d={data} page={page} from={from} err={err} now={now} busy={busy} notes={waiting} onOpen={() => setFresh(true)} onNotes={() => setNotes(true)} onRefresh={load} onAlerts={() => setBell(true)} bell={alertsOn} />
         {lost && <button className="plost" onClick={() => setFresh(true)}>{lost}</button>}
         {body}
       </div>
       {!wide && nav}
       <Sheet open={!!draft} onClose={() => setDraft(null)} title={draft?.kind === "flag" ? "Flag for the last hour" : "New note for the PC"}>{draft && <Compose draft={draft} onSend={send} demo={!pair} />}</Sheet>
       <FreshSheet open={fresh} onClose={() => setFresh(false)} d={data} from={from} err={err} now={now} onRefresh={load} />
+      <Sheet open={bell} onClose={() => setBell(false)} title="Alerts on this phone"><Alerts d={data} paired={!!pair} onTrade={openTrade} onSent={async () => { await flush(pair); setQ(queued()); }} /></Sheet>
       <Sheet open={notes} onClose={() => setNotes(false)} title="Notes for the PC">
         <button className="pbtn primary grow0" onClick={() => setDraft({ kind: "note" })}>+ New note</button>
         <NoteList d={data} queued={q} sent={sentLocal()} />

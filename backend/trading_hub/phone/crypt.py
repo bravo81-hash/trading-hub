@@ -14,7 +14,7 @@ from trading_hub import config
 
 log = logging.getLogger(__name__)
 SERVICE = "trading-hub"
-NAMES = ("phone_key", "phone_github", "flex_token")   # flex_token: the IBKR statement token (pnl/flex.py)
+NAMES = ("phone_key", "phone_github", "phone_push", "flex_token")   # phone_push: signs alerts (push.py); flex_token: the IBKR statement token (pnl/flex.py)
 
 
 def _file():

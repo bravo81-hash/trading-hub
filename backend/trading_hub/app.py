@@ -63,6 +63,7 @@ async def lifespan(_: FastAPI):
               loop.create_task(index_api.auto_loop()),  # live Index board in market hours
               loop.create_task(signals_loop.loop(st)),  # I6 signal and fill log
               loop.create_task(phone_api.service.loop()),  # phone companion sync (off until set up)
+              loop.create_task(phone_api.alerts.loop()),  # phone alerts at target, stop and exit date (off until he turns them on)
               loop.create_task(ahead_api.loop())]  # ideas worked out ahead, for the phone
     if st.tws:  # surface recorder (E2, 15:40 ET) only runs when TWS is enabled
         cycles.append(loop.create_task(market_service.recorder_loop(st)))

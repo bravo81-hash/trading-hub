@@ -97,6 +97,9 @@ def store_note(n: dict) -> bool:
     """One decrypted phone note into the table. Unknown kinds and over-long text are refused (the phone is untrusted
     input: it can only leave notes, never change anything else)."""
     kind = str(n.get("kind") or "")
+    if kind == "alerts":            # his alert switches and the phone's push address, not a note to read
+        from . import alerts
+        return alerts.take(n)
     if kind not in KINDS or not n.get("id"):
         return False
     row = (str(n["id"])[:64], kind, str(n.get("text") or "")[:2000], str(n.get("ref") or "")[:80] or None,
@@ -303,6 +306,17 @@ def collect() -> dict:
     return raw
 
 
+def _alerts() -> dict:
+    """What the phone's Alerts page needs: the key that lets it take the hub's messages, his switches, and what was sent."""
+    from . import alerts, push
+    try:
+        v = alerts.view()
+        return {"key": push.public_key(), "cfg": v["cfg"], "known": [p["id"] for p in v["phones"]], "recent": v["recent"][:12]}
+    except Exception as e:  # noqa: BLE001 - the copy goes out without it, and says so
+        log.exception("phone: alerts not read")
+        return {"why": f"the hub could not read them ({type(e).__name__})"}
+
+
 def build() -> dict:
     """The phone copy, scrubbed and checked for leaks. Raises ValueError when the leak gate fails."""
     from trading_hub.system.scrub import leaks, scrubber
@@ -313,7 +327,9 @@ def build() -> dict:
     except Exception as e:  # noqa: BLE001 - the notes are the least of the copy: positions still go out
         log.exception("phone: notes not read")
         notes, raw["_lost"] = [], {**(raw.get("_lost") or {}), "inbox": f"the hub could not read its notes ({type(e).__name__})"}
-    data = scrubber(st.settings)(payload.shape(raw, notes))
+    shaped = payload.shape(raw, notes)
+    shaped["push"] = _alerts()
+    data = scrubber(st.settings)(shaped)
     bad = leaks(json.dumps(data, default=str), st.settings)
     if bad:
         raise ValueError(f"phone copy not sent: it still holds {', '.join(bad)}")
@@ -398,6 +414,8 @@ def pair_link() -> dict:
 
 
 def rotate_key() -> None:
-    """New key: the phone must be paired again (old notes it hasn't sent can't be read)."""
+    """New key: the phone must be paired again (old notes it hasn't sent can't be read), and asks for alerts again."""
+    from . import alerts
+    alerts.forget()
     crypt.secret_set("phone_key", crypt.new_key())
     status["last_hash"] = None

@@ -277,3 +277,4 @@ textarea.pin { resize: none; }
 .zm-b { opacity: 0.85; gap: 6px; }
 .zm-b button { min-width: 36px; height: 28px; font-size: 16px; border-radius: 8px; }
 .zm-b .zm-home { font-size: 12px; padding: 0 10px; }
+.syncb.bell { display: grid; place-items: center; } .syncb.bell.on { color: var(--green); } .psheet .al { gap: 10px; } .psheet .hb-k { gap: 6px 10px; font-size: 11px; } .psheet .al-h .muted { white-space: nowrap; font-size: 12px; } .psheet .al-h select { padding: 5px 6px; font-size: 14px; } .psheet .al h4 { margin: 2px 0 0; font-size: 12.5px; } .al .ppaged { min-height: 60px; }

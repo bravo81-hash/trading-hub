@@ -129,6 +129,7 @@ export const AREAS: Area[] = [
       v("system/sources", "Data sources", "Every source, its date and its last error."),
       v("system/settings", "Settings", "Accounts, limits and what the hub does by itself."),
       v("system/phone", "Phone", "Pair the phone and read its notes."),
+      v("system/alerts", "Phone alerts", "When the hub may write to your phone, and about what."),
       v("system/sharing", "Sharing", "The e-mail report and the offline file."),
       v("system/guide", "Guide", "What each screen is for and the daily routine."),
     ] },
