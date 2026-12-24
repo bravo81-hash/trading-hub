@@ -118,6 +118,7 @@ def test_the_trend_light_needs_one_percent_either_way():
     assert not on(99.5)["on"] and on(98.0)["on"] and on(98.0, 100.5)["on"] and not on(98.0, 101.5)["on"]
     t = on(98.0, 99.9)
     assert t["since"] == sorted(history(98.0, 99.9))[-2] and t["line"] < t["avg"] < t["back"] and len(t["hist"]) <= 130
+    assert t["hist"][-1][:2] == [sorted(history(98.0, 99.9))[-1], 99.9]   # a short history still draws, each close on its own day
     assert exposure.triggers(history(98.0), 97.0, None, NOW)["trend"]["px"] == 97.0
 
 
@@ -150,5 +151,5 @@ def test_the_phone_gets_the_same_figures_and_a_missing_view_stays_missing():
     raw = {**r, "triggers": exposure.triggers(history(98.0), None, None, NOW), "level": {"value": 1.5, "own": False}}
     x = payload.shape({"risk/exposure": raw})["exposure"]
     assert x["items"][0]["slope"] == r["items"][0]["slope"] and x["moves"] == r["moves"] and x["accounts"][1]["smsf"] and x["margin"]["MES"] == exposure.MARGIN["MES"]
-    assert x["triggers"]["trend"]["on"] and x["triggers"]["trend"]["hist"][-1][0] > "2026-11" and "on" not in x["triggers"]["curve"]
+    assert x["triggers"]["trend"]["on"] and x["triggers"]["trend"]["hist"][-1][0] == max(history(98.0)) and "on" not in x["triggers"]["curve"]
     assert payload.shape({"risk/exposure": {"status": "missing", "why": "no marks"}})["exposure"].get("status") != "ok"

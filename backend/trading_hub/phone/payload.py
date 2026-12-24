@@ -471,7 +471,7 @@ def _exposure(raw):
     return {**pick(x, "why", "status", "spx", "spy", "put_why", "margin", "share_margin", "beta_guessed", "level"), "moves": x.get("moves") or [], "put": x.get("put"),
             "items": [{**pick(i, "id", "name", "account", "underlying", "beta", "corr"), "pnl": i.get("pnl"), "slope": i.get("slope")} for i in x.get("items") or []],
             "accounts": [pick(a, "id", "smsf", "nav", "excess") for a in x.get("accounts") or []], "skipped": [pick(s, "name", "account", "why") for s in x.get("skipped") or []],
-            "triggers": {"trend": {**pick(tr, "why", "on", "since", "avg", "line", "back", "px", "asof"), "hist": [[p[0], rnd(p[1]), rnd(p[2])] for p in (tr.get("hist") or [])[-120::2]]},
+            "triggers": {"trend": {**pick(tr, "why", "on", "since", "avg", "line", "back", "px", "asof"), "hist": [[p[0], rnd(p[1]), rnd(p[2])] for p in (tr.get("hist") or [])[::-1][:120:2][::-1]]},
                          "curve": pick(t.get("curve"), "why", "on", "term", "asof", "src")}}
 
 

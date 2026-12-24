@@ -128,7 +128,7 @@ def triggers(spx: dict[str, float], live: float | None, term: dict | None, now: 
         px = live if ok(live) else float(c[-1])
         (on, at), line = latch(c, avg), float(avg[-1])
         trend = {"on": on, "since": days[TREND_N - 1 + at], "avg": line, "line": line * (1 - BAND), "back": line * (1 + BAND), "px": px, "asof": days[-1],
-                 "hist": [[d, round(float(x), 1), round(float(y), 1)] for d, x, y in zip(days[-130:], c[-130:], avg[-130:], strict=False)] if len(c) >= 130 else []}
+                 "hist": [[d, round(float(x), 1), round(float(y), 1)] for d, x, y in zip(days[TREND_N - 1:][-130:], c[-130:], avg[-130:], strict=True)]}
     return {"trend": trend, "curve": {"on": term["term"] > 1, **term} if term else {"why": "no VIX and VIX3M reading of the same day"}}
 
 

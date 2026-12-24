@@ -42,7 +42,8 @@ export function Hedge({ d, wide }: { d: J; wide: boolean }) {
     </Card>);
   const light = (on: boolean | undefined, name: string, say: string) => <div className="phg-l" key={name}><Chip t={on == null ? "n" : on ? "act" : "ok"}>{on == null ? "?" : on ? "on" : "off"}</Chip><div><b>{name}</b><span className="dim tiny">{say}</span></div></div>;
   const foot = (
-    <Card grow title={<Pills small value={low} on={setLow} options={[{ id: "who", label: "Who makes it" }, { id: "when", label: "When to hedge" }]} />}>
+    // On the small screen the lights take the height they need and the chart above gives way; the name list keeps paging by swipe.
+    <Card grow={wide || low === "who"} title={<Pills small value={low} on={setLow} options={[{ id: "who", label: "Who makes it" }, { id: "when", label: "When to hedge" }]} />}>
       {low === "who" ? <Paged items={names} rowH={25} gap={3} empty="Nothing here." render={(r) => <div key={r.u} className="walkr num"><span>{r.u}</span><span className="bar mid"><i style={{ [r.v >= 0 ? "left" : "right"]: "50%", width: `${(50 * Math.abs(r.v)) / top}%`, background: css("--blue") }} /></span><b>{usd(100 * r.v)}</b></div>} />
         : <div className="phg-w">{light(tr.on, "S&P under its 200-day average", tr.why ?? (tr.on ? `since ${day(tr.since)}, off at a close over ${num(tr.back)}` : `turns on at a close under ${num(tr.line)}`))}
           {light(c.on, "VIX over VIX3M", c.why ?? `${num(c.term, 3)}, a warning only`)}
