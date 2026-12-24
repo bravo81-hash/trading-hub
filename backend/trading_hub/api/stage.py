@@ -238,8 +238,9 @@ def _fits(st, body: dict, prices: dict) -> list[dict]:
     try:
         ticket = badday.of_ticket(body, [q.get("mid") for q in prices.get("legs") or []], _spot(st, book, str(body.get("symbol") or "").strip().upper()), now)
         most = body.get("max_loss")
-        if isinstance(most, (int, float)) and not isinstance(most, bool) and (own := _worst(body, prices)) is not None:
-            most = max(abs(float(most)), own)       # the page's own figure can't make a trade look smaller than its legs say
+        if isinstance(most, (int, float)) and not isinstance(most, bool):
+            own = _worst(body, prices)              # the page's own figure can't make a trade look smaller than its legs say, nor stand in for them
+            most = None if own is None else max(abs(float(most)), own)
         return badday.headroom(book.get("trades") or [], ticket, float(most) if isinstance(most, (int, float)) and not isinstance(most, bool) else None,
                                limits.navs_usd(book.get("margins")).get(acct), acct, cur["values"], lm.trial_values(), now, book.get("smiles"), cur["move"])
     except (KeyError, TypeError, ValueError):   # a leg that can't be read: the Legs line, or `create`, says so
