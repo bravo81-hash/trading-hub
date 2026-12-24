@@ -48,6 +48,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .stage.on { background: var(--amber-bg); }
 .gear { margin-left: 10px; color: var(--muted); font-size: 16px; }
 .chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.chip.on { border-color: var(--blue); background: var(--blue-bg); }
 .chip.warn { border-color: var(--amber); color: var(--amber); }
 .chip.bad { border-color: var(--red); color: var(--red); }
 /* Unconfirmed-close warning: 13px on the 11.5px status bar, red fill for contrast; short label, detail in the tip. */

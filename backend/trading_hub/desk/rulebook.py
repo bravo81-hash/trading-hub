@@ -278,6 +278,7 @@ def macro_rules() -> list[dict]:
 def bounce_rules() -> list[dict]:
     """Triple oversold bounce on SPY/QQQ/IWM (docs/research/BOUNCE.md, 19 Dec 2026), read from stocks/bounce.py."""
     from trading_hub.stocks import bounce as B
+    from trading_hub.stocks import dips as D
     R, who = B.RULES, "Claude + Gemini research, re-checked by Claude 19 Dec 2026 (BOUNCE.md, tested on model prices)"
     return [
         _r("Oversold bounce: entry", f"SPY, QQQ or IWM closes above its {R['trend_len']}-day average, its {R['slope_len']}-day average is higher than "
@@ -292,6 +293,11 @@ def bounce_rules() -> list[dict]:
            "one trade's budget.", "One trade per ETF; a repeat signal while it is open is not an add.",
            "Clusters are one market bet. Sharing the budget caps a bad day across all three; with the 50-day filter it cut growth "
            "as much as drawdown, so it is a safety cap, not an edge.", who, "Ideas → Stocks → Bounce"),
+        _r("Index dips in shares", f"SPY, QQQ or IWM closes above its {R['trend_len']}-day average with the {R['slope_len']}-day rising and RSI(2) under {R['rsi_in']:g}. "
+           f"Out after RSI(2) closes above {R['rsi_out']:g}, or after {R['max_hold']} trading days. No stop.",
+           f"Buy and sell shares at the next US open: {D.SIZE['size_pct']:g}% of the account per ETF, {D.SIZE['strict_pct']:g}% once the strict bounce fires too "
+           "(that starts the ten days again). Half of both for the first 20 trades. On a strict signal take these shares or the call spread, not both.",
+           D.EVIDENCE, "Claude research, 25 Dec 2026 (DIPS.md, tested on daily bars)", "Ideas → Stocks → Bounce → Every dip"),
     ]
 
 

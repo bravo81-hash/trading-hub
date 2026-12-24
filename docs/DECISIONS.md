@@ -76,3 +76,7 @@ Update the row when he decides; don't add a second one.
 | VIX over VIX3M is shown as a warning only | 25 Dec 2026 | Pending | Shorting only while it was on still left a −43% fall, and the S&P often bounced hard on those days |
 | "Too long" is 1.5 × net value after a 5% fall unless he types his own | 25 Dec 2026 | Pending. Judgement, not tested | He types his line on the page; the phone shows the same one |
 | The SMSF is offered only SPY puts or SH to hedge a long book, and SPY shares for a short one | 25 Dec 2026 | Pending | An SMSF at IBKR is a cash account: nothing sold short and no futures. A hedge for all accounts together sits in the largest account that may sell short, and its gain lands there |
+| The index dips (SPY, QQQ, IWM in shares) go into the hub and TradingView | 25 Dec 2026 | **Accepted** 25 Dec 2026 ("Sure, do it") | Advice only: he places the orders in TWS himself |
+| Dip size: 20% of the account per ETF, 40% with the strict signal, both halved for the first 20 trades | 25 Dec 2026 | Pending. My default from the test | He switches the halving off in System → Settings |
+| The strict signal restarts the dip trade's ten days | 25 Dec 2026 | Pending. Simplest rule that keeps the tested result | One position per ETF with one clock |
+| Index dips are on by default among the phone alerts, inside his alert hours | 25 Dec 2026 | Pending | Only when alerts are on. Never sent after the open the order is for |

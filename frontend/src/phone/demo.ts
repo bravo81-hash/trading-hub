@@ -140,6 +140,7 @@ export function demo(): J {
         signal: { setup: i % 2 ? "Pullback to the 20-day" : "Heavy-volume reclaim of the 50-day", one_line: "1.8x volume, holding", spark: Array.from({ length: 30 }, (_, j) => 100 + j * 0.4 + (rnd() - 0.5) * 4) },
         best: { label: i % 2 ? "Bull call spread 45 DTE" : "ZEBRA 60 DTE" } })),
     },
+    dips: dipsDemo(days),
     review: {
       overview: { n: 154, open: 28, win_rate: 0.72, pnl: 10619, curve: Array.from({ length: 120 }, (_, i) => ({ d: iso(new Date(now.getTime() - (120 - i) * 864e5)), v: Math.round(i * 88 + Math.sin(i / 7) * 1400) })) },
       edge: [["A14", 0.18, 79], ["F49", 0.42, 8], ["TimeEdge", -0.12, 20], ["Allantis", 0.05, 15], ["Flyagonal", 0.22, 12]].map(([strategy, expectancy_r, n]) => ({ strategy, expectancy_r, n, win_rate: 0.7, judge: "too few trades to prove" })),
@@ -189,4 +190,20 @@ function standDemo(ticker: string, close: number) {
     trades: [{ ...z, shape: "short put", dte: 177, pnl: -900, pnl_pct: -6, realised: -1200, breakeven: [146], breakeven_open: [134], state: "fired",
       checks: [{ id: "strike", state: "fired", text: "Closed through the 150 strike: close, or roll out for a credit (never down for a debit)" }, { id: "profit", state: "ok", text: "19% of the credit made; take it at 50%" }, { id: "time", state: "ok", text: "177 days left; close it by 7" }] }, z] };
   return { trades: [z] };
+}
+
+/** Three made-up index dips: one to buy, one held, one switched off. */
+function dipsDemo(days: string[]) {
+  const t = days.slice(-40), open = new Date(Date.now() + 9 * 3600e3), due = { iso: open.toISOString(), et: "next US open", mel: open.toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Australia/Melbourne" }).replace(",", "").replace(",", "") + " MEL" };
+  const row = (ticker: string, base: number, action: string, end: number, rsi: number, up: boolean, over: object) => {
+    const c = t.map((_, i) => Math.round((base * (1 + 0.0012 * i) + Math.sin(i / 2) * base * 0.008 + (i > 36 ? (i - 36) * end : 0)) * 100) / 100), lim = base * (up ? 0.95 : 1.09);
+    return { ticker, status: "ok", as_of: t[t.length - 1], action, price: c[c.length - 1], due, passed: false, strict: false, size_pct: 10, accounts: [], trade: null,
+      tests: [{ key: "trend", label: "", value: c[c.length - 1], limit: lim, pass: up }, { key: "rising50", label: "", value: 1, limit: 1, pass: up }, { key: "rsi2", label: "", value: rsi, limit: 10, pass: rsi < 10 }],
+      chart: { t, c, sma200: t.map((_, i) => lim + i * 0.05), rsi2: t.map((_, i) => (i === t.length - 1 ? rsi : 50 + 45 * Math.sin(i / 2))), buys: [], adds: [], sells: [] }, ...over };
+  };
+  const held = row("QQQ", 640, "hold", 1, 41, true, { strict: true });
+  return { size: { size_pct: 20, strict_pct: 40, half: true }, rows: [
+    row("SPY", 700, "buy", -5, 6.2, true, { accounts: [{ name: "Main", n: 41, usd: 29400, why: null }, { name: "Super", n: 16, usd: 11500, why: "free cash of $12,000 is the limit" }] }),
+    { ...held, trade: { signal: t[36], buy_day: t[37], buy: held.chart.c[37], day: 2, days_left: 8, move_pct: 0.4 }, chart: { ...held.chart, buys: [[t[37], held.chart.c[37]]] } },
+    row("IWM", 260, "none", 0, 63, false, {})] };
 }
