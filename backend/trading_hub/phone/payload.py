@@ -20,7 +20,7 @@ PATHS = ["shell", "freshness", "pnl", "risk", "risk/trades", "risk/plans", "risk
          "market/breadth", "market/cross-asset", "strategies", "review/evidence", "stocks/leaders",
          "plan", "plan/odds", "story/open", "ahead", "exits", "own-alerts", "risk/stress", "risk/stress/past", "risk/limits"]
 SLOW = {"review/journal", "review/scoreboard", "stocks/ideas", "market/term", "market/expected", "market/breadth",
-        "market/cross-asset", "strategies", "review/evidence", "stocks/leaders"}  # rebuilt hourly
+        "market/cross-asset", "strategies", "review/evidence"}  # rebuilt hourly
 # Views the hub only has while TWS feeds it; service.keep_last holds their last good reading over a restart.
 TWS_FED = ["risk", "risk/trades", "risk/plans", "risk/book", "risk/book?days=7", "risk/capital", "stocks/held-plans", "pnl",
            "plan", "plan/odds", "story/open", "ahead", "exits", "risk/stress", "risk/stress/past", "risk/limits"]
@@ -454,11 +454,11 @@ def _leaders(raw):
         return {}
     ev, rows, charts = x.get("evidence") or {}, x.get("rows") or {}, x.get("charts") or {}
     g = ev.get("growth") or {}
-    return {**pick(x, "pick_day", "next_pick", "bars_to", "due", "note", "came", "left"), "keep": (x.get("rules") or {}).get("keep"),
+    return {**pick(x, "pick_day", "next_pick", "bars_to", "due", "note", "came", "left", "got", "asked", "at"), "keep": (x.get("rules") or {}).get("keep"),
             "rows": [{**pick(rows[t], "t", "name", "sector", "rank", "rank_now", "gain", "since", "since_gain", "new", "price", "avg", "sk", "traits"),
                       "spark": [rnd(v) for v in every((charts.get(t) or [])[-52:], 40)]} for t in x.get("basket") or [] if t in rows],
             "test": {"compare": [pick(c, "key", "label", "2010-now") for c in ev.get("compare") or []], "fund": slim(ev.get("fund")), "stays": pick(ev.get("stays"), "n", "win", "months"),
-                     "t": ev.get("t_since_2010"), "growth": {k: every(g.get(k), 90) for k in ("m", "leaders", "spy", "sk")}}}
+                     "t": ev.get("t_since_2010"), "live_note": ev.get("live_note"), "growth": {k: every(g.get(k), 90) for k in ("m", "leaders", "spy", "sk")}}}
 
 
 def _evidence(raw):

@@ -12,7 +12,7 @@ import json
 import math
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -30,7 +30,9 @@ SPX = "^GSPC"
 SEED = LISTS_DIR / "leaders_seed.csv"
 EVIDENCE = LISTS_DIR / "leaders_evidence.json"
 IWB_URLS = ["https://www.ishares.com/us/products/239707/ishares-russell-1000-etf/latest-holdings.csv"]
-MIN_GOT = 0.8          # a download that got fewer names than this is not used: the ranking would be of the wrong list
+MIN_GOT = 0.95         # fewer names than this, or fewer with the pick day's close, and the old ranking is kept
+SETTLE = timedelta(hours=1)          # Yahoo's closes and the closing auction need a while: a pick day is over this long after the bell
+NEAR_CLOSE = timedelta(minutes=10)   # a last trade this close to the bell counts as the day's close
 CHART_WEEKS = 156
 
 
@@ -111,8 +113,17 @@ def pick_dates(today: date, closed: bool) -> tuple[date, date]:
 
 
 def _closed(now) -> bool:
-    """No more trading today: the session has ended, or there is none."""
-    return not nyse.is_trading_day(now.date()) or nyse.last_completed_session(now) == now.date()
+    """Today's closes are settled (an hour after the bell, early closes too), or there is no session today."""
+    end = nyse.session_close(now.date())
+    return end is None or now >= end + SETTLE
+
+
+def _has_close(bars: pd.DataFrame, day: date) -> bool:
+    """These bars hold that day's close: a bar for its week, and a last trade no earlier than just before the bell."""
+    if pd.Timestamp(day - timedelta(days=day.weekday())) not in bars.index:
+        return False
+    at = bars.attrs.get("traded")
+    return at is None or datetime.fromtimestamp(at, UTC) >= nyse.session_close(day) - NEAR_CLOSE
 
 
 # ------------------------------------------------------------------ names and download
@@ -129,7 +140,7 @@ def names(get=None) -> tuple[dict[str, dict], str | None]:
     except Exception as e:  # noqa: BLE001 - any source error: the seed still works, and the page says so
         return out, f"Russell 1000 list not read ({type(e).__name__}): newer listings may be missing"
     for r in rows:
-        out[r["ticker"]] = {"name": r["name"].title() if r["name"].isupper() else r["name"], "sector": r["sector"] or None}
+        out[r["ticker"]] = {"name": r["name"].title() if r["name"].isupper() else r["name"], "sector": r["sector"] or None, "listed": True}
     return out, None
 
 
@@ -220,11 +231,19 @@ def path() -> Path:
     return data_dir() / "leaders.json"
 
 
+_SHAPE = {"at": int | float, "bars_to": str, "pick_day": str, "next_pick": str, "basket": list, "top": list, "rows": dict, "dots": list,
+          "came": list, "left": list, "weeks": list, "charts": dict}
+
+
 def load() -> dict | None:
+    """The saved ranking, or None when there is none or the file is damaged or of another shape: it is then ranked again."""
     try:
-        return json.loads(path().read_text(encoding="utf-8"))
+        d = json.loads(path().read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
+    if not isinstance(d, dict) or any(not isinstance(d.get(k), t) for k, t in _SHAPE.items()):
+        return None
+    return d if d["basket"] and all(isinstance(d["rows"].get(t), dict) and t in d["charts"] for t in d["basket"]) else None
 
 
 def evidence() -> dict:
@@ -232,17 +251,25 @@ def evidence() -> dict:
 
 
 def refresh(get=None, workers: int = 6, now=None) -> dict:
-    """Download weekly bars for every name (about a minute), rank them, save the page. Raises when too few names came back."""
+    """Download weekly bars for every name (about a minute), rank them, save the page. Raises, and keeps the old page, when
+    too few names came back or too few have the pick day's close. `now` is read once, before the download: a pick day that
+    settles meanwhile is simply picked by the next run."""
     now = now or clock.now_et()
     meta, note = names(get)
     want = [*meta, SPX]
     with ThreadPoolExecutor(workers) as ex:
         got = dict(zip(want, ex.map(lambda t: yahoo_weekly.weekly_or_none(t, get=get), want), strict=True))
     bars = {t: b for t, b in got.items() if b is not None}
-    if len(bars) < MIN_GOT * len(want):
-        raise RuntimeError(f"Yahoo gave bars for {len(bars)} of {len(want)} stocks: the old ranking is kept")
-    today = now.date()
-    closed = _closed(now)
+    today, closed = now.date(), _closed(now)
+    pick = pick_dates(today, closed)[0]
+    # counted on today's Russell 1000 when it was read: names on the saved list disappear over the years (takeovers)
+    core = [t for t in meta if meta[t].get("listed")] or list(meta)
+    have = [t for t in core if t in bars]
+    if len(have) < MIN_GOT * len(core):
+        raise RuntimeError(f"Yahoo gave bars for {len(have)} of {len(core)} stocks: the old ranking is kept")
+    whole = sum(_has_close(bars[t], pick) for t in have)
+    if whole < MIN_GOT * len(core) or (SPX in bars and not _has_close(bars[SPX], pick)):
+        raise RuntimeError(f"Yahoo has the close of {pick} for only {whole} of {len(core)} stocks so far: the old ranking is kept")
     out = build(bars, meta, today, closed)
     with ThreadPoolExecutor(workers) as ex:
         acc = dict(zip(out["rows"], ex.map(lambda t: yahoo_weekly.accounts_or_none(t, get=get), out["rows"]), strict=True))

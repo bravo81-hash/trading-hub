@@ -48,6 +48,15 @@ def _import_files_in_tmp(tmp_path, monkeypatch):
     monkeypatch.setattr(import_store, "DEFAULT_DIR", str(tmp_path / "ONE imports"))
 
 
+@pytest.fixture(autouse=True)
+def _no_leaders_download(monkeypatch):
+    """The app's update loop ranks 1,200 stocks from Yahoo when nothing is saved: never in a test."""
+    from datetime import UTC, datetime
+
+    from trading_hub.system import update
+    monkeypatch.setitem(update._leaders_try, "at", datetime.now(UTC))
+
+
 @pytest.fixture
 def calendars_on(hub_root):
     """SPX/RUT calendars un-paused (index.pause_calendars is on by default, and a paused family is left out of every

@@ -82,3 +82,6 @@ Update the row when he decides; don't add a second one.
 | A read of positions or P&L gives up after 2 minutes, of prices and Greeks after 5; two positions reads without an answer reconnect to TWS | 25 Dec 2026 | Pending | Prices take about 25 seconds, once 158 after a restart |
 | A strike dragged onto one without a bid and ask goes back by itself; one picked in the leg list stays, with the reason | 25 Dec 2026 | Pending | |
 | The hub fetches the daily closes of held stocks from Yahoo after each session without being asked | 25 Dec 2026 | Pending | One short request, no TWS data lines. Everything else on Stocks still waits for Refresh |
+| Leaders is in the hub as a heuristic list, not as a strategy with a size | 25 Dec 2026 | Pending. He asked to add it "if it's worthy" | 15.5% a year since 2010 against 14.0% for the index fund, deeper falls, not proven. The page names SPMO, a fund that does the same |
+| The SK template is shown beside each stock and does not pick | 25 Dec 2026 | Pending. He asked to mix them only if it does better | Mixed in, it lowered the result in both halves of the test |
+| A cap on how much of the account Leaders may take | 25 Dec 2026 | Pending. Asked for in a review; not built | The page gives no size. The test held 20 equal parts |

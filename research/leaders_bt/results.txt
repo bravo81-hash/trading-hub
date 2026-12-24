@@ -1,8 +1,18 @@
-Leaders, 20 stocks             1995-2009:  15.3%/yr fall  -59% sharpe 0.66 | 2010-now:  15.6%/yr fall  -34% sharpe 0.71
-S&P 500 fund (SPY)             1995-2009:   7.3%/yr fall  -50% sharpe 0.52 | 2010-now:  14.0%/yr fall  -24% sharpe 0.96
-SK template alone              1995-2009:   8.9%/yr fall  -49% sharpe 0.63 | 2010-now:  12.7%/yr fall  -28% sharpe 0.83
-Leaders that also pass SK      1995-2009:   7.8%/yr fall  -59% sharpe 0.47 | 2010-now:  12.9%/yr fall  -32% sharpe 0.72
-All 500 most traded, equal     1995-2009:  12.8%/yr fall  -52% sharpe 0.72 | 2010-now:  13.2%/yr fall  -29% sharpe 0.80
+Leaders, 20 stocks             1995-2009:  15.2%/yr fall  -59% sharpe 0.66 | 2010-now:  15.5%/yr fall  -34% sharpe 0.71
+S&P 500 fund (SPY)             1995-2009:   7.3%/yr fall  -50% sharpe 0.52 | 2010-now:  14.0%/yr fall  -24% sharpe 0.95
+SK template alone              1995-2009:   8.8%/yr fall  -49% sharpe 0.63 | 2010-now:  12.8%/yr fall  -28% sharpe 0.83
+Leaders that also pass SK      1995-2009:   7.7%/yr fall  -59% sharpe 0.47 | 2010-now:  12.8%/yr fall  -32% sharpe 0.71
+All 500 most traded, equal     1995-2009:  12.6%/yr fall  -52% sharpe 0.71 | 2010-now:  13.1%/yr fall  -29% sharpe 0.79
+Leaders, bought and sold a week late: since 2010 14.9%/yr fall -45%
+Leaders, costs of 0.5% a side: since 2010 13.5%/yr fall -35%
+Leaders, 2.4% of holdings a year lose 80%: since 2010 13.4%/yr fall -35%
+Leaders, without its 5 best stocks: since 2010 13.4%/yr fall -34%
+Leaders, 10 stocks: since 2010 14.5%/yr fall -39%
+Leaders, 30 stocks: since 2010 15.4%/yr fall -31%
+Leaders, from the 200 most traded: since 2010 17.1%/yr fall -34%
+Leaders, from the 1,000 most traded: since 2010 12.1%/yr fall -29%
+Leaders, only from the hub's list of today's big names: since 2010 19.8%/yr fall -33%
+4166 stocks, all trading today; 0 holdings without a price a month later; 900 on the hub's saved list
 Leaders minus SPY since 2010: +3.2%/yr, t = 0.75
 Any stock                  n= 292990 reached 3x   7.5%  lost half  10.0%  median after 3 years +27%
 Leaders                    n=   3340 reached 3x   8.0%  lost half   9.3%  median after 3 years +31%

@@ -8,6 +8,14 @@ export function lights(sk: { avg: boolean | null; rs: boolean | null; cmo: numbe
   return [b(sk.avg), b(sk.rs), sk.cmo == null ? "missing" : sk.cmo > 25 ? "yes" : sk.cmo < -25 ? "no" : "mid"];
 }
 
+/** How complete the ranking is and when it was made, by this device's clock: "1,185 of 1,186 stocks · ranked 25 Dec, 06:12". */
+export function rankedWords(d: { got?: number | null; asked?: number | null; at?: number | null }, zone?: string): string | null {
+  const n = (x: number) => x.toLocaleString("en-US"), out: string[] = [];
+  if (d.got != null && d.asked != null) out.push(`${n(d.got)} of ${n(d.asked)} stocks`);
+  if (d.at != null) out.push(`ranked ${new Date(d.at * 1000).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: zone })}`);
+  return out.join(" · ") || null;
+}
+
 /** 0.123 → "+12%"; missing stays a dash, never a zero. */
 export function movePct(x: number | null | undefined): string {
   if (x == null || !Number.isFinite(x)) return "—";
