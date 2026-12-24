@@ -10,6 +10,7 @@ import json
 import logging
 import threading
 import time
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -602,14 +603,33 @@ def _bounce_iv(S, store):
     return iv_for
 
 
+def _dip_bars(S, store, frames: dict, kept: dict) -> tuple[dict, dict]:
+    """Each ETF's bars and when its newest one was read. TWS's last bars stand in where the saved ones are from earlier, so
+    the phone copy, which asks TWS nothing, gives the same answer as the page."""
+    import pandas as pd
+    out, read = dict(frames), {}
+    for t, df in frames.items():
+        if df is None or not len(df):
+            continue
+        at = next((D.fetched_at(S, src, t) for src in ("yfinance", "tws") if (c := D.read_cache(S, src, t)) is not None and len(c)), None)
+        at = at or (D.stored_at(store, t) if store is not None else None)
+        read[t] = datetime.fromtimestamp(at, UTC) if at else None
+        if t in kept and (read[t] is None or kept[t][1] > read[t]):
+            rows, when = kept[t]
+            if rows.index[0] <= df.index[-1] <= rows.index[-1]:
+                out[t], read[t] = pd.concat([df[df.index < rows.index[0]], rows]), when
+    return out, read
+
+
 @router.get("/bounce")
 async def get_bounce(live: bool = Query(True)) -> dict:
     """Triple oversold bounce on SPY/QQQ/IWM: today's four tests, the open virtual trade, and a model-priced call debit
-    spread. With TWS connected the forming daily bar is added (decide in the last hour). Advice only."""
+    spread. With TWS connected the forming daily bar is added (decide in the last hour). `dips` is the plain dip in shares,
+    decided on the last finished bar for the next open (stocks/dips.py). Advice only."""
     import pandas as pd
 
     from trading_hub.index.service import store_of
-    from trading_hub.stocks import bounce, macro
+    from trading_hub.stocks import bounce, dips, macro
     st, S, _pos, _box = _ctx()
     store = store_of(st)
     base = _macro_getter(S, store)
@@ -621,24 +641,27 @@ async def get_bounce(live: bool = Query(True)) -> dict:
             if df is None or not len(df):
                 continue
             try:
-                bar = await D.tws_latest_daily(tws.ib, t)
+                bars = await D.tws_recent_daily(tws.ib, t, days=15)
             except Exception as e:  # noqa: BLE001 - shown, never hidden
                 notes.append(f"{t}: TWS bar not read ({type(e).__name__})")
                 continue
-            if bar and pd.Timestamp(bar["date"]) >= df.index[-1]:
-                row = pd.DataFrame({"Open": [bar["open"]], "High": [bar["high"]], "Low": [bar["low"]],
-                                    "Close": [bar["close"]], "Volume": [bar["volume"]]}, index=[pd.Timestamp(bar["date"])])
-                # Same date: the saved row is an earlier partial bar from Yahoo (a refresh during the session), so
-                # TWS's forming bar replaces it rather than being dropped.
-                base_df = df.iloc[:-1] if pd.Timestamp(bar["date"]) == df.index[-1] else df
-                frames[t] = pd.concat([base_df, row])
+            # Every bar from the newest saved one on: that one may be an earlier partial bar from Yahoo (a refresh during
+            # the session), and a hub that was off for days must not get today's bar behind a gap (25 Dec 2026).
+            new = [b for b in bars if pd.Timestamp(b["date"]) >= df.index[-1]]
+            if new:
+                rows = pd.DataFrame([{"Open": b["open"], "High": b["high"], "Low": b["low"], "Close": b["close"], "Volume": b["volume"]} for b in new],
+                                    index=[pd.Timestamp(b["date"]) for b in new])
+                frames[t] = pd.concat([df[df.index < rows.index[0]], rows])
                 live_set.add(t)
+                st.extras.setdefault("bounce_bars", {})[t] = (rows, datetime.now(UTC))      # what TWS said last, for a reader that asks it nothing
     elif live:
         notes.append("TWS not connected: decided on the last saved close, not today's forming bar")
     cfg = (S.get("bounce") or {}) if isinstance(S.get("bounce"), dict) else {}
     out = bounce.build(frames.get, _bounce_iv(S, store), nav_usd=macro.nav_usd(st.extras.get("risk")),
                        risk_pct=float(cfg.get("risk_pct", 3.0)), live=live_set)
     out["notes"] = notes
+    dip_frames, read_at = _dip_bars(S, store, frames, st.extras.get("bounce_bars") or {})
+    out["dips"] = dips.build(dip_frames.get, st.extras.get("risk"), size=dips.size_cfg(cfg), read_at=read_at)
     return SV.jsonable(out)
 
 

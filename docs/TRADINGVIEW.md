@@ -14,6 +14,7 @@ New, saved next to the old ones (nothing overwritten or deleted):
 | **PV Screener (hub v2.5.2)** | Copy of "PV Screener (PA v3)" brought to the hub's Stocks rules: DiagMode with the v2.5.1 hysteresis (no daily flapping), 'up' band now 0.60-0.65d, new DaysToEarnings column. Evidence inputs checked against the hub's seed: unchanged. |
 | **Earnings & Ex-Div Timing (hub)** | Chart lines for the next earnings and ex-dividend date (announced, or estimated from the last four and marked "est."), table with days to each, whether a 45 DTE short leg spans earnings (hub: CHECK), last Friday expiry before earnings, dividend size. Screener columns: DaysToEarnings, EarnInDTE, DaysToExDiv, DivAmount, DivPctOfPrice. |
 | **Triple Oversold Bounce (BB + RSI2 + Stoch)** (19 Dec 2026, v5) | Mirror of Stocks → Bounce (G18): strict/loose switch, rising 50-day switch (on), BUY only on a new trade (grey dot for a repeat), EXIT on RSI(2) > 70 or 10 days, SPY/QQQ/IWM scanner with a cluster warning, alerts that fire only 15:30-15:48 ET on the live bar (set them "Once per bar"). Early-close days get no alert. |
+| **Index Dip Buy (hub)** (25 Dec 2026) | Mirror of Bounce → Every dip (G30): buy, second half, sell or hold for SPY, QQQ and IWM in one table, with dividend-adjusted daily bars. Use it on a daily SPY chart with one alert, "Any alert() function call": it speaks after the US close and only when there is an order for the next open. Source: `docs/tradingview/index-dip-buy.pine`. |
 
 Old scripts:
 

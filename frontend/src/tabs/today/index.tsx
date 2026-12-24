@@ -127,7 +127,7 @@ export default function TodayTab() {
   else if (page === "notes") body = <Notes q={inbox} shown={[...(man.data?.due ?? []), ...(man.data?.hold ?? [])].map((r: J) => r.key)} />;
   else if (page === "alert") body = <OwnAlertTask q={own} id={params.id ?? ""} />;
   else if (page === "new") body = params.c ? <Entry q={ent} id={params.c} entries={entries} /> : <New q={ent} entries={entries} />;
-  else if (page === "bounce") body = <Bounce />;
+  else if (page === "bounce" || page === "dips") body = <Bounce key={page} start={page === "dips" ? "dips" : "strict"} />;
   else if (page === "stage") body = <StageTab />;
   else if (page === "ticket") body = <TicketTask id={params.id ?? ""} q={tix} />;
   else if (page === "finish") body = <Wrap q={wrap} />;
