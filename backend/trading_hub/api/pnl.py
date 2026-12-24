@@ -83,7 +83,7 @@ async def _pause(step: float = 10) -> None:
 
 
 async def loop() -> None:
-    """Every CYCLE_S: today's P&L while the session is open, one closing capture after 16:15 ET,
+    """Every CYCLE_S: today's P&L while the session is open, one closing capture 15 minutes after the close,
     and the Flex statement once the last session's is due."""
     seeded = False
     closed_capture = None

@@ -29,7 +29,6 @@ from .history import FLEX, Store
 PNL_WAIT_S = 3
 VALUE_WAIT_S = 9
 CHUNK = 60
-CLOSE_CAPTURE = time(16, 15)  # the first capture from here on is the session's closing marks
 
 
 def session_date(now: datetime) -> str:
@@ -43,9 +42,11 @@ def session_date(now: datetime) -> str:
 
 
 def close_capture(session: str) -> str:
-    """UTC time of a session's closing capture (16:15 ET)."""
+    """UTC time from which a capture holds the session's closing marks: 15 minutes after the close, when index options stop too
+    (16:15 ET, 13:15 on an early close; it waited for 16:15 on those days as well until 25 Dec 2026)."""
     d = datetime.fromisoformat(session).date()
-    return datetime.combine(d, CLOSE_CAPTURE, clock.ET).astimezone(UTC).isoformat(timespec="seconds")
+    end = nyse.session_close(d, index_options=True) or datetime.combine(d, time(16, 15), clock.ET)
+    return end.astimezone(UTC).isoformat(timespec="seconds")
 
 
 def balances(values, accounts) -> tuple[dict, dict, dict]:

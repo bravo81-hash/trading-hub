@@ -90,3 +90,20 @@ def test_ib_async_sends_a_new_request_after_one_was_given_up():
 
     asyncio.run(go())
     assert len(sent) == 2
+
+
+def test_the_day_is_closed_by_its_own_bell():
+    """BUG-117: a half day ends at 13:00, so its closing P&L and volatility record don't wait for the usual hours."""
+    from datetime import date, datetime
+
+    from trading_hub.core import clock
+    from trading_hub.market import surface
+    from trading_hub.pnl import today
+    assert today.close_capture("2026-12-24") == "2026-12-24T18:15:00+00:00" and today.close_capture("2026-12-23") == "2026-12-23T21:15:00+00:00"
+    assert [f"{t:%H:%M}" for d in (date(2026, 12, 24), date(2026, 12, 23)) for t in surface.record_window(d)] == ["12:40", "13:15", "15:40", "16:15"]
+
+    class Empty:
+        def query(self, *a):
+            return []
+    at = lambda d, h, m: surface.record_due(Empty(), datetime(2026, 12, d, h, m, tzinfo=clock.ET))  # noqa: E731
+    assert at(24, 12, 45) and not at(24, 15, 45) and at(23, 15, 45) and not at(23, 12, 45) and not at(25, 12, 45)
