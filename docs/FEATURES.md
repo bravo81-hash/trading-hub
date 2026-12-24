@@ -74,6 +74,7 @@ Live vs project copies (Grok, 2 Dec): no live code file is newer than the 2 Dec 
 | B7 | ONE trade performance diagnostics (closed/open summaries, duplicate IDs, close-month cohorts) | TM `performance_analysis.py` (CLI) | TM only, not in UI. |
 | B8 | IBKR Activity Statement parser + historical trade attribution (proof of concept) | TM `broker_history.py`, `trade_attribution.py`, `analysis/` | TM only, not in UI. README says "not yet deployed". |
 | B9 | Equity curve | TM Risk page; OD Journal Overview (cumulative P&L) | Overlap (different scope: NAV vs closed trades). |
+| B10 | Fall from peak to stop and reassess (25 Dec 2026, new, a question from his own 7-8 Nov reviews): one level per account, typed beside the drawdown chart on Review → Scoreboard and drawn on it. Past it, Today's alerts and the phone say "stop and reassess" | hub `review/scoreboard.fall_lines`, `risk/limits.py` key `fall`, `GET /api/review/fall` | Off until he types one. Warns only: it blocks, closes and sizes nothing. No test stands behind any number. A looser level waits for the next US session, like every limit. An account value over 5 sessions old is never called inside. |
 
 ### C. Risk and Greeks
 
@@ -441,6 +442,8 @@ Severity: **High** = can show wrong numbers or wrong trade info; **Med** = wrong
 | BUG-105 | Medium | hub `modeler/finder.py` (24 Dec 2026, fixed) | A diagonal or calendar was sized on its modeled loss at the first expiry. At least what it costs counts now, and Most lost shows it with the cost of getting in. |
 | BUG-106 | Medium | hub `phone/alerts.py`, `api/own_alerts.py` (24 Dec 2026, fixed) | An alert from the night went out in the morning though no live price confirmed it, and an own alert he had put away or changed was still sent. |
 | BUG-107 | Low | hub `story/extremes.py` (24 Dec 2026, fixed) | A price of the evening could still be a best or worst by way of the replay's last day (rest of BUG-86). |
+| BUG-110 | Medium | hub `market/vix_readiness.py`, `risk/plans.py`, `tradeplan/rules.py`, `strategies/not_used.yaml` (25 Dec 2026, fixed) | HV7 was described as a trade over two expiries, listed as an opportunity though the test found no edge, and given the calendars' entry rule and curve exit, which its own entry (VIX at 27 or more) breaks at once. It is a put BWB in one expiry. A fall of 2% with VIX at 27+ still counts in the odds, as a fact. |
+| BUG-111 | Medium | hub `review/signals.py`, `tradeplan/rules.py`, `desk/playbooks.yaml`, `strategies/library.yaml` (25 Dec 2026, fixed) | The hub's fly + call diagonal carried the name, exit card and video text of the Flyagonal, which is a call BWB with a put diagonal for 4 to 14 days. It is his Allantis shape and now uses that card: +7%, −10%, 2 days left, day 45. Signal log rules version 7; older rows keep theirs. Trades he names Flyagonal himself keep the Flyagonal card. |
 
 ### Security notes (not bugs in logic, but need action)
 

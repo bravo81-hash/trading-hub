@@ -190,6 +190,10 @@ Allantis (fly + call calendar), TimeEdge, Triple Cal, TimeZone, HV7 and Flyagona
 - **Flyagonal has no stop and no time stop in its card.** NEW (judgement): give it −15% (like the other calendars) and keep
   its "2/3 of the duration" time exit.
 
+**Correction, 25 Dec 2026 (BUG-110, BUG-111).** HV7 does not belong in this list: it is a put BWB in one expiry, entered when SPX
+falls 2% with VIX at 27 or more, so it gets no VIX/VIX3M exit. "Flyagonal" here means a trade he names that himself (call BWB plus
+put diagonal). The hub's own fly + call diagonal is the Allantis shape and uses the Allantis card.
+
 ### 2.5 Summary of SPX/RUT changes proposed
 
 1. SPX A14: −20% stop only when VIX/VIX3M ≥ 0.95 (tested). RUT A14: keep −20%, add exit at VIX/VIX3M ≥ 1.00 (tested).

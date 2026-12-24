@@ -68,3 +68,6 @@ Update the row when he decides; don't add a second one.
 | A late or frozen quote needs his tick, never a refusal | 24 Dec 2026 | Pending. Follows "warn, but let me send it" | |
 | A strategy that sells an option over earnings loses its "fits" mark in the Modeler | 24 Dec 2026 | Pending | He can still model and send it. An unknown date is said |
 | Day mode is a warm sand tone, nothing on it is white, on the PC and the phone | 24 Dec 2026 | Pending. He asked for less bright, then "make it even warmer"; the exact shade is a guess | Numbers on colored table cells are dark ink there. Dark mode keeps its colors |
+| From the old apps: correct HV7 and the Flyagonal, add a fall-from-peak level per account | 25 Dec 2026 | **Accepted** 25 Dec 2026 ("Fix the mix-ups, add the fall line") | The level is off until he types one, and only warns |
+| The fall is measured on weekly account values in the account's own currency | 25 Dec 2026 | Pending. His November reviews suggested US$ | The hub stores no daily exchange rate. A fall inside a week shows when the week's last value does |
+| A looser fall level waits for the next US session, as the other limits do | 25 Dec 2026 | Pending | A tighter one counts at once |

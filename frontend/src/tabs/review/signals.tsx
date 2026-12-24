@@ -31,7 +31,7 @@ function exitText(x: Obj): string {
   return [x.tp != null && `target +${x.tp}%`, x.tp_of_max_profit != null && `${x.tp_of_max_profit}% of max profit`,
     x.stop != null && `stop ${x.stop}%${x.stop_term != null ? ` when VIX/VIX3M is ${x.stop_term} or higher` : ""}`, x.exit_term != null && `VIX/VIX3M ${x.exit_term} or higher`,
     x.below_shorts && "below the shorts", x.below != null && `below ${money(x.below)}`, x.rsi_out != null && `RSI(2) above ${x.rsi_out}`,
-    x.max_hold != null && `${x.max_hold} sessions`, x.time_dte != null && `${x.time_dte} days to expiry`, x.time_frac != null && "2/3 of the time gone"].filter(Boolean).join(" · ");
+    x.max_hold != null && `${x.max_hold} sessions`, x.time_dte != null && `${x.time_dte} days to expiry`, x.time_frac != null && "2/3 of the time gone", x.max_days != null && `day ${x.max_days} in the trade`].filter(Boolean).join(" · ");
 }
 
 export default function Signals({ demo, setDemo, tick }: { demo: boolean; setDemo: (d: boolean) => void; tick: number }) {

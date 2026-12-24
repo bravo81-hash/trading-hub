@@ -89,7 +89,8 @@ def _exit(source: str, symbol: str, strategy: str, combos: list[dict]) -> dict:
             f"stop {x['stop']:g}%".replace("-", "−") + (f" (when VIX/VIX3M closes at {x['stop_term']:g} or more)" if "stop_term" in x else "") if "stop" in x else None,
             "stop on a close below the short strikes" if x.get("below_shorts") else None,
             f"out when VIX/VIX3M closes at {x['exit_term']:g} or more" if "exit_term" in x else None,
-            f"out at {x['time_dte']:g} days to expiry" if "time_dte" in x else f"out after {100 * x['time_frac']:.0f}% of its days" if "time_frac" in x else None]
+            f"out at {x['time_dte']:g} days to expiry" if "time_dte" in x else f"out after {100 * x['time_frac']:.0f}% of its days" if "time_frac" in x else None,
+            f"out by day {x['max_days']:g} in the trade" if "max_days" in x else None]
     return _line("exit", "Exit plan", OK, f"{', '.join(b for b in bits if b)} ({x['card']} card)")
 
 

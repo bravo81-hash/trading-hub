@@ -161,6 +161,10 @@ def book(limits_now: dict) -> dict:
             why = ("Tested 5 Dec 2026 (model, gated, since 2009): SPX 60-day +1.5% a trade with this card, every P&L stop made it worse. "
                    "The 90-day lost 72% in its worst 5% of trades in 2018–26; the close-below-shorts exit cut that to 21%. RUT put BWBs showed no edge under any exit: the board marks them.")
             who = EXITS + " (tested)"
+        elif name == "HV7":
+            why = ("Set from your own closed trades in ONE on 24 Oct. It has one expiry and is entered with VIX at 27 or more, when the curve is often already inverted, "
+                   "so it has no curve exit. The strategy itself showed no edge in the hub's test (−0.4% a trade, 95 trades).")
+            who = DESK + " (from your ONE history)"
         else:
             why = ("Set from your own closed trades in ONE on 24 Oct. The model can't price two expiries well enough to test these. "
                    "The curve exit is my judgement, untested: backwardation is front volatility rising above back, which is what hurts a structure short the front month."

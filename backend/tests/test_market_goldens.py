@@ -58,7 +58,10 @@ def test_vixcond_matches_od(store):
     v = clean(vr.vixcond_now(store, now=pd.Timestamp("2026-11-30 12:00", tz="America/New_York").to_pydatetime()))
     v.pop("timing")
     v.pop("label")
-    same(v, G["vixcond"], "vixcond")
+    # Deliberate difference (BUG-110): a day SPX falls 2% with VIX at 27+ is a fact in the odds, not an opportunity to take HV7.
+    od = {**G["vixcond"], "conditions": [{**c, **{k: next(x for x in v["conditions"] if x["id"] == "hv7")[k] for k in ("kind", "label", "advice")}} if c["id"] == "hv7" else c
+                                         for c in G["vixcond"]["conditions"]]}
+    same(v, od, "vixcond")
 
 
 def test_warnings_match_od(store):

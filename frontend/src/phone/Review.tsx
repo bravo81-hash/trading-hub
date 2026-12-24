@@ -44,8 +44,8 @@ function PnL({ d, wide }: P) {
   const cal = <Card title="Daily P&L, last 6 months" grow><DayGrid d={d} /></Card>;
   const mo = <Card title="Monthly P&L by account" grow><Chart option={stack(months, (k) => MO[+k.slice(5, 7) - 1] ?? k)} /></Card>;
   const wk = <Card title="Weekly P&L by account" grow><Chart option={stack(weeks, (k) => day(k)?.slice(4) ?? k)} /></Card>;
-  const dd = obj(d.review?.drawdown);
-  const ddc = <Card title="Drawdown from peak"><div className="stats4">{Object.entries(dd).map(([k, v]: [string, J]) => <Stat key={k} k={k} v={pct(isNum(v) ? v : v?.pct ?? v?.dd_pct ?? v?.now, true)} cls="dn" />)}</div></Card>;
+  const dd = obj(d.review?.drawdown), fl = obj(d.review?.fall);
+  const ddc = <Card title="Drawdown from peak"><div className="stats4">{Object.entries(dd).map(([k, v]: [string, J]) => <Stat key={k} k={k} v={pct(isNum(v) ? v : v?.pct ?? v?.dd_pct ?? v?.now, true)} cls="dn" sub={fl[k]?.state === "over" ? `past your ${pct(fl[k].level, false, 0)}: stop and reassess` : fl[k]?.level != null ? `your level ${pct(fl[k].level, false, 0)}${fl[k].state === "unknown" ? ", not checked: old value" : ""}` : undefined} />)}</div></Card>;
   return wide ? <div className="grid2"><div className="col fill">{cal}{ddc}</div><div className="col fill">{mo}{wk}</div></div> : <div className="col fill">{cal}{mo}</div>;
 }
 

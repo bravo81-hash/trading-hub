@@ -76,12 +76,12 @@ export function demo(): J {
       families: [
         { family: "a14", label: "A14 put BWB", size: "Quarter size", state: "warn", by_sym: { SPX: { size: "Quarter size", state: "warn" }, RUT: { size: "Stand aside", state: "fail" } } },
         { family: "put_bwb", label: "Put BWB", size: "Full size", state: "ok" },
-        { family: "fly", label: "Flyagonal", size: "Half size", state: "warn", by_sym: { SPX: { size: "Half size", state: "warn" } } },
+        { family: "fly", label: "Fly + call diagonal", size: "Half size", state: "warn", by_sym: { SPX: { size: "Half size", state: "warn" } } },
       ],
       cards: [
         { id: "a14-SPX", label: "A14 put BWB · SPX", state: "wait", why: "Market closed · plan only", size: "Quarter size", what: "SPX 7125 / 7000 / 6800 · 29 Jan 27", score: 42 },
         { id: "put_bwb", label: "Put BWB", state: "ok", why: "Gate passes", size: "Full size", what: "SPX 7150 / 7050 / 6850 · 26 Feb 27", score: 61 },
-        { id: "fly-RUT", label: "Flyagonal · RUT", state: "fail", why: "RUT trend down", size: "Stand aside", what: "—", score: 18 },
+        { id: "fly-RUT", label: "Fly + call diagonal · RUT", state: "fail", why: "RUT trend down", size: "Stand aside", what: "—", score: 18 },
       ],
     },
     session: {
@@ -94,9 +94,9 @@ export function demo(): J {
       trade("Main:236", "A14", "SPX", "Main", spx, -6.4, "Decide", "decide", "bwb"),
       trade("Main:240", "TimeEdge", "SPX", "Main", spx, 2.1, "Hold", "hold", "cal"),
       trade("Super:251", "Allantis", "SPX", "Super", spx, -1.5, "Check P&L", "marks", "fly"),
-      trade("Main:244", "Flyagonal", "SPX", "Main", spx, 4.8, "Hold", "hold", "fly"),
+      trade("Main:244", "Allantis", "SPX", "Main", spx, 4.8, "Hold", "hold", "fly"),
       trade("Super:249", "Put BWB", "RUT", "Super", 2690, -11.2, "Stop", "stop", "bwb"),
-      trade("Main:252", "HV7", "SPX", "Main", spx, 1.2, "Hold", "hold", "cal"),
+      trade("Main:252", "HV7", "SPX", "Main", spx, 1.2, "Hold", "hold", "bwb"),
     ],
     unpriced: [],
     risk: {
