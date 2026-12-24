@@ -17,9 +17,7 @@ export function CommandPalette({ onClose, onGo, hide }: { onClose: () => void; o
   const hits = useMemo<Command[]>(() => {
     const key = Object.fromEntries(KEYS.map((k) => [resolve(k.at) ?? k.at, k.key]));
     const extra = registry.flatMap((f) => f()).filter((c) => c.label.toLowerCase().includes(q.toLowerCase()));
-    const desk: Command = { id: "desk", label: "Desk page", hint: "Ideas", say: "The standalone planner, playbooks and Visual Lab.", run: () => { location.href = "/desk"; } };
-    return [...find(q).filter((x) => !hide?.has(x.at)).map((x) => ({ id: x.at, label: x.label, say: x.say, hint: `${x.area.label}${x.area.groups.length > 1 && x.group.label !== x.label ? ` › ${x.group.label}` : ""}${key[x.at] ? ` · g ${key[x.at]}` : ""}`, run: () => onGo(x.at) })),
-      ...("desk page planner playbooks visual lab".includes(q.toLowerCase().trim()) ? [desk] : []), ...extra];
+    return [...find(q).filter((x) => !hide?.has(x.at)).map((x) => ({ id: x.at, label: x.label, say: x.say, hint: `${x.area.label}${x.area.groups.length > 1 && x.group.label !== x.label ? ` › ${x.group.label}` : ""}${key[x.at] ? ` · g ${key[x.at]}` : ""}`, run: () => onGo(x.at) })), ...extra];
   }, [q, onGo, hide]);
   const shown = hits.slice(0, 11);
 

@@ -7,6 +7,8 @@ const ROUTINE: [string, string][] = [
   ["The line on top", "One line on every screen: is TWS live, and is what this screen uses from now? Amber names what is old. Refresh reads only that (key R)."],
   ["Today (T)", "The last hour as one list on the left; the task you pick opens in the middle and the list stays. Work down it: Ready? · Open trades · New trades · Stage and finish. J and K move, D marks a trade done, S skips it with a note."],
   ["Look up", "Market, events, limits, rules and a plan check open beside the task, so you never lose your place. Leave Today and a button brings you back to the same task."],
+  ["Trade plans", "Book, Trades, Trade plans: every open trade on one calendar. Red means act today. Click one for its whole plan: each way out, how near it is, and your own target, stop and date."],
+  ["Modeler", "Ideas, Modeler: type a ticker, compare up to four trades, read the plan, send one to Stage. On a trade you hold it shows existing, modeled and combined."],
   ["Limits", "Book, Limits: type a value and see at once what your open trades use of it. It stays a trial until you press Keep. A looser value starts at the next US session."],
   ["Sending an order", "The check list beside Send says what stands: price, verdict, limits, size. Old or model prices stop a new trade; anything else only warns. You press Transmit in TWS yourself."],
   ["Book (B)", "What you hold: a graph and an exit plan per trade, the whole book's risk, what-if moves, limits, P&L, stocks held, and ONE against IBKR."],

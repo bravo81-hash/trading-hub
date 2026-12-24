@@ -32,6 +32,7 @@ export const AREAS: Area[] = [
   { id: "book", label: "Book", key: "b", say: "What you hold: each trade, its risk, limits and P&L.", groups: [
     { id: "trades", label: "Trades", views: [
       v("risk/manage", "Manage", "Every open trade: hold it, roll it or close it, with each strike and expiry priced.", TRADES, ["held"]),
+      v("risk/calendar", "Trade plans", "Every open trade on one calendar: what to do today, what comes next and when to be out.", TRADES, ["held"]),
       v("risk/graph", "Risk graphs", "One open trade at a time: its payoff today, on the way and at expiry.", TRADES),
       v("risk/plans", "Exit plans", "Every open trade's target, stop and time exit, and what to do now.", TRADES),
       v("risk/spreads", "Time spreads", "Front against back IV of each calendar and diagonal since you opened it.", TRADES),
@@ -70,6 +71,10 @@ export const AREAS: Area[] = [
     ] },
   ] },
   { id: "ideas", label: "Ideas", key: "i", say: "What you could trade, and the market behind it.", groups: [
+    { id: "model", label: "Modeler", views: [
+      v("model/trade", "Modeler", "Any ticker, priced from TWS: build a trade, compare up to four, send one to Stage.", ["positions", "verdict"]),
+      v("model/desk", "Study desk", "The standalone page with its planner, playbooks and Visual Lab. It uses its own prices."),
+    ] },
     { id: "index", label: "Index", views: [
       v("index/board", "All trades", "Every SPX and RUT structure scored now, with what blocks it.", QUOTES),
       v("index/cal", "Calendars", "SPX and RUT calendars, one card per strategy.", QUOTES),
@@ -135,7 +140,7 @@ const MOVED: Record<string, string> = {
   "session": "today", "session/brief": "today/brief", "session/check": "today/check", "session/manage": "today/trade", "session/enter": "today/new", "session/wrap": "today/finish",
   "desk": "today/brief", "desk/heads": "today/brief", "stage": "today/stage",
   "stocks/detail": "stocks/scanner", "stocks/strategy-map": "stocks/map", "stocks/plans": "stocks/held", "stocks/playbook": "stocks/playbooks", "stocks/rolls": "risk/manage",
-  "positions": "positions/recon", "risk": "risk/graph", "market": "market/spy", "index": "index/board", "stocks": "stocks/ideas",
+  "positions": "positions/recon", "risk": "risk/graph", "market": "market/spy", "index": "index/board", "stocks": "stocks/ideas", "model": "model/trade",
 };
 // Pages that are real but not in the menu: a drawer opens on top of the page they name.
 const UNDER: Record<string, string> = { "stocks/ticker": "stocks/ideas", "today/ticket": "today/stage", "today/stock": "today/trade", "today/bounce": "today/new", "today/notes": "today/trade" };
@@ -172,6 +177,7 @@ export const KEYS: { key: string; at: string; label: string }[] = [
 
 // The names these pages had before 23 Dec 2026: he may still type them.
 const WAS: Record<string, string> = {
+  "model/desk": "desk page html app options live trading desk", "model/trade": "what if scenario compare payoff risk profile",
   "today/check": "session check verdict", "today/brief": "session brief desk heads-up", "today/trade": "session manage", "today/new": "session enter", "today/finish": "session wrap",
   "risk/graph": "risk & p&l", "risk/today": "risk & p&l", "stocks/held": "held & rolls", "risk/manage": "held & rolls roll monitor strike expiry breakeven", "market/spy": "readiness size", "index/detail": "a14 f49 fly", "positions/recon": "positions reconciliation",
 };

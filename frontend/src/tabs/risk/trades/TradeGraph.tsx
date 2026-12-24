@@ -87,6 +87,9 @@ export const zeroLine = () => ({ lineStyle: { color: tok("--muted"), type: "soli
 
 const STEP_COLORS = ["--teal", "--blue", "--violet", "--amber", "--dim"];
 
+/** The one-expected-move range, softly shaded: about two times in three the price ends inside it. */
+export const band = (spot: number, em: number | null | undefined) => (em ? { markArea: { silent: true, animation: false, itemStyle: { color: tok("--amber"), opacity: 0.07 }, label: { show: false }, data: [[{ xAxis: spot - em }, { xAxis: spot + em }]] as never } } : {});
+
 /** The curves to draw: five from today to the first expiry (T+0 … expiry), or the older three-curve shape. */
 function curvesOf(t: TG, days: number): { label: string; ys: number[]; worst: { pnl: number; move: number } }[] {
   if (t.steps?.length) return t.steps;
@@ -95,9 +98,10 @@ function curvesOf(t: TG, days: number): { label: string; ys: number[]; worst: { 
 }
 
 /** `fill`: no panel and no size picker; the chart takes the height its parent leaves (side panels on Index and Stocks). */
-export function Graph({ t, days = 0, size0 = "M", compact = false, fill = false, ghost, marks }: { t: TG; days?: number; size0?: keyof typeof SIZES; compact?: boolean; fill?: boolean;
+export function Graph({ t, days = 0, size0 = "M", compact = false, fill = false, ghost, marks, em }: { t: TG; days?: number; size0?: keyof typeof SIZES; compact?: boolean; fill?: boolean;
   /** A second line to compare with, over the same prices (the trade as it is, beside the trade after a roll). */ ghost?: { label: string; levels: number[]; ys: number[] } | null;
-  /** Prices worth seeing: strikes and breakevens, as thin upright lines. */ marks?: { x: number; label: string; tone?: string; top?: boolean }[] }) {
+  /** Prices worth seeing: strikes and breakevens, as thin upright lines. */ marks?: { x: number; label: string; tone?: string; top?: boolean }[];
+  /** One expected move, in points: shaded around the price. */ em?: number | null }) {
   const [size, setSize] = useState<keyof typeof SIZES>(size0);
   const [off, setOff] = useState<Set<string>>(new Set());
   const [big, setBig] = useState(false);
@@ -129,12 +133,12 @@ export function Graph({ t, days = 0, size0 = "M", compact = false, fill = false,
         ...(marks?.length ? [{ name: "levels", type: "line" as const, data: [], markLine: { symbol: "none", silent: true, animation: false,
           data: marks.map((m) => ({ xAxis: m.x, lineStyle: { color: tok(m.tone ?? "--violet"), type: "solid" as const, width: 1, opacity: 0.7 },
             label: { formatter: m.label, color: tok(m.tone ?? "--violet"), fontSize: 11, position: (m.top ? "insideEndBottom" : "insideStartTop") as "insideStartTop", rotate: 0, distance: 4 } })) } }] : []),
-        { name: "spot", type: "line" as const, data: [], markLine: { symbol: "none", silent: true, lineStyle: { color: tok("--amber"), type: "dotted" as const }, label: { formatter: "spot", color: tok("--amber") },
+        { name: "spot", type: "line" as const, data: [], ...band(t.spot, em), markLine: { symbol: "none", silent: true, lineStyle: { color: tok("--amber"), type: "dotted" as const }, label: { formatter: "spot", color: tok("--amber") },
           data: [{ xAxis: t.spot }, { yAxis: 0, ...zeroLine() }] },
           markPoint: { symbol: "circle", symbolSize: 8, itemStyle: { color: tok("--amber") }, label: { show: false }, data: t.trade.pnl_now != null ? [{ name: "now", coord: [t.spot, t.trade.pnl_now] }] : [] } },
       ],
     };
-  }, [t, days, off, ghost, marks]);
+  }, [t, days, off, ghost, marks, em]);
   const toggle = (k: string) => setOff((o) => { const n = new Set(o); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const picker = (
     <div className="gpick">

@@ -18,6 +18,7 @@ const SUBS: Entry[] = [
   { id: "today", label: "Today", c2: "today" },
   { id: "history", label: "Weekly & monthly", c2: "history" },
   { id: "manage", label: "Manage", view: lazy(() => import("../manage")) },
+  { id: "calendar", label: "Trade plans", view: lazy(() => import("../plan")) },
   { id: "graph", label: "Trade graphs", view: lazy(() => import("./trades/TradeGraph")) },
   { id: "bookmove", label: "Book move", view: lazy(() => import("./trades/BookMove")) },
   { id: "gap", label: "Overnight gap", view: lazy(() => import("./trades/GapWhatIf")) },

@@ -161,6 +161,8 @@ def _spot(st, book: dict, sym: str) -> float | None:
     if held or sym == "SPX":
         return held or book.get("spx")
     box = st.extras.get("stocks") or {}
+    if seen := (box.get("models") or {}).get(sym):
+        return seen["spot"]
     rows = [*(box.get("quick") or {}).values(), *((box.get("structurer") or {}).get("rows") or [])]
     return next((s for r in rows if str((r.get("cs") or {}).get("ticker") or "").upper().replace("-", ".") == sym and (s := (r.get("chain") or {}).get("spot"))), None)
 
@@ -185,11 +187,15 @@ def _fits(st, body: dict, prices: dict) -> list[dict]:
 @router.post("/tickets", dependencies=[Depends(security.require_token)])
 def post_ticket(body: dict = Body(...)) -> dict:
     """Send to Stage: {source: index | stocks, symbol, account, name, strategy, quantity, combos: [{name, legs, limit}]}, with `closing` for a close and `rolling` for a stock roll sent as one order.
+    `plan`: {own: {target_usd, stop_usd, time_dte}, why} his own numbers and reason, kept with a new trade (tradeplan/).
     A trade the hub marks Stand aside still goes through, with the warning on its ticket (his choice, 22 Dec 2026). One
     without a fresh quote for every leg doesn't: the hub looks the legs up itself, whatever the request says."""
     st, body = state.get(), _mine(body)
-    return _run(tickets.create, st.settings, body, positions=st.extras.get("positions"), warning=_warning(st, body), prices=ticket_prices.look_up(st, body),
-                book=inputs.current(st))
+    ticket = _run(tickets.create, st.settings, body, positions=st.extras.get("positions"), warning=_warning(st, body), prices=ticket_prices.look_up(st, body),
+                  book=inputs.current(st))
+    from trading_hub.tradeplan import service as trade_plans
+    trade_plans.save_with_ticket(st, ticket, body)
+    return ticket
 
 
 @router.post("/tickets/{tid}/confirm", dependencies=[Depends(security.require_token)])

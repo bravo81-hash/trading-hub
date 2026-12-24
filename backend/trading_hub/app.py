@@ -13,6 +13,8 @@ from trading_hub.api import alerts as alerts_api
 from trading_hub.api import desk as desk_api
 from trading_hub.api import index as index_api
 from trading_hub.api import manage as manage_api
+from trading_hub.api import modeler as modeler_api
+from trading_hub.api import plan as plan_api
 from trading_hub.api import market as market_api
 from trading_hub.api import phone as phone_api
 from trading_hub.api import pnl as pnl_api
@@ -76,6 +78,8 @@ app.include_router(pnl_api.router)
 app.include_router(review_api.router)
 app.include_router(risk_trades_api.router)  # C3 Risk trades
 app.include_router(manage_api.router)  # 24 Dec 2026: hold, roll or close one open trade
+app.include_router(plan_api.router)  # 24 Dec 2026: every trade's plan, before and while it is on
+app.include_router(modeler_api.router)  # 24 Dec 2026: any ticker, trades side by side
 app.include_router(stocks_api.router)
 app.include_router(market_api.router)  # C4 Market
 app.include_router(index_api.router)  # C5 Index

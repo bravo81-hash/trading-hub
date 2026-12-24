@@ -6,7 +6,7 @@ import { postJSON } from "../../ui/api";
 import { Banner, Missing, Pill, TwsText } from "../../ui/components";
 import type { Tone } from "../../ui/components";
 import { num, pct, pnl, signClass } from "../../ui/fmt";
-import { go } from "../../ui/route";
+import { go, goWith } from "../../ui/route";
 import { useHub } from "../../shell/context";
 import type { J } from "../market/data";
 import { State } from "../risk/trades/common";
@@ -110,6 +110,7 @@ function Work({ r, warn }: { r: J; warn: ReactNode }) {
         {note == null && t && <button className="go grn" onClick={() => open(ticketAt(t.id))}>Ticket #{t.id} is on Stage: {t.status === "new" ? "confirm it" : inTws(t)?.text ?? t.status} →</button>}
         {note == null && canStage && !(r.log && r.log.status !== "open") && <CloseToStage key={r.key} t={g.data!} main={act.tone === "r"} />}
         <Decide was={r.log && r.log.status !== "open" ? r.log : null} note={note} setNote={setNote} put={log} main={!t && !(canStage && act.tone === "r")} doneText={p.act === "exit" || p.act === "close" ? "✓ Closed in TWS" : "✓ Dealt with"} />
+        {note == null && r.id != null && <button className="btn" onClick={() => goWith("risk", "manage", { id: String(r.id), v: "plan" })} title="Every rule of this trade on one page: how near each one is, and the dates to come">Whole plan</button>}
         {note == null && <button className="btn" onClick={() => openDrawer({ title: r.name, sub: "its exit plan", body: <EditPlan k={r.key} onSaved={() => { closeDrawer(); changed(); }} /> })}>Change plan</button>}
         {msg && <span className="dn" style={{ fontSize: 12 }}>{msg}</span>}
       </Foot></div>

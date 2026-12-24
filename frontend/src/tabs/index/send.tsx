@@ -7,6 +7,8 @@ import { Banner, Tag } from "../../ui/components";
 import { goWith } from "../../ui/route";
 import { useHub } from "../../shell/context";
 import { useGet, type J } from "../market/data";
+import { TicketPlan } from "../plan/Draft";
+import type { Own } from "../plan/logic";
 import { amber, limitLine, parseLimit, sendBlock, sendLabel, fitLine, sizeLine, startLimits, tickKey, type CheckLine, type Combo, type StageCheck } from "./stage";
 
 const RECHECK_MS = 60_000;
@@ -44,7 +46,7 @@ function CheckList({ lines }: { lines: CheckLine[] }) {
   );
 }
 
-export function SendToStage({ combos, symbol, account, strategy, name, source = "index", bare, closing, rolling, lots0 = 1, note, maxLoss }: { combos: Combo[]; symbol: string; account: string; strategy: string; name: string; source?: "index" | "stocks"; bare?: boolean; closing?: boolean; /** one order that closes held legs and opens their replacement (stocks only) */ rolling?: boolean; /** the lots he holds: a roll starts there and never goes above */ lots0?: number; note?: string; maxLoss?: number | null }) {
+export function SendToStage({ combos, symbol, account, strategy, name, source = "index", bare, closing, rolling, lots0 = 1, note, maxLoss, own0 }: { combos: Combo[]; symbol: string; account: string; strategy: string; name: string; source?: "index" | "stocks"; bare?: boolean; closing?: boolean; /** one order that closes held legs and opens their replacement (stocks only) */ rolling?: boolean; /** the lots he holds: a roll starts there and never goes above */ lots0?: number; note?: string; maxLoss?: number | null; /** his own target, stop and date from the Modeler */ own0?: Own }) {
   const { refreshTick, closeDrawer } = useHub();
   const [lots, setLots] = useState(lots0), most = rolling ? lots0 : 50;
   const [typed, setTyped] = useState<Record<number, string>>({});   // only what he typed: the rest follows the hub's quotes
@@ -53,10 +55,12 @@ export function SendToStage({ combos, symbol, account, strategy, name, source = 
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ tone: "g" | "r"; text: string; id?: number } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [plan, setPlan] = useState<{ own: Own; why: string }>({ own: own0 ?? {}, why: "" });   // the trade plan that is saved with a new trade's ticket
+  const [planOpen, setPlanOpen] = useState(false);
   const inFlight = useRef(false);   // state alone lets a fast double click through before the re-render
   const key = `${name}|${account}|${combos.map((c) => `${c.name}:${c.legs.map((l) => `${l.qty}${l.strike}${l.right}${l.expiry}`).join(",")}`).join("|")}`;
   const body = { source, symbol, account, strategy, name, closing, rolling, quantity: closing ? 1 : lots, combos: combos.map((c) => ({ name: c.name, legs: c.legs })) };
-  useEffect(() => { setLots(lots0); setTyped({}); setSeen(false); setCheck(null); setErr(null); setMsg(null); }, [key]);
+  useEffect(() => { setLots(lots0); setTyped({}); setSeen(false); setCheck(null); setErr(null); setMsg(null); setPlan({ own: own0 ?? {}, why: "" }); }, [key]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     let live = true;
     const ask = () => postJSON<StageCheck>("/api/stage/check", { ...body, max_loss: maxLoss ?? null })
@@ -77,7 +81,7 @@ export function SendToStage({ combos, symbol, account, strategy, name, source = 
     if (why || inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
-    postJSON<J>("/api/stage/tickets", { ...body, combos: combos.map((c, i) => ({ name: c.name, legs: c.legs, limit: parseLimit(limits[i]) })) })
+    postJSON<J>("/api/stage/tickets", { ...body, combos: combos.map((c, i) => ({ name: c.name, legs: c.legs, limit: parseLimit(limits[i]) })), max_loss: maxLoss ?? null, ...(!closing && !rolling && { plan }) })
       .then((t) => { window.dispatchEvent(new Event("hub:badges")); setMsg({ tone: "g", id: t.id, text: t.duplicate ? `Already on Stage as ticket #${t.id}: no second ticket was made.` : `Ticket #${t.id} is on Stage. It waits for your confirm.` }); })
       .catch((e) => setMsg({ tone: "r", text: e.message }))
       .finally(() => { inFlight.current = false; setBusy(false); });
@@ -95,18 +99,19 @@ export function SendToStage({ combos, symbol, account, strategy, name, source = 
         </div>
       ))}
       </div>
-      {check ? <CheckList lines={lines} />
+      {planOpen ? null : check ? <CheckList lines={lines} />
         : <p className="muted" style={{ fontSize: 12, margin: "6px 0 0" }}>{err ? `Not checked: ${err}` : "Checking prices, clashes and the verdict…"}</p>}
-      {check && !check.block && check.prices.weak.length > 0 && <WeakLegs weak={check.prices.weak} />}
-      {check && !check.block && asked && <label style={{ display: "flex", gap: 6, fontSize: 12.5 }}><input type="checkbox" checked={seen} onChange={(e) => setSeen(e.target.checked)} />
+      {!planOpen && check && !check.block && check.prices.weak.length > 0 && <WeakLegs weak={check.prices.weak} />}
+      {!planOpen && check && !check.block && asked && <label style={{ display: "flex", gap: 6, fontSize: 12.5 }}><input type="checkbox" checked={seen} onChange={(e) => setSeen(e.target.checked)} />
         {check.prices.weak.length > 0 ? "I have checked this limit against TWS and read the amber lines." : `I have read the amber line${ask.length > 1 ? "s" : ""}. Let me send it.`}</label>}
+      {!closing && !rolling && <TicketPlan body={{ source, symbol, account, strategy, quantity: lots, max_loss: maxLoss, combos }} own={plan.own} why={plan.why} put={(own, why) => setPlan({ own, why })} open={planOpen} setOpen={setPlanOpen} />}
       <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
         <button className="btn primary" onClick={send} disabled={!!why || busy} title={why ?? undefined}>{busy ? "Sending…" : sendLabel(account)}</button>
         {why && <span className="muted" style={{ fontSize: 12, alignSelf: "center" }}>{why}</span>}
         {msg?.tone === "g" && <button className="go grn" onClick={() => { closeDrawer(); goWith("today", "ticket", { id: String(msg.id) }); }}>Confirm it now →</button>}
       </div>
       {msg && <Banner tone={msg.tone} title={msg.text} />}
-      <p className="muted" style={{ fontSize: 12, marginBottom: 0 }}>{note ? `${note} ` : ""}Makes a ticket only. Stage asks you to tick a box and type {symbol}; the order is then created in TWS with transmit off ({account}).</p>
+      {!planOpen && <p className="muted" style={{ fontSize: 12, marginBottom: 0 }}>{note ? `${note} ` : ""}Makes a ticket only. Stage asks you to tick a box and type {symbol}; the order is then created in TWS with transmit off ({account}).</p>}
     </div>
   );
 }

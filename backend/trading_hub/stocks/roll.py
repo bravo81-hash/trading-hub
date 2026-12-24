@@ -256,20 +256,20 @@ def advise(kind: str, stand: dict, status: str | None, chosen: list[dict] | None
 
     def say(action, title, why):
         return {"action": action, "title": title, "why": why, "tag": TAG}
-    if kind == "other":
+    if kind == "other" and not stand.get("own"):
         c = stand["checks"][0] if stand.get("checks") else None
         return say("look", "No roll rules for this shape", c["text"] if c else "The hub shows where it stands; the choice is yours")
     if "legs" in {c["id"] for c in stand["checks"]}:
         return say("look", "Can't be judged yet", stand["checks"][0]["text"])
-    if "campaign" in fired or "profit" in fired:
-        return say("close", "Close the trade", (fired.get("campaign") or fired["profit"])["text"])
+    if hit := fired.get("stop") or fired.get("campaign") or fired.get("profit"):
+        return say("close", "Close the trade", hit["text"])
     if status == "act" and kind in ("diagonal", "zebra", "call_spread"):
         return say("close", "Close the trade", "The stock is through its own exit line: a new short call only delays that")
     if kind == "zebra" and "strike" in fired:
         return say("close", "Close the trade", fired["strike"]["text"])
     due = next((fired[i] for i in ("roll", "strike", "time") if i in fired), None)
     if due:
-        if kind == "call_spread":
+        if kind in ("call_spread", "other"):
             return say("close", "Close the trade", due["text"])
         if chosen is None:
             return say("roll", "Roll or close it today", due["text"])

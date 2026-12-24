@@ -89,18 +89,13 @@ def _row(t: dict, now: datetime) -> dict:
             "why_no_pnl": None if good else p.get("unpriced_why") or "a leg has no price"}
 
 
-@router.get("")
-def get_list() -> dict:
-    """Every open trade, index and stock, with what its own rules say to do."""
-    st = state.get()
-    data = _data(st)
-    if not data:
-        return {"status": "missing", "why": "no option prices yet: connect TWS and refresh", "trades": []}
+def rows_of(st, data: dict, only: str | None = None) -> list[dict]:
+    """Every open trade with what its own rules say to do, most urgent first."""
     now, held = _now(data), _held(st, data)
-    by_plan = _plans(st, data, now)
+    by_plan = _plans(st, data, now, only)
     rows = []
     for t in data["trades"]:
-        if not t.get("legs"):
+        if not t.get("legs") or only not in (None, str(t.get("id"))):
             continue
         r = _row(t, now)
         if _is_index(t):
@@ -114,8 +109,17 @@ def get_list() -> dict:
             tone, label, rank = DO[a["action"]]
             r |= {"kind": roll.kind_of(t), "shape": s["shape"], "key": None, "do": {"tone": tone, "label": label, "why": f"{a['title']}. {a['why']}", "rank": rank}}
         rows.append(r)
-    rows.sort(key=lambda r: (r["do"]["rank"], r["dte"], str(r["name"])))
-    return SV.jsonable({"status": "ok", "trades": rows, "as_of": data.get("as_of"), "demo": bool(data.get("demo"))})
+    return sorted(rows, key=lambda r: (r["do"]["rank"], r["dte"], str(r["name"])))
+
+
+@router.get("")
+def get_list() -> dict:
+    """Every open trade, index and stock, with what its own rules say to do."""
+    st = state.get()
+    data = _data(st)
+    if not data:
+        return {"status": "missing", "why": "no option prices yet: connect TWS and refresh", "trades": []}
+    return SV.jsonable({"status": "ok", "trades": rows_of(st, data), "as_of": data.get("as_of"), "demo": bool(data.get("demo"))})
 
 
 def _find(data: dict | None, tid: str) -> dict:
@@ -146,6 +150,8 @@ def _due(chain: dict | None, now: datetime) -> bool:
 
 def _events(st, ticker: str) -> dict:
     box = st.extras.setdefault("stocks", {})
+    if OD._is_fund(ticker, SV.settings_for(st.settings)):       # a fund never reports; its dividend still counts
+        return {**((box.get("roll_events") or {}).get(ticker) or {}), "earnings": None, "earnings_unknown": False}
     return (box.get("roll_events") or {}).get(ticker) or HC.events_from_structurer(box.get("structurer")).get(ticker.upper()) or {"earnings_unknown": True}
 
 
