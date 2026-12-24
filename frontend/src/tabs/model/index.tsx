@@ -142,7 +142,7 @@ function Modeler({ t0, base0, shape0, pick0 }: { pick0: string | null; t0: strin
               : left === "legs" ? <>{base && f?.base?.status === "ok" && <HeldLegs b={f.base} legs={cur?.legs ?? []} onChange={setLegs} />}<LegEditor head={head} legs={cur?.legs ?? []} quoted={f?.scenarios.find((x) => x.id === sel)?.legs ?? null} onChange={setLegs} /></>
               : <>{base && f?.base?.status === "ok" && <HeldLegs b={f.base} legs={cur?.legs ?? []} onChange={setLegs} />}<Ladder head={head} legs={cur?.legs ?? []} stamp={head.fetched_at} onChange={setLegs} onHead={(h) => setO((p) => (p ? { ...p, head: h } : p))} /></>}
           </div>
-          <Picture f={f} err={figErr} sel={sel} base={base} every={every} setEvery={setEvery} look={look} menu={o.menu} busy={!!busy} onStart={start} days={days} setDays={setDays} dv={dv} setDv={setDv} account={account} own={own} setOwn={setOwn} drag={cur?.legs.length ? { legs: cur.legs, listed: (e) => strikesOf(head, e), onLegs: setLegs } : null} />
+          <Picture f={f} err={figErr} sel={sel} base={base} every={every} setEvery={setEvery} look={look} menu={o.menu} busy={!!busy} onStart={start} days={days} setDays={setDays} dv={dv} setDv={setDv} account={account} own={own} setOwn={setOwn} drag={cur?.legs.length ? { held: f?.base?.status === "ok" ? f.base.legs.map(plain) : [], legs: cur.legs, listed: (e) => strikesOf(head, e), onLegs: setLegs } : null} />
           <Compare f={f} sel={sel} base={base} every={every} held={o.held} idea={ideas?.rows.find((i) => FIX + i.key === cur?.shape) ?? null} demo={o.demo} account={account} head={head} onSel={setSel} own={own} />
         </>}
     </div>
@@ -204,7 +204,7 @@ function Picture({ f, err, sel, base, every, setEvery, look, menu, busy, onStart
   const max = Math.max(1, ...(f?.scenarios ?? []).filter((x) => x.status === "ok").map((x) => x.figures.dte), ...(f?.base?.status === "ok" ? [f.base.figures.dte] : []));
   const only = (id: string) => setOff(new Set(all.filter((c) => c.id !== id).map((c) => c.id)));
   const flip = (id: string) => setOff((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-  const one = shown.length === 1 ? shown[0] : null;
+  const one = shown.length === 1 ? shown[0] : null, held = drag && shown.some((c) => [sel, "modeled", "combined"].includes(c.id)) ? drag : null;   // flags only over a line they move
   const draft = res && f && !base ? { source: sourceOf(f.head.ticker), symbol: f.head.ticker, account, strategy: res.strategy, quantity: res.lots, max_loss: res.figures.max_loss == null ? null : -res.figures.max_loss / res.lots, combos: combosFor(res.strategy, res.name, ticketsOf(res)[0].legs) } : null;
   return (
     <div className="panel md-pic">
@@ -220,7 +220,7 @@ function Picture({ f, err, sel, base, every, setEvery, look, menu, busy, onStart
         : !f || !all.length ? <p className="muted" style={{ padding: 10 }}>{err ? <span className="wa">{err}</span> : f?.scenarios.find((x) => x.why)?.why ?? f?.base?.why ?? "Pick a structure to see what it does."}</p>
         : tab === "table" ? (res ? <Heat t={res.table} on={res.name} /> : <p className="muted">Pick a trade that has prices.</p>)
         : tab === "plan" ? (res && draft ? <DraftPlan body={draft} own={own[planKey(res)] ?? {}} setOwn={(o) => setOwn({ ...own, [planKey(res)]: o })} /> : <p className="muted" style={{ padding: 10 }}>{base ? "The plan of a trade you hold is in Book › Manage. A change closes or adds legs: its plan is worked out again once it is filled." : "Pick a trade that has prices."}</p>)
-        : one ? <Graph t={one.graph} days={days} compact fill em={em} over={drag && (one.id === sel || base) ? (z) => <Handles d={drag} zoom={z} /> : undefined} /> : <Curves curves={shown} lines={lines} days={days} em={em} drag={drag} />}
+        : one ? <Graph t={one.graph} days={days} compact fill em={em} over={held ? (z) => <Handles d={held} zoom={z} /> : undefined} /> : <Curves curves={shown} lines={lines} days={days} em={em} drag={held} />}
       {(tab === "graph" || tab === "table") && <div className="md-knobs num">
         <label title="Move the dated line forward: what the trade is worth after this many days"><span>Days from now</span><input type="range" min={0} max={max} value={Math.min(days, max)} onChange={(e) => { const n = +e.target.value; setDays(n); if (n && !lines.includes("dated")) setLines((p) => [...p, "dated"]); }} /><b>{Math.min(days, max)}</b></label>
         <label title={SHIFT_TIP}><span>Volatility</span><input type="range" min={-15} max={30} value={Math.round(100 * dv)} onChange={(e) => setDv(+e.target.value / 100)} /><b>{dv > 0 ? "+" : ""}{Math.round(100 * dv)} pts</b></label>

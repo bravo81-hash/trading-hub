@@ -88,13 +88,16 @@ export const nearestStrike = (list: number[], k: number): number => (list.length
 
 /** Leg `i` dragged to the listed strike nearest `k`; with `all`, every leg by the same distance. A strike that another leg of the
  *  same kind stands on is passed over (two legs would become one); null when moving all of them would fold the shape. */
-export function slide(legs: Leg[], i: number, k: number, listed: (expiry: string) => number[], all = false): Leg[] | null {
+export function slide(legs: Leg[], i: number, k: number, listed: (expiry: string) => number[], all = false, stays: (l: Leg) => boolean = () => false): Leg[] | null {
   const taken = (x: number) => legs.some((m, n) => n !== i && same(m, { ...legs[i], strike: x }));
   const to = nearestStrike(all ? listed(legs[i].expiry) : listed(legs[i].expiry).filter((x) => !taken(x)), k), by = to - legs[i].strike;
-  const out = legs.map((l, n) => (n === i ? { ...l, strike: to } : all ? { ...l, strike: nearestStrike(listed(l.expiry), l.strike + by) } : l));
+  const out = legs.map((l, n) => (n === i ? { ...l, strike: to } : all && !stays(l) ? { ...l, strike: nearestStrike(listed(l.expiry), l.strike + by) } : l));
   const twice = out.some((l, n) => out.some((m, o) => o > n && same(l, m)));
   return twice ? null : out;
 }
+
+/** A leg that closes (part of) what he holds: the same contract, the other way round. */
+export const closes = (held: Leg[], l: Leg) => held.some((h) => same(h, l) && h.qty * l.qty < 0);
 
 /** Which row each flag stands on so none covers another: `at` are their places from 0 to 1. */
 export function rowsOf(at: number[], wide = 0.13): number[] {

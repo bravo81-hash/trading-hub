@@ -1,7 +1,7 @@
 // The Modeler's own rules (src/tabs/model/logic.ts).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addLeg, alive, axisDays, best, cone, deltaFlip, flipText, freeSlot, inSight, legWords, lotsThatFit, netLegs, restore, rowsOf, shiftExpiry, shiftStrikes, slide, ticketsOf, type Head, type Leg, type Result } from "../src/tabs/model/logic.ts";
+import { addLeg, alive, axisDays, best, closes, cone, deltaFlip, flipText, freeSlot, inSight, legWords, lotsThatFit, netLegs, restore, rowsOf, shiftExpiry, shiftStrikes, slide, ticketsOf, type Head, type Leg, type Result } from "../src/tabs/model/logic.ts";
 
 const E = ["2026-12-18", "2027-01-15", "2027-02-19"];
 const head = { expiries: E.map((expiry) => ({ expiry, dte: 17, monthly: true, iv: .3, read: true })), strikes: { [E[0]]: "XYZ", [E[1]]: "XYZ", [E[2]]: [90, 100, 110] }, classes: { XYZ: [90, 95, 100, 105, 110] } } as unknown as Head;
@@ -87,4 +87,11 @@ test("a dragged strike jumps between listed strikes and never onto another leg",
 test("flags that would cover each other stand on their own rows", () => {
   assert.deepEqual(rowsOf([0.5, 0.52, 0.9]), [0, 1, 0]);
   assert.deepEqual(rowsOf([0.52, 0.5, 0.51]), [2, 0, 1]);
+});
+
+test("a leg that closes what he holds stays where it is", () => {
+  const held = [L(3, 100), L(-3, 110)], stays = (l: Leg) => closes(held, l);
+  assert.equal(stays(L(-3, 100)), true);
+  assert.equal(stays(L(1, 100)), false, "more of the same is not a close");
+  assert.deepEqual(slide([L(-3, 100), L(3, 95, E[2])], 1, 100, () => [90, 95, 100, 105], true, stays), [L(-3, 100), L(3, 100, E[2])]);
 });

@@ -2,10 +2,11 @@
 // jumps from one listed strike to the next, and the graph follows. Nothing is sent anywhere: it edits the model, as the leg list does.
 import { useRef, useState } from "react";
 import type { Zoom } from "../../ui/zoom";
-import { rowsOf, slide, type Leg } from "./logic";
+import { closes, rowsOf, slide, type Leg } from "./logic";
 import { day } from "../../ui/fmt";
 
-export type Drag = { legs: Leg[]; listed: (expiry: string) => number[]; onLegs: (l: Leg[]) => void };
+/** `held`: what he holds already. A leg that closes some of it stays where it is. */
+export type Drag = { held: Leg[]; legs: Leg[]; listed: (expiry: string) => number[]; onLegs: (l: Leg[]) => void };
 const LEFT = 56, RIGHT = 14, sh = (d: string) => day(d)?.replace(/^\w+\s/, "") ?? d;
 
 /** `left`, `right`: the graph's own margins, so a flag stands on its strike. */
@@ -14,12 +15,12 @@ export function Handles({ d, zoom, left = LEFT, right = RIGHT }: { d: Drag; zoom
   const [held, setHeld] = useState<number | null>(null), [a, b] = zoom.now(), at = (k: number) => (k - a) / (b - a || 1), two = new Set(d.legs.map((l) => l.expiry)).size > 1;
   last.current = d.legs;
   const price = (x: number) => { const r = box.current!.getBoundingClientRect(), [p, q] = zoom.now(); return p + ((x - r.left) / r.width) * (q - p); };
-  const go = (i: number, k: number, all: boolean) => { const n = slide(from.current?.legs ?? last.current, i, k, d.listed, all); if (n && JSON.stringify(n) !== JSON.stringify(last.current)) { last.current = n; d.onLegs(n); } };
+  const go = (i: number, k: number, all: boolean) => { const n = slide(from.current?.legs ?? last.current, i, k, d.listed, all, (l) => closes(d.held, l)); if (n && JSON.stringify(n) !== JSON.stringify(last.current)) { last.current = n; d.onLegs(n); } };
   const end = () => { if (from.current?.free) zoom.set(null); from.current = null; setHeld(null); };
   const rows = rowsOf(d.legs.map((l) => at(l.strike)));
   return (
     <div className="sdr" ref={box} style={{ left, right }}>
-      {d.legs.map((l, i) => at(l.strike) >= -0.002 && at(l.strike) <= 1.002 && (
+      {d.legs.map((l, i) => at(l.strike) >= -0.002 && at(l.strike) <= 1.002 && (closes(d.held, l) ? <button key={i} type="button" className="fix" tabIndex={-1} style={{ left: `${100 * at(l.strike)}%`, "--r": rows[i] } as React.CSSProperties} title={`Closes ${Math.abs(l.qty)} of the ${sh(l.expiry)} ${l.strike}${l.right} you hold, so it stays where it is`}><span>Close {+l.strike.toFixed(2)}{l.right}</span></button> :
         <button key={i} type="button" className={`${l.qty > 0 ? "buy" : "sell"} ${held === i ? "on" : ""}`} style={{ left: `${100 * at(l.strike)}%`, "--r": rows[i] } as React.CSSProperties}
           aria-label={`${l.qty > 0 ? "Bought" : "Sold"} ${l.strike} ${l.right === "C" ? "call" : "put"}, ${sh(l.expiry)}. Arrow keys move it one strike`} title={`${sh(l.expiry)} ${l.strike}${l.right}. Drag it to another strike. Hold Shift to move all of them`}
           onPointerDown={(e) => { if (e.button) return; e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); from.current = { legs: d.legs, free: !zoom.win }; zoom.set(zoom.now()); setHeld(i); }}
