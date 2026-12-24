@@ -15,7 +15,7 @@ import { Compose, Draft, NoteList } from "./Notes";
 import { Review } from "./Review";
 import { Today, TODAY } from "./Today";
 import { flags } from "./todo";
-import { Sheet, subOf, Pills } from "./ui";
+import { Sheet, sheetOpen, subOf, Pills } from "./ui";
 import { moveOn } from "./version";
 
 // The same four areas as on the PC (shell/nav.ts), 23 Dec 2026.
@@ -97,8 +97,8 @@ export function App() {
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
-    const vis = () => { if (document.visibilityState === "visible") { load(); moveOn(() => !busyHere.current); } };
-    moveOn(() => !busyHere.current);
+    const vis = () => { if (document.visibilityState === "visible") { load(); moveOn(() => !busyHere.current && !sheetOpen()); } };
+    moveOn(() => !busyHere.current && !sheetOpen());
     document.addEventListener("visibilitychange", vis);
     const t = setInterval(() => { if (document.visibilityState === "visible") load(); }, 5 * 60e3);
     return () => { document.removeEventListener("visibilitychange", vis); clearInterval(t); };

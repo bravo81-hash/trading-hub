@@ -11,7 +11,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException
 from trading_hub import state
 from trading_hub.core import calendar as nyse
 from trading_hub.core import clock, security
-from trading_hub.core.tws import answer
+from trading_hub.core.tws import answer, nap
 from trading_hub.pnl import flex, history, today
 from trading_hub.positions.service import Aliases
 
@@ -75,11 +75,8 @@ async def _pause(step: float = 10) -> None:
     """Until the next cycle, or until a new connection to TWS: after a start, or when the computer slept and the link was lost
     and made again between two looks (25 Dec 2026)."""
     link = lambda: t.status.connected_at if (t := state.get().tws) and t.status.connected else None  # noqa: E731
-    was, end = link(), asyncio.get_running_loop().time() + CYCLE_S
-    while (left := end - asyncio.get_running_loop().time()) > 0:
-        await asyncio.sleep(min(step, left))
-        if link() not in (None, was):
-            return
+    was = link()
+    await nap(CYCLE_S, step, lambda: link() not in (None, was))
 
 
 async def loop() -> None:

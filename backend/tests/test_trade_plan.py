@@ -252,6 +252,8 @@ def test_every_open_trade_is_on_the_calendar(book):
     assert r["status"] == "ok" and r["today"] == "2026-12-01" and len(r["trades"]) == 3
     for t in r["trades"]:
         assert t["plan"]["rules"] and all(x["state"] in ("ok", "soon", "fired", "missing", "info") for x in t["plan"]["rules"]) and t["plan"]["next"]
+    roll = next(x for x in r["trades"][1]["plan"]["rules"] if x["kind"] == "roll")
+    assert roll["basis"] in ("days", "marks")           # BUG-133: what it was judged on travels with it to the phone alerts
 
 
 def test_his_numbers_are_kept_checked_and_can_be_taken_back(book):

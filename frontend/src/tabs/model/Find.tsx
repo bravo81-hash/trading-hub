@@ -103,7 +103,7 @@ function Row({ x, r, on, onPick, onOpen }: { x: Finds; r: Found; on: boolean; on
     <button className={`fd-row num ${on ? "on" : ""}`} aria-pressed={on} onClick={onPick} onDoubleClick={onOpen} title={`${r.say}. Double-click opens it in the Modeler`}>
       <Mini x={x} r={r} />
       <span className="nm"><b>{r.lots > 1 && `${r.lots}× `}{r.name}{r.card && <i title="A strategy the hub has rules for"> ●</i>}{r.events?.earnings && <em title={`Earnings ${sh(r.events.earnings)}, before it expires: the price can gap past anything`}>earnings</em>}</b>
-        <span>{r.aside && <em title={r.aside}>not now</em>}{shortLegs(r.legs)}{r.later && <i> {sh(r.legs.find((l) => l.expiry !== r.end)!.expiry)}</i>}</span></span>
+        <span>{r.late && x.head.live && <em title={`TWS sends ${r.late} prices for one of its options: check the bid and ask before you trust these figures`}>{r.late}</em>}{r.aside && <em title={r.aside}>not now</em>}{shortLegs(r.legs)}{r.later && <i> {sh(r.legs.find((l) => l.expiry !== r.end)!.expiry)}</i>}</span></span>
       <b className="up">{pnl0(r.gain)}</b><b className="dn">{pnl0(r.at_risk ?? r.max_loss)}</b>
       <span className="od"><b>{num(100 * r.pop)}%</b><i><i style={{ width: `${100 * r.pop}%` }} /></i></span>
     </button>
@@ -117,7 +117,7 @@ function Pick({ x, r, onOpen }: { x: Finds; r: Found; onOpen: () => void }) {
   return (
     <>
       <div className="fd-3">
-        <h4>{r.name}{!r.card && <span className="muted" title="It is a plain structure: no entry rules, no plan of its own, no test">no hub rules</span>}{r.events?.unknown && <span className="wa" title="Check it before you trade">earnings date unknown</span>}</h4><p className="muted num">{r.lots}× {legWords(r.legs)} · {es.map(sh).join(" and ")}</p>
+        <h4>{r.name}{!r.card && <span className="muted" title="It is a plain structure: no entry rules, no plan of its own, no test">no hub rules</span>}{r.events?.unknown && <span className="wa" title="Check it before you trade">earnings date unknown</span>}{r.late && <span className="wa" title="TWS does not send live prices for one of its options: check the bid and ask first">{r.late} prices</span>}</h4><p className="muted num">{r.lots}× {legWords(r.legs)} · {es.map(sh).join(" and ")}</p>
         {ends.map((e) => <div key={e.k} className="num"><span>{e.k} <i>{num(e.p, e.p < 1000 ? 1 : 0)}</i></span><span className="b"><i className={e.v >= 0 ? "g" : "r"} style={{ width: `${(50 * Math.abs(e.v)) / most}%` }} /></span><b className={signClass(e.v)}>{pnl0(e.v)}</b></div>)}
         <p className="num sm"><span title="At the middle of bid and ask">{r.cost >= 0 ? "Costs" : "Pays you"} <b>${num(Math.abs(r.cost))}</b></span><span title={r.later ? "At the first expiry, an estimate at today's volatility" : "At expiry"}>Most it makes <b>{whole}</b></span><span title="Buying at the ask, selling at the bid, and commissions, in and out; an option that runs to expiry is not sold. A limit at the mid saves part of it">Trading costs <b>${num(r.slip)}</b></span></p>
         <div className="fd-go"><button className="btn primary" onClick={onOpen} title="Change strikes and dates, compare, see the plan, and send it to Stage">Open in Modeler</button></div>

@@ -5,6 +5,7 @@ from datetime import date
 
 import pytest
 
+from trading_hub.api import modeler as AM
 from trading_hub.modeler import chain as C
 from trading_hub.modeler import figures as F
 from trading_hub.modeler import finder as FD
@@ -96,3 +97,24 @@ def test_the_page_gets_an_answer_and_bad_input_gets_words(book):  # noqa: F811
     assert built["status"] == "ok" and built["figures"]["max_loss"] == pytest.approx(r["max_loss"], abs=2)      # the Modeler opens it with the same risk
     for bad in ({"target": "x"}, {"by": "2026-12-01"}, {"by": "2030-01-01"}, {"risk": 1}, {"target": 900}):
         post("find", {"ticker": "XYZ", "target": 110, "by": "2027-01-08", "risk": 1000, **bad}, 422)
+
+
+@pytest.mark.parametrize("mdt,live,want", [(1, True, None), (3, False, "delayed"), (2, False, "frozen"), (None, True, None)])
+def test_a_trade_built_on_late_prices_says_so(mdt, live, want):                 # BUG-132: only the age was looked at
+    ch = demo(spot=100.0, iv=.30, days=())
+    near, later = FD.expiries(ch, BY, NOW)
+    for e in (near, later):
+        C.add_demo(ch, C.wants_of(ch, e, NOW) + FD.wants(ch, [e], 110.0), SET, NOW)
+    for q in ch["quotes"].values():
+        q.update(live=live, **({"mdt": mdt} if mdt else {}))
+    rows = FD.find(ch, 110.0, BY, 1000.0, near, later, NOW)["rows"].values()
+    assert rows and {r["late"] for r in rows} == {want}
+
+
+def test_late_prices_are_named_only_where_the_top_line_does_not_say_it(book, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(FD.quotes, "not_live", lambda q: "delayed")
+    ask = {"ticker": "XYZ", "target": 110, "by": "2027-01-08", "risk": 1000, "account": "MGN"}
+    real = AM._head
+    for source, is_open, want in (("tws", True, "delayed"), ("tws", False, None), ("yahoo", True, None)):
+        monkeypatch.setattr(AM, "_head", lambda *a, s=source, o=is_open: {**real(*a), "source": s, "open_market": o})
+        assert {r["late"] for r in post("find", ask)["rows"].values()} == {want}

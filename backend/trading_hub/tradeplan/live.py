@@ -93,10 +93,11 @@ def stock(plan: dict, stand: dict, status: str | None, line: dict | None, now: d
         elif r["date"]:
             _day(r, today, entered)
             if c:
-                r["state"], r["now"] = c["state"], c["text"]
+                r["state"], r["now"], r["basis"] = c["state"], c["text"], c["basis"]
         elif c:
             gap = None if not (line or {}).get("close") or not r["price"] else line["close"] / r["price"] - 1
             _set(r, c["state"], c["text"], None if gap is None else 1 - gap / 0.15)
+            r["basis"] = c["basis"]
         else:
             _set(r, "info", "", None)
 
