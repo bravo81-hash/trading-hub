@@ -25,7 +25,7 @@ _spec.loader.exec_module(_gen)
 CALM, SEED_N, TICKERS = _gen.CALM, _gen.SEED_N, _gen.TICKERS
 picks_rows, regime_bits, states_rows = _gen.picks_rows, _gen.regime_bits, _gen.states_rows
 
-G = json.loads((Path(__file__).parent / "fixtures" / "c6_goldens.json").read_text())
+G = json.loads((Path(__file__).parent / "fixtures" / "c6_goldens.json").read_text(encoding="utf-8"))
 
 
 def same(a, b, path="", tol=1e-8):

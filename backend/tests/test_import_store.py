@@ -44,7 +44,7 @@ def names(folder):
 def test_saves_one_dated_file_without_account_ids(run, folder):
     res = run([fill("e.1.01.01")])
     assert names(folder) == ["ONE_import_MGN_20260820.csv"]
-    text = (folder / "ONE_import_MGN_20260820.csv").read_text()
+    text = (folder / "ONE_import_MGN_20260820.csv").read_text(encoding="utf-8")
     raw = res["_raw"]
     assert text == service.import_csv(raw, service.Aliases.for_snapshot(SETTINGS["accounts"], raw), "MGN", "Australia/Melbourne")
     assert "U1111111" not in text
@@ -88,7 +88,7 @@ def test_fills_after_the_last_look_are_recovered_next_day(run, folder):
     late = fill("e.2.01.01", 7400.0, "2026-08-20 20:10:00+00:00", side="SLD")
     run([fill("e.1.01.01"), late], now=NOW + timedelta(days=1))
     assert names(folder) == ["ONE_import_MGN_20260820_NOT_CHECKED.csv"]
-    assert len((folder / names(folder)[0]).read_text().splitlines()) == 3
+    assert len((folder / names(folder)[0]).read_text(encoding="utf-8").splitlines()) == 3
 
 
 def test_saved_fills_tws_no_longer_reports_are_kept(run, folder):
@@ -96,7 +96,7 @@ def test_saved_fills_tws_no_longer_reports_are_kept(run, folder):
     late = fill("e.2.01.01", 7400.0, "2026-08-20 20:10:00+00:00", side="SLD")
     run([late], now=NOW + timedelta(days=1))
     assert names(folder) == ["ONE_import_MGN_20260820_POSSIBLY_INCOMPLETE.csv"]
-    assert "P07300000" in (folder / names(folder)[0]).read_text()
+    assert "P07300000" in (folder / names(folder)[0]).read_text(encoding="utf-8")
 
 
 def test_missed_day_with_unallocated_master_order_is_possibly_incomplete(run, folder):
@@ -159,7 +159,7 @@ def test_a_different_strike_never_covers_a_saved_fill(run, folder):
     run([fill("e.1.01.01")])
     run([fill("e.9.01.01", 7400.0, "2026-08-20 20:10:00+00:00")], now=NOW + timedelta(days=1))
     assert names(folder) == ["ONE_import_MGN_20260820_POSSIBLY_INCOMPLETE.csv"]
-    assert "P07300000" in (folder / names(folder)[0]).read_text()
+    assert "P07300000" in (folder / names(folder)[0]).read_text(encoding="utf-8")
 
 
 def test_links_are_not_our_files(run, folder, tmp_path):
@@ -174,7 +174,7 @@ def test_links_are_not_our_files(run, folder, tmp_path):
         pytest.skip("no links on this system")
     run([])
     assert import_store.listing(str(folder)) == [] and import_store.read(str(folder), new.name) is None
-    assert old.is_symlink() and new.is_symlink() and secret.read_text() == "a\nsecret"
+    assert old.is_symlink() and new.is_symlink() and secret.read_text(encoding="utf-8") == "a\nsecret"
 
 
 def test_an_account_name_can_not_leave_the_folder_or_share_a_file():

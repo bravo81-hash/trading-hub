@@ -239,7 +239,7 @@ def test_cli_perf_and_statement(tmp_path, capsys):
     out = tmp_path / "o.json"
     st = write(tmp_path, "U.csv", STATEMENT_CSV)
     assert cli.main(["--out", str(out), "statement", str(st)], SETTINGS) == 0
-    assert json.loads(out.read_text())[0]["account"] == "MGN"
+    assert json.loads(out.read_text(encoding="utf-8"))[0]["account"] == "MGN"
 
 
 def test_cli_reports_a_missing_file(tmp_path, capsys):

@@ -8,7 +8,7 @@ import pytest
 
 from trading_hub.core import volmath as vm
 
-GOLD = json.loads((Path(__file__).parent / "fixtures" / "p1_goldens.json").read_text())
+GOLD = json.loads((Path(__file__).parent / "fixtures" / "p1_goldens.json").read_text(encoding="utf-8"))
 SER = GOLD["series"]
 CLOSE, HIGH, LOW = SER["close"], SER["high"], SER["low"]
 TOL = dict(rel=1e-9)

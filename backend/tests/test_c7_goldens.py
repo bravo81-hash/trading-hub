@@ -19,7 +19,7 @@ from trading_hub.review.store import Db
 _spec = importlib.util.spec_from_file_location("gen_c7_goldens", Path(__file__).parent / "fixtures" / "gen_c7_goldens.py")
 gen = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(gen)
-G = json.loads((Path(__file__).parent / "fixtures" / "c7_goldens.json").read_text())
+G = json.loads((Path(__file__).parent / "fixtures" / "c7_goldens.json").read_text(encoding="utf-8"))
 
 
 def same(a, b, path="", tol=1e-8):

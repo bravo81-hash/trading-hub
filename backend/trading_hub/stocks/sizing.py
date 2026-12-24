@@ -52,7 +52,7 @@ def load_caps(settings: dict) -> dict:
     p = _cache_file(settings)
     if p.exists():
         try:
-            return json.loads(p.read_text())
+            return json.loads(p.read_text(encoding="utf-8"))
         except Exception:
             return {}
     return {}

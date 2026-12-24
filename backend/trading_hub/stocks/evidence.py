@@ -110,7 +110,7 @@ def load(path: Path | None = None) -> dict | None:
             return None
         p = EVIDENCE_SEED          # PV's last evidence.json, shipped until the first walk-forward here
     try:
-        return json.loads(p.read_text())
+        return json.loads(p.read_text(encoding="utf-8"))
     except Exception:
         return None
 

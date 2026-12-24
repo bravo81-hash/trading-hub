@@ -485,4 +485,4 @@ def test_the_hub_says_where_a_secret_really_is(monkeypatch):
     assert crypt.secret_set("flex_token", "abc12345") == "file" == crypt.secret_where("flex_token")
     monkeypatch.setitem(sys.modules, "keyring", SimpleNamespace(get_password=lambda s, n: box.get(n), set_password=lambda s, n, v: box.update({n: v})))
     assert crypt.secret_set("flex_token", "def67890") == "keyring" == crypt.secret_where("flex_token")
-    assert "abc12345" not in crypt._file().read_text() and "def67890" not in crypt._file().read_text()
+    assert "abc12345" not in crypt._file().read_text(encoding="utf-8") and "def67890" not in crypt._file().read_text(encoding="utf-8")

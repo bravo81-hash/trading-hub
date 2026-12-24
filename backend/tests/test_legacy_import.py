@@ -27,7 +27,7 @@ def test_imports_accounts_and_one_groups_once(tmp_path):
     (root / "settings.local.yaml").write_text("app:\n  port: 8800\n")
     info = legacy.import_if_needed(root, {}, home=_home(tmp_path))
     assert info and info["aliases"] == ["Borg", "MGN", "SMSF"] and info["one_groups"] == 3
-    text = (root / "settings.local.yaml").read_text()
+    text = (root / "settings.local.yaml").read_text(encoding="utf-8")
     s = yaml.safe_load(text)
     assert s["app"]["port"] == 8800
     assert s["accounts"] == {"MGN": "U1000001", "SMSF": "U2000002", "Borg": "U3000003"}
@@ -45,7 +45,7 @@ def test_nothing_found_or_switched_off_leaves_the_file_alone(tmp_path):
     (root / "settings.local.yaml").write_text("app:\n  port: 8800\n")
     assert legacy.import_if_needed(root, {}, home=tmp_path / "empty") is None
     assert legacy.import_if_needed(root, {"legacy": {"enabled": False}}, home=_home(tmp_path)) is None
-    assert (root / "settings.local.yaml").read_text() == "app:\n  port: 8800\n"
+    assert (root / "settings.local.yaml").read_text(encoding="utf-8") == "app:\n  port: 8800\n"
 
 
 def test_imports_options_desk_limits_with_desk_changes(tmp_path):
@@ -68,7 +68,7 @@ def test_imports_options_desk_limits_with_desk_changes(tmp_path):
                                               "accounts:\n  MGN: U1000001\nrisk:\n  expiry_window_days: 7\n")
     info = legacy.import_if_needed(root, {}, home=h)
     assert info and info["limits"] == ["cap:A14", "cap:F49", "stress"] and "aliases" not in info
-    text = (root / "settings.local.yaml").read_text()
+    text = (root / "settings.local.yaml").read_text(encoding="utf-8")
     assert "#   /old/TWS Matcher/config.json" in text and "options-desk" in text.split("\n", 3)[2]
     s = yaml.safe_load(text)
     assert s["accounts"] == {"MGN": "U1000001"} and s["risk"]["expiry_window_days"] == 7
@@ -91,7 +91,7 @@ def test_points_pnl_history_and_flex_at_the_old_apps_files_without_copying_the_t
     root.mkdir()
     (root / "settings.local.yaml").write_text("accounts:\n  MGN: U1000001\nrisk:\n  limits:\n    stress: 10\n")
     info = legacy.import_if_needed(root, {}, home=h)
-    text = (root / "settings.local.yaml").read_text()
+    text = (root / "settings.local.yaml").read_text(encoding="utf-8")
     s = yaml.safe_load(text)
     assert info["pnl"] == ["flex", "seed_od_db", "seed_tm_nav_history"]
     assert s["pnl"]["seed_od_db"].endswith("desk.db") and s["pnl"]["seed_tm_nav_history"].endswith("nav_history.json")

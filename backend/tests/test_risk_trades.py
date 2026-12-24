@@ -13,7 +13,7 @@ from trading_hub.core import security
 from trading_hub.risk import graph, inputs, limits, plans
 from trading_hub.risk.model import prep, value
 
-BOOK = json.loads((Path(__file__).parent / "fixtures" / "c3_book.json").read_text())
+BOOK = json.loads((Path(__file__).parent / "fixtures" / "c3_book.json").read_text(encoding="utf-8"))
 NOW = datetime.fromisoformat(BOOK["now"])
 client = TestClient(app, base_url="http://localhost:8800")
 TOKEN = {"X-Hub-Token": security.TOKEN}
@@ -385,7 +385,7 @@ def test_migration_risk_trades_1_is_applied():
 
 def test_a_demo_snapshot_is_priced_at_its_own_as_of_not_the_clock(hub_root):
     # the demo legs expire in Oct 2026: priced at the clock they would all read as expired (flat, zero theta)
-    fx = json.loads((Path(__file__).parent / "fixtures" / "c3_book.json").read_text())
+    fx = json.loads((Path(__file__).parent / "fixtures" / "c3_book.json").read_text(encoding="utf-8"))
     (hub_root / "demo.json").write_text(json.dumps(fx))
     (hub_root / "settings.local.yaml").write_text("tws:\n  autoconnect: false\nrisk:\n  demo_inputs: demo.json\n")
     state.reset()

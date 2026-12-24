@@ -591,7 +591,7 @@ def yahoo_dividend(ticker: str, settings: dict, today: date | None = None) -> di
     f = cache_dir(settings) / "meta" / "dividends.json"
     with _DIV_LOCK:
         try:
-            cache = json.loads(f.read_text())
+            cache = json.loads(f.read_text(encoding="utf-8"))
         except Exception:
             cache = {}
         hit = cache.get(t)
@@ -602,7 +602,7 @@ def yahoo_dividend(ticker: str, settings: dict, today: date | None = None) -> di
     if info["status"] != "unknown":
         with _DIV_LOCK:
             try:
-                cache = json.loads(f.read_text())
+                cache = json.loads(f.read_text(encoding="utf-8"))
             except Exception:
                 cache = {}
             cache[t] = {**info, "day": today.isoformat()}
@@ -647,7 +647,7 @@ def vol_index_rank(sym: str, settings: dict, today: date | None = None, closes: 
         f = cache_dir(settings) / "meta" / "vol_index.json"
         with _VI_LOCK:
             try:
-                cache = json.loads(f.read_text())
+                cache = json.loads(f.read_text(encoding="utf-8"))
             except Exception:
                 cache = {}
             hit = cache.get(sym)
@@ -672,7 +672,7 @@ def vol_index_rank(sym: str, settings: dict, today: date | None = None, closes: 
         f = cache_dir(settings) / "meta" / "vol_index.json"
         with _VI_LOCK:
             try:
-                cache = json.loads(f.read_text())
+                cache = json.loads(f.read_text(encoding="utf-8"))
             except Exception:
                 cache = {}
             cache[sym] = {**out, "day": today.isoformat()}

@@ -14,7 +14,7 @@ from trading_hub.review.store import Db
 from trading_hub.risk import plans
 from trading_hub.risk.model import prep
 
-BOOK = json.loads((Path(__file__).parent / "fixtures" / "c3_book.json").read_text())
+BOOK = json.loads((Path(__file__).parent / "fixtures" / "c3_book.json").read_text(encoding="utf-8"))
 NOW = datetime.fromisoformat(BOOK["now"])
 
 

@@ -77,7 +77,7 @@ def test_the_scripts_parse(name):
 
 
 def test_the_button_and_the_launcher_both_start_staging():
-    button, watcher = (LAUNCHER / "open-hub.ps1").read_text(), (LAUNCHER / "hub-launcher.ps1").read_text()
+    button, watcher = (LAUNCHER / "open-hub.ps1").read_text(encoding="utf-8"), (LAUNCHER / "hub-launcher.ps1").read_text(encoding="utf-8")
     assert "\nStart-Staging" in button and "Watch-Hub" in watcher and "Start-Staging" in watcher
     assert all("common.ps1" in s for s in (button, watcher))
 

@@ -15,7 +15,7 @@ from trading_hub.market import vix_readiness as vr
 from trading_hub.market.store import Store
 from trading_hub.sources import calendars as cal
 
-G = json.loads((Path(__file__).parent / "fixtures" / "c4_goldens.json").read_text())
+G = json.loads((Path(__file__).parent / "fixtures" / "c4_goldens.json").read_text(encoding="utf-8"))
 
 
 def clean(o):

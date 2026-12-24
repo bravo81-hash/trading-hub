@@ -118,7 +118,7 @@ def cached_dividends(settings: dict | None) -> dict[str, dict]:
         return {}
     try:
         from .paths import cache_dir
-        raw = json.loads((cache_dir(settings) / "meta" / "dividends.json").read_text())
+        raw = json.loads((cache_dir(settings) / "meta" / "dividends.json").read_text(encoding="utf-8"))
     except Exception:  # noqa: BLE001  no cache = unknown, reported per leg
         return {}
     return {str(t).upper(): {k: v for k, v in d.items() if k != "day"} for t, d in raw.items() if isinstance(d, dict)}

@@ -19,8 +19,8 @@ from trading_hub.risk.model import let_go, prep
 from trading_hub.core import calendar as nyse
 
 FIX = Path(__file__).parent / "fixtures"
-BOOK = json.loads((FIX / "c3_book.json").read_text())
-G = json.loads((FIX / "c3_goldens.json").read_text())
+BOOK = json.loads((FIX / "c3_book.json").read_text(encoding="utf-8"))
+G = json.loads((FIX / "c3_goldens.json").read_text(encoding="utf-8"))
 NOW = datetime.fromisoformat(BOOK["now"])
 JS, PY = G["od_js"], G["od_py"]
 TRADES = BOOK["trades"]

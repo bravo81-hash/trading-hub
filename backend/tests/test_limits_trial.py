@@ -18,7 +18,7 @@ from trading_hub.risk import model as M
 
 client = TestClient(app, base_url="http://localhost:8800")
 TOKEN = {"X-Hub-Token": security.TOKEN}
-BOOK = json.loads((Path(__file__).parent / "fixtures" / "c3_book.json").read_text())
+BOOK = json.loads((Path(__file__).parent / "fixtures" / "c3_book.json").read_text(encoding="utf-8"))
 TUE = datetime(2026, 10, 6, 11, 0, tzinfo=ET)
 NOW = datetime.fromisoformat(BOOK["now"])
 
