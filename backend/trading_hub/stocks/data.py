@@ -421,9 +421,10 @@ async def _tws_fetch_async(settings, ib, tickers, olds, progress, classes=None, 
     return out, errs
 
 
-async def tws_recent_daily(ib, ticker: str, classes=None, timeout: float = 15.0, days: int = 5) -> list[dict]:
+async def tws_recent_daily(ib, ticker: str, classes=None, timeout: float = 15.0, days: int = 5, what: str = "TRADES") -> list[dict]:
     """The newest daily bars for one ticker over the shared read-only connection, oldest first. Today's bar is still
-    forming in the session. Empty when TWS sends nothing."""
+    forming in the session. Empty when TWS sends nothing. `what`: TRADES is the raw price, ADJUSTED_LAST takes out dividends
+    as Yahoo's saved bars do."""
     if classes is None:
         from ib_async import Index, Stock  # noqa: WPS433 (lazy import)
     else:
@@ -433,7 +434,7 @@ async def tws_recent_daily(ib, ticker: str, classes=None, timeout: float = 15.0,
     if not q:
         raise RuntimeError("could not qualify contract")
     bars = await asyncio.wait_for(ib.reqHistoricalDataAsync(q[0], endDateTime="", durationStr=f"{days} D", barSizeSetting="1 day",
-                                                             whatToShow="TRADES", useRTH=True, formatDate=1), timeout)
+                                                             whatToShow=what, useRTH=True, formatDate=1), timeout)
     return [{"date": str(pd.Timestamp(b.date).date()), "open": float(b.open), "high": float(b.high), "low": float(b.low), "close": float(b.close),
              "volume": float(b.volume) if b.volume is not None and float(b.volume) >= 0 else None} for b in bars or []]
 

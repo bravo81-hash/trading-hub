@@ -283,24 +283,32 @@ def own_send(now: datetime | None = None) -> int:
 
 
 # ------------------------------------------------------------------ index dips (stocks/dips.py): once a day, after the US close
-DIP_RETRY = timedelta(minutes=15)
+DIP_RETRY = timedelta(minutes=15)       # then twice as long each time, up to DIP_SLOW
+DIP_SLOW = timedelta(hours=4)
 DIP_SAY = {"buy": "buy at the next open", "add": "buy the second half at the next open", "sell": "sell at the next open"}
-_DIP: dict = {"day": None, "asked": None}
+_DIP: dict = {"day": None, "asked": None, "for": None, "tries": 0}
 
 
 def dip_note(view: dict, now: datetime) -> bool:
-    """Write down what the last finished day asks for. True once every ETF had an answer, so the day needs no second look."""
+    """Write down what the last finished day asks for: one line per ETF and day. One not sent yet follows the newest answer
+    (another count, another action, or nothing to do); one already sent stays, and nothing contradicts it. True once every
+    ETF had an answer, so the day needs no second look."""
     rows, st = view.get("rows") or [], _db()
     for r in rows:
         act = r.get("action")
-        if act not in DIP_SAY or r.get("passed"):
+        if r.get("status") != "ok" or r.get("passed"):
             continue
-        when = str((r.get("due") or {}).get("mel") or "").removesuffix(" MEL")
-        n = " · ".join(f"{a['name']} {a['n']}" for a in r.get("accounts") or [] if a.get("n"))
-        text = f"Market order before {when}, Melbourne time." + (f" Shares: {n}." if n else "") + (" Only if you hold it from the dip." if act == "sell" else "")
+        trade, day = f"dip:{r['ticker']}", r["as_of"]
         with st.lock:
-            st.con.execute("INSERT OR IGNORE INTO phone_alerts(trade, rule, day, grp, title, text, at) VALUES(?,?,?,'dip',?,?,?)",
-                           (f"dip:{r['ticker']}", f"dip:{act}", r["as_of"], f"{r['ticker']}: {DIP_SAY[act]}", text, now.astimezone(UTC).isoformat(timespec="seconds")))
+            if st.con.execute("SELECT 1 FROM phone_alerts WHERE trade=? AND day=? AND sent IS NOT NULL", (trade, day)).fetchone():
+                continue
+            st.con.execute("DELETE FROM phone_alerts WHERE trade=? AND day=? AND sent IS NULL", (trade, day))
+            if act in DIP_SAY:
+                when = str((r.get("due") or {}).get("mel") or "").removesuffix(" MEL")
+                n = " · ".join(f"{a['name']} {a['n']}" for a in r.get("accounts") or [] if a.get("n"))
+                text = f"Market order before {when}, Melbourne time." + (f" Shares: {n}." if n else "") + (" Only if you hold it from the dip." if act == "sell" else "")
+                st.con.execute("INSERT INTO phone_alerts(trade, rule, day, grp, title, text, at) VALUES(?,?,?,'dip',?,?,?)",
+                               (trade, f"dip:{act}", day, f"{r['ticker']}: {DIP_SAY[act]}", text, now.astimezone(UTC).isoformat(timespec="seconds")))
             st.con.commit()
     return bool(rows) and all(r.get("status") == "ok" for r in rows)
 
@@ -331,12 +339,17 @@ def dip_send(now: datetime) -> int:
 async def dip_round(now: datetime | None = None) -> int:
     from trading_hub.api import stocks
     from trading_hub.core import calendar as nyse
+    from trading_hub.core.bars import SETTLE
     now, c = clock.now_et(now), cfg()
     if not (c["on"] and c["dip"] and await asyncio.to_thread(phones)):
         return 0
     day = nyse.last_completed_session(now)
-    if now < nyse.session_open(nyse.next_trading_day(day)) and _DIP["day"] != day and (_DIP["asked"] is None or now - _DIP["asked"] >= DIP_RETRY):
-        _DIP["asked"] = now
+    if _DIP["for"] != day:
+        _DIP.update({"for": day, "tries": 0, "asked": None})
+    wait = min(DIP_RETRY * 2 ** max(0, min(_DIP["tries"], 5) - 1), DIP_SLOW)
+    settled = now >= nyse.session_close(day) + timedelta(seconds=SETTLE)
+    if settled and now < nyse.session_open(nyse.next_trading_day(day)) and _DIP["day"] != day and (_DIP["asked"] is None or now - _DIP["asked"] >= wait):
+        _DIP.update(asked=now, tries=_DIP["tries"] + 1)
         view = (await stocks.get_bounce(live=True)).get("dips") or {}
         if await asyncio.to_thread(dip_note, view, now):
             _DIP["day"] = day

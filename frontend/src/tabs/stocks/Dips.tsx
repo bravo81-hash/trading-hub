@@ -1,18 +1,21 @@
 // Ideas → Stocks → Bounce → Every dip (G30, 25 Dec 2026, docs/research/DIPS.md): SPY, QQQ and IWM shares, bought and sold at the
 // US open after a finished day says so. One card per ETF: what to do, the picture, and how many shares per account. Advice only.
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useHub } from "../../shell/context";
 import { Chart } from "../../ui/Chart";
 import { Info, Missing, Pill, Tag, Tile } from "../../ui/components";
 import { day, money, num, pct } from "../../ui/fmt";
 import { tok } from "./data";
-import { dipLine, dipPill, dipsDue, opensAt, type DipRow, type Dips } from "./dipwords";
+import { dipAt, dipLine, dipLoad, dipPill, dipsDue, opensAt, type DipRow, type Dips } from "./dipwords";
 
 const SHORT: Record<string, string> = { trend: "Over 200-day", rising50: "50-day rising", rsi2: "RSI(2) under 10" };
 
-export function DipsView({ d, toggle, msg, busy, refresh }: { d: Dips | undefined; toggle: ReactNode; msg: string; busy: boolean; refresh: () => void }) {
+export function DipsView({ d: raw, toggle, msg, busy, refresh }: { d: Dips | undefined; toggle: ReactNode; msg: string; busy: boolean; refresh: () => void }) {
+  const [at, setAt] = useState(() => Date.now());      // the page can stay open over the open the orders are for
+  useEffect(() => { const t = setInterval(() => setAt(Date.now()), 30_000); return () => clearInterval(t); }, []);
+  const d = useMemo(() => raw && { ...raw, rows: raw.rows.map((r) => dipAt(r, at)) }, [raw, at]);
   if (!d) return <div>{toggle}<p className="muted">The hub sent no dips. Restart it to pick up the new version.</p></div>;
-  const due = dipsDue({ dips: d }), ok = d.rows.filter((r) => r.status === "ok"), k = d.size.half ? 0.5 : 1;
+  const due = dipsDue({ dips: d }, at), load = dipLoad(d), passed = d.rows.some((r) => r.due && r.passed), over = d.rows.some((r) => r.over), ok = d.rows.filter((r) => r.status === "ok"), k = d.size.half ? 0.5 : 1;
   const names = (a: string[]) => due.filter((r) => a.includes(r.action!)).map((r) => r.ticker).join(" ");
   const buy = names(["buy", "add"]), sell = names(["sell"]);
   return (
@@ -20,10 +23,10 @@ export function DipsView({ d, toggle, msg, busy, refresh }: { d: Dips | undefine
       <div className="tiles compact" style={{ gridTemplateColumns: "repeat(4, minmax(0, 1fr))" }}>
         <Tile label="To do at the next open" info="From the last finished US day. A forming day decides nothing. Place market orders in TWS while the market is shut."
           value={!ok.length ? null : [buy && `Buy ${buy}`, sell && `Sell ${sell}`].filter(Boolean).join(" · ") || "Nothing"} why="no finished bars to judge"
-          sub={ok.length < d.rows.length && ok.length ? <span className="wa">{d.rows.length - ok.length} of {d.rows.length} has no answer</span> : <>rule <Tag kind="validated" /></>} />
-        <Tile label={d.passed ? "This open has passed" : "Orders in before"} info="The US open the orders are for, in Melbourne time." value={d.due ? opensAt(d.due) : null} why="no finished bars to judge" sub={d.due ? d.due.et : undefined} />
+          sub={ok.length < d.rows.length && ok.length ? <span className="wa">{d.rows.length - ok.length} of {d.rows.length} has no answer</span> : <>tested, picked from about 35 rules <Tag kind="heuristic" /></>} />
+        <Tile label={passed ? "This open has passed" : "Orders in before"} info="The US open the orders are for, in Melbourne time." value={d.due ? opensAt(d.due) : null} why="no finished bars to judge" sub={over ? <span className="wa">a newer day has closed: open the page again</span> : d.due ? d.due.et : undefined} />
         <Tile label="Size per ETF" info={`Share of the account in each ETF, and the size when the strict signal fires too. ${d.size.half ? "Halved for your first 20 trades." : ""} Switch: System › Settings › Index dips at half size.`}
-          value={`${num(d.size.size_pct * k)}% · strict ${num(d.size.strict_pct * k)}%`} sub={d.size.half ? "half size, first 20 trades" : "full size"} />
+          value={`${num(d.size.size_pct * k)}% · strict ${num(d.size.strict_pct * k)}%`} sub={load ? <span className={load.over ? "wa" : undefined}>{load.text}</span> : d.size.half ? "half size, first 20 trades" : "full size"} />
         <Tile label="Since 2018" info={d.evidence} value="73% won" sub="+0.45% a trade, 21 a year" />
       </div>
       {msg && <div className="muted" style={{ fontSize: 12 }}>{msg}</div>}

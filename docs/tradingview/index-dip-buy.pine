@@ -56,11 +56,12 @@ adj(s) => ticker.modify(s, session.regular, adjustment.dividends)
 [act, left, r2, up, rise, two] = walk()
 
 daily = timeframe.isdaily and timeframe.multiplier == 1
+shut = daily and barstate.isconfirmed      // no triangle on a day that is still forming
 plot(ta.sma(close, 200), "200-day", color=color.orange, linewidth=2)
 plot(ta.sma(close, 50), "50-day", color=color.new(color.green, 30))
-plotshape(daily and act == 1, "Buy at the next open", shape.triangleup, location.belowbar, color.green, size=size.small)
-plotshape(daily and act == 2, "Buy the second half", shape.triangleup, location.belowbar, color.teal, size=size.small)
-plotshape(daily and act == 3, "Sell at the next open", shape.triangledown, location.abovebar, color.orange, size=size.small)
+plotshape(shut and act == 1, "Buy at the next open", shape.triangleup, location.belowbar, color.green, size=size.small)
+plotshape(shut and act == 2, "Buy the second half", shape.triangleup, location.belowbar, color.teal, size=size.small)
+plotshape(shut and act == 3, "Sell at the next open", shape.triangledown, location.abovebar, color.orange, size=size.small)
 
 f = half ? 0.5 : 1.0
 pct(x) => str.tostring(x * f, "#.#") + "%"

@@ -606,7 +606,7 @@ def _bounce_iv(S, store):
 def _dip_bars(S, store, frames: dict, kept: dict) -> tuple[dict, dict]:
     """Each ETF's bars and when its newest one was read. TWS's last bars stand in where the saved ones are from earlier, so
     the phone copy, which asks TWS nothing, gives the same answer as the page."""
-    import pandas as pd
+    from trading_hub.stocks import dips
     out, read = dict(frames), {}
     for t, df in frames.items():
         if df is None or not len(df):
@@ -617,7 +617,7 @@ def _dip_bars(S, store, frames: dict, kept: dict) -> tuple[dict, dict]:
         if t in kept and (read[t] is None or kept[t][1] > read[t]):
             rows, when = kept[t]
             if rows.index[0] <= df.index[-1] <= rows.index[-1]:
-                out[t], read[t] = pd.concat([df[df.index < rows.index[0]], rows]), when
+                out[t], read[t] = dips.fill(df, rows), when
     return out, read
 
 
@@ -641,23 +641,25 @@ async def get_bounce(live: bool = Query(True)) -> dict:
             if df is None or not len(df):
                 continue
             try:
-                bars = await D.tws_recent_daily(tws.ib, t, days=15)
+                bars = await D.tws_recent_daily(tws.ib, t, days=320 if dips.hole(df) else 15, what="ADJUSTED_LAST")
             except Exception as e:  # noqa: BLE001 - shown, never hidden
                 notes.append(f"{t}: TWS bar not read ({type(e).__name__})")
                 continue
             # Every bar from the newest saved one on: that one may be an earlier partial bar from Yahoo (a refresh during
             # the session), and a hub that was off for days must not get today's bar behind a gap (25 Dec 2026).
-            new = [b for b in bars if pd.Timestamp(b["date"]) >= df.index[-1]]
-            if new:
-                rows = pd.DataFrame([{"Open": b["open"], "High": b["high"], "Low": b["low"], "Close": b["close"], "Volume": b["volume"]} for b in new],
-                                    index=[pd.Timestamp(b["date"]) for b in new])
-                frames[t] = pd.concat([df[df.index < rows.index[0]], rows])
+            # An older day that Yahoo left out is filled in too (BUG-120).
+            if bars and pd.Timestamp(bars[-1]["date"]) >= df.index[-1]:
+                rows = pd.DataFrame([{"Open": b["open"], "High": b["high"], "Low": b["low"], "Close": b["close"], "Volume": b["volume"]} for b in bars],
+                                    index=[pd.Timestamp(b["date"]) for b in bars])
+                frames[t] = dips.fill(df, rows)
                 live_set.add(t)
                 st.extras.setdefault("bounce_bars", {})[t] = (rows, datetime.now(UTC))      # what TWS said last, for a reader that asks it nothing
     elif live:
         notes.append("TWS not connected: decided on the last saved close, not today's forming bar")
     cfg = (S.get("bounce") or {}) if isinstance(S.get("bounce"), dict) else {}
-    out = bounce.build(frames.get, _bounce_iv(S, store), nav_usd=macro.nav_usd(st.extras.get("risk")),
+    whole = {t: None if df is not None and dips.hole(df) else df for t, df in frames.items()}      # RSI(2) over a missing day is wrong: no answer
+    notes += [f"{t}: a day is missing in the bars the rule needs, so there is no signal. Press Refresh data." for t in frames if frames[t] is not None and whole[t] is None]
+    out = bounce.build(whole.get, _bounce_iv(S, store), nav_usd=macro.nav_usd(st.extras.get("risk")),
                        risk_pct=float(cfg.get("risk_pct", 3.0)), live=live_set)
     out["notes"] = notes
     dip_frames, read_at = _dip_bars(S, store, frames, st.extras.get("bounce_bars") or {})

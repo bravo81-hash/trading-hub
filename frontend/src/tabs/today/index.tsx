@@ -88,12 +88,13 @@ export default function TodayTab() {
   const day: string | null = wrap.data?.today ?? null, seen = useSeen(day, at);
   const notes: J[] = inbox.data?.notes ?? [];
   const sum = line ? summary(line, NEEDS, now) : null;
+  const minute = Math.floor(Date.now() / 60_000);      // the page renders at least every 30 s: an order leaves the list at its open
   const sections = useMemo(() => buildList({
     account, seen, staging: !!shell?.staging_enabled, notes: inbox.data ? notes : null,
     fresh: sum ? { tone: sum.tone, text: sum.text, bad: sum.bad.length } : null,
-    check: chk.data, manage: man.data, enter: ent.data, wrap: wrap.data, tickets: tix.data, held: held.data, bounce: bounce.data, alerts: own.d?.alerts ?? null,
+    check: chk.data, manage: man.data, enter: ent.data, wrap: wrap.data, tickets: tix.data, held: held.data, bounce: bounce.data, alerts: own.d?.alerts ?? null, now: minute * 60_000,
     errs: { check: chk.err, manage: man.err, enter: ent.err },
-  }), [account, seen, shell?.staging_enabled, inbox.data, sum?.tone, sum?.text, chk.data, man.data, ent.data, wrap.data, tix.data, held.data, bounce.data, own.d, chk.err, man.err, ent.err]);
+  }), [account, seen, shell?.staging_enabled, inbox.data, sum?.tone, sum?.text, chk.data, man.data, ent.data, wrap.data, tix.data, held.data, bounce.data, minute, own.d, chk.err, man.err, ent.err]);
   const items = allItems(sections), next = nextOf(sections, at), left = leftOf(sections);
   const ready = (chk.data || chk.err) && (man.data || man.err) && line;
 

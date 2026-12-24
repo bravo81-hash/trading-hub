@@ -385,7 +385,7 @@ def _dips(raw):
         rows.append({**pick(r, "ticker", "status", "why", "as_of", "action", "price", "due", "passed", "strict", "size_pct", "tests", "accounts", "trade", "stats"),
                      "chart": {"t": t, **{k: slim((c.get(k) or [])[-40:]) for k in ("c", "sma200", "rsi2")},
                                **{k: [x for x in c.get(k) or [] if x[0] in t] for k in ("buys", "adds", "sells")}} if t else None})
-    return {"rows": rows, "size": slim(d.get("size"))} if rows else None
+    return {"rows": rows, "size": slim(d.get("size")), **pick(d, "orders_pct", "after_pct")} if rows else None
 
 
 def _review(raw):

@@ -211,7 +211,7 @@ function dipsDemo(days: string[]) {
       chart: { t, c, sma200: t.map((_, i) => lim + i * 0.05), rsi2: t.map((_, i) => (i === t.length - 1 ? rsi : 50 + 45 * Math.sin(i / 2))), buys: [], adds: [], sells: [] }, ...over };
   };
   const held = row("QQQ", 640, "hold", 1, 41, true, { strict: true });
-  return { size: { size_pct: 20, strict_pct: 40, half: true }, rows: [
+  return { size: { size_pct: 20, strict_pct: 40, half: true }, orders_pct: 10, after_pct: 30, rows: [
     row("SPY", 700, "buy", -5, 6.2, true, { accounts: [{ name: "Main", n: 41, usd: 29400, why: null }, { name: "Super", n: 16, usd: 11500, why: "free cash of $12,000 is the limit" }] }),
     { ...held, trade: { signal: t[36], buy_day: t[37], buy: held.chart.c[37], day: 2, days_left: 8, move_pct: 0.4 }, chart: { ...held.chart, buys: [[t[37], held.chart.c[37]]] } },
     row("IWM", 260, "none", 0, 63, false, {})] };
