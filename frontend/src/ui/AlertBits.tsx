@@ -1,10 +1,11 @@
 // The parts of the Alerts page that the PC and the phone share: the day as a bar, the hours, what to hear about, and what was sent (N16).
 import { DAY, hhmm, meaning, mins, session, spans, TIMES, type AlertCfg, type Sent } from "./hours";
 
-export const WHAT: { k: "target" | "stop" | "date"; icon: string; tone: string; label: string; say: string }[] = [
+export const WHAT: { k: "target" | "stop" | "date" | "own"; icon: string; tone: string; label: string; say: string }[] = [
   { k: "target", icon: "◎", tone: "--green", label: "Target", say: "The trade has made what its plan asks for" },
   { k: "stop", icon: "■", tone: "--red", label: "Stop or exit line", say: "A stop, a price line or a market rule" },
   { k: "date", icon: "◷", tone: "--amber", label: "Exit date or roll", say: "Days left, a short leg to roll, an event, or too slow" },
+  { k: "own", icon: "✎", tone: "--violet", label: "Your own alerts", say: "The conditions you set on Book › My alerts" },
 ];
 
 export function HoursBar({ c, now }: { c: AlertCfg; now: Date }) {
@@ -29,7 +30,7 @@ export function AlertForm({ c, now, set }: { c: AlertCfg; now: Date; set: (c: Al
       <HoursBar c={c} now={now} />
       <div className="al-h"><span>From</span>{pick("from")}<span>until</span>{pick("to")}<span className="muted">Melbourne</span></div>
       <p className="al-m">{meaning(c, now)}</p>
-      <div className="al-w">{WHAT.map((w) => (
+      <div className="al-w">{WHAT.filter((w) => c[w.k] !== undefined).map((w) => (
         <button key={w.k} type="button" role="switch" aria-checked={c[w.k]} className={c[w.k] ? "on" : ""} style={{ "--t": `var(${w.tone})` } as React.CSSProperties} onClick={() => set({ ...c, [w.k]: !c[w.k] })}>
           <i className="ic">{w.icon}</i><span><b>{w.label}</b><em>{w.say}</em></span><i className="sw" /></button>))}</div>
     </>

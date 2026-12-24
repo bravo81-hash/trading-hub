@@ -1,6 +1,6 @@
 // Alert hours (N16, 24 Dec 2026): the day as a bar from midnight to midnight in Melbourne, with the US session on it. Plain sums, tested in tests/hours.test.ts.
-export type AlertCfg = { on: boolean; from: string; to: string; target: boolean; stop: boolean; date: boolean; changed?: string | null };
-export type Sent = { trade: string; grp: "target" | "stop" | "date"; title: string; text: string; at: string; sent: string | null; cleared: string | null };
+export type AlertCfg = { on: boolean; from: string; to: string; target: boolean; stop: boolean; date: boolean; own?: boolean; changed?: string | null };
+export type Sent = { trade: string; grp: "target" | "stop" | "date" | "own"; title: string; text: string; at: string; sent: string | null; cleared: string | null };
 
 export const DAY = 1440;
 export const mins = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));

@@ -18,10 +18,12 @@ import { Check } from "./Check";
 import { TodayCtx, type Today } from "./ctx";
 import { Fresh } from "./Fresh";
 import { acctQ, useStepKeys } from "./keys";
-import { allItems, buildList, fitList, leftOf, newAt, nextOf, rowOf, stockAt, ticketAt, tradeAt, type Item, type Section } from "./list";
+import { allItems, buildList, fitList, leftOf, newAt, nextOf, rowOf, stockAt, ticketAt, alertAt, tradeAt, type Item, type Section } from "./list";
 import { LookUps } from "./LookUps";
 import { Entry, New } from "./New";
+import { useOwnAlerts } from "../alerts";
 import { Notes } from "./Notes";
+import { OwnAlertTask } from "./OwnAlert";
 import { Stock } from "./Stock";
 import { TicketTask } from "./Ticket";
 import { Trade } from "./Trade";
@@ -69,12 +71,13 @@ export default function TodayTab() {
   const { line, now } = useLine();
   const page = sub || "";
   const at = page === "trade" && params.k ? tradeAt(params.k) : page === "stock" && params.t ? stockAt(params.t) : page === "new" && params.c ? newAt(params.c)
-    : page === "ticket" && params.id ? ticketAt(params.id) : page ? `today/${page}` : "today";
+    : page === "ticket" && params.id ? ticketAt(params.id) : page === "alert" && params.id ? alertAt(params.id) : page ? `today/${page}` : "today";
   // the plans follow the option prices: a new read of either brings new P&L and new reasons
   const marksAt = Date.parse(line?.rows.find((r) => r.id === "marks")?.at ?? "") || 0;
   const chk = useGet(`/api/session/check${acctQ(account)}`), man = useGet("/api/session/manage", marksAt);   // every account: a trade due in another one is named
   const ent = useGet(`/api/session/enter${acctQ(account)}`), wrap = useGet(`/api/session/wrap${acctQ(account)}`);
   const held = useGet("/api/stocks/held-plans"), bounce = useGet("/api/stocks/bounce"), inbox = useGet("/api/phone/inbox?open_only=true");
+  const own = useOwnAlerts(0);
   const [tick, setTick] = useState(0);
   const tix = useGet("/api/stage/tickets", tick);
   const tickets: J[] = tix.data?.tickets ?? [];
@@ -88,9 +91,9 @@ export default function TodayTab() {
   const sections = useMemo(() => buildList({
     account, seen, staging: !!shell?.staging_enabled, notes: inbox.data ? notes : null,
     fresh: sum ? { tone: sum.tone, text: sum.text, bad: sum.bad.length } : null,
-    check: chk.data, manage: man.data, enter: ent.data, wrap: wrap.data, tickets: tix.data, held: held.data, bounce: bounce.data,
+    check: chk.data, manage: man.data, enter: ent.data, wrap: wrap.data, tickets: tix.data, held: held.data, bounce: bounce.data, alerts: own.d?.alerts ?? null,
     errs: { check: chk.err, manage: man.err, enter: ent.err },
-  }), [account, seen, shell?.staging_enabled, inbox.data, sum?.tone, sum?.text, chk.data, man.data, ent.data, wrap.data, tix.data, held.data, bounce.data, chk.err, man.err, ent.err]);
+  }), [account, seen, shell?.staging_enabled, inbox.data, sum?.tone, sum?.text, chk.data, man.data, ent.data, wrap.data, tix.data, held.data, bounce.data, own.d, chk.err, man.err, ent.err]);
   const items = allItems(sections), next = nextOf(sections, at), left = leftOf(sections);
   const ready = (chk.data || chk.err) && (man.data || man.err) && line;
 
@@ -122,6 +125,7 @@ export default function TodayTab() {
   else if (page === "trade") body = <Trade q={man} k={params.k ?? null} />;
   else if (page === "stock") body = <Stock q={held} t={params.t ?? ""} log={wrap.data?.entries ?? []} />;
   else if (page === "notes") body = <Notes q={inbox} shown={[...(man.data?.due ?? []), ...(man.data?.hold ?? [])].map((r: J) => r.key)} />;
+  else if (page === "alert") body = <OwnAlertTask q={own} id={params.id ?? ""} />;
   else if (page === "new") body = params.c ? <Entry q={ent} id={params.c} entries={entries} /> : <New q={ent} entries={entries} />;
   else if (page === "bounce") body = <Bounce />;
   else if (page === "stage") body = <StageTab />;

@@ -54,8 +54,8 @@ function Clock({ shell }: { shell: Shell | null }) {
 export function TopBar({ area, shell, account, setAccount, badges, onGo, onSearch, onTheme }: { area: AreaId | null; shell: Shell | null; account: string; setAccount: (a: string) => void;
   badges: Record<string, number>; onGo: (at: string) => void; onSearch: () => void; onTheme: () => void }) {
   const tickets = badges.stage ?? 0, unconfirmed = shell?.unconfirmed_closes ?? [];
-  const count: Partial<Record<AreaId, number>> = { today: badges.session, ideas: badges.market, review: badges.review };
-  const tip: Partial<Record<AreaId, string>> = { today: "open trades need a decision today, over all accounts", ideas: "market alerts", review: "closed trades waiting for their review" };
+  const count: Partial<Record<AreaId, number>> = { today: badges.session, book: badges.alerts, ideas: badges.market, review: badges.review };
+  const tip: Partial<Record<AreaId, string>> = { today: "open trades need a decision today, over all accounts", book: "of your own alerts came true", ideas: "market alerts", review: "closed trades waiting for their review" };
   return (
     <header className="top">
       <span className="brand">◆ Trading Hub</span>

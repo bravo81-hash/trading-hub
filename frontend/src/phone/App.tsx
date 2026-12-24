@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Alerts } from "./AlertsPage";
+import { cameTrue, OwnAlerts, ownOf } from "./OwnAlerts";
 import { asked, can, repair, standing } from "./alerts";
 import { Book, BOOK } from "./Book";
 import { enqueue, fetchSnapshot, flush, J, newNote, Note, Pair, queued, sentLocal, takePairing, unpair } from "./data";
@@ -13,7 +14,7 @@ import { Compose, Draft, NoteList } from "./Notes";
 import { Review } from "./Review";
 import { Today, TODAY } from "./Today";
 import { flags } from "./todo";
-import { Sheet, subOf } from "./ui";
+import { Sheet, subOf, Pills } from "./ui";
 
 // The same four areas as on the PC (shell/nav.ts), 23 Dec 2026.
 const SCREENS = [
@@ -64,7 +65,7 @@ export function App() {
   const [notes, setNotes] = useState(false);
   const [q, setQ] = useState<Note[]>(queued);
   const [fresh, setFresh] = useState(false);
-  const [bell, setBell] = useState(false);
+  const [bell, setBell] = useState(false), [bellTab, setBellTab] = useState<"own" | "set">("set");
   const wide = useWide();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t); }, []);
@@ -128,7 +129,7 @@ export function App() {
   const props = { d: data, wide, onNote, flagged }, lost = from === "demo" ? null : lostLine(data, page);
   const body = (
     <main key={`${screen}-${nonce}`} className="pmain">
-      {screen === "today" && <Today {...props} go={go} />}
+      {screen === "today" && <Today {...props} go={go} onOwn={() => { setBellTab("own"); setBell(true); }} />}
       {screen === "book" && <Book {...props} open={trade} />}
       {screen === "ideas" && <Ideas {...props} />}
       {screen === "review" && <Review d={data} wide={wide} />}
@@ -145,14 +146,16 @@ export function App() {
     <div className={`papp ${wide ? "wide" : "narrow"}`}>
       {wide && nav}
       <div className="pcol">
-        <SyncBar d={data} page={page} from={from} err={err} now={now} busy={busy} notes={waiting} onOpen={() => setFresh(true)} onNotes={() => setNotes(true)} onRefresh={load} onAlerts={() => setBell(true)} bell={alertsOn} />
+        <SyncBar d={data} page={page} from={from} err={err} now={now} busy={busy} notes={waiting} onOpen={() => setFresh(true)} onNotes={() => setNotes(true)} onRefresh={load} onAlerts={() => { setBellTab(ownOf(data).length ? "own" : "set"); setBell(true); }} bell={alertsOn} />
         {lost && <button className="plost" onClick={() => setFresh(true)}>{lost}</button>}
         {body}
       </div>
       {!wide && nav}
       <Sheet open={!!draft} onClose={() => setDraft(null)} title={draft?.kind === "flag" ? "Flag for the last hour" : "New note for the PC"}>{draft && <Compose draft={draft} onSend={send} demo={!pair} />}</Sheet>
       <FreshSheet open={fresh} onClose={() => setFresh(false)} d={data} from={from} err={err} now={now} onRefresh={load} />
-      <Sheet open={bell} onClose={() => setBell(false)} title="Alerts on this phone"><Alerts d={data} paired={!!pair} onTrade={openTrade} onSent={async () => { await flush(pair); setQ(queued()); }} /></Sheet>
+      <Sheet open={bell} onClose={() => setBell(false)} title="Alerts">
+        <Pills small value={bellTab} on={setBellTab} options={[{ id: "own", label: "Your own", n: cameTrue(data) }, { id: "set", label: "On this phone" }]} />
+        {bellTab === "own" ? <OwnAlerts d={data} onTrade={openTrade} /> : <Alerts d={data} paired={!!pair} onTrade={openTrade} onSent={async () => { await flush(pair); setQ(queued()); }} />}</Sheet>
       <Sheet open={notes} onClose={() => setNotes(false)} title="Notes for the PC">
         <button className="pbtn primary grow0" onClick={() => setDraft({ kind: "note" })}>+ New note</button>
         <NoteList d={data} queued={q} sent={sentLocal()} />

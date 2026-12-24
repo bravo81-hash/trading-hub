@@ -25,6 +25,7 @@ const SUBS: Entry[] = [
   { id: "stress", label: "Stress test", view: lazy(() => import("./trades/Stress")) },
   { id: "plans", label: "Plans", view: lazy(() => import("./trades/Plans")) },
   { id: "exits", label: "Exit orders", view: lazy(() => import("./trades/ExitOrders")) },
+  { id: "alerts", label: "My alerts", view: lazy(() => import("../alerts")) },
   { id: "range", label: "Best and worst", view: lazy(() => import("../story/BestWorst")) },
   { id: "spreads", label: "Time spreads", view: lazy(() => import("./trades/TimeSpreads")) },
   { id: "capital", label: "Capital use", view: lazy(() => import("./trades/Capital")) },

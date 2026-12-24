@@ -11,6 +11,7 @@ import { SendToStage } from "../index/send";
 import { combosFor, sourceOf } from "../index/stage";
 import { Graph } from "../risk/trades/TradeGraph";
 import { SHIFT_TIP, ShiftNote } from "../risk/trades/common";
+import { AlertEditor } from "../alerts/Editor";
 import { DraftPlan } from "../plan/Draft";
 import type { Own } from "../plan/logic";
 import { Facts0, read, slotKey, write } from "./bits";
@@ -143,7 +144,7 @@ function Modeler({ t0, base0, shape0, pick0 }: { pick0: string | null; t0: strin
               : <>{base && f?.base?.status === "ok" && <HeldLegs b={f.base} legs={cur?.legs ?? []} onChange={setLegs} />}<Ladder head={head} legs={cur?.legs ?? []} stamp={head.fetched_at} onChange={setLegs} onHead={(h) => setO((p) => (p ? { ...p, head: h } : p))} /></>}
           </div>
           <Picture f={f} err={figErr} sel={sel} base={base} every={every} setEvery={setEvery} look={look} menu={o.menu} busy={!!busy} onStart={start} days={days} setDays={setDays} dv={dv} setDv={setDv} account={account} own={own} setOwn={setOwn} drag={cur?.legs.length ? { held: f?.base?.status === "ok" ? f.base.legs.map(plain) : [], legs: cur.legs, listed: (e) => strikesOf(head, e), onLegs: setLegs } : null} />
-          <Compare f={f} sel={sel} base={base} every={every} held={o.held} idea={ideas?.rows.find((i) => FIX + i.key === cur?.shape) ?? null} demo={o.demo} account={account} head={head} onSel={setSel} own={own} />
+          <Compare sc={sc} f={f} sel={sel} base={base} every={every} held={o.held} idea={ideas?.rows.find((i) => FIX + i.key === cur?.shape) ?? null} demo={o.demo} account={account} head={head} onSel={setSel} own={own} />
         </>}
     </div>
   );
@@ -251,7 +252,7 @@ const usdAbs = (x: Facts) => `$${num(Math.abs(cost(x) ?? 0))}`;
 const cost = (x: Facts) => (x.fill ? 100 * x.fill.mid : null);
 
 /** Every figure side by side, the best one marked, what the hub says about each, and the way to Stage. */
-function Compare({ f, sel, base, every, held, idea, demo, account, head, onSel, own }: { every: boolean; held: Held[]; idea: Idea | null; own: Record<string, Own>; f: Figures | null; sel: string; base: string | null; demo: boolean; account: string; head: Head; onSel: (id: string) => void }) {
+function Compare({ sc, f, sel, base, every, held, idea, demo, account, head, onSel, own }: { every: boolean; held: Held[]; idea: Idea | null; own: Record<string, Own>; sc: Scenario[]; f: Figures | null; sel: string; base: string | null; demo: boolean; account: string; head: Head; onSel: (id: string) => void }) {
   const { openDrawer } = useHub();
   const good = (f?.scenarios ?? []).filter((x) => x.status === "ok"), cur = good.find((x) => x.id === sel);
   const many = !!base && every && good.length > 1, after = (x: Result): Facts => ({ ...x.combined!.figures, fill: x.figures.fill });     // cash is what the change costs today
@@ -270,6 +271,8 @@ function Compare({ f, sel, base, every, held, idea, demo, account, head, onSel, 
           combos={t.kind === "roll" ? [{ name: "Roll", legs: t.legs }] : combosFor(cur.strategy, t.kind === "close" ? "Close" : cur.name, t.legs)} />
       </div>))}</> });
   };
+  const tell = () => { const s = sc.find((x) => x.id === sel); if (s) openDrawer({ title: `Tell me when to ${base ? "make this change" : `open this on ${head.ticker}`}`, sub: base && f?.base ? `${f.base.name} · ${f.base.account}` : undefined,
+    body: <AlertEditor key={`${sel}${legWords(s.legs)}`} start={{ ticker: head.ticker, base, name: f?.base?.name, plan: { name: s.name, shape: s.shape, lots: s.lots, legs: s.legs } }} /> }); };
   const why = demo ? "Demo book: there is nothing real to trade" : !cur ? "Pick a trade with prices first" : cur.order.why ? `Can't be staged: ${cur.order.why}` : acct === "All" ? "Pick one account in the top bar first" : null;
   return (
     <div className="panel md-cmp">
@@ -285,6 +288,7 @@ function Compare({ f, sel, base, every, held, idea, demo, account, head, onSel, 
       {cur && <Notes r={cur} base={!!base} held={held} idea={idea} />}
       <div className="md-go">
         <button className="go grn" disabled={!!why} title={why ?? undefined} onClick={stage}>{base ? "Send these changes to Stage" : `Send ${cur?.id ?? ""} to Stage`}</button>
+        <button className="btn" disabled={!cur} onClick={tell} title="Not now, but when something happens: say what, and this trade waits with the alert">Tell me when…</button>
         {why && !demo ? <span className="muted clip1" title={why}>{why}</span> : <span className="muted clip1"><Tag kind="model" /> after today</span>}
       </div>
     </div>

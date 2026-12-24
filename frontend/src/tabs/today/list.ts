@@ -1,6 +1,7 @@
 // Today's one list (23 Dec 2026): every job of the last hour in the order he does them, from the same answers the task
 // pages use. It says what is left, what is done and what comes next; no job sits only on another screen. Rows he has to
 // act on count as "left". No React here, so `npm test` runs it.
+import type { OwnAlert } from "../../ui/ownalerts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type J = any;
@@ -20,7 +21,7 @@ export type Section = { id: SectionId; n: number; title: string; items: Item[]; 
 export type Inputs = {
   account: string;   // the manage answer covers every account; the list shows this one and names the others
   fresh: { tone: string; text: string; bad: number } | null;   // the data line's own summary, for Today's needs
-  check: J | null; manage: J | null; enter: J | null; wrap: J | null; tickets: J | null; notes: J[] | null; held: J | null; bounce: J | null;
+  check: J | null; manage: J | null; enter: J | null; wrap: J | null; tickets: J | null; notes: J[] | null; held: J | null; bounce: J | null; alerts?: OwnAlert[] | null;   // his own conditions: the ones that came true
   errs?: { check?: string | null; manage?: string | null; enter?: string | null };
   seen: ReadonlySet<string>;   // pages opened today: reading them is the whole job
   staging: boolean;
@@ -34,6 +35,7 @@ const q = (at: string, k: string, v: string) => `${at}?${k}=${encodeURIComponent
 export const tradeAt = (key: string) => q("today/trade", "k", key);
 export const stockAt = (t: string) => q("today/stock", "t", t);
 export const newAt = (id: string) => q("today/new", "c", id);
+export const alertAt = (id: number | string) => q("today/alert", "id", String(id));
 export const ticketAt = (id: number | string) => q("today/ticket", "id", String(id));
 /** The log key of a stock exit: the ONE trades use their own ids, so the two never meet. */
 export const stockKey = (ticker: string) => `stock:${ticker}`;
@@ -116,6 +118,8 @@ function trades(x: Inputs, tk: J[]): Section {
         : { tone: r.plan.unverified ? "n" : r.pnl_now > 0 ? "g" : r.pnl_now < 0 ? "r" : "n", text: `${money(r.pnl_now) ?? "no P&L"}${r.plan.unverified ? " ?" : ""}` },
       why: `${said}${st === "done" && r.log.note ? `${r.log.note}` : r.plan.why}` };
   };
+  for (const a of (x.alerts ?? []).filter((a) => a.status === "met" && (x.account === "All" || !a.account || a.account === x.account)))
+    items.push({ at: alertAt(a.id), label: a.say, state: "todo", why: `${a.trade_name ?? a.symbol}. ${a.plan ? `You planned: ${a.plan.name}.` : ""} ${a.note ?? ""}`.trim(), pill: { tone: "r", text: "Alert" }, right: a.plan ? { tone: "n", text: "plan ready" } : undefined });
   const due: J[] = m?.due ?? [], hold: J[] = m?.hold ?? [];
   due.forEach((r) => items.push(one(r, flagsFor(notes, r.key))));
   hold.filter((r) => flagsFor(notes, r.key).length).forEach((r) => items.push(one(r, flagsFor(notes, r.key))));

@@ -8,19 +8,20 @@ import { TradeDetail } from "./Trade";
 import { Chart, css } from "./chart";
 import type { J } from "./data";
 import { arr, isNum, obj, sum, tradeTitle, when } from "./h";
+import { cameTrue } from "./OwnAlerts";
 import { GoNoGo } from "./Ideas";
 import { Events } from "./Market";
 import { todo, Todo } from "./todo";
 import { Card, Chip, Dot, Limit, MISSING, Paged, Pills, Sheet, Stat, useSub } from "./ui";
 
-type P = { d: J; wide: boolean; go: (s: string, sub?: string) => void; flagged: Set<string>; onNote: (ref: string, kind?: "note" | "flag") => void };
+type P = { d: J; wide: boolean; go: (s: string, sub?: string) => void; flagged: Set<string>; onNote: (ref: string, kind?: "note" | "flag") => void; onOwn: () => void };
 
 export function dailyTotals(d: J): { d: string; v: number | null }[] {
   const names: string[] = arr(d.pnl?.names);
   return arr(d.pnl?.days).map((r) => ({ d: r.d, v: sum(names.map((n) => r[n])) }));
 }
 
-function Do({ d, wide, go, flagged, onNote }: P) {
+function Do({ d, wide, go, flagged, onNote, onOwn }: P) {
   const accts = arr(d.pnl?.accounts);
   const nav = sum(accts.map((a) => a.nav)), chg = sum(accts.map((a) => a.nav_change));
   const prior = sum(accts.map((a) => a.prior_nav));
@@ -72,7 +73,7 @@ function Do({ d, wide, go, flagged, onNote }: P) {
     </Card>
   );
 
-  const expiring = arr(d.risk?.expiring).length, unpriced = arr(d.unpriced).length;
+  const own = cameTrue(d), expiring = arr(d.risk?.expiring).length, unpriced = arr(d.unpriced).length;
   const needs = (
     <Card title={`Needs you${list.length ? ` · ${list.length}` : ""}`} right={<button className="plink" onClick={() => go("book", "trades")}>All trades ›</button>} grow>
       <Paged items={list} rowH={52} render={(x) => (
@@ -82,7 +83,8 @@ function Do({ d, wide, go, flagged, onNote }: P) {
           <div className="tr-bot"><span className="dim">{x.why}</span>{x.kind === "trade" && <span className={`num ${signClass(x.pnl)}`}>{pnl(x.pnl) ?? MISSING}</span>}</div>
         </div>
       )} empty={emptyText(d, "risk/trades", emptyText(d, "risk/plans", "Nothing due: every plan says hold."))} />
-      {(expiring > 0 || unpriced > 0) && <div className="needs">
+      {(own > 0 || expiring > 0 || unpriced > 0) && <div className="needs">
+        {own > 0 && <Chip t="act" onClick={onOwn}>🔔 {own} of your alerts came true</Chip>}
         {expiring > 0 && <Chip t="warn" onClick={() => go("book", "greeks")}>{expiring} expiring within 7 days</Chip>}
         {unpriced > 0 && <Chip t="warn">{unpriced} without a price</Chip>}
       </div>}
