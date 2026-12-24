@@ -1,109 +1,30 @@
 import { useMemo, useState } from "react";
 import { day, greek, money, num, pct, pnl, signClass } from "../ui/fmt";
+import { moneyLine } from "../tabs/plan/logic";
 import { emptyText, firedNow, rulesNow } from "./asof";
 import { Chart, css } from "./chart";
 import type { J } from "./data";
-import { ago, arr, isNum, lots, obj, short, tradeTitle } from "./h";
+import { ago, arr, isNum, obj, short, tradeTitle } from "./h";
+import { LimitsNow, PastDays, Stress } from "./Stress";
+import { planOf, TradeDetail } from "./Trade";
 import { Bullet, Card, Chip, CloseNote, Dot, MISSING, Paged, Pills, Sheet, Stat, useSub } from "./ui";
 
 type P = { d: J; wide: boolean; flagged: Set<string>; onNote: (ref: string, kind?: "note" | "flag") => void };
-const STEP_COLORS = ["--blue", "--teal", "--violet", "--amber", "--red"];
-
-export function RiskGraph({ t }: { t: J }) {
-  const steps = arr(t.steps);
-  const [on, setOn] = useState<Set<string>>(() => new Set(steps.map((s) => s.label)));
-  const xs: number[] = arr(t.levels).length ? t.levels : arr(t.xs).map((x: number) => (t.spot ?? 1) * (1 + x));
-  const option = useMemo(() => ({
-    grid: { left: 48, right: 18, top: 10, bottom: 24 },
-    tooltip: { trigger: "axis", valueFormatter: (x: number) => pnl(x) ?? "" },
-    xAxis: { type: "value", min: Math.min(...xs), max: Math.max(...xs), axisLabel: { formatter: (x: number) => num(x) } },
-    yAxis: { type: "value", axisLabel: { formatter: (x: number) => (Math.abs(x) >= 1000 ? `${(x / 1000).toFixed(1)}k` : String(x)) } },
-    series: steps.filter((s) => on.has(s.label)).map((s) => {
-      const i = steps.indexOf(s);
-      return {
-        name: s.label, type: "line", data: xs.map((x, j) => [x, arr(s.ys)[j]]), lineStyle: { width: i === 0 ? 2.4 : 1.6, color: css(STEP_COLORS[i % 5]) },
-        itemStyle: { color: css(STEP_COLORS[i % 5]) },
-        markLine: i === 0 ? { symbol: "none", silent: true, label: { show: false }, data: [{ yAxis: 0, lineStyle: { color: css("--dim"), type: "solid" } },
-          ...(isNum(t.spot) ? [{ xAxis: t.spot, lineStyle: { color: css("--amber"), type: "dashed" } }] : [])] } : undefined,
-      };
-    }),
-  }), [t, on, xs, steps]);
-  if (!steps.length) return <div className="pempty">No risk graph from the PC for this trade.</div>;
-  const all = steps.map((s) => s.label);
-  return (
-    <div className="rg">
-      <div className="rg-tog">
-        {steps.map((s, i) => (
-          <button key={s.label} className={on.has(s.label) ? "on" : ""} style={{ borderColor: css(STEP_COLORS[i % 5]) }}
-            onClick={() => { const n = new Set(on); if (n.has(s.label)) n.delete(s.label); else n.add(s.label); setOn(n); }}>{s.label}</button>
-        ))}
-        <button onClick={() => setOn(new Set(all))}>All</button><button onClick={() => setOn(new Set())}>None</button>
-      </div>
-      <div className="rg-chart"><Chart option={option} /></div>
-      <div className="dim tiny">{t.model ? "Model-priced curves (IB marks today)" : "Live marks"} · spot {num(t.spot, 1) ?? MISSING} (amber line)</div>
-    </div>
-  );
-}
 
 function TradeRow({ t, sel, flag, onClick }: { t: J; sel: boolean; flag: boolean; onClick: () => void }) {
-  const p = obj(t.plan);
+  const p = obj(t.plan), w = t.whole && isNum(t.margin) && t.margin > 0 ? moneyLine(planOf(t.whole), t.pnl_now ?? null) : null;
+  const of = (v: number | null | undefined) => (w && v != null ? (100 * v) / t.margin : undefined), act = p.label ? null : obj(t.do);     // a trade ONE has no plan for: the hub's own
   return (
     <div className={`trow${sel ? " sel" : ""}`} onClick={onClick}>
       <div className="tr-top">
         <b>{flag && <span className="flagged">⚑</span>}{tradeTitle(t)}</b>
         <span className={`num ${signClass(t.pnl_now)}`}>{pnl(t.pnl_now) ?? MISSING}</span>
       </div>
-      <Bullet value={t.total_pct} stop={p.stop} decide={p.decide} tp={p.tp} />
+      <Bullet value={t.total_pct} stop={p.stop ?? of(w?.stop)} decide={p.decide ?? of(w?.decide)} tp={p.tp ?? of(w?.target)} />
       <div className="tr-bot">
         <span className="dim">{short(t.name, 34)}</span>
-        {p.label ? <Chip t={p.act === "marks" ? "warn" : (p.pri ?? 9) > 2 ? "ok" : "act"}>{p.label}</Chip> : <span className="dim">no plan</span>}
+        {p.label ? <Chip t={p.act === "marks" ? "warn" : (p.pri ?? 9) > 2 ? "ok" : "act"}>{p.label}</Chip> : act?.label ? <Chip t={act.tone === "r" ? "act" : act.tone === "a" ? "warn" : "ok"}>{act.label}</Chip> : <span className="dim">no plan</span>}
         <span className={`num ${signClass(t.total_pct)}`}>{pct(t.total_pct, true) ?? MISSING}</span>
-      </div>
-    </div>
-  );
-}
-
-export function TradeDetail({ t, onNote, flagged }: { t: J; onNote: P["onNote"]; flagged: Set<string> }) {
-  const p = obj(t.plan), g = obj(t.greeks);
-  const [tab, setTab] = useState<"graph" | "plan" | "legs">("graph");
-  return (
-    <div className="tdetail">
-      <div className="stats4">
-        <Stat k="P&L" v={pnl(t.pnl_now)} cls={signClass(t.pnl_now)} sub={pct(t.total_pct, true)} />
-        <Stat k="Margin" v={money(t.margin)} sub={lots(t.name)} />
-        <Stat k="Days in" v={num(t.dit_now)} sub={t.entered ? `since ${day(t.entered)}` : undefined} />
-        <Stat k="Δ / Θ" v={<>{greek(g.delta)} / {greek(g.theta)}</>} sub={`$Δ 1% ${pnl(g.dollar_delta_1pct) ?? MISSING}`} />
-      </div>
-      <Pills value={tab} on={setTab} options={[{ id: "graph", label: "Risk graph" }, { id: "plan", label: "Plan" }, { id: "legs", label: `Legs ${arr(t.legs).length}` }]} />
-      <div className="tdetail-body">
-        {tab === "graph" && <RiskGraph t={t} />}
-        {tab === "plan" && (
-          <div className="plan">
-            {p.label ? <div className="vlabel"><Dot t={p.act === "hold" ? "ok" : "act"} /> {p.label}</div> : <div className="dim">The PC has no plan for this trade.</div>}
-            {p.why && <p>{p.why}</p>}
-            {p.how && <p className="dim">{p.how}</p>}
-            <div className="stats4">
-              <Stat k="Target" v={pct(p.tp, true)} cls="up" /><Stat k="Decide" v={pct(p.decide, true)} cls="am" />
-              <Stat k="Stop" v={pct(p.stop, true)} cls="dn" /><Stat k="DTE" v={num(p.dte)} sub={p.time_dte ? `exit by ${p.time_dte} DTE` : undefined} />
-            </div>
-            <ul className="exits">{arr(p.exits).map((e, i) => <li key={i}>{e}</li>)}</ul>
-            {p.unverified && <p className="am">P&L not verified: {t.unquoted} leg(s) on IB model prices.</p>}
-          </div>
-        )}
-        {tab === "legs" && (
-          <table className="legs num">
-            <thead><tr><th>Qty</th><th>Strike</th><th>Expiry</th><th>Open</th><th>Mark</th></tr></thead>
-            <tbody>{arr(t.legs).map((l, i) => (
-              <tr key={i}><td className={signClass(l.qty)}>{num(l.qty, 0, true)}</td><td>{num(l.strike)}{l.right}</td><td>{day(l.expiry)}</td>
-                <td>{num(l.open_price, 2)}</td><td title={l.price_src}>{num(l.mid, 2)}{l.price_src?.includes("model") ? "ᵐ" : ""}</td></tr>))}
-            </tbody>
-          </table>
-        )}
-      </div>
-      <div className="tactions">
-        {flagged.has(t.id) ? <span className="pbtn on">⚑ Flagged</span>
-          : <button className="pbtn primary" onClick={() => onNote(t.id, "flag")}>⚑ Flag for last hour</button>}
-        <button className="pbtn" onClick={() => onNote(t.id, "note")}>✎ Note</button>
       </div>
     </div>
   );
@@ -124,8 +45,8 @@ function Trades({ d, wide, onNote, flagged }: P) {
       <Paged items={shown} rowH={74} render={(t) => <TradeRow key={t.id} t={t} sel={t.id === sel} flag={flagged.has(t.id)} onClick={() => setSel(t.id)} />} empty={emptyText(d, "risk/trades", "No open trades.")} />
     </div>
   );
-  if (wide) return <div className="split">{list}<Card title={cur ? cur.name : "Pick a trade"} grow>{cur && <TradeDetail t={cur} onNote={onNote} flagged={flagged} />}</Card></div>;
-  return <>{list}<Sheet open={!!cur} onClose={() => setSel(null)} title={cur ? tradeTitle(cur) : ""}>{cur && <TradeDetail t={cur} onNote={onNote} flagged={flagged} />}</Sheet></>;
+  if (wide) return <div className="split">{list}<Card title={cur ? cur.name : "Pick a trade"} grow>{cur && <TradeDetail key={cur.id} t={cur} d={d} onNote={onNote} flagged={flagged} />}</Card></div>;
+  return <>{list}<Sheet open={!!cur} onClose={() => setSel(null)} title={cur ? tradeTitle(cur) : ""}>{cur && <TradeDetail key={cur.id} t={cur} d={d} onNote={onNote} flagged={flagged} />}</Sheet></>;
 }
 
 function Greeks({ d, wide }: P) {
@@ -260,6 +181,8 @@ export function HeldSheet({ r, d, onNote, flagged }: { r: J; d: J; onNote: P["on
   const ts = arr(r.trades), t = ts[Math.min(k, ts.length - 1)];
   const warns = [...arr(r.flags), ...arr(r.warnings)];
   const [tab, setTab] = useState<"stand" | "warn">("stand");
+  const full = arr(d.trades).find((x) => t?.id != null && x.id === t.id), [whole, setWhole] = useState(false);
+  if (whole && full) return <><button className="plink back" onClick={() => setWhole(false)}>‹ Back to {r.ticker}</button><TradeDetail t={full} d={d} onNote={onNote} flagged={flagged} /></>;
   return (
     <div className="col">
       <div className="rowx"><Chip t={r.status}>{r.label ?? r.status}</Chip><span className="dim tiny">{r.why}</span></div>
@@ -273,6 +196,7 @@ export function HeldSheet({ r, d, onNote, flagged }: { r: J; d: J; onNote: P["on
       {tab === "warn" && (warns.length ? <ul className="rules">{warns.map((w, i) => <li key={i}><Dot t={w.level === "missing" ? "n" : "act"} /><span>{w.text}</span></li>)}</ul>
         : <div className="pempty">No earnings, ex-dividend or in-the-money put warnings.</div>)}
       <span className="spacer" />
+      {full && <button className="pbtn grow0" onClick={() => setWhole(true)}>{t.shape}: plan, story{arr(full.ideas?.ideas).length ? " and ideas" : ""} ›</button>}
       <div className="tactions">{flagged.has(r.ticker) ? <span className="pbtn on">⚑ Flagged</span> : <button className="pbtn primary" onClick={() => onNote(r.ticker, "flag")}>⚑ Flag for last hour</button>}
         <button className="pbtn" onClick={() => onNote(r.ticker, "note")}>✎ Note</button></div>
     </div>
@@ -308,16 +232,24 @@ function Stocks({ d, wide, onNote, flagged }: P) {
   );
 }
 
-export const BOOK = ["trades", "greeks", "whatif", "stocks"] as const;
+const WHAT = ["move", "stress", "past"] as const;
+function WhatIfs(p: P) {
+  const [s, set] = useSub("whatif", WHAT);
+  return <><Pills small value={s} on={set} options={[{ id: "move", label: "Next day" }, { id: "stress", label: "Stress test" }, { id: "past", label: "Past market days" }]} />
+    {s === "move" && <WhatIf {...p} />}{s === "stress" && <Stress d={p.d} wide={p.wide} />}{s === "past" && <PastDays d={p.d} wide={p.wide} />}</>;
+}
+
+export const BOOK = ["trades", "greeks", "whatif", "limits", "stocks"] as const;
 
 export function Book(p: P) {
   const [s, setSub] = useSub("book", BOOK);
   return (
     <div className="screen">
-      <Pills value={s} on={setSub} options={[{ id: "trades", label: "Trades", n: arr(p.d.trades).length }, { id: "greeks", label: "Greeks" }, { id: "whatif", label: "What-if" }, { id: "stocks", label: "Stocks", n: obj(p.d.stocks?.held_counts).act }]} />
+      <Pills value={s} on={setSub} options={[{ id: "trades", label: "Trades", n: arr(p.d.trades).length }, { id: "greeks", label: "Greeks" }, { id: "whatif", label: "What-if" }, { id: "limits", label: "Limits", n: arr(p.d.limits?.accounts).flatMap((a) => arr(a.alerts)).length }, { id: "stocks", label: "Stocks", n: obj(p.d.stocks?.held_counts).act }]} />
       {s === "trades" && <Trades {...p} />}
       {s === "greeks" && <Greeks {...p} />}
-      {s === "whatif" && <WhatIf {...p} />}
+      {s === "whatif" && <WhatIfs {...p} />}
+      {s === "limits" && <LimitsNow d={p.d} wide={p.wide} />}
       {s === "stocks" && <Stocks {...p} />}
     </div>
   );

@@ -16,11 +16,13 @@ PATHS = ["shell", "freshness", "pnl", "risk", "risk/trades", "risk/plans", "risk
          "decision",
          "session/check", "desk/heads", "market/regime", "market/term", "market/readiness", "market/expected",
          "index/pick", "stocks/held-plans", "stocks/ideas", "review/journal", "review/scoreboard", "alerts/tradingview",
-         "market/breadth", "market/cross-asset", "strategies", "review/evidence"]
+         "market/breadth", "market/cross-asset", "strategies", "review/evidence",
+         "plan", "plan/odds", "story/open", "ahead", "risk/stress", "risk/stress/past", "risk/limits"]
 SLOW = {"review/journal", "review/scoreboard", "stocks/ideas", "market/term", "market/expected", "market/breadth",
         "market/cross-asset", "strategies", "review/evidence"}  # rebuilt hourly
 # Views the hub only has while TWS feeds it; service.keep_last holds their last good reading over a restart.
-TWS_FED = ["risk", "risk/trades", "risk/plans", "risk/book", "risk/book?days=7", "risk/capital", "stocks/held-plans", "pnl"]
+TWS_FED = ["risk", "risk/trades", "risk/plans", "risk/book", "risk/book?days=7", "risk/capital", "stocks/held-plans", "pnl",
+           "plan", "plan/odds", "story/open", "ahead", "risk/stress", "risk/stress/past", "risk/limits"]
 
 # ------------------------------------------------------------------ helpers
 def rnd(x: Any) -> Any:
@@ -155,7 +157,45 @@ PLAN_KEYS = ("act", "label", "why", "pri", "how", "tp", "decide", "stop", "dte",
              "exits", "unverified", "partial", "basis", "notes")
 
 
+RULE_KEYS = ("id", "kind", "title", "do", "hard", "usd", "price", "date", "start", "state", "now", "near", "event")
+PARTS = ("ok", "why", "pnl", "time", "price", "vol", "costs", "other", "from")
+LEG = ("qty", "strike", "right", "expiry")
+
+
+def _whole(p: dict) -> dict | None:
+    """A trade's whole plan: its dates, every rule with where it stands, and what is next."""
+    if not p:
+        return None
+    return {**pick(p, "basis", "name", "next", "entered", "first", "last", "max_loss"), "marks": [pick(m, "date", "kind", "label", "hard", "start", "event") for m in p.get("marks") or []],
+            "rules": [pick(r, *RULE_KEYS) for r in p.get("rules") or []]}
+
+
+def _told(s: dict) -> dict | None:
+    """What happened to a trade: its steps, one point a day, and its result split up."""
+    if not s:
+        return None
+    legs = lambda xs: [pick(x, *LEG) for x in xs or []]  # noqa: E731
+    sp = s.get("split") or {}
+    return {**pick(s, "why_none", "partial", "pnl", "off", "from"), "split": {**pick(sp, *PARTS), "legs": [pick(x, *LEG, "pnl", "on") for x in sp.get("legs") or []]}, "today": pick(s.get("today"), *PARTS),
+            "steps": [{**pick(x, "kind", "title", "date", "cash"), "on": legs(x.get("on")), "off": legs(x.get("off")), "after": legs(x.get("after"))} for x in s.get("steps") or []],
+            "days": [[rnd(v) for v in d] for d in s.get("days") or []]}
+
+
+AFTER = ("max_gain", "max_loss", "breakevens", "end", "pop", "estimated")
+
+
+def _ideas(a: dict) -> dict | None:
+    """The changes worked out ahead for a trade that needs a decision, each with the trade as it would be after it."""
+    if not a:
+        return None
+    curve = lambda x: {**pick(x, *AFTER), "ys": [round(y) for y in x.get("ys") or []]} if isinstance(x, dict) else None  # noqa: E731
+    return {**pick(a, "at", "why", "spot", "source", "levels"), "now": curve(a.get("now")),
+            "ideas": [{**pick(i, "key", "name", "say", "when", "net", "tag", "why"), "legs": [pick(x, *LEG) for x in i.get("legs") or []], "after": curve(i.get("after"))} for i in a.get("ideas") or []]}
+
+
 def _trades(raw):
+    whole = {str(p.get("id")): p for p in ok(raw, "plan").get("trades") or [] if isinstance(p, dict)}
+    odds, told, ahead = (ok(raw, k).get("trades") or {} for k in ("plan/odds", "story/open", "ahead"))
     plans = {p.get("id"): p for p in ok(raw, "risk/plans").get("plans") or [] if isinstance(p, dict)}
     out = []
     for x in ok(raw, "risk/trades").get("trades") or []:
@@ -180,6 +220,10 @@ def _trades(raw):
             "worst": slim(x.get("worst")),
             "plan": pick(p.get("plan"), *PLAN_KEYS) if p else None,
         })
+        i = str(out[-1]["id"])
+        w = whole.get(i) or {}
+        out[-1] |= {"do": pick(w.get("do"), "tone", "label", "why", "rank"), "whole": _whole(w.get("plan")), "why_no_plan": w.get("why_no_plan"),
+                    "odds": pick(odds.get(i), "odds", "why", "target", "stop"), "story": _told(told.get(i)), "ideas": _ideas(ahead.get(i))}
     unpriced = [pick(u, "id", "name", "account", "strategy", "entered", "dit", "why")
                 for u in ok(raw, "risk/plans").get("unpriced") or []]
     return out, unpriced
@@ -385,7 +429,26 @@ def _alerts(raw):
     return [pick(x, "received", "ticker", "symbol", "title", "message", "price", "kind", "at") for x in rows[:20] if isinstance(x, dict)]
 
 
-SECTIONS = {"hub": _hub, "freshness": _freshness, "pnl": _pnl, "risk": _risk, "book": _book, "capital": _capital,
+def _stress(raw):
+    """The whole book at each move and volatility change, per trade so the phone can add up an account; and the past days."""
+    s, p = ok(raw, "risk/stress"), ok(raw, "risk/stress/past")
+    day = ("date", "label", "move", "vix", "pnl", "by")
+    past = {**pick(p, "n", "from", "to", "in20", "in100", "tail", "lost", "median", "nav", "n_trades"), "hist": p.get("hist"), "worst": [pick(x, *day) for x in (p.get("worst") or [])[:8]],
+            "named": [pick(x, *day) for x in p.get("named") or []]} if p.get("status") == "ok" else {"why": p.get("why")}
+    return {**pick(s, "why", "moves", "ivs", "usual", "navs", "beta_guessed"), "trades": [{**pick(t, "id", "name", "account", "underlying"), "cells": t.get("cells")} for t in s.get("trades") or []],
+            "skipped": [pick(x, "name", "account", "why") for x in s.get("skipped") or []], "past": past}
+
+
+def _limits(raw):
+    """His limits, the ones he is trying, and what each open trade adds: the phone does the same sums as the PC's Limits page."""
+    x = ok(raw, "risk/limits")
+    c = x.get("config") or {}
+    return {**pick(c, "values", "move"), "trial": (c.get("trial") or {}).get("values"), "pending": [pick(p, "key", "new", "effective") for p in c.get("pending") or []],
+            "accounts": [pick(a, "label", "checked", "reason", "left_out", "nav_usd", "alerts") for a in x.get("accounts") or []],
+            "each": [pick(e, "id", "name", "account", "underlying", "strategy", "margin", "bad", "bad_how", "open_ended", "worst", "moves", "guessed") for e in x.get("each") or []]}
+
+
+SECTIONS = {"stress": _stress, "limits": _limits, "hub": _hub, "freshness": _freshness, "pnl": _pnl, "risk": _risk, "book": _book, "capital": _capital,
             "decision": _decision, "session": _session, "heads": _heads, "market": _market, "index": _index,
             "stocks": _stocks, "review": _review, "alerts": _alerts, "breadth": _breadth, "cross": _cross,
             "strategies": _strategies, "evidence": _evidence}

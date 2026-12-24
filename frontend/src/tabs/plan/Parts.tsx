@@ -36,8 +36,8 @@ export function Timeline({ p, lanes = 2 }: { p: Plan; lanes?: number }) {
           <i className="dot">{ICON[m.kind]}</i>
           {m.lane >= 0 && <span className="lb num" style={{ top: 24 + 17 * m.lane, left: m.dx, transform: "translateX(-50%)" }}><b>{m.label}</b> {sh(m.date)}</span>}
         </span>))}
-      {!fresh && <span className="now num" style={{ left: `${100 * here}%` }}><b>Today</b></span>}
-      {cut && <span className="cut num">Long leg to {sh(p.last)} {p.last.slice(0, 4)} →</span>}
+      {!fresh && <span className={`now num${here > 0.85 ? " late" : ""}`} style={{ left: `${100 * here}%` }}><b>Today</b></span>}
+      {cut && <span className="cut num" style={here > 0.6 ? { right: `calc(${100 * (1 - here)}% + ${here > 0.85 ? 48 : 8}px)` } : undefined}>Long leg to {sh(p.last)} {p.last.slice(0, 4)} →</span>}
     </div>
   );
 }

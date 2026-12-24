@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Book, BOOK } from "./Book";
 import { enqueue, fetchSnapshot, flush, J, newNote, Note, Pair, queued, sentLocal, takePairing, unpair } from "./data";
 import { demo } from "./demo";
+import { withPlans } from "./demoPlan";
 import { FreshSheet, SyncBar } from "./Fresh";
 import { lostLine } from "./asof";
 import { arr } from "./h";
@@ -59,7 +60,7 @@ export function App() {
   const page = `${screen}/${screen === "today" ? subOf("today", TODAY) : screen === "book" ? subOf("book", BOOK) : screen === "ideas" ? subOf("ideas", IDEAS) : ""}`;
 
   const load = useCallback(async () => {
-    if (!pair) { setData(demo()); setFrom("demo"); return; }
+    if (!pair) { setData(withPlans(demo())); setFrom("demo"); return; }
     setBusy(true);
     try {
       await flush(pair);
@@ -69,7 +70,7 @@ export function App() {
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
       // Keep what is already on screen; only an empty app falls back to the demo.
-      setData((cur: J) => { if (cur) return cur; setFrom("demo"); return demo(); });
+      setData((cur: J) => { if (cur) return cur; setFrom("demo"); return withPlans(demo()); });
     } finally { setBusy(false); }
   }, [pair]); // eslint-disable-line react-hooks/exhaustive-deps
 

@@ -156,6 +156,9 @@ def split(fills: list[Fill], closes: dict[str, float], now: datetime, *, live: f
         s1 = spot_at(closes, at1, now, live)
         if s0 is None or s1 is None:
             return {"ok": False, "why": f"no daily price of the {'stock' if c.root not in ('SPX', 'SPXW', 'RUT', 'RUTW') else 'index'} for {(d := clock.us_date(at0 if s0 is None else at1)).day} {d:%b %Y}"}
+        for s, at in ((s0, at0), (s1, at1)):          # a stock split since: the daily prices are restated, the strike isn't
+            if not c.strike / 5 < s < c.strike * 5:
+                return {"ok": False, "why": f"the daily price {s:,.2f} on {(d := clock.us_date(at)).day} {d:%b} is nowhere near the {c.label}: a stock split?"}
         for px, s, at in ((px0, s0, at0), (px1, s1, at1)):
             if (max(s - c.strike, 0.0) if c.right == "C" else max(c.strike - s, 0.0)) - px > MISFIT * s:
                 return {"ok": False, "why": f"the {c.label} at {px:g} on {(d := clock.us_date(at)).day} {d:%b} doesn't fit the price of the day, {s:,.2f}"}

@@ -300,12 +300,17 @@ async def post_repairs(body: dict = Body(...)) -> dict:
     """Ideas for an open stock trade: {ideas: [{key, name, say, when, legs, net}], why}. Their legs go on top of the trade in /figures."""
     st = state.get()
     book = _book(st)
-    base, now, S_ = MG._find(book, str(body.get("base") or "")), _now(book), SV.settings_for(st.settings)
-    t, kind = C.norm(base.get("underlying")), roll.kind_of(base)
+    _ch, out, why = await repairs_of(st, book, MG._find(book, str(body.get("base") or "")), _now(book))
+    return SV.jsonable({"status": "ok", "ideas": out, "why": why})
+
+
+async def repairs_of(st, book: dict, base: dict, now: datetime) -> tuple[dict | None, list[dict], str | None]:
+    """(the chain they were read from, the ideas, why there are none)."""
+    S_, t, kind = SV.settings_for(st.settings), C.norm(base.get("underlying")), roll.kind_of(base)
     if C.is_index(t):
-        return {"status": "ok", "ideas": [], "why": "An index trade is closed by its card, or rolled whole. It is never reshaped."}
+        return None, [], "An index trade is closed by its card, or rolled whole. It is never reshaped."
     if kind not in R.NEEDS:
-        return {"status": "ok", "ideas": [], "why": "The hub has no ideas for this shape. Change its legs yourself on the Chain tab."}
+        return None, [], "The hub has no ideas for this shape. Change its legs yourself on the Chain tab."
     async with _locks.setdefault(t, asyncio.Lock()):
         chain = await _chain(st, book, t, now)
         at = R.slots(chain, kind, now, base["legs"])
@@ -316,7 +321,7 @@ async def post_repairs(body: dict = Body(...)) -> dict:
         if due or strips:
             await _add(st, chain, due, strips, S_, now)
     out = R.ideas(base["legs"], chain, at, now)
-    return SV.jsonable({"status": "ok", "ideas": out, "why": None if out else "Nothing worth comparing right now: no later expiry has a price for every leg, or none pays a credit"})
+    return chain, out, None if out else "Nothing worth comparing right now: no later expiry has a price for every leg, or none pays a credit"
 
 
 @router.post("/figures", dependencies=[Depends(security.require_token)])

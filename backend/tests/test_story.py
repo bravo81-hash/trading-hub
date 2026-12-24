@@ -80,7 +80,7 @@ def test_a_day_without_a_price_or_a_price_of_another_stock_is_said_not_guessed()
     f = [Fill(at((10, 1)), P100, -1, 4.0), Fill(at((11, 12)), P100, 1, 2.0)]
     assert "no daily price of the stock for 1 Oct 2026" in SP.split(f, {k: v for k, v in cl.items() if k > "2026-11-01"}, NOW)["why"]
     split_stock = {k: v / 10 for k, v in cl.items()}
-    assert "doesn't fit the price of the day" in SP.split(f, split_stock, NOW)["why"]
+    assert "a stock split?" in SP.split(f, split_stock, NOW)["why"]
 
 
 def test_since_the_last_close_only_that_stretch_and_its_costs_count():
@@ -173,3 +173,9 @@ def test_the_demo_report_is_the_shape_one_exports():
     from trading_hub.review import one_report
     rows = one_report.read(demo.path())[0]
     assert rows and all(events.fills_of(x, demo.TZ) for x in rows)
+
+
+def test_a_price_far_above_the_strike_is_named_too_not_explained_away():
+    f, cl = [Fill(at((10, 1)), P100, -1, 4.0)], {d: v * 10 for d, v in closes().items()}
+    r = SP.split(f, cl, NOW, live=1110.0, marks={P100: 1.0})
+    assert r["ok"] is False and "stock split" in r["why"]
