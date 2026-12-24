@@ -35,6 +35,11 @@ def old(tmp_path, monkeypatch):
     con.close()
 
 
+def test_a_made_up_passphrase_is_long_and_never_the_same():
+    a, b = move.passphrase(), move.passphrase()
+    assert a != b and len(a) == 29 and move._key(a, b"0" * 16)
+
+
 def test_everything_arrives_and_nothing_is_readable_on_the_way(old, tmp_path, monkeypatch):
     root, kept = old
     out = tmp_path / "hub.move"
