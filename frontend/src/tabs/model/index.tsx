@@ -10,6 +10,7 @@ import { useHub } from "../../shell/context";
 import { SendToStage } from "../index/send";
 import { combosFor, sourceOf } from "../index/stage";
 import { Graph } from "../risk/trades/TradeGraph";
+import { SHIFT_TIP, ShiftNote } from "../risk/trades/common";
 import { DraftPlan } from "../plan/Draft";
 import type { Own } from "../plan/logic";
 import { Curves, Heat, type Curve, type When } from "./Curves";
@@ -235,10 +236,11 @@ function Picture({ f, err, sel, base, every, setEvery, look, menu, busy, onStart
         : one ? <Graph t={one.graph} days={days} compact fill em={em} /> : <Curves curves={shown} lines={lines} days={days} em={em} />}
       {(tab === "graph" || tab === "table") && <div className="md-knobs num">
         <label title="Move the dated line forward: what the trade is worth after this many days"><span>Days from now</span><input type="range" min={0} max={max} value={Math.min(days, max)} onChange={(e) => { const n = +e.target.value; setDays(n); if (n && !lines.includes("dated")) setLines((p) => [...p, "dated"]); }} /><b>{Math.min(days, max)}</b></label>
-        <label title="What if options got dearer or cheaper? Volatility points added to every leg"><span>Volatility</span><input type="range" min={-15} max={30} value={Math.round(100 * dv)} onChange={(e) => setDv(+e.target.value / 100)} /><b>{dv > 0 ? "+" : ""}{Math.round(100 * dv)} pts</b></label>
+        <label title={SHIFT_TIP}><span>Volatility</span><input type="range" min={-15} max={30} value={Math.round(100 * dv)} onChange={(e) => setDv(+e.target.value / 100)} /><b>{dv > 0 ? "+" : ""}{Math.round(100 * dv)} pts</b></label>
         {(days > 0 || dv !== 0) && <button className="link" onClick={() => { setDays(0); setDv(0); }}>Reset</button>}
         {err && f && <span className="wa clip1" title={err}>{err}</span>}
-        {em != null && <span className="muted em" title="One expected move to expiry, from the options' own volatility: the price ends inside it about two times in three"><i /> ±{num(em, em < 100 ? 1 : 0)} expected</span>}
+        {dv !== 0 && <span style={{ marginLeft: "auto", minWidth: 0 }} className="clip1"><ShiftNote s={(all.find((c) => c.id === "combined" || c.id === sel) ?? all[0])?.graph.vol_shift} /></span>}
+        {dv === 0 && em != null && <span className="muted em" title="One expected move to expiry, from the options' own volatility: the price ends inside it about two times in three"><i /> ±{num(em, em < 100 ? 1 : 0)} expected</span>}
       </div>}
     </div>
   );
@@ -288,7 +290,7 @@ function Compare({ f, sel, base, every, held, idea, demo, account, head, onSel, 
         <thead><tr><th>{many ? "After" : base ? "With your changes" : "Side by side"}</th>{cols.map((c) => <th key={c.id} className={c.id === sel ? "on" : ""} style={{ color: `var(${c.color})` }} onClick={() => { if (!base || (many && c.id !== "existing")) onSel(c.id); }}>{c.label}</th>)}</tr></thead>
         <tbody>{LINES.filter((l) => !base || l.label !== "Return / risk").map((l) => {
           const win = base && !many ? null : best(cols.map((c) => l.of(c.x)), l.good);
-          return <tr key={l.label}><td title={l.tip}>{l.label}</td>{cols.map((c, i) => <td key={c.id} className={`${c.id === sel ? "on" : ""} ${i === win ? "win" : ""}`} title={i === win ? "The best of these" : l.label === "Return / risk" ? c.x.capital_how : undefined}>
+          return <tr key={l.label} className={l.label === "Breakeven" ? "bev" : undefined}><td title={l.tip}>{l.label}</td>{cols.map((c, i) => <td key={c.id} className={`${c.id === sel ? "on" : ""} ${i === win ? "win" : ""}`} title={i === win ? "The best of these" : l.label === "Return / risk" ? c.x.capital_how : undefined}>
             {l.bar ? <span className="pb"><i style={{ width: `${100 * c.x.pop}%`, background: `var(${c.color})` }} /></span> : null}{l.show(c.x)}{l.label.startsWith("Max") && c.x.estimated ? <i title="Estimated: a later leg is still open then"> ~</i> : null}</td>)}</tr>;
         })}
         {!base && good.some((x) => x.stage?.fits.length) && <tr><td title="How many lots stay inside the limits you set in Book › Limits">Lots that fit</td>{good.map((x) => <td key={x.id} className={x.id === sel ? "on" : ""}>{x.stage ? lotsThatFit(x.stage.fits) ?? <Missing why="a limit can't be checked: see Send to Stage" /> : "—"}</td>)}</tr>}

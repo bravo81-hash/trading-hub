@@ -7,6 +7,7 @@ import type { Each, Value } from "./limitRules";
 
 export type Meta = { status: "ok" | "missing"; why?: string; freshness: FreshState; as_of: string | null; source: string | null; demo: boolean; model: true; unmatched_legs?: number; unmapped_one_accounts?: string[]; unclassified_trades?: number };
 export type Leg = { qty: number; strike: number; right: "C" | "P"; expiry: string; root?: string | null; am_settled: boolean; open_price: number | null; mid: number | null; vol: number; iv_src: string; exp_at: string };
+export type VolShift = { expiry: string; pts: number }[];
 export type TradeInfo = {
   id: string; name: string; account: string; underlying: string; strategy: string | null; spot: number; margin: number | null;
   one_pnl: number | null; pnl_now: number | null; basis: "live" | "snapshot" | "full" | "partial"; quotes?: string[]; marked: boolean; total_pct: number | null;
@@ -15,7 +16,7 @@ export type TradeInfo = {
 export type Greeks = { delta: number; gamma: number; theta: number; vega: number; dollar_delta_1pct: number };
 export type Worst = { pnl: number; move: number };
 export type TradeGraph = {
-  id: string; status: "ok" | "missing"; why?: string; xs: number[]; levels: number[]; /** The two prices the graph opens on: the whole trade. The curves run on past them. */ view?: [number, number]; spot: number; today: number[]; dated: number[]; expiry: number[];
+  id: string; status: "ok" | "missing"; why?: string; xs: number[]; levels: number[]; /** The two prices the graph opens on: the whole trade. The curves run on past them. */ view?: [number, number]; /** What the volatility slider adds to each expiry, in points. */ vol_shift?: VolShift; spot: number; today: number[]; dated: number[]; expiry: number[];
   worst: { today: Worst; dated: Worst; expiry: Worst }; at: string; greeks: Greeks; trade: TradeInfo;
   steps?: { label: string; days: number; ys: number[]; worst: Worst }[];
 };

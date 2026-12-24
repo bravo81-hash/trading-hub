@@ -73,3 +73,16 @@ def test_the_phone_gets_every_strike_and_both_ends():
     assert all(any(math.isclose(k, x, abs_tol=1e-3) for x in got) for k in (5900, 5600, 5100))
     assert sum(g["view"][0] - 1e-6 <= x <= g["view"][1] + 1e-6 for x in got) >= 41
     assert graph.thin([], None, [], 41) == []
+
+
+def test_a_volatility_shift_reaches_later_options_less():
+    cal = trade("XYZ", 100.0, (-1, 100, "C", "2026-12-18", 3.0, .30), (1, 100, "C", "2027-11-19", 12.0, .30))
+    even, term = (graph.trade_graph(cal, NOW, dv=0.10, term=x) for x in (False, True))
+    mid = len(even["xs"]) // 2
+    assert "vol_shift" not in even and term["today"][mid] < even["today"][mid]        # the far option no longer gains all ten points
+    near, far = term["vol_shift"]
+    assert near == {"expiry": "2026-12-18", "pts": 10.0} and far["pts"] == pytest.approx(10 * math.sqrt(30 / 353), abs=0.05)
+    still = [graph.trade_graph(cal, NOW, term=x) for x in (False, True)]
+    assert still[0]["today"] == still[1]["today"] and "vol_shift" not in still[1]      # no shift: nothing changes
+    book = graph.book_move([cal], NOW, dv=0.10, term=True)
+    assert book["total"]["today"] == pytest.approx(term["today"])

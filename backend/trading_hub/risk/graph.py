@@ -8,7 +8,7 @@ from __future__ import annotations
 import math
 from datetime import datetime, timedelta
 
-from .model import DAY, YEAR_S, ok, pnl_at, prep, greeks, value
+from .model import DAY, YEAR_S, greeks, ok, pnl_at, prep, shift_by_expiry, shifted, value
 
 N_POINTS = 81  # from: od web/risk.js:530
 IN_VIEW, OUTSIDE = 141, 18          # points of a graph he can zoom: inside its opening view, and on each side of it
@@ -100,11 +100,12 @@ def _worst(ys: list[float], xs: list[float], within: float | None = None) -> dic
 
 
 def trade_graph(trade: dict, now: datetime, days: float = 0, dv: float = 0.0, rng: float | None = 0.1,
-                n: int = N_POINTS, over: tuple | None = None) -> dict:
+                n: int = N_POINTS, over: tuple | None = None, term: bool = False) -> dict:
     """C5: one trade's risk graph, Greeks and worst case (all model-priced).
 
     `rng` None: the whole trade, for a graph that can be zoomed. `view` is then the pair of prices it opens on and the curves run on
-    well past it; `worst` still looks 10% each way. A number: the plain -rng..+rng. `over`: a `frame` shared with another graph."""
+    well past it; `worst` still looks 10% each way. A number: the plain -rng..+rng. `over`: a `frame` shared with another graph.
+    `term`: `dv` is in points of 30-day volatility and longer options move less, as in the stress test; else every leg moves by all of it."""
     t = prep(trade, now)
     if not t["priced"]:
         return {"id": t.get("id"), "status": "missing", "why": t["unpriced_why"], "trade": _public(t, now)}
@@ -113,7 +114,8 @@ def trade_graph(trade: dict, now: datetime, days: float = 0, dv: float = 0.0, rn
         xs, view, within = [x / t["beta"] for x in at_], [t["spot"] * (1 - lo), t["spot"] * (1 + hi)], WORST_IN
     else:
         xs, view, within = xs_pct(rng, n), None, None
-    c, st = curves(t, xs, now, days, dv), steps(t, xs, now, dv, within=within)
+    u, dv_ = ({**t, "legs": shifted(t["legs"], dv, now)}, 0.0) if term else (t, dv)
+    c, st = curves(u, xs, now, days, dv_), steps(u, xs, now, dv_, within=within)
     if view:      # to the cent: twice the points should not mean twice the reading
         c, st = {k: [round(y, 2) for y in v] for k, v in c.items()}, [{**s, "ys": [round(y, 2) for y in s["ys"]]} for s in st]
         xs = [round(x, 8) for x in xs]
@@ -121,6 +123,7 @@ def trade_graph(trade: dict, now: datetime, days: float = 0, dv: float = 0.0, rn
             "levels": [round(t["spot"] * (1 + x * t["beta"]), 4) for x in xs], **({"view": view} if view else {}), **c,
             "worst": {k: _worst(c[k], xs, within) for k in ("today", "dated", "expiry")},
             "at": min(now + timedelta(days=days), t["first_exp"]).isoformat(),
+            **({"vol_shift": shift_by_expiry(t["legs"], dv, now)} if term and dv else {}),
             "greeks": greeks(t, now), "trade": _public(t, now)}
 
 
@@ -141,14 +144,14 @@ def _accounts(trades: list[dict]) -> list[str]:
 
 
 def book_move(trades: list[dict], now: datetime, days: float = 0, dv: float = 0.0, rng: float = 0.1,
-              account: str | None = None, rut_beta: float | None = None, n: int = N_POINTS) -> dict:
-    """C6: the whole book (and each account) against % market moves, today and on the chosen date."""
+              account: str | None = None, rut_beta: float | None = None, n: int = N_POINTS, term: bool = False) -> dict:
+    """C6: the whole book (and each account) against % market moves, today and on the chosen date. `term`: see `trade_graph`."""
     # from: od web/risk.js:528-545 (render: book graph) and :548-556 (strip)
     T, skipped = _book(trades, now, account, rut_beta)
     xs = xs_pct(rng, n)
     per = {}
     for a in _accounts(T):
-        cs = [curves(t, xs, now, days, dv) for t in T if t["account"] == a]
+        cs = [curves({**t, "legs": shifted(t["legs"], dv, now)} if term else t, xs, now, days, 0.0 if term else dv) for t in T if t["account"] == a]
         per[a] = {k: [sum(c[k][i] for c in cs) for i in range(len(xs))] for k in ("today", "dated")}
     total = {k: [sum(per[a][k][i] for a in per) for i in range(len(xs))] for k in ("today", "dated")}
     G = [greeks(t, now) for t in T]

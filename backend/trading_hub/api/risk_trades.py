@@ -53,12 +53,12 @@ def _account(a: str | None) -> str | None:
 @router.get("/trades")
 def get_trades(days: float = Query(0, ge=0, le=400), dv: float = Query(0, ge=-30, le=60),
                rng: float | None = Query(None, gt=0, le=50, alias="range"), account: str | None = None) -> dict:
-    """C5: every open trade's risk graph (T+0, T+days, first expiry) and Greeks. dv in IV points; range in %, or the whole trade."""
+    """C5: every open trade's risk graph (T+0, T+days, first expiry) and Greeks. dv in points of 30-day volatility (longer options move less); range in %, or the whole trade."""
     st, data = _inputs()
     if not data:
         return _missing(st)
     now, a = _now(data), _account(account)
-    rows = [graph.trade_graph(t, now, days, dv / 100, rng and rng / 100) for t in data["trades"] if not a or t["account"] == a]
+    rows = [graph.trade_graph(t, now, days, dv / 100, rng and rng / 100, term=True) for t in data["trades"] if not a or t["account"] == a]
     return {"status": "ok", "trades": rows, **_meta(st, data)}
 
 
@@ -71,7 +71,7 @@ def get_trade(trade_id: str, days: float = Query(0, ge=0, le=400), dv: float = Q
     t = next((t for t in data["trades"] if str(t.get("id")) == trade_id), None)
     if t is None:
         raise HTTPException(404, "no open trade with that id")
-    return {**graph.trade_graph(t, _now(data), days, dv / 100, rng and rng / 100), **_meta(st, data)}
+    return {**graph.trade_graph(t, _now(data), days, dv / 100, rng and rng / 100, term=True), **_meta(st, data)}
 
 
 @router.get("/ivratio")
@@ -97,7 +97,7 @@ def get_book(days: float = Query(0, ge=0, le=400), dv: float = Query(0, ge=-30, 
     if not data:
         return _missing(st)
     now, a = _now(data), _account(account)
-    return {**graph.book_move(data["trades"], now, days, dv / 100, rng / 100, a, beta),
+    return {**graph.book_move(data["trades"], now, days, dv / 100, rng / 100, a, beta, term=True),
             "what_if": graph.what_if(data["trades"], now, data.get("vix"), data.get("spx"), horizon,
                                      data.get("margins"), a, beta), **_meta(st, data)}
 

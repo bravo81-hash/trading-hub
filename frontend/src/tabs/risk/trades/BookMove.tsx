@@ -5,7 +5,7 @@ import { Banner, Column, HeatTable, ITabs, Panel, Pill, Table, Tile, V } from ".
 import { FitChart } from "../../../ui/fit";
 import { money, num, pct, pnl, signClass } from "../../../ui/fmt";
 import { useHub } from "../../../shell/context";
-import { Head, Knob, State, grid, tok } from "./common";
+import { Head, Knob, SHIFT_TIP, State, grid, tok } from "./common";
 import { BookResp, GREEKS_NOTE, WhatIfRow, acctParam, useIbkrTotals, useRisk } from "./data";
 
 const SERIES = ["--blue", "--violet", "--teal", "--amber"];
@@ -59,7 +59,7 @@ export default function BookMoveView() {
       <Panel title="Book against market moves" info="Every trade's curve added up; RUT and IWM move 1.2 × SPX. Pick an account in the top bar or see them all." right={<Head m={data} />}>
         <div style={{ display: "flex", gap: 18, alignItems: "center", flexWrap: "wrap" }}>
           <Knob label="Date" v={days} set={setDays} min={0} max={45} fmt={(v) => (v ? `+${v}d` : "today")} />
-          <Knob label="IV shift" v={dv} set={setDv} min={-10} max={20} fmt={(v) => `${v > 0 ? "+" : ""}${v} pts`} />
+          <Knob label="IV shift" tip={`${SHIFT_TIP} The what-if grid below moves every option by the full amount.`} v={dv} set={setDv} min={-10} max={20} fmt={(v) => `${v > 0 ? "+" : ""}${v} pts`} />
           <Knob label="Range" v={range} set={setRange} min={3} max={25} fmt={(v) => `±${v}%`} />
           <Knob label="What-if horizon" v={horizon} set={setHorizon} min={1} max={10} fmt={(v) => `${v} day${v > 1 ? "s" : ""}`} />
         </div>

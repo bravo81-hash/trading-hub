@@ -10,7 +10,7 @@ import { usePick } from "../../../ui/pickbar";
 import { day, greek, money, num, pct, pnl, pnl0, signClass } from "../../../ui/fmt";
 import { useHub } from "../../../shell/context";
 import { CloseToStage } from "./CloseToStage";
-import { Head, Knob, State, grid, tok } from "./common";
+import { Head, Knob, SHIFT_TIP, ShiftNote, State, grid, tok } from "./common";
 import { OddsBar } from "../../plan/Parts";
 import type { Odds } from "../../plan/logic";
 import { TradeGraph as TG, TradesResp, acctParam, ok, useRisk } from "./data";
@@ -71,7 +71,7 @@ export default function TradeGraphView() {
     <>
       <Panel title="Risk graph per trade" info="Every open ONE trade repriced with Black-Scholes at its legs' own IVs (model). T+N is frozen at the trade's first expiry. The graph opens on the whole trade: every strike, the breakevens and what the price can do by expiry. Turn the mouse wheel to zoom, drag to move, double-click to go back."
         right={<><span style={{ display: "inline-flex", gap: 18, alignItems: "center" }}>
-          <Knob label="IV shift" v={dv} set={setDv} min={-10} max={20} fmt={(v) => `${v > 0 ? "+" : ""}${v} pts`} />
+          <Knob label="IV shift" tip={SHIFT_TIP} v={dv} set={setDv} min={-10} max={20} fmt={(v) => `${v > 0 ? "+" : ""}${v} pts`} /><ShiftNote s={cur?.vol_shift} />
         </span><span style={{ marginLeft: "auto" }}><Head m={data} /></span></>}>{null}</Panel>
       <State m={data} err={err} />
       {trades && (
