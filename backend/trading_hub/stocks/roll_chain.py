@@ -111,7 +111,7 @@ async def read_tws(tws, ticker: str, kind: str, legs: list[dict], iv: float, set
     for r in rows:
         k = key(r["expiry"], r["strike"], r["right"])
         dte = (date.fromisoformat(k[0]) - today).days
-        out["quotes"][k] = {**_quote(r["bid"], r["ask"], None, r["ib_iv"], r["delta"], k[2], k[1], spot, dte, live and r.get("mdt") in (1, None), settings), "mdt": r.get("mdt")}
+        out["quotes"][k] = {**_quote(r["bid"], r["ask"], None, r["ib_iv"], r["delta"], k[2], k[1], spot, dte, live and r.get("mdt") == 1, settings), "mdt": r.get("mdt")}
     if not any(q["mid"] is not None for q in out["quotes"].values()):
         raise RuntimeError("TWS sent no bid and ask for any of these options")
     return {**out, "expiries": expiries, "strikes": strikes}

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { due, flags, todo } from "../src/phone/todo.ts";
+import { dipAt, dipLoad } from "../src/tabs/stocks/dipwords.ts";
 
 const t = (id: string, act: string, pri: number | null, label = act) => ({ id, pnl_now: 10, plan: { act, label, pri, why: `${id} why` } });
 const note = (id: string, ref: string, kind = "flag") => ({ id, ref, kind, text: "", created: "2026-12-22T01:00:00Z" }) as never;
@@ -27,4 +28,18 @@ test("due trades first and most urgent on top, then the flagged holds, then the 
 test("a flag counts until the PC clears it: queued, sent, or open there", () => {
   const d = { inbox: [{ id: "n1", kind: "flag", ref: "MGN#1", done_at: "2026-12-22T20:00:00Z" }, { id: "n2", kind: "flag", ref: "MGN#2" }, { id: "n5", kind: "note", ref: "MGN#5" }] };
   assert.deepEqual([...flags(d, [note("n4", "MGN#4")], [note("n1", "MGN#1"), note("n3", "MGN#3")])].sort(), ["MGN#2", "MGN#3", "MGN#4"]);
+});
+
+test("an index dip is due until its open, on a copy of any age", () => {
+  const open = Date.parse("2026-12-28T14:30:00Z"), row = (ticker: string, action: string) => ({ ticker, status: "ok", action, passed: false, due: { iso: "2026-12-28T09:30:00-05:00", et: "", mel: "Tue 29 Dec 01:30 MEL" } });
+  const d = { trades: [], stocks: { held: [] }, dips: { rows: [row("SPY", "buy"), row("QQQ", "hold"), row("IWM", "sell")] } };
+  assert.deepEqual(todo(d, new Set(), open - 1).map((x) => [x.id, x.kind, x.label]), [["SPY", "dip", "Buy"], ["IWM", "dip", "Sell"]]);
+  assert.equal(todo(d, new Set(), open).length, 0);
+  assert.deepEqual([open - 1, open, open + 7 * 3600e3].map((t) => { const r = dipAt(row("SPY", "buy") as never, t); return [r.passed, r.over]; }), [[false, false], [true, false], [true, true]]);
+  assert.equal(todo({ trades: [] }, new Set()).length, 0);   // a copy from an older hub
+});
+
+test("dips over the whole account are named as borrowing", () => {
+  assert.deepEqual([undefined, 0, 60, 120].map((x) => dipLoad({ after_pct: x })?.over ?? null), [null, null, false, true]);
+  assert.match(dipLoad({ after_pct: 120 })!.text, /120%.*borrowed/);
 });

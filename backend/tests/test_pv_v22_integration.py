@@ -51,7 +51,7 @@ def _name(node):
 def demo():
     from trading_hub.stocks.demo import demo_frames
     S = load_settings()
-    S["fa_accounts"] = {"U1112447": "SMSF"}
+    S["fa_accounts"] = {"U1000002": "SMSF"}
     names = ["NVDA", "AAPL", "MSFT", "AMZN", "INSM", "TSCO", "INTC", "AAL", "QQQ", "SPY", "IWM", "^VIX"]
     b = pipeline.run(S, "free", [], False, names[:-1], {}, False, None, frames_override=demo_frames(names), demo=True,
                      journal=False)

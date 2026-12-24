@@ -1,0 +1,24 @@
+Leaders, 20 stocks             1995-2009:  15.2%/yr fall  -59% sharpe 0.66 | 2010-now:  15.5%/yr fall  -34% sharpe 0.71
+S&P 500 fund (SPY)             1995-2009:   7.3%/yr fall  -50% sharpe 0.52 | 2010-now:  14.0%/yr fall  -24% sharpe 0.95
+SK template alone              1995-2009:   8.8%/yr fall  -49% sharpe 0.63 | 2010-now:  12.8%/yr fall  -28% sharpe 0.83
+Leaders that also pass SK      1995-2009:   7.7%/yr fall  -59% sharpe 0.47 | 2010-now:  12.8%/yr fall  -32% sharpe 0.71
+All 500 most traded, equal     1995-2009:  12.6%/yr fall  -52% sharpe 0.71 | 2010-now:  13.1%/yr fall  -29% sharpe 0.79
+Leaders, bought and sold a week late: since 2010 14.9%/yr fall -45%
+Leaders, costs of 0.5% a side: since 2010 13.5%/yr fall -35%
+Leaders, 2.4% of holdings a year lose 80%: since 2010 13.4%/yr fall -35%
+Leaders, without its 5 best stocks: since 2010 13.4%/yr fall -34%
+Leaders, 10 stocks: since 2010 14.5%/yr fall -39%
+Leaders, 30 stocks: since 2010 15.4%/yr fall -31%
+Leaders, from the 200 most traded: since 2010 17.1%/yr fall -34%
+Leaders, from the 1,000 most traded: since 2010 12.1%/yr fall -29%
+Leaders, only from the hub's list of today's big names: since 2010 19.8%/yr fall -33%
+4166 stocks, all trading today; 0 holdings without a price a month later; 900 on the hub's saved list
+Leaders minus SPY since 2010: +3.2%/yr, t = 0.75
+Any stock                  n= 292990 reached 3x   7.5%  lost half  10.0%  median after 3 years +27%
+Leaders                    n=   3340 reached 3x   8.0%  lost half   9.3%  median after 3 years +31%
+SK, all three green        n=  65218 reached 3x   4.1%  lost half   4.5%  median after 3 years +34%
+Down 50% from its high     n=  15473 reached 3x  23.1%  lost half  30.8%  median after 3 years -2%
+Above 10-month average     n= 177354 reached 3x   6.2%  lost half   8.3%  median after 3 years +27%
+Calmest half               n= 146373 reached 3x   3.1%  lost half   3.9%  median after 3 years +32%
+Wildest tenth              n=  29370 reached 3x  18.6%  lost half  30.3%  median after 3 years -8%
+Stays since 2010: {"n": 905, "win": 51, "median": 0.4, "mean": 7.4, "months": 4.4, "hist": [31, 106, 302, 262, 88, 52, 44, 17, 3], "edges": [-100, -30, -15, 0, 15, 30, 50, 100, 200, 1000], "best": [["TSLA", "2020-03", "2021-06", 607], ["NVDA", "2016-01", "2017-11", 584], ["VIPS", "2013-10", "2015-01", 216], ["KGC", "2025-02", "2026-04", 178], ["MRNA", "2020-06", "2020-11", 160], ["BILI", "2020-07", "2021-03", 157], ["VST", "2024-02", "2024-09", 156], ["NFLX", "2010-05", "2011-05", 149]], "worst": [["ASAN", "2021-10", "2021-11", -51], ["AG", "2016-07", "2016-10", -51], ["SMR", "2024-11", "2025-03", -58]], "top10_share": 117}

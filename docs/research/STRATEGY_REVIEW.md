@@ -13,7 +13,7 @@ Return on capital = P&L ÷ (margin × days held) × 365.
 | **F49** far-OTM put tent | Model 4-6%/yr on max loss; 2018-26 SPX about flat | 6 trades, 6 wins, **+$3,570** | **Keep** (small) |
 | **Put BWB** (FLY) | Model +1.0% (60 DTE) to +2.6% (90 DTE) a trade, priced well | none | **Keep small**; 90 DTE is the better tenor; worst 5% lose −45% or more |
 | **SPX/RUT calendars** (TimeEdge, TimeZone, FLY calendars) | Model **not reliable** for two-expiry structures (debit overpriced by 23-33% of risk vs real quotes) | SPX TimeEdge 14 trades **−$6,687**; RUT TimeZone 3 **−$2,193**; QQQ TimeEdge 6 **+$2,086** | **Paused on SPX/RUT** (Bhavik, 19 Dec 2026): family rows say Stand aside; switch `index.pause_calendars` in System → Settings → Index. QQQ small sample |
-| **Fly + call diagonal / Flyagonal** | Model not reliable (same two-expiry problem); corrected 130-day version −7.6% a trade | Allantis SPX 9 trades −$2,031 (the older xlsx record of 55 trades was +7%) | **Unproven.** Small size only, judged on real fills |
+| **Fly + call diagonal (Allantis)** | Model not reliable (same two-expiry problem); corrected 130-day version −7.6% a trade | Allantis SPX 9 trades −$2,031 (the older xlsx record of 55 trades was +7%) | **Unproven.** Small size only, judged on real fills |
 | **HV7** | No edge in the model (VIDEO_REVIEW / Live Market Console research) | 2 trades +$2,373 | Not a hub card; keep it that way |
 | **Stocks PV setups** (BRK26, MA50, WASH) | Walk-forward on 624 tickers 2017-26, exits tested in both halves; survivor-biased | Mixed small single-stock trades: about breakeven | **Keep** with the tested exits |
 | **Jade lizard, big lizard, iron condor, asymmetric iron reversal** (Stocks) | Model on 78 names, 2017-26: −3.8%, −2.1%, −5.4% and −0.9% a trade after half costs (STOCK_STRUCTURES.md) | none | **Removed** 22 Dec 2026 |
@@ -37,7 +37,7 @@ trades. Index and stock numbers come from different tests, so compare inside a l
 | 2 | F49 on SPX / RUT | +0.75% / +0.24% | Keep; small edge, good real record |
 | 3 | A14 on SPX | +0.9% | Tests fine, real trades lost. Small size, no reshaping |
 | 4 | FLY put BWB on SPX | +0.65%, worst trade −102% | Small only |
-| 5 | Fly + call diagonal (Allantis, Flyagonal) | the model can't price two expiries | Unproven, judged on real fills |
+| 5 | Fly + call diagonal (Allantis) | the model can't price two expiries | Unproven, judged on real fills |
 | 6 | SPX/RUT calendars | same | Paused, now hidden from the new-trade screens |
 
 **Stocks and ETFs**
@@ -45,6 +45,7 @@ trades. Index and stock numbers come from different tests, so compare inside a l
 | # | Strategy | Test | Verdict |
 |---|---|---|---|
 | 1 | Oversold bounce (SPY/QQQ/IWM) | 83% of signals won, both halves | Paper-trade first |
+| 1b | Index dips in shares (SPY/QQQ/IWM), 25 Dec 2026 | +0.69% a trade, +0.45% since 2018, 73% won (DIPS.md) | Small: the edge is shrinking. Half size for 20 trades |
 | 2 | Macro 40-week trend | +2.3% a trade, both halves | Keep |
 | 3 | MA50 reclaim | +3.3% a trade in shares, better than any uptrend day in both halves | Keep |
 | 4 | Cash-secured put, wide bull put spread | card replay 23 Dec: +0.43% of the strike (range above zero); +0.4% of the risk (range includes zero; loses on a $30 stock) | Keep, small |

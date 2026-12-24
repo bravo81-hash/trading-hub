@@ -39,7 +39,7 @@ function Notes({ skipped, guessed, soft = [] }: { soft?: { name: string; soft?: 
 function Who({ rows, all }: { rows: { id: string; name: string; v: number }[]; all: number }) {
   const top = Math.max(1, ...rows.map((r) => Math.abs(r.v)));
   return <div className="sy-lb stw num">{rows.map((r) => (
-    <button key={r.id} onClick={() => goWith("risk", "manage", { id: r.id })} title={`${r.name}\nOpen it in Manage`}><span className="clip1">{r.name}</span>
+    <button key={r.id} onClick={() => (/^(held|extra):/.test(r.id) ? goWith("positions", "held", {}) : goWith("risk", "manage", { id: r.id }))} title={`${r.name}\nOpen it`}><span className="clip1">{r.name}</span>
       <span className="bar"><i style={{ [r.v >= 0 ? "left" : "right"]: "50%", width: `${(50 * Math.abs(r.v)) / top}%`, background: `var(${r.v >= 0 ? "--green" : "--red"})` }} /></span>
       <b className={signClass(r.v)}>{pnl0(r.v)}</b></button>))}
     {!rows.length && <p className="muted">No trade changes by a dollar here.</p>}

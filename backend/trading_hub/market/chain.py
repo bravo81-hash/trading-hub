@@ -12,6 +12,7 @@ from datetime import datetime
 
 from trading_hub.core import calendar as nyse
 from trading_hub.core import quotes
+from trading_hub.core.tws import answer
 
 UNDER_WAIT_S = 10  # longest wait for the underlying's price
 QUOTE_BATCH = 45     # streamed option lines at once (the account's market-data line limit is shared with the risk feed)
@@ -43,7 +44,7 @@ class TwsChain:
     async def _underlying(self, sym):
         from ib_async import Index, Stock
         c = Index(sym, INDEX_EXCH[sym], "USD") if sym in INDEX_EXCH else Stock(sym, "SMART", "USD")
-        q = await self.ib.qualifyContractsAsync(c)
+        q = await answer(self.ib.qualifyContractsAsync(c), sym)
         if not q or not c.conId:
             raise LookupError(f"{sym}: unknown underlying")
         self.ib.reqMarketDataType(2)  # live in session, frozen close otherwise
@@ -79,7 +80,7 @@ class TwsChain:
         und, spot = await self._underlying(sym)
         if not spot:
             raise RuntimeError(f"{sym}: no underlying price")
-        params = await self.ib.reqSecDefOptParamsAsync(sym, "", und.secType, und.conId)
+        params = await answer(self.ib.reqSecDefOptParamsAsync(sym, "", und.secType, und.conId), f"{sym} expiries")
         return spot, [{"trading_class": p.tradingClass, "expirations": list(p.expirations), "strikes": list(p.strikes)}
                       for p in params if p.exchange == "SMART"]
 
@@ -87,7 +88,7 @@ class TwsChain:
     async def option_params_for(self, sym):
         """(spot, {settle_expiry: (trading_class, strikes, ib_expiry)}); AM monthlies keyed by their Friday."""
         und, spot = await self._underlying(sym)
-        params = [p for p in await self.ib.reqSecDefOptParamsAsync(und.symbol, "", und.secType, und.conId) if p.exchange == "SMART"]
+        params = [p for p in await answer(self.ib.reqSecDefOptParamsAsync(und.symbol, "", und.secType, und.conId), f"{sym} expiries") if p.exchange == "SMART"]
         out, std = {}, und.symbol
         for p in params:
             for e in p.expirations:
@@ -135,7 +136,7 @@ class TwsChain:
         for i in range(0, len(new), 50):
             keys_i = new[i:i + 50]
             part = [Option(s, e, k, r, "SMART", tradingClass=cls) for s, e, k, r, cls in keys_i]
-            await self.ib.qualifyContractsAsync(*part)     # fills conId in place; unknown ones stay at 0
+            await answer(self.ib.qualifyContractsAsync(*part), "option contracts", 60)     # fills conId in place; unknown ones stay at 0
             if not any(c.conId for c in part):
                 continue        # nothing qualified: more likely a TWS hiccup than 50 missing strikes, so ask again next time
             for key, c in zip(keys_i, part):

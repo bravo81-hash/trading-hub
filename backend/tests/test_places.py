@@ -287,6 +287,21 @@ def test_the_login_leaving_during_a_move_is_noticed(make):
     asyncio.run(go())
 
 
+def test_a_deaf_connection_is_hung_up_and_made_again(make):
+    w = World(open_={"127.0.0.1"}, login="127.0.0.1")
+    s = make.build(w)
+    s.places = s.places[1:]
+    s._use(s.places[0])
+
+    async def go():
+        assert await s.connect_once()
+        await s.renew()
+        assert not s.status.connected and s.status.last_error
+        assert await s.connect_once() and s.status.connected and s.status.last_error is None
+
+    asyncio.run(go())
+
+
 def test_where_is_only_as_good_as_it_is_fresh():
     con = db.open_db(":memory:")
     assert tws.where(con, TWO) is None

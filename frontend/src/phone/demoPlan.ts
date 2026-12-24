@@ -58,6 +58,17 @@ function stock(like: J): J {
   return t;
 }
 
+/** Made-up exposure: short options that grow longer as the market falls. */
+function exposure(trades: J[], navs: J): J {
+  const moves = Array.from({ length: 31 }, (_, i) => i - 20), spx = 7300, back = (n: number) => iso(-n), flat = (v: number) => moves.map(() => v);
+  const grow = (a: number) => moves.map((m) => Math.round(a * (1 + Math.min(1.4, Math.max(-0.6, -m / 7))))), sum = (s: number[]) => moves.map((_, j) => { let x = 0; for (let k = Math.min(j, 20); k < Math.max(j, 20); k++) x += (s[k] + s[k + 1]) / 2; return Math.round(j < 20 ? -x : x); });
+  const items = trades.map((t, i) => { const slope = i % 4 === 3 ? flat(-120) : grow(260 + 90 * (i % 3)); return { id: t.id, name: t.name, account: t.account, underlying: t.underlying, beta: 1, corr: ["SPX", "RUT"].includes(t.underlying) ? 0.9 : 0.55, slope, pnl: sum(slope) }; });
+  const put = moves.map((m) => -Math.round(180 * Math.min(3.2, Math.max(0.1, 1 - m / 5))));
+  return { status: "ok", moves, spx, spy: null, items, accounts: Object.keys(navs).map((a) => ({ id: a, smsf: a === "Super", nav: navs[a], excess: 0.4 * navs[a] })), put: { strike: 694, expiry: iso(50), iv: 0.2, cost: 890, slope: put, pnl: sum(put).map((v) => Math.max(-890, v)) }, put_why: null,
+    margin: { MES: 3407, asof: "Oct-Dec 2026" }, share_margin: 0.3, skipped: [], beta_guessed: [], level: { value: 1.5, own: false },
+    triggers: { trend: { on: false, since: back(90), avg: 7050, line: 6980, back: 7120, px: spx, asof: back(1), hist: Array.from({ length: 60 }, (_, i) => [back(120 - 2 * i), Math.round(7000 + 5 * i + 90 * Math.sin(i / 5)), 6850 + 3.4 * i]) }, curve: { on: false, term: 0.88, asof: back(1), src: "close" } } };
+}
+
 /** The demo copy with the parts the PC works out per trade and for the whole book. */
 export function withPlans(d: J): J {
   const trades: J[] = d.trades.map((t: J) => ({ ...t, do: { tone: t.plan.pri > 2 ? "g" : "r", label: t.plan.label, why: t.plan.why, rank: t.plan.pri }, whole: plan(t), why_no_plan: null, odds: odds(t.pnl_now, t.margin), story: story(t), ideas: null }));
@@ -73,6 +84,7 @@ export function withPlans(d: J): J {
     stress: { moves, ivs, usual, navs, beta_guessed: [], skipped: [], trades: trades.map((t) => ({ id: t.id, name: t.name, account: t.account, underlying: t.underlying, cells: ivs.map((_, i) => moves.map((m) => hit(t, i, m))) })),
       past: { n: 4933, from: "2008-01-03", to: iso(-1), in20: -2100, in100: -6400, tail: -9200, lost: 0.44, median: 60, nav: 380000, n_trades: trades.length, hist: { edges, count: edges.slice(1).map((e) => Math.round(900 * Math.exp(-(((e - 200) / 1500) ** 2)) + (e < 0 ? 14 * Math.exp(e / 5000) : 0))) },
         worst: [...named, day("2008-10-15", -9, null, 5), day("2020-06-11", -5.9, null, 4)].map((x) => ({ ...x, label: null })).sort((a, b) => a.pnl - b.pnl), named } },
+    exposure: exposure(trades, navs),
     limits: { values: { "trade": { "*": 3 }, "stress": { "*": 10 }, "crash": { "*": 20 }, "id:A14": null, "ids:A14": null, "bad:A14": 28, "cap:A14": null, "cap:F49": null, "cap:total": null }, move: 5, trial: null, pending: [],
       accounts: Object.keys(navs).map((label) => ({ label, checked: true, reason: null, left_out: null, nav_usd: navs[label], alerts: [] })),
       each: trades.map((t) => ({ id: t.id, name: t.name, account: t.account, underlying: t.underlying, strategy: t.strategy, margin: t.margin, bad: Math.round(0.25 * t.margin), bad_how: "25% of its margin", open_ended: false, worst: Math.round(0.95 * t.margin), moves: { day: [hit(t, 3, -5), hit(t, 0, 5)], crash: [hit(t, 4, -10), hit(t, 0, 10)] }, guessed: 0 })) },

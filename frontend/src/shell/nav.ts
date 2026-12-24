@@ -42,6 +42,7 @@ export const AREAS: Area[] = [
     ] },
     { id: "risk", label: "Risk", views: [
       v("risk/book", "Whole book", "Total Greeks and assignment risk per account, from IBKR.", ["positions", "greeks"]),
+      v("risk/exposure", "Exposure & hedge", "How long or short you are as the S&P moves, and the ES, MES or SPY that would balance it.", TRADES, ["market"]),
       v("risk/greeks", "By ticker", "Which names carry the delta, theta and vega.", ["positions", "greeks"]),
       v("risk/expiry", "Expiries", "What expires when, and which short legs need care.", ["positions", "greeks"]),
       v("risk/margin", "Margin", "Net value, margin used and cash per account.", ["greeks"]),
@@ -91,7 +92,9 @@ export const AREAS: Area[] = [
     ] },
     { id: "stocks", label: "Stocks", views: [
       v("stocks/ideas", "Ideas", "Stocks that pass the rules, each with its best option structure.", ["ideas", "positions"], ["find"]),
-      v("stocks/bounce", "Bounce", "SPY, QQQ and IWM oversold bounce: enter or exit today?", ["closes"], ["market"]),
+      v("stocks/bounce", "Bounce", "Dips in SPY, QQQ and IWM: shares at the next open, or the stricter signal as a spread.", ["closes"], ["market"]),
+      v("stocks/falling", "Falling market", "Three ways to do well when the market falls, and what each did in tests.", ["closes"], ["market", "macro"]),
+      v("stocks/leaders", "Leaders", "The strongest big stocks, picked again once a month: the hub's hunt for multi-baggers."),
       v("stocks/screen", "Quick screen", "Trend, IV and setup of every name on your lists.", ["ideas"], ["find"]),
       v("stocks/scanner", "All scanned", "The full table behind Ideas.", ["ideas"], ["find"]),
       v("stocks/structurer", "All structures", "Every option structure priced for the scanned names.", ["ideas"], ["find"]),
@@ -153,7 +156,7 @@ const MOVED: Record<string, string> = {
   "positions": "positions/recon", "risk": "risk/graph", "market": "market/spy", "index": "index/board", "stocks": "stocks/ideas", "model": "model/trade", "strategy": "strategy/how",
 };
 // Pages that are real but not in the menu: a drawer opens on top of the page they name.
-const UNDER: Record<string, string> = { "stocks/ticker": "stocks/ideas", "today/ticket": "today/stage", "today/stock": "today/trade", "today/bounce": "today/new", "today/notes": "today/trade", "today/alert": "today/trade" };
+const UNDER: Record<string, string> = { "stocks/ticker": "stocks/ideas", "today/ticket": "today/stage", "today/stock": "today/trade", "today/bounce": "today/new", "today/dips": "today/new", "today/notes": "today/trade", "today/alert": "today/trade" };
 
 const first = (a: Area) => a.groups[0].views[0].at;
 const clean = (path: string) => path.replace(/^#/, "").split("?")[0].replace(/\/+$/, "");
@@ -189,7 +192,7 @@ export const KEYS: { key: string; at: string; label: string }[] = [
 const WAS: Record<string, string> = {
   "strategy/how": "playbooks study desk page html app visual lab video", "strategy/compare": "desk compare timing", "strategy/fit": "strategy map router", "strategy/out": "rejected lizard condor 111 112", "model/trade": "what if scenario compare payoff risk profile", "model/find": "optionstrat optimizer target price expect find a trade",
   "today/check": "session check verdict", "today/brief": "session brief desk heads-up", "today/trade": "session manage", "today/new": "session enter", "today/finish": "session wrap",
-  "risk/graph": "risk & p&l", "risk/today": "risk & p&l", "stocks/held": "held & rolls", "risk/manage": "held & rolls roll monitor strike expiry breakeven", "market/spy": "readiness size", "index/detail": "a14 f49 fly", "positions/recon": "positions reconciliation",
+  "risk/graph": "risk & p&l", "risk/exposure": "beta weighted delta net long short futures spy protect insurance trigger", "stocks/falling": "bear short side put spread managed futures dbmf kmlm cta crash", "risk/today": "risk & p&l", "stocks/held": "held & rolls", "risk/manage": "held & rolls roll monitor strike expiry breakeven", "market/spy": "readiness size", "index/detail": "a14 f49 fly", "positions/recon": "positions reconciliation",
 };
 
 /** Search the menu by name, area, description or old name: every word typed has to appear somewhere. */

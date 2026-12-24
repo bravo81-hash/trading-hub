@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from trading_hub import state
 from trading_hub.core import clock, security
+from trading_hub.core.tws import answer
 from trading_hub.review import journal
 from trading_hub.review import store as review_store
 from trading_hub.risk import feed, metrics, service
@@ -16,6 +17,7 @@ from trading_hub.story import extremes, marks
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/risk", tags=["risk"])
 CYCLE_S = 300  # TM collected Greeks every 5 minutes (they need market-data lines)
+LIMIT_S = 300  # one whole read (25 s as a rule, 158 s once after a restart): past this it has failed (BUG-115)
 _busy = asyncio.Lock()
 
 
@@ -33,7 +35,7 @@ async def check_now() -> dict:
         raise HTTPException(503, (st.tws.status.last_error if st.tws else None) or "TWS is not connected")
     async with _busy:
         try:
-            res = await service.run_cycle(ib, st.settings, metrics.IvCache(st.con, st.lock))
+            res = await answer(service.run_cycle(ib, st.settings, metrics.IvCache(st.con, st.lock)), "the whole read", LIMIT_S)
         except Exception as exc:
             st.fresh.failed("ibkr_risk", str(exc))
             raise HTTPException(502, f"IBKR risk collection failed: {exc}") from exc

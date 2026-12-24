@@ -11,8 +11,8 @@ import logging
 import datetime as dt
 import json
 
-from trading_hub.core import clock
-from trading_hub.risk.limits import loosest
+from trading_hub.core import calendar, clock
+from trading_hub.risk.limits import loosest, value_for
 
 ET = clock.ET
 FROM = "2026-11-11"  # limits are scored against entries from here
@@ -194,6 +194,24 @@ def drawdown(W):
     return out
 
 
+FALL_OLD = 5     # sessions without a new account value after which "inside" is no longer said
+
+
+def fall_lines(dd, cfg, asof=None, today=None):
+    """Each account's fall from peak beside the level he typed for it (risk.limits key "fall"): {label: {now, worst, weeks, since, asof,
+    level, pending, state}}. state: off (he set none), ok, over, or unknown (the last account value is too old to call it inside).
+    Information only: nothing is blocked, closed or sized by it. The level is his; no backtest stands behind any number."""
+    today, out = today or clock.us_date(), {}
+    for a, d in dd.items():
+        level, at = value_for(cfg["values"], "fall", a), (asof or {}).get(a)
+        old = at is None or calendar.trading_days_between(dt.date.fromisoformat(at), today) > FALL_OLD
+        state = "off" if level is None else "over" if -d["now"] >= level else "unknown" if old else "ok"
+        wait = next((p for p in cfg["pending"] if p["key"] in (f"fall@{a}", "fall")), None)
+        out[a] = {"now": d["now"], "worst": d["worst"], "weeks": d["weeks"], "since": d["series"][0]["d"], "asof": at, "old": old, "level": level, "state": state,
+                  "pending": wait and {"new": wait["new"], "effective": wait["effective"]}}
+    return out
+
+
 def _config_flows(settings):
     """settings pnl.cash_flows use aliases ({date, account: MGN, amount}); stored rows use IDs (same mapping as api/pnl.py)."""
     ids = {k: str(v) for k, v in (settings.get("accounts") or {}).items()}
@@ -218,7 +236,12 @@ def weekly_from_db(db, settings=None, weeks=260):
     if not g["accounts"]:
         return None
     out = [{"week": w["key"], "acct": {a: {"pct": c["pct"]} for a, c in w["acct"].items()}} for w in g["weeks"]]
-    return {"accounts": [{"id": a, "label": a} for a in g["accounts"]], "weeks": out}
+    asof: dict = {}      # the last day each account's value was stored
+    for w in g["weeks"]:
+        for a, c in w["acct"].items():
+            if c["daily"]:
+                asof[a] = max(asof.get(a, ""), c["daily"][-1]["date"])
+    return {"accounts": [{"id": a, "label": a} for a in g["accounts"]], "weeks": out, "asof": asof}
 
 
 # from: OD desk/process.py:181 (payload; journal, weekly NAV and limits injected)

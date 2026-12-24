@@ -33,6 +33,7 @@ STEPS = [  # key, label, what it feeds, needs TWS
     ("held_chains", "Held stocks' option chains", "TWS · Book → Stocks held, Chains chip", True),  # ~4 min, 14 names; 9 Dec: before FLY (10+ min)
     ("fly_chains", "FLY chains (fly, put BWB, calendars)", "TWS · Index FLY cards, What fits today", True),
     ("macro", "Macro bars", "Web · Ideas → Market → Macro ETFs", False),
+    ("leaders", "Leaders (strongest stocks)", "Web · Ideas → Stocks → Leaders", False),   # a minute, once a week or after a month-end
     ("expected", "Expected moves (ATM straddles)", "TWS · Ideas → Market → Expected moves", True),  # a few minutes
     ("find", "Stocks: Find ideas (scan + structures)", "TWS · Ideas → Stocks → Ideas", True),   # last: ~18 min
 ]
@@ -45,7 +46,7 @@ SCOPES = {
     "legacy": ["positions", "risk", "pnl", "market", "heads", "flex", "expected"],   # the old "Update all"
     # 11 Dec 2026 (freshness audit): what the hub refreshes by itself on start, on first TWS connect and after the close.
     # Find ideas joins it only when the ideas' last bar is behind the last finished session (full_keys).
-    "startup": ["positions", "risk", "pnl", "market", "heads", "flex", "index_chain", "held_chains", "fly_chains", "macro"],
+    "startup": ["positions", "risk", "pnl", "market", "heads", "flex", "index_chain", "held_chains", "fly_chains", "macro", "leaders"],
 }
 STEP_META = "system:step_last:"   # + step key: {"at", "state", "detail", "secs"} of that step's last run (Data sources)
 CLOSE_RUN_MIN = 5                 # the after-the-close refresh: this many minutes after the bell (16:05 ET; 13:05 early)
@@ -150,6 +151,10 @@ async def _run_step(key: str) -> dict:
         if r.get("status") != "ok":
             raise RuntimeError("no macro bars: " + "; ".join(f"{k}: {v}" for k, v in list((r.get("failed") or {}).items())[:3]))
         return {"partial": f"{len(r['failed'])} name(s) failed"} if r.get("failed") else {"detail": f"{r.get('got')} names"}
+    if key == "leaders":
+        from trading_hub.api import stocks
+        r = await stocks.post_leaders_refresh(only_if_due=True)
+        return {"skipped": r["skipped"]} if r.get("skipped") else {"detail": f"{r['got']} of {r['asked']} stocks ranked"}
     if key == "held_chains":
         from trading_hub.api import stocks
         r = await stocks.refresh_held_chains(_acct())
@@ -432,6 +437,29 @@ def positions_only_plan(st) -> tuple[str, list[str]] | None:
     return None
 
 
+LEADERS_RETRY_S = 6 * 3600     # a ranking that failed is tried again after this long
+LEADERS_CLEAR = timedelta(minutes=30)   # no download this close to the open
+_leaders_try: dict = {"at": None}
+
+
+def leaders_plan(now: datetime | None = None) -> tuple[str, list[str]] | None:
+    """Default mode: ("leaders-weekly", ["leaders"]) when a pick day has passed or the saved ranking is six days old (web
+    only, a minute or two). Never from half an hour before the US open to the close, so it can't slow the hub down in trading.
+    A failed try waits LEADERS_RETRY_S; a restart of the hub may try sooner. Any trouble here is logged and never stops the loop."""
+    from trading_hub.stocks import leaders
+    now = now or datetime.now(UTC)
+    t = clock.now_et(now)
+    try:
+        if (clock.session_phase(now) in ("open", "last_hour") or clock.session_phase(now + LEADERS_CLEAR) == "open"
+                or (_leaders_try["at"] and (now - _leaders_try["at"]).total_seconds() < LEADERS_RETRY_S) or not leaders.due(t)):
+            return None
+    except Exception:  # noqa: BLE001 - a bad file must not hold up the updates that matter
+        log.exception("leaders: can't tell whether a ranking is due")
+        return None
+    _leaders_try["at"] = now
+    return "leaders-weekly", ["leaders"]
+
+
 async def loop() -> None:
     """Checks every 15 s (the first minutes) then once a minute whether an automatic update is due (auto_plan)."""
     while True:
@@ -442,7 +470,7 @@ async def loop() -> None:
             else:
                 # Option A (18 Dec 2026): slow chain steps stay off, but the fast read-only positions cycle runs once
                 # on startup and again each time TWS (re)connects, so positions, risk and clash checks are live.
-                plan = positions_only_plan(st) if not _lock.locked() else None
+                plan = (positions_only_plan(st) or leaders_plan()) if not _lock.locked() else None
             if plan:
                 src, keys = plan
                 if keys is None:
@@ -462,7 +490,7 @@ def auto_words(st) -> dict:
         return {"timer": True, "text": "Everything updates on the timer, and when you press Refresh."}
     last = index.auto_cfg(st.settings)["last_hour"]
     return {"timer": False, "text": "Positions, risk and P&L update by themselves while TWS is connected."
-            + (" So do SPX, RUT and VIX quotes in the last hour." if last else "") + " Everything else waits for Refresh."}
+            + (" So do SPX, RUT and VIX quotes in the last hour." if last else "") + " Leaders ranks itself once a week. Everything else waits for Refresh."}
 
 
 def payload(st) -> dict:

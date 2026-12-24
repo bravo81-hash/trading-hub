@@ -287,3 +287,19 @@ textarea.pin { resize: none; }
 .oap .h, .oap .f { display: flex; gap: 8px; align-items: center; justify-content: space-between; min-width: 0; font-size: 13px; } .oap .h b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .oap .f { font-size: 12px; } .oap .l3 { display: none; }
 .plink { white-space: nowrap; }
 @media (max-width: 380px) { .psheet .al-w em { display: none; } }
+/* four buttons beside the two readings on the folded phone */
+@media (max-width: 380px) { .psync { gap: 1px; padding: 0 2px 0 6px; } .syncb { width: 28px; } .psync .fpills { gap: 3px; } .psync .fpill { padding-left: 6px; padding-right: 6px; gap: 4px; font-size: 11px; } }
+.phg { display: grid; gap: 7px; } .phg-n { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 8px; align-items: center; } .phg-n b { font-size: 22px; min-width: 26px; } .phg-n input { width: 100%; } .phg-c { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); } .phg-c b { color: var(--text); } .phg-c b.dn { color: var(--red); } .phg-c b.up { color: var(--green); }
+.phg-w { display: grid; gap: 8px; align-content: start; } .phg-l { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 8px; align-items: center; } .phg-l > div { display: grid; font-size: 13px; }
+/* exposure on the cover screen: the cover figures wrap instead of running off, the three lights sit tighter so When to hedge is never cut off */
+.phg-c { flex-wrap: wrap; gap: 2px 10px; }
+@media (max-width: 599px) { .phg { gap: 5px; } .phg-n b { font-size: 19px; } .phg-w { gap: 5px; } .phg-l { grid-template-columns: 34px minmax(0, 1fr); gap: 6px; } .phg-l > div { font-size: 12.5px; line-height: 1.25; } }
+/* falling market (25 Dec 2026) */
+.pfk { display: grid; gap: 7px; } .pfk > div { display: grid; gap: 3px; } .pfk i { display: block; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; } .pfk u { display: block; height: 100%; border-radius: 4px; }
+.stats4.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ldr { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 44px 38px; align-items: center; gap: 8px; font-size: 12px; padding: 3px 0; } .ldr span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ldr b.num, .ldr em { text-align: right; font-style: normal; }
+.ldots { display: inline-flex; gap: 3px; } .lspark { flex: 1; min-height: 0; width: 100%; }
+/* six tabs on the folded screen: every name in full */
+@media (max-width: 420px) { .ppills:has(button:nth-child(6)) { gap: 0; padding: 3px 1px; } .ppills:has(button:nth-child(6)) button { padding: 6px 2px; font-size: 11.5px; letter-spacing: -.2px; } .ppills:has(button:nth-child(6)) .pbadge { margin-left: 2px; padding: 0 4px; } }
+.phg-q { font: inherit; font-size: 12px; line-height: 1.3; text-align: left; border: 0; padding: 0; background: none; color: var(--amber); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .phg-q.bad { color: var(--red); white-space: normal; } .phg-k { display: grid; font-size: 12.5px; line-height: 1.3; } .phg-k > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phg-n span { line-height: 1.2; } .phg-n em { display: block; font-style: normal; font-size: 11px; color: var(--muted); } .phg-n em.dn { color: var(--red); }

@@ -161,6 +161,10 @@ def book(limits_now: dict) -> dict:
             why = ("Tested 5 Dec 2026 (model, gated, since 2009): SPX 60-day +1.5% a trade with this card, every P&L stop made it worse. "
                    "The 90-day lost 72% in its worst 5% of trades in 2018–26; the close-below-shorts exit cut that to 21%. RUT put BWBs showed no edge under any exit: the board marks them.")
             who = EXITS + " (tested)"
+        elif name == "HV7":
+            why = ("Set from your own closed trades in ONE on 24 Oct. It has one expiry and is entered with VIX at 27 or more, when the curve is often already inverted, "
+                   "so it has no curve exit. The strategy itself showed no edge in the hub's test (−0.4% a trade, 95 trades).")
+            who = DESK + " (from your ONE history)"
         else:
             why = ("Set from your own closed trades in ONE on 24 Oct. The model can't price two expiries well enough to test these. "
                    "The curve exit is my judgement, untested: backwardation is front volatility rising above back, which is what hurts a structure short the front month."
@@ -268,12 +272,13 @@ def macro_rules() -> list[dict]:
                                                                      for k, sgn in g["drivers"]) + ".",
                "Standard macro links. Context only: the test found they don't time trades.", who["judgement"], "Ideas → Market → Macro ETFs → Drivers")
             for g in M.GROUPS.values()]
-    return out + bounce_rules()
+    return out + bounce_rules() + falling_rules()
 
 
 def bounce_rules() -> list[dict]:
     """Triple oversold bounce on SPY/QQQ/IWM (docs/research/BOUNCE.md, 19 Dec 2026), read from stocks/bounce.py."""
     from trading_hub.stocks import bounce as B
+    from trading_hub.stocks import dips as D
     R, who = B.RULES, "Claude + Gemini research, re-checked by Claude 19 Dec 2026 (BOUNCE.md, tested on model prices)"
     return [
         _r("Oversold bounce: entry", f"SPY, QQQ or IWM closes above its {R['trend_len']}-day average, its {R['slope_len']}-day average is higher than "
@@ -288,6 +293,24 @@ def bounce_rules() -> list[dict]:
            "one trade's budget.", "One trade per ETF; a repeat signal while it is open is not an add.",
            "Clusters are one market bet. Sharing the budget caps a bad day across all three; with the 50-day filter it cut growth "
            "as much as drawdown, so it is a safety cap, not an edge.", who, "Ideas → Stocks → Bounce"),
+        _r("Index dips in shares", f"SPY, QQQ or IWM closes above its {R['trend_len']}-day average with the {R['slope_len']}-day rising and RSI(2) under {R['rsi_in']:g}. "
+           f"Out after RSI(2) closes above {R['rsi_out']:g}, or after {R['max_hold']} trading days. No stop.",
+           f"Buy and sell shares at the next US open: {D.SIZE['size_pct']:g}% of the account per ETF, {D.SIZE['strict_pct']:g}% once the strict bounce fires too "
+           "(that starts the ten days again). Half of both for the first 20 trades. On a strict signal take these shares or the call spread, not both.",
+           D.EVIDENCE, "Claude research, 25 Dec 2026 (DIPS.md, tested on daily bars)", "Ideas → Stocks → Bounce → Every dip"),
+    ]
+
+
+def falling_rules() -> list[dict]:
+    """The falling-market tools (docs/research/FALLING.md, 25 Dec 2026), read from stocks/falling.py. The MES short is the exposure page's."""
+    from trading_hub.stocks import falling as F
+    C, who, where = F.CFG, "Claude research 25 Dec 2026 (FALLING.md)", "Ideas → Stocks → Falling market"
+    return [
+        _r("Falling market: managed futures slice", f"{C['fund_pct']:g}% of each account in {', '.join(F.FUNDS)}, a third each, in every market "
+           "(stocks.falling.fund_pct).", f"Top up or trim when it is more than {C['drift_pct']:g}% away from its target.", F.FUND_EVIDENCE, who, where),
+        _r("Falling market: bear put spread", "Only when you are bearish yourself, and only while the S&P 500 is under its 200-day average.",
+           f"XSP, about {F.DTE} days out: buy the {100 * F.BUY_DELTA:g}-delta put, sell the {100 * F.SELL_DELTA:g}-delta put. Debit = {C['put_risk_pct']:g}% of the "
+           f"account at most. Out on a profit with RSI(2) under 10, or after {F.HOLD} trading days.", F.PUT_EVIDENCE, who, where),
     ]
 
 

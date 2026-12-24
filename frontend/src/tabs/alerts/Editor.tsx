@@ -10,7 +10,7 @@ import { goWith } from "../../ui/route";
 import { legWords } from "../model/logic";
 
 export type Values = { symbol: string; values: Record<"price" | "pnl" | "delta" | "dte", { v: number | null; at?: string | null; why?: string } | null>; legs: (LegRef & { qty: number; delta: number | null })[]; marks: Mark[]; iv: number | null; last: string | null; today: string; demo: boolean };
-export type Start = { ticker: string; base: string | null; name?: string | null; plan?: (Planned & { shape?: string | null }) | null; alert?: OwnAlert };
+export type Start = { ticker: string; base: string | null; name?: string | null; plan?: (Planned & { shape?: string | null }) | null; alert?: OwnAlert; clauses?: Clause[] };
 const HOLDS = [0, 1, 2, 5, 10, 15, 30, 60], MOST = 6;
 const legKey = (l: LegRef) => `${l.expiry}|${l.strike}|${l.right}`;
 const ny = () => new Intl.DateTimeFormat("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
@@ -18,7 +18,7 @@ const sh = (d: string) => day(d)?.replace(/^\w+\s/, "") ?? d;
 
 export function AlertEditor({ start, onSaved }: { start: Start; onSaved?: (d: OwnAlerts) => void }) {
   const a0 = start.alert, [v, setV] = useState<Values | null>(null), [err, setErr] = useState<string | null>(null);
-  const [cs, setCs] = useState<Clause[]>(a0?.clauses ?? []), [hold, setHold] = useState(a0?.hold ?? 2), [any, setAny] = useState(a0?.any_time ?? false), [note, setNote] = useState(a0?.note ?? "");
+  const [cs, setCs] = useState<Clause[]>(a0?.clauses ?? start.clauses ?? []), [hold, setHold] = useState(a0?.hold ?? 2), [any, setAny] = useState(a0?.any_time ?? false), [note, setNote] = useState(a0?.note ?? "");
   const [plan, setPlan] = useState(start.plan ?? a0?.plan ?? null), [busy, setBusy] = useState(false), [ok, setOk] = useState<OwnAlerts | null>(null);
   useEffect(() => {
     let live = true;

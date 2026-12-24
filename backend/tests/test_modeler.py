@@ -187,6 +187,8 @@ def test_an_unread_or_unpriced_leg_is_said_not_guessed():
     assert "has not been read" in F.added_part(ch, legs((1, 61, "C", e)), NOW)
     ch["quotes"][(e, 61.0, "C")] = C._stamp(C._none(), "XYZ", NOW)
     assert "no bid and ask for 61C" in F.added_part(ch, legs((1, 61, "C", e)), NOW)
+    good = next(k[1] for k, q in ch["quotes"].items() if k[0] == e and k[2] == "C" and q["mid"])
+    assert F.unquoted(ch, legs((1, good, "C", e), (1, 61, "C", e))) == [{"expiry": e, "strike": 61.0, "right": "C"}]     # BUG-114: the page takes it back
 
 
 # ------------------------------------------------------------------ the routes

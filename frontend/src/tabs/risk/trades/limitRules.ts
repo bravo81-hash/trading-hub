@@ -133,5 +133,5 @@ export const oldOn = (values: Record<string, Value>, draft: Draft, accts: string
 /** A limit's own name for the log: "A bad day · MGN". */
 export function sayKey(key: string): string {
   const [k, a] = key.split("@"), r = ROWS.find((x) => x.key === k);
-  return `${r?.label ?? k}${a ? ` · ${a}` : r?.per ? " · every account" : ""}`;
+  return `${r?.label ?? (k === "fall" ? "Fall from peak: stop and reassess" : k)}${a ? ` · ${a}` : r?.per ? " · every account" : ""}`;
 }

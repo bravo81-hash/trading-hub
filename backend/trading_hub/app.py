@@ -40,6 +40,7 @@ from trading_hub.market.store import Store as MarketStore
 from trading_hub.review import signals_loop
 from trading_hub.session import service as session_service
 from trading_hub.session.check import paused
+from trading_hub.stocks import held_closes
 from trading_hub.system import update
 
 TABS = ["session", "positions", "risk", "market", "index", "stocks", "review"]
@@ -64,6 +65,7 @@ async def lifespan(_: FastAPI):
               loop.create_task(pnl_api.loop()), loop.create_task(stocks_api.iv_loop()),  # E5 daily IV sweep
               loop.create_task(update.loop()),  # N3 timer
               loop.create_task(index_api.auto_loop()),  # live Index board in market hours
+              loop.create_task(held_closes.loop()),  # the finished daily closes his exit rules are judged on
               loop.create_task(signals_loop.loop(st)),  # I6 signal and fill log
               loop.create_task(phone_api.service.loop()),  # phone companion sync (off until set up)
               loop.create_task(own_alerts_api.service.loop()),  # his own alerts, looked at once a minute

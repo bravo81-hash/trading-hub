@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alerts } from "./AlertsPage";
 import { cameTrue, OwnAlerts, ownOf } from "./OwnAlerts";
 import { asked, can, repair, standing } from "./alerts";
@@ -10,11 +10,13 @@ import { FreshSheet, SyncBar } from "./Fresh";
 import { lostLine } from "./asof";
 import { arr } from "./h";
 import { Ideas, IDEAS } from "./Ideas";
+import { flip, look, onPhoneLook, paint } from "./look";
 import { Compose, Draft, NoteList } from "./Notes";
 import { Review } from "./Review";
 import { Today, TODAY } from "./Today";
 import { flags } from "./todo";
 import { Sheet, subOf, Pills } from "./ui";
+import { moveOn } from "./version";
 
 // The same four areas as on the PC (shell/nav.ts), 23 Dec 2026.
 const SCREENS = [
@@ -67,6 +69,10 @@ export function App() {
   const [fresh, setFresh] = useState(false);
   const [bell, setBell] = useState(false), [bellTab, setBellTab] = useState<"own" | "set">("set");
   const wide = useWide();
+  const [day, setDay] = useState(look);
+  useEffect(() => onPhoneLook(() => setDay(paint())), []);
+  const busyHere = useRef(false);
+  busyHere.current = !!draft || notes || bell || fresh;   // something is open that a new version must not close
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t); }, []);
   const [, setTurn] = useState(0);
@@ -91,7 +97,8 @@ export function App() {
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
-    const vis = () => { if (document.visibilityState === "visible") load(); };
+    const vis = () => { if (document.visibilityState === "visible") { load(); moveOn(() => !busyHere.current); } };
+    moveOn(() => !busyHere.current);
     document.addEventListener("visibilitychange", vis);
     const t = setInterval(() => { if (document.visibilityState === "visible") load(); }, 5 * 60e3);
     return () => { document.removeEventListener("visibilitychange", vis); clearInterval(t); };
@@ -128,7 +135,7 @@ export function App() {
   if (!data) return <div className="pboot">Opening…</div>;
   const props = { d: data, wide, onNote, flagged }, lost = from === "demo" ? null : lostLine(data, page);
   const body = (
-    <main key={`${screen}-${nonce}`} className="pmain">
+    <main key={`${screen}-${nonce}-${day}`} className="pmain">
       {screen === "today" && <Today {...props} go={go} onOwn={() => { setBellTab("own"); setBell(true); }} />}
       {screen === "book" && <Book {...props} open={trade} />}
       {screen === "ideas" && <Ideas {...props} />}
@@ -146,7 +153,7 @@ export function App() {
     <div className={`papp ${wide ? "wide" : "narrow"}`}>
       {wide && nav}
       <div className="pcol">
-        <SyncBar d={data} page={page} from={from} err={err} now={now} busy={busy} notes={waiting} onOpen={() => setFresh(true)} onNotes={() => setNotes(true)} onRefresh={load} onAlerts={() => { setBellTab(ownOf(data).length ? "own" : "set"); setBell(true); }} bell={alertsOn} />
+        <SyncBar d={data} page={page} from={from} err={err} now={now} busy={busy} notes={waiting} onOpen={() => setFresh(true)} onNotes={() => setNotes(true)} onRefresh={load} day={day === "light"} onDay={() => setDay(flip())} onAlerts={() => { setBellTab(ownOf(data).length ? "own" : "set"); setBell(true); }} bell={alertsOn} />
         {lost && <button className="plost" onClick={() => setFresh(true)}>{lost}</button>}
         {body}
       </div>

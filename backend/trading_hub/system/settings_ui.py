@@ -46,6 +46,10 @@ FIELDS: list[dict] = [
     {"key": "stocks.options.itm_diag.short_mode", "label": "ITM diagonal: short strike mode", "type": "choice", "choices": ["dynamic", "fixed"], "group": "Stocks"},
     {"key": "stocks.options.include_pv_longs", "label": "Options universe includes PV longs", "type": "bool", "group": "Stocks"},
     {"key": "stocks.options.smsf_far_dated_diagonals", "label": "SMSF far-dated diagonals on stocks/ETFs", "type": "choice", "choices": ["allow", "block"], "group": "Stocks"},
+    {"key": "stocks.falling.fund_pct", "label": "Managed futures slice (% of each account)", "type": "int", "min": 0, "max": 30, "group": "Stocks",
+     "why": "Ideas > Stocks > Falling market. 10 by default, 20 is what the test used. It earned about 1.5% a year over cash and paid in 2008 and 2022."},
+    {"key": "stocks.bounce.dip_half", "label": "Index dips at half size", "type": "bool", "group": "Stocks",
+     "why": "On for your first 20 dip trades: 10% of the account per ETF, 20% when the strict signal fires too. Off = 20% and 40%."},
     {"key": "stocks.iv_sweep.auto", "label": "IV sweep runs by itself", "type": "bool", "group": "Stocks"},
     {"key": "stocks.iv_sweep.include_pv_longs", "label": "IV sweep includes PV longs", "type": "bool", "group": "Stocks"},
 ]

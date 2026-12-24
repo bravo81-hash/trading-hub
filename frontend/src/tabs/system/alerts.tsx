@@ -33,7 +33,7 @@ export function PhoneAlerts() {
           {msg && <b className="wa"> {msg}</b>}{d.phones.map((p) => p.last_error && <b key={p.id} className="dn"> Last try failed: {p.last_error}</b>)}</p>
       </div>
       <div className="panel al al-log"><div className="ph"><h3>Sent and waiting</h3>{d.status.last_check && <span className="note">checked {day(d.status.last_check)} {timeET(d.status.last_check)}</span>}</div>
-        <div ref={ref} className="al-rows">{rows.slice(page * n, (page + 1) * n).map((a) => <SentRow key={a.trade + a.title + a.at} a={a} onOpen={() => (a.grp === "own" ? goWith("risk", "alerts", {}) : goWith("risk", "manage", { id: a.trade, v: "plan" }))} />)}
+        <div ref={ref} className="al-rows">{rows.slice(page * n, (page + 1) * n).map((a) => <SentRow key={a.trade + a.title + a.at} a={a} onOpen={() => (a.grp === "own" ? goWith("risk", "alerts", {}) : a.grp === "dip" ? goWith("today", "dips", {}) : goWith("risk", "manage", { id: a.trade, v: "plan" }))} />)}
           {!rows.length && <p className="muted">Nothing yet. The first alert comes when a trade reaches its target, stop or exit date.</p>}</div>
         <Pager total={rows.length} n={n} page={page} setPage={setPage} /></div>
     </div>

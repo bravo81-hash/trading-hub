@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS phone_alerts (
   at TEXT NOT NULL, sent TEXT, cleared TEXT, PRIMARY KEY (trade, rule, day))
 """)
 
-DEFAULT = {"on": False, "from": "06:00", "to": "22:00", "target": True, "stop": True, "date": True, "own": True}
+DEFAULT = {"on": False, "from": "06:00", "to": "22:00", "target": True, "stop": True, "date": True, "own": True, "dip": True}
 GROUP = {"target": "target", "stop": "stop", "close": "stop", "market": "stop", "chart": "stop", "decide": "stop",
          "time": "date", "roll": "date", "event": "date", "pace": "date"}
 SAY = {"target": "take profit", "stop": "stop reached", "close": "exit line reached", "market": "exit, the market changed", "chart": "exit line reached", "decide": "decide now",
@@ -62,7 +62,7 @@ def cfg() -> dict:
 def save(new: dict, changed: str | None = None) -> dict:
     """His switches and hours. Raises ValueError for a time that isn't one."""
     out = {k: cfg()[k] for k in DEFAULT}
-    for k in ("on", "target", "stop", "date", "own"):
+    for k in ("on", "target", "stop", "date", "own", "dip"):
         if k in new:
             out[k] = bool(new[k])
     for k in ("from", "to"):
@@ -165,7 +165,7 @@ def note_down(trades: list[dict], c: dict, today: str) -> None:
     ids = {str(t["id"]) for t in trades}
     st = _db()
     with st.lock:
-        for trade, rule in st.con.execute("SELECT trade, rule FROM phone_alerts WHERE cleared IS NULL AND grp<>'own'").fetchall():
+        for trade, rule in st.con.execute("SELECT trade, rule FROM phone_alerts WHERE cleared IS NULL AND grp NOT IN ('own','dip')").fetchall():
             # a price that is missing for a while clears nothing; a trade that is closed or a rule that went away does
             if (trade, rule) not in live and ((trade, rule) in known or trade not in ids):
                 st.con.execute("UPDATE phone_alerts SET cleared=? WHERE trade=? AND rule=? AND cleared IS NULL", (now, trade, rule))
@@ -182,7 +182,7 @@ def note_down(trades: list[dict], c: dict, today: str) -> None:
 def waiting() -> list[dict]:
     st = _db()
     with st.lock:
-        rows = st.con.execute("SELECT trade, rule, day, grp, title, text FROM phone_alerts WHERE sent IS NULL AND cleared IS NULL AND grp<>'own'").fetchall()
+        rows = st.con.execute("SELECT trade, rule, day, grp, title, text FROM phone_alerts WHERE sent IS NULL AND cleared IS NULL AND grp NOT IN ('own','dip')").fetchall()
     return sorted((dict(zip(("trade", "rule", "day", "grp", "title", "text"), r)) for r in rows), key=lambda a: (FIRST[a["grp"]], a["title"]))
 
 
@@ -282,6 +282,80 @@ def own_send(now: datetime | None = None) -> int:
     return len(xs)
 
 
+# ------------------------------------------------------------------ index dips (stocks/dips.py): once a day, after the US close
+DIP_RETRY = timedelta(minutes=15)       # then twice as long each time, up to DIP_SLOW
+DIP_SLOW = timedelta(hours=4)
+DIP_SAY = {"buy": "buy at the next open", "add": "buy the second half at the next open", "sell": "sell at the next open"}
+_DIP: dict = {"day": None, "asked": None, "for": None, "tries": 0}
+
+
+def dip_note(view: dict, now: datetime) -> bool:
+    """Write down what the last finished day asks for: one line per ETF and day. One not sent yet follows the newest answer
+    (another count, another action, or nothing to do); one already sent stays, and nothing contradicts it. True once every
+    ETF had an answer, so the day needs no second look."""
+    rows, st = view.get("rows") or [], _db()
+    for r in rows:
+        act = r.get("action")
+        if r.get("status") != "ok" or r.get("passed"):
+            continue
+        trade, day = f"dip:{r['ticker']}", r["as_of"]
+        with st.lock:
+            if st.con.execute("SELECT 1 FROM phone_alerts WHERE trade=? AND day=? AND sent IS NOT NULL", (trade, day)).fetchone():
+                continue
+            st.con.execute("DELETE FROM phone_alerts WHERE trade=? AND day=? AND sent IS NULL", (trade, day))
+            if act in DIP_SAY:
+                when = str((r.get("due") or {}).get("mel") or "").removesuffix(" MEL")
+                n = " · ".join(f"{a['name']} {a['n']}" for a in r.get("accounts") or [] if a.get("n"))
+                text = f"Market order before {when}, Melbourne time." + (f" Shares: {n}." if n else "") + (" Only if you hold it from the dip." if act == "sell" else "")
+                st.con.execute("INSERT INTO phone_alerts(trade, rule, day, grp, title, text, at) VALUES(?,?,?,'dip',?,?,?)",
+                               (trade, f"dip:{act}", day, f"{r['ticker']}: {DIP_SAY[act]}", text, now.astimezone(UTC).isoformat(timespec="seconds")))
+            st.con.commit()
+    return bool(rows) and all(r.get("status") == "ok" for r in rows)
+
+
+def dip_send(now: datetime) -> int:
+    """Send them in his hours, and never after the open they are for."""
+    from trading_hub.core import calendar as nyse
+    c, st = cfg(), _db()
+    if not (c["on"] and c["dip"] and phones()):
+        return 0
+    with st.lock:
+        rows = st.con.execute("SELECT trade, rule, day, title, text FROM phone_alerts WHERE sent IS NULL AND cleared IS NULL AND grp='dip' ORDER BY title").fetchall()
+    xs = [dict(zip(("trade", "rule", "day", "title", "text"), r)) for r in rows]
+    gone = [a for a in xs if now >= nyse.session_open(nyse.next_trading_day(datetime.fromisoformat(a["day"]).date()))]
+    xs = [a for a in xs if a not in gone]
+    sent = 0
+    if xs and in_hours(c, now):
+        m = message(xs) if len(xs) == 1 else {"title": f"{len(xs)} index dip orders", "body": "\n".join([a["title"] for a in xs] + [xs[0]["text"].split(".")[0] + "."]), "tag": "hub-dip"}
+        m.pop("trade", None)            # the dips are not a trade in the Book
+        sent = len(xs) if say(m) else 0
+    with st.lock:
+        for col, some in (("cleared", gone), ("sent", xs if sent else [])):
+            st.con.executemany(f"UPDATE phone_alerts SET {col}=? WHERE trade=? AND rule=? AND day=?", [(_now(), a["trade"], a["rule"], a["day"]) for a in some])
+        st.con.commit()
+    return sent
+
+
+async def dip_round(now: datetime | None = None) -> int:
+    from trading_hub.api import stocks
+    from trading_hub.core import calendar as nyse
+    from trading_hub.core.bars import SETTLE
+    now, c = clock.now_et(now), cfg()
+    if not (c["on"] and c["dip"] and await asyncio.to_thread(phones)):
+        return 0
+    day = nyse.last_completed_session(now)
+    if _DIP["for"] != day:
+        _DIP.update({"for": day, "tries": 0, "asked": None})
+    wait = min(DIP_RETRY * 2 ** max(0, min(_DIP["tries"], 5) - 1), DIP_SLOW)
+    settled = now >= nyse.session_close(day) + timedelta(seconds=SETTLE)
+    if settled and now < nyse.session_open(nyse.next_trading_day(day)) and _DIP["day"] != day and (_DIP["asked"] is None or now - _DIP["asked"] >= wait):
+        _DIP.update(asked=now, tries=_DIP["tries"] + 1)
+        view = (await stocks.get_bounce(live=True)).get("dips") or {}
+        if await asyncio.to_thread(dip_note, view, now):
+            _DIP["day"] = day
+    return await asyncio.to_thread(dip_send, now)
+
+
 def _why_not(c: dict, data: dict | None, now: datetime) -> str | None:
     if not c["on"]:
         return "switched off"
@@ -342,6 +416,10 @@ async def loop() -> None:
     while True:
         try:
             if phone_cfg()["enabled"]:
+                try:
+                    await dip_round()
+                except Exception:  # noqa: BLE001 - a dip that can't be read must not hold up the stops
+                    log.exception("phone alerts: index dips not read")
                 r = await asyncio.to_thread(check)
                 wait = min(wait * 2, 900) if r["why"] and r["why"] == status["last_error"] else 60        # a push service that is down is asked less and less often
         except asyncio.CancelledError:

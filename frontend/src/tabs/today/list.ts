@@ -2,6 +2,7 @@
 // pages use. It says what is left, what is done and what comes next; no job sits only on another screen. Rows he has to
 // act on count as "left". No React here, so `npm test` runs it.
 import type { OwnAlert } from "../../ui/ownalerts";
+import { dipPill, dipsDue, opensAt } from "../stocks/dipwords.ts";   // the extension lets `npm test` run this file as it is
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type J = any;
@@ -22,6 +23,7 @@ export type Inputs = {
   account: string;   // the manage answer covers every account; the list shows this one and names the others
   fresh: { tone: string; text: string; bad: number } | null;   // the data line's own summary, for Today's needs
   check: J | null; manage: J | null; enter: J | null; wrap: J | null; tickets: J | null; notes: J[] | null; held: J | null; bounce: J | null; alerts?: OwnAlert[] | null;   // his own conditions: the ones that came true
+  now?: number;   // which orders are still in time is judged at this moment
   errs?: { check?: string | null; manage?: string | null; enter?: string | null };
   seen: ReadonlySet<string>;   // pages opened today: reading them is the whole job
   staging: boolean;
@@ -156,8 +158,11 @@ function fresh(x: Inputs, tk: J[]): Section {
       right: t ? where(t) : passed ? { tone: "n", text: "not today" } : log ? { tone: "n", text: log.status === "placed" ? "placed" : "in orders" } : c.row && !c.row.stale ? { tone: "g", text: `score ${c.row.score}` } : undefined });
   }
   for (const r of ((x.bounce?.rows ?? []) as J[]).filter((r) => r.action === "enter" || r.action === "exit"))
-    items.push({ at: "today/bounce", label: `${r.ticker} bounce`, state: x.seen.has("today/bounce") ? "done" : "todo", why: r.action === "enter" ? "The oversold bounce fires on today's bar." : "The bounce trade ends today: close it in the last hour.",
+    items.push({ at: "today/bounce", label: `${r.ticker} bounce`, state: x.seen.has("today/bounce") ? "done" : "todo", why: r.action === "enter" ? "The oversold bounce fires on today's bar. Take this spread or the double-size dip, not both." : "The bounce trade ends today: close it in the last hour.",
       pill: { tone: r.action === "enter" ? "g" : "a", text: r.action === "enter" ? "Enter" : "Exit" } });
+  for (const r of dipsDue(x.bounce, x.now))
+    items.push({ at: "today/dips", label: `${r.ticker} dip`, state: x.seen.has("today/dips") ? "done" : "todo", why: `${r.action === "sell" ? "The dip trade ends: if you hold the shares, sell them" : "Buy shares"} at the next US open, ${opensAt(r.due)} your time.${r.strict && r.action !== "sell" ? " Or take the bounce spread, not both." : ""}`,
+      pill: { ...dipPill(r), ...(r.action === "add" ? { text: "Add" } : {}) }, right: { tone: "n", text: opensAt(r.due) } });
   const rest = cards.length - mine.length, why = x.check?.verdict?.why ?? d?.verdict?.why ?? d?.why ?? "";
   if (!d) items.push({ at: "today/new", label: x.errs?.enter ? "Not scored" : "Scoring every structure…", state: "info", why: x.errs?.enter ?? "The first time after new quotes this takes a few seconds." });
   else if (d.status !== "ok") items.push({ at: "today/new", label: "Can't be scored", state: "info", why: d.why ?? "no candidates", right: { tone: "a", text: "no data" } });

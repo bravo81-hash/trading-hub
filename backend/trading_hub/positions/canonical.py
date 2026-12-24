@@ -14,6 +14,8 @@ from collections import defaultdict
 from datetime import datetime, timezone
 from typing import Any
 
+from trading_hub.core.tws import answer
+
 
 def _f(x, default: float = 0.0) -> float:
     try:
@@ -208,11 +210,11 @@ async def build_snapshot(ib: Any, now: datetime | None = None) -> dict:
     """
     errors = []
     accounts = list(ib.managedAccounts() or [])
-    positions = await ib.reqPositionsAsync()
+    positions = await answer(ib.reqPositionsAsync(), "positions")
     legs = [normalize_position(p) for p in positions]
     raw = []
     try:
-        raw.extend(await ib.reqExecutionsAsync() or [])
+        raw.extend(await answer(ib.reqExecutionsAsync(), "today's fills") or [])
     except Exception as exc:  # noqa: BLE001
         errors.append(f"reqExecutions failed: {exc}")
     raw.extend(ib.fills() or [])
