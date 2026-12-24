@@ -10,7 +10,7 @@ import json
 import logging
 import threading
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -671,10 +671,40 @@ def get_falling() -> dict:
     from trading_hub import snapshot
     from trading_hub.index.service import store_of
     from trading_hub.risk import exposure
+    from trading_hub.core import freshness
     from trading_hub.stocks import falling
     st, S, _pos, _box = _ctx()
+    age = getattr(freshness.sources().get("ibkr_risk"), "max_age", None) or timedelta(minutes=10)
     return SV.jsonable(falling.build(_macro_getter(S, store_of(st)), exposure.lights(st)["trend"], snapshot.get(st).vol, st.extras.get("risk"),
-                                     st.extras.get("positions"), cfg=S.get("falling")))
+                                     st.extras.get("positions"), cfg=S.get("falling"), max_age=age))
+
+
+# ------------------------------------------------------------------ leaders (docs/research/MULTIBAGGERS.md)
+_leaders_busy = asyncio.Lock()
+
+
+@router.get("/leaders")
+def get_leaders() -> dict:
+    """G31: the 20 strongest of the 500 most traded US stocks, as of the last month-end pick. Advice only."""
+    from trading_hub.stocks import leaders
+    return {**leaders.view(), "running": _leaders_busy.locked()}
+
+
+@router.post("/leaders/refresh", dependencies=[Depends(security.require_token)])
+async def post_leaders_refresh(only_if_due: bool = Query(False)) -> dict:
+    """Read weekly bars for about 1,200 stocks from Yahoo and rank them again (about a minute)."""
+    from trading_hub.stocks import leaders
+    if _leaders_busy.locked():
+        raise HTTPException(409, "Leaders is already being worked out: it takes about a minute")
+    if only_if_due and not leaders.due():
+        return {"status": "ok", "skipped": "ranked less than a week ago and no new month-end since"}
+    async with _leaders_busy:
+        try:
+            out = await asyncio.to_thread(leaders.refresh)
+        except RuntimeError as e:
+            raise HTTPException(502, str(e)) from e
+    respcache.bump()
+    return {"status": "ok", "got": out["got"], "asked": out["asked"], "pick_day": out["pick_day"], "note": out["note"]}
 
 
 # ------------------------------------------------------------------ macro & commodities (docs/research/MACRO.md)

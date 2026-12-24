@@ -10,6 +10,7 @@ import { HeldPlans } from "./Exits";
 import { IdeasView } from "./Ideas";
 import { BounceView } from "./Bounce";
 import { FallingView } from "./Falling";
+import { LeadersView } from "./Leaders";
 import { MacroView } from "./Macro";
 import { QuickScreen } from "./Screen";
 import { Scanner } from "./Scanner";
@@ -21,8 +22,8 @@ import type { Scan, Structurer, Universes } from "./types";
 // 8 Dec (Bhavik via Grok's PR 75 spec): scanner → structurer → Ideas is one pipeline, so Find ideas is the only run button;
 // a ticker opens in a wide side drawer. 23 Dec: every page is its own address in the menu row (shell/nav.ts).
 // #stocks/ticker?t=X&s=key → Ideas with X's drawer open on that structure.
-type Page = "ideas" | "screen" | "scanner" | "structurer" | "held" | "bounce" | "falling" | "macro" | "evidence";
-const PAGES: Page[] = ["ideas", "screen", "scanner", "structurer", "held", "bounce", "falling", "macro", "evidence"];
+type Page = "ideas" | "screen" | "scanner" | "structurer" | "held" | "bounce" | "falling" | "leaders" | "macro" | "evidence";
+const PAGES: Page[] = ["ideas", "screen", "scanner", "structurer", "held", "bounce", "falling", "leaders", "macro", "evidence"];
 
 export default function StocksTab() {
   const route = useRoute();
@@ -64,6 +65,7 @@ export default function StocksTab() {
       {page === "held" && <HeldPlans />}
       {page === "bounce" && <BounceView />}
       {page === "falling" && <FallingView />}
+      {page === "leaders" && <LeadersView />}
       {page === "macro" && <MacroView />}
       {page === "evidence" && <EvidenceView bump={scan?.at} />}
 

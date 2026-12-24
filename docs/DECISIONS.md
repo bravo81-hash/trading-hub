@@ -81,5 +81,7 @@ Update the row when he decides; don't add a second one.
 | The strict signal restarts the dip trade's ten days | 25 Dec 2026 | Pending. Simplest rule that keeps the tested result | One position per ETF with one clock |
 | Index dips are on by default among the phone alerts, inside his alert hours | 25 Dec 2026 | Pending | Only when alerts are on. Never sent after the open the order is for |
 | Falling market: the MES switch, a managed futures slice and bear put spreads, in the hub and on the phone | 25 Dec 2026 | **Accepted** 25 Dec 2026 (he picked "All three, with bear put spreads") | The spread is labelled break-even, only for his own bearish view |
-| The managed futures slice is 10% of each account, a third each in DBMF, KMLM and CTA, topped up when 25% off target | 25 Dec 2026 | Pending. The test used 20% on top of a book | System → Settings → Stocks changes the 10% |
-| The bear put spread is on XSP, 1% of the account at most | 25 Dec 2026 | Pending. Judgement | European style, so the SMSF can hold it too |
+| The managed futures slice is 10% of each account, a third each in DBMF, KMLM and CTA, topped up when 25% off target | 25 Dec 2026 | Pending. The test used 20% on top of a full book; 10% paid from the account was not tested | System → Settings → Stocks changes the 10% |
+| The bear put spread is on XSP, 1% of the account at most | 25 Dec 2026 | Pending. Judgement | The 1% counts the debit and the costs. European style, so the SMSF can hold it too |
+| Leaders is in the hub as a heuristic list, not as a strategy with a size | 25 Dec 2026 | Pending. He asked to add it "if it's worthy" | 15.6% a year since 2010 against 14.0% for the index fund, deeper falls, not proven. The page names SPMO, a fund that does the same |
+| The SK template is shown beside each stock and does not pick | 25 Dec 2026 | Pending. He asked to mix them only if it does better | Mixed in, it lowered the result in both halves of the test |

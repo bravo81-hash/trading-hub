@@ -6,6 +6,7 @@ import type { J } from "./data";
 import { Dips } from "./Dips";
 import { arr, isNum, obj } from "./h";
 import { useState } from "react";
+import { Leaders } from "./Leaders";
 import { Market } from "./Market";
 import { Strategies } from "./Strategies";
 import { todo } from "./todo";
@@ -101,16 +102,17 @@ function FlagLink({ id, onNote, flagged }: { id: string; onNote: P["onNote"]; fl
 }
 
 const NONE = new Set<string>();
-export const IDEAS = ["index", "stocks", "dips", "market", "strategies"] as const;
+export const IDEAS = ["index", "stocks", "dips", "leaders", "market", "strategies"] as const;
 
 export function Ideas(p: P) {
   const [s, set] = useSub("ideas", IDEAS);
   return (
     <div className="screen">
-      <Pills value={s} on={set} options={[{ id: "index", label: "Index" }, { id: "stocks", label: "Stocks", n: obj(p.d.stocks?.idea_counts).Take }, { id: "dips", label: "Dips", n: todo(p.d, NONE).filter((x) => x.kind === "dip").length }, { id: "market", label: "Market" }, { id: "strategies", label: "Strategies" }]} />
+      <Pills value={s} on={set} options={[{ id: "index", label: "Index" }, { id: "stocks", label: "Stocks", n: obj(p.d.stocks?.idea_counts).Take }, { id: "dips", label: "Dips", n: todo(p.d, NONE).filter((x) => x.kind === "dip").length }, { id: "leaders", label: "Leaders" }, { id: "market", label: "Market" }, { id: "strategies", label: "Strategies" }]} />
       {s === "index" && <Index {...p} />}
       {s === "stocks" && <Stocks {...p} />}
       {s === "dips" && <Dips d={p.d} wide={p.wide} />}
+      {s === "leaders" && <Leaders d={p.d} wide={p.wide} onWatch={(t) => p.onNote(t, "watch")} />}
       {s === "market" && <Market {...p} />}
       {s === "strategies" && <Strategies d={p.d} wide={p.wide} />}
     </div>

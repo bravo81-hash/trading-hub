@@ -297,3 +297,7 @@ textarea.pin { resize: none; }
 /* falling market (25 Dec 2026) */
 .pfk { display: grid; gap: 7px; } .pfk > div { display: grid; gap: 3px; } .pfk i { display: block; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; } .pfk u { display: block; height: 100%; border-radius: 4px; }
 .stats4.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ldr { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 44px 38px; align-items: center; gap: 8px; font-size: 12px; padding: 3px 0; } .ldr span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ldr b.num, .ldr em { text-align: right; font-style: normal; }
+.ldots { display: inline-flex; gap: 3px; } .lspark { flex: 1; min-height: 0; width: 100%; }
+/* six tabs on the folded screen: every name in full */
+@media (max-width: 420px) { .ppills:has(button:nth-child(6)) { gap: 0; padding: 3px 1px; } .ppills:has(button:nth-child(6)) button { padding: 6px 2px; font-size: 11.5px; letter-spacing: -.2px; } .ppills:has(button:nth-child(6)) .pbadge { margin-left: 2px; padding: 0 4px; } }

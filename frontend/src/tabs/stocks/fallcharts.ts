@@ -19,7 +19,7 @@ export function payoff(p: Plan, tok: Tok): echarts.EChartsOption {
     xAxis: { type: "value", min: p.xs[0], max: p.xs[p.xs.length - 1], axisLabel: { showMinLabel: false, showMaxLabel: false, formatter: (v: number) => num(v) ?? "" } }, yAxis: { type: "value", splitNumber: 4, axisLabel: { formatter: (v: number) => usd(v) ?? "" } },
     series: [
       { name: `On ${day(p.exit_by)}, when you leave`, type: "line", data: xy(p.exit_pnl), showSymbol: false, itemStyle: { color: tok("--blue") }, lineStyle: { width: 2.6, color: tok("--blue") }, areaStyle: { color: tok("--blue"), opacity: 0.1 },
-        markLine: { symbol: "none", silent: true, animation: false, data: [{ yAxis: 0, label: { show: false }, lineStyle: { color: tok("--dim"), type: "solid" as const, width: 1 } }, line(p.spot, `XSP now ${num(p.spot)}`, "--amber", "insideEndTop")] } },
+        markLine: { symbol: "none", silent: true, animation: false, data: [{ yAxis: 0, label: { show: false }, lineStyle: { color: tok("--dim"), type: "solid" as const, width: 1 } }, line(p.spot, `XSP ${num(p.spot)}`, "--amber", "insideEndTop")] } },
       { name: `At expiry, ${day(p.expiry)}`, type: "line", data: xy(p.expiry_pnl), showSymbol: false, itemStyle: { color: tok("--violet") }, lineStyle: { width: 1.6, type: "dashed", color: tok("--violet") } },
     ] };
 }

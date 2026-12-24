@@ -165,6 +165,15 @@ export function demo(): J {
       ["Bull put spread", "stocks", "A put sold below the price and one bought further down.", "Keep it small", "g", [-6, -6, 1, 1, 1, 1]]]
       .map(([name, group, say, status_label, tone, ys], i) => ({ id: `s${i}`, name, group, say, status_label, tone, wants: ["up", "flat"], xs: [80, 90, 95, 100, 110, 120], ys: (ys as number[]).map((y) => y * 100), on: "a $100 stock", legs: [{ qty: 1, strike: 100, right: "C", dte: 45 }],
         edge: { value: 0.9, label: "+0.9% a trade", how: "Demo text." }, good: [{ text: "Demo: when it fits", video: false }], bad: [{ text: "Demo: when it doesn't", video: true }], wrong: "Demo: how it loses.", fix: "Demo: what to do.", dte: 45, max_loss: -600, max_gain: 100, exits: ["Take profit at 50%", "Time is up at 7 days to expiry"] })),
+    leaders: {
+      pick_day: days[days.length - 12], next_pick: soon(400).slice(0, 10), bars_to: days[days.length - 1], due: false, note: null, came: ["NVDA"], left: ["PEP"], keep: 40,
+      rows: ["NVDA", "LLY", "AVGO", "GE", "CAT", "MRK", "XOM", "ANET", "PANW", "KLAC", "AXP", "WMT", "COST", "TJX", "HWM", "ORLY", "TT", "PH", "MCK", "RCL"].map((t, i) => ({ t, name: `${t} (demo)`, sector: "Demo", rank: i + 1, rank_now: i * 3 + 1, gain: 1.4 - i * 0.05,
+        since: days[days.length - 12], since_gain: (rnd() - 0.4) * 0.2, new: i === 0, price: 118, avg: 100, sk: { avg: true, rs: i % 5 ? true : null, cmo: 60 - i * 4 }, traits: { operating: 0.18 - i * 0.02, assets_up: 0.05 + i * 0.02, shares_up: 0.01, burning: i === 15 },
+        spark: Array.from({ length: 40 }, (_, j) => 60 + j * 1.5 + (rnd() - 0.5) * 12) })),
+      test: { t: 0.75, stays: { n: 905, win: 51, months: 4.4 }, fund: { t: "SPMO", since: "Nov 2015", year: 16.6, fall: -22, spy_year: 13.9, spy_fall: -24 },
+        compare: [["leaders", "Leaders, 20 stocks", 15.6, -34], ["spy", "S&P 500 fund (SPY)", 14, -24], ["sk", "SK template alone", 12.7, -28]].map(([key, label, year, fall]) => ({ key, label, "2010-now": { year, fall } })),
+        growth: { m: Array.from({ length: 32 }, (_, i) => `${1995 + i}-02`), leaders: Array.from({ length: 32 }, (_, i) => 1.16 ** i), spy: Array.from({ length: 32 }, (_, i) => 1.11 ** i), sk: Array.from({ length: 32 }, (_, i) => 1.108 ** i) } },
+    },
     evidence: {
       n: 21,
       features: [["vix_vix3m", "VIX / VIX3M", 0.858, 0.811, "below", 0.818], ["vix9d_vix", "VIX9D / VIX", 0.84, 0.9, "above", 0.88], ["vix", "VIX", 15.9, 17.2, "above", 16.8], ["vvix", "VVIX", 90, 97, "above", 95]]
@@ -212,11 +221,11 @@ function dipsDemo(days: string[]) {
 function fallingDemo(days: string[]) {
   const t = days.slice(-60).filter((_, i) => i % 2 === 0), walk = (step: number, k: number) => t.map((_, i) => Math.round((100 + step * i + Math.sin(i / k) * 2) * 10) / 10), last = days[days.length - 1];
   const ahead = (n: number) => iso(new Date(Date.now() + n * 864e5)), xs = Array.from({ length: 41 }, (_, i) => 656 + i * 3), at = (x: number, w: number) => Math.round(910 * -1 + 3200 / (1 + Math.exp((x - 710) / w)));
-  return { trend: { side: "below", since: t[5], as_of: last, price: 7287, average: 7322, flips_at: 7395, rsi2: 41 }, cfg: { fund_pct: 10, drift_pct: 25, put_risk_pct: 1 },
+  return { trend: { side: "below", since: t[5], as_of: last, price: 7287, average: 7322, flips_at: 7395, rsi2: 41 }, cfg: { fund_pct: 10, drift_pct: 25, put_risk_pct: 1 }, book: { as_of: new Date().toISOString(), old: null },
     slice: { funds: [], chart: { t, lines: [["DBMF", 0.25, 3], ["KMLM", 0.1, 4], ["CTA", 0.35, 5], ["S&P 500", -0.15, 2]].map(([name, a, b]) => ({ name, v: walk(a as number, b as number) })) },
       accounts: [{ name: "Main", held_usd: 5200, target_usd: 10000, act: "buy", orders: [{ ticker: "KMLM", n: 60, usd: 1500 }, { ticker: "CTA", n: 118, usd: 3300 }] }, { name: "Super", held_usd: 6100, target_usd: 6000, act: "hold", orders: [] }],
       test: { avg_year_pct: 1.5, worst_fall_pct: -24, years: [{ label: "2008", sp: -38, fund: 7 }, { label: "2018", sp: -6, fund: -7 }, { label: "2022", sp: -20, fund: 20 }] } },
-    put: { state: "only_if_bearish", why: null, plan: { on: "XSP", spot: 728.7, expiry: ahead(44), dte: 44, buy: 727, sell: 695, debit: 9.1, max_loss: 910, max_gain: 2290, breakeven: 717.9, exit_by: ahead(14), iv_pct: 18, xs,
+    put: { state: "only_if_bearish", why: null, plan: { on: "XSP", spot: 728.7, expiry: ahead(44), dte: 44, buy: 727, sell: 695, debit: 9.1, max_loss: 910, cost: 17, priced: "close", priced_at: last, max_gain: 2290, breakeven: 717.9, exit_by: ahead(14), iv_pct: 18, xs,
       expiry_pnl: xs.map((x) => Math.round(100 * (Math.max(727 - x, 0) - Math.max(695 - x, 0)) - 910)), exit_pnl: xs.map((x) => at(x, 14)) },
       accounts: [{ name: "Main", n: 1, usd: 910, why: null }, { name: "Super", n: 0, usd: 0, why: "one spread is more than this size" }],
       test: { n: 246, from: 1991, avg_pct: 0.5, avg_double_cost_pct: -2.8, by: [{ key: "fall", label: "S&P fell over 3%", pct: 88 }, { key: "flat", label: "About flat", pct: 11 }, { key: "rise", label: "S&P rose over 2%", pct: -79 }] } } };
