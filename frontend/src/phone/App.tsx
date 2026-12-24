@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Alerts } from "./Alerts";
+import { Alerts } from "./AlertsPage";
 import { asked, can, repair, standing } from "./alerts";
 import { Book, BOOK } from "./Book";
 import { enqueue, fetchSnapshot, flush, J, newNote, Note, Pair, queued, sentLocal, takePairing, unpair } from "./data";
