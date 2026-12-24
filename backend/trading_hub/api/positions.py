@@ -6,12 +6,12 @@ import logging
 import os
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import PlainTextResponse
 
 from trading_hub import state
 from trading_hub.core import calendar, clock, security
-from trading_hub.positions import import_store, service, settlement, snapshots, structures
+from trading_hub.positions import import_store, report_in, service, settlement, snapshots, structures
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/positions", tags=["positions"])
@@ -112,6 +112,31 @@ def saved_import(name: str) -> PlainTextResponse:
 async def post_check() -> dict:
     """Check now (A15, BUG-16: POST with token, not GET)."""
     return {"status": "ok", "result": service.public(await check_now())}
+
+
+@router.post("/one-report", dependencies=[Depends(security.require_token)])
+async def post_one_report(request: Request) -> dict:
+    """A ONE export from another computer: the file as the body, its name and time (Unix seconds) in the query. Read at once
+    when TWS is connected, else with the next cycle."""
+    body = b""
+    async for part in request.stream():
+        body += part
+        if len(body) > report_in.MAX_BYTES:
+            break
+    try:
+        when = float(request.query_params.get("modified") or 0) or None
+    except ValueError:
+        when = None
+    try:
+        path = await asyncio.to_thread(report_in.save, request.query_params.get("name") or "", body, when)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    read = True
+    try:
+        await check_now()
+    except HTTPException:
+        read = False
+    return {"status": "ok", "file": path.name, "read": read}
 
 
 @router.get("/import/{alias}.csv", response_class=PlainTextResponse, dependencies=[Depends(security.reading_token)])

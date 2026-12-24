@@ -12,6 +12,8 @@ import datetime as dt
 import glob
 import os
 
+from trading_hub.positions import report_in
+
 STATUSES = ("Open", "Closed", "Expired")
 # Used when a file has no header rows: ONE's standard column order
 TRADE_COLS = ["", "Account", "Status", "Underlying", "Expiration", "TradeType", "TradeId", "TradeName", "OpenDate", "CloseDate",
@@ -31,7 +33,7 @@ def newest(patterns: list[str]) -> str | None:
 
 
 def _globs(settings: dict, pattern: str) -> list[str]:
-    dirs = ((settings.get("positions") or {}).get("one_export_dirs")) or ["~/Downloads", "~/Documents"]
+    dirs = report_in.with_folder((settings.get("positions") or {}).get("one_export_dirs"))
     return [os.path.join(d, pattern) for d in dirs]
 
 

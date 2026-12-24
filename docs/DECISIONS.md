@@ -57,3 +57,5 @@ Update the row when he decides; don't add a second one.
 | His own alerts follow the phone's alert hours unless "Wake me" is on for that alert | 24 Dec 2026 | Pending | One that came true in the night goes out at the first allowed minute, at most 24 hours later |
 | A condition counts as held only while the hub keeps reading it: a gap over 12 minutes starts the count again | 24 Dec 2026 | Pending | Missing prices never make an alert come true |
 | One hub on the Mac Mini, one IBKR login, the trading PC opens it in the browser | 24 Dec 2026 | **Accepted** 24 Dec 2026 ("One hub on the Mac, one IBKR login") | The PC's own hub stays as it is until the Mac has been tried, and as a spare after |
+| The hub uses the PC's TWS whenever that one holds the login, and stages only into the TWS it reads from | 24 Dec 2026 | Pending | It moves within about a minute. Staged orders he has not transmitted are removed by TWS when it moves |
+| The private link is Tailscale, and the hub answers only his own login on it | 24 Dec 2026 | Pending. He has not said which remote access app he uses | Nothing listens on the network. No other link or public address is accepted |

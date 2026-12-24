@@ -41,10 +41,11 @@ export default function StageTab() {
     <div className="td-body stage-page" style={{ gridTemplateRows: "minmax(0, 1fr) auto" }}><div className="td-in">
       <p><b style={{ color: "var(--amber)" }}>ORDER STAGING: nothing transmits.</b> Orders are created in TWS with transmit off; you send them from TWS.</p>
       {!d?.enabled && <Banner tone="n" title="Staging is switched off (staging.enabled: false)">Tickets can still be made; nothing is staged until it is switched on.</Banner>}
-      {d?.port_mismatch && <Banner tone="a" title={`The staging process is still on port ${d.port}, not the port in settings`}>Restart it to use the new one. The live/paper label here is the port it is really on.</Banner>}
+      {d?.port_mismatch && d.place && <Banner tone="a" title={`Staging is moving from TWS on ${d.place} to the one the hub uses now`}>It takes a few seconds. Wait for it before you send an order.</Banner>}
+      {d?.port_mismatch && !d.place && <Banner tone="a" title={`The staging process is still on port ${d.port}, not the port in settings`}>Restart it to use the new one. The live/paper label here is the port it is really on.</Banner>}
       {d?.settings_problem && <Banner tone="a" title={d.settings_problem} />}
       <div className="tiles">
-        <Tile label="TWS" value={d?.mode ?? null} why="not loaded" sub={<>{mode} · client {d?.client_id ?? 77}</>} />
+        <Tile label="TWS" value={d?.mode ?? null} why="not loaded" sub={<>{d?.place && <>{d.place} · </>}{mode} · client {d?.client_id ?? 77}</>} />
         <Tile label="Staging process" value={proc ? (proc.alive ? (proc.connected ? "connected" : "not connected") : "not running") : null} why="not loaded"
           sub={proc?.alive ? proc.detail : "the Trading Hub button on your desktop starts it (keep it running: TWS drops untransmitted orders when it disconnects)"} />
       </div>

@@ -57,10 +57,11 @@ async def _quote(ib, timeout: float = 8.0) -> dict:
 
 async def test(st) -> dict:
     t = st.settings.get("tws") or {}
-    host, port = str(t.get("host", "127.0.0.1")), int(t.get("port", 7496))
+    at = getattr(st.tws, "place", None)      # TWS on two computers: the one in use
+    host, port = (at.host, at.port) if at else (str(t.get("host", "127.0.0.1")), int(t.get("port", 7496)))
     checks: list[dict] = []
     reach = await asyncio.to_thread(port_open, host, port)
-    checks.append({"check": f"TWS listening on {host}:{port}", "ok": reach,
+    checks.append({"check": f"TWS listening on {at.name if at and st.tws.many else f'{host}:{port}'}", "ok": reach,
                    "detail": "port open" if reach else CODES[502]})
     s = st.tws.status if st.tws else None
     if s is None:

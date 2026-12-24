@@ -1,0 +1,253 @@
+"""TWS on two computers with one IBKR login (24 Dec 2026): which one the hub reads, and that staging follows it."""
+import asyncio
+from types import SimpleNamespace
+
+import pytest
+
+from trading_hub import tickets
+from trading_hub.core import clock, db, security, tws
+from trading_hub.staging import runner
+
+TWO = {"tws": {"read_client_id": 50, "staging_client_id": 77, "connect_timeout_s": 1,
+               "places": [{"name": "Trading PC", "host": "pc", "port": 17496, "mode": "live"}, {"name": "Mac", "host": "127.0.0.1", "port": 7496}]}}
+
+
+class Event:
+    def __init__(self):
+        self.fns = []
+
+    def __iadd__(self, f):
+        self.fns.append(f)
+        return self
+
+    def emit(self, *a):
+        for f in list(self.fns):
+            f(*a)
+
+
+class World:
+    """Two TWS programs: which are open, and which one holds the login."""
+
+    def __init__(self, open_=(), login=None):
+        self.open, self.login, self.made = set(open_), login, []
+
+    def ib(self):
+        x = FakeIB(self)
+        self.made.append(x)
+        return x
+
+
+class FakeIB:
+    def __init__(self, world):
+        self.w, self.host, self.ids = world, None, []
+        self.errorEvent, self.disconnectedEvent = Event(), Event()
+
+    async def connectAsync(self, host, port, clientId, timeout=0, readonly=False):
+        assert not self.host, "already connected"
+        if host not in self.w.open:
+            raise ConnectionRefusedError
+        assert readonly
+        self.host = host
+        self.ids.append(clientId)
+
+    def isConnected(self):
+        return self.host is not None
+
+    def disconnect(self):
+        if self.host:
+            self.host = None
+            self.disconnectedEvent.emit()
+
+    def managedAccounts(self):
+        return ["U1"]
+
+    def reqMarketDataType(self, n):
+        pass
+
+    async def reqHistoricalDataAsync(self, *a, **k):
+        if self.w.login != self.host:
+            self.errorEvent.emit(3, 162, "Historical Market Data Service error message:Trading TWS session is connected from a different IP address")
+            return []
+        return ["bar"]
+
+
+@pytest.fixture
+def make(monkeypatch):
+    monkeypatch.setattr(tws, "SETTLE_S", 0)
+
+    async def reach(p, timeout=0):
+        return p.host in make.world.open
+    monkeypatch.setattr(tws, "reach", reach)
+    pytest.importorskip("ib_async")
+
+    def build(world, **kw):
+        make.world = world
+        return tws.TwsService(TWO, ib_factory=world.ib, **kw)
+    make = SimpleNamespace(build=build, world=None)
+    return make
+
+
+def test_places_from_settings():
+    assert [p.name for p in tws.places(TWO)] == ["Trading PC", "Mac"] and tws.places(TWO)[1].mode == "live"
+    assert tws.places({"tws": {"port": 7497}}) == [tws.Place("TWS", "127.0.0.1", 7497, "paper")]
+    for bad in ([{"name": "A", "port": 7497, "mode": "live"}], [{"name": "A", "port": 1}, {"name": "A", "port": 2}], [{"port": 1, "mode": "real"}]):
+        with pytest.raises(ValueError):
+            tws.places({"tws": {"places": bad}})
+
+
+def test_the_first_place_that_holds_the_login_wins(make):
+    async def go():
+        for open_, login, on in (({"pc", "127.0.0.1"}, "pc", "Trading PC"), ({"pc", "127.0.0.1"}, "127.0.0.1", "Mac"), ({"127.0.0.1"}, "127.0.0.1", "Mac")):
+            s = make.build(World(open_, login))
+            assert await s._find() and s.status.connected and s.status.place == on and s.status.mode == "live"
+            real = [x for x in make.world.made if x.isConnected()]
+            assert len(real) == 1 and real[0].ids == [50]        # every look was closed again
+            assert all(x.ids in ([51], [50], []) for x in make.world.made)
+        s = make.build(World())
+        assert not await s._find() and "Trading PC or Mac" in s.status.last_error
+        s = make.build(World({"127.0.0.1"}, None))       # open, but nobody is logged in: say so, never "live"
+        assert await s._find() and not s.status.connected and "isn't logged in" in s.status.last_error
+    asyncio.run(go())
+
+
+def test_it_moves_when_he_logs_in_on_the_pc_and_back(make):
+    async def go():
+        told = []
+        w = World({"127.0.0.1"}, "127.0.0.1")
+        s = make.build(w, on_place=lambda p: told.append(p and p.name))
+        await s._find()
+        s._tell()
+        ib = s.ib
+        w.open.add("pc")          # TWS open on the PC, login still on the Mac
+        await s._better()
+        assert s.status.place == "Mac"
+        w.login = "pc"
+        await s._better()
+        assert s.status.place == "Mac"      # it looked a moment ago: left alone for a while
+        s._leave.clear()
+        await s._better()
+        s._tell()
+        assert s.status.place == "Trading PC" and s.ib is ib and s.status.connected
+        w.login = "127.0.0.1"               # he logs in on the Mac again while the PC's TWS stays open
+        ib.errorEvent.emit(-1, 1100, "lost")
+        s._leave.clear()
+        await s._better()
+        assert s.status.place == "Trading PC" and not s.status.connected     # not for a hiccup
+        s._away_since -= tws.AWAY_S
+        await s._better()
+        s._tell()
+        assert s.status.place == "Mac" and s.status.connected and told == ["Mac", "Trading PC", "Mac"]
+    asyncio.run(go())
+
+
+def test_a_taken_login_is_noticed_without_a_lost_connection(make):
+    async def go():
+        w = World({"pc", "127.0.0.1"}, "pc")
+        s = make.build(w)
+        await s._find()
+        s.ib.errorEvent.emit(5, 10197, "No market data during competing live session")
+        s._away_since -= tws.AWAY_S
+        await s._better()            # the proof still works: it was nothing
+        assert s.status.connected and s.status.place == "Trading PC" and s._away_since is None
+        w.login = "127.0.0.1"
+        s.ib.errorEvent.emit(5, 10197, "No market data during competing live session")
+        s._away_since -= tws.AWAY_S
+        await s._better()
+        assert s.status.place == "Mac"
+    asyncio.run(go())
+
+
+def test_where_is_only_as_good_as_it_is_fresh():
+    con = db.open_db(":memory:")
+    assert tws.where(con, TWO) is None
+    tws.note_where(con, tws.places(TWO)[1])
+    assert tws.where(con, TWO).name == "Mac"
+    tws.note_where(con, tws.places(TWO)[1], clock.now_et() - __import__("datetime").timedelta(minutes=3))
+    assert tws.where(con, TWO) is None
+    tws.note_where(con, None)
+    assert tws.where(con, TWO) is None
+
+
+def test_staging_follows_the_hub(monkeypatch):
+    con, on = db.open_db(":memory:"), {**TWO, "staging": {"enabled": True}}
+    pc, mac = tws.places(TWO)
+    log = []
+
+    class IB:
+        up = False
+
+        def isConnected(self):
+            return self.up
+
+        async def connectAsync(self, host, port, clientId, timeout):
+            self.up = True
+            log.append((host, port, clientId))
+
+        def disconnect(self):
+            self.up = False
+            log.append("off")
+
+    says = [None, mac, None, pc, pc]     # silent, on the Mac, restarting, moved to the PC
+
+    async def tick(ib, con_, s, port, reload, mode):
+        log.append(("tick", port, mode))
+
+    async def no_wait(_):
+        log.append(tickets.status(con, on)["place"])
+        if says:
+            tws.note_where(con, says.pop(0))
+    monkeypatch.setattr(runner, "tick", tick)
+    monkeypatch.setattr(runner, "follow", lambda *a: None)
+    monkeypatch.setattr(runner.asyncio, "sleep", no_wait)
+    asyncio.run(runner.run(on, con, IB, max_loops=5))
+    assert log == [None, None, ("127.0.0.1", 7496, 77), ("tick", 7496, "live"), "Mac", ("tick", 7496, "live"), "Mac",
+                   "off", ("pc", 17496, 77), ("tick", 17496, "live"), "Trading PC"]
+    st = tickets.status(con, on)
+    assert st["mode"] == "live" and st["place"] == "Trading PC" and not st["port_mismatch"]
+    tws.note_where(con, mac)
+    assert tickets.status(con, on)["port_mismatch"]
+
+
+def test_a_paper_account_behind_a_live_place_is_refused():
+    assert runner.wrong_login("DU1", 17496, "live") and runner.wrong_login("U1", 17496, "live") is None
+
+
+# --- the private link ---------------------------------------------------------
+@pytest.fixture
+def link():
+    security.allow_private({"app": {"private_names": ["Mac.tail1.ts.net"], "private_users": ["Me@example.com"]}})
+    yield
+    security.allow_private({})
+
+
+def ask(headers, method="POST"):
+    from fastapi import Depends, FastAPI
+    from fastapi.testclient import TestClient
+    from trading_hub import app as hub
+    a = FastAPI()
+    a.middleware("http")(hub.localhost_only)
+    a.get("/r")(lambda: 1)
+    a.post("/w", dependencies=[Depends(security.require_token)])(lambda: 1)
+    c = TestClient(a, base_url="http://localhost")
+    return (c.get("/r", headers=headers) if method == "GET" else c.post("/w", headers={"x-hub-token": security.TOKEN, **headers})).status_code
+
+
+NAME, ME = {"host": "mac.tail1.ts.net"}, {"tailscale-user-login": "me@example.com"}
+
+
+def test_the_private_link_needs_his_login(link):
+    assert ask({**NAME, **ME}, "GET") == 200 and ask({**NAME, **ME, "origin": "https://mac.tail1.ts.net"}) == 200
+    assert ask(NAME, "GET") == 403 and ask({**NAME, "tailscale-user-login": "other@example.com"}, "GET") == 403
+    assert ask({"host": "evil.example", **ME}, "GET") == 403 and ask({"host": "x.mac.tail1.ts.net", **ME}, "GET") == 403
+    assert ask({**NAME, **ME, "origin": "https://evil.example"}) == 403 and ask({**NAME, **ME, "origin": "http://mac.tail1.ts.net"}) == 403
+    assert ask({**NAME, **ME, "origin": "http://localhost"}) == 403 and ask({"origin": "https://mac.tail1.ts.net"}) == 403
+    assert ask({"host": "localhost:8800", "origin": "http://localhost:8800"}) == 200
+
+
+def test_without_settings_only_localhost_is_answered():
+    assert ask({**NAME, **ME}, "GET") == 403 and ask({"host": "127.0.0.1:8800"}, "GET") == 200
+    with pytest.raises(ValueError):
+        security.allow_private({"app": {"private_names": ["hub.example.com"], "private_users": ["me"]}})
+    with pytest.raises(ValueError):
+        security.allow_private({"app": {"private_names": ["mac.tail1.ts.net"]}})
+    security.allow_private({})

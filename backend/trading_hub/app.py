@@ -34,7 +34,7 @@ from trading_hub.api import story as story_api
 from trading_hub.api import system as system_api
 from trading_hub.core import clock, respcache, security
 from trading_hub.core.single_instance import InstanceLock
-from trading_hub.core.tws import TwsService, port_mode
+from trading_hub.core.tws import TwsService, note_where, port_mode
 from trading_hub.market import service as market_service
 from trading_hub.market.store import Store as MarketStore
 from trading_hub.review import signals_loop
@@ -48,6 +48,7 @@ TABS = ["session", "positions", "risk", "market", "index", "stocks", "review"]
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     st = state.get()
+    security.allow_private(st.settings)
     lock = InstanceLock(config.root() / "data" / "trading_hub.lock").acquire()  # N4
     try:  # flag bad index prints already in the history (kept in index_daily, left out of every series read)
         MarketStore(st.con, st.lock).check_closes()
@@ -55,7 +56,8 @@ async def lifespan(_: FastAPI):
         logging.getLogger(__name__).exception("bad-close check at start-up failed")
     if (st.settings.get("tws", {}) or {}).get("autoconnect", True):
         st.tws = TwsService(st.settings, on_ok=lambda: st.fresh.ok("tws"),
-                            on_fail=lambda why: st.fresh.failed("tws", why))
+                            on_fail=lambda why: st.fresh.failed("tws", why),
+                            on_place=lambda p: note_where(st.con, p))
         st.tws.start()
     loop = asyncio.get_running_loop()
     cycles = [loop.create_task(positions_api.loop()), loop.create_task(risk_api.loop()),
@@ -116,8 +118,8 @@ DESK_PAGE_GETS = frozenset({"/api/health", "/api/market/vix-conditions", "/api/m
 
 @app.middleware("http")
 async def localhost_only(request: Request, call_next):
-    """Refuse requests not addressed to localhost (DNS rebinding could otherwise read the token)."""
-    if not security.host_ok(request.headers.get("host")):
+    """Refuse requests not addressed to localhost, or to the private link by him (DNS rebinding could otherwise read the token)."""
+    if not security.request_ok(request):
         return JSONResponse({"detail": "host not allowed"}, status_code=403)
     resp = await call_next(request)
     if request.method == "GET" and request.url.path in DESK_PAGE_GETS and request.headers.get("origin") == "null":

@@ -21,6 +21,8 @@ if (-not $created) { exit }   # one launcher only
 . (Join-Path $PSScriptRoot 'common.ps1')
 
 $was = @{}
+$mac = Get-MacHub
+if ($mac) { $url = $mac; $openUrl = "${mac}today"; $settle = @{ tws = 5; ibgateway = 5; TradingView = 5 } }   # nothing to start here
 foreach ($p in $watch) { $was[$p] = $false }
 $lastOpen = [datetime]::MinValue
 $lastLook = [datetime]::MinValue
@@ -32,12 +34,17 @@ while ($true) {
             # timezone (TWS Matcher lesson), so wait before the hub talks to it. TradingView needs no wait:
             # the hub starts at once and connects to TWS whenever TWS is up.
             Start-Sleep -Seconds $settle[$p]
-            if (Start-Hub) { Start-Staging; Start-Process $openUrl; $lastOpen = Get-Date }
+            if ($mac) { Start-Process $openUrl; $lastOpen = Get-Date }
+            elseif (Start-Hub) { Start-Staging; Start-Process $openUrl; $lastOpen = Get-Date }
         }
         $was[$p] = $running
     }
     # both can stop while TWS stays open (24 Dec 2026: closed overnight, and nothing brought staging back)
-    if (($was.Values -contains $true) -and ((Get-Date) - $lastLook).TotalSeconds -ge $check) {
+    if ($mac -and ((Get-Date) - $lastLook).TotalSeconds -ge $check) {
+        $null = Send-OneReport $mac
+        $lastLook = Get-Date
+    }
+    if (-not $mac -and ($was.Values -contains $true) -and ((Get-Date) - $lastLook).TotalSeconds -ge $check) {
         Watch-Hub
         $lastLook = Get-Date
     }

@@ -88,3 +88,55 @@ def test_staging_without_a_console_keeps_a_log(monkeypatch, tmp_path):
         root.setLevel(level)
         logging.getLogger("ib_async").setLevel(ib)
     assert "staging started" in text and "staging ended" in text and "boom" in text
+
+
+MAC = """
+$HOME_ = '%s'
+. '%s'
+$script:asked = @(); $script:up = $true
+function Get-OneReport { $f = Get-ChildItem $HOME_ -Filter '*.csv' | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1; $f }
+function Invoke-RestMethod { param($Uri, $Method, $InFile, $ContentType, $Headers, $TimeoutSec)
+    if (-not $script:up) { throw 'no answer' }
+    if ($Uri -like '*api/shell') { return [pscustomobject]@{ token = 't1' } }
+    $script:asked += "$Method $Uri $($Headers['X-Hub-Token']) $(Split-Path $InFile -Leaf)" }
+"""
+
+
+@pytest.mark.skipif(PWSH is None, reason="no PowerShell here")
+def test_the_pc_sends_each_new_one_report_to_the_mac_once(tmp_path):
+    here, down = tmp_path / "launcher", tmp_path / "down"
+    here.mkdir()
+    down.mkdir()
+    shutil.copy(LAUNCHER / "common.ps1", here)
+    f = down / "24 Dec ONESummaryReport.csv"
+    f.write_text("x")
+    os.utime(f, (1_700_000_000, 1_700_000_000))
+    src = MAC % (down, here / "common.ps1") + """
+$out = @{}; $file = '%s'
+$out.none = Get-MacHub
+foreach ($k in 'http://mac.tail1.ts.net', 'https://evil.example', 'https://mac.tail1.ts.net/ ') { Set-Content $file $k; $out[$k.Trim()] = Get-MacHub }
+$hub = Get-MacHub
+$script:up = $false; $out.down = Send-OneReport $hub
+$script:up = $true; $out.first = Send-OneReport $hub; $out.again = Send-OneReport $hub
+(Get-Item '%s').LastWriteTimeUtc = [datetime]'2026-12-24T01:00:00Z'; $out.changed = Send-OneReport $hub
+$out.asked = $script:asked
+$out | ConvertTo-Json -Depth 4 -Compress""" % (here / "mac-hub.txt", f)
+    (tmp_path / "t.ps1").write_text(src, encoding="utf-8")
+    r = subprocess.run([PWSH, "-NoProfile", "-NonInteractive", "-File", str(tmp_path / "t.ps1")], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0 and not r.stderr, r.stderr
+    out = json.loads(r.stdout.strip().splitlines()[-1])
+    assert out["none"] is None and out["http://mac.tail1.ts.net"] is None and out["https://evil.example"] is None
+    assert out["https://mac.tail1.ts.net/"] == "https://mac.tail1.ts.net/"
+    assert (out["down"], out["first"], out["again"], out["changed"]) == (False, True, False, True)
+    assert out["asked"][0] == ("Post https://mac.tail1.ts.net/api/positions/one-report?name=24%20Dec%20ONESummaryReport.csv"
+                               "&modified=1700000000 t1 24 Dec ONESummaryReport.csv") and len(out["asked"]) == 2
+
+
+@pytest.mark.skipif(os.name == "nt", reason="bash scripts")
+def test_the_mac_scripts_parse_and_refuse_another_system(tmp_path):
+    for f in sorted((LAUNCHER / "mac").glob("*.sh")):
+        assert subprocess.run(["bash", "-n", str(f)], capture_output=True).returncode == 0, f.name
+        assert os.access(f, os.X_OK), f.name
+    if sys.platform != "darwin":
+        r = subprocess.run(["bash", str(LAUNCHER / "mac" / "install.sh")], capture_output=True, text=True, env={**os.environ, "HOME": str(tmp_path)})
+        assert r.returncode == 1 and "for a Mac" in r.stderr and not (tmp_path / "Library").exists()

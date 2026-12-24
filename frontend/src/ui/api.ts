@@ -41,6 +41,11 @@ async function withToken(send: () => Promise<Response>): Promise<Response> {
 
 export const postJSON = async <T>(url: string, body?: unknown): Promise<T> => handle<T>(await withToken(() => post(url, body)));
 
+/** Hands a file to the hub as it is, with its name and time in the address. */
+export const sendFile = async <T>(url: string, f: File): Promise<T> => handle<T>(await withToken(() =>
+  fetch(`${url}?name=${encodeURIComponent(f.name)}&modified=${Math.floor(f.lastModified / 1000)}`,
+    { method: "POST", headers: { "Content-Type": "application/octet-stream", "X-Hub-Token": token }, body: f })));
+
 /** Saves a file of his fills from the hub. The hub gives it only to its own page, so a plain link can't fetch it. */
 export async function download(url: string, name: string): Promise<void> {
   const r = await withToken(() => fetch(url, { headers: { "X-Hub-Token": token } }));

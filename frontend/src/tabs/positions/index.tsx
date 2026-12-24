@@ -1,6 +1,6 @@
 // Positions (chunk C1): IBKR is the truth, ONE is checked against it. Read-only.
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { download, getJSON, postJSON } from "../../ui/api";
+import { download, getJSON, postJSON, sendFile } from "../../ui/api";
 import { Banner, Column, FreshChip, Info, Panel, Pill, Tag, Tile, Tone, V } from "../../ui/components";
 import { FitTable } from "../../ui/fit";
 import { usePick } from "../../ui/pickbar";
@@ -46,6 +46,13 @@ export default function PositionsTab() {
       .catch((e) => setErr(String(e.message ?? e))).finally(() => setBusy(false));
   };
 
+  const send = (f: File | undefined) => {
+    if (!f) return;
+    setBusy(true);
+    sendFile("/api/positions/one-report", f).then(() => { load(); setErr(null); })
+      .catch((e) => setErr(String(e.message ?? e))).finally(() => setBusy(false));
+  };
+
   const r = data?.result ?? null;
   const recon = r?.recon ?? null;
   const findings = useMemo(() => {
@@ -71,6 +78,8 @@ export default function PositionsTab() {
       <NavSlot>
         <FreshChip f={fresh.one_report} label="ONE report" />
         <button className="btn" style={{ padding: "2px 9px" }} onClick={checkNow} disabled={busy} title="Take a new IBKR snapshot and re-read the newest ONE report">{busy ? "Checking…" : "Check now"}</button>
+        <label className="btn" style={{ padding: "2px 9px" }} title="Give the hub a Summary or Detail report from ONE. Not needed for one saved in this computer's Downloads when the hub runs here.">Send a report
+          <input type="file" accept=".csv" hidden disabled={busy} onChange={(e) => { send(e.target.files?.[0]); e.target.value = ""; }} /></label>
       </NavSlot>
 
       {err && <Banner tone="r" title="Couldn't check positions">{err}</Banner>}

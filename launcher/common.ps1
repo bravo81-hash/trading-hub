@@ -1,5 +1,43 @@
 # Shared by hub-launcher.ps1 (the watcher) and open-hub.ps1 (the desktop button). Needs $backend and $url set by the caller.
 
+# One hub for two computers (24 Dec 2026): when launcher\mac-hub.txt holds the address of the hub on the Mac, this PC starts no
+# hub of its own. It opens that one and hands it each new ONE report. Delete the file to go back to the hub on this PC.
+$script:sentFile = Join-Path $PSScriptRoot 'sent-one.txt'
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
+
+function Get-MacHub {
+    $f = Join-Path $PSScriptRoot 'mac-hub.txt'
+    if (-not (Test-Path $f)) { return $null }
+    $u = ([string](Get-Content $f -TotalCount 1)).Trim().TrimEnd('/')
+    if ($u -match '^https://[a-z0-9.-]+\.ts\.net$') { "$u/" } else { $null }
+}
+
+function Get-OneReport {
+    # the newest Summary or Detail report ONE saved, once it has stopped changing
+    $dirs = @((Join-Path $HOME 'Downloads'), (Join-Path $HOME 'Documents')) | Where-Object { Test-Path $_ }
+    if (-not $dirs) { return $null }
+    $f = Get-ChildItem -Path $dirs -File -Filter '*.csv' -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -like '*ONESummaryReport*.csv' -or $_.Name -like '*ONEDetailReport*.csv' } |
+        Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+    if ($f -and ((Get-Date).ToUniversalTime() - $f.LastWriteTimeUtc).TotalSeconds -ge 5) { $f }
+}
+
+function Send-OneReport([string]$hub) {
+    # True when there was a new one and the hub took it. A refusal or no answer: tried again at the next look.
+    $f = Get-OneReport
+    if (-not $f) { return $false }
+    $mark = "$($f.Name)|$($f.LastWriteTimeUtc.Ticks)"
+    if ((Test-Path $script:sentFile) -and ([string](Get-Content $script:sentFile -TotalCount 1)) -eq $mark) { return $false }
+    try {
+        $token = (Invoke-RestMethod "${hub}api/shell" -TimeoutSec 15).token
+        $at = [int64](($f.LastWriteTimeUtc - [datetime]'1970-01-01').TotalSeconds)
+        $null = Invoke-RestMethod "${hub}api/positions/one-report?name=$([uri]::EscapeDataString($f.Name))&modified=$at" -Method Post -InFile $f.FullName `
+            -ContentType 'application/octet-stream' -Headers @{ 'X-Hub-Token' = $token } -TimeoutSec 120
+        Set-Content -Path $script:sentFile -Value $mark
+        return $true
+    } catch { return $false }
+}
+
 function Test-Hub {
     try { (Invoke-WebRequest -UseBasicParsing "${url}api/health" -TimeoutSec 5).StatusCode -eq 200 } catch { $false }
 }
