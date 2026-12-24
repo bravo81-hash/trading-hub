@@ -8,6 +8,7 @@ A model, not a forecast: each leg is repriced by Black-Scholes at its own volati
 - A past day brings its own SPX move and its own VIX change. A rise in the VIX is added in points, a fall is taken as a share, so a
   drop from 80 to 60 can't take today's volatility below nothing.
 Trades with no price are left out and named, never counted as zero.
+- Shares and index futures count too, and options IBKR holds that the ONE report lacks (`whole`): a hedge bought today has to show.
 """
 from __future__ import annotations
 
@@ -40,19 +41,32 @@ def soft(t: dict) -> str | None:
     return "; ".join(out) or None
 
 
+def whole(data: dict) -> tuple[list[dict], list[dict]]:
+    """Everything IBKR holds that can be priced: (ONE's trades and the options ONE lacks, shares and futures)."""
+    return [*data["trades"], *(data.get("extra") or [])], data.get("held") or []
+
+
+def _as_held(raw: dict) -> dict:
+    """The trade as IBKR holds it now. What a leg cost and what earlier legs made don't matter here: only the change from now does."""
+    return {**raw, "realized_missing": False, "legs": [lg if lg.get("open_price") is not None else {**lg, "open_price": 0.0} for lg in raw["legs"] if not lg.get("gone")]}
+
+
 class Book:
     """The priced trades as arrays, so thousands of days cost one pass."""
 
-    def __init__(self, trades: list[dict], now: datetime, betas: dict[str, float] | None = None, account: str | None = None):
+    def __init__(self, trades: list[dict], now: datetime, betas: dict[str, float] | None = None, account: str | None = None, held: list[dict] | None = None):
         self.now, self.trades, self.skipped = now, [], []
         for raw in trades:
             if account and raw.get("account") != account:
                 continue
-            t = prep(raw, now)
+            t = prep(_as_held(raw), now)
             if t["priced"]:
                 self.trades.append(t)
             else:
                 self.skipped.append({"id": t.get("id"), "name": t.get("name"), "account": t.get("account"), "why": t["unpriced_why"]})
+        # shares and futures: no options in them, so a move is worth the same at every price
+        self.trades += [{**h, "strategy": None, "legs": [], "basis": "live"} for h in held or [] if not account or h["account"] == account]
+        self.flat = np.array([t.get("usd", 0.0) for t in self.trades], float)        # US$ held in shares and futures, below zero when short
         legs = [(i, t, lg) for i, t in enumerate(self.trades) for lg in t["legs"]]
         arr = lambda f: np.array([f(t, lg) for _i, t, lg in legs], float)  # noqa: E731
         self.owner = np.array([i for i, *_ in legs], int)
@@ -102,6 +116,10 @@ class Book:
         legs = self._value(self.s0[None, :] * (1 + m), up, days) - self.base[None, :]
         out = np.zeros((len(move), len(self.trades)))
         np.add.at(out.T, self.owner, legs.T)
+        for i in np.flatnonzero(self.flat):
+            x = (own or {}).get(self.trades[i]["underlying"])
+            by_beta = move * self.beta[i]
+            out[:, i] += self.flat[i] * (by_beta if x is None else np.where(np.isfinite(x), x, by_beta))
         return out
 
     def about(self) -> list[dict]:
@@ -111,33 +129,43 @@ class Book:
 
 def beta_of(stock, spx) -> float | None:
     """Slope of a stock's daily moves on SPX's over the last year, from two {date: close}. None when too few days match."""
+    return (link_of(stock, spx) or (None,))[0]
+
+
+def link_of(stock, spx) -> tuple[float, float] | None:
+    """(beta, correlation) of a stock's daily moves with SPX's over the last year. The correlation says how far an S&P hedge can be trusted on it."""
     days = sorted(set(stock) & set(spx))[-253:]
     if len(days) < BETA_MIN_DAYS:
         return None
     a, b = (np.diff(np.log(np.array([x[d] for d in days], float))) for x in (stock, spx))
     keep = np.isfinite(a) & np.isfinite(b)
     a, b = a[keep], b[keep]
-    if len(a) < BETA_MIN_DAYS - 1 or b.var() <= 0:
+    if len(a) < BETA_MIN_DAYS - 1 or b.var() <= 0 or a.var() <= 0:
         return None
-    return float(min(max(np.cov(a, b)[0, 1] / b.var(ddof=1), BETA_RANGE[0]), BETA_RANGE[1]))
+    return float(min(max(np.cov(a, b)[0, 1] / b.var(ddof=1), BETA_RANGE[0]), BETA_RANGE[1])), float(np.corrcoef(a, b)[0, 1])
 
 
-def grid(trades: list[dict], now: datetime, betas: dict | None = None, margins: dict | None = None) -> dict:
+def usual_iv(moves=MOVES) -> list[int]:
+    """For each move, the row of IVS that usually comes with it."""
+    return [min(range(len(IVS)), key=lambda i: abs(IVS[i] - 100 * joint_dv(m / 100))) for m in moves]
+
+
+def grid(trades: list[dict], now: datetime, betas: dict | None = None, margins: dict | None = None, held: list[dict] | None = None) -> dict:
     """Every trade's result in every cell, so the page can add up any account and say which trades make a cell."""
-    b = Book(trades, now, betas)
+    b = Book(trades, now, betas, held=held)
     if not b.trades:
         return {"status": "missing", "why": f"none of the {len(trades)} open trades has a price" if trades else "no open trades", "skipped": b.skipped}
     mv, iv = np.meshgrid(np.array(MOVES) / 100, np.array(IVS) / 100)      # rows: volatility, columns: the move
     res = b.change(mv.ravel(), dv=iv.ravel()).reshape(len(IVS), len(MOVES), len(b.trades))
-    usual = [min(range(len(IVS)), key=lambda i: abs(IVS[i] - 100 * joint_dv(m / 100))) for m in MOVES]
+    usual = usual_iv()
     return {"status": "ok", "model": True, "moves": list(MOVES), "ivs": list(IVS), "usual": usual, "navs": navs_usd(margins),
             "trades": [{**a, "cells": np.round(res[:, :, i], 0).tolist()} for i, a in enumerate(b.about())], "skipped": b.skipped, "beta_guessed": sorted(set(b.guessed))}
 
 
 def past(trades: list[dict], now: datetime, spx: dict[str, float], vix: dict[str, float], rut: dict[str, float] | None = None, betas: dict | None = None,
-         account: str | None = None, span: str = "day", margins: dict | None = None) -> dict:
+         account: str | None = None, span: str = "day", margins: dict | None = None, held: list[dict] | None = None) -> dict:
     """Every past day (or five-session week) replayed on today's book: the spread of results, the worst ones and what made them."""
-    b = Book(trades, now, betas, account)
+    b = Book(trades, now, betas, account, held)
     if not b.trades:
         return {"status": "missing", "why": "no open trade has a price" if trades else "no open trades", "skipped": b.skipped}
     back, days = SPANS[span]

@@ -42,6 +42,7 @@ export const AREAS: Area[] = [
     ] },
     { id: "risk", label: "Risk", views: [
       v("risk/book", "Whole book", "Total Greeks and assignment risk per account, from IBKR.", ["positions", "greeks"]),
+      v("risk/exposure", "Exposure & hedge", "How long or short you are as the S&P moves, and the ES, MES or SPY that would balance it.", TRADES, ["market"]),
       v("risk/greeks", "By ticker", "Which names carry the delta, theta and vega.", ["positions", "greeks"]),
       v("risk/expiry", "Expiries", "What expires when, and which short legs need care.", ["positions", "greeks"]),
       v("risk/margin", "Margin", "Net value, margin used and cash per account.", ["greeks"]),
@@ -189,7 +190,7 @@ export const KEYS: { key: string; at: string; label: string }[] = [
 const WAS: Record<string, string> = {
   "strategy/how": "playbooks study desk page html app visual lab video", "strategy/compare": "desk compare timing", "strategy/fit": "strategy map router", "strategy/out": "rejected lizard condor 111 112", "model/trade": "what if scenario compare payoff risk profile", "model/find": "optionstrat optimizer target price expect find a trade",
   "today/check": "session check verdict", "today/brief": "session brief desk heads-up", "today/trade": "session manage", "today/new": "session enter", "today/finish": "session wrap",
-  "risk/graph": "risk & p&l", "risk/today": "risk & p&l", "stocks/held": "held & rolls", "risk/manage": "held & rolls roll monitor strike expiry breakeven", "market/spy": "readiness size", "index/detail": "a14 f49 fly", "positions/recon": "positions reconciliation",
+  "risk/graph": "risk & p&l", "risk/exposure": "beta weighted delta net long short futures spy protect insurance trigger", "risk/today": "risk & p&l", "stocks/held": "held & rolls", "risk/manage": "held & rolls roll monitor strike expiry breakeven", "market/spy": "readiness size", "index/detail": "a14 f49 fly", "positions/recon": "positions reconciliation",
 };
 
 /** Search the menu by name, area, description or old name: every word typed has to appear somewhere. */

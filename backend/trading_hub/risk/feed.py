@@ -65,6 +65,37 @@ def ibkr_marks(positions, greeks: dict, pnl: dict, alias) -> list[dict]:
     return out
 
 
+INDEX_FUTURES = {"ES": "SPX", "MES": "SPX", "RTY": "RUT", "M2K": "RUT"}   # priced at their index: the future sits within about 1% of it
+
+
+def shares(positions, pnl: dict, alias) -> list[dict]:
+    """Shares and futures as IBKR holds them, with the share price from the position's value."""
+    out = []
+    for p in positions:
+        c, qty = p.contract, float(p.position)
+        mult = float(c.multiplier or 1) or 1.0
+        mv = (pnl.get((p.account, c.conId)) or {}).get("market_value")
+        out.append({"account": alias(p.account), "symbol": c.symbol, "kind": c.secType, "qty": qty, "mult": mult, "currency": (c.currency or "USD").upper(),
+                    "px": abs(mv / (qty * mult)) if ok(mv) and mv and c.secType == "STK" else None})
+    return out
+
+
+def holdings(rows: list[dict], spots: dict) -> tuple[list[dict], list[dict]]:
+    """(shares and index futures in US$, the ones left out and why). `spots`: {ticker: price}, for a future and a share IBKR gave no value for."""
+    held, out = [], []
+    for r in rows:
+        u, fut = INDEX_FUTURES.get(r["symbol"], r["symbol"]), r["kind"] == "FUT"
+        name = f"{r['qty']:+,.0f} {r['symbol']} {'futures' if fut else 'shares'}".replace("-", "−")
+        px = r["px"] if ok(r["px"]) else spots.get(u)
+        why = ("a future the hub can't tie to SPX or RUT" if fut and r["symbol"] not in INDEX_FUTURES else f"priced in {r['currency']}" if r["currency"] != "USD"
+               else None if ok(px) and px > 0 else "no price")
+        if why:
+            out.append({"id": f"held:{r['account']}:{r['symbol']}", "name": name, "account": r["account"], "why": why})
+        else:
+            held.append({"id": f"held:{r['account']}:{r['symbol']}:{r['kind']}", "name": name, "account": r["account"], "underlying": u, "kind": r["kind"], "qty": r["qty"], "px": px, "usd": r["qty"] * r["mult"] * px})
+    return held, out
+
+
 def market_mid(bid, ask) -> float | None:
     """The bid/ask midpoint (what options-desk marked a leg at); None without a usable two-sided quote.
     IB's model price (tick 106 optPrice) is a theoretical value and can sit dollars away from the market on deep
@@ -188,7 +219,7 @@ def build(one_trades: list[dict], trade_rows: list[dict], marks: list[dict], acc
                          "expiry": lg.get("expiry_listed") or lg["expiry"], "root": lg["tradingClass"],
                          "open_price": None if lg.get("open_price_missing") else lg.get("open_price"),
                          "mark": {"mid": m["mid"], "iv": m["iv"], "quote": m.get("quote"),
-                                  **({"src": m["price_src"]} if m.get("price_src") else {})} if m else None})
+                                  **({"src": m["price_src"]} if m.get("price_src") else {})} if m else None, **({} if m else {"gone": True})})
         margin = head.get("margin")
         n_closed = closed.get((t["account"], t["trade_id"]), 0)
         real = realized.get((t["account"], t["trade_id"]))
@@ -207,16 +238,28 @@ def build(one_trades: list[dict], trade_rows: list[dict], marks: list[dict], acc
                        "one_key": f"{t['account']}#{t['trade_id']}",  # the Review journal's key for this trade
                        "one_pnl": real,
                        "realized_missing": bool(n_closed) and real is None, "closed_legs": n_closed})
+    extra: dict[tuple, dict] = {}
     for m in marks:
-        if abs(in_one.get(id(m), 0.0) - float(m["qty"])) > 1e-9:
+        more = float(m["qty"]) - in_one.get(id(m), 0.0)
+        if abs(more) > 1e-9:
+            _add_extra(extra, m, more, spot_of)
             behind.setdefault(m["account"], {"gone": 0, "left_out": 0})["left_out"] += 1
     margins = {a: {"nav": b.get("NetLiquidation"), "excess": b.get("ExcessLiquidity"),
                    "available": b.get("AvailableFunds"), "maint": b.get("MaintMarginReq"),
                    "currency": b.get("currency"), "rate": _rate(b.get("currency"), (usd_rates or {}).get(a))}
                for a, b in balances.items()}
-    return {"as_of": now.isoformat(), "source": "IBKR marks + ONE trades", "trades": trades, "margins": margins,
+    return {"as_of": now.isoformat(), "source": "IBKR marks + ONE trades", "trades": trades, "extra": list(extra.values()), "margins": margins,
             "unmatched_legs": unmatched, "behind": behind, "unmapped_one_accounts": sorted(unmapped),
             "unclassified_trades": sum(1 for t in trades if t["strategy"] is None)}
+
+
+def _add_extra(extra: dict, m: dict, qty: float, spot_of: dict) -> None:
+    """A contract IBKR holds more or less of than the ONE report, as part of one "not in ONE" trade per account and ticker."""
+    a, u = m["account"], m["underlying"]
+    t = extra.setdefault((a, u), {"id": f"extra:{a}:{u}", "trade_id": None, "name": f"{u} options not in ONE", "account": a, "underlying": u, "strategy": None,
+                                  "spot": m["spot"] if m["spot"] is not None else spot_of.get(u), "margin": None, "opened": None, "legs": []})
+    t["legs"].append({"qty": qty, "strike": m["strike"], "right": m["right"], "expiry": m["expiry"], "root": m["tradingClass"], "open_price": m["mid"] if ok(m["mid"]) else 0.0,
+                      "mark": {"mid": m["mid"], "iv": m["iv"], "quote": m["quote"], **({"src": m["price_src"]} if m.get("price_src") else {})}})
 
 
 def _rate(currency: str | None, ibkr: float | None) -> float | None:
@@ -263,6 +306,8 @@ def feed(st: Any, cycle: dict, now: datetime) -> dict | None:
     data["spx_source"] = "IBKR mark" if ok(live_spx) else ((closes.get("SPX") or {}).get("date") and f"daily close {closes['SPX']['date']}")
     data["vix"] = (closes.get("VIX") or {}).get("price")
     data["vix_source"] = (closes.get("VIX") or {}).get("date") and f"daily close {closes['VIX']['date']}"
+    spots = {t["underlying"]: t["spot"] for t in [*data["trades"], *data["extra"]] if ok(t["spot"])}
+    data["held"], data["held_out"] = holdings(raw.get("held") or [], {**{s: c["price"] for s, c in closes.items() if ok(c.get("price"))}, **spots, **({"SPX": data["spx"]} if ok(data["spx"]) else {})})
     # sticky-moneyness gaps slide each leg along C4's latest recorded smile; without one the gap view says so
     data["smiles"] = recorded_smiles(st, {t["underlying"] for t in data["trades"]})
     data["futures"], data["futures_why"] = live_futures(st, now)
