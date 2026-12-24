@@ -147,6 +147,31 @@ def _missing(ticker: str, why: str, status: str = "missing") -> dict:
     return {"ticker": ticker, "status": status, "why": why, "action": None}
 
 
+def hole(df: pd.DataFrame) -> bool:
+    """A US session is missing among the newest bars."""
+    n = min(CHECK_BARS, len(df))
+    return n > 1 and nyse.trading_days_between(pd.Timestamp(df.index[-n]).date(), pd.Timestamp(df.index[-1]).date()) != n - 1
+
+
+def fill(df: pd.DataFrame, rows: pd.DataFrame) -> pd.DataFrame:
+    """Saved bars plus what TWS sent: every TWS bar from the newest saved one on (that one may have been saved while it was
+    forming), and any older day the saved bars lack. TWS prices are raw and the saved ones adjusted for dividends, so a
+    filled day is put on the scale of the last day both have."""
+    last = df.index[-1]
+    new, old = rows[rows.index >= last], rows[rows.index < last]
+    if len(new):
+        df = pd.concat([df[df.index < new.index[0]], new])
+    lost = [t for t in old.index if t not in df.index]
+    parts = []
+    for t in lost:
+        both = [x for x in old.index if x < t and x in df.index]
+        if both:
+            row = old.loc[[t]].copy()
+            row[["Open", "High", "Low", "Close"]] *= float(df["Close"].loc[both[-1]]) / float(old["Close"].loc[both[-1]])
+            parts.append(row)
+    return pd.concat([df, *parts]).sort_index() if parts else df
+
+
 def view(ticker: str, df: pd.DataFrame | None, *, size: dict | None = None, now: datetime | None = None, read_at: datetime | None = None) -> dict:
     R, Z, now = B.RULES, {**SIZE, **(size or {})}, clock.now_et(now)
     done = None if df is None else finished(df, now, read_at)
@@ -156,8 +181,7 @@ def view(ticker: str, df: pd.DataFrame | None, *, size: dict | None = None, now:
     behind = clock.sessions_behind(as_of, now)
     if behind:
         return {**_missing(ticker, f"The newest finished bar is {behind} session{'s' if behind > 1 else ''} old, so there is no answer for the next open. Press Refresh data.", "old"), "as_of": as_of.isoformat()}
-    first = pd.Timestamp(done.index[-CHECK_BARS]).date()
-    if nyse.trading_days_between(first, as_of) != CHECK_BARS - 1:
+    if hole(done):
         return {**_missing(ticker, "A day is missing in the newest bars, so RSI(2) would be wrong. Press Refresh data.", "old"), "as_of": as_of.isoformat()}
     ind, trades, state = signals(done, size=Z)
     act, last, n = state["action"], ind.iloc[-1], len(ind)

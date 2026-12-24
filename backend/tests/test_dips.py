@@ -119,6 +119,27 @@ def test_the_phone_copy_uses_the_bars_tws_sent_last(monkeypatch):
     assert copy["rows"][1]["why"] and payload._dips({}) is None and "stocks/bounce?live=false" in payload.PATHS
 
 
+def test_a_day_yahoo_left_out_is_filled_from_tws():
+    df = bars(dipped(2))
+    holed = df.drop(df.index[-2]) * 0.5
+    assert D.hole(holed) and D.view("SPY", holed, now=AFTER)["status"] == "old"
+    got = D.fill(holed, df.iloc[-15:])
+    assert not D.hole(got) and list(got.index) == list(df.index)
+    k = float(holed["Close"].iloc[-3] / df["Close"].iloc[-4])               # the filled day sits on the saved bars' own scale
+    assert abs(got["Close"].iloc[-2] - df["Close"].iloc[-2] * k) < 1e-9
+    assert D.fill(df, df.iloc[-15:]).equals(df)                             # nothing missing: nothing changes
+
+
+def test_no_strict_signal_over_a_missing_day(monkeypatch):
+    from fastapi.testclient import TestClient
+    from trading_hub.api import stocks as api
+    from trading_hub.app import app
+    df = bars(dipped(2))
+    monkeypatch.setattr(api, "_macro_getter", lambda S, store: (lambda t: df.drop(df.index[-2])))
+    body = TestClient(app, base_url="http://localhost:8800").get("/api/stocks/bounce?live=false").json()
+    assert not body["firing"] and all(r["status"] != "ok" for r in body["rows"]) and len([n for n in body["notes"] if "missing" in n]) == 3
+
+
 def test_shares_per_account_and_the_cash_account_shares_its_cash():
     df = bars(dipped(2))
     out = D.build(lambda t: df, RISK, now=AFTER)
