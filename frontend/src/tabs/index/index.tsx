@@ -11,17 +11,13 @@ import type { J } from "../market/data";
 import { BoardView } from "./board";
 import { FlyView } from "./fly";
 import { A14View, CalendarView, F49View, PickView } from "./views";
-import { StrategyMapView } from "../strategy/StrategyMap";
-import { PlaybookView } from "../strategy/Playbook";
 
 const DETAIL = [
   { id: "pick", label: "Rule checks" }, { id: "a14", label: "A14 put BWB" }, { id: "f49", label: "F49" },
   { id: "fly", label: "FLY (fly + call diagonal, BWB)" },
-  { id: "playbook", label: "Playbooks" },
 ] as const;
 type Det = (typeof DETAIL)[number]["id"];
-// 12 Dec 2026: each strategy's outside playbook next to the hub's rule (reference text, desk/playbooks.yaml)
-const DETAIL_VIEWS: Record<Det, () => JSX.Element> = { pick: PickView, a14: A14View, f49: F49View, fly: FlyView, playbook: () => <PlaybookView where="index" /> };
+const DETAIL_VIEWS: Record<Det, () => JSX.Element> = { pick: PickView, a14: A14View, f49: F49View, fly: FlyView };
 
 function ScannerDetail() {
   const [d, setD] = useState<Det>(() => { const v = sessionStorage.getItem("idx.detail"); sessionStorage.removeItem("idx.detail"); return (DETAIL.some((x) => x.id === v) ? v : "pick") as Det; });   // the strategy map opens a card
@@ -38,7 +34,7 @@ function ScannerDetail() {
 type Fetch = "SPX" | "RUT" | "FLY";
 const ONLY: { id: Fetch; title: string }[] = [
   { id: "SPX", title: "Only the SPX quotes (A14, F49)" }, { id: "RUT", title: "Only the RUT quotes (A14, F49)" }, { id: "FLY", title: "Only FLY's quotes" }];
-const VIEWS: Record<string, () => JSX.Element> = { board: BoardView, cal: CalendarView, detail: ScannerDetail, map: () => <StrategyMapView /> };
+const VIEWS: Record<string, () => JSX.Element> = { board: BoardView, cal: CalendarView, detail: ScannerDetail };
 
 export default function IndexTab() {
   const route = useRoute();

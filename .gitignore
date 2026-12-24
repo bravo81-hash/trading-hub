@@ -1,5 +1,6 @@
 # Private settings and secrets: never commit
 settings.local.yaml
+settings.local.yaml*
 settings.local.yml
 settings.ui.yaml
 *.local.yaml
@@ -60,6 +61,10 @@ node_modules/
 /frontend/dist/
 /frontend/dist-phone/
 *.tsbuildinfo
+
+# Safety copies hold the same private values as the file they copy
+*.bak
+*.bak-*
 
 # OS / editors
 .DS_Store

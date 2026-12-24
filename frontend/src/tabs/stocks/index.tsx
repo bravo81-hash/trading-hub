@@ -2,8 +2,6 @@
 // Everything here is look-only research: no order code, nothing is placed from this tab.
 import { useEffect, useState } from "react";
 import { Tag } from "../../ui/components";
-import { StrategyMapView } from "../strategy/StrategyMap";
-import { PlaybookView } from "../strategy/Playbook";
 import { useRoute } from "../../ui/route";
 import { useHub } from "../../shell/context";
 import { NavSlot } from "../../shell/navSlot";
@@ -22,8 +20,8 @@ import type { Scan, Structurer, Universes } from "./types";
 // 8 Dec (Bhavik via Grok's PR 75 spec): scanner → structurer → Ideas is one pipeline, so Find ideas is the only run button;
 // a ticker opens in a wide side drawer. 23 Dec: every page is its own address in the menu row (shell/nav.ts).
 // #stocks/ticker?t=X&s=key → Ideas with X's drawer open on that structure.
-type Page = "ideas" | "screen" | "scanner" | "structurer" | "held" | "playbooks" | "bounce" | "macro" | "map" | "evidence";
-const PAGES: Page[] = ["ideas", "screen", "scanner", "structurer", "held", "playbooks", "bounce", "macro", "map", "evidence"];
+type Page = "ideas" | "screen" | "scanner" | "structurer" | "held" | "bounce" | "macro" | "evidence";
+const PAGES: Page[] = ["ideas", "screen", "scanner", "structurer", "held", "bounce", "macro", "evidence"];
 
 export default function StocksTab() {
   const route = useRoute();
@@ -63,11 +61,9 @@ export default function StocksTab() {
         selected={ticker} onPick={setTicker} onFull={(t) => openTicker(t)} />}
       {page === "structurer" && <StructurerView scan={scan} st={st} err={null} busy={false} msg={null} account={account} setAccount={setAccount} demo={demo} sel={ticker} setSel={setTicker} />}
       {page === "held" && <HeldPlans />}
-      {page === "playbooks" && <PlaybookView where="held" />}
       {page === "bounce" && <BounceView />}
       {page === "macro" && <MacroView />}
       {page === "evidence" && <EvidenceView bump={scan?.at} />}
-      {page === "map" && <StrategyMapView />}
 
       {(page === "scanner" || page === "structurer") && <footer className="note" style={{ padding: "2px 4px" }}>
         <b>Research and education only.</b> Not investment advice. These are the raw tables behind Ideas, from the last Find ideas build; nothing here runs a scan or places an order.

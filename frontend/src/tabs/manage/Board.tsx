@@ -12,6 +12,7 @@ import { SendToStage } from "../index/send";
 import { rootOf, sourceOf, closingCombos } from "../index/stage";
 import { State } from "../risk/trades/common";
 import { rollName } from "../today/list";
+import { deltaFlip, flipText } from "../model/logic";
 import type { TradeGraph } from "../risk/trades/data";
 import { Graph } from "../risk/trades/TradeGraph";
 import { at, firstPick, flags, inWords, measuresFor, nearest, rollCombo, show, tint, type Board, type Cell, type LegView, type Measure } from "./logic";
@@ -219,10 +220,10 @@ function Rules({ b }: { b: Board }) {
 
 /** Each leg as a bar: the part already in the money, and the part that is only time and melts by expiry. */
 function Legs({ legs }: { legs: LegView[] }) {
-  const max = Math.max(0.01, ...legs.map((l) => (l.intrinsic ?? 0) + (l.extrinsic ?? 0)));
+  const max = Math.max(0.01, ...legs.map((l) => (l.intrinsic ?? 0) + (l.extrinsic ?? 0))), flip = deltaFlip(legs);
   return (
     <>
-      <div className="mg-key"><b>Your legs</b><span><i className="in" />Intrinsic</span><span><i className="ex" />Time value</span></div>
+      <div className="mg-key"><b>Your legs</b>{flip && <span title={flipText(flip)}><Pill tone={flip.state === "over" ? "r" : "a"}>{flip.state === "over" ? "A rise now costs you" : "Short delta near the long"}</Pill></span>}<span><i className="in" />Intrinsic</span><span><i className="ex" />Time value</span></div>
       <div className="mg-bars num">{legs.map((l) => {
         const left = l.qty < 0 && l.open_price && l.extrinsic != null ? (100 * l.extrinsic) / l.open_price : null;
         return (

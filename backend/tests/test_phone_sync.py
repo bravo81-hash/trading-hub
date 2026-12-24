@@ -193,23 +193,17 @@ def test_routes(secrets):
     assert c.post("/api/phone/setup", json={"repo": "not a repo"}, headers=h).status_code == 422
 
 
-def test_desk_copy_and_new_sections():
+def test_breadth_and_strategies_reach_the_phone():
+    from trading_hub.core import clock
     from trading_hub.phone import payload
-    raw = {"desk/live-positions": {"trades": [{"workspace": "stocks", "underlying": "TSLA"}, {"workspace": "index", "underlying": "SPX"}]},
-           "market/vix-conditions": {"vix": 15.2}, "stocks/iv": {"missing": "HTTP 500: x"},
-           "market/ohlcv?symbol=AAPL&interval=1D&count=120": {"success": True, "bars": {"c": [float(i) for i in range(120)]}},
-           "market/breadth": {"series": {"BR.SPX.50": {"label": "S&P 500 above 50DMA", "now": 42.9, "hist": [{"d": "2026-12-01", "v": 40.0}]}}},
-           "desk/playbooks": {"rows": [{"id": "a14", "name": "A14", "verdict": "differs", "hub_rule": {"entry": "Fri"}, "playbook": {"entry": "21 DTE"}}]}}
-    paths = payload.desk_paths(raw)
-    assert "market/ohlcv?symbol=TSLA&interval=1D&count=120" in paths and "stocks/iv?ticker=SPY" in paths
-    assert not any("SPX" in p for p in paths)  # index trades are not desk tickers
+    from trading_hub.strategies import library
+    raw = {"market/breadth": {"series": {"BR.SPX.50": {"label": "S&P 500 above 50DMA", "now": 42.9, "hist": [{"d": "2026-12-01", "v": 40.0}]}}}, "strategies": library.build(clock.now_et())}
     out = payload.shape(raw)
-    d = out["desk"]
-    assert d["/api/market/vix-conditions"] == {"vix": 15.2}
-    assert len(d["/api/market/ohlcv?symbol=AAPL&interval=1D&count=120"]["bars"]["c"]) == 120  # bars are not cut to 60
-    assert "/api/stocks/iv" not in d  # a missing route stays missing (the page then says so)
-    assert out["breadth"]["series"]["SPX.50"]["now"] == 42.9
-    assert out["playbooks"][0]["book"]["entry"] == "21 DTE"
+    assert out["breadth"]["series"]["SPX.50"]["now"] == 42.9 and "desk" not in out
+    rows = out["strategies"]
+    assert len(rows) == len(raw["strategies"]["rows"]) and all(20 < len(r["xs"]) == len(r["ys"]) < 90 and r["exits"] and r["wrong"] for r in rows)
+    assert len(json.dumps(rows)) < 60_000      # it travels with every copy
+    assert payload.shape({"strategies": {"missing": "x"}})["strategies"] == []
 
 
 def test_collect_retries_missing_hourly_views(monkeypatch):
@@ -236,10 +230,9 @@ def test_get_falls_back_in_process_when_no_server(monkeypatch):
 
 LIVE = {"risk": {"status": "ok", "result": {"captured_at": "2026-12-21T19:54:59-05:00", "book": {"nav": 100000}}, "freshness": {"age_min": 1}},
         "risk/trades": {"status": "ok", "as_of": "2026-12-21T19:42:41-05:00", "trades": [{"trade": {"id": "MGN:1", "name": "T1"}, "xs": []}]},
-        "desk/live-positions": {"status": "ok", "as_of": "2026-12-21T19:42:41-05:00", "tws_connected": True, "trades": [{"underlying": "SLV", "workspace": "stocks"}]},
         "pnl": {"history": {"accounts": ["MGN"]}, "today": {"session": "2026-12-21", "captured_at": "2026-12-21T19:47:05-05:00", "accounts": {"MGN": {"nav": 100000}}}}}
 RESTARTED = {"risk": {"status": "missing", "freshness": {}}, "risk/trades": {"status": "missing", "why": "not read"},
-             "desk/live-positions": {"status": "empty", "as_of": None, "trades": []}, "pnl": {"history": {"accounts": ["MGN"]}, "today": None}}
+             "pnl": {"history": {"accounts": ["MGN"]}, "today": None}}
 
 
 def _fresh_kept():
@@ -257,10 +250,8 @@ def test_phone_keeps_positions_when_the_hub_restarts_with_tws_closed():
     out = payload.shape(raw)
     assert out["trades"][0]["name"] == "T1" and out["risk"]["nav"] == 100000
     assert out["pnl"]["accounts"][0]["alias"] == "MGN" and out["pnl"]["session"] == "2026-12-21"
-    assert out["desk"]["/api/desk/live-positions"]["tws_connected"] is False
-    assert "stocks/iv?ticker=SLV" in payload.desk_paths(raw)  # the Desk page still gets its held tickers
     assert out["kept"]["at"] == "2026-12-22T00:42:41+00:00"  # the oldest reading's own time, never the time of the copy
-    assert set(out["kept"]["views"]) == {"risk", "risk/trades", "desk/live-positions", "pnl"}
+    assert set(out["kept"]["views"]) == {"risk", "risk/trades", "pnl"}
 
 
 def test_an_empty_book_that_was_read_replaces_the_kept_one():
@@ -288,7 +279,7 @@ def _live(days_ago=0.1, **more):
     from datetime import UTC, datetime, timedelta
     at = (datetime.now(UTC) - timedelta(days=days_ago)).isoformat(timespec="seconds")
     v = _copy(LIVE)
-    v["risk"]["result"]["captured_at"] = v["risk/trades"]["as_of"] = v["desk/live-positions"]["as_of"] = v["pnl"]["today"]["captured_at"] = at
+    v["risk"]["result"]["captured_at"] = v["risk/trades"]["as_of"] = v["pnl"]["today"]["captured_at"] = at
     return {**v, **more}, at
 
 
@@ -377,7 +368,7 @@ def _demo_views():
     """Every TWS-fed view as the hub's demo book writes it; the marker must be nowhere in the copy."""
     trades = [{"trade": {"id": "D:1", "name": "DEMO-MARK"}, "xs": []}]
     v = _copy(_live()[0])
-    for p in ("risk/trades", "risk/plans", "risk/book", "risk/book?days=7", "risk/capital", "desk/live-positions"):
+    for p in ("risk/trades", "risk/plans", "risk/book", "risk/book?days=7", "risk/capital"):
         v[p] = {"status": "ok", "demo": True, "source": "demo: c3_book.json", "as_of": v["risk/trades"]["as_of"], "trades": trades, "rows": trades}
     v["risk"]["result"].update(source="demo: c3_book.json", book={"nav": 987654})
     v["pnl"]["today"].update(source="demo: c3_book.json", accounts={"MGN": {"nav": 987654}})
@@ -430,7 +421,7 @@ def test_the_demo_book_goes_nowhere_when_the_kept_rows_or_the_database_fail(monk
         out = payload.shape(service.keep_last({**_demo_views(), "market/term": {"date": "2026-12-22"}}))
         text = json.dumps(out)
         assert "DEMO-MARK" not in text and "987654" not in text
-        for p in ("risk", "risk/trades", "risk/plans", "desk/live-positions", "pnl"):
+        for p in ("risk", "risk/trades", "risk/plans", "pnl"):
             assert "demo book" in out["missing"][p], p
         assert out["market"]["term"]["date"] == "2026-12-22"            # the other screens still go out
 

@@ -51,9 +51,9 @@ function StocksMap() {
         <h3>Stocks <span className="dim">· chart × IV</span></h3>
         <span className="smap-sel">
           {d?.tickers?.length || d?.indexes?.length ? (
-            <select value={t ?? ""} onChange={(e) => (e.target.value.startsWith("idx:") ? go("index", "map") : setT(e.target.value))}>
+            <select value={t ?? ""} onChange={(e) => { if (!e.target.value.startsWith("idx:")) setT(e.target.value); }}>
               {(d.tickers ?? []).map((x: string) => <option key={x}>{x}</option>)}
-              {d.indexes?.length ? <optgroup label="Indexes → Index map">{d.indexes.map((x: string) => <option key={x} value={`idx:${x}`}>{x}</option>)}</optgroup> : null}
+              {d.indexes?.length ? <optgroup label="Indexes: on the right">{d.indexes.map((x: string) => <option key={x} disabled value={`idx:${x}`}>{x}</option>)}</optgroup> : null}
             </select>) : null}
           {d?.now && <span className="smap-chips" title={d.now.basis}>
             <Pill tone={stateTone(d.now.state ?? "")}>{rows[nr] ?? d.now.state}</Pill>
@@ -61,7 +61,7 @@ function StocksMap() {
           </span>}
         </span>
       </div>
-      {(d?.status === "missing" || d?.status === "index") && <div className="note">{d.why}{d.status === "index" && <> <a onClick={() => go("index", "map")}>Open the Index map →</a></>}</div>}
+      {(d?.status === "missing" || d?.status === "index") && <div className="note">{d.why}{d.status === "index" && " It is on the right."}</div>}
       {r.err && !d && <div className="note">{r.err}</div>}
       <div className="smap-grid" style={{ gridTemplateRows: `24px repeat(${n}, minmax(0, 1fr))` }}>
         <span />

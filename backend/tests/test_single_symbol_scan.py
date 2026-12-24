@@ -117,27 +117,17 @@ def test_unchanged_positions_cycle_does_not_rebuild_snapshot():
     assert k3 != k1
 
 
-def test_desk_page_and_hub_link_to_each_other_in_the_same_tab(client):
-    """/desk is a standalone page: it links back to the hub's own Market, Index, Stocks and Session tabs."""
-    import re
-    assert 'target="_blank"' not in (REPO / "frontend" / "src" / "shell" / "TopBar.tsx").read_text(encoding="utf-8")
-    html = (REPO / "backend" / "trading_hub" / "static" / "desk.html").read_text(encoding="utf-8")
-    m = re.search(r'<nav class="hub-ws-nav"[^>]*>(.*?)</nav>', html, re.S)
-    assert m, "desk.html has no navigation strip"
-    nav = m.group(1)
-    for href in ("/#market", "/#index/board", "/#stocks/ideas", "/#session"):
-        assert f'href="{href}"' in nav, href
-    assert 'href="/desk"' in nav and 'aria-current="page"' in nav
-    assert "_blank" not in nav
-    assert "/index/manage" not in html and "/stocks/manage" not in html
-    served = client.get("/desk")
-    assert served.status_code == 200 and 'class="hub-ws-nav"' in served.text
+def test_an_old_desk_bookmark_opens_the_strategies_page(client):
+    """24 Dec: the standalone page is gone; what was good in it is Ideas > Strategies and the Modeler."""
+    if not (REPO / "frontend" / "dist" / "index.html").exists():
+        return
+    r = client.get("/desk?vislab=MGN:1", follow_redirects=False)
+    assert r.status_code == 307 and r.headers["location"] == "/#strategy/how"
+    assert not (REPO / "backend" / "trading_hub" / "static" / "desk.html").exists()
 
 
 def test_html_entry_pages_are_not_cached_but_hashed_assets_are(client):
-    """19 Dec: /desk and the SPA index.html revalidate on every load; hashed /assets bundles keep normal caching."""
-    d = client.get("/desk")
-    assert d.status_code == 200 and d.headers.get("cache-control") == "no-cache"
+    """19 Dec: index.html revalidates on every load; hashed /assets bundles keep normal caching."""
     if (REPO / "frontend" / "dist" / "index.html").exists():
         for p in ("/", "/markets", "/index", "/stocks"):
             r = client.get(p)

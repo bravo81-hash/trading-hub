@@ -21,7 +21,7 @@ const OLD: Record<string, string[]> = {
   stocks: ["ideas", "held", "bounce", "macro", "map", "evidence", "screen", "scanner", "structurer", "detail", "rolls", "strategy-map", "ticker"],
   review: ["journal", "evidence", "backtest", "track", "signals", "scoreboard", "learn", "quiz"],
   system: ["health", "sources", "settings", "sharing", "phone", "guide"],
-  stage: [], desk: ["heads"],
+  stage: [], desk: ["heads"], model: ["trade", "desk"],
 };
 test("every old address still lands on a page", () => {
   for (const [tab, subs] of Object.entries(OLD)) for (const p of [tab, ...subs.map((s) => `${tab}/${s}`)]) {
@@ -32,6 +32,8 @@ test("every old address still lands on a page", () => {
   assert.equal(resolve("session/enter"), "today/new");
   assert.equal(resolve("stage"), "today/stage");
   assert.equal(resolve("desk/heads"), "today/brief");
+  for (const p of ["stocks/map", "index/map"]) assert.equal(resolve(p), "strategy/fit", p);          // 24 Dec: one Strategies page
+  for (const p of ["stocks/playbooks", "model/desk"]) assert.ok(resolve(p)!.startsWith("strategy/"), `${p} → ${resolve(p)}`);
   assert.equal(resolve("stocks/ticker?t=SPY"), "stocks/ticker");
   assert.equal(viewOf("stocks/ticker?t=SPY")!.at, "stocks/ideas");
 });

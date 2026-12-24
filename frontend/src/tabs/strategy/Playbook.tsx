@@ -1,7 +1,6 @@
 // Strategy playbooks (12 Dec 2026, Bhavik: text only). The hub's own rule next to an outside teacher's playbook, from
 // backend desk/playbooks.yaml. Where they differ the hub rule is the rule; the playbook reads "reference, not tested".
-// Nothing here feeds a verdict, a size or a check. Shown under Index > Rule cards, a Stocks structure's card, and
-// Book → Stocks held → Playbooks.
+// Nothing here feeds a verdict, a size or a check. Shown on Ideas › Strategies and a Stocks structure's card.
 import { Fragment, useEffect, useState } from "react";
 import { Missing, Pill, Tag, type Tone } from "../../ui/components";
 import { useGet } from "../stocks/data";
@@ -25,14 +24,25 @@ const LINES: [keyof Text, string][] = [["entry", "Entry"], ["target", "Profit ta
 
 function Lines({ t }: { t: Text }) {
   return (
-    <dl style={{ display: "grid", gridTemplateColumns: "92px 1fr", gap: "3px 8px", margin: 0, fontSize: 12 }}>
-      {LINES.filter(([k]) => t[k]).map(([k, label]) => <Fragment key={k}><dt className="muted">{label}</dt><dd style={{ margin: 0 }}>{t[k]}</dd></Fragment>)}
+    <dl style={{ display: "grid", gridTemplateColumns: "92px minmax(0, 1fr)", gap: "3px 8px", margin: 0, fontSize: 12 }}>
+      {LINES.filter(([k]) => t[k]).map(([k, label]) => <Fragment key={k}><dt className="muted">{label}</dt><dd style={{ margin: 0, overflowWrap: "anywhere" }}>{t[k]}</dd></Fragment>)}
     </dl>
   );
 }
 
+/** What the two disagree on, or a note about them. */
+export function Differences({ p }: { p: Playbook }) {
+  if (!p.differences.length) return null;
+  return (
+    <div className="card" style={{ fontSize: 12 }}>
+      <b>{p.verdict === "differs" ? "Where they differ (the hub rule wins)" : "Notes"}</b>
+      <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>{p.differences.map((d) => <li key={d}>{d}</li>)}</ul>
+    </div>
+  );
+}
+
 /** One playbook: hub rule (left, the rule) and the outside playbook (right, reference). */
-export function PlaybookCard({ p }: { p: Playbook }) {
+export function PlaybookCard({ p, bare }: { p: Playbook; bare?: boolean }) {
   const h = p.hub_rule;
   return (
     <div style={{ display: "grid", gap: 8 }}>
@@ -49,12 +59,7 @@ export function PlaybookCard({ p }: { p: Playbook }) {
           {p.verdict === "own" ? <div className="muted" style={{ fontSize: 12 }}>No outside playbook: the hub rule on the left is the whole card.</div> : <Lines t={p.playbook} />}
         </div>
       </div>
-      {p.differences.length > 0 && (
-        <div className="card" style={{ fontSize: 12 }}>
-          <b>{p.verdict === "differs" ? "Where they differ (the hub rule wins)" : "Notes"}</b>
-          <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>{p.differences.map((d) => <li key={d}>{d}</li>)}</ul>
-        </div>
-      )}
+      {!bare && <Differences p={p} />}
       <div className="note">Reference text only: it changes no verdict, size or check. Edit it in backend/trading_hub/desk/playbooks.yaml.</div>
     </div>
   );

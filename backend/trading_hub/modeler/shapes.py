@@ -72,7 +72,11 @@ def expiries(chain: dict, shape: str, now: datetime) -> dict[str, str]:
 
 def build(chain: dict, shape: str, now: datetime) -> list[dict]:
     """One lot of the structure on this chain. Its expiries' strips must have been read."""
-    spec, slots = (INDEX if C.is_index(chain["ticker"]) else STOCK)[shape], expiries(chain, shape, now)
+    return pick(chain, (INDEX if C.is_index(chain["ticker"]) else STOCK)[shape], expiries(chain, shape, now))
+
+
+def pick(chain: dict, spec: tuple, slots: dict[str, str]) -> list[dict]:
+    """The legs of a structure (a row of STOCK or INDEX) on these expiries, each at the strike nearest its delta."""
     legs: list[dict] = []
     for qty, right, slot, aim, side in spec[4]:
         rows = [(k, q) for (e, k, r), q in chain["quotes"].items() if e == slots[slot] and r == right and q["mid"] is not None and q["delta"] is not None

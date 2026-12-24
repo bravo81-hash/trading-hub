@@ -33,11 +33,49 @@ export type Result = {
 export type Base = { id: string; name: string; status: "ok" | "missing"; why?: string; account: string; legs: LegView[]; graph: TradeGraph; figures: Facts };
 export type Figures = { status: "ok"; demo: boolean; head: Head; range: number | null; scenarios: Result[]; base: Base | null };
 
+/** The ticker's chart, where it stands and what fits it (api/modeler.py /look). `fits`: {structure: its place, 1 first}. */
+export type Look = {
+  ticker: string; spot: number; bars: [string, number, number, number, number][]; ma: Record<string, (number | null)[]>; why?: string; state: string | null; basis: string | null;
+  facts: { id: string; label: string; value: string; tone: string; tip: string }[]; fits: Record<string, number>; marks?: Record<string, { state: string; short: string; why: string }>;
+};
+/** One idea for an open trade (/repairs). `net`: US$ in (+) or out (−) today. */
+export type Idea = { key: string; name: string; say: string; when: string; legs: Leg[]; net: number | null; tag: string };
+export const FIX = "fix:";
+
 export const SLOTS = ["A", "B", "C", "D"];
 export const COLOR = ["--blue", "--violet", "--teal", "--amber"];
 export const MAX = SLOTS.length;
 
 export const strikesOf = (h: Head, e: string): number[] => { const s = h.strikes[e]; return Array.isArray(s) ? s : s ? h.classes[s] ?? [] : []; };
+
+const DAY = 86_400_000, iso = (t: number) => new Date(t).toISOString().slice(0, 10);
+/** The weekdays drawn after the last bar: to the last expiry, at least six weeks and at most four months. */
+export function axisDays(last: string, ends: string | null): string[] {
+  const t0 = Date.parse(last), n = Math.min(120, Math.max(45, ends ? (Date.parse(ends) - t0) / DAY + 2 : 0)), out: string[] = [];
+  for (let i = 1; i <= n; i += 1) { const d = new Date(t0 + i * DAY).getUTCDay(); if (d && d !== 6) out.push(iso(t0 + i * DAY)); }
+  return out;
+}
+/** [low, high] the options expect two times in three, today first and then for each of those days. */
+export function cone(spot: number, iv: number | null, last: string, days: string[]): [number, number][] {
+  if (!iv) return [];
+  return [last, ...days].map((d) => { const m = spot * iv * Math.sqrt((Date.parse(d) - Date.parse(last)) / DAY / 365); return [spot - m, spot + m]; });
+}
+/** A strike is drawn when it doesn't squash the candles: within half the drawn height outside them. */
+export const inSight = (k: number, low: number, high: number) => k >= low - 0.5 * (high - low) && k <= high + 0.5 * (high - low);
+
+/** Two sets of legs as one position: what he holds with a change on top. A leg bought in one and sold in the other is gone. */
+export const netLegs = (a: Leg[], b: Leg[]) => b.reduce((all, l) => addLeg(all, l), a);
+
+/** A diagonal turns when the short call moves more than the long one: from there a rise costs money. "over", "near" or null. */
+export function deltaFlip(legs: { qty: number; right: string; expiry: string; delta: number | null }[]): { state: "over" | "near"; short: number; long: number } | null {
+  const calls = legs.filter((l) => l.right === "C" && l.delta != null), s = calls.filter((l) => l.qty < 0), l = calls.filter((x) => x.qty > 0);
+  if (s.length !== 1 || l.length !== 1 || legs.length !== 2 || l[0].expiry <= s[0].expiry || Math.abs(s[0].qty) !== l[0].qty) return null;
+  const a = s[0].delta!, b = l[0].delta!;
+  return a >= b ? { state: "over", short: a, long: b } : a >= b - 0.05 ? { state: "near", short: a, long: b } : null;
+}
+export const flipText = (f: NonNullable<ReturnType<typeof deltaFlip>>) => f.state === "over"
+  ? `The short call now moves more than your long one (delta ${f.short.toFixed(2)} against ${f.long.toFixed(2)}): from here a rise costs you money. Roll the short call up and out.`
+  : `The short call's delta (${f.short.toFixed(2)}) is close to the long call's (${f.long.toFixed(2)}). If it passes it, a rise starts to cost you money: roll the short call up and out first.`;
 
 /** The next listed strike up (+1) or down (−1) from `k`, or `k` when there is none. */
 export function stepStrike(list: number[], k: number, by: 1 | -1): number {

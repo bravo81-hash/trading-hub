@@ -1,7 +1,8 @@
-// Close an open trade as a Stage ticket, or look at it in the Desk page's Visual Lab. Used by Today and by the
+// Close an open trade as a Stage ticket, or model a change to it. Used by Today and by the
 // Book drawers (22 Dec 2026, from the old separate Index and Stocks pages). It makes a ticket only: Stage still asks for a
 // tick and the typed symbol, the hub checks the legs against live IBKR holdings, and the order waits in TWS, transmit off.
 import { useHub } from "../../../shell/context";
+import { goWith } from "../../../ui/route";
 import { SendToStage } from "../../index/send";
 import { closingCombos, rootOf, sourceOf } from "../../index/stage";
 import { Meta, TradeGraph, useRisk } from "./data";
@@ -18,7 +19,7 @@ export function CloseToStage({ t, demo, main }: { t: TradeGraph; demo?: boolean;
     <span style={{ display: "inline-flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
       <button className={main ? "go grn" : "btn amb"} disabled={demo} onClick={open}
         title={demo ? "Demo book: there is nothing real to close" : "Check the limits, then make a closing ticket. Stage asks you to confirm it; nothing transmits."}>Close on Stage</button>
-      <a className="btn" href={`/desk?vislab=${encodeURIComponent(x.id)}`} title="Open this trade in the Desk page's Visual Lab">Visual Lab</a>
+      <button className="btn" title="Open it in the Modeler: ideas for this trade, priced and drawn beside it" onClick={() => goWith("model", "trade", { t: rootOf(x.underlying), base: x.id })}>Model a change</button>
     </span>
   );
 }

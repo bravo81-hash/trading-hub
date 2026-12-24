@@ -215,9 +215,10 @@ def _enter(t: dict, key: str, legs: list[dict], fill: dict | None, now: datetime
     out.append({"id": "if", "label": "Only if", "text": only or "You have a reason you can write down. The hub has no entry rule for this structure."})
     if fill and not held:
         kind = "Pay" if fill["mid"] >= 0 else "Get"
-        worse = None if fill.get("natural") is None else abs(fill["natural"])
-        out.append({"id": "price", "label": "Price", "text": f"{kind} {abs(fill['mid']):.2f} a share or better, a limit order at the mid" + (
-            f". Never {'more' if kind == 'Pay' else 'less'} than {worse:.2f}." if worse is not None else ".")})
+        nat = fill.get("natural")
+        # a wide market can turn a credit into a cost: then there is no "never less than", only the mid or nothing
+        end = "." if nat is None else f". Never {'more' if kind == 'Pay' else 'less'} than {abs(nat):.2f}." if (nat >= 0) == (kind == "Pay") else ", or leave it. Filled at once it would cost " + f"{abs(nat):.2f}."
+        out.append({"id": "price", "label": "Price", "text": f"{kind} {abs(fill['mid']):.2f} a share or better, a limit order at the mid" + end})
     return out
 
 

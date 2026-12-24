@@ -11,7 +11,7 @@ Update the row when he decides; don't add a second one.
 | The ZEBRA card stays, though with his real commission it only breaks even at a normal bid-ask | PR 138 | Pending | Shown, with that result as the card's first note |
 | The new layout as a whole, on PC and phone | PR 136 | Pending. He asked for it ("Pick the best from all these and yours and then build it", 23 Dec 2026) and had it merged; he has not said yet whether it works for him. It stood here as accepted for a day, against the rule above | Today, Book, Ideas, Review |
 | The first area is called "Today", not "Now" | PR 136 | Pending | "Today" |
-| The old Desk page (`/desk`) stays | PR 136 | Pending. Its menu link was lost in PR 136; he asked where it went on 24 Dec 2026, so it is back | Ideas → Modeler → Study desk. It uses its own prices, not the hub's |
+| The old Desk page (`/desk`) is gone; its good parts are in the hub | PR 136, 24 Dec 2026 | **Accepted** 24 Dec 2026 ("incorporate properly of their features and functionalities ... then we don't need to have that html in the app"), if it makes things better overall | Ideas → Strategies, the Modeler's chart, and ideas for a held trade. An old bookmark opens Strategies |
 | All layout steps in one pull request | PR 136 | Pending | Done that way. Claude's threads have one branch each |
 | A close may go out on old or model prices, with a warning | PR 133 | Pending | Warned, never refused. Refusing could trap you in a trade |
 | With the market shut, a new trade may be staged on last session's closing prices | PR 133 | Pending | Allowed; the ticket shows the time of the prices |
@@ -38,3 +38,6 @@ Update the row when he decides; don't add a second one.
 | A structure the hub has no rule for gets a general guide: half of the most it can make, half of the most it can lose, out with 21 days left | 24 Dec 2026 | Pending. Judgement, not tested | Marked "General guide"; he can type his own numbers |
 | His own target, stop or date on a trade takes the place of the hub's on every page | 24 Dec 2026 | Pending | Marked "yours". An empty box is the hub's number again |
 | "How it ends" is a simulation from today's option prices, with no trend | 24 Dec 2026 | Pending | Said in its tooltip. It is not a test and shows no edge |
+| Strategies the tests rejected, and ones only a video vouches for, are listed with the reason and offered nowhere | 24 Dec 2026 | Pending | Ideas → Strategies → Looked at, not used. Any of them can still be built by hand in the Modeler |
+| Ideas for a held trade are a short fixed list per shape | 24 Dec 2026 | Pending. Judgement, not tested | The first three are priced when he opens the trade. No idea leaves a short call uncovered or rolls a put for a debit |
+| "Fits" in the Modeler never contradicts the verdict | 24 Dec 2026 | Pending | What the verdict says to stand aside from loses its "fits" mark |

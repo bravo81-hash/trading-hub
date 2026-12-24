@@ -23,7 +23,7 @@ type Screen = (typeof SCREENS)[number]["id"];
 
 /** The screen to open: the one he left, also when it was one of the six screens of before. */
 function lastScreen(): Screen {
-  const s = localStorage.getItem("hubPhone.screen") ?? "today", was: Record<string, string> = { market: "market", plan: "index", desk: "desk" };
+  const s = localStorage.getItem("hubPhone.screen") ?? "today", was: Record<string, string> = { market: "market", plan: "index", desk: "strategies" };
   if (was[s]) { localStorage.setItem("hubPhone.sub.ideas", was[s]); localStorage.setItem("hubPhone.screen", "ideas"); return "ideas"; }
   return SCREENS.some((x) => x.id === s) ? (s as Screen) : "today";
 }
