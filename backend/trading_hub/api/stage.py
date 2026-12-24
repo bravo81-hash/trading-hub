@@ -211,12 +211,17 @@ def _worst(body: dict, prices: dict) -> float | None:
     None without a price for each."""
     legs = [lg for c in body.get("combos") or [] for lg in c.get("legs") or []]
     mids = [q.get("mid") for q in prices.get("legs") or []]
-    pos: dict = {}
-    for lg in legs:
-        k = (str(lg["expiry"]).replace("-", "")[:8], float(lg["strike"]), lg["right"])
-        pos[k] = pos.get(k, 0.0) + float(lg["qty"])
-    if limits.uncapped(pos):
+
+    def held(some: list[dict]) -> dict:
+        pos: dict = {}
+        for lg in some:
+            k = (str(lg["expiry"]).replace("-", "")[:8], float(lg["strike"]), lg["right"])
+            pos[k] = pos.get(k, 0.0) + float(lg["qty"])
+        return pos
+    # each combo is an order of its own: a call bought in another one caps nothing until that one fills too
+    if any(limits.uncapped(held(c.get("legs") or [])) for c in body.get("combos") or []):
         return math.inf
+    pos = held(legs)
     if not legs or len(mids) != len(legs) or any(m is None for m in mids):
         return None
     return -min(limits.worst(pos, -100 * sum(float(lg["qty"]) * m for lg, m in zip(legs, mids))), 0.0)

@@ -366,6 +366,14 @@ def test_the_pages_figure_never_caps_a_loss_that_has_no_cap():
     assert row["lot"] is None and row["why"] == "nothing caps its loss"
 
 
+def test_a_call_bought_in_another_order_caps_no_loss():
+    """The third review, 25 Dec: the size line added the orders up, the cover line judged each on its own."""
+    from trading_hub.api import stage
+    two = {"combos": [{"legs": [L(-1, 110, FAR)]}, {"legs": [L(1, 120, FAR)]}]}
+    assert stage._worst(two, {"legs": [{"mid": 2.0}, {"mid": 1.0}]}) == float("inf")
+    assert stage._worst({"combos": [{"legs": [L(-1, 110, FAR), L(1, 120, FAR)]}]}, {"legs": [{"mid": 2.0}, {"mid": 1.0}]}) == 900.0
+
+
 def test_a_looser_limit_for_all_leaves_the_tighter_one_for_one_account(lm):
     lm.keep({"stress": 20, "stress@SMSF": 5}, STAMP)
     for day, mgn in ((0, 10), (1, 20)):

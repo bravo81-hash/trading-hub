@@ -502,5 +502,6 @@ Grok's original section is kept unchanged in `archive/FEATURES_grok_2026-12-02.m
 | BUG-14 Sydney-date import | Accept, severity Med | `accounts.py:389` uses `LOCAL_TZ = Australia/Sydney`; `app.py:507` passes `?date=` or nothing (Sydney today). Split happens Apr–early Oct only. |
 | BUG-15 commission None | Accept | `accounts.py:396` `comm = r["commission"] or 0.0`, `:403` writes blank. |
 | BUG-16 GET actions | Accept | All actions are in `do_GET`; no token. |
+| BUG-122 | Medium | hub `api/stage.py`, `modeler/chain.py`, `stocks/roll_chain.py` (25 Dec 2026, fixed) | On a ticket with more than one order the size line let a call bought in one order cap the loss of a call sold in another, though either can fill alone. Now nothing caps it. An option quote is called live in the Modeler and for rolls only when TWS says so. |
 | Live vs project copies | Accept | Recorded in section 1. |
 | Security / .gitignore | Accept | Recorded in section 6; Claude checked the tracked OD `config.json` holds only a placeholder account. |
