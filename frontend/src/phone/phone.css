@@ -289,3 +289,5 @@ textarea.pin { resize: none; }
 @media (max-width: 380px) { .psheet .al-w em { display: none; } }
 /* four buttons beside the two readings on the folded phone */
 @media (max-width: 380px) { .psync { gap: 1px; padding: 0 2px 0 6px; } .syncb { width: 28px; } .psync .fpills { gap: 3px; } .psync .fpill { padding-left: 6px; padding-right: 6px; gap: 4px; font-size: 11px; } }
+.phg { display: grid; gap: 7px; } .phg-n { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 8px; align-items: center; } .phg-n b { font-size: 22px; min-width: 26px; } .phg-n input { width: 100%; } .phg-c { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); } .phg-c b { color: var(--text); } .phg-c b.dn { color: var(--red); } .phg-c b.up { color: var(--green); }
+.phg-w { display: grid; gap: 8px; align-content: start; } .phg-l { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 8px; align-items: center; } .phg-l > div { display: grid; font-size: 13px; }

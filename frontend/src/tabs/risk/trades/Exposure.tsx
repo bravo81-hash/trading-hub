@@ -37,7 +37,7 @@ export default function ExposureView() {
   const key = `${account}|${t}|${long}`, n = typed?.key === key ? typed.n : sizeFor(b.slope[j], u, j, share), after = withHedge(b, u, n);
   const full = sizeFor(b.slope[j], u, j, 1), most = Math.max(4, Math.ceil(1.6 * Math.max(full, sizeFor(b.slope[J(-10)], u, J(-10), 1))), n), nav = navOf(Object.fromEntries(d.accounts.map((a) => [a.id, a.nav ?? 0])), items.map((i) => i.account));
   const pick = (m: number, s: number) => { setAt(m); setShare(s); setTyped(null); };
-  const tile = (m: number, label: string) => { const v = 100 * b.slope[J(m)]; return <Tile key={m} label={label} value={Math.abs(v) < 100 ? "Flat" : `${v > 0 ? "Long" : "Short"} ${usd(v)}`} valueClass={signClass(v)}
+  const tile = (m: number, label: string) => { const v = 100 * b.slope[J(m)]; return <Tile key={m} label={label} value={Math.abs(v) < 100 ? "Flat" : `${v > 0 ? "Long" : "Short"} ${usd(v)}`} 
     sub={<>{nav ? `${num(Math.abs(v) / nav, 2)} × net value` : `${pnl0(v / 100)} per 1%`}{m ? ` · book ${pnl0(b.pnl[J(m)])}` : ` · ${pnl0(v / 100)} per 1%`}</>} onClick={() => pick(m, share)} />; };
   const left = inView(d.skipped, account), soft = items.filter((i) => i.soft), guessed = d.beta_guessed.filter((x) => items.some((i) => i.underlying === x));
   const need = u && n ? needs(d, t, u, n, long) : 0, today = (d.as_of ?? new Date().toISOString()).slice(0, 10);
@@ -50,13 +50,13 @@ export default function ExposureView() {
         markLine: { symbol: "none", silent: true, animation: false, data: [{ yAxis: 0, ...zeroLine() }, { xAxis: at, label: { show: false }, lineStyle: { color: tok("--amber"), type: "dotted" as const } }] } },
         ...(n ? [{ name: "With the hedge", type: "line" as const, data: xy(hedged), itemStyle: { color: tok("--green") }, lineStyle: { width: 2.6, color: tok("--green") }, areaStyle: { color: tok("--green"), opacity: 0.12 } }] : [])] };
   };
-  const names = byName(items, now, 8), top = Math.max(1, ...names.map((r) => Math.abs(r.v)));
+  const names = byName(items, now, window.innerHeight < 720 ? 7 : 8), top = Math.max(1, ...names.map((r) => Math.abs(r.v)));
   return (
     <div className="hx fit">
       <div className="tiles compact">{tile(0, "The book now acts")}{tile(-5, "After S&P −5%")}{tile(-10, "After S&P −10%")}{tile(5, "After S&P +5%")}
         <Tile label="S&P −10% with this hedge" value={pnl0(after.pnl[J(-10)])} valueClass={signClass(after.pnl[J(-10)])} sub={n ? `without it ${pnl0(b.pnl[J(-10)])}` : "no hedge picked"} /></div>
       <Panel className="hx-c" title="How long you are as the S&P moves" info={HOW}><Chart option={chart(b.slope, after.slope, 100)} style={FULL} /></Panel>
-      <Panel className="hx-c" title="What the book makes or loses" info="The change from now if the S&P moves this far at once, volatility moving as it usually does. The hedge is in the green line." right={<Head m={data} />}><Chart option={chart(b.pnl, after.pnl, 1)} style={FULL} /></Panel>
+      <Panel className="hx-c" title="Profit or loss" info="The change from now if the S&P moves this far at once, volatility moving as it usually does. The hedge is in the green line." right={<Head m={data} />}><Chart option={chart(b.pnl, after.pnl, 1)} style={FULL} /></Panel>
 
       <Panel className="hx-b" title={`Hedge in ${place?.id ?? "—"}`} info="Works out the size only. Nothing is staged or sent: type the order in TWS yourself." right={account === "All" ? <span title={`Sized for every account together and held in ${place?.id}. Its gain lands there: it can't be moved into the SMSF. Pick an account in the top bar to hedge that one alone.`}><Pill tone="a">for all accounts</Pill></span> : undefined}>
         <ITabs items={tools.map((x) => ({ id: x, label: <span title={TOOL[x].tip}>{TOOL[x].label}</span> }))} value={t} onChange={(x) => { setTool(x); setTyped(null); }} />
@@ -103,7 +103,7 @@ function When({ d, times, reload, tell }: { d: Exposure; times: number | null; r
   return (
     <Panel className="hx-t" title="When to hedge" info="Lights to look at, not orders. A hedge is insurance: over the years every rule tested cost money and made the worst falls smaller.">
       <div className="hx-l"><div title="On at a close 1% under the 200-day average, off at one 1% over it. Shorting the whole S&P while it was on, 1990 to 2026: the worst fall went from −57% to −22%, and it cost 2.7% of the hedged amount a year. 55 times on in 37 years.">{light(tr.on)}<b>S&P under its 200-day average</b><Tag kind="validated" /></div>
-        {tr.why ? <p className="muted">{tr.why}</p> : <><Chart option={spark} style={{ height: 44 }} /><p className="num">{tr.on ? `On. Off again over ${num(tr.back)}` : `Turns on under ${num(tr.line)}, ${pct(100 * (tr.line! / tr.px! - 1), true)} from here`}{!tr.on && <button className="link" onClick={() => tell(tr.line!)}>Tell me →</button>}</p></>}</div>
+        {tr.why ? <p className="muted">{tr.why}</p> : <><Chart option={spark} style={{ height: 36 }} /><p className="num">{tr.on ? `On since ${day(tr.since)}. Off again at a close over ${num(tr.back)}` : `Turns on at a close under ${num(tr.line)}, ${pct(100 * (tr.line! / tr.px! - 1), true)} from here`}{!tr.on && <button className="link" onClick={() => tell(tr.line!)}>Tell me →</button>}</p></>}</div>
       <div className="hx-l"><div title="Near-term fear above three-month fear. Shorting only while it was on (2007 to 2026) still left a −43% fall, and the S&P often bounced hard on those days. So it is a warning, not a reason by itself.">{light(c.on)}<b>VIX over VIX3M</b><Pill tone="n">warning only</Pill></div>
         {c.term == null ? <p className="muted">{c.why}</p> : <>{gauge(c.term, 0.75, 1.15, 1)}<p className="num">{num(c.term, 3)}, on above 1</p></>}</div>
       <div className="hx-l"><div title="How long the book would be after a 5% fall, against your own line. Judgement, not tested: type the number you are comfortable with.">{light(times == null ? undefined : times > d.level.value)}<b>Too long after a 5% fall</b><Tag kind="heuristic" /></div>

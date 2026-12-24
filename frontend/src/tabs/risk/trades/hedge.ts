@@ -3,7 +3,7 @@
 export type Item = { id: string; name: string; account: string; underlying: string; beta: number; corr: number | null; soft?: string | null; pnl: number[]; slope: number[] };
 export type Acct = { id: string; smsf: boolean; nav: number | null; excess: number | null };
 export type Put = { strike: number; expiry: string; iv: number; cost: number; pnl: number[]; slope: number[] };
-export type Trend = { why?: string; on?: boolean; avg?: number; line?: number; back?: number; px?: number; asof?: string; hist?: [string, number, number][] };
+export type Trend = { why?: string; on?: boolean; since?: string; avg?: number; line?: number; back?: number; px?: number; asof?: string; hist?: [string, number, number][] };
 export type Curve = { why?: string; on?: boolean; term?: number; asof?: string | null; src?: string | null };
 export type Exposure = {
   status: "ok" | "missing"; why?: string; moves: number[]; spx: number | null; spy: number | null; items: Item[]; accounts: Acct[]; put: Put | null; put_why: string | null;

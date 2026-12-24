@@ -142,3 +142,13 @@ def test_the_routes(monkeypatch):
     assert exposure.level_of(state.get())["value"] == exposure.LEVEL
     monkeypatch.setattr(inputs, "current", lambda _: None)
     assert client.get("/api/risk/exposure").json()["status"] == "missing"
+
+
+def test_the_phone_gets_the_same_figures_and_a_missing_view_stays_missing():
+    from trading_hub.phone import payload
+    r = exposure.build(data(trade("puts", [leg(-1, 6600)])), NOW)
+    raw = {**r, "triggers": exposure.triggers(history(98.0), None, None, NOW), "level": {"value": 1.5, "own": False}}
+    x = payload.shape({"risk/exposure": raw})["exposure"]
+    assert x["items"][0]["slope"] == r["items"][0]["slope"] and x["moves"] == r["moves"] and x["accounts"][1]["smsf"] and x["margin"]["MES"] == exposure.MARGIN["MES"]
+    assert x["triggers"]["trend"]["on"] and x["triggers"]["trend"]["hist"][-1][0] > "2026-11" and "on" not in x["triggers"]["curve"]
+    assert payload.shape({"risk/exposure": {"status": "missing", "why": "no marks"}})["exposure"].get("status") != "ok"
