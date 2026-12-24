@@ -25,7 +25,7 @@ export type Facts = {
 export type Order = { mode: "new" | "close" | "roll" | "two"; off: Leg[]; on: Leg[]; why: string | null };
 export type PnlTable = { moves: number[]; prices: number[]; dates: string[]; days: (number | null)[]; cells: number[][] };
 export type Result = {
-  id: string; name: string; shape: string | null; lots: number; status: "ok" | "missing"; why?: string; legs: Quoted[]; graph: TradeGraph; figures: Facts; table: PnlTable;
+  id: string; name: string; shape: string | null; lots: number; status: "ok" | "missing"; why?: string; unquoted?: Contract[]; legs: Quoted[]; graph: TradeGraph; figures: Facts; table: PnlTable;
   events: { earnings: string | null; dividend: string | null; unknown: boolean }; strategy: string; order: Order;
   stage: { account: string; warning: { level: string; text: string } | null; nav: number | null; fits: NonNullable<StageCheck["fits"]> } | null;
   combined?: { graph: TradeGraph; figures: Facts };
@@ -86,12 +86,21 @@ export function stepStrike(list: number[], k: number, by: 1 | -1): number {
 /** The listed strike nearest to a wanted one: another expiry may not have it. */
 export const nearestStrike = (list: number[], k: number): number => (list.length ? list.reduce((a, b) => (Math.abs(b - k) < Math.abs(a - k) ? b : a)) : k);
 
+export type Contract = { expiry: string; strike: number; right: string };
+/** The strikes a leg can be dragged to, for its expiry and kind. */
+export type Listed = (expiry: string, right: string) => number[];
+export const contractKey = (c: Contract) => `${c.expiry}|${+c.strike.toFixed(4)}|${c.right}`;
+/** After a drag: the legs to go back to when the new ones can't be priced, or null. `was`: the last legs that had prices.
+ *  Without this the graph, and the flags on it, would be gone and the leg could not be dragged back (BUG-114). */
+export const undrag = (r: Pick<Result, "status" | "unquoted"> | undefined, dragged: boolean, was: Leg[] | null, now: Leg[]): Leg[] | null =>
+  dragged && was && r?.status === "missing" && r.unquoted?.length && JSON.stringify(was) !== JSON.stringify(now) ? was : null;
+
 /** Leg `i` dragged to the listed strike nearest `k`; with `all`, every leg by the same distance. A strike that another leg of the
  *  same kind stands on is passed over (two legs would become one); null when moving all of them would fold the shape. */
-export function slide(legs: Leg[], i: number, k: number, listed: (expiry: string) => number[], all = false, stays: (l: Leg) => boolean = () => false): Leg[] | null {
+export function slide(legs: Leg[], i: number, k: number, listed: Listed, all = false, stays: (l: Leg) => boolean = () => false): Leg[] | null {
   const taken = (x: number) => legs.some((m, n) => n !== i && same(m, { ...legs[i], strike: x }));
-  const to = nearestStrike(all ? listed(legs[i].expiry) : listed(legs[i].expiry).filter((x) => !taken(x)), k), by = to - legs[i].strike;
-  const out = legs.map((l, n) => (n === i ? { ...l, strike: to } : all && !stays(l) ? { ...l, strike: nearestStrike(listed(l.expiry), l.strike + by) } : l));
+  const to = nearestStrike(all ? listed(legs[i].expiry, legs[i].right) : listed(legs[i].expiry, legs[i].right).filter((x) => !taken(x)), k), by = to - legs[i].strike;
+  const out = legs.map((l, n) => (n === i ? { ...l, strike: to } : all && !stays(l) ? { ...l, strike: nearestStrike(listed(l.expiry, l.right), l.strike + by) } : l));
   const twice = out.some((l, n) => out.some((m, o) => o > n && same(l, m)));
   return twice ? null : out;
 }

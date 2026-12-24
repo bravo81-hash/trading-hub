@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 
 from trading_hub import state
 from trading_hub.core import clock, quotes
+from trading_hub.core.tws import answer
 from trading_hub.modeler import chain as C  # noqa: N812
 from trading_hub.modeler import figures as F  # noqa: N812
 from trading_hub.risk import greeklines, metrics, plans
@@ -124,7 +125,7 @@ async def read_spots(ib, symbols: list[str], now: datetime | None = None) -> dic
             c = _CONTRACTS.get(sym)
             if c is None:
                 c = metrics._underlying(sym.replace(".", " "))
-                if not await ib.qualifyContractsAsync(c) or not c.conId:
+                if not await answer(ib.qualifyContractsAsync(c), sym) or not c.conId:
                     out[sym] = {"v": None, "why": "TWS doesn't know this ticker"}
                     continue
                 _CONTRACTS[sym] = c

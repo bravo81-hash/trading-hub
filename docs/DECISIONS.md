@@ -72,3 +72,6 @@ Update the row when he decides; don't add a second one.
 | The fall is measured on weekly account values in the account's own currency | 25 Dec 2026 | Pending. His November reviews suggested US$ | The hub stores no daily exchange rate. A fall inside a week shows when the week's last value does |
 | A looser fall level waits for the next US session, as the other limits do | 25 Dec 2026 | Pending | A tighter one counts at once |
 | The phone app follows the phone's day or night setting until he taps the sun or moon | 25 Dec 2026 | Pending | His tap is remembered on that phone |
+| A read of positions or P&L gives up after 2 minutes, of prices and Greeks after 5; two positions reads without an answer reconnect to TWS | 25 Dec 2026 | Pending | Prices take about 25 seconds, once 158 after a restart |
+| A strike dragged onto one without a bid and ask goes back by itself; one picked in the leg list stays, with the reason | 25 Dec 2026 | Pending | |
+| The hub fetches the daily closes of held stocks from Yahoo after each session without being asked | 25 Dec 2026 | Pending | One short request, no TWS data lines. Everything else on Stocks still waits for Refresh |

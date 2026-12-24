@@ -57,6 +57,12 @@ def held_part(t: dict, now: datetime) -> tuple[Part | None, dict]:
     return Part(p["legs"], p["pnl_now"], p["spot"], now), p
 
 
+def unquoted(chain: dict, legs: list[dict]) -> list[dict]:
+    """The legs without a bid and ask: a strike dragged onto one of them goes back (BUG-114)."""
+    ks = [C.key(x["expiry"], x["strike"], x["right"]) for x in legs]
+    return [{"expiry": k[0], "strike": k[1], "right": k[2]} for k in ks if (chain["quotes"].get(k) or {}).get("mid") is None]
+
+
 def added_part(chain: dict, legs: list[dict], now: datetime, held: list[dict] | None = None) -> Part | str:
     """The modeled legs as a part, or why they can't be priced. `held`: the legs of the open trade they are added to."""
     spot, out = chain["spot"], []

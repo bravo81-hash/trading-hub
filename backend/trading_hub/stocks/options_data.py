@@ -22,6 +22,8 @@ from datetime import date, datetime
 import numpy as np
 import pandas as pd
 
+from trading_hub.core.tws import answer
+
 from .options_math import bs_greeks, implied_vol
 from .timeutil import ET, MEL, is_session_open, now_et
 
@@ -365,7 +367,7 @@ async def _tws_chain_async(settings, ib, ticker, spot_hint=None, asof=None, clas
     ib.reqMarketDataType(int(c.get("tws_market_data_type", 2)))     # 2 = live, frozen after the close
     sym = ticker.upper()
     und = Index(sym, TWS_INDEX[sym], "USD") if sym in TWS_INDEX else Stock(sym.replace("-", " "), "SMART", "USD")
-    q = await ib.qualifyContractsAsync(und)
+    q = await answer(ib.qualifyContractsAsync(und), ticker)
     und = q[0] if q else und
     ut = ib.reqMktData(und, "", snapshot=True, regulatorySnapshot=False)
     stats["snapshot_flags"].append(True)
@@ -373,7 +375,7 @@ async def _tws_chain_async(settings, ib, ticker, spot_hint=None, asof=None, clas
     spot, spot_src = underlying_price(ut) or (spot_hint, None)
     if not spot:
         raise ValueError(f"{ticker}: no underlying price from TWS")
-    params = await ib.reqSecDefOptParamsAsync(und.symbol, "", und.secType, und.conId)
+    params = await answer(ib.reqSecDefOptParamsAsync(und.symbol, "", und.secType, und.conId), f"{ticker} expiries")
     params = [p for p in params if p.exchange in ("SMART", "CBOE")] or list(params)
     if sym in TWS_INDEX:
         params = [p for p in params if p.tradingClass == sym] or params
@@ -391,7 +393,7 @@ async def _tws_chain_async(settings, ib, ticker, spot_hint=None, asof=None, clas
         good = []
         for i in range(0, len(items), 50):
             chunk = items[i:i + 50]
-            got = await ib.qualifyContractsAsync(*[x[-1] for x in chunk])
+            got = await answer(ib.qualifyContractsAsync(*[x[-1] for x in chunk]), f"{ticker} option contracts", 60)
             ok = {id(g) for g in got if getattr(g, "conId", 0)}
             good += [x for x in chunk if id(x[-1]) in ok]
         return good

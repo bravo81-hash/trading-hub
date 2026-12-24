@@ -11,12 +11,14 @@ from fastapi import APIRouter, Body, Depends, HTTPException
 from trading_hub import state
 from trading_hub.core import calendar as nyse
 from trading_hub.core import clock, security
+from trading_hub.core.tws import answer
 from trading_hub.pnl import flex, history, today
 from trading_hub.positions.service import Aliases
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/pnl", tags=["pnl"])
 CYCLE_S = 300
+LIMIT_S = 120  # one whole read: past this it has failed (BUG-115)
 _busy = asyncio.Lock()
 
 
@@ -48,7 +50,7 @@ async def check_now() -> dict:
         raise HTTPException(503, (st.tws.status.last_error if st.tws else None) or "TWS is not connected")
     async with _busy:
         try:
-            res = await today.collect(ib, _store(st), _alias(st, ib.managedAccounts() or []))
+            res = await answer(today.collect(ib, _store(st), _alias(st, ib.managedAccounts() or [])), "the whole read", LIMIT_S)
         except Exception as exc:
             st.fresh.failed("ibkr_pnl", str(exc))
             raise HTTPException(502, f"IBKR P&L collection failed: {exc}") from exc
@@ -67,6 +69,17 @@ async def flex_now() -> dict:
     elif flex.key(st.settings):
         st.fresh.failed("ibkr_flex", res.get("error") or "failed")
     return res
+
+
+async def _pause(step: float = 10) -> None:
+    """Until the next cycle. A hub that has just started finds TWS not connected yet: it reads as soon as TWS is there, not
+    five minutes later (25 Dec 2026)."""
+    up = lambda: bool((t := state.get().tws) and t.status.connected)  # noqa: E731
+    was, end = up(), asyncio.get_running_loop().time() + CYCLE_S
+    while (left := end - asyncio.get_running_loop().time()) > 0:
+        await asyncio.sleep(min(step, left))
+        if not was and up():
+            return
 
 
 async def loop() -> None:
@@ -96,7 +109,7 @@ async def loop() -> None:
             pass
         except Exception:
             log.exception("pnl cycle failed")
-        await asyncio.sleep(CYCLE_S)
+        await _pause()
 
 
 @router.get("")

@@ -11,16 +11,20 @@ from fastapi.responses import PlainTextResponse
 
 from trading_hub import state
 from trading_hub.core import calendar, clock, security
+from trading_hub.core.tws import answer
 from trading_hub.positions import import_store, report_in, service, settlement, snapshots, structures
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/positions", tags=["positions"])
 CYCLE_S = 30  # TM's daemon cadence
+LIMIT_S = 120  # one whole read: past this it has failed, says so, and the next one starts afresh (BUG-115)
 # Keep cycling this long after the equity close. SPX/RUT options trade to 16:15, commission reports
 # trail the fills, and IBKR's end-of-day advisor allocations land about 16:50 ET. The loop used to stop
 # at 16:00, so 16:13 SPX fills never reached the ONE import file (18 Dec 2026).
 AFTER_CLOSE = timedelta(hours=1)
 _busy = asyncio.Lock()
+DEAF = 2           # reads in a row without an answer before the hub hangs up and connects again
+_unanswered = 0
 
 
 def _ib(st):
@@ -35,14 +39,19 @@ async def check_now() -> dict:
     ib = _ib(st)
     if ib is None:
         raise HTTPException(503, (st.tws.status.last_error if st.tws else None) or "TWS is not connected")
+    global _unanswered
     kv = service.Kv(st.con, st.lock)
     async with _busy:
         try:
-            res = await service.run_cycle(ib, st.settings, kv,
-                                          settlement.PrintCache(st.con, st.lock))
+            res = await answer(service.run_cycle(ib, st.settings, kv, settlement.PrintCache(st.con, st.lock)), "the whole read", LIMIT_S)
         except Exception as exc:  # noqa: BLE001  reported, not hidden
             st.fresh.failed("ibkr_positions", str(exc))
+            _unanswered = _unanswered + 1 if isinstance(exc, TimeoutError) else 0
+            if _unanswered >= DEAF:
+                _unanswered = 0
+                await st.tws.renew()
             raise HTTPException(502, f"IBKR snapshot failed: {exc}") from exc
+        _unanswered = 0
         st.extras["one_import_error"] = service.save_imports(res, st.settings, kv)
     from trading_hub import snapshot
     prev_fp = snapshot.positions_fingerprint(st.extras.get("positions"))

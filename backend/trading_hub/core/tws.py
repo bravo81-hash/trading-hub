@@ -47,6 +47,7 @@ SETTLE_S = 2.0       # TWS says within a moment of connecting that it is out of 
 PROOF_S = 10.0       # one daily bar of SPX: only a TWS that holds the login can fetch it
 AWAY_S = 45.0        # out of touch this long before another place is tried
 RETRY_PLACE_S = 120.0  # a place that answered but isn't logged in is left alone this long
+ANSWER_S = 30.0      # how long one answer may take; see answer()
 CLOSE_S = 2.0        # how long the end of an old connection may take
 AGO_S = 120          # `where()`: how old the hub's word may be
 LOST = {1100, 2110}
@@ -132,6 +133,16 @@ async def let_go(ib: Any, timeout: float = CLOSE_S) -> None:
         if (t := getattr(conn, "transport", None)) is None or last:
             return
         t.abort()                # the other computer went away without a word: don't wait for its goodbye
+
+
+async def answer(work: Any, what: str, seconds: float = ANSWER_S) -> Any:
+    """Wait for TWS's answer, but not for ever (BUG-115). When the computer sleeps, the end of an answer can get lost while the
+    connection lives on. ib_async has no limit of its own, and every later call for the same thing (positions, orders) joins the
+    one that never ends. Giving up here ends that request, so the next one is sent afresh."""
+    try:
+        return await asyncio.wait_for(work, seconds)
+    except (TimeoutError, asyncio.TimeoutError):
+        raise TimeoutError(f"TWS did not answer within {seconds:g} s: {what}") from None
 
 
 def _taken(code: int, msg: str) -> bool:
@@ -395,6 +406,12 @@ class TwsService:
                 await asyncio.wait_for(self._stop.wait(), timeout=30)
             except asyncio.TimeoutError:
                 pass
+
+    async def renew(self) -> None:
+        """TWS looks connected but doesn't answer (BUG-115: the computer slept). Hang up: run() connects again within half a minute."""
+        if self.ib is not None and self._is_connected() and not self._moving:
+            log.warning("TWS stopped answering: connecting again")
+            await let_go(self.ib)
 
     def _tell(self) -> None:
         if self._on_place and self.many:

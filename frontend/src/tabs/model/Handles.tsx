@@ -2,11 +2,11 @@
 // jumps from one listed strike to the next, and the graph follows. Nothing is sent anywhere: it edits the model, as the leg list does.
 import { useRef, useState } from "react";
 import type { Zoom } from "../../ui/zoom";
-import { closes, rowsOf, slide, type Leg } from "./logic";
+import { closes, rowsOf, slide, type Leg, type Listed } from "./logic";
 import { day } from "../../ui/fmt";
 
 /** `held`: what he holds already. A leg that closes some of it stays where it is. */
-export type Drag = { held: Leg[]; legs: Leg[]; listed: (expiry: string) => number[]; onLegs: (l: Leg[]) => void };
+export type Drag = { held: Leg[]; legs: Leg[]; listed: Listed; onLegs: (l: Leg[]) => void };
 const LEFT = 56, RIGHT = 14, sh = (d: string) => day(d)?.replace(/^\w+\s/, "") ?? d;
 
 /** `left`, `right`: the graph's own margins, so a flag stands on its strike. */
@@ -25,7 +25,7 @@ export function Handles({ d, zoom, left = LEFT, right = RIGHT }: { d: Drag; zoom
           aria-label={`${l.qty > 0 ? "Bought" : "Sold"} ${l.strike} ${l.right === "C" ? "call" : "put"}, ${sh(l.expiry)}. Arrow keys move it one strike`} title={`${sh(l.expiry)} ${l.strike}${l.right}. Drag it to another strike. Hold Shift to move all of them`}
           onPointerDown={(e) => { if (e.button) return; e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); from.current = { legs: d.legs, free: !zoom.win }; zoom.set(zoom.now()); setHeld(i); }}
           onPointerMove={(e) => { if (from.current && held === i) go(i, price(e.clientX), e.shiftKey); }} onPointerUp={end} onPointerCancel={end} onDoubleClick={(e) => e.stopPropagation()}
-          onKeyDown={(e) => { const by = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0; if (!by) return; e.preventDefault(); e.stopPropagation(); const ks = e.shiftKey ? d.listed(l.expiry) : d.listed(l.expiry).filter((k) => !d.legs.some((m, n) => n !== i && m.expiry === l.expiry && m.right === l.right && Math.abs(m.strike - k) < 1e-9)), next = by > 0 ? ks.find((k) => k > l.strike + 1e-9) : [...ks].reverse().find((k) => k < l.strike - 1e-9); if (next != null) go(i, next, e.shiftKey); }}>
+          onKeyDown={(e) => { const by = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0; if (!by) return; e.preventDefault(); e.stopPropagation(); const ks = e.shiftKey ? d.listed(l.expiry, l.right) : d.listed(l.expiry, l.right).filter((k) => !d.legs.some((m, n) => n !== i && m.expiry === l.expiry && m.right === l.right && Math.abs(m.strike - k) < 1e-9)), next = by > 0 ? ks.find((k) => k > l.strike + 1e-9) : [...ks].reverse().find((k) => k < l.strike - 1e-9); if (next != null) go(i, next, e.shiftKey); }}>
           <span>{l.qty > 0 ? "+" : "−"}{Math.abs(l.qty)} {+l.strike.toFixed(2)}{l.right}{two && <i> {sh(l.expiry)}</i>}</span></button>))}
     </div>
   );

@@ -21,6 +21,7 @@ from typing import Any
 
 from trading_hub.core import calendar as nyse
 from trading_hub.core import clock
+from trading_hub.core.tws import answer
 from trading_hub.positions.settlement import _num
 
 from .history import FLEX, Store
@@ -63,7 +64,7 @@ def balances(values, accounts) -> tuple[dict, dict, dict]:
 async def collect(ib: Any, store: Store, alias, now: datetime | None = None) -> dict:
     now = now or datetime.now(UTC)
     sdate = session_date(now)
-    positions = list(await ib.reqPositionsAsync())
+    positions = list(await answer(ib.reqPositionsAsync(), "positions"))
     accounts = sorted({p.account for p in positions} | set(ib.managedAccounts() or []))
     accounts = [a for a in accounts if a and not str(a).startswith("F")]  # the FA master only repeats its clients
     nav, cur, usd_rate = balances(ib.accountValues(), accounts)
@@ -77,7 +78,7 @@ async def collect(ib: Any, store: Store, alias, now: datetime | None = None) -> 
         for a in subs:
             ib.cancelPnL(a, "")
 
-    await ib.reqExecutionsAsync()
+    await answer(ib.reqExecutionsAsync(), "today's fills")
     fills = list(ib.fills())
 
     con: dict[tuple, dict] = {}
