@@ -198,3 +198,17 @@ def test_a_split_walks_through_the_days_and_still_adds_up():
     assert r["ok"] and sum(r[k] for k in SP.PARTS) == pytest.approx(r["pnl"]) and r["vol"] == pytest.approx(0, abs=.5)
     x = SP.walk(P95, (a, s0, .3), (b, s1, .4), {}, SP.Vols())                # no closes on the way: one step, as before
     assert sum(x) == pytest.approx(SP.worth(P95, s1, SP.years(P95, b), .4) - SP.worth(P95, s0, SP.years(P95, a), .3), abs=1e-4)
+
+
+def test_a_price_an_hour_before_expiry_sets_no_volatility():
+    ends = datetime(2026, 10, 16, 16, 0, tzinfo=ET)
+    old = Contract("XYZ", "2026-10-16", 101.2, "P")
+    assert old.ends == ends
+    assert SP.solve(old, 1.57, 100.0, ends - timedelta(minutes=55)) is None            # 0.37 over what it is in the money by, on the wrong minute's price
+    for days, strike in ((14, 100.0), (4, 99.4), (77, 96.4), (300, 85.0)):              # the ordinary ones still do
+        c, when = Contract("XYZ", "2026-10-16", strike, "P"), ends - timedelta(days=days)
+        assert SP.solve(c, SP.worth(c, 100.0, SP.years(c, when), .2), 100.0, when) == pytest.approx(.2, abs=1e-3)
+    cl = {d.isoformat(): 100.0 for d in calendar.trading_days(at((10, 1)).date(), ends.date())}
+    a, b = at((10, 12), 16, 0), ends - timedelta(minutes=55)
+    r = SP.split([Fill(a, old, 2, priced(old, 100.0, a, .13)), Fill(b, old, -2, 1.57)], cl, NOW)
+    assert r["ok"] and max(abs(r[k]) for k in ("time", "price", "vol")) < 100 and r["other"] > 50

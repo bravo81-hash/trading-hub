@@ -3,8 +3,8 @@ moving and volatility changing, plus what it cost to trade.
 
 A model. The volatility is worked out from each fill with the stock's or index's price at that moment. The hub has daily closes, not every
 minute, so a fill before the close uses the point on the way between the two closes around it. The result is split one session at a time, on
-the closes the price really passed through: entry against exit in one jump would price a far put with its last week's volatility months
-earlier, and time and volatility came out as huge opposite figures (BUG-81). Within a session each effect gets its average share over every
+the closes the price really passed through, not in one jump from entry to exit, which would price a put with its last days' volatility months
+earlier. Within a session each effect gets its average share over every
 order they could have come in (Shapley): the parts always add up to the real result. What no volatility can
 explain (a fill away from the model's price, mostly deep in the money options) is shown as its own part, never hidden in another.
 """
@@ -27,6 +27,7 @@ PARTS = ("time", "price", "vol", "costs", "other")
 VOL_OK = (0.03, 3.0)
 OVERNIGHT = 0.25          # share of a day's move that comes before the open
 MISFIT, MISFIT_USD = 0.02, 200.0     # an option this far under what it is in the money by (share of the price) belongs to another price: a split, or a wrong day
+DOUBT, VAGUE = 0.003, 0.10     # how far off the price of the minute can be (share of it: only closes are known), and the volatility error that is too much
 STALE_DAYS = 5            # a close older than this says nothing about the day
 
 
@@ -77,15 +78,16 @@ def spot_at(closes: dict[str, float], at: datetime, now: datetime | None = None,
 
 
 def solve(c: Contract, px: float, spot: float | None, at: datetime) -> float | None:
-    """The volatility a price implies, or None when the price says nothing about it (next to no time value, or below intrinsic)."""
+    """The volatility a price implies, or None when the price says nothing about it: next to no time value, below intrinsic, or so near expiry
+    that the small doubt about the stock's price at that minute moves the volatility by more than VAGUE (BUG-81: 195% an hour before expiry)."""
     t = years(c, at)
     if not spot or t <= 0:
         return None
     v = pricing.implied_vol(px, spot, c.strike, t, RISK_FREE_RATE, DIVIDEND_YIELD, c.right)
     if v is None or not VOL_OK[0] < v < VOL_OK[1]:
         return None
-    vega = pricing.bs_greeks(spot, c.strike, t, RISK_FREE_RATE, DIVIDEND_YIELD, v, c.right)["vega"]
-    return v if vega > 2e-5 * spot else None
+    g = pricing.bs_greeks(spot, c.strike, t, RISK_FREE_RATE, DIVIDEND_YIELD, v, c.right)
+    return v if g["vega"] > 2e-5 * spot and abs(g["delta"]) * DOUBT * spot / (100 * g["vega"]) < VAGUE else None
 
 
 class Vols:
