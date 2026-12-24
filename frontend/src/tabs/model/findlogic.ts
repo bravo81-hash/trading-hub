@@ -63,7 +63,7 @@ export function at(xs: number[], ys: number[], x: number): number | null {
 }
 
 /** His pick next to what the Modeler already holds for this ticker: a free column, else the last one. The same trade isn't added twice. */
-export function withPick(kept: Scenario[], r: Found): { sc: Scenario[]; id: string } {
+export function withPick(kept: Scenario[], r: { key: string | null; name: string; lots: number; legs: Leg[] }): { sc: Scenario[]; id: string } {
   const same = kept.find((s) => s.lots === r.lots && legWords(s.legs) === legWords(r.legs) && s.legs.every((l, i) => l.expiry === r.legs[i].expiry));
   if (same) return { sc: kept, id: same.id };
   const id = freeSlot(kept) ?? SLOTS[SLOTS.length - 1], legs = r.legs.map(({ qty, right, strike, expiry }) => ({ qty, right, strike, expiry }));

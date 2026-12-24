@@ -66,10 +66,13 @@ def at_first_expiry(legs: list[dict], realised: float):
     first = min(x["exp_at"] for x in legs)
     if any(x["exp_at"] > first and x.get("iv_src") != "TWS" for x in legs):
         return None
-    cost = sum(x["qty"] * M.MULT * x["open_price"] for x in legs)
+    base = realised - sum(x["qty"] * M.MULT * x["open_price"] for x in legs)
+    # called hundreds of times a trade: a leg that ends then is worth its intrinsic value, only a later one needs the model
+    ends = [(x["qty"] * M.MULT, x["strike"], x["right"] == "C") for x in legs if x["exp_at"] == first]
+    later = [x for x in legs if x["exp_at"] > first]
 
     def f(s: float) -> float:
-        y = realised - cost + M.value({"legs": legs}, s, first)
+        y = base + sum(q * max(s - k if call else k - s, 0.0) for q, k, call in ends) + (M.value({"legs": later}, s, first) if later else 0.0)
         return 0.0 if abs(y) < 0.005 else y       # half a cent is rounding, not a side
     return f
 

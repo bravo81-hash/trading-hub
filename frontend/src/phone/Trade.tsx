@@ -7,6 +7,7 @@ import { edgeText, finding, gaveBack, rail, upDays, type RangeRow } from "../tab
 import { fall, legText, PARTS, plain, STEP_ICON, STEP_TONE, type Leg, type Split, type Step } from "../tabs/story/logic";
 import { useZoom } from "../ui/ZoomBits";
 import { day, greek, money, num, pct, pnl, pnl0, signClass } from "../ui/fmt";
+import { OwnAlerts, ownOf } from "./OwnAlerts";
 import { emptyText, et } from "./asof";
 import { Chart, css } from "./chart";
 import type { J } from "./data";
@@ -241,11 +242,11 @@ function noIdeas(t: J, d: J): string {
   return lost || "The PC works these out once an hour in the US session, for stock trades that need a decision. Flag this one and it joins the next round.";
 }
 
-type Tab = "plan" | "graph" | "story" | "why" | "ideas" | "legs";
+type Tab = "alerts" | "plan" | "graph" | "story" | "why" | "ideas" | "legs";
 export function TradeDetail({ t, d, onNote, flagged }: { t: J; d: J; onNote: (ref: string, kind?: "note" | "flag") => void; flagged: Set<string> }) {
   const g = obj(t.greeks), act = obj(t.do?.label ? t.do : { tone: (t.plan?.pri ?? 9) > 2 ? "n" : "r", label: t.plan?.label, why: t.plan?.why });
-  const [tab, setTab] = useState<Tab>("plan");
-  const tabs: { id: Tab; label: string; n?: number }[] = [{ id: "plan", label: "Plan" }, { id: "graph", label: "Graph" }, { id: "story", label: "Story" }, { id: "why", label: "Why" }, { id: "ideas", label: "Ideas", n: arr(t.ideas?.ideas).length }, { id: "legs", label: "Legs" }];
+  const [tab, setTab] = useState<Tab>("plan"), own = ownOf(d, String(t.id));
+  const tabs: { id: Tab; label: string; n?: number }[] = [{ id: "plan", label: "Plan" }, ...(own.length ? [{ id: "alerts" as const, label: "🔔", n: own.length }] : []), { id: "graph", label: "Graph" }, { id: "story", label: "Story" }, { id: "why", label: "Why" }, { id: "ideas", label: "Ideas", n: arr(t.ideas?.ideas).length }, { id: "legs", label: "Legs" }];
   return (
     <div className="tdetail">
       <div className="stats4">
@@ -258,6 +259,7 @@ export function TradeDetail({ t, d, onNote, flagged }: { t: J; d: J; onNote: (re
       <Pills small value={tab} on={setTab} options={tabs} />
       <div className="tdetail-body" key={`${t.id}-${tab}`}>
         {tab === "plan" && <PlanTab t={t} d={d} />}
+        {tab === "alerts" && <OwnAlerts d={d} trade={String(t.id)} />}
         {tab === "graph" && <RiskGraph t={t} />}
         {tab === "story" && <StoryTab t={t} d={d} />}
         {tab === "why" && <WhyTab t={t} d={d} />}

@@ -7,8 +7,8 @@ import type { J } from "./data";
 import { arr } from "./h";
 import { Paged } from "./ui";
 
-const START: AlertCfg = { on: false, from: "06:00", to: "22:00", target: true, stop: true, date: true };
-const same = (a: AlertCfg, b: AlertCfg) => (["on", "from", "to", "target", "stop", "date"] as const).every((k) => a[k] === b[k]);
+const START: AlertCfg = { on: false, from: "06:00", to: "22:00", target: true, stop: true, date: true, own: true };
+const same = (a: AlertCfg, b: AlertCfg) => (["on", "from", "to", "target", "stop", "date", "own"] as const).every((k) => a[k] === b[k]);
 
 export function Alerts({ d, paired, onSent, onTrade }: { d: J; paired: boolean; onSent: () => Promise<void>; onTrade: (id: string) => void }) {
   const push = d?.push, s = standing(push, paired ? asked() : null), base = s.cfg ?? START;
@@ -31,7 +31,7 @@ export function Alerts({ d, paired, onSent, onTrade }: { d: J; paired: boolean; 
       <AlertForm c={c} now={now} set={(n) => setMine(n)} />
       {mine && !same(mine, base) && <button className="pbtn primary grow0" disabled={busy} onClick={() => put(mine)}>{paired ? "Save these" : "Save (demo: nothing is sent)"}</button>}
       <h4>Last alerts</h4>
-      <Paged items={sent} rowH={52} render={(a) => <SentRow key={a.trade + a.title + a.at} a={a} onOpen={() => onTrade(a.trade)} />} empty="None yet." />
+      <Paged items={sent} rowH={52} render={(a) => <SentRow key={a.trade + a.title + a.at} a={a} onOpen={a.trade.startsWith("own:") ? undefined : () => onTrade(a.trade)} />} empty="None yet." />
     </div>
   );
 }

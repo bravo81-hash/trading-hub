@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS phone_alerts (
   at TEXT NOT NULL, sent TEXT, cleared TEXT, PRIMARY KEY (trade, rule, day))
 """)
 
-DEFAULT = {"on": False, "from": "06:00", "to": "22:00", "target": True, "stop": True, "date": True}
+DEFAULT = {"on": False, "from": "06:00", "to": "22:00", "target": True, "stop": True, "date": True, "own": True}
 GROUP = {"target": "target", "stop": "stop", "close": "stop", "market": "stop", "chart": "stop", "decide": "stop",
          "time": "date", "roll": "date", "event": "date", "pace": "date"}
 SAY = {"target": "take profit", "stop": "stop reached", "close": "exit line reached", "market": "exit, the market changed", "chart": "exit line reached", "decide": "decide now",
@@ -60,7 +60,7 @@ def cfg() -> dict:
 def save(new: dict, changed: str | None = None) -> dict:
     """His switches and hours. Raises ValueError for a time that isn't one."""
     out = {k: cfg()[k] for k in DEFAULT}
-    for k in ("on", "target", "stop", "date"):
+    for k in ("on", "target", "stop", "date", "own"):
         if k in new:
             out[k] = bool(new[k])
     for k in ("from", "to"):
@@ -151,7 +151,7 @@ def note_down(trades: list[dict], c: dict, today: str) -> None:
     ids = {str(t["id"]) for t in trades}
     st = _db()
     with st.lock:
-        for trade, rule in st.con.execute("SELECT trade, rule FROM phone_alerts WHERE cleared IS NULL").fetchall():
+        for trade, rule in st.con.execute("SELECT trade, rule FROM phone_alerts WHERE cleared IS NULL AND grp<>'own'").fetchall():
             # a price that is missing for a while clears nothing; a trade that is closed or a rule that went away does
             if (trade, rule) not in live and ((trade, rule) in known or trade not in ids):
                 st.con.execute("UPDATE phone_alerts SET cleared=? WHERE trade=? AND rule=? AND cleared IS NULL", (now, trade, rule))
@@ -168,7 +168,7 @@ def note_down(trades: list[dict], c: dict, today: str) -> None:
 def waiting() -> list[dict]:
     st = _db()
     with st.lock:
-        rows = st.con.execute("SELECT trade, rule, day, grp, title, text FROM phone_alerts WHERE sent IS NULL AND cleared IS NULL").fetchall()
+        rows = st.con.execute("SELECT trade, rule, day, grp, title, text FROM phone_alerts WHERE sent IS NULL AND cleared IS NULL AND grp<>'own'").fetchall()
     return sorted((dict(zip(("trade", "rule", "day", "grp", "title", "text"), r)) for r in rows), key=lambda a: (FIRST[a["grp"]], a["title"]))
 
 
@@ -217,6 +217,46 @@ def say(msg: dict) -> int:
     if ok:
         status["last_sent"] = _now()
     return ok
+
+
+# ------------------------------------------------------------------ his own conditions (own_alerts/service.py judges them)
+OWN_WAITS = timedelta(hours=24)
+
+
+def own_note(a: dict, now: datetime | None = None) -> None:
+    """One of his own alerts came true: write it down to be sent. With alerts off or no phone there is nothing to send, now or later."""
+    c = cfg()
+    if not (c["on"] and c["own"] and phones()):
+        return
+    st, rule = _db(), f"own:{a['id']}{':any' if a['any_time'] else ''}"
+    with st.lock:
+        st.con.execute("INSERT OR REPLACE INTO phone_alerts(trade, rule, day, grp, title, text, at) VALUES(?,?,?,'own',?,?,?)",
+                       (a["trade"] or rule, rule, clock.us_date(clock.now_et(now)).isoformat(), a["title"], a["text"],
+                        clock.now_et(now).astimezone(UTC).isoformat(timespec="seconds")))
+        st.con.commit()
+
+
+def own_send(now: datetime | None = None) -> int:
+    """Send his own alerts that wait: at once inside his hours or when he said any time, else when his hours start. What was true then is news
+    then too, so unlike a plan's rule it is not dropped when it stops being true."""
+    c, now, st = cfg(), clock.now_et(now), _db()
+    if not (c["on"] and c["own"] and phones()):
+        return 0
+    with st.lock:
+        rows = st.con.execute("SELECT trade, rule, day, title, text, at FROM phone_alerts WHERE sent IS NULL AND cleared IS NULL AND grp='own' ORDER BY at").fetchall()
+    xs = [dict(zip(("trade", "rule", "day", "title", "text", "at"), r)) for r in rows]
+    xs = [a for a in xs if (a["rule"].endswith(":any") or in_hours(c, now)) and now - datetime.fromisoformat(a["at"]) < OWN_WAITS]
+    if not xs:
+        return 0
+    m = message(xs) if len(xs) == 1 else {"title": f"{len(xs)} of your own alerts came true", "body": "\n".join([a["title"] for a in xs[:LINES]] + ([f"and {len(xs) - LINES} more"] if len(xs) > LINES else [])), "tag": "hub-own"}
+    if str(m.get("trade") or "").startswith("own:"):      # a ticker he holds nothing in: there is no trade to open
+        m.pop("trade")
+    if not say(m):
+        return 0
+    with st.lock:
+        st.con.executemany("UPDATE phone_alerts SET sent=? WHERE trade=? AND rule=? AND day=?", [(_now(), a["trade"], a["rule"], a["day"]) for a in xs])
+        st.con.commit()
+    return len(xs)
 
 
 def _why_not(c: dict, data: dict | None, now: datetime) -> str | None:

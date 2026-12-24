@@ -8,6 +8,7 @@ import { goWith, useRoute } from "../../ui/route";
 import { useHub } from "../../shell/context";
 import { useNavCounts } from "../../shell/navSlot";
 import { useGet } from "../market/data";
+import { AlertEditor } from "../alerts/Editor";
 import { TradePlan } from "../plan/PlanView";
 import { Story } from "../story/Story";
 import { ManageBoard } from "./Board";
@@ -18,7 +19,7 @@ const COLS: Column<Row>[] = [
   { key: "e", label: "Expiry", sort: (r) => r.expiry, render: () => null }, { key: "p", label: "P&L", sort: (r) => r.pnl, render: () => null }, { key: "pc", label: "%", sort: (r) => r.pnl_pct, render: () => null }];
 
 export default function ManageView() {
-  const { account, refreshTick } = useHub();
+  const { account, refreshTick, openDrawer } = useHub();
   const { params } = useRoute();
   const g = useGet("/api/manage", refreshTick);
   const all: Row[] | null = g.data?.status === "ok" ? g.data.trades : null;
@@ -52,6 +53,7 @@ export default function ManageView() {
       {cur ? <div className="mgp-main">
         <div className="mgp-tabs"><ITabs items={[{ id: "do", label: "Hold, roll or close" }, { id: "plan", label: "Trade plan" }, { id: "story", label: "Story so far" }]} value={view} onChange={(v) => goWith("risk", "manage", { id: cur.id, ...(v !== "do" && { v }) })} />
           <span className="muted clip1">{cur.name} · {cur.account}</span><span className="spacer" />
+          <button className="btn" onClick={() => openDrawer({ title: `Alert on ${cur.name}`, sub: cur.account, wide: true, body: <AlertEditor key={cur.id} start={{ ticker: cur.underlying, base: cur.id, name: cur.name }} /> })} title="Set a condition: a price, the P&L, a delta, days left. The hub and your phone tell you when it is true">Tell me when…</button>
           <button className="btn" onClick={() => goWith("model", "trade", { t: cur.underlying, base: cur.id })} title="Open it in the Modeler: change legs and see existing, modeled and combined on one graph">Model a change →</button></div>
         {view === "plan" ? <TradePlan key={cur.id} id={cur.id} /> : view === "story" ? <Story key={cur.id} id={cur.id} /> : <ManageBoard key={cur.id} id={cur.id} />}</div> : <div className="panel muted">Pick a trade.</div>}
     </div>

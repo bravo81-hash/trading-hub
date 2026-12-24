@@ -282,3 +282,8 @@ textarea.pin { resize: none; }
 .pbw .track { position: relative; height: 9px; border-radius: 5px; background: var(--track); } .pbw .track > * { position: absolute; top: 0; bottom: 0; } .pbw .l { background: var(--red); opacity: .55; } .pbw .g { background: var(--green); opacity: .6; } .pbw u { width: 1px; top: -3px; bottom: -3px; background: var(--muted); } .pbw u.s, .pbw u.t { width: 3px; margin-left: -1.5px; border-radius: 2px; background: var(--red); } .pbw u.t { background: var(--green); }
 .pbw .track em { width: 13px; height: 13px; top: -2px; margin-left: -6.5px; border-radius: 50%; background: var(--text); border: 2px solid var(--panel); }
 @media (max-width: 380px) { .pbw { font-size: 11.5px; padding: 6px 8px; } }
+/* his own alerts (N17) */
+.oaps { flex: 1; min-height: 0; display: flex; flex-direction: column; } .oap { height: 150px; box-sizing: border-box; padding: 9px 12px; border: 1px solid var(--line); border-radius: 11px; background: var(--panel); display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; } .oap.met { border-color: var(--red); background: color-mix(in srgb, var(--red) 8%, var(--panel)); }
+.oap .h, .oap .f { display: flex; gap: 8px; align-items: center; justify-content: space-between; min-width: 0; font-size: 13px; } .oap .h b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .oap .f { font-size: 12px; } .oap .l3 { display: none; }
+.plink { white-space: nowrap; }
+@media (max-width: 380px) { .psheet .al-w em { display: none; } }

@@ -24,11 +24,16 @@ CREATE TABLE IF NOT EXISTS trade_range (
 """)
 
 
+def counts(now: datetime) -> bool:
+    """Whether a price of now may be a best or a worst: the regular session, past its first minutes. Overnight option prices are nobody's."""
+    start = calendar.session_open(clock.us_date(now))
+    return in_session(now) and not (start and now < start + OPENING)
+
+
 def save(db, trades: list[dict] | None, now: datetime) -> int:
     """Widen today's range of each open trade by its P&L now. Only a reading with a live price for every leg counts."""
     from trading_hub.risk import model as M  # noqa: N812
-    start = calendar.session_open(clock.us_date(now))
-    if not in_session(now) or (start and now < start + OPENING):
+    if not counts(now):
         return 0
     rows, at = [], clock.now_et(now).isoformat(timespec="seconds")
     for t in trades or []:
@@ -56,14 +61,15 @@ def load(db) -> dict[str, list[dict]]:
 
 def view(days: list[dict], seen: list[dict], pnl: float | None, now: datetime, since: str | None = None) -> dict | None:
     """{best, worst: {usd, date, at, src}, up, days}: `src` "seen" is a reading of the session, "close" a day's kept or real close, "model" a
-    day the replay worked out. None before there is anything to compare."""
+    day the replay worked out. The P&L now joins them in the session only (24 Dec 2026: one read overnight stood as a best). None before
+    there is anything to compare."""
     pts = [(d["pnl"], d["d"], None, "model" if d["src"] == "model" else "close") for d in days if d.get("pnl") is not None]
     today = clock.us_date(now).isoformat()
     for r in seen:
         if since and r["date"] < since:           # the same group and number used for an older trade
             continue
         pts += [(r["hi"], r["date"], r["hi_at"], "seen"), (r["lo"], r["date"], r["lo_at"], "seen")]
-    if pnl is not None:
+    if pnl is not None and (counts(now) or not pts):
         pts.append((pnl, today, None, "now"))
     if not pts:
         return None

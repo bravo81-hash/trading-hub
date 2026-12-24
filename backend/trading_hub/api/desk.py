@@ -122,6 +122,11 @@ def get_badges() -> dict:
         out["stage"] = sum(1 for t in tickets.listing(st.con) if t["status"] in ("new", "confirmed"))
     except Exception:  # noqa: BLE001
         out["stage"] = None
+    try:
+        from trading_hub.own_alerts import service as own
+        out["alerts"] = own.came_true(state.get())
+    except Exception:  # noqa: BLE001
+        out["alerts"] = None
     return out
 
 

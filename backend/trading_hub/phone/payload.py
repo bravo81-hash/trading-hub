@@ -18,7 +18,7 @@ PATHS = ["shell", "freshness", "pnl", "risk", "risk/trades", "risk/plans", "risk
          "session/check", "desk/heads", "market/regime", "market/term", "market/readiness", "market/expected",
          "index/pick", "stocks/held-plans", "stocks/ideas", "review/journal", "review/scoreboard", "alerts/tradingview",
          "market/breadth", "market/cross-asset", "strategies", "review/evidence",
-         "plan", "plan/odds", "story/open", "ahead", "exits", "risk/stress", "risk/stress/past", "risk/limits"]
+         "plan", "plan/odds", "story/open", "ahead", "exits", "own-alerts", "risk/stress", "risk/stress/past", "risk/limits"]
 SLOW = {"review/journal", "review/scoreboard", "stocks/ideas", "market/term", "market/expected", "market/breadth",
         "market/cross-asset", "strategies", "review/evidence"}  # rebuilt hourly
 # Views the hub only has while TWS feeds it; service.keep_last holds their last good reading over a restart.
@@ -241,6 +241,18 @@ def _trades(raw):
     return out, unpriced
 
 
+def _own_alerts(raw) -> dict | None:
+    """His own alerts, to read: what each one waits for and how it stands. None when the hub didn't say."""
+    d = ok(raw, "own-alerts")
+    if not d:
+        return None
+    return {"look": pick(d.get("look"), "last_look", "why"), "rows": [
+        {**pick(a, "id", "symbol", "account", "trade", "trade_name", "say", "hold", "any_time", "note", "status", "since", "met_at", "met", "gone", "spot", "marks"),
+         "rows": [pick(r, "kind", "op", "value", "leg", "now", "say", "state", "text") for r in a.get("rows") or []],
+         "plan": pick(a["plan"], "name", "lots", "legs", "changed") if a.get("plan") else None}
+        for a in d.get("alerts") or [] if a.get("status") != "done"][:40]}
+
+
 def _book(raw):
     b = ok(raw, "risk/book")
     if not b:
@@ -459,7 +471,7 @@ def _limits(raw):
             "each": [pick(e, "id", "name", "account", "underlying", "strategy", "margin", "bad", "bad_how", "open_ended", "worst", "moves", "guessed") for e in x.get("each") or []]}
 
 
-SECTIONS = {"stress": _stress, "limits": _limits, "hub": _hub, "freshness": _freshness, "pnl": _pnl, "risk": _risk, "book": _book, "capital": _capital,
+SECTIONS = {"own_alerts": _own_alerts, "stress": _stress, "limits": _limits, "hub": _hub, "freshness": _freshness, "pnl": _pnl, "risk": _risk, "book": _book, "capital": _capital,
             "decision": _decision, "session": _session, "heads": _heads, "market": _market, "index": _index,
             "stocks": _stocks, "review": _review, "alerts": _alerts, "breadth": _breadth, "cross": _cross,
             "strategies": _strategies, "evidence": _evidence}

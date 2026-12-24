@@ -237,6 +237,9 @@ def test_best_and_worst_say_where_they_come_from():
     assert (v["best"]["usd"], v["best"]["src"]) == (180.0, "model") and (v["worst"]["usd"], v["worst"]["src"], v["worst"]["date"]) == (-40.0, "seen", "2026-11-30")
     assert (v["up"], v["days"]) == (2, 3) and extremes.view([], [], None, NOW) is None
     assert extremes.view(days, seen, 250.0, NOW, "2026-11-02")["best"]["src"] == "now"
+    for h, m in ((3, 0), (9, 35), (20, 0)):                 # overnight, and in the first minutes of a session: shown, never counted
+        assert extremes.view(days, seen, 250.0, NOW.replace(hour=h, minute=m), "2026-11-02")["best"]["usd"] == 180.0
+    assert extremes.view([], [], 250.0, NOW.replace(hour=20), None)["best"]["src"] == "now"      # nothing else to say
 
 
 def test_every_open_demo_trade_has_a_range_that_holds_its_result():

@@ -29,11 +29,11 @@ export function PhoneAlerts() {
           {phones > 0 && <button className="btn" disabled={busy} onClick={() => run("/api/phone/alerts/test", {})}>Send a test</button>}
           {phones > 0 && <button className={`btn ${c.on ? "" : "blue"}`} disabled={busy} onClick={() => run("/api/phone/alerts", { on: !c.on })}>{c.on ? "Turn off" : "Turn on"}</button>}</div>
         <AlertForm c={c} now={now} set={(x) => { setD({ ...d, cfg: x }); run("/api/phone/alerts", x); }} />
-        <p className="note">An alert is one trade reaching a rule of its own plan. You are told once. It needs this PC, the hub and TWS running, and says nothing on old prices.
+        <p className="note">An alert is one trade reaching a rule of its own plan, or a condition you set yourself on Book › My alerts. You are told once. It needs this PC, the hub and TWS running, and says nothing on old prices.
           {msg && <b className="wa"> {msg}</b>}{d.phones.map((p) => p.last_error && <b key={p.id} className="dn"> Last try failed: {p.last_error}</b>)}</p>
       </div>
       <div className="panel al al-log"><div className="ph"><h3>Sent and waiting</h3>{d.status.last_check && <span className="note">checked {day(d.status.last_check)} {timeET(d.status.last_check)}</span>}</div>
-        <div ref={ref} className="al-rows">{rows.slice(page * n, (page + 1) * n).map((a) => <SentRow key={a.trade + a.title + a.at} a={a} onOpen={() => goWith("risk", "manage", { id: a.trade, v: "plan" })} />)}
+        <div ref={ref} className="al-rows">{rows.slice(page * n, (page + 1) * n).map((a) => <SentRow key={a.trade + a.title + a.at} a={a} onOpen={() => (a.grp === "own" ? goWith("risk", "alerts", {}) : goWith("risk", "manage", { id: a.trade, v: "plan" }))} />)}
           {!rows.length && <p className="muted">Nothing yet. The first alert comes when a trade reaches its target, stop or exit date.</p>}</div>
         <Pager total={rows.length} n={n} page={page} setPage={setPage} /></div>
     </div>
