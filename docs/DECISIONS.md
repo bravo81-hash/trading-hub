@@ -71,3 +71,4 @@ Update the row when he decides; don't add a second one.
 | From the old apps: correct HV7 and the Flyagonal, add a fall-from-peak level per account | 25 Dec 2026 | **Accepted** 25 Dec 2026 ("Fix the mix-ups, add the fall line") | The level is off until he types one, and only warns |
 | The fall is measured on weekly account values in the account's own currency | 25 Dec 2026 | Pending. His November reviews suggested US$ | The hub stores no daily exchange rate. A fall inside a week shows when the week's last value does |
 | A looser fall level waits for the next US session, as the other limits do | 25 Dec 2026 | Pending | A tighter one counts at once |
+| The phone app follows the phone's day or night setting until he taps the sun or moon | 25 Dec 2026 | Pending | His tap is remembered on that phone |
