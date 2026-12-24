@@ -1,6 +1,6 @@
 // Offline shell for Hub Phone: the app's own files are cached; data always comes fresh from GitHub (never cached here,
 // it is kept encrypted by the app itself).
-const CACHE = "hub-phone-v4";
+const CACHE = "hub-phone-v5";
 self.addEventListener("install", (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["./", "./index.html", "./manifest.webmanifest", "./icon-192.png"]))); });
 self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", (e) => {

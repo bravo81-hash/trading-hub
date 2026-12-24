@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { day, money, pct, pnl, signClass } from "../ui/fmt";
 import { emptyText } from "./asof";
-import { HeldSheet, TradeDetail } from "./Book";
+import { HeldSheet } from "./Book";
+import { TradeDetail } from "./Trade";
 import { Chart, css } from "./chart";
 import type { J } from "./data";
 import { arr, isNum, obj, sum, tradeTitle, when } from "./h";
@@ -121,7 +122,7 @@ function Do({ d, wide, go, flagged, onNote }: P) {
   const it = sel && list.find((x) => x.kind === sel.kind && x.id === sel.id);
   const sheet = (
     <Sheet open={!!it} onClose={() => setSel(null)} title={it ? (it.kind === "trade" ? tradeTitle(it.ref) : it.id) : ""}>
-      {it?.kind === "trade" && <TradeDetail t={it.ref} onNote={onNote} flagged={flagged} />}
+      {it?.kind === "trade" && <TradeDetail key={it.id} t={it.ref} d={d} onNote={onNote} flagged={flagged} />}
       {it?.kind === "stock" && <HeldSheet r={it.ref} d={d} onNote={onNote} flagged={flagged} />}
     </Sheet>
   );

@@ -73,10 +73,11 @@ export function WhyBars({ p, total }: { p: Partial<Parts>; total: number }) {
   const bars = useMemo(() => fall(p, total), [p, total]);
   const option = useMemo<echarts.EChartsOption>(() => {
     const top = Math.max(0, ...bars.map((b) => Math.max(b.from, b.to))), bottom = Math.min(0, ...bars.map((b) => Math.min(b.from, b.to))), room = 0.16 * Math.max(top - bottom, 1);
+    const under = bottom < 0 || bars.some((b) => b.v < 0 && Math.min(b.from, b.to) < bottom + room);     // a figure hangs below that bar: keep it off the names
     return {
       animation: false, grid: { left: 48, right: 10, top: 8, bottom: 22 }, tooltip: { trigger: "item", formatter: (x) => { const b = bars[(x as { dataIndex: number }).dataIndex]; return `${b.label} <b>${pnl0(b.v)}</b>`; } },
       xAxis: { type: "category", data: bars.map((b) => b.label), axisLabel: { interval: 0, fontSize: 11, color: tok("--muted") }, axisLine: { show: false } },
-      yAxis: { type: "value", min: bottom - (bottom < 0 ? room : 0), max: top + room, axisLabel: { formatter: short, showMinLabel: bottom === 0, showMaxLabel: false }, splitNumber: 4 },
+      yAxis: { type: "value", min: bottom - (under ? room : 0), max: top + room, axisLabel: { formatter: short, showMinLabel: !under, showMaxLabel: false }, splitNumber: 4 },
       series: [{ type: "custom", data: bars.map((b, i) => [i, b.from, b.to]), encode: { x: 0, y: [1, 2] },
         renderItem: (_: unknown, api: echarts.CustomSeriesRenderItemAPI) => {
           const i = api.value(0) as number, b = bars[i], a = api.coord([i, b.from]), z = api.coord([i, b.to]), w = Math.min((api.size!([1, 0]) as number[])[0] * 0.62, 74);

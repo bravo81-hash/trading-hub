@@ -34,7 +34,8 @@ export function melbNow(iso?: string | null): string {
 
 /** Strategy · underlying · account from a ONE name like "8 JAN.F49.MGN.RUT - 2 LOTS". */
 export function tradeTitle(t: J): string {
-  return [t.strategy || "Trade", t.underlying, t.account].filter(Boolean).join(" · ");
+  const shape = String(t.whole?.name ?? "Trade");
+  return [t.strategy || shape[0].toUpperCase() + shape.slice(1), t.underlying, t.account].filter(Boolean).join(" · ");
 }
 export function lots(name?: string): string | null {
   const m = /(\d+)\s*LOTS?/i.exec(name || "");

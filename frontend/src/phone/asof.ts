@@ -8,9 +8,10 @@ import { dayWord } from "../shell/line.ts";   // the extension lets `npm test` r
 export const PAGE_VIEWS: Record<string, string[]> = {
   "today/do": ["pnl", "risk", "risk/trades", "risk/plans", "risk/capital", "stocks/held-plans"],
   "today/check": ["risk", "risk/book"],
-  "book/trades": ["risk/trades", "risk/plans"],
+  "book/trades": ["risk/trades", "risk/plans", "plan", "plan/odds", "story/open"],
   "book/greeks": ["risk"],
-  "book/whatif": ["risk/book", "risk/book?days=7"],
+  "book/whatif": ["risk/book", "risk/book?days=7", "risk/stress", "risk/stress/past"],
+  "book/limits": ["risk/limits"],
   "book/stocks": ["stocks/held-plans"],
 };
 /** The other views a page is made of: nothing read from an account, but an empty list still has to say why. */
@@ -20,7 +21,8 @@ const OTHER_VIEWS: Record<string, string[]> = {
 };
 const VIEW_NAME: Record<string, string> = {
   pnl: "today's P&L", risk: "Greeks and margin", "risk/trades": "open trades", "risk/plans": "exit plans", "risk/capital": "capital use", "risk/book": "the what-if",
-  "risk/book?days=7": "the 7-day what-if", "stocks/held-plans": "held stocks", decision: "the verdict", "session/check": "the checks",
+  "risk/book?days=7": "the 7-day what-if", "stocks/held-plans": "held stocks", plan: "whole plans", "plan/odds": "chance of target", "story/open": "trade stories", ahead: "ideas", "risk/stress": "the stress test", "risk/stress/past": "past market days",
+  "risk/limits": "limits", decision: "the verdict", "session/check": "the checks",
   "desk/heads": "events", "index/pick": "Index candidates", "stocks/ideas": "stock ideas", "market/regime": "the market regime", "market/term": "the VIX curve",
   strategies: "the strategies", "review/journal": "the journal",
 };

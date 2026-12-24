@@ -217,12 +217,38 @@ def overview(st, since: str = "entry", demo: bool = False) -> dict:
     return {**_meta(src), "status": "ok", "since": since, "trades": memo[since]}
 
 
+def open_ones(st, demo: bool = False) -> dict:
+    """Every open trade's story in one answer, without the daily risk graphs: for the phone copy."""
+    data = {} if demo else inputs.current(st) or {}
+    if not demo and not data.get("trades"):
+        return {"status": "missing", "why": "no open trade is priced yet: connect TWS and refresh", "trades": {}}
+    src, all_, memo = _all(st, demo)
+    with _LOCK:
+        if "open" not in memo:
+            memo["open"] = {}
+            for t in all_:
+                if not t.is_open or not t.live:
+                    continue
+                try:
+                    s = _tell(src, t)
+                except Exception:  # noqa: BLE001 - one odd trade never hides the others
+                    log.warning("story: %s left out of the open ones", t.key, exc_info=True)
+                    continue
+                days = (s.get("replay") or {}).get("days") or []
+                memo["open"][str(t.live["id"])] = {**{k: s.get(k) for k in ("why_none", "partial", "pnl", "split", "today", "off", "kept_days", "from")},
+                                                   "steps": s.get("steps") if s["status"] == "ok" else [], "days": [[d["d"], d["s"], d["pnl"], d["src"]] for d in days]}
+    # the reading's own time, not this moment's: the phone says how old it is
+    return {**_meta(src), "as_of": src.now.isoformat(timespec="seconds") if demo else data.get("as_of"), "demo": demo or bool(data.get("demo")), "status": "ok", "trades": memo["open"]}
+
+
 def story(st, key: str | None = None, tid: str | None = None, demo: bool = False) -> dict | None:
     """One trade told from its first fill: its steps, its days and why it made or lost money."""
     src, all_, _memo = _all(st, demo)
     t = next((x for x in all_ if (key and x.key == key) or (tid and str((x.live or {}).get("id")) == tid)), None)
-    if t is None:
-        return None
+    return None if t is None else _tell(src, t)
+
+
+def _tell(src: Source, t: Trade) -> dict:
     head = {**_meta(src), "status": "ok", **t.head(), "partial": t.partial}
     if not t.fills:
         return {**head, "status": "missing", "why_none": "ONE's report has no fills for this trade yet: export it again."}

@@ -80,7 +80,7 @@ def test_a_day_without_a_price_or_a_price_of_another_stock_is_said_not_guessed()
     f = [Fill(at((10, 1)), P100, -1, 4.0), Fill(at((11, 12)), P100, 1, 2.0)]
     assert "no daily price of the stock for 1 Oct 2026" in SP.split(f, {k: v for k, v in cl.items() if k > "2026-11-01"}, NOW)["why"]
     split_stock = {k: v / 10 for k, v in cl.items()}
-    assert "doesn't fit the price of the day" in SP.split(f, split_stock, NOW)["why"]
+    assert "a stock split?" in SP.split(f, split_stock, NOW)["why"]
 
 
 def test_since_the_last_close_only_that_stretch_and_its_costs_count():
@@ -173,3 +173,42 @@ def test_the_demo_report_is_the_shape_one_exports():
     from trading_hub.review import one_report
     rows = one_report.read(demo.path())[0]
     assert rows and all(events.fills_of(x, demo.TZ) for x in rows)
+
+
+def test_a_price_far_above_the_strike_is_named_too_not_explained_away():
+    f, cl = [Fill(at((10, 1)), P100, -1, 4.0)], {d: v * 10 for d, v in closes().items()}
+    r = SP.split(f, cl, NOW, live=1110.0, marks={P100: 1.0})
+    assert r["ok"] is False and "stock split" in r["why"]
+
+
+def test_an_overnight_price_is_nobodys_close_and_one_kept_before_is_not_used(con):
+    night, late = at((11, 30), 23, 1), at((11, 30), 16, 10)
+    assert marks.save(con, [held(2.0)], night) == 0 and marks.save(con, [held(2.0)], at((11, 30), 8, 0)) == 0 and marks.save(con, [held(2.0)], at((11, 28), 12, 0)) == 0
+    con.write("INSERT INTO trade_marks VALUES (?,?,?,?,?)", ("2026-11-30", "Margin#1", night.isoformat(), 111.0, "[]"))
+    assert marks.load(con) == {}
+    assert marks.save(con, [held(2.0)], late) == 1 and marks.load(con)["Margin#1"][0]["at"] == late
+
+
+def test_a_split_walks_through_the_days_and_still_adds_up():
+    cl = {d.isoformat(): 100.0 + (8 if i % 2 else -8) for i, d in enumerate(calendar.trading_days(at((10, 1)).date(), at((11, 12)).date()))}
+    a, b = at((10, 1), 16, 0), at((11, 12), 16, 0)
+    s0, s1 = cl["2026-10-01"], cl["2026-11-12"]
+    f = [Fill(a, P95, -1, priced(P95, s0, a, .30)), Fill(b, P95, 1, priced(P95, s1, b, .30))]
+    r = SP.split(f, cl, NOW)
+    assert r["ok"] and sum(r[k] for k in SP.PARTS) == pytest.approx(r["pnl"]) and r["vol"] == pytest.approx(0, abs=.5)
+    x = SP.walk(P95, (a, s0, .3), (b, s1, .4), {}, SP.Vols())                # no closes on the way: one step, as before
+    assert sum(x) == pytest.approx(SP.worth(P95, s1, SP.years(P95, b), .4) - SP.worth(P95, s0, SP.years(P95, a), .3), abs=1e-4)
+
+
+def test_a_price_an_hour_before_expiry_sets_no_volatility():
+    ends = datetime(2026, 10, 16, 16, 0, tzinfo=ET)
+    old = Contract("XYZ", "2026-10-16", 101.2, "P")
+    assert old.ends == ends
+    assert SP.solve(old, 1.57, 100.0, ends - timedelta(minutes=55)) is None            # 0.37 over what it is in the money by, on the wrong minute's price
+    for days, strike in ((14, 100.0), (4, 99.4), (77, 96.4), (300, 85.0)):              # the ordinary ones still do
+        c, when = Contract("XYZ", "2026-10-16", strike, "P"), ends - timedelta(days=days)
+        assert SP.solve(c, SP.worth(c, 100.0, SP.years(c, when), .2), 100.0, when) == pytest.approx(.2, abs=1e-3)
+    cl = {d.isoformat(): 100.0 for d in calendar.trading_days(at((10, 1)).date(), ends.date())}
+    a, b = at((10, 12), 16, 0), ends - timedelta(minutes=55)
+    r = SP.split([Fill(a, old, 2, priced(old, 100.0, a, .13)), Fill(b, old, -2, 1.57)], cl, NOW)
+    assert r["ok"] and max(abs(r[k]) for k in ("time", "price", "vol")) < 100 and r["other"] > 50
