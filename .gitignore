@@ -71,3 +71,7 @@ node_modules/
 Thumbs.db
 .vscode/
 .idea/
+
+# The trading PC's link to the hub on the Mac (launcher/common.ps1)
+/launcher/mac-hub.txt
+/launcher/sent-one.txt

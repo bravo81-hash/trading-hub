@@ -9,7 +9,7 @@ export type Shell = {
   clock?: { phase: string; start: string | null; close: string | null; close_mel?: string; minutes_left: number | null; minutes_to_start: number | null; elapsed: number | null };
   account: string;
   accounts: string[];
-  tws: { port: number | null; connected: boolean; mode: "live" | "paper" | "unknown"; readonly: boolean; last_error: string | null; client_id: number | null };
+  tws: { place?: string | null; port: number | null; connected: boolean; mode: "live" | "paper" | "unknown"; readonly: boolean; last_error: string | null; client_id: number | null };
   staging_enabled: boolean;
   configured: boolean;
   /** Newest index closes that jumped >25% with no next close yet: left out of charts until confirmed (index_suspect). */

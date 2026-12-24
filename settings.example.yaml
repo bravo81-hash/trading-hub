@@ -2,11 +2,14 @@
 app:
   port: 8800              # old apps use 8787, 8502, 8810, 8501
   default_account: MGN    # alias, not the account ID
+  private_names: []       # docs/MAC.md: the Tailscale name this hub may also be opened under (….ts.net). Empty: localhost only
+  private_users: []       # ... and the Tailscale login that may open it
 
 tws:
   host: 127.0.0.1
   port: 7496              # 7496 live, 7497 paper; the top bar always shows which.
                           # Live is the default on purpose: every old app but FLY uses it (BUG-10).
+  places: []              # docs/MAC.md: TWS on two computers with one login, best first. Empty: the host and port above
   read_client_id: 50      # one read-only ID for every view (unused by the old apps)
   staging_client_id: 77   # Stage only
   autoconnect: true       # connect on start and reconnect with back-off

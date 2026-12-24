@@ -14,10 +14,10 @@ const QUOTES = new Set<RowId>(["spx", "rut", "vix", "fly"]);
 function twsBadge(tws: Shell["tws"] | undefined): { text: string; color: string; tone: "g" | "r" | "n"; tip: string } {
   if (!tws) return { text: "TWS ?", color: "var(--dim)", tone: "n", tip: "Hub not reachable" };
   if (!tws.connected) return { text: "TWS offline", color: "var(--red)", tone: "r", tip: tws.last_error ? `Last error: ${tws.last_error}` : "Not connected" };
-  const ro = `Read-only connection, client ${tws.client_id ?? "?"}`;
-  if (tws.mode === "live") return { text: "TWS live", color: "var(--green)", tone: "g", tip: `${ro} · live account` };
-  if (tws.mode === "paper") return { text: "TWS paper", color: "var(--teal)", tone: "g", tip: `${ro} · paper account` };
-  return { text: `TWS port ${tws.port ?? "?"}`, color: "var(--dim)", tone: "g", tip: `${ro} · live or paper not known from the port` };
+  const on = tws.place ? ` · ${tws.place}` : "", ro = `Read-only connection${tws.place ? ` to TWS on ${tws.place}` : ""}, client ${tws.client_id ?? "?"}`;
+  if (tws.mode === "live") return { text: `TWS live${on}`, color: "var(--green)", tone: "g", tip: `${ro} · live account` };
+  if (tws.mode === "paper") return { text: `TWS paper${on}`, color: "var(--teal)", tone: "g", tip: `${ro} · paper account` };
+  return { text: `TWS port ${tws.port ?? "?"}${on}`, color: "var(--dim)", tone: "g", tip: `${ro} · live or paper not known from the port` };
 }
 
 export function DataLine({ shell, account, needs, also }: { shell: Shell | null; account: string; needs: readonly RowId[]; also?: readonly string[] }) {

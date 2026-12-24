@@ -17,7 +17,7 @@ from datetime import datetime, timedelta
 
 from trading_hub import ticket_claims
 from trading_hub.core import calendar, clock, db, smsf
-from trading_hub.core.tws import port_mode
+from trading_hub.core.tws import places, port_mode, where
 from trading_hub.index import conflicts as clash
 from trading_hub.stocks import cash
 
@@ -45,6 +45,11 @@ CREATE TABLE IF NOT EXISTS stage_heartbeat (
     port        INTEGER,
     detail      TEXT
 )
+""")
+
+# 24 Dec 2026: TWS on two computers, one login. Which of tws.places the staging process is on.
+db.migration("stage:place", """
+ALTER TABLE stage_heartbeat ADD COLUMN place TEXT
 """)
 
 # 22 Dec 2026 (Meta Muse review): a close is checked against what you hold, and the clash result is kept.
@@ -616,8 +621,13 @@ def status(con, settings: dict, now: datetime | None = None) -> dict:
         alive = age <= 3 * HEARTBEAT_S
     # the port the staging process is really on wins over the one in settings (they differ until it restarts)
     port = hb["port"] if alive and hb["port"] else tws.get("port")
-    return {"enabled": enabled(settings), "port": port, "mode": port_mode(port),
-            "port_mismatch": bool(alive and hb["port"] and tws.get("port") and int(hb["port"]) != int(tws["port"])),
+    if tws.get("places"):     # TWS on two computers: the one staging is on, else the one the hub is on (it follows within seconds)
+        hub = where(con, settings, now)
+        at = next((p for p in places(settings) if alive and p.name == hb["place"]), None) or hub
+        port, mode, off = (at.port if at else None), (at.mode if at else "unknown"), bool(alive and hb["place"] and hub and hub.name != hb["place"])
+    else:
+        at, mode, off = None, port_mode(port), bool(alive and hb["port"] and tws.get("port") and int(hb["port"]) != int(tws["port"]))
+    return {"enabled": enabled(settings), "port": port, "mode": mode, "place": at.name if at else None, "port_mismatch": off,
             "client_id": tws.get("staging_client_id", 77), "settings_problem": ttl_min(settings)[2] or None, "process": {
                 "alive": alive, "connected": bool(hb["connected"]) if hb is not None and alive else False,
                 "last_seen": hb["ts"] if hb is not None else None, "detail": hb["detail"] if hb is not None else None}}

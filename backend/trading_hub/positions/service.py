@@ -15,7 +15,7 @@ from typing import Any
 
 from trading_hub.core import clock
 
-from . import canonical, fill_history, flex_export, import_store, naming_check, one_reader, reconcile, settlement, snapshots, structures, tv_list
+from . import canonical, fill_history, flex_export, import_store, naming_check, one_reader, reconcile, report_in, settlement, snapshots, structures, tv_list
 from . import orders as open_orders
 
 log = logging.getLogger(__name__)
@@ -51,7 +51,7 @@ def config(settings: dict) -> dict:
         "tolerances": {**reconcile.DEFAULT_TOLERANCES, **(p.get("tolerances") or {})},
         "acknowledged": list(p.get("acknowledged") or []),  # "ALIAS|label"
         "flex_timezone": p.get("flex_timezone") or flex_export.DEFAULT_TZ,
-        "one_export_dirs": [os.path.expanduser(d) for d in (p.get("one_export_dirs") or [])] or None,
+        "one_export_dirs": report_in.with_folder([os.path.expanduser(d) for d in (p.get("one_export_dirs") or [])]),
         # "" turns the automatic saving off
         "one_import_dir": os.path.expanduser(import_store.DEFAULT_DIR if p.get("one_import_dir") is None
                                              else str(p["one_import_dir"])) or None,

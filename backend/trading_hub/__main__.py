@@ -8,6 +8,7 @@
   tws-test              port and session checks (F13)
   check-update [--pull] how far behind upstream; --pull fast-forwards (N8)
   scan [PV flags]       Stocks scan (G11/G14): --mode auto/tws/free, --lists, --ticker, --account, --no-r2000 ...
+  move out|in FILE      take the whole hub to another computer in one encrypted file (docs/MAC.md)
   cutover [--report]    X: compare with TWS Matcher and log it; --report says if a full week matched
   analysis ...          the offline diagnostics (B7, B8): same as python -m trading_hub.analysis
 """
@@ -17,6 +18,7 @@ import argparse
 import asyncio
 import getpass
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -51,13 +53,18 @@ def main(argv: list[str] | None = None) -> int:
     x.add_argument("--report", action="store_true")
     sub.add_parser("scan", help="Stocks scan; see python -m trading_hub scan --help")
     sub.add_parser("analysis", help="see python -m trading_hub analysis --help")
+    m = sub.add_parser("move", help="take the whole hub to another computer in one encrypted file")
+    m.add_argument("way", choices=["out", "in"])
+    m.add_argument("file")
     a = ap.parse_args(argv)
+    if a.cmd == "move":      # before anything opens the database here
+        return _move(a.way, Path(a.file))
 
     from trading_hub import config, state
     if a.cmd == "serve":
         import uvicorn
         log_file = None
-        if sys.stdout is None or sys.stderr is None:
+        if sys.stdout is None or sys.stderr is None or os.environ.get("TRADING_HUB_LOG") == "file":   # the last: started by macOS
             # pythonw (the launcher) has no console: uvicorn's log setup would crash, so log to data/hub.log.
             # 11 Dec: hub.log is a rotating log file (5 MB x 3); stray prints and crash tracebacks go to hub-console.log,
             # started fresh each run (a second open handle on hub.log would stop it rotating on Windows).
@@ -124,6 +131,22 @@ def main(argv: list[str] | None = None) -> int:
         _print(res)
         return 0 if res.get("ok") else 1
     return 2
+
+
+def _move(way: str, path: Path) -> int:
+    from trading_hub.system import move
+    pw = os.environ.get("TRADING_HUB_MOVE_PASSPHRASE") or getpass.getpass("Passphrase (12+ characters): ")
+    try:
+        if way == "out":
+            if not os.environ.get("TRADING_HUB_MOVE_PASSPHRASE") and pw != getpass.getpass("Again: "):
+                raise move.MoveError("Passphrases differ.")
+            _print(move.pack(path, pw))
+        else:
+            _print(move.unpack(path, pw))
+    except move.MoveError as e:
+        print(e, file=sys.stderr)
+        return 2
+    return 0
 
 
 def log_config(log_file: str | None = None) -> dict:

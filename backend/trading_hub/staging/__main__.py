@@ -21,7 +21,7 @@ log = logging.getLogger("trading_hub.staging")
 def _log_setup() -> None:
     """Started without a console (pythonw), what it says goes to data/staging.log: on 24 Dec 2026 it was closed overnight
     and had left no trace of when or why."""
-    if sys.stderr is not None:
+    if sys.stderr is not None and os.environ.get("TRADING_HUB_LOG") != "file":   # "file": started by macOS (launcher/mac)
         logging.basicConfig(level=logging.INFO, format=logsetup.FMT)
         return
     h = logging.handlers.RotatingFileHandler(config.root() / "data" / "staging.log", maxBytes=1024 * 1024, backupCount=2, encoding="utf-8")

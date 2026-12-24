@@ -18,6 +18,39 @@ jobs:
       - run: pip install -e .[dev,tws] -c constraints.txt
       - run: pytest -q
 
+  # The hub also runs on Bhavik's Mac Mini (docs/MAC.md): its tests, and the real installer with macOS starting the hub.
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: pip install -e .[dev,tws] -c constraints.txt
+        working-directory: backend
+      - run: pytest -q
+        working-directory: backend
+      - name: Installed without starting, nothing starts at login and there is no database in the way of `move in`
+        run: |
+          launcher/mac/install.sh --no-start
+          test -z "$(ls ~/Library/LaunchAgents/com.tradinghub.* data/trading_hub.db 2>/dev/null)"
+      - run: launcher/mac/install.sh
+      - name: The page loads, and the hub comes back when it is stopped
+        run: |
+          curl -fsS http://127.0.0.1:8800/ | grep -q "<div id=\"root\""
+          first=$(lsof -tnP -iTCP:8800 -sTCP:LISTEN)
+          lsof -nP -iTCP:8800 -sTCP:LISTEN | grep -q "127.0.0.1:8800"
+          kill "$first"
+          for _ in $(seq 1 45); do sleep 2; curl -fsS http://127.0.0.1:8800/api/health >/dev/null 2>&1 && break; done
+          second=$(lsof -tnP -iTCP:8800 -sTCP:LISTEN)
+          test -n "$second" && test "$first" != "$second"
+          test -s data/hub.log
+      - run: launcher/mac/install.sh && launcher/mac/uninstall.sh
+      - if: failure()
+        run: tail -50 data/hub.log data/hub.out.log data/staging.log || true
+
   frontend:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: frontend } }

@@ -14,6 +14,18 @@ $openUrl = "${url}markets"
 Start-Process powershell.exe -WindowStyle Hidden -ArgumentList '-NoProfile', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass',
     '-File', "`"$(Join-Path $PSScriptRoot 'hub-launcher.ps1')`""
 
+$mac = Get-MacHub
+if ($mac) {
+    # the hub lives on the Mac: open it, and only when it doesn't answer offer the one on this PC
+    $here = $url
+    $url = $mac
+    if (Test-Hub) { Start-Process "${mac}today"; exit 0 }
+    Add-Type -AssemblyName PresentationFramework
+    $ask = [System.Windows.MessageBox]::Show("The hub on the Mac doesn't answer. Is the Mac on, and is Tailscale connected on both?`n`nStart the spare hub on this PC? Its plans, notes and history are from the day you moved to the Mac.", 'Trading Hub', 'YesNo')
+    if ($ask -ne 'Yes') { exit 1 }
+    $url = $here
+}
+
 if (-not (Test-Hub)) {
     $py = Get-HubPython
     if (-not $py) {
