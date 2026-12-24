@@ -54,8 +54,8 @@ async def run_cycle(ib: Any, settings: dict, iv_cache: metrics.IvCache | None = 
 
     per_account = {}
     for a in ids:
-        held = [p for p in positions if p.account == a]
-        per_account[alias(a)] = _account_view(held, pnl, greeks, iv, balances.get(a), a not in balances,
+        own = [p for p in positions if p.account == a]
+        per_account[alias(a)] = _account_view(own, pnl, greeks, iv, balances.get(a), a not in balances,
                                               as_of, alias, cfg["expiry_window_days"])
 
     currencies = {d.get("currency") for d in balances.values()}
