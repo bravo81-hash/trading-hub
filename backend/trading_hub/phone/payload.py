@@ -16,7 +16,7 @@ SCHEMA = 1
 PATHS = ["shell", "freshness", "pnl", "risk", "risk/trades", "risk/plans", "risk/book", "risk/book?days=7", "risk/capital",
          "decision",
          "session/check", "desk/heads", "market/regime", "market/term", "market/readiness", "market/expected",
-         "index/pick", "stocks/held-plans", "stocks/ideas", "review/journal", "review/scoreboard", "alerts/tradingview",
+         "index/pick", "stocks/held-plans", "stocks/bounce?live=false", "stocks/ideas", "review/journal", "review/scoreboard", "alerts/tradingview",
          "market/breadth", "market/cross-asset", "strategies", "review/evidence",
          "plan", "plan/odds", "story/open", "ahead", "exits", "own-alerts", "risk/stress", "risk/stress/past", "risk/exposure", "risk/limits"]
 SLOW = {"review/journal", "review/scoreboard", "stocks/ideas", "market/term", "market/expected", "market/breadth",
@@ -375,6 +375,19 @@ def _stocks(raw):
             "regime": pick(ide.get("regime"), "label", "tone", "lean", "points")}
 
 
+def _dips(raw):
+    """The index dips (stocks/dips.py), to look at only. `due` is the open an order is for: the phone judges by it whether that has passed."""
+    d = ok(raw, "stocks/bounce?live=false").get("dips") or {}
+    rows = []
+    for r in d.get("rows") or []:
+        c = r.get("chart") or {}
+        t = (c.get("t") or [])[-40:]
+        rows.append({**pick(r, "ticker", "status", "why", "as_of", "action", "price", "due", "passed", "strict", "size_pct", "tests", "accounts", "trade", "stats"),
+                     "chart": {"t": t, **{k: slim((c.get(k) or [])[-40:]) for k in ("c", "sma200", "rsi2")},
+                               **{k: [x for x in c.get(k) or [] if x[0] in t] for k in ("buys", "adds", "sells")}} if t else None})
+    return {"rows": rows, "size": slim(d.get("size"))} if rows else None
+
+
 def _review(raw):
     j = ok(raw, "review/journal")
     views = j.get("views") or {}
@@ -487,7 +500,7 @@ def _limits(raw):
 SECTIONS = {"own_alerts": _own_alerts, "stress": _stress, "exposure": _exposure, "limits": _limits, "hub": _hub, "freshness": _freshness, "pnl": _pnl, "risk": _risk, "book": _book, "capital": _capital,
             "decision": _decision, "session": _session, "heads": _heads, "market": _market, "index": _index,
             "stocks": _stocks, "review": _review, "alerts": _alerts, "breadth": _breadth, "cross": _cross,
-            "strategies": _strategies, "evidence": _evidence}
+            "strategies": _strategies, "evidence": _evidence, "dips": _dips}
 
 
 def shape(raw: dict, inbox: list[dict] | None = None) -> dict:
