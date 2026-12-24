@@ -194,8 +194,8 @@ def _profit(got: float, base: float, realised: float | None, take: int, done: st
 
 
 def _checks(kind: str, lo: dict | None, s: dict | None, dte: int, px: dict | None, spot: float | None, live: float | None,
-            pnl: float | None, realised: float | None, bad: str | None) -> list[dict]:
-    """The card's exit rules for one shape. `bad`: why no P&L rule can be judged (None when every leg has a market mid that
+            pnl: float | None, realised: float | None, bad: str | None, own: dict | None = None) -> list[dict]:
+    """The card's exit rules for one shape. `own`: his own numbers for this trade; a diagonal's campaign rule leaves out the side he set. `bad`: why no P&L rule can be judged (None when every leg has a market mid that
     isn't old). `px`, `live`: see _strike. Time value needs the price that goes with the option's mark (`spot`)."""
     out: list[dict] = []
     if kind == "zebra":
@@ -248,16 +248,36 @@ def _checks(kind: str, lo: dict | None, s: dict | None, dte: int, px: dict | Non
             out.append(_chk("roll", state, text + (": roll it" if state == "fired" else ": roll soon" if state == "soon" else
                                                    f"; roll at {ROLL_LEFT[0]}-{ROLL_LEFT[1]}% or {ROLL_DTE[0]}-{ROLL_DTE[1]} days"),
                             "days" if by_time == state != "ok" else "marks"))
-        cost = lo["open_price"] * M.MULT * lo["qty"]
-        if bad or pnl is None or cost <= 0:
+        cost, mine = lo["open_price"] * M.MULT * lo["qty"], own or {}
+        no_take, no_stop = mine.get("target_usd") is not None, mine.get("stop_usd") is not None
+        if no_take and no_stop:
+            pass
+        elif bad or pnl is None or cost <= 0:
             out.append(_chk("campaign", "missing", f"Campaign target and stop not checked: {bad or 'no P&L'}", "marks"))
         else:
             got = 100 * pnl / cost
             a, b = CAMPAIGN_TAKE
-            out.append(_chk("campaign", "fired" if got >= a or got <= CAMPAIGN_STOP else "ok",
+            take, stop = got >= a and not no_take, got <= CAMPAIGN_STOP and not no_stop
+            left = ", ".join(x for x in (None if no_take else f"target +{a}-{b}%", None if no_stop else f"stop {CAMPAIGN_STOP}%") if x)
+            out.append(_chk("campaign", "fired" if take or stop else "ok",
                             f"Whole trade {got:+.0f}% of the long call's cost: " + (
-                                f"take it (+{a}-{b}% rule)" if got >= a else f"stop ({CAMPAIGN_STOP}% rule)" if got <= CAMPAIGN_STOP else
-                                f"target +{a}-{b}%, stop {CAMPAIGN_STOP}%"), "marks"))
+                                f"take it (+{a}-{b}% rule)" if take else f"stop ({CAMPAIGN_STOP}% rule)" if stop else left), "marks"))
+    return sorted(out, key=lambda c: ORDER[c["state"]])
+
+
+def _own(out: list[dict], own: dict, pnl: float | None, dte: int, bad: str | None) -> list[dict]:
+    """His own numbers for this trade (Trade plan, 24 Dec 2026) take the place of the card's: whole-trade dollars and days left."""
+    def usd_rule(cid: str, hit, line: float, words: str) -> dict:
+        if bad or pnl is None:
+            return _chk(cid, "missing", f"Your {words} not checked: {bad or 'no P&L'}", "marks")
+        return _chk(cid, "fired" if hit(pnl) else "ok", f"{usd(pnl)} on the whole trade; your {words} is {usd(line)}" + (": close it" if hit(pnl) else ""), "marks")
+    take, stop, days = own.get("target_usd"), own.get("stop_usd"), own.get("time_dte")
+    if take is not None:
+        out = [c for c in out if c["id"] != "profit"] + [usd_rule("profit", lambda y: y >= take, take, "target")]
+    if stop is not None:
+        out = [*out, usd_rule("stop", lambda y: y <= -stop, -stop, "stop")]
+    if days is not None:
+        out = [c for c in out if c["id"] != "time"] + [_time(dte, days, "close it (your own date)", f"{dte} days left; your own time exit is at {days}")]
     return sorted(out, key=lambda c: ORDER[c["state"]])
 
 
@@ -308,12 +328,15 @@ def stand(t: dict, px: dict | None, now: datetime, as_of=None) -> dict:
                 out["breakeven_none"] = breakeven_none(legs, realised)
     if no_entry or unheld:      # nothing about the open legs can be trusted: say so once instead of judging rules on them
         out["checks"] = [_chk("legs", "missing", f"Exit rules not checked: {bad}")]
-    elif kind == "other":
+    elif kind == "other" and not t.get("own_plan"):
         out["checks"] = [_chk("shape", "missing", "The shape changed since entry, so the card's exit rules no longer fit: manage it by hand"
                               if t.get("closed_legs") else "The hub has no exit rule for this shape: manage it by hand")]
     else:
         out["checks"] = _checks(kind, lo, s, dte, None if px is None else {**px, "now": now}, None if old else spot,
-                                spot if rth and not old else None, out["pnl"], realised, bad or old)
+                                spot if rth and not old else None, out["pnl"], realised, bad or old, t.get("own_plan")) if kind != "other" else []
+        if t.get("own_plan"):
+            out["checks"] = _own(out["checks"], t["own_plan"], out["pnl"], dte, why or old)
+            out["own"] = True
     out["state"] = min((c["state"] for c in out["checks"]), key=ORDER.get)
     return out
 

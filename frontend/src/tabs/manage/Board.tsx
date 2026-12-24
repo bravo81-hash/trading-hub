@@ -211,7 +211,7 @@ function Rules({ b }: { b: Board }) {
   const p = b.plan;
   if (p) return (
     <div className="mg-rules"><b>Exit plan{p.custom ? " (yours)" : ""}</b>
-      <div className="num">Target {pct(p.tp, true) ?? "none"} · {p.stop != null ? `stop ${pct(p.stop, true)}` : p.decide != null ? `decide at ${pct(p.decide, true)}` : "no stop"} · {p.time_dte != null ? `out by ${p.time_dte} days to expiry (${p.dte} now)` : `${p.dte} days to expiry`}</div>
+      <div className="num">Target {pct(p.tp, true) ?? "none"} · {p.stop != null ? `stop ${pct(p.stop, true)}` : p.decide != null ? `decide at ${pct(p.decide, true)}` : "no stop"} · {p.time_dte != null ? `out by ${p.time_dte} day${p.time_dte === 1 ? "" : "s"} to expiry (${p.dte} now)` : `${p.dte} days to expiry`}</div>
       {p.how && <div className="muted" title={p.how}>{p.how}</div>}
       <a className="link" href="#risk/plans">Change the plan →</a></div>);
   return <div className="mg-rules"><b>Exit rules</b>{b.stand.checks.slice(0, 5).map((c) => <div key={c.id} title={c.text}><span className={SIGN[c.state].c}>{SIGN[c.state].s}</span> {c.text}</div>)}</div>;

@@ -1,0 +1,179 @@
+"""What a modeled trade does: its curve today, on the way and at expiry, and the figures to decide on.
+
+A trade is one or two parts. `added`: the legs he models, bought and sold at the mid. `held`: an open trade, exactly as Book > Manage
+prices it. The combined view is their sum. A new trade's volatilities are solved from its own mids, so today's line starts at zero
+and expiry is exact; next to a held trade TWS's volatilities are used, as Manage does, so a leg he closes really cancels out.
+Everything after today is the hub's model (Black-Scholes, volatility unchanged unless he moves it). Read-only.
+"""
+from __future__ import annotations
+
+import math
+from datetime import datetime, timedelta
+
+from trading_hub.core import clock
+from trading_hub.core.pricing import implied_vol
+from trading_hub.risk import model as M  # noqa: N812
+
+from . import chain as C
+
+POINTS = 81
+_Z = [-4 + 8 * i / 400 for i in range(401)]
+_W = [math.exp(-z * z / 2) for z in _Z]
+
+
+class Part:
+    """Legs and what they have made at a price and a time. `gap`: what the model misses today, carried along (`held`) or let go
+    by the first expiry (a new trade: at expiry only the strikes count)."""
+
+    def __init__(self, legs: list[dict], base: float, spot: float, now: datetime, fade: bool):
+        self.legs, self.base, self.spot, self.now, self.fade = legs, base, spot, now, fade
+        self.first = min(x["exp_at"] for x in legs)
+        self.model0 = M.value({"legs": legs}, spot, now)
+        self.cost = sum(x["qty"] * M.MULT * x["open_price"] for x in legs)
+        self.gap = self.cost - self.model0 if fade else 0.0
+
+    def pnl(self, s: float, at: datetime, dv: float = 0.0) -> float:
+        if not self.fade:
+            return self.base + M.value({"legs": self.legs}, s, at, dv) - self.model0
+        left = max((self.first.timestamp() - at.timestamp()) / max(self.first.timestamp() - self.now.timestamp(), 1.0), 0.0)
+        return M.value({"legs": self.legs}, s, at, dv) + self.gap * left - self.cost
+
+    def closed(self, s: float) -> float:
+        """At its own first expiry."""
+        return self.pnl(s, self.first)
+
+
+def held_part(t: dict, now: datetime) -> tuple[Part | None, dict]:
+    """(the open trade as a part, the prepped trade); None when it can't be priced."""
+    p = M.prep(t, now)
+    if not p["priced"]:
+        return None, p
+    return Part(p["legs"], p["pnl_now"], p["spot"], now, False), p
+
+
+def added_part(chain: dict, legs: list[dict], now: datetime, held: list[dict] | None = None) -> Part | str:
+    """The modeled legs as a part, or why they can't be priced. `held`: the legs of the open trade they are added to."""
+    spot, out = chain["spot"], []
+    vols = {C.key(x["expiry"], x["strike"], x["right"]): x["vol"] for x in held or []}
+    for lg in legs:
+        k = C.key(lg["expiry"], lg["strike"], lg["right"])
+        q = chain["quotes"].get(k)
+        if not q or q["mid"] is None:
+            return f"no bid and ask for {lg['strike']:g}{lg['right']} {k[0]}" if q else f"{lg['strike']:g}{lg['right']} {k[0]} has not been read"
+        out.append({"qty": float(lg["qty"]), "strike": k[1], "right": k[2], "expiry": k[0], "root": q["cls"] or chain["ticker"], "open_price": q["mid"],
+                    "mark": {"mid": q["mid"], "iv": q["iv"], "src": M.MID_SRC, "bid": q["bid"], "ask": q["ask"], "delta": q["delta"]}})
+    t = M.normalise({"id": None, "underlying": chain["ticker"], "spot": spot, "legs": out})
+    for lg in t["legs"]:
+        years = (lg["exp_at"].timestamp() - now.timestamp()) / M.YEAR_S
+        if years <= 0:
+            return f"{lg['strike']:g}{lg['right']} {lg['expiry']} has expired"
+        k = C.key(lg["expiry"], lg["strike"], lg["right"])
+        iv = lg["mark"]["iv"] if held is not None else implied_vol(lg["mark"]["mid"], spot, lg["strike"], years, 0.0, 0.0, lg["right"])
+        lg["vol"] = vols.get(k) or iv or lg["mark"]["iv"]
+        if not lg["vol"]:
+            return f"no volatility for {lg['strike']:g}{lg['right']} {lg['expiry']}"
+    return Part(t["legs"], 0.0, spot, now, held is None)
+
+
+def net(legs: list[dict]) -> list[dict]:
+    """The legs of both parts as one position; a leg bought in one and sold in the other is gone."""
+    out: dict = {}
+    for x in legs:
+        k = C.key(x["expiry"], x["strike"], x["right"])
+        out[k] = {**x, "qty": out[k]["qty"] + x["qty"]} if k in out else {**x}
+    return [x for x in out.values() if abs(x["qty"]) > 1e-9]
+
+
+def outcome(parts: list[Part], end: datetime, spot: float) -> dict:
+    """Best, worst and breakevens at `end`. None = no limit on that side."""
+    legs = net([x for p in parts for x in p.legs])
+    if not legs:       # everything is closed: what is made is made
+        y = sum(p.pnl(spot, end) for p in parts)
+        return {"max_gain": y, "max_loss": min(y, 0.0), "breakevens": [], "legs": []}
+    f = lambda s: sum(p.pnl(s, end) for p in parts)  # noqa: E731
+    ks = sorted({x["strike"] for x in legs})
+    hi = max(3.0 * spot, 1.5 * ks[-1])
+    xs = sorted({0.01 * spot, *ks, *(spot * (0.02 + 0.01 * i) for i in range(200)), hi})
+    ys = [f(x) for x in xs]
+    up = sum(x["qty"] for x in legs if x["right"] == "C")
+    bes, over = [], lambda y: y > -0.5       # noqa: E731  half a dollar is rounding, not a loss
+    for a, b, ya, yb in zip(xs, xs[1:], ys, ys[1:]):
+        if over(ya) == over(yb):
+            continue
+        for _ in range(40):
+            m = (a + b) / 2
+            a, b = (m, b) if over(f(m)) == over(ya) else (a, m)
+        bes.append(round((a + b) / 2, 2))
+    return {"max_gain": None if up > 1e-9 else max(ys), "max_loss": None if up < -1e-9 else min(min(ys), 0.0), "breakevens": bes, "legs": legs}
+
+
+def odds(parts: list[Part], end: datetime, spot: float, iv: float, now: datetime, floor: float | None) -> dict:
+    """How often it ends above zero, and at (almost) its worst, if the price spreads the way its options say it will."""
+    sig = iv * math.sqrt(max((end.timestamp() - now.timestamp()) / M.YEAR_S, 0.0))
+    ys = [sum(p.pnl(spot * math.exp(sig * z - sig * sig / 2), end) for p in parts) for z in _Z]
+    tw = sum(_W)
+    return {"pop": sum(w for y, w in zip(ys, _W) if y > 0) / tw,
+            "p_worst": None if not floor else sum(w for y, w in zip(ys, _W) if y <= 0.95 * floor) / tw}
+
+
+def graph(tid: str, parts: list[Part], end: datetime, spot: float, now: datetime, rng: float, days: float, dv: float, label: dict) -> dict:
+    """One view in the shape every risk graph of the hub is drawn from (risk/graph.trade_graph): five lines to `end`."""
+    xs = [-rng + 2 * rng * i / (POINTS - 1) for i in range(POINTS)]
+    levels = [spot * (1 + x) for x in xs]
+    line = lambda at: [sum(p.pnl(s, at, dv) for p in parts) for s in levels]  # noqa: E731
+    worst = lambda ys: {"pnl": min(ys), "move": xs[ys.index(min(ys))]}  # noqa: E731
+    left = max((end - now).total_seconds() / 86400, 0.0)
+    steps = []
+    for d in [*sorted({round(left * i / 4) for i in range(4)}), None]:
+        ys = line(end if d is None else min(now + timedelta(days=d), end))
+        steps.append({"label": "Expiry" if d is None else f"T+{d}", "days": round(left, 1) if d is None else d, "ys": ys, "worst": worst(ys)})
+    at = min(now + timedelta(days=days), end)
+    curves = {"today": line(now), "dated": line(at), "expiry": steps[-1]["ys"]}
+    legs = net([x for p in parts for x in p.legs])
+    return {"id": tid, "status": "ok", "model": True, "xs": xs, "levels": levels, "spot": spot, "steps": steps, **curves, "worst": {k: worst(v) for k, v in curves.items()},
+            "at": at.isoformat(), "greeks": greeks(parts, spot, now),
+            "trade": {"id": tid, **label, "spot": spot, "margin": None, "pnl_now": sum(p.pnl(spot, now) for p in parts), "first_exp": end.isoformat(), "legs": [
+                {"qty": x["qty"], "strike": x["strike"], "right": x["right"], "expiry": x["expiry"]} for x in legs]}}
+
+
+def greeks(parts: list[Part], spot: float, now: datetime) -> dict:
+    h, f = spot * 0.001, lambda s, at=now, dv=0.0: sum(M.value({"legs": p.legs}, s, at, dv) for p in parts)
+    v0, up, dn = f(spot), f(spot + h), f(spot - h)
+    return {"delta": (up - dn) / (2 * h), "gamma": (up - 2 * v0 + dn) / (h * h), "theta": f(spot, now + M.DAY) - v0, "vega": f(spot, now, 0.01) - v0,
+            "dollar_delta_1pct": (up - dn) / (2 * h) * spot * 0.01}
+
+
+def table(parts: list[Part], end: datetime, spot: float, now: datetime, step: float, dv: float) -> dict:
+    """P&L by price (down) and date (across): eleven prices, `step` of the price apart, and up to six dates."""
+    left = max((end - now).total_seconds() / 86400, 0.0)
+    days = sorted({round(left * i / 5) for i in range(5)})
+    at = [min(now + timedelta(days=d), end) for d in days] + [end]
+    moves = [round(step * i, 6) for i in range(5, -6, -1)]
+    return {"moves": moves, "prices": [round(spot * (1 + m), 2) for m in moves],
+            "dates": [clock.us_date(x).isoformat() for x in at], "days": [*days, None],
+            "cells": [[round(sum(p.pnl(spot * (1 + m), x, dv) for p in parts)) for x in at] for m in moves]}
+
+
+def reach(chain: dict, scenarios: list[list[dict]], end: datetime, now: datetime) -> float:
+    """How far left and right the graph goes: two expected moves and every strike, between 5% and 60%."""
+    spot, iv = chain["spot"], chain["iv"] or 0.3
+    em = 2.2 * iv * math.sqrt(max((end.timestamp() - now.timestamp()) / M.YEAR_S, 1 / 365))
+    far = max((abs(x["strike"] / spot - 1) for legs in scenarios for x in legs), default=0.0) * 1.15
+    return round(min(max(em, far, 0.05), 0.6), 3)
+
+
+def fill(legs: list[dict]) -> dict:
+    """What it costs per share at the mid, and buying at the ask and selling at the bid. + is paid, − is received."""
+    mid = sum(x["qty"] * x["open_price"] for x in legs)
+    two = all(x["mark"]["bid"] is not None and x["mark"]["ask"] is not None for x in legs)
+    nat = sum(x["qty"] * (x["mark"]["ask"] if x["qty"] > 0 else x["mark"]["bid"]) for x in legs) if two else None
+    return {"mid": round(mid, 2), "natural": None if nat is None else round(nat, 2), "slip": None if nat is None else round(M.MULT * (nat - mid))}
+
+
+def capital(legs: list[dict], max_loss: float | None) -> tuple[float | None, str]:
+    """(US$ the trade ties up, how that was worked out). IBKR's own margin is only known once the order is in TWS."""
+    if len(legs) == 1 and legs[0]["right"] == "P" and legs[0]["qty"] < 0:
+        return -legs[0]["qty"] * M.MULT * legs[0]["strike"], "cash to buy the shares (a margin account ties up less)"
+    if max_loss is None:
+        return None, "nothing caps its loss: TWS shows the margin"
+    return (-max_loss if max_loss < -1 else None), "the most it can lose"

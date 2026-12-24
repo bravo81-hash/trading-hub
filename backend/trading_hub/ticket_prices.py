@@ -74,6 +74,7 @@ def _index(st, sym: str, keys: list[tuple]) -> dict:
                   for r in rows}
         if keys and all(k in quoted for k in keys):
             hits.append({**_found("tws", _iso(ts), "TWS chain", keys, quoted), "max_min": clock.QUOTE_MAX_MIN})
+    hits += _modeled(st, sym, keys)
     return _newest(hits, "the hub has no TWS quotes for these legs (model prices, or no chain fetched yet)")
 
 
@@ -99,7 +100,24 @@ def _stock(st, sym: str, keys: list[tuple]) -> dict:
         if keys and all(k in quoted and quoted[k]["mid"] is not None for k in keys):
             kind = c["source"]
             hits.append(_found(kind, _iso(c["fetched_at"]), {"tws": "TWS chain", "yahoo": "Yahoo chain (delayed: check the limit in TWS)", "demo": "Demo prices"}[kind], keys, quoted))
+    hits += _modeled(st, sym, keys)
     return _newest(hits, f"the hub has no quotes for these {sym} legs: check the ticker or run Find ideas again")
+
+
+NAMES = {"tws": "TWS chain", "yahoo": "Yahoo chain (delayed: check the limit in TWS)", "demo": "Demo prices"}
+
+
+def _modeled(st, sym: str, keys: list[tuple]) -> list[dict]:
+    """The modeler's reading of this ticker (modeler/chain.py). Its prices are read a few at a time, so the oldest leg is the
+    time of them all."""
+    c = ((st.extras.get("stocks") or {}).get("models") or {}).get(sym)
+    if not c or not keys:
+        return []
+    quoted = {(str(q["cls"] or sym).upper(), _exp(e), right, round(float(k), 2)): q for (e, k, right), q in list(c["quotes"].items())}
+    if any(k not in quoted or quoted[k]["mid"] is None for k in keys):
+        return []
+    oldest = min((_iso(quoted[k]["ts"]) for k in keys), key=lambda t: datetime.fromisoformat(t))
+    return [{**_found(c["source"], oldest, NAMES[c["source"]], keys, quoted), "max_min": clock.QUOTE_MAX_MIN}]
 
 
 def _marks(st, sym: str, account: str, keys: list[tuple]) -> dict:

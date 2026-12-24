@@ -11,7 +11,7 @@ Update the row when he decides; don't add a second one.
 | The ZEBRA card stays, though with his real commission it only breaks even at a normal bid-ask | PR 138 | Pending | Shown, with that result as the card's first note |
 | The new layout as a whole, on PC and phone | PR 136 | Pending. He asked for it ("Pick the best from all these and yours and then build it", 23 Dec 2026) and had it merged; he has not said yet whether it works for him. It stood here as accepted for a day, against the rule above | Today, Book, Ideas, Review |
 | The first area is called "Today", not "Now" | PR 136 | Pending | "Today" |
-| The old Desk page (`/desk`) stays | PR 136 | Pending | Still there; nothing new is built on it |
+| The old Desk page (`/desk`) stays | PR 136 | Pending. Its menu link was lost in PR 136; he asked where it went on 24 Dec 2026, so it is back | Ideas → Modeler → Study desk. It uses its own prices, not the hub's |
 | All layout steps in one pull request | PR 136 | Pending | Done that way. Claude's threads have one branch each |
 | A close may go out on old or model prices, with a warning | PR 133 | Pending | Warned, never refused. Refusing could trap you in a trade |
 | With the market shut, a new trade may be staged on last session's closing prices | PR 133 | Pending | Allowed; the ticket shows the time of the prices |
@@ -33,3 +33,8 @@ Update the row when he decides; don't add a second one.
 | A kept value that is looser waits for the next US session; a tighter one applies now | 11 Nov 2026, kept 24 Dec 2026 | Pending for the new page | Same rule as before, said beside the Keep button |
 | What a "bad result" is: A14 28% of margin (measured), a card with a stop 1.4 times it, a bare short put its stock 20% lower, anything else all it can lose | 24 Dec 2026 | Pending. Only the A14 share is measured, the rest is judgement | The A14 share is a value he can change on the page |
 | A roll goes to Stage as one order, never more lots than he holds | 24 Dec 2026 | Pending | Stocks and ETFs. TWS may fill it as one combo only |
+| Each trade gets its whole plan before it is sent, for index and stock strategies | 24 Dec 2026 | **Accepted** 24 Dec 2026 ("I want that whole trade plan defined at the start and that's for index as well as stocks with all the strategies we have in the app") | Saved with the ticket, checked every day after |
+| New features are drawn, not only written | 24 Dec 2026 | **Accepted** 24 Dec 2026 ("make this and any other features I ever ask very visually informative as best as possible") | A picture first, words in the tooltip |
+| A structure the hub has no rule for gets a general guide: half of the most it can make, half of the most it can lose, out with 21 days left | 24 Dec 2026 | Pending. Judgement, not tested | Marked "General guide"; he can type his own numbers |
+| His own target, stop or date on a trade takes the place of the hub's on every page | 24 Dec 2026 | Pending | Marked "yours". An empty box is the hub's number again |
+| "How it ends" is a simulation from today's option prices, with no trend | 24 Dec 2026 | Pending | Said in its tooltip. It is not a test and shows no edge |

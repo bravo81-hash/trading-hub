@@ -8,6 +8,7 @@ import { HeldLevels, HeldTop } from "../stocks/Exits";
 import { TradeStand } from "../stocks/TradeStand";
 import type { J } from "../market/data";
 import { Foot, useToday, type Q } from "./ctx";
+import { goWith } from "../../ui/route";
 import { useStepKeys } from "./keys";
 import { stockKey } from "./list";
 
@@ -34,6 +35,7 @@ export function Stock({ q, t, log }: { q: Q; t: string; log: J[] }) {
       </div>}
       <Foot>
         <Decide was={was} note={note} setNote={setNote} put={put} />
+        {on !== "stock" && <button className="btn" onClick={() => goWith("risk", "manage", { id: on as string, v: "plan" })} title="Every rule of this trade on one page: how near each one is, and the dates to come">Whole plan</button>}
         <button className="btn" onClick={() => go(`stocks/ticker?t=${encodeURIComponent(t)}`)}>Everything on {t}</button>
         {err && <span className="dn">{err}</span>}
       </Foot>

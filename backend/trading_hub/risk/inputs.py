@@ -18,6 +18,7 @@ Shape (all optional except trades):
 from __future__ import annotations
 
 import json
+import logging
 import re
 from pathlib import Path
 
@@ -25,6 +26,7 @@ from trading_hub import config
 
 from .model import normalise
 
+log = logging.getLogger(__name__)
 ACCOUNT_ID = re.compile(r"\b(?:DU|DF|U|F)\d{5,}\b")  # IBKR account numbers: never past this point
 
 
@@ -38,9 +40,19 @@ def validate(data: dict) -> dict:
     return {**data, "trades": [normalise(t) for t in data["trades"]]}
 
 
+def _own_plans(st, data: dict) -> None:
+    """His own plan values on each trade (tradeplan/store.py). An extra: the marks never wait for it."""
+    try:
+        from trading_hub.tradeplan import store
+        store.attach(st, data)
+    except Exception:  # noqa: BLE001
+        log.warning("trade plans not attached", exc_info=True)
+
+
 def set_inputs(st, data: dict) -> dict:
     """Store new inputs for every C3 view and mark the marks source fresh."""
     v = validate(data)
+    _own_plans(st, v)
     st.extras["risk_inputs"] = v
     st.fresh.ok("risk_marks", v.get("source"))
     return v
@@ -64,5 +76,6 @@ def current(st) -> dict | None:
         for lg in t.get("legs") or []:
             if isinstance(lg.get("mark"), dict) and lg["mark"].get("quote") in (None, "live"):
                 lg["mark"]["quote"] = "demo"
+    _own_plans(st, v)
     st.extras["risk_inputs"] = v
     return v

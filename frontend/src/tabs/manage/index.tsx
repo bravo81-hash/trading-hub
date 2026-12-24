@@ -1,6 +1,6 @@
 // Book › Manage: every open trade on the left, sorted by what needs doing, and the chosen one's hold / roll / close board.
 import { useEffect, useMemo } from "react";
-import { Banner, Missing, Pill, useSorted, type Column } from "../../ui/components";
+import { Banner, ITabs, Missing, Pill, useSorted, type Column } from "../../ui/components";
 import { day, pct, pnl0, signClass } from "../../ui/fmt";
 import { usePick } from "../../ui/pickbar";
 import { Pager, useRows } from "../../ui/pagelist";
@@ -8,6 +8,7 @@ import { goWith, useRoute } from "../../ui/route";
 import { useHub } from "../../shell/context";
 import { useNavCounts } from "../../shell/navSlot";
 import { useGet } from "../market/data";
+import { TradePlan } from "../plan/PlanView";
 import { ManageBoard } from "./Board";
 import type { Row } from "./logic";
 
@@ -24,6 +25,7 @@ export default function ManageView() {
   const pick = usePick(mine, (r) => ({ name: r.name, ticker: r.underlying, strategy: r.strategy ?? r.shape, expiries: r.expiries }), true);
   const s = useSorted(COLS, pick.rows), rows = s.rows ?? [];
   // ?t=PANW (a link from a stock) opens that name's most urgent trade
+  const plan = params.v === "plan";
   const byTicker = params.t ? mine?.find((r) => r.underlying === params.t.toUpperCase()) : undefined;
   const cur = mine?.find((r) => r.id === params.id) ?? byTicker ?? rows[0] ?? null;
   const { ref, n, page, setPage } = useRows(rows.length, 46, rows.findIndex((r) => r.id === cur?.id));
@@ -37,7 +39,7 @@ export default function ManageView() {
         <div className="mgp-sort">{COLS.map((c) => <button key={c.key} className={`th-sort ${s.at?.key === c.key ? "on" : ""}`} onClick={() => s.click(c.key)}>{c.label}<i>{s.at?.key === c.key ? (s.at.desc ? "▼" : "▲") : ""}</i></button>)}</div>
         <div className="mgp-rows" ref={ref}>
           {rows.slice(page * n, (page + 1) * n).map((r) => (
-            <button key={r.id} className={`mgp-row ${r.id === cur?.id ? "on" : ""}`} aria-current={r.id === cur?.id} title={`${r.name}\n${r.do.why}`} onClick={() => goWith("risk", "manage", { id: r.id })}>
+            <button key={r.id} className={`mgp-row ${r.id === cur?.id ? "on" : ""}`} aria-current={r.id === cur?.id} title={`${r.name}\n${r.do.why}`} onClick={() => goWith("risk", "manage", { id: r.id, ...(plan && { v: "plan" }) })}>
               <span className="l1"><b>{r.underlying}</b><span className="nm">{r.name}</span><Pill tone={r.do.tone}>{r.do.label}</Pill></span>
               <span className="l2 num"><span className="muted">{account === "All" ? `${r.account} · ` : ""}{day(r.expiry)?.replace(/^\w+\s/, "")} · {r.dte}d</span>
                 <span className={signClass(r.pnl)}>{pnl0(r.pnl) ?? <Missing why={r.why_no_pnl ?? "not priced"} />}{r.pnl_pct != null && <span className="muted"> {pct(r.pnl_pct, true, 0)}</span>}</span></span>
@@ -46,7 +48,11 @@ export default function ManageView() {
         </div>
         <Pager total={rows.length} n={n} page={page} setPage={setPage} />
       </aside>
-      {cur ? <ManageBoard key={cur.id} id={cur.id} /> : <div className="panel muted">Pick a trade.</div>}
+      {cur ? <div className="mgp-main">
+        <div className="mgp-tabs"><ITabs items={[{ id: "do", label: "Hold, roll or close" }, { id: "plan", label: "Trade plan" }]} value={plan ? "plan" : "do"} onChange={(v) => goWith("risk", "manage", { id: cur.id, ...(v === "plan" && { v }) })} />
+          <span className="muted clip1">{cur.name} · {cur.account}</span><span className="spacer" />
+          <button className="btn" onClick={() => goWith("model", "trade", { t: cur.underlying, base: cur.id })} title="Open it in the Modeler: change legs and see existing, modeled and combined on one graph">Model a change →</button></div>
+        {plan ? <TradePlan key={cur.id} id={cur.id} /> : <ManageBoard key={cur.id} id={cur.id} />}</div> : <div className="panel muted">Pick a trade.</div>}
     </div>
   );
 }

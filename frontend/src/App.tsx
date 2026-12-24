@@ -19,6 +19,7 @@ const PAGES: Record<string, React.LazyExoticComponent<() => JSX.Element>> = {
   market: lazy(() => import("./tabs/market")),
   index: lazy(() => import("./tabs/index")),
   stocks: lazy(() => import("./tabs/stocks")),
+  model: lazy(() => import("./tabs/model")),
   review: lazy(() => import("./tabs/review")),
   system: lazy(() => import("./tabs/system")),
   kit: lazy(() => import("./tabs/kit")),

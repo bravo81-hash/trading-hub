@@ -2,6 +2,7 @@
 // Nothing here places an order: a confirmed ticket is staged by the separate staging process (client 77),
 // always with transmit off.
 import { useEffect, useState } from "react";
+import { SavedPlan } from "../plan/Draft";
 import { postJSON } from "../../ui/api";
 import { Banner, Column, Panel, Pill, Tile, Tone } from "../../ui/components";
 import { FitTable } from "../../ui/fit";
@@ -92,6 +93,7 @@ export function Ticket({ first, done }: { first: J; done: () => void }) {
           <Legs legs={c.legs} />
         </div>
       ))}
+      {!t.closing && !t.rolling && <SavedPlan id={t.id} />}
       {t.prices && <p className="muted" title="The quotes the limits came from. A new trade can't be confirmed on old ones.">Prices: {t.prices.text}</p>}
       {t.prices?.weak?.length > 0 && <WeakLegs weak={t.prices.weak} />}
       {t.checks && <p className={t.checks.status === "live" ? "muted" : "dn"}>{t.closing || t.rolling ? "Holdings" : "Leg clash"} {t.checks.status === "live" ? "checked against IBKR" : "not checked against live IBKR positions"}: {t.checks.summary}{t.checks.flags?.length ? ` · ${t.checks.flags.join("; ")}` : ""}</p>}
