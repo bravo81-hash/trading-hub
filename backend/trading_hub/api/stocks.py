@@ -10,6 +10,7 @@ import json
 import logging
 import threading
 import time
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -602,6 +603,24 @@ def _bounce_iv(S, store):
     return iv_for
 
 
+def _dip_bars(S, store, frames: dict, kept: dict) -> tuple[dict, dict]:
+    """Each ETF's bars and when its newest one was read. TWS's last bars stand in where the saved ones are from earlier, so
+    the phone copy, which asks TWS nothing, gives the same answer as the page."""
+    import pandas as pd
+    out, read = dict(frames), {}
+    for t, df in frames.items():
+        if df is None or not len(df):
+            continue
+        at = next((D.fetched_at(S, src, t) for src in ("yfinance", "tws") if (c := D.read_cache(S, src, t)) is not None and len(c)), None)
+        at = at or (D.stored_at(store, t) if store is not None else None)
+        read[t] = datetime.fromtimestamp(at, UTC) if at else None
+        if t in kept and (read[t] is None or kept[t][1] > read[t]):
+            rows, when = kept[t]
+            if rows.index[0] <= df.index[-1] <= rows.index[-1]:
+                out[t], read[t] = pd.concat([df[df.index < rows.index[0]], rows]), when
+    return out, read
+
+
 @router.get("/bounce")
 async def get_bounce(live: bool = Query(True)) -> dict:
     """Triple oversold bounce on SPY/QQQ/IWM: today's four tests, the open virtual trade, and a model-priced call debit
@@ -634,13 +653,15 @@ async def get_bounce(live: bool = Query(True)) -> dict:
                                     index=[pd.Timestamp(b["date"]) for b in new])
                 frames[t] = pd.concat([df[df.index < rows.index[0]], rows])
                 live_set.add(t)
+                st.extras.setdefault("bounce_bars", {})[t] = (rows, datetime.now(UTC))      # what TWS said last, for a reader that asks it nothing
     elif live:
         notes.append("TWS not connected: decided on the last saved close, not today's forming bar")
     cfg = (S.get("bounce") or {}) if isinstance(S.get("bounce"), dict) else {}
     out = bounce.build(frames.get, _bounce_iv(S, store), nav_usd=macro.nav_usd(st.extras.get("risk")),
                        risk_pct=float(cfg.get("risk_pct", 3.0)), live=live_set)
     out["notes"] = notes
-    out["dips"] = dips.build(frames.get, st.extras.get("risk"), size=dips.size_cfg(cfg))
+    dip_frames, read_at = _dip_bars(S, store, frames, st.extras.get("bounce_bars") or {})
+    out["dips"] = dips.build(dip_frames.get, st.extras.get("risk"), size=dips.size_cfg(cfg), read_at=read_at)
     return SV.jsonable(out)
 
 

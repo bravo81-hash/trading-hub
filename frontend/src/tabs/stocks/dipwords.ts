@@ -19,6 +19,14 @@ const ORDER = new Set(["buy", "add", "sell"]);
 /** Orders still in time for the open they are meant for. */
 export const dipsDue = (b: { dips?: Dips } | null | undefined): DipRow[] => (b?.dips?.rows ?? []).filter((r) => r.status === "ok" && ORDER.has(r.action ?? "") && !r.passed);
 
+const SESSION_MS = 6.5 * 3600e3;
+/** The answer as it stands at `at`. The phone may read a copy hours later: an order whose open has passed is history, and once
+ *  that day has closed too (`over`) the hub has a newer answer that this copy doesn't hold. */
+export function dipAt(r: DipRow, at: number): DipRow & { over: boolean } {
+  const open = Date.parse(r.due?.iso ?? "");
+  return { ...r, passed: Number.isNaN(open) ? !!r.passed : at >= open, over: !Number.isNaN(open) && at >= open + SESSION_MS };
+}
+
 /** "Tue 29 Dec 01:30": the open in Melbourne. */
 export const opensAt = (d?: Due | null) => (d?.mel ?? "").replace(/ MEL$/, "") || "—";
 

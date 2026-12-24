@@ -46,6 +46,8 @@ Dividend-adjusted Yahoo daily bars to 3 Dec 2026, filled at the next open, 0.05%
 
 - Ideas → Stocks → **Bounce → Every dip**: one card per ETF with the order, the chart and the shares per account.
 - Today lists an order until the open it is for. The phone alert goes out once after the US close.
-- Old bars or a missing day give no answer. The forming day is shown as a hint only.
+- Phone: Ideas → **Dips** and the To do list, view only. An order leaves the list when its open has passed, however old the
+  copy is, and a copy older than that day says so.
+- Old bars, a missing day or a bar read before its day had closed give no answer. The forming day is shown as a hint only.
 - "Won" and "average" on the cards count all the money in a trade, on the bars the hub holds, so they differ from the table.
 - TradingView: `docs/tradingview/index-dip-buy.pine`.

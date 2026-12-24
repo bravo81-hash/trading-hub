@@ -93,6 +93,32 @@ def test_old_or_broken_bars_give_no_answer():
     assert D.view("SPY", blank, now=AFTER)["status"] == "old"
 
 
+def test_a_bar_read_before_its_close_is_never_the_answer():
+    df = bars(dipped(2))
+    early = datetime(2026, 12, 23, 15, 50, tzinfo=ET)                     # saved in the last minutes, looked at in the evening
+    v = D.view("SPY", df, now=AFTER, read_at=early)
+    assert v["status"] == "old" and v["action"] is None
+    assert D.view("SPY", df, now=AFTER, read_at=AFTER)["action"] == "buy"
+
+
+def test_the_phone_copy_uses_the_bars_tws_sent_last(monkeypatch):
+    from trading_hub.api import stocks as api
+    from trading_hub.phone import payload
+    from trading_hub.stocks import data
+    df = bars(dipped(2))
+    monkeypatch.setattr(data, "read_cache", lambda S, src, t: df.iloc[:-1] if src == "yfinance" else None)
+    monkeypatch.setattr(data, "fetched_at", lambda S, src, t: datetime(2026, 12, 23, 10, 0, tzinfo=ET).timestamp())
+    saved = {t: df.iloc[:-1] for t in B.TICKERS}
+    got, read = api._dip_bars({}, None, saved, {"SPY": (df.iloc[-2:], AFTER)})
+    assert got["SPY"].equals(df) and read["SPY"] == AFTER and got["QQQ"] is saved["QQQ"]
+    view = D.build(got.get, RISK, now=AFTER, read_at=read)
+    assert [r["status"] for r in view["rows"]] == ["ok", "old", "old"]
+    copy = payload._dips({"stocks/bounce?live=false": {"dips": view}})
+    spy = copy["rows"][0]
+    assert spy["action"] == "buy" and spy["due"]["iso"].startswith("2026-12-24T09:30") and len(spy["chart"]["t"]) == len(spy["chart"]["c"]) == 40
+    assert copy["rows"][1]["why"] and payload._dips({}) is None and "stocks/bounce?live=false" in payload.PATHS
+
+
 def test_shares_per_account_and_the_cash_account_shares_its_cash():
     df = bars(dipped(2))
     out = D.build(lambda t: df, RISK, now=AFTER)

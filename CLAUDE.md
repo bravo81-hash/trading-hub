@@ -5,6 +5,7 @@ Read `docs/HANDOFF.md` first, every session. The agreed design is `docs/PROPOSAL
 ## Process
 - Claude and Grok each build their own chunks (owners in `docs/HANDOFF.md`, "Phase 3 build plan") and review each other's PRs, including the style checklist there. Bhavik decides. One chunk = one branch + one pull request. The PR lists the feature IDs and BUG-n it ticks.
 - Don't change the four original apps. They keep running until Positions and Risk match for a full week.
+- Anything built into the hub goes on the phone companion (`backend/trading_hub/phone/`, `frontend/src/phone/`) in the same PR where it makes sense there. The phone stays view only.
 - Bugs from `docs/FEATURES.md` section 6 are fixed in the chunk that ports that code.
 
 ## Non-negotiables

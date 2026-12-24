@@ -45,11 +45,18 @@ def entries(ind: pd.DataFrame, rules: dict | None = None) -> pd.Series:
     return (e & ind["rising50"] if R["use_slope"] else e).fillna(False)
 
 
-def finished(df: pd.DataFrame, now: datetime | None = None) -> pd.DataFrame:
-    """The bars of sessions that have closed. A bar without a close is no bar."""
+def finished(df: pd.DataFrame, now: datetime | None = None, read_at: datetime | None = None) -> pd.DataFrame:
+    """The bars of sessions that have closed. A bar without a close is no bar, and one that was read before its day had
+    closed (`read_at`) is still the forming one, however late it is now."""
     last = nyse.last_completed_session(clock.now_et(now))
     df = df[df["Close"].notna()]
-    return df[[pd.Timestamp(t).date() <= last for t in df.index]] if len(df) and pd.Timestamp(df.index[-1]).date() > last else df
+    if len(df) and pd.Timestamp(df.index[-1]).date() > last:
+        df = df[[pd.Timestamp(t).date() <= last for t in df.index]]
+    if len(df) and read_at is not None:
+        close = nyse.session_close(pd.Timestamp(df.index[-1]).date())
+        if close is not None and read_at < close:
+            df = df.iloc[:-1]
+    return df
 
 
 def walk(ind: pd.DataFrame, rules: dict | None = None) -> tuple[list[dict], dict]:
@@ -140,15 +147,15 @@ def _missing(ticker: str, why: str, status: str = "missing") -> dict:
     return {"ticker": ticker, "status": status, "why": why, "action": None}
 
 
-def view(ticker: str, df: pd.DataFrame | None, *, size: dict | None = None, now: datetime | None = None) -> dict:
+def view(ticker: str, df: pd.DataFrame | None, *, size: dict | None = None, now: datetime | None = None, read_at: datetime | None = None) -> dict:
     R, Z, now = B.RULES, {**SIZE, **(size or {})}, clock.now_et(now)
-    done = None if df is None else finished(df, now)
+    done = None if df is None else finished(df, now, read_at)
     if done is None or len(done) < R["trend_len"] + 5:
         return _missing(ticker, f"Need {R['trend_len'] + 5}+ daily bars for {ticker}: press Refresh data.")
     as_of = pd.Timestamp(done.index[-1]).date()
     behind = clock.sessions_behind(as_of, now)
     if behind:
-        return {**_missing(ticker, f"The newest bar is {behind} session{'s' if behind > 1 else ''} old, so there is no answer for the next open. Press Refresh data.", "old"), "as_of": as_of.isoformat()}
+        return {**_missing(ticker, f"The newest finished bar is {behind} session{'s' if behind > 1 else ''} old, so there is no answer for the next open. Press Refresh data.", "old"), "as_of": as_of.isoformat()}
     first = pd.Timestamp(done.index[-CHECK_BARS]).date()
     if nyse.trading_days_between(first, as_of) != CHECK_BARS - 1:
         return {**_missing(ticker, "A day is missing in the newest bars, so RSI(2) would be wrong. Press Refresh data.", "old"), "as_of": as_of.isoformat()}
@@ -197,10 +204,10 @@ def view(ticker: str, df: pd.DataFrame | None, *, size: dict | None = None, now:
     return out
 
 
-def build(get, risk: dict | None, *, size: dict | None = None, now: datetime | None = None) -> dict:
-    """get(sym) -> daily OHLC bars (a forming one may be the last) or None."""
+def build(get, risk: dict | None, *, size: dict | None = None, now: datetime | None = None, read_at: dict | None = None) -> dict:
+    """get(sym) -> daily OHLC bars (a forming one may be the last) or None. read_at: when each ETF's newest bar was read."""
     accts, Z = accounts(risk), {**SIZE, **(size or {})}
-    rows = [view(t, get(t), size=Z, now=now) for t in B.TICKERS]
+    rows = [view(t, get(t), size=Z, now=now, read_at=(read_at or {}).get(t)) for t in B.TICKERS]
     ok = [r for r in rows if r["status"] == "ok"]
     orders = [r for r in ok if r["action"] in ("buy", "add")]
     for r in orders:
