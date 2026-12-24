@@ -152,8 +152,17 @@ def test_a_copy_without_the_new_views_leaves_them_empty_not_zero():
     assert x["whole"] is None and x["story"] is None and x["ideas"] is None and d["stress"]["trades"] == [] and d["limits"]["accounts"] == []
 
 
+def test_the_phone_says_which_closing_orders_wait_and_when_that_is_unknown():
+    row = {"risk/trades": {"trades": [{"id": "MGN:1", "status": "ok", "trade": {"id": "MGN:1", "name": "x"}}]}}
+    o = {"side": "BUY", "type": "LMT", "price": 1.0, "units": 1, "tif": "GTC", "working": True, "role": "target", "usd": 100.0, "permId": 987}
+    of = lambda read, orders: payload.shape({**row, "exits": {"trades": [{"id": "MGN:1", "cover": None, "orders": orders}], "read": read}})["trades"][0]["waiting"]  # noqa: E731
+    a, b = of({"status": "ok"}, [o]), of({"status": "missing", "why": "TWS timed out"}, [])
+    assert a["known"] and a["orders"][0]["usd"] == 100 and "permId" not in a["orders"][0]
+    assert not b["known"] and b["why"] == "TWS timed out" and payload.shape(row)["trades"][0]["waiting"] is None
+
+
 def test_what_reads_the_account_is_marked_as_such():
-    new = {"plan", "plan/odds", "story/open", "ahead", "risk/stress", "risk/stress/past", "risk/limits"}
+    new = {"plan", "plan/odds", "story/open", "ahead", "exits", "risk/stress", "risk/stress/past", "risk/limits"}
     assert new <= set(payload.PATHS) and new <= set(payload.TWS_FED)      # so an old reading says it is old
 
 

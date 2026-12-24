@@ -8,11 +8,12 @@ import type { Tone } from "../../ui/components";
 import { num, pct, pnl, signClass } from "../../ui/fmt";
 import { go, goWith } from "../../ui/route";
 import { useHub } from "../../shell/context";
-import type { J } from "../market/data";
+import { useGet, type J } from "../market/data";
 import { State } from "../risk/trades/common";
 import { Meta, TradeGraph, useRisk } from "../risk/trades/data";
 import { CloseToStage } from "../risk/trades/CloseToStage";
 import { Graph } from "../risk/trades/TradeGraph";
+import { detail, words, type Exits } from "../risk/trades/exits";
 import { EditPlan } from "../risk/trades/Plans";
 import { RatioPill, type IvRatio } from "../risk/trades/TimeSpreads";
 import { Foot, useToday, type Q } from "./ctx";
@@ -102,6 +103,7 @@ function Work({ r, warn }: { r: J; warn: ReactNode }) {
           <div style={{ fontSize: 12.5 }}>{p.why}</div>{p.how && <div className="note" style={{ marginTop: 4 }}>{p.how}</div>}</div>
         <div className="panel" style={{ flex: "0 0 auto" }}>
           <div className="ph"><h3>TWS order</h3>{text && <a style={{ fontSize: 11.5 }} onClick={() => navigator.clipboard?.writeText(text)}>Copy</a>}</div>
+          {r.id != null && <Waiting id={String(r.id)} tick={refreshTick} />}
           {text ? <TwsText text={text} /> : <Missing why="no target price: a leg has no open price or the trade no margin" />}
         </div>
         {r.id != null && <SpreadRatio id={String(r.id)} tick={refreshTick} />}
@@ -116,6 +118,15 @@ function Work({ r, warn }: { r: J; warn: ReactNode }) {
       </Foot></div>
     </div>
   );
+}
+
+/** Whether a closing order for this trade already waits in TWS (C17), so it isn't typed twice. */
+function Waiting({ id, tick }: { id: string; tick: number }) {
+  const g = useGet("/api/exits", tick), d = g.data as Exits | null, t = d?.status === "ok" ? d.trades.find((x) => x.id === id) : null;
+  if (!d || !t) return g.err ? <div className="td-wait"><Missing why={g.err} /> Orders in TWS unknown</div> : null;
+  if (d.read.status !== "ok") return <div className="td-wait"><Missing why={d.read.why ?? "not read yet"} /> Orders in TWS unknown</div>;
+  const [o, ...more] = t.orders;
+  return <div className={`td-wait ${o && !o.working ? "wa" : ""}`} title={t.orders.map(detail).join("\n\n") || "An order staged but not transmitted doesn't show here"}>{o ? <><i className={`eo-o ${o.working ? "" : "off"}`} /><span className="clip1">Already in TWS: {words(o)}{more.length ? ` +${more.length}` : ""}</span></> : <span className="muted">No closing order in TWS{d.read.old ? " (read a while ago)" : ""}</span>}</div>;
 }
 
 /** Where P&L sits between the stop (or decide line) and the target, % of margin. */

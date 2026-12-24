@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 from trading_hub import config, state
 from trading_hub.api import alerts as alerts_api
 from trading_hub.api import desk as desk_api
+from trading_hub.api import exits as exits_api
 from trading_hub.api import index as index_api
 from trading_hub.api import manage as manage_api
 from trading_hub.api import modeler as modeler_api
@@ -83,6 +84,7 @@ app.include_router(review_api.router)
 app.include_router(risk_trades_api.router)  # C3 Risk trades
 app.include_router(manage_api.router)  # 24 Dec 2026: hold, roll or close one open trade
 app.include_router(plan_api.router)  # 24 Dec 2026: every trade's plan, before and while it is on
+app.include_router(exits_api.router)  # 24 Dec 2026: the orders waiting in TWS beside each open trade, read only
 app.include_router(modeler_api.router)  # 24 Dec 2026: any ticker, trades side by side
 app.include_router(ahead_api.router)  # 24 Dec 2026: ideas for the phone, worked out before the last hour
 app.include_router(story_api.router)  # 24 Dec 2026: what happened to a trade, replayed, and why it made or lost money

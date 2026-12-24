@@ -10,6 +10,7 @@ import { emptyText, et } from "./asof";
 import { Chart, css } from "./chart";
 import type { J } from "./data";
 import { ago, arr, isNum, lots, obj } from "./h";
+import { detail, words, type Order } from "../tabs/risk/trades/exits";
 import { Chip, MISSING, Paged, Pills, Stat } from "./ui";
 
 const STEP_COLORS = ["--blue", "--teal", "--violet", "--amber", "--red"];
@@ -56,6 +57,16 @@ function RiskGraph({ t }: { t: J }) {
 /** The plan as the PC's own drawings want it. The copy holds its rules in one list. */
 export const planOf = (w: J): Plan => ({ ...w, marks: arr(w.marks), exits: arr(w.rules), manage: [], today: et(Date.now()).day, max_gain: null, why_no_prices: null }) as unknown as Plan;
 
+/** The closing order that waits in TWS for this trade, or that there is none. */
+function Waiting({ w }: { w: J | null }) {
+  const [open, setOpen] = useState(false);
+  if (!w) return null;
+  if (!w.known) return <p className="dim tiny one">Orders in TWS unknown: {w.why ?? "not read yet"}</p>;
+  const os: Order[] = arr(w.orders), [o, ...more] = os;
+  return o ? <div className={`twait${o.working ? "" : " off"}`} role="button" onClick={() => setOpen(!open)}><i /><span>{open ? os.map(detail).join("\n\n") : `In TWS: ${words(o)}${more.length ? ` +${more.length}` : ""}`}</span></div>
+    : <p className="dim tiny one">No closing order in TWS.</p>;
+}
+
 /** The plan the PC works by: dates, money, odds, and every rule with where it stands. Tap a rule to read it. */
 function PlanTab({ t, d }: { t: J; d: J }) {
   const w = obj(t.whole), rules: Slim[] = arr(w.rules), o = obj(t.odds);
@@ -69,6 +80,7 @@ function PlanTab({ t, d }: { t: J; d: J }) {
       {w.entered && w.first && <Timeline p={p} />}
       <MoneyLine p={p} pnl={t.pnl_now ?? null} why="no price for every leg" />
       {o.odds ? <OddsBar o={o.odds} /> : o.why && <p className="dim tiny one">How it ends: {o.why}</p>}
+      <Waiting w={t.waiting ?? null} />
       <div className="ppbox" style={{ maxHeight: 48 * rules.length }}><Paged items={rules} rowH={43} gap={5} render={(r, i) => {
         const st = r.state ?? "info", tone = st !== "info" ? TONE[st] : r.kind === "target" ? "--green" : r.hard ? "--red" : "--amber";
         const amount = r.usd != null ? pnl0(r.usd) : r.price != null ? px(r.price) : r.date ? sh(r.date) : null;

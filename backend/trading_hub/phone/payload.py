@@ -18,12 +18,12 @@ PATHS = ["shell", "freshness", "pnl", "risk", "risk/trades", "risk/plans", "risk
          "session/check", "desk/heads", "market/regime", "market/term", "market/readiness", "market/expected",
          "index/pick", "stocks/held-plans", "stocks/ideas", "review/journal", "review/scoreboard", "alerts/tradingview",
          "market/breadth", "market/cross-asset", "strategies", "review/evidence",
-         "plan", "plan/odds", "story/open", "ahead", "risk/stress", "risk/stress/past", "risk/limits"]
+         "plan", "plan/odds", "story/open", "ahead", "exits", "risk/stress", "risk/stress/past", "risk/limits"]
 SLOW = {"review/journal", "review/scoreboard", "stocks/ideas", "market/term", "market/expected", "market/breadth",
         "market/cross-asset", "strategies", "review/evidence"}  # rebuilt hourly
 # Views the hub only has while TWS feeds it; service.keep_last holds their last good reading over a restart.
 TWS_FED = ["risk", "risk/trades", "risk/plans", "risk/book", "risk/book?days=7", "risk/capital", "stocks/held-plans", "pnl",
-           "plan", "plan/odds", "story/open", "ahead", "risk/stress", "risk/stress/past", "risk/limits"]
+           "plan", "plan/odds", "story/open", "ahead", "exits", "risk/stress", "risk/stress/past", "risk/limits"]
 
 # ------------------------------------------------------------------ helpers
 def rnd(x: Any) -> Any:
@@ -182,6 +182,16 @@ def _told(s: dict) -> dict | None:
             "days": [[rnd(v) for v in d] for d in s.get("days") or []]}
 
 
+ORDER = ("side", "type", "price", "trigger", "units", "tif", "until", "working", "when", "role", "opens", "full", "closes", "usd", "also")
+
+
+def _waiting(x: dict, read: dict) -> dict | None:
+    """The orders that wait in TWS to close a trade. None: the hub didn't say; `known` false: TWS's orders couldn't be read."""
+    if not x:
+        return None
+    return {"known": read.get("status") == "ok", **pick(read, "why", "read_at"), "cover": x.get("cover"), "orders": [pick(o, *ORDER) for o in x.get("orders") or []]}
+
+
 AFTER = ("max_gain", "max_loss", "breakevens", "end", "pop", "estimated")
 
 
@@ -197,6 +207,7 @@ def _ideas(a: dict) -> dict | None:
 def _trades(raw):
     whole = {str(p.get("id")): p for p in ok(raw, "plan").get("trades") or [] if isinstance(p, dict)}
     odds, told, ahead = (ok(raw, k).get("trades") or {} for k in ("plan/odds", "story/open", "ahead"))
+    out_, read = {str(x.get("id")): x for x in ok(raw, "exits").get("trades") or [] if isinstance(x, dict)}, ok(raw, "exits").get("read") or {}
     plans = {p.get("id"): p for p in ok(raw, "risk/plans").get("plans") or [] if isinstance(p, dict)}
     out = []
     for x in ok(raw, "risk/trades").get("trades") or []:
@@ -223,7 +234,8 @@ def _trades(raw):
         i = str(out[-1]["id"])
         w = whole.get(i) or {}
         out[-1] |= {"do": pick(w.get("do"), "tone", "label", "why", "rank"), "whole": _whole(w.get("plan")), "why_no_plan": w.get("why_no_plan"),
-                    "odds": pick(odds.get(i), "odds", "why", "target", "stop"), "story": _told(told.get(i)), "ideas": _ideas(ahead.get(i))}
+                    "odds": pick(odds.get(i), "odds", "why", "target", "stop"), "story": _told(told.get(i)), "ideas": _ideas(ahead.get(i)),
+                    "waiting": _waiting(out_.get(i) or {}, read)}
     unpriced = [pick(u, "id", "name", "account", "strategy", "entered", "dit", "why")
                 for u in ok(raw, "risk/plans").get("unpriced") or []]
     return out, unpriced
