@@ -2,12 +2,12 @@
 // A "slope" is US$ made or lost per 1% of the S&P; times 100 it is the US$ of S&P the book acts like.
 export type Item = { id: string; name: string; account: string; underlying: string; beta: number; corr: number | null; soft?: string | null; pnl: number[]; slope: number[] };
 export type Acct = { id: string; smsf: boolean; nav: number | null; excess: number | null };
-export type Put = { strike: number; expiry: string; iv: number; cost: number; pnl: number[]; slope: number[] };
+export type Put = { strike: number; expiry: string; iv: number; iv_day?: string | null; iv_expiry?: string; cost: number; pnl: number[]; slope: number[] };
 export type Trend = { why?: string; on?: boolean; since?: string; avg?: number; line?: number; back?: number; px?: number; asof?: string; hist?: [string, number, number][] };
 export type Curve = { why?: string; on?: boolean; term?: number; asof?: string | null; src?: string | null };
 export type Exposure = {
   status: "ok" | "missing"; why?: string; moves: number[]; spx: number | null; spy: number | null; items: Item[]; accounts: Acct[]; put: Put | null; put_why: string | null;
-  margin: { MES: number; asof: string }; share_margin: number; skipped: { name: string; account: string; why: string }[]; beta_guessed: string[]; triggers: { trend: Trend; curve: Curve }; level: { value: number; own: boolean };
+  margin: { MES: number; asof: string }; share_margin: number; skipped: { name: string; account: string; why: string; size?: boolean }[]; beta_guessed: string[]; triggers: { trend: Trend; curve: Curve }; level: { value: number; own: boolean };
 };
 export type Tool = "MES" | "ES" | "SPY" | "PUT" | "SH";
 export const TOOL: Record<Tool, { label: string; one: string; many: string; tip: string }> = {
@@ -54,6 +54,27 @@ export const cover = (slope: number, u: Unit | null, n: number, j: number): numb
 export const needs = (d: Exposure, t: Tool, u: Unit, n: number, long: boolean): number =>
   t === "MES" ? n * d.margin.MES : t === "ES" ? n * 10 * d.margin.MES : t === "SPY" && long ? n * u.value * d.share_margin : n * u.value;
 
+export type Check = { text: string; more?: string; stop?: boolean };
+/** What to know before trusting a hedge size, the most serious first. `stop`: part of the book isn't in the figures, so the size is wrong. */
+export function checks(d: Exposure, account: string, t: Tool, n: number, long: boolean): Check[] {
+  const items = inView(d.items, account), left = inView(d.skipped, account), place = placeOf(d.accounts, account), u = unit(d, t, long), b = book(items, d.moves.length), out: Check[] = [];
+  const names = (r: { name: string; account: string; why: string }[]) => r.map((s) => `${s.name} (${s.account}): ${s.why}`).join("\n"), j = d.moves.indexOf(0);
+  const gone = left.filter((s) => s.size), other = left.filter((s) => !s.size), soft = items.filter((i) => i.soft), guessed = d.beta_guessed.filter((x) => items.some((i) => i.underlying === x));
+  if (gone.length) out.push({ stop: true, text: `${gone.length} ${gone.length === 1 ? "holding has" : "holdings have"} no price and ${gone.length === 1 ? "is" : "are"} left out, so a size would be wrong`, more: names(gone) });
+  if (n && u) {
+    const need = needs(d, t, u, n, long), c = cover(b.slope[j], u, n, j);
+    if (place && place.excess == null) out.push({ text: `Spare money in ${place.id} isn't known` });
+    else if (place && need > place.excess!) out.push({ text: `Needs more than ${place.id} has spare` });
+    if (c != null && c > 1.1) out.push({ text: `More than the book needs now: it turns you ${long ? "short" : "long"}` });
+    if (place && account === "All") { const rest = [...new Set(items.map((i) => i.account))].filter((a) => a !== place.id); if (rest.length) out.push({ text: `Sits in ${place.id}: a gain there can't cover a loss in ${rest.join(" or ")}` }); }
+    if (t === "PUT" && d.put) out.push({ text: "Put price is the model's, not a quote", more: `Volatility from the SPX options${d.put.iv_day ? ` recorded ${d.put.iv_day}` : ""}${d.put.iv_expiry ? `, expiry ${d.put.iv_expiry}` : ""}. Look at the bid and ask in TWS first.` });
+  }
+  if (soft.length) out.push({ text: `${soft.length} partly guessed`, more: soft.map((i) => `${i.name}: ${i.soft}`).join("\n") });
+  if (guessed.length) out.push({ text: `Moves one for one with the S&P assumed for ${guessed.join(", ")}`, more: "No year of daily prices for them." });
+  if (other.length) out.push({ text: `${other.length} not counted: ${other.map((s) => s.name).join(", ")}`, more: names(other) });
+  return out;
+}
+
 /** How closely a name follows the S&P, so how far a hedge in it can be trusted. The steps are judgement. */
 export const follows = (corr: number | null): "well" | "partly" | "hardly" | "unknown" => (corr == null ? "unknown" : Math.abs(corr) >= 0.7 ? "well" : Math.abs(corr) >= 0.4 ? "partly" : "hardly");
 export type ByName = { u: string; v: number; corr: number | null; n: number };
@@ -80,7 +101,7 @@ export function quarter(today: string): string {
 
 /** The order as he would type it in TWS. The hub sends nothing. */
 export function order(d: Exposure, t: Tool, n: number, long: boolean, today: string): string {
-  if (t === "PUT") { const [y, m, dd] = (d.put?.expiry ?? "--").split("-"); return `BUY ${n} SPY ${Number(dd)} ${["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"][Number(m) - 1]} ${y} ${d.put?.strike} PUT`; }
+  if (t === "PUT") { const [y, m, dd] = (d.put?.expiry ?? "--").split("-"); return `BUY ${n} SPY ${Number(dd)} ${["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"][Number(m) - 1]} ${y} ${d.put?.strike} PUT (model about ${((d.put?.cost ?? 0) / 100).toFixed(2)} each, check the quote)`; }
   if (t === "SH") return `BUY $${(n * 1000).toLocaleString("en-US")} of SH`;
   return `${long ? "SELL" : "BUY"} ${n} ${t}${t === "SPY" ? "" : ` ${quarter(today)}`}`;
 }

@@ -9,7 +9,7 @@ Read-only. The page works out a hedge and writes the order as text; nothing here
 """
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 
 import numpy as np
@@ -26,6 +26,7 @@ STEP = 0.005                                  # exposure is measured half a perc
 MARGIN = {"MES": 3407.0, "asof": "Oct-Dec 2026"}   # IBKR overnight, one micro (brokerchooser.com, updated 15 Dec 2026). An ES is ten of them. TWS's preview has today's
 SHARE_MARGIN = 0.30                           # Reg T: what a margin account must keep behind shares sold short
 PUT_DAYS, PUT_UNDER = (25, 75, 45), 0.95      # a put about 45 days out, 5% under the index
+IV_NEAR, IV_OLD = 15, 5                       # days between the put and the SPX expiry its volatility comes from; sessions that reading may be old
 TREND_N, BAND = 200, 0.01
 LEVEL = 1.5                                   # judgement, not tested
 LEVEL_KEY = "hedge_level"
@@ -43,11 +44,12 @@ def _lines(b: stress.Book) -> tuple[np.ndarray, np.ndarray]:
     return b.change(m, dv=dv), (b.change(m + STEP, dv=dv) - b.change(m - STEP, dv=dv)) / (2 * STEP) / 100
 
 
-def build(data: dict, now: datetime, links: dict[str, tuple[float, float]] | None = None) -> dict:
+def build(data: dict, now: datetime, links: dict[str, tuple[float, float]] | None = None, iv_day: str | None = None) -> dict:
     links = links or {}
     trades, held = stress.whole(data)
     b = stress.Book(trades, now, {u: x[0] for u, x in links.items()}, held=held)
-    left = [*b.skipped, *(data.get("held_out") or [])]
+    shut = {t["id"] for t in trades if t["legs"] and all(lg.get("gone") for lg in t["legs"])}      # IBKR holds none of it: nothing is missing
+    left = [*({**s, "size": s["id"] not in shut} for s in b.skipped), *(data.get("held_out") or [])]      # size: a real part of the book is missing, so a hedge size would be wrong
     margins, navs = data.get("margins") or {}, navs_usd(data.get("margins"))
     accounts = sorted({t["account"] for t in b.trades} | set(navs))
     if not b.trades:
@@ -55,7 +57,7 @@ def build(data: dict, now: datetime, links: dict[str, tuple[float, float]] | Non
     pnl, slope = _lines(b)
     corr = lambda u: 1.0 if u in ("SPX", "SPY", "XSP") else links[u][1] if u in links else None  # noqa: E731
     spx = data.get("spx") if ok(data.get("spx")) else None
-    put, why = _put(data, spx, now)
+    put, why = _put(data, spx, now, iv_day)
     usd = lambda a, k: margins[a][k] / margins[a]["rate"] if a in margins and ok(margins[a].get(k)) and margins[a].get("rate") else None  # noqa: E731
     return {"status": "ok", "model": True, "moves": list(STEPS), "spx": spx, "rut_beta": RUT_BETA,
             "items": [{"id": a["id"], "name": a["name"], "account": a["account"], "underlying": a["underlying"], "beta": a["beta"], "soft": a["soft"], "corr": corr(a["underlying"]),
@@ -65,25 +67,31 @@ def build(data: dict, now: datetime, links: dict[str, tuple[float, float]] | Non
             "put": put, "put_why": why, "margin": MARGIN, "share_margin": SHARE_MARGIN, "skipped": left, "beta_guessed": sorted(set(b.guessed))}
 
 
-def _put(data: dict, spx: float | None, now: datetime) -> tuple[dict | None, str | None]:
-    """One SPY put as a hedge, at the volatility the recorded SPX options have there. No recorded volatility, no price."""
+def _put(data: dict, spx: float | None, now: datetime, iv_day: str | None = None) -> tuple[dict | None, str | None]:
+    """One SPY put as a hedge: a model price at the volatility the recorded SPX options have there, never a quote. No recorded volatility,
+    no price. Its expiry is the standard monthly, which SPY always lists; an SPX weekday expiry need not exist for SPY."""
     smile, today = (data.get("smiles") or {}).get("SPX") or {}, clock.us_date(now)
     lo, hi, mid = PUT_DAYS
-    days = {e: (date(int(e[:4]), int(e[4:6]), int(e[6:8])) - today).days for e in smile}
-    fit = sorted((abs(n - mid), e) for e, n in days.items() if lo <= n <= hi)
-    if not spx or not fit:
-        return None, "no recorded SPX option prices about 45 days out to price it from" if spx else "no SPX price"
+    if not spx:
+        return None, "no SPX price"
+    if iv_day and nyse.trading_days_between(date.fromisoformat(iv_day), today) > IV_OLD:
+        return None, f"the recorded SPX option prices are from {iv_day}: refresh them first"
+    months = {nyse.monthly_settlement(d.year, d.month) for d in (today + timedelta(days=n) for n in range(lo, hi + 1))}
+    exp = min((d for d in months if lo <= (d - today).days <= hi), key=lambda d: abs((d - today).days - mid))
+    fit = sorted((abs((date(int(e[:4]), int(e[4:6]), int(e[6:8])) - exp).days), e) for e in smile)
+    if not fit or fit[0][0] > IV_NEAR:
+        return None, "no recorded SPX option prices about 45 days out to price it from"
     e = fit[0][1]
     ks, ivs = (np.array(x, float) for x in smile[e])
-    strike = float(round(PUT_UNDER * spx / 10))
+    strike = 5.0 * round(PUT_UNDER * spx / 50)                 # SPY lists every $5
     if not ks.min() <= 10 * strike <= ks.max():
         return None, "the recorded SPX options don't reach 5% under the index"
     iv = float(np.interp(10 * strike, ks, ivs))
     t = normalise({"id": "put", "name": "put", "account": "x", "underlying": "SPY", "spot": spx / 10,
-                   "legs": [{"qty": 1, "strike": strike, "right": "P", "expiry": e, "root": "SPY", "open_price": 0.0, "mark": {"mid": None, "iv": iv}}]})
+                   "legs": [{"qty": 1, "strike": strike, "right": "P", "expiry": exp.isoformat(), "root": "SPY", "open_price": 0.0, "mark": {"mid": None, "iv": iv}}]})
     b = stress.Book([t], now)
     pnl, slope = _lines(b)
-    return {"strike": strike, "expiry": f"{e[:4]}-{e[4:6]}-{e[6:8]}", "iv": iv, "cost": float(b.base.sum()), "pnl": np.round(pnl[:, 0], 1).tolist(), "slope": np.round(slope[:, 0], 2).tolist()}, None
+    return {"strike": strike, "expiry": exp.isoformat(), "iv": iv, "iv_day": iv_day, "iv_expiry": f"{e[:4]}-{e[4:6]}-{e[6:8]}", "cost": float(b.base.sum()), "pnl": np.round(pnl[:, 0], 1).tolist(), "slope": np.round(slope[:, 0], 2).tolist()}, None
 
 
 # ------------------------------------------------------------------ when
@@ -129,6 +137,8 @@ def triggers(spx: dict[str, float], live: float | None, term: dict | None, now: 
         (on, at), line = latch(c, avg), float(avg[-1])
         trend = {"on": on, "since": days[TREND_N - 1 + at], "avg": line, "line": line * (1 - BAND), "back": line * (1 + BAND), "px": px, "asof": days[-1],
                  "hist": [[d, round(float(x), 1), round(float(y), 1)] for d, x, y in zip(days[TREND_N - 1:][-130:], c[-130:], avg[-130:], strict=True)]}
+    if term and term.get("asof") and str(term["asof"])[:10] < oldest:
+        return {"trend": trend, "curve": {"why": f"the last VIX and VIX3M reading is from {str(term['asof'])[:10]}: refresh the market data"}}
     return {"trend": trend, "curve": {"on": term["term"] > 1, **term} if term else {"why": "no VIX and VIX3M reading of the same day"}}
 
 

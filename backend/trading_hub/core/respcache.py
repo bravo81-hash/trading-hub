@@ -21,7 +21,7 @@ PREFIXES = ("/api/market/", "/api/index/", "/api/stocks/", "/api/review/", "/api
 NO_CACHE = ("/api/market/recorder", "/api/stocks/iv", "/api/stocks/scan", "/api/stocks/quick", "/api/stocks/job",
             "/api/review/journal/export", "/api/review/signals",
             # 22 Dec 2026: the bounce check reads TWS's forming bar in the last hour; a 120 s copy would show old prices.
-            "/api/stocks/bounce")
+            "/api/stocks/bounce", "/api/stocks/leaders")
 # A POST that only reads prices for its own page: no kept answer depends on it.
 QUIET_POSTS = ("/api/manage/", "/api/stage/check")
 MAX_AGE_S = 120.0

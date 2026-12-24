@@ -1,13 +1,14 @@
 """When does shorting the S&P against a long book help? Each rule is on or off at a day's close; the hedge is a full short of SPX
 held from that close (or the next one, --late) until the rule goes off. Prices from Yahoo's chart files: triggers.py DIR
-where DIR holds GSPC.json, VIX.json and VIX3M.json. No dividends, 2 basis points a switch, no interest on the futures."""
+where DIR holds GSPC.json, VIX.json and VIX3M.json. No dividends, 2 basis points a switch, no interest on the futures.
+--early runs the price rules on 1950 to 1989 instead, years that played no part in choosing one (GSPC.json must start in 1950)."""
 import json
 import sys
 from pathlib import Path
 
 import pandas as pd
 
-D, LATE = Path(sys.argv[1]), "--late" in sys.argv
+D, LATE, EARLY = Path(sys.argv[1]), "--late" in sys.argv, "--early" in sys.argv
 
 
 def load(name):
@@ -26,6 +27,8 @@ def latch(on, off):
 
 
 spx, vix, v3 = load("GSPC"), load("VIX"), load("VIX3M")
+if EARLY:
+    spx = spx[:"1989-12-31"]
 sma = {n: spx.rolling(n).mean() for n in (20, 50, 200)}
 high = spx.rolling(252).max()
 term = (vix / v3).reindex(spx.index)
@@ -49,9 +52,9 @@ def dd(r):
 
 
 print(f"{'rule':40}{'from':>6}{'on %':>6}{'times':>7}{'SPX %/yr on':>12}{'hedge %/yr':>11}{'fall, bare':>11}{'hedged':>8}{'20d after':>10}{'any 20d':>9}")
-for start in ("1990-01-02", "2007-01-03"):
+for start in ("1950-10-20",) if EARLY else ("1990-01-02", "2007-01-03"):
     for name, (on, _) in RULES.items():
-        if "VIX3M" in name and start < "2007":
+        if "VIX3M" in name and start < "2007" or EARLY and "VIX" in name:
             continue
         on = on.fillna(False).astype(bool)[start:]
         r = spx.pct_change()[start:].fillna(0)

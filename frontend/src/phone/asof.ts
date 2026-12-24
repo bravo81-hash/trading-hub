@@ -17,14 +17,14 @@ export const PAGE_VIEWS: Record<string, string[]> = {
 /** The other views a page is made of: nothing read from an account, but an empty list still has to say why. */
 const OTHER_VIEWS: Record<string, string[]> = {
   "today/do": ["stocks/bounce?live=false"], "today/check": ["decision", "session/check"], "ideas/dips": ["stocks/bounce?live=false"], "today/events": ["desk/heads"], "ideas/index": ["index/pick"], "ideas/stocks": ["stocks/ideas"],
-  "ideas/market": ["market/regime", "market/term"], "ideas/strategies": ["strategies"], "review/": ["review/journal"],
+  "ideas/market": ["market/regime", "market/term"], "ideas/strategies": ["strategies"], "ideas/leaders": ["stocks/leaders"], "review/": ["review/journal"],
 };
 const VIEW_NAME: Record<string, string> = {
   pnl: "today's P&L", risk: "Greeks and margin", "risk/trades": "open trades", "risk/plans": "exit plans", "risk/capital": "capital use", "risk/book": "the what-if",
   "risk/book?days=7": "the 7-day what-if", "stocks/held-plans": "held stocks", plan: "whole plans", "plan/odds": "chance of target", "story/open": "trade stories", ahead: "ideas", exits: "orders in TWS", "risk/exposure": "your exposure", "risk/stress": "the stress test", "risk/stress/past": "past market days",
   "risk/limits": "limits", decision: "the verdict", "session/check": "the checks",
   "desk/heads": "events", "index/pick": "Index candidates", "stocks/ideas": "stock ideas", "stocks/bounce?live=false": "the index dips", "market/regime": "the market regime", "market/term": "the VIX curve",
-  strategies: "the strategies", "review/journal": "the journal",
+  strategies: "the strategies", "stocks/leaders": "the Leaders list", "review/journal": "the journal",
 };
 
 /** What this page can't show, in words, with the hub's own reason: "Missing: open trades, exit plans (the hub is showing its
@@ -142,5 +142,6 @@ export function freshness(d: J, page: string, from: string, err: string | undefi
   if (page === "ideas/index") return { pc, read: d?.index?.chain_ts ? { ...reading(d.index.chain_ts, d, now) } : { text: "No quotes read", tone: "warn" } };
   if (page === "ideas/stocks") return { pc, read: d?.stocks?.ideas_at && !Number.isNaN(Date.parse(d.stocks.ideas_at)) ? reading(d.stocks.ideas_at, d, now) : null };
   if (page === "ideas/market" && d?.market?.term?.date) return { pc, read: { text: `Closes of ${closeDay(d.market.term.date, now)}`, tone: "n" } };
+  if (page === "ideas/leaders" && d?.leaders?.bars_to) return { pc, read: { text: `Closes of ${closeDay(d.leaders.bars_to, now)}`, tone: d.leaders.due ? "warn" : "n" } };
   return { pc, read: null };
 }

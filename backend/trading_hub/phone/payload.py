@@ -17,10 +17,10 @@ PATHS = ["shell", "freshness", "pnl", "risk", "risk/trades", "risk/plans", "risk
          "decision",
          "session/check", "desk/heads", "market/regime", "market/term", "market/readiness", "market/expected",
          "index/pick", "stocks/held-plans", "stocks/bounce?live=false", "stocks/ideas", "review/journal", "review/scoreboard", "alerts/tradingview",
-         "market/breadth", "market/cross-asset", "strategies", "review/evidence",
+         "market/breadth", "market/cross-asset", "strategies", "review/evidence", "stocks/leaders",
          "plan", "plan/odds", "story/open", "ahead", "exits", "own-alerts", "risk/stress", "risk/stress/past", "risk/exposure", "risk/limits"]
 SLOW = {"review/journal", "review/scoreboard", "stocks/ideas", "market/term", "market/expected", "market/breadth",
-        "market/cross-asset", "strategies", "review/evidence"}  # rebuilt hourly
+        "market/cross-asset", "strategies", "review/evidence", "stocks/leaders"}  # rebuilt hourly
 # Views the hub only has while TWS feeds it; service.keep_last holds their last good reading over a restart.
 TWS_FED = ["risk", "risk/trades", "risk/plans", "risk/book", "risk/book?days=7", "risk/capital", "stocks/held-plans", "pnl",
            "plan", "plan/odds", "story/open", "ahead", "exits", "risk/stress", "risk/stress/past", "risk/exposure", "risk/limits"]
@@ -447,6 +447,20 @@ def _strategies(raw):
     return out
 
 
+def _leaders(raw):
+    """Ideas > Leaders: the 20 with a year of prices each, and how the rule did against the S&P 500 fund."""
+    x = ok(raw, "stocks/leaders")
+    if x.get("status") != "ok":
+        return {}
+    ev, rows, charts = x.get("evidence") or {}, x.get("rows") or {}, x.get("charts") or {}
+    g = ev.get("growth") or {}
+    return {**pick(x, "pick_day", "next_pick", "bars_to", "due", "note", "came", "left"), "keep": (x.get("rules") or {}).get("keep"),
+            "rows": [{**pick(rows[t], "t", "name", "sector", "rank", "rank_now", "gain", "since", "since_gain", "new", "price", "avg", "sk", "traits"),
+                      "spark": [rnd(v) for v in every((charts.get(t) or [])[-52:], 40)]} for t in x.get("basket") or [] if t in rows],
+            "test": {"compare": [pick(c, "key", "label", "2010-now") for c in ev.get("compare") or []], "fund": slim(ev.get("fund")), "stays": pick(ev.get("stays"), "n", "win", "months"),
+                     "t": ev.get("t_since_2010"), "growth": {k: every(g.get(k), 90) for k in ("m", "leaders", "spy", "sk")}}}
+
+
 def _evidence(raw):
     e = ok(raw, "review/evidence")
     ev = e.get("evidence") or {}
@@ -482,8 +496,8 @@ def _exposure(raw):
     t = x.get("triggers") or {}
     tr = t.get("trend") or {}
     return {**pick(x, "why", "status", "spx", "spy", "put_why", "margin", "share_margin", "beta_guessed", "level"), "moves": x.get("moves") or [], "put": x.get("put"),
-            "items": [{**pick(i, "id", "name", "account", "underlying", "beta", "corr"), "pnl": i.get("pnl"), "slope": i.get("slope")} for i in x.get("items") or []],
-            "accounts": [pick(a, "id", "smsf", "nav", "excess") for a in x.get("accounts") or []], "skipped": [pick(s, "name", "account", "why") for s in x.get("skipped") or []],
+            "items": [{**pick(i, "id", "name", "account", "underlying", "beta", "corr", "soft"), "pnl": i.get("pnl"), "slope": i.get("slope")} for i in x.get("items") or []],
+            "accounts": [pick(a, "id", "smsf", "nav", "excess") for a in x.get("accounts") or []], "skipped": [pick(s, "name", "account", "why", "size") for s in x.get("skipped") or []],
             "triggers": {"trend": {**pick(tr, "why", "on", "since", "avg", "line", "back", "px", "asof"), "hist": [[p[0], rnd(p[1]), rnd(p[2])] for p in (tr.get("hist") or [])[::-1][:120:2][::-1]]},
                          "curve": pick(t.get("curve"), "why", "on", "term", "asof", "src")}}
 
@@ -500,7 +514,7 @@ def _limits(raw):
 SECTIONS = {"own_alerts": _own_alerts, "stress": _stress, "exposure": _exposure, "limits": _limits, "hub": _hub, "freshness": _freshness, "pnl": _pnl, "risk": _risk, "book": _book, "capital": _capital,
             "decision": _decision, "session": _session, "heads": _heads, "market": _market, "index": _index,
             "stocks": _stocks, "review": _review, "alerts": _alerts, "breadth": _breadth, "cross": _cross,
-            "strategies": _strategies, "evidence": _evidence, "dips": _dips}
+            "strategies": _strategies, "leaders": _leaders, "evidence": _evidence, "dips": _dips}
 
 
 def shape(raw: dict, inbox: list[dict] | None = None) -> dict:
