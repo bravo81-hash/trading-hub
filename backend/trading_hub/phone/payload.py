@@ -177,7 +177,7 @@ def _told(s: dict) -> dict | None:
         return None
     legs = lambda xs: [pick(x, *LEG) for x in xs or []]  # noqa: E731
     sp = s.get("split") or {}
-    return {**pick(s, "why_none", "partial", "pnl", "off", "from"), "split": {**pick(sp, *PARTS), "legs": [pick(x, *LEG, "pnl", "on") for x in sp.get("legs") or []]}, "today": pick(s.get("today"), *PARTS),
+    return {**pick(s, "why_none", "partial", "pnl", "off", "from"), "split": {**pick(sp, *PARTS), "legs": [pick(x, *LEG, "pnl", "on") for x in sp.get("legs") or []]}, "today": pick(s.get("today"), *PARTS), "range": s.get("range"),
             "steps": [{**pick(x, "kind", "title", "date", "cash"), "on": legs(x.get("on")), "off": legs(x.get("off")), "after": legs(x.get("after"))} for x in s.get("steps") or []],
             "days": [[rnd(v) for v in d] for d in s.get("days") or []]}
 

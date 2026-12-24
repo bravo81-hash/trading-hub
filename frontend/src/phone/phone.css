@@ -278,3 +278,7 @@ textarea.pin { resize: none; }
 .zm-b button { min-width: 36px; height: 28px; font-size: 16px; border-radius: 8px; }
 .zm-b .zm-home { font-size: 12px; padding: 0 10px; }
 .syncb.bell { display: grid; place-items: center; } .syncb.bell.on { color: var(--green); } .psheet .al { gap: 10px; } .psheet .hb-k { gap: 6px 10px; font-size: 11px; } .psheet .al-h .muted { white-space: nowrap; font-size: 12px; } .psheet .al-h select { padding: 5px 6px; font-size: 14px; } .psheet .al h4 { margin: 2px 0 0; font-size: 12.5px; } .al .ppaged { min-height: 60px; }
+.pbw { flex: none; display: flex; flex-direction: column; gap: 5px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); font-size: 12.5px; } .pbw > div:not(.track) { display: flex; justify-content: space-between; gap: 10px; white-space: nowrap; color: var(--muted); }
+.pbw .track { position: relative; height: 9px; border-radius: 5px; background: var(--track); } .pbw .track > * { position: absolute; top: 0; bottom: 0; } .pbw .l { background: var(--red); opacity: .55; } .pbw .g { background: var(--green); opacity: .6; } .pbw u { width: 1px; top: -3px; bottom: -3px; background: var(--muted); } .pbw u.s, .pbw u.t { width: 3px; margin-left: -1.5px; border-radius: 2px; background: var(--red); } .pbw u.t { background: var(--green); }
+.pbw .track em { width: 13px; height: 13px; top: -2px; margin-left: -6.5px; border-radius: 50%; background: var(--text); border: 2px solid var(--panel); }
+@media (max-width: 380px) { .pbw { font-size: 11.5px; padding: 6px 8px; } }

@@ -36,6 +36,7 @@ export const AREAS: Area[] = [
       v("risk/graph", "Risk graphs", "One open trade at a time: its payoff today, on the way and at expiry.", TRADES),
       v("risk/plans", "Exit plans", "Every open trade's target, stop and time exit, and what to do now.", TRADES),
       v("risk/exits", "Exit orders", "Which open trades have a closing order waiting in TWS, and what it would leave.", TRADES, ["held"]),
+      v("risk/range", "Best and worst", "How high and how low each open trade has been, and how much of its best is left.", TRADES, ["held"]),
       v("risk/spreads", "Time spreads", "Front against back IV of each calendar and diagonal since you opened it.", TRADES),
     ] },
     { id: "risk", label: "Risk", views: [

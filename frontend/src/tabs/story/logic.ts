@@ -1,4 +1,5 @@
 // The story of a trade (24 Dec 2026): the shapes api/story.py sends and the sums behind the pictures. No React here, so `npm test` runs it.
+import type { Range } from "./range.ts";
 export type Leg = { qty: number; strike: number; right: string; expiry: string };
 export type Parts = { time: number | null; price: number | null; vol: number | null; costs: number | null; other: number | null };
 export type Row = Parts & { key: string; id: string | null; name: string; ticker: string; account: string; strategy: string; open: boolean; from: string | null; to: string | null; expiries: string[]; steps: number;
@@ -8,7 +9,7 @@ export type Split = Partial<Parts> & { ok: boolean; why?: string | null; pnl?: n
 export type Step = { kind: "open" | "add" | "trim" | "roll" | "adjust" | "close" | "expire"; title: string; date: string; at: string; on: Leg[]; off: Leg[]; after: Leg[]; cash: number; comm: number; early: boolean };
 export type Day = { d: string; s: number; pnl: number | null; src: "model" | "kept" | "real"; held: Leg[]; now: number[] | null; end: number[] | null };
 export type StoryData = Row & { status: "ok" | "missing"; why_none?: string; demo: boolean; partial: boolean; split: Split; today: Split | null; off: number | null; margin: number | null;
-  replay: { xs: number[]; view?: number[]; days: Day[] } | null; kept_days: number; steps: Step[] };
+  replay: { xs: number[]; view?: number[]; days: Day[] } | null; kept_days: number; steps: Step[]; range?: Range | null };
 
 export const PARTS: { id: keyof Parts; label: string; color: string; say: string }[] = [
   { id: "time", label: "Time", color: "--teal", say: "What the passing days alone did: option value lost or earned while price and volatility stood still." },

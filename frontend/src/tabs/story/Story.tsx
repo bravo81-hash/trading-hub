@@ -5,6 +5,7 @@ import { day, num, pct, pnl, pnl0, signClass } from "../../ui/fmt";
 import { useGet } from "../market/data";
 import { sh } from "../plan/Parts";
 import { DayGraph, LifeChart, WhyBars } from "./Charts";
+import { edgeText, SRC } from "./range";
 import { dayOf, legText, PARTS, plain, STEP_ICON, STEP_TONE, type Split, type StoryData } from "./logic";
 
 const HOW = "Each option is priced by the model at the trade's own fills, today's prices and the prices the hub kept, with the volatility between them filled in. The days in between are the model's, except the green dots: those the hub recorded that day. The result itself is real.";
@@ -35,6 +36,7 @@ function Told({ s }: { s: StoryData }) {
     <div className="panel sy">
       <div className="sy-head num">
         <span className="big"><b className={signClass(s.pnl)}>{pnl(s.pnl) ?? "—"}</b> {s.open ? "so far" : "result"}{s.margin && s.pnl != null ? <i> {pct((100 * s.pnl) / s.margin, true)} of margin</i> : null}</span>
+        {s.range && s.replay!.days.length > 1 && <span className="sy-bw"><span title={`Highest so far: ${SRC[s.range.best.src]}`}>best <b className={signClass(s.range.best.usd)}>{edgeText(s.range.best, sh)}</b></span><span title={`Lowest so far: ${SRC[s.range.worst.src]}`}>worst <b className={signClass(s.range.worst.usd)}>{edgeText(s.range.worst, sh)}</b></span></span>}
         <span className="muted">{s.strategy} · {day(s.from)} to {s.open ? "today" : day(s.to)} · {s.steps.length} step{s.steps.length > 1 ? "s" : ""}</span>
         {s.partial && <Pill tone="a"><span title="ONE's last report doesn't have this trade, so the hub starts from the legs that are on. Export the report again to see earlier adjustments.">earlier adjustments not in the report</span></Pill>}
         {s.off != null && <Pill tone="a"><span title="The fills in ONE's report and the hub's prices don't add up to the P&L shown. Usually a fill missing from the report.">{pnl0(s.off)} off ONE's figure</span></Pill>}

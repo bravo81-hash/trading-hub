@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from trading_hub.app import app
 from trading_hub.core import calendar, clock
 from trading_hub.review.store import Db
-from trading_hub.story import demo, events, marks, replay, service
+from trading_hub.story import demo, events, extremes, marks, replay, service
 from trading_hub.story import split as SP  # noqa: N812
 from trading_hub.story.events import Contract, Fill
 
@@ -212,3 +212,36 @@ def test_a_price_an_hour_before_expiry_sets_no_volatility():
     a, b = at((10, 12), 16, 0), ends - timedelta(minutes=55)
     r = SP.split([Fill(a, old, 2, priced(old, 100.0, a, .13)), Fill(b, old, -2, 1.57)], cl, NOW)
     assert r["ok"] and max(abs(r[k]) for k in ("time", "price", "vol")) < 100 and r["other"] > 50
+
+
+# ------------------------------------------------------------------ best and worst so far (I9)
+def priced_trade(mid, quote="live"):
+    return {**held(mid, quote), "margin": 1000.0, "one_pnl": 0.0, "opened": "2026-11-02T10:00:00-05:00", "name": "XYZ put", "account": "MGN",
+            "legs": [{**held(mid, quote)["legs"][0], "open_price": 3.0, "mark": {"mid": mid, "iv": .3, "quote": quote, "src": "bid/ask mid"}}]}
+
+
+def test_the_days_best_and_worst_widen_and_keep_their_own_time(con):
+    day = NOW.replace(hour=10, minute=0)
+    assert extremes.save(con, [priced_trade(2.0)], NOW.replace(hour=9, minute=35)) == 0           # the first quotes are too wide
+    assert extremes.save(con, [priced_trade(2.0, "prior close"), held(None)], day) == 0 and extremes.save(con, [priced_trade(2.0)], NOW.replace(hour=20)) == 0
+    for h, mid in ((10, 2.0), (11, 1.0), (12, 4.0), (13, 2.0)):
+        assert extremes.save(con, [priced_trade(mid)], NOW.replace(hour=h, minute=0)) == 1
+    (row,), = extremes.load(con).values()
+    assert (row["hi"], row["lo"]) == (200.0, -100.0) and row["hi_at"][11:13] == "11" and row["lo_at"][11:13] == "12"
+
+
+def test_best_and_worst_say_where_they_come_from():
+    days = [{"d": "2026-11-02", "pnl": -5, "src": "model"}, {"d": "2026-11-10", "pnl": 180.0, "src": "model"}, {"d": "2026-11-20", "pnl": None, "src": "model"}, {"d": "2026-12-01", "pnl": 90.0, "src": "real"}]
+    seen = [{"date": "2026-10-01", "hi": 999, "hi_at": "x", "lo": -999, "lo_at": "x"}, {"date": "2026-11-30", "hi": 150.0, "hi_at": "2026-11-30T11:00:00-05:00", "lo": -40.0, "lo_at": "2026-11-30T14:00:00-05:00"}]
+    v = extremes.view(days, seen, 90.0, NOW, "2026-11-02")
+    assert (v["best"]["usd"], v["best"]["src"]) == (180.0, "model") and (v["worst"]["usd"], v["worst"]["src"], v["worst"]["date"]) == (-40.0, "seen", "2026-11-30")
+    assert (v["up"], v["days"]) == (2, 3) and extremes.view([], [], None, NOW) is None
+    assert extremes.view(days, seen, 250.0, NOW, "2026-11-02")["best"]["src"] == "now"
+
+
+def test_every_open_demo_trade_has_a_range_that_holds_its_result():
+    x = client.get("/api/story/open?demo=true").json()["trades"]
+    assert x
+    for t in x.values():
+        if t["pnl"] is not None:
+            assert t["range"]["worst"]["usd"] <= t["pnl"] + .01 and t["range"]["best"]["usd"] >= t["pnl"] - .01

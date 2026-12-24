@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { MoneyLine, OddsBar, sh, Timeline, px } from "../tabs/plan/Parts";
 import { ICON, TONE, type Plan, type Slim } from "../tabs/plan/logic";
+import { edgeText, finding, gaveBack, rail, upDays, type RangeRow } from "../tabs/story/range";
 import { fall, legText, PARTS, plain, STEP_ICON, STEP_TONE, type Leg, type Split, type Step } from "../tabs/story/logic";
 import { useZoom } from "../ui/ZoomBits";
 import { day, greek, money, num, pct, pnl, pnl0, signClass } from "../ui/fmt";
@@ -144,6 +145,7 @@ function StoryTab({ t, d }: { t: J; d: J }) {
   const newest = [...steps].reverse();
   return (
     <div className="ptab">
+      {pts.length > 1 && s.range && <BestWorst r={{ id: t.id, pnl: isNum(s.pnl) ? s.pnl : null, target: obj(obj(t.odds).target).usd ?? null, stop: obj(obj(t.odds).stop).usd ?? null, range: s.range }} />}
       {pts.length > 1 ? <><div className="pt-chart"><Chart option={option} /></div>
         <div className="keyrow dim tiny"><span style={{ color: "var(--red)" }}>━ sold strike</span><span style={{ color: "var(--blue)" }}>╌ bought strike</span><span style={{ color: "var(--violet)" }}>━ P&L</span></div></>
         : <div className="pempty">{s.split?.ok ? "Opened today: the days fill in from tomorrow." : "No daily prices for the days it was on."}</div>}
@@ -152,6 +154,20 @@ function StoryTab({ t, d }: { t: J; d: J }) {
           <div><b>{x.title}</b><span className="num">{[x.off.length ? `off ${legsText(x.off)}` : "", x.on.length ? `on ${legsText(x.on)}` : ""].filter(Boolean).join(" · ")}</span></div>
           <em className="num"><b>{sh(x.date)}</b>{x.cash >= 0 ? "in" : "out"} ${num(Math.abs(x.cash))}</em></div>)} /></div>
       <div className="dim tiny">{s.partial ? "Earlier adjustments aren't in ONE's last report. " : ""}{isNum(s.off) ? `${pnl0(s.off)} off ONE's figure. ` : ""}The days in between are the model's; the result is real.</div>
+    </div>
+  );
+}
+
+/** How high and how low it has been, with now on the line between, and what that means in a few words. */
+function BestWorst({ r }: { r: RangeRow }) {
+  const x = r.range!, at = rail(r), f = finding(r), back = gaveBack(r), pc = (v: number) => `${100 * at!(v)}%`;
+  if (!at) return null;
+  return (
+    <div className="pbw num">
+      <div><span>Worst <b className={signClass(x.worst.usd)}>{edgeText(x.worst, sh)}</b></span><span>Best <b className={signClass(x.best.usd)}>{edgeText(x.best, sh)}</b></span></div>
+      <div className="track"><i className="l" style={{ left: pc(Math.min(0, x.worst.usd)), width: `${100 * (at(Math.min(0, x.best.usd)) - at(Math.min(0, x.worst.usd)))}%` }} /><i className="g" style={{ left: pc(Math.max(0, x.worst.usd)), width: `${100 * (at(Math.max(0, x.best.usd)) - at(Math.max(0, x.worst.usd)))}%` }} />
+        <u style={{ left: pc(0) }} />{r.stop != null && <u className="s" style={{ left: pc(r.stop) }} />}{r.target != null && <u className="t" style={{ left: pc(r.target) }} />}{r.pnl != null && <em style={{ left: pc(r.pnl) }} />}</div>
+      <div className="dim">{f ? <b style={{ color: `var(${f.tone === "g" ? "--green" : f.tone === "r" ? "--red" : "--amber"})` }}>{f.label}</b> : <span>{upDays(x)}</span>}{back != null && back >= 25 && <span>{pnl0(-back)} off its best</span>}</div>
     </div>
   );
 }
