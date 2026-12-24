@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { freshness, lostLine } from "../src/phone/asof.ts";
-import { lights, movePct, spark } from "../src/tabs/stocks/leaderwords.ts";
+import { lights, movePct, rankedWords, spark } from "../src/tabs/stocks/leaderwords.ts";
 
 test("the SK lights: missing history is never a pass or a fail", () => {
   assert.deepEqual(lights({ avg: true, rs: false, cmo: 30 }), ["yes", "no", "yes"]);
@@ -11,6 +11,11 @@ test("the SK lights: missing history is never a pass or a fail", () => {
 
 test("a move in words: missing is a dash, not zero", () => {
   assert.deepEqual([0.123, -0.18, 0.001, null, undefined, NaN].map(movePct), ["+12%", "−18%", "0%", "—", "—", "—"]);
+});
+
+test("how complete the ranking is, and when it was made", () => {
+  assert.equal(rankedWords({ got: 1185, asked: 1186, at: Date.UTC(2026, 11, 24, 19, 12) / 1000 }, "Australia/Melbourne"), "1,185 of 1,186 stocks · ranked 25 Dec, 06:12");
+  assert.equal(rankedWords({}), null);
 });
 
 test("the small line skips gaps and stays in its box", () => {

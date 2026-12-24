@@ -16,7 +16,8 @@ from trading_hub.stocks import leaders as L
 
 HERE = Path(__file__).parent
 COST = 0.002      # each side
-PER = {"1995-2009": ("1995", "2009"), "2010-now": ("2010", "2026-11")}
+LAST = "2026-10"   # the last pick with a whole month after it: a row holds the return of the month that follows
+PER = {"1995-2009": ("1995", "2009"), "2010-now": ("2010", LAST)}
 KEEP_ETF = ("SPY",)
 
 
@@ -52,10 +53,14 @@ def main():
     F = C.pct_change(fill_method=None).shift(-1).clip(-1, 3)
     m_spy = spy.reindex(me).pct_change(fill_method=None).shift(-1)
 
-    def run(held, n=None):
-        cnt = held.sum(axis=1)
-        w = held.astype(float).div(cnt.clip(lower=n or 10), axis=0)
-        return (w * F.fillna(0)).sum(axis=1) - (w - w.shift(1).fillna(0)).abs().sum(axis=1) * COST
+    def run(held, n=None, F=F, cost=COST):
+        """Equal weights reset each month; trades are counted from where the weights drifted to, not from last month's targets."""
+        w = held.astype(float).div(held.sum(axis=1).clip(lower=n or 10), axis=0)
+        ret = F.reindex(columns=w.columns).fillna(0)
+        end = w * (1 + ret)
+        total = 1 - w.sum(axis=1) + end.sum(axis=1)                       # what isn't in stocks is cash at 0%
+        drift = end.div(total, axis=0).shift(1).fillna(0)
+        return (w * ret).sum(axis=1) - (w - drift).abs().sum(axis=1) * cost
 
     held = L.replay(s["rank"])
     liq = (s["size"].notna())
@@ -76,11 +81,39 @@ def main():
         p = {n: perf(r, *ab) for n, ab in PER.items()}
         out["compare"].append({"key": k, "label": lab[k], **{n: {a: round(b, 2) for a, b in v.items()} for n, v in p.items()}})
         lines.append(f"{lab[k]:30s} " + " | ".join(f"{n}: {v['year']:5.1f}%/yr fall {v['fall']:4.0f}% sharpe {v['sharpe']:.2f}" for n, v in p.items()))
-    ex = (R["leaders"] - R["spy"])["2010":"2026-11"].dropna()
+    # how much the result leans on the test's own choices (since 2010)
+    wk = A.drop(columns=[L.SPX]).ffill(limit=2)
+    late = wk.shift(-1).reindex(me)                                       # bought and sold at the close a week after the pick
+    F_late = (late.shift(-1) / late - 1).clip(-1, 3)
+    seed = [t for t in L.seed() if t in C]
+    own = L.signals(A[[*seed, L.SPX]], D.reindex(columns=seed))
+
+    def ranked(u):
+        return s["score"].where((s["size"] <= u) & (C > s["avg"])).rank(axis=1, ascending=False, method="first")
+
+    made = (held.div(held.sum(axis=1), axis=0) * F.fillna(0))["2010":LAST].sum().sort_values()
+    no5 = L.replay(s["score"].where(s["uni"] & (C > s["avg"])).drop(columns=made.index[-5:]).rank(axis=1, ascending=False, method="first"))
+    died = R["leaders"] - 0.024 / 12 * 0.8                                # 2.4% of the holdings a year lose 80%
+    checks = [("bought and sold a week late", run(held, 20, F_late)), ("costs of 0.5% a side", run(held, 20, cost=.005)),
+              ("2.4% of holdings a year lose 80%", died), ("without its 5 best stocks", run(no5, 20)),
+              ("10 stocks", run(L.replay(s["rank"], 10, 20), 10)), ("30 stocks", run(L.replay(s["rank"], 30, 60), 30)),
+              ("from the 200 most traded", run(L.replay(ranked(200)), 20)), ("from the 1,000 most traded", run(L.replay(ranked(1000)), 20)),
+              ("only from the hub's list of today's big names", run(L.replay(own["rank"]), 20))]
+    out["checks"] = []
+    for k, x in checks:
+        p = perf(x, *PER["2010-now"])
+        out["checks"].append({"label": k, "year": round(p["year"], 1), "fall": round(p["fall"])})
+        lines.append(f"Leaders, {k}: since 2010 {p['year']:.1f}%/yr fall {p['fall']:.0f}%")
+    lost = int((held & F.isna())["2010":LAST].to_numpy().sum())
+    lines.append(f"{C.shape[1]} stocks, all trading today; {lost} holdings without a price a month later; {len(seed)} on the hub's saved list")
+    own_y = out["checks"][-1]["year"]
+    out["live_note"] = (f"Not proven better than the fund. Tested on {C.shape[1]:,} stocks that still trade today, so the failures are missing. "
+                        f"The live list is today's big names: the same test on only those shows {own_y}% a year, because they are the winners we know now.")
+    ex = (R["leaders"] - R["spy"])["2010":LAST].dropna()
     out["t_since_2010"] = round(float(ex.mean() / ex.std() * len(ex) ** .5), 2)
     lines.append(f"Leaders minus SPY since 2010: {ex.mean() * 1200:+.1f}%/yr, t = {out['t_since_2010']}")
     # growth of 1 from 1995, value AFTER each month
-    g = pd.DataFrame({k: R[k] for k in ("leaders", "spy", "sk")})["1995":"2026-11"]
+    g = pd.DataFrame({k: R[k] for k in ("leaders", "spy", "sk")})["1995":LAST]
     lbl = [str(d)[:7] for d in me[me.get_indexer([g.index[0]])[0] + 1:][: len(g)]]
     out["growth"] = {"m": lbl, **{k: [round(v, 3) for v in (1 + g[k].fillna(0)).cumprod()] for k in g}}
     y = (1 + g).groupby([int(m[:4]) for m in lbl]).prod() - 1

@@ -438,16 +438,23 @@ def positions_only_plan(st) -> tuple[str, list[str]] | None:
 
 
 LEADERS_RETRY_S = 6 * 3600     # a ranking that failed is tried again after this long
+LEADERS_CLEAR = timedelta(minutes=30)   # no download this close to the open
 _leaders_try: dict = {"at": None}
 
 
 def leaders_plan(now: datetime | None = None) -> tuple[str, list[str]] | None:
     """Default mode: ("leaders-weekly", ["leaders"]) when a pick day has passed or the saved ranking is six days old (web
-    only, a minute or two). Never while the US market is open, so it can't slow the hub down during trading."""
+    only, a minute or two). Never from half an hour before the US open to the close, so it can't slow the hub down in trading.
+    A failed try waits LEADERS_RETRY_S; a restart of the hub may try sooner. Any trouble here is logged and never stops the loop."""
     from trading_hub.stocks import leaders
     now = now or datetime.now(UTC)
     t = clock.now_et(now)
-    if clock.session_phase(now) in ("open", "last_hour") or (_leaders_try["at"] and (now - _leaders_try["at"]).total_seconds() < LEADERS_RETRY_S) or not leaders.due(t):
+    try:
+        if (clock.session_phase(now) in ("open", "last_hour") or clock.session_phase(now + LEADERS_CLEAR) == "open"
+                or (_leaders_try["at"] and (now - _leaders_try["at"]).total_seconds() < LEADERS_RETRY_S) or not leaders.due(t)):
+            return None
+    except Exception:  # noqa: BLE001 - a bad file must not hold up the updates that matter
+        log.exception("leaders: can't tell whether a ranking is due")
         return None
     _leaders_try["at"] = now
     return "leaders-weekly", ["leaders"]

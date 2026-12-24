@@ -1,7 +1,7 @@
 // Ideas > Leaders on the phone (G31): the 20 strongest big stocks of the month, and whether the rule beat the index fund.
 // The PC ranks them; the phone only shows the copy. Same words and lights as the PC page.
 import { useState } from "react";
-import { lights, movePct, SK_NAMES, spark, type Light } from "../tabs/stocks/leaderwords";
+import { lights, movePct, rankedWords, SK_NAMES, spark, type Light } from "../tabs/stocks/leaderwords";
 import { day, num } from "../ui/fmt";
 import { emptyText } from "./asof";
 import { Chart, css } from "./chart";
@@ -21,7 +21,7 @@ export function Leaders({ d, wide, onWatch }: { d: J; wide: boolean; onWatch: (t
     <div className="col fill">
       <Pills small value={s} on={set} options={[{ id: "basket", label: `The ${rows.length}` }, { id: "test", label: "Does it work?" }]} />
       {s === "test" ? <Test x={obj(x.test)} wide={wide} /> : <>
-        <div className="rowx"><span className="dim tiny">Picked {day(x.pick_day) ?? MISSING}, next {day(x.next_pick) ?? MISSING}</span>
+        <div className="rowx"><span className="dim tiny">Picked {day(x.pick_day) ?? MISSING}, next {day(x.next_pick) ?? MISSING}{rankedWords(x) && <><br />{rankedWords(x)}</>}</span>
           {x.due && <Chip t="warn">rank again on the PC</Chip>}{arr(x.left).length > 0 && <span className="dn tiny">out: {arr(x.left).join(" ")}</span>}</div>
         <Paged items={rows} rowH={88} cols={wide ? 4 : 2} render={(r) => (
           <div key={r.t} className="idea" onClick={() => setOpen(r.t)}>
@@ -66,6 +66,6 @@ function Test({ x, wide }: { x: J; wide: boolean }) {
   const bars = <Card title="A year since 2010" right={<span className="dim">worst fall</span>}>
     {list.map((c) => { const p = obj(c["2010-now"]); return <div key={c.key} className="ldr"><span>{c.label}</span><div className="pl-bar"><b className={c.key === "leaders" ? "g" : ""} style={{ width: `${((p.year ?? 0) / top) * 100}%`, background: c.key === "leaders" ? undefined : "var(--blue)" }} /></div><b className="num">{num(p.year, 1)}%</b><em className="num dn">{num(p.fall, 0)}%</em></div>; })}
   </Card>;
-  const words = <p className="tiny dim">The lead over the index fund could be luck (t = {num(x.t, 2)}; about 2 is the usual bar), and only stocks that still trade were tested, which flatters it. {num(st.win, 0)}% of {num(st.n, 0)} stays made money. {f.t} does the same in one fund: {num(f.year, 1)}% a year since {f.since}, the S&amp;P 500 {num(f.spy_year, 1)}%.</p>;
+  const words = <p className="tiny dim">{x.live_note} (t = {num(x.t, 2)}; about 2 is the usual bar.) {num(st.win, 0)}% of {num(st.n, 0)} stays made money. {f.t} does the same in one fund: {num(f.year, 1)}% a year since {f.since}, the S&amp;P 500 {num(f.spy_year, 1)}%.</p>;
   return wide ? <div className="grid2"><div className="col fill">{chart}</div><div className="col fill">{bars}{words}</div></div> : <div className="col fill">{chart}{bars}{words}</div>;
 }
