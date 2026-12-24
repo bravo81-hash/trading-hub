@@ -152,4 +152,17 @@ def test_the_phone_copy_is_small_and_whole(home, monkeypatch):
     assert len(json.dumps(p)) < 25_000 and "dots" not in p and [c["key"] for c in p["test"]["compare"]][:2] == ["leaders", "spy"]
     assert len({len(v) for v in p["test"]["growth"].values()}) == 1
     assert payload.shape({"stocks/leaders": {"status": "none"}})["leaders"] == {}
-    assert "stocks/leaders" in payload.PATHS and "stocks/leaders" in payload.SLOW
+    assert "stocks/leaders" in payload.PATHS and "stocks/leaders" not in payload.SLOW   # a small file: it goes out as soon as it is ranked
+
+
+def test_it_ranks_itself_without_the_full_timer(home, monkeypatch):
+    """BUG-121: the timer is off by default, so nothing ever ran the `leaders` step."""
+    monkeypatch.setitem(update._leaders_try, "at", None)
+    evening, noon = datetime(2026, 12, 23, 17, tzinfo=ET), datetime(2026, 12, 23, 12, tzinfo=ET)
+    assert update.leaders_plan(noon) is None                                           # never while the market is open
+    assert update.leaders_plan(evening) == ("leaders-weekly", ["leaders"])
+    assert update.leaders_plan(evening) is None                                        # a failed try waits six hours
+    assert update.leaders_plan(evening.replace(hour=23, minute=30)) == ("leaders-weekly", ["leaders"])
+    monkeypatch.setitem(update._leaders_try, "at", None)
+    monkeypatch.setattr(L, "due", lambda now=None: False)
+    assert update.leaders_plan(evening) is None

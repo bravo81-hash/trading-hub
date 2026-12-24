@@ -437,6 +437,22 @@ def positions_only_plan(st) -> tuple[str, list[str]] | None:
     return None
 
 
+LEADERS_RETRY_S = 6 * 3600     # a ranking that failed is tried again after this long
+_leaders_try: dict = {"at": None}
+
+
+def leaders_plan(now: datetime | None = None) -> tuple[str, list[str]] | None:
+    """Default mode: ("leaders-weekly", ["leaders"]) when a pick day has passed or the saved ranking is six days old (web
+    only, a minute or two). Never while the US market is open, so it can't slow the hub down during trading."""
+    from trading_hub.stocks import leaders
+    now = now or datetime.now(UTC)
+    t = clock.now_et(now)
+    if clock.session_phase(now) in ("open", "last_hour") or (_leaders_try["at"] and (now - _leaders_try["at"]).total_seconds() < LEADERS_RETRY_S) or not leaders.due(t):
+        return None
+    _leaders_try["at"] = now
+    return "leaders-weekly", ["leaders"]
+
+
 async def loop() -> None:
     """Checks every 15 s (the first minutes) then once a minute whether an automatic update is due (auto_plan)."""
     while True:
@@ -447,7 +463,7 @@ async def loop() -> None:
             else:
                 # Option A (18 Dec 2026): slow chain steps stay off, but the fast read-only positions cycle runs once
                 # on startup and again each time TWS (re)connects, so positions, risk and clash checks are live.
-                plan = positions_only_plan(st) if not _lock.locked() else None
+                plan = (positions_only_plan(st) or leaders_plan()) if not _lock.locked() else None
             if plan:
                 src, keys = plan
                 if keys is None:
@@ -467,7 +483,7 @@ def auto_words(st) -> dict:
         return {"timer": True, "text": "Everything updates on the timer, and when you press Refresh."}
     last = index.auto_cfg(st.settings)["last_hour"]
     return {"timer": False, "text": "Positions, risk and P&L update by themselves while TWS is connected."
-            + (" So do SPX, RUT and VIX quotes in the last hour." if last else "") + " Everything else waits for Refresh."}
+            + (" So do SPX, RUT and VIX quotes in the last hour." if last else "") + " Leaders ranks itself once a week. Everything else waits for Refresh."}
 
 
 def payload(st) -> dict:
