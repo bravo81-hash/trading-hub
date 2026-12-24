@@ -8,11 +8,9 @@ from __future__ import annotations
 import logging
 import threading
 from datetime import datetime, timezone
-from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse
 
 from trading_hub import state
 from trading_hub.api.market import _clean, store
@@ -20,8 +18,6 @@ from trading_hub.core import security
 from trading_hub.desk import heads, plan_check, playbooks, rulebook, tws_text
 
 router = APIRouter(prefix="/api/desk", tags=["desk"])
-page = APIRouter(tags=["desk"])   # the standalone Desk page (no /api prefix)
-DESK_FILE = Path(__file__).resolve().parents[1] / "static" / "desk.html"
 log = logging.getLogger(__name__)
 
 
@@ -33,13 +29,6 @@ def _refresh_bg() -> None:
             log.exception("heads-up refresh failed")
     if not heads.running():
         threading.Thread(target=run, daemon=True).start()
-
-
-@page.get("/desk")
-def desk_page():
-    if not DESK_FILE.exists():
-        raise HTTPException(404, "desk page not bundled")
-    return FileResponse(DESK_FILE, media_type="text/html", headers={"Cache-Control": "no-cache"})
 
 
 @router.get("/playbooks")

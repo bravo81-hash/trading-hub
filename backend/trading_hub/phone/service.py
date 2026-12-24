@@ -257,8 +257,6 @@ def _stand_in(raw: dict, p: str, out: dict) -> None:
     if old is None:
         out["lost"][p] = f"{why}; {bad}"
         return
-    if "tws_connected" in old:  # the Desk page must not read an old reading as a live feed
-        old.update(tws_connected=False, spot_live=False)
     raw[p] = {**(raw["pnl"] if isinstance(raw.get("pnl"), dict) and not payload.gone(raw["pnl"]) else {}), "today": old} if p == "pnl" else old
     out["lost"].pop(p, None)
     out["kept"][p] = out["read_at"][p] = at
@@ -294,7 +292,7 @@ def collect() -> dict:
     fast = [p for p in payload.PATHS if p not in payload.SLOW]
     raw = keep_last(_get(fast))
     if time.monotonic() - _SLOW["at"] > 3600 or not _SLOW["raw"]:
-        _SLOW.update(raw=_get(sorted(payload.SLOW) + payload.desk_paths(raw)), at=time.monotonic(), tries={})
+        _SLOW.update(raw=_get(sorted(payload.SLOW)), at=time.monotonic(), tries={})
     else:  # an hourly view that was missing (still building after a restart) is tried again
         tries = _SLOW.setdefault("tries", {})
         again = [p for p, v in _SLOW["raw"].items() if payload.gone(v) and tries.get(p, 0) < RETRIES]

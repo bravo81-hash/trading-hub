@@ -26,7 +26,7 @@ ROWS: list[tuple[str, str, str, str | None, str | None, str]] = [
     ("ibkr_pnl", "Today's P&L / NAV", "TWS", "pnl", "ibkr_pnl", "Book → P&L"),
     ("ibkr_flex", "IBKR statements", "Flex", "flex", "ibkr_flex", "P&L history, deposits"),
     ("index_chain", "Index chain SPX · RUT · VIX", "TWS", "index_chain", "index_chain", "Index A14, F49, board, live VIX gates"),
-    ("fly_chains", "FLY chains", "TWS", "fly_chains", None, "Index FLY cards, strategy map"),
+    ("fly_chains", "FLY chains", "TWS", "fly_chains", None, "Index FLY cards, What fits today"),
     ("held_chains", "Held stocks' chains", "TWS", "held_chains", "yahoo_chains", "Book → Stocks held, Chains chip"),
     ("expected", "Expected moves", "TWS", "expected", None, "Ideas → Market → Expected moves"),
     ("stocks_bars", "Stock candles & Ideas", "TWS", "find", "stocks_bars", "Ideas → Stocks → Ideas, ticker drawer candles"),

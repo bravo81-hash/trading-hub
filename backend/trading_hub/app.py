@@ -26,6 +26,7 @@ from trading_hub.api import session as session_api
 from trading_hub.api import decision as decision_api
 from trading_hub.api import stage as stage_api
 from trading_hub.api import stocks as stocks_api
+from trading_hub.api import strategies as strategies_api
 from trading_hub.api import system as system_api
 from trading_hub.core import clock, respcache, security
 from trading_hub.core.single_instance import InstanceLock
@@ -80,11 +81,11 @@ app.include_router(risk_trades_api.router)  # C3 Risk trades
 app.include_router(manage_api.router)  # 24 Dec 2026: hold, roll or close one open trade
 app.include_router(plan_api.router)  # 24 Dec 2026: every trade's plan, before and while it is on
 app.include_router(modeler_api.router)  # 24 Dec 2026: any ticker, trades side by side
+app.include_router(strategies_api.router)  # 24 Dec 2026: every strategy drawn, with its plan and its test
 app.include_router(stocks_api.router)
 app.include_router(market_api.router)  # C4 Market
 app.include_router(index_api.router)  # C5 Index
 app.include_router(desk_api.router)  # C8 Desk
-app.include_router(desk_api.page)  # the standalone Desk page at /desk
 app.include_router(system_api.router)  # C9 System
 app.include_router(alerts_api.router)  # TradingView alert inbox (read-only)
 app.include_router(session_api.router)  # Session: guided last-hour workflow
@@ -203,10 +204,10 @@ async def page(request: Request, call_next):
     path = request.url.path
     if request.method == "GET" and not path.startswith("/api") and path not in ("/docs", "/redoc", "/openapi.json") \
             and (DIST / "index.html").exists():
-        from fastapi.responses import FileResponse
+        from fastapi.responses import FileResponse, RedirectResponse
         f = (DIST / path.lstrip("/")).resolve()
-        if path.rstrip("/") == "/desk":   # 18 Dec: the standalone Options Live Trading Desk page (v17)
-            return await call_next(request)
+        if path.rstrip("/") == "/desk":   # an old bookmark: that page's content is Ideas > Strategies and the Modeler since 24 Dec 2026
+            return RedirectResponse("/#strategy/how")
         if not f.is_file() or DIST.resolve() not in f.parents:
             f = DIST / "index.html"
         if f.name == "index.html":   # 19 Dec: always revalidate the HTML so a deploy shows on a normal refresh

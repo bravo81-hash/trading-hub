@@ -11,12 +11,12 @@ const copy = (read: string, built: string, more = {}) => ({ built, missing: {}, 
 
 test("a page with no positions on it has no reading time; the others give theirs", () => {
   assert.equal(asOf(live, "review/"), null);
-  assert.equal(asOf(live, "ideas/rules"), null);
+  assert.equal(asOf(live, "ideas/strategies"), null);
   for (const p of ACCOUNT) { const a = asOf(live, p)!; assert.deepEqual([a.at, a.kept, a.late, a.lost], [NEW, false, false, []], p); }
 });
 
 test("every page with positions on it says a kept reading is old, with its own time and the reason", () => {
-  const d = { ...live, read_at: Object.fromEntries(VIEWS.map((v) => [v, OLD])), kept: { at: OLD, views: VIEWS, why: { risk: "not read from TWS yet", "desk/live-positions": "No positions loaded yet" } } };
+  const d = { ...live, read_at: Object.fromEntries(VIEWS.map((v) => [v, OLD])), kept: { at: OLD, views: VIEWS, why: { risk: "not read from TWS yet" } } };
   for (const p of ACCOUNT) { const a = asOf(d, p)!; assert.equal(a.at, OLD, p); assert.ok(a.kept, p); }
   assert.match(asOf(d, "book/greeks")!.why!, /not read/);
 });

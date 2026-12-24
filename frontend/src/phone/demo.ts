@@ -160,14 +160,10 @@ export function demo(): J {
       pairs: [["HYG/TLT", "credit vs Treasuries", true], ["XLY/XLP", "discretionary vs staples", false], ["SPHB/SPLV", "high beta vs low vol", true], ["IWM/SPY", "small vs large", false], ["CPER/GLD", "copper vs gold", true]]
         .map(([pair, desc, above]) => ({ pair, desc, above, v: Array.from({ length: 45 }, (_, i) => 1 + (above ? 1 : -1) * i * 0.002 + (rnd() - 0.5) * 0.02) })),
     },
-    playbooks: [["A14 put BWB (SPX, RUT)", "differs", "reference, not tested", "Friday entry, 42-56 DTE, only when regime and VIX gates pass.", "+7% of margin (RUT +10%).", "Decide at -6%. Stop -20%."],
-      ["F49 call BWB", "same", "matches the hub rule", "Thursday, 49 DTE, VIX under 22.", "+6% of margin.", "Stop -15%, roll the short once."],
-      ["ZEBRA (stocks)", "differs", "reference, not tested", "Uptrend above the 50-day, 60-90 DTE.", "Trail on the 50-day.", "Exit below the 50 and 200."],
-      ["Bull put spread (wide)", "same", "matches the hub rule", "28-45 DTE, sell the 20 delta put, buy the 5 delta.", "50% of credit.", "Close on a close under the short strike."],
-      ["Wheel / CSP", "differs", "reference, not tested", "30-45 DTE, 0.25 delta put.", "50% of credit.", "Roll at 21 DTE."]]
-      .map(([name, verdict, verdict_label, entry, target, defense], i) => ({ id: `p${i}`, name, verdict, verdict_label, hub: { status: "tested", entry, target, defense, basis: "hub backtest 2016-26" },
-        book: { source: "Playbook video", entry: "21 DTE, final hour of a red day.", target: "2% of the narrow wing.", defense: "Stop at 2x credit.", best_time: "Red pullback day in an uptrend.", worst_time: "Fresh all-time highs." },
-        differences: ["Tenor: the playbook enters at 21 DTE; the hub's tested rule uses 42-56.", "Stops differ."] })),
+    strategies: [["A14 put BWB", "index", "Two puts sold below the price, one bought above them and one further below.", "Keep trading it", "g", [-24, -24, 65, 0, 0, 0]], ["ZEBRA", "stocks", "Two deep calls bought, one at-the-money call sold.", "Only on tight quotes", "a", [-13, -13, -13, 0, 10, 20]],
+      ["Bull put spread", "stocks", "A put sold below the price and one bought further down.", "Keep it small", "g", [-6, -6, 1, 1, 1, 1]]]
+      .map(([name, group, say, status_label, tone, ys], i) => ({ id: `s${i}`, name, group, say, status_label, tone, wants: ["up", "flat"], xs: [80, 90, 95, 100, 110, 120], ys: (ys as number[]).map((y) => y * 100), on: "a $100 stock", legs: [{ qty: 1, strike: 100, right: "C", dte: 45 }],
+        edge: { value: 0.9, label: "+0.9% a trade", how: "Demo text." }, good: [{ text: "Demo: when it fits", video: false }], bad: [{ text: "Demo: when it doesn't", video: true }], wrong: "Demo: how it loses.", fix: "Demo: what to do.", dte: 45, max_loss: -600, max_gain: 100, exits: ["Take profit at 50%", "Time is up at 7 days to expiry"] })),
     evidence: {
       n: 21,
       features: [["vix_vix3m", "VIX / VIX3M", 0.858, 0.811, "below", 0.818], ["vix9d_vix", "VIX9D / VIX", 0.84, 0.9, "above", 0.88], ["vix", "VIX", 15.9, 17.2, "above", 16.8], ["vvix", "VVIX", 90, 97, "above", 95]]
@@ -175,7 +171,6 @@ export function demo(): J {
       by_strategy: [{ strategy: "TimeEdge", n: 18, wins: 13, pnl: -6589 }, { strategy: "Flyagonal", n: 3, wins: 2, pnl: 820 }],
       trades: Array.from({ length: 21 }, (_, i) => { const w = rnd() > 0.3; return { date: days[i * 5], strategy: "TimeEdge", win: w, ret_pct: w ? 3 + rnd() * 8 : -6 - rnd() * 10, vix_vix3m: w ? 0.83 + rnd() * 0.06 : 0.78 + rnd() * 0.06, vix9d_vix: 0.8 + rnd() * 0.15, vix: 14 + rnd() * 5, vvix: 85 + rnd() * 15 }; }),
     },
-    desk: {},
     inbox: [],
   };
 }

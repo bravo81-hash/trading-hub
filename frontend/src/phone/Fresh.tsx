@@ -19,7 +19,7 @@ export function SyncBar({ d, page, from, err, now, busy, notes, onOpen, onNotes,
   );
 }
 
-const ROWS: [string, string][] = [["pnl", "P&L and net value"], ["risk", "Greeks and margin"], ["risk/trades", "Open trades"], ["risk/plans", "Exit plans"], ["risk/book", "What-if"], ["stocks/held-plans", "Stocks held"], ["desk/live-positions", "Desk positions"]];
+const ROWS: [string, string][] = [["pnl", "P&L and net value"], ["risk", "Greeks and margin"], ["risk/trades", "Open trades"], ["risk/plans", "Exit plans"], ["risk/book", "What-if"], ["stocks/held-plans", "Stocks held"]];
 
 export function FreshSheet({ open, onClose, d, from, err, now, onRefresh }: { open: boolean; onClose: () => void; d: J; from: string; err?: string; now: number; onRefresh: () => void }) {
   const one = (v: string) => ({ at: d?.read_at?.[v] ?? ((d?.kept?.views ?? []).includes(v) ? d.kept.at : null), why: d?.missing?.[v] ?? d?.kept?.why?.[v] ?? null });

@@ -7,6 +7,7 @@ string literals or triggers in a step.
 """
 from __future__ import annotations
 
+import contextlib
 import sqlite3
 import threading
 from dataclasses import dataclass
@@ -54,6 +55,35 @@ ALTER TABLE freshness ADD COLUMN as_of TEXT
 """)
 
 
+class Connection(sqlite3.Connection):
+    """The one connection every thread of the hub shares. A commit waits its turn: before, one made by a thread that didn't hold
+    state.State.lock could land inside another thread's `with con:`, whose own commit then failed with "no transaction is
+    active" (24 Dec 2026, live). `mutex` is only ever held for one transaction and is always the last lock taken, so it can't
+    deadlock with State.lock: code inside a `with con:` must not go on to take another lock."""
+
+    def __init__(self, *args, **kwargs):
+        self.mutex = threading.RLock()
+        super().__init__(*args, **kwargs)
+
+    def commit(self):
+        with self.mutex:
+            super().commit()
+
+    def rollback(self):
+        with self.mutex:
+            super().rollback()
+
+    def __enter__(self):
+        self.mutex.acquire()
+        return super().__enter__()
+
+    def __exit__(self, *exc):
+        try:
+            return super().__exit__(*exc)
+        finally:
+            self.mutex.release()
+
+
 def db_path(settings: dict | None = None) -> Path:
     s = settings if settings is not None else config.load_settings()
     p = Path((s.get("data") or {}).get("db_path") or "data/trading_hub.db")
@@ -65,7 +95,7 @@ def open_db(path: Path | str | None = None) -> sqlite3.Connection:
     p = Path(path) if path is not None else db_path()
     if str(p) != ":memory:":
         p.parent.mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(str(p), timeout=10, check_same_thread=False)
+    con = sqlite3.connect(str(p), timeout=10, check_same_thread=False, factory=Connection)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA journal_mode=WAL")
     con.execute("PRAGMA foreign_keys=ON")
@@ -83,7 +113,8 @@ def migrate(con: sqlite3.Connection) -> list[str]:
         for m in _MIGRATIONS:
             if m.key in done:
                 continue
-            _apply(con, m)
+            with getattr(con, "mutex", None) or contextlib.nullcontext():     # its BEGIN and COMMIT are one transaction too
+                _apply(con, m)
             applied.append(m.key)
         return applied
 

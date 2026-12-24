@@ -4,7 +4,6 @@ anything not listed here never leave the PC. A route that fails is recorded unde
 from __future__ import annotations
 
 import logging
-import re
 from datetime import UTC, datetime
 from typing import Any
 
@@ -17,32 +16,11 @@ PATHS = ["shell", "freshness", "pnl", "risk", "risk/trades", "risk/plans", "risk
          "decision",
          "session/check", "desk/heads", "market/regime", "market/term", "market/readiness", "market/expected",
          "index/pick", "stocks/held-plans", "stocks/ideas", "review/journal", "review/scoreboard", "alerts/tradingview",
-         "market/breadth", "market/cross-asset", "desk/playbooks", "review/evidence",
-         # what the Desk page asks the hub for (it runs on the phone against this copy)
-         "desk/live-positions", "market/vix-conditions", "market/volatility", "stocks/iv"]
+         "market/breadth", "market/cross-asset", "strategies", "review/evidence"]
 SLOW = {"review/journal", "review/scoreboard", "stocks/ideas", "market/term", "market/expected", "market/breadth",
-        "market/cross-asset", "desk/playbooks", "review/evidence", "stocks/iv"}  # rebuilt hourly
+        "market/cross-asset", "strategies", "review/evidence"}  # rebuilt hourly
 # Views the hub only has while TWS feeds it; service.keep_last holds their last good reading over a restart.
-TWS_FED = ["risk", "risk/trades", "risk/plans", "risk/book", "risk/book?days=7", "risk/capital", "stocks/held-plans",
-           "desk/live-positions", "pnl"]
-# The Desk page's own ticker list (DRILL_ORDER in static/desk.html); held stock tickers are added to it.
-DESK_TICKERS = ["SPY", "QQQ", "IWM", "GLD", "GDX", "AAPL", "INTC", "NVDA", "MSFT", "META"]
-DESK_DIRECT = ["desk/live-positions", "market/vix-conditions", "market/volatility", "stocks/iv"]
-
-
-def desk_paths(raw: dict) -> list[str]:
-    """Per-ticker routes the Desk page calls: daily bars (120) and IV for its tickers plus held stocks (max 24)."""
-    tickers = list(DESK_TICKERS)
-    lp = raw.get("desk/live-positions")
-    for t in (lp.get("trades") or []) if isinstance(lp, dict) else []:
-        u = str((t or {}).get("underlying") or "").upper()
-        if (t or {}).get("workspace") == "stocks" and re.fullmatch(r"[A-Z0-9][A-Z0-9.\-]{0,9}", u) and u not in tickers:
-            tickers.append(u)
-    out = []
-    for u in tickers[:24]:
-        out += [f"market/ohlcv?symbol={u}&interval=1D&count=120", f"stocks/iv?ticker={u}"]
-    return out
-
+TWS_FED = ["risk", "risk/trades", "risk/plans", "risk/book", "risk/book?days=7", "risk/capital", "stocks/held-plans", "pnl"]
 
 # ------------------------------------------------------------------ helpers
 def rnd(x: Any) -> Any:
@@ -371,12 +349,21 @@ def _cross(raw):
     return {"pairs": pairs, "canary": slim(c.get("canary"))}
 
 
-def _playbooks(raw):
-    pb = ok(raw, "desk/playbooks")
-    return [{**pick(r, "id", "name", "verdict", "verdict_label"),
-             "hub": pick(r.get("hub_rule"), "status", "entry", "target", "defense", "basis"),
-             "book": pick(r.get("playbook"), "source", "entry", "target", "defense", "best_time", "worst_time"),
-             "differences": (r.get("differences") or [])[:5]} for r in pb.get("rows") or [] if isinstance(r, dict)]
+def _strategies(raw):
+    """Ideas > Strategies on the phone: the text, the example's payoff on about 40 points, and its plan in titles."""
+    out = []
+    for r in ok(raw, "strategies").get("rows") or []:
+        ex = r.get("example") or {}
+        g, f, p = ex.get("graph") or {}, ex.get("figures") or {}, ex.get("plan") or {}
+        levels, at_expiry = g.get("levels") or [], g.get("expiry") or []
+        step = max(1, len(levels) // 40)      # every strike's own point too: that is where the line bends
+        keep = sorted({*range(0, len(levels), step), *([len(levels) - 1] if levels else []),
+                       *(min(range(len(levels)), key=lambda i: abs(levels[i] - x["strike"])) for x in ex.get("legs") or [] if levels)})
+        out.append({**pick(r, "id", "group", "name", "say", "wants", "status_label", "tone", "good", "bad", "wrong", "fix"), "edge": pick(r.get("edge"), "value", "lo", "hi", "label", "how"),
+                    "xs": [rnd(levels[i]) for i in keep], "ys": [rnd(at_expiry[i]) for i in keep], "on": ex.get("ticker"),
+                    "legs": [pick(x, "qty", "strike", "right", "dte") for x in ex.get("legs") or []], **pick(f, "dte", "max_loss", "max_gain", "estimated"),
+                    "exits": [x.get("title") for x in p.get("exits") or []]})
+    return out
 
 
 def _evidence(raw):
@@ -392,15 +379,6 @@ def _evidence(raw):
                        for t in (ev.get("trades") or [])[:80] if isinstance(t, dict)]}
 
 
-def _desk(raw):
-    """{"/api/<path>": payload} for the Desk page's own requests. Bars keep all 120 rows."""
-    out = {}
-    for p, v in raw.items():
-        if (p in DESK_DIRECT or p.startswith("market/ohlcv?") or p.startswith("stocks/iv?")) and isinstance(v, dict) and not gone(v):
-            out["/api/" + p] = slim(v, 400)
-    return out
-
-
 def _alerts(raw):
     a = ok(raw, "alerts/tradingview")
     rows = a.get("alerts") or a.get("rows") or []
@@ -410,7 +388,7 @@ def _alerts(raw):
 SECTIONS = {"hub": _hub, "freshness": _freshness, "pnl": _pnl, "risk": _risk, "book": _book, "capital": _capital,
             "decision": _decision, "session": _session, "heads": _heads, "market": _market, "index": _index,
             "stocks": _stocks, "review": _review, "alerts": _alerts, "breadth": _breadth, "cross": _cross,
-            "playbooks": _playbooks, "evidence": _evidence, "desk": _desk}
+            "strategies": _strategies, "evidence": _evidence}
 
 
 def shape(raw: dict, inbox: list[dict] | None = None) -> dict:

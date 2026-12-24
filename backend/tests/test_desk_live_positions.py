@@ -1,5 +1,5 @@
 """Visual Lab live-positions bridge (19 Dec 2026): GET /api/desk/live-positions is read-only, reuses the cached
-open book, and the Desk page and the hub link to each other in the same tab."""
+open book. The hub's own page for it is gone (24 Dec); the copy kept for the work PC still asks for it."""
 from __future__ import annotations
 
 import re
@@ -15,8 +15,6 @@ from trading_hub.desk import book
 from trading_hub.desk import live_positions as LP
 
 REPO = Path(__file__).resolve().parents[2]
-DESK = REPO / "backend" / "trading_hub" / "static" / "desk.html"
-CLOSE = REPO / "frontend" / "src" / "tabs" / "risk" / "trades" / "CloseToStage.tsx"
 
 
 @pytest.fixture
@@ -134,21 +132,6 @@ def test_raw_account_ids_are_masked():
     assert LP._safe_alias("U1234567") == "[account]"
     assert LP._safe_text("trade U1234567 x") == "trade [account] x"
     assert LP._safe_alias("SMSF") == "SMSF"
-
-
-def test_desk_page_bridge_markup_and_same_tab():
-    html = DESK.read_text(encoding="utf-8")
-    assert 'class="hub-ws-nav"' in html
-    assert 'id="vl-sync-hub-btn"' in html and "Sync from Hub" in html
-    assert html.index('id="vl-sync-hub-btn"') < html.index('id="vl-upload-btn"')
-    assert "/api/desk/live-positions" in html and "get('vislab')" in html
-    assert "Upload ONE CSV" in html
-    assert "nakedQty" in html and "entryMissing" in html and "real hub marks" not in html
-    internal_blank = [a for a in re.findall(r"<a\b[^>]*>", html)
-                      if 'target="_blank"' in a and re.search(r'href="/', a)]
-    assert internal_blank == [], internal_blank
-    src = CLOSE.read_text(encoding="utf-8")
-    assert "/desk?vislab=${encodeURIComponent(" in src and 'target="_blank"' not in src
 
 
 def test_index_underlyings():

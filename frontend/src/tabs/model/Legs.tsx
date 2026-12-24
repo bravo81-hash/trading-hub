@@ -2,8 +2,8 @@
 import { useEffect, useState } from "react";
 import { postJSON } from "../../ui/api";
 import { Missing } from "../../ui/components";
-import { day, num, pct } from "../../ui/fmt";
-import { addLeg, nearestStrike, shiftExpiry, shiftStrikes, stepStrike, strikesOf, type Head, type Leg, type MenuItem, type Quoted } from "./logic";
+import { day, num, pct, pnl0 } from "../../ui/fmt";
+import { addLeg, nearestStrike, shiftExpiry, shiftStrikes, stepStrike, strikesOf, FIX, type Head, type Idea, type Leg, type Look, type MenuItem, type Quoted } from "./logic";
 
 const short = (e: string) => day(e)?.replace(/^\w+\s/, "") ?? e;
 /** The rough payoff of each ready-made structure at expiry, drawn from left (price falls) to right (price rises). */
@@ -12,13 +12,31 @@ const SHAPE: Record<string, string> = {
   long_call: "2,22 30,22 58,2", bear_put: "2,6 20,6 38,25 58,25", long_put: "2,2 30,22 58,22", a14: "2,26 14,26 26,2 36,14 58,14", put_bwb: "2,26 14,26 26,2 36,14 58,14", f49: "2,26 10,26 20,2 30,15 58,15", fly: "2,20 16,20 28,2 38,14 50,8 58,16",
 };
 
-export function Start({ menu, busy, onPick, onBlank }: { menu: MenuItem[]; busy: string | null; onPick: (m: MenuItem) => void; onBlank: () => void }) {
+/** The same for the ideas on an open trade: the line it had (faint) is left to the graph; this is only what it becomes. */
+const AFTER: Record<string, string> = { diagonal: "2,24 20,22 38,4 58,12", later: "2,26 20,26 34,14 58,2", cap: "2,26 20,26 40,5 58,5", free: "2,24 30,24 58,2", half: "2,20 22,20 38,12 58,12", down: "2,26 16,11 58,11" };
+
+export function Ideas({ x, on, sel, onPick }: { x: { rows: Idea[]; why: string | null } | null; on: (string | null)[]; sel: string | null; onPick: (i: Idea) => void }) {
+  if (!x) return <p className="muted">Pricing a few changes to this trade…</p>;
+  if (!x.rows.length) return <p className="muted">{x.why}</p>;
+  return (
+    <div className="md-menu md-ideas">
+      {x.rows.map((i) => (
+        <button key={i.key} className={`${sel === FIX + i.key ? "sel" : ""} ${on.includes(FIX + i.key) ? "in" : ""}`} onClick={() => onPick(i)} title={`${i.when}.\nIdeas to compare: ${i.tag}`}>
+          <svg viewBox="0 0 60 30" aria-hidden="true"><path d="M2,18 H58" /><polyline points={AFTER[i.key] ?? "2,15 58,15"} /></svg>
+          <span><b>{i.name}<em className={`num ${i.net == null ? "" : i.net >= 0 ? "up" : "dn"}`} title={i.net == null ? "A leg has no price" : i.net >= 0 ? "Cash in today, at the mid" : "Cash out today, at the mid"}>{pnl0(i.net) ?? "—"}</em></b><span>{i.say}</span></span>
+        </button>))}
+    </div>);
+}
+
+const NOT: Record<string, string> = { wait: "wait", missing: "can't tell", aside: "stand aside", fit: "" };
+
+export function Start({ menu, busy, look, onPick, onBlank }: { look: Look | null; menu: MenuItem[]; busy: string | null; onPick: (m: MenuItem) => void; onBlank: () => void }) {
   return (
     <div className="md-menu">
       {menu.map((m) => (
         <button key={m.key} disabled={!m.ok || !!busy} onClick={() => onPick(m)} title={m.why ?? `${m.say}. ${m.card ? "Strikes picked by the deltas and days on the hub's own card; only Find ideas also checks the chart." : "A plain structure: the hub has no rules or tests for it."}`}>
           <svg viewBox="0 0 60 30" aria-hidden="true"><path d="M2,18 H58" /><polyline points={SHAPE[m.key] ?? "2,15 58,15"} /></svg>
-          <span><b>{busy === m.key ? "Reading…" : m.name}{m.card && <i title="A strategy the hub has rules for"> ●</i>}</b><span>{m.ok ? m.say : m.why}</span></span>
+          <span><b>{busy === m.key ? "Reading…" : m.name}{!!look?.fits[m.key] && <em className="fit" title="Fits this chart and these option prices">{look.fits[m.key] === 1 ? "best fit" : "fits"}</em>}{!look?.fits[m.key] && look?.marks?.[m.key] && <em className="no" title={`${look.marks[m.key].short}. ${look.marks[m.key].why}`}>{NOT[look.marks[m.key].state] ?? "not now"}</em>}{m.card && <i title="A strategy the hub has rules for"> ●</i>}</b><span>{m.ok ? m.say : m.why}</span></span>
         </button>))}
       <button disabled={!!busy} onClick={onBlank} title="An empty column: buy and sell from the option chain"><svg viewBox="0 0 60 30" aria-hidden="true"><path d="M30,6 V24 M21,15 H39" /></svg><span><b>Build my own</b><span>From the option chain</span></span></button>
     </div>

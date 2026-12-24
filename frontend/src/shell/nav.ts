@@ -58,7 +58,6 @@ export const AREAS: Area[] = [
     ] },
     { id: "stocks", label: "Stocks held", views: [
       v("stocks/held", "Exit plans", "Each stock you hold: its exit line and what to do.", ["positions", "held", "closes"]),
-      v("stocks/playbooks", "Playbooks", "How each stock strategy is meant to be run."),
     ] },
     { id: "one", label: "ONE check", views: [
       v("positions/recon", "Differences", "Where ONE and IBKR disagree. IBKR is right.", ["positions"]),
@@ -73,13 +72,17 @@ export const AREAS: Area[] = [
   { id: "ideas", label: "Ideas", key: "i", say: "What you could trade, and the market behind it.", groups: [
     { id: "model", label: "Modeler", views: [
       v("model/trade", "Modeler", "Any ticker, priced from TWS: build a trade, compare up to four, send one to Stage.", ["positions", "verdict"]),
-      v("model/desk", "Study desk", "The standalone page with its planner, playbooks and Visual Lab. It uses its own prices."),
+    ] },
+    { id: "strategies", label: "Strategies", views: [
+      v("strategy/how", "How each works", "One strategy at a time: its picture, when to use it, how it goes wrong, its plan and its test."),
+      v("strategy/compare", "Side by side", "All of them in one table: what each can lose, how it ends and what the test said."),
+      v("strategy/fit", "What fits today", "Which strategy fits which market, and where today and each stock sit.", QUOTES),
+      v("strategy/out", "Looked at, not used", "Strategies the hub doesn't trade, with the reason and the test."),
     ] },
     { id: "index", label: "Index", views: [
       v("index/board", "All trades", "Every SPX and RUT structure scored now, with what blocks it.", QUOTES),
       v("index/cal", "Calendars", "SPX and RUT calendars, one card per strategy.", QUOTES),
       v("index/detail", "Rule cards", "Each strategy's rules, checked one by one.", QUOTES),
-      v("index/map", "Strategy map", "Which strategy fits which market, and where today sits.", QUOTES),
     ] },
     { id: "stocks", label: "Stocks", views: [
       v("stocks/ideas", "Ideas", "Stocks that pass the rules, each with its best option structure.", ["ideas", "positions"], ["find"]),
@@ -87,7 +90,6 @@ export const AREAS: Area[] = [
       v("stocks/screen", "Quick screen", "Trend, IV and setup of every name on your lists.", ["ideas"], ["find"]),
       v("stocks/scanner", "All scanned", "The full table behind Ideas.", ["ideas"], ["find"]),
       v("stocks/structurer", "All structures", "Every option structure priced for the scanned names.", ["ideas"], ["find"]),
-      v("stocks/map", "Strategy map", "Which stock strategy fits which chart."),
     ] },
     { id: "market", label: "Market", views: [
       v("market/spy", "SPY & warnings", "Trend, big-move warnings and the state of the market.", ["closes", "vix"], ["market", "heads"]),
@@ -139,8 +141,8 @@ export const TABS = [...new Set(VIEWS.map((x) => x.at.split("/")[0]))];
 const MOVED: Record<string, string> = {
   "session": "today", "session/brief": "today/brief", "session/check": "today/check", "session/manage": "today/trade", "session/enter": "today/new", "session/wrap": "today/finish",
   "desk": "today/brief", "desk/heads": "today/brief", "stage": "today/stage",
-  "stocks/detail": "stocks/scanner", "stocks/strategy-map": "stocks/map", "stocks/plans": "stocks/held", "stocks/playbook": "stocks/playbooks", "stocks/rolls": "risk/manage",
-  "positions": "positions/recon", "risk": "risk/graph", "market": "market/spy", "index": "index/board", "stocks": "stocks/ideas", "model": "model/trade",
+  "stocks/detail": "stocks/scanner", "stocks/strategy-map": "strategy/fit", "stocks/map": "strategy/fit", "index/map": "strategy/fit", "stocks/playbooks": "strategy/how", "model/desk": "strategy/how", "stocks/plans": "stocks/held", "stocks/playbook": "strategy/how", "stocks/rolls": "risk/manage",
+  "positions": "positions/recon", "risk": "risk/graph", "market": "market/spy", "index": "index/board", "stocks": "stocks/ideas", "model": "model/trade", "strategy": "strategy/how",
 };
 // Pages that are real but not in the menu: a drawer opens on top of the page they name.
 const UNDER: Record<string, string> = { "stocks/ticker": "stocks/ideas", "today/ticket": "today/stage", "today/stock": "today/trade", "today/bounce": "today/new", "today/notes": "today/trade" };
@@ -177,7 +179,7 @@ export const KEYS: { key: string; at: string; label: string }[] = [
 
 // The names these pages had before 23 Dec 2026: he may still type them.
 const WAS: Record<string, string> = {
-  "model/desk": "desk page html app options live trading desk", "model/trade": "what if scenario compare payoff risk profile",
+  "strategy/how": "playbooks study desk page html app visual lab video", "strategy/compare": "desk compare timing", "strategy/fit": "strategy map router", "strategy/out": "rejected lizard condor 111 112", "model/trade": "what if scenario compare payoff risk profile",
   "today/check": "session check verdict", "today/brief": "session brief desk heads-up", "today/trade": "session manage", "today/new": "session enter", "today/finish": "session wrap",
   "risk/graph": "risk & p&l", "risk/today": "risk & p&l", "stocks/held": "held & rolls", "risk/manage": "held & rolls roll monitor strike expiry breakeven", "market/spy": "readiness size", "index/detail": "a14 f49 fly", "positions/recon": "positions reconciliation",
 };

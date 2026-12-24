@@ -1,0 +1,269 @@
+# Ideas > Strategies (24 Dec 2026, Bhavik: fold the two video pages into the hub). One entry per strategy the hub trades.
+# Text only: nothing here feeds a verdict, a size or a check. The example's picture, figures and plan are worked out by the
+# hub itself (strategies/library.py), with the same rules a real trade gets.
+#
+#   playbook - its entry in desk/playbooks.yaml (the hub's rule next to the video's), or absent
+#   rules    - the strategy a real ticket would carry, so the plan uses the right card
+#   start    - the Modeler's ready-made structure, for "Try it"
+#   try      - the ticker the "Try it" box starts with
+#   example  - index only: {days, right, legs: [[quantity, right, strike in % from the index, days to expiry]]}
+#   wants    - what the price has to do: up, flat, down (more than one is fine)
+#   edge     - the test: value and range in % a trade after costs, `mid` when every fill is at the mid; `of` what it is a % of
+#   good, bad - when to put it on and when to leave it. `video: true` items come from the videos and are not tested here
+#   wrong, fix - how it usually goes wrong, and what to do then
+
+- id: a14
+  group: index
+  name: A14 put BWB
+  playbook: a14
+  rules: a14
+  start: a14
+  try: SPX
+  say: Two puts sold below the price, one bought above them and one further below.
+  wants: [flat, up]
+  example:
+    legs: [[1, P, -1.25, 49], [-2, P, -2.5, 49], [1, P, -4.2, 49]]
+  edge: {value: 0.9, of: margin, label: "SPX +0.9%, RUT +1.6% a trade", how: "Replay on model prices 2009-2026, only on days the hub's gates pass. Prices checked against 36 days of real quotes."}
+  status: keep
+  good:
+    - Friday, 42 to 56 days out, and Today says go
+    - VIX/VIX3M under 0.90 and VIX9D/VIX under 0.96
+    - Fewer than 4 open on that index in that account
+  bad:
+    - Either VIX gate fails
+    - {text: At a fresh all-time high, video: true}
+    - A big fall that is still speeding up
+  wrong: A fast fall in the first weeks. The two short puts gain value faster than the bought ones, long before expiry brings the tent back.
+  fix: Hold to the stop, or roll the whole trade out in time with the same lots. Never reshape it, and never close only the upper spread. That leaves a wide credit spread with more risk.
+
+- id: put_bwb
+  group: index
+  name: Put BWB, longer dated
+  playbook: put_bwb
+  rules: put_bwb
+  start: put_bwb
+  try: SPX
+  say: The same shape as A14 with more days, closer strikes and no loss stop.
+  wants: [flat, up]
+  example:
+    legs: [[1, P, -2.5, 88], [-2, P, -3.3, 88], [1, P, -4.6, 88]]
+  edge: {value: 0.65, of: margin, label: "+0.65% a trade, worst −102%", how: "Replay on model prices 2009-2026. The 90-day version did better than the 60-day one."}
+  status: small
+  good:
+    - The board allows it, so the verdict and VIX/VIX3M both pass
+    - 75 days or more to expiry
+  bad:
+    - VIX/VIX3M at 1.00 or more
+    - When you can't take the whole loss. It has no stop
+  wrong: A slow slide that ends below the short strikes. The worst 1 in 20 lost 45% of margin or more.
+  fix: Out on a daily close below the short strikes, and out with 21 days left. No adjusting. Every stop tested made it worse, so size is the only brake.
+
+- id: f49
+  group: index
+  name: F49 far put tent
+  playbook: f49
+  rules: f49
+  start: f49
+  try: SPX
+  say: A put butterfly placed one straddle below the price. Pays most if the index drifts down to it.
+  wants: [flat, down]
+  example:
+    legs: [[1, P, -4.2, 49], [-2, P, -5.4, 49], [1, P, -7.1, 49]]
+  edge: {value: 0.75, of: margin, label: "SPX +0.75%, RUT +0.24% a trade", how: "Replay on model prices 2009-2026. A thin edge."}
+  status: keep
+  good:
+    - Friday, the expiry nearest 49 days
+    - Today says go
+    - A fall you expect to be slow
+  bad:
+    - VIX/VIX3M at 1.00 or more
+    - Four already open on that index
+  wrong: The index falls through the tent and out the other side.
+  fix: Out on a daily close below the short strikes. Never adjust it.
+
+- id: flyagonal
+  group: index
+  name: Fly + call diagonal
+  playbook: flyagonal
+  rules: fly
+  start: fly
+  try: SPX
+  say: A put butterfly near the price plus a call diagonal above it, so a rise pays too.
+  wants: [flat, up]
+  example:
+    legs: [[1, P, 0, 58], [-2, P, -2.0, 58], [1, P, -4.0, 58], [-1, C, 5.5, 58], [1, C, 6.0, 86]]
+  edge: {value: null, of: margin, label: "Can't be tested on the hub's data", how: "The model is 4 to 9 volatility points off for trades with two expiries, so it is judged on real fills only."}
+  status: unproven
+  good:
+    - The board allows it
+    - {text: Moderate VIX and an index moving sideways, video: true}
+  bad:
+    - VIX/VIX3M at 1.00 or more
+    - {text: A Fed decision or CPI in the next days, video: true}
+  wrong: A sharp fall. Volatility of the near expiry jumps more than the later one, so the side you sold gains value faster than the side you own.
+  fix: One adjustment at most, then the stop. Close everything when VIX/VIX3M reaches 1.00.
+
+- id: calendars
+  family: cal
+  group: index
+  name: SPX and RUT calendars
+  playbook: calendars
+  rules: put_cal
+  start: null
+  try: SPX
+  say: Sell the near expiry and buy the same strike in a later one.
+  wants: [flat]
+  example:
+    legs: [[-1, P, -1.0, 30], [1, P, -1.0, 58]]
+  edge: {value: null, of: margin, label: "Can't be tested on the hub's data", how: "The model charges 23 to 33% of the risk too much for trades with two expiries. Paused on SPX and RUT since 19 Dec 2026."}
+  status: paused
+  good:
+    - VIX/VIX3M under 0.90 and the index above its 20-day average
+    - No Fed decision, CPI or jobs report within 3 days
+  bad:
+    - VIX/VIX3M at 1.00 or more
+    - {text: VIX above 20, video: true}
+  wrong: A sharp fall. The near expiry's volatility jumps first, and that is the one you sold.
+  fix: Close it when VIX/VIX3M reaches 1.00. Don't add size to win a loss back.
+
+- id: zebra
+  group: stocks
+  name: ZEBRA
+  playbook: zebra
+  rules: zebra
+  start: zebra
+  try: AAPL
+  say: Two deep calls bought, one at-the-money call sold. Moves like 100 shares with the loss capped.
+  wants: [up]
+  edge: {value: 0.0, lo: -6.5, hi: 6.1, mid: 11.5, of: risk, label: "0.0% a trade, +11.5% at mid fills", how: "The hub's card replayed on 78 US stocks and ETFs 2017-2026, model prices. Its gain is the stock's own rise."}
+  status: tight
+  good:
+    - The stock is above its 50-day average or has just broken out
+    - Implied volatility is low for this stock
+    - A tight bid and ask, 3% or less
+  bad:
+    - Earnings before it expires
+    - A range that keeps falling back to your long strike
+  wrong: The stock drifts to the long strike and stays there. Held to expiry you lose the whole debit, which is worse than owning shares.
+  fix: At the long strike with more than 21 days left, close it and open a new one nearer the price if the chart still holds. With fewer days, move to the next month or stop. Never hold a losing one into expiry.
+
+- id: bull_call
+  group: stocks
+  name: Bull call spread
+  rules: call_spread
+  start: bull_call
+  try: AAPL
+  say: One call bought near the price, one sold higher. A fixed cost for a fixed gain.
+  wants: [up]
+  edge: {value: -11.8, lo: -16.9, hi: -7.3, mid: 8.1, of: risk, label: "−11.8% a trade, +8.1% at mid fills", how: "The hub's card replayed on 78 US stocks and ETFs 2017-2026, model prices."}
+  status: mid
+  good:
+    - A fresh breakout, or a jump you want to follow with little money
+    - You can wait for a fill at the mid
+  bad:
+    - A wide bid and ask. Giving up a third of the spread takes the whole edge
+    - Stocks under about $30
+  wrong: The stock is right but late. The short call caps the gain while time value drains from the long one.
+  fix: What you paid is the stop. Out when the stock breaks its exit line, or with 21 days left.
+
+- id: pmcc
+  group: stocks
+  name: Call diagonal (PMCC)
+  playbook: pmcc
+  rules: diagonal
+  start: diagonal
+  try: SPY
+  say: A deep call months out, with a nearer call sold against it again and again.
+  wants: [up, flat]
+  edge: {value: -4.8, lo: -7.0, hi: -2.9, mid: 3.9, of: risk, label: "−4.8% a trade, +3.9% at mid fills", how: "The hub's card replayed on 78 US stocks and ETFs 2017-2026, model prices, with one short call and no rolls."}
+  status: mid
+  good:
+    - A steady uptrend above the 200-day average
+    - A pullback of 1 to 3 days, better than after a jump
+    - Implied volatility low when you buy the long call
+  bad:
+    - A stock that drops one week and jumps the next
+    - An ex-dividend date with the short call in the money
+  wrong: You buy a short call back at a loss after a jump, then the next drop takes the long call's gain too.
+  fix: Roll the short call when 10 to 20% of its time value is left. Pay to roll up only when the extra room is worth more than it costs. Out at −30% of the long call's cost.
+
+- id: itm_diag
+  group: stocks
+  name: Income diagonal
+  playbook: itm_diag
+  rules: itm_diag
+  start: itm_diag
+  try: SPY
+  say: A call a year out and a short call already in the money. Collects time value every 2 to 3 weeks.
+  wants: [flat]
+  edge: {value: -1.5, of: risk, label: "−1.5% a trade in the first test", how: "First test on 78 US stocks and ETFs 2017-2026, model prices, one short call. The rolling can't be tested on the hub's data."}
+  status: mid
+  good:
+    - A sideways or uncertain market in a stock above its 200-day average
+    - Implied volatility low for this stock when you buy the long call
+  bad:
+    - A stock that is taking off. Your gain is capped
+    - Ex-dividend dates and thin options, both invite early assignment
+  wrong: "Delta flip. In a fast rise the short call's delta passes the long call's, so a higher price starts to cost you money."
+  fix: Roll the short call up and out before its delta reaches the long call's. Manage and the Modeler warn when it gets close.
+
+- id: csp
+  group: stocks
+  name: Cash-secured put (wheel)
+  playbook: wheel
+  rules: csp
+  start: csp
+  try: KO
+  say: Sell a put on a stock you would be happy to own at the strike.
+  wants: [up, flat]
+  edge: {value: 0.43, lo: 0.20, hi: 0.60, mid: 0.57, of: the strike, label: "+0.43% of the strike a trade", how: "The hub's card replayed on 78 US stocks and ETFs 2017-2026, model prices. The only stock card whose range stays above zero."}
+  status: small
+  good:
+    - A stock you want at that price, above its 50-day average
+    - It pays at least 1% of the strike
+    - {text: IV rank above 30, video: true}
+  bad:
+    - Earnings before it expires
+    - Puts under about 10 delta. Little pay for the same crash
+  wrong: A gap down through the strike, then rolling further and further out to avoid the loss.
+  fix: On a daily close below the strike, close it or roll it out for a credit of 1% a month or more. Never roll down for a debit.
+
+- id: bull_put
+  group: stocks
+  name: Bull put spread
+  rules: bull_put
+  start: bull_put
+  try: AAPL
+  say: The cash-secured put with a cheap put bought below it, so the loss has a floor.
+  wants: [up, flat]
+  edge: {value: 0.4, lo: -0.7, hi: 1.4, mid: 2.4, of: risk, label: "+0.4% a trade, +2.4% at mid fills", how: "The hub's card replayed on 78 US stocks and ETFs 2017-2026, model prices. It made its money before 2022."}
+  status: small
+  good:
+    - The stock is above its 50-day average and the short strike is below support
+    - The same trade as a short put with far less capital, which suits the SMSF
+  bad:
+    - Stocks around $30 and under. Costs eat it
+    - Earnings before it expires
+  wrong: The stock slides to the short strike. The bought put is too far away to help until the loss is nearly full.
+  fix: Half the credit is the target. On a daily close below the short strike, close it or roll it out for a credit.
+
+- id: bounce
+  group: stocks
+  name: Oversold bounce
+  playbook: bounce
+  rules: bounce
+  start: bull_call
+  try: SPY
+  only: [SPY, QQQ, IWM]
+  say: A 2 to 4 day dip inside an uptrend in SPY, QQQ or IWM, bought with a 30-day call spread.
+  wants: [up]
+  edge: {value: 13.9, of: the debit, label: "+13.9% of the debit a trade, 76% won", how: "140 signals 2000-2026 on daily bars, spread at model prices. Since 2022 it made +11%."}
+  status: paper
+  good:
+    - "Above the 200-day average, and the 50-day average is rising"
+    - RSI(2) under 10, %B under 0.10 and Stochastic under 20, after 3:30 PM New York
+  bad:
+    - Below the 200-day average
+    - A dip that comes with a real break of the trend
+  wrong: The dip is the start of a longer fall. The losses came in 2011, 2018 and 2022.
+  fix: There is no stop, the debit is the stop. Out on the first close with RSI(2) above 70, or on day 10.

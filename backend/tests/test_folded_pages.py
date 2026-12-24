@@ -1,5 +1,5 @@
 """The old /markets, /index and /stocks pages, folded into the hub's own tabs (22 Dec 2026): the quick screen, the
-Stand aside warning on Stage, old links, and the standalone Desk page."""
+Stand aside warning on Stage and old links."""
 import re
 import shutil
 from pathlib import Path
@@ -58,18 +58,17 @@ def _seed_bars(tickers):
 # ------------------------------------------------------------------------------------------------ pages and old links
 def test_pages_served_with_and_without_built_frontend(client, tmp_path, monkeypatch):
     """Old bookmarks (/index/manage ...) still get the hub's page, which sends them to the right tab. CI's backend job has
-    no frontend/dist: /desk still serves there and nothing raises."""
+    no frontend/dist: nothing raises there."""
     from trading_hub import app as A
     old = ("/markets", "/index", "/index/new", "/stocks", "/stocks/manage", "/")
     monkeypatch.setattr(A, "DIST", tmp_path / "no-dist")
-    d = client.get("/desk")
-    assert d.status_code == 200 and "Options Live Trading Desk" in d.text
-    assert all(client.get(p).status_code in (200, 404) for p in old)
+    assert all(client.get(p).status_code in (200, 404) for p in (*old, "/desk"))
     dist = tmp_path / "dist"
     dist.mkdir()
     (dist / "index.html").write_text("<!doctype html><title>hub</title>")
     monkeypatch.setattr(A, "DIST", dist)
-    assert all(client.get(p).status_code == 200 for p in (*old, "/desk"))
+    assert all(client.get(p).status_code == 200 for p in old)
+    assert client.get("/desk", follow_redirects=False).headers["location"] == "/#strategy/how"
 
 
 def test_the_old_routes_are_gone(client):

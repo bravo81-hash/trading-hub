@@ -241,6 +241,6 @@ textarea.pin { resize: none; }
 .evbars i.r { background: var(--red); }
 
 /* Desk */
-.screen.desk { gap: 6px; }
-.deskbar { display: flex; gap: 8px; align-items: center; line-height: 1.3; }
-.deskframe { flex: 1; min-height: 0; width: 100%; border: 1px solid var(--line); border-radius: 10px; background: #0b1120; }
+.srow { flex-direction: row; align-items: center; gap: 10px; } .srow > div { flex: 1; min-width: 0; display: flex; flex-direction: column; } .srow > div span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wide .scols { columns: 2; column-gap: 18px; } .wide .scols .cmp { break-inside: avoid; }
+.spay { flex: none; } .spay .u { fill: color-mix(in srgb, var(--green) 38%, transparent); } .spay .d { fill: color-mix(in srgb, var(--red) 34%, transparent); } .spay path { stroke: var(--line); fill: none; } .spay polyline { fill: none; stroke: var(--text); stroke-width: 1.4; }

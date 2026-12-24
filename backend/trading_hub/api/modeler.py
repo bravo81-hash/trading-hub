@@ -19,6 +19,8 @@ from trading_hub.api import stage as ST  # noqa: N812
 from trading_hub.core import calendar, clock, respcache, security
 from trading_hub.modeler import chain as C
 from trading_hub.modeler import figures as F
+from trading_hub.modeler import look as L
+from trading_hub.modeler import repairs as R
 from trading_hub.modeler import shapes as S
 from trading_hub.risk import model as M  # noqa: N812
 from trading_hub.stocks import roll
@@ -226,6 +228,95 @@ async def post_build(body: dict = Body(...)) -> dict:
     except S.NoShape as exc:
         raise HTTPException(409, f"{str(exc)[0].upper()}{str(exc)[1:]}") from exc
     return SV.jsonable({"status": "ok", "shape": shape, "legs": legs})
+
+
+@router.post("/look", dependencies=[Depends(security.require_token)])
+async def post_look(body: dict = Body(...)) -> dict:
+    """The ticker's daily chart, where it stands, and which strategies fit. A ticker the hub has no fresh bars for is downloaded first."""
+    st = state.get()
+    book, t = _book(st), _ticker(body.get("ticker"))
+    now = _now(book)
+    async with _locks.setdefault(t, asyncio.Lock()):
+        chain = await _chain(st, book, t, now)
+    return SV.jsonable({"status": "ok", "ticker": t, "spot": chain["spot"], **await asyncio.to_thread(_look, st, chain, now, body.get("account"))})
+
+
+def _bars(st, t: str, S_: dict, now: datetime):
+    """This ticker's daily bars and, when there are none, why."""
+    from trading_hub.index.service import store_of
+    from trading_hub.stocks import data as D  # noqa: N812
+    from trading_hub.stocks import exits
+    store, scan = store_of(st), (st.extras.get("stocks") or {}).get("scan")
+    if C.is_index(t):
+        got = [b for sym in L.INDEX_BARS[t] if (b := exits._bars_from_store(store, sym)) is not None and len(b)]
+        return max(got, key=lambda b: (b.index[-1], len(b)), default=None), "no daily bars saved for this index yet: Refresh reads them"
+    sym = t.replace(".", "-")
+    df, why = exits.bars_for(sym, scan, S_, store, now), "no daily bars from any source"
+    if df is None or not D.is_current(df, now):
+        try:
+            D.fetch_yfinance(S_, [sym])
+            df = exits.bars_for(sym, scan, S_, store, now)
+        except Exception as exc:  # noqa: BLE001 - older bars are still drawn, with their own date
+            log.warning("modeler: daily bars of %s failed", t, exc_info=True)
+            why = f"Yahoo's daily bars: {type(exc).__name__}"
+    return df, why
+
+
+def _aside(st, t: str, keys, account) -> dict[str, str]:
+    """{shape: why} of the new trades Stage would tell him to stand aside from today."""
+    from trading_hub import snapshot
+    acct, out = ST._mine({"account": account})["account"], {}
+    for k in keys:
+        try:
+            w = snapshot.entry_warning(st, "index" if C.is_index(t) else "stocks", t, k, None if acct in (None, "ALL") else acct)
+        except Exception:  # noqa: BLE001 - Stage asks again and says why it can't tell
+            log.warning("modeler: no verdict for %s %s", t, k, exc_info=True)
+            continue
+        if w and w.get("level") == "stand_aside":
+            out[k] = w["text"]
+    return out
+
+
+def _look(st, chain: dict, now: datetime, account=None) -> dict:
+    t, S_ = chain["ticker"], SV.settings_for(st.settings)
+    demo = chain["source"] == "demo"
+    df, why = (L.demo_bars(t, chain["spot"], chain["iv"] or .3, now), None) if demo else _bars(st, t, S_, now)
+    chart = L.bars_view(df) if df is not None and len(df) >= 30 else {"bars": [], "ma": {}, "why": why}
+    if C.is_index(t):
+        try:
+            from trading_hub.api import index as IX  # noqa: N812
+            fams = IX.get_strategy_map(None).get("families") or []
+        except Exception:  # noqa: BLE001 - the chart is still worth showing
+            log.warning("modeler: no index map for %s", t, exc_info=True)
+            fams = []
+        out = L.index(t, df, fams)
+    else:
+        out = L.stock(t, df, chain["iv"], chain["source"], S_, now) if df is not None else {"state": None, "facts": [], "fits": {}, "basis": why}
+    return {**chart, **L.without(out, _aside(st, t, out["fits"], account))}
+
+
+@router.post("/repairs", dependencies=[Depends(security.require_token)])
+async def post_repairs(body: dict = Body(...)) -> dict:
+    """Ideas for an open stock trade: {ideas: [{key, name, say, when, legs, net}], why}. Their legs go on top of the trade in /figures."""
+    st = state.get()
+    book = _book(st)
+    base, now, S_ = MG._find(book, str(body.get("base") or "")), _now(book), SV.settings_for(st.settings)
+    t, kind = C.norm(base.get("underlying")), roll.kind_of(base)
+    if C.is_index(t):
+        return {"status": "ok", "ideas": [], "why": "An index trade is closed by its card, or rolled whole. It is never reshaped."}
+    if kind not in R.NEEDS:
+        return {"status": "ok", "ideas": [], "why": "The hub has no ideas for this shape. Change its legs yourself on the Chain tab."}
+    async with _locks.setdefault(t, asyncio.Lock()):
+        chain = await _chain(st, book, t, now)
+        at = R.slots(chain, kind, now, base["legs"])
+        wants = [C.key(x["expiry"], x["strike"], x["right"]) for x in base["legs"]]
+        # the expiry he holds is read too: one idea sells a second call in it
+        strips = [e for e in dict.fromkeys([*at.values(), *(x["expiry"] for x in base["legs"] if kind == "zebra")]) if e not in chain["strips"] or C.old(chain, C.wants_of(chain, e, now), now)]
+        due = [*C.missing(chain, wants), *C.old(chain, wants, now)]
+        if due or strips:
+            await _add(st, chain, due, strips, S_, now)
+    out = R.ideas(base["legs"], chain, at, now)
+    return SV.jsonable({"status": "ok", "ideas": out, "why": None if out else "No idea has a price for every leg right now"})
 
 
 @router.post("/figures", dependencies=[Depends(security.require_token)])
