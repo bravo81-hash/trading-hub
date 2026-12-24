@@ -130,6 +130,8 @@ def _leg(lg: dict, symbol: str, classes: set[str]) -> dict:
                "expiry": str(lg["expiry"]).replace("-", "")[:8], "tradingClass": str(lg.get("tradingClass") or symbol).upper()}
     except (KeyError, TypeError, ValueError) as e:
         raise TicketError(f"bad leg {lg!r}: {e}") from e
+    if out["qty"] != lg["qty"] or abs(out["qty"]) > MAX_LOTS:
+        raise TicketError(f"a leg is a whole number of contracts, at most {MAX_LOTS} for one lot: {lg.get('qty')!r}")
     if out["qty"] == 0 or out["right"] not in ("C", "P") or out["strike"] <= 0 or len(out["expiry"]) != 8:
         raise TicketError(f"bad leg {lg!r}")
     if out["tradingClass"] not in classes:
@@ -272,8 +274,8 @@ def bare_calls(settings: dict | None, account: str, symbol: str, combos: list[di
     None when it doesn't. 24 Dec 2026 (Muse review): "Sell one more call" on a held trade is its own ticket, and at 50 lots it was 48
     naked calls nobody named. `stop` in the SMSF, and wherever the calls lean on something he holds that is too small for them; a
     plain uncovered call in MGN is his to send, so it is `warn`; `missing` when the positions can't be read. `others`: confirmed tickets."""
-    new = {k: q * lots for k, q in _netted([lg for c in combos for lg in c["legs"]]).items()}
-    own = _bare(new, "C")
+    alone = [net for c in combos if _bare(net := {k: q * lots for k, q in _netted(c["legs"]).items()}, "C") > 0]
+    own = sum(_bare(net, "C") for net in alone)          # each combo is an order of its own: one that fills alone has only its own legs behind it
     if own <= 0:
         return None
     chk = clash.position_check(positions, settings, account, symbol, True)
@@ -282,14 +284,18 @@ def bare_calls(settings: dict | None, account: str, symbol: str, combos: list[di
     shares = sum(float(lg.get("qty") or 0) for lg in (positions or {}).get("legs") or [] if lg.get("secType") == "STK" and str(lg.get("account") or "").upper() == account
                  and str(lg.get("underlying") or "").upper().replace(" ", ".") == symbol)
     before = _held_net(chk.held)
-    for o in (o for o in others or [] if not o["closing"] and not o["rolling"] and o["symbol"] == symbol):
+    for o in (o for o in others or [] if o["symbol"] == symbol):
         sent = _netted([{**lg, "qty": lg["left"] if lg["qty"] > 0 else -lg["left"]} for lg in o["legs"]])
-        if _bare(sent, "C") > 0:        # it already leans on the same calls or shares; a spread of its own covers nothing else
+        # it already leans on the same calls or shares, or it sells the ones that stood behind; a spread of its own covers nothing else
+        if o["closing"] and not o["rolling"]:
+            sent = {k: q for k, q in sent.items() if q < 0}      # a short he is buying back may still be there when this one fills
+        if o["closing"] or o["rolling"] or _bare(sent, "C") > 0:
             for k, q in sent.items():
                 before[k] = before.get(k, 0.0) + q
     after = dict(before)
-    for k, q in new.items():
-        after[k] = after.get(k, 0.0) + q
+    for net in alone:
+        for k, q in net.items():
+            after[k] = after.get(k, 0.0) + q
     room = max(shares, 0.0) // 100
     was, extra = max(_bare(before, "C") - room, 0.0), max(_bare(after, "C") - room, 0.0)
     if extra <= was + 1e-9:

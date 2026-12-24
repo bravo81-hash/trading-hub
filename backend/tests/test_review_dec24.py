@@ -15,8 +15,8 @@ from trading_hub.api import ahead, modeler as MA
 from trading_hub.core import clock
 from trading_hub.modeler import figures as F, finder as FD, look as LK, shapes as S
 from trading_hub.phone import alerts
-from trading_hub.risk import exits, feed, inputs, limits, model as M, stress
-from trading_hub.story import split as SP
+from trading_hub.risk import badday, exits, feed, inputs, limits, model as M, stress
+from trading_hub.story import extremes, split as SP
 from trading_hub.story.events import Contract, Fill
 from trading_hub.tradeplan import rules, service
 
@@ -319,3 +319,97 @@ def test_a_wider_roll_that_is_already_on_its_way_takes_room_under_the_caps(con, 
     monkeypatch.setattr(clock, "now_et", lambda now=None: now or NOW)
     (tid, _, usd), = stage._waiting(st, {"trades": []}, "MGN")
     assert tid == t["id"] and usd == pytest.approx(1400)                 # fifteen wider, less the $100 it brings in
+
+
+# ================================================================ the second review, of PR 157
+@pytest.mark.parametrize("sym", ["SPX", "XYZ"])
+def test_the_look_works_for_an_index_and_a_stock(book, monkeypatch, sym):  # noqa: F811
+    monkeypatch.setattr(LK, "index", lambda *a: {"state": None, "facts": [], "fits": {"a14": 1}, "marks": {}, "basis": None})
+    monkeypatch.setattr(MA, "_aside", lambda *a: {})
+    got = MA._look(state.get(), {"ticker": sym, "source": "demo", "spot": 100.0, "iv": .3, "listed": {}, "strips": {}, "quotes": {}}, MNOW)
+    assert got["bars"] and "fits" in got
+
+
+def test_calls_bought_in_another_order_cover_nothing():
+    """Each combo is its own order: the sale can fill while the purchase never does."""
+    two = [{"legs": [L(-1, 110, FAR)]}, {"legs": [L(1, 90, LONG)]}]
+    assert tickets.bare_calls(ON, "SMSF", "XYZ", two, 1, {**FLAT, "accounts": ["SMSF"]})[0] == "stop"
+    assert tickets.bare_calls(ON, "MGN", "XYZ", [{"legs": [L(-1, 110, FAR), L(1, 90, LONG)]}], 1, FLAT) is None
+
+
+@pytest.mark.parametrize("rolling", [False, True])
+def test_a_long_call_already_being_sold_covers_nothing(rolling):
+    going = {"id": 9, "symbol": "XYZ", "closing": True, "rolling": rolling, "legs": [{**L(-1, 85, LONG), "left": 1.0}]}
+    hold, sell_one = held(L(1, 85, LONG)), [{"legs": [L(-1, 110, FAR)]}]
+    assert tickets.bare_calls(ON, "MGN", "XYZ", sell_one, 1, hold, []) is None
+    assert tickets.bare_calls(ON, "MGN", "XYZ", sell_one, 1, hold, [going])[1].startswith("1 short call with no long call")
+
+
+@pytest.mark.parametrize("qty", [-1000, 1.5])
+def test_a_leg_is_a_whole_number_of_contracts_and_not_a_thousand(qty):
+    with pytest.raises(tickets.TicketError, match="whole number of contracts"):
+        tickets._leg(L(qty, 110), "XYZ", {"XYZ"})
+
+
+def test_a_quote_tws_said_nothing_about_is_named(monkeypatch):
+    monkeypatch.setattr(clock, "now_et", lambda now=None: now or OPEN)
+    k = ("XYZ", "20270115", "P", 95.0)
+    said = lambda **row: ticket_prices._found("tws", OPEN.isoformat(), "TWS chain", [k], {k: {"bid": 1.0, "ask": 1.1, "mid": 1.05, **row}})["weak"]  # noqa: E731
+    assert said() == ["95P 2027-01-15: TWS didn't say whether this quote is live"] and said(mdt=1) == said(source="ib_mdt1") == []
+
+
+def test_the_pages_figure_never_caps_a_loss_that_has_no_cap():
+    from trading_hub.api import stage
+    b = {"combos": [{"legs": [L(-1, 110, FAR)]}]}
+    assert stage._worst(b, {"legs": [{"mid": 1.0}]}) == stage._worst(b, {"legs": []}) == float("inf")
+    row, = badday.headroom([], None, float("inf"), 100_000.0, "MGN", {"trade": 3}, None, MNOW, None, 5)
+    assert row["lot"] is None and row["why"] == "nothing caps its loss"
+
+
+def test_a_looser_limit_for_all_leaves_the_tighter_one_for_one_account(lm):
+    lm.keep({"stress": 20, "stress@SMSF": 5}, STAMP)
+    for day, mgn in ((0, 10), (1, 20)):
+        v = lm.current(STAMP + timedelta(days=day))["values"]
+        assert (limits.value_for(v, "stress", "MGN"), limits.value_for(v, "stress", "SMSF")) == (mgn, 5)
+
+
+def test_the_finder_risks_at_least_what_a_diagonal_costs():
+    _, x = look(110.0)
+    later = [r for r in x["rows"].values() if r["later"]]
+    assert later and all(-r["at_risk"] >= r["cost"] for r in later)
+
+
+def test_an_alert_from_the_night_waits_for_a_live_price_to_confirm_it(monkeypatch):
+    from trading_hub.api import manage, plan
+    row = {"id": "a", "name": "a", "pnl": -300.0, "plan": {"rules": [{"id": "stop", "kind": "stop", "state": "fired", "now": "x"}]}}
+    trade = {"id": "a", "legs": [{"mark": {"src": "bid/ask mid", "quote": "delayed"}}]}
+    data = {"as_of": STAMP.isoformat(), "demo": False, "trades": [trade]}
+    said = []
+    for name, f in {"cfg": lambda: {"on": True, "from": "00:00", "to": "00:00", "target": True, "stop": True, "date": True, "own": True}, "phones": lambda: ["one"], "say": lambda m: said.append(m) or 1,
+                    "note_down": lambda *a: None, "waiting": lambda: [{"trade": "a", "rule": "stop", "day": "2026-11-30", "grp": "stop", "title": "a: stop reached", "text": "old"}]}.items():
+        monkeypatch.setattr(alerts, name, f)
+    monkeypatch.setattr(manage, "_data", lambda st: data)
+    monkeypatch.setattr(plan, "get_all", lambda: {"trades": [row]})
+    alerts._SEEN["stamp"] = None
+    assert alerts.check(STAMP)["sent"] == 0 and not said and "live price" in alerts.status["why"]
+    trade["legs"][0]["mark"]["quote"], alerts._SEEN["stamp"] = "live", None
+    assert alerts.check(STAMP)["sent"] == 1 and said
+    alerts._SEEN["stamp"] = None
+
+
+def test_an_own_alert_he_put_away_is_not_sent_any_more(monkeypatch):
+    monkeypatch.setattr(alerts, "cfg", lambda: {"on": True, "own": True, "from": "06:00", "to": "22:00"})
+    monkeypatch.setattr(alerts, "phones", lambda: ["one"])
+    st, a = state.get(), {"id": 991, "any_time": False, "trade": None, "title": "t", "text": "x"}
+    kept = lambda: st.con.execute("SELECT day, text FROM phone_alerts WHERE rule LIKE 'own:991%' AND sent IS NULL").fetchall()  # noqa: E731
+    alerts.own_note(a, STAMP)
+    alerts.own_note({**a, "any_time": True, "text": "y"}, STAMP + timedelta(days=1))
+    assert [r[1] for r in kept()] == ["y"]                    # one message, the newest
+    alerts.own_drop(991)
+    assert not kept()
+
+
+@pytest.mark.parametrize("when,live,best", [(datetime(2026, 12, 1, 20, 0, tzinfo=clock.ET), True, 180.0), (STAMP, False, 180.0), (STAMP, True, 250.0)])
+def test_a_price_of_the_evening_or_a_late_one_is_no_best_through_the_replay_either(when, live, best):
+    days = [{"d": "2026-11-20", "pnl": 180.0, "src": "model"}, {"d": "2026-12-01", "pnl": 250.0, "src": "real"}]
+    assert extremes.view(days, [], 250.0, when, "2026-11-02", live)["best"]["usd"] == best

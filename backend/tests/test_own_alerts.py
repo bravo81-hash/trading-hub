@@ -240,7 +240,8 @@ class Tws:
 def test_only_a_live_price_counts(monkeypatch):
     monkeypatch.setattr(service, "WAIT_S", 0.0)
     service._CONTRACTS.clear()
-    ib = Tws({"SPX": {"last": 6500.0}, "XYZ": {"bid": 99.9, "ask": 100.1}, "OLD": {"close": 50.0}, "LATE": {"last": 10.0, "marketDataType": 3}})
-    got = asyncio.run(service.read_spots(ib, ["SPX", "XYZ", "OLD", "LATE", "NOPE"], NOW))
-    assert got["SPX"]["v"] == 6500 and got["XYZ"]["v"] == 100 and got["OLD"]["v"] is None and "late" in got["LATE"]["why"] and "doesn't know" in got["NOPE"]["why"]
+    ib = Tws({"SPX": {"last": 6500.0}, "XYZ": {"bid": 99.9, "ask": 100.1}, "OLD": {"close": 50.0}, "LATE": {"last": 10.0, "marketDataType": 3}, "ICE": {"last": 10.0, "marketDataType": 2}})
+    got = asyncio.run(service.read_spots(ib, ["SPX", "XYZ", "OLD", "LATE", "NOPE", "ICE"], NOW))
+    assert got["ICE"]["v"] is None and "frozen" in got["ICE"]["why"]
+    assert got["SPX"]["v"] == 6500 and got["XYZ"]["v"] == 100 and got["OLD"]["v"] is None and "delayed" in got["LATE"]["why"] and "doesn't know" in got["NOPE"]["why"]
     assert service.wanted([{"symbol": "SPX", "clauses": BELOW}, {"symbol": "RUT", "clauses": [{"kind": "pnl"}]}]) == ["SPX"]
