@@ -231,7 +231,8 @@ def own_note(a: dict, now: datetime | None = None) -> None:
     st, rule = _db(), f"own:{a['id']}{':any' if a['any_time'] else ''}"
     with st.lock:
         st.con.execute("INSERT OR REPLACE INTO phone_alerts(trade, rule, day, grp, title, text, at) VALUES(?,?,?,'own',?,?,?)",
-                       (a["trade"] or rule, rule, clock.us_date(clock.now_et(now)).isoformat(), a["title"], a["text"], _now()))
+                       (a["trade"] or rule, rule, clock.us_date(clock.now_et(now)).isoformat(), a["title"], a["text"],
+                        clock.now_et(now).astimezone(UTC).isoformat(timespec="seconds")))
         st.con.commit()
 
 
@@ -244,7 +245,7 @@ def own_send(now: datetime | None = None) -> int:
     with st.lock:
         rows = st.con.execute("SELECT trade, rule, day, title, text, at FROM phone_alerts WHERE sent IS NULL AND cleared IS NULL AND grp='own' ORDER BY at").fetchall()
     xs = [dict(zip(("trade", "rule", "day", "title", "text", "at"), r)) for r in rows]
-    xs = [a for a in xs if (a["rule"].endswith(":any") or in_hours(c, now)) and datetime.now(UTC) - datetime.fromisoformat(a["at"]) < OWN_WAITS]
+    xs = [a for a in xs if (a["rule"].endswith(":any") or in_hours(c, now)) and now - datetime.fromisoformat(a["at"]) < OWN_WAITS]
     if not xs:
         return 0
     m = message(xs) if len(xs) == 1 else {"title": f"{len(xs)} of your own alerts came true", "body": "\n".join([a["title"] for a in xs[:LINES]] + ([f"and {len(xs) - LINES} more"] if len(xs) > LINES else [])), "tag": "hub-own"}

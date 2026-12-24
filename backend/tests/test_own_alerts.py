@@ -210,6 +210,12 @@ def test_the_phone_is_told_in_his_hours_and_at_night_only_when_he_said_so(hub, s
     assert phone_alerts.own_send(NOW) == 0                                      # switched off then: not kept for later
 
 
+def test_one_that_waited_a_day_is_no_longer_news(hub, sent):
+    note = {"id": 9, "trade": None, "title": "t", "text": "", "any_time": True}
+    phone_alerts.own_note(note, NOW)
+    assert phone_alerts.own_send(NOW + timedelta(hours=24)) == 0 and phone_alerts.own_send(NOW + timedelta(hours=23)) == 1
+
+
 def test_the_phone_copy_holds_them_to_read(hub):
     save(BELOW, plan=PLAN)
     got = payload.shape({"own-alerts": client.get("/api/own-alerts").json()})["own_alerts"]
