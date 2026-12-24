@@ -8,9 +8,13 @@ from __future__ import annotations
 import math
 from datetime import datetime, timedelta
 
-from .model import DAY, ok, pnl_at, prep, greeks, value
+from .model import DAY, YEAR_S, ok, pnl_at, prep, greeks, value
 
 N_POINTS = 81  # from: od web/risk.js:530
+IN_VIEW, OUTSIDE = 141, 18          # points of a graph he can zoom: inside its opening view, and on each side of it
+EMS, EM_CAP = 1.5, 0.35             # the opening view shows 1.5 expected moves to the first expiry, at most 35% each way
+WIDEST = 0.95                       # a price can't fall further than to (almost) nothing
+WORST_IN = 0.10                     # the "Worst" column looks this far each way, whatever the graph shows
 WI_IV = ((-3, "IV −3 pts"), (0, "IV unchanged"), (5, "IV +5 pts"), (10, "IV +10 pts"))  # from: od web/risk.js:388
 WI_SD = (-2, -1, 0, 1, 2)
 ALL = "ALL"
@@ -20,6 +24,50 @@ def xs_pct(rng: float, n: int = N_POINTS) -> list[float]:
     """Moves as fractions, -rng..+rng (rng a fraction, e.g. 0.1)."""
     # from: od web/risk.js:530
     return [-rng + 2 * rng * i / (n - 1) for i in range(n)]
+
+
+def axis(lo: float, hi: float, marks=()) -> list[float]:
+    """Prices as fractions of the price now, for a graph that opens on -lo..+hi and can be zoomed out to at least half and one and a half
+    times the price. Close together inside the view, wide apart outside it, with a point on every strike: that is where a line bends."""
+    a, b = min(WIDEST, max(0.5, 2 * lo)), max(0.5, 2 * hi)
+    even = lambda p, q, n: [p + (q - p) * i / (n - 1) for i in range(n)]  # noqa: E731
+    pts = {round(x, 9) for x in (*even(-a, -lo, OUTSIDE), *even(-lo, hi, IN_VIEW), *even(hi, b, OUTSIDE), 0.0)}
+    return sorted(pts | {round(m, 9) for m in marks if -a < m < b})
+
+
+def frame(trades: list[dict], now: datetime) -> tuple[list[float], tuple[float, float]]:
+    """(axis, (left, right)) that shows prepped trades on one underlying in full, all as fractions of the price now: every strike with
+    room beside it, the breakevens at the first expiry, and what the price can do by then. (A breakeven far beyond both is left for zooming
+    out: showing it would squeeze the rest.)"""
+    lo = hi = 0.03
+    ks = {lg["strike"] / t["spot"] - 1 for t in trades for lg in t["legs"]}
+    room = max(0.15 * (max(ks) - min(ks)), 0.02)
+    ends = [min(ks) - room, max(ks) + room]
+    for t in trades:
+        years = max((t["first_exp"].timestamp() - now.timestamp()) / YEAR_S, 1 / 365)
+        em = min(EMS * sum(lg["vol"] for lg in t["legs"]) / len(t["legs"]) * math.sqrt(years), EM_CAP)
+        ends += [-em, em]
+        far = sorted({x / 50 for x in range(-30, 51)} | ks)      # -60% to +100% in steps of 2%: enough to find where it turns
+        ys = [pnl_at(t, t["spot"] * (1 + x), t["first_exp"]) for x in far]
+        for a, b, ya, yb in zip(far, far[1:], ys, ys[1:]):
+            be = a - ya * (b - a) / (yb - ya) if (ya < 0) != (yb < 0) else None
+            if be is not None and min(-2 * em, min(ks) - room) <= be <= max(2 * em, max(ks) + room):
+                ends.append(be + math.copysign(0.02, be))
+    lo, hi = max(lo, -min(ends)), max(hi, max(ends))
+    lo = min(lo, 0.9)
+    return axis(lo, hi, {*ks, -WORST_IN * trades[0]["beta"], WORST_IN * trades[0]["beta"]}), (lo, hi)
+
+
+def thin(levels: list[float], view: list[float] | None, strikes, n: int, outside: int = 8) -> list[int]:
+    """Which points of a graph to send to the phone: n across the view, a few on each side of it, and every strike."""
+    if not levels:
+        return []
+    lo, hi = view or (levels[0], levels[-1])
+    a = next((i for i, x in enumerate(levels) if x >= lo - 1e-6), 0)
+    b = next((i for i in range(len(levels) - 1, -1, -1) if levels[i] <= hi + 1e-6), len(levels) - 1)
+    pick = lambda p, q, m: {round(p + (q - p) * i / (m - 1)) for i in range(m)}  # noqa: E731
+    out = pick(a, b, n) | (pick(0, a, outside) if a else set()) | (pick(b, len(levels) - 1, outside) if b < len(levels) - 1 else set())
+    return sorted(out | {min(range(len(levels)), key=lambda i: abs(levels[i] - k)) for k in strikes if levels[0] <= k <= levels[-1]})
 
 
 def curves(t: dict, xs: list[float], now: datetime, days: float = 0, dv: float = 0.0) -> dict:
@@ -32,7 +80,7 @@ def curves(t: dict, xs: list[float], now: datetime, days: float = 0, dv: float =
             "expiry": [pnl_at(t, s * (1 + x * b), exp, dv) for x in xs]}
 
 
-def steps(t: dict, xs: list[float], now: datetime, dv: float = 0.0, n: int = 5) -> list[dict]:
+def steps(t: dict, xs: list[float], now: datetime, dv: float = 0.0, n: int = 5, within: float | None = None) -> list[dict]:
     """n curves from today to the first expiry, evenly spaced in whole days: T+0, ..., expiry."""
     exp, s, b = t["first_exp"], t["spot"], t["beta"]
     left = max((exp - now).total_seconds() / 86400, 0.0)
@@ -42,26 +90,33 @@ def steps(t: dict, xs: list[float], now: datetime, dv: float = 0.0, n: int = 5) 
         at = exp if d is None else min(now + timedelta(days=d), exp)
         ys = [pnl_at(t, s * (1 + x * b), at, dv) for x in xs]
         out.append({"label": "Expiry" if d is None else f"T+{d}", "days": round(left, 1) if d is None else d,
-                    "ys": ys, "worst": _worst(ys, xs)})
+                    "ys": ys, "worst": _worst(ys, xs, within)})
     return out
 
 
-def _worst(ys: list[float], xs: list[float]) -> dict:
-    i = min(range(len(ys)), key=lambda k: ys[k])
+def _worst(ys: list[float], xs: list[float], within: float | None = None) -> dict:
+    i = min((k for k in range(len(ys)) if within is None or abs(xs[k]) <= within + 1e-9), key=lambda k: ys[k])
     return {"pnl": ys[i], "move": xs[i]}
 
 
-def trade_graph(trade: dict, now: datetime, days: float = 0, dv: float = 0.0, rng: float = 0.1,
-                n: int = N_POINTS) -> dict:
-    """C5: one trade's risk graph, Greeks and worst case in range (all model-priced)."""
+def trade_graph(trade: dict, now: datetime, days: float = 0, dv: float = 0.0, rng: float | None = 0.1,
+                n: int = N_POINTS, over: tuple | None = None) -> dict:
+    """C5: one trade's risk graph, Greeks and worst case (all model-priced).
+
+    `rng` None: the whole trade, for a graph that can be zoomed. `view` is then the pair of prices it opens on and the curves run on
+    well past it; `worst` still looks 10% each way. A number: the plain -rng..+rng. `over`: a `frame` shared with another graph."""
     t = prep(trade, now)
     if not t["priced"]:
         return {"id": t.get("id"), "status": "missing", "why": t["unpriced_why"], "trade": _public(t, now)}
-    xs = xs_pct(rng, n)
+    if rng is None:
+        at_, (lo, hi) = over or frame([t], now)
+        xs, view, within = [x / t["beta"] for x in at_], [t["spot"] * (1 - lo), t["spot"] * (1 + hi)], WORST_IN
+    else:
+        xs, view, within = xs_pct(rng, n), None, None
     c = curves(t, xs, now, days, dv)
-    return {"id": t.get("id"), "status": "ok", "model": True, "xs": xs, "spot": t["spot"], "steps": steps(t, xs, now, dv),
-            "levels": [t["spot"] * (1 + x * t["beta"]) for x in xs], **c,
-            "worst": {k: _worst(c[k], xs) for k in ("today", "dated", "expiry")},
+    return {"id": t.get("id"), "status": "ok", "model": True, "xs": xs, "spot": t["spot"], "steps": steps(t, xs, now, dv, within=within),
+            "levels": [t["spot"] * (1 + x * t["beta"]) for x in xs], **({"view": view} if view else {}), **c,
+            "worst": {k: _worst(c[k], xs, within) for k in ("today", "dated", "expiry")},
             "at": min(now + timedelta(days=days), t["first_exp"]).isoformat(),
             "greeks": greeks(t, now), "trade": _public(t, now)}
 

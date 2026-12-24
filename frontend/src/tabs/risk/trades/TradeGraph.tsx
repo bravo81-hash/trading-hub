@@ -4,6 +4,8 @@ import { ReactNode, useEffect, useMemo, useState } from "react";
 import { Chart } from "../../../ui/Chart";
 import { Column, Panel, Pill, SubTabs, Table, Tile, V } from "../../../ui/components";
 import { FitChart, FitTable } from "../../../ui/fit";
+import type { Zoom } from "../../../ui/zoom";
+import { useZoom } from "../../../ui/ZoomBits";
 import { usePick } from "../../../ui/pickbar";
 import { day, greek, money, num, pct, pnl, pnl0, signClass } from "../../../ui/fmt";
 import { useHub } from "../../../shell/context";
@@ -31,7 +33,7 @@ const ENDS = "Which comes first, from 2,000 simulated paths: the target (green),
 
 /** Where the target and the stop would be reached if the price went there today: lines for the graph. */
 const lines = (e: Ending | undefined, spot: number): { x: number; label: string; tone: string; top?: boolean }[] =>
-  !e ? [] : [["target", "--green"] as const, ["stop", "--red"] as const].flatMap(([id, tone]) => [e[id].at?.dn, e[id].at?.up].filter((x): x is number => ok(x) && Math.abs(x / spot - 1) < 0.2).map((x) => ({ x, label: id, tone, top: id === "stop" })));
+  !e ? [] : [["target", "--green"] as const, ["stop", "--red"] as const].flatMap(([id, tone]) => [e[id].at?.dn, e[id].at?.up].filter((x): x is number => ok(x) && Math.abs(x / spot - 1) < 0.5).map((x) => ({ x, label: id, tone, top: id === "stop" })));
 
 function EndsCell({ e }: { e: Ending | undefined }) {
   if (!e?.odds) return <span className="muted" title={e?.why ?? "loading"}>{e?.fired ? "reached" : "—"}</span>;
@@ -44,9 +46,8 @@ export default function TradeGraphView() {
   const { account, refreshTick, openDrawer } = useHub();
   const [days, setDays] = useState(7);
   const [dv, setDv] = useState(0);
-  const [range, setRange] = useState(10);
   const [sel, setSel] = useState<string | null>(null);
-  const { data, err } = useRisk<TradesResp>("/api/risk/trades", { days, dv, range, account: acctParam(account) }, refreshTick);
+  const { data, err } = useRisk<TradesResp>("/api/risk/trades", { days, dv, account: acctParam(account) }, refreshTick);
   const ends = useRisk<{ trades: Record<string, Ending> }>("/api/plan/odds", {}, refreshTick).data?.trades ?? {};
   const trades = data?.status === "ok" ? data.trades : null;
   const pick = usePick(trades, (t) => ({ name: t.trade.name, ticker: t.trade.underlying, strategy: t.trade.strategy, expiries: t.trade.legs.map((l) => l.expiry) }));
@@ -61,17 +62,16 @@ export default function TradeGraphView() {
     { key: "pc", label: "% margin", align: "r", sort: (t) => t.trade.total_pct, render: (t) => <V v={pct(t.trade.total_pct, true)} why="no ONE margin for this trade" className={signClass(t.trade.total_pct)} /> },
     { key: "d", label: "Delta / 1%", align: "r", sort: (t) => t.greeks?.dollar_delta_1pct, render: (t) => <V v={pnl0(t.greeks?.dollar_delta_1pct)} why="not priced" /> },
     { key: "th", label: "Theta / day", align: "r", sort: (t) => t.greeks?.theta, render: (t) => <V v={pnl(t.greeks?.theta)} why="not priced" className={signClass(t.greeks?.theta)} /> },
-    { key: "w", label: "Worst", title: `The worst it gets within ±${range}%, ${days ? `at T+${days}` : "on the way to expiry"}`, align: "r", sort: (t) => t.worst?.dated.pnl, render: (t) => <V v={pnl0(t.worst?.dated.pnl)} why="not priced" className="dn" /> },
+    { key: "w", label: "Worst", title: `The worst it gets within ±10%, ${days ? `at T+${days}` : "on the way to expiry"}`, align: "r", sort: (t) => t.worst?.dated.pnl, render: (t) => <V v={pnl0(t.worst?.dated.pnl)} why="not priced" className="dn" /> },
     { key: "o", label: "Target first", title: ENDS, sort: (t) => ends[t.id]?.odds?.target, render: (t) => <EndsCell e={ends[t.id]} /> },
     { key: "b", label: "", title: "Are its option prices live?", render: (t) => <span title={[BASIS[t.trade.basis], t.trade.quotes?.join(", ")].filter(Boolean).join("\n")} className={t.trade.basis === "live" ? "up" : t.trade.basis === "partial" ? "dn" : "wa"}>●</span> },
   ];
 
   return (
     <>
-      <Panel title="Risk graph per trade" info="Every open ONE trade repriced with Black-Scholes at its legs' own IVs (model). T+N is frozen at the trade's first expiry. RUT moves 1.2 × the % on the axis."
+      <Panel title="Risk graph per trade" info="Every open ONE trade repriced with Black-Scholes at its legs' own IVs (model). T+N is frozen at the trade's first expiry. The graph opens on the whole trade: every strike, the breakevens and what the price can do by expiry. Turn the mouse wheel to zoom, drag to move, double-click to go back."
         right={<><span style={{ display: "inline-flex", gap: 18, alignItems: "center" }}>
           <Knob label="IV shift" v={dv} set={setDv} min={-10} max={20} fmt={(v) => `${v > 0 ? "+" : ""}${v} pts`} />
-          <Knob label="Range" v={range} set={setRange} min={3} max={25} fmt={(v) => `±${v}%`} />
         </span><span style={{ marginLeft: "auto" }}><Head m={data} /></span></>}>{null}</Panel>
       <State m={data} err={err} />
       {trades && (
@@ -87,6 +87,17 @@ export default function TradeGraphView() {
     </>
   );
 }
+
+/** The best and worst of a curve on the graph as it opens, the move it is reached at, and whether it goes on past the edge. */
+export function extremes(t: TG, ys: number[]): { best: End; worst: End } {
+  const [lo, hi] = t.view ?? [t.levels[0], t.levels[t.levels.length - 1]], idx = t.levels.flatMap((x, i) => (x >= lo - 1e-6 && x <= hi + 1e-6 ? [i] : [])), n = ys.length - 1;
+  const end = (sign: 1 | -1): End => {
+    const i = idx.reduce((b, k) => (sign * ys[k] > sign * ys[b] ? k : b), idx[0]), v = ys[i], more = sign * (i === idx[0] ? ys[0] - v : i === idx[idx.length - 1] ? ys[n] - v : 0);
+    return { pnl: v, move: t.levels[i] / t.spot - 1, on: more > Math.max(1, 0.02 * Math.abs(v)) };
+  };
+  return { best: end(1), worst: end(-1) };
+}
+type End = { pnl: number; move: number; on: boolean };
 
 const SIZES = { S: 220, M: 300, L: 460 } as const;
 
@@ -132,6 +143,7 @@ export function Graph({ t, days = 0, size0 = "M", compact = false, fill = false,
     return () => window.removeEventListener("keydown", k, true);
   }, [big]);
   const lines = t.status === "ok" ? curvesOf(t, days) : [];
+  const zoom = useZoom(`${t.id}|${t.trade?.underlying}`, t.levels ?? [], t.view, t.spot);
   const option = useMemo<echarts.EChartsOption>(() => {
     if (t.status !== "ok") return {};
     const pts = (ys: number[]) => t.levels.map((x, i) => [x, ys[i]]);
@@ -172,16 +184,16 @@ export function Graph({ t, days = 0, size0 = "M", compact = false, fill = false,
     </div>
   );
   if (t.status !== "ok") return <Panel title={t.id}><State m={null} err={t.why ?? "not priced"} /></Panel>;
-  const be = breakevens(t.levels, t.expiry);
-  const maxE = Math.max(...t.expiry), minE = Math.min(...t.expiry);
+  const be = breakevens(t.levels, t.expiry), { best, worst } = extremes(t, t.expiry);
+  const where = (e: End, more: string) => `${e.on ? "" : "at "}${pct(100 * e.move, true)}${e.on ? `, ${more} beyond` : ""}`;
   const tiles = (
     <div className={`tiles${compact ? " compact" : ""}`} style={{ marginTop: 8, ...(compact ? { gridTemplateColumns: "repeat(3, minmax(0, 1fr))" } : {}) }}>
-      <Tile label="Breakevens at expiry" value={be.length ? be.map((b) => num(b)).join(" · ") : null} why="no zero crossing inside the range"
+      <Tile label="Breakevens at expiry" value={be.length ? be.map((b) => num(b)).join(" · ") : null} why="it never crosses zero"
         sub={be.length ? be.map((b) => pct((100 * (b - t.spot)) / t.spot, true, 1)).join(" · ") : undefined} />
-      <Tile label="Max profit in range" value={pnl(maxE)} valueClass={signClass(maxE)} sub="at first expiry" />
-      <Tile label="Max loss in range" value={pnl(minE)} valueClass={signClass(minE)} sub={`at ${pct(100 * t.worst.expiry.move, true)} move`} />
-      {(() => { const m = lines[Math.floor((lines.length - 1) / 2)] ?? { label: `T+${days}`, worst: t.worst.dated };
-        return <Tile label={`Worst at ${m.label}`} value={pnl(m.worst.pnl)} valueClass={signClass(m.worst.pnl)} sub={`at ${pct(100 * m.worst.move, true)} move`} />; })()}
+      <Tile label="Best at expiry" value={pnl(best.pnl)} valueClass={signClass(best.pnl)} sub={where(best, "more")} />
+      <Tile label="Worst at expiry" value={pnl(worst.pnl)} valueClass={signClass(worst.pnl)} sub={where(worst, "worse")} />
+      {(() => { const m = lines[Math.floor((lines.length - 1) / 2)] ?? { label: `T+${days}`, ys: t.dated }, w = extremes(t, m.ys).worst;
+        return <Tile label={`Worst at ${m.label}`} value={pnl(w.pnl)} valueClass={signClass(w.pnl)} sub={where(w, "worse")} />; })()}
       <Tile label="Delta / Gamma" value={`${greek(t.greeks.delta)} / ${greek(t.greeks.gamma)}`} sub="$ per point" />
       <Tile label="Vega / pt" value={pnl(t.greeks.vega)} valueClass={signClass(t.greeks.vega)} sub={`theta ${pnl(t.greeks.theta)} / day`} />
     </div>
@@ -198,38 +210,38 @@ export function Graph({ t, days = 0, size0 = "M", compact = false, fill = false,
     <div className="gfill">
       <div className="gfill-top">{picker}
         <button className="btn" style={{ marginLeft: "auto" }} title="Open the graph in a large window (Esc closes)" aria-label="Expand" onClick={() => setBig(true)}>⤢</button></div>
-      <Chart option={option} style={{ flex: 1, height: "auto", minHeight: 90 }} />
+      <Chart option={option} zoom={zoom} style={{ flex: 1, height: "auto", minHeight: 90 }} />
       <div className="gfill-line num">
-        <span><i>Breakevens</i> {be.length ? be.map((b) => num(b)).join(" · ") : "none in range"}</span>
-        <span><i>Best</i> <b className={signClass(maxE)}>{pnl(maxE)}</b></span>
-        <span><i>Worst</i> <b className={signClass(minE)}>{pnl(minE)}</b></span>
+        <span><i>Breakevens</i> {be.length ? be.map((b) => num(b)).join(" · ") : "none"}</span>
+        <span title={`At expiry, ${where(best, "more")}`}><i>Best</i> <b className={signClass(best.pnl)}>{pnl(best.pnl)}{best.on ? " ↑" : ""}</b></span>
+        <span title={`At expiry, ${where(worst, "worse")}`}><i>Worst</i> <b className={signClass(worst.pnl)}>{pnl(worst.pnl)}{worst.on ? " ↓" : ""}</b></span>
         <span><i>Θ/day</i> <b className={signClass(t.greeks.theta)}>{pnl(t.greeks.theta)}</b></span>
         <span><i>Vega</i> <b className={signClass(t.greeks.vega)}>{pnl(t.greeks.vega)}</b></span>
       </div>
       <div className="gfill-tiles">{tiles}</div>
-      {big && <Big t={t} head={head} picker={picker} option={option} tiles={tiles} close={() => setBig(false)} />}
+      {big && <Big t={t} zoom={zoom} head={head} picker={picker} option={option} tiles={tiles} close={() => setBig(false)} />}
     </div>
   );
   return (
     <>
       <Panel title={t.trade.name} right={controls}>
         {picker}
-        <FitChart option={option} height={SIZES[size]} min={145} />
+        <FitChart option={option} zoom={zoom} height={SIZES[size]} min={145} />
         {tiles}
         {foot}
       </Panel>
-      {big && <Big t={t} head={head} picker={picker} option={option} tiles={tiles} close={() => setBig(false)} />}
+      {big && <Big t={t} zoom={zoom} head={head} picker={picker} option={option} tiles={tiles} close={() => setBig(false)} />}
     </>
   );
 }
 
-function Big({ t, head, picker, option, tiles, close }: { t: TG; head: ReactNode; picker: ReactNode; option: echarts.EChartsOption; tiles: ReactNode; close: () => void }) {
+function Big({ t, zoom, head, picker, option, tiles, close }: { t: TG; zoom: Zoom; head: ReactNode; picker: ReactNode; option: echarts.EChartsOption; tiles: ReactNode; close: () => void }) {
   return (
     <div className="overlay" style={{ placeItems: "center", paddingTop: 0 }} onClick={close}>
       <div className="panel" style={{ width: "92vw", height: "88vh", display: "flex", flexDirection: "column", gap: 8 }} onClick={(e) => e.stopPropagation()}>
         <div className="ph"><h3>{t.trade.name}</h3>{head}<button className="btn" onClick={close}>Close ✕</button></div>
         {picker}
-        <Chart option={option} style={{ flex: 1, height: "auto", minHeight: 300 }} />
+        <Chart option={option} zoom={zoom} style={{ flex: 1, height: "auto", minHeight: 300 }} />
         {tiles}
       </div>
     </div>

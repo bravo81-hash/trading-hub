@@ -307,14 +307,15 @@ def board(t: dict, chain: dict | None, stand: dict, status: str | None, events: 
             "cells": [c for c in cells if c["strike"] in alive], "picks": chosen, "advice": advise(kind, stand, status, chosen)}
 
 
-def graphs(t: dict, chain: dict | None, k: float | None, e: str | None, now: datetime, rng: float) -> dict:
-    """{before, after}: the trade as it is and after the roll, drawn over the same prices."""
-    p = reprice(t, chain)
-    out = {"before": G.trade_graph(p, now, rng=rng), "after": None}
+def graphs(t: dict, chain: dict | None, k: float | None, e: str | None, now: datetime) -> dict:
+    """{before, after}: the trade as it is and after the roll, drawn over the same prices, wide enough for both."""
+    p, new = reprice(t, chain), None
     if chain and k is not None and e:
         kind = kind_of(t)
         legs = M.prep(p, now)["legs"]
         sw = _swap(kind, legs, k, e, chain) if kind in ROLLABLE else None
         if sw and all(x["mid"] is not None and x.get("open_price") is not None for x in sw[0]):
-            out["after"] = G.trade_graph(after({**p, "legs": legs}, *sw, chain), now, rng=rng)
-    return out
+            new = after({**p, "legs": legs}, *sw, chain)
+    both = [x for x in (M.prep(y, now) for y in (p, new) if y) if x["priced"]]
+    over = G.frame(both, now) if both else None
+    return {"before": G.trade_graph(p, now, rng=None, over=over), "after": G.trade_graph(new, now, rng=None, over=over) if new else None}

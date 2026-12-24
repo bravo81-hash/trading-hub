@@ -15,7 +15,7 @@ export type TradeInfo = {
 export type Greeks = { delta: number; gamma: number; theta: number; vega: number; dollar_delta_1pct: number };
 export type Worst = { pnl: number; move: number };
 export type TradeGraph = {
-  id: string; status: "ok" | "missing"; why?: string; xs: number[]; levels: number[]; spot: number; today: number[]; dated: number[]; expiry: number[];
+  id: string; status: "ok" | "missing"; why?: string; xs: number[]; levels: number[]; /** The two prices the graph opens on: the whole trade. The curves run on past them. */ view?: [number, number]; spot: number; today: number[]; dated: number[]; expiry: number[];
   worst: { today: Worst; dated: Worst; expiry: Worst }; at: string; greeks: Greeks; trade: TradeInfo;
   steps?: { label: string; days: number; ys: number[]; worst: Worst }[];
 };

@@ -25,12 +25,15 @@ def _prices(s: np.ndarray, c: Contract, t: float, vol: float) -> np.ndarray:
     return call if c.right == "C" else call - s + k
 
 
-def _axis(spots: list[float], contracts: set[Contract]) -> np.ndarray:
+def _axis(spots: list[float], contracts: set[Contract]) -> tuple[np.ndarray, list[float]]:
+    """(prices, the two the graph opens on): the prices it has seen and the strikes near them, then on to half and one and a half times, for zooming out."""
     lo, hi = min(spots), max(spots)
     ks = [c.strike for c in contracts if lo * (1 - REACH) <= c.strike <= hi * (1 + REACH)]
     a, b = min([lo, *ks]), max([hi, *ks])
     pad = max(0.12 * (b - a), 0.03 * hi)
-    return np.linspace(max(a - pad, 0.01), b + pad, N_X)
+    a, b = max(a - pad, 0.01), b + pad
+    ks = [c.strike for c in contracts if 0.5 * a < c.strike < 1.5 * b]
+    return np.unique(np.concatenate([np.linspace(0.5 * a, a, 9), np.linspace(a, b, N_X), np.linspace(b, 1.5 * b, 9), ks])), [round(a, 2), round(b, 2)]
 
 
 def _settled(fills: list[Fill], closes: dict, at: datetime, now: datetime, live: float | None) -> float | None:
@@ -69,7 +72,7 @@ def frames(fills: list[Fill], closes: dict[str, float], vols: Vols, now: datetim
         rows.append((d.isoformat(), at, float(s), last))
     if len(rows) < 1:
         return None
-    xs, out = _axis(spots, {f.c for f in fills}), []
+    (xs, view), out = _axis(spots, {f.c for f in fills}), []
     for d, at, s, last in rows:
         q, cash = held(fills, at), -sum(f.qty * f.px * MULT + f.comm for f in fills if f.at <= at)
         settled = _settled(fills, closes, at, now, live)
@@ -89,4 +92,4 @@ def frames(fills: list[Fill], closes: dict[str, float], vols: Vols, now: datetim
         if row["pnl"] is not None:
             row["pnl"] = round(row["pnl"], 2)
         out.append(row)
-    return {"xs": np.round(xs, 2).tolist(), "days": out}
+    return {"xs": np.round(xs, 2).tolist(), "view": view, "days": out}

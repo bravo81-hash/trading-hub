@@ -4,6 +4,7 @@
 import { CSSProperties, RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type * as echarts from "echarts";
 import { Chart } from "./Chart";
+import type { Zoom } from "./zoom";
 import { Table, TableProps, useSorted } from "./components";
 
 /** Pixels free under `el`'s own column (negative: the page scrolls by that much because of it). Columns beside it do not
@@ -90,7 +91,7 @@ export function FitTable<R>({ min = 5, start = 12, ...t }: TableProps<R> & { min
 
 /** A chart of `height` px that shrinks (to `min` at the least) when the page would otherwise scroll.
  * `share`: two charts stacked in one column take half each. */
-export function FitChart({ option, height, min = 150, share = 1, style, onClick }: { option: echarts.EChartsOption; height: number; min?: number; share?: number; style?: CSSProperties; onClick?: (p: unknown) => void }) {
+export function FitChart({ option, height, min = 150, share = 1, style, onClick, zoom }: { option: echarts.EChartsOption; height: number; min?: number; share?: number; style?: CSSProperties; onClick?: (p: unknown) => void; zoom?: Zoom }) {
   const box = useRef<HTMLDivElement>(null);
   const [h, setH] = useState(height);
   useEffect(() => setH(height), [height]);
@@ -98,5 +99,5 @@ export function FitChart({ option, height, min = 150, share = 1, style, onClick 
     const next = Math.round(Math.min(height, Math.max(min, h + free * share)));
     if (next < h || next - h > 2) setH(next);   // one pixel too tall is already a scroll bar
   });
-  return <div ref={box}><Chart option={option} style={{ ...style, height: h }} onClick={onClick} /></div>;
+  return <div ref={box}><Chart option={option} style={{ ...style, height: h }} onClick={onClick} zoom={zoom} /></div>;
 }

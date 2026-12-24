@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { MoneyLine, OddsBar, sh, Timeline, px } from "../tabs/plan/Parts";
 import { ICON, TONE, type Plan, type Slim } from "../tabs/plan/logic";
 import { fall, legText, PARTS, plain, STEP_ICON, STEP_TONE, type Leg, type Split, type Step } from "../tabs/story/logic";
+import { useZoom } from "../ui/ZoomBits";
 import { day, greek, money, num, pct, pnl, pnl0, signClass } from "../ui/fmt";
 import { emptyText, et } from "./asof";
 import { Chart, css } from "./chart";
@@ -19,6 +20,7 @@ function RiskGraph({ t }: { t: J }) {
   const steps = arr(t.steps);
   const [on, setOn] = useState<Set<string>>(() => new Set(steps.map((s) => s.label)));
   const xs: number[] = arr(t.levels).length ? t.levels : arr(t.xs).map((x: number) => (t.spot ?? 1) * (1 + x));
+  const zoom = useZoom(String(t.id), xs, t.view, isNum(t.spot) ? t.spot : undefined);
   const option = useMemo(() => ({
     grid: { left: 48, right: 18, top: 10, bottom: 24 },
     tooltip: { trigger: "axis", valueFormatter: (x: number) => pnl(x) ?? "" },
@@ -45,8 +47,8 @@ function RiskGraph({ t }: { t: J }) {
         ))}
         <button onClick={() => setOn(new Set(all))}>All</button><button onClick={() => setOn(new Set())}>None</button>
       </div>
-      <div className="rg-chart"><Chart option={option} /></div>
-      <div className="dim tiny">{t.model ? "Model-priced curves (IB marks today)" : "Live marks"} · spot {num(t.spot, 1) ?? MISSING} (amber line)</div>
+      <div className="rg-chart"><Chart option={option} zoom={zoom} /></div>
+      <div className="dim tiny">Pinch to zoom, drag to move. {t.model ? "Model-priced curves (IB marks today)" : "Live marks"} · spot {num(t.spot, 1) ?? MISSING} (amber line)</div>
     </div>
   );
 }
@@ -174,7 +176,7 @@ const most = (v: number | null | undefined, up: boolean) => (v == null ? (up ? "
 /** The changes the PC worked out ahead, each against the trade as it is. */
 function IdeasTab({ t, d }: { t: J; d: J }) {
   const a = obj(t.ideas), list = arr(a.ideas), [at, setAt] = useState(0), cur = list[Math.min(at, list.length - 1)];
-  const now = obj(a.now), then = obj(cur?.after), xs: number[] = arr(a.levels);
+  const now = obj(a.now), then = obj(cur?.after), xs: number[] = arr(a.levels), zoom = useZoom(String(t.id), xs, a.view, isNum(a.spot) ? a.spot : undefined);
   const option = useMemo(() => ({
     animation: false, grid: { left: 46, right: 12, top: 8, bottom: 20 }, tooltip: { trigger: "axis", valueFormatter: (v: number) => pnl0(v) ?? "" },
     xAxis: { type: "value", min: xs[0], max: xs[xs.length - 1], axisLabel: { formatter: (v: number) => num(v), showMinLabel: false, showMaxLabel: false } }, yAxis: { type: "value", splitNumber: 4, axisLabel: { formatter: k } },
@@ -188,7 +190,7 @@ function IdeasTab({ t, d }: { t: J; d: J }) {
     <div className="ptab">
       <div className="ideap">{list.map((i, n) => <button key={i.key} className={i === cur ? "on" : ""} onClick={() => setAt(n)}>{i.name}</button>)}</div>
       <p className="say">{cur.say}. <span className="dim">{cur.when}.</span></p>
-      <div className="pt-chart"><Chart option={option} /></div>
+      <div className="pt-chart"><Chart option={option} zoom={zoom} /></div>
       <div className="keyrow dim tiny"><span>╌ as it is</span><span className="bl">━ after the change</span><span className="am">┊ price {num(a.spot, a.spot < 1000 ? 2 : 0)}</span><span>on {sh(now.end ?? "")}</span></div>
       <table className="cmpt num"><thead><tr><th /><th>Now</th><th>After</th></tr></thead><tbody>
         {row("Most it can lose", most(now.max_loss, false), most(then.max_loss, false))}

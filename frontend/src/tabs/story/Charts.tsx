@@ -3,6 +3,7 @@ import type * as echarts from "echarts";
 import { useMemo } from "react";
 import { Chart } from "../../ui/Chart";
 import { num, pnl0 } from "../../ui/fmt";
+import { useZoom } from "../../ui/ZoomBits";
 import { sh } from "../plan/Parts";
 import { tok } from "../risk/trades/common";
 import { zeroLine } from "../risk/trades/TradeGraph";
@@ -52,7 +53,8 @@ export function LifeChart({ s, at, go }: { s: StoryData; at: number; go: (i: num
 }
 
 /** The risk graph as it stood at one day's close. */
-export function DayGraph({ xs, d, first }: { xs: number[]; d: Day; first: string | null }) {
+export function DayGraph({ xs, view, d, first }: { xs: number[]; view?: number[]; d: Day; first: string | null }) {
+  const zoom = useZoom(`${xs[0]}|${first}`, xs, view, d.s);
   const option = useMemo<echarts.EChartsOption>(() => ({
     animation: false, grid: { left: 48, right: 12, top: 12, bottom: 22 },
     tooltip: { trigger: "axis", formatter: (ps) => { const a = (Array.isArray(ps) ? ps : [ps]) as unknown as { value: [number, number]; seriesName: string; marker: string }[]; return [`<b>${num(a[0].value[0])}</b>`, ...a.map((p) => `${p.marker} ${p.seriesName} <b>${pnl0(p.value[1])}</b>`)].join("<br/>"); } },
@@ -65,7 +67,7 @@ export function DayGraph({ xs, d, first }: { xs: number[]; d: Day; first: string
         markPoint: d.pnl == null ? undefined : { symbol: "circle", symbolSize: 11, animation: false, itemStyle: { color: tok("--amber") }, label: { show: true, position: "top", formatter: pnl0(d.pnl) ?? "", color: tok("--text"), fontWeight: 700, fontSize: 12 }, data: [{ name: "now", coord: [d.s, d.pnl] }] } },
     ],
   }), [xs, d, first]);
-  return <Chart option={option} style={FULL} />;
+  return <Chart option={option} zoom={zoom} style={FULL} />;
 }
 
 /** The result taken apart: bars that walk from nothing to the result. */

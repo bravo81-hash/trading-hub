@@ -272,3 +272,7 @@ textarea.pin { resize: none; }
 .pcard { container-type: inline-size; }
 @container (max-width: 335px) { .stats4 .pstat b { font-size: 13px; letter-spacing: -.2px; } .pstat span { font-size: 10px; } .heatp { font-size: 10.5px; } .heatp th:first-child { width: 38px; } .heatp thead th { height: 14px; } }
 @media (max-height: 820px) { .tdetail .ptab { gap: 5px; } .cmpt td, .cmpt tbody th { padding: 2px 0; } .pt-chart { min-height: 96px; } .ideap button { padding: 5px 9px; } }
+/* Thumb-sized zoom buttons on a risk graph (C15). */
+.zm-b { opacity: 0.85; gap: 6px; }
+.zm-b button { min-width: 36px; height: 28px; font-size: 16px; border-radius: 8px; }
+.zm-b .zm-home { font-size: 12px; padding: 0 10px; }

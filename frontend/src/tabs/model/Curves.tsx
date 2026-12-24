@@ -3,6 +3,7 @@
 import type * as echarts from "echarts";
 import { useMemo } from "react";
 import { Chart } from "../../ui/Chart";
+import { useZoom } from "../../ui/ZoomBits";
 import { day, num, pnl0 } from "../../ui/fmt";
 import { tok } from "../risk/trades/common";
 import { band, zeroLine } from "../risk/trades/TradeGraph";
@@ -14,6 +15,7 @@ export type When = "today" | "dated" | "expiry";
 
 /** `lines`: which dates are drawn. Expiry is solid and heavy, the chosen date dashed, today thin. */
 export function Curves({ curves, lines, days, em }: { curves: Curve[]; lines: When[]; days: number; em: number | null }) {
+  const g = curves[0].graph, zoom = useZoom(g.trade.underlying, g.levels, g.view, g.spot);
   const option = useMemo<echarts.EChartsOption>(() => {
     const spot = curves[0].graph.spot, style = { today: { width: 1.2, type: "solid" as const, opacity: 0.75 }, dated: { width: 1.6, type: "dashed" as const, opacity: 1 }, expiry: { width: 2.6, type: "solid" as const, opacity: 1 } };
     const name = { today: "today", dated: `in ${days} day${days === 1 ? "" : "s"}`, expiry: "expiry" };
@@ -36,7 +38,7 @@ export function Curves({ curves, lines, days, em }: { curves: Curve[]; lines: Wh
       ],
     };
   }, [curves, lines, days, em]);
-  return <Chart option={option} style={{ flex: 1, height: "auto", minHeight: 90 }} />;
+  return <Chart option={option} zoom={zoom} style={{ flex: 1, height: "auto", minHeight: 90 }} />;
 }
 
 /** P&L by price (down) and date (across), tinted from red to green. The row at today's price is marked. */

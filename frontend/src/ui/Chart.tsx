@@ -1,6 +1,8 @@
 // The only chart component (style checklist item 9): ECharts with the shared theme.
 import * as echarts from "echarts";
 import { CSSProperties, useEffect, useRef, useState } from "react";
+import { Drawn, Zoom, draw, wire } from "./zoom";
+import { ZoomBits } from "./ZoomBits";
 
 function cssVar(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -46,7 +48,8 @@ function useThemeKey(): string {
   return key;
 }
 
-export function Chart({ option, style, onClick }: { option: echarts.EChartsOption; style?: CSSProperties; onClick?: (p: unknown) => void }) {
+/** `zoom`: a graph with prices along the bottom that he can zoom and move (useZoom). */
+export function Chart({ option, style, onClick, zoom }: { option: echarts.EChartsOption; style?: CSSProperties; onClick?: (p: unknown) => void; zoom?: Zoom }) {
   const el = useRef<HTMLDivElement>(null);
   const inst = useRef<echarts.ECharts | null>(null);
   const themeKey = useThemeKey();
@@ -59,7 +62,15 @@ export function Chart({ option, style, onClick }: { option: echarts.EChartsOptio
     return () => { ro.disconnect(); inst.current?.dispose(); inst.current = null; };
   }, [themeKey]);
 
-  useEffect(() => { inst.current?.setOption(option, true); }, [option, themeKey]);
+  const z = useRef(zoom), opt = useRef(option), drawn = useRef<Drawn>({ inst: null, option: null }), [a, b] = zoom ? zoom.now() : [0, 0];
+  z.current = zoom; opt.current = option;
+  useEffect(() => { if (inst.current) draw(inst.current, option, z.current, drawn.current); }, [option, themeKey, a, b]);
+  const can = !!zoom;
+  useEffect(() => {
+    if (!can || !el.current) return;
+    const g = () => (opt.current.grid ?? {}) as { left?: number; right?: number };
+    return wire(el.current, () => z.current, () => [g().left ?? 44, g().right ?? 12], () => inst.current?.dispatchAction({ type: "hideTip" }));
+  }, [can]);
 
   useEffect(() => {
     if (!onClick || !inst.current) return;
@@ -67,5 +78,6 @@ export function Chart({ option, style, onClick }: { option: echarts.EChartsOptio
     return () => { inst.current?.off("click", onClick); };
   }, [onClick, themeKey]);
 
+  if (zoom) return <div className="zm" style={{ height: 160, width: "100%", ...style }}><div ref={el} className="zm-c" /><ZoomBits z={zoom} /></div>;
   return <div ref={el} style={{ height: 160, width: "100%", ...style }} />;
 }

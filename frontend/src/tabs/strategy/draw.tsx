@@ -2,7 +2,8 @@
 import { at, spark, type Edge, type Strategy, type Want } from "./logic";
 
 export function Payoff({ s, w = 64, h = 30 }: { s: Strategy; w?: number; h?: number }) {
-  const g = s.example.graph, p = spark(g.levels, g.expiry, w, h);
+  const g = s.example.graph, [lo, hi] = g.view ?? [0, Infinity], on = g.levels.flatMap((x, i) => (x >= lo && x <= hi ? [i] : []));
+  const p = spark(on.map((i) => g.levels[i]), on.map((i) => g.expiry[i]), w, h);
   return (
     <svg className="st-spark" viewBox={`0 0 ${w} ${h}`} style={{ width: w, height: h }} aria-hidden="true">
       <polygon points={p.up} className="u" /><polygon points={p.down} className="d" /><path d={`M0,${p.zero} H${w}`} /><polyline points={p.line} />
