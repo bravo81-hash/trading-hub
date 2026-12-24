@@ -77,4 +77,4 @@ def test_pipeline_exposes_hedges_no_trade_and_skips_journal_in_demo(demo):  # no
     pub = OP.public_payload(out)
     assert "hedges" in pub and all("no_trade" in r for r in pub["rows"])
     blob = json.dumps(pub, default=str)
-    assert "U1112447" not in blob
+    assert "U1000002" not in blob

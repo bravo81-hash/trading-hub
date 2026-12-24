@@ -14,7 +14,7 @@ from trading_hub.risk import plans
 from trading_hub.stocks import trade_stand as TS  # noqa: N812
 
 VERSION = 1
-FAMILY = {"a14": "A14", "f49": "F49", "put_bwb": "Put BWB", "fly": "Flyagonal", "put_cal": "TimeEdge", "call_cal": "TimeEdge"}   # review/signals.INDEX_CARDS
+FAMILY = {"a14": "A14", "f49": "F49", "put_bwb": "Put BWB", "fly": "Allantis", "put_cal": "TimeEdge", "call_cal": "TimeEdge"}   # review/signals.INDEX_CARDS
 TESTED = "tested in the hub's backtests"
 CARD = "your strategy card (judgement)"
 GENERAL = "a general guide, not a rule the hub has tested"
@@ -32,10 +32,12 @@ ENTER_IF = {
     "A14": "Friday, 42-56 days to expiry, and Today says go. No more than 4 open per index and account.",
     "Put BWB": "The board shows it as allowed today: the verdict and the VIX/VIX3M gate both pass.",
     "F49": "Friday, the expiry nearest 49 days, and Today says go.",
-    "Flyagonal": "The board shows it as allowed today.",
+    "Allantis": "The board shows the fly + call diagonal as allowed today.",
+    "Flyagonal": "You have your own reason: the hub doesn't scan for this one and has not tested it.",
+    "HV7": "SPX is down 2% or more on the day with VIX at 27 or more. The hub's test showed no edge in it.",
     "calendar": "VIX/VIX3M is under 0.90, the index is above its 20-day average, and no big release comes within 3 days.",
 }
-CALENDARS = ("TimeEdge", "Triple Cal", "TimeZone", "Allantis", "HV7")
+CALENDARS = ("TimeEdge", "Triple Cal", "TimeZone")
 
 
 def _rule(rid: str, kind: str, title: str, do: str, tag: str, **kw) -> dict:

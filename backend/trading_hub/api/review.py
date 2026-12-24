@@ -188,6 +188,13 @@ def get_scoreboard(demo: bool = False) -> dict:
     return SV.scoreboard_payload(db, st.settings, demo)
 
 
+@router.get("/fall")
+def get_fall() -> dict:
+    """Each account's fall from its peak beside the level he typed (POST /api/risk/limits, key fall@ACCOUNT). It only warns."""
+    st, db = _ctx()
+    return SV.fall_payload(db, st.settings)
+
+
 @router.post("/scoreboard/call", dependencies=TOKEN)
 def post_call(b: CallIn) -> dict:
     """Your read of the week ahead for today's US session (scored once the week is known)."""

@@ -78,8 +78,8 @@
     status: tested
     basis: Calendar backtest 2009-2026 (model) for the two gates; card exits are judgement (EXITS.md)
     entry: VIX/VIX3M below 0.90 and the index above its 20-day average (both validated). No high-impact release within 3 days.
-    target: Per card, +5% (TimeEdge, Triple Cal, TimeZone) to +7% (Allantis).
-    defense: Card stops -5% to -15%. Exit when VIX/VIX3M reaches 1.00 (judgement). Allantis out by day 45.
+    target: +5% (TimeEdge, Triple Cal, TimeZone).
+    defense: Card stops -5% to -15%. Exit when VIX/VIX3M reaches 1.00 (judgement).
   playbook:
     source: Ravish Ahuja, "100%+ returns with double calendar spreads" (Theta Profits)
     entry: VIX below 17-20 and contango (VIX/VIX3M below 0.95). Short leg 10-15 DTE, long leg a week further, 20-30 delta. Enter end of day.
@@ -91,29 +91,21 @@
   differences:
     - Gate. The hub needs VIX/VIX3M below 0.90 (tested); the playbook allows up to 0.95.
     - Tenor. Playbook is a 10-15 day weekly trade; the hub's calendars run 20-120 days on the front.
-    - Target. Playbook takes 15-30% of debit; the hub's cards close at +5-7%.
+    - Target. Playbook takes 15-30% of debit; the hub's cards close at +5%.
 
-- id: flyagonal
-  name: Fly + call diagonal (Flyagonal)
+- id: fly_diagonal
+  name: Fly + call diagonal (Allantis)
   where: {index: [fly]}
   hub_rule:
     status: judgement
-    basis: Flyagonal card, EXITS.md (approved 5 Dec 2026)
+    basis: Allantis card, EXITS.md and LIFECYCLE.md (approved 5 Dec 2026)
     entry: FLY's fly + call diagonal scan, under the shared verdict.
-    target: +10%.
-    defense: Stop -15%. Out after two thirds of the time. One adjustment at most. Exit when VIX/VIX3M reaches 1.00.
+    target: +7%.
+    defense: Decide at -6%, stop -10%. Exit when VIX/VIX3M reaches 1.00 (judgement). Out by day 45 in the trade or 2 days before the near expiry.
   playbook:
-    source: Steve Ganz and Simon Black, "3 proven weekly options strategies" (Theta Profits)
-    entry: 7-14 DTE, moderate VIX, checked once at end of day.
-    target: 7-10% (4-6% if hit the same day).
-    defense: At -10% end of day flatten the delta; hard stop -25%.
-    best_time: Moderate VIX, range-bound index.
-    worst_time: Sharp sell-offs, when the front month's IV jumps faster than the back's.
-  verdict: differs
-  differences:
-    - Stop. Playbook's hard stop is -25%; the hub's card stops at -15%.
-    - Tenor. Playbook is a 7-14 DTE weekly; the hub's FLY builds are longer.
-    - Agrees on a +7-10% target and on one end-of-day adjustment.
+    source: None. This is your Allantis shape. The Flyagonal in the videos is another trade (call BWB above, put diagonal below, 4-14 days) and the hub doesn't scan for it.
+  verdict: own
+  differences: []
 
 - id: zebra
   name: ZEBRA (2:1 call back-ratio)

@@ -81,14 +81,14 @@
   wrong: The index falls through the tent and out the other side.
   fix: Out on a daily close below the short strikes. Never adjust it.
 
-- id: flyagonal
+- id: fly_diagonal
   group: index
   name: Fly + call diagonal
-  playbook: flyagonal
+  playbook: fly_diagonal
   rules: fly
   start: fly
   try: SPX
-  say: A put butterfly near the price plus a call diagonal above it, so a rise pays too.
+  say: Your Allantis shape. A put butterfly near the price plus a call diagonal above it, so a rise pays too.
   wants: [flat, up]
   example:
     legs: [[1, P, 0, 58], [-2, P, -2.0, 58], [1, P, -4.0, 58], [-1, C, 5.5, 58], [1, C, 6.0, 86]]
@@ -96,12 +96,12 @@
   status: unproven
   good:
     - The board allows it
-    - {text: Moderate VIX and an index moving sideways, video: true}
+    - An index you expect to go sideways or rise slowly
   bad:
     - VIX/VIX3M at 1.00 or more
-    - {text: A Fed decision or CPI in the next days, video: true}
+    - A fast fall under way
   wrong: A sharp fall. Volatility of the near expiry jumps more than the later one, so the side you sold gains value faster than the side you own.
-  fix: One adjustment at most, then the stop. Close everything when VIX/VIX3M reaches 1.00.
+  fix: Adjust only while it loses and more than 21 days are left, else the stop. Close everything when VIX/VIX3M reaches 1.00, and by day 45.
 
 - id: calendars
   family: cal

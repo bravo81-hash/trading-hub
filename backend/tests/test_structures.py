@@ -58,11 +58,11 @@ def test_structure_detection():
 
 def test_unmapped_accounts_are_numbered_with_no_id_fragment():
     """Grok's note on #6: no part of an ID on the page. Stable: numbered by sorted ID."""
-    snap = {"managed_accounts": ["U9876543", "U1112447", "U5550001", "F1112223"], "legs": [], "fills_today": []}
+    snap = {"managed_accounts": ["U9876543", "U1000002", "U5550001", "F1112223"], "legs": [], "fills_today": []}
     a = service.Aliases.for_snapshot({"MGN": "U9876543"}, snap)
     labels = {i: a(i) for i in snap["managed_accounts"]}
     assert labels["U9876543"] == "MGN"
-    assert labels == {"U9876543": "MGN", "F1112223": "Account 1", "U1112447": "Account 2", "U5550001": "Account 3"}
+    assert labels == {"U9876543": "MGN", "F1112223": "Account 1", "U1000002": "Account 2", "U5550001": "Account 3"}
 
 
 def test_placeholder_id_is_not_an_alias():

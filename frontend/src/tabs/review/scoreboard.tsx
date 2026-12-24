@@ -1,5 +1,5 @@
 // Process scoreboard (B6): did you follow your own process? Calls, rules, drawdown.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { postJSON } from "../../ui/api";
 import { Banner, Column, Missing, Panel, SubTabs, Pill, Table, Tag, Tile, Tone } from "../../ui/components";
 import { FitChart, FitTable } from "../../ui/fit";
@@ -38,6 +38,8 @@ export default function Scoreboard({ demo, setDemo, tick }: { demo: boolean; set
   const ddRaw = (S?.drawdown ?? {}) as Obj;
   const ddWhy: string = ddRaw.status === "missing" ? ddRaw.why ?? "no NAV history yet" : "account_daily (C2) is not loaded";
   const dd = ddRaw.status === "missing" ? [] : Object.entries(ddRaw).filter(([, w]) => Array.isArray((w as Obj)?.series));
+  // his own fall-from-peak level per account; the demo has none, because the level belongs to real accounts
+  const fall = (S?.fall ?? null) as Record<string, Fall> | null;
   return (
     <>
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
@@ -67,12 +69,14 @@ export default function Scoreboard({ demo, setDemo, tick }: { demo: boolean; set
               <FitTable rowKey={(r: Obj) => r.date} rows={C.rows} columns={callCols} empty="No calls yet." />
               {C.base && <p className="note" style={{ marginTop: 6 }}>Over all history: {Object.entries(C.base as Obj).map(([k, n]) => `${k} ${n}%`).join(" · ")} of weeks.</p>}
             </Panel>
-            <Panel title="Drawdown from peak" info="Weekly account value against its high. Needs C2's account history; shown as missing when it is not loaded.">
+            <Panel title="Drawdown from peak" info="Weekly account value against its high, in the account's own currency, with deposits and withdrawals taken out. The level is yours to type: it only warns, blocks nothing, and no test stands behind any number. A lower level counts at once; a higher one, or emptying the box, from the next US session.">
               {dd.length ? dd.map(([a, w]) => (
                 <div key={a}>
-                  <div className="muted" style={{ fontSize: 11.5 }}>{a}: now {pct((w as Obj).now, true, 1)} · worst {pct((w as Obj).worst, true, 1)}</div>
-                  <FitChart height={180} min={56} share={1 / dd.length} option={{ tooltip: { trigger: "axis" }, grid: { left: 40, right: 34, top: 6, bottom: 18 }, xAxis: { type: "category", data: ((w as Obj).series as Obj[]).map((x) => x.d), axisLabel: { hideOverlap: true } }, yAxis: { type: "value", axisLabel: { formatter: "{value}%" } },
-                    series: [{ type: "line", data: ((w as Obj).series as Obj[]).map((x) => x.v), color: tok("red"), areaStyle: { opacity: 0.1 } }] }} />
+                  <div className="fallh"><span className="muted">{a}: now {pct((w as Obj).now, true, 1)} · worst {pct((w as Obj).worst, true, 1)}</span>
+                    {fall?.[a] && <FallBox acct={a} f={fall[a]} saved={() => setV((x) => x + 1)} />}</div>
+                  <FitChart height={180} min={56} share={1 / dd.length} option={{ tooltip: { trigger: "axis" }, grid: { left: 40, right: 34, top: 6, bottom: 18 }, xAxis: { type: "category", data: ((w as Obj).series as Obj[]).map((x) => x.d), axisLabel: { hideOverlap: true } }, yAxis: { type: "value", max: 0, min: fall?.[a]?.level != null ? (r: { min: number }) => Math.floor(Math.min(r.min, -fall[a].level!) * 1.1) : undefined, axisLabel: { formatter: "{value}%" } },
+                    series: [{ type: "line", data: ((w as Obj).series as Obj[]).map((x) => x.v), color: tok("red"), areaStyle: { opacity: 0.1 },
+                      ...(fall?.[a]?.level != null ? { markLine: { symbol: "none", silent: true, animation: false, label: { show: false }, lineStyle: { color: tok("amber"), type: "dashed" as const, width: 1.5 }, data: [{ yAxis: -fall[a].level! }] } } : {}) }] }} />
                 </div>
               )) : <span className="muted"><Missing why={ddWhy} /> No drawdown without account history.</span>}
             </Panel>
@@ -87,5 +91,32 @@ export default function Scoreboard({ demo, setDemo, tick }: { demo: boolean; set
         </>
       )}
     </>
+  );
+}
+
+type Fall = { level: number | null; state: "off" | "ok" | "over" | "unknown"; asof: string | null; old: boolean; pending: { new: number | null; effective: string } | null };
+
+/** The level he types for one account: past it the account reads "stop and reassess". Saved on Enter or when he leaves the box. */
+function FallBox({ acct, f, saved }: { acct: string; f: Fall; saved: () => void }) {
+  const [text, setText] = useState(f.level == null ? "" : String(f.level));
+  const [err, setErr] = useState<string | null>(null), [touched, setTouched] = useState(false);
+  useEffect(() => setText(f.level == null ? "" : String(f.level)), [f.level]);
+  const t = text.trim().replace(/%$/, "").trim(), v = t === "" ? null : Number(t), bad = v !== null && !(v > 0 && v <= 100);
+  const save = () => {
+    if (!touched) return;      // leaving the box unchanged must not take back a level that is waiting
+    if (bad) { setErr("Type a number between 0 and 100, or empty the box."); return; }
+    setTouched(false);
+    if (v === f.level && !f.pending) { setErr(null); return; }
+    postJSON("/api/risk/limits", { key: `fall@${acct}`, value: v }).then(() => { setErr(null); setText(f.level == null ? "" : String(f.level)); saved(); }).catch((e) => setErr(String(e.message ?? e)));
+  };
+  return (
+    <span className="fallb">
+      {err ? <span className="dn">{err}</span>
+        : f.pending ? <span className="wa" title="Looser than the level in force, so it waits for the next US session.">{f.pending.new == null ? "off" : `${f.pending.new}%`} from {day(f.pending.effective)}</span>
+        : f.state === "over" ? <Pill tone="r">stop and reassess</Pill>
+        : f.state === "unknown" ? <span className="wa" title="Too old to say whether you are inside your level.">account value is from {day(f.asof) ?? "an unknown day"}</span> : null}
+      <label className="muted">Stop and reassess at <input className={`num${bad ? " bad" : ""}`} inputMode="decimal" aria-label={`Fall from peak to stop and reassess, ${acct}, %`} aria-invalid={bad} placeholder="off" value={text}
+        onChange={(e) => { setText(e.target.value); setTouched(true); }} onBlur={save} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />% down</label>
+    </span>
   );
 }

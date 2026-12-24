@@ -31,10 +31,12 @@ CARDS = {
             "rollout_only": True, "stop_ivts": {"SPX": 0.95}, "regime_exit": {"RUT": 1.00}, "tp_by": {"RUT": 10.0}},
     "Allantis": {"tp": 7, "decide": -6, "stop": -10, "time_dte": 2, "max_days": 45, "adjust": "gated", "pace": True,
                  "regime_exit": CAL_EXIT},
-    "HV7": {"tp": 5, "stop": -10, "time_dte": 2, "adjust": "never", "regime_exit": CAL_EXIT},
+    # one expiry, a put BWB bought on a fall with VIX at 27+: no curve exit, the curve is often inverted at its entry (BUG-110)
+    "HV7": {"tp": 5, "stop": -10, "time_dte": 2, "adjust": "never"},
     "TimeEdge": {"tp": 5, "stop": -15, "time_dte": 1, "adjust": "one", "regime_exit": CAL_EXIT},
     "Triple Cal": {"tp": 5, "stop": -15, "time_dte": 1, "adjust": "one", "regime_exit": CAL_EXIT},
     "TimeZone": {"tp": 5, "stop": -5, "time_dte": 7, "adjust": "one", "regime_exit": CAL_EXIT},
+    # his Flyagonal: a call BWB and a put diagonal, 4-14 days. The hub's own fly + call diagonal is the Allantis card (BUG-111)
     "Flyagonal": {"tp": 10, "stop": -15, "time_frac": 2 / 3, "adjust": "one", "regime_exit": CAL_EXIT},
     "F49": {"tp": 7, "time_dte": 7, "adjust": "never", "below_shorts": True},
     # the FLY app's put BWB: no P&L stop (every stop tested made it worse); 75+ DTE at entry adds the close-below-shorts exit

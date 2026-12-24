@@ -44,7 +44,7 @@ def _ids():
 
 def test_route_leaves_the_paused_calendars_out():
     ids = _ids()
-    assert ids >= {"a14", "put_bwb", "f49", "flyagonal", "zebra", "pmcc", "wheel"} and "calendars" not in ids
+    assert ids >= {"a14", "put_bwb", "f49", "fly_diagonal", "zebra", "pmcc", "wheel"} and "calendars" not in ids
 
 
 def test_route_has_the_calendars_when_they_are_on(calendars_on):
