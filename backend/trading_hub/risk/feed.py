@@ -87,10 +87,10 @@ def holdings(rows: list[dict], spots: dict) -> tuple[list[dict], list[dict]]:
         u, fut = INDEX_FUTURES.get(r["symbol"], r["symbol"]), r["kind"] == "FUT"
         name = f"{r['qty']:+,.0f} {r['symbol']} {'futures' if fut else 'shares'}".replace("-", "−")
         px = r["px"] if ok(r["px"]) else spots.get(u)
-        why = ("a future the hub can't tie to SPX or RUT" if fut and r["symbol"] not in INDEX_FUTURES else f"priced in {r['currency']}" if r["currency"] != "USD"
-               else None if ok(px) and px > 0 else "no price")
+        other = "a future the hub can't tie to SPX or RUT" if fut and r["symbol"] not in INDEX_FUTURES else f"priced in {r['currency']}" if r["currency"] != "USD" else None
+        why = other or (None if ok(px) and px > 0 else "no price")
         if why:
-            out.append({"id": f"held:{r['account']}:{r['symbol']}", "name": name, "account": r["account"], "why": why})
+            out.append({"id": f"held:{r['account']}:{r['symbol']}", "name": name, "account": r["account"], "why": why, "size": not other})      # size: it belongs in the S&P figures and is missing from them
         else:
             held.append({"id": f"held:{r['account']}:{r['symbol']}:{r['kind']}", "name": name, "account": r["account"], "underlying": u, "kind": r["kind"], "qty": r["qty"], "px": px, "usd": r["qty"] * r["mult"] * px})
     return held, out
@@ -335,6 +335,16 @@ def recorded_smiles(st: Any, symbols) -> dict:
     except Exception:  # noqa: BLE001  no recorded surface: legs keep their own IV and the gap view says so
         return out
     return {s: v for s, v in out.items() if v}
+
+
+def smile_day(st: Any, symbol: str) -> str | None:
+    """The day `recorded_smiles` took this symbol's volatility from."""
+    from trading_hub.market.store import Store
+    try:
+        got = Store(st.con, st.lock).query("SELECT date FROM snaps WHERE symbol=? ORDER BY date DESC, id DESC LIMIT 1", (symbol,))
+    except Exception:  # noqa: BLE001  no recorded surface: there is no volatility to date either
+        return None
+    return str(got[0]["date"])[:10] if got else None
 
 
 def index_closes(st: Any, symbols, now: datetime | None = None) -> dict:

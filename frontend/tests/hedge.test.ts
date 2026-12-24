@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { book, byName, cover, follows, needs, order, placeOf, quarter, sizeFor, toolsFor, unit, withHedge, type Exposure, type Item } from "../src/tabs/risk/trades/hedge.ts";
+import { book, byName, checks, cover, follows, needs, order, placeOf, quarter, sizeFor, toolsFor, unit, withHedge, type Exposure, type Item } from "../src/tabs/risk/trades/hedge.ts";
 
 const item = (id: string, account: string, underlying: string, slope: number[], corr: number | null = 1): Item => ({ id, name: id, account, underlying, beta: 1, corr, slope, pnl: [-20 * slope[0], 0, 5 * slope[2]] });
 const d = {
@@ -66,4 +66,17 @@ test("names are added up, and the ones that don't fit stay in the sum", () => {
   const rows = byName([...d.items, item("c", "MGN", "SPX", [1, 50, 1]), item("e", "MGN", "GLD", [1, 9, 1], 0.1), item("f", "MGN", "XLE", [1, -4, 1], null)], 1, 3);
   assert.deepEqual(rows.map((r) => [r.u, r.v]), [["SPX", 750], ["NVDA", 350], ["2 others", 5]]);
   assert.deepEqual([1, 0.5, 0.1, null].map(follows), ["well", "partly", "hardly", "unknown"]);
+});
+
+test("a size from part of the book says so first, and what else to know follows", () => {
+  const texts = (x: Exposure, acct: string, t: Parameters<typeof checks>[2], n: number) => checks(x, acct, t, n, true).map((c) => c.text);
+  assert.deepEqual(texts(d, "MGN", "MES", 1), []);
+  const gap = { ...d, skipped: [{ name: "SPX puts", account: "MGN", why: "no price", size: true }, { name: "BHP", account: "SMSF", why: "priced in AUD", size: false }] };
+  assert.ok(checks(gap, "MGN", "MES", 1, true)[0].stop && !checks(gap, "SMSF", "SH", 1, true).some((c) => c.stop));
+  assert.match(texts(d, "All", "MES", 1)[0], /Sits in MGN: a gain there can't cover a loss in SMSF/);
+  assert.match(texts(d, "MGN", "MES", 3)[0], /turns you short/);
+  assert.match(texts(d, "MGN", "MES", 20)[0], /more than MGN has spare/);
+  assert.match(texts(d, "MGN", "PUT", 1)[0], /not a quote/);
+  assert.match(order(d, "PUT", 1, true, "2026-12-24"), /model about 6\.00 each, check the quote/);
+  assert.match(texts({ ...d, beta_guessed: ["SPX"] }, "MGN", "MES", 1)[0], /one for one/);
 });

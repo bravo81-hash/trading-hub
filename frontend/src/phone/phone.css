@@ -301,3 +301,5 @@ textarea.pin { resize: none; }
 .ldots { display: inline-flex; gap: 3px; } .lspark { flex: 1; min-height: 0; width: 100%; }
 /* six tabs on the folded screen: every name in full */
 @media (max-width: 420px) { .ppills:has(button:nth-child(6)) { gap: 0; padding: 3px 1px; } .ppills:has(button:nth-child(6)) button { padding: 6px 2px; font-size: 11.5px; letter-spacing: -.2px; } .ppills:has(button:nth-child(6)) .pbadge { margin-left: 2px; padding: 0 4px; } }
+.phg-q { font: inherit; font-size: 12px; line-height: 1.3; text-align: left; border: 0; padding: 0; background: none; color: var(--amber); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .phg-q.bad { color: var(--red); white-space: normal; } .phg-k { display: grid; font-size: 12.5px; line-height: 1.3; } .phg-k > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phg-n span { line-height: 1.2; } .phg-n em { display: block; font-style: normal; font-size: 11px; color: var(--muted); } .phg-n em.dn { color: var(--red); }

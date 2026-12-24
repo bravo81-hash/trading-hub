@@ -33,6 +33,14 @@ From 2007, with the VIX curve: VIX over VIX3M was on 11% of days, cost 2.6% a ye
 200-day rule with "and" it left −44.4%, with "or" −20.1% at 4.5% a year. Acting one close later moved the banded 200-day rule
 from −22.4% to −22.5%.
 
+**On years that played no part in the choice** (1950 to 1989, `--early`): the banded 200-day rule took the worst fall from −48.2% to
+−20.6% for 0.2% a year, on 39 times. Its weak spot is a crash in a day or two: acting one close later, the 1987 crash left it at
+−36.5%. So the light holds up outside the years it was picked on, but it is no protection against a sudden gap.
+
+**On a mixed book** (from the short strategies test, G32): an MES short of half the book while the light was on cut the
+worst fall of a half SPY, half put-selling-index book from −47% to −27% since 2007, at about 0.9% a year, and made the loss smaller
+in all 7 falls since 2000.
+
 ## 3. What the page does with it
 
 - **S&P under its 200-day average** (validated): on at a close 1% under the average, off at one 1% over it. 55 times on in 37
@@ -41,5 +49,13 @@ from −22.4% to −22.5%.
   a reason to hedge by itself.
 - **Too long after a 5% fall** (judgement, not tested): how long the book would be after a 5% fall against his own line, 1.5 ×
   net value until he types one.
+
+## 4. What a size on the page can and can't say
+
+- Exposure is the price move alone at each point, volatility standing still from there. The P&L line has volatility moving all the
+  way. Short options therefore lose a little faster in a fall than the exposure says.
+- With an option trade, a US share or an index future unpriced, no size is shown (the phone says to check on the PC). Shares in
+  another currency and futures the hub can't tie to the S&P are named as not counted.
+- The SPY put is the standard monthly (SPY always lists it) at a model price from the SPX options recorded last, never a quote.
 
 The lights never place, stage or size anything by themselves. The hedge's size is his pick on the page.

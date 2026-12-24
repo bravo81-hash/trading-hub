@@ -11,7 +11,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query
 
 from trading_hub import state
 from trading_hub.core import security
-from trading_hub.risk import badday, capital, exposure, gap, graph, greeklines, inputs, ivratio, limits, plans, stress
+from trading_hub.risk import badday, capital, exposure, feed, gap, graph, greeklines, inputs, ivratio, limits, plans, stress
 from trading_hub.risk.model import ok
 
 router = APIRouter(prefix="/api/risk", tags=["risk"])
@@ -167,7 +167,7 @@ def get_exposure() -> dict:
     st, data = _inputs()
     if not data:
         return _missing(st)
-    return {**exposure.build(data, _now(data), _links(st, data)), "triggers": exposure.lights(st, _now(data)), "level": exposure.level_of(st), **_meta(st, data)}
+    return {**exposure.build(data, _now(data), _links(st, data), feed.smile_day(st, "SPX")), "triggers": exposure.lights(st, _now(data)), "level": exposure.level_of(st), **_meta(st, data)}
 
 
 @router.post("/exposure/level", dependencies=[Depends(security.require_token)])

@@ -923,3 +923,4 @@ i.in { background: var(--teal); } i.ex { background: var(--amber); }
 .fk-b em { white-space: nowrap; } .fk pre.tws { flex: none; margin: 0; padding: 6px 10px; font-size: 14px; font-weight: 650; white-space: pre-wrap; user-select: all; } .fk-d { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 12px; font-size: 12.5px; } .fk-d dt { color: var(--muted); } .fk-d dd { margin: 0; text-align: right; }
 .hx-r .itabs button { padding-left: 7px; padding-right: 7px; } .hx-t .ph { margin-bottom: -4px; } .hx-t p { line-height: 1.25; }
 @media (max-height: 720px) { .hx { grid-template-rows: auto minmax(0, 1fr) 232px; } }
+.hx-q { margin: 0; font-size: 11.5px; line-height: 1.3; } .hx-q.am { color: var(--amber); }

@@ -35,3 +35,12 @@ VIX over VIX3M and under the 200-day      2007     7     91        29.4      -2.
 VIX over VIX3M or under the 200-day       2007    27    123        16.7      -4.68      -56.8   -23.4      1.02     0.76
 always short a quarter                    2007   100      1        10.2      -2.54      -56.8   -45.7      2.07     0.76
 VIX over 25                               2007    18    107        24.7      -4.59      -56.8   -35.6      1.35     0.76
+
+EARLY (--early): 1950 to 1989, years that played no part in choosing a rule
+rule                                      from  on %  times SPX %/yr on hedge %/yr fall, bare  hedged 20d after  any 20d
+under the 200-day average                 1950    32    100        -0.6       0.08      -48.2   -18.1      0.65     0.67
+under it by 1%, back over by 1%           1950    32     39         0.4      -0.17      -48.2   -20.6     -0.24     0.67
+under the 50-day average                  1950    38    265        -1.0       0.11      -48.2   -14.6      0.33     0.67
+50-day under the 200-day                  1950    32     21         2.3      -0.77      -48.2   -33.2     -1.47     0.67
+5% off the year's high                    1950    45    152         5.0      -2.39      -48.2   -14.3      0.03     0.67
+always short a quarter                    1950   100      1         8.3      -2.06      -48.2   -38.6     -0.15     0.67
