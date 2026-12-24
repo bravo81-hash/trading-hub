@@ -434,6 +434,13 @@ Severity: **High** = can show wrong numbers or wrong trade info; **Med** = wrong
 | BUG-98 | Medium | hub `risk/limits.py`, `api/stage.py` (24 Dec 2026, fixed) | Keeping a limit for all accounts and one for a single account together could lose the single one, and a misspelled account was accepted. The page's own largest loss can no longer make a trade look smaller than its legs say. |
 | BUG-99 | Low | hub `launcher/common.ps1` (24 Dec 2026, fixed) | A program that stops as soon as it starts was started every 30 seconds for ever. Waits of 1, 2, 4 and 8 minutes, then 15, with a line in `data/launcher.log`. |
 | BUG-100 | Medium | hub `modeler/`, `api/modeler.py` (24 Dec 2026, fixed) | The Modeler could mark a strategy as fitting over an earnings date, call a stretched shape by a card's name, treat the SPX monthly and weekly of one day as the same contract, and offer a roll of more than four legs. |
+| BUG-101 | High | hub `api/modeler.py` (24 Dec 2026, fixed) | Opening SPX or RUT in the Modeler failed: the stand-aside marks were only worked out for stocks. My own slip in BUG-100, found by the review of PR 157. |
+| BUG-102 | High | hub `tickets.py` (24 Dec 2026, fixed) | A sold call could lean on a call bought by another order of the same ticket, or on one already being sold. Each order now needs its own cover, and what is on its way out covers nothing. A leg is a whole number, at most 50 for one lot. |
+| BUG-103 | Medium | hub `core/quotes.py`, `ticket_prices.py`, `stocks/options_data.py` (24 Dec 2026, fixed) | A TWS quote that didn't say whether it was live passed as live. Find ideas now keeps what TWS says, and an unknown one needs his tick. His own alerts no longer count a frozen price. |
+| BUG-104 | Medium | hub `api/stage.py`, `risk/badday.py` (24 Dec 2026, fixed) | For a trade whose loss has no cap the page's own figure stood in for it on the size lines. |
+| BUG-105 | Medium | hub `modeler/finder.py` (24 Dec 2026, fixed) | A diagonal or calendar was sized on its modeled loss at the first expiry. At least what it costs counts now, and Most lost shows it with the cost of getting in. |
+| BUG-106 | Medium | hub `phone/alerts.py`, `api/own_alerts.py` (24 Dec 2026, fixed) | An alert from the night went out in the morning though no live price confirmed it, and an own alert he had put away or changed was still sent. |
+| BUG-107 | Low | hub `story/extremes.py` (24 Dec 2026, fixed) | A price of the evening could still be a best or worst by way of the replay's last day (rest of BUG-86). |
 
 ### Security notes (not bugs in logic, but need action)
 

@@ -431,7 +431,9 @@ async def _tws_chain_async(settings, ib, ticker, spot_hint=None, asof=None, clas
             except Exception:
                 pass
     chain = {"ticker": sym, "spot": round(float(spot), 4), "spot_src": spot_src, "source": "TWS (OPRA, read-only snapshot)",
-             "expiries": {}, "notes": [], "earnings": None}
+             "expiries": {}, "notes": [], "earnings": None,
+             # the latest any of its quotes is: 1 live, 2 frozen, 3 and 4 delayed; None when TWS didn't say (ticket_prices names it)
+             "mdt": max((int(m) for _, t in quotes if (m := getattr(t, "marketDataType", None))), default=None)}
     for (bucket, exp, dte, k, right, _c), t in quotes:
         mg = getattr(t, "modelGreeks", None)
         g = None

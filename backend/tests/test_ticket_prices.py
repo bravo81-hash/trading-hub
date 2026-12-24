@@ -32,6 +32,8 @@ def _chains(spx=NOW, rut=NOW):
     blob = {"symbols": {}, "missing": [], "vol": {}}
     for sym, at in (("SPX", spx), ("RUT", rut)):
         blob["symbols"].update(asyncio.run(a14.fetch_chain(FakeChain(), symbols=(sym,), now=at))["symbols"])
+    for r in [r for s in blob["symbols"].values() for r in s["rows"]]:
+        r["mdt"] = 1                                          # TWS says with each quote whether it is live
     for r in blob["symbols"]["RUT"]["rows"]:                 # the fake TWS lists SPX's classes for both
         r["trading_class"] = str(r["trading_class"]).replace("SPX", "RUT")
     a14.save_chain(Store(st.con, st.lock), {**blob, "ts": max(spx, rut).isoformat()})

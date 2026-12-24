@@ -267,7 +267,8 @@ def _tell(src: Source, t: Trade) -> dict:
     days = replay.frames(t.fills, t.closes, t.vols, src.now, t.end(), live=t.spot if t.is_open else None, final=final, kept=kept, step_days={s["date"] for s in st_})
     off = w["pnl"] - final if w["ok"] and final is not None and abs(w["pnl"] - final) > OFF_USD else None
     return {**head, "pnl": final, "split": w, "today": t.why("close") if t.is_open else None, "off": off, "replay": days, "kept_days": len(kept),
-            "range": extremes.view((days or {}).get("days") or [], src.seen.get(t.key) or [], final, src.now, clock.us_date(t.fills[0].at).isoformat()) if t.is_open else None,
+            "range": extremes.view((days or {}).get("days") or [], src.seen.get(t.key) or [], final, src.now, clock.us_date(t.fills[0].at).isoformat(),
+                                   bool(t.live) and all((x.get("mark") or {}).get("mid") is not None and (x["mark"].get("quote") or "live") == "live" and x["mark"].get("src") in (None, M.MID_SRC) for x in t.live.get("legs") or [])) if t.is_open else None,
             "steps": [{"kind": s["kind"], "title": s["title"], "date": s["date"], "at": s["at"].isoformat(), "on": legs_json(s["on"]), "off": legs_json(s["off"]), "after": legs_json(s["after"]),
                        "cash": s["cash"], "comm": s["comm"], "early": s["kind"] != "expire" and (e := calendar.session_close(clock.us_date(s["at"]))) is not None and e - s["at"] > timedelta(minutes=90)} for s in st_],
             "margin": (t.live or {}).get("margin"), "mult": MULT}

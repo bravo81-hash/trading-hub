@@ -146,7 +146,9 @@ def score(legs: list[tuple[int, Unit]], risk: float, over: str | None = None) ->
     half = [abs(q) * M.MULT * (u.q["ask"] - u.q["bid"]) / 2 for q, u in legs]
     enter = sum(half) + sum(FEE * abs(q) for q, _u in legs)
     bare, gain = -worst, float(at[:5].mean())
-    loss = bare + enter
+    # with a later option in it, the first expiry's worst leans on the model: all it cost can still go
+    debit = M.MULT * sum(q * u.q["mid"] for q, u in legs) if len({u.key[0] for _, u in legs}) > 1 else 0.0
+    loss = max(bare, debit) + enter
     if loss > risk:
         return "risk"
     if gain <= 0:

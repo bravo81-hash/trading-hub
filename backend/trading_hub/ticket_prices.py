@@ -11,6 +11,7 @@ from datetime import datetime
 from trading_hub.core import calendar, clock, quotes
 from trading_hub.index import conflicts as clash
 
+UNSAID = "TWS didn't say whether this quote is live"
 NONE = "none"      # no real quote for every leg: never staged as a new trade
 
 
@@ -38,13 +39,13 @@ def _say(k: tuple) -> str:
 def _found(source: str, ts: str | None, name: str, keys: list[tuple], quoted: dict) -> dict:
     """The record kept on the ticket. `weak`: legs without a bid and an ask, so the mid behind the limit is a guess."""
     rows = [quoted[k] for k in keys]
-    late = [quotes.not_live(r) if source == "tws" else None for r in rows]
+    late = [quotes.not_live(r) or (None if quotes.data_type(r) else UNSAID) if source == "tws" else None for r in rows]
     shut, weak = not calendar.is_rth(clock.now_et(), index_options=True), []
     for k, r, w in zip(keys, rows, late):
         if not quotes.two_sided(r.get("bid"), r.get("ask")):
             weak.append(f"{_say(k)}: no bid and ask")
         elif w and not (shut and w == "frozen"):       # after the close TWS's frozen quote is the last one there was
-            weak.append(f"{_say(k)}: {w} quote")
+            weak.append(f"{_say(k)}: {w}" if w == UNSAID else f"{_say(k)}: {w} quote")
     said = f"{name} read {_when(ts)}" + (", the last quotes before the close" if shut and "frozen" in late else "")
     return {"source": source, "ts": ts, "text": said, "legs": [{f: r.get(f) for f in ("bid", "ask", "mid")} for r in rows], "weak": weak}
 
@@ -97,6 +98,7 @@ def _stock(st, sym: str, keys: list[tuple]) -> dict:
         quoted = {(sym, _exp(lg["expiry"]), lg["right"], round(float(lg["strike"]), 2)): lg for c in r.get("top") or [] for lg in (c or {}).get("legs") or []}
         if not keys or any(k not in quoted for k in keys):
             continue
+        quoted = {k: {**lg, "mdt": chain.get("mdt")} for k, lg in quoted.items()}
         kind = "tws" if src.startswith("TWS") else "yahoo" if src.startswith("Yahoo") else "demo"
         hits.append(_found(kind, ts, {"tws": "TWS chain", "yahoo": "Yahoo chain (delayed: check the limit in TWS)", "demo": "Demo prices"}[kind], keys, quoted))
     for c in (box.get("rolls") or {}).values():      # the strikes read for one held trade (stocks/roll_chain.py)

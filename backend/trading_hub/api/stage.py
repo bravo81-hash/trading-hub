@@ -207,16 +207,19 @@ def _spot(st, book: dict, sym: str) -> float | None:
 
 
 def _worst(body: dict, prices: dict) -> float | None:
-    """US$ one lot can lose by its own legs at the mid, every option worth only what it is in the money by. None without a price for each."""
+    """US$ one lot can lose by its own legs at the mid, every option worth only what it is in the money by: inf when nothing caps it,
+    None without a price for each."""
     legs = [lg for c in body.get("combos") or [] for lg in c.get("legs") or []]
     mids = [q.get("mid") for q in prices.get("legs") or []]
-    if not legs or len(mids) != len(legs) or any(m is None for m in mids):
-        return None
     pos: dict = {}
     for lg in legs:
         k = (str(lg["expiry"]).replace("-", "")[:8], float(lg["strike"]), lg["right"])
         pos[k] = pos.get(k, 0.0) + float(lg["qty"])
-    return None if limits.uncapped(pos) else -min(limits.worst(pos, -100 * sum(float(lg["qty"]) * m for lg, m in zip(legs, mids))), 0.0)
+    if limits.uncapped(pos):
+        return math.inf
+    if not legs or len(mids) != len(legs) or any(m is None for m in mids):
+        return None
+    return -min(limits.worst(pos, -100 * sum(float(lg["qty"]) * m for lg, m in zip(legs, mids))), 0.0)
 
 
 def _fits(st, body: dict, prices: dict) -> list[dict]:
@@ -231,7 +234,7 @@ def _fits(st, body: dict, prices: dict) -> list[dict]:
         ticket = badday.of_ticket(body, [q.get("mid") for q in prices.get("legs") or []], _spot(st, book, str(body.get("symbol") or "").strip().upper()), now)
         most = body.get("max_loss")
         if isinstance(most, (int, float)) and not isinstance(most, bool) and (own := _worst(body, prices)) is not None:
-            most = max(float(most), own)            # the page's own figure can't make a trade look smaller than its legs say
+            most = max(abs(float(most)), own)       # the page's own figure can't make a trade look smaller than its legs say
         return badday.headroom(book.get("trades") or [], ticket, float(most) if isinstance(most, (int, float)) and not isinstance(most, bool) else None,
                                limits.navs_usd(book.get("margins")).get(acct), acct, cur["values"], lm.trial_values(), now, book.get("smiles"), cur["move"])
     except (KeyError, TypeError, ValueError):   # a leg that can't be read: the Legs line, or `create`, says so

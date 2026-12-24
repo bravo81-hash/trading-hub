@@ -104,6 +104,8 @@ def headroom(trades: list[dict], ticket: dict | None, max_loss: float | None, na
         bad, how = bad_result(ticket, value_for(vals, "bad:A14")) if ticket else (None if max_loss is None else abs(max_loss), "all it can lose")
         if ticket and max_loss is not None and bad is not None and bad > abs(max_loss):
             bad, how = abs(max_loss), "all it can lose"
+        if bad == float("inf"):
+            how = "nothing caps its loss"
         known = bad not in (None, float("inf")) and nav
         out.append({"key": "trade", "name": "a bad result", "base": [0.0], "lot": [share(-bad)] if known else None, "how": how,
                     "why": None if known else "this account's value has not been read" if not nav else how})
