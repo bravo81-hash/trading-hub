@@ -135,10 +135,13 @@ def main(argv: list[str] | None = None) -> int:
 
 def _move(way: str, path: Path) -> int:
     from trading_hub.system import move
-    pw = os.environ.get("TRADING_HUB_MOVE_PASSPHRASE") or getpass.getpass("Passphrase (12+ characters): ")
+    pw = os.environ.get("TRADING_HUB_MOVE_PASSPHRASE") or getpass.getpass("Passphrase (12+ characters" + (", or Enter for a made-up one): " if way == "out" else "): "))
     try:
         if way == "out":
-            if not os.environ.get("TRADING_HUB_MOVE_PASSPHRASE") and pw != getpass.getpass("Again: "):
+            if not pw:
+                pw = move.passphrase()
+                print(f"Passphrase, needed on the other computer: {pw}", file=sys.stderr)
+            elif not os.environ.get("TRADING_HUB_MOVE_PASSPHRASE") and pw != getpass.getpass("Again: "):
                 raise move.MoveError("Passphrases differ.")
             _print(move.pack(path, pw))
         else:

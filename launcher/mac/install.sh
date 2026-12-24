@@ -1,5 +1,6 @@
 #!/bin/bash
-# Installs the hub on a Mac, or brings an installed one up to date (24 Dec 2026). Safe to run again at any time.
+# Installs the hub on a Mac, or brings an installed one up to date (24 Dec 2026). Your data and settings stay.
+# It restarts the hub and staging, and TWS then removes staged orders you have not transmitted: transmit or cancel them first.
 # The hub and the staging process start when you log in to the Mac, and macOS starts either again if it stops.
 # Usage: launcher/mac/install.sh [--no-start]      Guide: docs/MAC.md
 set -euo pipefail
@@ -10,9 +11,12 @@ AGENTS="$HOME/Library/LaunchAgents"
 PORT="${HUB_PORT:-8800}"
 export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
 START=yes
-[ "${1:-}" = "--no-start" ] && START=no
-
 die() { echo "$*" >&2; exit 1; }
+case "$*" in
+  "") ;;
+  --no-start) START=no ;;
+  *) die "Not known: $*. Usage: launcher/mac/install.sh [--no-start]" ;;
+esac
 [ "$(uname)" = "Darwin" ] || die "This is for a Mac. On Windows use launcher\\install-launcher.ps1."
 case "$ROOT/" in
   "$HOME/Downloads/"*|"$HOME/Documents/"*|"$HOME/Desktop/"*)
@@ -42,10 +46,21 @@ echo "Installing the hub's parts"
 echo "Building the pages"
 (cd "$ROOT/frontend" && npm ci --no-audit --no-fund --loglevel=error && npm run build >/dev/null)
 
-# Nothing is handed to macOS yet: a hub that started at the next login would make an empty database, and `move in` refuses then.
-if [ "$START" = no ]; then echo "Installed, not started, and not set to start at login."; exit 0; fi
+mkdir -p "$ROOT/data"
+chmod 700 "$ROOT/data"      # his trades: not for another user of this Mac
+[ ! -f "$ROOT/settings.local.yaml" ] || chmod 600 "$ROOT/settings.local.yaml"
 
-mkdir -p "$AGENTS" "$ROOT/data"
+# Nothing is handed to macOS yet: a hub that started at the next login would make an empty database, and `move in` refuses then.
+if [ "$START" = no ]; then
+  if [ -f "$AGENTS/com.tradinghub.hub.plist" ] || [ -f "$AGENTS/com.tradinghub.staging.plist" ]; then
+    echo "Updated. The hub set up here earlier still runs the old version until launcher/mac/restart.sh, or launcher/mac/uninstall.sh stops it."
+  else
+    echo "Installed, not started, and not set to start at login."
+  fi
+  exit 0
+fi
+
+mkdir -p "$AGENTS"
 escape() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
 agent() {   # label, module and its words, seconds between restarts, file for what it says before its own log opens
   local file="$AGENTS/$1.plist" a words=""

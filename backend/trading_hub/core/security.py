@@ -20,6 +20,8 @@ from fastapi import Header, HTTPException, Request
 
 TOKEN = secrets.token_urlsafe(32)
 LOGIN = "tailscale-user-login"
+# serve adds the first two to everything it passes on, and takes the Tailscale ones out of what comes in
+HANDED_ON = ("x-forwarded-host", "x-forwarded-for", LOGIN, "tailscale-headers-info", "tailscale-funnel-request")
 ALLOWED_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
 
 
@@ -62,8 +64,11 @@ def host_ok(host_header: str | None) -> bool:
 
 
 def request_ok(request: Request) -> bool:
-    """Addressed to localhost, or over the private link by him. What `app.localhost_only` asks of every request."""
-    return host_ok(request.headers.get("host")) or private_ok(request.headers.get("host"), request.headers.get(LOGIN))
+    """Addressed to localhost, or over the private link by him. What `app.localhost_only` asks of every request.
+    `tailscale serve` passes the Host on as the other device wrote it, so "localhost" counts only without its marks: a
+    request that was handed on needs his login (BUG-130)."""
+    here = host_ok(request.headers.get("host")) and not any(h in request.headers for h in HANDED_ON)
+    return here or private_ok(request.headers.get("host"), request.headers.get(LOGIN))
 
 
 def _same_site(request: Request) -> bool:

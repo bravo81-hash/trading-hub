@@ -157,3 +157,23 @@ def test_the_mac_scripts_parse_and_refuse_another_system(tmp_path):
     if sys.platform != "darwin":
         r = subprocess.run(["bash", str(LAUNCHER / "mac" / "install.sh")], capture_output=True, text=True, env={**os.environ, "HOME": str(tmp_path)})
         assert r.returncode == 1 and "for a Mac" in r.stderr and not (tmp_path / "Library").exists()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="bash scripts")
+@pytest.mark.parametrize("obeys", [True, False])
+def test_stopping_the_macs_hub_closes_its_link_or_says_loudly_that_it_is_open(tmp_path, obeys):
+    """Stand-ins for launchctl and tailscale come first on the PATH, so nothing real is touched."""
+    tools, link, asked = tmp_path / "bin", tmp_path / "link", tmp_path / "asked"
+    tools.mkdir()
+    link.write_text("|-- / proxy http://127.0.0.1:8800\n")
+    (tools / "launchctl").write_text("#!/bin/bash\n")
+    (tools / "tailscale").write_text(f"""#!/bin/bash
+echo "$*" >> '{asked}'
+if [ "$2" = status ]; then cat '{link}'; elif [ {int(obeys)} = 1 ]; then : > '{link}'; fi
+""")
+    for f in tools.iterdir():
+        f.chmod(0o755)
+    r = subprocess.run(["bash", str(LAUNCHER / "mac" / "uninstall.sh")], capture_output=True, text=True,
+                       env={**os.environ, "HOME": str(tmp_path), "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}"})
+    assert r.returncode == 0 and "serve --https=443 off" in asked.read_text() and "STILL OPEN on the trading PC" in r.stdout
+    assert ("is closed" in r.stdout and not r.stderr) if obeys else ("WARNING" in r.stderr and "127.0.0.1:8800" in r.stderr)
