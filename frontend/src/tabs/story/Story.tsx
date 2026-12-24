@@ -8,7 +8,7 @@ import { DayGraph, LifeChart, WhyBars } from "./Charts";
 import { edgeText, SRC } from "./range";
 import { dayOf, legText, PARTS, plain, STEP_ICON, STEP_TONE, type Split, type StoryData } from "./logic";
 
-const HOW = "Each option is priced by the model at the trade's own fills, today's prices and the prices the hub kept, with the volatility between them filled in. The days in between are the model's, except the green dots: those the hub recorded that day. The result itself is real.";
+const HOW = "Each option is priced by the model at the trade's own fills, today's prices and the prices the hub kept, with the volatility between them filled in. The days in between are the model's, except the green dots: those the hub recorded that day. The model's days already know the volatility of the next fill, a moment within a day is a point on the way to that day's close, a long trade shows about 60 days of its life, and a stock's older prices can be lowered by the dividends paid since. So a day in between can be off. The result itself is real.";
 const HOW_WHY = "Between two fills the hub knows the price of the underlying, the time and each option's volatility at both ends. The result is shared out between those three by changing them one at a time, in every order, and taking the average. Commissions stand on their own.";
 
 export function Story({ id, k, demo }: { id?: string; k?: string; demo?: boolean }) {

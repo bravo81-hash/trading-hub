@@ -193,7 +193,7 @@ def open_yahoo(ticker: str, now: datetime, yf_module=None) -> dict:
         raise LookupError(f"Yahoo lists no options for {ticker}")
     out = shell(ticker, spot, "yahoo", listed, now)
     first = near(listed, OPEN_AT["index" if is_index(ticker) else "stock"][0], today)
-    add_yahoo(out, [first], {}, now, yf_module)
+    add_yahoo(out, [first], {}, now, yf_module, again=False)
     out["iv"] = atm_iv(out, first)
     return out
 
@@ -204,9 +204,15 @@ def _ticker(ticker: str, yf_module):
     return yf_module.Ticker(OD.YAHOO_INDEX.get(ticker) or ticker.replace(".", "-"))
 
 
-def add_yahoo(chain: dict, expiries: list[str], settings: dict, now: datetime, yf_module=None) -> None:
-    """Every strike of these expiries: Yahoo sends an expiry whole."""
-    tk, today, spot = _ticker(chain["ticker"], yf_module), clock.us_date(now), chain["spot"]
+def add_yahoo(chain: dict, expiries: list[str], settings: dict, now: datetime, yf_module=None, again: bool = True) -> None:
+    """Every strike of these expiries: Yahoo sends an expiry whole. `again`: read the price of the stock or index again too, so options of
+    the afternoon are never set against the morning's price."""
+    tk, today = _ticker(chain["ticker"], yf_module), clock.us_date(now)
+    if again:
+        if not (px := OD._num(tk.fast_info["last_price"])):
+            raise LookupError(f"{chain['ticker']}: no price from Yahoo")
+        chain.update(spot=px, fetched_at=clock.now_et(now).isoformat(timespec="seconds"))
+    spot = chain["spot"]
     for e in expiries:
         got = chain["listed"].get(e)
         if got is None:

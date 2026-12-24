@@ -10,6 +10,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from trading_hub.core import clock
+from trading_hub.stocks import held_checks as HC  # noqa: N812
 from trading_hub.stocks import trade_stand as TS  # noqa: N812
 
 from . import chain as C  # noqa: N812
@@ -126,7 +127,8 @@ def _zebra(add, lo: dict, s: dict, chain: dict, at: dict) -> None:
 
 
 def _puts(add, lo: dict | None, s: dict, chain: dict, at: dict) -> None:
-    """Later at the same strike, and the lowest strike a later expiry still pays a credit for. Never down for a debit: that is the card's rule."""
+    """Later at the same strike, and the lowest strike a later expiry still pays enough for: 1% a month on the cash at risk, the rule Manage
+    and the card use (held_checks.roll_gate). When none pays that much the best one is still shown, and says so. Never down for a debit."""
     old = [_off(s)] + ([_off(lo)] if lo else [])
     width = s["strike"] - lo["strike"] if lo else 0.0
 
@@ -143,16 +145,23 @@ def _puts(add, lo: dict | None, s: dict, chain: dict, at: dict) -> None:
         px = [_mid(chain, x["expiry"], x["strike"], x["right"]) for x in legs]
         return None if any(p is None for p in px) else -sum(x["qty"] * p for x, p in zip(legs, px))
     seen = set()
-    for key, slot, name, say, when in (("down", "mid", "Down and out", "A later put at the lowest strike that still pays you", "The stock is near or under your strike and you would still own it lower"),
+    for key, slot, name, say, when in (("down", "mid", "Down and out", "A later put at the lowest strike worth its time", "The stock is near or under your strike and you would still own it lower"),
                                        ("later", "near", "Same strike, more time", "The same strike about a month later, for more credit", "You still like the strike: this only buys time and is paid for it")):
         e = at.get(slot)
         if not e:
             continue
         ks = sorted(k for (d, k, r), q in chain["quotes"].items() if d == e and r == "P" and q["mid"] is not None and k <= s["strike"])
         ks = [k for k in ks if k < s["strike"]] if key == "down" else ks[-1:]
-        for k in ks:
-            legs = new(e, k)
-            if legs and (n := net(old + legs)) is not None and n > 0 and (e, k) not in seen:
-                seen.add((e, k))
-                add(key, name, say, when, old + legs)
-                break
+        found = [(k, legs, n) for k in ks if (legs := new(e, k)) and (n := net(old + legs)) is not None and n > 0 and (e, k) not in seen]
+        if not found:
+            continue
+        gate = lambda n: HC.roll_gate(n / abs(float(s["qty"])), width or s["strike"], HC.months_between(s["expiry"], e))  # noqa: B023, E731
+        k, legs, n = next((x for x in found if gate(x[2])["status"] == "ok"), found[0] if key == "later" else found[-1])
+        g, wide = gate(n), k - legs[1]["strike"] if lo else 0.0
+        seen.add((e, k))
+        if key == "later" and k != s["strike"]:
+            name, say = "Next strike, more time", f"About a month later at {k:g}: {s['strike']:g} isn't listed there"
+        say += f". Pays {g['pct_month']:.1f}% a month" + ("" if g["status"] == "ok" else ", under your card's 1%: closing it is usually better")
+        if abs(wide - width) >= 0.01:
+            say += f". The spread is {wide:g} wide, not {width:g}, so it can lose {'more' if wide > width else 'less'}"
+        add(key, name, say, when, old + legs)

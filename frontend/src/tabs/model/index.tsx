@@ -238,7 +238,7 @@ type Line = { label: string; tip: string; of: (x: Facts) => number | null | unde
 const LINES: Line[] = [
   { label: "Cost", tip: "What you pay (debit) or are paid (credit) for all lots, at the middle of bid and ask", of: (x) => x.fill?.mid, show: (x) => (x.fill ? <>{x.fill.mid >= 0 ? "" : "+"}{usdAbs(x)} <i className="dc">{x.fill.mid >= 0 ? "debit" : "credit"}</i></> : "—"), good: null },
   { label: "Max gain", tip: "At the first expiry. For a trade with a later leg it is an estimate at today's volatility", of: (x) => x.max_gain, show: (x) => (x.max_gain == null ? "no limit" : <b className="up">{usd(x.max_gain)}</b>), good: null },
-  { label: "Max loss", tip: "At the first expiry, at any price", of: (x) => (x.max_loss == null ? null : -x.max_loss), show: (x) => (x.max_loss == null ? <b className="dn">no limit</b> : <b className="dn">{usd(x.max_loss)}</b>), good: "down" },
+  { label: "Max loss", tip: "At the first expiry, at any price. With a held trade that is the earlier of the two", of: (x) => (x.max_loss == null ? null : -x.max_loss), show: (x) => (x.max_loss == null ? <b className="dn">no limit</b> : <b className="dn">{usd(x.max_loss)}</b>), good: "down" },
   { label: "Return / risk", tip: "The most it can make, as a share of what it ties up", of: (x) => x.roc, show: (x) => (x.roc == null ? "—" : `${num(x.roc)}%`), good: null },
   { label: "Profit odds", tip: "How often the price ends where the trade makes money, going by what its options cost. It says nothing about taking profit early: the Plan tab shows that", of: (x) => 100 * x.pop, show: (x) => `${num(100 * x.pop)}%`, good: "up", bar: true },
   { label: "Breakeven", tip: "Prices at the first expiry where it neither makes nor loses", of: () => null, show: (x) => (x.breakevens.length ? x.breakevens.map((b) => num(b, b < 1000 ? 1 : 0)).join(" · ") : "—"), good: null },
@@ -285,7 +285,7 @@ function Compare({ sc, f, sel, base, every, held, idea, demo, account, head, onS
         })}
         {!base && good.some((x) => x.stage?.fits.length) && <tr><td title="How many lots stay inside the limits you set in Book › Limits">Lots that fit</td>{good.map((x) => <td key={x.id} className={x.id === sel ? "on" : ""}>{x.stage ? lotsThatFit(x.stage.fits) ?? <Missing why="a limit can't be checked: see Send to Stage" /> : "—"}</td>)}</tr>}
         </tbody></table> : <p className="muted">{f?.scenarios.find((x) => x.id === sel)?.why ?? "The figures come here."}</p>}
-      {cur && <Notes r={cur} base={!!base} held={held} idea={idea} />}
+      {cur && <Notes index={head.index} r={cur} base={!!base} held={held} idea={idea} />}
       <div className="md-go">
         <button className="go grn" disabled={!!why} title={why ?? undefined} onClick={stage}>{base ? "Send these changes to Stage" : `Send ${cur?.id ?? ""} to Stage`}</button>
         <button className="btn" disabled={!cur} onClick={tell} title="Not now, but when something happens: say what, and this trade waits with the alert">Tell me when…</button>
@@ -296,12 +296,13 @@ function Compare({ sc, f, sel, base, every, held, idea, demo, account, head, onS
 }
 
 /** What to know before choosing, a few words each, so none is ever cut off: the whole sentence is in the tooltip and on the ticket. */
-function Notes({ r, base, held, idea }: { r: Result; base: boolean; held: Held[]; idea: Idea | null }) {
+function Notes({ r, base, held, idea, index }: { index: boolean; r: Result; base: boolean; held: Held[]; idea: Idea | null }) {
   const e = r.events, out: { tone: string; label: string; text: string }[] = [], sh = (d: string) => day(d)?.replace(/^\w+\s/, "") ?? d, flip = deltaFlip(r.legs), w = r.stage?.warning;
   if (w) out.push({ tone: w.level === "stand_aside" ? "r" : "a", label: w.level === "stand_aside" ? "Hub says stand aside" : "Read before you send", text: w.text });
   if (e.earnings) out.push({ tone: "a", label: `Earnings ${sh(e.earnings)}`, text: "Before it expires: the price can jump over any stop." });
   else if (e.unknown) out.push({ tone: "a", label: "Earnings date unknown", text: "Check it before you trade." });
   if (e.dividend && r.legs.some((l) => l.qty < 0 && l.right === "C")) out.push({ tone: "a", label: `Ex-dividend ${sh(e.dividend)}`, text: "A short call in the money can be exercised the day before." });
+  if (!base && !index && r.stage && !w) out.push({ tone: "a", label: "Entry rules not checked", text: "Your limits were checked. The chart, how easily its options trade and earnings are only checked by Find ideas." });
   if (flip) out.push({ tone: flip.state === "over" ? "r" : "a", label: flip.state === "over" ? "Loses if it rises" : "Short call close to flipping", text: flipText(flip) });
   if (!base && held.length) out.push({ tone: "b", label: `You hold ${held.length} on it`, text: held.map((h) => `${h.name} (${h.account})`).join("\n") });
   if (base && r.order.mode === "roll") out.push({ tone: "n", label: "One order", text: "Both sides fill together or not at all." });

@@ -23,12 +23,21 @@ from .model import MULT, REF_DAYS, RUT_BETA, YEAR_S, ok, prep, reach
 
 MOVES = (-20, -15, -10, -7, -5, -3, 0, 3, 5, 10)      # SPX, %
 IVS = (-5, 0, 5, 10, 20, 30)                         # points of 30-day volatility
-BETA_MIN_DAYS, BETA_RANGE = 120, (0.0, 3.5)
+BETA_MIN_DAYS, BETA_RANGE = 120, (-3.5, 3.5)      # below zero: an inverse fund is a hedge, not a flat line
 SPANS = {"day": (1, 1), "week": (5, 7)}              # sessions looked back over, calendar days that pass
 NAMED = {"1997-10-27": "Asian crisis", "1998-08-31": "Russia defaults", "2001-09-17": "Markets reopen after 9/11", "2008-09-29": "Congress rejects the bank rescue",
          "2008-10-13": "Banks are rescued", "2008-10-15": "Financial crisis", "2010-05-06": "Flash crash", "2011-08-08": "US loses its AAA rating", "2015-08-24": "China sell-off",
          "2018-02-05": "Volatility funds collapse", "2020-03-16": "Covid", "2020-03-24": "Covid rescue rally", "2024-08-05": "Yen carry unwind", "2025-04-04": "Tariffs", "2025-04-09": "Tariff pause"}
 WORST_N, CLOUD_N = 12, 1500
+
+
+def soft(t: dict) -> str | None:
+    """Why a priced trade's stress figure is weaker than it looks: a stand-in volatility can make a put's loss several times too small."""
+    n = sum(1 for lg in t["legs"] if lg["iv_src"] != "TWS")
+    out = [f"{n} of {len(t['legs'])} options have no volatility of their own: " + ("a flat 20% stands in" if any(lg["iv_src"].startswith("default") for lg in t["legs"]) else "the average of their expiry stands in")] if n else []
+    if t["basis"] != "live":
+        out.append({"snapshot": "its prices are not live", "full": "its P&L is the last fully priced one"}.get(t["basis"], "a leg has no price"))
+    return "; ".join(out) or None
 
 
 class Book:
@@ -96,7 +105,7 @@ class Book:
         return out
 
     def about(self) -> list[dict]:
-        return [{"id": t["id"], "name": t.get("name"), "account": t["account"], "underlying": t["underlying"], "strategy": t.get("strategy"), "beta": b}
+        return [{"id": t["id"], "name": t.get("name"), "account": t["account"], "underlying": t["underlying"], "strategy": t.get("strategy"), "beta": b, "soft": soft(t)}
                 for t, b in zip(self.trades, self.beta)]
 
 
@@ -165,7 +174,7 @@ def past(trades: list[dict], now: datetime, spx: dict[str, float], vix: dict[str
     tail = tot[tot <= q(0.01)]
     navs = navs_usd(margins)
     mine = {t["account"] for t in b.trades}
-    return {"status": "ok", "model": True, "span": span, "n": len(tot), "from": ds[0], "to": ds[-1], "account": account, "n_trades": len(b.trades),
+    return {"status": "ok", "model": True, "span": span, "n": len(tot), "from": ds[0], "to": ds[-1], "account": account, "n_trades": len(b.trades), "soft": [{k: a[k] for k in ("id", "name", "account", "soft")} for a in b.about() if a["soft"]],
             "worst": [row(i) for i in picks], "named": sorted((row(at[d]) for d in NAMED if d in at), key=lambda x: x["date"]),
             "best": row(int(order[-1])), "in20": q(0.05), "in100": q(0.01), "tail": float(tail.mean()), "lost": float((tot < 0).mean()), "median": q(0.5),
             "hist": {"edges": [round(float(x), 2) for x in edges], "count": [int(x) for x in count]},

@@ -27,6 +27,10 @@ class Contract:
         return calendar.expiry_datetime(d, am_settled=am_settled(self.root, d))
 
     @property
+    def am(self) -> bool:
+        return am_settled(self.root, date.fromisoformat(self.expiry))
+
+    @property
     def label(self) -> str:
         return f"{self.strike:g}{self.right}"
 

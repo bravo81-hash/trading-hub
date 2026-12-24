@@ -29,8 +29,9 @@ export default function StressView() {
 }
 
 /** Trades left out and stocks with no beta: said in one chip each, never hidden. */
-function Notes({ skipped, guessed }: { skipped: { name: string; why: string }[]; guessed: string[] }) {
-  return <>{skipped.length > 0 && <span title={skipped.map((s) => `${s.name}: ${s.why}`).join("\n")}><Pill tone="a">{skipped.length} trade{skipped.length > 1 ? "s" : ""} without a price left out</Pill></span>}
+function Notes({ skipped, guessed, soft = [] }: { soft?: { name: string; soft?: string | null }[]; skipped: { name: string; why: string }[]; guessed: string[] }) {
+  return <>{soft.length > 0 && <span title={`These count in the totals, but their figures can be far off: with a stand-in volatility a put can look calmer than it is.\n${soft.map((s) => `${s.name}: ${s.soft}`).join("\n")}`}><Pill tone="a">{soft.length} trade{soft.length > 1 ? "s" : ""} partly guessed</Pill></span>}
+    {skipped.length > 0 && <span title={skipped.map((s) => `${s.name}: ${s.why}`).join("\n")}><Pill tone="a">{skipped.length} trade{skipped.length > 1 ? "s" : ""} without a price left out</Pill></span>}
     {guessed.length > 0 && <span title={`No year of daily prices for ${guessed.join(", ")}: they move one for one with SPX here.`}><Pill tone="n">beta 1 assumed for {guessed.length}</Pill></span>}</>;
 }
 
@@ -72,7 +73,7 @@ function Grid({ d, tabs, account }: { d: StressResp & Meta; tabs: React.ReactNod
         {(() => { const flat = cells.flat(), lo = flat.indexOf(Math.min(...flat)), a = Math.floor(lo / d.moves.length), b = lo % d.moves.length;
           return <Tile label="Worst cell on the grid" value={pnl0(flat[lo])} valueClass={signClass(flat[lo])} sub={`SPX ${signed(d.moves[b], "%")}, volatility ${signed(d.ivs[a])}`} onClick={() => setAt([a, b])} />; })()}
       </div>
-      <Panel className="str-g" title={tabs} info={HOW} right={<><Notes skipped={d.skipped.filter((s) => account === "All" || s.account === account)} guessed={d.beta_guessed.filter((u) => trades.some((t) => t.underlying === u))} />
+      <Panel className="str-g" title={tabs} info={HOW} right={<><Notes skipped={d.skipped.filter((s) => account === "All" || s.account === account)} soft={trades.filter((t) => t.soft)} guessed={d.beta_guessed.filter((u) => trades.some((t) => t.underlying === u))} />
         <ITabs items={[{ id: "usd", label: "$" }, { id: "pct", label: <span title={nav ? undefined : "The net value of an account in view isn't known yet"}>% of NAV</span> }]} value={nav ? unit : "usd"} onChange={(u) => nav && setUnit(u)} /><Head m={d} /></>}>
         <table className="heat strt"><thead><tr><th title="Change in 30-day volatility, in points">Volatility</th>{d.moves.map((m) => <th key={m} className="r">{m ? `SPX ${signed(m, "%")}` : "No move"}</th>)}</tr></thead>
           <tbody>{d.ivs.map((iv, r) => <tr key={iv}><td className="muted num">{iv ? `${signed(iv)} pts` : "unchanged"}</td>{d.moves.map((m, c) => { const v = cells[r][c], w = Math.round(8 + 44 * Math.sqrt(Math.abs(v) / full));
@@ -123,7 +124,7 @@ function Past({ tabs, m, account, tick }: { tabs: React.ReactNode; m: StressResp
         <Tile label="Worst of all" value={d && pnl0(d.worst[0].pnl)} valueClass={signClass(d?.worst[0].pnl)} sub={d ? `${day(d.worst[0].date, true)} · SPX ${pct(d.worst[0].move, true)}` : undefined} />
         <Tile label={`Losing ${span}s`} value={d && pct(100 * d.lost, false, 0)} sub={d ? `best ${pnl0(d.best.pnl)}, ${day(d.best.date, true)}` : undefined} />
       </div>
-      <Panel className="str-g" title={tabs} info={HOW_PAST} right={<>{d && <span className="muted num">{num(d.n)} {span}s, {d.from.slice(0, 4)} to {d.to.slice(0, 4)}</span>}{d && <Notes skipped={d.skipped} guessed={d.beta_guessed} />}
+      <Panel className="str-g" title={tabs} info={HOW_PAST} right={<>{d && <span className="muted num">{num(d.n)} {span}s, {d.from.slice(0, 4)} to {d.to.slice(0, 4)}</span>}{d && <Notes skipped={d.skipped} guessed={d.beta_guessed} soft={d.soft} />}
         <ITabs items={[{ id: "day", label: "One day" }, { id: "week", label: "One week" }]} value={span} onChange={(s) => { setSpan(s); setSel(null); }} /><Head m={m} /></>}>
         {d ? <div className="str-h"><div><h4>How often each result came up <span className="muted">rare ones drawn taller than they are, so they show</span></h4><Chart option={hist} style={FULL} /></div><div><h4>SPX move against the result</h4><Chart option={cloud} style={FULL} /></div></div>
           : err || data?.status === "missing" ? <Banner tone={err ? "r" : "n"} title={err ? "Couldn't replay the past" : "Not enough history yet"}>{err ?? data?.why}</Banner> : <span className="muted">Replaying every {span} since the VIX began…</span>}

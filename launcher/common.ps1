@@ -84,17 +84,39 @@ function Test-StagingDown {
 }
 
 $script:hubMisses = 0
+$script:tries = @{ hub = 0; staging = 0 }
+$script:next  = @{ hub = [datetime]::MinValue; staging = [datetime]::MinValue }
+
+function Test-MayStart([string]$what) { (Get-Date) -ge $script:next[$what] }
+
+function Add-Try([string]$what) {
+    # A program that stops as soon as it starts is not started every 30 seconds for ever: 1, 2, 4, 8, then every 15 minutes.
+    $wait = [math]::Min([math]::Pow(2, $script:tries[$what]), 15)
+    $script:tries[$what]++
+    $script:next[$what] = (Get-Date).AddMinutes($wait)
+    if ($script:tries[$what] -ge 3) {
+        try {
+            $log = Join-Path $backend '..\data\launcher.log'
+            if (Test-Path (Split-Path $log -Parent)) { Add-Content -Path $log -Value "$(Get-Date -Format s) $what keeps stopping: start number $($script:tries[$what]), next look in $wait min" }
+        } catch { }
+    }
+}
+
 function Watch-Hub {
     # One look: bring back whichever of the two has stopped. The hub counts as gone only after two looks in a row,
-    # because a busy hub can miss one.
+    # because a busy hub can miss one. A start that held for a whole look sets its waiting time back.
     if (Test-Hub) {
         $script:hubMisses = 0
-        if (Test-StagingDown) { Start-Staging }
+        if (Test-MayStart 'hub') { $script:tries['hub'] = 0 }
+        if (Test-StagingDown) {
+            if (Test-MayStart 'staging') { Add-Try 'staging'; Start-Staging }
+        } elseif (Test-MayStart 'staging') { $script:tries['staging'] = 0 }
         return
     }
     $script:hubMisses++
-    if ($script:hubMisses -ge 2) {
+    if ($script:hubMisses -ge 2 -and (Test-MayStart 'hub')) {
         $script:hubMisses = 0
+        Add-Try 'hub'
         if (Start-Hub) { Start-Staging }
     }
 }

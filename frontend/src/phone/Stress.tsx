@@ -40,7 +40,7 @@ export function Stress({ d, wide }: { d: J; wide: boolean }) {
   const who = (
     <Card title={`SPX ${signed(moves[j], "%") || "0%"}, volatility ${ivs[i] ? signed(ivs[i]) : "unchanged"}`} right={<b className={`num ${signClass(cells[i][j])}`}>{pnl0(cells[i][j])}</b>} grow>
       <Who rows={makers(mine, i, j, 40).map((x) => ({ id: x.t.id, name: x.t.name, v: x.v }))} /></Card>);
-  const note = <div className="dim tiny">A model. The outlined cell is the volatility that usually comes with the move.{left.length ? ` ${left.length} trade${left.length > 1 ? "s" : ""} without a price left out.` : ""}{arr(s.beta_guessed).length ? ` ${arr(s.beta_guessed).join(", ")} move one for one with SPX.` : ""}</div>;
+  const note = <div className="dim tiny">A model. The outlined cell is the volatility that usually comes with the move.{(() => { const n = mine.filter((t) => t.soft).length; return n ? ` ${n} trade${n > 1 ? "s" : ""} partly guessed: no live price or volatility.` : ""; })()}{left.length ? ` ${left.length} trade${left.length > 1 ? "s" : ""} without a price left out.` : ""}{arr(s.beta_guessed).length ? ` ${arr(s.beta_guessed).join(", ")} move one for one with SPX.` : ""}</div>;
   const head = <><Pills value={acct} on={setAcct} options={accts.map((a) => ({ id: a, label: a }))} /><Card><div className="stats4">{[-20, -10, -5, 5].filter((m) => moves.includes(m)).map(tile)}</div></Card></>;
   return wide ? <div className="grid2"><div className="col fill">{head}{grid}</div><div className="col fill">{who}{note}</div></div> : <div className="col fill">{head}{grid}{who}{note}</div>;
 }

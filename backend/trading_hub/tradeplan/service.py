@@ -60,6 +60,9 @@ def _vol(parts: list[F.Part] | None, spot: float | None) -> float | None:
 def _with_odds(plan: dict, parts: list[F.Part] | None, spot: float | None, now: datetime) -> dict:
     try:
         plan["odds"] = odds.simulate(parts, plan, spot, _vol(parts, spot), now)
+        if plan["odds"] and parts:
+            near = min(abs(x["strike"] / spot - 1) for p in parts for x in p.legs)
+            plan["odds"]["iv_far"] = near > odds.FAR       # a put 15% down is priced at more volatility than the stock itself has
     except (ValueError, FloatingPointError, ZeroDivisionError):
         plan["odds"] = None
     return plan
@@ -85,9 +88,15 @@ def draft(st, body: dict, own: dict | None = None) -> dict:
     legs = F.net(legs)
     if not legs:
         raise ValueError("no legs to plan")
+    gap = _limit_gap(body, prices) * lots * M.MULT
     spot = ST._spot(st, book, sym) or next((r.get("spot") for r in _board(st, sym) if r.get("spot")), None)
     part = F.added_part({"ticker": C.norm(sym), "spot": spot, "quotes": quotes}, legs, now) if spot else "no price for the stock or index"
     parts = [part] if isinstance(part, F.Part) else None
+    if parts and abs(gap) > 0.5:          # he pays his limit, not the mid: that much is behind from the first minute
+        part.base -= gap
+        part.cost += gap
+        x = max(legs, key=lambda y: y["open_price"] * abs(y["qty"]))
+        x["open_price"] += gap / (M.MULT * x["qty"])
     index = C.is_index(sym)
     most = body.get("max_loss")
     worst = rules.worst_best(parts, spot)["max_loss"]
@@ -98,6 +107,18 @@ def draft(st, body: dict, own: dict | None = None) -> dict:
     if index and own:
         plan["own"] = own
     return _with_odds(plan, parts, spot, now)
+
+
+def _limit_gap(body: dict, prices: list[dict]) -> float:
+    """How much more than the mid his limits pay, per share of one lot (less is negative). 0 when a limit or a price is missing."""
+    combos, i, out = body.get("combos") or [], 0, 0.0
+    for c in combos:
+        legs = c.get("legs") or []
+        mids, i = [q.get("mid") for q in prices[i:i + len(legs)]], i + len(legs)
+        if not M.ok(c.get("limit")) or isinstance(c.get("limit"), bool) or len(mids) < len(legs) or any(m is None for m in mids):
+            return 0.0
+        out += c["limit"] - sum(float(lg["qty"]) * m for lg, m in zip(legs, mids))
+    return out
 
 
 def _as_card(own: dict | None, margin: float | None) -> dict:

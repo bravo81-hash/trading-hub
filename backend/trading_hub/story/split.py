@@ -28,6 +28,7 @@ VOL_OK = (0.03, 3.0)
 OVERNIGHT = 0.25          # share of a day's move that comes before the open
 MISFIT, MISFIT_USD = 0.02, 200.0     # an option this far under what it is in the money by (share of the price) belongs to another price: a split, or a wrong day
 DOUBT, VAGUE = 0.003, 0.10     # how far off the price of the minute can be (share of it: only closes are known), and the volatility error that is too much
+AM_ROOM = 0.02            # an opening price this far past a strike would be a wilder open than the closes on both sides show
 STALE_DAYS = 5            # a close older than this says nothing about the day
 
 
@@ -75,6 +76,24 @@ def spot_at(closes: dict[str, float], at: datetime, now: datetime | None = None,
     else:
         done = OVERNIGHT + (1 - OVERNIGHT) * (at - open_).total_seconds() / (end - open_).total_seconds()
     return before + (float(today) - before) * done
+
+
+def settled_at(c: Contract, closes: dict[str, float], now: datetime | None = None, live: float | None = None) -> float | None:
+    """The price a contract settled at. An index monthly settles on its opening prices, which the hub doesn't keep: the closes on both
+    sides answer when it is clearly worth nothing, else None."""
+    end = clock.us_date(c.ends)
+    if not c.am:
+        return spot_at(closes, c.ends, now, live)
+    a, b = close_on(closes, end - timedelta(days=1)), closes.get(end.isoformat()) or (live if now and clock.us_date(now) == end else None)
+    if not a or not b:
+        return None
+    worthless = all(x < c.strike * (1 - AM_ROOM) if c.right == "C" else x > c.strike * (1 + AM_ROOM) for x in (a, b))
+    return float(a) if worthless else None
+
+
+def adjusted(fills: list[Fill]) -> str | None:
+    """An option changed by a split or a merger (its root ends in a number) no longer stands for 100 plain shares."""
+    return next((f.c.root for f in fills if f.c.root and f.c.root[-1].isdigit()), None)
 
 
 def solve(c: Contract, px: float, spot: float | None, at: datetime) -> float | None:
@@ -158,6 +177,8 @@ def split(fills: list[Fill], closes: dict[str, float], now: datetime, *, live: f
           vols: Vols | None = None, since: dict | None = None) -> dict:
     """{ok, why, pnl, time, price, vol, costs, other, legs: [...]}. `marks`: what each contract still on is worth now. `since`: a reading
     {at, spot, mids: {contract: mid}} to start from instead of the fills (the last close). Without a price for one piece there is no split."""
+    if (odd := adjusted(fills)):
+        return {"ok": False, "why": f"{odd} is an adjusted option: it doesn't stand for 100 shares of the stock"}
     vols = vols or learn(fills, closes, now, live=live, marks=marks)
     out, legs = dict.fromkeys(PARTS, 0.0), {}
     start = since["at"] if since else None
@@ -175,7 +196,9 @@ def split(fills: list[Fill], closes: dict[str, float], now: datetime, *, live: f
         if at1 is None:
             if c.ends <= now:                         # ran out: worth what it is in the money by
                 at1 = c.ends
-                s1 = spot_at(closes, at1, now, live)
+                s1 = settled_at(c, closes, now, live)
+                if s1 is None and c.am:
+                    return {"ok": False, "why": f"the {c.label} settled on the opening prices of {c.expiry}, which the hub doesn't keep"}
                 if s1 is None:
                     return {"ok": False, "why": f"no daily price for the day the {c.label} expired, {c.expiry}"}
                 px1 = max(s1 - c.strike, 0.0) if c.right == "C" else max(c.strike - s1, 0.0)

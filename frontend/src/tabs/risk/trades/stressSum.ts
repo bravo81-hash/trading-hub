@@ -1,9 +1,9 @@
 // The stress grid's adding up (24 Dec 2026): cells of the trades in view, their share of the account, and who makes a cell. No React here.
-export type StressTrade = { id: string; name: string; account: string; underlying: string; strategy: string | null; beta: number; cells: number[][] };
+export type StressTrade = { id: string; name: string; account: string; underlying: string; strategy: string | null; beta: number; soft?: string | null; cells: number[][] };
 export type StressResp = { status: "ok" | "missing"; why?: string; moves: number[]; ivs: number[]; usual: number[]; navs: Record<string, number>; trades: StressTrade[]; skipped: { id: string; name: string; account: string; why: string }[]; beta_guessed: string[] };
 export type PastRow = { date: string; label: string | null; move: number; vix: [number, number]; pnl: number; by: { id: string; name: string; pnl: number }[] };
 export type PastResp = { status: "ok" | "missing"; why?: string; span: "day" | "week"; n: number; from: string; to: string; n_trades: number; worst: PastRow[]; named: PastRow[]; best: PastRow; in20: number; in100: number; tail: number; lost: number; median: number;
-  hist: { edges: number[]; count: number[] }; cloud: [number, number, string][]; nav: number | null; skipped: { name: string; why: string }[]; beta_guessed: string[] };
+  hist: { edges: number[]; count: number[] }; cloud: [number, number, string][]; nav: number | null; skipped: { name: string; why: string }[]; beta_guessed: string[]; soft?: { id: string; name: string; account: string; soft: string }[] };
 
 /** One table for the trades in view: [volatility][move] in US$. */
 export const total = (trades: StressTrade[], rows: number, cols: number): number[][] =>

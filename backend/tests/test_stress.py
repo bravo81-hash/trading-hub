@@ -71,6 +71,8 @@ def test_beta_is_measured_on_days_both_have_and_needs_enough_of_them():
     r = np.random.default_rng(1).normal(0, .01, len(days))
     spx, twice = dict(zip(days, 100 * np.cumprod(1 + r), strict=True)), dict(zip(days, 50 * np.cumprod(1 + 2 * r), strict=True))
     assert stress.beta_of(twice, spx) == pytest.approx(2, abs=.02)
+    inverse = dict(zip(days, 50 * np.cumprod(1 - r), strict=True))
+    assert stress.beta_of(inverse, spx) == pytest.approx(-1, abs=.02)                    # an inverse fund gains in a fall
     assert stress.beta_of(dict(list(twice.items())[-60:]), spx) is None and stress.beta_of({}, spx) is None
 
 

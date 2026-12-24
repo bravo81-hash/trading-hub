@@ -1,14 +1,24 @@
 """24 Dec 2026: the Gemini and Meta Muse reviews of PRs 144 to 156. One test per point that held up."""
-from datetime import datetime
+from datetime import date, datetime, timedelta
 
 import pytest
 
+import test_stress as ST
+import test_trade_plan as TP
 from test_exits import FLY, PUT, bag, read, single
+from test_finder import BY, look
+from test_modeler import NOW as MNOW, book  # noqa: F401  a fixture
 from test_stage import FLAT, NOW, ON, con, fixed_clock  # noqa: F401  the fixtures
 from test_stage_roll import FAR, LONG, NEAR, L, body, held
-from trading_hub import ticket_prices, tickets
+from trading_hub import state, ticket_prices, tickets
+from trading_hub.api import ahead, modeler as MA
 from trading_hub.core import clock
-from trading_hub.risk import exits, feed
+from trading_hub.modeler import figures as F, finder as FD, look as LK, shapes as S
+from trading_hub.phone import alerts
+from trading_hub.risk import exits, feed, inputs, limits, model as M, stress
+from trading_hub.story import split as SP
+from trading_hub.story.events import Contract, Fill
+from trading_hub.tradeplan import rules, service
 
 OPEN, SHUT = datetime(2026, 12, 3, 15, 0, tzinfo=clock.ET), datetime(2026, 12, 3, 19, 0, tzinfo=clock.ET)
 
@@ -126,3 +136,186 @@ def P(qty, k, e=NEAR):  # noqa: N802
 ])
 def test_a_roll_counts_what_it_adds(new, old, cost, adds):
     assert tickets.roll_adds(new, old, cost) == pytest.approx(adds)
+
+
+# ---------------------------------------------------------------- F6 the model lets go of what it misses
+STAMP = datetime(2026, 12, 1, 15, 5, tzinfo=clock.ET)
+
+
+def opened(tid, legs, und="SPX", spot=6500.0, **kw):
+    return inputs.validate({"trades": [{"id": tid, "name": tid, "account": "MGN", "underlying": und, "strategy": None, "spot": spot, "one_pnl": 0.0, "margin": 1000.0, "legs": [
+        {"qty": q, "strike": k, "right": r, "expiry": e, "root": "SPXW", "open_price": o, "mark": {"mid": m, "iv": iv, "quote": "live", "src": "bid/ask mid"}} for q, k, r, e, o, m, iv in legs], **kw}]})["trades"][0]
+
+
+def test_at_expiry_only_the_strikes_and_the_cost_count_however_far_the_model_is_off():
+    """Muse F6: a fly marked $300 over the model showed a best case $300 too low, or too high, at its own expiry."""
+    e = "2026-12-31"
+    t = M.prep(opened("fly", [(1, 6450, "C", e, 60.0, 130.0, .10), (-2, 6500, "C", e, 40.0, 95.0, .10), (1, 6550, "C", e, 30.0, 70.0, .10)]), STAMP)
+    end, cost = t["legs"][0]["exp_at"], 100 * (60 - 80 + 30)
+    assert abs(sum(x["gap"] for x in t["legs"])) > 50                                    # the model really is off
+    assert M.pnl_at(t, 6500.0, STAMP) == pytest.approx(t["pnl_now"], abs=.01)              # today's line still starts at his P&L
+    assert M.pnl_at(t, 6500.0, end) == pytest.approx(5000 - cost, abs=.5)
+    assert M.pnl_at(t, 7500.0, end) == pytest.approx(-cost, abs=.5)
+
+
+def test_a_later_leg_keeps_its_own_miss_after_the_first_has_expired():
+    t = M.prep(opened("cal", [(-1, 6500, "C", "2026-12-11", 50.0, 60.0, .12), (1, 6500, "C", "2027-01-15", 90.0, 140.0, .12)]), STAMP)
+    near, far = t["legs"]
+    left = M.let_go(t["legs"], t["at0"], near["exp_at"]) - near["gap"]
+    assert 0 < abs(left) < abs(far["gap"]) and left * far["gap"] > 0
+    assert M.let_go(t["legs"], t["at0"], far["exp_at"]) == pytest.approx(near["gap"] + far["gap"])
+
+
+def test_a_diagonal_ties_up_at_least_what_it_costs():
+    two = [{"expiry": "2026-12-18", "right": "C", "qty": -1, "strike": 105}, {"expiry": "2027-06-18", "right": "C", "qty": 1, "strike": 85}]
+    assert F.capital(two, -900.0, 1800.0)[0] == 1800 and F.capital(two, -2000.0, 1800.0)[0] == 2000
+    assert F.capital([{**x, "expiry": "2026-12-18"} for x in two], -900.0, 1800.0)[0] == 900
+
+
+def test_the_slider_says_what_a_low_volatility_really_gave_up():
+    lg = {"expiry": "2026-12-18", "vol": .04, "exp_at": datetime(2026, 12, 18, 16, 0, tzinfo=clock.ET)}
+    assert M.shift_by_expiry([lg], -.10, STAMP) == [{"expiry": "2026-12-18", "pts": -3.0}]
+
+
+# ---------------------------------------------------------------- F3 the finder
+def test_the_finders_lots_hold_the_cost_of_getting_in():
+    _, x = look(110.0, risk=1000.0)
+    assert x["rows"]
+    for r in x["rows"].values():
+        assert r["at_risk"] < r["max_loss"] < 0 and -r["at_risk"] <= 1000 + r["lots"]           # each lot is rounded to a dollar
+
+
+def test_a_strike_read_this_morning_is_no_price_now():
+    ch, x = look(110.0)
+    k = next((lg["expiry"], float(lg["strike"]), lg["right"]) for r in x["rows"].values() for lg in r["legs"])
+    ch["source"] = "tws"
+    ch["quotes"][k]["ts"] = (MNOW.replace(hour=9, minute=40)).isoformat()
+    near, later = FD.expiries(ch, BY, MNOW)
+    again = FD.find(ch, 110.0, BY, 1000.0, near, later, MNOW)
+    assert k not in {(lg["expiry"], float(lg["strike"]), lg["right"]) for r in again["rows"].values() for lg in r["legs"]}
+
+
+# ---------------------------------------------------------------- F12 the modeler
+def test_a_shape_stretched_out_of_proportion_gets_no_card():
+    z = [{"qty": 2, "strike": 95.0, "right": "C", "expiry": "2027-01-15"}, {"qty": -1, "strike": 101.0, "right": "C", "expiry": "2027-01-15"}]
+    assert S.strategy_of("XYZ", z, "zebra", 100.0) == "zebra"
+    z[1]["strike"] = 140.0
+    assert S.strategy_of("XYZ", z, "zebra", 100.0) == "custom"
+    bwb = lambda far: [{"qty": q, "strike": k, "right": "P", "expiry": "2027-01-15"} for q, k in ((1, 6500.0), (-2, 6450.0), (1, far))]  # noqa: E731
+    assert S.strategy_of("SPX", bwb(6300.0), "a14") == "a14" and S.strategy_of("SPX", bwb(5000.0), "a14") == "custom"
+
+
+def test_earnings_before_the_sold_option_ends_take_the_mark_off():
+    out = {"fits": {"csp": 1, "bull_call": 2}, "marks": {}, "basis": None}
+    day = STAMP.date()
+    got = LK.earnings(out, {"earnings": "2026-12-10"}, {"csp": "2026-12-18", "bull_call": "2026-12-18"}, day)
+    assert list(got["fits"]) == ["bull_call"] and got["marks"]["csp"]["short"] == "Earnings first" and got["unsure"] is None
+    assert list(LK.earnings(out, {"earnings": "2027-01-20"}, {"csp": "2026-12-18", "bull_call": "2026-12-18"}, day)["fits"]) == ["csp", "bull_call"]
+    dark = LK.earnings(out, {"earnings": None}, {"csp": "2026-12-18", "bull_call": "2026-12-18"}, day)
+    assert "csp" in dark["fits"] and "isn't known" in dark["unsure"]
+
+
+def test_a_change_of_more_than_four_legs_is_not_offered_as_one_order(book):
+    held_ = [{"qty": -1, "strike": 105, "right": "C", "expiry": "2026-12-18"}]
+    more = [{"qty": 1, "strike": 105, "right": "C", "expiry": "2026-12-18"}]
+    ch = {"ticker": "XYZ", "quotes": {}}
+    extra = [{"qty": q, "strike": k, "right": "C", "expiry": "2027-01-15"} for q, k in ((-1, 110), (1, 115), (-1, 120), (1, 125))]
+    assert "at most 4" in MA._order(ch, more + extra, held_)["why"]
+    assert MA._order(ch, more + extra[:1], held_).get("why") is None
+
+
+# ---------------------------------------------------------------- F7 plans and odds
+def test_no_profit_and_no_floor_are_said_not_filled_in():
+    p = TP.plan([TP.leg(-1, 110, "C", TP.JAN, 2.0), TP.leg(1, 90, "C", "2027-06-18", 1.0)], und="SPX")      # whatever the shape: no invented lines
+    assert all(r["usd"] is None or r["usd"] >= 1 for r in p["exits"] if r["kind"] == "target")
+    ids = {r["id"] for r in rules._general_rules(date(2027, 1, 15), {}, {"target_usd": None, "stop_usd": None, "time_dte": 21}, True, True)}
+    assert {"notarget", "nostop"} <= ids
+    assert not {"notarget", "nostop"} & {r["id"] for r in rules._general_rules(date(2027, 1, 15), {}, {"target_usd": 200, "stop_usd": -300, "time_dte": 21}, True, True)}
+
+
+def test_a_limit_away_from_the_mid_is_behind_from_the_first_minute():
+    b = {"combos": [{"limit": 3.2, "legs": [{"qty": 1}, {"qty": -1}]}]}
+    assert service._limit_gap(b, [{"mid": 5.0}, {"mid": 2.0}]) == pytest.approx(.2)
+    assert service._limit_gap(b, [{"mid": 5.0}, {"mid": None}]) == 0 and service._limit_gap({"combos": [{"legs": [{"qty": 1}]}]}, [{"mid": 5.0}]) == 0
+
+
+# ---------------------------------------------------------------- F8 the stress test
+def test_a_trade_on_a_stand_in_volatility_is_named():
+    fine, blind = ST.trade("fine", [ST.leg(-1, 95, "P")]), ST.trade("blind", [ST.leg(-1, 95, "P", iv=None)])
+    g = stress.grid(ST.book(fine, blind), ST.NOW, margins=ST.MARGINS)
+    soft = {t["id"]: t["soft"] for t in g["trades"]}
+    assert soft["fine"] is None and "no volatility of their own" in soft["blind"]
+
+
+# ---------------------------------------------------------------- F9 the story
+def test_an_index_monthly_settles_on_the_open_which_the_hub_doesnt_have():
+    c = lambda k: Contract("SPX", "2026-11-20", k, "P")  # noqa: E731
+    closes = {"2026-11-19": 6500.0, "2026-11-20": 6400.0}
+    assert c(5900.0).am and SP.settled_at(c(5900.0), closes) == 6500.0          # clearly worth nothing on both days
+    assert SP.settled_at(c(6450.0), closes) is None and SP.settled_at(c(6350.0), closes) is None
+    assert SP.settled_at(Contract("SPXW", "2026-11-20", 6450.0, "P"), closes) == pytest.approx(6400.0)
+
+
+def test_an_option_changed_by_a_split_is_refused():
+    f = lambda root: [Fill(STAMP, Contract(root, "2027-01-15", 100.0, "P"), -1, 4.0)]  # noqa: E731
+    assert SP.adjusted(f("XYZ1")) == "XYZ1" and SP.adjusted(f("XYZ")) is None
+
+
+def test_ideas_of_yesterday_never_stand_beside_an_empty_book(monkeypatch):
+    monkeypatch.setattr(inputs, "current", lambda st: {"trades": [], "demo": True, "as_of": STAMP.isoformat()})
+    kept = {"at": STAMP, "demo": True, "trades": {"MGN#1": {"at": STAMP.isoformat(), "ideas": [], "legs": None}}}
+    monkeypatch.setitem(state.get().extras, "ahead", kept)
+    assert ahead.view(state.get()).get("trades") == {}
+
+
+# ---------------------------------------------------------------- F10 phone alerts
+def test_a_late_price_neither_fires_nor_clears_a_money_line():
+    row = lambda: {"id": "a", "plan": {"rules": [{"id": "stop", "kind": "stop", "state": "fired"}, {"id": "time", "kind": "time", "state": "fired"}]}}  # noqa: E731
+    mark = lambda **kw: [{"id": "a", "legs": [{"mark": {"src": "bid/ask mid", "quote": "live", **kw}}]}]  # noqa: E731
+    states = lambda b: [r["state"] for r in alerts.unsure([row()], b)[0]["plan"]["rules"]]  # noqa: E731
+    assert states(mark()) == ["fired", "fired"]
+    assert states(mark(quote="delayed")) == states(mark(src="model")) == ["missing", "fired"]
+
+
+def test_prices_from_the_future_are_not_judged_on(monkeypatch):
+    monkeypatch.setattr(alerts, "phones", lambda: ["one"])
+    c = {"on": True}
+    assert "check this PC's clock" in alerts._why_not(c, {"as_of": (STAMP + timedelta(hours=1)).isoformat(), "trades": [1]}, STAMP)
+
+
+# ---------------------------------------------------------------- F11 limits
+@pytest.fixture
+def lm():
+    st = state.get()
+    wipe = lambda: [st.con.execute(f"DELETE FROM {t}") for t in ("risk_limit_changes", "risk_limit_trial")] and st.con.commit()  # noqa: E731
+    wipe()
+    yield limits.Limits(st.con, st.lock, {"accounts": {"MGN": {}, "SMSF": {}}, "risk": {"limits": {"stress": 10, "move": 5}}})
+    wipe()
+
+
+@pytest.mark.parametrize("flip", [False, True])
+def test_one_accounts_limit_survives_being_kept_with_the_one_for_all(lm, flip):
+    new = {"stress": 9, "stress@SMSF": 5}
+    lm.keep(dict(reversed(new.items())) if flip else new, STAMP)
+    v = lm.current(STAMP)["values"]
+    assert limits.value_for(v, "stress", "SMSF") == 5 and limits.value_for(v, "stress", "MGN") == 9
+
+
+def test_a_limit_for_an_account_he_doesnt_have_is_refused_and_nothing_is_kept(lm):
+    assert "Unknown account" in lm.save("stress@Nope", 5, STAMP)["error"]
+    assert "Unknown account" in lm.keep({"stress": 9, "stress@Nope": 5}, STAMP)["error"]
+    assert limits.value_for(lm.current(STAMP)["values"], "stress", "MGN") == 10
+
+
+# ---------------------------------------------------------------- F5 through the page
+def test_a_wider_roll_that_is_already_on_its_way_takes_room_under_the_caps(con, monkeypatch):  # noqa: F811
+    from trading_hub.api import stage
+    st, tag = state.get(), "20270115"
+    hold = held(L(-1, 100, NEAR, "P"), L(1, 95, NEAR, "P"))
+    monkeypatch.setattr(st, "con", con)
+    t = tickets.create(con, ON, body(L(1, 100, NEAR, "P"), L(-1, 95, NEAR, "P"), L(-1, 100, tag, "P"), L(1, 80, tag, "P"), limit=-1.0), NOW, hold)
+    tickets.confirm(con, ON, t["id"], "XYZ", True, NOW, hold)
+    monkeypatch.setitem(st.extras, "positions", hold)
+    monkeypatch.setattr(clock, "now_et", lambda now=None: now or NOW)
+    (tid, _, usd), = stage._waiting(st, {"trades": []}, "MGN")
+    assert tid == t["id"] and usd == pytest.approx(1400)                 # fifteen wider, less the $100 it brings in

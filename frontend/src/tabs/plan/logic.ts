@@ -5,7 +5,7 @@ export type Rule = { id: string; kind: Kind; title: string; do: string; tag: str
   at?: { dn: number | null; up: number | null }; close_at?: { side: "buy" | "sell"; price: number }; state?: State; now?: string; near?: number | null };
 export type Mark = { date: string; kind: "enter" | "time" | "roll" | "event" | "macro" | "expiry"; label: string; hard: boolean; start?: string | null; event?: string | null; rule?: string };
 export type Price = { price: number; kind: "spot" | "short" | "long" | "breakeven" | "chart" | "target" | "stop"; label: string };
-export type Odds = { target: number; stop: number; time_win: number; time_loss: number; win: number; days: number; avg: number; avg_win: number | null; avg_loss: number | null; end: string };
+export type Odds = { target: number | null; stop: number | null; left_out?: string[]; iv?: number; iv_far?: boolean; time_win: number; time_loss: number; win: number; days: number; avg: number; avg_win: number | null; avg_loss: number | null; end: string };
 export type Own = { target_usd?: number | null; stop_usd?: number | null; time_dte?: number | null };
 export type Plan = {
   ticker: string; name: string; key: string; basis: "card" | "general"; index: boolean; enter: { id: string; label: string; text: string }[]; manage: Rule[]; exits: Rule[]; marks: Mark[]; prices: Price[];
@@ -16,6 +16,14 @@ export type Plan = {
 
 export const TONE: Record<State, string> = { fired: "--red", soon: "--amber", ok: "--green", missing: "--dim", info: "--dim" };
 export const ICON: Record<string, string> = { target: "◎", stop: "■", close: "▼", market: "≈", time: "◷", chart: "╱", none: "○", decide: "◆", adjust: "⇄", roll: "↻", event: "!", pace: "…", enter: "▶", macro: "·", expiry: "✕" };
+
+/** A simulated share in words, to the nearest 5%: 2,000 random paths at today's volatility don't know it better. Null: the plan has no such exit. */
+export const about = (v: number | null): string => (v == null ? "none" : v < 0.025 ? (v > 0 ? "under 5%" : "0%") : v > 0.975 ? "over 95%" : `${5 * Math.round(20 * v)}%`);
+/** What the simulation didn't act on, or null. */
+export const leftOut = (o: Odds): string | null => {
+  const xs = [...(o.left_out?.length ? [`Not in it: ${o.left_out.join(", ")}`] : []), ...(o.iv_far ? ["the volatility comes from a strike far from the price, so the paths may be too wild"] : [])];
+  return xs.length ? `${xs.join("; ")}.` : null;
+};
 
 export const days = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86_400_000);
 

@@ -82,7 +82,7 @@ def get_odds() -> dict:
     if not data:
         return {"status": "missing", "why": "no option prices yet: connect TWS and refresh", "trades": {}}
     reads = service._Reads(st, data)
-    stamp = (data.get("as_of"), len(data["trades"]), json.dumps([reads.cards, [reads.saved.of_trade(plans.trade_key(t)) for t in data["trades"]]], sort_keys=True, default=str))
+    stamp = (data.get("as_of"), clock.us_date(reads.now), calendar.is_rth(reads.now), [(t.get("id"), t.get("spot")) for t in data["trades"]], len(data["trades"]), json.dumps([reads.cards, [reads.saved.of_trade(plans.trade_key(t)) for t in data["trades"]]], sort_keys=True, default=str))
     with _ODDS:                                     # pages asking together wait for the one simulation
         kept = st.extras.get("plan_odds")
         if not kept or kept[0] != stamp:

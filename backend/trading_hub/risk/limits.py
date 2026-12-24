@@ -183,6 +183,9 @@ def evaluate(trades: list[dict], margins: dict | None, gaps: dict, vals: dict, m
     rows = {x["label"]: x for x in gaps.get("accounts") or []}
     for t in trades:  # an account whose trades are all unpriced (or a gap grid that is missing) is still checked
         rows.setdefault(t["account"], {"label": t["account"], "cells": None})
+    for name, d in (behind or {}).items():      # options at IBKR and none in the report: nothing to judge, and that is not "inside"
+        if d.get("left_out"):
+            rows.setdefault(name, {"label": name, "cells": None})
     for acc in (rows[k] for k in sorted(rows)):
         a, nav = acc["label"], navs.get(acc["label"])
 
@@ -242,6 +245,8 @@ def evaluate(trades: list[dict], margins: dict | None, gaps: dict, vals: dict, m
         elif guessed > gone and (cap is not None or big_cap is not None):
             unchecked.append(f"{guessed} of {acc.get('legs')} option legs have no live volatility, so the stress figure is an estimate")
         unpriced = max(unpriced, int(acc.get("unpriced") or 0))
+        if one["limit"] is not None and one["unknown"] and not unpriced:
+            unchecked.append(f"{one['unknown']} trade{'s' if one['unknown'] > 1 else ''} with no known bad result")
         if unpriced:
             unchecked.append(f"{unpriced} trade id{'s' if unpriced > 1 else ''} not priced")
         out.append({"label": a, "checked": not unchecked, "reason": "; ".join(unchecked) or None, "unchecked_reasons": unchecked,
@@ -304,6 +309,7 @@ class Limits:
         cfg = ((settings or {}).get("risk") or {}).get("limits") or {}
         self.base = {k: cfg.get(k, DEFAULTS.get(k)) for k in KEYS}
         self.move = float(cfg.get("move") or 5)
+        self.accounts = set((settings or {}).get("accounts") or {})
 
     def _rows(self) -> list[dict]:
         with self.lock:
@@ -332,23 +338,13 @@ class Limits:
                 _put(vals, r["key"], r["new"])
         return vals[key]
 
-    def save(self, key: str, new, now: datetime | None = None) -> dict:
+    def save(self, key: str, new, now: datetime | None = None, commit: bool = True) -> dict:
         """Set one limit (None removes it). Tighter: from this session. Looser or removed: from the next."""
         # from: od desk/limitcfg.py:71
         base, _, acct = str(key).partition("@")
-        if base not in KEYS or (acct and base not in PER_ACCOUNT):
-            return {"error": f"Unknown limit: {key}."}
-        if new is None and base == "bad:A14":
-            return {"error": "What a bad A14 loses needs a number."}
-        if new is not None:
-            try:
-                new = float(new)
-            except (TypeError, ValueError):
-                return {"error": "A limit is a number, in % of NAV."}
-            if not 0 < new <= 100:
-                return {"error": "A limit is between 0 and 100% of NAV."}
-        if key == "ids:A14" and new is not None and not new.is_integer():
-            return {"error": "An id cap must be a whole number."}
+        if err := self._bad(key, new):
+            return {"error": err}
+        new = None if new is None else float(new)
         now = now or datetime.now(timezone.utc)
         cur = self.current(now)
         was = value_for(cur["values"], base, acct) if acct else cur["values"].get(key)
@@ -364,11 +360,12 @@ class Limits:
             if not acct:      # one number for all accounts replaces what waits for one of them
                 self.con.execute("DELETE FROM risk_limit_changes WHERE key LIKE ? AND effective>?", (f"{key}@%", today.isoformat()))
             if per_account or new != old:
-                tighter = new > old if base == "bad:A14" else new is not None and (floor is None or (new <= floor if per_account else new < floor))
+                tighter = (old is None or new > old) if base == "bad:A14" else new is not None and (floor is None or (new <= floor if per_account else new < floor))
                 eff = today if tighter else nyse.next_trading_day(today)
                 self.con.execute("INSERT INTO risk_limit_changes (made, key, old, new, effective) VALUES (?,?,?,?,?)",
                                  (now.astimezone(timezone.utc).isoformat(timespec="seconds"), key, old, new, eff.isoformat()))
-            self.con.commit()
+            if commit:
+                self.con.commit()
         return self.current(now)
 
     # -------------------------------------------------------------- limits he is trying out
@@ -408,18 +405,24 @@ class Limits:
         if err := next((e for k, v in values.items() if (e := self._bad(k, v))), None):
             return {"error": err}
         now = now or datetime.now(timezone.utc)      # one moment for all of them, across midnight too
-        for k, v in values.items():
-            self.save(k, v, now)
-        return self.set_trial(None, now)
+        with self.lock:
+            try:            # the number for every account first, then the ones for a single account on top of it
+                for k in sorted(values, key=lambda k: "@" in k):
+                    self.save(k, values[k], now, commit=False)
+            except Exception:
+                self.con.rollback()
+                raise
+            return self.set_trial(None, now)
 
-    @staticmethod
-    def _bad(key: str, v) -> str | None:
+    def _bad(self, key: str, v) -> str | None:
         """Why this value can't be a limit, or None. The same rules as `save`, asked before anything is written."""
         base, _, acct = str(key).partition("@")
         if base not in KEYS or (acct and base not in PER_ACCOUNT):
             return f"Unknown limit: {key}."
+        if acct and self.accounts and acct not in self.accounts:
+            return f"Unknown account: {acct}. The hub knows {', '.join(sorted(self.accounts))}."
         if v is None:
             return "What a bad A14 loses needs a number." if base == "bad:A14" else None
         if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 < v <= 100:
-            return f"{NAMES[base]}: a number between 0 and 100."
+            return f"{NAMES[base][0].upper()}{NAMES[base][1:]} is a number between 0 and 100."
         return "An id cap must be a whole number." if base == "ids:A14" and not float(v).is_integer() else None

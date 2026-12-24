@@ -37,12 +37,14 @@ class Source:
         if demo:
             self.now, self.path, self.tz, self.settings = DM.NOW, DM.path(), DM.TZ, RS.DM.SETTINGS
             self.book, self.closes_of, self.kept, self.paths = DM.book(), DM.closes, DM.kept(), {}
-            self.seen = {}
+            self.seen, self.prices_at = {}, DM.NOW.isoformat()
         else:
             from trading_hub.review import store as review_store
             db = review_store.from_state(st)
             data = inputs.current(st) or {}
             self.now = datetime.fromisoformat(data["as_of"]) if data.get("demo") and data.get("as_of") else clock.now_et()
+            self.demo = bool(data.get("demo"))      # the hub's demo book: marked as one, and never mixed with his real report
+            self.prices_at = data.get("as_of")
             self.settings, self.path, self.tz = st.settings, one.report_path(st.settings), config(st.settings)["flex_timezone"]
             self.book, self.kept = data.get("trades") or [], marks.load(db)
             self.seen = extremes.load(db)
@@ -52,7 +54,7 @@ class Source:
             self.closes_of = _live_closes(st, db)
         self._closes: dict[str, dict] = {}
         self.open = {JR.mark_key(t.get("one_key") or str(t["id"])): t for t in self.book}
-        self.report = one.read(self.path)[0] if self.path else []
+        self.report = one.read(self.path)[0] if self.path and (demo or not self.demo) else []
 
     def closes(self, sym: str) -> dict[str, float]:
         if sym not in self._closes:
@@ -198,7 +200,7 @@ def _all(st, demo: bool) -> tuple[Source, list[Trade], dict]:
 
 
 def _meta(src: Source) -> dict:
-    return {"demo": src.demo, "as_of": src.now.isoformat(timespec="seconds"), "file": os.path.basename(src.path) if src.path else None, "model": True}
+    return {"demo": src.demo, "as_of": src.now.isoformat(timespec="seconds"), "prices_at": src.prices_at, "file": os.path.basename(src.path) if src.path else None, "model": True}
 
 
 def overview(st, since: str = "entry", demo: bool = False) -> dict:

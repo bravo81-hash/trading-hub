@@ -9,13 +9,13 @@ get a looser band. The Python goldens are matched to 1e-7.
 """
 import json
 import math
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
 
 from trading_hub.risk import capital, gap, graph, limits, plans
-from trading_hub.risk.model import prep
+from trading_hub.risk.model import let_go, prep
 from trading_hub.core import calendar as nyse
 
 FIX = Path(__file__).parent / "fixtures"
@@ -49,8 +49,10 @@ def test_trade_state_matches_od_prep(tid):
 def test_risk_graph_curves_and_greeks_match_od(tid):
     out, g = graph.trade_graph(BY_ID[tid], NOW, days=7, dv=0.02, rng=0.1), JS["trades"][tid]
     assert out["status"] == "ok" and out["xs"] == pytest.approx(JS["xs"])
-    for k in ("today", "dated", "expiry"):
-        assert all(js_close(a, b) for a, b in zip(g["curves"][k], out[k])), k
+    t = prep(BY_ID[tid], NOW)
+    for k, at in (("today", NOW), ("dated", min(NOW + timedelta(days=7), t["first_exp"])), ("expiry", t["first_exp"])):
+        kept = let_go(t["legs"], t["at0"], at)         # OD carried the marks' distance from the model to expiry; the hub lets it run out (24 Dec 2026)
+        assert all(js_close(a, b + kept) for a, b in zip(g["curves"][k], out[k])), k
     for k, jk in (("delta", "delta"), ("theta", "theta"), ("vega", "vega"), ("dollar_delta_1pct", "dollarDelta1pct")):
         assert out["greeks"][k] == pytest.approx(g["greeks"][jk], rel=1e-2, abs=0.1), k
     assert out["greeks"]["gamma"] == pytest.approx(g["greeks"]["gamma"], rel=1e-3, abs=1e-3)
@@ -59,8 +61,10 @@ def test_risk_graph_curves_and_greeks_match_od(tid):
 def test_book_vs_move_per_account_matches_od():
     out = graph.book_move(TRADES, NOW, days=7, dv=0.02, rng=0.1)
     for a, g in JS["book"].items():
-        for k in ("today", "dated"):
-            assert all(js_close(x, y, 2.0) for x, y in zip(g[k], out["accounts"][a][k])), (a, k)
+        own = [prep(t, NOW) for t in TRADES if t["account"] == a]
+        for k, days in (("today", 0), ("dated", 7)):
+            kept = sum(let_go(t["legs"], t["at0"], min(NOW + timedelta(days=days), t["first_exp"])) for t in own if t["priced"])
+            assert all(js_close(x, y + kept, 2.0) for x, y in zip(g[k], out["accounts"][a][k])), (a, k)
     assert out["total"]["today"][40] == pytest.approx(sum(g["today"][40] for g in JS["book"].values()), abs=3)
 
 

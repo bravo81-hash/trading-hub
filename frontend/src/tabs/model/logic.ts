@@ -36,7 +36,7 @@ export type Figures = { status: "ok"; demo: boolean; head: Head; range: number |
 /** The ticker's chart, where it stands and what fits it (api/modeler.py /look). `fits`: {structure: its place, 1 first}. */
 export type Look = {
   ticker: string; spot: number; bars: [string, number, number, number, number][]; ma: Record<string, (number | null)[]>; why?: string; state: string | null; basis: string | null;
-  facts: { id: string; label: string; value: string; tone: string; tip: string }[]; fits: Record<string, number>; marks?: Record<string, { state: string; short: string; why: string }>;
+  facts: { id: string; label: string; value: string; tone: string; tip: string }[]; fits: Record<string, number>; unsure?: string | null; marks?: Record<string, { state: string; short: string; why: string }>;
 };
 /** One idea for an open trade (/repairs). `net`: US$ in (+) or out (−) today. */
 export type Idea = { key: string; name: string; say: string; when: string; legs: Leg[]; net: number | null; tag: string };

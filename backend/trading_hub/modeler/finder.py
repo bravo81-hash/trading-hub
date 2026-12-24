@@ -86,15 +86,16 @@ def _grids(spot: float, target: float, em: float, iv: float, years: float, strik
     band = np.linspace(target - BAND * em, target + BAND * em, 5)
     lo, hi = min(spot - 2.2 * em, target - 0.8 * em), max(spot + 2.2 * em, target + 0.8 * em)
     return {"band": band, "points": np.array([target, spot, max(2 * spot - target, 0.01 * spot)]), "odds": spot * np.exp(sig * _Z - sig * sig / 2), "view": np.linspace(max(lo, 0.01 * spot), hi, 61),
-            "end": np.array(sorted({0.01 * spot, 3 * spot, *strikes, *(spot * (0.3 + 0.03 * i) for i in range(58))}))}
+            "end": np.array(sorted({F.NOTHING * spot, 0.01 * spot, 3 * spot, *strikes, *(spot * (0.3 + 0.03 * i) for i in range(58))}))}
 
 
 def units(chain: dict, near: str, later: str | None, at: datetime, grid: dict, now: datetime) -> dict[tuple, Unit]:
     """Every contract of the two expiries with a bid and an ask, worked out once: a structure is then only a sum."""
     out, xs = {}, np.concatenate([grid["band"], grid["points"], grid["odds"], grid["view"]])
     ends = {}
+    stale = lambda k: bool(C.old(chain, [k], now))      # noqa: E731  a strike read this morning for something else is not a price now
     for k, q in sorted(chain["quotes"].items()):
-        if k[0] not in (near, later) or q["mid"] is None or q["bid"] is None or q["ask"] is None or q["delta"] is None:
+        if k[0] not in (near, later) or stale(k) or q["mid"] is None or q["bid"] is None or q["ask"] is None or q["delta"] is None:
             continue
         p = F.added_part(chain, [{"qty": 1, "expiry": k[0], "strike": k[1], "right": k[2]}], now)
         if isinstance(p, str):
@@ -134,23 +135,27 @@ def candidates(us: dict[tuple, Unit], near: str, later: str | None, spot: float)
     return out
 
 
-def score(legs: list[tuple[int, Unit]], risk: float) -> dict | str:
-    """One structure's figures for one lot, or why it is left out: risk · wide · wrong."""
+def score(legs: list[tuple[int, Unit]], risk: float, over: str | None = None) -> dict | str:
+    """One structure's figures for one lot, or why it is left out: risk · wide · wrong. `loss` holds the cost of getting in, so the lots never
+    risk more than he typed; `slip` also that of getting out. `over`: the expiry his date is on, whose options are not sold, they end."""
     if any(q < 0 and not u.q["bid"] for q, u in legs):
         return "wide"
     end = min(u.key[0] for _, u in legs)
     at = sum(q * u.at for q, u in legs)
     worst = float(sum(q * u.ends[end] for q, u in legs)[:-61].min())
-    loss, gain = -worst, float(at[:5].mean())
+    half = [abs(q) * M.MULT * (u.q["ask"] - u.q["bid"]) / 2 for q, u in legs]
+    enter = sum(half) + sum(FEE * abs(q) for q, _u in legs)
+    bare, gain = -worst, float(at[:5].mean())
+    loss = bare + enter
     if loss > risk:
         return "risk"
     if gain <= 0:
         return "wrong"
-    slip = sum(abs(q) * (M.MULT * (u.q["ask"] - u.q["bid"]) / 2 + FEE) for q, u in legs)
-    if loss < 5 or slip > SLIP * min(gain, loss):
+    if bare < 5 or enter > SLIP * min(gain, bare):
         return "wide"
-    pop = float((_W * (at[8:8 + len(_Z)] > 0)).sum())
-    return {"legs": legs, "end": end, "loss": loss, "gain": gain, "roc": (gain - slip) / (loss + slip), "pop": pop, "slip": slip, "at": at, "lots": min(int(risk / loss), MOST_LOTS)}
+    slip = enter + sum(h for h, (_q, u) in zip(half, legs) if u.key[0] != over)
+    pop = float((_W * (at[8:8 + len(_Z)] > slip)).sum())
+    return {"legs": legs, "end": end, "bare": bare, "loss": loss, "gain": gain, "roc": (gain - slip) / loss, "pop": pop, "slip": slip, "at": at, "lots": min(int(risk / loss), MOST_LOTS)}
 
 
 def order(mode: str):
@@ -169,7 +174,7 @@ def find(chain: dict, target: float, by: date, risk: float, near: str, later: st
         raise S.NoShape(f"no option on {chain['ticker']} has a bid and an ask for these dates")
     good, out, tried = {}, {"risk": 0, "wide": 0, "wrong": 0}, candidates(us, near, later, spot)
     for key, legs in tried:
-        x = score(legs, risk)
+        x = score(legs, risk, clock.us_date(at).isoformat())
         if isinstance(x, str):
             out[x] += 1
         else:
@@ -199,6 +204,6 @@ def _row(i: str, key: str, x: dict) -> dict:
     up = sum(q for q, u in legs if u.key[2] == "C")
     r = lambda v: round(float(v) * n)  # noqa: E731
     return {"id": i, "key": key, "name": name, "say": say, "card": card, "lots": n, "legs": [{"qty": q, "right": u.key[2], "strike": u.key[1], "expiry": u.key[0]} for q, u in legs],
-            "cost": round(M.MULT * n * sum(q * u.q["mid"] for q, u in legs)), "slip": r(x["slip"]), "max_loss": r(-x["loss"]), "max_gain": None if up > 0 else r(end.max()), "gain": r(x["gain"]),
+            "cost": round(M.MULT * n * sum(q * u.q["mid"] for q, u in legs)), "slip": r(x["slip"]), "max_loss": r(-x["bare"]), "at_risk": r(-x["loss"]), "max_gain": None if up > 0 else r(end.max()), "gain": r(x["gain"]),
             "right": r(at[5]), "flat": r(at[6]), "wrong": r(at[7]), "roc": x["roc"], "pop": x["pop"], "end": x["end"], "later": len({u.key[0] for _, u in legs}) > 1,
             "curve": [r(v) for v in at[-61:]], "expiry": [r(v) for v in end[-61:]]}

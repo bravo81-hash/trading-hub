@@ -60,6 +60,20 @@ def without(out: dict, aside: dict[str, str]) -> dict:
     return {**out, "fits": {k: i + 1 for i, k in enumerate(keep)}, "marks": marks, "basis": basis}
 
 
+SELLS = ("csp", "bull_put", "diagonal")      # structures that sell an option for its time value: Find ideas refuses them over a report
+
+
+def earnings(out: dict, ev: dict, first: dict[str, str | None], today) -> dict:
+    """The fits less the ones that would sell an option over an earnings report; an unknown date is said (`unsure`). `first`: each
+    structure's first expiry here."""
+    day = str(ev.get("earnings") or "")[:10]
+    over = [k for k in out["fits"] if k in SELLS and day and today.isoformat() <= day <= (first.get(k) or "9999")]
+    keep = [k for k in sorted(out["fits"], key=out["fits"].get) if k not in over]
+    marks = {**(out.get("marks") or {}), **{k: {"state": "aside", "short": "Earnings first", "why": f"Earnings on {day}, before the option it sells expires"} for k in over}}
+    return {**out, "fits": {k: i + 1 for i, k in enumerate(keep)}, "marks": marks, "basis": out["basis"] or (None if keep or not over else "The chart fits a strategy, but earnings come first"),
+            "unsure": "Its earnings date isn't known: look it up before you sell an option on it" if not day and any(k in SELLS for k in keep) else None}
+
+
 def _fact(id_: str, label: str, value: str, tone: str, tip: str) -> dict:
     return {"id": id_, "label": label, "value": value, "tone": tone, "tip": tip}
 

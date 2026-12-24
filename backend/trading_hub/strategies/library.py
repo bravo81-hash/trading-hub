@@ -90,7 +90,7 @@ def example(r: dict, now: datetime) -> dict:
         plan["odds"] = odds.simulate([part], plan, spot, chain["iv"], now)
     rng = F.reach(chain, [part.legs], end, now)
     days = max((end - now).total_seconds() / 86400, 0.0)
-    cap, how = F.capital(o["legs"], o["max_loss"])
+    cap, how = F.capital(o["legs"], o["max_loss"], part.cost)
     label = {"name": r["name"], "account": None, "underlying": chain["ticker"], "strategy": r["id"]}
     return {"ticker": "a $100 stock" if not index else "SPX at 6,000", "legs": [{**{k: x[k] for k in ("qty", "strike", "right", "expiry")}, "delta": x["mark"]["delta"], "mid": x["mark"]["mid"], "dte": C.dte(x["expiry"], today)} for x in part.legs],
             "graph": F.graph(r["id"], [part], end, spot, now, rng, 0, 0, label), "plan": plan,

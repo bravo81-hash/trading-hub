@@ -144,6 +144,7 @@ def prep(t: dict, now: datetime) -> dict:
     last = t.get("last_pnl")
     t["day_chg"] = (None if not t["marked"] else t["pnl_now"] - last if ok(last)
                     else t["pnl_now"] if t.get("new_since_close") else None)
+    _gaps(t, now)
     m = t.get("margin")
     t["total_pct"] = 100 * t["pnl_now"] / m if ok(m) and m else None
     t["day_pct"] = 100 * t["day_chg"] / m if ok(m) and m and ok(t["day_chg"]) else None
@@ -153,6 +154,29 @@ def prep(t: dict, now: datetime) -> dict:
     t["entry_dte"] = (_etday(t["first_exp"]) - _etday(opened)).days if opened else None
     t["beta"] = t.get("beta") or (RUT_BETA if t.get("underlying") == "RUT" else 1.0)
     return t
+
+
+def _gaps(t: dict, now: datetime) -> None:
+    """What the model misses on each leg today: its mark less its model price, in US$ (`gap`). It is gone when that leg expires, since
+    there only the strike counts; until 24 Dec 2026 it was carried along and moved a fly's best case by as much (Muse review)."""
+    t["at0"] = now.timestamp()
+    for lg in t["legs"]:
+        mark = lg["mid"] if lg["mid"] is not None else lg.get("open_price") or 0.0       # an unpriced leg is counted at its open price
+        lg["gap"] = lg["qty"] * MULT * mark - value(t, t["spot"], now, legs=[lg])
+    if t["basis"] == "full":            # the P&L is a whole figure of earlier: what it differs by is spread over the legs
+        miss = t["pnl_now"] - (t.get("one_pnl") or 0.0) - t["unreal"]
+        for lg in t["legs"]:
+            lg["gap"] += miss / len(t["legs"])
+
+
+def let_go(legs: list[dict], at0: float, at: datetime) -> float:
+    """US$ of the legs' `gap` that is gone by `at`: evenly over each leg's own life."""
+    out = 0.0
+    for lg in legs:
+        if lg.get("gap"):
+            end = lg["exp_at"].timestamp()
+            out += lg["gap"] * min(max((at.timestamp() - at0) / max(end - at0, 1.0), 0.0), 1.0)
+    return out
 
 
 def reach(left_s: float) -> float:
@@ -167,9 +191,12 @@ def shifted(legs: list[dict], dv: float, now: datetime) -> list[dict]:
 
 
 def shift_by_expiry(legs: list[dict], dv: float, now: datetime) -> list[dict]:
-    """What a volatility slider really adds, in points, expiry by expiry: [{expiry, pts}], nearest first."""
-    far = {lg["expiry"]: lg["exp_at"].timestamp() - now.timestamp() for lg in legs}
-    return [{"expiry": e, "pts": round(100 * dv * reach(s), 1)} for e, s in sorted(far.items())] if dv else []
+    """What a volatility slider really adds, in points, expiry by expiry: [{expiry, pts}], nearest first. No option goes under 1%, so a low
+    one takes less of a fall than asked; the average of the expiry's options is given."""
+    got: dict[str, list[float]] = {}
+    for a, b in zip(legs, shifted(legs, dv, now)):
+        got.setdefault(a["expiry"], []).append(b["vol"] - a["vol"])
+    return [{"expiry": e, "pts": round(100 * sum(v) / len(v), 1)} for e, v in sorted(got.items())] if dv else []
 
 
 def value(t: dict, spot: float, at: datetime, dv: float = 0.0, legs: list | None = None) -> float:
@@ -184,9 +211,9 @@ def value(t: dict, spot: float, at: datetime, dv: float = 0.0, legs: list | None
 
 
 def pnl_at(t: dict, spot: float, at: datetime, dv: float = 0.0) -> float:
-    """Total trade P&L if spot were `spot` on `at`: today's P&L plus the model change."""
-    # from: od web/risk.js:53
-    return t["pnl_now"] + value(t, spot, at, dv) - t["model0"]
+    """Total trade P&L if spot were `spot` on `at`: today's P&L plus the model change. At a leg's expiry it is exact: strikes and cost."""
+    # from: od web/risk.js:53, less what the model missed (`_gaps`)
+    return t["pnl_now"] + value(t, spot, at, dv) - t["model0"] - let_go(t["legs"], t["at0"], at)
 
 
 def greeks(t: dict, now: datetime) -> dict:

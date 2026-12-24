@@ -20,6 +20,8 @@ def _usd(r: dict, pnl: float | None, why: str | None) -> None:
         return _set(r, "info", "no number on this one", None)
     if pnl is None or why:
         return _set(r, "missing", why or "no P&L right now", None)
+    if r["kind"] == "target" and r["usd"] < 0:
+        return _set(r, "info", "no profit exit can be reached", None)
     near = pnl / r["usd"]
     _set(r, "fired" if near >= 1 else "soon" if near >= SOON_USD else "ok", f"{TS.usd(pnl)} now, {TS.usd(r['usd'])} is the line", near)
 

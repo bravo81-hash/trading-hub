@@ -4,7 +4,7 @@ export type Leg = { qty: number; strike: number; right: string; expiry: string }
 export type Parts = { time: number | null; price: number | null; vol: number | null; costs: number | null; other: number | null };
 export type Row = Parts & { key: string; id: string | null; name: string; ticker: string; account: string; strategy: string; open: boolean; from: string | null; to: string | null; expiries: string[]; steps: number;
   ok: boolean; why: string | null; pnl: number | null; since: string | null };
-export type Overview = { status: "ok" | "missing"; why?: string; demo: boolean; as_of: string; file: string | null; trades: Row[] };
+export type Overview = { status: "ok" | "missing"; why?: string; demo: boolean; as_of: string; prices_at?: string | null; file: string | null; trades: Row[] };
 export type Split = Partial<Parts> & { ok: boolean; why?: string | null; pnl?: number; from?: string; legs?: (Leg & Parts & { pnl: number; on: boolean })[] };
 export type Step = { kind: "open" | "add" | "trim" | "roll" | "adjust" | "close" | "expire"; title: string; date: string; at: string; on: Leg[]; off: Leg[]; after: Leg[]; cash: number; comm: number; early: boolean };
 export type Day = { d: string; s: number; pnl: number | null; src: "model" | "kept" | "real"; held: Leg[]; now: number[] | null; end: number[] | null };
@@ -14,7 +14,7 @@ export type StoryData = Row & { status: "ok" | "missing"; why_none?: string; dem
 export const PARTS: { id: keyof Parts; label: string; color: string; say: string }[] = [
   { id: "time", label: "Time", color: "--teal", say: "What the passing days alone did: option value lost or earned while price and volatility stood still." },
   { id: "price", label: "Price move", color: "--blue", say: "What the move of the underlying did, delta and gamma together." },
-  { id: "vol", label: "Volatility", color: "--violet", say: "What the change in the options' own implied volatility did." },
+  { id: "vol", label: "Volatility", color: "--violet", say: "What the change in the options' own implied volatility did. It is worked out from the prices paid, so a bad fill lands here too." },
   { id: "costs", label: "Costs", color: "--amber", say: "Commissions, from ONE's report." },
   { id: "other", label: "Not explained", color: "--dim", say: "What the model can't place: a fill away from the day's prices, or a price the options never settled at." },
 ];
@@ -43,7 +43,9 @@ export function sum(rows: Row[]): Parts & { pnl: number; n: number; left: number
 
 /** One line in plain words: what helped most and what hurt most. */
 export function plain(p: Partial<Parts>): string {
-  const seen = PARTS.filter((x) => x.id !== "other").map((x) => ({ ...x, v: p[x.id] ?? 0 })).filter((x) => Math.abs(x.v) >= 1).sort((a, b) => b.v - a.v);
+  const all = PARTS.map((x) => ({ ...x, v: p[x.id] ?? 0 })), odd = all.find((x) => x.id === "other")!;
+  if (Math.abs(odd.v) >= 1 && all.every((x) => Math.abs(x.v) <= Math.abs(odd.v))) return `The biggest part (${odd.v >= 0 ? "+" : "−"}$${Math.abs(Math.round(odd.v)).toLocaleString("en-US")}) is one the model can't explain.`;
+  const seen = all.filter((x) => x.id !== "other").filter((x) => Math.abs(x.v) >= 1).sort((a, b) => b.v - a.v);
   const best = seen[0]?.v > 0 ? seen[0] : null, worst = seen.length && seen[seen.length - 1].v < 0 ? seen[seen.length - 1] : null;
   const name = (x: { id: string }) => ({ time: "time passing", price: "the price move", vol: "volatility", costs: "costs" } as Record<string, string>)[x.id];
   const up = (s: string) => s[0].toUpperCase() + s.slice(1);

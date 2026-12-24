@@ -45,7 +45,7 @@ def wanted(rows: list[dict], flags: set[str]) -> list[dict]:
 
 
 def _sig(t: dict) -> list:
-    return sorted([x["expiry"], float(x["strike"]), x["right"], float(x["qty"])] for x in t.get("legs") or [])
+    return [str(t.get("account")), str(t.get("underlying"))] + sorted([str(x.get("root") or ""), x["expiry"], float(x["strike"]), x["right"], float(x["qty"])] for x in t.get("legs") or [])
 
 
 def _keep(fig: dict) -> list[int]:
@@ -92,6 +92,10 @@ async def run(st) -> dict:
     book = MG._data(st)
     if not book:
         return {"status": "missing", "why": "no option prices yet: connect TWS and refresh"}
+    day = clock.us_date(clock.now_et())
+    end = calendar.session_close(day)
+    if not book.get("demo") and end and end - LAST < clock.now_et() < end:
+        return {**view(st), "why": "not in the last hour: TWS is yours then"}
     now, rows = MG._now(book), await asyncio.to_thread(MG.rows_of, st, book)
     pick, out = wanted(rows, _flags()), {}
     for n, r in enumerate(pick):
@@ -118,7 +122,7 @@ def view(st) -> dict:
     if kept["demo"] != bool(book.get("demo")):
         return {"status": "missing", "why": WAITING, "trades": {}}
     legs = {str(t["id"]): _sig(t) for t in book.get("trades") or []}
-    same = {k: v for k, v in kept["trades"].items() if k in legs and v.get("legs") in (None, legs[k])} if legs else kept["trades"]
+    same = {k: v for k, v in kept["trades"].items() if k in legs and v.get("legs") in (None, legs[k])}      # an empty book has no trade to repair
     return {"status": "ok", "as_of": kept["at"].isoformat(timespec="seconds"), "demo": kept["demo"], "trades": same}
 
 

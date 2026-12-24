@@ -38,7 +38,7 @@ def save(db, trades: list[dict] | None, now: datetime) -> int:
     rows, at = [], clock.now_et(now).isoformat(timespec="seconds")
     for t in trades or []:
         legs = t.get("legs") or []
-        if not legs or any((x.get("mark") or {}).get("mid") is None or (x["mark"].get("quote") or "live") != "live" for x in legs):
+        if not legs or any((x.get("mark") or {}).get("mid") is None or (x["mark"].get("quote") or "live") != "live" or x["mark"].get("src") not in (None, M.MID_SRC) for x in legs):
             continue
         p = M.prep(t, now)
         if p.get("priced") and M.ok(p.get("pnl_now")):
