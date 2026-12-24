@@ -26,6 +26,7 @@ from datetime import UTC, date, datetime
 from typing import Any
 
 from trading_hub.core import clock, pricing
+from trading_hub.core.tws import answer
 from trading_hub.positions.settlement import (
     CASH_SETTLED_ROOTS,
     INDEX_EXCHANGE,
@@ -263,7 +264,7 @@ async def prior_close_greeks(ib: Any, unquoted, as_of: date | None = None) -> di
         for sym in sorted({c.symbol for c, _ in unquoted if c.symbol}):
             try:
                 contract = _underlying(sym)
-                if not await ib.qualifyContractsAsync(contract):  # needs a conId first
+                if not await answer(ib.qualifyContractsAsync(contract), sym):  # needs a conId first
                     continue
                 t = ib.reqMktData(contract, "", False, False)
                 t.close = float("nan")
@@ -349,7 +350,7 @@ async def iv_stats(ib: Any, underlyings, cache: IvCache | None = None, now: date
             out[sym] = hit
             continue
         try:
-            details = await ib.reqContractDetailsAsync(_underlying(sym))
+            details = await answer(ib.reqContractDetailsAsync(_underlying(sym)), sym)
             if not details:
                 out[sym] = {"error": "no contract details"}
                 continue

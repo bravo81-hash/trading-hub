@@ -237,6 +237,15 @@ class Tws:
         return SimpleNamespace(**{"bid": None, "ask": None, "last": None, "close": None, "marketDataType": 1, **self.ticks[c.symbol]})
 
 
+def test_an_old_last_trade_or_an_unsaid_type_fires_nothing(monkeypatch):
+    monkeypatch.setattr(service, "WAIT_S", 0.0)
+    service._CONTRACTS.clear()
+    ib = Tws({"QUIET": {"last": 10.0}, "AWAY": {"last": 10.0, "bid": 10.5, "ask": 11.5}, "WIDE": {"last": 11.0, "bid": 10.5, "ask": 11.5}, "UNSAID": {"bid": 99.9, "ask": 100.1, "marketDataType": None}})
+    got = asyncio.run(service.read_spots(ib, ["QUIET", "AWAY", "WIDE", "UNSAID"], NOW))
+    assert got["WIDE"]["v"] == 11 and [got[s]["v"] for s in ("QUIET", "AWAY", "UNSAID")] == [None] * 3
+    assert "last trade" in got["QUIET"]["why"] and "didn't say" in got["UNSAID"]["why"]
+
+
 def test_only_a_live_price_counts(monkeypatch):
     monkeypatch.setattr(service, "WAIT_S", 0.0)
     service._CONTRACTS.clear()

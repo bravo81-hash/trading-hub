@@ -1,7 +1,7 @@
 // The Modeler's own rules (src/tabs/model/logic.ts).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addLeg, alive, axisDays, best, closes, cone, deltaFlip, flipText, freeSlot, inSight, legWords, lotsThatFit, netLegs, restore, rowsOf, shiftExpiry, shiftStrikes, slide, ticketsOf, type Head, type Leg, type Result } from "../src/tabs/model/logic.ts";
+import { addLeg, alive, axisDays, best, closes, cone, deltaFlip, flipText, freeSlot, inSight, legWords, lotsThatFit, netLegs, recent, restore, rowsOf, shiftExpiry, shiftStrikes, undrag, slide, ticketsOf, type Head, type Leg, type Result } from "../src/tabs/model/logic.ts";
 
 const E = ["2026-12-18", "2027-01-15", "2027-02-19"];
 const head = { expiries: E.map((expiry) => ({ expiry, dte: 17, monthly: true, iv: .3, read: true })), strikes: { [E[0]]: "XYZ", [E[1]]: "XYZ", [E[2]]: [90, 100, 110] }, classes: { XYZ: [90, 95, 100, 105, 110] } } as unknown as Head;
@@ -73,6 +73,17 @@ test("a diagonal warns when the short call moves nearly as much as the long one,
   assert.equal(deltaFlip([g(1, E[0], .8), g(-1, E[0], .9)]), null);             // a spread: same expiry
   assert.equal(deltaFlip([g(2, E[2], .8), g(-1, E[0], .9)]), null);             // a call to spare
   assert.equal(deltaFlip([g(1, E[2], .8), g(-1, E[0], null)]), null);           // delta missing: no claim either way
+});
+
+test("a leg dragged onto a strike without a bid and ask goes back", () => {
+  const was = [L(1, 100)], now = [L(1, 105)], bad = { status: "missing" as const, unquoted: [{ expiry: now[0].expiry, strike: 105, right: "C" }] };
+  assert.equal(undrag(bad, true, was, now), was);
+  assert.equal(undrag(bad, false, was, now), null, "typed in the leg list: it stays, with the reason");
+  assert.equal(undrag(bad, true, null, now), null, "nothing to go back to");
+  assert.equal(undrag(bad, true, now, now), null, "the quote went away later: no endless going back");
+  assert.equal(undrag({ status: "ok" }, true, was, now), null);
+  assert.equal(undrag({ status: "missing", unquoted: [] }, true, was, now), null, "missing for another reason");
+  assert.deepEqual([undefined, 0, 1].map((at) => recent(at, 5 * 60_000)), [false, false, true], "passed over for five minutes, then tried again");
 });
 
 test("a dragged strike jumps between listed strikes and never onto another leg", () => {

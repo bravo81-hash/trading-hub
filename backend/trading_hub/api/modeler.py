@@ -425,7 +425,7 @@ def _figures(st, book: dict, chain: dict, base: dict | None, sc: list[dict], bod
     good = [p for p in parts if isinstance(p, F.Part)]
     ends = [min([p.first] + ([held.first] if held else [])) for p in good] or ([held.first] if held else [])
     if not ends:
-        return {"base": None, "scenarios": [{"id": s["id"], "name": s["name"], "status": "missing", "why": p} for s, p in zip(sc, parts)], "range": None}
+        return {"base": None, "scenarios": [{"id": s["id"], "name": s["name"], "status": "missing", "why": p, "unquoted": F.unquoted(chain, s["legs"])} for s, p in zip(sc, parts)], "range": None}
     days, dv = _num(body.get("days"), 0, 800, 0), _num(body.get("dv"), -0.5, 1.0, 0)
     rng = _num(body.get("range"), 0.02, 0.8, 0) or F.reach(chain, [*(p.legs for p in good), held.legs if held else []], max(ends), now)
     ks = {x["strike"] for q in [*good, *([held] if held else [])] for x in q.legs}
@@ -433,7 +433,7 @@ def _figures(st, book: dict, chain: dict, base: dict | None, sc: list[dict], bod
     for s, p in zip(sc, parts):
         row = {"id": s["id"], "name": s["name"], "shape": s["shape"], "lots": s["lots"]}
         if isinstance(p, str):
-            out.append({**row, "status": "missing", "why": p})
+            out.append({**row, "status": "missing", "why": p, "unquoted": F.unquoted(chain, s["legs"])})
             continue
         out.append({**row, "status": "ok", **_one(st, chain, base, held, s, p, now, today, rng, days, dv, body.get("account"), ks)})
     label = {"name": (base or {}).get("name"), "account": (base or {}).get("account"), "underlying": chain["ticker"], "strategy": (base or {}).get("strategy")}

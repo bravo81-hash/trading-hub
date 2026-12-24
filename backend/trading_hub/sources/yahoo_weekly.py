@@ -19,7 +19,8 @@ FIELDS = ("annualTotalAssets", "annualGrossProfit", "annualOperatingIncome", "an
 
 
 def parse_weekly(text: str) -> pd.DataFrame:
-    """close (adjusted for splits and dividends), close_raw (splits only), volume; one row per week, labelled by Monday."""
+    """close (adjusted for splits and dividends), close_raw (splits only), volume; one row per week, labelled by Monday.
+    `attrs["traded"]`: when it last traded (seconds, UTC), or None."""
     try:
         r = json.loads(text)["chart"]["result"][0]
         q = r["indicators"]["quote"][0]
@@ -29,7 +30,9 @@ def parse_weekly(text: str) -> pd.DataFrame:
     except (ValueError, KeyError, IndexError, TypeError) as e:
         raise SourceError(f"Yahoo weekly bars: {type(e).__name__}: {e}") from e
     df = df[~df.index.duplicated(keep="last")]
-    return df[df["close"] > 0]
+    df = df[df["close"] > 0]
+    df.attrs["traded"] = (r.get("meta") or {}).get("regularMarketTime")
+    return df
 
 
 def weekly(ticker: str, years: int = 11, get=None) -> pd.DataFrame:

@@ -7,7 +7,7 @@ import { Chart } from "../../ui/Chart";
 import { Banner, Info, ITabs, Missing, Pill, Tag, Tile } from "../../ui/components";
 import { day, num } from "../../ui/fmt";
 import { tok, useGet } from "./data";
-import { lights, movePct, SK_NAMES, spark, type Light } from "./leaderwords";
+import { lights, movePct, rankedWords, SK_NAMES, spark, type Light } from "./leaderwords";
 
 type Traits = { year: string; gross: number | null; operating: number | null; assets_up: number | null; shares_up: number | null; burning: boolean | null };
 export type Row = {
@@ -22,9 +22,10 @@ type Evidence = {
   growth: { m: string[]; leaders: number[]; spy: number[]; sk: number[] }; years: { y: number[]; leaders: number[]; spy: number[] };
   stays: { n: number; win: number; median: number; mean: number; months: number; hist: number[]; edges: number[]; best: [string, string, string, number][]; top10_share: number };
   dead_included: { source: string; rows: [string, number, number][] }; fund: { t: string; since: string; year: number; fall: number; spy_year: number; spy_fall: number }; survivor_note: string;
+  live_note: string; checks: { label: string; year: number; fall: number }[];
 };
 type Data = {
-  status: "ok" | "none"; running?: boolean; due?: boolean; note?: string | null; asked?: number; got?: number; bars_to?: string; pick_day?: string; next_pick?: string;
+  status: "ok" | "none"; running?: boolean; due?: boolean; note?: string | null; at?: number; asked?: number; got?: number; bars_to?: string; pick_day?: string; next_pick?: string;
   basket?: string[]; top?: string[]; rows?: Record<string, Row>; dots?: [string, number, number][]; came?: string[]; left?: string[];
   weeks?: string[]; charts?: Record<string, (number | null)[]>; evidence: Evidence; rules: Record<string, number>;
 };
@@ -56,11 +57,12 @@ export function LeadersView() {
     <div className="fit" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       <div className="tiles compact" style={{ gridTemplateColumns: "repeat(5, minmax(0, 1fr))" }}>
         <Tile label="Picked at the close of" value={have ? day(d.pick_day) : null} why="not ranked yet" sub={have ? <>next pick {day(d.next_pick)} · prices to {day(d.bars_to)}</> : undefined}
-          info="The rule looks once a month, at the end of the week that holds the month's last Monday. Between picks nothing changes." />
+          info="The rule looks once a month, at the end of the week that holds the month's last Monday." />
         <Tile label="In / out this month" value={have ? `${d.came!.length} in · ${d.left!.length} out` : null} why="not ranked yet"
-          sub={have ? <span title={`In: ${d.came!.join(", ") || "none"}. Out: ${d.left!.join(", ") || "none"}`}><span className="up">{d.came!.slice(0, 3).join(" ")}</span> <span className="dn">{d.left!.slice(0, 3).join(" ")}</span></span> : undefined} />
+          sub={have ? <span title={`In: ${d.came!.join(", ") || "none"}. Out: ${d.left!.join(", ") || "none"}`}><span className="up">{d.came!.slice(0, 3).join(" ")}</span> <span className="dn">{d.left!.slice(0, 3).join(" ")}</span></span> : undefined}
+          info="Worked out again from today's list of stocks each time, so an entry date or a leaver can differ from what this page showed that month." />
         <Tile label="A year since 2010" value={`${num(lead.year, 1)}%`} sub={<>S&amp;P 500 fund {num(spy.year, 1)}% <Tag kind="heuristic" /></>}
-          info={`After costs. The gap is not proven: it could be luck (t = ${ev.t_since_2010}; about 2 is the usual bar). ${ev.survivor_note}`} />
+          info={`After costs. The gap is not proven: it could be luck (t = ${ev.t_since_2010}; about 2 is the usual bar). ${ev.live_note}`} />
         <Tile label="Worst fall since 2010" value={`${num(lead.fall, 0)}%`} valueClass="dn" sub={<>S&amp;P 500 fund {num(spy.fall, 0)}% · before that −59%</>} info="Month-end to month-end. The −59% was 2000 to 2009." />
         <Tile label="Same idea as a fund" value={ev.fund.t} sub={<>{num(ev.fund.year, 1)}% a year, S&amp;P {num(ev.fund.spy_year, 1)}%</>}
           info={`${ev.fund.t} holds the S&P 500 stocks with the best gain for their swing and re-picks twice a year. Real results since ${ev.fund.since}, fees taken off; worst fall ${ev.fund.fall}% against ${ev.fund.spy_fall}%.`} />
@@ -69,8 +71,8 @@ export function LeadersView() {
       <div style={{ ...GROW, display: "grid", gridTemplateColumns: view === "test" || view === "odds" || !have ? "minmax(0, 1fr)" : "minmax(0, 1.7fr) minmax(0, 1fr)", gap: 10 }}>
         <div className="panel" style={{ display: "flex", flexDirection: "column", gap: 8, minHeight: 0, overflow: "hidden" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <ITabs<View> value={view} onChange={setView} items={[{ id: "basket", label: "The 20" }, { id: "map", label: "Map of 500" }, { id: "test", label: "Does it work?" }, { id: "odds", label: "Odds of a triple" }]} />
-            <span style={{ marginLeft: "auto" }}>{button}</span>
+            <ITabs<View> value={view} onChange={setView} items={[{ id: "basket", label: `The ${d.basket?.length ?? 20}` }, { id: "map", label: "Map of 500" }, { id: "test", label: "Does it work?" }, { id: "odds", label: "Odds of a triple" }]} />
+            <span className="note" style={{ marginLeft: "auto", whiteSpace: "nowrap" }}>{have && rankedWords(d)}</span>{button}
           </div>
           {view === "test" ? <Test ev={ev} /> : view === "odds" ? <Odds ev={ev} />
             : !have ? <p className="muted"><Missing why="nothing downloaded yet" /> Not ranked yet. It reads weekly prices for about 1,200 stocks and takes a minute or two.</p>
@@ -120,7 +122,7 @@ function Map({ d, sel, onPick }: { d: Data; sel: string; onPick: (t: string) => 
       series: [
         { name: "The other most traded", type: "scatter" as const, symbolSize: 5, itemStyle: { color: tok("--dim"), opacity: 0.45 }, data: d.dots!.map(([t, x, y]) => ({ name: t, value: [x, cap(y)] })) },
         { name: "Next in line (to rank 40)", type: "scatter" as const, itemStyle: { color: tok("--amber") }, data: rows.filter((r) => !r.held).map(pt) },
-        { name: "The 20", type: "scatter" as const, itemStyle: { color: tok("--green") }, label, labelLayout: { hideOverlap: true }, data: rows.filter((r) => r.held).map(pt) },
+        { name: "In the basket", type: "scatter" as const, itemStyle: { color: tok("--green") }, label, labelLayout: { hideOverlap: true }, data: rows.filter((r) => r.held).map(pt) },
       ],
     };
   }, [d, sel]);
@@ -202,16 +204,17 @@ function Test({ ev }: { ev: Evidence }) {
   const head = (t: string, i: string) => <div style={{ fontWeight: 600 }}>{t} <Info text={i} /></div>;
   const cell = { display: "flex", flexDirection: "column", minHeight: 0, minWidth: 0 } as const;
   return (
-    <div style={{ ...GROW, display: "grid", gridTemplateColumns: "minmax(0, 1.4fr) minmax(0, 1fr)", gridTemplateRows: "minmax(0, 1fr) minmax(0, 1fr)", gap: "10px 18px" }}>
+    <div style={{ ...GROW, display: "grid", gridTemplateColumns: "minmax(0, 1.4fr) minmax(0, 1fr)", gridTemplateRows: "minmax(0, 1fr) minmax(0, 1fr) auto", gap: "10px 18px" }}>
       <div style={cell}>{head("$1 since 1995, after costs", ev.survivor_note)}<Chart option={grow} style={GROW} /></div>
-      <div style={cell}>{head("Leaders against the rest", "Per year and worst fall since 2010, after 0.2% per side.")}
+      <div style={cell}>{head("Leaders against the rest", `After 0.2% per side. Leaders tested harder: ${ev.checks.map((c) => `${c.label} ${num(c.year, 1)}% (fall ${num(c.fall, 0)}%)`).join("; ")}.`)}
         <table><thead><tr><th>Since 2010</th><th className="r">A year</th><th className="r">Worst fall</th></tr></thead><tbody>
           {ev.compare.map((c) => <tr key={c.key}><td>{c.key === "leaders" ? <b>{c.label}</b> : c.label}</td><td className="r num">{num(c["2010-now"].year, 1)}%</td><td className="r num dn">{num(c["2010-now"].fall, 0)}%</td></tr>)}
         </tbody></table>
-        <div className="note" style={{ marginTop: 6 }}>With dead companies counted <Info text={ev.dead_included.source} />: strongest tenth against all stocks, a year: {ev.dead_included.rows.map(([p, a, b]) => `${p} ${a}% / ${b}%`).join(" · ")}</div></div>
+        <div className="note" style={{ marginTop: 6, whiteSpace: "nowrap" }}>With dead companies counted <Info text={`Strongest tenth against all stocks, a year: ${ev.dead_included.rows.map(([p, a, b]) => `${p} ${a}% / ${b}%`).join(", ")}. ${ev.dead_included.source}.`} />: strongest tenth {num(ev.dead_included.rows.at(-1)![1], 1)}% a year, all {num(ev.dead_included.rows.at(-1)![2], 1)}%</div></div>
       <div style={cell}>{head("Better or worse than the S&P 500 fund, by year", "Percentage points. It lags for years at a time.")}<Chart option={years} style={GROW} /></div>
       <div style={cell}>{head(`${ev.stays.n} stays since 2010`, `Average stay ${ev.stays.months} months. ${ev.stays.win}% made money. Best: ${ev.stays.best.slice(0, 5).map(([t, a, b, r]) => `${t} ${a} to ${b} +${r}%`).join("; ")}.`)}
         <Chart option={stays} style={GROW} /><div className="note">Half make nothing. The best tenth make all the profit, so none can be skipped.</div></div>
+      <div className="note" style={{ gridColumn: "1 / -1" }}>{ev.live_note}</div>
     </div>
   );
 }

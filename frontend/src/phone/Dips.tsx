@@ -1,6 +1,6 @@
 // Index dips on the phone (G30): the PC's answer for SPY, QQQ and IWM at the next US open, to look at. Orders go into TWS by hand.
 import { useEffect, useState } from "react";
-import { dipAt, dipLine, dipPill, opensAt, type DipRow } from "../tabs/stocks/dipwords";
+import { dipAt, dipLine, dipLoad, dipPill, opensAt, type DipRow } from "../tabs/stocks/dipwords";
 import { day, money, num, pct, signClass } from "../ui/fmt";
 import { emptyText } from "./asof";
 import { Chart, css, Spark } from "./chart";
@@ -61,10 +61,10 @@ export function Dips({ d, wide }: { d: J; wide: boolean }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t); }, []);
   const [sel, setSel] = useState<string | null>(null);
-  const at = rows.map((r) => dipAt(r, now)), it = at.find((r) => r.ticker === sel) ?? (wide ? at[0] : undefined), due = at.find((r) => r.due);
+  const at = rows.map((r) => dipAt(r, now)), it = at.find((r) => r.ticker === sel) ?? (wide ? at[0] : undefined), due = at.find((r) => r.due), load = dipLoad(d.dips ?? {});
   const list = (
     <div className="col fill">
-      {due && !due.over && <Card title={due.passed ? "This open has passed" : "Orders in TWS before"} right={<span className="dim tiny">{d.dips?.size?.half ? "half size, first 20 trades" : "full size"}</span>}><div className="vlabel num">{opensAt(due.due)} <span className="dim tiny">{due.due?.et}</span></div></Card>}
+      {due && !due.over && <Card title={due.passed ? "This open has passed" : "Orders in TWS before"} right={<span className="dim tiny">{d.dips?.size?.half ? "half size, first 20 trades" : "full size"}</span>}><div className="vlabel num">{opensAt(due.due)} <span className="dim tiny">{due.due?.et}</span></div>{load && <span className={`tiny ${load.over ? "wa" : "dim"}`}>{load.text}</span>}</Card>}
       <Paged items={at} rowH={118} render={(r) => (
         <div key={r.ticker} className={`trow ${wide && it?.ticker === r.ticker ? "sel" : ""}`} onClick={() => setSel(r.ticker)}>
           <div className="tr-top"><b>{r.ticker}{r.strict && <span className="dim tiny">strict too</span>}</b><Spark ys={arr(r.chart?.c)} w={84} h={24} /><Say r={r} /></div>

@@ -437,6 +437,29 @@ def positions_only_plan(st) -> tuple[str, list[str]] | None:
     return None
 
 
+LEADERS_RETRY_S = 6 * 3600     # a ranking that failed is tried again after this long
+LEADERS_CLEAR = timedelta(minutes=30)   # no download this close to the open
+_leaders_try: dict = {"at": None}
+
+
+def leaders_plan(now: datetime | None = None) -> tuple[str, list[str]] | None:
+    """Default mode: ("leaders-weekly", ["leaders"]) when a pick day has passed or the saved ranking is six days old (web
+    only, a minute or two). Never from half an hour before the US open to the close, so it can't slow the hub down in trading.
+    A failed try waits LEADERS_RETRY_S; a restart of the hub may try sooner. Any trouble here is logged and never stops the loop."""
+    from trading_hub.stocks import leaders
+    now = now or datetime.now(UTC)
+    t = clock.now_et(now)
+    try:
+        if (clock.session_phase(now) in ("open", "last_hour") or clock.session_phase(now + LEADERS_CLEAR) == "open"
+                or (_leaders_try["at"] and (now - _leaders_try["at"]).total_seconds() < LEADERS_RETRY_S) or not leaders.due(t)):
+            return None
+    except Exception:  # noqa: BLE001 - a bad file must not hold up the updates that matter
+        log.exception("leaders: can't tell whether a ranking is due")
+        return None
+    _leaders_try["at"] = now
+    return "leaders-weekly", ["leaders"]
+
+
 async def loop() -> None:
     """Checks every 15 s (the first minutes) then once a minute whether an automatic update is due (auto_plan)."""
     while True:
@@ -447,7 +470,7 @@ async def loop() -> None:
             else:
                 # Option A (18 Dec 2026): slow chain steps stay off, but the fast read-only positions cycle runs once
                 # on startup and again each time TWS (re)connects, so positions, risk and clash checks are live.
-                plan = positions_only_plan(st) if not _lock.locked() else None
+                plan = (positions_only_plan(st) or leaders_plan()) if not _lock.locked() else None
             if plan:
                 src, keys = plan
                 if keys is None:
@@ -467,7 +490,7 @@ def auto_words(st) -> dict:
         return {"timer": True, "text": "Everything updates on the timer, and when you press Refresh."}
     last = index.auto_cfg(st.settings)["last_hour"]
     return {"timer": False, "text": "Positions, risk and P&L update by themselves while TWS is connected."
-            + (" So do SPX, RUT and VIX quotes in the last hour." if last else "") + " Everything else waits for Refresh."}
+            + (" So do SPX, RUT and VIX quotes in the last hour." if last else "") + " Leaders ranks itself once a week. Everything else waits for Refresh."}
 
 
 def payload(st) -> dict:

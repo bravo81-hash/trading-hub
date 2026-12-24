@@ -23,6 +23,12 @@ ET = clock.ET
 LOOKBACK = 252
 TENORS = [7, 14, 21, 30, 45, 60, 90, 120, 180]
 RECORD_AT = time(15, 40)  # ET, OD config.json record.time_et
+
+
+def record_window(d: date) -> tuple[time, time]:
+    """From 20 minutes before the close to 15 after it: 15:40 to 16:15 ET, 12:40 to 13:15 on an early close."""
+    close = datetime.combine(d, nyse.close_time(d) or nyse.RTH_CLOSE)
+    return (close - timedelta(minutes=20)).time(), (close + timedelta(minutes=15)).time()
 SYMBOLS = {"SPX": {"exchange": "CBOE", "trading_class": "SPXW", "step": 5},
            "RUT": {"exchange": "RUSSELL", "trading_class": "RUTW", "step": 5}}
 REC = {"all_expiries_to_dte": 21, "fridays_to_dte": 75, "monthlies_to_dte": 200}
@@ -102,9 +108,9 @@ def missing_today(store, now: datetime | None = None) -> list[str]:
 
 
 def record_due(store, now: datetime | None = None) -> bool:
-    """True from 15:40 to 16:15 ET on a trading day while any symbol still has no snapshot for that session."""
+    """True in the record window of a trading day while any symbol still has no snapshot for that session."""
     t = clock.now_et(now)
-    if not clock.is_trading_day(t.date()) or t.time() < RECORD_AT or t.time() > time(16, 15):
+    if not clock.is_trading_day(t.date()) or not record_window(t.date())[0] <= t.time() <= record_window(t.date())[1]:
         return False
     return bool(missing_today(store, now))
 
@@ -294,8 +300,8 @@ def latest_snapshot(store, symbol):  # from: OD desk/analytics.py:124
 
 
 def missed_sessions(store, now: datetime | None = None, limit: int = 30) -> list[str]:
-    """Trading days since the first recording with no snapshot for some symbol, once that day's window (to 16:15 ET)
-    has passed: the recorder runs only while the hub and TWS are up, so a day the PC was off is missed for good."""
+    """Trading days since the first recording with no snapshot for some symbol, once that day's window (to 15 minutes
+    after the close) has passed: the recorder runs only while the hub and TWS are up, so a day the PC was off is missed for good."""
     rows = store.query("SELECT date, symbol FROM snaps")
     if not rows:
         return []
@@ -304,7 +310,7 @@ def missed_sessions(store, now: datetime | None = None, limit: int = 30) -> list
         have.setdefault(r["date"], set()).add(r["symbol"])
     t = clock.now_et(now)
     d, end = date.fromisoformat(min(have)), t.date()
-    if t.time() <= time(16, 15):
+    if t.time() <= record_window(end)[1]:
         end -= timedelta(days=1)
     out = []
     while d <= end:

@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 
 from trading_hub import state
 from trading_hub.core import clock, quotes
+from trading_hub.core.tws import answer
 from trading_hub.modeler import chain as C  # noqa: N812
 from trading_hub.modeler import figures as F  # noqa: N812
 from trading_hub.risk import greeklines, metrics, plans
@@ -124,7 +125,7 @@ async def read_spots(ib, symbols: list[str], now: datetime | None = None) -> dic
             c = _CONTRACTS.get(sym)
             if c is None:
                 c = metrics._underlying(sym.replace(".", " "))
-                if not await ib.qualifyContractsAsync(c) or not c.conId:
+                if not await answer(ib.qualifyContractsAsync(c), sym) or not c.conId:
                     out[sym] = {"v": None, "why": "TWS doesn't know this ticker"}
                     continue
                 _CONTRACTS[sym] = c
@@ -136,9 +137,14 @@ async def read_spots(ib, symbols: list[str], now: datetime | None = None) -> dic
     await _wait_filled([t for _, t in subs], WAIT_S, _spot_ready)
     at = clock.now_et(now).isoformat()
     for sym, t in subs:
-        got, late = underlying_price(t), getattr(t, "marketDataType", None) in quotes.NOT_LIVE
-        out[sym] = ({"v": None, "why": "TWS sent no price"} if got is None or got[1] == "TWS previous close" else
-                    {"v": None, "why": f"TWS sends this price {quotes.NOT_LIVE[t.marketDataType]}, not live"} if late else {"v": got[0], "at": at})
+        got, kind = underlying_price(t), getattr(t, "marketDataType", None)
+        why = ("TWS sent no price" if got is None or got[1] == "TWS previous close" else
+               f"TWS sends this price {quotes.NOT_LIVE[kind]}, not live" if kind in quotes.NOT_LIVE else
+               "TWS didn't say whether this price is live" if kind != 1 else
+               # the last trade of a quiet stock can be hours old: it counts only between today's bid and ask. An index has neither.
+               "only a last trade, with no bid and ask around it" if got[1] == "TWS last trade" and getattr(_CONTRACTS[sym], "secType", "") != "IND"
+               and not (quotes.two_sided(t.bid, t.ask) and t.bid <= got[0] <= t.ask) else None)
+        out[sym] = {"v": None, "why": why} if why else {"v": got[0], "at": at}
     for sym in symbols[MOST_TICKERS:]:
         out[sym] = {"v": None, "why": f"only {MOST_TICKERS} tickers are followed at once"}
     return out

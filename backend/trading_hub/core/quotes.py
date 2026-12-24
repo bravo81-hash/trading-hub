@@ -24,8 +24,10 @@ def mid(bid, ask) -> float | None:
 
 def data_type(q: dict) -> int | None:
     """TWS's own market data type of a quote: rows carry it as `mdt`, FLY chains saved before 24 Dec 2026 inside `source`. None: not said."""
-    m = q.get("mdt")
-    if m is None and (src := str(q.get("source") or "")).startswith("ib_mdt"):
+    if "mdt" in q:
+        return q["mdt"]
+    m = None
+    if (src := str(q.get("source") or "")).startswith("ib_mdt"):
         m = int(src[6:]) if src[6:].isdigit() else None
     return m
 

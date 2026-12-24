@@ -173,7 +173,7 @@ def test_bounce_live_bar_replaces_a_same_day_partial_yahoo_bar(monkeypatch):
         return {}
     monkeypatch.setattr(bounce, "build", fake_build)
 
-    async def fake_bars(ib, t, classes=None, timeout=15.0, days=5):
+    async def fake_bars(ib, t, classes=None, timeout=15.0, days=5, what="TRADES"):
         return [{"date": d, "open": 62.5, "high": 62.9, "low": 59.1, "close": c, "volume": 1e6} for d, c in (("2026-12-09", 63.0), ("2026-12-10", 59.40))]
     monkeypatch.setattr(D, "tws_recent_daily", fake_bars)
     st = state.get()

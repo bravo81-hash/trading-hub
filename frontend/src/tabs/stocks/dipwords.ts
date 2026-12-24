@@ -12,19 +12,25 @@ export type DipRow = {
   stats?: { n: number; win_pct: number | null; avg_pct: number | null; from: string | null };
   chart?: { t: string[]; c: number[]; sma200: (number | null)[]; sma50: (number | null)[]; rsi2: (number | null)[]; buys: [string, number][]; adds: [string, number][]; sells: [string, number][] };
 };
-export type Dips = { status: string; rows: DipRow[]; size: { size_pct: number; strict_pct: number; half: boolean }; evidence: string; buy: string[]; sell: string[]; due: Due | null; passed: boolean | null };
+export type Dips = { status: string; rows: DipRow[]; size: { size_pct: number; strict_pct: number; half: boolean }; evidence: string; buy: string[]; sell: string[]; due: Due | null; passed: boolean | null; orders_pct?: number; after_pct?: number };
 type Tone = "g" | "r" | "a" | "b" | "n";
 
 const ORDER = new Set(["buy", "add", "sell"]);
-/** Orders still in time for the open they are meant for. */
-export const dipsDue = (b: { dips?: Dips } | null | undefined): DipRow[] => (b?.dips?.rows ?? []).filter((r) => r.status === "ok" && ORDER.has(r.action ?? "") && !r.passed);
+/** Orders still in time, at `at`, for the open they are meant for. */
+export const dipsDue = (b: { dips?: Dips } | null | undefined, at = Date.now()): DipRow[] =>
+  (b?.dips?.rows ?? []).map((r) => dipAt(r, at)).filter((r) => r.status === "ok" && ORDER.has(r.action ?? "") && !r.passed);
+
+/** How much of each account all the dips take once the orders are filled. Over 100% means borrowing. */
+export function dipLoad(d: Pick<Dips, "after_pct">): { text: string; over: boolean } | null {
+  return d.after_pct ? { text: `all dips together ${Math.round(d.after_pct)}% of the account${d.after_pct > 100 ? ": borrowed money" : ""}`, over: d.after_pct > 100 } : null;
+}
 
 const SESSION_MS = 6.5 * 3600e3;
-/** The answer as it stands at `at`. The phone may read a copy hours later: an order whose open has passed is history, and once
- *  that day has closed too (`over`) the hub has a newer answer that this copy doesn't hold. */
+/** The answer as it stands at `at`. The page may stay open, and the phone may read a copy, hours later: an order whose open has passed is history, and once
+ *  that day has closed too (`over`) the hub has a newer answer that isn't on this screen. */
 export function dipAt(r: DipRow, at: number): DipRow & { over: boolean } {
   const open = Date.parse(r.due?.iso ?? "");
-  return { ...r, passed: Number.isNaN(open) ? !!r.passed : at >= open, over: !Number.isNaN(open) && at >= open + SESSION_MS };
+  return { ...r, passed: !!r.passed || at >= open, over: !Number.isNaN(open) && at >= open + SESSION_MS };
 }
 
 /** "Tue 29 Dec 01:30": the open in Melbourne. */

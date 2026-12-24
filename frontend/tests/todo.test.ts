@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { due, flags, todo } from "../src/phone/todo.ts";
-import { dipAt } from "../src/tabs/stocks/dipwords.ts";
+import { dipAt, dipLoad } from "../src/tabs/stocks/dipwords.ts";
 
 const t = (id: string, act: string, pri: number | null, label = act) => ({ id, pnl_now: 10, plan: { act, label, pri, why: `${id} why` } });
 const note = (id: string, ref: string, kind = "flag") => ({ id, ref, kind, text: "", created: "2026-12-22T01:00:00Z" }) as never;
@@ -37,4 +37,9 @@ test("an index dip is due until its open, on a copy of any age", () => {
   assert.equal(todo(d, new Set(), open).length, 0);
   assert.deepEqual([open - 1, open, open + 7 * 3600e3].map((t) => { const r = dipAt(row("SPY", "buy") as never, t); return [r.passed, r.over]; }), [[false, false], [true, false], [true, true]]);
   assert.equal(todo({ trades: [] }, new Set()).length, 0);   // a copy from an older hub
+});
+
+test("dips over the whole account are named as borrowing", () => {
+  assert.deepEqual([undefined, 0, 60, 120].map((x) => dipLoad({ after_pct: x })?.over ?? null), [null, null, false, true]);
+  assert.match(dipLoad({ after_pct: 120 })!.text, /120%.*borrowed/);
 });

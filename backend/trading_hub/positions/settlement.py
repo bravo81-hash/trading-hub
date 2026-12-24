@@ -25,6 +25,7 @@ from datetime import date
 from typing import Any
 
 from trading_hub.core import clock
+from trading_hub.core.tws import answer
 
 log = logging.getLogger(__name__)
 
@@ -155,7 +156,7 @@ async def collect_settlement_closes(ib: Any, wants, cache: PrintCache | None = N
         try:
             contract = (Index(sym, INDEX_EXCHANGE[sym], "USD") if sym in INDEX_EXCHANGE
                         else Stock(sym, "SMART", "USD"))
-            details = await ib.reqContractDetailsAsync(contract)
+            details = await answer(ib.reqContractDetailsAsync(contract), sym)
             if not details:
                 continue
             bars = await ib.reqHistoricalDataAsync(details[0].contract, "", duration_for(min(expiries)),

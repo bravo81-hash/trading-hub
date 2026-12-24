@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from trading_hub.core import clock
+from trading_hub.core.tws import answer
 from trading_hub.positions.service import Aliases
 
 from . import feed, metrics
@@ -37,7 +38,7 @@ async def run_cycle(ib: Any, settings: dict, iv_cache: metrics.IvCache | None = 
     now = now or datetime.now(UTC)
     as_of = clock.us_date(now)
     cfg = config(settings)
-    positions = list(await ib.reqPositionsAsync())
+    positions = list(await answer(ib.reqPositionsAsync(), "positions"))
     known = list(ib.managedAccounts() or []) + [p.account for p in positions]
     alias = Aliases(settings.get("accounts"), known)
     ids = sorted({a for a in known if a})
@@ -48,7 +49,8 @@ async def run_cycle(ib: Any, settings: dict, iv_cache: metrics.IvCache | None = 
     values = list(ib.accountValues())
     balances = metrics.account_values(values, set(ids))
     opts = [p for p in positions if p.contract.secType == "OPT" and p.position]
-    pnl = await metrics.position_pnl(ib, opts)
+    held = [p for p in positions if p.contract.secType in ("STK", "FUT") and p.position]
+    pnl = await metrics.position_pnl(ib, opts + held)
 
     per_account = {}
     for a in ids:
@@ -70,7 +72,7 @@ async def run_cycle(ib: Any, settings: dict, iv_cache: metrics.IvCache | None = 
         "accounts": [alias(a) for a in ids], "missing_accounts": missing,
         "worst_headroom_pct": worst, "iv": iv, "book": book, "per_account": per_account,
         # private (never sent to the page): what risk/feed.py prices ONE's trades with
-        "_feed": {"marks": feed.ibkr_marks(opts, greeks, pnl, alias), "balances": {alias(a): v for a, v in balances.items()},
+        "_feed": {"marks": feed.ibkr_marks(opts, greeks, pnl, alias), "held": feed.shares(held, pnl, alias), "balances": {alias(a): v for a, v in balances.items()},
                   "usd_rates": {alias(a): r for a, r in feed.usd_rates(values).items()}},
     }
 

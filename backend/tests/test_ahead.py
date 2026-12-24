@@ -162,7 +162,7 @@ def test_the_phone_says_which_closing_orders_wait_and_when_that_is_unknown():
 
 
 def test_what_reads_the_account_is_marked_as_such():
-    new = {"plan", "plan/odds", "story/open", "ahead", "exits", "risk/stress", "risk/stress/past", "risk/limits"}
+    new = {"plan", "plan/odds", "story/open", "ahead", "exits", "risk/stress", "risk/stress/past", "risk/exposure", "risk/limits"}
     assert new <= set(payload.PATHS) and new <= set(payload.TWS_FED)      # so an old reading says it is old
 
 

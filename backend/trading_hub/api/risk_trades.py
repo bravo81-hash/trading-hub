@@ -11,7 +11,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query
 
 from trading_hub import state
 from trading_hub.core import security
-from trading_hub.risk import badday, capital, gap, graph, greeklines, inputs, ivratio, limits, plans, stress
+from trading_hub.risk import badday, capital, exposure, feed, gap, graph, greeklines, inputs, ivratio, limits, plans, stress
 from trading_hub.risk.model import ok
 
 router = APIRouter(prefix="/api/risk", tags=["risk"])
@@ -129,13 +129,13 @@ def get_gap(beta: float = Query(gap.RUT_BETA, gt=0, le=5)) -> dict:
             "overnight": gap.overnight_risk(data["trades"], data.get("vix"), now, beta, data.get("smiles")), **_meta(st, data)}
 
 
-def _betas(st, data: dict) -> dict[str, float]:
-    """{stock: its beta to SPX over the last year}, from the daily closes the hub has. Read once per day."""
+def _links(st, data: dict) -> dict[str, tuple[float, float]]:
+    """{stock: (its beta to SPX, its correlation with it) over the last year}, from the daily closes the hub has. Read once per day."""
     from trading_hub.core import clock
     from trading_hub.review import service as RS  # noqa: N812
     from trading_hub.review import store as review_store
     from trading_hub.story.service import _live_closes
-    day, names = clock.us_date().isoformat(), {t["underlying"] for t in data["trades"]} - {"SPX", "RUT", "SPY", "XSP"}
+    day, names = clock.us_date().isoformat(), {t["underlying"] for part in stress.whole(data) for t in part} - {"SPX", "SPY", "XSP"}
     kept = st.extras.get("stress_betas")
     if not kept or kept[0] != day:
         kept = st.extras["stress_betas"] = (day, {})
@@ -143,8 +143,12 @@ def _betas(st, data: dict) -> dict[str, float]:
     if new:
         db = review_store.from_state(st)
         spx, read = {str(d)[:10]: float(v) for d, v in RS.series_from(db)("SPX").items()}, _live_closes(st, db)
-        kept[1].update({u: stress.beta_of(read(u), spx) for u in new})
+        kept[1].update({u: stress.link_of(read(u), spx) for u in new})
     return {u: b for u, b in kept[1].items() if b is not None}
+
+
+def _betas(st, data: dict) -> dict[str, float]:
+    return {u: b for u, (b, _corr) in _links(st, data).items()}
 
 
 @router.get("/stress")
@@ -153,7 +157,26 @@ def get_stress() -> dict:
     st, data = _inputs()
     if not data:
         return _missing(st)
-    return {**stress.grid(data["trades"], _now(data), _betas(st, data), data.get("margins")), **_meta(st, data)}
+    trades, held = stress.whole(data)
+    return {**stress.grid(trades, _now(data), _betas(st, data), data.get("margins"), held), **_meta(st, data)}
+
+
+@router.get("/exposure")
+def get_exposure() -> dict:
+    """C19: how long or short every holding is as the S&P moves, what one unit of each hedge does, and the hedge triggers."""
+    st, data = _inputs()
+    if not data:
+        return _missing(st)
+    return {**exposure.build(data, _now(data), _links(st, data), feed.smile_day(st, "SPX")), "triggers": exposure.lights(st, _now(data)), "level": exposure.level_of(st), **_meta(st, data)}
+
+
+@router.post("/exposure/level", dependencies=[Depends(security.require_token)])
+def post_exposure_level(body: dict = Body(...)) -> dict:
+    """His own line for "too long": times net value, at SPX 5% lower. Null goes back to the hub's."""
+    v = body.get("value")
+    if v is not None and (not ok(v) or not 0.1 <= v <= 10):
+        raise HTTPException(422, "Type a number from 0.1 to 10")
+    return {"status": "ok", "level": exposure.level_of(state.get(), v, save=True)}
 
 
 @router.get("/stress/past")
@@ -166,7 +189,8 @@ def get_stress_past(span: str = Query("day", pattern="^(day|week)$"), account: s
         return _missing(st)
     series = RS.series_from(review_store.from_state(st))
     spx, vix, rut = ({str(d)[:10]: float(v) for d, v in series(s).items() if v == v} for s in ("SPX", "VIX", "RUT"))
-    return {**stress.past(data["trades"], _now(data), spx, vix, rut, _betas(st, data), _account(account), span, data.get("margins")), **_meta(st, data)}
+    trades, held = stress.whole(data)
+    return {**stress.past(trades, _now(data), spx, vix, rut, _betas(st, data), _account(account), span, data.get("margins"), held), **_meta(st, data)}
 
 
 @router.get("/plans")
