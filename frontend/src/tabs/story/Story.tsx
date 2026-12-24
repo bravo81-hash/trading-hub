@@ -56,7 +56,7 @@ function Told({ s }: { s: StoryData }) {
         </div>
         <div className="sy-col">
           <h4>{day(d.d)}: <span className="num">{s.ticker} {num(d.s, d.s < 1000 ? 2 : 0)}</span><em className={`num ${signClass(d.pnl)}`}>{pnl0(d.pnl) ?? "—"}</em></h4>
-          {d.now ? <DayGraph xs={xs} d={d} first={first} /> : <p className="muted sy-none">{d.held.length ? "Not every option has a price for this day." : "Closed: nothing was left on at the end of this day."}</p>}
+          {d.now ? <DayGraph xs={xs} view={s.replay!.view} d={d} first={first} /> : <p className="muted sy-none">{d.held.length ? "Not every option has a price for this day." : "Closed: nothing was left on at the end of this day."}</p>}
           <div className="sy-legs num">{d.held.map((l, j) => <span key={j} className={l.qty < 0 ? "dn" : "bl"}>{legText(l)} <i>{sh(l.expiry)}</i></span>)}</div>
           <div className="sy-tabs"><ITabs items={[{ id: "all", label: "Why, since entry" }, ...(s.open ? [{ id: "day" as const, label: "Since last close" }] : []), { id: "legs", label: "By option" }]} value={side} onChange={setSide} /><Info text={HOW_WHY} /></div>
           {side === "legs" ? <LegBars split={s.split} /> : split?.ok ? <><p className="sy-say">{plain(split)}</p><WhyBars p={split} total={split.pnl!} /></> : <p className="muted sy-none">{split?.why ?? "Not known."}</p>}

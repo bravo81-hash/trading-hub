@@ -3,6 +3,7 @@ import { ReactNode } from "react";
 import { Chart } from "../../ui/Chart";
 import { Column, Dot, Pill, Table, Tone } from "../../ui/components";
 import { num } from "../../ui/fmt";
+import { useZoom } from "../../ui/ZoomBits";
 import { ok, tok, type J } from "../market/data";
 import { zeroLine } from "../risk/trades/TradeGraph";
 
@@ -46,13 +47,14 @@ export const passCount = (f: Record<string, { ok: boolean | null }> | undefined)
 /** P&L curves vs index level ($ per lot), with the spot and strikes marked. */
 export function Curve({ x, series, spot, strikes, height = 340 }: { x: number[]; series: { name: string; data: number[]; dash?: boolean; color?: string }[]; spot?: number; strikes?: number[]; height?: number | string }) {
   const marks = [...(ok(spot) ? [{ xAxis: spot, name: "spot" }] : []), ...(strikes ?? []).map((k) => ({ xAxis: k, name: String(k) }))];
+  const zoom = useZoom(`${strikes ?? ""}`, x, null, spot);
   return (
-    <Chart style={{ height }} option={{
+    <Chart zoom={zoom} style={{ height }} option={{
       tooltip: { trigger: "axis", valueFormatter: (v: unknown) => (ok(v) ? `$${Math.round(v).toLocaleString()}` : "—") },
       legend: { top: 0, right: 0, itemWidth: 14, itemHeight: 6 },
       grid: { left: 52, right: 12, top: 24, bottom: 24 },
       xAxis: { type: "value", min: Math.min(...x), max: Math.max(...x), axisLabel: { hideOverlap: true } },
-      yAxis: { type: "value", scale: true },
+      yAxis: { type: "value" },
       series: series.map((s, i) => ({
         name: s.name, type: "line", showSymbol: false, data: x.map((v, j) => [v, s.data[j]]),
         lineStyle: { width: i === 0 ? 1.8 : 1.2, type: s.dash ? "dashed" : "solid", color: s.color },

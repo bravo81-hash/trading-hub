@@ -63,7 +63,7 @@ function Work({ r, warn }: { r: J; warn: ReactNode }) {
   const p = r.plan;
   const [note, setNote] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
-  const g = useRisk<TradeGraph & Meta>(`/api/risk/trades/${encodeURIComponent(String(r.id ?? ""))}`, { range: 10 }, refreshTick);
+  const g = useRisk<TradeGraph & Meta>(`/api/risk/trades/${encodeURIComponent(String(r.id ?? ""))}`, {}, refreshTick);
   const log = (status: "done" | "skipped" | "open", n?: string) =>
     postJSON("/api/session/log", { kind: "manage", key: r.key, label: `${ACT[p.act]?.label ?? p.label} ${r.name}`, status, note: n, account: r.account,
       data: { act: p.act, pnl: r.pnl_now, why: p.why } })

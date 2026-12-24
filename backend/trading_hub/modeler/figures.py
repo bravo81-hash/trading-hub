@@ -12,11 +12,10 @@ from datetime import datetime, timedelta
 
 from trading_hub.core import clock
 from trading_hub.core.pricing import implied_vol
-from trading_hub.risk import model as M  # noqa: N812
+from trading_hub.risk import graph as G, model as M  # noqa: N812
 
 from . import chain as C
 
-POINTS = 81
 _Z = [-4 + 8 * i / 400 for i in range(401)]
 _W = [math.exp(-z * z / 2) for z in _Z]
 
@@ -116,9 +115,11 @@ def odds(parts: list[Part], end: datetime, spot: float, iv: float, now: datetime
             "p_worst": None if not floor else sum(w for y, w in zip(ys, _W) if y <= 0.95 * floor) / tw}
 
 
-def graph(tid: str, parts: list[Part], end: datetime, spot: float, now: datetime, rng: float, days: float, dv: float, label: dict) -> dict:
-    """One view in the shape every risk graph of the hub is drawn from (risk/graph.trade_graph): five lines to `end`."""
-    xs = [-rng + 2 * rng * i / (POINTS - 1) for i in range(POINTS)]
+def graph(tid: str, parts: list[Part], end: datetime, spot: float, now: datetime, rng: float, days: float, dv: float, label: dict,
+          strikes=()) -> dict:
+    """One view in the shape every risk graph of the hub is drawn from (risk/graph.trade_graph): five lines to `end`.
+    It opens on -rng..+rng and runs on past it, for zooming out. `strikes`: of every view drawn beside this one, so all share their prices."""
+    xs = G.axis(rng, rng, {k / spot - 1 for k in (*strikes, *(x["strike"] for p in parts for x in p.legs))})
     levels = [spot * (1 + x) for x in xs]
     line = lambda at: [sum(p.pnl(s, at, dv) for p in parts) for s in levels]  # noqa: E731
     worst = lambda ys: {"pnl": min(ys), "move": xs[ys.index(min(ys))]}  # noqa: E731
@@ -130,7 +131,7 @@ def graph(tid: str, parts: list[Part], end: datetime, spot: float, now: datetime
     at = min(now + timedelta(days=days), end)
     curves = {"today": line(now), "dated": line(at), "expiry": steps[-1]["ys"]}
     legs = net([x for p in parts for x in p.legs])
-    return {"id": tid, "status": "ok", "model": True, "xs": xs, "levels": levels, "spot": spot, "steps": steps, **curves, "worst": {k: worst(v) for k, v in curves.items()},
+    return {"id": tid, "status": "ok", "model": True, "xs": xs, "levels": levels, "view": [spot * (1 - rng), spot * (1 + rng)], "spot": spot, "steps": steps, **curves, "worst": {k: worst(v) for k, v in curves.items()},
             "at": at.isoformat(), "greeks": greeks(parts, spot, now),
             "trade": {"id": tid, **label, "spot": spot, "margin": None, "pnl_now": sum(p.pnl(spot, now) for p in parts), "first_exp": end.isoformat(), "legs": [
                 {"qty": x["qty"], "strike": x["strike"], "right": x["right"], "expiry": x["expiry"]} for x in legs]}}

@@ -132,4 +132,4 @@ def graph(st_out: dict | None, ticker: str, i: int = 0, now: datetime | None = N
     c = cards[i]
     spot = c.get("spot") or (row.get("chain") or {}).get("spot")
     t = board.trade_of(f"{ticker} {c.get('name')}", ticker, spot, c.get("legs") or [])
-    return G.trade_graph(t, clock.now_et(now), rng=0.15)
+    return G.trade_graph(t, clock.now_et(now), rng=None)

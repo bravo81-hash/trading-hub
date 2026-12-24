@@ -155,9 +155,9 @@ def test_the_graph_draws_both_over_the_same_prices():
     t = DIAGONAL()
     ch = chain(t)
     e = ch["expiries"][1]
-    g = roll.graphs(t, ch, 105.0, e, NOW, .15)
+    g = roll.graphs(t, ch, 105.0, e, NOW)
     assert g["before"]["status"] == g["after"]["status"] == "ok" and g["before"]["levels"] == g["after"]["levels"] and len(g["after"]["steps"]) == 5
-    assert roll.graphs(t, ch, None, None, NOW, .15)["after"] is None
+    assert roll.graphs(t, ch, None, None, NOW)["after"] is None
 
 
 def test_an_index_trade_is_never_rolled_by_the_stock_rules():

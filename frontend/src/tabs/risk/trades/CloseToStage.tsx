@@ -27,7 +27,7 @@ export function CloseToStage({ t, demo, main }: { t: TradeGraph; demo?: boolean;
 /** The same buttons where only the trade's id is at hand (Book › Exit plans). */
 export function CloseTrade({ id }: { id: string }) {
   const { refreshTick } = useHub();
-  const g = useRisk<TradeGraph & Meta>(`/api/risk/trades/${encodeURIComponent(id)}`, { range: 10 }, refreshTick);
+  const g = useRisk<TradeGraph & Meta>(`/api/risk/trades/${encodeURIComponent(id)}`, {}, refreshTick);
   if (g.data?.status === "ok") return <CloseToStage t={g.data} demo={g.data.demo} />;
   return <span className="muted" style={{ fontSize: 12 }}>{g.data?.why ?? g.err ?? "Loading the legs…"}</span>;
 }

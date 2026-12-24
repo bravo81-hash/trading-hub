@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from trading_hub.core import clock
+from trading_hub.risk.graph import thin
 
 log = logging.getLogger(__name__)
 SCHEMA = 1
@@ -189,7 +190,7 @@ def _ideas(a: dict) -> dict | None:
     if not a:
         return None
     curve = lambda x: {**pick(x, *AFTER), "ys": [round(y) for y in x.get("ys") or []]} if isinstance(x, dict) else None  # noqa: E731
-    return {**pick(a, "at", "why", "spot", "source", "levels"), "now": curve(a.get("now")),
+    return {**pick(a, "at", "why", "spot", "source", "levels", "view"), "now": curve(a.get("now")),
             "ideas": [{**pick(i, "key", "name", "say", "when", "net", "tag", "why"), "legs": [pick(x, *LEG) for x in i.get("legs") or []], "after": curve(i.get("after"))} for i in a.get("ideas") or []]}
 
 
@@ -202,9 +203,7 @@ def _trades(raw):
         if not isinstance(x, dict):
             continue
         t = x.get("trade") or {}
-        idx = list(range(0, len(x.get("xs") or []), 2))
-        if idx and idx[-1] != len(x["xs"]) - 1:
-            idx.append(len(x["xs"]) - 1)
+        idx = thin(x.get("levels") or x.get("xs") or [], x.get("view"), {lg.get("strike") for lg in t.get("legs") or []} - {None}, 41)
         cut = lambda ys: [round(ys[i]) if isinstance(ys[i], (int, float)) else None for i in idx if i < len(ys)]  # noqa: E731
         p = plans.get(t.get("id") or x.get("id")) or {}
         out.append({
@@ -215,6 +214,7 @@ def _trades(raw):
             "legs": [pick(lg, "qty", "strike", "right", "expiry", "mid", "open_price", "price_src") for lg in (t.get("legs") or [])[:12]],
             "greeks": pick(x.get("greeks"), "delta", "gamma", "theta", "vega", "dollar_delta_1pct"),
             "xs": [rnd(x["xs"][i]) for i in idx], "levels": [rnd((x.get("levels") or [None] * (i + 1))[i]) for i in idx],
+            "view": [rnd(v) for v in x.get("view") or []] or None,
             "steps": [{"label": s.get("label"), "days": s.get("days"), "ys": cut(s.get("ys") or [])}
                       for s in (x.get("steps") or []) if isinstance(s, dict)],
             "worst": slim(x.get("worst")),
@@ -400,9 +400,8 @@ def _strategies(raw):
         ex = r.get("example") or {}
         g, f, p = ex.get("graph") or {}, ex.get("figures") or {}, ex.get("plan") or {}
         levels, at_expiry = g.get("levels") or [], g.get("expiry") or []
-        step = max(1, len(levels) // 40)      # every strike's own point too: that is where the line bends
-        keep = sorted({*range(0, len(levels), step), *([len(levels) - 1] if levels else []),
-                       *(min(range(len(levels)), key=lambda i: abs(levels[i] - x["strike"])) for x in ex.get("legs") or [] if levels)})
+        view = g.get("view") or [min(levels, default=0), max(levels, default=0)]      # a small picture: the opening view only, every strike included
+        keep = [i for i in thin(levels, view, [x["strike"] for x in ex.get("legs") or []], 41) if view[0] - 1e-6 <= levels[i] <= view[1] + 1e-6]
         out.append({**pick(r, "id", "group", "name", "say", "wants", "status_label", "tone", "good", "bad", "wrong", "fix"), "edge": pick(r.get("edge"), "value", "lo", "hi", "label", "how"),
                     "xs": [rnd(levels[i]) for i in keep], "ys": [rnd(at_expiry[i]) for i in keep], "on": ex.get("ticker"),
                     "legs": [pick(x, "qty", "strike", "right", "dte") for x in ex.get("legs") or []], **pick(f, "dte", "max_loss", "max_gain", "estimated"),

@@ -47,3 +47,4 @@ Update the row when he decides; don't add a second one.
 | A trade's result is shared between time, price and volatility by their average effect in every order | 24 Dec 2026 | Pending | The parts always add up. A fill in the day uses a price between the two closes around it |
 | The phone shows plans, stories, repair ideas, the stress test and the limits, but the Modeler, Stage and changing a limit stay on the PC | 24 Dec 2026 | Pending | View only. The phone never sends or prepares an order |
 | Ideas for the phone are worked out once an hour, never in the last hour, for at most 8 trades | 24 Dec 2026 | Pending | Stock trades that say close or roll come first, then the ones he flagged. Each shows when it was worked out |
+| A risk graph opens on every strike with room beside it, the breakevens, and 1.5 expected moves to the first expiry | 24 Dec 2026 | Pending | Zoom out shows down to half and up to one and a half times the price. The "Worst" column keeps its ±10% |

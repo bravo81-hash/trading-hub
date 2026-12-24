@@ -374,17 +374,18 @@ def _figures(st, book: dict, chain: dict, base: dict | None, sc: list[dict], bod
         return {"base": None, "scenarios": [{"id": s["id"], "name": s["name"], "status": "missing", "why": p} for s, p in zip(sc, parts)], "range": None}
     days, dv = _num(body.get("days"), 0, 800, 0), _num(body.get("dv"), -0.5, 1.0, 0)
     rng = _num(body.get("range"), 0.02, 0.8, 0) or F.reach(chain, [*(p.legs for p in good), held.legs if held else []], max(ends), now)
+    ks = {x["strike"] for q in [*good, *([held] if held else [])] for x in q.legs}
     out = []
     for s, p in zip(sc, parts):
         row = {"id": s["id"], "name": s["name"], "shape": s["shape"], "lots": s["lots"]}
         if isinstance(p, str):
             out.append({**row, "status": "missing", "why": p})
             continue
-        out.append({**row, "status": "ok", **_one(st, chain, base, held, s, p, now, today, rng, days, dv, body.get("account"))})
+        out.append({**row, "status": "ok", **_one(st, chain, base, held, s, p, now, today, rng, days, dv, body.get("account"), ks)})
     label = {"name": (base or {}).get("name"), "account": (base or {}).get("account"), "underlying": chain["ticker"], "strategy": (base or {}).get("strategy")}
     return {"range": rng, "scenarios": out, "base": None if held is None else {
         "id": str(base.get("id")), "status": "ok", "name": base.get("name"), "account": base.get("account"), "legs": roll.legs_view({**base, "legs": prepped["legs"], "spot": spot}, now),
-        "graph": F.graph("existing", [held], held.first, spot, now, rng, days, dv, label), "figures": _facts([held], held.first, chain, now, None)}}
+        "graph": F.graph("existing", [held], held.first, spot, now, rng, days, dv, label, ks), "figures": _facts([held], held.first, chain, now, None)}}
 
 
 def _facts(parts: list[F.Part], end: datetime, chain: dict, now: datetime, new: list[dict] | None) -> dict:
@@ -405,14 +406,14 @@ def _facts(parts: list[F.Part], end: datetime, chain: dict, now: datetime, new: 
             "roc_month": 100 * gain / cap * 30 / max(days, 1) if cap and gain is not None else None, **({"fill": F.fill(new)} if new is not None else {})}
 
 
-def _one(st, chain: dict, base: dict | None, held: F.Part | None, s: dict, p: F.Part, now: datetime, today: date, rng: float, days: float, dv: float, account) -> dict:
+def _one(st, chain: dict, base: dict | None, held: F.Part | None, s: dict, p: F.Part, now: datetime, today: date, rng: float, days: float, dv: float, account, ks: set) -> dict:
     spot, t = chain["spot"], chain["ticker"]
     end = min(p.first, held.first) if held else p.first
     label = {"name": s["name"], "account": account, "underlying": t, "strategy": s["shape"]}
     facts = _facts([p], end, chain, now, p.legs)
     out = {"legs": [{"qty": x["qty"] / s["lots"], "strike": x["strike"], "right": x["right"], "expiry": x["expiry"], "dte": C.dte(x["expiry"], today), "cls": x["root"], "bid": x["mark"]["bid"],
                      "ask": x["mark"]["ask"], "mid": x["mark"]["mid"], "delta": x["mark"]["delta"], "iv": x["vol"]} for x in p.legs],
-           "graph": F.graph(s["id"], [p], end, spot, now, rng, days, dv, label), "figures": facts,
+           "graph": F.graph(s["id"], [p], end, spot, now, rng, days, dv, label, ks), "figures": facts,
            "table": F.table([held, p] if held else [p], end, spot, now, _step(facts["em"] / spot), dv), "events": _in_life(st, chain, p.legs, today)}
     strat = S.strategy_of(t, s["legs"], s["shape"])
     if held is None:
@@ -421,7 +422,7 @@ def _one(st, chain: dict, base: dict | None, held: F.Part | None, s: dict, p: F.
     both = [held, p]
     order = _order(t, [{**x, "qty": x["qty"] * s["lots"]} for x in s["legs"]], base["legs"])
     return {**out, "strategy": strat if order["mode"] == "new" else base.get("strategy") or strat, "order": order, "stage": None,
-            "combined": {"graph": F.graph(f"{s['id']}+", both, end, spot, now, rng, days, dv, label), "figures": _facts(both, end, chain, now, None)}}
+            "combined": {"graph": F.graph(f"{s['id']}+", both, end, spot, now, rng, days, dv, label, ks), "figures": _facts(both, end, chain, now, None)}}
 
 
 def _step(em_share: float) -> float:

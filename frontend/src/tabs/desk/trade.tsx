@@ -29,7 +29,7 @@ export function DeskTrade({ r, text }: { r: J; text: J | undefined }) {
 }
 
 function Risk({ id, tick }: { id: string; tick: number }) {
-  const { data, err } = useRisk<TradeGraph & Meta>(`/api/risk/trades/${encodeURIComponent(id)}`, { range: 10 }, tick);
+  const { data, err } = useRisk<TradeGraph & Meta>(`/api/risk/trades/${encodeURIComponent(id)}`, {}, tick);
   if (err || !data) return <State m={null} err={err} />;
   return (
     <>

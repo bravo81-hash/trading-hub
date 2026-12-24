@@ -4,6 +4,8 @@ import { GridComponent, LegendComponent, MarkAreaComponent, MarkLineComponent, M
 import * as echarts from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
 import { CSSProperties, useEffect, useRef } from "react";
+import { Drawn, Zoom, draw, wire } from "../ui/zoom";
+import { ZoomBits } from "../ui/ZoomBits";
 
 echarts.use([LineChart, BarChart, HeatmapChart, GaugeChart, ScatterChart, GridComponent, LegendComponent, TooltipComponent, MarkLineComponent,
   MarkAreaComponent, MarkPointComponent, VisualMapComponent, CanvasRenderer]);
@@ -31,7 +33,8 @@ function theme(): string {
   return "phone";
 }
 
-export function Chart({ option, style, className }: { option: Opt; style?: CSSProperties; className?: string }) {
+/** `zoom`: pinch to zoom, drag to move (useZoom). */
+export function Chart({ option, style, className, zoom }: { option: Opt; style?: CSSProperties; className?: string; zoom?: Zoom }) {
   const el = useRef<HTMLDivElement>(null);
   const inst = useRef<echarts.ECharts | null>(null);
   useEffect(() => {
@@ -41,7 +44,15 @@ export function Chart({ option, style, className }: { option: Opt; style?: CSSPr
     ro.observe(el.current);
     return () => { ro.disconnect(); inst.current?.dispose(); inst.current = null; };
   }, []);
-  useEffect(() => { inst.current?.setOption(option, true); }, [option]);
+  const z = useRef(zoom), opt = useRef(option), drawn = useRef<Drawn>({ inst: null, option: null }), [a, b] = zoom ? zoom.now() : [0, 0], can = !!zoom;
+  z.current = zoom; opt.current = option;
+  useEffect(() => { if (inst.current) draw(inst.current, option, z.current, drawn.current); }, [option, a, b]);
+  useEffect(() => {
+    if (!can || !el.current) return;
+    const g = () => (opt.current.grid ?? {}) as { left?: number; right?: number };
+    return wire(el.current, () => z.current, () => [g().left ?? 0, g().right ?? 0], () => inst.current?.dispatchAction({ type: "hideTip" }));
+  }, [can]);
+  if (zoom) return <div className={`zm ${className ?? ""}`} style={{ width: "100%", height: "100%", minHeight: 60, ...style }}><div ref={el} className="zm-c" /><ZoomBits z={zoom} /></div>;
   return <div ref={el} className={className} style={{ width: "100%", height: "100%", minHeight: 60, ...style }} />;
 }
 

@@ -17,6 +17,7 @@ from trading_hub.api import manage as MG  # noqa: N812
 from trading_hub.api import modeler as MD  # noqa: N812
 from trading_hub.core import calendar, clock, security
 from trading_hub.modeler import repairs as R  # noqa: N812
+from trading_hub.risk.graph import thin
 from trading_hub.stocks import service as SV  # noqa: N812
 
 router = APIRouter(prefix="/api/ahead", tags=["modeler"])
@@ -47,9 +48,10 @@ def _sig(t: dict) -> list:
     return sorted([x["expiry"], float(x["strike"]), x["right"], float(x["qty"])] for x in t.get("legs") or [])
 
 
-def _thin(ys: list) -> list:
-    n = len(ys)
-    return [ys[round(i * (n - 1) / (POINTS - 1))] for i in range(POINTS)] if n > POINTS else ys
+def _keep(fig: dict) -> list[int]:
+    """The points of a curve worth sending: the opening view, a few beyond it, and every strike, the same ones for the trade and each idea."""
+    g = [fig["base"]["graph"], *(s["combined"]["graph"] for s in fig["scenarios"] if s.get("combined"))]
+    return thin(g[0]["levels"], g[0]["view"], {x["strike"] for one_ in g for x in one_["trade"]["legs"]}, POINTS)
 
 
 def _facts(f: dict) -> dict:
@@ -67,11 +69,13 @@ async def one(st, book: dict, t: dict, now: datetime) -> dict:
     base = fig["base"]
     if not base or base["status"] != "ok":
         return {**out, "why": f"the trade itself has no price: {(base or {}).get('why')}"}
+    at = _keep(fig)
+    cut = lambda ys: [ys[i] for i in at]  # noqa: E731
     by = {s["id"]: s for s in fig["scenarios"]}
     for i in ideas:
         c = by[i["key"]].get("combined")
-        out["ideas"].append({**i, "after": {**_facts(c["figures"]), "ys": _thin(c["graph"]["expiry"])} if c else None, "why": None if c else by[i["key"]].get("why")})
-    return {**out, "spot": chain["spot"], "source": chain["source"], "levels": _thin(base["graph"]["levels"]), "now": {**_facts(base["figures"]), "ys": _thin(base["graph"]["expiry"])}}
+        out["ideas"].append({**i, "after": {**_facts(c["figures"]), "ys": cut(c["graph"]["expiry"])} if c else None, "why": None if c else by[i["key"]].get("why")})
+    return {**out, "spot": chain["spot"], "source": chain["source"], "levels": cut(base["graph"]["levels"]), "view": base["graph"]["view"], "now": {**_facts(base["figures"]), "ys": cut(base["graph"]["expiry"])}}
 
 
 def _flags() -> set[str]:

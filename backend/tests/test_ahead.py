@@ -82,9 +82,9 @@ def test_a_round_shows_each_idea_beside_the_trade_as_it_is(book):
     r = client.post("/api/ahead/run", headers=H).json()
     x = r["trades"]["MGN#1"]
     assert r["status"] == "ok" and x["why"] is None and x["ideas"], x
-    assert len(x["levels"]) == len(x["now"]["ys"]) == ahead.POINTS and x["now"]["max_loss"] < 0
+    assert len(x["levels"]) == len(x["now"]["ys"]) >= ahead.POINTS and x["levels"][0] < x["view"][0] < x["view"][1] < x["levels"][-1] and x["now"]["max_loss"] < 0
     for i in x["ideas"]:
-        assert i["legs"] and (i["why"] or len(i["after"]["ys"]) == ahead.POINTS), i["key"]
+        assert i["legs"] and (i["why"] or len(i["after"]["ys"]) == len(x["levels"])), i["key"]
     assert client.get("/api/ahead").json()["trades"]["MGN#1"]["at"] == x["at"]
 
 

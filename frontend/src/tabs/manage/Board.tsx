@@ -69,8 +69,8 @@ export function ManageBoard({ id }: { id: string }) {
   useEffect(() => {
     if (!b) return;
     let live = true;
-    const q = good ? `&strike=${good.strike}&expiry=${good.expiry}` : "";
-    getJSON<Graphs>(url(id, `/graph?range=${b.rollable ? 15 : 10}${q}`)).then((x) => { if (live) { setG(x); setGErr(null); } }).catch((e) => { if (live) setGErr(e.message); });
+    const q = good ? `?strike=${good.strike}&expiry=${good.expiry}` : "";
+    getJSON<Graphs>(url(id, `/graph${q}`)).then((x) => { if (live) { setG(x); setGErr(null); } }).catch((e) => { if (live) setGErr(e.message); });
     return () => { live = false; };
   }, [id, good?.strike, good?.expiry, stamp, b?.rollable]);
   const pick = (k: number, e: string) => { setMine(true); setSel({ k, e }); };
