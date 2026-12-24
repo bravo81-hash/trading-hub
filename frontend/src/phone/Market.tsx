@@ -2,6 +2,7 @@ import { day, num, pct } from "../ui/fmt";
 import { Chart, css, Spark } from "./chart";
 import type { J } from "./data";
 import { arr, isNum, obj, when } from "./h";
+import { Falling } from "./Falling";
 import { Card, Chip, Dot, Limit, MISSING, Paged, Pills, Stat, useSub } from "./ui";
 
 type P = { d: J; wide: boolean };
@@ -180,11 +181,12 @@ export function Events({ d, wide }: P) {
 }
 
 export function Market(p: P) {
-  const [s, set] = useSub("market", ["vol", "regime", "breadth", "moves"] as const);
+  const [s, set] = useSub("market", ["vol", "regime", "breadth", "moves", "falling"] as const);
   return (
     <div className="screen inner">
-      <Pills small value={s} on={set} options={[{ id: "vol", label: "Vol" }, { id: "regime", label: "Regime" }, { id: "breadth", label: "Breadth" }, { id: "moves", label: "Moves" }]} />
+      <Pills small value={s} on={set} options={[{ id: "vol", label: "Vol" }, { id: "regime", label: "Regime" }, { id: "breadth", label: "Breadth" }, { id: "moves", label: "Moves" }, { id: "falling", label: "Falling" }]} />
       {s === "vol" && <Vol {...p} />}
+      {s === "falling" && <Falling {...p} />}
       {s === "regime" && <Regime {...p} />}
       {s === "breadth" && <Breadth {...p} />}
       {s === "moves" && <Moves {...p} />}

@@ -5,6 +5,7 @@ import { emptyText, firedNow, rulesNow } from "./asof";
 import { Chart, css } from "./chart";
 import type { J } from "./data";
 import { ago, arr, isNum, obj, short, tradeTitle } from "./h";
+import { Hedge } from "./Hedge";
 import { LimitsNow, PastDays, Stress } from "./Stress";
 import { planOf, TradeDetail } from "./Trade";
 import { Bullet, Card, Chip, CloseNote, Dot, MISSING, Paged, Pills, Sheet, Stat, useSub } from "./ui";
@@ -233,11 +234,11 @@ function Stocks({ d, wide, onNote, flagged }: P) {
   );
 }
 
-const WHAT = ["move", "stress", "past"] as const;
+const WHAT = ["move", "hedge", "stress", "past"] as const;
 function WhatIfs(p: P) {
   const [s, set] = useSub("whatif", WHAT);
-  return <><Pills small value={s} on={set} options={[{ id: "move", label: "Next day" }, { id: "stress", label: "Stress test" }, { id: "past", label: "Past market days" }]} />
-    {s === "move" && <WhatIf {...p} />}{s === "stress" && <Stress d={p.d} wide={p.wide} />}{s === "past" && <PastDays d={p.d} wide={p.wide} />}</>;
+  return <><Pills small value={s} on={set} options={[{ id: "move", label: "Next day" }, { id: "hedge", label: "Exposure" }, { id: "stress", label: "Stress test" }, { id: "past", label: "Past days" }]} />
+    {s === "move" && <WhatIf {...p} />}{s === "hedge" && <Hedge d={p.d} wide={p.wide} />}{s === "stress" && <Stress d={p.d} wide={p.wide} />}{s === "past" && <PastDays d={p.d} wide={p.wide} />}</>;
 }
 
 export const BOOK = ["trades", "greeks", "whatif", "limits", "stocks"] as const;

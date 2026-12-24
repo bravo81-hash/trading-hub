@@ -9,8 +9,10 @@ Shape (all optional except trades):
                "one_pnl", "one_key" (journal key), "realized_missing", "opened" (iso-aware), "entry_spot", "full_pnl", "full_at", "last_pnl",
                "new_since_close", "adjustments", "index_close": {price, date, source}, "ivts_close": {value, date} (VIX/VIX3M),
                "legs": [{"qty", "strike", "right", "expiry" (YYYY-MM-DD), "root", "am_settled"?,
-                         "open_price", "mark": {"mid", "iv", "quote", "src"}}]}],
+                         "open_price", "mark": {"mid", "iv", "quote", "src"}, "gone"? (IBKR no longer holds it)}]}],
              (mark.src: "bid/ask mid", "IB model", "prior close" or "position value"; one_pnl = realised P&L less commissions)
+   "extra": [trades as above: options IBKR holds that the ONE report lacks, one per account and ticker],
+   "held": [{"id", "name", "account", "underlying", "kind" ("STK"/"FUT"), "qty", "px", "usd"}], "held_out": [{"name", "account", "why"}],
    "margins": {alias: {nav, excess, available, maint, currency, rate}},
    "vix": float, "spx": float, "futures": {"chg": {"SPX": %, "RUT": %}, "ts": iso},
    "smiles": {underlying: {"YYYYMMDD": [[strikes], [ivs]]}}, "stats": {"speed": {...}, "by_dte": {...}}}
@@ -37,7 +39,7 @@ def validate(data: dict) -> dict:
     blob = json.dumps(data, default=str)
     if ACCOUNT_ID.search(blob):
         raise ValueError("risk inputs carry what looks like an IBKR account ID: map it to an alias first")
-    return {**data, "trades": [normalise(t) for t in data["trades"]]}
+    return {**data, "trades": [normalise(t) for t in data["trades"]], "extra": [normalise(t) for t in data.get("extra") or []]}
 
 
 def _own_plans(st, data: dict) -> None:

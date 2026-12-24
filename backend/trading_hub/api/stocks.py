@@ -10,7 +10,7 @@ import json
 import logging
 import threading
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -665,6 +665,20 @@ async def get_bounce(live: bool = Query(True)) -> dict:
     dip_frames, read_at = _dip_bars(S, store, frames, st.extras.get("bounce_bars") or {})
     out["dips"] = dips.build(dip_frames.get, st.extras.get("risk"), size=dips.size_cfg(cfg), read_at=read_at)
     return SV.jsonable(out)
+
+
+@router.get("/falling")
+def get_falling() -> dict:
+    """G32: the managed futures slice and the bear put spread for a falling market. Reads the exposure page's 200-day light. Advice only."""
+    from trading_hub import snapshot
+    from trading_hub.index.service import store_of
+    from trading_hub.risk import exposure
+    from trading_hub.core import freshness
+    from trading_hub.stocks import falling
+    st, S, _pos, _box = _ctx()
+    age = getattr(freshness.sources().get("ibkr_risk"), "max_age", None) or timedelta(minutes=10)
+    return SV.jsonable(falling.build(_macro_getter(S, store_of(st)), exposure.lights(st)["trend"], snapshot.get(st).vol, st.extras.get("risk"),
+                                     st.extras.get("positions"), cfg=S.get("falling"), max_age=age))
 
 
 # ------------------------------------------------------------------ leaders (docs/research/MULTIBAGGERS.md)

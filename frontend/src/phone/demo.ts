@@ -140,7 +140,7 @@ export function demo(): J {
         signal: { setup: i % 2 ? "Pullback to the 20-day" : "Heavy-volume reclaim of the 50-day", one_line: "1.8x volume, holding", spark: Array.from({ length: 30 }, (_, j) => 100 + j * 0.4 + (rnd() - 0.5) * 4) },
         best: { label: i % 2 ? "Bull call spread 45 DTE" : "ZEBRA 60 DTE" } })),
     },
-    dips: dipsDemo(days),
+    dips: dipsDemo(days), falling: fallingDemo(days),
     review: {
       overview: { n: 154, open: 28, win_rate: 0.72, pnl: 10619, curve: Array.from({ length: 120 }, (_, i) => ({ d: iso(new Date(now.getTime() - (120 - i) * 864e5)), v: Math.round(i * 88 + Math.sin(i / 7) * 1400) })) },
       edge: [["A14", 0.18, 79], ["F49", 0.42, 8], ["TimeEdge", -0.12, 20], ["Allantis", 0.05, 15], ["Flyagonal", 0.22, 12]].map(([strategy, expectancy_r, n]) => ({ strategy, expectancy_r, n, win_rate: 0.7, judge: "too few trades to prove" })),
@@ -215,4 +215,18 @@ function dipsDemo(days: string[]) {
     row("SPY", 700, "buy", -5, 6.2, true, { accounts: [{ name: "Main", n: 41, usd: 29400, why: null }, { name: "Super", n: 16, usd: 11500, why: "free cash of $12,000 is the limit" }] }),
     { ...held, trade: { signal: t[36], buy_day: t[37], buy: held.chart.c[37], day: 2, days_left: 8, move_pct: 0.4 }, chart: { ...held.chart, buys: [[t[37], held.chart.c[37]]] } },
     row("IWM", 260, "none", 0, 63, false, {})] };
+}
+
+/** A made-up falling market: the S&P under its average, half a slice held, one put spread to look at. */
+function fallingDemo(days: string[]) {
+  const t = days.slice(-60).filter((_, i) => i % 2 === 0), walk = (step: number, k: number) => t.map((_, i) => Math.round((100 + step * i + Math.sin(i / k) * 2) * 10) / 10), last = days[days.length - 1];
+  const ahead = (n: number) => iso(new Date(Date.now() + n * 864e5)), xs = Array.from({ length: 41 }, (_, i) => 656 + i * 3), at = (x: number, w: number) => Math.round(910 * -1 + 3200 / (1 + Math.exp((x - 710) / w)));
+  return { trend: { side: "below", since: t[5], as_of: last, price: 7287, average: 7322, flips_at: 7395, rsi2: 41 }, cfg: { fund_pct: 10, drift_pct: 25, put_risk_pct: 1 }, book: { as_of: new Date().toISOString(), old: null },
+    slice: { funds: [], chart: { t, lines: [["DBMF", 0.25, 3], ["KMLM", 0.1, 4], ["CTA", 0.35, 5], ["S&P 500", -0.15, 2]].map(([name, a, b]) => ({ name, v: walk(a as number, b as number) })) },
+      accounts: [{ name: "Main", held_usd: 5200, target_usd: 10000, act: "buy", orders: [{ ticker: "KMLM", n: 60, usd: 1500 }, { ticker: "CTA", n: 118, usd: 3300 }] }, { name: "Super", held_usd: 6100, target_usd: 6000, act: "hold", orders: [] }],
+      test: { avg_year_pct: 1.5, worst_fall_pct: -24, years: [{ label: "2008", sp: -38, fund: 7 }, { label: "2018", sp: -6, fund: -7 }, { label: "2022", sp: -20, fund: 20 }] } },
+    put: { state: "only_if_bearish", why: null, plan: { on: "XSP", spot: 728.7, expiry: ahead(44), dte: 44, buy: 727, sell: 695, debit: 9.1, max_loss: 910, cost: 17, priced: "close", priced_at: last, max_gain: 2290, breakeven: 717.9, exit_by: ahead(14), iv_pct: 18, xs,
+      expiry_pnl: xs.map((x) => Math.round(100 * (Math.max(727 - x, 0) - Math.max(695 - x, 0)) - 910)), exit_pnl: xs.map((x) => at(x, 14)) },
+      accounts: [{ name: "Main", n: 1, usd: 910, why: null }, { name: "Super", n: 0, usd: 0, why: "one spread is more than this size" }],
+      test: { n: 246, from: 1991, avg_pct: 0.5, avg_double_cost_pct: -2.8, by: [{ key: "fall", label: "S&P fell over 3%", pct: 88 }, { key: "flat", label: "About flat", pct: 11 }, { key: "rise", label: "S&P rose over 2%", pct: -79 }] } } };
 }

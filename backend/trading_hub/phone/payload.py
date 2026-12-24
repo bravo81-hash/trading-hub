@@ -16,14 +16,14 @@ SCHEMA = 1
 PATHS = ["shell", "freshness", "pnl", "risk", "risk/trades", "risk/plans", "risk/book", "risk/book?days=7", "risk/capital",
          "decision",
          "session/check", "desk/heads", "market/regime", "market/term", "market/readiness", "market/expected",
-         "index/pick", "stocks/held-plans", "stocks/bounce?live=false", "stocks/ideas", "review/journal", "review/scoreboard", "alerts/tradingview",
+         "index/pick", "stocks/held-plans", "stocks/bounce?live=false", "stocks/falling", "stocks/ideas", "review/journal", "review/scoreboard", "alerts/tradingview",
          "market/breadth", "market/cross-asset", "strategies", "review/evidence", "stocks/leaders",
-         "plan", "plan/odds", "story/open", "ahead", "exits", "own-alerts", "risk/stress", "risk/stress/past", "risk/limits"]
+         "plan", "plan/odds", "story/open", "ahead", "exits", "own-alerts", "risk/stress", "risk/stress/past", "risk/exposure", "risk/limits"]
 SLOW = {"review/journal", "review/scoreboard", "stocks/ideas", "market/term", "market/expected", "market/breadth",
         "market/cross-asset", "strategies", "review/evidence"}  # rebuilt hourly
 # Views the hub only has while TWS feeds it; service.keep_last holds their last good reading over a restart.
 TWS_FED = ["risk", "risk/trades", "risk/plans", "risk/book", "risk/book?days=7", "risk/capital", "stocks/held-plans", "pnl",
-           "plan", "plan/odds", "story/open", "ahead", "exits", "risk/stress", "risk/stress/past", "risk/limits"]
+           "plan", "plan/odds", "story/open", "ahead", "exits", "risk/stress", "risk/stress/past", "risk/exposure", "risk/limits"]
 
 # ------------------------------------------------------------------ helpers
 def rnd(x: Any) -> Any:
@@ -490,6 +490,30 @@ def _stress(raw):
             "skipped": [pick(x, "name", "account", "why") for x in s.get("skipped") or []], "past": past}
 
 
+def _exposure(raw):
+    """How long or short the book is at every move, per holding, with one unit of each hedge: the phone does the PC's own sums (hedge.ts)."""
+    x = ok(raw, "risk/exposure")
+    t = x.get("triggers") or {}
+    tr = t.get("trend") or {}
+    return {**pick(x, "why", "status", "spx", "spy", "put_why", "margin", "share_margin", "beta_guessed", "level"), "moves": x.get("moves") or [], "put": x.get("put"),
+            "items": [{**pick(i, "id", "name", "account", "underlying", "beta", "corr"), "pnl": i.get("pnl"), "slope": i.get("slope")} for i in x.get("items") or []],
+            "accounts": [pick(a, "id", "smsf", "nav", "excess") for a in x.get("accounts") or []], "skipped": [pick(s, "name", "account", "why") for s in x.get("skipped") or []],
+            "triggers": {"trend": {**pick(tr, "why", "on", "since", "avg", "line", "back", "px", "asof"), "hist": [[p[0], rnd(p[1]), rnd(p[2])] for p in (tr.get("hist") or [])[::-1][:120:2][::-1]]},
+                         "curve": pick(t.get("curve"), "why", "on", "term", "asof", "src")}}
+
+
+def _falling(raw):
+    """The falling-market tools (stocks/falling.py), to look at only."""
+    x = ok(raw, "stocks/falling")
+    s, p = x.get("slice") or {}, x.get("put") or {}
+    if not x.get("trend"):
+        return None
+    return {"trend": pick(x["trend"], "side", "since", "as_of", "price", "average", "flips_at", "rsi2", "why"), "cfg": pick(x.get("cfg"), "fund_pct", "drift_pct", "put_risk_pct"), "book": pick(x.get("book"), "as_of", "old"),
+            "slice": {"funds": [pick(f, "ticker", "say", "price", "as_of", "year_pct", "why") for f in s.get("funds") or []], "chart": s.get("chart"),
+                      "accounts": [pick(a, "name", "held_usd", "target_usd", "act", "orders", "why") for a in s.get("accounts") or []], "test": s.get("test")},
+            "put": {**pick(p, "state", "why"), "plan": p.get("plan"), "accounts": [pick(a, "name", "n", "usd", "why") for a in p.get("accounts") or []], "test": p.get("test")}}
+
+
 def _limits(raw):
     """His limits, the ones he is trying, and what each open trade adds: the phone does the same sums as the PC's Limits page."""
     x = ok(raw, "risk/limits")
@@ -499,10 +523,10 @@ def _limits(raw):
             "each": [pick(e, "id", "name", "account", "underlying", "strategy", "margin", "bad", "bad_how", "open_ended", "worst", "moves", "guessed") for e in x.get("each") or []]}
 
 
-SECTIONS = {"own_alerts": _own_alerts, "stress": _stress, "limits": _limits, "hub": _hub, "freshness": _freshness, "pnl": _pnl, "risk": _risk, "book": _book, "capital": _capital,
+SECTIONS = {"own_alerts": _own_alerts, "stress": _stress, "exposure": _exposure, "limits": _limits, "hub": _hub, "freshness": _freshness, "pnl": _pnl, "risk": _risk, "book": _book, "capital": _capital,
             "decision": _decision, "session": _session, "heads": _heads, "market": _market, "index": _index,
             "stocks": _stocks, "review": _review, "alerts": _alerts, "breadth": _breadth, "cross": _cross,
-            "strategies": _strategies, "leaders": _leaders, "evidence": _evidence, "dips": _dips}
+            "strategies": _strategies, "leaders": _leaders, "evidence": _evidence, "dips": _dips, "falling": _falling}
 
 
 def shape(raw: dict, inbox: list[dict] | None = None) -> dict:
