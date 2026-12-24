@@ -42,6 +42,9 @@ echo "Installing the hub's parts"
 echo "Building the pages"
 (cd "$ROOT/frontend" && npm ci --no-audit --no-fund --loglevel=error && npm run build >/dev/null)
 
+# Nothing is handed to macOS yet: a hub that started at the next login would make an empty database, and `move in` refuses then.
+if [ "$START" = no ]; then echo "Installed, not started, and not set to start at login."; exit 0; fi
+
 mkdir -p "$AGENTS" "$ROOT/data"
 escape() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
 agent() {   # label, module and its words, seconds between restarts, file for what it says before its own log opens
@@ -69,7 +72,6 @@ agent com.tradinghub.hub "trading_hub serve" 10 hub.out.log
 # staging leaves by itself while staging.enabled is false; macOS then looks again once a minute
 agent com.tradinghub.staging "trading_hub.staging" 60 staging.out.log
 
-if [ "$START" = no ]; then echo "Installed, not started."; exit 0; fi
 "$HERE/restart.sh"
 for _ in $(seq 1 45); do
   if curl -fsS --noproxy '*' "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1; then

@@ -32,6 +32,10 @@ jobs:
         working-directory: backend
       - run: pytest -q
         working-directory: backend
+      - name: Installed without starting, nothing starts at login and there is no database in the way of `move in`
+        run: |
+          launcher/mac/install.sh --no-start
+          test -z "$(ls ~/Library/LaunchAgents/com.tradinghub.* data/trading_hub.db 2>/dev/null)"
       - run: launcher/mac/install.sh
       - name: The page loads, and the hub comes back when it is stopped
         run: |
