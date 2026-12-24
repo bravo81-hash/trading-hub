@@ -93,6 +93,7 @@ export const AREAS: Area[] = [
     { id: "stocks", label: "Stocks", views: [
       v("stocks/ideas", "Ideas", "Stocks that pass the rules, each with its best option structure.", ["ideas", "positions"], ["find"]),
       v("stocks/bounce", "Bounce", "SPY, QQQ and IWM oversold bounce: enter or exit today?", ["closes"], ["market"]),
+      v("stocks/falling", "Falling market", "Three ways to do well when the market falls, and what each did in tests.", ["closes"], ["market", "macro"]),
       v("stocks/screen", "Quick screen", "Trend, IV and setup of every name on your lists.", ["ideas"], ["find"]),
       v("stocks/scanner", "All scanned", "The full table behind Ideas.", ["ideas"], ["find"]),
       v("stocks/structurer", "All structures", "Every option structure priced for the scanned names.", ["ideas"], ["find"]),
@@ -190,7 +191,7 @@ export const KEYS: { key: string; at: string; label: string }[] = [
 const WAS: Record<string, string> = {
   "strategy/how": "playbooks study desk page html app visual lab video", "strategy/compare": "desk compare timing", "strategy/fit": "strategy map router", "strategy/out": "rejected lizard condor 111 112", "model/trade": "what if scenario compare payoff risk profile", "model/find": "optionstrat optimizer target price expect find a trade",
   "today/check": "session check verdict", "today/brief": "session brief desk heads-up", "today/trade": "session manage", "today/new": "session enter", "today/finish": "session wrap",
-  "risk/graph": "risk & p&l", "risk/exposure": "beta weighted delta net long short futures spy protect insurance trigger", "risk/today": "risk & p&l", "stocks/held": "held & rolls", "risk/manage": "held & rolls roll monitor strike expiry breakeven", "market/spy": "readiness size", "index/detail": "a14 f49 fly", "positions/recon": "positions reconciliation",
+  "risk/graph": "risk & p&l", "risk/exposure": "beta weighted delta net long short futures spy protect insurance trigger", "stocks/falling": "bear short side put spread managed futures dbmf kmlm cta crash", "risk/today": "risk & p&l", "stocks/held": "held & rolls", "risk/manage": "held & rolls roll monitor strike expiry breakeven", "market/spy": "readiness size", "index/detail": "a14 f49 fly", "positions/recon": "positions reconciliation",
 };
 
 /** Search the menu by name, area, description or old name: every word typed has to appear somewhere. */

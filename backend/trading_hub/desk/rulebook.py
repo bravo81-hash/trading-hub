@@ -272,7 +272,7 @@ def macro_rules() -> list[dict]:
                                                                      for k, sgn in g["drivers"]) + ".",
                "Standard macro links. Context only: the test found they don't time trades.", who["judgement"], "Ideas → Market → Macro ETFs → Drivers")
             for g in M.GROUPS.values()]
-    return out + bounce_rules()
+    return out + bounce_rules() + falling_rules()
 
 
 def bounce_rules() -> list[dict]:
@@ -292,6 +292,19 @@ def bounce_rules() -> list[dict]:
            "one trade's budget.", "One trade per ETF; a repeat signal while it is open is not an add.",
            "Clusters are one market bet. Sharing the budget caps a bad day across all three; with the 50-day filter it cut growth "
            "as much as drawdown, so it is a safety cap, not an edge.", who, "Ideas → Stocks → Bounce"),
+    ]
+
+
+def falling_rules() -> list[dict]:
+    """The falling-market tools (docs/research/FALLING.md, 25 Dec 2026), read from stocks/falling.py. The MES short is the exposure page's."""
+    from trading_hub.stocks import falling as F
+    C, who, where = F.CFG, "Claude research 25 Dec 2026 (FALLING.md)", "Ideas → Stocks → Falling market"
+    return [
+        _r("Falling market: managed futures slice", f"{C['fund_pct']:g}% of each account in {', '.join(F.FUNDS)}, a third each, in every market "
+           "(stocks.falling.fund_pct).", f"Top up or trim when it is more than {C['drift_pct']:g}% away from its target.", F.FUND_EVIDENCE, who, where),
+        _r("Falling market: bear put spread", "Only when you are bearish yourself, and only while the S&P 500 is under its 200-day average.",
+           f"XSP, about {F.DTE} days out: buy the {100 * F.BUY_DELTA:g}-delta put, sell the {100 * F.SELL_DELTA:g}-delta put. Debit = {C['put_risk_pct']:g}% of the "
+           f"account at most. Out on a profit with RSI(2) under 10, or after {F.HOLD} trading days.", F.PUT_EVIDENCE, who, where),
     ]
 
 

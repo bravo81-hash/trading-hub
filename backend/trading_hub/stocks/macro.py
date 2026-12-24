@@ -102,7 +102,8 @@ INDEX_SECTOR = {"SPY": "US index (S&P 500)", "IWM": "US index (Russell 2000)", "
 def needed(positions: dict | None = None) -> list[str]:
     """Every ticker the Macro view reads (refresh downloads these), plus held shares listed outside the US."""
     held = {y[0] for leg in (positions or {}).get("legs") or [] if (y := yahoo_symbol(leg)) and y[1] != "USD"}
-    return sorted(set(UNIVERSE) | set(DRIVER_SYMBOLS) | set(SECTORS) | held)
+    from .falling import FUNDS   # it imports this module
+    return sorted(set(UNIVERSE) | set(DRIVER_SYMBOLS) | set(SECTORS) | set(FUNDS) | held)
 
 
 def yahoo_symbol(leg: dict) -> tuple[str, str] | None:

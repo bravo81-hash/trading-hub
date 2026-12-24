@@ -642,6 +642,18 @@ async def get_bounce(live: bool = Query(True)) -> dict:
     return SV.jsonable(out)
 
 
+@router.get("/falling")
+def get_falling() -> dict:
+    """G32: the managed futures slice and the bear put spread for a falling market. Reads the exposure page's 200-day light. Advice only."""
+    from trading_hub import snapshot
+    from trading_hub.index.service import store_of
+    from trading_hub.risk import exposure
+    from trading_hub.stocks import falling
+    st, S, _pos, _box = _ctx()
+    return SV.jsonable(falling.build(_macro_getter(S, store_of(st)), exposure.lights(st)["trend"], snapshot.get(st).vol, st.extras.get("risk"),
+                                     st.extras.get("positions"), cfg=S.get("falling")))
+
+
 # ------------------------------------------------------------------ macro & commodities (docs/research/MACRO.md)
 def _macro_getter(S, store):
     from trading_hub.stocks import exits
