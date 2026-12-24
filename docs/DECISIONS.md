@@ -72,3 +72,7 @@ Update the row when he decides; don't add a second one.
 | The fall is measured on weekly account values in the account's own currency | 25 Dec 2026 | Pending. His November reviews suggested US$ | The hub stores no daily exchange rate. A fall inside a week shows when the week's last value does |
 | A looser fall level waits for the next US session, as the other limits do | 25 Dec 2026 | Pending | A tighter one counts at once |
 | The phone app follows the phone's day or night setting until he taps the sun or moon | 25 Dec 2026 | Pending | His tap is remembered on that phone |
+| The index dips (SPY, QQQ, IWM in shares) go into the hub and TradingView | 25 Dec 2026 | **Accepted** 25 Dec 2026 ("Sure, do it") | Advice only: he places the orders in TWS himself |
+| Dip size: 20% of the account per ETF, 40% with the strict signal, both halved for the first 20 trades | 25 Dec 2026 | Pending. My default from the test | He switches the halving off in System → Settings |
+| The strict signal restarts the dip trade's ten days | 25 Dec 2026 | Pending. Simplest rule that keeps the tested result | One position per ETF with one clock |
+| Index dips are on by default among the phone alerts, inside his alert hours | 25 Dec 2026 | Pending | Only when alerts are on. Never sent after the open the order is for |

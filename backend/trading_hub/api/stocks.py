@@ -605,11 +605,12 @@ def _bounce_iv(S, store):
 @router.get("/bounce")
 async def get_bounce(live: bool = Query(True)) -> dict:
     """Triple oversold bounce on SPY/QQQ/IWM: today's four tests, the open virtual trade, and a model-priced call debit
-    spread. With TWS connected the forming daily bar is added (decide in the last hour). Advice only."""
+    spread. With TWS connected the forming daily bar is added (decide in the last hour). `dips` is the plain dip in shares,
+    decided on the last finished bar for the next open (stocks/dips.py). Advice only."""
     import pandas as pd
 
     from trading_hub.index.service import store_of
-    from trading_hub.stocks import bounce, macro
+    from trading_hub.stocks import bounce, dips, macro
     st, S, _pos, _box = _ctx()
     store = store_of(st)
     base = _macro_getter(S, store)
@@ -621,17 +622,17 @@ async def get_bounce(live: bool = Query(True)) -> dict:
             if df is None or not len(df):
                 continue
             try:
-                bar = await D.tws_latest_daily(tws.ib, t)
+                bars = await D.tws_recent_daily(tws.ib, t, days=15)
             except Exception as e:  # noqa: BLE001 - shown, never hidden
                 notes.append(f"{t}: TWS bar not read ({type(e).__name__})")
                 continue
-            if bar and pd.Timestamp(bar["date"]) >= df.index[-1]:
-                row = pd.DataFrame({"Open": [bar["open"]], "High": [bar["high"]], "Low": [bar["low"]],
-                                    "Close": [bar["close"]], "Volume": [bar["volume"]]}, index=[pd.Timestamp(bar["date"])])
-                # Same date: the saved row is an earlier partial bar from Yahoo (a refresh during the session), so
-                # TWS's forming bar replaces it rather than being dropped.
-                base_df = df.iloc[:-1] if pd.Timestamp(bar["date"]) == df.index[-1] else df
-                frames[t] = pd.concat([base_df, row])
+            # Every bar from the newest saved one on: that one may be an earlier partial bar from Yahoo (a refresh during
+            # the session), and a hub that was off for days must not get today's bar behind a gap (25 Dec 2026).
+            new = [b for b in bars if pd.Timestamp(b["date"]) >= df.index[-1]]
+            if new:
+                rows = pd.DataFrame([{"Open": b["open"], "High": b["high"], "Low": b["low"], "Close": b["close"], "Volume": b["volume"]} for b in new],
+                                    index=[pd.Timestamp(b["date"]) for b in new])
+                frames[t] = pd.concat([df[df.index < rows.index[0]], rows])
                 live_set.add(t)
     elif live:
         notes.append("TWS not connected: decided on the last saved close, not today's forming bar")
@@ -639,6 +640,7 @@ async def get_bounce(live: bool = Query(True)) -> dict:
     out = bounce.build(frames.get, _bounce_iv(S, store), nav_usd=macro.nav_usd(st.extras.get("risk")),
                        risk_pct=float(cfg.get("risk_pct", 3.0)), live=live_set)
     out["notes"] = notes
+    out["dips"] = dips.build(frames.get, st.extras.get("risk"), size=dips.size_cfg(cfg))
     return SV.jsonable(out)
 
 

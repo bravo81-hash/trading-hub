@@ -1,0 +1,91 @@
+//@version=6
+// Index Dip Buy (hub): mirror of trading-hub's Bounce > "Every dip" (G30, docs/research/DIPS.md). Look-only; the hub wins where they differ.
+//   Buy   close above the 200-day, 50-day higher than 10 sessions ago, RSI(2) below 10: buy shares at the next US open.
+//   Add   the strict bounce fires too (%B under 0.10 and Stochastic %K(14,3) under 20): buy the same again, the ten days start again.
+//   Sell  RSI(2) closes above 70, or ten trading days are up: sell at the next open. No stop.
+// Use a DAILY chart of SPY. One alert, "Any alert() function call", speaks once after the US close and only when there is something to do.
+indicator("Index Dip Buy (hub)", shorttitle="HubDips", overlay=true)
+
+half  = input.bool(true, "Half size (first 20 trades)")
+base  = input.float(20, "Percent of the account per ETF", minval=1, maxval=100)
+twicePct = input.float(40, "Percent when the strict signal fires too", minval=1, maxval=100)
+symA  = input.symbol("AMEX:SPY", "ETF 1")
+symB  = input.symbol("NASDAQ:QQQ", "ETF 2")
+symC  = input.symbol("AMEX:IWM", "ETF 3")
+
+// 0 nothing, 1 buy, 2 add, 3 sell, 4 holding
+walk() =>
+    r = ta.rsi(close, 2)
+    trend = close > ta.sma(close, 200)
+    fifty = ta.sma(close, 50)
+    rising = fifty > fifty[10]
+    mid = ta.sma(close, 20)
+    dev = 2 * ta.stdev(close, 20)
+    pctB = dev > 0 ? (close - (mid - dev)) / (2 * dev) : na
+    k = ta.sma(ta.stoch(close, high, low, 14), 3)
+    dip = trend and rising and r < 10
+    strict = dip and pctB < 0.10 and k < 20
+    var bool on = false
+    var bool doubled = false
+    var int since = 0
+    int act = 0
+    if not on
+        if dip
+            on := true
+            doubled := strict
+            since := bar_index
+            act := 1
+    else if r > 70
+        on := false
+        act := 3
+    else if strict and not doubled
+        doubled := true
+        since := bar_index
+        act := 2
+    else if bar_index - since >= 10
+        on := false
+        act := 3
+    else
+        act := 4
+    [act, on ? 10 - (bar_index - since) : 0, r, trend, rising, doubled]
+
+adj(s) => ticker.modify(s, session.regular, adjustment.dividends)
+[aAct, aLeft, aRsi, aUp, aRise, aTwo] = request.security(adj(symA), "D", walk())
+[bAct, bLeft, bRsi, bUp, bRise, bTwo] = request.security(adj(symB), "D", walk())
+[cAct, cLeft, cRsi, cUp, cRise, cTwo] = request.security(adj(symC), "D", walk())
+[act, left, r2, up, rise, two] = walk()
+
+daily = timeframe.isdaily and timeframe.multiplier == 1
+plot(ta.sma(close, 200), "200-day", color=color.orange, linewidth=2)
+plot(ta.sma(close, 50), "50-day", color=color.new(color.green, 30))
+plotshape(daily and act == 1, "Buy at the next open", shape.triangleup, location.belowbar, color.green, size=size.small)
+plotshape(daily and act == 2, "Buy the second half", shape.triangleup, location.belowbar, color.teal, size=size.small)
+plotshape(daily and act == 3, "Sell at the next open", shape.triangledown, location.abovebar, color.orange, size=size.small)
+
+f = half ? 0.5 : 1.0
+pct(x) => str.tostring(x * f, "#.#") + "%"
+nm(s) => syminfo.ticker(s)
+order(int a, bool d) => a == 1 ? "BUY " + pct(d ? twicePct : base) : a == 2 ? "BUY " + pct(twicePct - base) + " more" : a == 3 ? "SELL all" : ""
+say(int a, bool d, string s) => a >= 1 and a <= 3 ? nm(s) + ": " + order(a, d) + " at the next US open. " : ""
+msg = say(aAct, aTwo, symA) + say(bAct, bTwo, symB) + say(cAct, cTwo, symC)
+if daily and barstate.isconfirmed and str.length(msg) > 0
+    alert(msg, alert.freq_once_per_bar_close)
+
+word(int a, bool d, int n) => na(a) ? "n/a" : a == 0 ? "no dip" : a == 4 ? "hold, " + str.tostring(n) + "d left" : order(a, d)
+tone(int a) => a == 1 or a == 2 ? color.new(color.green, 55) : a == 3 ? color.new(color.orange, 55) : a == 4 ? color.new(color.blue, 65) : color.new(color.gray, 75)
+trendWord(bool u, bool q) => u and q ? "up" : u ? "50-day falling" : "below 200-day"
+
+var table t = table.new(position.top_right, 4, 5, border_width=1, bgcolor=color.new(color.black, 80))
+row(int i, string s, int a, bool d, int n, float r, bool u, bool q) =>
+    table.cell(t, 0, i, nm(s), text_color=color.white)
+    table.cell(t, 1, i, na(r) ? "n/a" : trendWord(u, q), text_color=color.white)
+    table.cell(t, 2, i, na(r) ? "n/a" : str.tostring(r, "0.0"), text_color=color.white)
+    table.cell(t, 3, i, word(a, d, n), text_color=color.white, bgcolor=tone(a))
+if barstate.islast
+    table.cell(t, 0, 0, "Dips", text_color=color.white)
+    table.cell(t, 1, 0, "Trend", text_color=color.white)
+    table.cell(t, 2, 0, "RSI(2)", text_color=color.white)
+    table.cell(t, 3, 0, daily ? (barstate.isconfirmed ? "Next open" : "If it closed now") : "Use a daily chart", text_color=color.white)
+    row(1, symA, aAct, aTwo, aLeft, aRsi, aUp, aRise)
+    row(2, symB, bAct, bTwo, bLeft, bRsi, bUp, bRise)
+    row(3, symC, cAct, cTwo, cLeft, cRsi, cUp, cRise)

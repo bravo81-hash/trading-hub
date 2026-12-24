@@ -98,3 +98,4 @@ signal days (2024-26). TradingView's Strategy Tester trades shares, not the spre
 - TradingView: "Triple Oversold Bounce (BB + RSI2 + Stoch)" v5 in Bhavik's account runs the same rule (strict/loose
   switch, rising 50-day switch on by default, SPY/QQQ/IWM scanner, time-gated alerts). Its signals matched the research
   code bar for bar. `stocks.bounce` rules `use_slope: false` in the hub gives the v4 rule.
+- The plain dip (trend + RSI(2) only) in shares, for one look a day after the close: [DIPS.md](DIPS.md).
