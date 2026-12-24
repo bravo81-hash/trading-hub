@@ -11,7 +11,7 @@ from fastapi.responses import PlainTextResponse
 
 from trading_hub import state
 from trading_hub.core import calendar, clock, security
-from trading_hub.core.tws import answer
+from trading_hub.core.tws import answer, nap
 from trading_hub.positions import import_store, report_in, service, settlement, snapshots, structures
 
 log = logging.getLogger(__name__)
@@ -84,7 +84,7 @@ async def loop() -> None:
             pass
         except Exception:  # noqa: BLE001
             log.exception("positions cycle failed")
-        await asyncio.sleep(CYCLE_S)
+        await nap(CYCLE_S)
 
 
 @router.get("")

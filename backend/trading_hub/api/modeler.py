@@ -352,10 +352,12 @@ async def post_find(body: dict = Body(...)) -> dict:
     if C.is_index(t):           # a stock is only asked about the account's limits; an index strategy has its own verdict, where the hub trades it
         keys &= set(S.INDEX)
     aside = await asyncio.to_thread(_aside, st, t, sorted(keys), body.get("account"))
+    head = _head(st, chain, now)
     for r in out["rows"].values():
+        r["late"] = r["late"] if head["source"] == "tws" and head["open_market"] else None      # Yahoo and a shut market are said at the top
         r["card"], r["aside"] = r["card"] and not C.is_index(t), aside.get(r["key"])
         r["events"] = _in_life(st, chain, r["legs"], today)
-    return SV.jsonable({"status": "ok", "demo": bool(book.get("demo")), "head": _head(st, chain, now), **out})
+    return SV.jsonable({"status": "ok", "demo": bool(book.get("demo")), "head": head, **out})
 
 
 async def repairs_of(st, book: dict, base: dict, now: datetime) -> tuple[dict | None, list[dict], str | None]:
