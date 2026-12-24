@@ -172,6 +172,9 @@ export function demo(): J {
       trades: Array.from({ length: 21 }, (_, i) => { const w = rnd() > 0.3; return { date: days[i * 5], strategy: "TimeEdge", win: w, ret_pct: w ? 3 + rnd() * 8 : -6 - rnd() * 10, vix_vix3m: w ? 0.83 + rnd() * 0.06 : 0.78 + rnd() * 0.06, vix9d_vix: 0.8 + rnd() * 0.15, vix: 14 + rnd() * 5, vvix: 85 + rnd() * 15 }; }),
     },
     inbox: [],
+    push: { cfg: { on: true, from: "06:00", to: "22:00", target: true, stop: true, date: true, changed: null }, known: [], recent: [
+      { trade: "Main:221", grp: "stop", title: "Demo fly: stop reached", text: "−$640 now, −$600 is the line", at: new Date(Date.now() - 5 * 3600e3).toISOString(), sent: new Date(Date.now() - 5 * 3600e3).toISOString(), cleared: null },
+      { trade: "Main:240", grp: "target", title: "Demo calendar: take profit", text: "+$310 now, +$300 is the line", at: new Date(Date.now() - 30 * 3600e3).toISOString(), sent: new Date(Date.now() - 27 * 3600e3).toISOString(), cleared: null }] },
   };
 }
 

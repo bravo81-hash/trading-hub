@@ -17,6 +17,7 @@ MULT = 100
 YEAR_S = 365 * 86400.0
 DAY = timedelta(days=1)
 AM_ROOTS = {"SPX", "RUT", "NDX"}  # from: od desk/risk.py:26 (standard monthlies settle at the open)
+REF_DAYS = 30.0  # a volatility shift is in points of 30-day volatility
 RUT_BETA = 1.2  # from: od desk/risk.py:415 (the Risk grid's default)
 
 
@@ -152,6 +153,23 @@ def prep(t: dict, now: datetime) -> dict:
     t["entry_dte"] = (_etday(t["first_exp"]) - _etday(opened)).days if opened else None
     t["beta"] = t.get("beta") or (RUT_BETA if t.get("underlying") == "RUT" else 1.0)
     return t
+
+
+def reach(left_s: float) -> float:
+    """How much of a change in 30-day volatility an option with `left_s` seconds to go feels: all of it up to 30 days, then less by the
+    square root of time (120 days: half). A rule of thumb, not measured."""
+    return min(1.0, math.sqrt(REF_DAYS * 86400 / max(left_s, 86400)))
+
+
+def shifted(legs: list[dict], dv: float, now: datetime) -> list[dict]:
+    """The legs with their volatility moved by `dv` points of 30-day volatility, each by its own `reach`."""
+    return [{**lg, "vol": max(0.01, lg["vol"] + dv * reach(lg["exp_at"].timestamp() - now.timestamp()))} for lg in legs] if dv else legs
+
+
+def shift_by_expiry(legs: list[dict], dv: float, now: datetime) -> list[dict]:
+    """What a volatility slider really adds, in points, expiry by expiry: [{expiry, pts}], nearest first."""
+    far = {lg["expiry"]: lg["exp_at"].timestamp() - now.timestamp() for lg in legs}
+    return [{"expiry": e, "pts": round(100 * dv * reach(s), 1)} for e, s in sorted(far.items())] if dv else []
 
 
 def value(t: dict, spot: float, at: datetime, dv: float = 0.0, legs: list | None = None) -> float:

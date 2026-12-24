@@ -35,6 +35,8 @@ export const AREAS: Area[] = [
       v("risk/calendar", "Trade plans", "Every open trade on one calendar: what to do today, what comes next and when to be out.", TRADES, ["held"]),
       v("risk/graph", "Risk graphs", "One open trade at a time: its payoff today, on the way and at expiry.", TRADES),
       v("risk/plans", "Exit plans", "Every open trade's target, stop and time exit, and what to do now.", TRADES),
+      v("risk/exits", "Exit orders", "Which open trades have a closing order waiting in TWS, and what it would leave.", TRADES, ["held"]),
+      v("risk/range", "Best and worst", "How high and how low each open trade has been, and how much of its best is left.", TRADES, ["held"]),
       v("risk/spreads", "Time spreads", "Front against back IV of each calendar and diagonal since you opened it.", TRADES),
     ] },
     { id: "risk", label: "Risk", views: [
@@ -73,6 +75,7 @@ export const AREAS: Area[] = [
   { id: "ideas", label: "Ideas", key: "i", say: "What you could trade, and the market behind it.", groups: [
     { id: "model", label: "Modeler", views: [
       v("model/trade", "Modeler", "Any ticker, priced from TWS: build a trade, compare up to four, send one to Stage.", ["positions", "verdict"]),
+      v("model/find", "Trade finder", "Say where you expect a price, by when and what you'd risk: the trades that fit, best first.", ["verdict"]),
     ] },
     { id: "strategies", label: "Strategies", views: [
       v("strategy/how", "How each works", "One strategy at a time: its picture, when to use it, how it goes wrong, its plan and its test."),
@@ -128,6 +131,7 @@ export const AREAS: Area[] = [
       v("system/sources", "Data sources", "Every source, its date and its last error."),
       v("system/settings", "Settings", "Accounts, limits and what the hub does by itself."),
       v("system/phone", "Phone", "Pair the phone and read its notes."),
+      v("system/alerts", "Phone alerts", "When the hub may write to your phone, and about what."),
       v("system/sharing", "Sharing", "The e-mail report and the offline file."),
       v("system/guide", "Guide", "What each screen is for and the daily routine."),
     ] },
@@ -182,7 +186,7 @@ export const KEYS: { key: string; at: string; label: string }[] = [
 
 // The names these pages had before 23 Dec 2026: he may still type them.
 const WAS: Record<string, string> = {
-  "strategy/how": "playbooks study desk page html app visual lab video", "strategy/compare": "desk compare timing", "strategy/fit": "strategy map router", "strategy/out": "rejected lizard condor 111 112", "model/trade": "what if scenario compare payoff risk profile",
+  "strategy/how": "playbooks study desk page html app visual lab video", "strategy/compare": "desk compare timing", "strategy/fit": "strategy map router", "strategy/out": "rejected lizard condor 111 112", "model/trade": "what if scenario compare payoff risk profile", "model/find": "optionstrat optimizer target price expect find a trade",
   "today/check": "session check verdict", "today/brief": "session brief desk heads-up", "today/trade": "session manage", "today/new": "session enter", "today/finish": "session wrap",
   "risk/graph": "risk & p&l", "risk/today": "risk & p&l", "stocks/held": "held & rolls", "risk/manage": "held & rolls roll monitor strike expiry breakeven", "market/spy": "readiness size", "index/detail": "a14 f49 fly", "positions/recon": "positions reconciliation",
 };

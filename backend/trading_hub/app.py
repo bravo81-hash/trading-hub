@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 from trading_hub import config, state
 from trading_hub.api import alerts as alerts_api
 from trading_hub.api import desk as desk_api
+from trading_hub.api import exits as exits_api
 from trading_hub.api import index as index_api
 from trading_hub.api import manage as manage_api
 from trading_hub.api import modeler as modeler_api
@@ -62,6 +63,7 @@ async def lifespan(_: FastAPI):
               loop.create_task(index_api.auto_loop()),  # live Index board in market hours
               loop.create_task(signals_loop.loop(st)),  # I6 signal and fill log
               loop.create_task(phone_api.service.loop()),  # phone companion sync (off until set up)
+              loop.create_task(phone_api.alerts.loop()),  # phone alerts at target, stop and exit date (off until he turns them on)
               loop.create_task(ahead_api.loop())]  # ideas worked out ahead, for the phone
     if st.tws:  # surface recorder (E2, 15:40 ET) only runs when TWS is enabled
         cycles.append(loop.create_task(market_service.recorder_loop(st)))
@@ -83,6 +85,7 @@ app.include_router(review_api.router)
 app.include_router(risk_trades_api.router)  # C3 Risk trades
 app.include_router(manage_api.router)  # 24 Dec 2026: hold, roll or close one open trade
 app.include_router(plan_api.router)  # 24 Dec 2026: every trade's plan, before and while it is on
+app.include_router(exits_api.router)  # 24 Dec 2026: the orders waiting in TWS beside each open trade, read only
 app.include_router(modeler_api.router)  # 24 Dec 2026: any ticker, trades side by side
 app.include_router(ahead_api.router)  # 24 Dec 2026: ideas for the phone, worked out before the last hour
 app.include_router(story_api.router)  # 24 Dec 2026: what happened to a trade, replayed, and why it made or lost money

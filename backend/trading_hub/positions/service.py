@@ -16,6 +16,7 @@ from typing import Any
 from trading_hub.core import clock
 
 from . import canonical, fill_history, flex_export, import_store, naming_check, one_reader, reconcile, settlement, snapshots, structures, tv_list
+from . import orders as open_orders
 
 log = logging.getLogger(__name__)
 
@@ -174,6 +175,7 @@ async def run_cycle(ib: Any, settings: dict, kv: Kv, prints: settlement.PrintCac
         "one": None,
         "one_error": one_error,
         "recon": None,
+        "orders": await open_orders.read(ib, raw["legs"], aliases) if ib is not None else {"status": "missing", "why": "TWS is not connected", "orders": []},
         "naming": [],
         "held": structures.aggregate(structures.rows_from_legs(ibkr["legs"])),
     }

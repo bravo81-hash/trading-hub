@@ -81,7 +81,7 @@ def close_at(t: dict, pct) -> dict | None:
     now_px = sum(lg["qty"] * MULT * lg["mid"] for lg in t["legs"]) / (g * MULT) if t.get("marked") else None
     legs = sorted(t["legs"], key=lambda lg: (lg["exp_at"], -lg["strike"]))
     multi = len({lg["exp_at"] for lg in legs}) > 1
-    ratio = ", ".join(f"{'+' if lg['qty'] / g > 0 else ''}{lg['qty'] / g:g} {lg['strike']:.0f}{lg['right']}"
+    ratio = ", ".join(f"{'+' if lg['qty'] / g > 0 else ''}{lg['qty'] / g:g} {lg['strike']:g}{lg['right']}"
                       + (f" {lg['exp_at']:%d %b}" if multi else "") for lg in legs)
     shape = " ".join(f"{'+' if lg['qty'] > 0 else '−'}{abs(lg['qty'] / g):g}" for lg in legs)
     return {"side": "Sell" if sell else "Buy", "px": round(px, 2), "units": g, "ratio": ratio, "shape": shape,

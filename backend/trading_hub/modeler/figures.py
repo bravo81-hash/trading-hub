@@ -7,6 +7,7 @@ Everything after today is the hub's model (Black-Scholes, volatility unchanged u
 """
 from __future__ import annotations
 
+import copy
 import math
 from datetime import datetime, timedelta
 
@@ -31,11 +32,17 @@ class Part:
         self.cost = sum(x["qty"] * M.MULT * x["open_price"] for x in legs)
         self.gap = self.cost - self.model0 if fade else 0.0
 
-    def pnl(self, s: float, at: datetime, dv: float = 0.0) -> float:
+    def at_vol(self, dv: float) -> Part:
+        """The same part with volatility moved by `dv` points of 30-day volatility; longer options move less. Today's price stays the one paid."""
+        p = copy.copy(self)
+        p.legs = M.shifted(self.legs, dv, self.now)
+        return p
+
+    def pnl(self, s: float, at: datetime) -> float:
         if not self.fade:
-            return self.base + M.value({"legs": self.legs}, s, at, dv) - self.model0
+            return self.base + M.value({"legs": self.legs}, s, at) - self.model0
         left = max((self.first.timestamp() - at.timestamp()) / max(self.first.timestamp() - self.now.timestamp(), 1.0), 0.0)
-        return M.value({"legs": self.legs}, s, at, dv) + self.gap * left - self.cost
+        return M.value({"legs": self.legs}, s, at) + self.gap * left - self.cost
 
     def closed(self, s: float) -> float:
         """At its own first expiry."""
@@ -121,7 +128,8 @@ def graph(tid: str, parts: list[Part], end: datetime, spot: float, now: datetime
     It opens on -rng..+rng and runs on past it, for zooming out. `strikes`: of every view drawn beside this one, so all share their prices."""
     xs = G.axis(rng, rng, {k / spot - 1 for k in (*strikes, *(x["strike"] for p in parts for x in p.legs))})
     levels = [spot * (1 + x) for x in xs]
-    line = lambda at: [sum(p.pnl(s, at, dv) for p in parts) for s in levels]  # noqa: E731
+    moved = [p.at_vol(dv) for p in parts]
+    line = lambda at: [sum(p.pnl(s, at) for p in moved) for s in levels]  # noqa: E731
     worst = lambda ys: {"pnl": min(ys), "move": xs[ys.index(min(ys))]}  # noqa: E731
     left = max((end - now).total_seconds() / 86400, 0.0)
     steps = []
@@ -132,9 +140,9 @@ def graph(tid: str, parts: list[Part], end: datetime, spot: float, now: datetime
     curves = {"today": line(now), "dated": line(at), "expiry": steps[-1]["ys"]}
     legs = net([x for p in parts for x in p.legs])
     return {"id": tid, "status": "ok", "model": True, "xs": xs, "levels": levels, "view": [spot * (1 - rng), spot * (1 + rng)], "spot": spot, "steps": steps, **curves, "worst": {k: worst(v) for k, v in curves.items()},
-            "at": at.isoformat(), "greeks": greeks(parts, spot, now),
+            "at": at.isoformat(), **({"vol_shift": M.shift_by_expiry(legs, dv, now)} if dv else {}), "greeks": greeks(parts, spot, now),
             "trade": {"id": tid, **label, "spot": spot, "margin": None, "pnl_now": sum(p.pnl(spot, now) for p in parts), "first_exp": end.isoformat(), "legs": [
-                {"qty": x["qty"], "strike": x["strike"], "right": x["right"], "expiry": x["expiry"]} for x in legs]}}
+                {"qty": x["qty"], "strike": x["strike"], "right": x["right"], "expiry": x["expiry"], "vol": x["vol"], "exp_at": x["exp_at"].isoformat()} for x in legs]}}
 
 
 def greeks(parts: list[Part], spot: float, now: datetime) -> dict:
@@ -148,11 +156,11 @@ def table(parts: list[Part], end: datetime, spot: float, now: datetime, step: fl
     """P&L by price (down) and date (across): eleven prices, `step` of the price apart, and up to six dates."""
     left = max((end - now).total_seconds() / 86400, 0.0)
     days = sorted({round(left * i / 5) for i in range(5)})
-    at = [min(now + timedelta(days=d), end) for d in days] + [end]
+    at, moved = [min(now + timedelta(days=d), end) for d in days] + [end], [p.at_vol(dv) for p in parts]
     moves = [round(step * i, 6) for i in range(5, -6, -1)]
     return {"moves": moves, "prices": [round(spot * (1 + m), 2) for m in moves],
             "dates": [clock.us_date(x).isoformat() for x in at], "days": [*days, None],
-            "cells": [[round(sum(p.pnl(spot * (1 + m), x, dv) for p in parts)) for x in at] for m in moves]}
+            "cells": [[round(sum(p.pnl(spot * (1 + m), x) for p in moved)) for x in at] for m in moves]}
 
 
 def reach(chain: dict, scenarios: list[list[dict]], end: datetime, now: datetime) -> float:

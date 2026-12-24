@@ -30,9 +30,10 @@ export function Compose({ draft, onSend, demo }: { draft: Draft; onSend: (n: { k
 
 export function NoteList({ d, queued, sent }: { d: J; queued: Note[]; sent: Note[] }) {
   const onPc = new Map(arr(d?.inbox).map((n) => [n.id, n]));
+  const real = (n: Note) => n.kind !== "alerts";      // his alert switches travel like a note but are none
   const rows = [
-    ...queued.map((n) => ({ ...n, st: "Waiting to send", t: "warn" })),
-    ...sent.filter((n) => !onPc.has(n.id)).map((n) => ({ ...n, st: "Sent · PC hasn't read it yet", t: "n" })),
+    ...queued.filter(real).map((n) => ({ ...n, st: "Waiting to send", t: "warn" })),
+    ...sent.filter((n) => real(n) && !onPc.has(n.id)).map((n) => ({ ...n, st: "Sent · PC hasn't read it yet", t: "n" })),
     ...arr(d?.inbox).map((n) => ({ ...n, st: n.done_at ? "Done on the PC" : "On the PC", t: n.done_at ? "ok" : "review" })),
   ].sort((a, b) => String(b.created).localeCompare(String(a.created)));
   const [f, setF] = useState<"open" | "all">("open");

@@ -21,6 +21,7 @@ export function LifeChart({ s, at, go }: { s: StoryData; at: number; go: (i: num
     const lo = Math.min(...prices), hi = Math.max(...prices), pad = Math.max(hi - lo, hi * 0.03);
     const near = ks.map((k) => k.strike).filter((k) => k > lo - 1.6 * pad && k < hi + 1.6 * pad);
     const steps = s.steps.map((x) => ({ x, i: dayOf(days, x.date) }));
+    const edges = !s.range || days.length < 3 ? [] : ([["best", "--green"], ["worst", "--red"]] as const).map(([k, col]) => { const e = s.range![k]; return { name: k, symbolSize: 9, coord: [dayOf(days, e.date), e.usd], itemStyle: { color: tok(col), borderColor: tok("--panel"), borderWidth: 1.5 } }; });
     return {
       animation: false,
       grid: [{ left: 52, right: 12, top: 24, height: "52%" }, { left: 52, right: 12, bottom: 22, height: "33%" }],
@@ -40,7 +41,7 @@ export function LifeChart({ s, at, go }: { s: StoryData; at: number; go: (i: num
           markPoint: { symbol: "circle", symbolSize: 1, animation: false, silent: true, data: [{ name: "strike", coord: [k.from, k.strike], label: { show: true, position: "insideBottomLeft" as const, offset: [4, -4] as [number, number], formatter: `${k.qty > 0 ? "+" : "−"}${Math.abs(k.qty)} ${num(k.strike)}${k.right}`, color: tok(k.short ? "--red" : "--blue"), backgroundColor: tok("--panel"), padding: [1, 3], borderRadius: 3, fontSize: 10.5 } }] } })),
         { name: "P&L", type: "line", xAxisIndex: 1, yAxisIndex: 1, data: days.map((d) => d.pnl), lineStyle: { color: tok("--violet"), width: 2 }, itemStyle: { color: tok("--violet") }, areaStyle: { color: tok("--violet"), opacity: 0.13 },
           markLine: { symbol: "none", silent: true, animation: false, data: [{ yAxis: 0, ...zeroLine() }] },
-          markPoint: { symbol: "circle", symbolSize: 5, animation: false, silent: true, label: { show: false }, itemStyle: { color: tok("--green") }, data: days.flatMap((d, i) => (d.src === "kept" && d.pnl != null ? [{ name: "recorded", coord: [i, d.pnl] }] : [])) } },
+          markPoint: { symbol: "circle", symbolSize: 5, animation: false, silent: true, label: { show: false }, itemStyle: { color: tok("--green") }, data: [...days.flatMap((d, i) => (d.src === "kept" && d.pnl != null ? [{ name: "recorded", coord: [i, d.pnl] }] : [])), ...edges] } },
       ],
     };
   }, [s]);   // eslint-disable-line react-hooks/exhaustive-deps

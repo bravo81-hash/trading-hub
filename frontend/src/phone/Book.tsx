@@ -9,7 +9,7 @@ import { LimitsNow, PastDays, Stress } from "./Stress";
 import { planOf, TradeDetail } from "./Trade";
 import { Bullet, Card, Chip, CloseNote, Dot, MISSING, Paged, Pills, Sheet, Stat, useSub } from "./ui";
 
-type P = { d: J; wide: boolean; flagged: Set<string>; onNote: (ref: string, kind?: "note" | "flag") => void };
+type P = { d: J; wide: boolean; flagged: Set<string>; open?: string | null; onNote: (ref: string, kind?: "note" | "flag") => void };
 
 function TradeRow({ t, sel, flag, onClick }: { t: J; sel: boolean; flag: boolean; onClick: () => void }) {
   const p = obj(t.plan), w = t.whole && isNum(t.margin) && t.margin > 0 ? moneyLine(planOf(t.whole), t.pnl_now ?? null) : null;
@@ -30,10 +30,10 @@ function TradeRow({ t, sel, flag, onClick }: { t: J; sel: boolean; flag: boolean
   );
 }
 
-function Trades({ d, wide, onNote, flagged }: P) {
+function Trades({ d, wide, onNote, flagged, open }: P) {
   const ts = arr(d.trades);
   const [acct, setAcct] = useState("All");
-  const [sel, setSel] = useState<string | null>(wide && ts[0] ? ts[0].id : null);
+  const [sel, setSel] = useState<string | null>(open && ts.some((t) => t.id === open) ? open : wide && ts[0] ? ts[0].id : null);
   const accts = ["All", ...new Set(ts.map((t) => t.account).filter(Boolean))];
   const shown = ts.filter((t) => acct === "All" || t.account === acct)
     .sort((a, b) => (a.plan?.pri ?? 9) - (b.plan?.pri ?? 9) || (a.total_pct ?? 0) - (b.total_pct ?? 0));

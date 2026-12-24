@@ -367,12 +367,12 @@ def _day_warning(snap: Snapshot, account: str | None) -> dict | None:
             "text": f"Today reads {v.get('label')}. {str(v.get('why') or '').rstrip('.')}."}
 
 
-def entry_warning(st, source: str, symbol: str, strategy: str | None, account: str | None = None) -> dict | None:
+def entry_warning(st, source: str, symbol: str, strategy: str | None, account: str | None = None, snap=None) -> dict | None:
     """What to say beside Send to Stage and on the ticket when the shared verdict is against this NEW trade:
     {level: "stand_aside" | "unknown", text}, or None when it is fine. 22 Dec 2026, his choice: warn, never refuse.
-    A verdict that can't be read is said so, never taken as fine."""
+    A verdict that can't be read is said so, never taken as fine. `snap`: the snapshot already read, when several are asked at once."""
     try:
-        snap = get(st)
+        snap = snap or get(st)
         if source == "stocks":
             return _limits_warning(snap, account)
         fam = next((f for f in (*snap.families, *snap.paused) if f.get("family") == ENTRY_FAMILY.get(str(strategy))), None)

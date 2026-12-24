@@ -10,29 +10,30 @@ import { useHub } from "../../shell/context";
 import { SendToStage } from "../index/send";
 import { combosFor, sourceOf } from "../index/stage";
 import { Graph } from "../risk/trades/TradeGraph";
+import { SHIFT_TIP, ShiftNote } from "../risk/trades/common";
 import { DraftPlan } from "../plan/Draft";
 import type { Own } from "../plan/logic";
+import { Facts0, read, slotKey, write } from "./bits";
 import { Curves, Heat, type Curve, type When } from "./Curves";
 import { Ideas, Ladder, LegEditor, Start } from "./Legs";
+import Finder from "./Find";
+import { Handles, type Drag } from "./Handles";
 import { LookChart } from "./Look";
-import { addLeg, alive, best, COLOR, deltaFlip, FIX, flipText, freeSlot, legWords, lotsThatFit, MAX, netLegs, restore, SLOTS, ticketsOf, type Base, type Facts, type Figures, type Head, type Held, type Idea, type Leg, type Look, type MenuItem, type Opened, type Result, type Scenario } from "./logic";
+import { addLeg, alive, best, COLOR, deltaFlip, FIX, flipText, freeSlot, legWords, lotsThatFit, MAX, netLegs, restore, SLOTS, strikesOf, ticketsOf, type Base, type Facts, type Figures, type Head, type Held, type Idea, type Leg, type Look, type MenuItem, type Opened, type Result, type Scenario } from "./logic";
 
-const SOURCE = { tws: "TWS", yahoo: "Yahoo, about 15 min late", demo: "demo prices" };
 const RECHECK_MS = 60_000, WAIT_MS = 220;
-const read = (k: string): unknown => { try { return JSON.parse(localStorage.getItem(k) ?? "null"); } catch { return null; } };
-const write = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window */ } };
-const slotKey = (t: string, base: string | null) => `hub.model.${t}${base ? `.${base}` : ""}`;
 type Left = "ideas" | "start" | "legs" | "chain";
 /** One trade's plan values follow its legs: another strike is another plan. */
 const planKey = (r: Result) => `${r.lots}|${legWords(r.legs)}`;
 const usd = (v: number | null | undefined) => pnl0(v);
 
 export default function ModelTab() {
-  const { params } = useRoute();
-  return <Modeler key={`${params.t ?? ""}|${params.base ?? ""}|${params.shape ?? ""}`} t0={params.t?.toUpperCase() ?? null} base0={params.base ?? null} shape0={params.shape ?? null} />;
+  const { sub, params } = useRoute();
+  if (sub === "find") return <Finder key={params.t ?? ""} />;
+  return <Modeler key={`${params.t ?? ""}|${params.base ?? ""}|${params.shape ?? ""}|${params.pick ?? ""}`} pick0={params.pick ?? null} t0={params.t?.toUpperCase() ?? null} base0={params.base ?? null} shape0={params.shape ?? null} />;
 }
 
-function Modeler({ t0, base0, shape0 }: { t0: string | null; base0: string | null; shape0: string | null }) {
+function Modeler({ t0, base0, shape0, pick0 }: { pick0: string | null; t0: string | null; base0: string | null; shape0: string | null }) {
   const { account, refreshTick } = useHub();
   const [ticker, setTicker] = useState<string | null>(() => t0 ?? (read("hub.model.last") as string | null));
   const [typed, setTyped] = useState("");
@@ -68,7 +69,7 @@ function Modeler({ t0, base0, shape0 }: { t0: string | null; base0: string | nul
       setO(x); setTicker(x.head.ticker); write("hub.model.last", x.head.ticker);
       if (fresh) return;
       const kept = alive(x.head, restore(read(slotKey(x.head.ticker, b))));
-      setF(null); setDays(0); setDv(0); setSc(kept); setSel(kept[0]?.id ?? "A"); setLeft(b ? "ideas" : kept.length ? "legs" : "start");
+      setF(null); setDays(0); setDv(0); setSc(kept); setSel((kept.find((s) => s.id === pick0) ?? kept[0])?.id ?? "A"); setLeft(b ? "ideas" : kept.length ? "legs" : "start");
       if (b) { readIdeas(b, !kept.length, n); return; }
       const asks = first.current ? x.menu.find((m) => m.key === first.current) : undefined;
       first.current = null;
@@ -86,7 +87,7 @@ function Modeler({ t0, base0, shape0 }: { t0: string | null; base0: string | nul
       const got = await Promise.all(want.map((m) => build(x.head.ticker, m).catch(() => null)));
       if (n === asked.current) setSc(got.filter((g): g is Omit<Scenario, "id"> => !!g).map((g, i) => ({ ...g, id: SLOTS[i] })));
     }).catch((e) => { if (n === asked.current) { setErr(e.message); if (!fresh) setO(null); } }).finally(() => { if (n === asked.current) setOpening(false); });
-  }, [build, readIdeas, account]);
+  }, [build, readIdeas, account, pick0]);
   useEffect(() => { if (ticker) open(ticker, base); else input.current?.focus(); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const head = o?.head ?? null, name = head?.ticker ?? null;
@@ -141,22 +142,9 @@ function Modeler({ t0, base0, shape0 }: { t0: string | null; base0: string | nul
               : left === "legs" ? <>{base && f?.base?.status === "ok" && <HeldLegs b={f.base} legs={cur?.legs ?? []} onChange={setLegs} />}<LegEditor head={head} legs={cur?.legs ?? []} quoted={f?.scenarios.find((x) => x.id === sel)?.legs ?? null} onChange={setLegs} /></>
               : <>{base && f?.base?.status === "ok" && <HeldLegs b={f.base} legs={cur?.legs ?? []} onChange={setLegs} />}<Ladder head={head} legs={cur?.legs ?? []} stamp={head.fetched_at} onChange={setLegs} onHead={(h) => setO((p) => (p ? { ...p, head: h } : p))} /></>}
           </div>
-          <Picture f={f} err={figErr} sel={sel} base={base} every={every} setEvery={setEvery} look={look} menu={o.menu} busy={!!busy} onStart={start} days={days} setDays={setDays} dv={dv} setDv={setDv} account={account} own={own} setOwn={setOwn} />
+          <Picture f={f} err={figErr} sel={sel} base={base} every={every} setEvery={setEvery} look={look} menu={o.menu} busy={!!busy} onStart={start} days={days} setDays={setDays} dv={dv} setDv={setDv} account={account} own={own} setOwn={setOwn} drag={cur?.legs.length ? { held: f?.base?.status === "ok" ? f.base.legs.map(plain) : [], legs: cur.legs, listed: (e) => strikesOf(head, e), onLegs: setLegs } : null} />
           <Compare f={f} sel={sel} base={base} every={every} held={o.held} idea={ideas?.rows.find((i) => FIX + i.key === cur?.shape) ?? null} demo={o.demo} account={account} head={head} onSel={setSel} own={own} />
         </>}
-    </div>
-  );
-}
-
-function Facts0({ head: h }: { head: Head }) {
-  const e = h.events, old = h.source !== "tws", sh = (d: string) => day(d)?.replace(/^\w+\s/, "");
-  return (
-    <div className="md-facts num">
-      <span><b className="tk">{h.ticker}</b> <b>{num(h.spot, h.spot < 1000 ? 2 : 0)}</b></span>
-      <span title="The volatility its at-the-money options are priced at"><i>IV</i> <b>{pct(h.iv == null ? null : 100 * h.iv, false, 0) ?? <Missing why="no at-the-money quote" />}</b></span>
-      {!h.index && <span title="A trade open over earnings can gap past any stop"><i>Earnings</i> <b>{e.earnings ? sh(e.earnings) : <Missing why="date unknown: check it before you trade" />}</b></span>}
-      {e.dividend?.date && <span><i>Ex-div</i> <b>{sh(e.dividend.date)}</b></span>}
-      <span className={old ? "wa" : "muted"} title={h.why_not_tws ?? undefined}>{SOURCE[h.source]}{h.source !== "demo" && ` · ${timeET(h.fetched_at) ?? "?"}`}{h.source === "tws" && !h.open_market ? " · market shut" : ""}</span>
     </div>
   );
 }
@@ -199,7 +187,7 @@ function HeldLegs({ b, legs, onChange }: { b: Base; legs: Leg[]; onChange: (l: L
 }
 
 /** The picture: one trade with its five dates, several over each other, or profit and loss by price and date. */
-function Picture({ f, err, sel, base, every, setEvery, look, menu, busy, onStart, days, setDays, dv, setDv, account, own, setOwn }: { every: boolean; setEvery: (b: boolean) => void; look: Look | null; menu: MenuItem[]; busy: boolean; onStart: (m: MenuItem) => void; account: string; own: Record<string, Own>; setOwn: (o: Record<string, Own>) => void; f: Figures | null; err: string | null; sel: string; base: string | null; days: number; setDays: (n: number) => void; dv: number; setDv: (n: number) => void }) {
+function Picture({ f, err, sel, base, every, setEvery, look, menu, busy, onStart, days, setDays, dv, setDv, account, own, setOwn, drag }: { drag: Drag | null; every: boolean; setEvery: (b: boolean) => void; look: Look | null; menu: MenuItem[]; busy: boolean; onStart: (m: MenuItem) => void; account: string; own: Record<string, Own>; setOwn: (o: Record<string, Own>) => void; f: Figures | null; err: string | null; sel: string; base: string | null; days: number; setDays: (n: number) => void; dv: number; setDv: (n: number) => void }) {
   const [tab, setTab] = useState<"graph" | "chart" | "table" | "plan">("graph");
   const [off, setOff] = useState<Set<string>>(new Set());
   const [lines, setLines] = useState<When[]>(["today", "expiry"]);
@@ -216,7 +204,7 @@ function Picture({ f, err, sel, base, every, setEvery, look, menu, busy, onStart
   const max = Math.max(1, ...(f?.scenarios ?? []).filter((x) => x.status === "ok").map((x) => x.figures.dte), ...(f?.base?.status === "ok" ? [f.base.figures.dte] : []));
   const only = (id: string) => setOff(new Set(all.filter((c) => c.id !== id).map((c) => c.id)));
   const flip = (id: string) => setOff((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-  const one = shown.length === 1 ? shown[0] : null;
+  const one = shown.length === 1 ? shown[0] : null, held = drag && shown.some((c) => [sel, "modeled", "combined"].includes(c.id)) ? drag : null;   // flags only over a line they move
   const draft = res && f && !base ? { source: sourceOf(f.head.ticker), symbol: f.head.ticker, account, strategy: res.strategy, quantity: res.lots, max_loss: res.figures.max_loss == null ? null : -res.figures.max_loss / res.lots, combos: combosFor(res.strategy, res.name, ticketsOf(res)[0].legs) } : null;
   return (
     <div className="panel md-pic">
@@ -232,13 +220,14 @@ function Picture({ f, err, sel, base, every, setEvery, look, menu, busy, onStart
         : !f || !all.length ? <p className="muted" style={{ padding: 10 }}>{err ? <span className="wa">{err}</span> : f?.scenarios.find((x) => x.why)?.why ?? f?.base?.why ?? "Pick a structure to see what it does."}</p>
         : tab === "table" ? (res ? <Heat t={res.table} on={res.name} /> : <p className="muted">Pick a trade that has prices.</p>)
         : tab === "plan" ? (res && draft ? <DraftPlan body={draft} own={own[planKey(res)] ?? {}} setOwn={(o) => setOwn({ ...own, [planKey(res)]: o })} /> : <p className="muted" style={{ padding: 10 }}>{base ? "The plan of a trade you hold is in Book › Manage. A change closes or adds legs: its plan is worked out again once it is filled." : "Pick a trade that has prices."}</p>)
-        : one ? <Graph t={one.graph} days={days} compact fill em={em} /> : <Curves curves={shown} lines={lines} days={days} em={em} />}
+        : one ? <Graph t={one.graph} days={days} compact fill em={em} over={held ? (z) => <Handles d={held} zoom={z} /> : undefined} /> : <Curves curves={shown} lines={lines} days={days} em={em} drag={held} />}
       {(tab === "graph" || tab === "table") && <div className="md-knobs num">
         <label title="Move the dated line forward: what the trade is worth after this many days"><span>Days from now</span><input type="range" min={0} max={max} value={Math.min(days, max)} onChange={(e) => { const n = +e.target.value; setDays(n); if (n && !lines.includes("dated")) setLines((p) => [...p, "dated"]); }} /><b>{Math.min(days, max)}</b></label>
-        <label title="What if options got dearer or cheaper? Volatility points added to every leg"><span>Volatility</span><input type="range" min={-15} max={30} value={Math.round(100 * dv)} onChange={(e) => setDv(+e.target.value / 100)} /><b>{dv > 0 ? "+" : ""}{Math.round(100 * dv)} pts</b></label>
+        <label title={SHIFT_TIP}><span>Volatility</span><input type="range" min={-15} max={30} value={Math.round(100 * dv)} onChange={(e) => setDv(+e.target.value / 100)} /><b>{dv > 0 ? "+" : ""}{Math.round(100 * dv)} pts</b></label>
         {(days > 0 || dv !== 0) && <button className="link" onClick={() => { setDays(0); setDv(0); }}>Reset</button>}
         {err && f && <span className="wa clip1" title={err}>{err}</span>}
-        {em != null && <span className="muted em" title="One expected move to expiry, from the options' own volatility: the price ends inside it about two times in three"><i /> ±{num(em, em < 100 ? 1 : 0)} expected</span>}
+        {dv !== 0 && <span style={{ marginLeft: "auto", minWidth: 0 }} className="clip1"><ShiftNote s={(all.find((c) => c.id === "combined" || c.id === sel) ?? all[0])?.graph.vol_shift} /></span>}
+        {dv === 0 && em != null && <span className="muted em" title="One expected move to expiry, from the options' own volatility: the price ends inside it about two times in three"><i /> ±{num(em, em < 100 ? 1 : 0)} expected</span>}
       </div>}
     </div>
   );
@@ -288,7 +277,7 @@ function Compare({ f, sel, base, every, held, idea, demo, account, head, onSel, 
         <thead><tr><th>{many ? "After" : base ? "With your changes" : "Side by side"}</th>{cols.map((c) => <th key={c.id} className={c.id === sel ? "on" : ""} style={{ color: `var(${c.color})` }} onClick={() => { if (!base || (many && c.id !== "existing")) onSel(c.id); }}>{c.label}</th>)}</tr></thead>
         <tbody>{LINES.filter((l) => !base || l.label !== "Return / risk").map((l) => {
           const win = base && !many ? null : best(cols.map((c) => l.of(c.x)), l.good);
-          return <tr key={l.label}><td title={l.tip}>{l.label}</td>{cols.map((c, i) => <td key={c.id} className={`${c.id === sel ? "on" : ""} ${i === win ? "win" : ""}`} title={i === win ? "The best of these" : l.label === "Return / risk" ? c.x.capital_how : undefined}>
+          return <tr key={l.label} className={l.label === "Breakeven" ? "bev" : undefined}><td title={l.tip}>{l.label}</td>{cols.map((c, i) => <td key={c.id} className={`${c.id === sel ? "on" : ""} ${i === win ? "win" : ""}`} title={i === win ? "The best of these" : l.label === "Return / risk" ? c.x.capital_how : undefined}>
             {l.bar ? <span className="pb"><i style={{ width: `${100 * c.x.pop}%`, background: `var(${c.color})` }} /></span> : null}{l.show(c.x)}{l.label.startsWith("Max") && c.x.estimated ? <i title="Estimated: a later leg is still open then"> ~</i> : null}</td>)}</tr>;
         })}
         {!base && good.some((x) => x.stage?.fits.length) && <tr><td title="How many lots stay inside the limits you set in Book › Limits">Lots that fit</td>{good.map((x) => <td key={x.id} className={x.id === sel ? "on" : ""}>{x.stage ? lotsThatFit(x.stage.fits) ?? <Missing why="a limit can't be checked: see Send to Stage" /> : "—"}</td>)}</tr>}

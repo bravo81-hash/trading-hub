@@ -11,7 +11,7 @@ from trading_hub.core import clock, security
 from trading_hub.review import journal
 from trading_hub.review import store as review_store
 from trading_hub.risk import feed, metrics, service
-from trading_hub.story import marks
+from trading_hub.story import extremes, marks
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/risk", tags=["risk"])
@@ -59,6 +59,10 @@ async def check_now() -> dict:
             await asyncio.to_thread(marks.save, review_store.from_state(st), data.get("trades"), clock.now_et())
         except Exception:
             log.exception("daily leg prices not saved")
+        try:  # how high and how low each trade has been today
+            await asyncio.to_thread(extremes.save, review_store.from_state(st), data.get("trades"), clock.now_et())
+        except Exception:
+            log.exception("the day's best and worst not saved")
     return service.public(res)
 
 

@@ -5,7 +5,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException
 from starlette.concurrency import run_in_threadpool
 
 from trading_hub.core import security
-from trading_hub.phone import service
+from trading_hub.phone import alerts, service
 
 router = APIRouter(prefix="/api/phone", tags=["phone"])
 TOKEN = [Depends(security.require_token)]
@@ -61,6 +61,32 @@ def post_inbox(note_id: str, body: dict = Body(default={})) -> dict:
     if not service.mark_done(note_id, bool(body.get("done", True))):
         raise HTTPException(404, "no such note")
     return {"ok": True}
+
+
+@router.get("/alerts")
+def get_alerts() -> dict:
+    """His alert switches and hours, the phones that asked, and what was sent (N16)."""
+    return alerts.view()
+
+
+@router.post("/alerts", dependencies=TOKEN)
+def post_alerts(body: dict = Body(...)) -> dict:
+    try:
+        alerts.save(body)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    return alerts.view()
+
+
+@router.post("/alerts/test", dependencies=TOKEN)
+def post_alerts_test() -> dict:
+    """One test message to his phones, at any hour: he asked for it."""
+    if not alerts.phones():
+        raise HTTPException(409, "No phone has asked for alerts yet: open the bell in the phone app first.")
+    n = alerts.say({"title": "Test from the hub", "body": "Alerts reach this phone.", "tag": "hub-test"})
+    if not n:
+        raise HTTPException(502, alerts.status["last_error"] or "not sent")
+    return {**alerts.view(), "why": f"Sent to {n} phone{'s' if n > 1 else ''}"}
 
 
 @router.get("/preview")

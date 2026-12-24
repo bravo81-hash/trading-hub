@@ -18,7 +18,7 @@ from trading_hub.risk import inputs
 from trading_hub.risk import model as M  # noqa: N812
 
 from . import demo as DM
-from . import marks, replay
+from . import extremes, marks, replay
 from .events import MULT, Contract, Fill, fills_of, held, legs_json, steps
 from .split import PARTS, learn, split
 
@@ -37,6 +37,7 @@ class Source:
         if demo:
             self.now, self.path, self.tz, self.settings = DM.NOW, DM.path(), DM.TZ, RS.DM.SETTINGS
             self.book, self.closes_of, self.kept, self.paths = DM.book(), DM.closes, DM.kept(), {}
+            self.seen = {}
         else:
             from trading_hub.review import store as review_store
             db = review_store.from_state(st)
@@ -44,6 +45,7 @@ class Source:
             self.now = datetime.fromisoformat(data["as_of"]) if data.get("demo") and data.get("as_of") else clock.now_et()
             self.settings, self.path, self.tz = st.settings, one.report_path(st.settings), config(st.settings)["flex_timezone"]
             self.book, self.kept = data.get("trades") or [], marks.load(db)
+            self.seen = extremes.load(db)
             self.paths = {}
             for r in db.query("SELECT date, trade_key, pnl FROM trade_pnl WHERE pnl IS NOT NULL"):
                 self.paths.setdefault(JR.mark_key(r["trade_key"]), {})[r["date"]] = r["pnl"]
@@ -235,7 +237,7 @@ def open_ones(st, demo: bool = False) -> dict:
                     log.warning("story: %s left out of the open ones", t.key, exc_info=True)
                     continue
                 days = (s.get("replay") or {}).get("days") or []
-                memo["open"][str(t.live["id"])] = {**{k: s.get(k) for k in ("why_none", "partial", "pnl", "split", "today", "off", "kept_days", "from")},
+                memo["open"][str(t.live["id"])] = {**{k: s.get(k) for k in ("why_none", "partial", "pnl", "split", "today", "off", "kept_days", "from", "range")},
                                                    "steps": s.get("steps") if s["status"] == "ok" else [], "days": [[d["d"], d["s"], d["pnl"], d["src"]] for d in days]}
     # the reading's own time, not this moment's: the phone says how old it is
     return {**_meta(src), "as_of": src.now.isoformat(timespec="seconds") if demo else data.get("as_of"), "demo": demo or bool(data.get("demo")), "status": "ok", "trades": memo["open"]}
@@ -263,6 +265,7 @@ def _tell(src: Source, t: Trade) -> dict:
     days = replay.frames(t.fills, t.closes, t.vols, src.now, t.end(), live=t.spot if t.is_open else None, final=final, kept=kept, step_days={s["date"] for s in st_})
     off = w["pnl"] - final if w["ok"] and final is not None and abs(w["pnl"] - final) > OFF_USD else None
     return {**head, "pnl": final, "split": w, "today": t.why("close") if t.is_open else None, "off": off, "replay": days, "kept_days": len(kept),
+            "range": extremes.view((days or {}).get("days") or [], src.seen.get(t.key) or [], final, src.now, clock.us_date(t.fills[0].at).isoformat()) if t.is_open else None,
             "steps": [{"kind": s["kind"], "title": s["title"], "date": s["date"], "at": s["at"].isoformat(), "on": legs_json(s["on"]), "off": legs_json(s["off"]), "after": legs_json(s["after"]),
                        "cash": s["cash"], "comm": s["comm"], "early": s["kind"] != "expire" and (e := calendar.session_close(clock.us_date(s["at"]))) is not None and e - s["at"] > timedelta(minutes=90)} for s in st_],
             "margin": (t.live or {}).get("margin"), "mult": MULT}

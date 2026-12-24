@@ -7,12 +7,13 @@ import { Dot, Sheet } from "./ui";
 
 const Pill = ({ p }: { p: Part }) => <span className={`fpill ${p.tone}`}><Dot t={p.tone} />{p.text}</span>;
 
-export function SyncBar({ d, page, from, err, now, busy, notes, onOpen, onNotes, onRefresh }: { d: J; page: string; from: string; err?: string; now: number; busy: boolean; notes: number; onOpen: () => void; onNotes: () => void; onRefresh: () => void }) {
+export function SyncBar({ d, page, from, err, now, busy, notes, onOpen, onNotes, onRefresh, onAlerts, bell }: { d: J; page: string; from: string; err?: string; now: number; busy: boolean; notes: number; onOpen: () => void; onNotes: () => void; onAlerts: () => void; bell: boolean; onRefresh: () => void }) {
   const f = freshness(d, page, from, err, now);
   return (
     <div className="psync">
       <button className="fpills" onClick={onOpen} aria-label="How fresh is this?"><Pill p={f.pc} />{f.read && <Pill p={f.read} />}</button>
       <span className="spacer" />
+      <button className={`syncb bell${bell ? " on" : ""}`} onClick={onAlerts} aria-label={bell ? "Alerts are on" : "Alerts are off"}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7 2.5 7h-17S6 15 6 9M10 20a2.2 2.2 0 0 0 4 0" />{!bell && <path d="M4 3l16 18" />}</svg></button>
       <button className="syncb" onClick={onNotes} aria-label="Notes for the PC">✎{notes > 0 && <b className="pbadge hot">{notes}</b>}</button>
       <button className={`syncb${busy ? " spin" : ""}`} onClick={onRefresh} aria-label="Get the newest copy">↻</button>
     </div>

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { axes, clamp, draw, fitY, framed, pan, step, zoomAt, type Win, type Zoom } from "../src/ui/zoom.ts";
+import { axes, beside, clamp, draw, fitY, framed, pan, step, zoomAt, type Win, type Zoom } from "../src/ui/zoom.ts";
 
 const FULL: Win = [50, 150];
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} is not ${b}`);
@@ -51,6 +51,14 @@ test("prices get decimals only when he is close", () => {
   const o = { series: [{ type: "line", data: [[50, 0], [150, 10]] }], xAxis: {} };
   assert.equal(axes(o, [80, 120], 300).xAxis.axisLabel.formatter(100), "100");
   assert.equal(axes(o, [100, 102], 300).xAxis.axisLabel.formatter(100.5), "100.5");
+});
+
+test("the figures pop up beside the pointer and never over the buttons", () => {
+  const size = { contentSize: [170, 120] as [number, number], viewSize: [600, 300] as [number, number] };
+  assert.deepEqual(beside([100, 150], size), [118, 90]);
+  assert.deepEqual(beside([550, 10], size), [362, 36]);
+  assert.deepEqual(beside([100, 290], size), [118, 180]);
+  assert.equal(beside([100, 40], { ...size, viewSize: [600, 100] })[1], 36);
 });
 
 test("a zoom redraws the axes only, a new graph draws everything at the same window", () => {

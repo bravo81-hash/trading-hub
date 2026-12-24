@@ -1,7 +1,8 @@
 // Small C3-only helpers built on the shared kit (no new styling, token colours only).
 import { ReactNode } from "react";
 import { Banner, FreshChip, Pill, Tag } from "../../../ui/components";
-import type { Meta } from "./data";
+import { day, num } from "../../../ui/fmt";
+import type { Meta, VolShift } from "./data";
 
 /** Panel header right side: source freshness + model badge (+ demo label). */
 export function Head({ m, extra }: { m: Meta | null; extra?: ReactNode }) {
@@ -33,9 +34,17 @@ export const grid = (cols: string, gap = 12) => ({ display: "grid", gridTemplate
 export const tok = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
 /** Labelled range slider used by the graph controls. */
-export function Knob({ label, v, set, min, max, fmt }: { label: string; v: number; set: (n: number) => void; min: number; max: number; fmt: (n: number) => string }) {
+export const SHIFT_TIP = "What if options got dearer or cheaper? In points of 30-day volatility. Options with more than 30 days left move less, by the square root of time: at 120 days, half. A rule of thumb, not measured.";
+/** What the volatility slider really adds to each expiry of the trade drawn. */
+export function ShiftNote({ s }: { s?: VolShift }) {
+  if (!s?.length) return null;
+  const each = s.map((x) => `${day(x.expiry)?.replace(/^\w+\s/, "")} ${num(x.pts, Number.isInteger(x.pts) ? 0 : 1, true)}`);
+  return <span className="muted num clip1" style={{ fontSize: 12 }} title={`${each.join("\n")}\n${SHIFT_TIP}`}>{each.slice(0, 3).join(" · ")}{s.length > 3 ? " …" : ""}</span>;
+}
+
+export function Knob({ label, v, set, min, max, fmt, tip }: { tip?: string; label: string; v: number; set: (n: number) => void; min: number; max: number; fmt: (n: number) => string }) {
   return (
-    <label style={{ display: "inline-flex", gap: 8, alignItems: "center" }} className="muted">
+    <label style={{ display: "inline-flex", gap: 8, alignItems: "center" }} className="muted" title={tip}>
       {label}
       <input type="range" min={min} max={max} step={1} value={v} onChange={(e) => set(+e.target.value)} style={{ width: 140 }} />
       <b className="num" style={{ minWidth: 58, color: "var(--text)" }}>{fmt(v)}</b>

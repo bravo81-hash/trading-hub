@@ -28,6 +28,7 @@ function story(t: J): J {
     why_none: null, partial: false, pnl: p, off: null, from: iso(-t.dit_now),
     split: { ok: true, why: null, pnl: p, time, vol, costs, other: 0, price: p - time - vol - costs, legs: legs.map((l: J, i: number) => ({ ...l, on: true, pnl: Math.round((p - costs) * (legs.length > 1 ? [0.7, 0.6, -0.3][i] : 1)) })) },
     today: { ok: true, why: null, pnl: Math.round(p * 0.12), time: 18, vol: -4, costs: 0, other: 0, price: Math.round(p * 0.12) - 14 },
+    range: { best: { usd: Math.max(p, 0) + 140, date: iso(-Math.round(t.dit_now / 3)), at: null, src: "close" }, worst: { usd: Math.min(p, 0) - 90, date: iso(-Math.round(t.dit_now * 0.7)), at: null, src: "model" }, up: Math.round(n * 0.6), days: n },
     steps: [{ kind: "open", title: "Opened", date: iso(-t.dit_now), cash: 480, on: legs, off: [], after: legs }],
     days: Array.from({ length: n }, (_, i) => [iso(Math.round(-t.dit_now + (i * t.dit_now) / (n - 1))), Math.round(100 * t.spot * (0.985 + 0.015 * (i / (n - 1)) + 0.006 * Math.sin(i / 1.7))) / 100, i ? wave(i, n, p) : 0, "model"]),
   };

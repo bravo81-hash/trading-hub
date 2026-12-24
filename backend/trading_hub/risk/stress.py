@@ -19,11 +19,10 @@ from trading_hub.tradeplan.odds import _cdf
 
 from .gap import joint_dv
 from .limits import navs_usd
-from .model import MULT, RUT_BETA, YEAR_S, ok, prep
+from .model import MULT, REF_DAYS, RUT_BETA, YEAR_S, ok, prep, reach
 
 MOVES = (-20, -15, -10, -7, -5, -3, 0, 3, 5, 10)      # SPX, %
 IVS = (-5, 0, 5, 10, 20, 30)                         # points of 30-day volatility
-REF_DAYS = 30.0
 BETA_MIN_DAYS, BETA_RANGE = 120, (0.0, 3.5)
 SPANS = {"day": (1, 1), "week": (5, 7)}              # sessions looked back over, calendar days that pass
 NAMED = {"1997-10-27": "Asian crisis", "1998-08-31": "Russia defaults", "2001-09-17": "Markets reopen after 9/11", "2008-09-29": "Congress rejects the bank rescue",
@@ -52,7 +51,7 @@ class Book:
         self.s0, self.vol = arr(lambda t, lg: t["spot"]), arr(lambda t, lg: lg["vol"])
         self.secs = arr(lambda t, lg: lg["exp_at"].timestamp() - now.timestamp())
         self.call = np.array([lg["right"] == "C" for *_x, lg in legs], bool)
-        self.reach = np.minimum(1.0, np.sqrt(REF_DAYS * 86400 / np.maximum(self.secs, 86400)))
+        self.reach = np.array([reach(s) for s in self.secs], float)
         self.beta, self.guessed = [], []
         for t in self.trades:
             u = t["underlying"]
