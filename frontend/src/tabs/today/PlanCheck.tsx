@@ -25,7 +25,7 @@ export function PlanCheck({ account }: { account: string }) {
   const t = out ? TONE[out.status] ?? TONE.missing : null;
   return (
     <div style={{ display: "grid", gap: 10, fontSize: 12.5 }}>
-      <div className="muted">Paste the plan from the desk page's <b>Copy for hub</b> button. The hub checks it with its own rules and data;
+      <div className="muted">Paste a plan from the <b>Copy for hub</b> button of your own desk file, the one saved on your computer. The hub checks it with its own rules and data;
         the page's numbers are stand-ins. Nothing is stored or staged.</div>
       <textarea value={text} onChange={(e) => setText(e.target.value)} rows={5} spellCheck={false}
         placeholder='{"kind":"desk-plan","v":1,"sym":"AAPL","strat":"wheel",...}'

@@ -11,7 +11,7 @@ from trading_hub.risk.metrics import RISK_FREE_RATE
 from trading_hub.tradeplan.odds import _cdf
 
 from .events import MULT, Contract, Fill, held, legs_json
-from .split import Vols, close_on, spot_at, worth, years
+from .split import Vols, adjusted, close_on, settled_at, worth, years
 
 MAX_FRAMES, N_X, REACH = 60, 61, 0.25
 
@@ -45,7 +45,7 @@ def _settled(fills: list[Fill], closes: dict, at: datetime, now: datetime, live:
     out = 0.0
     for c, n in q.items():
         if abs(n) > 1e-9 and c.ends <= at:
-            s = spot_at(closes, c.ends, now, live)
+            s = settled_at(c, closes, now, live)
             if s is None:
                 return None
             out += n * MULT * (max(s - c.strike, 0.0) if c.right == "C" else max(c.strike - s, 0.0))
@@ -56,6 +56,8 @@ def frames(fills: list[Fill], closes: dict[str, float], vols: Vols, now: datetim
            kept: dict[str, float] | None = None, step_days: set[str] | None = None) -> dict | None:
     """{xs, days: [{d, s, pnl, src, held, now, end}]} from the first fill to `end` (his last fill, the last expiry, or now), or None without prices.
     `kept`: {day: the hub's own mark}; `final`: the P&L now, or the trade's result."""
+    if adjusted(fills):
+        return None
     d0, d1 = clock.us_date(fills[0].at), clock.us_date(end)
     days: list[date] = calendar.trading_days(d0, d1)
     if len(days) > MAX_FRAMES:                      # a long trade: every few sessions, and always the days something was done

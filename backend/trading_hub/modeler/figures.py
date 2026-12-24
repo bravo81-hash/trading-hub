@@ -1,8 +1,8 @@
 """What a modeled trade does: its curve today, on the way and at expiry, and the figures to decide on.
 
 A trade is one or two parts. `added`: the legs he models, bought and sold at the mid. `held`: an open trade, exactly as Book > Manage
-prices it. The combined view is their sum. A new trade's volatilities are solved from its own mids, so today's line starts at zero
-and expiry is exact; next to a held trade TWS's volatilities are used, as Manage does, so a leg he closes really cancels out.
+prices it. The combined view is their sum. A new trade's volatilities are solved from its own mids, so today's line starts at zero;
+expiry is exact for both. Next to a held trade TWS's volatilities are used, as Manage does, so a leg he closes really cancels out.
 Everything after today is the hub's model (Black-Scholes, volatility unchanged unless he moves it). Read-only.
 """
 from __future__ import annotations
@@ -17,20 +17,20 @@ from trading_hub.risk import graph as G, model as M  # noqa: N812
 
 from . import chain as C
 
+NOTHING = 1e-6        # a price of zero, as near as a logarithm allows
 _Z = [-4 + 8 * i / 400 for i in range(401)]
 _W = [math.exp(-z * z / 2) for z in _Z]
 
 
 class Part:
-    """Legs and what they have made at a price and a time. `gap`: what the model misses today, carried along (`held`) or let go
-    by the first expiry (a new trade: at expiry only the strikes count)."""
+    """Legs and what they have made at a price and a time. What the model misses on a leg today (`gap`, risk/model._gaps) runs out with
+    that leg, so at expiry only the strikes and what was paid count. `base`: the P&L now."""
 
-    def __init__(self, legs: list[dict], base: float, spot: float, now: datetime, fade: bool):
-        self.legs, self.base, self.spot, self.now, self.fade = legs, base, spot, now, fade
+    def __init__(self, legs: list[dict], base: float, spot: float, now: datetime):
+        self.legs, self.base, self.spot, self.now = legs, base, spot, now
         self.first = min(x["exp_at"] for x in legs)
         self.model0 = M.value({"legs": legs}, spot, now)
-        self.cost = sum(x["qty"] * M.MULT * x["open_price"] for x in legs)
-        self.gap = self.cost - self.model0 if fade else 0.0
+        self.cost = sum(x["qty"] * M.MULT * (x.get("open_price") or 0.0) for x in legs)
 
     def at_vol(self, dv: float) -> Part:
         """The same part with volatility moved by `dv` points of 30-day volatility; longer options move less. Today's price stays the one paid."""
@@ -38,11 +38,11 @@ class Part:
         p.legs = M.shifted(self.legs, dv, self.now)
         return p
 
+    def let_go(self, at: datetime) -> float:
+        return M.let_go(self.legs, self.now.timestamp(), at)
+
     def pnl(self, s: float, at: datetime) -> float:
-        if not self.fade:
-            return self.base + M.value({"legs": self.legs}, s, at) - self.model0
-        left = max((self.first.timestamp() - at.timestamp()) / max(self.first.timestamp() - self.now.timestamp(), 1.0), 0.0)
-        return M.value({"legs": self.legs}, s, at) + self.gap * left - self.cost
+        return self.base + M.value({"legs": self.legs}, s, at) - self.model0 - self.let_go(at)
 
     def closed(self, s: float) -> float:
         """At its own first expiry."""
@@ -54,7 +54,7 @@ def held_part(t: dict, now: datetime) -> tuple[Part | None, dict]:
     p = M.prep(t, now)
     if not p["priced"]:
         return None, p
-    return Part(p["legs"], p["pnl_now"], p["spot"], now, False), p
+    return Part(p["legs"], p["pnl_now"], p["spot"], now), p
 
 
 def added_part(chain: dict, legs: list[dict], now: datetime, held: list[dict] | None = None) -> Part | str:
@@ -78,14 +78,20 @@ def added_part(chain: dict, legs: list[dict], now: datetime, held: list[dict] | 
         lg["vol"] = vols.get(k) or iv or lg["mark"]["iv"]
         if not lg["vol"]:
             return f"no volatility for {lg['strike']:g}{lg['right']} {lg['expiry']}"
-    return Part(t["legs"], 0.0, spot, now, held is None)
+        lg["gap"] = lg["qty"] * M.MULT * lg["open_price"] - M.value({"legs": [lg]}, spot, now)
+    return Part(t["legs"], 0.0, spot, now)
+
+
+def root_of(x: dict) -> str:
+    return str(x.get("root") or "").upper().replace("-", ".").replace(" ", ".")
 
 
 def net(legs: list[dict]) -> list[dict]:
-    """The legs of both parts as one position; a leg bought in one and sold in the other is gone."""
+    """The legs of both parts as one position; a leg bought in one and sold in the other is gone. The SPX monthly and the weekly of one
+    day are two contracts."""
     out: dict = {}
     for x in legs:
-        k = C.key(x["expiry"], x["strike"], x["right"])
+        k = (*C.key(x["expiry"], x["strike"], x["right"]), root_of(x))
         out[k] = {**x, "qty": out[k]["qty"] + x["qty"]} if k in out else {**x}
     return [x for x in out.values() if abs(x["qty"]) > 1e-9]
 
@@ -99,7 +105,7 @@ def outcome(parts: list[Part], end: datetime, spot: float) -> dict:
     f = lambda s: sum(p.pnl(s, end) for p in parts)  # noqa: E731
     ks = sorted({x["strike"] for x in legs})
     hi = max(3.0 * spot, 1.5 * ks[-1])
-    xs = sorted({0.01 * spot, *ks, *(spot * (0.02 + 0.01 * i) for i in range(200)), hi})
+    xs = sorted({NOTHING * spot, *ks, *(spot * (0.02 + 0.01 * i) for i in range(200)), hi})
     ys = [f(x) for x in xs]
     up = sum(x["qty"] for x in legs if x["right"] == "C")
     bes, over = [], lambda y: y > -0.5       # noqa: E731  half a dollar is rounding, not a loss
@@ -140,7 +146,7 @@ def graph(tid: str, parts: list[Part], end: datetime, spot: float, now: datetime
     curves = {"today": line(now), "dated": line(at), "expiry": steps[-1]["ys"]}
     legs = net([x for p in parts for x in p.legs])
     return {"id": tid, "status": "ok", "model": True, "xs": xs, "levels": levels, "view": [spot * (1 - rng), spot * (1 + rng)], "spot": spot, "steps": steps, **curves, "worst": {k: worst(v) for k, v in curves.items()},
-            "at": at.isoformat(), **({"vol_shift": M.shift_by_expiry(legs, dv, now)} if dv else {}), "greeks": greeks(parts, spot, now),
+            "at": at.isoformat(), **({"vol_shift": M.shift_by_expiry(legs, dv, now)} if dv else {}), "greeks": greeks(moved, spot, now),
             "trade": {"id": tid, **label, "spot": spot, "margin": None, "pnl_now": sum(p.pnl(spot, now) for p in parts), "first_exp": end.isoformat(), "legs": [
                 {"qty": x["qty"], "strike": x["strike"], "right": x["right"], "expiry": x["expiry"], "vol": x["vol"], "exp_at": x["exp_at"].isoformat()} for x in legs]}}
 
@@ -179,10 +185,13 @@ def fill(legs: list[dict]) -> dict:
     return {"mid": round(mid, 2), "natural": None if nat is None else round(nat, 2), "slip": None if nat is None else round(M.MULT * (nat - mid))}
 
 
-def capital(legs: list[dict], max_loss: float | None) -> tuple[float | None, str]:
-    """(US$ the trade ties up, how that was worked out). IBKR's own margin is only known once the order is in TWS."""
+def capital(legs: list[dict], max_loss: float | None, cost: float = 0.0) -> tuple[float | None, str]:
+    """(US$ the trade ties up, how that was worked out). IBKR's own margin is only known once the order is in TWS. A diagonal can lose
+    all it cost, though at the first expiry the later option is still worth something: then the cost (`cost`, US$ paid) counts."""
     if len(legs) == 1 and legs[0]["right"] == "P" and legs[0]["qty"] < 0:
         return -legs[0]["qty"] * M.MULT * legs[0]["strike"], "cash to buy the shares (a margin account ties up less)"
     if max_loss is None:
         return None, "nothing caps its loss: TWS shows the margin"
+    if len({x["expiry"] for x in legs}) > 1 and cost > -max_loss:
+        return cost, "what it costs: all of that can go if you hold the later option too"
     return (-max_loss if max_loss < -1 else None), "the most it can lose"

@@ -187,19 +187,24 @@ def _stock_rules(t: dict, kind: str, lo: dict | None, s: dict | None, first: dat
 
 
 def general_values(best: float | None, worst: float | None, cost: float | None, dte: int) -> dict:
-    """The general guide's numbers for a shape with no rule of its own: {target_usd, stop_usd, time_dte}."""
+    """The general guide's numbers for a shape with no rule of its own: {target_usd, stop_usd, time_dte}. No target when it can't make
+    money, and no stop when nothing caps the loss and there is no credit to measure one by: the plan then says so and asks for his."""
     credit = -cost if cost is not None and cost < 0 else None
     target = best * GEN_TAKE / 100 if best is not None else credit * GEN_TAKE / 100 if credit else cost
     stop = -worst * GEN_STOP / 100 if worst is not None else credit * NAKED_STOP if credit else None
-    return {"target_usd": None if target is None else round(target), "stop_usd": None if stop is None else round(stop),
+    return {"target_usd": None if target is None or target < 1 else round(target), "stop_usd": None if stop is None else round(stop),
             "time_dte": GEN_DTE if dte >= 35 else max(1, round(dte / 3))}
 
 
-def _general_rules(first: date, own: dict, auto: dict, mine: bool) -> list[dict]:
+def _general_rules(first: date, own: dict, auto: dict, mine: bool, known: bool = False) -> list[dict]:
     v, tag = {**auto, **{k: x for k, x in own.items() if x is not None}}, lambda k: YOURS if mine and own.get(k) is not None and own.get(k) != auto.get(k) else GENERAL  # noqa: E731
     ex = []
-    if v.get("target_usd") is not None:
+    if (v.get("target_usd") or 0) > 0:      # a plan saved before 24 Dec 2026 can hold one below zero
         ex.append(_rule("target", "target", f"Take profit at {money(v['target_usd'])}", "Close the whole trade.", tag("target_usd"), usd=v["target_usd"]))
+    elif known:
+        ex.append(_rule("notarget", "none", "No profit to wait for", "By the model it makes no money at any price at its first expiry. Close it, change it, or set your own target.", GENERAL))
+    if v.get("stop_usd") is None and known:
+        ex.append(_rule("nostop", "none", "Nothing caps the loss and there is no stop", "The hub has no tested number for this one and doesn't make one up. Set your own stop before you send it.", GENERAL))
     if v.get("stop_usd") is not None:
         ex.append(_rule("stop", "stop", f"Hard stop at a loss of {money(v['stop_usd'])}", "Close the whole trade today.", tag("stop_usd"), hard=True, usd=-abs(v["stop_usd"])))
     if v.get("time_dte") is not None:
@@ -253,7 +258,7 @@ def build(t: dict, *, parts: list[F.Part] | None, spot: float | None, now: datet
     basis = "card" if ex else "general"
     if not ex:
         auto = guide or general_values(o["max_gain"] if o["known"] else None, o["max_loss"] if o["known"] else None, cost, (first - entered).days)
-        ex, mg = _general_rules(first, own, auto, True), []
+        ex, mg = _general_rules(first, own, auto, True, o["known"]), []
         if line and line.get("line") is not None and not line.get("short") and any(x["right"] == "C" and x["qty"] > 0 for x in legs):
             ex.append(_rule("chart", "chart", f"The stock breaks its exit line at {line['line']:g}", f"A daily {line.get('line_basis') or 'close below its line'}: get out of the trade.", GENERAL, price=line["line"]))
     ev = events or {}

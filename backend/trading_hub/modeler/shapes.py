@@ -94,16 +94,22 @@ def from_board(row: dict, chain: dict) -> list[dict]:
     return [{"qty": int(lg["qty"]), "right": lg["right"], "strike": float(lg["strike"]), "expiry": C.key(lg["expiry"], 0, "C")[0]} for lg in row["legs"]]
 
 
-def strategy_of(ticker: str, legs: list[dict], hint: str | None) -> str:
+def strategy_of(ticker: str, legs: list[dict], hint: str | None, spot: float | None = None) -> str:
     """The strategy a ticket of these legs should carry, so Stage checks it by the right card: the structure he started from as
-    long as the legs still have its shape, else what the legs are, else "custom"."""
+    long as the legs still have its shape, else what the legs are, else "custom". A shape stretched out of all proportion is custom too:
+    a ZEBRA whose short call is nowhere near the price (`spot`), a put butterfly with one wing over four times the other."""
     if not C.is_index(ticker):
         from trading_hub.stocks import trade_stand as TS  # noqa: N812
         kind = KIND_OF.get(TS.shape_of([{**x, "qty": float(x["qty"])} for x in legs])[0], "custom")
+        if kind == "zebra" and spot and not 0.85 * spot <= next(x["strike"] for x in legs if x["qty"] < 0) <= 1.15 * spot:
+            return "custom"
         return "itm_diag" if kind == "diagonal" and hint == "itm_diag" else kind
     puts = sorted((x for x in legs if x["right"] == "P"), key=lambda x: -x["strike"])
     bwb = (len(legs) == 3 and len(puts) == 3 and len({x["expiry"] for x in legs}) == 1 and puts[0]["qty"] > 0
            and puts[0]["qty"] == puts[2]["qty"] and puts[1]["qty"] == -2 * puts[0]["qty"])
+    if bwb:
+        a, b = puts[0]["strike"] - puts[1]["strike"], puts[1]["strike"] - puts[2]["strike"]
+        bwb = 0 < a <= 4 * b and b <= 4 * a
     if hint in ("a14", "f49", "put_bwb") and bwb:
         return hint
     if hint == "fly" and len(legs) == 5 and len(puts) == 3 and len({x["expiry"] for x in legs}) == 2:

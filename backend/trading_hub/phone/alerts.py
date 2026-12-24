@@ -14,6 +14,7 @@ from datetime import UTC, datetime, time, timedelta
 
 from trading_hub import state
 from trading_hub.core import clock, db
+from trading_hub.risk.model import MID_SRC
 
 from . import push
 
@@ -33,6 +34,7 @@ SAY = {"target": "take profit", "stop": "stop reached", "close": "exit line reac
        "time": "time is up", "roll": "roll the short option", "event": "event coming", "pace": "too slow, close it"}
 FIRST = {"stop": 0, "date": 1, "target": 2}
 MAX_AGE, NEAR_CLOSE = timedelta(minutes=15), timedelta(minutes=20)      # prices are read every 5 minutes in the session
+AHEAD = timedelta(minutes=5)
 LINES = 4                       # trades named in one message
 KEEP_DAYS = 60
 HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
@@ -129,6 +131,18 @@ def take(note: dict) -> bool:
 
 
 # ------------------------------------------------------------------ what is worth one
+MONEY = ("target", "stop", "decide")
+
+
+def unsure(trades: list[dict], book: list[dict]) -> list[dict]:
+    """The rows with their profit and loss lines taken as unknown where a leg's price isn't a live one: a late or worked-out price fires
+    nothing, and clears nothing."""
+    late = {str(t.get("id")) for t in book for x in t.get("legs") or []
+            if ((x.get("mark") or {}).get("quote") or "live") != "live" or (x.get("mark") or {}).get("src") not in (None, MID_SRC)}
+    return [t if str(t["id"]) not in late or not t.get("plan") else {**t, "plan": {**t["plan"], "rules": [
+        {**r, "state": "missing"} if r.get("kind") in MONEY else r for r in t["plan"].get("rules") or []]}} for t in trades]
+
+
 def reached(trades: list[dict], c: dict) -> dict[tuple[str, str], dict]:
     """{(trade, rule): alert} for every rule that is reached now and that he wants to hear about."""
     out = {}
@@ -268,6 +282,8 @@ def _why_not(c: dict, data: dict | None, now: datetime) -> str | None:
         return "no option prices yet"
     if data.get("demo"):
         return "the hub is showing its demo book"
+    if data.get("as_of") and clock.now_et(datetime.fromisoformat(data["as_of"])) > now + AHEAD:
+        return "the last prices carry a time that hasn't come yet: check this PC's clock"
     old = clock.reading_old(data.get("as_of"), MAX_AGE, now, NEAR_CLOSE)
     return f"the last prices are too old to judge on: the reading {old}" if old else None
 
@@ -284,7 +300,7 @@ def check(now: datetime | None = None) -> dict:
     stamp = (data.get("as_of"), clock.us_date(now))
     if stamp != _SEEN["stamp"]:
         got = PL.get_all()
-        note_down(got.get("trades") or [], c, clock.us_date(now).isoformat())
+        note_down(unsure(got.get("trades") or [], data.get("trades") or []), c, clock.us_date(now).isoformat())
         _SEEN["stamp"] = stamp
     xs = [a for a in waiting() if c[a["grp"]]]
     if not xs:

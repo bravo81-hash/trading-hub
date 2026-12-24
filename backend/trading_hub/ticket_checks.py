@@ -115,6 +115,11 @@ def rows(st, body: dict, prices: dict, warning: dict | None, money: dict | None)
         out.append(_roll(s, account, symbol, combos, held, tickets.lots_of(body), others) if rolling else _clash(s, account, symbol, combos, held, closing, tickets.lots_of(body), others))
     except tickets.TicketError as e:
         out.append(_line("clash", "You hold it" if closing or rolling else "Clash with open trades", STOP, str(e)))
+    if source == "stocks" and not (closing or rolling):
+        with st.lock:
+            sent = tickets.others(st.con, s, account, (held or {}).get("captured_at"), new=False)
+        if bare := tickets.bare_calls(s, account, symbol, combos, tickets.lots_of(body), held, sent):
+            out.append(_line("bare", "Uncovered calls", {"stop": STOP, "warn": WARN}.get(bare[0], MISSING), bare[1]))
     if smsf.is_smsf(account) and not (closing or rolling):
         try:
             tickets.smsf_check(s, account, symbol, combos, {}, None)

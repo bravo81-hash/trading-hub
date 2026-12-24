@@ -1,7 +1,7 @@
 // The trade plan's own rules (src/tabs/plan/logic.ts): where dates, money and prices are drawn, and what he may type.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ladder, moneyLine, place, readOwn, span, type Mark, type Plan } from "../src/tabs/plan/logic.ts";
+import { about, ladder, leftOut, moneyLine, place, readOwn, span, type Mark, type Odds, type Plan } from "../src/tabs/plan/logic.ts";
 
 const plan = (o: Partial<Plan> = {}) => ({ entered: "2026-12-01", first: "2027-01-15", last: "2027-01-15", max_gain: 700, max_loss: -300, spot: 100, manage: [], prices: [], exits: [{ kind: "target", usd: 350 }, { kind: "stop", usd: -200 }], ...o }) as unknown as Plan;
 
@@ -37,4 +37,12 @@ test("an empty box is the hub's number, a wrong one says why", () => {
   assert.deepEqual(readOwn({ target: "1,200", stop: "-$300", time: "" }), { target_usd: 1200, stop_usd: 300 });
   assert.deepEqual(readOwn({ target: "", stop: "", time: "0" }), { time_dte: 0 });
   for (const v of [{ target: "0", stop: "", time: "" }, { target: "", stop: "x", time: "" }, { target: "", stop: "", time: "3.5" }]) assert.equal(typeof readOwn(v), "string");
+});
+
+test("a simulated share is rounded to 5%, a missing exit is none, and what the model left out is said", () => {
+  assert.deepEqual([about(.6349), about(.01), about(0), about(.99), about(null)], ["65%", "under 5%", "0%", "over 95%", "none"]);
+  const o = { left_out: ["adjusting", "the VIX exit"], iv_far: false } as unknown as Odds;
+  assert.equal(leftOut(o), "Not in it: adjusting, the VIX exit.");
+  assert.match(leftOut({ ...o, left_out: [], iv_far: true })!, /far from the price/);
+  assert.equal(leftOut({ ...o, left_out: [] }), null);
 });

@@ -7,6 +7,8 @@ const o: Order = { side: "BUY", type: "LMT", price: 0.5, trigger: null, units: 2
 test("an order in a few words", () => {
   assert.equal(words(o), "Take profit · +$197");
   assert.equal(words({ ...o, tif: "DAY", working: false }), "Take profit · +$197 · today only · not working yet");
+  assert.equal(words({ ...o, opens: true, full: false, usd: null, price: null }), "Roll or too many");
+  assert.equal(words({ ...o, other: true, full: false, closes: 0, usd: null, price: null })?.startsWith("Covers another trade"), true);
   assert.equal(words({ ...o, full: false, closes: 0.5, usd: null }), "Take profit · 50% of it · buy at 0.50");
   assert.match(detail({ ...o, role: "condition", when: ["price at or below 75"] }), /When: price at or below 75/);
 });

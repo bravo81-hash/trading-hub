@@ -52,6 +52,23 @@ $script:hub = $false; $null = Look 1; $script:hub = $true; $null = Look 1; $scri
 
 
 @pytest.mark.skipif(PWSH is None, reason="no PowerShell here")
+def test_a_program_that_keeps_stopping_is_tried_less_and_less(tmp_path):
+    """Muse F11: it was started every 30 seconds for ever. Waits of 1, 2, 4 and 8 minutes, then 15; a start that holds sets them back."""
+    out = looks("""
+$script:clock = [datetime]'2026-12-24T10:00:00'
+function Get-Date { param([string]$Format) if ($Format) { $script:clock.ToString($Format) } else { $script:clock } }
+$script:status = @{ enabled = $true; process = @{ alive = $false } }
+$out.hour = (Look 1).Count
+$n = 0; for ($m = 0; $m -lt 60; $m++) { $script:clock = $script:clock.AddMinutes(1); $n += (Look 1).Count }; $out.after = $n
+$script:clock = $script:clock.AddMinutes(20)
+$script:status = @{ enabled = $true; process = @{ alive = $true } }; $null = Look 1
+$script:status = @{ enabled = $true; process = @{ alive = $false } }; $out.healthy = (Look 1).Count
+$script:clock = $script:clock.AddMinutes(1); $out.soon = (Look 1).Count
+""", tmp_path)
+    assert out == {"hour": 1, "after": 7, "healthy": 1, "soon": 1}
+
+
+@pytest.mark.skipif(PWSH is None, reason="no PowerShell here")
 @pytest.mark.parametrize("name", ["common.ps1", "hub-launcher.ps1", "open-hub.ps1"])
 def test_the_scripts_parse(name):
     src = f"$e = $null; [void][System.Management.Automation.Language.Parser]::ParseFile('{LAUNCHER / name}', [ref]$null, [ref]$e); $e.Count"

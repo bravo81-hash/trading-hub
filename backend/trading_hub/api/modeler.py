@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, Body, Depends, HTTPException
 
-from trading_hub import state
+from trading_hub import state, tickets
 from trading_hub.api import manage as MG  # noqa: N812
 from trading_hub.api import stage as ST  # noqa: N812
 from trading_hub.core import calendar, clock, respcache, security
@@ -127,7 +127,7 @@ def _legs(raw) -> list[dict]:
             q, k = int(x["qty"]), C.key(date.fromisoformat(str(x["expiry"])).isoformat(), x["strike"], x["right"])
         except (KeyError, TypeError, ValueError) as exc:
             raise HTTPException(422, f"bad leg: {x!r}") from exc
-        if q == 0 or k[1] <= 0 or k[2] not in ("C", "P"):
+        if q == 0 or abs(q) > tickets.MAX_LOTS or k[1] <= 0 or k[2] not in ("C", "P"):
             raise HTTPException(422, f"bad leg: {x!r}")
         out.append({"qty": q, "expiry": k[0], "strike": k[1], "right": k[2]})
     if len(out) > MAX_LEGS:
@@ -294,7 +294,17 @@ def _look(st, chain: dict, now: datetime, account=None) -> dict:
         out = L.index(t, df, fams)
     else:
         out = L.stock(t, df, chain["iv"], chain["source"], S_, now) if df is not None else {"state": None, "facts": [], "fits": {}, "basis": why}
-    return {**chart, **L.without(out, _aside(st, t, out["fits"], account))}
+        aside = _aside(st, t, out["fits"], account)
+    out = L.without(out, aside)
+    return {**chart, **(out if C.is_index(t) else L.earnings(out, MG._events(st, t.replace(".", "-")), {k: _soonest(chain, k, now) for k in out["fits"]}, clock.us_date(now)))}
+
+
+def _soonest(chain: dict, shape: str, now: datetime) -> str | None:
+    """The first expiry of a ready-made structure on this chain."""
+    try:
+        return min(S.expiries(chain, shape, now).values())
+    except S.NoShape:
+        return None
 
 
 @router.post("/repairs", dependencies=[Depends(security.require_token)])
@@ -442,7 +452,7 @@ def _facts(parts: list[F.Part], end: datetime, chain: dict, now: datetime, new: 
     iv = iv or sum(vols) / len(vols)
     days = max((end - now).total_seconds() / 86400, 0.0)
     em = spot * iv * (days / 365) ** 0.5
-    cap, how = F.capital(o["legs"], o["max_loss"]) if new is not None else (None, "")
+    cap, how = F.capital(o["legs"], o["max_loss"], sum(x["qty"] * M.MULT * x["open_price"] for x in new)) if new is not None else (None, "")
     gain = o["max_gain"]
     later = any(x["exp_at"] > end for x in o["legs"])
     return {"max_gain": gain, "max_loss": o["max_loss"], "breakevens": o["breakevens"], "estimated": later, **F.odds(parts, end, spot, iv, now, o["max_loss"]),
@@ -460,12 +470,12 @@ def _one(st, chain: dict, base: dict | None, held: F.Part | None, s: dict, p: F.
                      "ask": x["mark"]["ask"], "mid": x["mark"]["mid"], "delta": x["mark"]["delta"], "iv": x["vol"]} for x in p.legs],
            "graph": F.graph(s["id"], [p], end, spot, now, rng, days, dv, label, ks), "figures": facts,
            "table": F.table([held, p] if held else [p], end, spot, now, _step(facts["em"] / spot), dv), "events": _in_life(st, chain, p.legs, today)}
-    strat = S.strategy_of(t, s["legs"], s["shape"])
+    strat = S.strategy_of(t, s["legs"], s["shape"], spot)
     if held is None:
-        out |= {"strategy": strat, "order": _order(t, s["legs"], None), "stage": _verdict(st, chain, s, strat, facts, account)}
+        out |= {"strategy": strat, "order": _order(chain, s["legs"], None), "stage": _verdict(st, chain, s, strat, facts, account)}
         return out
     both = [held, p]
-    order = _order(t, [{**x, "qty": x["qty"] * s["lots"]} for x in s["legs"]], base["legs"])
+    order = _order(chain, [{**x, "qty": x["qty"] * s["lots"]} for x in s["legs"]], base["legs"])
     return {**out, "strategy": strat if order["mode"] == "new" else base.get("strategy") or strat, "order": order, "stage": None,
             "combined": {"graph": F.graph(f"{s['id']}+", both, end, spot, now, rng, days, dv, label, ks), "figures": _facts(both, end, chain, now, None)}}
 
@@ -484,16 +494,22 @@ def _in_life(st, chain: dict, legs: list[dict], today: date) -> dict:
     return {"earnings": day(ev.get("earnings")), "dividend": day((ev.get("dividend") or {}).get("date")), "unknown": bool(ev.get("earnings_unknown"))}
 
 
-def _order(t: str, legs: list[dict], held: list[dict] | None) -> dict:
+def _order(chain: dict, legs: list[dict], held: list[dict] | None) -> dict:
     """How these legs reach Stage: `new` a trade of its own, `close` only takes held legs off, `roll` one order that does both
     (stocks), `two` a closing ticket and a new one (an index: Stage rolls stock trades only)."""
     if not held:
         return {"mode": "new", "off": [], "on": legs, "why": None}
-    have = {C.key(x["expiry"], x["strike"], x["right"]): float(x["qty"]) for x in held}
-    off = [x for x in legs if have.get(C.key(x["expiry"], x["strike"], x["right"]), 0.0) * x["qty"] < 0]
+    t, key = chain["ticker"], lambda x: C.key(x["expiry"], x["strike"], x["right"])  # noqa: E731
+    have = {key(x): float(x["qty"]) for x in held}
+    cls = {key(x): F.root_of(x) for x in held if x.get("root")} if C.is_index(t) else {}
+    # the SPX monthly and the weekly of one day are two contracts: selling the one doesn't close the other
+    same = lambda x: (got := F.root_of({"root": (chain["quotes"].get(key(x)) or {}).get("cls")})) in ("", cls.get(key(x), got))  # noqa: E731
+    off = [x for x in legs if have.get(key(x), 0.0) * x["qty"] < 0 and same(x)]
     on = [x for x in legs if x not in off]
     over = next((x for x in off if abs(x["qty"]) > abs(have[C.key(x["expiry"], x["strike"], x["right"])]) + 1e-9), None)
     why = None if over is None else f"you hold {abs(have[C.key(over['expiry'], over['strike'], over['right'])]):g} of the {over['strike']:g}{over['right']}, not {abs(over['qty']):g}"
+    if why is None and off and on and not C.is_index(t) and len(legs) > 4:
+        why = f"this change has {len(legs)} legs and a roll goes to TWS as one order of at most 4: close the trade first, then open the new one"
     return {"mode": "new" if not off else "close" if not on else "two" if C.is_index(t) else "roll", "off": off, "on": on, "why": why}
 
 

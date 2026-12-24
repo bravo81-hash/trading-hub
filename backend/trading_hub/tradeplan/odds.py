@@ -15,7 +15,9 @@ from trading_hub.core import calendar, clock
 from trading_hub.modeler import figures as F  # noqa: N812
 from trading_hub.risk import model as M  # noqa: N812
 
-PATHS, MAX_STEPS, SEED = 2000, 45, 7
+PATHS, MAX_STEPS, SEED = 2000, 260, 7      # every session for a year; until 24 Dec 2026 a trade over 45 sessions was looked at every few days
+FAR = 0.07                                  # the volatility comes from the strike nearest the price: further away than this it is said
+LEFT_OUT = {"roll": "rolling the short option", "decide": "adjusting", "adjust": "adjusting", "market": "the VIX exit", "pace": "the too-slow rule", "event": "earnings and dividends"}
 
 
 def _cdf(x: np.ndarray) -> np.ndarray:
@@ -36,14 +38,11 @@ def _price(s: np.ndarray, k: float, years: float, vol: float, right: str) -> np.
 
 def _pnl(p: F.Part, s: np.ndarray, at: datetime) -> np.ndarray:
     v = sum(x["qty"] * M.MULT * _price(s, x["strike"], (x["exp_at"].timestamp() - at.timestamp()) / M.YEAR_S, x["vol"], x["right"]) for x in p.legs)
-    if not p.fade:
-        return p.base + v - p.model0
-    left = max((p.first.timestamp() - at.timestamp()) / max(p.first.timestamp() - p.now.timestamp(), 1.0), 0.0)
-    return v + p.gap * left - p.cost
+    return p.base + v - p.model0 - p.let_go(at)
 
 
 def simulate(parts: list[F.Part] | None, plan: dict, spot: float | None, iv: float | None, now: datetime) -> dict | None:
-    """{target, stop, time_win, time_loss: shares of 1, days: how long it takes on average, avg: US$, end: the last day looked at} for the plan's own exits, or None when
+    """{target, stop, time_win, time_loss: shares of 1 (None when the plan has no such exit), left_out: the plan's rules it doesn't act on, days: how long it takes on average, avg: US$, end: the last day looked at} for the plan's own exits, or None when
     the trade can't be priced. A daily close decides, as the rules do."""
     if not parts or not spot or not iv:
         return None
@@ -51,10 +50,10 @@ def simulate(parts: list[F.Part] | None, plan: dict, spot: float | None, iv: flo
     ends = [r["date"] for r in plan["exits"] if r["kind"] == "time" and r["date"]]
     first = min(p.first for p in parts)
     last = min([clock.us_date(first).isoformat(), *ends])
-    days = [d for d in calendar.trading_days(clock.us_date(now) + timedelta(days=1), datetime.fromisoformat(last).date())]
+    days = [d for d in calendar.trading_days(clock.us_date(now), datetime.fromisoformat(last).date()) if calendar.session_close(d) > now]      # today's close too, while it is still ahead
     if not days:
         return None
-    if len(days) > MAX_STEPS:       # a long trade is looked at every few sessions: the shares barely move, the time does
+    if len(days) > MAX_STEPS:       # a very long trade is looked at every few sessions: the shares barely move, the time does
         step = -(-len(days) // MAX_STEPS)
         days = days[::-1][::step][::-1]
     tgt, stp = (rules.get("target") or {}).get("usd"), (rules.get("stop") or {}).get("usd")
@@ -83,5 +82,6 @@ def simulate(parts: list[F.Part] | None, plan: dict, spot: float | None, iv: flo
         kind[new], got[new], took[new] = hit[new], y[new], (t.timestamp() - now.timestamp()) / 86400
         open_ &= ~new
     share = lambda k: float((kind == k).mean())  # noqa: E731
-    return {"target": share(1), "stop": share(2), "time_win": share(3), "time_loss": share(4), "win": float((got > 0).mean()), "days": float(took.mean()), "avg": float(got.mean()), "end": last,
+    left_out = list(dict.fromkeys(LEFT_OUT[r["kind"]] for r in [*plan["manage"], *plan["exits"]] if r["kind"] in LEFT_OUT))
+    return {"target": None if tgt is None else share(1), "stop": None if stp is None and floor is None else share(2), "left_out": left_out, "iv": iv, "time_win": share(3), "time_loss": share(4), "win": float((got > 0).mean()), "days": float(took.mean()), "avg": float(got.mean()), "end": last,
             "avg_win": float(got[got > 0].mean()) if (got > 0).any() else None, "avg_loss": float(got[got <= 0].mean()) if (got <= 0).any() else None, "paths": PATHS}

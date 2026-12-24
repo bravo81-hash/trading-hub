@@ -2,9 +2,9 @@
 import type * as echarts from "echarts";
 import { useMemo, useState } from "react";
 import { Chart } from "../../ui/Chart";
-import { Banner, Info, ITabs, Panel, Tag, V, type Column } from "../../ui/components";
+import { Banner, Info, ITabs, Panel, Pill, Tag, V, type Column } from "../../ui/components";
 import { FitTable } from "../../ui/fit";
-import { day, pnl0, signClass } from "../../ui/fmt";
+import { day, pnl0, signClass, timeET } from "../../ui/fmt";
 import { usePick } from "../../ui/pickbar";
 import { goWith } from "../../ui/route";
 import { useHub } from "../../shell/context";
@@ -16,7 +16,7 @@ import { PARTS, plain, sum, type Overview, type Row } from "./logic";
 
 type Which = "closed" | "open" | "day";
 const SPANS = [{ id: "", label: "All time" }, { id: "30", label: "Last 30 days" }, { id: "90", label: "Last 90 days" }, { id: "365", label: "Last year" }];
-const INFO = "The result of each trade shared out between the time that passed, the move of the underlying, the change in the options' volatility and commissions. The result is real, the shares are the model's.";
+const INFO = "The result of each trade shared out between the time that passed, the move of the underlying, the change in the options' volatility and commissions. The result is real, the shares are the model's: a bad fill counts as volatility, and what fits nowhere is under Not explained.";
 
 /** One trade's parts as a small bar: gains to the right of the middle, losses to the left. */
 function Mini({ r, top }: { r: Row; top: number }) {
@@ -46,14 +46,14 @@ export default function Why({ demo }: { demo: boolean }) {
       { name: "Result", type: "scatter" as const, symbol: "diamond", symbolSize: 11, z: 5, data: groups.map((x) => Math.round(x.s.pnl)), itemStyle: { color: tok("--text"), borderColor: tok("--panel"), borderWidth: 1.5 }, markLine: { symbol: "none", silent: true, animation: false, data: [{ xAxis: 0, ...zeroLine() }] } }],
   }), [groups]);
   if (!d || d.status !== "ok") return <Banner tone={g.err ? "r" : "n"} title={g.err ? "Couldn't load the trades" : d ? "No trades yet" : "Reading ONE's report…"}>{g.err ?? d?.why}</Banner>;
-  const part = (id: "time" | "price" | "vol" | "costs"): Column<Row> => { const p = PARTS.find((x) => x.id === id)!;
+  const part = (id: "time" | "price" | "vol" | "costs" | "other"): Column<Row> => { const p = PARTS.find((x) => x.id === id)!;
     return { key: id, label: <span style={{ color: `var(${p.color})` }}>{p.label}</span>, title: p.say, align: "r", sort: (r) => r[id], render: (r) => <V v={r.ok ? pnl0(r[id]) : null} why={r.why ?? "not known"} className="muted" /> }; };
   const cols: Column<Row>[] = [
     { key: "n", label: "Trade", sort: (r) => r.name, render: (r) => <span className="wy-n" title={r.name}><b>{r.ticker}</b> {r.name.replace(new RegExp(`^${r.ticker}\\s+`), "")}</span> },
     { key: "d", label: what === "closed" ? "Closed" : "Opened", sort: (r) => (what === "closed" ? r.to : r.from), render: (r) => <span className="num">{day(what === "closed" ? r.to : r.from)?.replace(/^\w+\s/, "")}</span> },
     { key: "p", label: "Result", align: "r", sort: (r) => r.pnl, render: (r) => <V v={pnl0(r.pnl)} why={r.why ?? "not known"} className={signClass(r.pnl)} /> },
     { key: "m", label: "What made it", render: (r) => (r.ok ? <Mini r={r} top={top} /> : <span className="muted wy-no" title={r.why ?? ""}>{r.why}</span>) },
-    part("time"), part("price"), part("vol"), part("costs")];
+    part("time"), part("price"), part("vol"), part("costs"), part("other")];
   return (
     <div className="wy fit">
       <Panel className="wy-l" title={<ITabs items={[{ id: "closed", label: "Closed trades" }, { id: "open", label: "Open, since entry" }, { id: "day", label: "Open, since last close" }]} value={what} onChange={(v) => setWhich(v)} />}
@@ -62,7 +62,7 @@ export default function Why({ demo }: { demo: boolean }) {
         <FitTable columns={cols} rows={pick.rows} rowKey={(r) => r.key} onRowClick={(r) => goWith("review", "replay", { key: r.key })} empty={pick.on ? "No trade matches the filter." : "No trades here."} />
       </Panel>
       <div className="wy-r">
-        <section className="panel"><h4>{t.n} trade{t.n === 1 ? "" : "s"} together <em className={`num ${signClass(t.pnl)}`}>{pnl0(t.pnl)}</em><span className="spacer" /><Info text={INFO} /><Tag kind="model" /></h4>
+        <section className="panel"><h4>{t.n} trade{t.n === 1 ? "" : "s"} together <em className={`num ${signClass(t.pnl)}`}>{pnl0(t.pnl)}</em><span className="spacer" />{d.prices_at && what !== "closed" && <span className="muted num" title="When the prices of the open trades were read">prices {timeET(d.prices_at)}</span>}{d.demo && !demo && <Pill tone="a">demo book</Pill>}<Info text={INFO} /><Tag kind="model" /></h4>
           <p className="sy-say">{t.n ? plain(t) : "Nothing to add up."}{what === "closed" && t.n ? ` ${t.wins} of ${t.n} won.` : ""}{t.left ? <span className="wa"> {t.left} not counted: no prices for them.</span> : null}</p>
           {t.n > 0 && <WhyBars p={t} total={t.pnl} />}</section>
         <section className="panel"><h4>By strategy <span className="muted">◆ is the result</span></h4>{groups.length > 0 && <Chart option={option} style={{ flex: "1 1 0", height: "auto", minHeight: 0 }} />}</section>

@@ -24,7 +24,7 @@ export function SideBySide({ rows }: { rows: Strategy[] }) {
                     <td className="nm"><Payoff s={r} w={52} h={24} /><span><b>{r.name}</b><i className={r.tone}>{r.status_label}</i></span></td>
                     <td><Wants w={r.wants} /></td><td>{f.dte}</td><td className="dn">{pnl0(f.max_loss) ?? "no limit"}</td><td className="up">{f.max_gain == null ? "no limit" : pnl0(f.max_gain)}</td>
                     <td>{p.target}</td><td>{p.stop}</td><td>{p.time}</td>
-                    <td>{o ? <span className="st-ends" title={ENDS.map(([k, , t]) => `${t} ${Math.round(100 * o[k])}%`).join("\n")}>{ENDS.map(([k, c]) => <i key={k} style={{ width: `${100 * o[k]}%`, background: `var(${c})` }} />)}</span> : <span className="muted">a signal ends it</span>}</td>
+                    <td>{o ? <span className="st-ends" title={ENDS.map(([k, , t]) => `${t} ${Math.round(100 * (o[k] ?? 0))}%`).join("\n")}>{ENDS.map(([k, c]) => <i key={k} style={{ width: `${100 * (o[k] ?? 0)}%`, background: `var(${c})` }} />)}</span> : <span className="muted">a signal ends it</span>}</td>
                     <td><EdgeBar e={r.edge} scale={scale} /><b className="ev">{r.edge.value == null ? "" : `${r.edge.value > 0 ? "+" : r.edge.value < 0 ? "−" : ""}${Math.abs(r.edge.value)}%`}</b></td>
                   </tr>);
               })}</tbody>);

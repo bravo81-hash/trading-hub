@@ -14,7 +14,7 @@ import { askFor } from "./greeks";
 import { GreekLines, GreekPick, useGreekChoice } from "./GreekLines";
 import { Head, Knob, SHIFT_TIP, ShiftNote, State, grid, tok } from "./common";
 import { OddsBar } from "../../plan/Parts";
-import type { Odds } from "../../plan/logic";
+import { about, leftOut, type Odds } from "../../plan/logic";
 import { TradeGraph as TG, TradesResp, acctParam, ok, useRisk } from "./data";
 
 /** Underlying levels where a curve crosses zero (linear between grid points). */
@@ -31,7 +31,7 @@ export const BASIS = { live: "live marks", snapshot: "every leg priced, but not 
 type At = { dn: number | null; up: number | null } | null | undefined;
 /** How a trade is likely to end (/api/plan/odds): the shares, or why there are none, and the prices its target and stop are reached at today. */
 export type Ending = { odds: Odds | null; why: string | null; fired: string | null; target: { usd: number | null; at: At }; stop: { usd: number | null; at: At } };
-const ENDS = "Which comes first, from 2,000 simulated paths: the target (green), the date in profit (teal), the date at a loss (amber), or the stop (red). A model's estimate, not a promise.";
+const ENDS = "Which comes first, from 2,000 simulated paths: the target (green), the date in profit (teal), the date at a loss (amber), or the stop (red). The model's shares at today's volatility, to the nearest 5%, without rolls, adjustments or earnings: not a forecast.";
 
 /** Where the target and the stop would be reached if the price went there today: lines for the graph. */
 const lines = (e: Ending | undefined, spot: number): { x: number; label: string; tone: string; top?: boolean }[] =>
@@ -40,8 +40,8 @@ const lines = (e: Ending | undefined, spot: number): { x: number; label: string;
 function EndsCell({ e }: { e: Ending | undefined }) {
   if (!e?.odds) return <span className="muted" title={e?.why ?? "loading"}>{e?.fired ? "reached" : "—"}</span>;
   const o = e.odds;
-  return <span className="ends-c num" title={`Target first ${Math.round(100 * o.target)}%\nDate, in profit ${Math.round(100 * o.time_win)}%\nDate, at a loss ${Math.round(100 * o.time_loss)}%\nStop first ${Math.round(100 * o.stop)}%`}><b>{Math.round(100 * o.target)}%</b>
-    <span>{([[o.target, "--green"], [o.time_win, "--teal"], [o.time_loss, "--amber"], [o.stop, "--red"]] as const).map(([v, c]) => <i key={c} style={{ width: `${100 * v}%`, background: `var(${c})` }} />)}</span></span>;
+  return <span className="ends-c num" title={[`Target first ${about(o.target)}`, `Date, in profit ${about(o.time_win)}`, `Date, at a loss ${about(o.time_loss)}`, `Stop first ${about(o.stop)}`, leftOut(o)].filter(Boolean).join("\n")}><b className={o.target == null ? "muted" : ""}>{about(o.target)}</b>
+    <span>{([[o.target, "--green"], [o.time_win, "--teal"], [o.time_loss, "--amber"], [o.stop, "--red"]] as const).map(([v, c]) => <i key={c} style={{ width: `${100 * (v ?? 0)}%`, background: `var(${c})` }} />)}</span></span>;
 }
 
 export default function TradeGraphView() {

@@ -59,3 +59,11 @@ Update the row when he decides; don't add a second one.
 | One hub on the Mac Mini, one IBKR login, the trading PC opens it in the browser | 24 Dec 2026 | **Accepted** 24 Dec 2026 ("One hub on the Mac, one IBKR login") | The PC's own hub stays as it is until the Mac has been tried, and as a spare after |
 | The hub uses the PC's TWS whenever that one holds the login, and stages only into the TWS it reads from | 24 Dec 2026 | Pending | It moves within about a minute. Staged orders he has not transmitted are removed by TWS when it moves |
 | The private link is Tailscale, and the hub answers only his own login on it | 24 Dec 2026 | Pending. He has not said which remote access app he uses | Nothing listens on the network. No other link or public address is accepted |
+| A trade that can lose without limit and brings in no credit gets no stop from the hub | 24 Dec 2026 | Pending | The plan says so and asks for his own number, as no tested one exists |
+| Put rolls that pay under 1% a month are shown with that said, not hidden | 24 Dec 2026 | Pending | He asked for ideas on every long-dated short put (PR 149) |
+| The launcher waits longer after each failed start, and has no switch to keep the hub down | 24 Dec 2026 | Pending | Closing TWS ends the launcher's watch as before |
+| Nothing lost with the old desk page is rebuilt: its what-if lab, typed VIX, daily drill, offline copy on the phone | 24 Dec 2026 | Pending | The Modeler and Strategies cover most of it |
+| Reading positions from this computer needs no token, only changing something does | 24 Dec 2026 | Pending. Raised in two reviews | The hub answers only this computer and his own Tailscale login |
+| A sold call with nothing behind it: stopped in SMSF and as a leftover, a warning in MGN | 24 Dec 2026 | Pending | |
+| A late or frozen quote needs his tick, never a refusal | 24 Dec 2026 | Pending. Follows "warn, but let me send it" | |
+| A strategy that sells an option over earnings loses its "fits" mark in the Modeler | 24 Dec 2026 | Pending | He can still model and send it. An unknown date is said |

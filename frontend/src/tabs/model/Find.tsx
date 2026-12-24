@@ -65,7 +65,7 @@ export default function Finder() {
       <div className="panel md-top">
         <form onSubmit={(e) => { e.preventDefault(); const t = typed.trim(); if (t) { setTyped(""); open(t); } }}><input ref={input} value={typed} onChange={(e) => setTyped(e.target.value.toUpperCase())} placeholder={name ? `${name} · type another` : "Ticker: AAPL, SPY, SPX"} aria-label="Ticker" />
           <button className="btn primary" disabled={!typed.trim() || busy === "open"}>{busy === "open" ? "Reading…" : "Open"}</button></form>
-        {o && <Facts0 head={o.head} />}
+        {o && <Facts0 head={x?.head ?? o.head} />}
       </div>
       {!o || !look || !view ? <div className="panel md-empty">{err ? <Banner tone="r" title={err} /> : busy ? <p className="muted">Reading its chart, price and options. About 10 seconds.</p>
         : <><h3>Type a ticker to start</h3><p className="muted">Say where you expect the price, by when, and the most you would risk. The hub builds the trades that fit and puts the best ones first.</p></>}</div> : <>
@@ -79,9 +79,9 @@ export default function Finder() {
         <div className={`panel fd-list ${busy === "find" ? "wait" : ""}`}>
           <div className="fd-top"><ITabs items={MODES.map((m) => ({ id: m.id, label: <span title={m.tip}>{m.label}</span> }))} value={mode} onChange={(m) => { setMode(m); write("hub.find.mode", m); }} />{busy === "find" && <span className="muted">Working…</span>}</div>
           {err ? <Banner tone="a" title={err} /> : !x ? <p className="muted">Reading the strikes around your price.</p> : !rows.length ? <p className="muted">Nothing makes money at that price for ${num(risk)} at risk. {leftOut(x)}</p> : <>
-            <div className="fd-h"><span title={`Profit and loss by price on ${sh(x.on)}`}>By price</span><span /><span title="Averaged a little either side of your price: nobody hits it to the cent">About right</span><span title="At the first expiry, at any price">Most lost</span><span title="How often the price ends that day where the trade makes money, going by what its options cost. It doesn't know your view">Odds</span></div>
+            <div className="fd-h"><span title={`Profit and loss by price on ${sh(x.on)}`}>By price</span><span /><span title="Averaged a little either side of your price: nobody hits it to the cent. Before trading costs">About right</span><span title="At the first expiry, at any price, before trading costs. With the cost of getting in it still stays inside what you typed">Most lost</span><span title="How often the price ends that day where the trade makes money, going by what its options cost. After trading costs. A model's share, not a forecast, and it doesn't know your view">Odds</span></div>
             <div className="fd-rows">{rows.map((r) => <Row key={r.id} x={x} r={r} on={r === cur} onPick={() => setSel(r.id)} onOpen={() => model(r)} />)}</div></>}
-          <p className="fd-note">Ranked by what pays if you're right. That doesn't show the trade has an edge. {x && <span title={leftOut(x)}>{num(x.tried)} tried.</span>}</p>
+          <p className="fd-note">Ranked by what pays if you're right. That doesn't show the trade has an edge. Lots fit the amount you typed, not your limits or cash. {x && <span title={leftOut(x)}>{num(x.tried)} tried.</span>}</p>
         </div>
         <div className="panel fd-pick">{x && cur && <Pick x={x} r={cur} onOpen={() => model(cur)} />}</div>
       </>}
@@ -119,7 +119,7 @@ function Pick({ x, r, onOpen }: { x: Finds; r: Found; onOpen: () => void }) {
       <div className="fd-3">
         <h4>{r.name}{!r.card && <span className="muted" title="It is a plain structure: no entry rules, no plan of its own, no test">no hub rules</span>}{r.events?.unknown && <span className="wa" title="Check it before you trade">earnings date unknown</span>}</h4><p className="muted num">{r.lots}× {legWords(r.legs)} · {es.map(sh).join(" and ")}</p>
         {ends.map((e) => <div key={e.k} className="num"><span>{e.k} <i>{num(e.p, e.p < 1000 ? 1 : 0)}</i></span><span className="b"><i className={e.v >= 0 ? "g" : "r"} style={{ width: `${(50 * Math.abs(e.v)) / most}%` }} /></span><b className={signClass(e.v)}>{pnl0(e.v)}</b></div>)}
-        <p className="num sm"><span title="At the middle of bid and ask">{r.cost >= 0 ? "Costs" : "Pays you"} <b>${num(Math.abs(r.cost))}</b></span><span title={r.later ? "At the first expiry, an estimate at today's volatility" : "At expiry"}>Most it makes <b>{whole}</b></span><span title="Buying at the ask, selling at the bid, and commissions, in and out. A limit at the mid saves part of it">Trading costs <b>${num(r.slip)}</b></span></p>
+        <p className="num sm"><span title="At the middle of bid and ask">{r.cost >= 0 ? "Costs" : "Pays you"} <b>${num(Math.abs(r.cost))}</b></span><span title={r.later ? "At the first expiry, an estimate at today's volatility" : "At expiry"}>Most it makes <b>{whole}</b></span><span title="Buying at the ask, selling at the bid, and commissions, in and out; an option that runs to expiry is not sold. A limit at the mid saves part of it">Trading costs <b>${num(r.slip)}</b></span></p>
         <div className="fd-go"><button className="btn primary" onClick={onOpen} title="Change strikes and dates, compare, see the plan, and send it to Stage">Open in Modeler</button></div>
       </div>
       <Payoff x={x} r={r} />

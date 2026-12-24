@@ -124,7 +124,7 @@ def trade_graph(trade: dict, now: datetime, days: float = 0, dv: float = 0.0, rn
             "worst": {k: _worst(c[k], xs, within) for k in ("today", "dated", "expiry")},
             "at": min(now + timedelta(days=days), t["first_exp"]).isoformat(),
             **({"vol_shift": shift_by_expiry(t["legs"], dv, now)} if term and dv else {}),
-            "greeks": greeks(t, now), "trade": _public(t, now)}
+            "greeks": greeks(u if term else t, now), "trade": _public(t, now)}
 
 
 def _public(t: dict, now: datetime) -> dict:
@@ -154,7 +154,7 @@ def book_move(trades: list[dict], now: datetime, days: float = 0, dv: float = 0.
         cs = [curves({**t, "legs": shifted(t["legs"], dv, now)} if term else t, xs, now, days, 0.0 if term else dv) for t in T if t["account"] == a]
         per[a] = {k: [sum(c[k][i] for c in cs) for i in range(len(xs))] for k in ("today", "dated")}
     total = {k: [sum(per[a][k][i] for a in per) for i in range(len(xs))] for k in ("today", "dated")}
-    G = [greeks(t, now) for t in T]
+    G = [greeks({**t, "legs": shifted(t["legs"], dv, now)} if term else t, now) for t in T]
     worst_i = min(range(len(xs)), key=lambda i: total["dated"][i]) if T else None
     return {"status": "ok" if T else "missing", "model": True, "xs": xs, "account": account or ALL,
             "total": total, "accounts": per, "n_trades": len(T),

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Info, Missing } from "../../ui/components";
 import { day, num, pct, pnl0 } from "../../ui/fmt";
-import { days, ICON, ladder, moneyLine, place, span, TONE, type Mark, type Odds, type Plan, type Rule } from "./logic";
+import { about, days, ICON, ladder, leftOut, moneyLine, place, span, TONE, type Mark, type Odds, type Plan, type Rule } from "./logic";
 
 export const sh = (d: string) => day(d)?.replace(/^\w+\s/, "") ?? d;
 export const px = (v: number) => num(v, v < 1000 ? (v % 1 ? 1 : 0) : 0) ?? "";
@@ -95,14 +95,14 @@ export function RuleRow({ r, live }: { r: Rule; live: boolean }) {
   );
 }
 
-const HOW = "A simulation, not a test: 2,000 random paths as wild as the options price them, with no trend, closed by this plan's own target, stop and date at each day's close. VIX rules and news are left out. It shows how the plan tends to end, not that it has an edge.";
+const HOW = "A simulation, not a test: 2,000 random paths as wild as the options price them, with no trend, closed by this plan's own target, stop and date at each day's close. Rolls, adjustments, VIX rules, earnings and trading costs are left out. The shares are the model's at today's volatility, to the nearest 5%: not a forecast, and not proof of an edge.";
 /** Target first, stop first or date first. */
 export function OddsBar({ o }: { o: Odds }) {
-  const parts = [{ k: "target", v: o.target, t: "Target first", c: "--green" }, { k: "tw", v: o.time_win, t: "Date, in profit", c: "--teal" }, { k: "tl", v: o.time_loss, t: "Date, at a loss", c: "--amber" }, { k: "stop", v: o.stop, t: "Stop first", c: "--red" }].filter((x) => x.v >= 0.005);
+  const parts = [{ k: "target", v: o.target, t: "Target first", c: "--green" }, { k: "tw", v: o.time_win, t: "Date, in profit", c: "--teal" }, { k: "tl", v: o.time_loss, t: "Date, at a loss", c: "--amber" }, { k: "stop", v: o.stop, t: "Stop first", c: "--red" }].filter((x): x is typeof x & { v: number } => x.v != null && x.v >= 0.005), not = leftOut(o);
   return (
     <div className="pl-odds num">
-      <div className="hd"><b className="clip1">How it ends</b><Info text={HOW} /><span className="muted">{Math.round(100 * o.win)}% in profit · about {Math.round(o.days)} days</span></div>
-      <div className="bar">{parts.map((x) => <i key={x.k} style={{ width: `${100 * x.v}%`, background: `var(${x.c})` }} title={`${x.t}: ${Math.round(100 * x.v)}%`}>{x.v >= 0.08 ? `${Math.round(100 * x.v)}%` : ""}</i>)}</div>
+      <div className="hd"><b className="clip1">How it ends</b><Info text={not ? `${HOW}\n${not}` : HOW} /><span className="muted" title={not ?? undefined}>{about(o.win)} in profit · about {Math.round(o.days)} days{o.left_out?.length ? " · exits only" : ""}{o.target == null ? " · no target set" : ""}{o.stop == null ? " · no stop set" : ""}</span></div>
+      <div className="bar">{parts.map((x) => <i key={x.k} style={{ width: `${100 * x.v}%`, background: `var(${x.c})` }} title={`${x.t}: ${about(x.v)}`}>{x.v >= 0.08 ? about(x.v) : ""}</i>)}</div>
       <div className="key">{parts.map((x) => <span key={x.k}><i style={{ background: `var(${x.c})` }} />{x.t}</span>)}</div>
     </div>
   );

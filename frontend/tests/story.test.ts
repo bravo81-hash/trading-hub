@@ -22,6 +22,7 @@ test("plain words name what helped and what hurt", () => {
   assert.equal(plain({ time: 200, price: -300, vol: 5 }), "Time passing helped most, the price move hurt most.");
   assert.equal(plain({ vol: -30 }), "Volatility cost it.");
   assert.equal(plain({ time: 0.2 }), "Nothing has moved it yet.");
+  assert.equal(plain({ time: 50, price: -40, other: -1200 }), "The biggest part (−$1,200) is one the model can't explain.");
 });
 
 test("a moved strike is two lines, each for the days it was held", () => {
