@@ -169,6 +169,9 @@ def build(one_trades: list[dict], trade_rows: list[dict], marks: list[dict], acc
     trades, unmapped, unmatched = [], set(), 0
     behind: dict[str, dict] = {}            # {account: {gone: ONE legs IBKR no longer holds, left_out: IBKR contracts ONE has less or more of}}
     in_one: dict[int, float] = {}
+    # the same stock's price from any other option IBKR marked in this reading, for a trade whose own legs all have a value
+    # but brought no stock price (BUG-77). A leg IBKR doesn't show leaves the trade unpriced, as before
+    spot_of = {m["underlying"]: m["spot"] for m in sorted(marks, key=lambda m: m["quote"] == "live") if m["spot"] is not None and m.get("underlying")}
     for t in one_trades:
         alias = resolve_one_account(t["account"], account_map)
         if not alias:
@@ -202,7 +205,7 @@ def build(one_trades: list[dict], trade_rows: list[dict], marks: list[dict], acc
         trades.append({"id": f"{alias}:{t['trade_id']}", "trade_id": t["trade_id"], "name": t["trade_name"],
                        "account": alias, "underlying": t["underlying"],
                        "strategy": _strategy(t["account"], t["trade_name"]),  # None: no card applies (counted below)
-                       "spot": spots[0] if spots else None,
+                       "spot": spots[0] if spots else spot_of.get(t["underlying"]) if legs and all(x["mark"] and ok(x["mark"]["mid"]) for x in legs) else None,
                        "margin": margin if ok(margin) and margin > 0 else None,
                        "opened": _opened(head.get("open_date"), one_tz), "legs": legs,
                        "one_key": f"{t['account']}#{t['trade_id']}",  # the Review journal's key for this trade

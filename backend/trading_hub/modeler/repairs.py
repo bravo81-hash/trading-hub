@@ -23,14 +23,28 @@ def slots(chain: dict, kind: str, now: datetime, held: list[dict]) -> dict[str, 
     """{slot: expiry} for the ideas of this shape. Later than what he holds where the idea is to buy time."""
     today, out = clock.us_date(now), {}
     first = min(x["expiry"] for x in held)
+    left = C.dte(first, today)
     for s in NEEDS.get(kind, ()):
         lo, hi, aim = SLOTS[s]
+        if kind in ("short_put", "put_spread"):      # counted from the put he holds: one with a year left rolls to a later one still
+            more = {"near": 30, "mid": 70}[s]
+            hi, aim = max(hi, left + 3 * more), max(aim, left + more)
         after = first if kind in ("short_put", "put_spread", "diagonal") and s == "near" or s == "mid" else None
         if kind in ("short_put", "put_spread") and s == "mid" and out.get("near"):
             after = max(first, out["near"])
         if e := C.pick_expiry(chain["listed"], lo, hi, aim, today, after=after):
             out[s] = e
     return out
+
+
+def same_strike(chain: dict, kind: str, held: list[dict], at: dict[str, str]) -> list[tuple]:
+    """The short put's own strike in the next expiry, or the nearest listed one under it: the strikes read by delta can miss it."""
+    s = next((x for x in held if float(x["qty"]) < 0), None)
+    e = at.get("near")
+    if kind not in ("short_put", "put_spread") or not s or not e:
+        return []
+    k = max((k for k in chain["listed"][e]["strikes"] if k <= s["strike"]), default=None)
+    return [] if k is None else [C.key(e, k, "P")]
 
 
 def _by_delta(chain: dict, e: str | None, right: str, aim: float, ok=lambda k: True) -> float | None:
@@ -81,6 +95,9 @@ def ideas(held: list[dict], chain: dict, at: dict[str, str], now: datetime) -> l
         add("free", "Buy the short call back", "Only the long call is left", "The stock has just dropped to support and you expect a bounce", [_off(s)])
     elif kind == "short_put":
         _puts(add, None, s, chain, at)
+        d = (chain["quotes"].get(C.key(s["expiry"], s["strike"], "P")) or {}).get("delta")
+        k = _by_delta(chain, s["expiry"], "P", min(.15, abs(d) / 2), lambda x: x < s["strike"]) if d else None
+        add("cap", "Buy a lower put", "Turns it into a spread, so the most it can lose is fixed", "The size of a crash worries you, or you want back most of the cash it ties up", [k and _leg(-s["qty"], k, "P", s["expiry"])])
     elif kind == "put_spread":
         _puts(add, lo, s, chain, at)
     if lots >= 2 and kind != "other":

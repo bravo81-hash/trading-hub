@@ -230,6 +230,10 @@ async def greeks(ib: Any, positions, as_of: date | None = None) -> dict:
             for c, _ in live:
                 ib.cancelMktData(c)
     out.update(await prior_close_greeks(ib, unquoted, as_of))
+    closes = {c.conId for c, _ in unquoted}
+    if none := [f"{c.symbol} {c.lastTradeDateOrContractMonth} {c.strike:g}{c.right} ({'no estimate from its close' if i in closes else 'no close either'})"
+                for i, c in uniq.items() if i not in out]:
+        log.info("no greeks from TWS for %d of %d options: %s", len(none), len(uniq), ", ".join(none))
     return out
 
 

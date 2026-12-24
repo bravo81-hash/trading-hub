@@ -309,14 +309,14 @@ async def post_repairs(body: dict = Body(...)) -> dict:
     async with _locks.setdefault(t, asyncio.Lock()):
         chain = await _chain(st, book, t, now)
         at = R.slots(chain, kind, now, base["legs"])
-        wants = [C.key(x["expiry"], x["strike"], x["right"]) for x in base["legs"]]
-        # the expiry he holds is read too: one idea sells a second call in it
-        strips = [e for e in dict.fromkeys([*at.values(), *(x["expiry"] for x in base["legs"] if kind == "zebra")]) if e not in chain["strips"] or C.old(chain, C.wants_of(chain, e, now), now)]
+        wants = [C.key(x["expiry"], x["strike"], x["right"]) for x in base["legs"]] + R.same_strike(chain, kind, base["legs"], at)
+        # the expiry he holds is read too: one idea sells a second call in it, another buys a lower put
+        strips = [e for e in dict.fromkeys([*at.values(), *(x["expiry"] for x in base["legs"] if kind in ("zebra", "short_put"))]) if e not in chain["strips"] or C.old(chain, C.wants_of(chain, e, now), now)]
         due = [*C.missing(chain, wants), *C.old(chain, wants, now)]
         if due or strips:
             await _add(st, chain, due, strips, S_, now)
     out = R.ideas(base["legs"], chain, at, now)
-    return SV.jsonable({"status": "ok", "ideas": out, "why": None if out else "No idea has a price for every leg right now"})
+    return SV.jsonable({"status": "ok", "ideas": out, "why": None if out else "Nothing worth comparing right now: no later expiry has a price for every leg, or none pays a credit"})
 
 
 @router.post("/figures", dependencies=[Depends(security.require_token)])
