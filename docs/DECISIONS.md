@@ -41,3 +41,7 @@ Update the row when he decides; don't add a second one.
 | Strategies the tests rejected, and ones only a video vouches for, are listed with the reason and offered nowhere | 24 Dec 2026 | Pending | Ideas → Strategies → Looked at, not used. Any of them can still be built by hand in the Modeler |
 | Ideas for a held trade are a short fixed list per shape | 24 Dec 2026 | Pending. Judgement, not tested | The first three are priced when he opens the trade. No idea leaves a short call uncovered or rolls a put for a debit |
 | "Fits" in the Modeler never contradicts the verdict | 24 Dec 2026 | Pending | What the verdict says to stand aside from loses its "fits" mark |
+| ONE stays as the trade book; the hub adds Optiverse's best ideas on ONE's data | 24 Dec 2026 | **Accepted** 24 Dec 2026 ("Keep ONE, add Optiverse ideas") | No trade book of the hub's own for now |
+| A stressed stock moves by its one-year beta to SPX, RUT 1.2 times | 24 Dec 2026 | Pending. Judgement | In a crash stocks often move more alike than their beta says; said in the tooltip as how it is done |
+| In the stress test a volatility jump reaches long options less, by the square root of time | 24 Dec 2026 | Pending. Rule of thumb, not measured | Limits and Overnight gap still move every option by the full amount, so they are the stricter pages |
+| A trade's result is shared between time, price and volatility by their average effect in every order | 24 Dec 2026 | Pending | The parts always add up. A fill in the day uses a price between the two closes around it |

@@ -27,6 +27,7 @@ from trading_hub.api import decision as decision_api
 from trading_hub.api import stage as stage_api
 from trading_hub.api import stocks as stocks_api
 from trading_hub.api import strategies as strategies_api
+from trading_hub.api import story as story_api
 from trading_hub.api import system as system_api
 from trading_hub.core import clock, respcache, security
 from trading_hub.core.single_instance import InstanceLock
@@ -81,6 +82,7 @@ app.include_router(risk_trades_api.router)  # C3 Risk trades
 app.include_router(manage_api.router)  # 24 Dec 2026: hold, roll or close one open trade
 app.include_router(plan_api.router)  # 24 Dec 2026: every trade's plan, before and while it is on
 app.include_router(modeler_api.router)  # 24 Dec 2026: any ticker, trades side by side
+app.include_router(story_api.router)  # 24 Dec 2026: what happened to a trade, replayed, and why it made or lost money
 app.include_router(strategies_api.router)  # 24 Dec 2026: every strategy drawn, with its plan and its test
 app.include_router(stocks_api.router)
 app.include_router(market_api.router)  # C4 Market

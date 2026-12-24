@@ -1,7 +1,7 @@
 // The Book area's risk and trade pages, each an address (#risk/<view id>) in the menu row (shell/nav.ts). One registry (SUBS) serves all three chunks:
 //   C2 part 1 (risk book, ./RiskBook.tsx): book, greeks, expiry, margin.
 //   C2 part 2 (P&L, ./pnl.tsx): today, history.
-//   C3 (trades & what-ifs, ./trades; manage in ../manage): manage, graph, bookmove, gap, plans, capital, limits.
+//   C3 (trades & what-ifs, ./trades; manage in ../manage): manage, graph, bookmove, gap, stress, plans, capital, limits.
 // RiskBook draws the assignment alert above every one of them. A new page is one more entry here and in shell/nav.ts.
 import { ComponentType, Suspense, lazy } from "react";
 import { Panel } from "../../ui/components";
@@ -22,6 +22,7 @@ const SUBS: Entry[] = [
   { id: "graph", label: "Trade graphs", view: lazy(() => import("./trades/TradeGraph")) },
   { id: "bookmove", label: "Book move", view: lazy(() => import("./trades/BookMove")) },
   { id: "gap", label: "Overnight gap", view: lazy(() => import("./trades/GapWhatIf")) },
+  { id: "stress", label: "Stress test", view: lazy(() => import("./trades/Stress")) },
   { id: "plans", label: "Plans", view: lazy(() => import("./trades/Plans")) },
   { id: "spreads", label: "Time spreads", view: lazy(() => import("./trades/TimeSpreads")) },
   { id: "capital", label: "Capital use", view: lazy(() => import("./trades/Capital")) },

@@ -3,16 +3,16 @@ import { useEffect, useRef, useState } from "react";
 
 /** `rowH`: one row's height with its gap. `at`: the row to keep in view when the page first opens. */
 export function useRows(total: number, rowH: number, at = -1) {
-  const ref = useRef<HTMLDivElement>(null);
+  const [el, ref] = useState<HTMLDivElement | null>(null);   // a state, not a ref: the list often appears only once its trades are read
   const [n, setN] = useState(10);
   const [page, setPage] = useState(0);
   const placed = useRef(false);
   useEffect(() => {
-    if (!ref.current) return;
+    if (!el) return;
     const ob = new ResizeObserver(([e]) => setN(Math.max(3, Math.floor(e.contentRect.height / rowH))));
-    ob.observe(ref.current);
+    ob.observe(el);
     return () => ob.disconnect();
-  }, [rowH]);
+  }, [rowH, el]);
   const pages = Math.max(1, Math.ceil(total / n));
   useEffect(() => { if (page > pages - 1) setPage(pages - 1); }, [page, pages]);
   useEffect(() => { if (at >= 0 && total && !placed.current) { placed.current = true; setPage(Math.floor(at / n)); } }, [at, total, n]);

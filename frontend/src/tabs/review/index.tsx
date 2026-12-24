@@ -11,8 +11,10 @@ import Learn from "./learn";
 import Scoreboard from "./scoreboard";
 import Signals from "./signals";
 import Track from "./track";
+import Replay from "../story/Replay";
+import Why from "../story/Why";
 
-const SUBS = ["journal", "evidence", "backtest", "track", "signals", "scoreboard", "learn", "quiz"];
+const SUBS = ["journal", "evidence", "backtest", "track", "signals", "scoreboard", "learn", "quiz", "replay", "why"];
 
 export default function ReviewTab() {
   const { refreshTick } = useHub();
@@ -36,7 +38,9 @@ export default function ReviewTab() {
       {sub === "scoreboard" && <Scoreboard {...p} />}
       {sub === "learn" && <Learn {...p} mode="learn" />}
       {sub === "quiz" && <Learn {...p} mode="quiz" />}
-      <Disclaimer />
+      {sub === "replay" && <Replay demo={demo} />}
+      {sub === "why" && <Why demo={demo} />}
+      {sub !== "replay" && sub !== "why" && <Disclaimer />}
     </>
   );
 }

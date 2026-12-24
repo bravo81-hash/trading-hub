@@ -11,7 +11,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query
 
 from trading_hub import state
 from trading_hub.core import security
-from trading_hub.risk import badday, capital, gap, graph, inputs, ivratio, limits, plans
+from trading_hub.risk import badday, capital, gap, graph, inputs, ivratio, limits, plans, stress
 
 router = APIRouter(prefix="/api/risk", tags=["risk"])
 
@@ -112,6 +112,46 @@ def get_gap(beta: float = Query(gap.RUT_BETA, gt=0, le=5)) -> dict:
     return {"status": "ok", "futures_why": data.get("futures_why"),
             **gap.gap_grid(data["trades"], now, data.get("futures"), beta, data.get("smiles")),  # "missing" wins
             "overnight": gap.overnight_risk(data["trades"], data.get("vix"), now, beta, data.get("smiles")), **_meta(st, data)}
+
+
+def _betas(st, data: dict) -> dict[str, float]:
+    """{stock: its beta to SPX over the last year}, from the daily closes the hub has. Read once per day."""
+    from trading_hub.core import clock
+    from trading_hub.review import service as RS  # noqa: N812
+    from trading_hub.review import store as review_store
+    from trading_hub.story.service import _live_closes
+    day, names = clock.us_date().isoformat(), {t["underlying"] for t in data["trades"]} - {"SPX", "RUT", "SPY", "XSP"}
+    kept = st.extras.get("stress_betas")
+    if not kept or kept[0] != day:
+        kept = st.extras["stress_betas"] = (day, {})
+    new = names - set(kept[1])
+    if new:
+        db = review_store.from_state(st)
+        spx, read = {str(d)[:10]: float(v) for d, v in RS.series_from(db)("SPX").items()}, _live_closes(st, db)
+        kept[1].update({u: stress.beta_of(read(u), spx) for u in new})
+    return {u: b for u, b in kept[1].items() if b is not None}
+
+
+@router.get("/stress")
+def get_stress() -> dict:
+    """C13: every open trade at each market move and volatility change, so the page can add up any account."""
+    st, data = _inputs()
+    if not data:
+        return _missing(st)
+    return {**stress.grid(data["trades"], _now(data), _betas(st, data), data.get("margins")), **_meta(st, data)}
+
+
+@router.get("/stress/past")
+def get_stress_past(span: str = Query("day", pattern="^(day|week)$"), account: str | None = None) -> dict:
+    """C13: every past market day (or week) since the VIX began, replayed on today's trades."""
+    from trading_hub.review import service as RS  # noqa: N812
+    from trading_hub.review import store as review_store
+    st, data = _inputs()
+    if not data:
+        return _missing(st)
+    series = RS.series_from(review_store.from_state(st))
+    spx, vix, rut = ({str(d)[:10]: float(v) for d, v in series(s).items() if v == v} for s in ("SPX", "VIX", "RUT"))
+    return {**stress.past(data["trades"], _now(data), spx, vix, rut, _betas(st, data), _account(account), span, data.get("margins")), **_meta(st, data)}
 
 
 @router.get("/plans")
