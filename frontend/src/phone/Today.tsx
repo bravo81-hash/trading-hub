@@ -4,6 +4,7 @@ import { useState } from "react";
 import { day, money, pct, pnl, signClass } from "../ui/fmt";
 import { emptyText } from "./asof";
 import { HeldSheet } from "./Book";
+import { DipDetail } from "./Dips";
 import { TradeDetail } from "./Trade";
 import { Chart, css } from "./chart";
 import type { J } from "./data";
@@ -20,6 +21,8 @@ export function dailyTotals(d: J): { d: string; v: number | null }[] {
   const names: string[] = arr(d.pnl?.names);
   return arr(d.pnl?.days).map((r) => ({ d: r.d, v: sum(names.map((n) => r[n])) }));
 }
+
+const titleOf = (x: Todo) => (x.kind === "trade" ? tradeTitle(x.ref) : x.kind === "dip" ? `${x.id} dip` : x.id);
 
 function Do({ d, wide, go, flagged, onNote, onOwn }: P) {
   const accts = arr(d.pnl?.accounts);
@@ -78,8 +81,8 @@ function Do({ d, wide, go, flagged, onNote, onOwn }: P) {
     <Card title={`Needs you${list.length ? ` · ${list.length}` : ""}`} right={<button className="plink" onClick={() => go("book", "trades")}>All trades ›</button>} grow>
       <Paged items={list} rowH={52} render={(x) => (
         <div key={`${x.kind}-${x.id}`} className="need" onClick={() => setSel(x)}>
-          <div className="tr-top"><b>{x.kind === "trade" ? tradeTitle(x.ref) : x.id}</b><Chip t={x.tone}>{x.label}</Chip>
-            <button className={x.flagged ? "flagb on" : "flagb"} aria-label={x.flagged ? "Flagged for the last hour" : "Flag for the last hour"} disabled={x.flagged} onClick={(e) => { e.stopPropagation(); onNote(x.id, "flag"); }}>⚑</button></div>
+          <div className="tr-top"><b>{titleOf(x)}</b><Chip t={x.tone}>{x.label}</Chip>
+            {x.kind !== "dip" && <button className={x.flagged ? "flagb on" : "flagb"} aria-label={x.flagged ? "Flagged for the last hour" : "Flag for the last hour"} disabled={x.flagged} onClick={(e) => { e.stopPropagation(); onNote(x.id, "flag"); }}>⚑</button>}</div>
           <div className="tr-bot"><span className="dim">{x.why}</span>{x.kind === "trade" && <span className={`num ${signClass(x.pnl)}`}>{pnl(x.pnl) ?? MISSING}</span>}</div>
         </div>
       )} empty={emptyText(d, "risk/trades", emptyText(d, "risk/plans", "Nothing due: every plan says hold."))} />
@@ -123,8 +126,9 @@ function Do({ d, wide, go, flagged, onNote, onOwn }: P) {
 
   const it = sel && list.find((x) => x.kind === sel.kind && x.id === sel.id);
   const sheet = (
-    <Sheet open={!!it} onClose={() => setSel(null)} title={it ? (it.kind === "trade" ? tradeTitle(it.ref) : it.id) : ""}>
+    <Sheet open={!!it} onClose={() => setSel(null)} title={it ? titleOf(it) : ""}>
       {it?.kind === "trade" && <TradeDetail key={it.id} t={it.ref} d={d} onNote={onNote} flagged={flagged} />}
+      {it?.kind === "dip" && <DipDetail r={it.ref} />}
       {it?.kind === "stock" && <HeldSheet r={it.ref} d={d} onNote={onNote} flagged={flagged} />}
     </Sheet>
   );

@@ -291,3 +291,5 @@ textarea.pin { resize: none; }
 @media (max-width: 380px) { .psync { gap: 1px; padding: 0 2px 0 6px; } .syncb { width: 28px; } .psync .fpills { gap: 3px; } .psync .fpill { padding-left: 6px; padding-right: 6px; gap: 4px; font-size: 11px; } }
 .ldr { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 44px 38px; align-items: center; gap: 8px; font-size: 12px; padding: 3px 0; } .ldr span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ldr b.num, .ldr em { text-align: right; font-style: normal; }
 .ldots { display: inline-flex; gap: 3px; } .lspark { flex: 1; min-height: 0; width: 100%; }
+/* six tabs on the folded screen: every name in full */
+@media (max-width: 420px) { .ppills:has(button:nth-child(6)) { gap: 0; padding: 3px 1px; } .ppills:has(button:nth-child(6)) button { padding: 6px 2px; font-size: 11.5px; letter-spacing: -.2px; } .ppills:has(button:nth-child(6)) .pbadge { margin-left: 2px; padding: 0 4px; } }

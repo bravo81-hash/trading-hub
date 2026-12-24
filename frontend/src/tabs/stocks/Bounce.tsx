@@ -1,4 +1,5 @@
-// Ideas → Stocks → Bounce: the triple oversold bounce on SPY, QQQ and IWM (docs/research/BOUNCE.md, 19 Dec 2026).
+// Ideas → Stocks → Bounce: dips in SPY, QQQ and IWM. "Every dip" is G30 (Dips.tsx, shares at the next open); this file draws the
+// stricter one, the triple oversold bounce (docs/research/BOUNCE.md, 19 Dec 2026).
 // One card per ETF: the four tests today, the open (virtual) trade, and a model-priced call debit spread. Advice only.
 import { useMemo, useState } from "react";
 import { postJSON } from "../../ui/api";
@@ -7,6 +8,7 @@ import { Info, Missing, Pill, Tag, Tile, type Tone } from "../../ui/components";
 import { PlaybookView } from "../strategy/Playbook";
 import { day, money, num } from "../../ui/fmt";
 import { tok, useGet } from "./data";
+import { DipsView } from "./Dips";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type J = any;
@@ -16,22 +18,27 @@ const ACTION: Record<string, { tone: Tone; label: string }> = {
   hold: { tone: "b", label: "Holding" }, none: { tone: "n", label: "No setup" },
 };
 
-export function BounceView() {
+export type BounceTab = "dips" | "strict" | "playbook";
+const TABS: [BounceTab, string, string][] = [["dips", "Every dip · shares", "Bought and sold at the US open, from the last finished day. One look a day while the market is shut."],
+  ["strict", "Strict signal · spread", "Four tests at once, decided in the last hour, traded as a call spread."], ["playbook", "Playbook", "The strict signal's rule next to the one it came from."]];
+
+export function BounceView({ start = "dips" }: { start?: BounceTab }) {
   const [bump, setBump] = useState(0);
   const g = useGet<J>("/api/stocks/bounce", bump);
   const d = g.data;
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
-  const [view, setView] = useState<"today" | "playbook">("today");
+  const [view, setView] = useState<BounceTab>(start);
   const refresh = async () => {
     setBusy(true); setMsg("Downloading daily bars from Yahoo…");
     try { const r = await postJSON<J>("/api/stocks/macro/refresh"); setMsg(`Got ${r.got} tickers.`); setBump((b) => b + 1); }
     catch (e) { setMsg(String((e as Error)?.message ?? e)); } finally { setBusy(false); }
   };
-  const toggle = <span style={{ display: "flex", gap: 4 }}>{(["today", "playbook"] as const).map((v) =>
-    <button key={v} className={`chip ${view === v ? "on" : ""}`} onClick={() => setView(v)}>{v === "today" ? "Today" : "Playbook"}</button>)}</span>;
+  const toggle = <span style={{ display: "flex", gap: 4 }}>{TABS.map(([v, label, say]) =>
+    <button key={v} className={`chip ${view === v ? "on" : ""}`} title={say} onClick={() => setView(v)}>{label}</button>)}</span>;
   if (view === "playbook") return <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>{toggle}<PlaybookView where="stocks" scope="bounce" /></div>;
   if (!d) return <p className="muted">{g.err ?? "Loading…"}</p>;
+  if (view === "dips") return <DipsView d={d.dips} toggle={toggle} busy={busy} msg={[msg, ...(d.notes ?? []).filter((n: string) => !n.startsWith("TWS not connected"))].filter(Boolean).join(" · ")} refresh={refresh} />;
   const rows: J[] = d.rows ?? [];
   const ok = rows.filter((r) => r.status === "ok");
   const holding = ok.filter((r) => r.action === "hold" || r.action === "exit").map((r) => r.ticker);
@@ -54,7 +61,7 @@ export function BounceView() {
       </div>
       <div style={{ display: "flex", gap: 10, alignItems: "baseline" }}>{toggle}<details className="muted" style={{ fontSize: 12 }}>
         <summary style={{ cursor: "pointer" }}>How to trade it (last hour) <Info text={d.evidence} /></summary>
-        <ol style={{ margin: "4px 0 0 18px", padding: 0 }}>{(d.how ?? []).map((h: string) => <li key={h}>{h}</li>)}</ol>
+        <ol style={{ margin: "4px 0 0 18px", padding: 0 }}><li>Take this spread or the double-size shares under "Every dip", never both: it is one signal.</li>{(d.how ?? []).map((h: string) => <li key={h}>{h}</li>)}</ol>
       </details></div>
     </div>
   );

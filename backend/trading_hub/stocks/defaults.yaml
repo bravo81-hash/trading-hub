@@ -392,3 +392,6 @@ iv_sweep:
 
 bounce:                 # triple oversold bounce on SPY/QQQ/IWM (docs/research/BOUNCE.md)
   risk_pct: 3           # debit (= max loss) per trade as % of NAV; ETFs firing together split this one budget
+  dip_size_pct: 20      # index dips in shares (docs/research/DIPS.md): % of the account per ETF
+  dip_strict_pct: 40    # the same once the strict bounce fires too
+  dip_half: true        # both at half for his first 20 trades

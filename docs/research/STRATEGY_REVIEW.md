@@ -45,6 +45,7 @@ trades. Index and stock numbers come from different tests, so compare inside a l
 | # | Strategy | Test | Verdict |
 |---|---|---|---|
 | 1 | Oversold bounce (SPY/QQQ/IWM) | 83% of signals won, both halves | Paper-trade first |
+| 1b | Index dips in shares (SPY/QQQ/IWM), 25 Dec 2026 | +0.69% a trade, +0.45% since 2018, 73% won (DIPS.md) | Small: the edge is shrinking. Half size for 20 trades |
 | 2 | Macro 40-week trend | +2.3% a trade, both halves | Keep |
 | 3 | MA50 reclaim | +3.3% a trade in shares, better than any uptrend day in both halves | Keep |
 | 4 | Cash-secured put, wide bull put spread | card replay 23 Dec: +0.43% of the strike (range above zero); +0.4% of the risk (range includes zero; loses on a $30 stock) | Keep, small |
