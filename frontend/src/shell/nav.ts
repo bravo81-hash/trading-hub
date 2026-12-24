@@ -91,7 +91,7 @@ export const AREAS: Area[] = [
     ] },
     { id: "stocks", label: "Stocks", views: [
       v("stocks/ideas", "Ideas", "Stocks that pass the rules, each with its best option structure.", ["ideas", "positions"], ["find"]),
-      v("stocks/bounce", "Bounce", "SPY, QQQ and IWM oversold bounce: enter or exit today?", ["closes"], ["market"]),
+      v("stocks/bounce", "Bounce", "Dips in SPY, QQQ and IWM: shares at the next open, or the stricter signal as a spread.", ["closes"], ["market"]),
       v("stocks/screen", "Quick screen", "Trend, IV and setup of every name on your lists.", ["ideas"], ["find"]),
       v("stocks/scanner", "All scanned", "The full table behind Ideas.", ["ideas"], ["find"]),
       v("stocks/structurer", "All structures", "Every option structure priced for the scanned names.", ["ideas"], ["find"]),
@@ -153,7 +153,7 @@ const MOVED: Record<string, string> = {
   "positions": "positions/recon", "risk": "risk/graph", "market": "market/spy", "index": "index/board", "stocks": "stocks/ideas", "model": "model/trade", "strategy": "strategy/how",
 };
 // Pages that are real but not in the menu: a drawer opens on top of the page they name.
-const UNDER: Record<string, string> = { "stocks/ticker": "stocks/ideas", "today/ticket": "today/stage", "today/stock": "today/trade", "today/bounce": "today/new", "today/notes": "today/trade", "today/alert": "today/trade" };
+const UNDER: Record<string, string> = { "stocks/ticker": "stocks/ideas", "today/ticket": "today/stage", "today/stock": "today/trade", "today/bounce": "today/new", "today/dips": "today/new", "today/notes": "today/trade", "today/alert": "today/trade" };
 
 const first = (a: Area) => a.groups[0].views[0].at;
 const clean = (path: string) => path.replace(/^#/, "").split("?")[0].replace(/\/+$/, "");

@@ -1,11 +1,12 @@
 // The parts of the Alerts page that the PC and the phone share: the day as a bar, the hours, what to hear about, and what was sent (N16).
 import { DAY, hhmm, meaning, mins, session, spans, TIMES, type AlertCfg, type Sent } from "./hours";
 
-export const WHAT: { k: "target" | "stop" | "date" | "own"; icon: string; tone: string; label: string; say: string }[] = [
+export const WHAT: { k: "target" | "stop" | "date" | "own" | "dip"; icon: string; tone: string; label: string; say: string }[] = [
   { k: "target", icon: "◎", tone: "--green", label: "Target", say: "The trade has made what its plan asks for" },
   { k: "stop", icon: "■", tone: "--red", label: "Stop or exit line", say: "A stop, a price line or a market rule" },
   { k: "date", icon: "◷", tone: "--amber", label: "Exit date or roll", say: "Days left, a short leg to roll, an event, or too slow" },
   { k: "own", icon: "✎", tone: "--violet", label: "Your own alerts", say: "The conditions you set on Book › My alerts" },
+  { k: "dip", icon: "↘", tone: "--blue", label: "Index dips", say: "Buy or sell SPY, QQQ or IWM at the next US open" },
 ];
 
 export function HoursBar({ c, now }: { c: AlertCfg; now: Date }) {

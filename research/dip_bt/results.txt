@@ -1,0 +1,29 @@
+Bars: SPY 1993-01-29 to 2026-12-03, QQQ 1999-03-10 to 2026-12-03, IWM 2000-05-26 to 2026-12-03
+
+The first buy on its own (one unit in at the signal, out at the sale)
+all                        n  585  won  75%  avg +0.69%  PF 2.52  avg win +1.52%  avg loss -1.83%  worst -17.2%
+to 2008                    n  192  won  78%  avg +0.88%  PF 3.33  avg win +1.61%  avg loss -1.73%  worst -7.0%
+2009-2017                  n  205  won  75%  avg +0.73%  PF 3.11  avg win +1.44%  avg loss -1.36%  worst -9.7%
+since 2018                 n  188  won  73%  avg +0.45%  PF 1.69  avg win +1.51%  avg loss -2.40%  worst -17.2%
+since 2018, SPY            n   71  won  72%  avg +0.37%  PF 1.66  avg win +1.30%  avg loss -1.98%  worst -7.3%
+since 2018, QQQ            n   62  won  71%  avg +0.42%  PF 1.72  avg win +1.40%  avg loss -1.98%  worst -10.3%
+since 2018, IWM            n   55  won  76%  avg +0.58%  PF 1.68  avg win +1.89%  avg loss -3.63%  worst -17.2%
+
+All the money in the trade (the strict signal's second half bought lower)
+all                        n  585  won  78%  avg +0.86%  PF 3.50  avg win +1.53%  avg loss -1.59%  worst -17.2%
+to 2008                    n  192  won  82%  avg +1.06%  PF 4.93  avg win +1.62%  avg loss -1.53%  worst -5.7%
+2009-2017                  n  205  won  79%  avg +0.83%  PF 3.94  avg win +1.42%  avg loss -1.32%  worst -9.7%
+since 2018                 n  188  won  74%  avg +0.67%  PF 2.39  avg win +1.55%  avg loss -1.89%  worst -17.2%
+since 2018, SPY            n   71  won  73%  avg +0.58%  PF 2.60  avg win +1.29%  avg loss -1.36%  worst -6.9%
+since 2018, QQQ            n   62  won  74%  avg +0.76%  PF 3.16  avg win +1.50%  avg loss -1.36%  worst -7.9%
+since 2018, IWM            n   55  won  76%  avg +0.68%  PF 1.88  avg win +1.92%  avg loss -3.30%  worst -17.2%
+
+The added half and the calendar
+since 2018, the added half n   56  won  77%  avg +1.12%  PF 3.15  avg win +2.14%  avg loss -2.24%  worst -6.5%
+since 2018: longest losing run 3, longest wait between buys 399 days, 21 trades a year
+account 10%/20% since 2008: +1.8% a year over cash, worst fall -3.7%, years up 16 of 19, worst year -1.5% (2018)
+account 10%/20% since 2018: +1.7% a year over cash, worst fall -3.7%, years up 7 of 9, worst year -1.5% (2018)
+account 20%/20% since 2008: +2.4% a year over cash, worst fall -8.8%, years up 15 of 19, worst year -3.5% (2018)
+account 20%/20% since 2018: +1.9% a year over cash, worst fall -8.8%, years up 6 of 9, worst year -3.5% (2018)
+account 20%/40% since 2008: +3.6% a year over cash, worst fall -7.3%, years up 16 of 19, worst year -3.0% (2018)
+account 20%/40% since 2018: +3.3% a year over cash, worst fall -7.3%, years up 7 of 9, worst year -3.0% (2018)
