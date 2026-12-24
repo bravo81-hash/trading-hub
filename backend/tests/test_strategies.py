@@ -128,7 +128,7 @@ def ideas(*held, spot=100.0):
     at = R.slots(ch, TS.shape_of(legs)[0], NOW, legs)
     for e in {*at.values(), *(x["expiry"] for x in legs)}:
         C.add_demo(ch, C.wants_of(ch, e, NOW), SET, NOW)
-    C.add_demo(ch, [C.key(x["expiry"], x["strike"], x["right"]) for x in legs], SET, NOW)
+    C.add_demo(ch, [C.key(x["expiry"], x["strike"], x["right"]) for x in legs] + R.same_strike(ch, TS.shape_of(legs)[0], legs, at), SET, NOW)
     return legs, {i["key"]: i for i in R.ideas(legs, ch, at, NOW)}
 
 
@@ -172,6 +172,20 @@ def test_a_put_goes_down_and_out_only_for_a_credit_and_its_spread_keeps_its_widt
     assert 5 <= k[0][1] - k[1][1] <= 15
     _, deep = ideas((-1, 160, "P", E1), spot=97)       # nothing below pays: it is not offered, and never at a cost
     assert "down" not in deep or deep["down"]["net"] > 0
+
+
+@pytest.mark.parametrize("days", [20, 45, 176, 359])
+def test_a_short_put_has_ideas_however_long_it_still_runs(days):
+    """24 Dec: his two puts had 176 and 359 days left, and only expiries up to 100 days out were looked at."""
+    e = C.near(C.open_demo("XYZ", 97, .30, NOW)["listed"], days, NOW.date())
+    held, got = ideas((-1, 100, "P", e), spot=97)
+    assert {"later", "cap"} <= set(got)
+    new = next(x for x in got["later"]["legs"] if x["qty"] < 0)
+    assert new["expiry"] > e and got["later"]["net"] > 0
+    assert (datetime.fromisoformat(new["expiry"]) - datetime.fromisoformat(e)).days <= 100
+    a = after(held, got["cap"])
+    assert sorted(q for q, *_ in a) == [-1, 1] and {x[2] for x in a} == {e} and got["cap"]["net"] < 0
+    assert got["cap"]["legs"][0]["strike"] < 100
 
 
 def test_half_off_needs_two_lots_and_takes_whole_ones():

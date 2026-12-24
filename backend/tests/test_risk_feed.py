@@ -313,3 +313,15 @@ def test_one_open_time_is_local_and_becomes_the_us_session_it_belongs_to():
     assert feed._opened("4/12/2026 9:41 AM").startswith("2026-12-03T17:41")
     assert feed._opened("4/12/2026 9:41 AM", "America/New_York").startswith("2026-12-04T09:41")
     assert feed._opened("4/12/2026").startswith("2026-12-04T09:30")
+
+
+def test_a_one_leg_trade_without_a_quote_takes_the_stock_price_from_its_neighbours():
+    """BUG-77 (24 Dec): a short put TWS sent nothing for read "no underlying price" while two other trades on the stock had it."""
+    def mark(strike, right, spot, quote):
+        return {"account": "MGN", "tradingClass": "XYZ", "underlying": "XYZ", "expiry": "20270618", "right": right, "strike": strike, "qty": -1.0, "mid": 5.0, "quote": quote, "price_src": None, "iv": None, "spot": spot}
+    one = [{**t, "underlying": "XYZ", "legs": [one_leg(-1, 90.0, "P", tc="XYZ", expiry="20270618", price=6.0)]} for t in one_trades()[:1]]
+    build = lambda marks: feed.build(one, [], marks, ONE_MAP, {}, NOW)["trades"][0]["spot"]  # noqa: E731
+    put = mark(90.0, "P", None, "position value")
+    assert build([put, mark(100.0, "C", 101.0, "prior close"), mark(110.0, "C", 102.0, "live")]) == 102.0
+    assert build([put, {**mark(100.0, "C", 50.0, "live"), "underlying": "ABC"}]) is None      # another stock's price is not his
+    assert build([mark(100.0, "C", 101.0, "live")]) is None      # IBKR doesn't show the put at all
