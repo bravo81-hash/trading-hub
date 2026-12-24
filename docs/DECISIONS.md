@@ -72,3 +72,7 @@ Update the row when he decides; don't add a second one.
 | The fall is measured on weekly account values in the account's own currency | 25 Dec 2026 | Pending. His November reviews suggested US$ | The hub stores no daily exchange rate. A fall inside a week shows when the week's last value does |
 | A looser fall level waits for the next US session, as the other limits do | 25 Dec 2026 | Pending | A tighter one counts at once |
 | The phone app follows the phone's day or night setting until he taps the sun or moon | 25 Dec 2026 | Pending | His tap is remembered on that phone |
+| The "when to hedge" light is the S&P under its 200-day average, on at a close 1% under it and off at one 1% over it | 25 Dec 2026 | **Accepted** 25 Dec 2026 (he picked the 200-day light with a 1% band) | A light to look at, never an order. Tested on SPX since 1990: `docs/research/HEDGE_TRIGGERS.md` |
+| VIX over VIX3M is shown as a warning only | 25 Dec 2026 | Pending | Shorting only while it was on still left a −43% fall, and the S&P often bounced hard on those days |
+| "Too long" is 1.5 × net value after a 5% fall unless he types his own | 25 Dec 2026 | Pending. Judgement, not tested | He types his line on the page; the phone shows the same one |
+| The SMSF is offered only SPY puts or SH to hedge a long book, and SPY shares for a short one | 25 Dec 2026 | Pending | An SMSF at IBKR is a cash account: nothing sold short and no futures. A hedge for all accounts together sits in the largest account that may sell short, and its gain lands there |
