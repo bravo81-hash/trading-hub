@@ -67,3 +67,4 @@ Update the row when he decides; don't add a second one.
 | A sold call with nothing behind it: stopped in SMSF and as a leftover, a warning in MGN | 24 Dec 2026 | Pending | |
 | A late or frozen quote needs his tick, never a refusal | 24 Dec 2026 | Pending. Follows "warn, but let me send it" | |
 | A strategy that sells an option over earnings loses its "fits" mark in the Modeler | 24 Dec 2026 | Pending | He can still model and send it. An unknown date is said |
+| Day mode is a warm light grey, nothing on it is white, on the PC and the phone | 24 Dec 2026 | Pending. He said "too bright in day mode"; the shade is a guess | Numbers on colored table cells are dark ink there. Dark mode keeps its colors |
