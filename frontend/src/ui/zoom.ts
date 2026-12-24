@@ -64,10 +64,17 @@ export function axes(option: J, w: Win, height: number): J {
   return { xAxis: { min: w[0], max: w[1], axisLabel: { formatter: label } }, ...(y ? { yAxis: { min: y.min, max: y.max, minInterval: y.interval, maxInterval: y.interval, axisLabel: { showMinLabel: round(y.min, y.interval), showMaxLabel: round(y.max, y.interval) } } } : {}) };
 }
 
+/** Where the figures pop up: beside the pointer, on the side with room, and below the buttons in the corner. */
+export function beside(pt: [number, number], size: { contentSize: [number, number]; viewSize: [number, number] }): [number, number] {
+  const [w, h] = size.contentSize, [W, H] = size.viewSize, right = pt[0] + 18 + w <= W;
+  return [right ? pt[0] + 18 : Math.max(0, pt[0] - 18 - w), Math.max(UNDER, Math.min(pt[1] - h / 2, H - h))];
+}
+const UNDER = 36;   // pixels: the buttons end above this, on the phone too
+
 /** The whole option at a window. The prices at the two edges are never round, so they get no label. The bar needs a little room below. */
 export function framed(option: J, w: Win, height: number): J {
   const x = axes(option, w, height);
-  return { ...option, animation: false, grid: { ...option.grid, bottom: (option.grid?.bottom ?? 24) + 7 }, xAxis: { ...option.xAxis, ...x.xAxis, axisLabel: { hideOverlap: true, ...option.xAxis?.axisLabel, ...x.xAxis.axisLabel, showMinLabel: false, showMaxLabel: false } }, yAxis: { ...option.yAxis, ...x.yAxis, axisLabel: { ...option.yAxis?.axisLabel, ...x.yAxis?.axisLabel } } };
+  return { ...option, animation: false, ...(option.tooltip ? { tooltip: { ...option.tooltip, position: (pt: [number, number], _p: J, _d: J, _r: J, size: J) => beside(pt, size) } } : {}), grid: { ...option.grid, bottom: (option.grid?.bottom ?? 24) + 7 }, xAxis: { ...option.xAxis, ...x.xAxis, axisLabel: { hideOverlap: true, ...option.xAxis?.axisLabel, ...x.xAxis.axisLabel, showMinLabel: false, showMaxLabel: false } }, yAxis: { ...option.yAxis, ...x.yAxis, axisLabel: { ...option.yAxis?.axisLabel, ...x.yAxis?.axisLabel } } };
 }
 
 type Inst = { setOption: (o: J, notMerge?: boolean) => void; getHeight: () => number; dispatchAction: (a: J) => void };
