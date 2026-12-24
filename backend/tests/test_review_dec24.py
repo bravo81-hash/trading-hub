@@ -366,7 +366,25 @@ def test_the_pages_figure_never_caps_a_loss_that_has_no_cap():
     assert row["lot"] is None and row["why"] == "nothing caps its loss"
 
 
-def test_a_looser_limit_for_all_leaves_the_tighter_one_for_one_account(lm):
+def test_a_call_bought_in_another_order_caps_no_loss():
+    """The third review, 25 Dec: the size line added the orders up, the cover line judged each on its own."""
+    from trading_hub.api import stage
+    two = {"combos": [{"legs": [L(-1, 110, FAR)]}, {"legs": [L(1, 120, FAR)]}]}
+    assert stage._worst(two, {"legs": [{"mid": 2.0}, {"mid": 1.0}]}) == float("inf")
+    assert stage._worst({"combos": [{"legs": [L(-1, 110, FAR), L(1, 120, FAR)]}]}, {"legs": [{"mid": 2.0}, {"mid": 1.0}]}) == 900.0
+
+
+def test_the_pages_figure_doesnt_stand_in_for_legs_without_a_price():
+    row, = badday.headroom([], None, None, 100_000.0, "MGN", {"trade": 3}, None, MNOW, None, 5)
+    assert row["lot"] is None and "no price on every leg" in row["why"]
+
+
+def test_a_type_tws_never_gave_is_not_read_out_of_the_source():
+    from trading_hub.core import quotes
+    assert quotes.data_type({"source": "ib_mdt2", "mdt": None}) is None and quotes.data_type({"source": "ib_mdt2"}) == 2
+
+
+def test_a_looker_limit_for_all_leaves_the_tighter_one_for_one_account(lm):
     lm.keep({"stress": 20, "stress@SMSF": 5}, STAMP)
     for day, mgn in ((0, 10), (1, 20)):
         v = lm.current(STAMP + timedelta(days=day))["values"]

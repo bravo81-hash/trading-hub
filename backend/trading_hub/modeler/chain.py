@@ -160,7 +160,7 @@ async def add_tws(tws, chain: dict, wants: list[tuple], settings: dict, now: dat
     for r in rows:
         e = back.get((r["expiry"], r["trading_class"])) or key(r["expiry"], 0, "C")[0]
         k = key(e, r["strike"], r["right"])
-        q = _quote(r["bid"], r["ask"], None, r["ib_iv"], r["delta"], k[2], k[1], chain["spot"], dte(e, today), chain["live"] and r.get("mdt") in (1, None), settings)
+        q = _quote(r["bid"], r["ask"], None, r["ib_iv"], r["delta"], k[2], k[1], chain["spot"], dte(e, today), chain["live"] and r.get("mdt") == 1, settings)
         chain["quotes"][k] = _stamp({**q, "mdt": r.get("mdt")}, r["trading_class"], now)
     for w in wants:        # asked for and not answered: TWS has no such contract
         chain["quotes"].setdefault(w, _stamp(_none(), (chain["listed"].get(w[0]) or {}).get("cls", ""), now))
