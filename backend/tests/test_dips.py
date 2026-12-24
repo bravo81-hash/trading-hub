@@ -1,6 +1,6 @@
 """Index dips in shares (stocks/dips.py, docs/research/DIPS.md) and their phone alert."""
 import asyncio
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import numpy as np
 import pandas as pd
@@ -109,7 +109,7 @@ def test_the_phone_copy_uses_the_bars_tws_sent_last(monkeypatch):
     monkeypatch.setattr(data, "read_cache", lambda S, src, t: df.iloc[:-1] if src == "yfinance" else None)
     monkeypatch.setattr(data, "fetched_at", lambda S, src, t: datetime(2026, 12, 23, 10, 0, tzinfo=ET).timestamp())
     saved = {t: df.iloc[:-1] for t in B.TICKERS}
-    got, read = api._dip_bars({}, None, saved, {"SPY": (df.iloc[-2:], AFTER)})
+    got, read = api._dip_bars({}, None, saved, {"SPY": (df.iloc[-5:], AFTER)})
     assert got["SPY"].equals(df) and read["SPY"] == AFTER and got["QQQ"] is saved["QQQ"]
     view = D.build(got.get, RISK, now=AFTER, read_at=read)
     assert [r["status"] for r in view["rows"]] == ["ok", "old", "old"]
@@ -125,9 +125,45 @@ def test_a_day_yahoo_left_out_is_filled_from_tws():
     assert D.hole(holed) and D.view("SPY", holed, now=AFTER)["status"] == "old"
     got = D.fill(holed, df.iloc[-15:])
     assert not D.hole(got) and list(got.index) == list(df.index)
-    k = float(holed["Close"].iloc[-3] / df["Close"].iloc[-4])               # the filled day sits on the saved bars' own scale
-    assert abs(got["Close"].iloc[-2] - df["Close"].iloc[-2] * k) < 1e-9
+    assert np.allclose(got[["Open", "High", "Low", "Close"]], df)            # and the saved bars are on TWS's scale
     assert D.fill(df, df.iloc[-15:]).equals(df)                             # nothing missing: nothing changes
+
+
+def test_a_dividend_since_the_saved_bars_is_no_price_fall():
+    """Yahoo saved its bars before the ex-dividend day; TWS's adjusted bars know about it."""
+    df = bars(rising(262))
+    after = df.copy()
+    after.iloc[:-1] *= 0.99                                                # 1% paid on the newest day: all days before it come down
+    got = D.fill(df.iloc[:-1], after.iloc[-15:])
+    assert np.allclose(got, after)
+    assert abs(D.signals(got)[0]["rsi2"].iloc[-1] - D.signals(after)[0]["rsi2"].iloc[-1]) < 1e-6
+    assert D.fill(df, df.iloc[-15:] * 0).equals(df)                         # a zero close is no price
+
+
+def test_a_bar_is_final_fifteen_minutes_after_the_close():
+    df, close = bars(dipped(2)), datetime(2026, 12, 23, 16, 0, tzinfo=ET)
+    for mins, act in ((1, None), (16, "buy")):
+        at = close + timedelta(minutes=mins)
+        v = D.view("SPY", df, now=at, read_at=at)
+        assert v["action"] == act, mins
+    assert "15 minutes" in D.view("SPY", df, now=close + timedelta(minutes=1))["why"]
+    assert D.view("SPY", df, now=AFTER, read_at=close + timedelta(minutes=1))["status"] == "old"      # read too early, looked at later
+    rows = D.build(lambda t: df, RISK, now=AFTER, read_at={"SPY": AFTER, "QQQ": None})["rows"]
+    assert [r["status"] for r in rows] == ["ok", "old", "old"]            # nobody knows when the others were read
+
+
+def test_a_day_missing_from_the_averages_counts_too():
+    df = bars(dipped(2))
+    assert D.hole(df.drop(df.index[-150])) and D.view("SPY", df.drop(df.index[-150]), now=AFTER)["status"] == "old"
+    assert not D.hole(df.drop(df.index[5]))                                # older than the averages look back
+
+
+def test_the_whole_load_is_added_up():
+    df = bars(dipped(2))
+    out = D.build(lambda t: df, RISK, size=D.size_cfg({"dip_half": False}), now=AFTER)
+    each = out["rows"][0]["total_pct"]
+    assert out["after_pct"] == out["orders_pct"] == 3 * each
+    assert D.build(lambda t: bars(rising(262)), RISK, now=AFTER)["after_pct"] == 0
 
 
 def test_no_strict_signal_over_a_missing_day(monkeypatch):
@@ -162,7 +198,7 @@ def phone(monkeypatch):
     for t in ("phone_alert_cfg", "phone_alerts"):
         st.con.execute(f"DELETE FROM {t}")
     st.con.commit()
-    alerts._DIP.update(day=None, asked=None)
+    alerts._DIP.update({"day": None, "asked": None, "for": None, "tries": 0})
     monkeypatch.setattr(alerts, "phones", lambda: [{"id": "x"}])
     monkeypatch.setattr(alerts, "say", lambda m: sent.append(m) or 1)
     alerts.save({"on": True})
@@ -170,7 +206,7 @@ def phone(monkeypatch):
     for t in ("phone_alert_cfg", "phone_alerts"):
         st.con.execute(f"DELETE FROM {t}")
     st.con.commit()
-    alerts._DIP.update(day=None, asked=None)
+    alerts._DIP.update({"day": None, "asked": None, "for": None, "tries": 0})
 
 
 def _round(monkeypatch, now, view):
@@ -191,7 +227,7 @@ def test_the_phone_hears_once_after_the_close(phone, monkeypatch):
     assert _round(monkeypatch, AFTER, view) == 1                          # 09:00 in Melbourne
     assert len(phone) == 1 and phone[0]["title"] == "2 index dip orders" and "SPY: buy at the next open" in phone[0]["body"] and "01:30" in phone[0]["body"]
     assert _round(monkeypatch, AFTER.replace(hour=18), view) == 0 and len(phone) == 1
-    alerts._DIP.update(day=None, asked=None)                              # the hub was restarted: still told once
+    alerts._DIP.update({"day": None, "asked": None, "for": None, "tries": 0})                              # the hub was restarted: still told once
     _round(monkeypatch, AFTER.replace(hour=18), view)
     assert len(phone) == 1
 
@@ -212,3 +248,31 @@ def test_old_bars_are_asked_for_again_and_a_switch_off_is_quiet(phone, monkeypat
     assert _round(monkeypatch, AFTER.replace(minute=16), view) == 1
     alerts.save({"dip": False})
     assert _round(monkeypatch, AFTER.replace(minute=45), view) == 0
+
+
+def test_an_unsent_dip_alert_follows_the_newest_answer(phone):
+    def said():
+        return alerts._db().con.execute("SELECT rule, text FROM phone_alerts WHERE trade='dip:SPY' ORDER BY rule").fetchall()
+
+    def view(act, n=10):
+        return {"rows": [{"ticker": "SPY", "status": "ok", "action": act, "passed": False, "as_of": "2026-12-23", "due": {"mel": "Fri 25 Dec 01:30 MEL"}, "accounts": [{"name": "MGN", "n": n}]}]}
+    alerts.dip_note(view("buy"), AFTER)
+    alerts.dip_note(view("buy", 12), AFTER)
+    assert len(said()) == 1 and "MGN 12" in said()[0][1]                  # the count was corrected
+    alerts.dip_note(view("add"), AFTER)
+    assert [r for r, _ in said()] == ["dip:add"]                          # never both
+    alerts.dip_note(view("none"), AFTER)
+    assert said() == []
+    alerts.dip_note(view("buy"), AFTER)
+    alerts._db().con.execute("UPDATE phone_alerts SET sent='x' WHERE trade='dip:SPY'")
+    alerts.dip_note(view("sell"), AFTER)
+    assert [r for r, _ in said()] == ["dip:buy"]                          # told is told
+
+
+def test_an_etf_without_an_answer_is_asked_less_and_less_often(phone, monkeypatch):
+    view = {"rows": [{"ticker": "SPY", "status": "old", "action": None}]}
+    start, asked = datetime(2026, 12, 24, 13, 0, tzinfo=ET), 0
+    assert _round(monkeypatch, start + timedelta(minutes=5), view) == 0   # the half day has not settled yet
+    for i in range(1, 3 * 24 * 4):
+        asked += _round(monkeypatch, start + timedelta(minutes=15 * i), view)
+    assert 10 < asked < 30

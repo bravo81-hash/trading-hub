@@ -13,13 +13,14 @@ The indicators are bounce.py's, and research/dip_bt runs this file: research and
 from __future__ import annotations
 
 import math
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import numpy as np
 import pandas as pd
 
 from trading_hub.core import calendar as nyse
 from trading_hub.core import clock
+from trading_hub.core.bars import SETTLE
 
 from . import bounce as B
 from .bounce import _date, _f
@@ -35,7 +36,8 @@ EVIDENCE = (
     "-17%. Stops made it worse. research/dip_bt, docs/research/DIPS.md."
 )
 TAG = "tested on daily bars"
-CHECK_BARS = 15        # this many of the newest sessions must all be there, or RSI(2) is wrong
+CHECK_BARS = B.RULES["trend_len"] + B.RULES["slope_bars"]      # this many of the newest sessions must all be there, or the averages and RSI(2) are wrong
+EARLY = datetime.min.replace(tzinfo=UTC)                       # a bar nobody can date: it may be the forming one
 
 
 # ------------------------------------------------------------------ the rule
@@ -47,14 +49,15 @@ def entries(ind: pd.DataFrame, rules: dict | None = None) -> pd.Series:
 
 def finished(df: pd.DataFrame, now: datetime | None = None, read_at: datetime | None = None) -> pd.DataFrame:
     """The bars of sessions that have closed. A bar without a close is no bar, and one that was read before its day had
-    closed (`read_at`) is still the forming one, however late it is now."""
-    last = nyse.last_completed_session(clock.now_et(now))
-    df = df[df["Close"].notna()]
+    settled (`read_at`, 15 minutes after the close as in core/bars.py) is still the forming one, however late it is now."""
+    now = clock.now_et(now)
+    last = nyse.last_completed_session(now)
+    df = df[df["Close"] > 0]
     if len(df) and pd.Timestamp(df.index[-1]).date() > last:
         df = df[[pd.Timestamp(t).date() <= last for t in df.index]]
-    if len(df) and read_at is not None:
+    if len(df):
         close = nyse.session_close(pd.Timestamp(df.index[-1]).date())
-        if close is not None and read_at < close:
+        if close is not None and (read_at or now) < close + timedelta(seconds=SETTLE):
             df = df.iloc[:-1]
     return df
 
@@ -149,27 +152,24 @@ def _missing(ticker: str, why: str, status: str = "missing") -> dict:
 
 def hole(df: pd.DataFrame) -> bool:
     """A US session is missing among the newest bars."""
-    n = min(CHECK_BARS, len(df))
-    return n > 1 and nyse.trading_days_between(pd.Timestamp(df.index[-n]).date(), pd.Timestamp(df.index[-1]).date()) != n - 1
+    got = [pd.Timestamp(t).date() for t in df.index[-CHECK_BARS:]]
+    return len(got) > 1 and not set(nyse.trading_days(got[0], got[-1])) <= set(got)
 
 
 def fill(df: pd.DataFrame, rows: pd.DataFrame) -> pd.DataFrame:
     """Saved bars plus what TWS sent: every TWS bar from the newest saved one on (that one may have been saved while it was
-    forming), and any older day the saved bars lack. TWS prices are raw and the saved ones adjusted for dividends, so a
-    filled day is put on the scale of the last day both have."""
-    last = df.index[-1]
-    new, old = rows[rows.index >= last], rows[rows.index < last]
-    if len(new):
-        df = pd.concat([df[df.index < new.index[0]], new])
-    lost = [t for t in old.index if t not in df.index]
-    parts = []
-    for t in lost:
-        both = [x for x in old.index if x < t and x in df.index]
-        if both:
-            row = old.loc[[t]].copy()
-            row[["Open", "High", "Low", "Close"]] *= float(df["Close"].loc[both[-1]]) / float(old["Close"].loc[both[-1]])
-            parts.append(row)
-    return pd.concat([df, *parts]).sort_index() if parts else df
+    forming), and any older day the saved bars lack. Both are adjusted for dividends, but the saved ones only for those
+    known when they were saved. So the saved bars are put on TWS's scale by the last finished day both have: a dividend
+    paid since then is no price fall. Unchanged when there is no such day."""
+    rows, last = rows[rows["Close"] > 0], df.index[-1]
+    both = [t for t in rows.index if t < last and t in df.index and df["Close"].loc[t] > 0]
+    if not both or rows.index[-1] < last:
+        return df
+    k = float(rows["Close"].loc[both[-1]]) / float(df["Close"].loc[both[-1]])
+    saved = df[df.index < last].copy()
+    if abs(k - 1) > 2e-4:                  # less is rounding to the cent
+        saved[["Open", "High", "Low", "Close"]] = saved[["Open", "High", "Low", "Close"]] * k
+    return pd.concat([saved, rows[(rows.index >= last) | ~rows.index.isin(df.index)]]).sort_index()
 
 
 def view(ticker: str, df: pd.DataFrame | None, *, size: dict | None = None, now: datetime | None = None, read_at: datetime | None = None) -> dict:
@@ -179,10 +179,12 @@ def view(ticker: str, df: pd.DataFrame | None, *, size: dict | None = None, now:
         return _missing(ticker, f"Need {R['trend_len'] + 5}+ daily bars for {ticker}: press Refresh data.")
     as_of = pd.Timestamp(done.index[-1]).date()
     behind = clock.sessions_behind(as_of, now)
+    if behind == 1 and now < nyse.session_close(nyse.last_completed_session(now)) + timedelta(seconds=SETTLE):
+        return {**_missing(ticker, "The day has just closed. Its last price settles 15 minutes after the close: the answer comes then.", "old"), "as_of": as_of.isoformat()}
     if behind:
         return {**_missing(ticker, f"The newest finished bar is {behind} session{'s' if behind > 1 else ''} old, so there is no answer for the next open. Press Refresh data.", "old"), "as_of": as_of.isoformat()}
     if hole(done):
-        return {**_missing(ticker, "A day is missing in the newest bars, so RSI(2) would be wrong. Press Refresh data.", "old"), "as_of": as_of.isoformat()}
+        return {**_missing(ticker, "A day is missing in the bars the averages and RSI(2) need, so there is no answer. The hub fills it from TWS when that is connected; else press Refresh data.", "old"), "as_of": as_of.isoformat()}
     ind, trades, state = signals(done, size=Z)
     act, last, n = state["action"], ind.iloc[-1], len(ind)
     due = nyse.session_open(nyse.next_trading_day(as_of))
@@ -215,8 +217,8 @@ def view(ticker: str, df: pd.DataFrame | None, *, size: dict | None = None, now:
         out["trade"] = {"signal": _date(t["entry"]), "buy_day": _date(t["buy_day"]), "buy": _f(t["buy"]), "day": t["days"], "days_left": 0, "why": t["why"],
                         "move_pct": _f(100 * (price / t["buy"] - 1)) if t["buy"] else None}
     out["if_closed_now"] = None
-    if len(df[df["Close"].notna()]) > n:         # the forming bar, as a look ahead only: it decides nothing
-        ind2, _, st2 = signals(df[df["Close"].notna()])
+    if len(df[df["Close"] > 0]) > n:         # the forming bar, as a look ahead only: it decides nothing
+        ind2, _, st2 = signals(df[df["Close"] > 0])
         out["if_closed_now"] = {"action": st2["action"], "price": _f(ind2["close"].iat[-1]), "rsi2": _f(ind2["rsi2"].iat[-1], 1)}
     tail = ind.tail(60)
     days = set(tail.index)
@@ -229,14 +231,17 @@ def view(ticker: str, df: pd.DataFrame | None, *, size: dict | None = None, now:
 
 
 def build(get, risk: dict | None, *, size: dict | None = None, now: datetime | None = None, read_at: dict | None = None) -> dict:
-    """get(sym) -> daily OHLC bars (a forming one may be the last) or None. read_at: when each ETF's newest bar was read."""
+    """get(sym) -> daily OHLC bars (a forming one may be the last) or None. read_at: when each ETF's newest bar was read; one it
+    doesn't date counts as early."""
     accts, Z = accounts(risk), {**SIZE, **(size or {})}
-    rows = [view(t, get(t), size=Z, now=now, read_at=(read_at or {}).get(t)) for t in B.TICKERS]
+    rows = [view(t, get(t), size=Z, now=now, read_at=None if read_at is None else read_at.get(t) or EARLY) for t in B.TICKERS]
     ok = [r for r in rows if r["status"] == "ok"]
     orders = [r for r in ok if r["action"] in ("buy", "add")]
     for r in orders:
         r["accounts"] = [shares(a, r["size_pct"], r["price"], len(orders)) for a in accts]
+    after = sum(r["total_pct"] for r in ok if r["action"] in ("buy", "add", "hold"))      # of each account, when the orders are filled
     return {"status": "ok" if len(ok) == len(rows) else "part" if ok else "missing", "rows": rows, "size": Z, "tag": TAG, "evidence": EVIDENCE,
+            "orders_pct": _f(sum(r["size_pct"] for r in orders), 0), "after_pct": _f(after, 0),
             "buy": [r["ticker"] for r in orders], "sell": [r["ticker"] for r in ok if r["action"] == "sell"],
             "due": next((r["due"] for r in ok), None), "passed": next((r["passed"] for r in ok), None),
             "asked_at": datetime.now(UTC).isoformat(timespec="seconds")}

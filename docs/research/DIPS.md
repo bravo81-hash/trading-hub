@@ -39,6 +39,7 @@ Dividend-adjusted Yahoo daily bars to 3 Dec 2026, filled at the next open, 0.05%
 - All three ETFs often fire together. At full size that is 60% to 120% of the account, so SMSF is held to its free cash.
 - As a 30-day call spread the plain dip lost its edge after 2018. Only the strict signal is worth a spread, and that spread
   and the second half in shares are two bets on one signal: take one.
+- About 35 rules were tried and this one was picked, so the hub tags it "heuristic".
 - The three ETFs and the thresholds were known before the test, so part of the result is hindsight. Neighbouring thresholds
   and averages gave similar results.
 
@@ -48,6 +49,8 @@ Dividend-adjusted Yahoo daily bars to 3 Dec 2026, filled at the next open, 0.05%
 - Today lists an order until the open it is for. The phone alert goes out once after the US close.
 - Phone: Ideas → **Dips** and the To do list, view only. An order leaves the list when its open has passed, however old the
   copy is, and a copy older than that day says so.
-- Old bars, a missing day or a bar read before its day had closed give no answer. The forming day is shown as a hint only.
+- Old bars, a missing day in the 210 sessions the averages need, or a bar read less than 15 minutes after its close give no
+  answer. Bars from TWS are taken with dividends out, as in the test.
+- All dips together are shown as a share of the account, amber over 100%. The forming day is shown as a hint only.
 - "Won" and "average" on the cards count all the money in a trade, on the bars the hub holds, so they differ from the table.
 - TradingView: `docs/tradingview/index-dip-buy.pine`.

@@ -641,7 +641,7 @@ async def get_bounce(live: bool = Query(True)) -> dict:
             if df is None or not len(df):
                 continue
             try:
-                bars = await D.tws_recent_daily(tws.ib, t, days=15)
+                bars = await D.tws_recent_daily(tws.ib, t, days=320 if dips.hole(df) else 15, what="ADJUSTED_LAST")
             except Exception as e:  # noqa: BLE001 - shown, never hidden
                 notes.append(f"{t}: TWS bar not read ({type(e).__name__})")
                 continue
@@ -658,7 +658,7 @@ async def get_bounce(live: bool = Query(True)) -> dict:
         notes.append("TWS not connected: decided on the last saved close, not today's forming bar")
     cfg = (S.get("bounce") or {}) if isinstance(S.get("bounce"), dict) else {}
     whole = {t: None if df is not None and dips.hole(df) else df for t, df in frames.items()}      # RSI(2) over a missing day is wrong: no answer
-    notes += [f"{t}: a day is missing in the newest bars, so there is no signal. Press Refresh data." for t in frames if frames[t] is not None and whole[t] is None]
+    notes += [f"{t}: a day is missing in the bars the rule needs, so there is no signal. Press Refresh data." for t in frames if frames[t] is not None and whole[t] is None]
     out = bounce.build(whole.get, _bounce_iv(S, store), nav_usd=macro.nav_usd(st.extras.get("risk")),
                        risk_pct=float(cfg.get("risk_pct", 3.0)), live=live_set)
     out["notes"] = notes

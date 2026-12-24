@@ -142,8 +142,9 @@ test("a stock's roll or close on Stage shows on its row, and its day's log settl
 test("an index dip is on the list until its open has passed", () => {
   const due = { et: "Mon 28 Dec 09:30 ET", mel: "Tue 29 Dec 01:30 MEL", iso: "2026-12-28T09:30:00-05:00" };
   const row = (ticker: string, action: string | null, passed = false) => ({ ticker, status: action ? "ok" : "old", action, passed, due });
-  const list = (rows: object[]) => buildList(base({ bounce: { rows: [], dips: { rows } } }))[2].items.filter((i) => i.at === "today/dips");
+  const list = (rows: object[], now = Date.parse(due.iso) - 1) => buildList(base({ bounce: { rows: [], dips: { rows } }, now }))[2].items.filter((i) => i.at === "today/dips");
   const got = list([row("SPY", "buy"), row("QQQ", "add"), row("IWM", "sell")]);
   assert.deepEqual(got.map((i) => [i.label, i.pill?.text, i.right?.text]), [["SPY dip", "Buy", "Tue 29 Dec 01:30"], ["QQQ dip", "Add", "Tue 29 Dec 01:30"], ["IWM dip", "Sell", "Tue 29 Dec 01:30"]]);
   assert.equal(list([row("SPY", "buy", true), row("QQQ", "hold"), row("IWM", null)]).length, 0);
+  assert.equal(list([row("SPY", "buy")], Date.parse(due.iso)).length, 0);   // the page stayed open over the open
 });
