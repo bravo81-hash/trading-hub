@@ -588,7 +588,7 @@ def test_five_leg_combo_is_refused_and_its_split_accepted(client):
 
 
 def test_staging_orders_never_transmit():
-    src = (REPO / "backend" / "trading_hub" / "staging" / "orders.py").read_text()
+    src = (REPO / "backend" / "trading_hub" / "staging" / "orders.py").read_text(encoding="utf-8")
     assert "transmit" in src and "transmit=True" not in src.replace(" ", "")
 
 

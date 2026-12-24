@@ -51,7 +51,7 @@ def test_review_never_calls_date_today():
     root = pathlib.Path(__file__).resolve().parents[1] / "trading_hub" / "review"
     hits = []
     for p in root.rglob("*.py"):
-        tree = ast.parse(p.read_text())
+        tree = ast.parse(p.read_text(encoding="utf-8"))
         for n in ast.walk(tree):
             if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "today":
                 hits.append(f"{p.relative_to(root.parent.parent)}:{n.lineno}")

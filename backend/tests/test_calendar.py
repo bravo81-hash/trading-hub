@@ -10,7 +10,7 @@ from trading_hub.core import calendar as cal
 
 ET = ZoneInfo("America/New_York")
 MEL = ZoneInfo("Australia/Melbourne")
-GOLD = json.loads((Path(__file__).parent / "fixtures" / "p1_goldens.json").read_text())
+GOLD = json.loads((Path(__file__).parent / "fixtures" / "p1_goldens.json").read_text(encoding="utf-8"))
 
 
 def d(s):

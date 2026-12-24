@@ -84,7 +84,7 @@ def test_iv_sweep_uses_the_same_session_clock():
 
 @pytest.fixture(scope="module")
 def raw():
-    return json.loads(FIX.read_text())
+    return json.loads(FIX.read_text(encoding="utf-8"))
 
 
 # ---------------------------------------------------------------- 2. chip fragment re-checks by itself

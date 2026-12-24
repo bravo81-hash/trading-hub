@@ -11,7 +11,7 @@ from trading_hub.core import pricing as px
 
 ET = ZoneInfo("America/New_York")
 MEL = ZoneInfo("Australia/Melbourne")
-GOLD = json.loads((Path(__file__).parent / "fixtures" / "p1_goldens.json").read_text())
+GOLD = json.loads((Path(__file__).parent / "fixtures" / "p1_goldens.json").read_text(encoding="utf-8"))
 TOL = dict(rel=1e-9, abs=1e-12)
 
 

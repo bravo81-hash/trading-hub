@@ -24,7 +24,7 @@ et = lambda s: datetime.fromisoformat(s).replace(tzinfo=ET)
 
 @pytest.fixture(scope="module")
 def raw():
-    return json.loads(FIX.read_text())
+    return json.loads(FIX.read_text(encoding="utf-8"))
 
 
 @pytest.fixture

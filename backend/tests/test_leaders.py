@@ -128,7 +128,7 @@ def test_a_half_download_keeps_the_old_ranking(home, monkeypatch):
     _fake(monkeypatch, dict(list(_market().items())[:20]))
     with pytest.raises(RuntimeError, match="the old ranking is kept"):
         L.refresh()
-    assert L.path().read_text() == '{"old": 1}'
+    assert L.path().read_text(encoding="utf-8") == '{"old": 1}'
 
 
 def test_nineteen_in_twenty_must_come_back_counted_on_the_stocks_that_trade_today(home, monkeypatch):

@@ -77,7 +77,7 @@ def test_the_scripts_parse(name):
 
 
 def test_the_button_and_the_launcher_both_start_staging():
-    button, watcher = (LAUNCHER / "open-hub.ps1").read_text(), (LAUNCHER / "hub-launcher.ps1").read_text()
+    button, watcher = (LAUNCHER / "open-hub.ps1").read_text(encoding="utf-8"), (LAUNCHER / "hub-launcher.ps1").read_text(encoding="utf-8")
     assert "\nStart-Staging" in button and "Watch-Hub" in watcher and "Start-Staging" in watcher
     assert all("common.ps1" in s for s in (button, watcher))
 
@@ -175,5 +175,5 @@ if [ "$2" = status ]; then cat '{link}'; elif [ {int(obeys)} = 1 ]; then : > '{l
         f.chmod(0o755)
     r = subprocess.run(["bash", str(LAUNCHER / "mac" / "uninstall.sh")], capture_output=True, text=True,
                        env={**os.environ, "HOME": str(tmp_path), "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}"})
-    assert r.returncode == 0 and "serve --https=443 off" in asked.read_text() and "STILL OPEN on the trading PC" in r.stdout
+    assert r.returncode == 0 and "serve --https=443 off" in asked.read_text(encoding="utf-8") and "STILL OPEN on the trading PC" in r.stdout
     assert ("is closed" in r.stdout and not r.stderr) if obeys else ("WARNING" in r.stderr and "127.0.0.1:8800" in r.stderr)

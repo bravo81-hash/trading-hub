@@ -28,9 +28,9 @@ def test_settings_ui_validates_all_then_writes_ui_file_only(hub_root):
     assert not (hub_root / config.UI_FILE).exists()  # nothing written when any change is bad
     new = settings_ui.save(st.settings, {"scheduler.open_min": 20, "stocks.shorts.allow_promote": True, "email.to": ""})
     assert new["scheduler"]["open_min"] == 20 and new["stocks"]["shorts"]["allow_promote"] is True
-    ui = yaml.safe_load((hub_root / config.UI_FILE).read_text())
+    ui = yaml.safe_load((hub_root / config.UI_FILE).read_text(encoding="utf-8"))
     assert ui == {"email": {"to": ""}, "scheduler": {"open_min": 20}, "stocks": {"shorts": {"allow_promote": True}}}
-    assert "autoconnect: false" in (hub_root / "settings.local.yaml").read_text()  # local file untouched
+    assert "autoconnect: false" in (hub_root / "settings.local.yaml").read_text(encoding="utf-8")  # local file untouched
     rows = {r["key"]: r for r in settings_ui.current(new)}
     assert rows["scheduler.open_min"]["changed_here"] and rows["stocks.options.itm_diag.short_mode"]["value"] == "dynamic"
     assert rows["app.default_account"]["choices"] == ["MGN", "SMSF"]  # aliases, never IDs

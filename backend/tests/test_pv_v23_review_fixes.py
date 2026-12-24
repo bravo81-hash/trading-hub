@@ -19,7 +19,7 @@ def S():
 
 @pytest.fixture(scope="module")
 def raw():
-    return json.loads(FIX.read_text())
+    return json.loads(FIX.read_text(encoding="utf-8"))
 
 
 def _widen(ch, factor):
