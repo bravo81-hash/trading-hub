@@ -179,3 +179,22 @@ def test_a_price_far_above_the_strike_is_named_too_not_explained_away():
     f, cl = [Fill(at((10, 1)), P100, -1, 4.0)], {d: v * 10 for d, v in closes().items()}
     r = SP.split(f, cl, NOW, live=1110.0, marks={P100: 1.0})
     assert r["ok"] is False and "stock split" in r["why"]
+
+
+def test_an_overnight_price_is_nobodys_close_and_one_kept_before_is_not_used(con):
+    night, late = at((11, 30), 23, 1), at((11, 30), 16, 10)
+    assert marks.save(con, [held(2.0)], night) == 0 and marks.save(con, [held(2.0)], at((11, 30), 8, 0)) == 0 and marks.save(con, [held(2.0)], at((11, 28), 12, 0)) == 0
+    con.write("INSERT INTO trade_marks VALUES (?,?,?,?,?)", ("2026-11-30", "Margin#1", night.isoformat(), 111.0, "[]"))
+    assert marks.load(con) == {}
+    assert marks.save(con, [held(2.0)], late) == 1 and marks.load(con)["Margin#1"][0]["at"] == late
+
+
+def test_a_split_walks_through_the_days_and_still_adds_up():
+    cl = {d.isoformat(): 100.0 + (8 if i % 2 else -8) for i, d in enumerate(calendar.trading_days(at((10, 1)).date(), at((11, 12)).date()))}
+    a, b = at((10, 1), 16, 0), at((11, 12), 16, 0)
+    s0, s1 = cl["2026-10-01"], cl["2026-11-12"]
+    f = [Fill(a, P95, -1, priced(P95, s0, a, .30)), Fill(b, P95, 1, priced(P95, s1, b, .30))]
+    r = SP.split(f, cl, NOW)
+    assert r["ok"] and sum(r[k] for k in SP.PARTS) == pytest.approx(r["pnl"]) and r["vol"] == pytest.approx(0, abs=.5)
+    x = SP.walk(P95, (a, s0, .3), (b, s1, .4), {}, SP.Vols())                # no closes on the way: one step, as before
+    assert sum(x) == pytest.approx(SP.worth(P95, s1, SP.years(P95, b), .4) - SP.worth(P95, s0, SP.years(P95, a), .3), abs=1e-4)

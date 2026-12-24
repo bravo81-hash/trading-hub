@@ -2,8 +2,10 @@
 moving and volatility changing, plus what it cost to trade.
 
 A model. The volatility is worked out from each fill with the stock's or index's price at that moment. The hub has daily closes, not every
-minute, so a fill before the close uses the point on the way between the two closes around it. The three effects work together, so each gets
-its average share over every order they could have come in (Shapley): the parts always add up to the real result. What no volatility can
+minute, so a fill before the close uses the point on the way between the two closes around it. The result is split one session at a time, on
+the closes the price really passed through: entry against exit in one jump would price a far put with its last week's volatility months
+earlier, and time and volatility came out as huge opposite figures (BUG-81). Within a session each effect gets its average share over every
+order they could have come in (Shapley): the parts always add up to the real result. What no volatility can
 explain (a fill away from the model's price, mostly deep in the money options) is shown as its own part, never hidden in another.
 """
 from __future__ import annotations
@@ -12,9 +14,12 @@ import math
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
 
+import numpy as np
+
 from trading_hub.core import calendar, clock, pricing
 from trading_hub.risk.metrics import DIVIDEND_YIELD, RISK_FREE_RATE
 from trading_hub.risk.model import YEAR_S
+from trading_hub.tradeplan.odds import _cdf
 
 from .events import MULT, Contract, Fill, pieces
 
@@ -31,6 +36,16 @@ def years(c: Contract, at: datetime) -> float:
 
 def worth(c: Contract, spot: float, t: float, vol: float) -> float:
     return pricing.bs_price(spot, c.strike, t, RISK_FREE_RATE, DIVIDEND_YIELD, vol, c.right)
+
+
+def _worths(c: Contract, s: np.ndarray, t: np.ndarray, vol: np.ndarray) -> np.ndarray:
+    """`worth` for many moments at once."""
+    left, k = np.maximum(t, 1e-9), c.strike * np.exp(-RISK_FREE_RATE * t)
+    sd = vol * np.sqrt(left)
+    d1 = np.log(s * np.exp(-DIVIDEND_YIELD * t) / k) / sd + sd / 2
+    call = s * np.exp(-DIVIDEND_YIELD * t) * _cdf(d1) - k * _cdf(d1 - sd)
+    v = call if c.right == "C" else call - s * np.exp(-DIVIDEND_YIELD * t) + k
+    return np.where(t <= 1e-8, np.maximum(s - c.strike, 0.0) if c.right == "C" else np.maximum(c.strike - s, 0.0), v)
 
 
 def close_on(closes: dict[str, float], d: date) -> float | None:
@@ -124,6 +139,19 @@ def share(f: Callable[[float, float, float], float], a: tuple, b: tuple) -> tupl
     return out[0], out[1], out[2]
 
 
+def walk(c: Contract, a: tuple, b: tuple, closes: dict[str, float], vols: Vols) -> tuple[float, float, float]:
+    """What time, price and volatility brought from a to b, each (moment, price, volatility), added up session by session."""
+    way = [a]
+    for d in calendar.trading_days(clock.us_date(a[0]), clock.us_date(b[0])):
+        when = calendar.session_close(d)
+        if a[0] < when < b[0] and (s := closes.get(d.isoformat())) and (v := vols.at(c, when)) is not None:
+            way.append((when, float(s), v))
+    way.append(b)
+    t, s, v = np.array([years(c, x[0]) for x in way]), np.array([x[1] for x in way], float), np.array([x[2] for x in way], float)
+    got = share(lambda t_, s_, v_: _worths(c, s_, t_, v_), (t[:-1], s[:-1], v[:-1]), (t[1:], s[1:], v[1:]))
+    return float(got[0].sum()), float(got[1].sum()), float(got[2].sum())
+
+
 def split(fills: list[Fill], closes: dict[str, float], now: datetime, *, live: float | None = None, marks: dict[Contract, float] | None = None,
           vols: Vols | None = None, since: dict | None = None) -> dict:
     """{ok, why, pnl, time, price, vol, costs, other, legs: [...]}. `marks`: what each contract still on is worth now. `since`: a reading
@@ -167,7 +195,7 @@ def split(fills: list[Fill], closes: dict[str, float], now: datetime, *, live: f
         v1 = (solve(c, px1, s1, at1) or vols.at(c, at1) if t1 > 0 else None) or v0
         if v0 is None or v1 is None:
             return {"ok": False, "why": f"the price of the {c.label} says nothing about its volatility"}
-        dt, ds, dv = share(lambda t, s, v: worth(c, s, t, v), (years(c, at0), s0, v0), (t1, s1, v1))  # noqa: B023
+        dt, ds, dv = walk(c, (at0, s0, v0), (at1, s1, v1), closes, vols)
         k = p["qty"] * MULT
         row = {"time": k * dt, "price": k * ds, "vol": k * dv, "other": k * (px1 - px0 - dt - ds - dv)}
         for name, x in row.items():

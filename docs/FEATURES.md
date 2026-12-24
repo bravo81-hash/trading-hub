@@ -403,6 +403,8 @@ Severity: **High** = can show wrong numbers or wrong trade info; **Med** = wrong
 | BUG-77 | Med | hub `risk/feed.py`, `risk/metrics.py` (24 Dec 2026, fixed) | A trade with one leg read "no underlying price" when TWS sent no quote for that option, though the same stock's price was there from another trade. It takes that price now; another stock's price never stands in. The log names the options TWS sent nothing for. |
 | BUG-78 | Low | hub `ui/pagelist.tsx` (24 Dec 2026, fixed) | Lists that page (Manage, Trade plans) always showed ten rows when they opened before their trades were read, so on a small window the last one was cut off. They count the rows that fit now. |
 | BUG-79 | Low | hub `story/split.py` (24 Dec 2026, fixed) | Why it won or lost could split a result on daily prices nowhere near the strike (a stock split since the entry), so the parts were huge and meant nothing. It now says so and gives no split. |
+| BUG-80 | Med | hub `story/marks.py` (24 Dec 2026, fixed) | "Since the last close" could start from an overnight price: index options quote all night, and a reading at 11 PM New York was kept as that day's close. Only prices from the open to 15 minutes after the close are kept now, and overnight ones kept before are ignored. |
+| BUG-81 | Med | hub `story/split.py` (24 Dec 2026, fixed) | Why it won or lost gave some closed trades huge opposite parts, such as time at ten times the loss and volatility at thirteen times the gain: it jumped from entry to exit in one step, which prices an option with its last days' volatility months earlier. It goes session by session now, on the prices the trade really passed through. |
 
 ### Security notes (not bugs in logic, but need action)
 
