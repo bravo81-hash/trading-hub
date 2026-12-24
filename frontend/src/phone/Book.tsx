@@ -112,11 +112,12 @@ function WhatIf({ d, wide }: P) {
   const heat = (
     <Card title={`What-if: ${w.horizon_days ?? 1}-day SPX move × IV change`} right={<span className="dim">SPX {num(w.spx)} · VIX {num(w.vix, 1)}</span>} grow>
       {cells.length ? <Chart option={{
-        grid: { left: 2, right: 6, top: 6, bottom: 2, containLabel: true },
+        grid: { left: 12, right: 6, top: 6, bottom: 2, containLabel: true },
         tooltip: { formatter: (p: J) => `${ivs[p.value[1]]?.label ?? ""}, ${sds[p.value[0]]} SD: ${pnl(p.value[2])}` },
         xAxis: { type: "category", data: sds.map((s: number, i: number) => `${s > 0 ? "+" : ""}${s} SD\n${num(arr(w.spx_levels)[i])}`), axisLabel: { fontSize: 9 } },
         yAxis: { type: "category", data: ivs.map((x: J) => x.label) },
-        visualMap: { show: false, min: -m, max: m, inRange: { color: [css("--red"), css("--panel2"), css("--green")] } },
+        visualMap: { show: false, min: -1.6 * m, max: 1.6 * m,   // the full colour is never reached: the number on it must stay readable
+          inRange: { color: [css("--red"), css("--panel2"), css("--green")] } },
         series: [{ type: "heatmap", data: cells, label: { show: true, fontSize: 10, color: css("--text"), formatter: (p: J) => (Math.abs(p.value[2]) >= 1000 ? `${(p.value[2] / 1000).toFixed(1)}k` : Math.round(p.value[2])) } }],
       }} /> : <div className="pempty">{emptyText(d, "risk/book", "No what-if grid in the PC copy.")}</div>}
     </Card>
