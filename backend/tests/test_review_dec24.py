@@ -275,6 +275,10 @@ def test_a_late_price_neither_fires_nor_clears_a_money_line():
     states = lambda b: [r["state"] for r in alerts.unsure([row()], b)[0]["plan"]["rules"]]  # noqa: E731
     assert states(mark()) == ["fired", "fired"]
     assert states(mark(quote="delayed")) == states(mark(src="model")) == ["missing", "fired"]
+    # BUG-133: a roll judged on the time value left, and "too slow", are price lines as well; a roll by its date is not
+    more = lambda q: [r["state"] for r in alerts.unsure([{"id": "a", "plan": {"rules": [{"id": "r", "kind": "roll", "state": "fired", "basis": b} for b in ("marks", "days")]  # noqa: E731
+                                                                              + [{"id": "p", "kind": "pace", "state": "fired"}]}}], mark(quote=q))[0]["plan"]["rules"]]
+    assert more("live") == ["fired"] * 3 and more("delayed") == ["missing", "fired", "missing"]
 
 
 def test_prices_from_the_future_are_not_judged_on(monkeypatch):

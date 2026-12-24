@@ -17,7 +17,7 @@ from trading_hub.stocks import service as SV  # noqa: N812
 from trading_hub.tradeplan import service, store
 
 router = APIRouter(prefix="/api/plan", tags=["plan"])
-SLIM = ("id", "kind", "title", "do", "hard", "usd", "price", "date", "start", "ratio", "state", "now", "near", "event")
+SLIM = ("id", "kind", "title", "do", "hard", "usd", "price", "date", "start", "ratio", "state", "now", "near", "event", "basis")
 
 
 @router.get("")

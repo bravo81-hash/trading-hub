@@ -5,7 +5,7 @@ export type Mode = "payoff" | "balanced" | "odds";
 /** One structure that makes money if he is right. Dollars are for all `lots`; `curve` is the P&L over `xs` on his date, `expiry` at `end`. */
 export type Found = {
   id: string; key: string; name: string; say: string; card: boolean; lots: number; legs: Leg[]; cost: number; slip: number; max_loss: number; at_risk?: number; max_gain: number | null;
-  gain: number; right: number; flat: number; wrong: number; roc: number; pop: number; end: string; later: boolean; curve: number[]; expiry: number[];
+  gain: number; right: number; flat: number; wrong: number; roc: number; pop: number; end: string; later: boolean; late?: string | null; curve: number[]; expiry: number[];
   aside?: string | null; events?: { earnings: string | null; dividend: string | null; unknown: boolean };
 };
 export type Finds = {

@@ -11,7 +11,7 @@ from datetime import date, datetime
 
 import numpy as np
 
-from trading_hub.core import calendar, clock
+from trading_hub.core import calendar, clock, quotes
 from trading_hub.risk import model as M  # noqa: N812
 
 from . import chain as C
@@ -208,4 +208,5 @@ def _row(i: str, key: str, x: dict) -> dict:
     return {"id": i, "key": key, "name": name, "say": say, "card": card, "lots": n, "legs": [{"qty": q, "right": u.key[2], "strike": u.key[1], "expiry": u.key[0]} for q, u in legs],
             "cost": round(M.MULT * n * sum(q * u.q["mid"] for q, u in legs)), "slip": r(x["slip"]), "max_loss": r(-x["bare"]), "at_risk": r(-x["loss"]), "max_gain": None if up > 0 else r(end.max()), "gain": r(x["gain"]),
             "right": r(at[5]), "flat": r(at[6]), "wrong": r(at[7]), "roc": x["roc"], "pop": x["pop"], "end": x["end"], "later": len({u.key[0] for _, u in legs}) > 1,
+            "late": next((w for _, u in legs if (w := quotes.not_live(u.q))), None),
             "curve": [r(v) for v in at[-61:]], "expiry": [r(v) for v in end[-61:]]}
