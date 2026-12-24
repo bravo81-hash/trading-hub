@@ -136,7 +136,7 @@ def test_it_moves_when_he_logs_in_on_the_pc_and_back(make):
         s._away_since -= tws.AWAY_S
         await s._better()
         s._tell()
-        assert s.status.place == "Mac" and s.status.connected and told == ["Mac", "Trading PC", "Mac"]
+        assert s.status.place == "Mac" and s.status.connected and [t for t in told if t] == ["Mac", "Trading PC", "Mac"]
     asyncio.run(go())
 
 
@@ -195,6 +195,59 @@ def test_a_taken_login_is_noticed_without_a_lost_connection(make):
     asyncio.run(go())
 
 
+def test_staging_hears_at_once_that_the_login_is_gone(make):
+    """BUG-101: the hub's last word stood for up to two minutes after a lost login, a dropped connection or a failed search."""
+    async def go():
+        told = []
+        w = World({"pc", "127.0.0.1"}, "pc")
+        s = make.build(w, on_place=lambda p: told.append(p and p.name))
+        for lose in (lambda: s.ib.errorEvent.emit(-1, 1100, "lost"), lambda: s.ib.disconnect(),
+                     lambda: s.ib.errorEvent.emit(5, 10197, "No market data during competing live session")):
+            s._away_since = None
+            assert await s._find()
+            s._tell()
+            assert told[-1] == "Trading PC"
+            lose()
+            assert told[-1] is None
+            s._leave.clear()
+            if s.ib.isConnected():
+                s.ib.disconnect()
+        s._tell()
+        w.open.clear()
+        assert not await s._find() and told[-1] is None
+    asyncio.run(go())
+
+
+def test_only_a_login_with_his_accounts_counts(make):
+    async def go():
+        w = World({"pc"}, "pc")
+        for accounts, ok in (({"MGN": "U1"}, True), ({"MGN": "U2"}, False), ({"MGN": "U0000000"}, True)):
+            s = make.build(w)
+            s._accounts = tws.TwsService({**TWO, "accounts": accounts}, ib_factory=w.ib)._accounts
+            assert await s._find() and s.status.connected is ok
+            s.ib.errorEvent.emit(-1, 2104, "Market data farm connection is OK")      # must not turn a stranger's login into his
+            assert s.status.connected is ok
+            s._away_since = (s._away_since or 0) - tws.AWAY_S
+            await s._better()
+            assert s.status.connected is ok
+    asyncio.run(go())
+
+
+def test_the_login_leaving_during_a_move_is_noticed(make):
+    async def go():
+        w = World({"pc"}, "pc")
+        s = make.build(w)
+        real = s._move
+
+        async def move(p):
+            ok = await real(p)
+            w.login = "127.0.0.1"
+            return ok
+        s._move = move
+        assert await s._find() and not s.status.connected and s._away_since is not None
+    asyncio.run(go())
+
+
 def test_where_is_only_as_good_as_it_is_fresh():
     con = db.open_db(":memory:")
     assert tws.where(con, TWO) is None
@@ -238,7 +291,8 @@ def test_staging_follows_the_hub(monkeypatch):
     monkeypatch.setattr(runner, "follow", lambda *a: None)
     monkeypatch.setattr(runner.asyncio, "sleep", no_wait)
     asyncio.run(runner.run(on, con, IB, max_loops=5))
-    assert log == [None, None, ("127.0.0.1", 7496, 77), ("tick", 7496, "live"), "Mac", ("tick", 7496, "live"), "Mac",
+    # the third pass: the hub has no TWS with the login, so staging stays connected and places nothing
+    assert log == [None, None, ("127.0.0.1", 7496, 77), ("tick", 7496, "live"), "Mac", "Mac",
                    "off", ("pc", 17496, 77), ("tick", 17496, "live"), "Trading PC"]
     st = tickets.status(con, on)
     assert st["mode"] == "live" and st["place"] == "Trading PC" and not st["port_mismatch"]
@@ -282,6 +336,16 @@ def test_the_private_link_needs_his_login(link):
     assert ask({"host": "localhost:8800", "origin": "http://localhost:8800"}) == 200
     assert ask({**ME, "host": "mac.tail1.ts.net:443", "origin": "https://mac.tail1.ts.net"}) == 200
     assert ask({**ME, "host": "mac.tail1.ts.net:8443", "origin": "https://mac.tail1.ts.net"}) == 403
+
+
+def test_the_page_itself_is_behind_the_host_check_too(link, tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from trading_hub import app as hub
+    (tmp_path / "index.html").write_text("<div id=root>")
+    monkeypatch.setattr(hub, "DIST", tmp_path)
+    c = TestClient(hub.app, base_url="http://localhost")       # no `with`: the hub's own start is not run
+    assert c.get("/").status_code == 200 and c.get("/", headers={**NAME, **ME}).status_code == 200
+    assert c.get("/", headers={"host": "evil.example"}).status_code == 403 and c.get("/", headers=NAME).status_code == 403
 
 
 def test_without_settings_only_localhost_is_answered():

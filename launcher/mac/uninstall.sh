@@ -7,3 +7,4 @@ for name in staging hub; do
   rm -f "$HOME/Library/LaunchAgents/$label.plist"
 done
 echo "Stopped. The hub no longer starts at login."
+echo "Close the private links too: 'tailscale serve reset' here, 'tailscale serve --tcp=17496 off' on the trading PC."

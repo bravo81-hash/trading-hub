@@ -389,7 +389,7 @@ async def run(settings: dict | None = None, con=None, ib_factory: Callable[[], A
 
 async def follow_hub(ib, con, all_places: list[Place], now: Place | None) -> Place | None:
     """With TWS on two computers: the TWS the hub reads from is the one that holds his login, so orders are staged there and
-    nowhere else. The hub silent (a restart): stay where we are, or wait. Moving ends the connection, and TWS then removes
+    nowhere else. The hub silent (a restart, or no TWS holds the login): stay where we are, and `_pass` places nothing. Moving ends the connection, and TWS then removes
     orders he had not transmitted: those sat in a TWS whose login has gone to the other computer, and `note_drop` says so."""
     want = where(con, {"tws": {"places": [vars(p) for p in all_places]}})
     if want is None or want == now:
@@ -406,6 +406,7 @@ async def _pass(ib, con, settings, place: Place | None, many: bool, cid, tws, ba
         heartbeat(con, False, None, "waiting for the hub to find a TWS that is logged in" + bad_settings)
         return
     host, port, name = place.host, place.port, place.name if many else None
+    sure = not many or where(con, {"tws": {"places": [vars(place)]}}) == place     # the hub reads from this TWS right now
     on = f" on {name}" if name else ""
     if not ib.isConnected():
         try:
@@ -417,8 +418,10 @@ async def _pass(ib, con, settings, place: Place | None, many: bool, cid, tws, ba
             heartbeat(con, False, port, f"connect failed{on}: {type(e).__name__}: {e}{bad_settings}", name)
             return
     heartbeat(con, True, port, (f"client {cid}{on}" if tickets.enabled(settings) else
-              f"client {cid}{on} · staging switched off: new tickets are refused, staged orders stay in TWS") + bad_settings, name)
-    await tick(ib, con, settings, port, reload, place.mode)
+              f"client {cid}{on} · staging switched off: new tickets are refused, staged orders stay in TWS") + ("" if sure else " · nothing new is sent until the hub sees this TWS logged in")
+              + bad_settings, name)
+    if sure:
+        await tick(ib, con, settings, port, reload, place.mode)
     _look(ib, con)
 
 

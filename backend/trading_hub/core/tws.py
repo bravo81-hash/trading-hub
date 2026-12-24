@@ -146,8 +146,14 @@ async def proof(ib: Any) -> bool:
     return bool(bars)
 
 
-async def logged_in(ib: Any, p: Place, client_id: int, timeout: float) -> bool:
-    """Ask a TWS, on a connection of its own, whether it holds the IBKR login. Read-only, and always disconnected again."""
+def mine(ib: Any, accounts: frozenset[str]) -> bool:
+    """This TWS shows one of the accounts in settings (any account while settings name none): a paper or another person's login doesn't."""
+    there = set(ib.managedAccounts() or [])
+    return bool(there & accounts if accounts else there)
+
+
+async def logged_in(ib: Any, p: Place, client_id: int, timeout: float, accounts: frozenset[str] = frozenset()) -> bool:
+    """Ask a TWS, on a connection of its own, whether it holds his IBKR login. Read-only, and always disconnected again."""
     bad: list[int] = []
 
     def note(_id: int, code: int, msg: str, *_: Any) -> None:
@@ -157,7 +163,8 @@ async def logged_in(ib: Any, p: Place, client_id: int, timeout: float) -> bool:
     ib.errorEvent += note
     try:
         await ib.connectAsync(p.host, p.port, clientId=client_id, timeout=timeout, readonly=True)
-        if not list(ib.managedAccounts() or []):
+        if not mine(ib, accounts):
+            log.warning("TWS on %s is not logged in with an account from settings", p.name)
             return False
         await asyncio.sleep(SETTLE_S)
         if bad:
@@ -214,6 +221,7 @@ class TwsService:
                  on_place: Callable[[Place | None], None] | None = None):
         t = settings.get("tws", {}) or {}
         self.places = places(settings)
+        self._accounts = frozenset(str(a) for a in (settings.get("accounts") or {}).values() if a and a != "U0000000")
         self.status = TwsStatus(host="", port=0, client_id=int(t.get("read_client_id", 50)))
         self._on_place = on_place
         self._use(self.places[0])
@@ -247,10 +255,26 @@ class TwsService:
         now = asyncio.get_running_loop().time()
         if self._leave.get(p.name, 0) > now or not await reach(p):
             return False
-        if await logged_in(self._factory(), p, self._ask_id, self.timeout):
+        if await logged_in(self._factory(), p, self._ask_id, self.timeout, self._accounts):
             return True
         self._leave[p.name] = now + RETRY_PLACE_S
         return False
+
+    async def _holds(self) -> bool:
+        """The TWS the hub is connected to has his login now."""
+        try:
+            return mine(self.ib, self._accounts) and await proof(self.ib)
+        except Exception:  # noqa: BLE001
+            return False
+
+    async def _settle(self, p: Place) -> bool:
+        """Move to a place that has just shown it holds the login, and ask once more on the connection that stays."""
+        if not await self._move(p):
+            return False
+        if not await self._holds():
+            self._away_since = asyncio.get_running_loop().time()
+            self._error(1100, "the login left while the hub was moving")
+        return True
 
     async def _move(self, p: Place) -> bool:
         log.warning("TWS: moving from %s to %s", self.place.name, p.name)
@@ -270,12 +294,12 @@ class TwsService:
         then waits there for its login, and says so."""
         for p in self.places:
             if await self._ready(p):
-                return await self._move(p)
+                return await self._settle(p)
         for p in self.places:
             if await reach(p) and await self._move(p):
                 self._away_since = asyncio.get_running_loop().time()
                 self._error(1100, "no proof of a login")
-                self.status.last_error = f"TWS on {p.name} answers but isn't logged in to IBKR. Log in there, or on another computer."
+                self.status.last_error = f"TWS on {p.name} answers but isn't logged in to IBKR with your accounts. Log in there, or on another computer."
                 return True
         self._use(self.places[0])
         names = " or ".join(p.name for p in self.places)
@@ -292,16 +316,13 @@ class TwsService:
             self._away_since = self._away_since or now
             if now - self._away_since < AWAY_S:
                 return
-            try:
-                if await proof(self.ib):      # it is back, and TWS didn't say so
-                    self._restored()
-                    return
-            except Exception:  # noqa: BLE001
-                pass
+            if await self._holds():      # it is back, and TWS didn't say so
+                self._restored()
+                return
             tries = [p for p in self.places if p != self.place]
         for p in tries:
             if await self._ready(p):
-                await self._move(p)
+                await self._settle(p)
                 return
 
     # --- connection ---------------------------------------------------------
@@ -342,10 +363,13 @@ class TwsService:
             self._restored()
         elif self.many and _taken(code, msg) and self._away_since is None:
             self._away_since = asyncio.get_event_loop().time()    # the login went to another computer: look there
+            self._tell()
 
     def _restored(self) -> None:
         """TWS is back in touch with IBKR (1101/1102, 2104/2106/2158 farm OK)."""
         s = self.status
+        if self.many and not mine(self.ib, self._accounts):
+            return
         self._away_since = None
         if s.last_error_code in (1100, 2110, 504) or not s.connected:
             s.connected = True
@@ -355,6 +379,7 @@ class TwsService:
 
     def _on_disconnect(self) -> None:
         self.status.connected = False
+        self._tell()
         if self._moving:
             return
         if not self.status.last_error:
@@ -369,6 +394,7 @@ class TwsService:
         log.warning("TWS: %s (%s)", s.last_error, raw)
         if self._on_fail:
             self._on_fail(s.last_error)
+        self._tell()
 
     async def run(self) -> None:
         """Keep the connection up until stop(). Back-off between failed attempts."""
@@ -397,9 +423,10 @@ class TwsService:
                 pass
 
     def _tell(self) -> None:
+        """Say at once when the login is gone or in doubt: staging must not go by an old answer."""
         if self._on_place and self.many:
             try:
-                self._on_place(self.place if self.status.connected else None)
+                self._on_place(self.place if self.status.connected and self._away_since is None else None)
             except Exception:  # noqa: BLE001  staging then goes by its own look
                 log.exception("could not note which TWS is in use")
 

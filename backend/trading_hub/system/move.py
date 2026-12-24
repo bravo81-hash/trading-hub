@@ -13,6 +13,7 @@ import io
 import json
 import os
 import re
+import secrets
 import sqlite3
 import struct
 import tarfile
@@ -38,6 +39,11 @@ WIN_PATH = re.compile(r"^[A-Za-z]:[\\/]|\\\\")
 
 class MoveError(RuntimeError):
     pass
+
+
+def passphrase() -> str:
+    """One nobody can guess (about 120 bits), without letters and digits that look alike."""
+    return "-".join("".join(secrets.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(5)) for _ in range(5))
 
 
 def _key(passphrase: str, salt: bytes) -> bytes:
@@ -107,7 +113,7 @@ def pack(path: Path, passphrase: str) -> dict:
             a.backup(b)              # a consistent copy, also while the hub writes
         _check(copy)
         files = [p for p in sorted((root / "data").rglob("*")) if p.is_file() and not p.is_symlink() and not SKIP.search(p.name)]
-        secrets = {n: v for n in SECRETS if (v := _secret(n))}
+        kept = {n: v for n in SECRETS if (v := _secret(n))}
         bundle = Path(tmp) / "hub.tar"
         with tarfile.open(bundle, "w:gz", compresslevel=6) as tar:
             tar.add(copy, "hub.db")
@@ -116,7 +122,7 @@ def pack(path: Path, passphrase: str) -> dict:
                     tar.add(root / name, name)
             for p in files:
                 tar.add(p, p.relative_to(root).as_posix(), recursive=False)
-            raw = json.dumps(secrets).encode()
+            raw = json.dumps(kept).encode()
             info = tarfile.TarInfo("secrets.json")
             info.size = len(raw)
             tar.addfile(info, io.BytesIO(raw))
@@ -127,7 +133,7 @@ def pack(path: Path, passphrase: str) -> dict:
             os.replace(part, path)
         finally:
             part.unlink(missing_ok=True)
-    return {"file": str(path), "mb": round(path.stat().st_size / 1e6, 1), "files": len(files), "secrets": sorted(secrets),
+    return {"file": str(path), "mb": round(path.stat().st_size / 1e6, 1), "files": len(files), "secrets": sorted(kept),
             "settings": [n for n in SETTINGS if (root / n).exists()]}
 
 
@@ -150,7 +156,7 @@ def unpack(path: Path, passphrase: str) -> dict:
         with tarfile.open(bundle, "r:gz") as tar:
             tar.extractall(out, filter="data")
         _check(out / "hub.db")
-        secrets = json.loads((out / "secrets.json").read_text(encoding="utf-8"))
+        handed = json.loads((out / "secrets.json").read_text(encoding="utf-8"))
         mine = yaml.safe_load((out / SETTINGS[0]).read_text(encoding="utf-8")) if (out / SETTINGS[0]).exists() else None
         target = db.db_path(mine or {})
         if WIN_PATH.search(str(target)):     # a folder of the old computer: the usual place instead
@@ -158,6 +164,7 @@ def unpack(path: Path, passphrase: str) -> dict:
         if target.exists():
             raise MoveError(f"There is a database at {target} already. Nothing was changed.")
         (root / "data").mkdir(parents=True, exist_ok=True)
+        os.chmod(root / "data", 0o700)       # his trades: not for another user of this computer
         n = 0
         for p in sorted((out / "data").rglob("*")) if (out / "data").exists() else []:
             if p.is_file():
@@ -171,7 +178,7 @@ def unpack(path: Path, passphrase: str) -> dict:
                 os.chmod(root / name, 0o600)
         target.parent.mkdir(parents=True, exist_ok=True)
         _put(out / "hub.db", target)
-    kept = {name: _keep(name, v) for name, v in secrets.items()}
+    kept = {name: _keep(name, v) for name, v in handed.items()}
     return {"files": n, "secrets": kept, "check": windows_paths(config.load_settings(root))}
 
 

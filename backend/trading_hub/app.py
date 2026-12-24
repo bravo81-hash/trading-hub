@@ -109,6 +109,29 @@ app.include_router(phone_api.router)  # 19 Dec: phone companion sync
 app.middleware("http")(respcache.middleware)
 
 
+DIST = config.ROOT / "frontend" / "dist"
+
+
+@app.middleware("http")
+async def page(request: Request, call_next):
+    """Serve the built page (frontend/dist, after `npm run build`) on the same port, so the launcher (N2) needs one
+    process. Only GETs outside /api/; without a build, only the API is served. Defined before `localhost_only`, so the host
+    check comes first here too."""
+    path = request.url.path
+    if request.method == "GET" and not path.startswith("/api") and path not in ("/docs", "/redoc", "/openapi.json") \
+            and (DIST / "index.html").exists():
+        from fastapi.responses import FileResponse, RedirectResponse
+        f = (DIST / path.lstrip("/")).resolve()
+        if path.rstrip("/") == "/desk":   # an old bookmark: that page's content is Ideas > Strategies and the Modeler since 24 Dec 2026
+            return RedirectResponse("/#strategy/how")
+        if not f.is_file() or DIST.resolve() not in f.parents:
+            f = DIST / "index.html"
+        if f.name == "index.html":   # 19 Dec: always revalidate the HTML so a deploy shows on a normal refresh
+            return FileResponse(f, headers={"Cache-Control": "no-cache"})
+        return FileResponse(f)
+    return await call_next(request)
+
+
 # 13 Dec 2026: the desk study page (a local HTML file, so its Origin is "null") may read these market-data GETs and
 # nothing else. Only `Origin: null` is answered, so an ordinary website open in the same browser still can't read the
 # hub. Never the token (/api/shell), accounts, positions or any POST.
@@ -205,28 +228,6 @@ def freshness_all() -> list[dict]:
     except Exception:  # noqa: BLE001 - chips fall back to their own state
         v = {}
     return [{**r, "view": v.get(r.get("source"))} for r in rows]
-
-
-DIST = config.ROOT / "frontend" / "dist"
-
-
-@app.middleware("http")
-async def page(request: Request, call_next):
-    """Serve the built page (frontend/dist, after `npm run build`) on the same port, so the launcher (N2) needs one
-    process. Only GETs outside /api/; without a build, only the API is served."""
-    path = request.url.path
-    if request.method == "GET" and not path.startswith("/api") and path not in ("/docs", "/redoc", "/openapi.json") \
-            and (DIST / "index.html").exists():
-        from fastapi.responses import FileResponse, RedirectResponse
-        f = (DIST / path.lstrip("/")).resolve()
-        if path.rstrip("/") == "/desk":   # an old bookmark: that page's content is Ideas > Strategies and the Modeler since 24 Dec 2026
-            return RedirectResponse("/#strategy/how")
-        if not f.is_file() or DIST.resolve() not in f.parents:
-            f = DIST / "index.html"
-        if f.name == "index.html":   # 19 Dec: always revalidate the HTML so a deploy shows on a normal refresh
-            return FileResponse(f, headers={"Cache-Control": "no-cache"})
-        return FileResponse(f)
-    return await call_next(request)
 
 
 @app.get("/api/tws")
