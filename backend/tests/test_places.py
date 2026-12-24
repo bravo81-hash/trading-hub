@@ -226,10 +226,49 @@ def test_only_a_login_with_his_accounts_counts(make):
             s._accounts = tws.TwsService({**TWO, "accounts": accounts}, ib_factory=w.ib)._accounts
             assert await s._find() and s.status.connected is ok
             s.ib.errorEvent.emit(-1, 2104, "Market data farm connection is OK")      # must not turn a stranger's login into his
+            await asyncio.sleep(0.01)
             assert s.status.connected is ok
             s._away_since = (s._away_since or 0) - tws.AWAY_S
             await s._better()
             assert s.status.connected is ok
+    asyncio.run(go())
+
+
+def test_a_farm_that_says_ok_is_not_a_login(make):
+    async def go():
+        w = World({"pc"}, "pc")
+        s = make.build(w)
+        await s._find()
+        s.ib.errorEvent.emit(-1, 1100, "lost")
+        w.login = "127.0.0.1"
+        s.ib.errorEvent.emit(-1, 2104, "Market data farm connection is OK")
+        await asyncio.sleep(0.01)
+        assert not s.status.connected
+        w.login = "pc"
+        s.ib.errorEvent.emit(-1, 1102, "restored")
+        s.ib.errorEvent.emit(-1, 2106, "HMDS data farm connection is OK")
+        await asyncio.sleep(0.01)
+        assert s.status.connected and s._away_since is None
+    asyncio.run(go())
+
+
+def test_staging_is_told_before_the_hub_leaves(make):
+    async def go():
+        told = []
+        w = World({"pc", "127.0.0.1"}, "127.0.0.1")
+        s = make.build(w, on_place=lambda p: told.append(p and p.name))
+        await s._find()
+        s._tell()
+        w.login = "pc"
+        s._leave.clear()
+        real, seen = s.connect_once, []
+
+        async def connect_once():
+            seen.append(told[-1])
+            return await real()
+        s.connect_once = connect_once
+        await s._better()
+        assert seen == [None] and s.status.place == "Trading PC"
     asyncio.run(go())
 
 
@@ -253,7 +292,7 @@ def test_where_is_only_as_good_as_it_is_fresh():
     assert tws.where(con, TWO) is None
     tws.note_where(con, tws.places(TWO)[1])
     assert tws.where(con, TWO).name == "Mac"
-    tws.note_where(con, tws.places(TWO)[1], clock.now_et() - __import__("datetime").timedelta(minutes=3))
+    tws.note_where(con, tws.places(TWO)[1], clock.now_et() - __import__("datetime").timedelta(seconds=50))
     assert tws.where(con, TWO) is None
     tws.note_where(con, None)
     assert tws.where(con, TWO) is None
@@ -280,8 +319,9 @@ def test_staging_follows_the_hub(monkeypatch):
 
     says = [None, mac, None, pc, pc]     # silent, on the Mac, restarting, moved to the PC
 
-    async def tick(ib, con_, s, port, reload, mode):
-        log.append(("tick", port, mode))
+    async def tick(ib, con_, s, port, reload, mode, sure):
+        if sure():
+            log.append(("tick", port, mode))
 
     async def no_wait(_):
         log.append(tickets.status(con, on)["place"])
@@ -298,6 +338,25 @@ def test_staging_follows_the_hub(monkeypatch):
     assert st["mode"] == "live" and st["place"] == "Trading PC" and not st["port_mismatch"]
     tws.note_where(con, mac)
     assert tickets.status(con, on)["port_mismatch"]
+
+
+def test_the_second_ticket_waits_when_the_login_leaves_after_the_first(monkeypatch):
+    con, on = db.open_db(":memory:"), {**TWO, "staging": {"enabled": True}}
+    for _ in range(2):
+        con.execute("INSERT INTO stage_tickets (created, source, status, account, symbol, name, quantity, combos) VALUES (?,?,?,?,?,?,?,?)",
+                    (clock.now_et().isoformat(), "stocks", "confirmed", "MGN", "SPY", "t", 1, "[]"))
+    con.commit()
+    here, sent = [True], []
+
+    async def stage(ib, t, *a):
+        sent.append(t["id"])
+        here[0] = False
+        return {"status": "staged", "messages": []}
+    monkeypatch.setattr(runner, "stage_ticket", stage)
+    monkeypatch.setattr(tickets, "expire", lambda *a: None)
+    asyncio.run(runner.tick(None, con, on, sure=lambda: here[0]))
+    assert len(sent) == 1
+    assert [r["status"] for r in con.execute("SELECT status FROM stage_tickets ORDER BY id")] == ["staged", "confirmed"]
 
 
 def test_a_paper_account_behind_a_live_place_is_refused():
@@ -330,6 +389,8 @@ NAME, ME = {"host": "mac.tail1.ts.net"}, {"tailscale-user-login": "me@example.co
 def test_the_private_link_needs_his_login(link):
     assert ask({**NAME, **ME}, "GET") == 200 and ask({**NAME, **ME, "origin": "https://mac.tail1.ts.net"}) == 200
     assert ask(NAME, "GET") == 403 and ask({**NAME, "tailscale-user-login": "other@example.com"}, "GET") == 403
+    for spoof in ({"x-forwarded-for": "100.1.2.3"}, {"x-forwarded-host": "127.0.0.1"}, {"tailscale-user-login": "other@example.com"}, {"tailscale-funnel-request": "?1"}):
+        assert ask({"host": "127.0.0.1:8800", **spoof}, "GET") == 403 and ask({"host": "localhost", **spoof}) == 403      # serve passes the Host on as written
     assert ask({"host": "evil.example", **ME}, "GET") == 403 and ask({"host": "x.mac.tail1.ts.net", **ME}, "GET") == 403
     assert ask({**NAME, **ME, "origin": "https://evil.example"}) == 403 and ask({**NAME, **ME, "origin": "http://mac.tail1.ts.net"}) == 403
     assert ask({**NAME, **ME, "origin": "http://localhost"}) == 403 and ask({"origin": "https://mac.tail1.ts.net"}) == 403

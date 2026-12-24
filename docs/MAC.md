@@ -16,34 +16,35 @@ When he logs in on the PC, IBKR ends the Mac's login. The hub notices and moves 
 - The hub listens on 127.0.0.1 only, on the Mac as on the PC. Nothing on the home network or the internet can reach it.
 - Tailscale (a private link between his own devices) passes requests on, and says whose device asked. The hub answers only for the login in `app.private_users`.
 - TWS on the PC keeps "Allow connections from localhost only". Tailscale hands the Mac's connection over on the PC itself.
-- The one opening that has no login of its own is port 17496 on the PC, which hands a connection to TWS as if it came from the PC. While the PC and the Mac are the only two devices on his Tailscale network, only the Mac can use it. Before a third device joins (a phone, a work computer), set the rule below. Close the port when it isn't needed.
+- The one opening that has no login of its own is port 17496 on the PC, which hands a connection to TWS as if it came from the PC. The rule below lets only the Mac use it, and is set before the port is opened. Close the port when it isn't needed.
 - Never use `tailscale funnel` for the hub: that is the public internet.
 
-### The Tailscale rule for port 17496
+### The Tailscale rule
 
-Needed as soon as a third device is on the network; here that is a phone. In the Tailscale admin page under Access controls. Rules there only allow, so the one that lets everything through (`"src": ["*"], "dst": ["*"], "ip": ["*"]`) is replaced by these. Every other device of his needs to be in the last list, or nothing can reach it. The tests run each time the page is saved, and a rule that fails them is refused.
+Set this first, on two devices as on three: a device that joins later then gets nothing until it is named here. In the Tailscale admin page under Access controls. Rules there only allow, so the one that lets everything through (`"src": ["*"], "dst": ["*"], "ip": ["*"]`) has to go. These two take its place: the Mac reaches TWS on the PC, the PC reaches the hub on the Mac, and nothing else is open. Each computer has two addresses, so each has two names. Leave the other parts of the page as they are.
 
 ```json
-"hosts": {"trading-pc": "<PC's 100.x address>", "mac": "<Mac's 100.x address>", "phone": "<phone's 100.x address>"},
+"hosts": {"pc": "<PC's 100.x address>", "pc6": "<PC's fd7a: address>", "mac": "<Mac's 100.x address>", "mac6": "<Mac's fd7a: address>"},
 "grants": [
-  {"src": ["mac"], "dst": ["trading-pc"], "ip": ["*"]},
-  {"src": ["*"], "dst": ["trading-pc"], "ip": ["tcp:1-17495", "tcp:17497-65535", "udp:*", "icmp:*"]},
-  {"src": ["*"], "dst": ["mac", "phone"], "ip": ["*"]}
+  {"src": ["mac", "mac6"], "dst": ["pc", "pc6"], "ip": ["tcp:17496"]},
+  {"src": ["pc", "pc6"], "dst": ["mac", "mac6"], "ip": ["tcp:443"]}
 ],
 "tests": [
-  {"src": "mac", "accept": ["trading-pc:17496"]},
-  {"src": "phone", "deny": ["trading-pc:17496"], "accept": ["mac:443"]}
+  {"src": "mac", "accept": ["pc:17496"], "deny": ["pc:7496", "pc:3389"]},
+  {"src": "pc", "accept": ["mac:443"], "deny": ["mac:7496", "mac:8800", "mac:22"]}
 ]
 ```
 
-Then try it from a second device: `http://<pc>:17496` on the phone must not connect while the Mac does.
+Tailscale runs the tests each time the page is saved, and refuses a rule that fails them. A phone that should open the hub is added to `hosts` and to the `src` of the second rule only, with a test that denies it `pc:17496`.
+
+Check it from the devices too, in PowerShell on the PC: `Test-NetConnection <mac>.<tailnet>.ts.net -Port 7496` must fail, and 443 must work once the hub is up. From a phone or any later device, the PC's port 17496 must not answer.
 
 ## Setting it up
 
 Nothing on the PC changes until step 6.
 
-1. **Both computers:** install [Tailscale](https://tailscale.com/download) and log in with the same account. In its admin page under DNS, switch on MagicDNS and HTTPS certificates.
-2. **Mac:** install TWS, Python 3.12 and Node.js (LTS). In TWS: API → Settings → Enable ActiveX and Socket Clients, port 7496, "Read-Only API" off if you stage from it.
+1. **Both computers:** install [Tailscale](https://tailscale.com/download) and log in with the same account. In its admin page under DNS, switch on MagicDNS and HTTPS certificates. Under Access controls, set the rule above and save it: the steps below open the links it guards.
+2. **Mac:** install TWS, Python 3.12 and Node.js (LTS). In TWS: API → Settings → Enable ActiveX and Socket Clients, port 7496, "Allow connections from localhost only" on, "Read-Only API" off if you stage from it.
 3. **Mac:** `git clone https://github.com/bravo81-hash/trading-hub ~/trading-hub`. Not in Downloads, Documents or Desktop: macOS keeps background programs out of those.
 4. **PC:** `python -m trading_hub move out hub.move` (press Enter at the passphrase for a made-up one, and note it), and carry the file to the Mac. **Mac:** after `launcher/mac/install.sh --no-start`, in `backend`: `.venv/bin/python -m trading_hub move in <file>`. Delete the file on both. It lists settings that still name a Windows folder.
 5. **Mac:** add to `settings.local.yaml`, then run `launcher/mac/install.sh`:
@@ -59,15 +60,15 @@ Nothing on the PC changes until step 6.
    ```
 
    Then `tailscale serve --bg 8800`.
-6. **PC, on the day he moves:** switch the phone copy off in System → Phone (only one hub may send it), close the PC's hub and staging, check that no third device is on the Tailscale network, or that the rule above is in place, run `tailscale serve --bg --tcp 17496 tcp://127.0.0.1:7496` (with `localhost` TWS asked him to accept each connection), check that 127.0.0.1 is under Trusted IPs in TWS's API settings, and put `https://<mac>.<tailnet>.ts.net` in `launcher/mac-hub.txt`. The desktop button and the launcher now open the Mac's hub, and each new ONE report in Downloads or Documents is sent to it within a minute.
+6. **PC, on the day he moves:** switch the phone copy off in System → Phone (only one hub may send it), close the PC's hub and staging, check that the Tailscale rule above is saved (never open this port without it), run `tailscale serve --bg --tcp 17496 tcp://127.0.0.1:7496` (with `localhost` TWS asked him to accept each connection), check that 127.0.0.1 is under Trusted IPs in TWS's API settings, and put `https://<mac>.<tailnet>.ts.net` in `launcher/mac-hub.txt`. The desktop button and the launcher now open the Mac's hub, and each new ONE report in Downloads or Documents is sent to it within a minute.
 
-**Going back:** delete `launcher/mac-hub.txt` on the PC and close its port with `tailscale serve --tcp=17496 off`. On the Mac, stop the hub with `launcher/mac/uninstall.sh` and close its link with `tailscale serve reset`. The PC's own hub is still there, with its data from the day of the move. Two hubs never run on the same TWS: both use client IDs 50 and 77, and TWS refuses the second.
+**Going back:** delete `launcher/mac-hub.txt` on the PC and close its port with `tailscale serve --tcp=17496 off`. On the Mac, `launcher/mac/uninstall.sh` stops the hub, closes its link and says what is still open. `tailscale serve status` must then be empty on both. The PC's own hub is still there, with its data from the day of the move. Two hubs never run on the same TWS: both use client IDs 50 and 77, and TWS refuses the second.
 
 ## Keeping it going
 
 - `git pull` and `launcher/mac/install.sh` bring it up to date. `launcher/mac/restart.sh hub` restarts the hub alone and leaves staged orders in TWS.
 - The hub starts when the Mac logs in: in System Settings, set the Mac to log in by itself and to start up after a power failure.
-- A device's Tailscale login runs out after some months, and the link then stops until he logs in again: on Tailscale's Machines page, "Disable key expiry" for the Mac and the PC.
+- A device's Tailscale login runs out after some months, and the link then stops until he logs in again: on Tailscale's Machines page, "Disable key expiry" stops that. The price: a stolen computer keeps its place on the network until he removes it on that page. For the Mac, which has to run without him, that is worth it; leave the PC as it is.
 - TWS restarts itself every day and asks for a login about once a week.
 - Logs: `data/hub.log`, `data/staging.log`.
 

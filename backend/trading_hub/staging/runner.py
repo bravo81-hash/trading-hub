@@ -316,9 +316,10 @@ def heartbeat(con, connected: bool, port: int | None, detail: str = "", place: s
 
 
 async def tick(ib, con, settings: dict, port: int | None = None, reload: Callable[[], dict] | None = None,
-               mode: str | None = None) -> int:
+               mode: str | None = None, sure: Callable[[], bool] = lambda: True) -> int:
     """One pass over confirmed tickets. Placing one can take seconds, so the settings and the time limit are read again
     before each: switching staging off, or a ticket running out of time, stops the next one of the same pass.
+    With TWS on two computers `sure` is asked before each too: the hub still reads from this one. If not, the rest wait.
     Returns how many tickets were handled."""
     tickets.expire(con, settings)
     ids = [r["id"] for r in con.execute("SELECT id FROM stage_tickets WHERE status='confirmed' ORDER BY id")]
@@ -328,6 +329,8 @@ async def tick(ib, con, settings: dict, port: int | None = None, reload: Callabl
                 with contextlib.suppress(Exception):   # half-written file: `run` reports it on the next pass
                     settings = reload()
             tickets.expire(con, settings)
+        if not sure():
+            return n
         if not _claim(con, tid):
             continue
         if not tickets.enabled(settings):
@@ -406,7 +409,9 @@ async def _pass(ib, con, settings, place: Place | None, many: bool, cid, tws, ba
         heartbeat(con, False, None, "waiting for the hub to find a TWS that is logged in" + bad_settings)
         return
     host, port, name = place.host, place.port, place.name if many else None
-    sure = not many or where(con, {"tws": {"places": [vars(place)]}}) == place     # the hub reads from this TWS right now
+
+    def sure() -> bool:     # the hub reads from this TWS right now
+        return not many or where(con, {"tws": {"places": [vars(place)]}}) == place
     on = f" on {name}" if name else ""
     if not ib.isConnected():
         try:
@@ -418,10 +423,9 @@ async def _pass(ib, con, settings, place: Place | None, many: bool, cid, tws, ba
             heartbeat(con, False, port, f"connect failed{on}: {type(e).__name__}: {e}{bad_settings}", name)
             return
     heartbeat(con, True, port, (f"client {cid}{on}" if tickets.enabled(settings) else
-              f"client {cid}{on} · staging switched off: new tickets are refused, staged orders stay in TWS") + ("" if sure else " · nothing new is sent until the hub sees this TWS logged in")
+              f"client {cid}{on} · staging switched off: new tickets are refused, staged orders stay in TWS") + ("" if sure() else " · nothing new is sent until the hub sees this TWS logged in")
               + bad_settings, name)
-    if sure:
-        await tick(ib, con, settings, port, reload, place.mode)
+    await tick(ib, con, settings, port, reload, place.mode, sure)
     _look(ib, con)
 
 

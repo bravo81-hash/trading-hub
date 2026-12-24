@@ -1,5 +1,6 @@
 #!/bin/bash
-# Installs the hub on a Mac, or brings an installed one up to date (24 Dec 2026). Safe to run again at any time.
+# Installs the hub on a Mac, or brings an installed one up to date (24 Dec 2026). Your data and settings stay.
+# It restarts the hub and staging, and TWS then removes staged orders you have not transmitted: transmit or cancel them first.
 # The hub and the staging process start when you log in to the Mac, and macOS starts either again if it stops.
 # Usage: launcher/mac/install.sh [--no-start]      Guide: docs/MAC.md
 set -euo pipefail
@@ -51,7 +52,7 @@ chmod 700 "$ROOT/data"      # his trades: not for another user of this Mac
 
 # Nothing is handed to macOS yet: a hub that started at the next login would make an empty database, and `move in` refuses then.
 if [ "$START" = no ]; then
-  if [ -f "$AGENTS/com.tradinghub.hub.plist" ]; then
+  if [ -f "$AGENTS/com.tradinghub.hub.plist" ] || [ -f "$AGENTS/com.tradinghub.staging.plist" ]; then
     echo "Updated. The hub set up here earlier still runs the old version until launcher/mac/restart.sh, or launcher/mac/uninstall.sh stops it."
   else
     echo "Installed, not started, and not set to start at login."

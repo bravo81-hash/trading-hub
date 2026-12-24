@@ -48,7 +48,7 @@ PROOF_S = 10.0       # one daily bar of SPX: only a TWS that holds the login can
 AWAY_S = 45.0        # out of touch this long before another place is tried
 RETRY_PLACE_S = 120.0  # a place that answered but isn't logged in is left alone this long
 CLOSE_S = 2.0        # how long the end of an old connection may take
-AGO_S = 120          # `where()`: how old the hub's word may be
+AGO_S = 45           # `where()`: how old the hub's word may be (it is said at least every 30 s or so, `TwsService.run`)
 LOST = {1100, 2110}
 TAKEN = 10197        # "No market data during competing live session"
 TAKEN_WORDS = "different ip address"   # error 162: "Trading TWS session is connected from a different IP address"
@@ -230,6 +230,7 @@ class TwsService:
         self._away_since: float | None = None    # out of touch with IBKR since (event loop time)
         self._leave: dict[str, float] = {}       # place name: not tried again before
         self._moving = False
+        self._proving: asyncio.Task | None = None
         if self.status.client_id == int(t.get("staging_client_id", 77)):
             raise ValueError("tws.read_client_id must differ from tws.staging_client_id")
         self.timeout = float(t.get("connect_timeout_s", 8))
@@ -279,6 +280,8 @@ class TwsService:
     async def _move(self, p: Place) -> bool:
         log.warning("TWS: moving from %s to %s", self.place.name, p.name)
         self._moving = True
+        self.status.connected = False
+        self._tell()             # staging places nothing until the new TWS has shown it holds the login
         try:
             if self.ib is not None:
                 await let_go(self.ib)
@@ -360,16 +363,23 @@ class TwsService:
         if code in (326, 502, 504, 1100, 2110):
             self._error(code, msg)
         elif code in RESTORED and self._is_connected():
-            self._restored()
+            if not self.many:
+                self._restored()
+            elif (self._away_since is not None or not self.status.connected) and not (self._proving and not self._proving.done()):
+                self._proving = asyncio.get_running_loop().create_task(self._prove())     # a farm says OK; is it his login?
         elif self.many and _taken(code, msg) and self._away_since is None:
             self._away_since = asyncio.get_event_loop().time()    # the login went to another computer: look there
+            self._tell()
+
+    async def _prove(self) -> None:
+        """With two computers a data farm that says OK isn't enough: the login must be shown to be here."""
+        if await self._holds() and self._is_connected() and not self._moving:
+            self._restored()
             self._tell()
 
     def _restored(self) -> None:
         """TWS is back in touch with IBKR (1101/1102, 2104/2106/2158 farm OK)."""
         s = self.status
-        if self.many and not mine(self.ib, self._accounts):
-            return
         self._away_since = None
         if s.last_error_code in (1100, 2110, 504) or not s.connected:
             s.connected = True
@@ -415,6 +425,7 @@ class TwsService:
             elif self._on_ok and self.status.connected:
                 self._on_ok()  # heartbeat; not while TWS reports IBKR's servers lost (1100/2110)
             if self.many:
+                self._tell()          # the look at the other TWS can take half a minute
                 await self._better()
                 self._tell()
             try:
