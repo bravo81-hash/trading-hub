@@ -416,6 +416,8 @@ Severity: **High** = can show wrong numbers or wrong trade info; **Med** = wrong
 | BUG-82 | Med | hub `risk/graph.py`, `api/risk_trades.py`, `api/manage.py` (24 Dec 2026, fixed) | A risk graph always showed ±10% (±8% to ±15% on some pages) however wide the trade, so a far wing or part of the tent was cut off, and "Max loss in range" could miss the real one. It now opens on every strike, the breakevens and 1.5 expected moves to the first expiry. Best and worst are taken over that view and say when it gets worse beyond it. The "Worst" column still means within ±10%. |
 | BUG-83 | Low | hub `risk/plans.py` (24 Dec 2026, fixed) | The closing order to type in TWS rounded half strikes: 97.5 was printed as 98. |
 | BUG-84 | High | frontend `phone/` (24 Dec 2026, fixed) | `Alerts.tsx` beside `alerts.ts`: the same import on Windows, so PR 153 did not build on the PC. Renamed, and a test refuses names that differ only by capitals. |
+| BUG-85 | Medium | hub `stocks/exits.py` (`Peers.top`), `stocks/trade_stand.py` (24 Dec 2026, fixed) | Finding the scanned stocks most like each holding took 3.6 s on the PC about once a minute, and whichever of Manage, Trade plans or Exit orders came next waited for it. One array sum now, the same answer. |
+| BUG-86 | Low | hub `story/extremes.py` (24 Dec 2026, fixed) | A price read overnight could stand as a trade's best or worst. It is still shown as the P&L now, and counts only in the session, past its first 15 minutes. |
 
 ### Security notes (not bugs in logic, but need action)
 

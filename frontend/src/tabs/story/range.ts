@@ -30,7 +30,8 @@ export function finding(r: RangeRow): { tone: Tone; label: string; tip: string }
 /** Places on a line (0 to 1) with zero in the middle, each side stretched to what it has to hold: the worst and the stop left, the best and the target right. */
 export function rail(r: RangeRow): ((v: number) => number) | null {
   if (!r.range) return null;
-  const lo = Math.min(r.range.worst.usd, r.stop ?? 0, 0), hi = Math.max(r.range.best.usd, r.target ?? 0, 0), span = Math.max(-lo, hi);
+  // the P&L now can stand outside them: a price read overnight is shown and never counted as a best or a worst
+  const lo = Math.min(r.range.worst.usd, r.stop ?? 0, r.pnl ?? 0, 0), hi = Math.max(r.range.best.usd, r.target ?? 0, r.pnl ?? 0, 0), span = Math.max(-lo, hi);
   if (span < 1) return null;
   // one side with nothing on it still gets the scale of the other, so a small loss never looks like a large one
   const l = Math.min(lo, -0.15 * span), h = Math.max(hi, 0.15 * span);

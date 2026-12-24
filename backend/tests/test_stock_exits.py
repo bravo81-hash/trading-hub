@@ -131,3 +131,15 @@ def test_chart_states_get_default_plans_labelled_judgement():
     under = X.entry_plan("BRK26", LV(ma50=101.0))
     assert "after a close above" in under["trail"]["basis"]
     assert X.STATE_SETUP.get("Downtrend / Avoid") is None
+
+
+def test_the_most_correlated_stocks_are_the_same_as_one_by_one_when_their_bars_have_gaps():
+    rng = np.random.default_rng(3)
+    d, m = pd.bdate_range("2025-01-01", periods=300), rng.normal(0, .01, 300)
+    closes = {}
+    for i in range(60):
+        s = pd.Series(100 * np.exp(np.cumsum(m * rng.uniform(0, 1.5) + rng.normal(0, .01, 300))), index=d)
+        closes[f"T{i}"] = s.drop(s.index[rng.choice(300, int(rng.integers(1, 270)), replace=False)]) if i % 3 else s
+    P, r = X.Peers(closes), X._rets(closes["T0"])
+    want = sorted(((p[0], t) for t in P.names if t != "T0" for p in [X._pair(r, P.rets[t].dropna())] if p), reverse=True)
+    assert len(want) > 20 and P.top(r, "T0", 20) == [t for _, t in want[:20]]

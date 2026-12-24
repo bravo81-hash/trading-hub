@@ -40,3 +40,9 @@ test("trades without a range go last", () => {
   assert.deepEqual(sorted([none, a, b], "worst").map((r) => r.id), ["b", "a", "n"]);
   assert.equal(edgeText(e(-20, "model"), () => "3 Dec"), "≈−$20 · 3 Dec"); assert.equal(edgeText(e(20, "now"), () => ""), "+$20 now");
 });
+
+test("the line also holds a result outside the best and worst, read overnight", () => {
+  const e = (usd: number) => ({ usd, date: "2026-12-01", at: null, src: "close" as const });
+  const at = rail({ id: "1", pnl: 900, target: 300, stop: -300, range: { best: e(200), worst: e(-100), up: 1, days: 2 } })!;
+  assert.equal(at(900), 1);
+});

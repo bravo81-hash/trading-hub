@@ -275,10 +275,21 @@ class Peers:
             with np.errstate(divide="ignore", invalid="ignore"):
                 c = (X * y0[:, None]).sum(axis=0) / sd
             scored = [(float(v), t) for v, t in zip(c, np.array(self.names)[full]) if np.isfinite(v)]
-        for t in np.array(self.names)[~full]:       # gaps in the last WINDOW days: line the dates up one by one
-            p = _pair(r, self.rets[t].dropna())
-            if p and np.isfinite(p[0]):
-                scored.append((p[0], str(t)))
+        # Gaps in the last WINDOW days: each stock's last WINDOW days it shares with this one, what `_pair` does, as one sum. One by one it
+        # cost 3.6 s on Bhavik's PC once a minute (24 Dec 2026, BUG-85).
+        if (~full).any():
+            G = M[:, ~full]
+            use = ~np.isnan(G)
+            use &= np.cumsum(use[::-1], axis=0)[::-1] <= WINDOW
+            n_ = use.sum(axis=0)
+            keep = n_ >= MIN_N
+            G, use, n_ = np.where(use, G, 0.0)[:, keep], use[:, keep], n_[keep]
+            if n_.size:
+                a = np.where(use, r.to_numpy(float)[:, None], 0.0)
+                G, a = np.where(use, G - G.sum(axis=0) / n_, 0.0), np.where(use, a - a.sum(axis=0) / n_, 0.0)
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    c = (G * a).sum(axis=0) / np.sqrt((G ** 2).sum(axis=0) * (a ** 2).sum(axis=0))
+                scored += [(float(v), t) for v, t in zip(c, np.array(self.names)[~full][keep]) if np.isfinite(v)]
         return [str(t) for _, t in sorted(((c, t) for c, t in scored if t != skip), reverse=True)[:n]]
 
 
