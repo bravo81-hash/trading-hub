@@ -169,8 +169,8 @@ def of_trade(r: _Reads, t: dict, full: bool) -> dict:
     plan["saved"] = None if kept is None else {"created": kept["created"], "why": kept["why"], "own": kept["own"], "entry": _short(kept["plan"])}
     if not full:
         return plan
-    # with a rule already reached the answer is on the screen: what a simulation says about tomorrow's close is noise
-    return {**plan, "odds": None} if any(x["state"] == "fired" for x in [*plan["exits"], *plan["manage"]]) else _with_odds(plan, parts, t.get("spot"), now)
+    # with a way out already reached the answer is on the screen: what a simulation says about tomorrow's close is noise
+    return {**plan, "odds": None} if any(x["state"] == "fired" for x in plan["exits"]) else _with_odds(plan, parts, t.get("spot"), now)
 
 
 def _paced(t: dict, p: dict, now: datetime, book: dict) -> dict:

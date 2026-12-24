@@ -47,6 +47,7 @@ export const AREAS: Area[] = [
     { id: "whatif", label: "What if", views: [
       v("risk/bookmove", "Market moves", "What the whole book makes or loses if the market moves.", TRADES),
       v("risk/gap", "Overnight gap", "The same for a gap before you can act.", TRADES),
+      v("risk/stress", "Stress test", "The whole book at each market move and volatility change, and every past market day replayed on it.", TRADES, ["market"]),
     ] },
     { id: "limits", label: "Limits", views: [
       v("risk/limits", "Limits", "How much room is left before a limit stops new trades.", ["positions", "marks", "greeks"]),
@@ -105,6 +106,8 @@ export const AREAS: Area[] = [
   { id: "review", label: "Review", key: "v", say: "What worked: your trades, the evidence, and the lessons.", groups: [
     { id: "mine", label: "My trades", views: [
       v("review/journal", "Journal", "Closed trades and the lesson from each."),
+      v("review/replay", "Trade replay", "One trade day by day: what you did, how it stood and why it made or lost money.", ["marks"]),
+      v("review/why", "Why it won or lost", "Every result split into time, price move, volatility and costs.", ["marks"]),
       v("review/track", "Track records", "What the hub's stock calls and option cards did afterwards."),
       v("review/signals", "Signal log", "What the hub suggested, what you were filled at, and how both ended."),
       v("review/scoreboard", "Scoreboard", "Did you follow the rules?"),

@@ -4,6 +4,9 @@ Read-only towards TWS. Saving changes only his own target, stop, date and note i
 """
 from __future__ import annotations
 
+import json
+import threading
+
 from fastapi import APIRouter, Body, Depends, HTTPException
 
 from trading_hub import state
@@ -66,6 +69,38 @@ def _one(st, tid: str) -> dict:
     if not rows:
         raise HTTPException(409, "this trade has no legs left to plan")
     return SV.jsonable({"status": "ok", "trade": rows[0], "plan": service.of_trade(service._Reads(st, data), t, True), "demo": bool(data.get("demo")), "as_of": data.get("as_of")})
+
+
+_ODDS = threading.Lock()
+
+
+@router.get("/odds")
+def get_odds() -> dict:
+    """How each open trade is likely to end, target or stop first, beside every one of them. A simulation, kept until the prices change."""
+    st = state.get()
+    data = MG._data(st)
+    if not data:
+        return {"status": "missing", "why": "no option prices yet: connect TWS and refresh", "trades": {}}
+    reads = service._Reads(st, data)
+    stamp = (data.get("as_of"), len(data["trades"]), json.dumps([reads.cards, [reads.saved.of_trade(plans.trade_key(t)) for t in data["trades"]]], sort_keys=True, default=str))
+    with _ODDS:                                     # pages asking together wait for the one simulation
+        kept = st.extras.get("plan_odds")
+        if not kept or kept[0] != stamp:
+            kept = st.extras["plan_odds"] = (stamp, {str(t["id"]): _odds(reads, t) for t in data["trades"] if t.get("legs")})
+    return SV.jsonable({"status": "ok", "as_of": data.get("as_of"), "demo": bool(data.get("demo")), "trades": kept[1]})
+
+
+def _odds(reads, t: dict) -> dict:
+    """{odds, why, target, stop}: `why` says what stands instead of the odds."""
+    try:
+        p = service.of_trade(reads, t, True)
+    except (KeyError, TypeError, ValueError) as exc:
+        return {"odds": None, "why": f"its plan can't be worked out: {exc}"[:160]}
+    rules = {x["id"]: x for x in p["exits"]}
+    line = lambda k: {"usd": (rules.get(k) or {}).get("usd"), "at": (rules.get(k) or {}).get("at")}  # noqa: E731
+    fired = next((x["title"] for x in p["exits"] if x["state"] == "fired"), None)
+    why = None if p["odds"] else f"{fired}: already reached, so act on it" if fired else p.get("why_no_prices") or "not enough prices to simulate it"
+    return {"odds": p["odds"], "why": why, "fired": fired, "target": line("target"), "stop": line("stop")}
 
 
 @router.get("/{tid}")
