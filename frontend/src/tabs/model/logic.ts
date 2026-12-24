@@ -86,6 +86,23 @@ export function stepStrike(list: number[], k: number, by: 1 | -1): number {
 /** The listed strike nearest to a wanted one: another expiry may not have it. */
 export const nearestStrike = (list: number[], k: number): number => (list.length ? list.reduce((a, b) => (Math.abs(b - k) < Math.abs(a - k) ? b : a)) : k);
 
+/** Leg `i` dragged to the listed strike nearest `k`; with `all`, every leg by the same distance. A strike that another leg of the
+ *  same kind stands on is passed over (two legs would become one); null when moving all of them would fold the shape. */
+export function slide(legs: Leg[], i: number, k: number, listed: (expiry: string) => number[], all = false): Leg[] | null {
+  const taken = (x: number) => legs.some((m, n) => n !== i && same(m, { ...legs[i], strike: x }));
+  const to = nearestStrike(all ? listed(legs[i].expiry) : listed(legs[i].expiry).filter((x) => !taken(x)), k), by = to - legs[i].strike;
+  const out = legs.map((l, n) => (n === i ? { ...l, strike: to } : all ? { ...l, strike: nearestStrike(listed(l.expiry), l.strike + by) } : l));
+  const twice = out.some((l, n) => out.some((m, o) => o > n && same(l, m)));
+  return twice ? null : out;
+}
+
+/** Which row each flag stands on so none covers another: `at` are their places from 0 to 1. */
+export function rowsOf(at: number[], wide = 0.13): number[] {
+  const order = at.map((x, i) => ({ x, i })).sort((p, q) => p.x - q.x), ends: number[] = [], out = at.map(() => 0);
+  for (const { x, i } of order) { let r = ends.findIndex((e) => x - e >= wide); if (r < 0) { r = ends.length; ends.push(x); } else ends[r] = x; out[i] = r; }
+  return out;
+}
+
 /** The whole structure one strike up or down, or null when a leg can't move (it would change shape). */
 export function shiftStrikes(h: Head, legs: Leg[], by: 1 | -1): Leg[] | null {
   const out = legs.map((l) => ({ ...l, strike: stepStrike(strikesOf(h, l.expiry), l.strike, by) }));

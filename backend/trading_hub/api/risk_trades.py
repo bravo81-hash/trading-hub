@@ -11,7 +11,8 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query
 
 from trading_hub import state
 from trading_hub.core import security
-from trading_hub.risk import badday, capital, gap, graph, inputs, ivratio, limits, plans, stress
+from trading_hub.risk import badday, capital, gap, graph, greeklines, inputs, ivratio, limits, plans, stress
+from trading_hub.risk.model import ok
 
 router = APIRouter(prefix="/api/risk", tags=["risk"])
 
@@ -60,6 +61,20 @@ def get_trades(days: float = Query(0, ge=0, le=400), dv: float = Query(0, ge=-30
     now, a = _now(data), _account(account)
     rows = [graph.trade_graph(t, now, days, dv / 100, rng and rng / 100, term=True) for t in data["trades"] if not a or t["account"] == a]
     return {"status": "ok", "trades": rows, **_meta(st, data)}
+
+
+@router.post("/greek-lines", dependencies=[Depends(security.require_token)])
+def post_greek_lines(body: dict = Body(...)) -> dict:
+    """C18: {legs: [{qty, strike, right, exp_at, vol}], levels, spot, days} of a graph on screen to its Greeks at every price. Keeps nothing."""
+    try:
+        legs = [{"qty": float(x["qty"]), "strike": float(x["strike"]), "right": str(x["right"]), "vol": float(x["vol"]), "exp_at": datetime.fromisoformat(x["exp_at"])} for x in body["legs"]]
+        levels, days, spot = [float(x) for x in body["levels"]], [float(x) for x in body["days"]], float(body["spot"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise HTTPException(422, "that graph has no option prices to work from") from exc
+    numbers = [*levels, *days, spot, *(x[k] for x in legs for k in ("qty", "strike", "vol"))]
+    if not legs or len(legs) > 40 or not 2 <= len(levels) <= 600 or not 1 <= len(days) <= 8 or not all(ok(x) for x in numbers) or spot <= 0 or any(x["strike"] <= 0 or x["right"] not in ("C", "P") or x["exp_at"].tzinfo is None for x in legs):
+        raise HTTPException(422, "that graph has no option prices to work from")
+    return {"status": "ok", "lines": greeklines.lines(legs, levels, spot, [min(max(d, 0), 1500) for d in days], _now(_inputs()[1]))}
 
 
 @router.get("/trades/{trade_id}")

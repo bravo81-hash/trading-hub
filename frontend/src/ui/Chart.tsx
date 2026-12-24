@@ -49,7 +49,7 @@ function useThemeKey(): string {
 }
 
 /** `zoom`: a graph with prices along the bottom that he can zoom and move (useZoom). */
-export function Chart({ option, style, onClick, zoom }: { option: echarts.EChartsOption; style?: CSSProperties; onClick?: (p: unknown) => void; zoom?: Zoom }) {
+export function Chart({ option, style, onClick, zoom, bare }: { option: echarts.EChartsOption; style?: CSSProperties; onClick?: (p: unknown) => void; zoom?: Zoom; /** It shares its zoom with the graph above, which has the buttons. */ bare?: boolean }) {
   const el = useRef<HTMLDivElement>(null);
   const inst = useRef<echarts.ECharts | null>(null);
   const themeKey = useThemeKey();
@@ -78,6 +78,6 @@ export function Chart({ option, style, onClick, zoom }: { option: echarts.EChart
     return () => { inst.current?.off("click", onClick); };
   }, [onClick, themeKey]);
 
-  if (zoom) return <div className="zm" style={{ height: 160, width: "100%", ...style }}><div ref={el} className="zm-c" /><ZoomBits z={zoom} /></div>;
+  if (zoom) return <div className="zm" style={{ height: 160, width: "100%", ...style }}><div ref={el} className="zm-c" />{!bare && <ZoomBits z={zoom} />}</div>;
   return <div ref={el} style={{ height: 160, width: "100%", ...style }} />;
 }

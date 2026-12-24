@@ -142,7 +142,7 @@ def graph(tid: str, parts: list[Part], end: datetime, spot: float, now: datetime
     return {"id": tid, "status": "ok", "model": True, "xs": xs, "levels": levels, "view": [spot * (1 - rng), spot * (1 + rng)], "spot": spot, "steps": steps, **curves, "worst": {k: worst(v) for k, v in curves.items()},
             "at": at.isoformat(), **({"vol_shift": M.shift_by_expiry(legs, dv, now)} if dv else {}), "greeks": greeks(parts, spot, now),
             "trade": {"id": tid, **label, "spot": spot, "margin": None, "pnl_now": sum(p.pnl(spot, now) for p in parts), "first_exp": end.isoformat(), "legs": [
-                {"qty": x["qty"], "strike": x["strike"], "right": x["right"], "expiry": x["expiry"]} for x in legs]}}
+                {"qty": x["qty"], "strike": x["strike"], "right": x["right"], "expiry": x["expiry"], "vol": x["vol"], "exp_at": x["exp_at"].isoformat()} for x in legs]}}
 
 
 def greeks(parts: list[Part], spot: float, now: datetime) -> dict:

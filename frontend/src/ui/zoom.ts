@@ -47,7 +47,8 @@ export function fitY(lines: [number, number][][], [a, b]: Win, rows = 5): { min:
   const span = Math.max(hi - lo, 1e-6 * Math.max(Math.abs(hi), 1));
   if (lo > 0 && lo < 0.25 * span) lo = 0;
   if (hi < 0 && -hi < 0.25 * span) hi = 0;
-  const pad = 0.04 * Math.max(hi - lo, 1), raw = (hi - lo + 2 * pad) / rows, mag = 10 ** Math.floor(Math.log10(raw)), interval = NICE.find((n) => n * mag >= raw - 1e-12)! * mag;
+  const pad = 0.04 * (hi - lo > 1e-5 ? hi - lo : 1),       // gamma lives far below 1
+     raw = (hi - lo + 2 * pad) / rows, mag = 10 ** Math.floor(Math.log10(raw)), interval = NICE.find((n) => n * mag >= raw - 1e-12)! * mag;
   const q = interval / 4;
   return { min: Math.floor((lo - pad) / q) * q, max: Math.ceil((hi + pad) / q) * q, interval };
 }

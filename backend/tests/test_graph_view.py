@@ -86,3 +86,35 @@ def test_a_volatility_shift_reaches_later_options_less():
     assert still[0]["today"] == still[1]["today"] and "vol_shift" not in still[1]      # no shift: nothing changes
     book = graph.book_move([cal], NOW, dv=0.10, term=True)
     assert book["total"]["today"] == pytest.approx(term["today"])
+
+
+# ------------------------------------------------------------------ the Greeks under the graph (C18)
+def test_the_greek_lines_meet_the_figures_at_todays_price_and_go_flat_far_away():
+    from datetime import datetime, timedelta
+
+    from trading_hub.core import clock
+    from trading_hub.risk import greeklines
+    from trading_hub.risk import model as M  # noqa: N812
+    now = datetime(2026, 12, 1, 15, 5, tzinfo=clock.ET)
+    legs = [{"qty": 1, "strike": 100.0, "right": "C", "vol": .3, "exp_at": now + timedelta(days=40)}, {"qty": -2, "strike": 110.0, "right": "P", "vol": .28, "exp_at": now + timedelta(days=12)}]
+    one, later = greeklines.lines(legs, [20.0, 104.0, 400.0], 104.0, [0, 5], now)
+    want = M.greeks({"legs": legs, "spot": 104.0}, now)
+    for k in greeklines.NAMES:
+        assert abs(one[k][1] - want[k]) < 1e-3 * max(1, abs(want[k])), k
+    assert abs(one["gamma"][0]) < 1e-3 and abs(one["vega"][2]) < 1 and abs(one["delta"][0] - 200) < 1 and later["days"] == 5
+    assert greeklines.lines(legs, [109.0, 111.0], 104.0, [400], now)[0]["days"] == 400      # past the first expiry it stops there
+
+
+def test_the_greek_route_works_from_a_graph_and_refuses_nonsense():
+    from fastapi.testclient import TestClient
+
+    from trading_hub.app import app
+    from trading_hub.core import security
+    c, h = TestClient(app, base_url="http://localhost:8800"), {"X-Hub-Token": security.TOKEN}
+    leg = {"qty": 1, "strike": 100, "right": "C", "vol": .3, "exp_at": "2027-06-18T16:00:00-04:00"}
+    body = {"legs": [leg], "levels": [90, 100, 110], "spot": 100, "days": [0, 10]}
+    r = c.post("/api/risk/greek-lines", json=body, headers=h)
+    assert r.status_code == 200 and [len(x["vega"]) for x in r.json()["lines"]] == [3, 3]
+    assert c.post("/api/risk/greek-lines", json=body).status_code == 403
+    for bad in ({"legs": []}, {"levels": [1]}, {"legs": [{**leg, "vol": None}]}, {"legs": [{**leg, "exp_at": "2027-06-18"}]}, {"spot": 0}):
+        assert c.post("/api/risk/greek-lines", json={**body, **bad}, headers=h).status_code == 422

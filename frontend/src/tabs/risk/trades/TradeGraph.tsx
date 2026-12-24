@@ -10,6 +10,8 @@ import { usePick } from "../../../ui/pickbar";
 import { day, greek, money, num, pct, pnl, pnl0, signClass } from "../../../ui/fmt";
 import { useHub } from "../../../shell/context";
 import { CloseToStage } from "./CloseToStage";
+import { askFor } from "./greeks";
+import { GreekLines, GreekPick, useGreekChoice } from "./GreekLines";
 import { Head, Knob, SHIFT_TIP, ShiftNote, State, grid, tok } from "./common";
 import { OddsBar } from "../../plan/Parts";
 import type { Odds } from "../../plan/logic";
@@ -129,13 +131,13 @@ function curvesOf(t: TG, days: number): { label: string; ys: number[]; worst: { 
 }
 
 /** `fill`: no panel and no size picker; the chart takes the height its parent leaves (side panels on Index and Stocks). */
-export function Graph({ t, days = 0, size0 = "M", compact = false, fill = false, ghost, marks, em, foot }: { t: TG; /** What stands under the figures (how the trade is likely to end). */ foot?: ReactNode; days?: number; size0?: keyof typeof SIZES; compact?: boolean; fill?: boolean;
+export function Graph({ t, days = 0, size0 = "M", compact = false, fill = false, ghost, marks, em, foot, over }: { /** Drawn over the plot, with the zoom it stands on: the strikes he can drag in the Modeler. */ over?: (z: Zoom) => ReactNode; t: TG; /** What stands under the figures (how the trade is likely to end). */ foot?: ReactNode; days?: number; size0?: keyof typeof SIZES; compact?: boolean; fill?: boolean;
   /** A second line to compare with, over the same prices (the trade as it is, beside the trade after a roll). */ ghost?: { label: string; levels: number[]; ys: number[] } | null;
   /** Prices worth seeing: strikes and breakevens, as thin upright lines. */ marks?: { x: number; label: string; tone?: string; top?: boolean }[];
   /** One expected move, in points: shaded around the price. */ em?: number | null }) {
   const [size, setSize] = useState<keyof typeof SIZES>(size0);
   const [off, setOff] = useState<Set<string>>(new Set());
-  const [big, setBig] = useState(false);
+  const [big, setBig] = useState(false), [greekOn, setGreek] = useGreekChoice(), can = useMemo(() => !!askFor(t), [t]);
   useEffect(() => {
     if (!big) return;
     const k = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); setBig(false); } };
@@ -172,6 +174,8 @@ export function Graph({ t, days = 0, size0 = "M", compact = false, fill = false,
     };
   }, [t, days, off, ghost, marks, em]);
   const toggle = (k: string) => setOff((o) => { const n = new Set(o); if (n.has(k)) n.delete(k); else n.add(k); return n; });
+  const names = lines.map((l, i) => ({ label: l.label, color: i === lines.length - 1 ? "--dim" : STEP_COLORS[i % (STEP_COLORS.length - 1)], on: !off.has(l.label) }));
+  const under = can && greekOn !== "off" ? <GreekLines t={t} show={greekOn} zoom={zoom} names={names} /> : null, greekPick = can ? <GreekPick value={greekOn} onChange={setGreek} /> : null;
   const picker = (
     <div className="gpick">
       {lines.map((l, i) => {
@@ -206,11 +210,7 @@ export function Graph({ t, days = 0, size0 = "M", compact = false, fill = false,
       <button className="btn" title="Open the graph in a large window (Esc closes)" onClick={() => setBig(true)}>⤢ Expand</button>
     </span>
   );
-  if (fill) return (
-    <div className="gfill">
-      <div className="gfill-top">{picker}
-        <button className="btn" style={{ marginLeft: "auto" }} title="Open the graph in a large window (Esc closes)" aria-label="Expand" onClick={() => setBig(true)}>⤢</button></div>
-      <Chart option={option} zoom={zoom} style={{ flex: 1, height: "auto", minHeight: 90 }} />
+  const line = (
       <div className="gfill-line num">
         <span><i>Breakevens</i> {be.length ? be.map((b) => num(b)).join(" · ") : "none"}</span>
         <span title={`At expiry, ${where(best, "more")}`}><i>Best</i> <b className={signClass(best.pnl)}>{pnl(best.pnl)}{best.on ? " ↑" : ""}</b></span>
@@ -218,30 +218,40 @@ export function Graph({ t, days = 0, size0 = "M", compact = false, fill = false,
         <span><i>Θ/day</i> <b className={signClass(t.greeks.theta)}>{pnl(t.greeks.theta)}</b></span>
         <span><i>Vega</i> <b className={signClass(t.greeks.vega)}>{pnl(t.greeks.vega)}</b></span>
       </div>
+  );
+  if (fill) return (
+    <div className="gfill">
+      <div className="gfill-top">{picker}<span style={{ marginLeft: "auto" }} />{greekPick}
+        <button className="btn" title="Open the graph in a large window (Esc closes)" aria-label="Expand" onClick={() => setBig(true)}>⤢</button></div>
+      <div className="hd-box"><Chart option={option} zoom={zoom} style={{ flex: 1, height: "auto", minHeight: 90 }} />{over?.(zoom)}</div>
+      {under}
+      {line}
       <div className="gfill-tiles">{tiles}</div>
-      {big && <Big t={t} zoom={zoom} head={head} picker={picker} option={option} tiles={tiles} close={() => setBig(false)} />}
+      {big && <Big t={t} under={under} greekPick={greekPick} zoom={zoom} head={head} picker={picker} option={option} tiles={tiles} close={() => setBig(false)} />}
     </div>
   );
   return (
     <>
       <Panel title={t.trade.name} right={controls}>
-        {picker}
+        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>{picker}<span style={{ marginLeft: "auto" }} />{greekPick}</div>
         <FitChart option={option} zoom={zoom} height={SIZES[size]} min={145} />
-        {tiles}
+        {under}
+        {under ? line : tiles}
         {foot}
       </Panel>
-      {big && <Big t={t} zoom={zoom} head={head} picker={picker} option={option} tiles={tiles} close={() => setBig(false)} />}
+      {big && <Big t={t} under={under} greekPick={greekPick} zoom={zoom} head={head} picker={picker} option={option} tiles={tiles} close={() => setBig(false)} />}
     </>
   );
 }
 
-function Big({ t, zoom, head, picker, option, tiles, close }: { t: TG; zoom: Zoom; head: ReactNode; picker: ReactNode; option: echarts.EChartsOption; tiles: ReactNode; close: () => void }) {
+function Big({ t, under, greekPick, zoom, head, picker, option, tiles, close }: { under: ReactNode; greekPick: ReactNode; t: TG; zoom: Zoom; head: ReactNode; picker: ReactNode; option: echarts.EChartsOption; tiles: ReactNode; close: () => void }) {
   return (
     <div className="overlay" style={{ placeItems: "center", paddingTop: 0 }} onClick={close}>
       <div className="panel" style={{ width: "92vw", height: "88vh", display: "flex", flexDirection: "column", gap: 8 }} onClick={(e) => e.stopPropagation()}>
-        <div className="ph"><h3>{t.trade.name}</h3>{head}<button className="btn" onClick={close}>Close ✕</button></div>
+        <div className="ph"><h3>{t.trade.name}</h3>{head}{greekPick}<button className="btn" onClick={close}>Close ✕</button></div>
         {picker}
-        <Chart option={option} zoom={zoom} style={{ flex: 1, height: "auto", minHeight: 300 }} />
+        <Chart option={option} zoom={zoom} style={{ flex: 1, height: "auto", minHeight: 240 }} />
+        {under}
         {tiles}
       </div>
     </div>

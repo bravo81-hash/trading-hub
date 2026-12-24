@@ -1,7 +1,7 @@
 // The Modeler's own rules (src/tabs/model/logic.ts).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addLeg, alive, axisDays, best, cone, deltaFlip, flipText, freeSlot, inSight, legWords, lotsThatFit, netLegs, restore, shiftExpiry, shiftStrikes, ticketsOf, type Head, type Leg, type Result } from "../src/tabs/model/logic.ts";
+import { addLeg, alive, axisDays, best, cone, deltaFlip, flipText, freeSlot, inSight, legWords, lotsThatFit, netLegs, restore, rowsOf, shiftExpiry, shiftStrikes, slide, ticketsOf, type Head, type Leg, type Result } from "../src/tabs/model/logic.ts";
 
 const E = ["2026-12-18", "2027-01-15", "2027-02-19"];
 const head = { expiries: E.map((expiry) => ({ expiry, dte: 17, monthly: true, iv: .3, read: true })), strikes: { [E[0]]: "XYZ", [E[1]]: "XYZ", [E[2]]: [90, 100, 110] }, classes: { XYZ: [90, 95, 100, 105, 110] } } as unknown as Head;
@@ -73,4 +73,18 @@ test("a diagonal warns when the short call moves nearly as much as the long one,
   assert.equal(deltaFlip([g(1, E[0], .8), g(-1, E[0], .9)]), null);             // a spread: same expiry
   assert.equal(deltaFlip([g(2, E[2], .8), g(-1, E[0], .9)]), null);             // a call to spare
   assert.equal(deltaFlip([g(1, E[2], .8), g(-1, E[0], null)]), null);           // delta missing: no claim either way
+});
+
+test("a dragged strike jumps between listed strikes and never onto another leg", () => {
+  const ks = () => [90, 95, 100, 105, 110], legs = [L(1, 100), L(-1, 110)];
+  assert.deepEqual(slide(legs, 0, 96, ks), [L(1, 95), L(-1, 110)]);
+  assert.deepEqual(slide(legs, 0, 109, ks), [L(1, 105), L(-1, 110)], "110 is taken by the call sold there");
+  assert.deepEqual(slide([L(1, 100), L(-1, 110, E[1], "P")], 0, 109, ks)![0].strike, 110, "a put there is another contract");
+  assert.deepEqual(slide(legs, 0, 91, ks, true), [L(1, 90), L(-1, 100)], "with Shift both move by the same distance");
+  assert.equal(slide([L(1, 95), L(-1, 100), L(1, 110)], 0, 110, ks, true), null, "it would fold");
+});
+
+test("flags that would cover each other stand on their own rows", () => {
+  assert.deepEqual(rowsOf([0.5, 0.52, 0.9]), [0, 1, 0]);
+  assert.deepEqual(rowsOf([0.52, 0.5, 0.51]), [2, 0, 1]);
 });

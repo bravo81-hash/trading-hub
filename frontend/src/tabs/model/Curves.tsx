@@ -8,13 +8,14 @@ import { day, num, pnl0 } from "../../ui/fmt";
 import { tok } from "../risk/trades/common";
 import { band, zeroLine } from "../risk/trades/TradeGraph";
 import type { TradeGraph } from "../risk/trades/data";
+import { Handles, type Drag } from "./Handles";
 import type { PnlTable } from "./logic";
 
 export type Curve = { id: string; label: string; color: string; graph: TradeGraph };
 export type When = "today" | "dated" | "expiry";
 
 /** `lines`: which dates are drawn. Expiry is solid and heavy, the chosen date dashed, today thin. */
-export function Curves({ curves, lines, days, em }: { curves: Curve[]; lines: When[]; days: number; em: number | null }) {
+export function Curves({ curves, lines, days, em, drag }: { drag?: Drag | null; curves: Curve[]; lines: When[]; days: number; em: number | null }) {
   const g = curves[0].graph, zoom = useZoom(g.trade.underlying, g.levels, g.view, g.spot);
   const option = useMemo<echarts.EChartsOption>(() => {
     const spot = curves[0].graph.spot, style = { today: { width: 1.2, type: "solid" as const, opacity: 0.75 }, dated: { width: 1.6, type: "dashed" as const, opacity: 1 }, expiry: { width: 2.6, type: "solid" as const, opacity: 1 } };
@@ -38,7 +39,7 @@ export function Curves({ curves, lines, days, em }: { curves: Curve[]; lines: Wh
       ],
     };
   }, [curves, lines, days, em]);
-  return <Chart option={option} zoom={zoom} style={{ flex: 1, height: "auto", minHeight: 90 }} />;
+  return <div className="hd-box"><Chart option={option} zoom={zoom} style={{ flex: 1, height: "auto", minHeight: 90 }} />{drag && <Handles d={drag} zoom={zoom} left={54} />}</div>;
 }
 
 /** P&L by price (down) and date (across), tinted from red to green. The row at today's price is marked. */
