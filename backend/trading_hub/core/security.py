@@ -71,7 +71,7 @@ def _same_site(request: Request) -> bool:
     origin, host = request.headers.get("origin"), request.headers.get("host")
     if host_ok(host):
         return _origin_ok(origin)
-    return not origin or origin.lower() == f"https://{(host or '').lower()}"
+    return not origin or origin.lower() == f"https://{(host or '').lower().removesuffix(':443')}"    # an origin leaves https's own port out
 
 
 def _check(request: Request, x_hub_token: str | None) -> None:

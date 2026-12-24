@@ -280,6 +280,8 @@ def test_the_private_link_needs_his_login(link):
     assert ask({**NAME, **ME, "origin": "https://evil.example"}) == 403 and ask({**NAME, **ME, "origin": "http://mac.tail1.ts.net"}) == 403
     assert ask({**NAME, **ME, "origin": "http://localhost"}) == 403 and ask({"origin": "https://mac.tail1.ts.net"}) == 403
     assert ask({"host": "localhost:8800", "origin": "http://localhost:8800"}) == 200
+    assert ask({**ME, "host": "mac.tail1.ts.net:443", "origin": "https://mac.tail1.ts.net"}) == 200
+    assert ask({**ME, "host": "mac.tail1.ts.net:8443", "origin": "https://mac.tail1.ts.net"}) == 403
 
 
 def test_without_settings_only_localhost_is_answered():
