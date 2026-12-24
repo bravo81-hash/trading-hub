@@ -665,6 +665,34 @@ async def get_bounce(live: bool = Query(True)) -> dict:
     return SV.jsonable(out)
 
 
+# ------------------------------------------------------------------ leaders (docs/research/MULTIBAGGERS.md)
+_leaders_busy = asyncio.Lock()
+
+
+@router.get("/leaders")
+def get_leaders() -> dict:
+    """G31: the 20 strongest of the 500 most traded US stocks, as of the last month-end pick. Advice only."""
+    from trading_hub.stocks import leaders
+    return {**leaders.view(), "running": _leaders_busy.locked()}
+
+
+@router.post("/leaders/refresh", dependencies=[Depends(security.require_token)])
+async def post_leaders_refresh(only_if_due: bool = Query(False)) -> dict:
+    """Read weekly bars for about 1,200 stocks from Yahoo and rank them again (about a minute)."""
+    from trading_hub.stocks import leaders
+    if _leaders_busy.locked():
+        raise HTTPException(409, "Leaders is already being worked out: it takes about a minute")
+    if only_if_due and not leaders.due():
+        return {"status": "ok", "skipped": "ranked less than a week ago and no new month-end since"}
+    async with _leaders_busy:
+        try:
+            out = await asyncio.to_thread(leaders.refresh)
+        except RuntimeError as e:
+            raise HTTPException(502, str(e)) from e
+    respcache.bump()
+    return {"status": "ok", "got": out["got"], "asked": out["asked"], "pick_day": out["pick_day"], "note": out["note"]}
+
+
 # ------------------------------------------------------------------ macro & commodities (docs/research/MACRO.md)
 def _macro_getter(S, store):
     from trading_hub.stocks import exits
