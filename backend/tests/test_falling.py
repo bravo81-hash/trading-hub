@@ -108,3 +108,29 @@ def test_route_without_data_says_so():
     assert r.status_code == 200
     b = r.json()
     assert b["trend"]["side"] is None and b["trend"]["why"] and b["put"]["plan"] is None and [f["ticker"] for f in b["slice"]["funds"]] == list(F.FUNDS)
+
+
+def test_the_phone_gets_it_and_an_empty_hub_sends_nothing(risk):
+    from trading_hub.phone import payload
+    assert "stocks/falling" in payload.PATHS
+    d = payload.shape({"stocks/falling": build(risk, {"legs": []})})["falling"]
+    assert d["put"]["plan"]["max_loss"] > 0 and len(d["put"]["plan"]["xs"]) == len(d["put"]["plan"]["exit_pnl"]) and d["slice"]["accounts"][0]["orders"]
+    assert "evidence" not in d["slice"] and payload.shape({})["falling"] is None
+
+
+def test_route_reads_the_saved_bars_the_light_and_the_one_vix_reading(monkeypatch):
+    from types import SimpleNamespace as NS
+
+    from trading_hub import snapshot, state
+    from trading_hub.risk import exposure
+    from trading_hub.stocks import data as D
+    from trading_hub.stocks import service as SV
+    monkeypatch.setattr(clock, "now_et", lambda n=None: n or NOW)
+    monkeypatch.setattr(exposure, "lights", lambda _st: {"trend": light()})
+    monkeypatch.setattr(snapshot, "get", lambda _st: NS(vol=VOL))
+    S = SV.settings_for(state.get().settings)
+    for t, df in FRAMES.items():
+        D.write_cache(S, "yfinance", t, df.assign(Open=df["Close"], High=df["Close"], Low=df["Close"], Volume=1))
+    b = TestClient(app, base_url="http://localhost:8800").get("/api/stocks/falling").json()
+    assert b["cfg"]["fund_pct"] == 10 and all(f["price"] for f in b["slice"]["funds"]) and len(b["slice"]["chart"]["lines"]) == 4
+    assert b["put"]["state"] == "only_if_bearish" and b["put"]["plan"]["max_loss"] > 0

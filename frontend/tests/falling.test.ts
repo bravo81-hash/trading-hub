@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fill, ordersText, PUT_STATE, putOrder, type Plan, type Slice } from "../src/tabs/stocks/falling.ts";
+import { fill, ordersText, PUT_STATE, putOrder, type Plan, type Slice } from "../src/tabs/stocks/fallwords.ts";
 
 const a = (x: Partial<Slice>): Slice => ({ name: "MGN", held_usd: 3000, target_usd: 10000, act: "buy", orders: [], ...x });
 

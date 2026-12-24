@@ -80,3 +80,6 @@ Update the row when he decides; don't add a second one.
 | Dip size: 20% of the account per ETF, 40% with the strict signal, both halved for the first 20 trades | 25 Dec 2026 | Pending. My default from the test | He switches the halving off in System → Settings |
 | The strict signal restarts the dip trade's ten days | 25 Dec 2026 | Pending. Simplest rule that keeps the tested result | One position per ETF with one clock |
 | Index dips are on by default among the phone alerts, inside his alert hours | 25 Dec 2026 | Pending | Only when alerts are on. Never sent after the open the order is for |
+| Falling market: the MES switch, a managed futures slice and bear put spreads, in the hub and on the phone | 25 Dec 2026 | **Accepted** 25 Dec 2026 (he picked "All three, with bear put spreads") | The spread is labelled break-even, only for his own bearish view |
+| The managed futures slice is 10% of each account, a third each in DBMF, KMLM and CTA, topped up when 25% off target | 25 Dec 2026 | Pending. The test used 20% on top of a book | System → Settings → Stocks changes the 10% |
+| The bear put spread is on XSP, 1% of the account at most | 25 Dec 2026 | Pending. Judgement | European style, so the SMSF can hold it too |

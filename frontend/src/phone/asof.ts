@@ -23,7 +23,7 @@ const VIEW_NAME: Record<string, string> = {
   pnl: "today's P&L", risk: "Greeks and margin", "risk/trades": "open trades", "risk/plans": "exit plans", "risk/capital": "capital use", "risk/book": "the what-if",
   "risk/book?days=7": "the 7-day what-if", "stocks/held-plans": "held stocks", plan: "whole plans", "plan/odds": "chance of target", "story/open": "trade stories", ahead: "ideas", exits: "orders in TWS", "risk/exposure": "your exposure", "risk/stress": "the stress test", "risk/stress/past": "past market days",
   "risk/limits": "limits", decision: "the verdict", "session/check": "the checks",
-  "desk/heads": "events", "index/pick": "Index candidates", "stocks/ideas": "stock ideas", "stocks/bounce?live=false": "the index dips", "market/regime": "the market regime", "market/term": "the VIX curve",
+  "desk/heads": "events", "index/pick": "Index candidates", "stocks/ideas": "stock ideas", "stocks/falling": "the falling-market tools", "stocks/bounce?live=false": "the index dips", "market/regime": "the market regime", "market/term": "the VIX curve",
   strategies: "the strategies", "review/journal": "the journal",
 };
 

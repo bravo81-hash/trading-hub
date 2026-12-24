@@ -16,7 +16,7 @@ SCHEMA = 1
 PATHS = ["shell", "freshness", "pnl", "risk", "risk/trades", "risk/plans", "risk/book", "risk/book?days=7", "risk/capital",
          "decision",
          "session/check", "desk/heads", "market/regime", "market/term", "market/readiness", "market/expected",
-         "index/pick", "stocks/held-plans", "stocks/bounce?live=false", "stocks/ideas", "review/journal", "review/scoreboard", "alerts/tradingview",
+         "index/pick", "stocks/held-plans", "stocks/bounce?live=false", "stocks/falling", "stocks/ideas", "review/journal", "review/scoreboard", "alerts/tradingview",
          "market/breadth", "market/cross-asset", "strategies", "review/evidence",
          "plan", "plan/odds", "story/open", "ahead", "exits", "own-alerts", "risk/stress", "risk/stress/past", "risk/exposure", "risk/limits"]
 SLOW = {"review/journal", "review/scoreboard", "stocks/ideas", "market/term", "market/expected", "market/breadth",
@@ -488,6 +488,18 @@ def _exposure(raw):
                          "curve": pick(t.get("curve"), "why", "on", "term", "asof", "src")}}
 
 
+def _falling(raw):
+    """The falling-market tools (stocks/falling.py), to look at only."""
+    x = ok(raw, "stocks/falling")
+    s, p = x.get("slice") or {}, x.get("put") or {}
+    if not x.get("trend"):
+        return None
+    return {"trend": pick(x["trend"], "side", "since", "as_of", "price", "average", "flips_at", "rsi2", "why"), "cfg": pick(x.get("cfg"), "fund_pct", "drift_pct", "put_risk_pct"),
+            "slice": {"funds": [pick(f, "ticker", "say", "price", "as_of", "year_pct", "why") for f in s.get("funds") or []], "chart": s.get("chart"),
+                      "accounts": [pick(a, "name", "held_usd", "target_usd", "act", "orders", "why") for a in s.get("accounts") or []], "test": s.get("test")},
+            "put": {**pick(p, "state", "why"), "plan": p.get("plan"), "accounts": [pick(a, "name", "n", "usd", "why") for a in p.get("accounts") or []], "test": p.get("test")}}
+
+
 def _limits(raw):
     """His limits, the ones he is trying, and what each open trade adds: the phone does the same sums as the PC's Limits page."""
     x = ok(raw, "risk/limits")
@@ -500,7 +512,7 @@ def _limits(raw):
 SECTIONS = {"own_alerts": _own_alerts, "stress": _stress, "exposure": _exposure, "limits": _limits, "hub": _hub, "freshness": _freshness, "pnl": _pnl, "risk": _risk, "book": _book, "capital": _capital,
             "decision": _decision, "session": _session, "heads": _heads, "market": _market, "index": _index,
             "stocks": _stocks, "review": _review, "alerts": _alerts, "breadth": _breadth, "cross": _cross,
-            "strategies": _strategies, "evidence": _evidence, "dips": _dips}
+            "strategies": _strategies, "evidence": _evidence, "dips": _dips, "falling": _falling}
 
 
 def shape(raw: dict, inbox: list[dict] | None = None) -> dict:

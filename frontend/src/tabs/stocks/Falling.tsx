@@ -1,17 +1,15 @@
 // Ideas → Stocks → Falling market (G32, 25 Dec 2026, docs/research/FALLING.md): the three tools that came out of the short-side test.
 // The MES short has its own page (Book › Risk › Exposure & hedge) and this one reads its light. Advice only: nothing is staged from here.
-import type * as echarts from "echarts";
-import { useMemo } from "react";
 import { useHub } from "../../shell/context";
 import { Chart } from "../../ui/Chart";
 import { Missing, Panel, Pill, Tag, Tile } from "../../ui/components";
 import { day, num, pct } from "../../ui/fmt";
 import { goWith } from "../../ui/route";
 import { tok, useGet } from "./data";
-import { fill, ordersText, PUT_STATE, putOrder, usd, type Falling, type Fund, type Outcome, type Slice } from "./falling";
+import { lines, payoff } from "./fallcharts";
+import { fill, ordersText, PUT_STATE, putOrder, usd, type Falling, type Fund, type Outcome, type Slice } from "./fallwords";
 
 const FULL = { flex: "1 1 0", height: "auto", minHeight: 0 } as const;
-const COLORS = ["--green", "--teal", "--violet", "--blue"];
 
 export function FallingView() {
   const { account, refreshTick } = useHub();
@@ -31,7 +29,7 @@ export function FallingView() {
       </div>
 
       <Panel title="Managed futures: paid in the long falls" info={s.evidence} right={<Tag kind="validated" />}>
-        {s.chart ? <Chart option={lines(s.chart)} style={FULL} /> : <p className="muted fk-g">No two years of prices yet: press Refresh data.</p>}
+        {s.chart ? <Chart option={lines(s.chart, tok)} style={FULL} /> : <p className="muted fk-g">No two years of prices yet: press Refresh data.</p>}
         <div className="fk-y">{s.test.years.map((y) => <div key={y.label}><b>{y.label}</b><Bar label="S&P" v={y.sp} max={40} /><Bar label="Funds" v={y.fund} max={40} /></div>)}</div>
         <p className="note">Over cash, average of six funds: {pct(s.test.avg_year_pct, true, 1)} a year since 2007, worst fall {pct(s.test.worst_fall_pct, true, 0)}. No help in the fast falls of 2020 and 2025.</p>
       </Panel>
@@ -41,7 +39,7 @@ export function FallingView() {
       </Panel>
 
       <Panel title="Bear put spread: only for your own bearish view" info={p.evidence} right={<Tag kind="model" />}>
-        {p.plan ? <Chart option={payoff(p.plan)} style={FULL} /> : <p className="muted fk-g">Can't price it: {p.why}.</p>}
+        {p.plan ? <Chart option={payoff(p.plan, tok)} style={FULL} /> : <p className="muted fk-g">Can't price it: {p.why}.</p>}
         <div className="fk-y one">{p.test.by.map((o) => <OutcomeRow key={o.key} o={o} />)}</div>
         <p className="note">What the money at risk made on average over ten days: {p.test.n} modelled trades since {p.test.from}. All together {pct(p.test.avg_pct, true, 1)}, and {pct(p.test.avg_double_cost_pct, true, 1)} at double costs: break-even, not income.</p>
       </Panel>
@@ -78,21 +76,4 @@ function SliceRow({ a }: { a: Slice }) {
       <p>{a.act ? <b>{ordersText(a)}</b> : null}{a.why && <em>{a.act ? " " : ""}{a.why}</em>}</p>
     </div>
   );
-}
-
-function lines(c: NonNullable<Falling["slice"]["chart"]>): echarts.EChartsOption {
-  return { animation: false, grid: { left: 40, right: 12, top: 26, bottom: 20 }, legend: { top: 0, right: 0, itemHeight: 8 }, tooltip: { trigger: "axis", valueFormatter: (v) => num(v as number, 0) ?? "—" },
-    xAxis: { type: "category", data: c.t, axisLabel: { formatter: (v: string) => day(v) ?? v } }, yAxis: { type: "value", scale: true, splitNumber: 4 },
-    series: c.lines.map((l, i) => { const col = tok(l.name === "S&P 500" ? "--blue" : COLORS[i]); return { name: l.name, type: "line" as const, data: l.v, showSymbol: false, itemStyle: { color: col }, lineStyle: { width: l.name === "S&P 500" ? 2.4 : 1.6, color: col } }; }) };
-}
-
-function payoff(p: NonNullable<Falling["put"]["plan"]>): echarts.EChartsOption {
-  const xy = (ys: number[]) => p.xs.map((x, i) => [x, ys[i]]), line = (x: number, name: string, col: string, position: "insideEndTop" | "insideStartTop") => ({ xAxis: x, name, label: { formatter: name, position, color: tok(col), fontSize: 11 }, lineStyle: { color: tok(col), type: "dotted" as const } });
-  return { animation: false, grid: { left: 48, right: 14, top: 26, bottom: 22 }, legend: { top: 0, right: 0, itemHeight: 8 }, tooltip: { trigger: "axis", valueFormatter: (v) => usd(v as number) ?? "—" },
-    xAxis: { type: "value", min: p.xs[0], max: p.xs[p.xs.length - 1], axisLabel: { formatter: (v: number) => num(v) ?? "" } }, yAxis: { type: "value", splitNumber: 4, axisLabel: { formatter: (v: number) => usd(v) ?? "" } },
-    series: [
-      { name: `On ${day(p.exit_by)}, when you leave`, type: "line", data: xy(p.exit_pnl), showSymbol: false, itemStyle: { color: tok("--blue") }, lineStyle: { width: 2.6, color: tok("--blue") }, areaStyle: { color: tok("--blue"), opacity: 0.1 },
-        markLine: { symbol: "none", silent: true, animation: false, data: [{ yAxis: 0, label: { show: false }, lineStyle: { color: tok("--dim"), type: "solid" as const, width: 1 } }, line(p.spot, `XSP now ${num(p.spot)}`, "--amber", "insideEndTop")] } },
-      { name: `At expiry, ${day(p.expiry)}`, type: "line", data: xy(p.expiry_pnl), showSymbol: false, itemStyle: { color: tok("--violet") }, lineStyle: { width: 1.6, type: "dashed", color: tok("--violet") } },
-    ] };
 }
