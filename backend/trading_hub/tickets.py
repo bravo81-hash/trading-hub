@@ -19,6 +19,7 @@ from trading_hub import ticket_claims
 from trading_hub.core import calendar, clock, db, smsf
 from trading_hub.core.tws import places, port_mode, where
 from trading_hub.index import conflicts as clash
+from trading_hub.risk import limits
 from trading_hub.stocks import cash
 
 db.migration("stage:1", """
@@ -265,6 +266,42 @@ def mark_roll(settings: dict | None, account: str, symbol: str, combos: list[dic
             for c in combos]
 
 
+def bare_calls(settings: dict | None, account: str, symbol: str, combos: list[dict], lots: int, positions: dict | None,
+               others: list[dict] | None = None) -> tuple[str, str] | None:
+    """(state, why) when a new Stocks ticket leaves short calls that neither the account's long calls nor its shares stand behind;
+    None when it doesn't. 24 Dec 2026 (Muse review): "Sell one more call" on a held trade is its own ticket, and at 50 lots it was 48
+    naked calls nobody named. `stop` in the SMSF, and wherever the calls lean on something he holds that is too small for them; a
+    plain uncovered call in MGN is his to send, so it is `warn`; `missing` when the positions can't be read. `others`: confirmed tickets."""
+    new = {k: q * lots for k, q in _netted([lg for c in combos for lg in c["legs"]]).items()}
+    own = _bare(new, "C")
+    if own <= 0:
+        return None
+    chk = clash.position_check(positions, settings, account, symbol, True)
+    if chk.status != "live":
+        return "missing", f"{own:g} short call{'s' if own > 1 else ''} with nothing behind in this order, and IBKR positions have not been read"
+    shares = sum(float(lg.get("qty") or 0) for lg in (positions or {}).get("legs") or [] if lg.get("secType") == "STK" and str(lg.get("account") or "").upper() == account
+                 and str(lg.get("underlying") or "").upper().replace(" ", ".") == symbol)
+    before = _held_net(chk.held)
+    for o in (o for o in others or [] if not o["closing"] and not o["rolling"] and o["symbol"] == symbol):
+        sent = _netted([{**lg, "qty": lg["left"] if lg["qty"] > 0 else -lg["left"]} for lg in o["legs"]])
+        if _bare(sent, "C") > 0:        # it already leans on the same calls or shares; a spread of its own covers nothing else
+            for k, q in sent.items():
+                before[k] = before.get(k, 0.0) + q
+    after = dict(before)
+    for k, q in new.items():
+        after[k] = after.get(k, 0.0) + q
+    room = max(shares, 0.0) // 100
+    was, extra = max(_bare(before, "C") - room, 0.0), max(_bare(after, "C") - room, 0.0)
+    if extra <= was + 1e-9:
+        return None
+    n = extra - was
+    behind = room > 0 or any(q > 0 and k[2] == "C" for k, q in before.items())
+    text = f"{n:g} short call{'s' if n > 1 else ''} with no long call or shares behind: the loss has no limit"
+    if smsf.is_smsf(account) or behind:
+        return "stop", text + (f". What {account} holds covers {own - n:g}" if behind else "")
+    return "warn", text
+
+
 def roll_check(settings: dict | None, account: str, symbol: str, combos: list[dict], lots: int, positions: dict | None,
                others: list[dict] | None = None) -> dict:
     """A roll: one order that closes legs he holds and opens the ones that replace them. The closing legs meet the rules of a
@@ -306,6 +343,23 @@ def others(con, settings: dict | None, account: str, since=None, skip: int | Non
     """The other tickets that can still trade in this account (ticket_claims), once those out of time are let go."""
     expire(con, settings, now)
     return ticket_claims.on_the_way(con, account, since, skip, new, now)
+
+
+def roll_adds(legs: list[dict], freed: list[dict], cost: float) -> float:
+    """US$ a roll adds to the most the trade can lose: what the new legs risk beyond the ones they replace, with what it costs.
+    `legs` and `freed` hold signed contracts (all lots), `cost` is US$ paid (a credit is negative). inf when nothing caps it."""
+    def pos(xs: list[dict], sign: int = 1) -> dict:
+        out: dict = {}
+        for x in xs:
+            k = (str(x["expiry"]).replace("-", "")[:8], float(x["strike"]), str(x["right"])[:1])
+            out[k] = out.get(k, 0.0) + sign * float(x["qty"])
+        return out
+    new, old = pos(legs), pos(freed)
+    both = {k: new.get(k, 0.0) - old.get(k, 0.0) for k in {*new, *old}}
+    # the difference at every price can't be beaten; two whole trades side by side can be closer to the truth, so the smaller counts
+    diff = math.inf if limits.uncapped(both) else -limits.worst(both, -cost)
+    whole = math.inf if limits.uncapped(new) or limits.uncapped(old) else limits.worst(old, 0.0) - limits.worst(new, -cost)
+    return max(min(diff, whole), 0.0)
 
 
 def cash_check(con, settings: dict | None, book: dict | None, account: str, legs: list[dict], lots: int, skip: int | None = None,
@@ -436,6 +490,8 @@ def create(con, settings: dict, body: dict, now: datetime | None = None, positio
     smsf_check(settings, account, symbol, [{"legs": opened}] if rolling else combos, check, now)
     if source == "stocks" and not closing and (why := cash.problem(account, cash_check(con, settings, book, account, opened, qty, now=now, freed=freed))):
         raise TicketError(why)
+    if source == "stocks" and not (closing or rolling):
+        _covered(con, settings, account, symbol, combos, qty, positions, None, now)
     if warning and not (closing or rolling):
         check["warning"] = warning
     # `max_min` is the limit for sending. Once made, a ticket lives by its own `ticket_ttl_min`: a confirm in the last
@@ -450,6 +506,12 @@ def create(con, settings: dict, body: dict, now: datetime | None = None, positio
          name, qty, json.dumps(combos), body.get("note"), int(closing), json.dumps(check), priced, json.dumps(kept) if kept else None))
     con.commit()
     return {**get(con, cur.lastrowid), "clash_check": check}
+
+
+def _covered(con, settings, account, symbol, combos, lots, positions, skip, now) -> None:
+    bare = bare_calls(settings, account, symbol, combos, lots, positions, others(con, settings, account, (positions or {}).get("captured_at"), skip, False, now))
+    if bare and bare[0] == "stop":
+        raise TicketError(f"not staged: {bare[1]}")
 
 
 def _twin(con, source, account, symbol, name, qty, combos, closing, now) -> dict | None:
@@ -543,6 +605,8 @@ def confirm(con, settings: dict, tid: int, typed: str, ticked: bool, now: dateti
     if t["source"] == "stocks" and not t["closing"] and (why := cash.problem(t["account"], cash_check(
             con, settings, book, t["account"], opened, t["quantity"], tid, now, freed))):
         raise TicketError(why)
+    if t["source"] == "stocks" and not (t["closing"] or rolling):
+        _covered(con, settings, t["account"], t["symbol"], t["combos"], t["quantity"], positions, tid, now)
     if warning and not (t["closing"] or rolling):
         check["warning"] = warning   # the verdict as it stood when this was confirmed
     con.execute("UPDATE stage_tickets SET status='confirmed', confirmed=?, checks=?, account_id=? WHERE id=? AND status='new'",

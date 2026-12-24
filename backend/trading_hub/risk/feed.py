@@ -14,7 +14,7 @@ from typing import Any
 
 from trading_hub.core import clock
 from trading_hub.positions import one_reader
-from trading_hub.positions.reconcile import _expiry_to_ord, resolve_one_account
+from trading_hub.positions.reconcile import resolve_one_account
 
 from .model import MID_SRC, ok
 
@@ -35,7 +35,6 @@ STRATS = [  # from: OD desk/trades.py:13 (label, patterns matched against group 
     # stock structures: named so the tables don't show "—"; none has an index card, so no plan is invented for them
     ("ZEBRA", [r"\bZEBRA\b"]), ("PMCC", [r"\bPMCC\b"]), ("CSP", [r"\bCSP\b"]), ("DCS", [r"\bDCS\b"]), ("BCS", [r"\bBCS\b"]),
 ]
-EXPIRY_DAYS = 1  # ONE's OSI expiry is the Saturday for AM monthlies (same window as reconcile)
 
 
 def ibkr_marks(positions, greeks: dict, pnl: dict, alias) -> list[dict]:
@@ -107,15 +106,12 @@ def _strategy(group: str | None, name: str | None) -> str | None:
 
 
 def _match(leg: dict, alias: str, marks: list[dict]) -> dict | None:
-    want = _expiry_to_ord(leg.get("expiry_listed") or leg.get("expiry"))
-    best, dist = None, None
-    for m in marks:
-        if (m["account"], m["tradingClass"], m["right"], m["strike"]) != (alias, leg["tradingClass"], leg["right"], float(leg["strike"])):
-            continue
-        d = abs((_expiry_to_ord(m["expiry"]) or 0) - (want or 0)) if want else None
-        if d is not None and d <= EXPIRY_DAYS and (dist is None or d < dist):
-            best, dist = m, d
-    return best
+    """The IBKR position behind a ONE leg: the same class, right, strike and settlement day (the two date a monthly differently)."""
+    from trading_hub.index import conflicts as clash
+    cls = leg["tradingClass"]
+    day = clash.contract_day(cls, leg.get("expiry_listed") or leg.get("expiry"))
+    return next((m for m in marks if (m["account"], m["tradingClass"], m["right"], m["strike"]) == (alias, cls, leg["right"], float(leg["strike"]))
+                 and clash.contract_day(cls, m["expiry"]) == day), None)
 
 
 def _opened(raw: str | None, one_tz: str | None = None) -> str | None:

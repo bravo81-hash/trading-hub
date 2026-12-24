@@ -85,7 +85,7 @@ async def fetch_chain(chain, symbols=("SPX", "RUT"), dte_min=7, dte_max=110, now
             out["missing"].append(f"{sym}: no quotes with an IV")
             continue
         out["symbols"][sym] = {"spot": spot, "ts": out["ts"], "rows": [{k: r.get(k) for k in ("expiry", "dte", "strike", "right", "trading_class",
-                                                                            "bid", "ask", "mid", "iv", "ib_iv", "fwd")} for r in rows]}
+                                                                            "bid", "ask", "mid", "iv", "ib_iv", "fwd", "mdt")} for r in rows]}
     return out
 
 

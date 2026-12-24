@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from trading_hub.core import clock, quotes
+from trading_hub.core import calendar, clock, quotes
 from trading_hub.index import conflicts as clash
 
 NONE = "none"      # no real quote for every leg: never staged as a new trade
@@ -38,9 +38,15 @@ def _say(k: tuple) -> str:
 def _found(source: str, ts: str | None, name: str, keys: list[tuple], quoted: dict) -> dict:
     """The record kept on the ticket. `weak`: legs without a bid and an ask, so the mid behind the limit is a guess."""
     rows = [quoted[k] for k in keys]
-    return {"source": source, "ts": ts, "text": f"{name} read {_when(ts)}",
-            "legs": [{f: r.get(f) for f in ("bid", "ask", "mid")} for r in rows],
-            "weak": [f"{_say(k)}: no bid and ask" for k, r in zip(keys, rows) if not quotes.two_sided(r.get("bid"), r.get("ask"))]}
+    late = [quotes.not_live(r) if source == "tws" else None for r in rows]
+    shut, weak = not calendar.is_rth(clock.now_et(), index_options=True), []
+    for k, r, w in zip(keys, rows, late):
+        if not quotes.two_sided(r.get("bid"), r.get("ask")):
+            weak.append(f"{_say(k)}: no bid and ask")
+        elif w and not (shut and w == "frozen"):       # after the close TWS's frozen quote is the last one there was
+            weak.append(f"{_say(k)}: {w} quote")
+    said = f"{name} read {_when(ts)}" + (", the last quotes before the close" if shut and "frozen" in late else "")
+    return {"source": source, "ts": ts, "text": said, "legs": [{f: r.get(f) for f in ("bid", "ask", "mid")} for r in rows], "weak": weak}
 
 
 def _newest(hits: list[dict], none: str) -> dict:

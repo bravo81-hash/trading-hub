@@ -85,6 +85,8 @@ def post_check(body: dict = Body(...)) -> dict:
     st, body = state.get(), _mine(body)
     prices, money, warning = ticket_prices.look_up(st, body), _cash(st, body), _warning(st, body)
     lines = ticket_checks.rows(st, body, prices, warning, money)
+    if size := _roll_size(st, body):
+        lines.append(size)
     block = _symbol_problem(body) or (None if body.get("closing") is True else tickets.price_problem(st.settings, prices)) or cash.problem(body["account"], money)
     return {"block": block or ticket_checks.first_stop(lines), "warning": warning, "prices": prices, "cash": money, "lines": lines,
             "nav": _nav(st, body["account"]), "room": _room(st, body), "fits": _fits(st, body, prices)}
@@ -96,7 +98,7 @@ def _nav(st, account: str) -> float | None:
 
 
 def _waiting(st, book: dict, account: str) -> list[tuple[int, str, float]]:
-    """[(id, STRATEGY, US$ it can lose)] for today's other new trades on Stage or in TWS that the book doesn't show yet,
+    """[(id, STRATEGY, US$ it can lose)] for today's other new trades and rolls on Stage or in TWS that the book doesn't show yet,
     at their own limits and by the caps' own measure (limits.worst): two trades sent in one session must not each be
     checked as if the other weren't there. The book (ONE's trades) shows one once it has filled and the book holds as many
     of each contract as IBKR does: adding to a spread he already had looks the same but for the number."""
@@ -120,9 +122,15 @@ def _waiting(st, book: dict, account: str) -> list[tuple[int, str, float]]:
         k, side = tickets.contract(lg), 1 if lg["qty"] > 0 else -1
         return side * (held.get(k, 0.0) - at_ib.get(k, 0.0)) > -1e-9
     for r in rows:
-        if r["closing"] or r["rolling"] or (r["id"] not in open_yet and all(in_book(lg) for lg in r["legs"])):
+        if r["closing"] or (r["id"] not in open_yet and all(in_book(lg) for lg in r["legs"])):
             continue
         legs = [(lg["expiry"], float(lg["strike"]), lg["right"], lg["left"] if lg["qty"] > 0 else -lg["left"]) for lg in r["legs"]]
+        if r["rolling"]:        # only what it risks beyond the legs it lets go: the book already counts those
+            old = [{**lg, "qty": lg["left"] if lg["qty"] > 0 else -lg["left"]} for lg in r["freed"]]
+            more = tickets.roll_adds([{"expiry": e, "strike": k, "right": right, "qty": q} for e, k, right, q in legs], old, r["cost"])
+            if more > 0:
+                out.append((r["id"], str(r["strategy"] or "").upper(), more))
+            continue
         pos: dict = {}
         for e, k, right, q in legs:
             pos[(e, k, right)] = pos.get((e, k, right), 0.0) + q
@@ -153,6 +161,37 @@ def _room(st, body: dict) -> list[dict]:
         out.append({"name": name or f"all {key} trades", "used": None if blind else round(w["pct"] + (100 * more / navs[acct] if mine else 0.0), 1),
                     "cap": cap, "waiting": [i for i, *_ in mine]})
     return out
+
+
+def _roll_size(st, body: dict) -> dict | None:
+    """The line about a roll's own size: what it adds to the most he can lose, and your cap on all trades with it. None for anything else."""
+    if body.get("rolling") is not True:
+        return None
+    line = lambda state, text: ticket_checks._line("size", "Added risk", state, text)  # noqa: E731
+    try:
+        sym, acct = str(body.get("symbol") or "").strip().upper(), body["account"]
+        combos = tickets.mark_roll(st.settings, acct, sym, tickets.legs_only(body, "stocks", sym), st.extras.get("positions"))
+        limit = body["combos"][0].get("limit")
+        if not isinstance(limit, (int, float)) or isinstance(limit, bool) or not math.isfinite(limit):
+            return line(ticket_checks.MISSING, "set a limit first: what it adds depends on the price")
+        opened, freed = tickets.roll_cash(combos)
+        lots = tickets.lots_of(body)
+        big = lambda xs: [{**x, "qty": x["qty"] * lots} for x in xs]  # noqa: E731
+        more = tickets.roll_adds(big(opened), big(freed), 100 * lots * limit)
+    except (tickets.TicketError, KeyError, IndexError, TypeError, ValueError):   # the other lines say what is wrong with it
+        return None
+    if more <= 0:
+        return line(ticket_checks.OK, "it can lose no more than the legs it replaces")
+    if math.isinf(more):
+        return line(ticket_checks.WARN, "nothing caps what the new legs can lose")
+    text, room, book = f"it can lose ${more:,.0f} more than before", _room(st, {**body, "rolling": False}), inputs.current(st) or {}
+    nav = limits.navs_usd(book.get("margins")).get(acct)
+    for r in room:
+        if r["used"] is None or not nav:
+            return line(ticket_checks.WARN, f"{text}; your cap on {r['name']} can't be checked: a trade isn't priced")
+        if (after := r["used"] + 100 * more / nav) > r["cap"]:
+            return line(ticket_checks.WARN, f"{text}: {r['name']} at their worst would be {after:.1f}% of the account, over your {r['cap']:g}%")
+    return line(ticket_checks.OK, text + (", inside your caps" if room else ""))
 
 
 def _spot(st, book: dict, sym: str) -> float | None:

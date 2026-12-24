@@ -22,6 +22,15 @@ def mid(bid, ask) -> float | None:
     return (bid + ask) / 2 if two_sided(bid, ask) else None
 
 
+def not_live(q: dict) -> str | None:
+    """How an option quote read from TWS is late ("delayed", "frozen"), or None for a live one and one that doesn't say.
+    Rows carry TWS's own market data type (`mdt`), the FLY chains the same number inside `source`."""
+    m = q.get("mdt")
+    if m is None and (src := str(q.get("source") or "")).startswith("ib_mdt"):
+        m = int(src[6:]) if src[6:].isdigit() else None
+    return NOT_LIVE.get(m) or ("not live" if q.get("live") is False else None)
+
+
 def _no_quote(lg: dict) -> str | None:
     """Why this leg can't be priced at the bid/ask, or None."""
     name = f"{abs(lg['strike']):g}{lg['right']} {lg.get('expiry') or ''}".strip()

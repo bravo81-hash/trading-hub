@@ -187,6 +187,17 @@ def settle_expiry(trading_class: str, expiry: str) -> str:
     return calendar.settle_date(d.date()).strftime("%Y%m%d")
 
 
+def contract_day(trading_class: str, expiry: str) -> str:
+    """The one date (YYYYMMDD) a contract goes by, whichever program named it: `settle_expiry`, and ONE's Saturday back to the
+    session before it. 24 Dec 2026: "a day either way" took tomorrow's SPXW expiry for today's."""
+    e = settle_expiry(trading_class, expiry)
+    try:
+        d = datetime.strptime(e, "%Y%m%d").date()
+    except ValueError:
+        return e
+    return e if calendar.is_trading_day(d) else calendar.previous_trading_day(d).strftime("%Y%m%d")
+
+
 def held_from_positions(positions: dict | None, account: str | None, underlying: str = "SPX") -> PositionCheck:
     """A PositionCheck from the C1 positions cycle (`state.extras["positions"]`). ``account`` is an alias or None."""
     if not positions or positions.get("legs") is None:
