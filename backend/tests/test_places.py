@@ -196,7 +196,7 @@ def test_a_taken_login_is_noticed_without_a_lost_connection(make):
 
 
 def test_staging_hears_at_once_that_the_login_is_gone(make):
-    """BUG-101: the hub's last word stood for up to two minutes after a lost login, a dropped connection or a failed search."""
+    """BUG-108: the hub's last word stood for up to two minutes after a lost login, a dropped connection or a failed search."""
     async def go():
         told = []
         w = World({"pc", "127.0.0.1"}, "pc")
