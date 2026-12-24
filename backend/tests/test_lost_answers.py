@@ -131,3 +131,25 @@ def test_another_error_between_two_lost_answers_does_not_hide_them(monkeypatch):
             assert len(renewed) == want
 
     asyncio.run(go())
+
+
+def test_a_sleep_of_the_computer_ends_the_pause_and_spoils_the_read(monkeypatch):
+    """The wall clock jumps eight hours while the event loop's own clock stands still."""
+    jump = [0.0]
+    real = tws.time.time
+    monkeypatch.setattr(tws, "time", NS(time=lambda: real() + jump[0]))
+
+    async def go():
+        loop = asyncio.get_running_loop()
+        loop.call_later(0.03, lambda: jump.__setitem__(0, 8 * 3600))
+        a = loop.time()
+        await tws.nap(300, step=0.01)
+        assert loop.time() - a < 5, "not the rest of the five minutes"
+
+        async def slept_through():
+            jump[0] += 8 * 3600
+            return "values from before the sleep"
+        with pytest.raises(TimeoutError, match="slept during the read"):
+            await tws.answer(slept_through(), "positions", 30)
+
+    asyncio.run(asyncio.wait_for(go(), 10))

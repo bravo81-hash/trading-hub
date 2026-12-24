@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from trading_hub import state
 from trading_hub.core import clock, security
-from trading_hub.core.tws import answer
+from trading_hub.core.tws import answer, nap
 from trading_hub.review import journal
 from trading_hub.review import store as review_store
 from trading_hub.risk import feed, metrics, service
@@ -78,7 +78,7 @@ async def loop() -> None:
             pass
         except Exception:
             log.exception("risk cycle failed")
-        await asyncio.sleep(CYCLE_S)
+        await nap(CYCLE_S)
 
 
 @router.get("")
