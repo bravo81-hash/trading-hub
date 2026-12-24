@@ -33,6 +33,7 @@ STEPS = [  # key, label, what it feeds, needs TWS
     ("held_chains", "Held stocks' option chains", "TWS · Book → Stocks held, Chains chip", True),  # ~4 min, 14 names; 9 Dec: before FLY (10+ min)
     ("fly_chains", "FLY chains (fly, put BWB, calendars)", "TWS · Index FLY cards, What fits today", True),
     ("macro", "Macro bars", "Web · Ideas → Market → Macro ETFs", False),
+    ("leaders", "Leaders (strongest stocks)", "Web · Ideas → Stocks → Leaders", False),   # a minute, once a week or after a month-end
     ("expected", "Expected moves (ATM straddles)", "TWS · Ideas → Market → Expected moves", True),  # a few minutes
     ("find", "Stocks: Find ideas (scan + structures)", "TWS · Ideas → Stocks → Ideas", True),   # last: ~18 min
 ]
@@ -45,7 +46,7 @@ SCOPES = {
     "legacy": ["positions", "risk", "pnl", "market", "heads", "flex", "expected"],   # the old "Update all"
     # 11 Dec 2026 (freshness audit): what the hub refreshes by itself on start, on first TWS connect and after the close.
     # Find ideas joins it only when the ideas' last bar is behind the last finished session (full_keys).
-    "startup": ["positions", "risk", "pnl", "market", "heads", "flex", "index_chain", "held_chains", "fly_chains", "macro"],
+    "startup": ["positions", "risk", "pnl", "market", "heads", "flex", "index_chain", "held_chains", "fly_chains", "macro", "leaders"],
 }
 STEP_META = "system:step_last:"   # + step key: {"at", "state", "detail", "secs"} of that step's last run (Data sources)
 CLOSE_RUN_MIN = 5                 # the after-the-close refresh: this many minutes after the bell (16:05 ET; 13:05 early)
@@ -150,6 +151,10 @@ async def _run_step(key: str) -> dict:
         if r.get("status") != "ok":
             raise RuntimeError("no macro bars: " + "; ".join(f"{k}: {v}" for k, v in list((r.get("failed") or {}).items())[:3]))
         return {"partial": f"{len(r['failed'])} name(s) failed"} if r.get("failed") else {"detail": f"{r.get('got')} names"}
+    if key == "leaders":
+        from trading_hub.api import stocks
+        r = await stocks.post_leaders_refresh(only_if_due=True)
+        return {"skipped": r["skipped"]} if r.get("skipped") else {"detail": f"{r['got']} of {r['asked']} stocks ranked"}
     if key == "held_chains":
         from trading_hub.api import stocks
         r = await stocks.refresh_held_chains(_acct())
