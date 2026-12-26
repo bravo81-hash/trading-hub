@@ -294,3 +294,56 @@ def test_capture_stores_daily_audusd_from_ibkr_exchange_rate(st):
     st.w("DELETE FROM fx_daily")
     asyncio.run(today.collect(ib, st, alias, THU_2PM))
     assert st.q("SELECT * FROM fx_daily") == []
+
+
+def _nav(st, *rows):
+    st.w("INSERT INTO account_daily VALUES (?,?,?,?,?,?,?)", [(d, a, v, None, "AUD", "trading-hub", "x") for d, a, v in rows], many=True)
+
+
+def test_calendar_days_deposits_gaps_and_holidays(st):
+    _nav(st, ("2026-08-31", "U1111111", 100000.0), ("2026-09-01", "U1111111", 100500.0), ("2026-09-04", "U1111111", 102000.0),
+         ("2026-09-08", "U1111111", 101000.0), ("2026-09-08", "U2222222", 50000.0))
+    g = history.grid(st, alias, [{"date": "2026-09-04", "account": "U1111111", "amount": 1000}], today=date(2026, 9, 9))
+    c = history.calendar(st, alias, g, today=date(2026, 9, 9))
+    by = {x["d"]: x["a"] for x in c["days"]}
+    assert list(by) == ["2026-08-31", "2026-09-01", "2026-09-04", "2026-09-08"]
+    assert by["2026-08-31"]["MGN"]["p"] is None and by["2026-08-31"]["MGN"]["b"] is None       # a first reading is not a zero
+    assert by["2026-09-01"]["MGN"] == {"p": 500.0, "n": 100500.0, "b": 100000.0, "f": None, "s": None}
+    assert by["2026-09-04"]["MGN"] == {"p": 500.0, "n": 102000.0, "b": 101500.0, "f": 1000.0, "s": "2026-09-01"}   # two sessions missed
+    assert by["2026-09-08"]["MGN"]["s"] is None and by["2026-09-08"]["SMSF"]["p"] is None      # Labor Day is no gap
+    assert c["closed"] == ["2026-09-07"] and c["currency"] == {"MGN": "AUD", "SMSF": "AUD"}
+    assert "U1111111" not in json.dumps(c)
+    assert sum(r["MGN"]["p"] or 0 for r in by.values()) == sum(m["acct"]["MGN"]["pnl"] or 0 for m in g["months"])
+
+
+def test_calendar_index_move_covers_the_same_sessions_as_the_pnl(st):
+    st.con.execute("CREATE TABLE IF NOT EXISTS bars_daily (symbol TEXT, date TEXT, c REAL)")
+    cols = [r[1] for r in st.con.execute("PRAGMA table_info(bars_daily)")]
+    for d, v in (("2026-08-28", 5000.0), ("2026-08-31", 5050.0), ("2026-09-01", 5060.0), ("2026-09-02", 5151.0), ("2026-09-04", 5200.0)):
+        row = {"symbol": "^GSPC", "date": d, "c": v, "source": "t", "updated": "x"}
+        use = [k for k in row if k in cols]
+        st.w(f"INSERT INTO bars_daily ({','.join(use)}) VALUES ({','.join('?' * len(use))})", [row[k] for k in use])
+    _nav(st, *[(d, "U1111111", 1.0) for d in ("2026-08-31", "2026-09-02", "2026-09-03", "2026-09-04")])
+    c = history.calendar(st, alias, history.grid(st, alias, today=date(2026, 9, 4)), today=date(2026, 9, 4))
+    assert [x["spx"] for x in c["days"]] == [pytest.approx(1.0), pytest.approx(2.0), None, None]   # the 2nd covers the uncaptured 1st; the 3rd has no close
+
+
+def test_calendar_empty(st):
+    assert history.calendar(st, alias, history.grid(st, alias))["days"] == []
+
+
+def test_ticker_result_of_the_day_is_kept(st):
+    seed_close(st)
+    asyncio.run(today.collect(book(), st, alias, THU_2PM))
+    asyncio.run(today.collect(book(), st, alias, THU_2PM))           # the later reading replaces the first
+    assert st.q("SELECT * FROM ticker_daily") == [{"date": "2026-08-20", "account": "U1111111", "symbol": "SPX", "pnl": pytest.approx(867.0)}]
+    c = history.calendar(st, alias, history.grid(st, alias, today=date(2026, 8, 20)), today=date(2026, 8, 20))
+    assert c["days"][-1]["t"] == {"MGN": [["SPX", pytest.approx(867.0)]]}
+    asyncio.run(today.collect(book(), st, alias, SAT))                # a weekend reading may lack the day's fills
+    assert len(st.q("SELECT * FROM ticker_daily")) == 1
+
+
+def test_ticker_result_is_not_kept_against_an_older_close(st):
+    seed_close(st, "2026-08-18")
+    asyncio.run(today.collect(book(), st, alias, THU_2PM))
+    assert st.q("SELECT * FROM ticker_daily") == []

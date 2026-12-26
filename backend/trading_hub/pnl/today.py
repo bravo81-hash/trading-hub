@@ -183,6 +183,10 @@ async def collect(ib: Any, store: Store, alias, now: datetime | None = None) -> 
         store.w("INSERT OR REPLACE INTO account_daily VALUES (?,?,?,?,?,?,?)",
                 [(sdate, a, nav[a], ibkr_acct.get(a, {}).get("daily"), cur.get(a), "trading-hub", stamp)
                  for a in accounts if nav.get(a) is not None], many=True)
+        if prev_date and prev_date == nyse.previous_trading_day(et.date()).isoformat():  # an older close would book two days on one
+            store.w("DELETE FROM ticker_daily WHERE date=?", (sdate,))
+            store.w("INSERT INTO ticker_daily VALUES (?,?,?,?)",
+                    [(sdate, a, sym, t["daily"]) for a in accounts for sym, t in by_ticker.get(alias(a), {}).items()], many=True)
     else:
         # Overnight IBKR keeps settling the closing marks: refresh that session's NAV
         # (never its IBKR daily figure). A session missed entirely gets its closing NAV now.

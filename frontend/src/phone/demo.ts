@@ -58,6 +58,14 @@ export function demo(): J {
     const a: J = {}; names.forEach((n, j) => { a[n] = { pnl: (rnd() - 0.4) * navs[j] * 0.03 }; });
     return { key: iso(d).slice(0, 7), acct: a };
   });
+  // the P&L calendar, on the same made-up days: what moved each of the last 60 is kept, as on the PC
+  const run = navs.map((n, j) => n - dayRows.reduce((s, r) => s + r[names[j] as "Main"], 0));
+  const closed = ["2026-11-26", "2026-12-25", "2027-01-01", "2027-01-18", "2027-02-15"];
+  const calendar = { today: iso(new Date()), currency: Object.fromEntries(names.map((n) => [n, "AUD"])), closed, days: dayRows.filter((r) => !closed.includes(r.d)).map((r, i) => {
+    const a: J = {}, t: J = {};
+    names.forEach((n, j) => { const p = r[n as "Main"]; a[n] = { p, b: run[j], n: (run[j] += p) }; if (i >= dayRows.length - 60) t[n] = [["SPX", Math.round(p * 0.9)], ["RUT", Math.round(p * -0.4)], ["NVDA", Math.round(p * 0.35)]]; });
+    return { d: r.d, spx: (r.Main / navs[0]) * 60, a, t: Object.keys(t).length ? t : undefined };
+  }) };
   const spx = 7300, now = new Date();
   const soon = (h: number) => new Date(now.getTime() + h * 3600e3).toISOString();
   const ratio = Array.from({ length: 125 }, (_, i) => [iso(new Date(now.getTime() - (125 - i) * 2 * 864e5)), 0.82 + 0.12 * Math.sin(i / 9) + rnd() * 0.04]);
@@ -65,7 +73,7 @@ export function demo(): J {
     schema: 1, built: new Date(now.getTime() - 3 * 3600e3).toISOString(), missing: {},
     hub: { session: "closed", tws: "live", accounts: names },
     pnl: {
-      session: days[days.length - 1], names, days: dayRows, weeks, months,
+      session: days[days.length - 1], names, days: dayRows, weeks, months, calendar,
       accounts: names.map((n, i) => ({ alias: n, currency: "AUD", nav: acc[i], prior_nav: acc[i] - dayRows[dayRows.length - 1][n as "Main"], nav_change: dayRows[dayRows.length - 1][n as "Main"] })),
     },
     decision: {

@@ -59,7 +59,7 @@ export const AREAS: Area[] = [
     ] },
     { id: "pnl", label: "P&L", views: [
       v("risk/today", "Today", "Today's profit and loss per account and position.", ["pnl", "marks"]),
-      v("risk/history", "Weekly & monthly", "Results from IBKR's statements.", [], ["flex"]),
+      v("risk/history", "Calendar & history", "Every day, week and month green or red, and what made a day. Weekly, monthly and the equity curve too.", [], ["flex"]),
     ] },
     { id: "stocks", label: "Stocks held", views: [
       v("stocks/held", "Exit plans", "Each stock you hold: its exit line and what to do.", ["positions", "held", "closes"]),

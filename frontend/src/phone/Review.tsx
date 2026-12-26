@@ -3,6 +3,7 @@ import { day, num, pct, pnl, signClass } from "../ui/fmt";
 import { Chart, css } from "./chart";
 import type { J } from "./data";
 import { arr, isNum, obj } from "./h";
+import { PnlMonth } from "./PnlMonth";
 import { dailyTotals } from "./Today";
 import { Card, Chip, MISSING, Paged, Pills, Stat, useSub } from "./ui";
 
@@ -41,7 +42,8 @@ function PnL({ d, wide }: P) {
     series: names.map((n, i) => ({ name: n, type: "bar", stack: "a", data: rows.map((r) => r.acct?.[n]?.pnl ?? null), itemStyle: { color: colors[i % 3] } })),
   });
   const MO = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  const cal = <Card title="Daily P&L, last 6 months" grow><DayGrid d={d} /></Card>;
+  const half = <Card title="Daily P&L, last 6 months" grow><DayGrid d={d} /></Card>;
+  const cal = arr(d.pnl?.calendar?.days).length ? <PnlMonth c={d.pnl.calendar} /> : half;   // an older copy from the PC has no calendar yet
   const mo = <Card title="Monthly P&L by account" grow><Chart option={stack(months, (k) => MO[+k.slice(5, 7) - 1] ?? k)} /></Card>;
   const wk = <Card title="Weekly P&L by account" grow><Chart option={stack(weeks, (k) => day(k)?.slice(4) ?? k)} /></Card>;
   const dd = obj(d.review?.drawdown), fl = obj(d.review?.fall);

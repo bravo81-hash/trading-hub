@@ -39,7 +39,7 @@ WAIT_S, TRIES = 10, 18  # a year of statements can take a couple of minutes to b
 RETRY_H = 3             # today's statement isn't out yet: ask again this much later
 LATER = {"1001", "1004", "1005", "1006", "1007", "1008", "1009", "1018", "1019", "1021"}
 FIXES = {
-    "1012": "The Flex token has expired: make a new one in Client Portal and paste it in Book → P&L → Weekly & monthly.",
+    "1012": "The Flex token has expired: make a new one in Client Portal and paste it in Book → P&L → Calendar & history.",
     "1013": "IBKR refused this computer's IP address: remove the IP restriction on the Flex token.",
     "1014": "IBKR doesn't recognise that Query ID.",
     "1015": "IBKR doesn't recognise that token.",
@@ -59,7 +59,7 @@ class FlexPending(FlexError):
 
 
 def saved_token() -> str | None:
-    """A token pasted in Book → P&L → Weekly & monthly. It wins over the settings file: it is always the newer one."""
+    """A token pasted in Book → P&L → Calendar & history. It wins over the settings file: it is always the newer one."""
     from trading_hub.phone.crypt import secret_get
     return (secret_get("flex_token") or "").strip() or None
 

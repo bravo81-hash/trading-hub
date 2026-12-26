@@ -43,6 +43,15 @@ CREATE TABLE IF NOT EXISTS fx_daily (
     PRIMARY KEY (date, pair)
 );
 """)
+# What each ticker made on a day, as the last reading of that session had it: the P&L calendar's "what moved it". Kept from the
+# day the hub has this table; NULL = that ticker couldn't be valued, never 0.
+db.migration("pnl:3", """
+CREATE TABLE IF NOT EXISTS ticker_daily (
+    date TEXT NOT NULL, account TEXT NOT NULL, symbol TEXT NOT NULL,
+    pnl  REAL,                      -- base currency
+    PRIMARY KEY (date, account, symbol)
+);
+""")
 
 
 freshness.register("ibkr_pnl", "IBKR P&L", 10)
