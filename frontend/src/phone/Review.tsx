@@ -3,6 +3,7 @@ import { day, num, pct, pnl, signClass } from "../ui/fmt";
 import { Chart, css } from "./chart";
 import type { J } from "./data";
 import { arr, isNum, obj } from "./h";
+import { HowYouClose } from "./Closing";
 import { PnlMonth } from "./PnlMonth";
 import { dailyTotals } from "./Today";
 import { Card, Chip, MISSING, Paged, Pills, Stat, useSub } from "./ui";
@@ -149,12 +150,13 @@ function Evidence({ d, wide }: P) {
 }
 
 export function Review(p: P) {
-  const [s, set] = useSub("review", ["pnl", "edge", "evidence", "journal"] as const);
+  const [s, set] = useSub("review", ["pnl", "edge", "closing", "evidence", "journal"] as const);
   return (
     <div className="screen">
-      <Pills value={s} on={set} options={[{ id: "pnl", label: "P&L" }, { id: "edge", label: "Edge" }, { id: "evidence", label: "Evidence" }, { id: "journal", label: "Journal" }]} />
+      <Pills value={s} on={set} options={[{ id: "pnl", label: "P&L" }, { id: "edge", label: "Edge" }, { id: "closing", label: "Closing" }, { id: "evidence", label: "Evidence" }, { id: "journal", label: "Journal" }]} />
       {s === "pnl" && <PnL {...p} />}
       {s === "edge" && <Edge {...p} />}
+      {s === "closing" && <HowYouClose {...p} />}
       {s === "evidence" && <Evidence {...p} />}
       {s === "journal" && <Journal {...p} />}
     </div>

@@ -1,9 +1,10 @@
 // C5: per-trade risk graph (expiry, T+0, T+N) with date / IV / range controls.
 import type * as echarts from "echarts";
-import { ReactNode, useEffect, useMemo, useState } from "react";
+import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Chart } from "../../../ui/Chart";
 import { Column, Panel, Pill, SubTabs, Table, Tile, V } from "../../../ui/components";
 import { FitChart, FitTable } from "../../../ui/fit";
+import { around, crossings as breakevens, marginAxis, tipHtml, topAxis } from "../../../ui/riskDraw";
 import type { Zoom } from "../../../ui/zoom";
 import { useZoom } from "../../../ui/ZoomBits";
 import { usePick } from "../../../ui/pickbar";
@@ -11,20 +12,12 @@ import { day, greek, money, num, pct, pnl, pnl0, signClass } from "../../../ui/f
 import { useHub } from "../../../shell/context";
 import { CloseToStage } from "./CloseToStage";
 import { askFor } from "./greeks";
-import { GreekLines, GreekPick, useGreekChoice } from "./GreekLines";
+import { GreekStrip, VegaByExpiry } from "./GreekBits";
+import { GreekLines, GreekPick, readAt, useGreekChoice, useGreekLines } from "./GreekLines";
 import { Head, Knob, SHIFT_TIP, ShiftNote, State, grid, tok } from "./common";
 import { OddsBar } from "../../plan/Parts";
 import { about, leftOut, type Odds } from "../../plan/logic";
 import { TradeGraph as TG, TradesResp, acctParam, ok, useRisk } from "./data";
-
-/** Underlying levels where a curve crosses zero (linear between grid points). */
-function breakevens(levels: number[], ys: number[]): number[] {
-  const out: number[] = [];
-  for (let i = 1; i < ys.length; i++) {
-    if ((ys[i - 1] < 0) !== (ys[i] < 0)) out.push(levels[i - 1] + (levels[i] - levels[i - 1]) * (-ys[i - 1]) / (ys[i] - ys[i - 1]));
-  }
-  return out;
-}
 
 export const BASIS = { live: "live marks", snapshot: "every leg priced, but not all live (prior close, delayed or frozen)", full: "last fully priced total", partial: "a leg has no price: counted at its open price" };
 
@@ -36,6 +29,9 @@ const ENDS = "Which comes first, from 2,000 simulated paths: the target (green),
 /** Where the target and the stop would be reached if the price went there today: lines for the graph. */
 const lines = (e: Ending | undefined, spot: number): { x: number; label: string; tone: string; top?: boolean }[] =>
   !e ? [] : [["target", "--green"] as const, ["stop", "--red"] as const].flatMap(([id, tone]) => [e[id].at?.dn, e[id].at?.up].filter((x): x is number => ok(x) && Math.abs(x / spot - 1) < 0.5).map((x) => ({ x, label: id, tone, top: id === "stop" })));
+
+/** The target and the stop in dollars, as levels on the graph. */
+const goalsOf = (e: Ending | undefined): Goal[] => (!e ? [] : [["target", "--green"] as const, ["stop", "--red"] as const].flatMap(([id, tone]) => (ok(e[id].usd) ? [{ usd: e[id].usd as number, label: id, tone }] : [])));
 
 function EndsCell({ e }: { e: Ending | undefined }) {
   if (!e?.odds) return <span className="muted" title={e?.why ?? "loading"}>{e?.fired ? "reached" : "—"}</span>;
@@ -83,7 +79,7 @@ export default function TradeGraphView() {
             <FitTable columns={cols} rows={pick.rows} empty={pick.on ? "No trade matches the filter." : undefined} rowKey={(t) => t.id} selected={cur?.id ?? null}
               onRowClick={(t) => { setSel(t.id); openDrawer({ title: t.trade.name, sub: `${t.trade.account} · ${t.trade.underlying} · ${BASIS[t.trade.basis]}`, body: <><CloseToStage t={t} demo={data?.demo} /><Legs t={t} /></> }); }} />
           </Panel>
-          {cur && <Graph t={cur} days={days} marks={lines(ends[cur.id], cur.spot)} foot={ends[cur.id]?.odds ? <OddsBar o={ends[cur.id].odds!} /> : ends[cur.id]?.why ? <p className="muted clip1" style={{ fontSize: 12, marginTop: 6 }} title={ends[cur.id].why!}>How it ends: {ends[cur.id].why}</p> : null} />}
+          {cur && <Graph t={cur} days={days} marks={lines(ends[cur.id], cur.spot)} goals={goalsOf(ends[cur.id])} foot={ends[cur.id]?.odds ? <OddsBar o={ends[cur.id].odds!} /> : ends[cur.id]?.why ? <p className="muted clip1" style={{ fontSize: 12, marginTop: 6 }} title={ends[cur.id].why!}>How it ends: {ends[cur.id].why}</p> : null} />}
         </div>
       )}
     </>
@@ -103,22 +99,13 @@ type End = { pnl: number; move: number; on: boolean };
 
 const SIZES = { S: 220, M: 300, L: 460 } as const;
 
-/** Axis tooltip: the underlying level, its % distance from spot, then each curve's P&L. */
-function tip(spot: number) {
-  return (ps: unknown) => {
-    const arr = (Array.isArray(ps) ? ps : [ps]) as { value: [number, number]; marker: string; seriesName: string }[];
-    if (!arr.length) return "";
-    const lv = arr[0].value[0];
-    const d = spot ? (100 * (lv - spot)) / spot : null;
-    const head = `<b>${num(lv, 2)}</b> <span style="opacity:.75">${d == null ? "" : `${d >= 0 ? "+" : "−"}${Math.abs(d).toFixed(2)}% from spot`}</span>`;
-    return [head, ...arr.map((p) => `${p.marker} ${p.seriesName} <b style="float:right;margin-left:14px">${pnl(p.value[1]) ?? "—"}</b>`)].join("<br/>");
-  };
-}
-
 /** The $0 line: solid and a step brighter than the dashed grid, so it reads without shouting. */
 export const zeroLine = () => ({ lineStyle: { color: tok("--muted"), type: "solid" as const, width: 1.2, opacity: 0.85 }, label: { show: false } });
 
-const STEP_COLORS = ["--teal", "--blue", "--violet", "--amber", "--dim"];
+/** Today first, then the dates on the way; expiry is green where it earns and red where it loses. */
+export const STEP_COLORS = ["--text", "--blue", "--violet", "--teal"];
+const EXPIRY = "linear-gradient(90deg, var(--red) 50%, var(--green) 50%)";
+type Goal = { usd: number; label: string; tone: string };
 
 /** The one-expected-move range, softly shaded: about two times in three the price ends inside it. */
 export const band = (spot: number, em: number | null | undefined) => (em ? { markArea: { silent: true, animation: false, itemStyle: { color: tok("--amber"), opacity: 0.07 }, label: { show: false }, data: [[{ xAxis: spot - em }, { xAxis: spot + em }]] as never } } : {});
@@ -131,13 +118,16 @@ function curvesOf(t: TG, days: number): { label: string; ys: number[]; worst: { 
 }
 
 /** `fill`: no panel and no size picker; the chart takes the height its parent leaves (side panels on Index and Stocks). */
-export function Graph({ t, days = 0, size0 = "M", compact = false, fill = false, ghost, marks, em, foot, over }: { /** Drawn over the plot, with the zoom it stands on: the strikes he can drag in the Modeler. */ over?: (z: Zoom) => ReactNode; t: TG; /** What stands under the figures (how the trade is likely to end). */ foot?: ReactNode; days?: number; size0?: keyof typeof SIZES; compact?: boolean; fill?: boolean;
+export function Graph({ t, days = 0, size0 = "M", compact = false, fill = false, ghost, marks, goals, strikes = true, em, foot, over }: { /** Drawn over the plot, with the zoom it stands on: the strikes he can drag in the Modeler. */ over?: (z: Zoom) => ReactNode; t: TG; /** What stands under the figures (how the trade is likely to end). */ foot?: ReactNode; days?: number; size0?: keyof typeof SIZES; compact?: boolean; fill?: boolean;
   /** A second line to compare with, over the same prices (the trade as it is, beside the trade after a roll). */ ghost?: { label: string; levels: number[]; ys: number[] } | null;
   /** Prices worth seeing: strikes and breakevens, as thin upright lines. */ marks?: { x: number; label: string; tone?: string; top?: boolean }[];
+  /** Target and stop in dollars, as level lines. */ goals?: Goal[]; /** Off when the strikes are shown another way. */ strikes?: boolean;
   /** One expected move, in points: shaded around the price. */ em?: number | null }) {
   const [size, setSize] = useState<keyof typeof SIZES>(size0);
   const [off, setOff] = useState<Set<string>>(new Set());
   const [big, setBig] = useState(false), [greekOn, setGreek] = useGreekChoice(), can = useMemo(() => !!askFor(t), [t]);
+  const { got, err: greekErr } = useGreekLines(t, can && (big || greekOn.show !== "off")), read = useRef(got);
+  read.current = got;
   useEffect(() => {
     if (!big) return;
     const k = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); setBig(false); } };
@@ -146,60 +136,55 @@ export function Graph({ t, days = 0, size0 = "M", compact = false, fill = false,
   }, [big]);
   const lines = t.status === "ok" ? curvesOf(t, days) : [];
   const zoom = useZoom(`${t.id}|${t.trade?.underlying}`, t.levels ?? [], t.view, t.spot);
-  const option = useMemo<echarts.EChartsOption>(() => {
-    if (t.status !== "ok") return {};
-    const pts = (ys: number[]) => t.levels.map((x, i) => [x, ys[i]]);
-    const shown = lines.map((l, i) => ({ l, i })).filter(({ l }) => !off.has(l.label));
-    const color = (i: number, last: boolean) => tok(last ? "--dim" : STEP_COLORS[i % (STEP_COLORS.length - 1)]);
+  const ends = useMemo(() => (t.status === "ok" ? extremes(t, t.expiry) : null), [t]), margin = t.trade?.margin && t.trade.margin > 0 ? t.trade.margin : null, busy = !!over;
+  const draw = (rich: boolean): echarts.EChartsOption => {
+    if (t.status !== "ok" || !ends) return {};
+    const last = lines.length - 1, end = (e: End) => ({ pnl: e.pnl, on: e.on, x: t.spot * (1 + e.move) }), right = rich && margin;
     return {
-      tooltip: { trigger: "axis", formatter: tip(t.spot) },
-      grid: { left: 56, right: 14, top: 14, bottom: 28 },
-      xAxis: { type: "value", min: "dataMin", max: "dataMax", axisLabel: { formatter: (v: number) => num(v) ?? "" },
-        axisPointer: { label: { formatter: (p) => { const v = Number(p.value); return `${num(v) ?? ""} (${t.spot ? `${v >= t.spot ? "+" : "−"}${Math.abs((100 * (v - t.spot)) / t.spot).toFixed(1)}%` : "—"})`; } } } },
-      yAxis: { type: "value", axisLabel: { formatter: (v: number) => (Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(v)) } },
+      tooltip: { trigger: "axis", formatter: (ps: unknown) => tipHtml(ps, { spot: t.spot, sd: em ?? t.sd, margin, money: pnl0, more: (x) => readAt(read.current, x) }) },
+      grid: { left: 56, right: right ? 46 : 14, top: rich ? 30 : 14, bottom: 28 },
+      xAxis: [{ type: "value", min: "dataMin", max: "dataMax", axisLabel: { formatter: (v: number) => num(v) ?? "" } }, ...(rich ? [topAxis(t.spot)] : [])],
+      yAxis: [{ type: "value", axisLabel: { formatter: (v: number) => (Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(v)) } }, ...(right ? [marginAxis(right)] : [])],
       series: [
-        ...shown.map(({ l, i }) => {
-          const last = i === lines.length - 1;
-          return { name: l.label, type: "line" as const, data: pts(l.ys), lineStyle: { color: color(i, last), width: i === 0 ? 2.2 : 1.6, type: last ? ("dashed" as const) : ("solid" as const) },
-            itemStyle: { color: color(i, last) } };
-        }),
+        ...around({ levels: t.levels, ys: lines[last] && !off.has(lines[last].label) ? lines[last].ys : null, spot: t.spot, tok, sd: em ?? t.sd, legs: strikes && !busy ? t.trade.legs : [], now: t.trade.pnl_now, best: end(ends.best), worst: end(ends.worst), goals, rich }),
+        ...lines.flatMap((l, i) => (off.has(l.label) ? [] : [{ name: l.label, type: "line" as const, data: t.levels.map((x, k) => [x, l.ys[k]]), z: i ? 3 : 5, lineStyle: { color: tok(STEP_COLORS[i % STEP_COLORS.length]), width: i === last ? 0 : i ? 1.4 : 2.4 }, itemStyle: { color: tok(i === last ? "--green" : STEP_COLORS[i % STEP_COLORS.length]) } }])),
         ...(ghost ? [{ name: ghost.label, type: "line" as const, data: ghost.levels.map((x, i) => [x, ghost.ys[i]]), lineStyle: { color: tok("--muted"), width: 1.6, type: "dotted" as const }, itemStyle: { color: tok("--muted") }, z: 1 }] : []),
-        ...(marks?.length ? [{ name: "levels", type: "line" as const, data: [], markLine: { symbol: "none", silent: true, animation: false,
+        ...(marks?.length ? [{ name: "\u200blevels", type: "line" as const, data: [], markLine: { symbol: "none", silent: true, animation: false,
           data: marks.map((m) => ({ xAxis: m.x, lineStyle: { color: tok(m.tone ?? "--violet"), type: "solid" as const, width: 1, opacity: 0.7 },
             label: { formatter: m.label, color: tok(m.tone ?? "--violet"), fontSize: 11, position: (m.top ? "insideEndBottom" : "insideStartTop") as "insideStartTop", rotate: 0, distance: 4 } })) } }] : []),
-        { name: "spot", type: "line" as const, data: [], ...band(t.spot, em), markLine: { symbol: "none", silent: true, lineStyle: { color: tok("--amber"), type: "dotted" as const }, label: { formatter: "spot", color: tok("--amber") },
-          data: [{ xAxis: t.spot }, { yAxis: 0, ...zeroLine() }] },
-          markPoint: { symbol: "circle", symbolSize: 8, itemStyle: { color: tok("--amber") }, label: { show: false }, data: t.trade.pnl_now != null ? [{ name: "now", coord: [t.spot, t.trade.pnl_now] }] : [] } },
       ],
-    };
-  }, [t, days, off, ghost, marks, em]);
+    } as echarts.EChartsOption;
+  };
+  const drawn = [t, days, off, ghost, marks, goals, em, strikes, busy];
+  const option = useMemo(() => draw(!fill), [...drawn, fill]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const bigOption = useMemo(() => (big ? draw(true) : {}), [...drawn, big]);   // eslint-disable-line react-hooks/exhaustive-deps
   const toggle = (k: string) => setOff((o) => { const n = new Set(o); if (n.has(k)) n.delete(k); else n.add(k); return n; });
-  const names = lines.map((l, i) => ({ label: l.label, color: i === lines.length - 1 ? "--dim" : STEP_COLORS[i % (STEP_COLORS.length - 1)], on: !off.has(l.label) }));
-  const under = can && greekOn !== "off" ? <GreekLines t={t} show={greekOn} zoom={zoom} names={names} /> : null, greekPick = can ? <GreekPick value={greekOn} onChange={setGreek} /> : null;
+  const names = lines.map((l, i) => ({ label: l.label, color: STEP_COLORS[i % STEP_COLORS.length], on: !off.has(l.label) }));
+  const panes = (stack: boolean) => (can && greekOn.show !== "off" ? <GreekLines spot={t.spot} view={greekOn} got={got} err={greekErr} zoom={zoom} names={names} stack={stack} right={!fill || stack ? (margin ? 46 : 14) : 14} /> : null);
+  const under = panes(false), greekPick = can ? <GreekPick value={greekOn} onChange={setGreek} /> : null;
+  const strip = t.status === "ok" ? <GreekStrip g={t.greeks} show={greekOn.show} weighted={greekOn.weighted} on={can ? (id, w) => setGreek({ show: greekOn.show === id && (w == null || w === greekOn.weighted) ? "first" : id, ...(w == null ? {} : { weighted: w }) }) : undefined} /> : null;
   const picker = (
     <div className="gpick">
       {lines.map((l, i) => {
         const on = !off.has(l.label), last = i === lines.length - 1;
         return <button key={l.label} className={`chip ${on ? "on" : ""}`} onClick={() => toggle(l.label)} title={on ? "Hide this line" : "Show this line"}
-          style={{ opacity: on ? 1 : 0.45, borderColor: tok(last ? "--dim" : STEP_COLORS[i % (STEP_COLORS.length - 1)]) }}>
-          <span style={{ display: "inline-block", width: 10, height: 2, background: tok(last ? "--dim" : STEP_COLORS[i % (STEP_COLORS.length - 1)]), marginRight: 6, verticalAlign: "middle" }} />{l.label}</button>;
+          style={{ opacity: on ? 1 : 0.45, borderColor: tok(last ? "--green" : STEP_COLORS[i % STEP_COLORS.length]) }}>
+          <span style={{ display: "inline-block", width: 10, height: 2, background: last ? EXPIRY : tok(STEP_COLORS[i % STEP_COLORS.length]), marginRight: 6, verticalAlign: "middle" }} />{l.label}</button>;
       })}
       <button className="link" onClick={() => setOff(off.size ? new Set() : new Set(lines.map((l) => l.label)))} title="Show or hide every line">{off.size ? "All" : "None"}</button>
     </div>
   );
   if (t.status !== "ok") return <Panel title={t.id}><State m={null} err={t.why ?? "not priced"} /></Panel>;
-  const be = breakevens(t.levels, t.expiry), { best, worst } = extremes(t, t.expiry);
+  const be = breakevens(t.levels, t.expiry), { best, worst } = ends!;
   const where = (e: End, more: string) => `${e.on ? "" : "at "}${pct(100 * e.move, true)}${e.on ? `, ${more} beyond` : ""}`;
   const tiles = (
-    <div className={`tiles${compact ? " compact" : ""}`} style={{ marginTop: 8, ...(compact ? { gridTemplateColumns: "repeat(3, minmax(0, 1fr))" } : {}) }}>
+    <div className={`tiles${compact ? " compact" : ""}`} style={{ marginTop: 8, ...(compact ? { gridTemplateColumns: "repeat(4, minmax(0, 1fr))" } : {}) }}>
       <Tile label="Breakevens at expiry" value={be.length ? be.map((b) => num(b)).join(" · ") : null} why="it never crosses zero"
         sub={be.length ? be.map((b) => pct((100 * (b - t.spot)) / t.spot, true, 1)).join(" · ") : undefined} />
       <Tile label="Best at expiry" value={pnl(best.pnl)} valueClass={signClass(best.pnl)} sub={where(best, "more")} />
       <Tile label="Worst at expiry" value={pnl(worst.pnl)} valueClass={signClass(worst.pnl)} sub={where(worst, "worse")} />
       {(() => { const m = lines[Math.floor((lines.length - 1) / 2)] ?? { label: `T+${days}`, ys: t.dated }, w = extremes(t, m.ys).worst;
         return <Tile label={`Worst at ${m.label}`} value={pnl(w.pnl)} valueClass={signClass(w.pnl)} sub={where(w, "worse")} />; })()}
-      <Tile label="Delta / Gamma" value={`${greek(t.greeks.delta)} / ${greek(t.greeks.gamma)}`} sub="$ per point" />
-      <Tile label="Vega / pt" value={pnl(t.greeks.vega)} valueClass={signClass(t.greeks.vega)} sub={`theta ${pnl(t.greeks.theta)} / day`} />
     </div>
   );
   const head = <span className="muted">{t.trade.underlying} {num(t.spot, 2)} · first expiry {day(t.trade.first_exp)}</span>;
@@ -215,8 +200,6 @@ export function Graph({ t, days = 0, size0 = "M", compact = false, fill = false,
         <span><i>Breakevens</i> {be.length ? be.map((b) => num(b)).join(" · ") : "none"}</span>
         <span title={`At expiry, ${where(best, "more")}`}><i>Best</i> <b className={signClass(best.pnl)}>{pnl(best.pnl)}{best.on ? " ↑" : ""}</b></span>
         <span title={`At expiry, ${where(worst, "worse")}`}><i>Worst</i> <b className={signClass(worst.pnl)}>{pnl(worst.pnl)}{worst.on ? " ↓" : ""}</b></span>
-        <span><i>Θ/day</i> <b className={signClass(t.greeks.theta)}>{pnl(t.greeks.theta)}</b></span>
-        <span><i>Vega</i> <b className={signClass(t.greeks.vega)}>{pnl(t.greeks.vega)}</b></span>
       </div>
   );
   if (fill) return (
@@ -225,9 +208,10 @@ export function Graph({ t, days = 0, size0 = "M", compact = false, fill = false,
         <button className="btn" title="Open the graph in a large window (Esc closes)" aria-label="Expand" onClick={() => setBig(true)}>⤢</button></div>
       <div className="hd-box"><Chart option={option} zoom={zoom} style={{ flex: 1, height: "auto", minHeight: 90 }} />{over?.(zoom)}</div>
       {under}
+      {strip}
       {line}
       <div className="gfill-tiles">{tiles}</div>
-      {big && <Big t={t} under={under} greekPick={greekPick} zoom={zoom} head={head} picker={picker} option={option} tiles={tiles} close={() => setBig(false)} />}
+      {big && <Big t={t} under={panes(true)} greekPick={greekPick} zoom={zoom} head={head} picker={picker} option={bigOption} tiles={tiles} strip={strip} close={() => setBig(false)} />}
     </div>
   );
   return (
@@ -236,23 +220,34 @@ export function Graph({ t, days = 0, size0 = "M", compact = false, fill = false,
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>{picker}<span style={{ marginLeft: "auto" }} />{greekPick}</div>
         <FitChart option={option} zoom={zoom} height={SIZES[size]} min={145} />
         {under}
+        {strip}
         {under ? line : tiles}
         {foot}
       </Panel>
-      {big && <Big t={t} under={under} greekPick={greekPick} zoom={zoom} head={head} picker={picker} option={option} tiles={tiles} close={() => setBig(false)} />}
+      {big && <Big t={t} under={panes(true)} greekPick={greekPick} zoom={zoom} head={head} picker={picker} option={bigOption} tiles={tiles} strip={strip} close={() => setBig(false)} />}
     </>
   );
 }
 
-function Big({ t, under, greekPick, zoom, head, picker, option, tiles, close }: { under: ReactNode; greekPick: ReactNode; t: TG; zoom: Zoom; head: ReactNode; picker: ReactNode; option: echarts.EChartsOption; tiles: ReactNode; close: () => void }) {
+/** All of it at once: the graph with the Greeks lined up under it, and beside them the figures, the vega by expiry and the options. */
+function Big({ t, under, greekPick, zoom, head, picker, option, tiles, strip, close }: { under: ReactNode; greekPick: ReactNode; t: TG; zoom: Zoom; head: ReactNode; picker: ReactNode; option: echarts.EChartsOption; tiles: ReactNode; strip: ReactNode; close: () => void }) {
   return (
     <div className="overlay" style={{ placeItems: "center", paddingTop: 0 }} onClick={close}>
-      <div className="panel" style={{ width: "92vw", height: "88vh", display: "flex", flexDirection: "column", gap: 8 }} onClick={(e) => e.stopPropagation()}>
-        <div className="ph"><h3>{t.trade.name}</h3>{head}{greekPick}<button className="btn" onClick={close}>Close ✕</button></div>
-        {picker}
-        <Chart option={option} zoom={zoom} style={{ flex: 1, height: "auto", minHeight: 240 }} />
-        {under}
-        {tiles}
+      <div className="panel gbig" onClick={(e) => e.stopPropagation()}>
+        <div className="ph"><h3>{t.trade.name}</h3>{head}<button className="btn" onClick={close}>Close ✕</button></div>
+        <div className="gbig-main">
+          <div style={{ display: "flex", gap: 6, alignItems: "center" }}>{picker}<span style={{ marginLeft: "auto" }} />{greekPick}</div>
+          <Chart option={option} zoom={zoom} style={{ flex: "3 1 0", height: "auto", minHeight: 200 }} />
+          {under}
+        </div>
+        <div className="gbig-side">
+          {tiles}
+          {strip && <><h4>Greeks at {num(t.spot, t.spot < 1000 ? 2 : 0)}</h4>{strip}</>}
+          {t.greeks.by_expiry && <><h4>Where the vega sits</h4><VegaByExpiry rows={t.greeks.by_expiry} max={5} /></>}
+          <h4>Options</h4>
+          <table className="gbig-legs num"><tbody>{t.trade.legs.slice(0, 10).map((l, i) => <tr key={i}><td className={signClass(l.qty)}>{num(l.qty, 0, true)}</td><td>{num(l.strike, l.strike % 1 ? 1 : 0)}{l.right}</td><td>{day(l.expiry)?.replace(/^\w+\s/, "")}</td><td title="Implied volatility">{pct(100 * l.vol)}</td></tr>)}</tbody></table>
+          {t.trade.legs.length > 10 && <span className="muted">and {t.trade.legs.length - 10} more</span>}
+        </div>
       </div>
     </div>
   );

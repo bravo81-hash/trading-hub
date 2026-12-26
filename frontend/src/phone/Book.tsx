@@ -1,11 +1,13 @@
 import { useMemo, useState } from "react";
-import { day, greek, money, num, pct, pnl, signClass } from "../ui/fmt";
+import { day, greek, money, num, pct, pnl, pnl0, signClass } from "../ui/fmt";
+import { VegaByExpiry } from "../tabs/risk/trades/GreekBits";
 import { moneyLine } from "../tabs/plan/logic";
 import { emptyText, firedNow, rulesNow } from "./asof";
 import { Chart, css } from "./chart";
 import type { J } from "./data";
 import { ago, arr, isNum, obj, short, tradeTitle } from "./h";
 import { Hedge } from "./Hedge";
+import { FindHedge, Likely } from "./Outcomes";
 import { LimitsNow, PastDays, Stress } from "./Stress";
 import { planOf, TradeDetail } from "./Trade";
 import { Bullet, Card, Chip, CloseNote, Dot, MISSING, Paged, Pills, Sheet, Stat, useSub } from "./ui";
@@ -71,8 +73,9 @@ function Greeks({ d, wide }: P) {
           <Stat k="Day P&L" v={pnl(tot.daily_pnl)} cls={signClass(tot.daily_pnl)} />
           <Stat k="Unrealised" v={pnl(tot.unrealized_pnl)} cls={signClass(tot.unrealized_pnl)} />
           <Stat k="Theta / day" v={pnl(tot.theta)} cls={signClass(tot.theta)} />
-          <Stat k="Vega" v={pnl(tot.vega)} />
+          <Stat k="Vega" v={pnl(tot.vega)} sub={isNum(d.book?.wvega) ? `wtd ${pnl0(d.book.wvega)}` : undefined} />
         </div>{arr(tot.missing_greeks).length > 0 && <div className="dim tiny">No Greeks from IBKR for {arr(tot.missing_greeks).join(", ")}</div>}</Card>
+        {arr(d.book?.vega_by_expiry).length > 0 && <Card title="Vega by expiry: as it is (pale), weighted (full)"><VegaByExpiry rows={d.book.vega_by_expiry} max={wide ? 7 : 4} /></Card>}
         {bar("daily_pnl", "Day P&L by ticker")}
         {bar("delta", "Delta by ticker")}
       </div>
@@ -234,11 +237,11 @@ function Stocks({ d, wide, onNote, flagged }: P) {
   );
 }
 
-const WHAT = ["move", "hedge", "stress", "past"] as const;
+const WHAT = ["move", "likely", "hedge", "find", "stress", "past"] as const;
 function WhatIfs(p: P) {
   const [s, set] = useSub("whatif", WHAT);
-  return <><Pills small value={s} on={set} options={[{ id: "move", label: "Next day" }, { id: "hedge", label: "Exposure" }, { id: "stress", label: "Stress test" }, { id: "past", label: "Past days" }]} />
-    {s === "move" && <WhatIf {...p} />}{s === "hedge" && <Hedge d={p.d} wide={p.wide} />}{s === "stress" && <Stress d={p.d} wide={p.wide} />}{s === "past" && <PastDays d={p.d} wide={p.wide} />}</>;
+  return <><Pills small value={s} on={set} options={[{ id: "move", label: "Next day" }, { id: "likely", label: "Likely" }, { id: "hedge", label: "Exposure" }, { id: "find", label: "Hedges" }, { id: "stress", label: "Stress test" }, { id: "past", label: "Past days" }]} />
+    {s === "move" && <WhatIf {...p} />}{s === "hedge" && <Hedge d={p.d} wide={p.wide} />}{s === "likely" && <Likely d={p.d} wide={p.wide} />}{s === "find" && <FindHedge d={p.d} wide={p.wide} />}{s === "stress" && <Stress d={p.d} wide={p.wide} />}{s === "past" && <PastDays d={p.d} wide={p.wide} />}</>;
 }
 
 export const BOOK = ["trades", "greeks", "whatif", "limits", "stocks"] as const;
