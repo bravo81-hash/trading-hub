@@ -1,4 +1,5 @@
 // Made-up plans, stories, repair ideas, stress test and limits for the demo book (demo.ts). Not anyone's real book.
+import { outcomesDemo } from "./demoOutcomes.ts";
 import type { J } from "./data";
 
 const iso = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
@@ -85,6 +86,7 @@ export function withPlans(d: J): J {
       past: { n: 4933, from: "2008-01-03", to: iso(-1), in20: -2100, in100: -6400, tail: -9200, lost: 0.44, median: 60, nav: 380000, n_trades: trades.length, hist: { edges, count: edges.slice(1).map((e) => Math.round(900 * Math.exp(-(((e - 200) / 1500) ** 2)) + (e < 0 ? 14 * Math.exp(e / 5000) : 0))) },
         worst: [...named, day("2008-10-15", -9, null, 5), day("2020-06-11", -5.9, null, 4)].map((x) => ({ ...x, label: null })).sort((a, b) => a.pnl - b.pnl), named } },
     exposure: exposure(trades, navs),
+    ...outcomesDemo(trades, navs),
     limits: { values: { "trade": { "*": 3 }, "stress": { "*": 10 }, "crash": { "*": 20 }, "id:A14": null, "ids:A14": null, "bad:A14": 28, "cap:A14": null, "cap:F49": null, "cap:total": null }, move: 5, trial: null, pending: [],
       accounts: Object.keys(navs).map((label) => ({ label, checked: true, reason: null, left_out: null, nav_usd: navs[label], alerts: [] })),
       each: trades.map((t) => ({ id: t.id, name: t.name, account: t.account, underlying: t.underlying, strategy: t.strategy, margin: t.margin, bad: Math.round(0.25 * t.margin), bad_how: "25% of its margin", open_ended: false, worst: Math.round(0.95 * t.margin), moves: { day: [hit(t, 3, -5), hit(t, 0, 5)], crash: [hit(t, 4, -10), hit(t, 0, 10)] }, guessed: 0 })) },

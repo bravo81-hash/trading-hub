@@ -20,12 +20,12 @@ PATHS = ["shell", "freshness", "pnl", "risk", "risk/trades", "risk/plans", "risk
          "session/check", "desk/heads", "market/regime", "market/term", "market/readiness", "market/expected",
          "index/pick", "stocks/held-plans", "stocks/bounce?live=false", "stocks/falling", "stocks/ideas", "review/journal", "review/scoreboard", "alerts/tradingview",
          "market/breadth", "market/cross-asset", "strategies", "review/evidence", "stocks/leaders",
-         "plan", "plan/odds", "story/open", "ahead", "exits", "own-alerts", "risk/stress", "risk/stress/past", "risk/exposure", "risk/limits"]
+         "plan", "plan/odds", "story/open", "ahead", "exits", "own-alerts", "risk/stress", "risk/stress/past", "risk/exposure", "risk/outcomes", "risk/outcomes?span=month", "risk/hedges", "story/closing", "risk/limits"]
 SLOW = {"review/journal", "review/scoreboard", "stocks/ideas", "market/term", "market/expected", "market/breadth",
         "market/cross-asset", "strategies", "review/evidence"}  # rebuilt hourly
 # Views the hub only has while TWS feeds it; service.keep_last holds their last good reading over a restart.
 TWS_FED = ["risk", "risk/trades", "risk/plans", "risk/book", "risk/book?days=7", "risk/capital", "stocks/held-plans", "pnl",
-           "plan", "plan/odds", "story/open", "ahead", "exits", "risk/stress", "risk/stress/past", "risk/exposure", "risk/limits"]
+           "plan", "plan/odds", "story/open", "ahead", "exits", "risk/stress", "risk/stress/past", "risk/exposure", "risk/outcomes", "risk/outcomes?span=month", "risk/hedges", "risk/limits"]
 
 # ------------------------------------------------------------------ helpers
 def rnd(x: Any) -> Any:
@@ -530,6 +530,37 @@ def _exposure(raw):
                          "curve": pick(t.get("curve"), "why", "on", "term", "asof", "src")}}
 
 
+def _outcomes(raw):
+    """The spread of results for a week and a month, with what each trade does to the bad end (C22)."""
+    keys = ("in20", "low", "mid", "high", "top", "bad", "full", "won")
+    week = ok(raw, "risk/outcomes")
+
+    def one(x):
+        if x.get("status") != "ok":
+            return {"status": "missing", "why": x.get("why")}
+        return {**pick(x, "status", "span", "n", "from", "to", "vix", "beta_guessed"), "views": {a: {**pick(v, *keys), "hist": v.get("hist"), "by": v.get("by"), "parts": pick(v.get("parts"), "price", "time", "vol"), "market": pick(v.get("market"), "move", "vix", "down")}
+                                                                                      for a, v in (x.get("views") or {}).items()}}
+    return {"week": one(week), "month": one(ok(raw, "risk/outcomes?span=month")), "navs": pick(week, "navs").get("navs") or {},
+            "items": [pick(i, "id", "name", "account", "underlying", "strategy", "soft") for i in week.get("items") or []], "skipped": [pick(s, "name", "account", "why") for s in week.get("skipped") or []]}
+
+
+def _hedges(raw):
+    """The hedges tried on a month's cases, every size (C23): the phone picks the size for a budget with the PC's own sums."""
+    x = ok(raw, "risk/hedges")
+    if x.get("status") != "ok":
+        return {"status": "missing", "why": x.get("why")}
+    return {**pick(x, "status", "span", "n", "iv_day", "spx"), "moves": x.get("moves"), "tools": [{**pick(t, "id", "name", "say", "why", "iv_expiry", "price", "idle", "margin"), **({"legs": t["legs"]} if t.get("legs") else {}), "curve": t.get("curve")} for t in x.get("tools") or []],
+            "accounts": {a: {**pick(v, "place", "smsf", "bad", "mid", "theta", "nav", "excess", "budget", "down"), "curve": v.get("curve"), "sizes": v.get("sizes")} for a, v in (x.get("accounts") or {}).items()},
+            "skipped": [pick(s, "name", "account", "why") for s in x.get("skipped") or []]}
+
+
+def _closing(raw):
+    """How much of its best result each closed trade kept (I10), the newest 150."""
+    x = ok(raw, "story/closing")
+    rows = x.get("trades") or []
+    return {**pick(x, "status", "why"), "n": len(rows), "trades": [pick(r, "key", "name", "ticker", "account", "strategy", "to", "pnl", "max", "approx", "kept", "days", "used", "stay", "stay_approx", "expired") for r in rows[:150]]}
+
+
 def _falling(raw):
     """The falling-market tools (stocks/falling.py), to look at only."""
     x = ok(raw, "stocks/falling")
@@ -551,7 +582,7 @@ def _limits(raw):
             "each": [pick(e, "id", "name", "account", "underlying", "strategy", "margin", "bad", "bad_how", "open_ended", "worst", "moves", "guessed") for e in x.get("each") or []]}
 
 
-SECTIONS = {"own_alerts": _own_alerts, "stress": _stress, "exposure": _exposure, "limits": _limits, "hub": _hub, "freshness": _freshness, "pnl": _pnl, "risk": _risk, "book": _book, "capital": _capital,
+SECTIONS = {"own_alerts": _own_alerts, "outcomes": _outcomes, "hedges": _hedges, "closing": _closing, "stress": _stress, "exposure": _exposure, "limits": _limits, "hub": _hub, "freshness": _freshness, "pnl": _pnl, "risk": _risk, "book": _book, "capital": _capital,
             "decision": _decision, "session": _session, "heads": _heads, "market": _market, "index": _index,
             "stocks": _stocks, "review": _review, "alerts": _alerts, "breadth": _breadth, "cross": _cross,
             "strategies": _strategies, "leaders": _leaders, "evidence": _evidence, "dips": _dips, "falling": _falling}
