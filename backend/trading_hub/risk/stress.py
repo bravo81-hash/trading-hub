@@ -114,7 +114,7 @@ class Book:
 
     def index_moves(self, move: np.ndarray, own: dict | None = None) -> np.ndarray:
         """The index move each leg's volatility answers to: RUT options to RUT's, everything else to SPX's."""
-        rut = np.array([self.trades[i]["underlying"] == "RUT" for i in self.owner], bool)
+        rut = np.array([self.trades[i]["underlying"] in ("RUT", "IWM") for i in self.owner], bool)
         return np.where(rut[None, :], self._moves(move, own), move[:, None])
 
     def usual(self, move: np.ndarray, days: float = 0.0) -> np.ndarray:

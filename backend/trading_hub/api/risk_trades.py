@@ -53,13 +53,13 @@ def _account(a: str | None) -> str | None:
 
 @router.get("/trades")
 def get_trades(days: float = Query(0, ge=0, le=400), dv: float = Query(0, ge=-30, le=60),
-               rng: float | None = Query(None, gt=0, le=50, alias="range"), account: str | None = None) -> dict:
+               rng: float | None = Query(None, gt=0, le=50, alias="range"), account: str | None = None, follow: bool = True) -> dict:
     """C5: every open trade's risk graph (T+0, T+days, first expiry) and Greeks. dv in points of 30-day volatility (longer options move less); range in %, or the whole trade."""
     st, data = _inputs()
     if not data:
         return _missing(st)
     now, a = _now(data), _account(account)
-    rows = [graph.trade_graph(t, now, days, dv / 100, rng and rng / 100, term=True) for t in data["trades"] if not a or t["account"] == a]
+    rows = [graph.trade_graph(t, now, days, dv / 100, rng and rng / 100, term=True, follow=follow) for t in data["trades"] if not a or t["account"] == a]
     return {"status": "ok", "trades": rows, **_meta(st, data)}
 
 
@@ -67,7 +67,7 @@ def get_trades(days: float = Query(0, ge=0, le=400), dv: float = Query(0, ge=-30
 def post_greek_lines(body: dict = Body(...)) -> dict:
     """C18: {legs: [{qty, strike, right, exp_at, vol}], levels, spot, days} of a graph on screen to its Greeks at every price. Keeps nothing."""
     try:
-        legs = [{"qty": float(x["qty"]), "strike": float(x["strike"]), "right": str(x["right"]), "vol": float(x["vol"]), "exp_at": datetime.fromisoformat(x["exp_at"])} for x in body["legs"]]
+        legs = [{"qty": float(x["qty"]), "strike": float(x["strike"]), "right": str(x["right"]), "vol": float(x["vol"]), "exp_at": datetime.fromisoformat(x["exp_at"]), **({"from": float(body["spot"])} if body.get("follow") is True else {})} for x in body["legs"]]
         levels, days, spot = [float(x) for x in body["levels"]], [float(x) for x in body["days"]], float(body["spot"])
     except (KeyError, TypeError, ValueError) as exc:
         raise HTTPException(422, "that graph has no option prices to work from") from exc
@@ -79,14 +79,14 @@ def post_greek_lines(body: dict = Body(...)) -> dict:
 
 @router.get("/trades/{trade_id}")
 def get_trade(trade_id: str, days: float = Query(0, ge=0, le=400), dv: float = Query(0, ge=-30, le=60),
-              rng: float | None = Query(None, gt=0, le=50, alias="range")) -> dict:
+              rng: float | None = Query(None, gt=0, le=50, alias="range"), follow: bool = True) -> dict:
     st, data = _inputs()
     if not data:
         return _missing(st)
     t = next((t for t in data["trades"] if str(t.get("id")) == trade_id), None)
     if t is None:
         raise HTTPException(404, "no open trade with that id")
-    return {**graph.trade_graph(t, _now(data), days, dv / 100, rng and rng / 100, term=True), **_meta(st, data)}
+    return {**graph.trade_graph(t, _now(data), days, dv / 100, rng and rng / 100, term=True, follow=follow), **_meta(st, data)}
 
 
 @router.get("/ivratio")
@@ -106,13 +106,13 @@ def get_ivratio(account: str | None = None, id: str | None = None) -> dict:
 @router.get("/book")
 def get_book(days: float = Query(0, ge=0, le=400), dv: float = Query(0, ge=-30, le=60),
              rng: float = Query(10, gt=0, le=50, alias="range"), account: str | None = None,
-             beta: float | None = Query(None, gt=0, le=5), horizon: float = Query(1, gt=0, le=90)) -> dict:
+             beta: float | None = Query(None, gt=0, le=5), horizon: float = Query(1, gt=0, le=90), follow: bool = True) -> dict:
     """C6: book vs % move (per account and ALL) and the σ what-if grid over `horizon` days."""
     st, data = _inputs()
     if not data:
         return _missing(st)
     now, a = _now(data), _account(account)
-    return {**graph.book_move(data["trades"], now, days, dv / 100, rng / 100, a, beta, term=True),
+    return {**graph.book_move(data["trades"], now, days, dv / 100, rng / 100, a, beta, term=True, follow=follow),
             "what_if": graph.what_if(data["trades"], now, data.get("vix"), data.get("spx"), horizon,
                                      data.get("margins"), a, beta), **_meta(st, data)}
 

@@ -1,4 +1,4 @@
-"""How far volatility moves when the market does (27 Dec 2026): the one answer for the Stress test and Exposure.
+"""How far volatility moves when the market does (27 Dec 2026): the one answer for the Stress test, Exposure and the risk graphs.
 
 Measured on 50 recorded days of SPX and RUT quotes (9 Oct to 24 Dec 2026, docs/research/volatility-response.md). When the index falls 1%,
 at-the-money 30-day volatility rises about 1.5 points (`gap.JOINT`), but most of that is the index sliding down its own skew: the option he
@@ -13,20 +13,21 @@ from __future__ import annotations
 
 import numpy as np
 
-from .gap import joint_dv
-
 PER_PCT = 0.65              # points of 30-day volatility at a fixed strike, per 1% the index moves
 MEASURED_TO = 4.5           # %, the largest recorded fall
+FURTHEST = 0.10             # a rise beyond this takes no more off: volatility doesn't keep falling
+MEASURED = ("SPX", "XSP", "SPY", "RUT", "IWM")      # what the measurement speaks for; a stock's own volatility was never looked at
 PAST = (0.55, 0.50)         # a fixed strike's change = 0.55 x the VIX's change + 0.50 x the index's move in % (R2 0.80 SPX, 0.87 RUT)
 
 
 def usual(move):
     """The change (a fraction) for a move of the option's own index (a fraction)."""
-    return -PER_PCT * np.asarray(move, float)
+    return -PER_PCT * np.minimum(np.asarray(move, float), FURTHEST)
 
 
 def crash(move):
     """The harsher case: a fall lifts every strike by all of the at-the-money jump. A rise is no crash: the usual change."""
+    from .gap import joint_dv               # gap is built on the model, and the model on this
     m = np.asarray(move, float)
     return np.where(m < 0, np.vectorize(joint_dv, otypes=[float])(m), usual(m))
 

@@ -640,7 +640,7 @@ def graph(rid: str, now: datetime | None = None) -> dict:
     t = _LAST.get(rid)
     if t is None:
         return {"status": "missing", "why": "That candidate is no longer on the board: reload the list."}
-    return G.trade_graph(t, clock.now_et(now), rng=None)
+    return G.trade_graph(t, clock.now_et(now), rng=None, follow=True)
 
 
 # ------------------------------------------------------------------ 4 Dec additions (from the Gemini fact-check)

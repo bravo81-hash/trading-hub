@@ -14,7 +14,7 @@ import { CloseToStage } from "./CloseToStage";
 import { askFor } from "./greeks";
 import { GreekStrip, VegaByExpiry } from "./GreekBits";
 import { GreekLines, GreekPick, readAt, useGreekChoice, useGreekLines } from "./GreekLines";
-import { Head, Knob, SHIFT_TIP, ShiftNote, State, grid, tok } from "./common";
+import { FollowPick, Head, Knob, SHIFT_TIP, ShiftNote, State, grid, tok, useFollow } from "./common";
 import { OddsBar } from "../../plan/Parts";
 import { about, leftOut, type Odds } from "../../plan/logic";
 import { TradeGraph as TG, TradesResp, acctParam, ok, useRisk } from "./data";
@@ -45,7 +45,8 @@ export default function TradeGraphView() {
   const [days, setDays] = useState(7);
   const [dv, setDv] = useState(0);
   const [sel, setSel] = useState<string | null>(null);
-  const { data, err } = useRisk<TradesResp>("/api/risk/trades", { days, dv, account: acctParam(account) }, refreshTick);
+  const [follow, setFollow] = useFollow();
+  const { data, err } = useRisk<TradesResp>("/api/risk/trades", { days, dv, follow: String(follow), account: acctParam(account) }, refreshTick);
   const ends = useRisk<{ trades: Record<string, Ending> }>("/api/plan/odds", {}, refreshTick).data?.trades ?? {};
   const trades = data?.status === "ok" ? data.trades : null;
   const pick = usePick(trades, (t) => ({ name: t.trade.name, ticker: t.trade.underlying, strategy: t.trade.strategy, expiries: t.trade.legs.map((l) => l.expiry) }));
@@ -67,9 +68,9 @@ export default function TradeGraphView() {
 
   return (
     <>
-      <Panel title="Risk graph per trade" info="Every open ONE trade repriced with Black-Scholes at its legs' own IVs (model). T+N is frozen at the trade's first expiry. The graph opens on the whole trade: every strike, the breakevens and what the price can do by expiry. Turn the mouse wheel to zoom, drag to move, double-click to go back."
+      <Panel title="Risk graph per trade" info="Every open ONE trade repriced with Black-Scholes at its legs' own IVs (model); on SPX and RUT those move with the price, as measured, unless you hold them still. T+N is frozen at the trade's first expiry. The graph opens on the whole trade: every strike, the breakevens and what the price can do by expiry. Turn the mouse wheel to zoom, drag to move, double-click to go back."
         right={<><span style={{ display: "inline-flex", gap: 18, alignItems: "center" }}>
-          <Knob label="IV shift" tip={SHIFT_TIP} v={dv} set={setDv} min={-10} max={20} fmt={(v) => `${v > 0 ? "+" : ""}${v} pts`} /><ShiftNote s={cur?.vol_shift} />
+          <Knob label="IV shift" tip={SHIFT_TIP} v={dv} set={setDv} min={-10} max={20} fmt={(v) => `${v > 0 ? "+" : ""}${v} pts`} /><ShiftNote s={cur?.vol_shift} /><FollowPick on={follow} set={setFollow} />
         </span><span style={{ marginLeft: "auto" }}><Head m={data} /></span></>}>{null}</Panel>
       <State m={data} err={err} />
       {trades && (

@@ -5,7 +5,7 @@ import { Banner, Column, HeatTable, ITabs, Panel, Pill, Table, Tile, V } from ".
 import { FitChart } from "../../../ui/fit";
 import { money, num, pct, pnl, pnl0, signClass } from "../../../ui/fmt";
 import { useHub } from "../../../shell/context";
-import { Head, Knob, SHIFT_TIP, State, grid, tok } from "./common";
+import { FollowPick, Head, Knob, SHIFT_TIP, State, grid, tok, useFollow } from "./common";
 import { VegaByExpiry } from "./GreekBits";
 import { WEIGHTED } from "./greeks";
 import { BookResp, GREEKS_NOTE, WhatIfRow, acctParam, useIbkrTotals, useRisk } from "./data";
@@ -18,7 +18,8 @@ export default function BookMoveView() {
   const [dv, setDv] = useState(0);
   const [range, setRange] = useState(10);
   const [horizon, setHorizon] = useState(1);
-  const { data, err } = useRisk<BookResp>("/api/risk/book", { days, dv, range, horizon, account: acctParam(account) }, refreshTick);
+  const [follow, setFollow] = useFollow();
+  const { data, err } = useRisk<BookResp>("/api/risk/book", { days, dv, follow: String(follow), range, horizon, account: acctParam(account) }, refreshTick);
   const ok = data?.status === "ok" ? data : null;
   const ib = useIbkrTotals(account, refreshTick);
   const [pane, setPane] = useState<"grid" | "accounts" | "vega">("grid");
@@ -64,6 +65,7 @@ export default function BookMoveView() {
           <Knob label="IV shift" tip={`${SHIFT_TIP} The what-if grid below moves every option by the full amount.`} v={dv} set={setDv} min={-10} max={20} fmt={(v) => `${v > 0 ? "+" : ""}${v} pts`} />
           <Knob label="Range" v={range} set={setRange} min={3} max={25} fmt={(v) => `±${v}%`} />
           <Knob label="What-if horizon" v={horizon} set={setHorizon} min={1} max={10} fmt={(v) => `${v} day${v > 1 ? "s" : ""}`} />
+          <FollowPick on={follow} set={setFollow} />
         </div>
       </Panel>
       <State m={data} err={err} />

@@ -227,7 +227,7 @@ def _greek_lines(x: dict, idx: list[int]) -> dict | None:
     legs, at = t.get("legs") or [], [lv[i] for i in idx if i < len(lv)][::2]
     if x.get("status") != "ok" or not legs or len(at) < 2 or not t.get("spot") or not x.get("at") or any(lg.get("vol") is None or not lg.get("exp_at") for lg in legs):
         return None
-    got = greeklines.lines([{**pick(lg, "qty", "strike", "right", "vol"), "exp_at": datetime.fromisoformat(lg["exp_at"])} for lg in legs], at, t["spot"], [0], datetime.fromisoformat(x["at"]))[0]
+    got = greeklines.lines([{**pick(lg, "qty", "strike", "right", "vol"), "exp_at": datetime.fromisoformat(lg["exp_at"]), **({"from": t["spot"]} if x.get("follow") else {})} for lg in legs], at, t["spot"], [0], datetime.fromisoformat(x["at"]))[0]
     return {"levels": [rnd(v) for v in at], **{k: [float(f"{v:.3g}") for v in got[k]] for k in (*greeklines.NAMES, *SECOND)}}
 
 
@@ -251,7 +251,7 @@ def _trades(raw):
             "unquoted": len(t.get("unquoted") or []),
             "legs": [pick(lg, "qty", "strike", "right", "expiry", "mid", "open_price", "price_src") for lg in (t.get("legs") or [])[:12]],
             "greeks": {**pick(x.get("greeks"), "delta", "gamma", "theta", "vega", "dollar_delta_1pct"), **slim(pick(x.get("greeks"), *SECOND, "by_expiry"))},
-            "sd": rnd(x.get("sd")), "greek_lines": _greek_lines(x, idx),
+            "sd": rnd(x.get("sd")), "follow": x.get("follow"), "greek_lines": _greek_lines(x, idx),
             "xs": [rnd(x["xs"][i]) for i in idx], "levels": [rnd((x.get("levels") or [None] * (i + 1))[i]) for i in idx],
             "view": [rnd(v) for v in x.get("view") or []] or None,
             "steps": [{"label": s.get("label"), "days": s.get("days"), "ys": cut(s.get("ys") or [])}

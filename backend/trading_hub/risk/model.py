@@ -13,6 +13,8 @@ from trading_hub.core import calendar as nyse
 from trading_hub.core import clock
 from trading_hub.core.pricing import bs_price
 
+from . import volmove
+
 MULT = 100
 YEAR_S = 365 * 86400.0
 DAY = timedelta(days=1)
@@ -180,9 +182,9 @@ def let_go(legs: list[dict], at0: float, at: datetime) -> float:
 
 
 def reach(left_s: float) -> float:
-    """How much of a change in 30-day volatility an option with `left_s` seconds to go feels: all of it up to 30 days, then less by the
-    square root of time (120 days: half). A rule of thumb, not measured."""
-    return min(1.0, math.sqrt(REF_DAYS * 86400 / max(left_s, 86400)))
+    """`weight` of an option with `left_s` seconds to go."""
+    x = REF_DAYS * 86400 / max(left_s, 86400)
+    return x ** (1 / 2 if x <= 1 else 1 / 3)
 
 
 def weight(exp_at: datetime, at: datetime) -> float:
@@ -190,8 +192,23 @@ def weight(exp_at: datetime, at: datetime) -> float:
     From 30 days up the square root of 30 over the days left, as Ron Bertino weights vega. Under 30 days his rule gives too much, so there it
     is the cube root: on the hub's 51 recorded days (Oct to Dec 2026, SPX) 7 days moved 1.6 times and 14 days 1.3 times, the rule says 2.1 and
     1.5, the cube root 1.6 and 1.3. Fitted on those few days, so heuristic; RUT past 60 days moved less. No option counts as nearer than a day."""
-    x = REF_DAYS * 86400 / max(exp_at.timestamp() - at.timestamp(), 86400)
-    return x ** (1 / 2 if x <= 1 else 1 / 3)
+    return reach(exp_at.timestamp() - at.timestamp())
+
+
+def follow(legs: list[dict], underlying: str | None, spot: float) -> list[dict]:
+    """The legs with volatility that moves with the price, as measured on the index (`volmove.usual`): up as it falls, down as it rises. Only
+    for the indexes that were measured; any other legs come back as they are."""
+    return [{**lg, "from": float(spot)} for lg in legs] if underlying in volmove.MEASURED else legs
+
+
+def held(legs: list[dict]) -> list[dict]:
+    """The legs with their volatility standing still again: a Greek is what one thing does while the others are held."""
+    return [{k: v for k, v in lg.items() if k != "from"} for lg in legs]
+
+
+def vol_at(lg: dict, spot, at: datetime):
+    """A leg's volatility with the price at `spot` (one or an array) on `at`: its own, unless `follow` tied it to the price."""
+    return lg["vol"] if lg.get("from") is None else lg["vol"] + volmove.usual(spot / lg["from"] - 1) * weight(lg["exp_at"], at)
 
 
 def shifted(legs: list[dict], dv: float, now: datetime) -> list[dict]:
@@ -215,7 +232,7 @@ def value(t: dict, spot: float, at: datetime, dv: float = 0.0, legs: list | None
     clock in Python, which is an hour off across a DST change (an October `at`, a November expiry)."""
     # from: od web/risk.js:50 (value) == od desk/risk.py:446 (_value)
     return sum(lg["qty"] * MULT * bs_price(spot, lg["strike"], max(0.0, (lg["exp_at"].timestamp() - at.timestamp()) / YEAR_S),
-                                           0.0, 0.0, max(0.01, lg["vol"] + dv), lg["right"])
+                                           0.0, 0.0, max(0.01, float(vol_at(lg, spot, at)) + dv), lg["right"])
                for lg in (legs or t["legs"]))
 
 
@@ -230,6 +247,7 @@ def greeks(t: dict, now: datetime) -> dict:
     # from: od web/risk.js:54
     from .greeklines import at_spot      # second degree and weighted vega (C20); it is built on this module
     s, h = t["spot"], t["spot"] * 0.001
+    t = {**t, "legs": held(t["legs"])}
     v0, up, dn = value(t, s, now), value(t, s + h, now), value(t, s - h, now)
     return {"delta": (up - dn) / (2 * h), "gamma": (up - 2 * v0 + dn) / (h * h),
             "theta": value(t, s, now + DAY) - v0, "vega": value(t, s, now, 0.01) - v0,
