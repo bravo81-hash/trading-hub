@@ -8,7 +8,7 @@ from __future__ import annotations
 import math
 from datetime import datetime, timedelta
 
-from .model import DAY, YEAR_S, greeks, ok, pnl_at, prep, shift_by_expiry, shifted, value
+from .model import DAY, YEAR_S, greeks, ok, pnl_at, prep, shift_by_expiry, shifted, spread, value
 
 N_POINTS = 81  # from: od web/risk.js:530
 IN_VIEW, OUTSIDE = 141, 18          # points of a graph he can zoom: inside its opening view, and on each side of it
@@ -124,7 +124,7 @@ def trade_graph(trade: dict, now: datetime, days: float = 0, dv: float = 0.0, rn
             "worst": {k: _worst(c[k], xs, within) for k in ("today", "dated", "expiry")},
             "at": min(now + timedelta(days=days), t["first_exp"]).isoformat(),
             **({"vol_shift": shift_by_expiry(t["legs"], dv, now)} if term and dv else {}),
-            "greeks": greeks(u if term else t, now), "trade": _public(t, now)}
+            "greeks": greeks(u if term else t, now), "sd": spread(t["legs"], t["spot"], t["first_exp"], now), "trade": _public(t, now)}
 
 
 def _public(t: dict, now: datetime) -> dict:
@@ -164,9 +164,18 @@ def book_move(trades: list[dict], now: datetime, days: float = 0, dv: float = 0.
             "day_chg": sum(t["day_chg"] for t in T) if T and all(ok(t["day_chg"]) for t in T) else None,
             "day_chg_missing": sum(1 for t in T if not ok(t["day_chg"])),
             "delta_1pct": sum(g["dollar_delta_1pct"] * t["beta"] for g, t in zip(G, T)),
-            "theta": sum(g["theta"] for g in G), "vega": sum(g["vega"] for g in G),
+            "theta": sum(g["theta"] for g in G), "vega": sum(g["vega"] for g in G), "wvega": sum(g["wvega"] for g in G), "vega_by_expiry": _by_expiry(G),
             "worst": {"pnl": total["dated"][worst_i], "move": xs[worst_i]} if T else None,
             "skipped": skipped}
+
+
+def _by_expiry(G: list[dict]) -> list[dict]:  # noqa: N803
+    """Every trade's vega per expiry, added up by date: raw, and weighted to 30 days. An AM and a PM expiry of one day are one date."""
+    out: dict[str, dict] = {}
+    for r in (x for g in G for x in g["by_expiry"]):
+        o = out.setdefault(r["expiry"], {**r, "vega": 0.0, "wvega": 0.0})
+        o["vega"], o["wvega"] = o["vega"] + r["vega"], o["wvega"] + r["wvega"]
+    return [out[k] for k in sorted(out)]
 
 
 def _book(trades: list[dict], now: datetime, account: str | None = None,

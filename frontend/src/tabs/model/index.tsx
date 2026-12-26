@@ -1,6 +1,7 @@
 // Ideas › Modeler (24 Dec 2026, Bhavik: "input a ticker and it would fetch right info from TWS and show risk profile … compare with
 // different scenario or trade structure … then stage it … for existing trades compare existing, modeled, combined … like OptionNet
 // Explorer"). Prices and figures come from api/modeler.py. Nothing here places an order: Stage makes a ticket, he transmits in TWS.
+import { WEIGHTED } from "../risk/trades/greeks";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { postJSON } from "../../ui/api";
 import { Banner, ITabs, Missing, Tag } from "../../ui/components";
@@ -257,7 +258,7 @@ const LINES: Line[] = [
   { label: "If flat", tip: "The result at the first expiry with the price where it is now", of: (x) => x.flat, show: (x) => <span className={signClass(x.flat)}>{usd(x.flat)}</span>, good: "up" },
   { label: "Theta, a day", tip: "What one day passing earns (+) or costs (−) now", of: (x) => x.greeks.theta, show: (x) => <span className={signClass(x.greeks.theta)}>{usd(x.greeks.theta)}</span>, good: "up" },
   { label: "If it rises 1%", tip: "What a 1% rise makes or costs today. A 1% fall does about the opposite", of: () => null, show: (x) => <span className={signClass(x.greeks.dollar_delta_1pct)}>{usd(x.greeks.dollar_delta_1pct)}</span>, good: null },
-  { label: "Vega, +1 pt", tip: "Vega: what one point more volatility makes or costs", of: () => null, show: (x) => <span className={signClass(x.greeks.vega)}>{usd(x.greeks.vega)}</span>, good: null },
+  { label: "Vega, +1 pt", tip: `Vega: what one point more volatility makes or costs, and in brackets weighted. ${WEIGHTED}`, of: () => null, show: (x) => <><span className={signClass(x.greeks.vega)}>{usd(x.greeks.vega)}</span>{x.greeks.wvega != null && <span className="muted"> ({usd(x.greeks.wvega)})</span>}</>, good: null },
   { label: "Spread cost", tip: "What buying at the ask and selling at the bid costs against the mid. A limit order at the mid tries to save it", of: (x) => x.fill?.slip, show: (x) => (x.fill?.slip == null ? "—" : `$${num(x.fill.slip)}`), good: "down" },
 ];
 const usdAbs = (x: Facts) => `$${num(Math.abs(cost(x) ?? 0))}`;

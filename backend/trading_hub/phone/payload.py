@@ -8,7 +8,9 @@ from datetime import UTC, datetime
 from typing import Any
 
 from trading_hub.core import clock
+from trading_hub.risk import greeklines
 from trading_hub.risk.graph import thin
+from trading_hub.risk.greeklines import SECOND
 
 log = logging.getLogger(__name__)
 SCHEMA = 1
@@ -218,6 +220,17 @@ def _ideas(a: dict) -> dict | None:
             "ideas": [{**pick(i, "key", "name", "say", "when", "net", "tag", "why"), "legs": [pick(x, *LEG) for x in i.get("legs") or []], "after": curve(i.get("after"))} for i in a.get("ideas") or []]}
 
 
+def _greek_lines(x: dict, idx: list[int]) -> dict | None:
+    """Today's Greeks over the price, at every other price of the graph and in three figures: the phone draws one at a time. None when an
+    option has no volatility, as on the PC."""
+    t, lv = x.get("trade") or {}, x.get("levels") or []
+    legs, at = t.get("legs") or [], [lv[i] for i in idx if i < len(lv)][::2]
+    if x.get("status") != "ok" or not legs or len(at) < 2 or not t.get("spot") or not x.get("at") or any(lg.get("vol") is None or not lg.get("exp_at") for lg in legs):
+        return None
+    got = greeklines.lines([{**pick(lg, "qty", "strike", "right", "vol"), "exp_at": datetime.fromisoformat(lg["exp_at"])} for lg in legs], at, t["spot"], [0], datetime.fromisoformat(x["at"]))[0]
+    return {"levels": [rnd(v) for v in at], **{k: [float(f"{v:.3g}") for v in got[k]] for k in (*greeklines.NAMES, *SECOND)}}
+
+
 def _trades(raw):
     whole = {str(p.get("id")): p for p in ok(raw, "plan").get("trades") or [] if isinstance(p, dict)}
     odds, told, ahead = (ok(raw, k).get("trades") or {} for k in ("plan/odds", "story/open", "ahead"))
@@ -237,7 +250,8 @@ def _trades(raw):
                    "day_chg", "day_pct", "entered", "dit_now", "entry_dte", "first_exp", "basis", "marked", "per_day"),
             "unquoted": len(t.get("unquoted") or []),
             "legs": [pick(lg, "qty", "strike", "right", "expiry", "mid", "open_price", "price_src") for lg in (t.get("legs") or [])[:12]],
-            "greeks": pick(x.get("greeks"), "delta", "gamma", "theta", "vega", "dollar_delta_1pct"),
+            "greeks": {**pick(x.get("greeks"), "delta", "gamma", "theta", "vega", "dollar_delta_1pct"), **slim(pick(x.get("greeks"), *SECOND, "by_expiry"))},
+            "sd": rnd(x.get("sd")), "greek_lines": _greek_lines(x, idx),
             "xs": [rnd(x["xs"][i]) for i in idx], "levels": [rnd((x.get("levels") or [None] * (i + 1))[i]) for i in idx],
             "view": [rnd(v) for v in x.get("view") or []] or None,
             "steps": [{"label": s.get("label"), "days": s.get("days"), "ys": cut(s.get("ys") or [])}
@@ -275,7 +289,7 @@ def _book(raw):
     # `total.dated` is the curve on the asked date, and the plain route asks for today: the second line needs its own request
     wk = ok(raw, "risk/book?days=7").get("total") or {}
     return {"week": {"days": 7, "dated": slim(wk.get("dated"))} if wk.get("dated") else None,
-            **pick(b, "xs", "pnl_now", "delta_1pct", "theta", "vega", "worst", "n_trades", "as_of", "source", "model"),
+            **pick(b, "xs", "pnl_now", "delta_1pct", "theta", "vega", "wvega", "worst", "n_trades", "as_of", "source", "model"), "vega_by_expiry": slim(b.get("vega_by_expiry")),
             "total": slim(b.get("total")), "accounts": slim(b.get("accounts")),
             "what_if": pick(wi, "status", "sd_pct", "horizon_days", "vix", "spx", "sds", "spx_levels", "ivs", "grid", "accounts")}
 

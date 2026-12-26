@@ -185,6 +185,15 @@ def reach(left_s: float) -> float:
     return min(1.0, math.sqrt(REF_DAYS * 86400 / max(left_s, 86400)))
 
 
+def weight(exp_at: datetime, at: datetime) -> float:
+    """How many points an expiry's volatility moves when 30-day volatility moves one: the one set of weights behind weighted vega (C20).
+    From 30 days up the square root of 30 over the days left, as Ron Bertino weights vega. Under 30 days his rule gives too much, so there it
+    is the cube root: on the hub's 51 recorded days (Oct to Dec 2026, SPX) 7 days moved 1.6 times and 14 days 1.3 times, the rule says 2.1 and
+    1.5, the cube root 1.6 and 1.3. Fitted on those few days, so heuristic; RUT past 60 days moved less. No option counts as nearer than a day."""
+    x = REF_DAYS * 86400 / max(exp_at.timestamp() - at.timestamp(), 86400)
+    return x ** (1 / 2 if x <= 1 else 1 / 3)
+
+
 def shifted(legs: list[dict], dv: float, now: datetime) -> list[dict]:
     """The legs with their volatility moved by `dv` points of 30-day volatility, each by its own `reach`."""
     return [{**lg, "vol": max(0.01, lg["vol"] + dv * reach(lg["exp_at"].timestamp() - now.timestamp()))} for lg in legs] if dv else legs
@@ -219,11 +228,19 @@ def pnl_at(t: dict, spot: float, at: datetime, dv: float = 0.0) -> float:
 def greeks(t: dict, now: datetime) -> dict:
     """Book-style Greeks of one trade by finite differences (US$): per point, per day, per vol point."""
     # from: od web/risk.js:54
+    from .greeklines import at_spot      # second degree and weighted vega (C20); it is built on this module
     s, h = t["spot"], t["spot"] * 0.001
     v0, up, dn = value(t, s, now), value(t, s + h, now), value(t, s - h, now)
     return {"delta": (up - dn) / (2 * h), "gamma": (up - 2 * v0 + dn) / (h * h),
             "theta": value(t, s, now + DAY) - v0, "vega": value(t, s, now, 0.01) - v0,
-            "dollar_delta_1pct": (up - dn) / (2 * h) * s * 0.01}
+            "dollar_delta_1pct": (up - dn) / (2 * h) * s * 0.01, **at_spot(t["legs"], s, now)}
+
+
+def spread(t_legs: list[dict], spot: float, end: datetime, now: datetime) -> float | None:
+    """One standard deviation of the price by `end`, in points, from the volatility of the options that expire then, nearest the price."""
+    legs = [lg for lg in t_legs if lg["exp_at"] == end] or t_legs
+    left = end.timestamp() - now.timestamp()
+    return spot * min(legs, key=lambda lg: abs(lg["strike"] - spot))["vol"] * math.sqrt(left / YEAR_S) if legs and left > 0 else None
 
 
 def utcnow() -> datetime:

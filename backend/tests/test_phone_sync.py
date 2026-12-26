@@ -4,6 +4,7 @@ import json
 import pytest
 
 from trading_hub.phone import crypt, payload, service
+from trading_hub.risk import greeklines
 
 
 @pytest.fixture
@@ -63,6 +64,22 @@ def test_shape_picks_fields_never_the_token():
     assert len(t["xs"]) == 41 and len(t["steps"][0]["ys"]) == 41 and t["xs"][-1] == pytest.approx(0.4)
     assert t["plan"] == {"label": "Take profit", "tp": 7, "stop": -10} and t["unquoted"] == 1
     assert d["missing"]["review/journal"].startswith("HTTP 500")  # missing stays missing
+
+
+def test_the_phone_gets_the_second_degree_greeks_and_todays_lines():
+    from datetime import datetime, timedelta
+
+    from trading_hub.risk import graph
+    now = datetime.fromisoformat("2026-12-18T15:00:00-05:00")
+    leg = lambda q, days: {"qty": q, "strike": 6700.0, "right": "P", "expiry": (now + timedelta(days=days)).date().isoformat(), "open_price": 50.0, "mark": {"mid": 60.0, "iv": .18}}  # noqa: E731
+    g = graph.trade_graph({"id": "MGN:9", "name": "cal", "account": "MGN", "underlying": "SPX", "strategy": "TE", "spot": 6700.0, "legs": [leg(-1, 28), leg(1, 91)]}, now, rng=None)
+    t = payload.shape({"risk/trades": {"trades": [g]}, "risk/book": {"wvega": 12.345678, "vega_by_expiry": g["greeks"]["by_expiry"]}})
+    x, lines = t["trades"][0], t["trades"][0]["greek_lines"]
+    assert x["greeks"]["wvega"] == payload.rnd(g["greeks"]["wvega"]) and len(x["greeks"]["by_expiry"]) == 2 and x["sd"] > 0
+    assert 20 < len(lines["levels"]) == len(lines["wvega"]) < 35 and set(lines) == {"levels", "delta", "gamma", "theta", "vega", *greeklines.SECOND}
+    assert t["book"]["wvega"] == 12.35 and len(t["book"]["vega_by_expiry"]) == 2
+    del g["trade"]["legs"][0]["vol"]
+    assert payload.shape({"risk/trades": {"trades": [g]}})["trades"][0]["greek_lines"] is None      # not guessed
 
 
 def test_store_note_refuses_unknown_kinds():

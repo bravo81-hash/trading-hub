@@ -20,7 +20,7 @@ export type Opened = { status: "ok"; demo: boolean; head: Head; menu: MenuItem[]
 export type Facts = {
   max_gain: number | null; max_loss: number | null; breakevens: number[]; estimated: boolean; pop: number; p_worst: number | null; end: string; dte: number; iv: number; em: number; flat: number;
   capital: number | null; capital_how: string; roc: number | null; roc_month: number | null; fill?: { mid: number; natural: number | null; slip: number | null };
-  greeks: { delta: number; gamma: number; theta: number; vega: number; dollar_delta_1pct: number };
+  greeks: { delta: number; gamma: number; theta: number; vega: number; dollar_delta_1pct: number; wvega?: number };
 };
 export type Order = { mode: "new" | "close" | "roll" | "two"; off: Leg[]; on: Leg[]; why: string | null };
 export type PnlTable = { moves: number[]; prices: number[]; dates: string[]; days: (number | null)[]; cells: number[][] };
