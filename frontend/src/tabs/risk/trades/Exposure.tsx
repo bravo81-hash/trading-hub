@@ -18,7 +18,7 @@ import { zeroLine } from "./TradeGraph";
 const FULL = { flex: "1 1 0", height: "auto", minHeight: 0 } as const;
 export const usd = (v: number) => { const a = Math.abs(v); return `$${a >= 1e6 ? `${(a / 1e6).toFixed(2)}M` : a >= 1000 ? `${(a / 1000).toFixed(a >= 10000 ? 0 : 1)}k` : a.toFixed(0)}`; };
 const axis = (v: number) => (v < 0 ? "−" : "") + usd(v), side = (v: number) => (Math.abs(v) < 1 ? "flat" : v > 0 ? "long" : "short");
-const HOW = "What the book acts like: US$ of the S&P 500 that would gain or lose the same on a small move. Every option is repriced at each step with the volatility that usually comes with that move, the same model as the Stress test. "
+const HOW = "What the book acts like: US$ of the S&P 500 that would gain or lose the same on a small move. Every option is repriced at each step with the volatility change measured for that move, the same model as the Stress test. "
   + "This is the price move alone, with volatility standing still from that point; in the Profit or loss graph volatility keeps moving, so short options lose a little faster there than this says. "
   + "Stocks count by their own beta to SPX over the last year, RUT 1.2 times. Shares, index futures and options the ONE report doesn't have yet are in it.";
 const TONE = { well: "--blue", partly: "--teal", hardly: "--amber", unknown: "--dim" } as const;

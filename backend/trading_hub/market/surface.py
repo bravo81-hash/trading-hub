@@ -302,7 +302,7 @@ def latest_snapshot(store, symbol):  # from: OD desk/analytics.py:124
 def missed_sessions(store, now: datetime | None = None, limit: int = 30) -> list[str]:
     """Trading days since the first recording with no snapshot for some symbol, once that day's window (to 15 minutes
     after the close) has passed: the recorder runs only while the hub and TWS are up, so a day the PC was off is missed for good."""
-    rows = store.query("SELECT date, symbol FROM snaps")
+    rows = store.query("SELECT date, symbol FROM snaps WHERE COALESCE(note, '') != 'options-desk'")   # days brought in from the old app aren't this recorder's
     if not rows:
         return []
     have: dict[str, set] = {}

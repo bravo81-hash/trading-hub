@@ -498,9 +498,9 @@ def _stress(raw):
     """The whole book at each move and volatility change, per trade so the phone can add up an account; and the past days."""
     s, p = ok(raw, "risk/stress"), ok(raw, "risk/stress/past")
     day = ("date", "label", "move", "vix", "pnl", "by")
-    past = {**pick(p, "n", "from", "to", "in20", "in100", "tail", "lost", "median", "nav", "n_trades"), "hist": p.get("hist"), "worst": [pick(x, *day) for x in (p.get("worst") or [])[:8]],
+    past = {**pick(p, "n", "from", "to", "in20", "in100", "tail", "lost", "median", "nav", "n_trades", "crash"), "hist": p.get("hist"), "worst": [pick(x, *day) for x in (p.get("worst") or [])[:8]],
             "named": [pick(x, *day) for x in p.get("named") or []]} if p.get("status") == "ok" else {"why": p.get("why")}
-    return {**pick(s, "why", "moves", "ivs", "usual", "navs", "beta_guessed"), "trades": [{**pick(t, "id", "name", "account", "underlying", "soft"), "cells": t.get("cells")} for t in s.get("trades") or []],
+    return {**pick(s, "why", "moves", "rows", "measured_to", "navs", "beta_guessed"), "trades": [{**pick(t, "id", "name", "account", "underlying", "soft"), "cells": t.get("cells")} for t in s.get("trades") or []],
             "skipped": [pick(x, "name", "account", "why") for x in s.get("skipped") or []], "past": past}
 
 

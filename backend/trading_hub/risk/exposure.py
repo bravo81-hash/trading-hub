@@ -1,7 +1,7 @@
 """C19 how long or short the book is, and what would balance it (25 Dec 2026, Bhavik: "I'd like to know my exposure for short or long side
 so if and when there triggers, I can use es or mes futures or spy stocks to hedge").
 
-One set of numbers with the stress test: the same `stress.Book`, the same betas, the same usual volatility for a move, so a loss here
+One set of numbers with the stress test: the same `stress.Book`, the same betas, the same measured volatility for a move (volmove.usual), so a loss here
 is the loss there. Exposure is in US$ per 1% of the S&P. It is given at every move, not only now: a book of short puts gets longer as
 the market falls, so a hedge that balances it today is too small 5% lower.
 
@@ -17,7 +17,7 @@ import numpy as np
 from trading_hub.core import calendar as nyse
 from trading_hub.core import clock, smsf
 
-from . import stress
+from . import stress, volmove
 from .limits import navs_usd
 from .model import RUT_BETA, normalise, ok
 
@@ -32,15 +32,10 @@ LEVEL = 1.5                                   # judgement, not tested
 LEVEL_KEY = "hedge_level"
 
 
-def usual_dv(moves: np.ndarray) -> np.ndarray:
-    """The volatility change (a fraction) that comes with each SPX move: the stress test's own steps, joined by straight lines."""
-    return np.interp(moves, np.array(stress.MOVES) / 100, np.array([stress.IVS[i] for i in stress.usual_iv()]) / 100)
-
-
 def _lines(b: stress.Book) -> tuple[np.ndarray, np.ndarray]:
     """(P&L, US$ per 1% of the S&P) at every step, one column per holding."""
     m = np.array(STEPS) / 100
-    dv = usual_dv(m)
+    dv = volmove.usual(b.index_moves(m))
     return b.change(m, dv=dv), (b.change(m + STEP, dv=dv) - b.change(m - STEP, dv=dv)) / (2 * STEP) / 100
 
 

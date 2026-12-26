@@ -2,7 +2,7 @@
 // where every limit stands. View only; the sums are the PC's own (stressSum.ts, limitRules.ts).
 import { useMemo, useState } from "react";
 import { MAIN, OLD, stands, trying, using, valueOf, type Each, type Row, type State, type Use } from "../tabs/risk/trades/limitRules";
-import { makers, navOf, signed, total, type PastRow, type StressTrade } from "../tabs/risk/trades/stressSum";
+import { CRASH, makers, navOf, rowName, signed, total, USUAL, volWords, type PastRow, type StressTrade, type VolRow } from "../tabs/risk/trades/stressSum";
 import { sh } from "../tabs/plan/Parts";
 import { num, pct, pnl0, signClass } from "../ui/fmt";
 import { emptyText } from "./asof";
@@ -24,23 +24,23 @@ function Who({ rows, empty = "No trade changes by a dollar here." }: { rows: Mad
 }
 
 export function Stress({ d, wide }: { d: J; wide: boolean }) {
-  const s = obj(d.stress), all: StressTrade[] = arr(s.trades), moves: number[] = arr(s.moves), ivs: number[] = arr(s.ivs), usual: number[] = arr(s.usual);
+  const s = obj(d.stress), all: StressTrade[] = arr(s.trades), moves: number[] = arr(s.moves), rows: VolRow[] = arr(s.rows);
   const [acct, setAcct] = useState("All"), [at, setAt] = useState<[number, number] | null>(null);
   const accts = ["All", ...new Set(all.map((t) => t.account))], mine = useMemo(() => all.filter((t) => acct === "All" || t.account === acct), [d, acct]);   // eslint-disable-line react-hooks/exhaustive-deps
-  if (!all.length) return <Card title="Stress test" grow><div className="pempty">{s.why ?? emptyText(d, "risk/stress", "Not in the PC's copy yet.")}</div></Card>;
-  const cells = total(mine, ivs.length, moves.length), nav = navOf(obj(s.navs), mine.map((t) => t.account)), full = Math.max(1, ...cells.flat().map(Math.abs));
-  const [i, j] = at ?? [usual[moves.indexOf(-10)], moves.indexOf(-10)], left = arr(s.skipped).filter((x) => acct === "All" || x.account === acct);
-  const tile = (m: number) => { const x = moves.indexOf(m), v = cells[usual[x]][x]; return <Stat key={m} k={`SPX ${signed(m, "%")}`} v={pnl0(v)} cls={signClass(v)} sub={nav ? `${pct((100 * v) / nav, true)} NAV` : `volatility ${signed(ivs[usual[x]])}`} />; };
+  if (!all.length || !rows.length) return <Card title="Stress test" grow><div className="pempty">{s.why ?? emptyText(d, "risk/stress", "Not in the PC's copy yet.")}</div></Card>;
+  const cells = total(mine, rows.length, moves.length), nav = navOf(obj(s.navs), mine.map((t) => t.account)), full = Math.max(1, ...cells.flat().map(Math.abs));
+  const [i, j] = at ?? [USUAL, moves.indexOf(-10)], left = arr(s.skipped).filter((x) => acct === "All" || x.account === acct);
+  const tile = (m: number) => { const x = moves.indexOf(m), v = cells[USUAL][x], c = cells[CRASH][x]; return <Stat key={m} k={`SPX ${signed(m, "%")}`} v={pnl0(v)} cls={signClass(v)} sub={m < 0 ? `crash ${k(c)}` : nav ? `${pct((100 * v) / nav, true)} NAV` : volWords(rows[USUAL], x)} />; };
   const grid = (
     <Card title="Market move × volatility" right={<span className="dim">volatility points</span>} grow className="stg">
-      <table className="heatp num"><thead><tr><th />{ivs.map((v) => <th key={v}>{v ? signed(v) : "same"}</th>)}</tr></thead>
-        <tbody>{moves.map((m, x) => <tr key={m}><th>{m ? signed(m, "%") : "0%"}</th>{ivs.map((_, y) => { const v = cells[y][x], w = Math.round(8 + 44 * Math.sqrt(Math.abs(v) / full));
-          return <td key={y}><button className={`${usual[x] === y ? "usual " : ""}${y === i && x === j ? "on" : ""}`} style={{ background: Math.abs(v) < 1 ? undefined : `color-mix(in srgb, var(${v > 0 ? "--green" : "--red"}) ${w}%, transparent)` }} onClick={() => setAt([y, x])}>{k(v)}</button></td>; })}</tr>)}</tbody></table>
+      <table className="heatp num"><thead><tr><th />{rows.map((r, y) => <th key={y}>{r.key === "usual" ? "meas." : r.key === "crash" ? "crash" : r.iv ? signed(r.iv) : "same"}</th>)}</tr></thead>
+        <tbody>{moves.map((m, x) => <tr key={m}><th>{m ? signed(m, "%") : "0%"}</th>{rows.map((_, y) => { const v = cells[y][x], w = Math.round(8 + 44 * Math.sqrt(Math.abs(v) / full));
+          return <td key={y}><button className={`${y === USUAL ? "usual " : ""}${y === i && x === j ? "on" : ""}`} style={{ background: Math.abs(v) < 1 ? undefined : `color-mix(in srgb, var(${v > 0 ? "--green" : "--red"}) ${w}%, transparent)` }} onClick={() => setAt([y, x])}>{k(v)}</button></td>; })}</tr>)}</tbody></table>
     </Card>);
   const who = (
-    <Card title={`SPX ${signed(moves[j], "%") || "0%"}, volatility ${ivs[i] ? signed(ivs[i]) : "unchanged"}`} right={<b className={`num ${signClass(cells[i][j])}`}>{pnl0(cells[i][j])}</b>} grow>
+    <Card title={`SPX ${signed(moves[j], "%") || "0%"}, ${rows[i].key === "iv" ? "" : `${rowName(rows[i]).toLowerCase()}, `}${volWords(rows[i], j)}`} right={<b className={`num ${signClass(cells[i][j])}`}>{pnl0(cells[i][j])}</b>} grow>
       <Who rows={makers(mine, i, j, 40).map((x) => ({ id: x.t.id, name: x.t.name, v: x.v }))} /></Card>);
-  const note = <div className="dim tiny">A model. The outlined cell is the volatility that usually comes with the move.{(() => { const n = mine.filter((t) => t.soft).length; return n ? ` ${n} trade${n > 1 ? "s" : ""} partly guessed: no live price or volatility.` : ""; })()}{left.length ? ` ${left.length} trade${left.length > 1 ? "s" : ""} without a price left out.` : ""}{arr(s.beta_guessed).length ? ` ${arr(s.beta_guessed).join(", ")} move one for one with SPX.` : ""}</div>;
+  const note = <div className="dim tiny">A model. Meas.: volatility as options really moved on 50 recorded days (falls up to 4.5%). Crash: more than twice that.{(() => { const n = mine.filter((t) => t.soft).length; return n ? ` ${n} trade${n > 1 ? "s" : ""} partly guessed: no live price or volatility.` : ""; })()}{left.length ? ` ${left.length} trade${left.length > 1 ? "s" : ""} without a price left out.` : ""}{arr(s.beta_guessed).length ? ` ${arr(s.beta_guessed).join(", ")} move one for one with SPX.` : ""}</div>;
   const head = <><Pills value={acct} on={setAcct} options={accts.map((a) => ({ id: a, label: a }))} /><Card><div className="stats4">{[-20, -10, -5, 5].filter((m) => moves.includes(m)).map(tile)}</div></Card></>;
   return wide ? <div className="grid2"><div className="col fill">{head}{grid}</div><div className="col fill">{who}{note}</div></div> : <div className="col fill">{head}{grid}{who}{note}</div>;
 }
@@ -57,7 +57,7 @@ export function PastDays({ d, wide }: { d: J; wide: boolean }) {
   if (!rows.length) return <Card title="Past market days" grow><div className="pempty">{p.why ?? emptyText(d, "risk/stress/past", "Not in the PC's copy yet.")}</div></Card>;
   const share = (v: number) => (p.nav ? `${pct((100 * v) / p.nav, true)} NAV` : undefined);
   const tiles = <Card><div className="stats4">
-    <Stat k="1 day in 20" v={pnl0(p.in20)} cls={signClass(p.in20)} sub="or worse" /><Stat k="1 day in 100" v={pnl0(p.in100)} cls={signClass(p.in100)} sub={share(p.in100)} />
+    <Stat k="1 day in 20" v={pnl0(p.in20)} cls={signClass(p.in20)} sub={p.crash ? `crash ${k(p.crash.in20)}` : "or worse"} /><Stat k="1 day in 100" v={pnl0(p.in100)} cls={signClass(p.in100)} sub={p.crash ? `crash ${k(p.crash.in100)}` : share(p.in100)} />
     <Stat k="Worst day" v={pnl0(arr(p.worst)[0]?.pnl)} cls="dn" sub={arr(p.worst)[0] ? `${sh(arr(p.worst)[0].date)} ${arr(p.worst)[0].date.slice(0, 4)}` : undefined} /><Stat k="Losing days" v={pct(100 * p.lost, false, 0)} sub={`of ${num(p.n)}`} /></div></Card>;
   const chart = <Card title={`Every day since ${String(p.from ?? "").slice(0, 4)}, on today's trades`} right={<span className="dim">log scale</span>} grow><Chart option={option} /></Card>;
   const list = (
@@ -65,7 +65,7 @@ export function PastDays({ d, wide }: { d: J; wide: boolean }) {
       <Paged items={rows} rowH={34} gap={3} render={(r, i) => (
         <div key={r.date} role="button" className={`pastr num${r === cur ? " on" : ""}`} onClick={() => setAt(i)}><span>{sh(r.date)} {r.date.slice(0, 4)}</span><b>{r.label ?? ""}</b><em>{pct(r.move, true)}</em><b className={signClass(r.pnl)}>{pnl0(r.pnl)}</b></div>)} /></Card>);
   const who = cur && <Card title={`${cur.label ?? sh(cur.date)}: SPX ${pct(cur.move, true)}, VIX ${num(cur.vix[0], 0)} to ${num(cur.vix[1], 0)}`} right={<b className={`num ${signClass(cur.pnl)}`}>{pnl0(cur.pnl)}</b>} grow><Who rows={cur.by.map((x) => ({ id: x.id, name: x.name, v: x.pnl }))} /></Card>;
-  const note = <div className="dim tiny">What the past would do to this book, by the model. It doesn't say how likely it is to come back.</div>;
+  const note = <div className="dim tiny">What the past would do to this book, by the model, with volatility moving as measured. Crash: every option takes the VIX's whole change. It doesn't say how likely it is to come back.</div>;
   return wide ? <div className="grid2"><div className="col fill">{tiles}{chart}{note}</div><div className="col fill">{list}{who}</div></div> : <div className="col fill">{tiles}{chart}{list}{who}{note}</div>;
 }
 
