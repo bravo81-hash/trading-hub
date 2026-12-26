@@ -240,7 +240,7 @@ def calendar(store: Store, alias, g: dict, today: date | None = None) -> dict:
 
     {today, currency: {account: "AUD"}, closed: [weekday holidays], days: [{d, spx, a: {account: {p, n, b, f, s}}, t: {account: [[symbol, pnl]]}}]}
 
-    spx = the S&P's move since the captured day before, in percent. p = P&L, n = closing net value, b = net value the day started from (after deposits), f = deposits, s = the earlier session p counts
+    spx = the S&P's move since the captured session before, in percent; None on a holiday IBKR has a net value for. p = P&L, n = closing net value, b = net value the day started from (after deposits), f = deposits, s = the earlier session p counts
     from when sessions in between were not captured. t = what each ticker made, from the day the hub began to keep it.
     """
     today = today or clock.us_date()
@@ -262,6 +262,8 @@ def calendar(store: Store, alias, g: dict, today: date | None = None) -> dict:
         px = {r["date"]: r["c"] for r in store.q("SELECT date, c FROM bars_daily WHERE symbol='^GSPC' AND c>0 AND date>=?", (since,))}
         was = nyse.previous_trading_day(date.fromisoformat(first)).isoformat()
         for r in out:  # from the captured day before to this one, as the P&L is; a missing close: no move is guessed
+            if not nyse.is_trading_day(date.fromisoformat(r["d"])):
+                continue   # IBKR's statement has a net value on a holiday too, the index has no close (BUG-136)
             if px.get(r["d"]) and px.get(was):
                 r["spx"] = 100 * (px[r["d"]] / px[was] - 1)
             was = r["d"]
