@@ -57,12 +57,16 @@ export function fitY(lines: [number, number][][], [a, b]: Win, rows = 5): { min:
 export const linesOf = (option: J): [number, number][][] => (option.series ?? []).flatMap((s: J) => (s.type === "line" && Array.isArray(s.data) && Array.isArray(s.data[0]) ? [s.data] : []));
 
 const round = (v: number, n: number) => Math.abs(v / n - Math.round(v / n)) < 1e-6;
-/** The two axes for a window, to be merged into what is drawn. */
+const list = (a: J): J[] => (Array.isArray(a) ? a : [a ?? {}]);
+/** The axes for a window, to be merged into what is drawn. A second axis (`conv`: what a value on the first one is there, as in % from the
+ * price) follows the first. */
 export function axes(option: J, w: Win, height: number): J {
   const y = fitY(linesOf(option), w, Math.min(6, Math.max(2, Math.floor((height - 40) / 40))));
   const gap = (w[1] - w[0]) / 8, digits = gap >= 1 ? 0 : gap >= 0.1 ? 1 : 2;      // 100, 101, 102, and once closer 100.0, 100.5
   const label = (v: number) => v.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
-  return { xAxis: { min: w[0], max: w[1], axisLabel: { formatter: label } }, ...(y ? { yAxis: { min: y.min, max: y.max, minInterval: y.interval, maxInterval: y.interval, axisLabel: { showMinLabel: round(y.min, y.interval), showMaxLabel: round(y.max, y.interval) } } } : {}) };
+  const all = (axis: J, first: J, lo: number, hi: number) => (Array.isArray(axis) ? [first, ...axis.slice(1).map((x) => ({ min: x.conv(lo), max: x.conv(hi) }))] : first);
+  return { xAxis: all(option.xAxis, { min: w[0], max: w[1], axisLabel: { formatter: label } }, w[0], w[1]),
+    ...(y ? { yAxis: all(option.yAxis, { min: y.min, max: y.max, minInterval: y.interval, maxInterval: y.interval, axisLabel: { showMinLabel: round(y.min, y.interval), showMaxLabel: round(y.max, y.interval) } }, y.min, y.max) } : {}) };
 }
 
 /** Where the figures pop up: beside the pointer, on the side with room, and below the buttons in the corner. */
@@ -74,8 +78,10 @@ const UNDER = 36;   // pixels: the buttons end above this, on the phone too
 
 /** The whole option at a window. The prices at the two edges are never round, so they get no label. The bar needs a little room below. */
 export function framed(option: J, w: Win, height: number): J {
-  const x = axes(option, w, height);
-  return { ...option, animation: false, ...(option.tooltip ? { tooltip: { ...option.tooltip, position: (pt: [number, number], _p: J, _d: J, _r: J, size: J) => beside(pt, size) } } : {}), grid: { ...option.grid, bottom: (option.grid?.bottom ?? 24) + 7 }, xAxis: { ...option.xAxis, ...x.xAxis, axisLabel: { hideOverlap: true, ...option.xAxis?.axisLabel, ...x.xAxis.axisLabel, showMinLabel: false, showMaxLabel: false } }, yAxis: { ...option.yAxis, ...x.yAxis, axisLabel: { ...option.yAxis?.axisLabel, ...x.yAxis?.axisLabel } } };
+  const x = axes(option, w, height), edge = { showMinLabel: false, showMaxLabel: false };
+  const join = (was: J, now: J, base: J, last: J) => { const n = list(now), out = list(was).map((a, i) => ({ ...a, ...n[i], axisLabel: { ...(i ? {} : base), ...a?.axisLabel, ...n[i]?.axisLabel, ...(i ? edge : last) } })); return Array.isArray(was) ? out : out[0]; };
+  return { ...option, animation: false, ...(option.tooltip ? { tooltip: { ...option.tooltip, position: (pt: [number, number], _p: J, _d: J, _r: J, size: J) => beside(pt, size) } } : {}), grid: { ...option.grid, bottom: (option.grid?.bottom ?? 24) + 7 },
+    xAxis: join(option.xAxis, x.xAxis, { hideOverlap: true }, edge), yAxis: join(option.yAxis, x.yAxis, {}, {}) };
 }
 
 type Inst = { setOption: (o: J, notMerge?: boolean) => void; getHeight: () => number; dispatchAction: (a: J) => void };

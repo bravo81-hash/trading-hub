@@ -1,0 +1,109 @@
+// What stands on and around a risk graph (C20, 26 Dec 2026, after Optiverse): the expiry line in green and red, breakevens, best and worst,
+// strikes, the usual range, the P&L now, target and stop, and the second scales. The PC and the phone draw with different builds of ECharts,
+// so nothing here imports it. No DOM either: colours come in through `tok`. `npm test` runs it.
+import { num, pnl0 } from "./fmt.ts";
+
+type J = any;   // an ECharts option: the two builds have different types for the same shape
+export type Pt = [number, number | null];
+
+/** Where a curve crosses zero (linear between its points). */
+export function crossings(levels: number[], ys: number[]): number[] {
+  const out: number[] = [];
+  for (let i = 1; i < ys.length; i++) if ((ys[i - 1] < 0) !== (ys[i] < 0)) out.push(levels[i - 1] + ((levels[i] - levels[i - 1]) * -ys[i - 1]) / (ys[i] - ys[i - 1]));
+  return out;
+}
+
+/** The curve cut at zero: the part in profit and the part at a loss, each with gaps where the other one is. They meet on the zero line. */
+export function halves(levels: number[], ys: number[]): { up: Pt[]; down: Pt[] } {
+  const up: Pt[] = [], down: Pt[] = [];
+  for (let i = 0; i < ys.length; i++) {
+    if (i && (ys[i - 1] < 0) !== (ys[i] < 0)) { const x = crossings([levels[i - 1], levels[i]], [ys[i - 1], ys[i]])[0]; up.push([x, 0]); down.push([x, 0]); }
+    up.push([levels[i], ys[i] >= 0 ? ys[i] : null]); down.push([levels[i], ys[i] < 0 ? ys[i] : null]);
+  }
+  return { up, down };
+}
+
+/** The options as strikes on the axis, lowest first: how many are bought and sold at each. Two expiries, or a call and a put, share a mark. */
+export function strikes(legs: { qty: number; strike: number }[]): { x: number; bought: number; sold: number }[] {
+  const m = new Map<number, { x: number; bought: number; sold: number }>();
+  for (const l of legs) { const r = m.get(l.strike) ?? { x: l.strike, bought: 0, sold: 0 }; if (l.qty > 0) r.bought += l.qty; else r.sold -= l.qty; m.set(l.strike, r); }
+  return [...m.values()].sort((a, b) => a.x - b.x);
+}
+
+/** The chance the price ends below `x` at expiry, on the graph's own volatility and no drift. `sd`: one standard deviation in points. */
+export function below(x: number, spot: number, sd: number | null | undefined): number | null {
+  if (!sd || !(x > 0) || !(spot > 0)) return null;
+  const v = sd / spot, z = Math.log(x / spot) / v + v / 2, t = 1 / (1 + 0.2316419 * Math.abs(z));
+  const tail = (Math.exp(-z * z / 2) / Math.sqrt(2 * Math.PI)) * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
+  return z > 0 ? 1 - tail : tail;
+}
+
+/** A colour let through by `a`. ECharts fades a line's label and symbol with the line itself, so the line's own colour is made paler instead. */
+export function fade(c: string, a: number): string {
+  const h = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c.trim())?.[1];
+  if (!h) return c;
+  const x = h.length === 3 ? [...h].map((d) => d + d).join("") : h;
+  return `rgba(${[0, 2, 4].map((i) => parseInt(x.slice(i, i + 2), 16)).join(",")},${a})`;
+}
+
+/** Series that only draw, and must not be read out: their names start with this. */
+export const QUIET = "\u200b";
+type End = { pnl: number; x: number; /** It goes on past the graph, so it is no best or worst. */ on: boolean };
+export type Around = {
+  levels: number[]; /** At expiry; null when he has hidden that line. */ ys: number[] | null; spot: number; tok: (name: string) => string;
+  /** One standard deviation by the first expiry, in points. */ sd?: number | null; legs?: { qty: number; strike: number }[]; now?: number | null; best?: End | null; worst?: End | null;
+  /** The target and the stop, in dollars. */ goals?: { usd: number; label: string; tone: string }[];
+  /** With words on it: there is room for them. */ rich: boolean;
+};
+
+const CLOSE = 0.045;   // breakevens nearer to each other than this share of the graph share the space for their price
+/** Everything drawn on the plot besides the curves. */
+export function around(a: Around): J[] {
+  const { tok, spot, rich } = a, out: J[] = [], fs = rich ? 11 : 10;
+  const pill = (c: string) => ({ color: tok("--bg"), backgroundColor: c, padding: [2, 5], borderRadius: 4, fontSize: fs, fontWeight: 700 });
+  if (a.ys) {
+    const h = halves(a.levels, a.ys), part = (id: string, data: Pt[], c: string) => ({ name: QUIET + id, type: "line", data, silent: true, showSymbol: false, connectNulls: false, z: 2, lineStyle: { color: tok(c), width: 2.2 }, itemStyle: { color: tok(c) }, areaStyle: { color: tok(c), opacity: 0.13, origin: 0 } });
+    out.push(part("up", h.up, "--green"), part("down", h.down, "--red"));
+  }
+  const areas = a.sd ? [[2, 0.045], [1, 0.07]].map(([n, o]) => [{ xAxis: spot - n * a.sd!, itemStyle: { color: tok("--amber"), opacity: o }, label: { show: rich && n === 1, position: "insideTopRight", distance: 5, color: tok("--amber"), fontSize: 11, formatter: `usual range ±${num(a.sd, a.sd! < 10 ? 1 : 0)}` } }, { xAxis: spot + n * a.sd! }]) : [];
+  const tall = a.ys ? Math.max(...a.ys) - Math.min(...a.ys) : 0;
+  const lines: J[] = [
+    { yAxis: 0, lineStyle: { color: tok("--muted"), type: "solid", width: 1.2 }, label: { show: false } },
+    { xAxis: spot, lineStyle: { color: tok("--amber"), type: "dotted", width: 1.4 }, label: { position: "start", distance: 3, formatter: num(spot, spot < 1000 ? 2 : 0), ...pill(tok("--amber")) } },
+    ...(a.goals ?? []).map((g) => ({ yAxis: g.usd, lineStyle: { color: fade(tok(g.tone), 0.75), type: "dashed", width: 1.2 }, label: { position: a.goals!.some((o) => o.usd > g.usd && o.usd - g.usd < CLOSE * 3 * tall) ? (rich ? "insideEndBottom" : "insideStartBottom") : rich ? "insideEndTop" : "insideStartTop", formatter: `${g.label} ${pnl0(g.usd)}`, color: tok(g.tone), fontSize: fs } })),
+    ...(a.worst && !a.worst.on && a.ys ? [{ yAxis: a.worst.pnl, lineStyle: { color: fade(tok("--red"), 0.6), type: "dotted", width: 1 }, label: { show: rich, position: "insideStartTop", formatter: `worst ${pnl0(a.worst.pnl)}`, color: tok("--red"), fontSize: fs } }] : []),
+    ...(a.now != null ? [{ yAxis: a.now, lineStyle: { color: fade(tok("--text"), 0.4), type: "dotted", width: 1 }, label: { position: "start", distance: 2, formatter: short(a.now), ...pill(tok(a.now < 0 ? "--red" : "--green")) } }] : []),
+    // a strike: a faint line with its mark at the foot, green for bought and red for sold
+    ...strikes(a.legs ?? []).map((k) => ({ xAxis: k.x, lineStyle: { color: fade(tok(k.bought && k.sold ? "--muted" : k.sold ? "--red" : "--green"), 0.22), type: "solid", width: 1 },
+      label: { position: "start", distance: rich ? -27 : -13, rotate: 0, align: "center", lineHeight: 12, fontSize: 10, rich: { b: { color: tok("--green"), fontSize: 11 }, s: { color: tok("--red"), fontSize: 11 } },
+        formatter: `${rich ? [k.bought ? `{b|+${k.bought}}` : "", k.sold ? `{s|−${k.sold}}` : ""].filter(Boolean).join(" ") + "\n" : ""}${k.bought ? "{b|▲}" : ""}${k.sold ? "{s|▼}" : ""}` } })),
+  ];
+  out.push({ name: QUIET + "marks", type: "line", data: [], silent: true, z: 1, ...(areas.length ? { markArea: { silent: true, animation: false, data: areas } } : {}), markLine: { symbol: "none", silent: true, animation: false, data: lines } });
+  const be = a.ys ? crossings(a.levels, a.ys) : [], wide = a.levels[a.levels.length - 1] - a.levels[0];
+  const dots: J[] = [
+    ...be.map((x, i) => ({ coord: [x, 0], symbol: "diamond", symbolSize: rich ? 11 : 9, itemStyle: { color: tok("--panel"), borderColor: tok("--text"), borderWidth: 1.8 },
+      label: { show: true, position: i && x - be[i - 1] < CLOSE * wide ? "bottom" : "top", distance: 4, formatter: num(x, x < 100 ? 2 : 0), color: tok("--text"), fontSize: fs, fontWeight: 600, textBorderColor: tok("--panel"), textBorderWidth: 3 } })),
+    ...(a.best && !a.best.on && a.ys ? [{ coord: [a.best.x, a.best.pnl], symbol: "circle", symbolSize: rich ? 11 : 8, itemStyle: { color: "transparent", borderColor: tok("--green"), borderWidth: 2 }, label: { show: rich, position: "right", distance: 6, formatter: `best ${pnl0(a.best.pnl)}`, color: tok("--green"), fontSize: fs, fontWeight: 600 } }] : []),
+    ...(a.now != null ? [{ coord: [spot, a.now], symbol: "circle", symbolSize: 9, itemStyle: { color: tok("--amber"), borderColor: tok("--panel"), borderWidth: 1.5 }, label: { show: false } }] : []),
+  ];
+  out.push({ name: QUIET + "dots", type: "line", data: [], silent: true, z: 6, markPoint: { silent: true, animation: false, data: dots } });
+  return out;
+}
+
+const short = (v: number) => { const a = Math.abs(v); return `${v < 0 ? "−" : "+"}${a >= 10000 ? `${(a / 1000).toFixed(0)}k` : a >= 1000 ? `${(a / 1000).toFixed(1)}k` : a.toFixed(0)}`; };
+const pc = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${+Math.abs(v).toFixed(1)}%`;
+/** The scale along the top: how far each price is from now. */
+export const topAxis = (spot: number): J => ({ type: "value", position: "top", conv: (x: number) => 100 * (x / spot - 1), axisLabel: { formatter: pc, hideOverlap: true }, splitLine: { show: false }, axisTick: { show: false } });
+/** The scale on the right: the P&L as a share of the margin. */
+export const marginAxis = (margin: number): J => ({ type: "value", position: "right", conv: (y: number) => (100 * y) / margin, axisLabel: { formatter: pc }, splitLine: { show: false } });
+
+/** What pops up at a price. `more`: rows of a name and a figure under the curves. */
+export function tipHtml(ps: unknown, o: { spot: number; sd?: number | null; margin?: number | null; more?: (x: number) => [string, string][]; money: (v: number | null) => string | null }): string {
+  const all = (Array.isArray(ps) ? ps : [ps]) as { value: [number, number | null]; marker: string; seriesName: string }[], rows = all.filter((p) => !p.seriesName.startsWith(QUIET) && p.value?.[1] != null);
+  const x = (rows[0] ?? all[0])?.value?.[0];
+  if (x == null) return "";
+  const cell = 'style="text-align:right;padding:0 0 0 14px;border:0"', p = below(x, o.spot, o.sd), more = o.more?.(x) ?? [];
+  return `<b>${num(x, 2)}</b> <span style="opacity:.75">${pc(100 * (x / o.spot - 1))} from now</span><table style="border-spacing:0;line-height:1.45">${rows.map((r) => `<tr><td style="padding:0;border:0">${r.marker} ${r.seriesName}</td><td ${cell}><b>${o.money(r.value[1]) ?? "—"}</b></td>${o.margin ? `<td ${cell}><span style="opacity:.7">${pc((100 * r.value[1]!) / o.margin)}</span></td>` : ""}</tr>`).join("")}</table>`
+    + (more.length ? `<div style="border-top:1px solid;opacity:.9;margin-top:4px;padding-top:3px;display:grid;grid-template-columns:auto auto auto auto;gap:0 10px">${more.map(([k, v]) => `<span style="opacity:.7">${k}</span><b style="text-align:right">${v}</b>`).join("")}</div>` : "")
+    + (p != null ? `<div style="opacity:.75;margin-top:3px">Ends below this at expiry: about ${Math.round(100 * p)}%</div>` : "");
+}

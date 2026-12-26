@@ -3,9 +3,11 @@ import type * as echarts from "echarts";
 import { useMemo, useState } from "react";
 import { Banner, Column, HeatTable, ITabs, Panel, Pill, Table, Tile, V } from "../../../ui/components";
 import { FitChart } from "../../../ui/fit";
-import { money, num, pct, pnl, signClass } from "../../../ui/fmt";
+import { money, num, pct, pnl, pnl0, signClass } from "../../../ui/fmt";
 import { useHub } from "../../../shell/context";
 import { Head, Knob, SHIFT_TIP, State, grid, tok } from "./common";
+import { VegaByExpiry } from "./GreekBits";
+import { WEIGHTED } from "./greeks";
 import { BookResp, GREEKS_NOTE, WhatIfRow, acctParam, useIbkrTotals, useRisk } from "./data";
 
 const SERIES = ["--blue", "--violet", "--teal", "--amber"];
@@ -19,7 +21,7 @@ export default function BookMoveView() {
   const { data, err } = useRisk<BookResp>("/api/risk/book", { days, dv, range, horizon, account: acctParam(account) }, refreshTick);
   const ok = data?.status === "ok" ? data : null;
   const ib = useIbkrTotals(account, refreshTick);
-  const [pane, setPane] = useState<"grid" | "accounts">("grid");
+  const [pane, setPane] = useState<"grid" | "accounts" | "vega">("grid");
 
   const option = useMemo<echarts.EChartsOption>(() => {
     if (!ok) return {};
@@ -72,7 +74,7 @@ export default function BookMoveView() {
             <Tile label="Day change" value={pnl(ok.day_chg)} why={`not known for ${ok.day_chg_missing} trade${ok.day_chg_missing === 1 ? "" : "s"}`} valueClass={signClass(ok.day_chg)} />
             <Tile label="Market +1%" info={GREEKS_NOTE} value={pnl(ib.t?.move_up_1pct)} why={ib.why} valueClass={signClass(ib.t?.move_up_1pct)} sub={`IBKR · −1% ${pnl(ib.t?.move_down_1pct) ?? "—"}`} />
             <Tile label="Theta / day" info={GREEKS_NOTE} value={pnl(ib.t?.theta)} why={ib.why} valueClass={signClass(ib.t?.theta)} sub="IBKR" />
-            <Tile label="Vega / IV pt" info={GREEKS_NOTE} value={pnl(ib.t?.vega)} why={ib.why} valueClass={signClass(ib.t?.vega)} sub="IBKR" />
+            <Tile label="Vega / IV pt" info={GREEKS_NOTE} value={pnl(ib.t?.vega)} why={ib.why} valueClass={signClass(ib.t?.vega)} sub={ok.wvega == null ? "IBKR" : <span title={WEIGHTED}>IBKR · weighted <b className={signClass(ok.wvega)}>{pnl0(ok.wvega)}</b></span>} />
             <Tile label={`Worst in ±${range}%`} value={pnl(ok.worst?.pnl)} why="no trades" valueClass="dn" sub={ok.worst ? `at ${pct(100 * ok.worst.move, true)}` : undefined} />
           </div>
           <div style={grid("minmax(0, 1.4fr) minmax(0, 1fr)")}>
@@ -80,8 +82,8 @@ export default function BookMoveView() {
               <FitChart option={option} height={400} />
             </Panel>
             {w?.status === "ok" && w.partial.length > 0 && <Banner tone="a" title={`Partial what-if: ${w.partial.length} trade${w.partial.length > 1 ? "s" : ""} not priced and left out`}>{w.partial.join(" · ")}</Banner>}
-            <Panel title={<ITabs items={[{ id: "grid", label: "What-if: SPX ±2σ × IV" }, { id: "accounts", label: "Accounts at the worst cell" }]} value={pane} onChange={setPane} />} info={w?.status === "ok" ? `σ = VIX ${num(w.vix, 1)} over ${w.horizon_days} day(s) = ${pct(w.sd_pct, false, 2)}. Rows shift IV by points; joint row moves IV with the market.` : undefined}>
-              {w?.status !== "ok" ? <State m={null} err={w?.why ?? "no VIX or SPX in the inputs"} /> : pane === "accounts" ? (
+            <Panel title={<ITabs items={[{ id: "grid", label: "What-if: SPX ±2σ × IV" }, { id: "accounts", label: "Accounts at the worst cell" }, { id: "vega", label: "Vega by expiry" }]} value={pane} onChange={setPane} />} info={w?.status === "ok" ? `σ = VIX ${num(w.vix, 1)} over ${w.horizon_days} day(s) = ${pct(w.sd_pct, false, 2)}. Rows shift IV by points; joint row moves IV with the market.` : undefined}>
+              {pane === "vega" ? (ok.vega_by_expiry ? <><VegaByExpiry rows={ok.vega_by_expiry} max={9} /><p className="note" style={{ marginTop: 6 }}>The hub's own model, all trades in the curve added up. Weighted is a rule of thumb: hold the mouse on it to read how.</p></> : <State m={null} err="not in this answer" />) : w?.status !== "ok" ? <State m={null} err={w?.why ?? "no VIX or SPX in the inputs"} /> : pane === "accounts" ? (
                 <div style={{ overflowX: "auto" }}>
                   <Table columns={accCols} rows={w.accounts} rowKey={(r) => r.account} />
                   <p className="note" style={{ marginTop: 6 }}>Left after worst = IBKR excess liquidity + the worst cell, in the account's currency when the feed gives FX.</p>

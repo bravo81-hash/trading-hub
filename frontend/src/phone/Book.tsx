@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { day, greek, money, num, pct, pnl, signClass } from "../ui/fmt";
+import { day, greek, money, num, pct, pnl, pnl0, signClass } from "../ui/fmt";
+import { VegaByExpiry } from "../tabs/risk/trades/GreekBits";
 import { moneyLine } from "../tabs/plan/logic";
 import { emptyText, firedNow, rulesNow } from "./asof";
 import { Chart, css } from "./chart";
@@ -71,8 +72,9 @@ function Greeks({ d, wide }: P) {
           <Stat k="Day P&L" v={pnl(tot.daily_pnl)} cls={signClass(tot.daily_pnl)} />
           <Stat k="Unrealised" v={pnl(tot.unrealized_pnl)} cls={signClass(tot.unrealized_pnl)} />
           <Stat k="Theta / day" v={pnl(tot.theta)} cls={signClass(tot.theta)} />
-          <Stat k="Vega" v={pnl(tot.vega)} />
+          <Stat k="Vega" v={pnl(tot.vega)} sub={isNum(d.book?.wvega) ? `wtd ${pnl0(d.book.wvega)}` : undefined} />
         </div>{arr(tot.missing_greeks).length > 0 && <div className="dim tiny">No Greeks from IBKR for {arr(tot.missing_greeks).join(", ")}</div>}</Card>
+        {arr(d.book?.vega_by_expiry).length > 0 && <Card title="Vega by expiry: as it is (pale), weighted (full)"><VegaByExpiry rows={d.book.vega_by_expiry} max={wide ? 7 : 4} /></Card>}
         {bar("daily_pnl", "Day P&L by ticker")}
         {bar("delta", "Delta by ticker")}
       </div>

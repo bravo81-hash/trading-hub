@@ -35,7 +35,7 @@ function theme(): string {
 }
 
 /** `zoom`: pinch to zoom, drag to move (useZoom). */
-export function Chart({ option, style, className, zoom }: { option: Opt; style?: CSSProperties; className?: string; zoom?: Zoom }) {
+export function Chart({ option, style, className, zoom, bare }: { option: Opt; style?: CSSProperties; className?: string; zoom?: Zoom; /** It shares its zoom with the graph above, which has the buttons. */ bare?: boolean }) {
   const el = useRef<HTMLDivElement>(null);
   const inst = useRef<echarts.ECharts | null>(null);
   useEffect(() => {
@@ -53,7 +53,7 @@ export function Chart({ option, style, className, zoom }: { option: Opt; style?:
     const g = () => (opt.current.grid ?? {}) as { left?: number; right?: number };
     return wire(el.current, () => z.current, () => [g().left ?? 0, g().right ?? 0], () => inst.current?.dispatchAction({ type: "hideTip" }));
   }, [can]);
-  if (zoom) return <div className={`zm ${className ?? ""}`} style={{ width: "100%", height: "100%", minHeight: 60, ...style }}><div ref={el} className="zm-c" /><ZoomBits z={zoom} /></div>;
+  if (zoom) return <div className={`zm ${className ?? ""}`} style={{ width: "100%", height: "100%", minHeight: 60, ...style }}><div ref={el} className="zm-c" />{!bare && <ZoomBits z={zoom} />}</div>;
   return <div ref={el} className={className} style={{ width: "100%", height: "100%", minHeight: 60, ...style }} />;
 }
 

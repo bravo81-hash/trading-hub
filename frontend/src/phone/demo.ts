@@ -3,7 +3,7 @@ import type { J } from "./data";
 
 let seed = 7;
 const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-const iso = (d: Date) => d.toISOString().slice(0, 10);
+const iso = (d: Date) => d.toISOString().slice(0, 10), inDays = (n: number) => iso(new Date(Date.now() + n * 864e5));
 
 function weekdays(n: number): string[] {
   const out: string[] = [];
@@ -25,12 +25,16 @@ function trade(id: string, strat: string, und: string, acct: string, spot: numbe
       return Math.round(body - 300 - k * 40 + wing);
     }),
   }));
-  const margin = 2500 + rnd() * 9000;
+  const margin = 2500 + rnd() * 9000, cal = shape === "cal", theta = 5 + rnd() * 20, vega = cal ? 640 + rnd() * 500 : -60 - rnd() * 90, delta = (rnd() - 0.5) * 6;
+  const by_expiry = cal ? [{ expiry: inDays(24), days: 24, weight: 1.077, vega: -0.9 * vega, wvega: -0.969 * vega }, { expiry: inDays(95), days: 95, weight: 0.562, vega: 1.9 * vega, wvega: 1.068 * vega }] : [{ expiry: inDays(54), days: 54, weight: 0.745, vega, wvega: 0.745 * vega }];
+  const wvega = by_expiry.reduce((s, r) => s + r.wvega, 0), at = levels.filter((_, i) => i % 2 === 0), z = at.map((x) => (x / spot - 1) / 0.045), bell = (w: number) => z.map((v) => Math.exp(-((v / w) ** 2))), lean = z.map((v) => v * Math.exp(-(v ** 2) / 2));
+  const greek_lines = { levels: at, delta: lean.map((v) => delta - 22 * v), gamma: bell(1.4).map((v) => 0.02 - 0.09 * v), theta: bell(1.6).map((v) => theta * (1.6 * v - 0.6)), vega: bell(2.6).map((v) => vega * v), wvega: z.map((v, i) => (cal ? wvega + 0.12 * vega * Math.min(v * v, 4) : 0.745 * vega * bell(2.6)[i])),
+    vanna: lean.map((v) => 0.9 * v), wvanna: lean.map((v) => 0.7 * v), charm: lean.map((v) => -0.4 * v), vomma: z.map((v) => 6 * v * v - 9), wvomma: z.map((v) => 4 * v * v - 7) };
   return {
     id, status: "ok", model: true, name: `${strat}.${acct}.${und} - 2 LOTS`, account: acct, underlying: und, strategy: strat, spot,
     margin, pnl_now: Math.round((margin * pctNow) / 100), total_pct: pctNow, entered: weekdays(20)[Math.floor(rnd() * 15)],
     dit_now: Math.floor(5 + rnd() * 30), entry_dte: 50, unquoted: 0, xs, levels, steps,
-    greeks: { delta: (rnd() - 0.5) * 6, gamma: 0.01, theta: 5 + rnd() * 20, vega: -10 + rnd() * 20, dollar_delta_1pct: (rnd() - 0.5) * 200 },
+    greeks: { delta, gamma: -0.07, theta, vega, dollar_delta_1pct: delta * spot * 0.01, wvega, vanna: 0.31, wvanna: 0.24, charm: -0.08, vomma: -9, wvomma: -7, by_expiry }, sd: spot * 0.045, greek_lines,
     legs: [{ qty: 2, strike: Math.round(spot * 0.97 / 5) * 5, right: "P", expiry: "2027-02-19", mid: 21.4, open_price: 24.1, price_src: "live" },
       { qty: -4, strike: Math.round(spot * 0.99 / 5) * 5, right: "P", expiry: "2027-02-19", mid: 30.2, open_price: 33.5, price_src: "live" },
       { qty: 2, strike: Math.round(spot * 1.01 / 5) * 5, right: "P", expiry: "2027-02-19", mid: 41.0, open_price: 44.9, price_src: "IB model" }],
@@ -114,7 +118,7 @@ export function demo(): J {
     },
     capital: { theta_day: 279, margin: 268900 },
     book: {
-      xs: Array.from({ length: 41 }, (_, i) => -0.1 + i * 0.005), n_trades: 25, delta_1pct: 1040, theta: 279, vega: 475, worst: { pnl: -45200, move: -0.1 },
+      xs: Array.from({ length: 41 }, (_, i) => -0.1 + i * 0.005), n_trades: 25, delta_1pct: 1040, theta: 279, vega: 475, wvega: -147, vega_by_expiry: [[12, 1.357, -210], [26, 1.049, -590], [54, 0.745, 340], [89, 0.581, 705], [180, 0.408, 230]].map(([days, weight, vega]) => ({ expiry: inDays(days), days, weight, vega, wvega: vega * weight })), worst: { pnl: -45200, move: -0.1 },
       total: { today: Array.from({ length: 41 }, (_, i) => Math.round(2500 * Math.exp(-(((i - 21) / 9) ** 2)) - (i < 10 ? (10 - i) ** 2 * 400 : 0) - 300)),
                dated: null },
       week: { days: 7, dated: Array.from({ length: 41 }, (_, i) => Math.round(4200 * Math.exp(-(((i - 21) / 7) ** 2)) - (i < 10 ? (10 - i) ** 2 * 450 : 0) - 600)) },

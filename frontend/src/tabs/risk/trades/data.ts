@@ -13,10 +13,12 @@ export type TradeInfo = {
   one_pnl: number | null; pnl_now: number | null; basis: "live" | "snapshot" | "full" | "partial"; quotes?: string[]; marked: boolean; total_pct: number | null;
   day_chg: number | null; entered: string | null; dit_now: number | null; entry_dte: number | null; beta: number; first_exp: string | null; legs: Leg[];
 };
-export type Greeks = { delta: number; gamma: number; theta: number; vega: number; dollar_delta_1pct: number };
+/** Vega in one expiry: as it is, and weighted to 30 days. */
+export type VegaRow = { expiry: string; days: number; weight: number; vega: number; wvega: number };
+export type Greeks = { delta: number; gamma: number; theta: number; vega: number; dollar_delta_1pct: number; /** Second degree and weighted vega (C20): not in an older hub's answer. */ wvega?: number; vanna?: number; wvanna?: number; charm?: number; vomma?: number; wvomma?: number; by_expiry?: VegaRow[] };
 export type Worst = { pnl: number; move: number };
 export type TradeGraph = {
-  id: string; status: "ok" | "missing"; why?: string; xs: number[]; levels: number[]; /** The two prices the graph opens on: the whole trade. The curves run on past them. */ view?: [number, number]; /** What the volatility slider adds to each expiry, in points. */ vol_shift?: VolShift; spot: number; today: number[]; dated: number[]; expiry: number[];
+  id: string; status: "ok" | "missing"; why?: string; xs: number[]; levels: number[]; /** The two prices the graph opens on: the whole trade. The curves run on past them. */ view?: [number, number]; /** What the volatility slider adds to each expiry, in points. */ vol_shift?: VolShift; spot: number; /** One standard deviation of the price by the first expiry, in points. */ sd?: number | null; today: number[]; dated: number[]; expiry: number[];
   worst: { today: Worst; dated: Worst; expiry: Worst }; at: string; greeks: Greeks; trade: TradeInfo;
   steps?: { label: string; days: number; ys: number[]; worst: Worst }[];
 };
@@ -25,7 +27,7 @@ export type WhatIfRow = { account: string; spx_delta: number; worst: number; nav
 export type WhatIf = { status: "ok" | "missing"; why?: string; sd_pct: number; horizon_days: number; vix: number; spx: number; sds: number[]; spx_levels: number[]; ivs: { pts: number; label: string }[]; grid: number[][]; accounts: WhatIfRow[]; partial: string[] };
 export type BookResp = Meta & {
   xs: number[]; account: string; total: { today: number[]; dated: number[] }; accounts: Record<string, { today: number[]; dated: number[] }>;
-  n_trades: number; unmarked: number; pnl_now: number; day_chg: number | null; day_chg_missing: number; delta_1pct: number; theta: number; vega: number; worst: Worst | null; skipped: string[]; what_if: WhatIf;
+  n_trades: number; unmarked: number; pnl_now: number; day_chg: number | null; day_chg_missing: number; delta_1pct: number; theta: number; vega: number; wvega?: number; vega_by_expiry?: VegaRow[]; worst: Worst | null; skipped: string[]; what_if: WhatIf;
 };
 export type GapGrid = { total: number[][]; accounts: { label: string; cells: number[][] | null; unpriced?: number; guessed?: number; legs?: number }[] };
 export type GapResp = Meta & {
