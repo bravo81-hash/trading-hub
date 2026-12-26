@@ -58,7 +58,7 @@ def _roll(settings: dict, account: str, symbol: str, combos: list[dict], positio
 def _verdict(warning: dict | None) -> dict:
     if warning is None:
         return _line("verdict", "Hub's verdict", OK, "not against this trade")
-    return _line("verdict", "Hub's verdict", WARN if warning["level"] == "stand_aside" else MISSING, warning["text"])
+    return _line("verdict", "Hub's verdict", WARN if warning["level"] in ("stand_aside", "caution") else MISSING, warning["text"])
 
 
 _SHORT_PUT = (f"take {T.PUT_TAKE}% of the credit; close or roll out when the stock closes through the short strike; "

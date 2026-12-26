@@ -36,7 +36,7 @@ from trading_hub.core import clock, respcache, security
 from trading_hub.core.single_instance import InstanceLock
 from trading_hub.core.tws import TwsService, note_where, port_mode
 from trading_hub.market import service as market_service
-from trading_hub.market import oldsurface
+from trading_hub.market import oldsurface, surface
 from trading_hub.market.store import Store as MarketStore
 from trading_hub.review import signals_loop
 from trading_hub.session import service as session_service
@@ -60,6 +60,10 @@ async def lifespan(_: FastAPI):
         oldsurface.run_once(MarketStore(st.con, st.lock), st.settings)
     except Exception:
         logging.getLogger(__name__).exception("bringing in options-desk's volatility days failed")
+    try:  # BUG-137: recorded volatilities that were worked out on the index price
+        surface.refit_once(MarketStore(st.con, st.lock))
+    except Exception:
+        logging.getLogger(__name__).exception("working out the recorded volatilities again failed")
     if (st.settings.get("tws", {}) or {}).get("autoconnect", True):
         st.tws = TwsService(st.settings, on_ok=lambda: st.fresh.ok("tws"),
                             on_fail=lambda why: st.fresh.failed("tws", why),

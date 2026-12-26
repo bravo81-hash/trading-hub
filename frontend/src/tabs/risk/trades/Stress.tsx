@@ -15,9 +15,9 @@ import { zeroLine } from "./TradeGraph";
 const FULL = { flex: "1 1 0", height: "auto", minHeight: 0 } as const;
 const k = (v: number) => (Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(Math.abs(v) >= 10000 ? 0 : 1)}k` : String(v));
 const HOW = "Every option is repriced by the model right after the move, at its own volatility plus the shift. The shift is in points of 30-day volatility: longer options move less, by the square root of time. Stocks move by their own beta to SPX over the last year, RUT 1.2 times. "
-  + "As measured: what options at a fixed strike did on 50 recorded days of SPX and RUT quotes, about 0.65 points for each 1% the index moves. The largest recorded fall was 4.5%, so further down it is the same line drawn on. "
+  + "As measured: what options at a fixed strike did on 51 recorded days of SPX and RUT quotes, about 0.65 points for each 1% the index moves. The largest recorded fall was 4.5%, so further down it is the same line drawn on. "
   + "Crash: every strike gains 1.5 points for each 1% of a fall, all of the jump in at-the-money volatility. It is the harsher case, not a forecast.";
-const HOW_PAST = "Each past day's own SPX move and VIX change is put on today's trades, as if it happened tomorrow. RUT uses its own move of that day, stocks their beta to SPX. A fixed strike takes 0.55 of the VIX change plus half a point for each 1% of the index's move, as measured on 50 recorded days; 'in a crash' gives every strike the whole VIX change. It says what the past would do to this book, not how likely it is to come back.";
+const HOW_PAST = "Each past day's own SPX move and VIX change is put on today's trades, as if it happened tomorrow. RUT uses its own move of that day, stocks their beta to SPX. A fixed strike takes 0.55 of the VIX change plus half a point for each 1% of the index's move, as measured on 51 recorded days; 'in a crash' gives every strike the whole VIX change. It says what the past would do to this book, not how likely it is to come back.";
 
 export default function StressView() {
   const { account, refreshTick } = useHub(), { params } = useRoute();

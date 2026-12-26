@@ -1,9 +1,9 @@
 """How far volatility moves when the market does (27 Dec 2026): the one answer for the Stress test, Exposure and the risk graphs.
 
-Measured on 50 recorded days of SPX and RUT quotes (9 Oct to 24 Dec 2026, docs/research/volatility-response.md). When the index falls 1%,
+Measured on 51 recorded days of SPX and RUT quotes (9 Oct to 24 Dec 2026, docs/research/volatility-response.md). When the index falls 1%,
 at-the-money 30-day volatility rises about 1.5 points (`gap.JOINT`), but most of that is the index sliding down its own skew: the option he
-already holds, at its fixed strike, gains only about 0.65 (90% range 0.4 to 0.85; the same for SPX and RUT, and from 5 to 75 days;
-beyond that RUT showed no steady answer). All
+already holds, at its fixed strike, gains only about 0.65 (90% range 0.4 to 0.85; the same for SPX and RUT, and from 5 to 75 days; beyond that
+fewer days and a wider range). All
 figures are points of 30-day volatility: an option takes them times `model.reach` for the time it has left.
 
 The worst recorded day was a fall of 4.5%. Beyond that `usual` is the same line drawn on, not a measurement, so `crash` stands beside it:

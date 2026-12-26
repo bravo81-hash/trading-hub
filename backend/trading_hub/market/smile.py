@@ -91,9 +91,9 @@ def page(store, symbol: str = "SPX", tenor: int = 45) -> dict:
     # "a week before" means five sessions, not five recordings: the days in between may be missing
     at = {d["date"]: d for d in days}
     past = []
-    for n, label in BACK:
+    for back, label in BACK:
         d = date.fromisoformat(now["date"])
-        for _ in range(n):
+        for _ in range(back):
             d = nyse.previous_trading_day(d)
         got = at.get(d.isoformat())
         past.append({"label": label, "date": d.isoformat(), "iv": got["iv"] if got else None, "spot": got["spot"] if got else None, "off": bool(got and got["off"])})

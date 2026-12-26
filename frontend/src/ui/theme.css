@@ -947,3 +947,12 @@ i.in { background: var(--teal); } i.ex { background: var(--amber); }
 .pcal u.g { background: var(--green); } .pcal u.r { background: var(--red); }
 .pc-y { flex: none; } .pc-y > div { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); max-width: 100%; gap: 4px; margin-top: 4px; } .pc-y button { all: unset; cursor: pointer; text-align: center; font-size: 11px; color: var(--muted); border-radius: 5px; } .pc-y button:hover, .pc-y button.on { background: var(--sel-bg); color: var(--text); } .pc-y button:focus-visible { box-shadow: 0 0 0 2px var(--blue); } .pc-y i { display: block; position: relative; height: 58px; background: linear-gradient(var(--line), var(--line)) center / 100% 1px no-repeat; } .pc-y u { position: absolute; left: 22%; right: 22%; border-radius: 2px; }
 @media (max-height: 800px) { .pc-y i { height: 34px; } .pc-d { gap: 5px; } .pc-bs { gap: 1px; } }
+
+.sx-card .gate.amber { color: var(--amber); }
+/* Market > Volatility > By strike & skew (E7) */
+.smile { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 12px; align-items: start; min-width: 0; }
+.smile-pick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.smile-pick button { display: flex; flex-direction: column; gap: 1px; text-align: left; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--text); cursor: pointer; min-width: 0; }
+.smile-pick button.sel { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue); }
+.smile-pick span { font-size: 12.5px; color: var(--muted); } .smile-pick b { font-size: 18px; } .smile-pick small { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.smile-say { margin: 10px 0 4px; font-size: 13.5px; }
