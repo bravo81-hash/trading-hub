@@ -2,12 +2,14 @@
 // (Today, Weekly) with TWS Matcher's IBKR daily P&L as the check column. Read-only.
 import { useCallback, useEffect, useState } from "react";
 import { getJSON, postJSON } from "../../ui/api";
-import { Banner, Column, FreshChip, Panel, Pill, SubTabs, Table, Tag, Tile, V } from "../../ui/components";
+import { Banner, Column, FreshChip, Info, Panel, Pill, SubTabs, Table, Tag, Tile, V } from "../../ui/components";
 import { FitChart, FitTable } from "../../ui/fit";
 import type { FreshState } from "../../ui/components";
 import { Chart } from "../../ui/Chart";
 import { day, money, num, pct, pnl, signClass, timeET } from "../../ui/fmt";
 import { useHub } from "../../shell/context";
+import type { Cal } from "../../ui/pnlcal";
+import { PnlCalendar } from "./PnlCalendar";
 
 type Money = number | null;
 type TickerPnl = { daily: Money; ibkr: Money; ibkr_missing: number; contracts: number; missing: number; open: number; closed: number; currency: string | null };
@@ -21,7 +23,7 @@ type Cell = { pnl: Money; pct: Money; start_nav: Money; end_nav: Money; ibkr: Mo
 type Bucket = { key: string; days: string[]; acct: Record<string, Cell>; notes?: string[]; complete?: boolean; trading_days?: number };
 type History = { accounts: string[]; weeks: Bucket[]; months: Bucket[]; nav: Record<string, { d: string; v: number }[]>; first: string | null; last: string | null };
 type FlexInfo = { configured: boolean; token_in?: string | null; through: string | null; tried: string | null; error: string | null; last: { flows: number; nav_days: number; missing: string[] } | null };
-type PnlResponse = { freshness: Record<string, FreshState>; today: Today | null; history: History; flex: FlexInfo; seeded: Record<string, { rows: number } | null> };
+type PnlResponse = { freshness: Record<string, FreshState>; today: Today | null; history: History; calendar?: Cal; flex: FlexInfo; seeded: Record<string, { rows: number } | null> };
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const monthLabel = (k: string) => `${MONTHS[Number(k.slice(5, 7)) - 1]} ${k.slice(0, 4)}`;
@@ -57,7 +59,7 @@ export function PnlView({ sub }: { sub: "today" | "history" }) {
     <>
       {err && <Banner tone="r" title="Couldn't load P&L">{err}</Banner>}
       {data && sub === "today" && <TodayView t={data.today} accounts={accounts} right={right} />}
-      {data && sub === "history" && <HistoryView h={data.history} flex={data.flex} accounts={accounts} right={right} />}
+      {data && sub === "history" && <HistoryView h={data.history} cal={data.calendar} flex={data.flex} accounts={accounts} right={right} />}
     </>
   );
 }
@@ -123,9 +125,9 @@ function FlexToken({ error, where }: { error: string; where?: string | null }) {
   );
 }
 
-function HistoryView({ h, flex, accounts, right }: { h: History; flex: FlexInfo; accounts: string[]; right: React.ReactNode }) {
+function HistoryView({ h, cal, flex, accounts, right }: { h: History; cal?: Cal; flex: FlexInfo; accounts: string[]; right: React.ReactNode }) {
   const [unit, setUnit] = useState<"$" | "%">("$");
-  const [period, setPeriod] = useState<"weeks" | "months" | "curve">("weeks");
+  const [period, setPeriod] = useState<"cal" | "weeks" | "months" | "curve">("cal");
   const shown = accounts.filter((a) => h.accounts.includes(a));
   const cell = (c: Cell | undefined) => {
     const v = unit === "$" ? pnl(c?.pnl) : pct(c?.pct, true, 2);
@@ -141,18 +143,36 @@ function HistoryView({ h, flex, accounts, right }: { h: History; flex: FlexInfo;
     ...(period === "weeks" ? [{ key: "n", label: "Notes", render: (b: Bucket) => <span className="muted">{(b.notes ?? []).join(" · ")}</span> }] : []),
   ];
   const nav = shown.map((a) => ({ name: a, type: "line" as const, showSymbol: false, data: (h.nav[a] ?? []).map((p) => [p.d, p.v]) }));
-  return (
+  const tabs = <SubTabs<"cal" | "weeks" | "months" | "curve"> value={period} onChange={setPeriod} items={[{ id: "cal", label: "Calendar" }, { id: "weeks", label: "Weekly" }, { id: "months", label: "Monthly" }, { id: "curve", label: "Equity curve" }]} />;
+  const since = <span className="muted">{h.first ? `History ${day(h.first, true)} – ${day(h.last, true)}` : "No NAV history yet"}{flex.through ? ` · official NAV through ${day(flex.through, true)}` : ""}</span>;
+  const notes = (
     <>
       {!flex.configured && <Banner tone="n" title="IBKR Flex not set up">Without a statement, deposits must be listed in settings (pnl.cash_flows) or they count as profit, and NAV stays our own capture. Add pnl.flex.token and pnl.flex.query_id to settings.local.yaml.</Banner>}
       {flex.error && <FlexToken error={flex.error} where={flex.token_in} />}
-      <Panel title="Weekly & monthly P&L" right={right} info="P&L = change in net liquidation between recorded sessions, less deposits and transfers. IBKR's summed daily P&L is shown as a check: OD found it overstated growth about threefold.">
+    </>
+  );
+  if (period === "cal" && cal?.days.length && shown.length) return (
+    <>
+      {notes}
+      <PnlCalendar c={cal} accounts={shown} bar={(unit) => (
+        <>
+          <div className="ph" style={{ margin: 0 }}><h3>P&L calendar <Info text="A day's P&L is the change in net liquidation since the session before, less deposits and transfers. The stronger the colour, the bigger the day against your own last year. US trading dates." /></h3>{right}</div>
+          <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>{tabs}{unit}{since}</div>
+        </>)} />
+    </>
+  );
+  return (
+    <>
+      {notes}
+      <Panel title="P&L history" right={right} info="P&L = change in net liquidation between recorded sessions, less deposits and transfers. IBKR's summed daily P&L is shown as a check: OD found it overstated growth about threefold.">
         <div style={{ display: "flex", gap: 10, alignItems: "center", marginBottom: 8, flexWrap: "wrap" }}>
-          <SubTabs<"weeks" | "months" | "curve"> value={period} onChange={setPeriod} items={[{ id: "weeks", label: "Weekly" }, { id: "months", label: "Monthly" }, { id: "curve", label: "Equity curve" }]} />
-          {period !== "curve" && <SubTabs<"$" | "%"> value={unit} onChange={setUnit} items={[{ id: "$", label: "$" }, { id: "%", label: "% of NAV" }]} />}
-          <span className="muted">{h.first ? `History ${day(h.first, true)} – ${day(h.last, true)}` : "No NAV history yet"}{flex.through ? ` · official NAV through ${day(flex.through, true)}` : ""}</span>
+          {tabs}
+          {(period === "weeks" || period === "months") && <SubTabs<"$" | "%"> value={unit} onChange={setUnit} items={[{ id: "$", label: "$" }, { id: "%", label: "% of NAV" }]} />}
+          {since}
           <Tag kind="validated" />
         </div>
-        {period !== "curve" && <FitTable key={period} columns={cols} rows={period === "weeks" ? h.weeks : h.months} rowKey={(b) => b.key} empty="No NAV recorded yet. It starts with the first P&L collection, or set pnl.seed_* to import the old apps' history." />}
+        {period === "cal" && <p className="muted">No daily P&L yet. It starts with the second session the hub records.</p>}
+        {(period === "weeks" || period === "months") && <FitTable key={period} columns={cols} rows={period === "weeks" ? h.weeks : h.months} rowKey={(b) => b.key} empty="No NAV recorded yet. It starts with the first P&L collection, or set pnl.seed_* to import the old apps' history." />}
         {period === "curve" && (nav.some((s) => s.data.length) ? <FitChart height={420} option={{
           grid: { left: 70, right: 20, top: 30, bottom: 30 }, legend: { top: 0 },
           xAxis: { type: "time" }, yAxis: { type: "value", scale: true },

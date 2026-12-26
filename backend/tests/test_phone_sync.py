@@ -242,7 +242,8 @@ def _fresh_kept():
         st.con.commit()
 
 
-def test_phone_keeps_positions_when_the_hub_restarts_with_tws_closed():
+def test_phone_keeps_positions_when_the_hub_restarts_with_tws_closed(monkeypatch):
+    monkeypatch.setattr(service, "KEEP_DAYS", 36500)  # the readings above carry fixed dates: how old they are is not the point here
     _fresh_kept()
     first = service.keep_last(json.loads(json.dumps(LIVE)))
     assert first["_kept"] == {} and payload.shape(first)["kept"] is None  # live figures: nothing stands in
@@ -254,7 +255,8 @@ def test_phone_keeps_positions_when_the_hub_restarts_with_tws_closed():
     assert set(out["kept"]["views"]) == {"risk", "risk/trades", "pnl"}
 
 
-def test_an_empty_book_that_was_read_replaces_the_kept_one():
+def test_an_empty_book_that_was_read_replaces_the_kept_one(monkeypatch):
+    monkeypatch.setattr(service, "KEEP_DAYS", 36500)  # the readings above carry fixed dates: how old they are is not the point here
     _fresh_kept()
     service.keep_last(json.loads(json.dumps(LIVE)))
     flat = {**json.loads(json.dumps(LIVE)), "risk/trades": {"status": "ok", "as_of": "2026-12-22T10:00:00-05:00", "trades": []}}
@@ -486,3 +488,14 @@ def test_the_hub_says_where_a_secret_really_is(monkeypatch):
     monkeypatch.setitem(sys.modules, "keyring", SimpleNamespace(get_password=lambda s, n: box.get(n), set_password=lambda s, n, v: box.update({n: v})))
     assert crypt.secret_set("flex_token", "def67890") == "keyring" == crypt.secret_where("flex_token")
     assert "abc12345" not in crypt._file().read_text(encoding="utf-8") and "def67890" not in crypt._file().read_text(encoding="utf-8")
+
+
+def test_pnl_calendar_reaches_the_phone():
+    day = {"d": "2026-12-15", "spx": 0.123456, "a": {"MGN": {"p": -50.5, "n": 97949.5, "b": 98000.0, "f": None, "s": "2026-12-11"}},
+           "t": {"MGN": [[f"T{i}", float(i)] for i in range(11)]}}
+    old = {"d": "2025-01-02", "spx": None, "a": {}}
+    c = payload._pnl_calendar({"today": "2026-12-16", "currency": {"MGN": "AUD"}, "closed": ["2020-12-25", "2026-12-25"], "days": [old] + [day] * 275})
+    assert len(c["days"]) == 275 and c["closed"] == ["2026-12-25"]
+    assert c["days"][0]["a"] == {"MGN": {"p": -50.5, "n": 97949.5, "b": 98000.0, "s": "2026-12-11"}} and c["days"][0]["spx"] == 0.1235
+    assert len(c["days"][0]["t"]["MGN"]) == 8
+    assert payload._pnl_calendar(None) is None                        # a PC that doesn't have it yet: the phone keeps its old grid

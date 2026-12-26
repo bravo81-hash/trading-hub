@@ -131,7 +131,21 @@ def _pnl(raw):
         ac = m.get("acct") or {}
         months.append({"key": m.get("key"), "acct": {n: pick(ac.get(n), "pnl", "pct", "end_nav") for n in names if ac.get(n)}})
     return {"session": t.get("session"), "in_session": t.get("in_session"), "captured_at": t.get("captured_at"),
-            "accounts": accts, "names": names, "days": days[-130:], "weeks": weeks, "months": months}
+            "accounts": accts, "names": names, "days": days[-130:], "weeks": weeks, "months": months, "calendar": _pnl_calendar(p.get("calendar"))}
+
+
+def _pnl_calendar(c: Any) -> dict | None:
+    """The PC's P&L calendar: the last 13 months, the eight biggest tickers a day. None = this PC's hub doesn't have it yet."""
+    if not isinstance(c, dict) or not isinstance(c.get("days"), list):
+        return None
+    days = []
+    for x in c["days"][-275:]:
+        r = {"d": x.get("d"), "spx": rnd(x.get("spx")), "a": {n: {k: rnd(v) if k != "s" else v for k, v in v0.items() if v is not None} for n, v0 in (x.get("a") or {}).items()}}
+        if x.get("t"):
+            r["t"] = {n: [[s, rnd(v)] for s, v in rows[:8]] for n, rows in x["t"].items()}
+        days.append(r)
+    lo = days[0]["d"][:7] if days else ""
+    return {"today": c.get("today"), "currency": c.get("currency") or {}, "closed": [d for d in c.get("closed") or [] if d[:7] >= lo], "days": days}
 
 
 def _risk(raw):

@@ -233,3 +233,39 @@ def grid(store: Store, alias, config_flows=(), weeks: int = 53, today: date | No
     nav = {alias(a): [{"d": d, "v": byday[d][a]["nav"]} for d in days if a in byday[d]] for a in accts}
     return {"accounts": [alias(a) for a in accts], "weeks": weeks_out, "months": months_out, "nav": nav,
             "first": first, "last": days[-1] if days else None, "basis": "nav"}
+
+
+def calendar(store: Store, alias, g: dict, today: date | None = None) -> dict:
+    """The P&L calendar, one record a day out of ``grid``'s answer ``g`` (B11). The PC and the phone draw the same shape:
+
+    {today, currency: {account: "AUD"}, closed: [weekday holidays], days: [{d, spx, a: {account: {p, n, b, f, s}}, t: {account: [[symbol, pnl]]}}]}
+
+    spx = the S&P's move since the captured day before, in percent. p = P&L, n = closing net value, b = net value the day started from (after deposits), f = deposits, s = the earlier session p counts
+    from when sessions in between were not captured. t = what each ticker made, from the day the hub began to keep it.
+    """
+    today = today or clock.us_date()
+    days: dict[str, dict] = {}
+    for m in g["months"]:
+        for a, c in m["acct"].items():
+            for x in c["daily"]:
+                rec = {"p": x["pnl"], "n": x["nav"], "b": None if x["pnl"] is None else x["nav"] - x["pnl"], "f": x["flow"], "s": x["since"]}
+                days.setdefault(x["date"], {"d": x["date"], "spx": None, "a": {}})["a"][a] = rec
+    out = [days[d] for d in sorted(days)]
+    if not out:
+        return {"today": today.isoformat(), "currency": {}, "closed": [], "days": []}
+    first = out[0]["d"]
+    for r in store.q("SELECT * FROM ticker_daily WHERE date>=? ORDER BY date, ABS(COALESCE(pnl, 0)) DESC", (first,)):
+        if r["date"] in days:
+            days[r["date"]].setdefault("t", {}).setdefault(alias(r["account"]), []).append([r["symbol"], r["pnl"]])
+    if _has(store.con, "bars_daily"):
+        since = (date.fromisoformat(first) - timedelta(days=7)).isoformat()
+        px = {r["date"]: r["c"] for r in store.q("SELECT date, c FROM bars_daily WHERE symbol='^GSPC' AND c>0 AND date>=?", (since,))}
+        was = nyse.previous_trading_day(date.fromisoformat(first)).isoformat()
+        for r in out:  # from the captured day before to this one, as the P&L is; a missing close: no move is guessed
+            if px.get(r["d"]) and px.get(was):
+                r["spx"] = 100 * (px[r["d"]] / px[was] - 1)
+            was = r["d"]
+    cur = {alias(r["account"]): r["currency"] for r in store.q("SELECT account, currency FROM account_daily WHERE currency IS NOT NULL ORDER BY date")}
+    lo, hi = date.fromisoformat(first).replace(day=1), (today.replace(day=28) + timedelta(days=4)).replace(day=1)
+    closed = [d.isoformat() for i in range((hi - lo).days) if nyse.is_holiday(d := lo + timedelta(days=i)) and d.weekday() < 5]
+    return {"today": today.isoformat(), "currency": cur, "closed": closed, "days": out}

@@ -115,10 +115,12 @@ def get_pnl(weeks: int = 53) -> dict:
     st = state.get()
     s = _store(st)
     cfg = st.settings.get("pnl") or {}
+    grid = history.grid(s, _alias(st), _config_flows(st), weeks=max(1, min(weeks, 260)))
     return {
         "freshness": {x["source"]: x for x in st.fresh.all() if x["source"] in ("ibkr_pnl", "ibkr_flex")},
         "today": st.extras.get("pnl_today"),
-        "history": history.grid(s, _alias(st), _config_flows(st), weeks=max(1, min(weeks, 260))),
+        "history": grid,
+        "calendar": history.calendar(s, _alias(st), grid),
         "flex": flex.info(s, st.settings),
         "seeded": {"options-desk": s.meta("seed_od") or None, "TWS Matcher": s.meta("seed_tm") or None},
         "configured_flows": len(cfg.get("cash_flows") or []),
