@@ -52,7 +52,7 @@ export function Check({ q }: { q: { data: J | null; err: string | null; loading:
           <div className="ph"><h3>What it allows today<Info text="Readiness's size, then each structure's own gates. Hover a row for what lifts it. No data never counts as a pass. In market hours, stale IBKR positions, option marks or chain block new entries; daily signals (regime, big-move, readiness) are meant to use the last close and say so." /></h3><Tag kind="heuristic" /></div>
           <div className="sx-row" title="Manage: open trades whose plan says act today"><b>Manage</b><span className="sx-pills"><Pill tone="r">first</Pill></span></div>
           {(d.families ?? []).map((f: J) => (
-            <div key={f.family} className="sx-row" title={[f.engine?.text, f.why, f.flips ? `Lifts at ${f.flips}` : null].filter(Boolean).join("\n")}>
+            <div key={f.family} className="sx-row" title={[f.engine?.text, f.warn, f.why, f.flips ? `Lifts at ${f.flips}` : null].filter(Boolean).join("\n")}>
               <b>{f.label}</b>
               {f.by_sym ? (
                 // 11 Dec (guardrails): A14 and calendars are sized per index; RUT has its own steps (its trend, RVX)
@@ -62,7 +62,7 @@ export function Check({ q }: { q: { data: J | null; err: string | null; loading:
                     <span key={sym} title={`${sym}: ${f.by_sym[sym].why}`}><FamPill f={f.by_sym[sym]} v={v} sym={sym} /></span>
                   ))}
                 </span>
-              ) : <span className="sx-pills"><EnginePill e={f.engine} /><FamPill f={f} v={v} /></span>}
+              ) : <span className="sx-pills">{f.warn && <Pill tone="a">after a scare</Pill>}<EnginePill e={f.engine} /><FamPill f={f} v={v} /></span>}
             </div>
           ))}
           {!d.families?.length && <div className="muted"><Missing why="readiness not computed" /> No size per strategy yet: the readings behind it are missing.</div>}

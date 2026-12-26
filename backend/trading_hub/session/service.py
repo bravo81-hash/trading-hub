@@ -135,7 +135,7 @@ def check_payload(account: str = "All", now: datetime | None = None) -> dict:
         book = b if isinstance(b, dict) and b.get("status") == "ok" else None
         _safe(L.start, st.con, st.lock, v, book, now)
     return {**c, "window": w, "verdict": v,
-            "cards": [{k: x.get(k) for k in ("id", "label", "state", "why", "size", "engine")} for x in d["cards"]],
+            "cards": [{k: x.get(k) for k in ("id", "label", "state", "why", "size", "engine", "warn")} for x in d["cards"]],
             "gates_now": d.get("gates_now"),
             "snapshot": snap.meta(), "vol": snap.vol, "day": L.day_row(st.con, st.lock, L.today(now))}
 
@@ -297,8 +297,9 @@ def card(c: dict, rows: list[dict], verdict: dict | None, sizes: dict, fams: lis
         name = c["size_of"] if c["group"] == "a14" else f"{c['size_of']} {best.get('sym')}"
         notes = (sizes.get(name) or {}).get("notes") or []
     out["size"] = size
+    out["warn"] = (fam or {}).get("warn")
     bad = [g for g in best.get("gates") or [] if g.get("ok") is False]
-    unknown = [g for g in best.get("gates") or [] if g.get("ok") is None and not g.get("warn") and g.get("name") != "SKEW index"]
+    unknown = [g for g in best.get("gates") or [] if g.get("ok") is None and not g.get("warn") and not g.get("only_warns")]
     if best.get("stale"):
         return {**out, "state": "wait", "why": f"Not rated: {best.get('stale_short') or best.get('stale_why')}"}
     if best.get("blocked"):

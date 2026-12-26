@@ -5,8 +5,10 @@ A model, not a forecast: each leg is repriced by Black-Scholes at its own volati
 - Stocks move by their own beta to SPX over the last year when the hub has the prices, else one for one, and the answer says which.
 - A volatility shift is in points of 30-day volatility. Longer options move less, by the square root of time: a two-year call
   doesn't gain 25 points because the VIX did. (Limits and Overnight gap move every option by the full amount, so their figures differ.)
-- A past day brings its own SPX move and its own VIX change. A rise in the VIX is added in points, a fall is taken as a share, so a
-  drop from 80 to 60 can't take today's volatility below nothing.
+- The first two rows go with the move (`volmove`): "usual" is what fixed strikes were measured to do, "crash" the whole jump on every strike.
+- A past day brings its own SPX move and its own VIX change, turned into a fixed strike's change by `volmove.past`; the harsher reading
+  adds the VIX's whole change. A rise is added in points, a fall is taken as a share, so a drop from 80 to 60 can't take today's
+  volatility below nothing.
 Trades with no price are left out and named, never counted as zero.
 - Shares and index futures count too, and options IBKR holds that the ONE report lacks (`whole`): a hedge bought today has to show.
 """
@@ -18,12 +20,13 @@ import numpy as np
 
 from trading_hub.tradeplan.odds import _cdf
 
-from .gap import joint_dv
+from . import volmove
 from .limits import navs_usd
 from .model import MULT, REF_DAYS, RUT_BETA, YEAR_S, ok, prep, reach
 
 MOVES = (-20, -15, -10, -7, -5, -3, 0, 3, 5, 10)      # SPX, %
 IVS = (-5, 0, 5, 10, 20, 30)                         # points of 30-day volatility
+USUAL, CRASH, WITH = 0, 1, 2                          # the rows that go with the move, and where IVS starts
 BETA_MIN_DAYS, BETA_RANGE = 120, (-3.5, 3.5)      # below zero: an inverse fund is a hedge, not a flat line
 SPANS = {"day": (1, 1), "week": (5, 7)}              # sessions looked back over, calendar days that pass
 NAMED = {"1997-10-27": "Asian crisis", "1998-08-31": "Russia defaults", "2001-09-17": "Markets reopen after 9/11", "2008-09-29": "Congress rejects the bank rescue",
@@ -100,15 +103,33 @@ class Book:
         call = np.where(live, s * _cdf(d1) - self.k * _cdf(d1 - sd), np.maximum(s - self.k, 0.0))
         return self.qty * np.where(self.call, call, call - s + self.k)
 
-    def change(self, move: np.ndarray, vix0: np.ndarray | None = None, dv: np.ndarray | None = None, days: float = 0.0, own: dict | None = None) -> np.ndarray:
-        """P&L per scenario (rows) and trade (columns). `move`: the SPX move as a fraction; `dv`: the change in 30-day volatility as a fraction
-        (0.05 = 5 points); with `vix0` a fall is taken as a share of it. `own`: {underlying: its own move}, NaN where unknown."""
+    def _moves(self, move: np.ndarray, own: dict | None = None) -> np.ndarray:
+        """Each leg's underlying's own move, one row per scenario."""
         m = move[:, None] * self.legbeta[None, :]
         for u, x in (own or {}).items():
             cols = [j for j, i in enumerate(self.owner) if self.trades[i]["underlying"] == u]
             if cols:
                 m[:, cols] = np.where(np.isfinite(x)[:, None], x[:, None], m[:, cols])
-        shift = (np.zeros(len(move)) if dv is None else dv)[:, None]
+        return m
+
+    def index_moves(self, move: np.ndarray, own: dict | None = None) -> np.ndarray:
+        """The index move each leg's volatility answers to: RUT options to RUT's, everything else to SPX's."""
+        rut = np.array([self.trades[i]["underlying"] in ("RUT", "IWM") for i in self.owner], bool)
+        return np.where(rut[None, :], self._moves(move, own), move[:, None])
+
+    def usual(self, move: np.ndarray, days: float = 0.0) -> np.ndarray:
+        """`change` with volatility doing what it was measured to do."""
+        return self.change(move, dv=volmove.usual(self.index_moves(move)), days=days)
+
+    def crash(self, move: np.ndarray, days: float = 0.0) -> np.ndarray:
+        return self.change(move, dv=volmove.crash(move), days=days)
+
+    def change(self, move: np.ndarray, vix0: np.ndarray | None = None, dv: np.ndarray | None = None, days: float = 0.0, own: dict | None = None) -> np.ndarray:
+        """P&L per scenario (rows) and trade (columns). `move`: the SPX move as a fraction; `dv`: the change in 30-day volatility as a fraction
+        (0.05 = 5 points), one per scenario or one per scenario and leg; with `vix0` a fall is taken as a share of it. `own`: {underlying: its
+        own move}, NaN where unknown."""
+        m = self._moves(move, own)
+        shift = np.zeros((len(move), 1)) if dv is None else dv if dv.ndim == 2 else dv[:, None]
         up = self.vol[None, :] + shift * self.reach[None, :]
         if vix0 is not None:
             share = 1 + shift / vix0[:, None] * self.reach[None, :]
@@ -145,11 +166,6 @@ def link_of(stock, spx) -> tuple[float, float] | None:
     return float(min(max(np.cov(a, b)[0, 1] / b.var(ddof=1), BETA_RANGE[0]), BETA_RANGE[1])), float(np.corrcoef(a, b)[0, 1])
 
 
-def usual_iv(moves=MOVES) -> list[int]:
-    """For each move, the row of IVS that usually comes with it."""
-    return [min(range(len(IVS)), key=lambda i: abs(IVS[i] - 100 * joint_dv(m / 100))) for m in moves]
-
-
 def grid(trades: list[dict], now: datetime, betas: dict | None = None, margins: dict | None = None, held: list[dict] | None = None) -> dict:
     """Every trade's result in every cell, so the page can add up any account and say which trades make a cell."""
     b = Book(trades, now, betas, held=held)
@@ -157,8 +173,11 @@ def grid(trades: list[dict], now: datetime, betas: dict | None = None, margins: 
         return {"status": "missing", "why": f"none of the {len(trades)} open trades has a price" if trades else "no open trades", "skipped": b.skipped}
     mv, iv = np.meshgrid(np.array(MOVES) / 100, np.array(IVS) / 100)      # rows: volatility, columns: the move
     res = b.change(mv.ravel(), dv=iv.ravel()).reshape(len(IVS), len(MOVES), len(b.trades))
-    usual = usual_iv()
-    return {"status": "ok", "model": True, "moves": list(MOVES), "ivs": list(IVS), "usual": usual, "navs": navs_usd(margins),
+    m = np.array(MOVES) / 100
+    res = np.concatenate([b.usual(m)[None], b.crash(m)[None], res])
+    pts = lambda f: np.round(100 * f(m), 1).tolist()  # noqa: E731
+    rows = [{"key": "usual", "pts": pts(volmove.usual)}, {"key": "crash", "pts": pts(volmove.crash)}, *({"key": "iv", "iv": v} for v in IVS)]
+    return {"status": "ok", "model": True, "moves": list(MOVES), "rows": rows, "measured_to": volmove.MEASURED_TO, "navs": navs_usd(margins),
             "trades": [{**a, "cells": np.round(res[:, :, i], 0).tolist()} for i, a in enumerate(b.about())], "skipped": b.skipped, "beta_guessed": sorted(set(b.guessed))}
 
 
@@ -175,7 +194,9 @@ def past(trades: list[dict], now: datetime, spx: dict[str, float], vix: dict[str
     s, v = np.array([spx[d] for d in ds], float), np.array([vix[d] for d in ds], float)
     r = np.array([(rut or {}).get(d) or np.nan for d in ds], float)
     move, v0, dv = s[back:] / s[:-back] - 1, v[:-back] / 100, (v[back:] - v[:-back]) / 100
-    res = b.change(move, v0, dv, days, {"RUT": r[back:] / r[:-back] - 1})
+    own = {"RUT": r[back:] / r[:-back] - 1}
+    res = b.change(move, v0, volmove.past(b.index_moves(move, own), dv[:, None]), days, own)
+    hard = b.change(move, v0, dv, days, own).sum(axis=1)                      # every strike takes the VIX's whole change
     tot, ds = res.sum(axis=1), ds[back:]
     order = np.argsort(tot)
 
@@ -200,11 +221,13 @@ def past(trades: list[dict], now: datetime, spx: dict[str, float], vix: dict[str
     count, _ = np.histogram(np.clip(tot, edges[0], edges[-1]), edges)
     q = lambda p: float(np.quantile(tot, p))  # noqa: E731
     tail = tot[tot <= q(0.01)]
+    hq = float(np.quantile(hard, 0.01))
     navs = navs_usd(margins)
     mine = {t["account"] for t in b.trades}
     return {"status": "ok", "model": True, "span": span, "n": len(tot), "from": ds[0], "to": ds[-1], "account": account, "n_trades": len(b.trades), "soft": [{k: a[k] for k in ("id", "name", "account", "soft")} for a in b.about() if a["soft"]],
             "worst": [row(i) for i in picks], "named": sorted((row(at[d]) for d in NAMED if d in at), key=lambda x: x["date"]),
             "best": row(int(order[-1])), "in20": q(0.05), "in100": q(0.01), "tail": float(tail.mean()), "lost": float((tot < 0).mean()), "median": q(0.5),
+            "crash": {"in20": float(np.quantile(hard, 0.05)), "in100": hq, "tail": float(hard[hard <= hq].mean()), "worst": float(hard.min()), "worst_day": ds[int(hard.argmin())]},
             "hist": {"edges": [round(float(x), 2) for x in edges], "count": [int(x) for x in count]},
             "cloud": [[round(float(100 * move[i]), 2), round(float(tot[i])), ds[i]] for i in keep],
             "nav": sum(navs[a] for a in mine) if mine and mine <= set(navs) else None, "skipped": b.skipped, "beta_guessed": sorted(set(b.guessed))}

@@ -5,6 +5,11 @@ import { MoneyLine, OddsBar, sh, Timeline, px } from "../tabs/plan/Parts";
 import { ICON, TONE, type Plan, type Slim } from "../tabs/plan/logic";
 import { edgeText, finding, gaveBack, rail, upDays, type RangeRow } from "../tabs/story/range";
 import { fall, legText, PARTS, plain, STEP_ICON, STEP_TONE, type Leg, type Split, type Step } from "../tabs/story/logic";
+import type { Greeks } from "../tabs/risk/trades/data";
+import { GreekStrip } from "../tabs/risk/trades/GreekBits";
+import { greekName, greekOf, greekText, lineKey, type GreekId } from "../tabs/risk/trades/greeks";
+import { around, tipHtml } from "../ui/riskDraw";
+import type { Zoom } from "../ui/zoom";
 import { useZoom } from "../ui/ZoomBits";
 import { day, greek, money, num, pct, pnl, pnl0, signClass } from "../ui/fmt";
 import { OwnAlerts, ownOf } from "./OwnAlerts";
@@ -15,43 +20,57 @@ import { ago, arr, isNum, lots, obj } from "./h";
 import { detail, words, type Order } from "../tabs/risk/trades/exits";
 import { Chip, MISSING, Paged, Pills, Stat } from "./ui";
 
-const STEP_COLORS = ["--blue", "--teal", "--violet", "--amber", "--red"];
+const STEP_COLORS = ["--text", "--blue", "--violet", "--teal"];   // as on the PC; expiry is green where it earns, red where it loses
 const k = (v: number) => (Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(Math.abs(v) >= 10000 ? 0 : 1)}k` : String(Math.round(v)));
 const zero = () => ({ yAxis: 0, lineStyle: { color: css("--dim"), type: "solid" as const, width: 1 } });
 
+/** Today's Greek over the price, lined up with the graph above it. */
+function GreekPane({ t, id, weighted, zoom }: { t: J; id: GreekId; weighted: boolean; zoom: Zoom }) {
+  const d = t.greek_lines, line = lineKey(id, weighted), g = greekOf(id);
+  const option = useMemo(() => {
+    const pts = (key: string) => arr(d?.levels).map((x: number, i: number) => [x, d[key]?.[i]]);
+    return { animation: false, grid: { left: 48, right: 18, top: 16, bottom: 0 }, tooltip: { trigger: "axis", valueFormatter: (v: number) => greekText(v) }, xAxis: { type: "value", axisLabel: { show: false } }, yAxis: { type: "value", splitNumber: 2, axisLabel: { formatter: greekText } },
+      series: [{ name: `${greekName(id, weighted)} today`, type: "line", data: pts(line), lineStyle: { color: css("--text"), width: 2 }, itemStyle: { color: css("--text") },
+        markLine: { symbol: "none", silent: true, label: { show: false }, data: [zero(), ...(isNum(t.spot) ? [{ xAxis: t.spot, lineStyle: { color: css("--amber"), type: "dotted" } }] : [])] } },
+        ...(line === "wvega" ? [{ name: "Not weighted", type: "line", data: pts("vega"), lineStyle: { color: css("--muted"), width: 1.2, type: "dotted" }, itemStyle: { color: css("--muted") } }] : [])] };
+  }, [d, id, weighted, t.spot]);   // eslint-disable-line react-hooks/exhaustive-deps
+  return <div className="rg-greek"><b>{greekName(id, weighted)} <i>{g.per}</i></b><Chart option={option} zoom={zoom} bare /></div>;
+}
+
 function RiskGraph({ t }: { t: J }) {
-  const steps = arr(t.steps);
+  const steps = arr(t.steps), [greek, setGreek] = useState<{ id: GreekId; weighted: boolean }>({ id: "vega", weighted: true });
   const [on, setOn] = useState<Set<string>>(() => new Set(steps.map((s) => s.label)));
   const xs: number[] = arr(t.levels).length ? t.levels : arr(t.xs).map((x: number) => (t.spot ?? 1) * (1 + x));
   const zoom = useZoom(String(t.id), xs, t.view, isNum(t.spot) ? t.spot : undefined);
-  const option = useMemo(() => ({
-    grid: { left: 48, right: 18, top: 10, bottom: 24 },
-    tooltip: { trigger: "axis", valueFormatter: (x: number) => pnl(x) ?? "" },
-    xAxis: { type: "value", min: Math.min(...xs), max: Math.max(...xs), axisLabel: { formatter: (x: number) => num(x) } },
-    yAxis: { type: "value", axisLabel: { formatter: (x: number) => (Math.abs(x) >= 1000 ? `${(x / 1000).toFixed(1)}k` : String(x)) } },
-    series: steps.filter((s) => on.has(s.label)).map((s) => {
-      const i = steps.indexOf(s);
-      return {
-        name: s.label, type: "line", data: xs.map((x, j) => [x, arr(s.ys)[j]]), lineStyle: { width: i === 0 ? 2.4 : 1.6, color: css(STEP_COLORS[i % 5]) },
-        itemStyle: { color: css(STEP_COLORS[i % 5]) },
-        markLine: i === 0 ? { symbol: "none", silent: true, label: { show: false }, data: [{ yAxis: 0, lineStyle: { color: css("--dim"), type: "solid" } },
-          ...(isNum(t.spot) ? [{ xAxis: t.spot, lineStyle: { color: css("--amber"), type: "dashed" } }] : [])] } : undefined,
-      };
-    }),
-  }), [t, on, xs, steps]);
+  const option = useMemo(() => {
+    const end = steps[steps.length - 1], margin = isNum(t.margin) && t.margin > 0 ? t.margin : null, o = obj(t.odds);
+    const goals = ([["target", "--green"], ["stop", "--red"]] as const).flatMap(([id, tone]) => (isNum(obj(o[id]).usd) ? [{ usd: obj(o[id]).usd, label: id, tone }] : []));
+    return {
+      grid: { left: 48, right: 18, top: 10, bottom: 24 },
+      tooltip: { trigger: "axis", formatter: (ps: unknown) => tipHtml(ps, { spot: t.spot, sd: t.sd, margin, money: pnl0 }) },
+      xAxis: { type: "value", min: Math.min(...xs), max: Math.max(...xs), axisLabel: { formatter: (x: number) => num(x) } },
+      yAxis: { type: "value", axisLabel: { formatter: (x: number) => (Math.abs(x) >= 1000 ? `${(x / 1000).toFixed(1)}k` : String(x)) } },
+      series: [
+        ...(isNum(t.spot) ? around({ levels: xs, ys: end && on.has(end.label) && arr(end.ys).every(isNum) ? end.ys : null, spot: t.spot, tok: css, sd: t.sd, legs: arr(t.legs), now: isNum(t.pnl_now) ? t.pnl_now : null, goals, rich: false }) : []),
+        ...steps.flatMap((s, i) => (on.has(s.label) ? [{ name: s.label, type: "line", z: i ? 3 : 5, data: xs.map((x, j) => [x, arr(s.ys)[j]]), lineStyle: { width: i === steps.length - 1 ? 0 : i ? 1.4 : 2.4, color: css(STEP_COLORS[i % 4]) }, itemStyle: { color: css(i === steps.length - 1 ? "--green" : STEP_COLORS[i % 4]) } }] : [])),
+      ],
+    };
+  }, [t, on, xs, steps]);
   if (!steps.length) return <div className="pempty">No risk graph from the PC for this trade.</div>;
   const all = steps.map((s) => s.label);
   return (
     <div className="rg">
       <div className="rg-tog">
         {steps.map((s, i) => (
-          <button key={s.label} className={on.has(s.label) ? "on" : ""} style={{ borderColor: css(STEP_COLORS[i % 5]) }}
+          <button key={s.label} className={on.has(s.label) ? "on" : ""} style={{ borderColor: css(i === steps.length - 1 ? "--green" : STEP_COLORS[i % 4]) }}
             onClick={() => { const n = new Set(on); if (n.has(s.label)) n.delete(s.label); else n.add(s.label); setOn(n); }}>{s.label}</button>
         ))}
         <button onClick={() => setOn(new Set(all))}>All</button><button onClick={() => setOn(new Set())}>None</button>
       </div>
       <div className="rg-chart"><Chart option={option} zoom={zoom} /></div>
-      <div className="dim tiny">Pinch to zoom, drag to move. {t.model ? "Model-priced curves (IB marks today)" : "Live marks"} · spot {num(t.spot, 1) ?? MISSING} (amber line)</div>
+      {t.greek_lines && <GreekPane t={t} {...greek} zoom={zoom} />}
+      <GreekStrip g={obj(t.greeks) as Greeks} show={t.greek_lines ? greek.id : undefined} weighted={greek.weighted} on={t.greek_lines ? (id, w) => setGreek({ id, weighted: w ?? true }) : undefined} />
+      <div className="dim tiny one">{obj(t.greeks).wvega != null ? "Weighted: far expiries count less, a rule of thumb. " : ""}Pinch to zoom. {t.model ? "Model prices." : "Live marks."}</div>
     </div>
   );
 }

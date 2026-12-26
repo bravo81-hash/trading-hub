@@ -40,7 +40,7 @@ export function cellOf(c: Cal, accts: string[], d: string, byDay: Map<string, Ca
   const rec = byDay.get(d), rs = accts.map((a) => rec?.a[a]).filter((r): r is Rec => !!r), known = rs.filter((r) => ok(r.p));
   const p = total(known.map((r) => r.p)), base = known.every((r) => ok(r.b)) ? total(known.map((r) => r.b)) : null;
   const starts = c.days.find((x) => accts.some((a) => x.a[a]))?.d;
-  const state: Cell["state"] = known.length ? "day" : rs.length ? "first" : c.closed.includes(d) ? "closed" : d > c.today ? "future"
+  const state: Cell["state"] = c.closed.includes(d) ? "closed" : known.length ? "day" : rs.length ? "first" : d > c.today ? "future"
     : !starts || d < starts ? "before" : d === c.today ? "waiting" : "missing";
   return {
     d, state, p, pct: p != null && base && base > 0 ? (100 * p) / base : null, spx: rec?.spx ?? null, partial: known.length ? lacking(c, accts, rec, d) : [],
@@ -68,10 +68,11 @@ export function monthOf(c: Cal, accts: string[], key: string): Month {
     all.push(...inside);
   }
   const days = all.filter((x) => x.p != null), p = total(days.map((x) => x.p)), work = all.filter((x) => dow(x.d) < 5);
-  const one = days.filter((x) => !x.since);   // a figure over several days is no single day's record
+  // IBKR's statement has a net value on a holiday too: it counts in the sums, but it is no trading day (BUG-136)
+  const traded = days.filter((x) => x.state !== "closed"), one = traded.filter((x) => !x.since);   // a figure over several days is no single day's record
   const sorted = [...one].sort((a, b) => a.p! - b.p!);
   return {
-    key, weeks, p, pct: share(days, accts, byDay, p), up: days.filter((x) => x.p! > 0).length, down: days.filter((x) => x.p! < 0).length,
+    key, weeks, p, pct: share(days, accts, byDay, p), up: traded.filter((x) => x.p! > 0).length, down: traded.filter((x) => x.p! < 0).length,
     best: sorted.length && sorted[sorted.length - 1].p! > 0 ? sorted[sorted.length - 1] : null, worst: sorted.length && sorted[0].p! < 0 ? sorted[0] : null,
     spx: index(work), missing: work.filter((x) => x.state === "missing").length, partial: days.some((x) => x.partial.length > 0),
   };
@@ -96,7 +97,7 @@ export function monthKeys(c: Cal): string[] {
 /** The day size (% of net value) that gets the full colour: nine days in ten of the last year are smaller, so one wild day doesn't grey out the rest. */
 export function fullColour(c: Cal, accts: string[]): number {
   const byDay = new Map(c.days.map((x) => [x.d, x]));
-  const xs = c.days.slice(-252).map((x) => cellOf(c, accts, x.d, byDay)).filter((x) => x.pct != null && !x.since).map((x) => Math.abs(x.pct!)).sort((a, b) => a - b);
+  const xs = c.days.slice(-252).map((x) => cellOf(c, accts, x.d, byDay)).filter((x) => x.state === "day" && x.pct != null && !x.since).map((x) => Math.abs(x.pct!)).sort((a, b) => a - b);
   return Math.max(0.1, xs[Math.floor(xs.length * 0.9)] ?? 0.1);
 }
 
@@ -116,9 +117,12 @@ export function moved(day: CalDay | undefined, accts: string[], p: number | null
 }
 
 /** The day to open on: the last one of the month with a figure. */
-export const lastDay = (m: Month): string | null => m.weeks.flatMap((w) => w.cells).filter((x) => x.p != null).pop()?.d ?? null;
+export const lastDay = (m: Month): string | null => m.weeks.flatMap((w) => w.cells).filter((x) => x.p != null && x.state !== "closed").pop()?.d ?? null;
 
 export const SAYS: Record<Cell["state"], string> = {
   day: "", first: "First reading: nothing earlier to compare with", closed: "US market closed", future: "", waiting: "Not read yet today",
   missing: "Not captured. The next day's figure includes it", before: "Before the hub's history", out: "",
 };
+
+/** What a cell that isn't an ordinary day says when it is opened. */
+export const says = (x: Cell): string => (x.state === "closed" && x.p != null ? "US market closed. The net value in IBKR's statement still moved, by currency or interest for example" : SAYS[x.state]);

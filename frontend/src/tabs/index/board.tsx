@@ -121,6 +121,7 @@ export function BoardView() {
                 <div style={{ fontWeight: 600, fontSize: 13, lineHeight: 1.25 }}>{r ? `${r.sym} ${r.strikes}` : "—"}</div>
                 <div style={{ fontSize: 12, lineHeight: 1.3, color: `var(--${tone})`, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
                   {c.state === "pass" ? "PASS" : c.state === "fail" ? "FAIL" : c.state === "wait" ? "WAIT" : "NONE"} · {c.why}</div>
+                {c.warn && <div className="wa" style={{ fontSize: 12, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }} title={c.warn}>! {c.warn}</div>}
               </div>
             </button>
           );
@@ -290,7 +291,7 @@ function Gates({ r }: { r: J }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
       {r.gates.length ? r.gates.map((x: J, i: number) => (
-        <div key={i} style={{ display: "flex", gap: 8, fontSize: 13 }} title={x.flips ? `Clears at ${x.flips}` : undefined}><Dot tone={x.ok === true && !x.warn ? "g" : x.ok === false ? "r" : x.warn ? "a" : "n"} /><span>{x.rule ?? x.name}</span>
+        <div key={i} style={{ display: "flex", gap: 8, fontSize: 13 }} title={x.flips ? `Clears at ${x.flips}` : undefined}><Dot tone={x.ok === true && !x.warn ? "g" : x.ok === false ? "r" : x.warn ? "a" : "n"} /><span>{x.warn && x.text ? x.text : x.rule ?? x.name}</span>
           <span className="muted" style={{ marginLeft: "auto" }}>{x.value == null ? "" : typeof x.value === "number" ? num(x.value, 2) : String(x.value)}</span></div>
       )) : <p className="muted">This scanner reports no separate gates.</p>}
       {(r.conflicts ?? []).map((c: J, i: number) => <div key={`c${i}`} className={c.blocking ? "dn" : "muted"} style={{ fontSize: 12.5 }}>● {c.text}</div>)}

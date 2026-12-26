@@ -1,5 +1,5 @@
 // Small C3-only helpers built on the shared kit (no new styling, token colours only).
-import { ReactNode } from "react";
+import { ReactNode, useEffect, useState } from "react";
 import { Banner, FreshChip, Pill, Tag } from "../../../ui/components";
 import { day, num } from "../../../ui/fmt";
 import type { Meta, VolShift } from "./data";
@@ -34,7 +34,7 @@ export const grid = (cols: string, gap = 12) => ({ display: "grid", gridTemplate
 export const tok = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
 /** Labelled range slider used by the graph controls. */
-export const SHIFT_TIP = "What if options got dearer or cheaper? In points of 30-day volatility. Options with more than 30 days left move less, by the square root of time: at 120 days, half. A rule of thumb, not measured.";
+export const SHIFT_TIP = "What if options got dearer or cheaper? In points of 30-day volatility. Options with more than 30 days left move less, by the square root of time (at 120 days, half); nearer ones move more (at 7 days, 1.6 times). It fitted 51 recorded days of SPX options, so it is a guide, not a law.";
 /** What the volatility slider really adds to each expiry of the trade drawn. */
 export function ShiftNote({ s }: { s?: VolShift }) {
   if (!s?.length) return null;
@@ -55,3 +55,19 @@ export function Knob({ label, v, set, min, max, fmt, tip }: { tip?: string; labe
 export { ITabs } from "../../../ui/components";
 
 export { usePaged } from "../../../ui/paged";
+
+const FKEY = "hub.vol.follow", hear = new Set<(on: boolean) => void>();
+const kept = () => { try { return localStorage.getItem(FKEY) !== "0"; } catch { return true; } };
+/** Does volatility move with the price? One choice for every risk graph, like the Greeks. */
+export function useFollow(): [boolean, (on: boolean) => void] {
+  const [on, set] = useState(kept);
+  useEffect(() => { hear.add(set); return () => { hear.delete(set); }; }, []);
+  return [on, (v) => { try { localStorage.setItem(FKEY, v ? "1" : "0"); } catch { /* private window */ } hear.forEach((f) => f(v)); }];
+}
+export const FOLLOW_TIP = "SPX and RUT only. When the index falls 1%, an option at a fixed strike gains about 0.65 points of volatility, and it loses as much on a rise: measured on 51 recorded days, the largest fall 4.5%. "
+  + "On: the curves include it, the same as the Stress test. Off: every option keeps today's volatility at every price, which makes a fall look milder than it is. A crash can be worse than either: see the Crash row on the Stress test. "
+  + "The Greeks hold volatility still, as TWS does.";
+export const FOLLOWS = ["SPX", "XSP", "SPY", "RUT", "IWM"];
+export function FollowPick({ on, set }: { on: boolean; set: (on: boolean) => void }) {
+  return <button className={`chip ${on ? "on" : ""}`} aria-pressed={on} title={FOLLOW_TIP} onClick={() => set(!on)}>{on ? "Volatility moves with price" : "Volatility held still"}</button>;
+}

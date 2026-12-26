@@ -238,7 +238,7 @@ def get_pick(account: str | None = None, exit_days: int = Query(14, ge=1, le=60)
         if group:
             c["positions"] = S.decorate(st, group, c["sym"], acct, S.clash_scope(account))
     return _clean({"status": "ok", **out, "cells": cells, "account": acct, "journal": {"status": J["status"], "why": J["why"]},
-                   "verdict": dec["verdict"], "cards": [{k: c.get(k) for k in ("id", "label", "state", "why", "size")}
+                   "verdict": dec["verdict"], "cards": [{k: c.get(k) for k in ("id", "label", "state", "why", "size", "warn")}
                              | {"what": f"{c['row']['sym']} {c['row']['strikes']} · {c['row']['expiry']}" if c.get("row") else None}
                              for c in dec["cards"]],
                    "snapshot": dec["snapshot"], "model_pick": out.get("pick"), "pick": None, **_chain_meta(st, blob)})

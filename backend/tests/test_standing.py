@@ -117,13 +117,57 @@ def test_one_he_never_transmitted_goes_with_the_connection(con, on_the_day):  # 
     assert tickets.create(con, ON, _target(limit=-21.0), NOW, HELD, spot=SPOT)["status"] == "new"
 
 
+def _look(ib, con, monkeypatch, wait=0.0):
+    """One pass of the staging process, `wait` between two questions to TWS."""
+    monkeypatch.setattr(runner, "GONE_S", wait)
+    asyncio.run(runner._look(ib, con))
+
+
+@pytest.fixture(autouse=True)
+def new_connection():
+    runner._missed.clear()
+    runner._asked.clear()
+
+
+@pytest.mark.parametrize("state", ["working", "waiting"])
+def test_one_missed_read_never_frees_the_contracts(con, on_the_day, monkeypatch, state):  # noqa: F811
+    """Gemini, 27 Dec 2026: a reconnect whose list of open orders didn't arrive made the ticket "ended" at once."""
+    ib, tid = _sent(con)
+    ib.book[0].orderStatus.status, ib.book[0].orderStatus.permId = ("Submitted" if state == "working" else "Inactive"), 9
+    runner.follow(ib, con)
+    assert _state(con, tid) == [state]
+    order, ib.book = ib.book, []
+    runner.note_drop(con)                           # a new connection
+    runner.follow(ib, con)
+    _look(ib, con, monkeypatch, 60)                 # TWS answered once without it
+    _look(ib, con, monkeypatch, 60)                 # too soon to ask again
+    assert _state(con, tid) == [state]
+    with pytest.raises(tickets.TicketError, match="already being closed|in the way"):
+        tickets.create(con, ON, _shut((6725, -1), (6575, 1), limit=-30.0), NOW, HELD)
+
+    async def silent():
+        raise TimeoutError
+    monkeypatch.setattr(ib, "reqOpenOrdersAsync", silent)
+    for _ in range(3):
+        _look(ib, con, monkeypatch)                 # no answer is not a no
+    assert _state(con, tid) == [state]
+
+    async def late():
+        ib.book = order
+    monkeypatch.setattr(ib, "reqOpenOrdersAsync", late)
+    _look(ib, con, monkeypatch)                     # the second answer has it
+    assert _state(con, tid) == [state] and not runner._missed
+
+
 def test_one_tws_no_longer_lists_has_ended_and_frees_its_contracts(con, on_the_day, monkeypatch):  # noqa: F811
     ib, tid = _sent(con)
     ib.book[0].orderStatus.status = "Submitted"
     runner.follow(ib, con)
     order, ib.book = ib.book, []
     later = _next_day(monkeypatch, 3)
-    runner.follow(ib, con)
+    _look(ib, con, monkeypatch)
+    assert _state(con, tid) == ["working"]
+    _look(ib, con, monkeypatch)                     # the second answer without it
     assert _state(con, tid) == ["ended"]
     held = {**HELD, "captured_at": later.isoformat()}
     free = tickets.create(con, ON, _shut((6725, -1), (6575, 1), limit=-30.0), later, held)
@@ -229,6 +273,9 @@ def test_a_standing_order_stays_on_the_list_however_many_tickets_follow(con, on_
     for i in range(3):
         tickets.cancel(con, tickets.create(con, ON, _shut((6725, -1), name=f"T{i}"), NOW, None)["id"])
     assert tid in [t["id"] for t in tickets.listing(con, 2)] and len(tickets.listing(con, 2)) == 3
+    con.execute("UPDATE stage_tickets SET result=NULL WHERE id=?", (tid,))
+    assert tid in [t["id"] for t in tickets.listing(con, 2)]            # nothing written about it: it may still stand
+    con.rollback()
     ib.book[0].orderStatus.status = "Cancelled"
     runner.follow(ib, con)
     assert tid not in [t["id"] for t in tickets.listing(con, 2)]

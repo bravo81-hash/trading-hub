@@ -129,6 +129,9 @@ class FakeIB:
     async def reqCurrentTimeAsync(self):
         return NOW
 
+    async def reqOpenOrdersAsync(self):
+        return self.openTrades()
+
 
 def test_runner_stages_confirmed_tickets_untransmitted(con):
     t = tickets.create(con, ON, fly_body(), NOW)

@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from trading_hub.app import app
 from trading_hub.core import calendar, clock
-from trading_hub.risk import inputs, model, stress
+from trading_hub.risk import inputs, model, stress, volmove
 
 client = TestClient(app, base_url="http://localhost:8800")
 NOW = datetime(2026, 12, 1, 15, 5, tzinfo=clock.ET)
@@ -32,14 +32,28 @@ PUT = trade("put", [leg(-1, 95, "P")])
 
 
 def cell(g, move, iv, n=0):
-    return g["trades"][n]["cells"][g["ivs"].index(iv)][g["moves"].index(move)]
+    """`iv`: points of 30-day volatility, or "usual" / "crash"."""
+    row = next(i for i, r in enumerate(g["rows"]) if iv in (r["key"], r.get("iv")))
+    return g["trades"][n]["cells"][row][g["moves"].index(move)]
 
 
 def test_nothing_happens_in_the_middle_and_a_short_put_fears_a_fall_and_volatility():
     g = stress.grid(book(PUT), NOW, margins=MARGINS)
     assert cell(g, 0, 0) == 0 and cell(g, -10, 0) < cell(g, -5, 0) < 0 < cell(g, 5, 0) and cell(g, 0, 10) < 0 < cell(g, 0, -5)
-    assert g["trades"][0]["id"] == "put" and len(g["usual"]) == len(g["moves"]) and g["ivs"][g["usual"][g["moves"].index(0)]] == 0
-    assert g["ivs"][g["usual"][g["moves"].index(-10)]] > g["ivs"][g["usual"][g["moves"].index(-3)]] > 0 > g["ivs"][g["usual"][g["moves"].index(5)]]
+    assert g["trades"][0]["id"] == "put" and [r["key"] for r in g["rows"][:3]] == ["usual", "crash", "iv"] and cell(g, 0, "usual") == cell(g, 0, "crash") == 0
+
+
+def test_a_fall_is_judged_by_what_fixed_strikes_did_and_the_crash_case_is_harsher():
+    g = stress.grid(book(PUT, trade("rut", [leg(-1, 95, "P")], "RUT")), NOW)
+    i = g["moves"].index(-10)
+    assert g["rows"][stress.USUAL]["pts"][i] == 6.5 and g["rows"][stress.CRASH]["pts"][i] == 15
+    for n in (0, 1):
+        assert cell(g, -10, "crash", n) < cell(g, -10, "usual", n) < cell(g, -10, 0, n) < 0
+    assert cell(g, 5, "crash") == cell(g, 5, "usual")                                          # a rise is no crash
+    b = stress.Book(book(trade("rut", [leg(-1, 95, "P", "2026-12-31")], "RUT")), NOW)
+    m = np.array([-.10])
+    assert b.usual(m)[0, 0] == pytest.approx(b.change(m, dv=np.array([.065 * model.RUT_BETA]))[0, 0])      # RUT options answer to RUT's own fall
+    assert volmove.past(-.05, .10) == pytest.approx(.03) and volmove.usual(np.array([.02]))[0] == pytest.approx(-.013)
 
 
 def test_a_cell_is_the_same_black_scholes_as_the_other_risk_graphs():
@@ -101,6 +115,7 @@ def test_the_worst_day_is_the_crash_with_who_made_it():
     w = p["worst"][0]
     assert p["status"] == "ok" and p["n"] == len(days) - 1 and (w["date"], w["label"]) == ("2024-08-05", "Yen carry unwind") and w["by"][0]["id"] == "put"
     assert w["pnl"] < p["tail"] <= p["in100"] < p["in20"] < p["median"] and w["move"] == pytest.approx(-12) and sum(p["hist"]["count"]) == p["n"] and p["nav"] == 100_000
+    assert p["crash"]["worst"] < w["pnl"] and p["crash"]["worst_day"] == "2024-08-05" and p["crash"]["tail"] <= p["crash"]["in100"] < p["in100"]
     assert sum(x["pnl"] for x in w["by"]) == pytest.approx(w["pnl"], abs=1)
 
 
@@ -129,7 +144,7 @@ def test_the_routes(monkeypatch):
     data = {**inputs.validate({"trades": [PUT]}), "as_of": NOW.isoformat(), "demo": False}
     monkeypatch.setattr(inputs, "current", lambda _: data)
     r = client.get("/api/risk/stress").json()
-    assert r["status"] == "ok" and len(r["trades"][0]["cells"]) == len(r["ivs"]) and r["as_of"]
+    assert r["status"] == "ok" and len(r["trades"][0]["cells"]) == len(r["rows"]) and r["as_of"]
     assert client.get("/api/risk/stress/past", params={"span": "year"}).status_code == 422
     r = client.get("/api/plan/odds").json()["trades"]["put"]
     assert (r["odds"] is None) == bool(r["why"]) and set(r["target"]) == {"usd", "at"}

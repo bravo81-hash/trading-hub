@@ -214,6 +214,8 @@ def build(st, account: str | None = None) -> dict:
     heur = {"name": "VIX9D/VIX", "ok": None if front is None else front < FRONT_HEUR, "value": front, "src": "heuristic",
             "rule": f"under {FRONT_HEUR}: above it FLY's banner calls the front end inverted, a stress signal"}
 
+    sc = B.scare_gate(store, V)
+    scare = {"name": sc["name"], "ok": None if sc["value"] is None else not sc["warn"], "value": sc["value"], "src": "warning (model test)", "rule": sc.get("text") or sc["rule"]}
     reg, ctx, fsettings, fly_why = _fly_regime(st, store)
     verdicts = _fly_verdicts(st, account) if fly_why is None else {}
 
@@ -226,7 +228,7 @@ def build(st, account: str | None = None) -> dict:
         if fam == "a14":
             rules, heuristics, verdict, zone = [ts_rule, fr_rule], [], None, {"x_max": B.TS_MAX, "y_max": B.FRONT_MAX, "y_basis": "rule"}
         elif fam == "f49":
-            rules, heuristics, verdict, zone = [ts_rule_for(fam)], [heur], None, {"x_max": B.TS_HARD, "y_max": FRONT_HEUR, "y_basis": "heuristic"}
+            rules, heuristics, verdict, zone = [ts_rule_for(fam)], [heur, scare], None, {"x_max": B.TS_HARD, "y_max": FRONT_HEUR, "y_basis": "heuristic"}
         else:
             if fly_why is None:
                 fc = _fly_conditions(fam, reg, ctx, fsettings)

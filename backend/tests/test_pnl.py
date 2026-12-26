@@ -328,6 +328,20 @@ def test_calendar_index_move_covers_the_same_sessions_as_the_pnl(st):
     assert [x["spx"] for x in c["days"]] == [pytest.approx(1.0), pytest.approx(2.0), None, None]   # the 2nd covers the uncaptured 1st; the 3rd has no close
 
 
+def test_calendar_holiday_with_a_net_value_does_not_hide_the_index(st):
+    """BUG-136: IBKR's statement has a net value on Labor Day (7 Sep). It keeps its P&L, and Tuesday's index move runs from Friday."""
+    st.con.execute("CREATE TABLE IF NOT EXISTS bars_daily (symbol TEXT, date TEXT, c REAL)")
+    cols = [r[1] for r in st.con.execute("PRAGMA table_info(bars_daily)")]
+    for d, v in (("2026-09-03", 5000.0), ("2026-09-04", 5050.0), ("2026-09-08", 5151.0)):
+        row = {"symbol": "^GSPC", "date": d, "c": v, "source": "t", "updated": "x"}
+        use = [k for k in row if k in cols]
+        st.w(f"INSERT INTO bars_daily ({','.join(use)}) VALUES ({','.join('?' * len(use))})", [row[k] for k in use])
+    _nav(st, ("2026-09-04", "U1111111", 100.0), ("2026-09-07", "U1111111", 101.0), ("2026-09-08", "U1111111", 103.0))
+    c = history.calendar(st, alias, history.grid(st, alias, today=date(2026, 9, 8)), today=date(2026, 9, 8))
+    assert [x["spx"] for x in c["days"]] == [pytest.approx(1.0), None, pytest.approx(2.0)]
+    assert [x["a"]["MGN"]["p"] for x in c["days"]] == [None, 1.0, 2.0] and c["closed"] == ["2026-09-07"]
+
+
 def test_calendar_empty(st):
     assert history.calendar(st, alias, history.grid(st, alias))["days"] == []
 

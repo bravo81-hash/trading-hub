@@ -1,6 +1,7 @@
 // Ideas › Modeler (24 Dec 2026, Bhavik: "input a ticker and it would fetch right info from TWS and show risk profile … compare with
 // different scenario or trade structure … then stage it … for existing trades compare existing, modeled, combined … like OptionNet
 // Explorer"). Prices and figures come from api/modeler.py. Nothing here places an order: Stage makes a ticket, he transmits in TWS.
+import { WEIGHTED } from "../risk/trades/greeks";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { postJSON } from "../../ui/api";
 import { Banner, ITabs, Missing, Tag } from "../../ui/components";
@@ -10,7 +11,7 @@ import { useHub } from "../../shell/context";
 import { SendToStage } from "../index/send";
 import { combosFor, sourceOf } from "../index/stage";
 import { Graph } from "../risk/trades/TradeGraph";
-import { SHIFT_TIP, ShiftNote } from "../risk/trades/common";
+import { FollowPick, FOLLOWS, SHIFT_TIP, ShiftNote, useFollow } from "../risk/trades/common";
 import { AlertEditor } from "../alerts/Editor";
 import { DraftPlan } from "../plan/Draft";
 import type { Own } from "../plan/logic";
@@ -44,7 +45,7 @@ function Modeler({ t0, base0, shape0, pick0 }: { pick0: string | null; t0: strin
   const [f, setF] = useState<Figures | null>(null), [figErr, setFigErr] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null), [left, setLeft] = useState<Left>("start");
   const [look, setLook] = useState<Look | null>(null), [ideas, setIdeas] = useState<{ rows: Idea[]; why: string | null } | null>(null), [every, setEvery] = useState(true);
-  const [days, setDays] = useState(0), [dv, setDv] = useState(0);
+  const [days, setDays] = useState(0), [dv, setDv] = useState(0), [follow] = useFollow();
   const [own, setOwn] = useState<Record<string, Own>>({});   // his target, stop and date for each trade, by its legs
   // A dragged leg: the last legs that had prices, the contracts found without a bid and ask, and what to say about it (BUG-114)
   const priced = useRef<{ on: string; legs: Leg[] } | null>(null), dragged = useRef(false), dead = useRef(new Map<string, number>()), [back, setBack] = useState<string | null>(null);
@@ -97,7 +98,7 @@ function Modeler({ t0, base0, shape0, pick0 }: { pick0: string | null; t0: strin
   useEffect(() => { if (name && (sc.length || f)) write(slotKey(name, base), sc); }, [sc]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // Figures follow every change, a moment after the last one; and once a minute the prices in use are read again.
-  const say = JSON.stringify({ ticker: name, scenarios: sc, base, account, days, dv });
+  const say = JSON.stringify({ ticker: name, scenarios: sc, base, account, days, dv, follow });
   useEffect(() => {
     if (!name || (!sc.length && !base)) { setF(null); return; }
     let live = true, wait = 0;
@@ -201,7 +202,7 @@ function HeldLegs({ b, legs, onChange }: { b: Base; legs: Leg[]; onChange: (l: L
 
 /** The picture: one trade with its five dates, several over each other, or profit and loss by price and date. */
 function Picture({ f, back, err, sel, base, every, setEvery, look, menu, busy, onStart, days, setDays, dv, setDv, account, own, setOwn, drag }: { drag: Drag | null; back: string | null; every: boolean; setEvery: (b: boolean) => void; look: Look | null; menu: MenuItem[]; busy: boolean; onStart: (m: MenuItem) => void; account: string; own: Record<string, Own>; setOwn: (o: Record<string, Own>) => void; f: Figures | null; err: string | null; sel: string; base: string | null; days: number; setDays: (n: number) => void; dv: number; setDv: (n: number) => void }) {
-  const [tab, setTab] = useState<"graph" | "chart" | "table" | "plan">("graph");
+  const [tab, setTab] = useState<"graph" | "chart" | "table" | "plan">("graph"), [follow, setFollow] = useFollow();
   const [off, setOff] = useState<Set<string>>(new Set());
   const [lines, setLines] = useState<When[]>(["today", "expiry"]);
   const all = useMemo<Curve[]>(() => {
@@ -238,6 +239,7 @@ function Picture({ f, back, err, sel, base, every, setEvery, look, menu, busy, o
         <label title="Move the dated line forward: what the trade is worth after this many days"><span>Days from now</span><input type="range" min={0} max={max} value={Math.min(days, max)} onChange={(e) => { const n = +e.target.value; setDays(n); if (n && !lines.includes("dated")) setLines((p) => [...p, "dated"]); }} /><b>{Math.min(days, max)}</b></label>
         <label title={SHIFT_TIP}><span>Volatility</span><input type="range" min={-15} max={30} value={Math.round(100 * dv)} onChange={(e) => setDv(+e.target.value / 100)} /><b>{dv > 0 ? "+" : ""}{Math.round(100 * dv)} pts</b></label>
         {(days > 0 || dv !== 0) && <button className="link" onClick={() => { setDays(0); setDv(0); }}>Reset</button>}
+        {f && FOLLOWS.includes(f.head.ticker) && <FollowPick on={follow} set={setFollow} />}
         {(err || back) && f && <span className="wa clip1" title={err ?? back!}>{err ?? back}</span>}
         {dv !== 0 && <span style={{ marginLeft: "auto", minWidth: 0 }} className="clip1"><ShiftNote s={(all.find((c) => c.id === "combined" || c.id === sel) ?? all[0])?.graph.vol_shift} /></span>}
         {dv === 0 && em != null && <span className="muted em" title="One expected move to expiry, from the options' own volatility: the price ends inside it about two times in three"><i /> ±{num(em, em < 100 ? 1 : 0)} expected</span>}
@@ -257,7 +259,7 @@ const LINES: Line[] = [
   { label: "If flat", tip: "The result at the first expiry with the price where it is now", of: (x) => x.flat, show: (x) => <span className={signClass(x.flat)}>{usd(x.flat)}</span>, good: "up" },
   { label: "Theta, a day", tip: "What one day passing earns (+) or costs (−) now", of: (x) => x.greeks.theta, show: (x) => <span className={signClass(x.greeks.theta)}>{usd(x.greeks.theta)}</span>, good: "up" },
   { label: "If it rises 1%", tip: "What a 1% rise makes or costs today. A 1% fall does about the opposite", of: () => null, show: (x) => <span className={signClass(x.greeks.dollar_delta_1pct)}>{usd(x.greeks.dollar_delta_1pct)}</span>, good: null },
-  { label: "Vega, +1 pt", tip: "Vega: what one point more volatility makes or costs", of: () => null, show: (x) => <span className={signClass(x.greeks.vega)}>{usd(x.greeks.vega)}</span>, good: null },
+  { label: "Vega, +1 pt", tip: `Vega: what one point more volatility makes or costs, and in brackets weighted. ${WEIGHTED}`, of: () => null, show: (x) => <><span className={signClass(x.greeks.vega)}>{usd(x.greeks.vega)}</span>{x.greeks.wvega != null && <span className="muted"> ({usd(x.greeks.wvega)})</span>}</>, good: null },
   { label: "Spread cost", tip: "What buying at the ask and selling at the bid costs against the mid. A limit order at the mid tries to save it", of: (x) => x.fill?.slip, show: (x) => (x.fill?.slip == null ? "—" : `$${num(x.fill.slip)}`), good: "down" },
 ];
 const usdAbs = (x: Facts) => `$${num(Math.abs(cost(x) ?? 0))}`;

@@ -9,14 +9,15 @@ import { goWith, useRoute } from "../../../ui/route";
 import { useHub } from "../../../shell/context";
 import { Head, State, tok } from "./common";
 import { acctParam, useRisk, type Meta } from "./data";
-import { makers, navOf, signed, total, type PastResp, type PastRow, type StressResp } from "./stressSum";
+import { CRASH, makers, navOf, rowName, signed, total, USUAL, volWords, type PastResp, type PastRow, type StressResp } from "./stressSum";
 import { zeroLine } from "./TradeGraph";
 
 const FULL = { flex: "1 1 0", height: "auto", minHeight: 0 } as const;
 const k = (v: number) => (Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(Math.abs(v) >= 10000 ? 0 : 1)}k` : String(v));
 const HOW = "Every option is repriced by the model right after the move, at its own volatility plus the shift. The shift is in points of 30-day volatility: longer options move less, by the square root of time. Stocks move by their own beta to SPX over the last year, RUT 1.2 times. "
-  + "The outlined cell in each column is the volatility change that usually comes with that move.";
-const HOW_PAST = "Each past day's own SPX move and VIX change is put on today's trades, as if it happened tomorrow. RUT uses its own move of that day, stocks their beta to SPX. It says what the past would do to this book, not how likely it is to come back.";
+  + "As measured: what options at a fixed strike did on 51 recorded days of SPX and RUT quotes, about 0.65 points for each 1% the index moves. The largest recorded fall was 4.5%, so further down it is the same line drawn on. "
+  + "Crash: every strike gains 1.5 points for each 1% of a fall, all of the jump in at-the-money volatility. It is the harsher case, not a forecast.";
+const HOW_PAST = "Each past day's own SPX move and VIX change is put on today's trades, as if it happened tomorrow. RUT uses its own move of that day, stocks their beta to SPX. A fixed strike takes 0.55 of the VIX change plus half a point for each 1% of the index's move, as measured on 51 recorded days; 'in a crash' gives every strike the whole VIX change. It says what the past would do to this book, not how likely it is to come back.";
 
 export default function StressView() {
   const { account, refreshTick } = useHub(), { params } = useRoute();
@@ -47,42 +48,43 @@ function Who({ rows, all }: { rows: { id: string; name: string; v: number }[]; a
 }
 
 function Grid({ d, tabs, account }: { d: StressResp & Meta; tabs: React.ReactNode; account: string }) {
-  const [at, setAt] = useState<[number, number]>([d.usual[2], 2]), [unit, setUnit] = useState<"usd" | "pct">("usd");
+  const [at, setAt] = useState<[number, number]>([USUAL, 2]), [unit, setUnit] = useState<"usd" | "pct">("usd");
   const trades = useMemo(() => d.trades.filter((t) => account === "All" || t.account === account), [d, account]);
-  const cells = useMemo(() => total(trades, d.ivs.length, d.moves.length), [trades, d]);
+  const cells = useMemo(() => total(trades, d.rows.length, d.moves.length), [trades, d]);
   const nav = navOf(d.navs, trades.map((t) => t.account)), show = unit === "pct" && nav ? (v: number) => pct((100 * v) / nav, true) : pnl0;
   const full = Math.max(1, ...cells.flat().map(Math.abs)), [i, j] = at;
-  const worst = d.moves.reduce((a, _, x) => (cells[d.usual[x]][x] < cells[d.usual[a]][a] ? x : a), 0);
+  const worst = d.moves.reduce((a, _, x) => (cells[USUAL][x] < cells[USUAL][a] ? x : a), 0);
   const accs = [...new Set(trades.map((t) => t.account))].sort();
   const curve = useMemo<echarts.EChartsOption>(() => {
-    const path = (ts: typeof trades) => d.moves.map((m, x) => [m, ts.reduce((s, t) => s + t.cells[d.usual[x]][x], 0)]);
-    const zero = d.ivs.indexOf(0), line = (name: string, data: number[][], c: string, more = {}) => ({ name, type: "line" as const, data, smooth: 0.25, lineStyle: { color: tok(c), width: 1.6, ...more }, itemStyle: { color: tok(c) } });
+    const path = (ts: typeof trades) => d.moves.map((m, x) => [m, ts.reduce((s, t) => s + t.cells[USUAL][x], 0)]);
+    const zero = d.rows.findIndex((r) => r.iv === 0), line = (name: string, data: number[][], c: string, more = {}) => ({ name, type: "line" as const, data, smooth: 0.25, lineStyle: { color: tok(c), width: 1.6, ...more }, itemStyle: { color: tok(c) } });
     return {
       animation: false, grid: { left: 52, right: 14, top: 26, bottom: 24 }, legend: { top: 0, right: 0, itemHeight: 8 }, tooltip: { trigger: "axis", valueFormatter: (v) => pnl0(v as number) ?? "—" },
       xAxis: { type: "value", min: d.moves[0], max: d.moves[d.moves.length - 1], axisLabel: { formatter: (v: number) => signed(v, "%") } }, yAxis: { type: "value", axisLabel: { formatter: k }, splitNumber: 4 },
-      series: [{ ...line(accs.length > 1 ? "Together" : "Usual volatility", path(trades), "--blue", { width: 2.6 }), areaStyle: { color: tok("--blue"), opacity: 0.1 }, markLine: { symbol: "none", silent: true, animation: false, data: [{ yAxis: 0, ...zeroLine() }, { xAxis: d.moves[j], label: { show: false }, lineStyle: { color: tok("--amber"), type: "dotted" as const } }] } },
+      series: [{ ...line(accs.length > 1 ? "Together" : "As measured", path(trades), "--blue", { width: 2.6 }), areaStyle: { color: tok("--blue"), opacity: 0.1 }, markLine: { symbol: "none", silent: true, animation: false, data: [{ yAxis: 0, ...zeroLine() }, { xAxis: d.moves[j], label: { show: false }, lineStyle: { color: tok("--amber"), type: "dotted" as const } }] } },
         ...(accs.length > 1 ? accs.map((a, x) => line(a, path(trades.filter((t) => t.account === a)), ["--violet", "--teal", "--amber"][x % 3])) : []),
+        line("Crash", d.moves.flatMap((m, x) => (m <= 0 ? [[m, cells[CRASH][x]]] : [])), "--red", { type: "dashed" as const }),
         line("Volatility unchanged", d.moves.map((m, x) => [m, cells[zero][x]]), "--dim", { type: "dashed" as const })],
     };
   }, [d, trades, cells, j]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const tile = (m: number) => { const x = d.moves.indexOf(m), v = cells[d.usual[x]][x]; return <Tile key={m} label={`SPX ${signed(m, "%")}`} value={pnl0(v)} valueClass={signClass(v)} sub={`volatility ${signed(d.ivs[d.usual[x]])}${nav ? ` · ${pct((100 * v) / nav, true)} of NAV` : ""}`} onClick={() => setAt([d.usual[x], x])} />; };
+  const tile = (m: number) => { const x = d.moves.indexOf(m), v = cells[USUAL][x], c = cells[CRASH][x]; return <Tile key={m} label={`SPX ${signed(m, "%")}`} value={pnl0(v)} valueClass={signClass(v)} sub={<>{nav ? `${pct((100 * v) / nav, true)} of NAV` : volWords(d.rows[USUAL], x)}{m < 0 && <> · in a crash <span className={signClass(c)}>{pnl0(c)}</span></>}</>} onClick={() => setAt([USUAL, x])} />; };
   return (
     <div className="str fit">
       <div className="tiles compact">{[-10, -5, 5].map(tile)}
-        <Tile label="Worst with its usual volatility" value={pnl0(cells[d.usual[worst]][worst])} valueClass={signClass(cells[d.usual[worst]][worst])} sub={`at SPX ${signed(d.moves[worst], "%")}`} onClick={() => setAt([d.usual[worst], worst])} />
+        <Tile label="Worst as measured" value={pnl0(cells[USUAL][worst])} valueClass={signClass(cells[USUAL][worst])} sub={`at SPX ${signed(d.moves[worst], "%")}`} onClick={() => setAt([USUAL, worst])} />
         {(() => { const flat = cells.flat(), lo = flat.indexOf(Math.min(...flat)), a = Math.floor(lo / d.moves.length), b = lo % d.moves.length;
-          return <Tile label="Worst cell on the grid" value={pnl0(flat[lo])} valueClass={signClass(flat[lo])} sub={`SPX ${signed(d.moves[b], "%")}, volatility ${signed(d.ivs[a])}`} onClick={() => setAt([a, b])} />; })()}
+          return <Tile label="Worst cell on the grid" value={pnl0(flat[lo])} valueClass={signClass(flat[lo])} sub={`SPX ${signed(d.moves[b], "%")}, ${volWords(d.rows[a], b)}`} onClick={() => setAt([a, b])} />; })()}
       </div>
       <Panel className="str-g" title={tabs} info={HOW} right={<><Notes skipped={d.skipped.filter((s) => account === "All" || s.account === account)} soft={trades.filter((t) => t.soft)} guessed={d.beta_guessed.filter((u) => trades.some((t) => t.underlying === u))} />
         <ITabs items={[{ id: "usd", label: "$" }, { id: "pct", label: <span title={nav ? undefined : "The net value of an account in view isn't known yet"}>% of NAV</span> }]} value={nav ? unit : "usd"} onChange={(u) => nav && setUnit(u)} /><Head m={d} /></>}>
         <table className="heat strt"><thead><tr><th title="Change in 30-day volatility, in points">Volatility</th>{d.moves.map((m) => <th key={m} className="r">{m ? `SPX ${signed(m, "%")}` : "No move"}</th>)}</tr></thead>
-          <tbody>{d.ivs.map((iv, r) => <tr key={iv}><td className="muted num">{iv ? `${signed(iv)} pts` : "unchanged"}</td>{d.moves.map((m, c) => { const v = cells[r][c], w = Math.round(8 + 44 * Math.sqrt(Math.abs(v) / full));
-            return <td key={m} className="r"><button className={`num ${signClass(v)} ${d.usual[c] === r ? "usual" : ""} ${r === i && c === j ? "on" : ""}`} style={{ background: Math.abs(v) < 1 ? undefined : `color-mix(in srgb, var(${v > 0 ? "--green" : "--red"}) ${w}%, transparent)` }}
-              onClick={() => setAt([r, c])} title={`SPX ${signed(m, "%")}, volatility ${signed(iv)} points${d.usual[c] === r ? ": the usual pair" : ""}`}>{show(v)}</button></td>; })}</tr>)}</tbody></table>
+          <tbody>{d.rows.map((row, r) => <tr key={r} className={row.key}><td className="muted num">{row.key === "iv" ? rowName(row) : <b>{rowName(row)}</b>}</td>{d.moves.map((m, c) => { const v = cells[r][c], w = Math.round(8 + 44 * Math.sqrt(Math.abs(v) / full));
+            return <td key={m} className="r"><button className={`num ${signClass(v)} ${r === i && c === j ? "on" : ""}`} style={{ background: Math.abs(v) < 1 ? undefined : `color-mix(in srgb, var(${v > 0 ? "--green" : "--red"}) ${w}%, transparent)` }}
+              onClick={() => setAt([r, c])} title={`SPX ${signed(m, "%")}, ${volWords(row, c)} points${row.key === "usual" && Math.abs(m) > d.measured_to ? ": further than any recorded day" : ""}`}>{show(v)}</button></td>; })}</tr>)}</tbody></table>
       </Panel>
       <div className="str-b">
-        <section className="panel"><h4>Who makes SPX {signed(d.moves[j], "%") || "0%"} with volatility {signed(d.ivs[i]) || "unchanged"}</h4><Who rows={makers(trades, i, j, 7).map((x) => ({ id: x.t.id, name: `${x.t.name}${account === "All" ? ` · ${x.t.account}` : ""}`, v: x.v }))} all={cells[i][j]} /></section>
-        <section className="panel"><h4>Each move with its usual volatility</h4><Chart option={curve} style={FULL} /></section>
+        <section className="panel"><h4>Who makes SPX {signed(d.moves[j], "%") || "0%"} {d.rows[i].key === "crash" ? "in a crash" : d.rows[i].key === "usual" ? "as measured" : ""}, {volWords(d.rows[i], j)}</h4><Who rows={makers(trades, i, j, 7).map((x) => ({ id: x.t.id, name: `${x.t.name}${account === "All" ? ` · ${x.t.account}` : ""}`, v: x.v }))} all={cells[i][j]} /></section>
+        <section className="panel"><h4>Each move: as measured, in a crash, and with volatility left alone</h4><Chart option={curve} style={FULL} /></section>
       </div>
     </div>
   );
@@ -114,13 +116,13 @@ function Past({ tabs, m, account, tick }: { tabs: React.ReactNode; m: StressResp
         { type: "scatter", data: named.map((x) => [x.move, x.pnl, x.date]), symbolSize: 8, itemStyle: { color: tok("--amber") }, label: { show: true, formatter: (p) => named[p.dataIndex].label ?? "", position: "right", color: tok("--amber"), fontSize: 11 }, labelLayout: { hideOverlap: true } },
         ...(cur ? [{ type: "scatter" as const, data: [[cur.move, cur.pnl, cur.date]], symbolSize: 13, z: 6, itemStyle: { color: "transparent", borderColor: tok("--red"), borderWidth: 2.4 } }] : [])] };
   }, [d, cur]);
-  const share = (v: number) => (d?.nav ? `${pct((100 * v) / d.nav, true)} of NAV` : undefined);
+  const crash = (v: number, c: number) => <>{d?.nav ? `${pct((100 * v) / d.nav, true)} of NAV · ` : ""}in a crash <span className={signClass(c)}>{pnl0(c)}</span></>;
   return (
     <div className="str past fit">
       <div className="tiles compact">
-        <Tile label={`1 ${span} in 20 is worse than`} value={d && pnl0(d.in20)} valueClass={signClass(d?.in20)} sub={d ? share(d.in20) : undefined} />
-        <Tile label={`1 ${span} in 100 is worse than`} value={d && pnl0(d.in100)} valueClass={signClass(d?.in100)} sub={d ? share(d.in100) : undefined} />
-        <Tile label="Average of that worst 1%" value={d && pnl0(d.tail)} valueClass={signClass(d?.tail)} sub={d ? share(d.tail) : undefined} />
+        <Tile label={`1 ${span} in 20 is worse than`} value={d && pnl0(d.in20)} valueClass={signClass(d?.in20)} sub={d ? crash(d.in20, d.crash.in20) : undefined} />
+        <Tile label={`1 ${span} in 100 is worse than`} value={d && pnl0(d.in100)} valueClass={signClass(d?.in100)} sub={d ? crash(d.in100, d.crash.in100) : undefined} />
+        <Tile label="Average of that worst 1%" value={d && pnl0(d.tail)} valueClass={signClass(d?.tail)} sub={d ? crash(d.tail, d.crash.tail) : undefined} />
         <Tile label="Worst of all" value={d && pnl0(d.worst[0].pnl)} valueClass={signClass(d?.worst[0].pnl)} sub={d ? `${day(d.worst[0].date, true)} · SPX ${pct(d.worst[0].move, true)}` : undefined} />
         <Tile label={`Losing ${span}s`} value={d && pct(100 * d.lost, false, 0)} sub={d ? `best ${pnl0(d.best.pnl)}, ${day(d.best.date, true)}` : undefined} />
       </div>

@@ -1,0 +1,10 @@
+51 recorded days, 2026-10-09 to 2026-12-24. Points of 30-day volatility per 1% the index moves, puts 12% below to 1% above.
+
+SPX  5-20  days  45 days  -0.60  90% range -0.76 to -0.35  falls -0.72  rises -0.43  without the two largest -0.54  worst day -4.4%
+SPX 20-75  days  37 days  -0.59  90% range -0.75 to -0.44  falls -0.66  rises -0.49  without the two largest -0.58  worst day -4.4%
+SPX  5-75  days  46 days  -0.58  90% range -0.72 to -0.42  falls -0.68  rises -0.44  without the two largest -0.54  worst day -4.4%
+SPX 75-200 days  24 days  -0.53  90% range -0.72 to -0.34  falls -0.65  rises -0.37  without the two largest -0.55  worst day -4.4%
+RUT  5-20  days  46 days  -0.60  90% range -0.78 to -0.35  falls -0.58  rises -0.63  without the two largest -0.59  worst day -4.9%
+RUT 20-75  days  46 days  -0.66  90% range -0.84 to -0.44  falls -0.64  rises -0.71  without the two largest -0.65  worst day -4.9%
+RUT  5-75  days  46 days  -0.62  90% range -0.80 to -0.39  falls -0.60  rises -0.66  without the two largest -0.62  worst day -4.9%
+RUT 75-200 days  17 days  -0.94  90% range -1.21 to -0.41  falls -0.89  rises -1.03  without the two largest -0.53  worst day -2.6%

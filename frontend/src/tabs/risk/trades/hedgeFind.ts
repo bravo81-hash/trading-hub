@@ -1,0 +1,76 @@
+// The sums of Likely results (C22) and the Hedge finder (C23), 27 Dec 2026, shared by the PC and the phone. No React here, so `npm test` runs it.
+import { quarter } from "./hedge.ts";
+export type Span = "day" | "week" | "month";
+export const SPAN: Record<Span, { label: string; one: string; next: string; many: string }> = {
+  day: { label: "Next day", one: "day", next: "the next day", many: "days" }, week: { label: "Next week", one: "week", next: "the next week", many: "weeks" }, month: { label: "Next month", one: "month", next: "the next month", many: "months" } };
+export type View = { in20: number; low: number; mid: number; high: number; top: number; bad: number; full: number; won: number; hist: { edges: number[]; count: number[] };
+  by: Record<string, [number, number]>; parts: { price: number; time: number; vol: number }; market: { move: number; vix: number; down: number } };
+export type Holding = { id: string; name: string; account: string; underlying: string; strategy: string | null; soft?: string | null };
+export type Outcomes = { status: "ok" | "missing"; why?: string; span: Span; n: number; from: string; to: string; vix: number; views: Record<string, View>; items: Holding[]; navs: Record<string, number>;
+  skipped: { name: string; account: string; why: string }[]; beta_guessed: string[] };
+
+export type By = "trade" | "ticker" | "strategy";
+export type Maker = { id: string; name: string; v: number; n: number };
+/** Who makes the bad end: each trade's own average in those cases, or added up by ticker or strategy. The worst first; what helps comes last. */
+export function makersOf(o: Pick<Outcomes, "items">, v: View, by: By, most = 99): Maker[] {
+  const m = new Map<string, Maker>();
+  for (const i of o.items) {
+    const got = v.by[i.id];
+    if (!got) continue;
+    const id = by === "trade" ? i.id : by === "ticker" ? i.underlying : i.strategy ?? (/shares|future/i.test(i.name) ? "Shares and futures" : "No strategy");
+    const r = m.get(id) ?? { id, name: by === "trade" ? i.name : id, v: 0, n: 0 };
+    r.v += got[0]; r.n++; m.set(id, r);
+  }
+  const all = [...m.values()].filter((r) => Math.abs(r.v) >= 1).sort((a, b) => a.v - b.v);
+  if (all.length <= most) return all;
+  const small = [...all].sort((a, b) => Math.abs(a.v) - Math.abs(b.v)).slice(0, all.length - most + 1), rest = new Set(small);
+  return [...all.filter((r) => !rest.has(r)), { id: "rest", name: `${small.length} others`, v: small.reduce((s, r) => s + r.v, 0), n: small.length }];
+}
+
+/** One plain line about the market behind the bad end. */
+export function marketSay(v: View, span: Span): string {
+  const m = v.market, move = `S&P ${m.move < 0 ? "down" : "up"} ${Math.abs(m.move).toFixed(1)}% in a ${SPAN[span].one}, VIX near ${m.vix.toFixed(0)}`;
+  return m.down >= 0.85 ? `It comes from a falling market: on average ${move}.` : m.down <= 0.15 ? `It comes from a rising market: on average ${move}.` : `It comes from both sides: ${Math.round(100 * m.down)}% of these cases are falls, the rest rises.`;
+}
+
+export type HLeg = { qty: number; strike: number; right: string; expiry: string; iv: number; price: number };
+export type HTool = { id: string; name: string; say: string; why?: string; legs?: HLeg[]; iv_expiry?: string; price?: number; idle?: number; margin?: number; curve?: number[] };
+export type HAcct = { place: string; smsf: boolean; bad: number; mid: number; theta: number; nav: number | null; excess: number | null; budget: number | null; down: number; curve: number[]; sizes: Record<string, [number, number, number][]> };
+export type Hedges = { status: "ok" | "missing"; why?: string; span: Span; n: number; moves: number[]; spx: number | null; iv_day: string | null; margin_asof: string; accounts: Record<string, HAcct>; tools: HTool[];
+  skipped: { name: string; account: string; why: string }[]; beta_guessed: string[]; soft: number };
+export type Offer = { t: HTool; n: number; bad: number; mid: number; day: number; cut: number; free: boolean };
+
+/** Whether a hedge costs money while nothing happens. Futures, SH and a put bought with the price of another don't. */
+export const isFree = (t: HTool) => (t.idle ?? 0) <= 0.005;
+const row = (t: HTool, a: HAcct, s: [number, number, number]): Offer => ({ t, n: s[0], bad: s[1], mid: s[2], day: s[0] * (t.idle ?? 0), cut: s[1] - a.bad, free: isFree(t) });
+export const rowsOf = (t: HTool, a: HAcct): Offer[] => (a.sizes[t.id] ?? []).map((s) => row(t, a, s));
+
+/** Each hedge at the size to compare: the ones that cost money at the largest size inside the budget, the free ones at the size that helps as
+ *  much as the best of those (or takes a quarter off the bad end when nothing fits). The most helpful first; of two that help the same the cheaper. */
+export function propose(d: { tools: HTool[] }, a: HAcct, budget: number): Offer[] {
+  const paid = d.tools.filter((t) => t.price != null && !isFree(t)).map((t) => rowsOf(t, a).filter((r) => r.day <= budget + 1e-9).pop()).filter((r): r is Offer => !!r).sort(better);
+  const goal = paid.length ? paid[0].cut : -0.25 * a.bad;
+  const free = d.tools.filter((t) => t.price != null && isFree(t)).map((t) => { const rs = rowsOf(t, a); return rs.find((r) => r.cut >= goal) ?? rs[rs.length - 1]; }).filter((r): r is Offer => !!r).sort(better);
+  return [...paid, ...free];
+}
+const better = (x: Offer, y: Offer) => y.cut - x.cut || x.day - y.day;
+/** Hedges that help this account but whose smallest size costs more than the budget, with what that size costs a day. */
+export const tooDear = (d: { tools: HTool[] }, a: HAcct, budget: number) => d.tools.filter((t) => t.price != null && !isFree(t)).map((t) => ({ t, first: rowsOf(t, a)[0] })).filter((x) => x.first && x.first.day > budget + 1e-9);
+
+/** How many of what: sizes count tenths of an SPX option, so ten of them are one SPX. The SMSF trades SPY. */
+export function howMany(p: { t: HTool; n: number }, smsf: boolean): { n: number; unit: string; per: number } {
+  if (/^mes/.test(p.t.id)) return { n: p.n, unit: p.n === 1 ? "MES future" : "MES futures", per: 1 };
+  if (p.t.id === "sh") return { n: p.n * 1000, unit: "US$ of SH", per: 1 };
+  return !smsf && p.n % 10 === 0 ? { n: p.n / 10, unit: "SPX", per: 1 } : { n: p.n, unit: smsf ? "SPY" : "XSP", per: 10 };
+}
+/** What it takes to put on: a price for options and SH, a deposit for futures. Money coming in counts as nothing needed. */
+export const takes = (p: { t: HTool; n: number }) => (p.t.margin ? p.n * p.t.margin : Math.max(0, p.n * (p.t.price ?? 0)));
+
+const MON = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+/** The order as he would type it in TWS. The hub sends nothing. */
+export function orderText(p: { t: HTool; n: number }, smsf: boolean, today: string): string {
+  const h = howMany(p, smsf);
+  if (/^mes/.test(p.t.id)) return `${p.t.id === "mes" ? "SELL" : "BUY"} ${h.n} MES ${quarter(today)}`;
+  if (p.t.id === "sh") return `BUY $${h.n.toLocaleString("en-US")} of SH`;
+  return (p.t.legs ?? []).map((l) => { const [y, m, d] = l.expiry.split("-"); return `${l.qty > 0 ? "BUY" : "SELL"} ${h.n * Math.abs(l.qty)} ${h.unit} ${Number(d)} ${MON[Number(m) - 1]} ${y} ${l.strike / h.per} ${l.right === "P" ? "PUT" : "CALL"} (model about ${(l.price / h.per).toFixed(2)})`; }).join("\n");
+}

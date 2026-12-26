@@ -2,7 +2,7 @@
 // (ui/pnlcal.ts) on the PC's own copy. View only.
 import { useMemo, useRef, useState } from "react";
 import { day, money, pct, pnl, pnl0, signClass } from "../ui/fmt";
-import { Cal, SAYS, accountsOf, cellOf, fullColour, mixed, monthKeys, monthOf, moved, strength } from "../ui/pnlcal";
+import { Cal, accountsOf, cellOf, fullColour, mixed, monthKeys, monthOf, moved, says, strength } from "../ui/pnlcal";
 import { useSub, Card, MISSING, Pills, Sheet, Stat } from "./ui";
 
 const MO = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -29,8 +29,8 @@ export function PnlMonth({ c }: { c: Cal }) {
           {m.weeks.map((w, j) => [
             ...w.cells.map((x) => x.state === "out" ? <i key={x.d} /> : (
               <button key={x.d} className={`${x.state}${x.d === c.today ? " today" : ""}`} onClick={() => setSel(x.d)} disabled={x.state === "future"}
-                style={x.p ? { background: `color-mix(in srgb, var(${x.p > 0 ? "--green" : "--red"}) ${Math.round(8 + 42 * strength(x.pct, full))}%, var(--panel))` } : undefined}>
-                <i>{+x.d.slice(8)}</i><b className="num">{x.p != null ? `${tiny(x.p)}${x.partial.length ? "*" : ""}` : x.state === "closed" ? "shut" : x.state === "missing" ? "?" : ""}</b></button>)),
+                style={x.p && x.state !== "closed" ? { background: `color-mix(in srgb, var(${x.p > 0 ? "--green" : "--red"}) ${Math.round(8 + 42 * strength(x.pct, full))}%, var(--panel))` } : undefined}>
+                <i>{+x.d.slice(8)}</i><b className="num">{x.state === "closed" ? "shut" : x.p != null ? `${tiny(x.p)}${x.partial.length ? "*" : ""}` : x.state === "missing" ? "?" : ""}</b></button>)),
             <span key={`w${j}`} className={`num wk ${signClass(w.p)}`}>{w.p == null ? "" : `${tiny(w.p)}${w.partial ? "*" : ""}`}</span>,
           ])}
         </div>)}
@@ -50,7 +50,7 @@ function DaySheet({ c, accts, d }: { c: Cal; accts: string[]; d: string }) {
         <Stat k={d === c.today ? "P&L so far" : "P&L"} v={pnl(x.p)} cls={signClass(x.p)} sub={x.pct != null ? `${pct(x.pct, true, 2)} of net value` : undefined} />
         <Stat k="S&P 500" v={pct(x.spx, true, 2)} cls={signClass(x.spx)} />
       </div></Card>
-      {x.state !== "day" && <div className="pempty">{SAYS[x.state]}.</div>}
+      {x.state !== "day" && <div className="pempty">{says(x)}.</div>}
       {x.since && <div className="am tiny">Covers every session after {day(x.since)}: the ones in between were not captured.</div>}
       {x.partial.length > 0 && <div className="am tiny">No figure for {x.partial.join(", ")}: left out of the sum.</div>}
       {accts.some((a) => rec?.a[a]) && <Card title="Accounts">{accts.filter((a) => rec?.a[a]).map((a) => { const r = rec!.a[a]; return (

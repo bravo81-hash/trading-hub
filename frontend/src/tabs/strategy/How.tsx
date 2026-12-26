@@ -59,7 +59,7 @@ function Trade({ s }: { s: Strategy }) {
       <div className="st-pic">
         <div className="st-legs num"><span className="muted">Example on {e.ticker}</span>{e.legs.map((l) => (
           <span key={`${l.strike}${l.right}${l.expiry}`} className={l.qty > 0 ? "b" : "s"} title={`${sh(l.expiry)}, price ${num(l.mid, 2)}`}><b>{l.qty > 0 ? "Buy" : "Sell"} {Math.abs(l.qty)}</b> {num(l.strike, l.strike % 1 ? 1 : 0)} {l.right === "C" ? "call" : "put"} <i>{l.dte}d · Δ {num(l.delta, 2)}</i></span>))}</div>
-        <Graph t={e.graph} compact fill em={f.em} marks={strikeMarks(s)} />
+        <Graph t={e.graph} compact fill em={f.em} marks={strikeMarks(s)} strikes={false} />
         <div className="st-facts num">
           <span><i>{f.fill.mid >= 0 ? "You pay" : "You get"}</i><b>${num(100 * Math.abs(f.fill.mid))}</b></span>
           <span><i>Most it can lose</i><b className="dn">{pnl0(f.max_loss) ?? "no limit"}</b></span>

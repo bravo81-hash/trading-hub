@@ -22,6 +22,6 @@ test("the demo's figures agree with each other on every new screen", () => {
     if (o) assert.ok(Math.abs(o.target + o.stop + o.time_win + o.time_loss - 1) < 1e-9 && Math.min(o.target, o.stop) >= 0, t.name);
   }
   const s = d.stress, day = s.past.named[0];
-  assert.equal(total(s.trades, s.ivs.length, s.moves.length)[1][s.moves.indexOf(0)], 0);       // nothing moves, nothing changes
+  assert.equal(total(s.trades, s.rows.length, s.moves.length)[0][s.moves.indexOf(0)], 0);       // nothing moves, nothing changes
   assert.ok(day.pnl < 0 && day.by.length === 5);
 });

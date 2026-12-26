@@ -318,4 +318,4 @@ def graphs(t: dict, chain: dict | None, k: float | None, e: str | None, now: dat
             new = after({**p, "legs": legs}, *sw, chain)
     both = [x for x in (M.prep(y, now) for y in (p, new) if y) if x["priced"]]
     over = G.frame(both, now) if both else None
-    return {"before": G.trade_graph(p, now, rng=None, over=over), "after": G.trade_graph(new, now, rng=None, over=over) if new else None}
+    return {"before": G.trade_graph(p, now, rng=None, over=over, follow=True), "after": G.trade_graph(new, now, rng=None, over=over, follow=True) if new else None}

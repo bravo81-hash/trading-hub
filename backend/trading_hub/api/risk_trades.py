@@ -11,7 +11,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query
 
 from trading_hub import state
 from trading_hub.core import security
-from trading_hub.risk import badday, capital, exposure, feed, gap, graph, greeklines, inputs, ivratio, limits, plans, stress
+from trading_hub.risk import badday, capital, exposure, feed, gap, graph, greeklines, hedgefind, inputs, ivratio, limits, outcomes, plans, stress
 from trading_hub.risk.model import ok
 
 router = APIRouter(prefix="/api/risk", tags=["risk"])
@@ -53,13 +53,13 @@ def _account(a: str | None) -> str | None:
 
 @router.get("/trades")
 def get_trades(days: float = Query(0, ge=0, le=400), dv: float = Query(0, ge=-30, le=60),
-               rng: float | None = Query(None, gt=0, le=50, alias="range"), account: str | None = None) -> dict:
+               rng: float | None = Query(None, gt=0, le=50, alias="range"), account: str | None = None, follow: bool = True) -> dict:
     """C5: every open trade's risk graph (T+0, T+days, first expiry) and Greeks. dv in points of 30-day volatility (longer options move less); range in %, or the whole trade."""
     st, data = _inputs()
     if not data:
         return _missing(st)
     now, a = _now(data), _account(account)
-    rows = [graph.trade_graph(t, now, days, dv / 100, rng and rng / 100, term=True) for t in data["trades"] if not a or t["account"] == a]
+    rows = [graph.trade_graph(t, now, days, dv / 100, rng and rng / 100, term=True, follow=follow) for t in data["trades"] if not a or t["account"] == a]
     return {"status": "ok", "trades": rows, **_meta(st, data)}
 
 
@@ -67,7 +67,7 @@ def get_trades(days: float = Query(0, ge=0, le=400), dv: float = Query(0, ge=-30
 def post_greek_lines(body: dict = Body(...)) -> dict:
     """C18: {legs: [{qty, strike, right, exp_at, vol}], levels, spot, days} of a graph on screen to its Greeks at every price. Keeps nothing."""
     try:
-        legs = [{"qty": float(x["qty"]), "strike": float(x["strike"]), "right": str(x["right"]), "vol": float(x["vol"]), "exp_at": datetime.fromisoformat(x["exp_at"])} for x in body["legs"]]
+        legs = [{"qty": float(x["qty"]), "strike": float(x["strike"]), "right": str(x["right"]), "vol": float(x["vol"]), "exp_at": datetime.fromisoformat(x["exp_at"]), **({"from": float(body["spot"])} if body.get("follow") is True else {})} for x in body["legs"]]
         levels, days, spot = [float(x) for x in body["levels"]], [float(x) for x in body["days"]], float(body["spot"])
     except (KeyError, TypeError, ValueError) as exc:
         raise HTTPException(422, "that graph has no option prices to work from") from exc
@@ -79,14 +79,14 @@ def post_greek_lines(body: dict = Body(...)) -> dict:
 
 @router.get("/trades/{trade_id}")
 def get_trade(trade_id: str, days: float = Query(0, ge=0, le=400), dv: float = Query(0, ge=-30, le=60),
-              rng: float | None = Query(None, gt=0, le=50, alias="range")) -> dict:
+              rng: float | None = Query(None, gt=0, le=50, alias="range"), follow: bool = True) -> dict:
     st, data = _inputs()
     if not data:
         return _missing(st)
     t = next((t for t in data["trades"] if str(t.get("id")) == trade_id), None)
     if t is None:
         raise HTTPException(404, "no open trade with that id")
-    return {**graph.trade_graph(t, _now(data), days, dv / 100, rng and rng / 100, term=True), **_meta(st, data)}
+    return {**graph.trade_graph(t, _now(data), days, dv / 100, rng and rng / 100, term=True, follow=follow), **_meta(st, data)}
 
 
 @router.get("/ivratio")
@@ -106,13 +106,13 @@ def get_ivratio(account: str | None = None, id: str | None = None) -> dict:
 @router.get("/book")
 def get_book(days: float = Query(0, ge=0, le=400), dv: float = Query(0, ge=-30, le=60),
              rng: float = Query(10, gt=0, le=50, alias="range"), account: str | None = None,
-             beta: float | None = Query(None, gt=0, le=5), horizon: float = Query(1, gt=0, le=90)) -> dict:
+             beta: float | None = Query(None, gt=0, le=5), horizon: float = Query(1, gt=0, le=90), follow: bool = True) -> dict:
     """C6: book vs % move (per account and ALL) and the σ what-if grid over `horizon` days."""
     st, data = _inputs()
     if not data:
         return _missing(st)
     now, a = _now(data), _account(account)
-    return {**graph.book_move(data["trades"], now, days, dv / 100, rng / 100, a, beta, term=True),
+    return {**graph.book_move(data["trades"], now, days, dv / 100, rng / 100, a, beta, term=True, follow=follow),
             "what_if": graph.what_if(data["trades"], now, data.get("vix"), data.get("spx"), horizon,
                                      data.get("margins"), a, beta), **_meta(st, data)}
 
@@ -191,6 +191,32 @@ def get_stress_past(span: str = Query("day", pattern="^(day|week)$"), account: s
     spx, vix, rut = ({str(d)[:10]: float(v) for d, v in series(s).items() if v == v} for s in ("SPX", "VIX", "RUT"))
     trades, held = stress.whole(data)
     return {**stress.past(trades, _now(data), spx, vix, rut, _betas(st, data), _account(account), span, data.get("margins"), held), **_meta(st, data)}
+
+
+def _history(st) -> list[dict[str, float]]:
+    """Every daily close the hub has of SPX, VIX and RUT."""
+    from trading_hub.review import service as RS  # noqa: N812
+    from trading_hub.review import store as review_store
+    series = RS.series_from(review_store.from_state(st))
+    return [{str(d)[:10]: float(v) for d, v in series(s).items() if v == v} for s in ("SPX", "VIX", "RUT")]
+
+
+@router.get("/outcomes")
+def get_outcomes(span: str = Query("week", pattern="^(day|week|month)$")) -> dict:
+    """C22: the spread of results of the whole book over a day, a week or a month, and what each holding does to the bad end."""
+    st, data = _inputs()
+    if not data:
+        return _missing(st)
+    return {**outcomes.build(data, _now(data), *_history(st), _betas(st, data), span), **_meta(st, data)}
+
+
+@router.get("/hedges")
+def get_hedges(span: str = Query("month", pattern="^(day|week|month)$")) -> dict:
+    """C23: puts, put spreads and futures tried on those same cases, at every size: what each costs a day and how much smaller the bad end gets."""
+    st, data = _inputs()
+    if not data:
+        return _missing(st)
+    return {**hedgefind.build(data, _now(data), *_history(st), _betas(st, data), span, feed.smile_day(st, "SPX")), **_meta(st, data)}
 
 
 @router.get("/plans")

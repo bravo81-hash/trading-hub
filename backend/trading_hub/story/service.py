@@ -18,7 +18,7 @@ from trading_hub.risk import inputs
 from trading_hub.risk import model as M  # noqa: N812
 
 from . import demo as DM
-from . import extremes, marks, replay
+from . import extremes, kept, marks, replay
 from .events import MULT, Contract, Fill, fills_of, held, legs_json, steps
 from .split import PARTS, learn, split
 
@@ -219,6 +219,17 @@ def overview(st, since: str = "entry", demo: bool = False) -> dict:
                 memo[since].append(row)
             memo[since].sort(key=lambda r: (r["open"], r["to"] or r["from"] or ""), reverse=True)     # open ones, then the newest closed
     return {**_meta(src), "status": "ok", "since": since, "trades": memo[since]}
+
+
+def closing(st, demo: bool = False) -> dict:
+    """I10: how much of its best result each closed trade kept, and what holding on would have made."""
+    src, all_, memo = _all(st, demo)
+    if not all_:
+        return {**_meta(src), "status": "missing", "why": "No ONE report in the export folders, and no open trade is priced yet.", "trades": []}
+    with _LOCK:
+        if "kept" not in memo:
+            memo["kept"] = kept.rows(all_, src.now)
+    return {**_meta(src), "status": "ok", "trades": memo["kept"]}
 
 
 def open_ones(st, demo: bool = False) -> dict:

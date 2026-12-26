@@ -8,7 +8,8 @@ from __future__ import annotations
 import math
 from datetime import datetime, timedelta
 
-from .model import DAY, YEAR_S, greeks, ok, pnl_at, prep, shift_by_expiry, shifted, value
+from . import volmove
+from .model import DAY, YEAR_S, follow as follow_, greeks, ok, pnl_at, prep, shift_by_expiry, shifted, spread, value
 
 N_POINTS = 81  # from: od web/risk.js:530
 IN_VIEW, OUTSIDE = 141, 18          # points of a graph he can zoom: inside its opening view, and on each side of it
@@ -100,15 +101,19 @@ def _worst(ys: list[float], xs: list[float], within: float | None = None) -> dic
 
 
 def trade_graph(trade: dict, now: datetime, days: float = 0, dv: float = 0.0, rng: float | None = 0.1,
-                n: int = N_POINTS, over: tuple | None = None, term: bool = False) -> dict:
+                n: int = N_POINTS, over: tuple | None = None, term: bool = False, follow: bool = False) -> dict:
     """C5: one trade's risk graph, Greeks and worst case (all model-priced).
 
     `rng` None: the whole trade, for a graph that can be zoomed. `view` is then the pair of prices it opens on and the curves run on
     well past it; `worst` still looks 10% each way. A number: the plain -rng..+rng. `over`: a `frame` shared with another graph.
-    `term`: `dv` is in points of 30-day volatility and longer options move less, as in the stress test; else every leg moves by all of it."""
+    `term`: `dv` is in points of 30-day volatility and longer options move less, as in the stress test; else every leg moves by all of it. `follow`: an index
+    trade's volatility also moves with the price, as measured (`volmove`), so a fall here costs what it does on the Stress test."""
     t = prep(trade, now)
     if not t["priced"]:
         return {"id": t.get("id"), "status": "missing", "why": t["unpriced_why"], "trade": _public(t, now)}
+    ties = follow and t["underlying"] in volmove.MEASURED
+    if ties:
+        t = {**t, "legs": follow_(t["legs"], t["underlying"], t["spot"])}
     if rng is None:
         at_, (lo, hi) = over or frame([t], now)
         xs, view, within = [x / t["beta"] for x in at_], [t["spot"] * (1 - lo), t["spot"] * (1 + hi)], WORST_IN
@@ -119,12 +124,12 @@ def trade_graph(trade: dict, now: datetime, days: float = 0, dv: float = 0.0, rn
     if view:      # to the cent: twice the points should not mean twice the reading
         c, st = {k: [round(y, 2) for y in v] for k, v in c.items()}, [{**s, "ys": [round(y, 2) for y in s["ys"]]} for s in st]
         xs = [round(x, 8) for x in xs]
-    return {"id": t.get("id"), "status": "ok", "model": True, "xs": xs, "spot": t["spot"], "steps": st,
+    return {"id": t.get("id"), "status": "ok", "model": True, "xs": xs, "spot": t["spot"], "steps": st, "follow": ties,
             "levels": [round(t["spot"] * (1 + x * t["beta"]), 4) for x in xs], **({"view": view} if view else {}), **c,
             "worst": {k: _worst(c[k], xs, within) for k in ("today", "dated", "expiry")},
             "at": min(now + timedelta(days=days), t["first_exp"]).isoformat(),
             **({"vol_shift": shift_by_expiry(t["legs"], dv, now)} if term and dv else {}),
-            "greeks": greeks(u if term else t, now), "trade": _public(t, now)}
+            "greeks": greeks(u if term else t, now), "sd": spread(t["legs"], t["spot"], t["first_exp"], now), "trade": _public(t, now)}
 
 
 def _public(t: dict, now: datetime) -> dict:
@@ -144,10 +149,12 @@ def _accounts(trades: list[dict]) -> list[str]:
 
 
 def book_move(trades: list[dict], now: datetime, days: float = 0, dv: float = 0.0, rng: float = 0.1,
-              account: str | None = None, rut_beta: float | None = None, n: int = N_POINTS, term: bool = False) -> dict:
-    """C6: the whole book (and each account) against % market moves, today and on the chosen date. `term`: see `trade_graph`."""
+              account: str | None = None, rut_beta: float | None = None, n: int = N_POINTS, term: bool = False, follow: bool = False) -> dict:
+    """C6: the whole book (and each account) against % market moves, today and on the chosen date. `term`, `follow`: see `trade_graph`."""
     # from: od web/risk.js:528-545 (render: book graph) and :548-556 (strip)
     T, skipped = _book(trades, now, account, rut_beta)
+    if follow:
+        T = [{**t, "legs": follow_(t["legs"], t["underlying"], t["spot"])} for t in T]
     xs = xs_pct(rng, n)
     per = {}
     for a in _accounts(T):
@@ -164,9 +171,18 @@ def book_move(trades: list[dict], now: datetime, days: float = 0, dv: float = 0.
             "day_chg": sum(t["day_chg"] for t in T) if T and all(ok(t["day_chg"]) for t in T) else None,
             "day_chg_missing": sum(1 for t in T if not ok(t["day_chg"])),
             "delta_1pct": sum(g["dollar_delta_1pct"] * t["beta"] for g, t in zip(G, T)),
-            "theta": sum(g["theta"] for g in G), "vega": sum(g["vega"] for g in G),
+            "theta": sum(g["theta"] for g in G), "vega": sum(g["vega"] for g in G), "wvega": sum(g["wvega"] for g in G), "vega_by_expiry": _by_expiry(G),
             "worst": {"pnl": total["dated"][worst_i], "move": xs[worst_i]} if T else None,
             "skipped": skipped}
+
+
+def _by_expiry(G: list[dict]) -> list[dict]:  # noqa: N803
+    """Every trade's vega per expiry, added up by date: raw, and weighted to 30 days. An AM and a PM expiry of one day are one date."""
+    out: dict[str, dict] = {}
+    for r in (x for g in G for x in g["by_expiry"]):
+        o = out.setdefault(r["expiry"], {**r, "vega": 0.0, "wvega": 0.0})
+        o["vega"], o["wvega"] = o["vega"] + r["vega"], o["wvega"] + r["wvega"]
+    return [out[k] for k in sorted(out)]
 
 
 def _book(trades: list[dict], now: datetime, account: str | None = None,

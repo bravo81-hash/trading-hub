@@ -8,6 +8,7 @@ import { usePaged } from "../../ui/paged";
 import { day, num, pct, signClass, timeET } from "../../ui/fmt";
 import { useHub } from "../../shell/context";
 import { ReadinessDetail } from "./Strip";
+import { Smile } from "./Smile";
 import { Fresh, J, kindTone, lineOption, ok, sizeLabel, sizeTone, tok, unknownSize, useGet } from "./data";
 
 export const Grid = ({ cols, children }: { cols: string; children: ReactNode }) => (
@@ -112,6 +113,7 @@ export function Volatility() {
   const [bump, setBump] = useState(0);
   const rec = useGet("/api/market/recorder", bump);
   const [msg, setMsg] = useState<string | null>(null);
+  const [tab, setTab] = useState<"smile" | "curve">("smile");
   const post = (url: string, what: string) => {
     setMsg(`${what}…`);
     postJSON<J>(url).then(() => { setMsg(null); setBump((x) => x + 1); }).catch((e) => setMsg(`${what} failed: ${e.message}`));
@@ -136,7 +138,8 @@ export function Volatility() {
         <Tile label="SPX · VIX − RV20" value={num(d?.spx_vrp, 1, true)} why="no realised vol" valueClass={signClass(d?.spx_vrp)} sub={d ? <>realised {num(d.spx_rv20, 1)}</> : undefined} />
         <Tile label="RUT · RVX − RV20" value={num(d?.rut_vrp, 1, true)} why="no RVX / RUT" valueClass={signClass(d?.rut_vrp)} sub={d ? <>RVX {num(d.rvx, 1)}</> : undefined} />
       </div>
-      <Grid cols="1fr 1fr 1fr">
+      <SubTabs items={[{ id: "smile", label: "By strike & skew" }, { id: "curve", label: "VIX curve & recorder" }]} value={tab} onChange={setTab} />
+      {tab === "smile" ? <Smile /> : <Grid cols="1fr 1fr 1fr">
         <Panel title="Term structure" info="SPX vol indices at fixed maturities (CBOE). E1." right={<Fresh src="cboe" label="CBOE" />}>
           {t.data && !t.data.error ? <>
             <FitChart height={260} option={{
@@ -174,7 +177,7 @@ export function Volatility() {
             { key: "q", label: "Quotes", align: "r", render: (r: J) => <span className="num">{r.n_quotes}</span> },
           ] as Column<J>[]} rows={rec.data?.snaps ?? null} rowKey={(r: J) => r.symbol + r.date} empty="No snapshots yet (TWS must be connected at 15:40 ET)." missingWhy={rec.err ?? "not loaded"} />
         </Panel>
-      </Grid>
+      </Grid>}
     </>
   );
 }

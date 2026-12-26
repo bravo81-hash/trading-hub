@@ -44,7 +44,7 @@ def test_a_loss_here_is_the_loss_on_the_stress_test():
     r, g = exposure.build(d, NOW, links), stress.grid(d["trades"], NOW, {k: v[0] for k, v in links.items()}, held=d["held"])
     for i, t in enumerate(g["trades"]):
         for j, m in enumerate(g["moves"]):
-            assert at(r, m, "pnl", i) == pytest.approx(t["cells"][g["usual"][j]][j], abs=1)
+            assert at(r, m, "pnl", i) == pytest.approx(t["cells"][stress.USUAL][j], abs=1)
     assert [i["corr"] for i in r["items"]] == [1.0, .7, .95]
 
 

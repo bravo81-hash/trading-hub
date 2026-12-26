@@ -424,6 +424,8 @@ def _figures(st, book: dict, chain: dict, base: dict | None, sc: list[dict], bod
         return {"base": {"id": str(base.get("id")), "name": base.get("name"), "status": "missing", "why": prepped.get("unpriced_why")}, "scenarios": [
             {"id": s["id"], "name": s["name"], "status": "missing", "why": f"the open trade can't be priced: {prepped.get('unpriced_why')}"} for s in sc], "range": None}
     parts = [F.added_part(chain, [{**x, "qty": x["qty"] * s["lots"]} for x in s["legs"]], now, held.legs if held else None) if s["legs"] else "no legs yet" for s in sc]
+    if body.get("follow") is not False:      # an index's volatility moves with the price, as on Book's risk graphs
+        parts, held = [p if isinstance(p, str) else p.follow(chain["ticker"]) for p in parts], held and held.follow(chain["ticker"])
     good = [p for p in parts if isinstance(p, F.Part)]
     ends = [min([p.first] + ([held.first] if held else [])) for p in good] or ([held.first] if held else [])
     if not ends:

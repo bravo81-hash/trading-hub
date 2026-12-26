@@ -655,7 +655,7 @@ def listing(con, limit: int = 50) -> list[dict]:
     """The newest tickets, and every older one whose target order may still stand in TWS."""
     out = [_row(r) for r in con.execute("SELECT * FROM stage_tickets ORDER BY id DESC LIMIT ?", (limit,))]
     older = con.execute("SELECT * FROM stage_tickets WHERE tif='GTC' AND status='staged' AND id < ? ORDER BY id DESC", (out[-1]["id"] if out else 0,)).fetchall()
-    return out + [t for t in map(_row, older) if not all(o in ("filled", *ticket_claims.GONE) for o in t["result"].get("orders") or [None])]
+    return out + [t for t in map(_row, older) if not all(o in ("filled", *ticket_claims.GONE) for o in (t["result"] or {}).get("orders") or [None])]
 
 
 def confirm(con, settings: dict, tid: int, typed: str, ticked: bool, now: datetime | None = None,
