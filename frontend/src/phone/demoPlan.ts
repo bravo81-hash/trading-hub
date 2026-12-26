@@ -74,16 +74,18 @@ function exposure(trades: J[], navs: J): J {
 export function withPlans(d: J): J {
   const trades: J[] = d.trades.map((t: J) => ({ ...t, do: { tone: t.plan.pri > 2 ? "g" : "r", label: t.plan.label, why: t.plan.why, rank: t.plan.pri }, whole: plan(t), why_no_plan: null, odds: odds(t.pnl_now, t.margin), story: story(t), ideas: null }));
   trades.splice(2, 0, stock(d.trades[0]));
-  const moves = [-20, -15, -10, -7, -5, -3, 0, 3, 5, 10], ivs = [-5, 0, 5, 10, 20, 30], usual = [5, 4, 4, 3, 3, 2, 1, 0, 0, 0];
-  const hit = (t: J, i: number, m: number) => Math.round(t.margin * (Math.max(-0.95, -((m / 11) ** 2) * (m < 0 ? 0.8 : 0.5) + 0.002 * m * Math.sign(t.greeks.delta)) + 0.004 * ivs[i] * Math.sign(t.greeks.vega) * (m ? 1 : 0.5)));
-  const by = (m: number, k: number) => trades.map((t) => ({ id: t.id, name: t.name, pnl: hit(t, k, m) })).sort((a, b) => a.pnl - b.pnl), sum = (xs: J[]) => xs.reduce((a, x) => a + x.pnl, 0);
+  const moves = [-20, -15, -10, -7, -5, -3, 0, 3, 5, 10], ivs = [-5, 0, 5, 10, 20, 30];
+  const measured = (m: number) => Math.round(-6.5 * m) / 10, crash = (m: number) => (m < 0 ? -1.5 * m : measured(m));
+  const rows: J[] = [{ key: "usual", pts: moves.map(measured) }, { key: "crash", pts: moves.map(crash) }, ...ivs.map((iv) => ({ key: "iv", iv }))];
+  const hit = (t: J, v: number, m: number) => Math.round(t.margin * (Math.max(-0.95, -((m / 11) ** 2) * (m < 0 ? 0.8 : 0.5) + 0.002 * m * Math.sign(t.greeks.delta)) + 0.004 * v * Math.sign(t.greeks.vega) * (m ? 1 : 0.5)));
+  const by = (m: number, k: number) => trades.map((t) => ({ id: t.id, name: t.name, pnl: hit(t, ivs[k], m) })).sort((a, b) => a.pnl - b.pnl), sum = (xs: J[]) => xs.reduce((a, x) => a + x.pnl, 0);
   const day = (date: string, move: number, label: string | null, k: number): J => { const b = by(move, k); return { date, label, move, vix: [19, 19 + ivs[k]], pnl: sum(b), by: b.slice(0, 5) }; };
   const named = [day("2020-03-16", -12, "Covid", 5), day("2018-02-05", -4.1, "Volatility blows up", 4), day("2011-08-08", -6.7, "US loses its AAA", 4)], edges = Array.from({ length: 41 }, (_, i) => -16000 + i * 500);
   const navs: J = { Main: 220000, Super: 160000 };
   return {
     ...d, trades,
-    stress: { moves, ivs, usual, navs, beta_guessed: [], skipped: [], trades: trades.map((t) => ({ id: t.id, name: t.name, account: t.account, underlying: t.underlying, cells: ivs.map((_, i) => moves.map((m) => hit(t, i, m))) })),
-      past: { n: 4933, from: "2008-01-03", to: iso(-1), in20: -2100, in100: -6400, tail: -9200, lost: 0.44, median: 60, nav: 380000, n_trades: trades.length, hist: { edges, count: edges.slice(1).map((e) => Math.round(900 * Math.exp(-(((e - 200) / 1500) ** 2)) + (e < 0 ? 14 * Math.exp(e / 5000) : 0))) },
+    stress: { moves, rows, measured_to: 4.5, navs, beta_guessed: [], skipped: [], trades: trades.map((t) => ({ id: t.id, name: t.name, account: t.account, underlying: t.underlying, cells: rows.map((r) => moves.map((m, j) => hit(t, r.pts ? r.pts[j] : r.iv, m))) })),
+      past: { n: 4933, from: "2008-01-03", to: iso(-1), in20: -2100, in100: -6400, tail: -9200, crash: { in20: -2900, in100: -9100, tail: -13800, worst: -31000, worst_day: "2020-03-16" }, lost: 0.44, median: 60, nav: 380000, n_trades: trades.length, hist: { edges, count: edges.slice(1).map((e) => Math.round(900 * Math.exp(-(((e - 200) / 1500) ** 2)) + (e < 0 ? 14 * Math.exp(e / 5000) : 0))) },
         worst: [...named, day("2008-10-15", -9, null, 5), day("2020-06-11", -5.9, null, 4)].map((x) => ({ ...x, label: null })).sort((a, b) => a.pnl - b.pnl), named } },
     exposure: exposure(trades, navs),
     ...outcomesDemo(trades, navs),

@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { day, num, pct } from "../ui/fmt";
+import { MEASURES, type Key, type Smile, histOption, reading, strikeOption } from "../ui/smile";
 import { Chart, css, Spark } from "./chart";
 import type { J } from "./data";
 import { arr, isNum, obj, when } from "./h";
@@ -48,6 +50,24 @@ function Vol({ d, wide }: P) {
     </Card>
   );
   return wide ? <div className="grid2"><div className="col fill">{gauges}{curve}</div><div className="col fill">{hist}</div></div> : <div className="col fill">{gauges}{curve}{hist}</div>;
+}
+
+/** The PC's volatility page (E7): by strike today against earlier days, and one reading over every recorded day. */
+function Skew({ d, wide }: P) {
+  const [sym, setSym] = useState<"SPX" | "RUT">("SPX"), [k, setK] = useState<Key>("skew");
+  const s = d.market?.smile?.[sym] as Smile | undefined;
+  const pick = <Pills small value={sym} on={setSym} options={[{ id: "SPX", label: "SPX" }, { id: "RUT", label: "RUT" }]} />;
+  if (!s?.today) return <div className="col fill">{pick}<Card title="Volatility by strike" grow><p className="dim">{s?.why ?? "Not in the PC copy yet: it comes with the next hourly one."}</p></Card></div>;
+  const say = reading(s.read[k], k), m = MEASURES.find((x) => x.key === k)!;
+  const strikes = <Card title={`${sym} volatility by strike`} right={<span className="dim">{s.tenor} days · {day(s.today.date)}</span>} grow><Chart option={strikeOption(s, css, true)} /></Card>;
+  const over = (
+    <Card title="Against the recorded days" right={<span className="dim">{s.usual_days} days</span>} grow>
+      <Pills small value={k} on={setK} options={MEASURES.map((x) => ({ id: x.key, label: x.label }))} />
+      <p className="tiny skew-say"><b>{m.label} {num(s.read[k]?.now, 1) ?? MISSING}</b>{s.read[k]?.usual != null && ` (usual ${num(s.read[k].usual, 1)})`}. {say.text} <span className="dim">Describes, not a signal.</span></p>
+      <Chart option={histOption(s, k, css, true)} />
+    </Card>
+  );
+  return <div className="col fill">{pick}{wide ? <div className="grid2"><div className="col fill">{strikes}</div><div className="col fill">{over}</div></div> : <>{strikes}{over}</>}</div>;
 }
 
 function Regime({ d, wide }: P) {
@@ -181,11 +201,12 @@ export function Events({ d, wide }: P) {
 }
 
 export function Market(p: P) {
-  const [s, set] = useSub("market", ["vol", "regime", "breadth", "moves", "falling"] as const);
+  const [s, set] = useSub("market", ["vol", "skew", "regime", "breadth", "moves", "falling"] as const);
   return (
     <div className="screen inner">
-      <Pills small value={s} on={set} options={[{ id: "vol", label: "Vol" }, { id: "regime", label: "Regime" }, { id: "breadth", label: "Breadth" }, { id: "moves", label: "Moves" }, { id: "falling", label: "Falling" }]} />
+      <Pills small value={s} on={set} options={[{ id: "vol", label: "Vol" }, { id: "skew", label: "Skew" }, { id: "regime", label: "Regime" }, { id: "breadth", label: "Breadth" }, { id: "moves", label: "Moves" }, { id: "falling", label: "Falling" }]} />
       {s === "vol" && <Vol {...p} />}
+      {s === "skew" && <Skew {...p} />}
       {s === "falling" && <Falling {...p} />}
       {s === "regime" && <Regime {...p} />}
       {s === "breadth" && <Breadth {...p} />}

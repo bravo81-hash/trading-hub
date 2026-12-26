@@ -17,11 +17,11 @@ SCHEMA = 1
 
 PATHS = ["shell", "freshness", "pnl", "risk", "risk/trades", "risk/plans", "risk/book", "risk/book?days=7", "risk/capital",
          "decision",
-         "session/check", "desk/heads", "market/regime", "market/term", "market/readiness", "market/expected",
+         "session/check", "desk/heads", "market/regime", "market/term", "market/smile?symbol=SPX", "market/smile?symbol=RUT", "market/readiness", "market/expected",
          "index/pick", "stocks/held-plans", "stocks/bounce?live=false", "stocks/falling", "stocks/ideas", "review/journal", "review/scoreboard", "alerts/tradingview",
          "market/breadth", "market/cross-asset", "strategies", "review/evidence", "stocks/leaders",
          "plan", "plan/odds", "story/open", "ahead", "exits", "own-alerts", "risk/stress", "risk/stress/past", "risk/exposure", "risk/outcomes", "risk/outcomes?span=month", "risk/hedges", "story/closing", "risk/limits"]
-SLOW = {"review/journal", "review/scoreboard", "stocks/ideas", "market/term", "market/expected", "market/breadth",
+SLOW = {"review/journal", "review/scoreboard", "stocks/ideas", "market/term", "market/smile?symbol=SPX", "market/smile?symbol=RUT", "market/expected", "market/breadth",
         "market/cross-asset", "strategies", "review/evidence"}  # rebuilt hourly
 # Views the hub only has while TWS feeds it; service.keep_last holds their last good reading over a restart.
 TWS_FED = ["risk", "risk/trades", "risk/plans", "risk/book", "risk/book?days=7", "risk/capital", "stocks/held-plans", "pnl",
@@ -227,7 +227,7 @@ def _greek_lines(x: dict, idx: list[int]) -> dict | None:
     legs, at = t.get("legs") or [], [lv[i] for i in idx if i < len(lv)][::2]
     if x.get("status") != "ok" or not legs or len(at) < 2 or not t.get("spot") or not x.get("at") or any(lg.get("vol") is None or not lg.get("exp_at") for lg in legs):
         return None
-    got = greeklines.lines([{**pick(lg, "qty", "strike", "right", "vol"), "exp_at": datetime.fromisoformat(lg["exp_at"])} for lg in legs], at, t["spot"], [0], datetime.fromisoformat(x["at"]))[0]
+    got = greeklines.lines([{**pick(lg, "qty", "strike", "right", "vol"), "exp_at": datetime.fromisoformat(lg["exp_at"]), **({"from": t["spot"]} if x.get("follow") else {})} for lg in legs], at, t["spot"], [0], datetime.fromisoformat(x["at"]))[0]
     return {"levels": [rnd(v) for v in at], **{k: [float(f"{v:.3g}") for v in got[k]] for k in (*greeklines.NAMES, *SECOND)}}
 
 
@@ -251,7 +251,7 @@ def _trades(raw):
             "unquoted": len(t.get("unquoted") or []),
             "legs": [pick(lg, "qty", "strike", "right", "expiry", "mid", "open_price", "price_src") for lg in (t.get("legs") or [])[:12]],
             "greeks": {**pick(x.get("greeks"), "delta", "gamma", "theta", "vega", "dollar_delta_1pct"), **slim(pick(x.get("greeks"), *SECOND, "by_expiry"))},
-            "sd": rnd(x.get("sd")), "greek_lines": _greek_lines(x, idx),
+            "sd": rnd(x.get("sd")), "follow": x.get("follow"), "greek_lines": _greek_lines(x, idx),
             "xs": [rnd(x["xs"][i]) for i in idx], "levels": [rnd((x.get("levels") or [None] * (i + 1))[i]) for i in idx],
             "view": [rnd(v) for v in x.get("view") or []] or None,
             "steps": [{"label": s.get("label"), "days": s.get("days"), "ys": cut(s.get("ys") or [])}
@@ -304,8 +304,8 @@ def _decision(raw):
     g = d.get("gates_now") or {}
     return {"verdict": pick(d.get("verdict"), "state", "tone", "label", "why", "size", "open"),
             "vol": pick(d.get("vol"), "vix", "vix3m", "vix9d", "term", "front", "src", "asof"),
-            "families": [pick(f, "family", "label", "size", "state", "why", "flips", "by_sym") for f in d.get("families") or []],
-            "cards": [pick(c, "id", "label", "group", "state", "why", "size", "what", "score") for c in d.get("cards") or []],
+            "families": [pick(f, "family", "label", "size", "state", "why", "flips", "by_sym", "warn") for f in d.get("families") or []],
+            "cards": [pick(c, "id", "label", "group", "state", "why", "size", "what", "score", "warn") for c in d.get("cards") or []],
             "gates": {"limits": slim(g.get("limits")), "ts": pick(g.get("ts"), "name", "ok", "warn", "value", "rule", "flips"),
                       "front": pick(g.get("front_gate"), "name", "ok", "warn", "value", "rule", "flips")},
             "readiness": pick(d.get("readiness"), "size", "why", "risk", "base", "date"),
@@ -341,6 +341,12 @@ def _heads(raw):
                        "hist": slim(st.get("hist"))}}
 
 
+def _smile(v):
+    """The volatility page (E7): by strike today, before and usual; the last 80 recorded days of each reading."""
+    return {**pick(v, "symbol", "tenor", "days", "usual_days", "imported", "taken", "why", "late", "today", "x", "past", "band", "read"),
+            "hist": [pick(h, "date", "off", "old", "spot", "skew", "tail", "call", "atm") for h in (v.get("hist") or [])[-80:]]}
+
+
 def _market(raw):
     rg = ok(raw, "market/regime")
     bn = rg.get("banner") or {}
@@ -361,6 +367,7 @@ def _market(raw):
                  "ratio": {**pick(ratio, "now", "z", "pct"),
                            "hist": every([[p.get("d"), rnd(p.get("v"))] for p in ratio.get("hist") or [] if isinstance(p, dict)][-250:], 125)},
                  "hist": hist},
+        "smile": {s: _smile(ok(raw, f"market/smile?symbol={s}")) for s in ("SPX", "RUT")},
         "readiness": pick(rd, "size", "why", "risk", "base", "inputs", "strategies", "ivts_band", "trends", "flips", "label", "date", "sitout"),
         "expected": {s: {**pick(v, "spot", "day_sd"),
                          "expiries": [pick(e, "expiry", "dte", "sd", "sd2", "iv", "straddle", "held") for e in (v.get("expiries") or [])[:4]]}
@@ -512,9 +519,9 @@ def _stress(raw):
     """The whole book at each move and volatility change, per trade so the phone can add up an account; and the past days."""
     s, p = ok(raw, "risk/stress"), ok(raw, "risk/stress/past")
     day = ("date", "label", "move", "vix", "pnl", "by")
-    past = {**pick(p, "n", "from", "to", "in20", "in100", "tail", "lost", "median", "nav", "n_trades"), "hist": p.get("hist"), "worst": [pick(x, *day) for x in (p.get("worst") or [])[:8]],
+    past = {**pick(p, "n", "from", "to", "in20", "in100", "tail", "lost", "median", "nav", "n_trades", "crash"), "hist": p.get("hist"), "worst": [pick(x, *day) for x in (p.get("worst") or [])[:8]],
             "named": [pick(x, *day) for x in p.get("named") or []]} if p.get("status") == "ok" else {"why": p.get("why")}
-    return {**pick(s, "why", "moves", "ivs", "usual", "navs", "beta_guessed"), "trades": [{**pick(t, "id", "name", "account", "underlying", "soft"), "cells": t.get("cells")} for t in s.get("trades") or []],
+    return {**pick(s, "why", "moves", "rows", "measured_to", "navs", "beta_guessed"), "trades": [{**pick(t, "id", "name", "account", "underlying", "soft"), "cells": t.get("cells")} for t in s.get("trades") or []],
             "skipped": [pick(x, "name", "account", "why") for x in s.get("skipped") or []], "past": past}
 
 

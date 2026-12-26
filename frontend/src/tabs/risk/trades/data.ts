@@ -18,7 +18,7 @@ export type VegaRow = { expiry: string; days: number; weight: number; vega: numb
 export type Greeks = { delta: number; gamma: number; theta: number; vega: number; dollar_delta_1pct: number; /** Second degree and weighted vega (C20): not in an older hub's answer. */ wvega?: number; vanna?: number; wvanna?: number; charm?: number; vomma?: number; wvomma?: number; by_expiry?: VegaRow[] };
 export type Worst = { pnl: number; move: number };
 export type TradeGraph = {
-  id: string; status: "ok" | "missing"; why?: string; xs: number[]; levels: number[]; /** The two prices the graph opens on: the whole trade. The curves run on past them. */ view?: [number, number]; /** What the volatility slider adds to each expiry, in points. */ vol_shift?: VolShift; spot: number; /** One standard deviation of the price by the first expiry, in points. */ sd?: number | null; today: number[]; dated: number[]; expiry: number[];
+  id: string; status: "ok" | "missing"; why?: string; /** Volatility moves with the price on these curves (SPX and RUT). */ follow?: boolean; xs: number[]; levels: number[]; /** The two prices the graph opens on: the whole trade. The curves run on past them. */ view?: [number, number]; /** What the volatility slider adds to each expiry, in points. */ vol_shift?: VolShift; spot: number; /** One standard deviation of the price by the first expiry, in points. */ sd?: number | null; today: number[]; dated: number[]; expiry: number[];
   worst: { today: Worst; dated: Worst; expiry: Worst }; at: string; greeks: Greeks; trade: TradeInfo;
   steps?: { label: string; days: number; ys: number[]; worst: Worst }[];
 };

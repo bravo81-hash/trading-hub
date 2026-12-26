@@ -38,6 +38,12 @@ class Part:
         p.legs = M.shifted(self.legs, dv, self.now)
         return p
 
+    def follow(self, underlying: str) -> Part:
+        """The same part with an index's volatility moving with the price, as on Book's risk graphs."""
+        p = copy.copy(self)
+        p.legs = M.follow(self.legs, underlying, self.spot)
+        return p
+
     def let_go(self, at: datetime) -> float:
         return M.let_go(self.legs, self.now.timestamp(), at)
 
@@ -151,7 +157,7 @@ def graph(tid: str, parts: list[Part], end: datetime, spot: float, now: datetime
     at = min(now + timedelta(days=days), end)
     curves = {"today": line(now), "dated": line(at), "expiry": steps[-1]["ys"]}
     legs = net([x for p in parts for x in p.legs])
-    return {"id": tid, "status": "ok", "model": True, "xs": xs, "levels": levels, "view": [spot * (1 - rng), spot * (1 + rng)], "spot": spot, "steps": steps, **curves, "worst": {k: worst(v) for k, v in curves.items()},
+    return {"id": tid, "status": "ok", "model": True, "xs": xs, "levels": levels, "view": [spot * (1 - rng), spot * (1 + rng)], "spot": spot, "steps": steps, "follow": any(x.get("from") is not None for x in legs), **curves, "worst": {k: worst(v) for k, v in curves.items()},
             "at": at.isoformat(), **({"vol_shift": M.shift_by_expiry(legs, dv, now)} if dv else {}), "greeks": greeks(moved, spot, now), "sd": M.spread(legs, spot, end, now),
             "trade": {"id": tid, **label, "spot": spot, "margin": None, "pnl_now": sum(p.pnl(spot, now) for p in parts), "first_exp": end.isoformat(), "legs": [
                 {"qty": x["qty"], "strike": x["strike"], "right": x["right"], "expiry": x["expiry"], "vol": x["vol"], "exp_at": x["exp_at"].isoformat()} for x in legs]}}
@@ -159,7 +165,7 @@ def graph(tid: str, parts: list[Part], end: datetime, spot: float, now: datetime
 
 def greeks(parts: list[Part], spot: float, now: datetime) -> dict:
     from trading_hub.risk.greeklines import at_spot      # built on this module, through tradeplan.odds
-    h, f = spot * 0.001, lambda s, at=now, dv=0.0: sum(M.value({"legs": p.legs}, s, at, dv) for p in parts)
+    h, f = spot * 0.001, lambda s, at=now, dv=0.0: sum(M.value({"legs": M.held(p.legs)}, s, at, dv) for p in parts)
     v0, up, dn = f(spot), f(spot + h), f(spot - h)
     return {"delta": (up - dn) / (2 * h), "gamma": (up - 2 * v0 + dn) / (h * h), "theta": f(spot, now + M.DAY) - v0, "vega": f(spot, now, 0.01) - v0,
             "dollar_delta_1pct": (up - dn) / (2 * h) * spot * 0.01, **at_spot([x for p in parts for x in p.legs], spot, now)}

@@ -30,11 +30,11 @@ export const showOf = (kept: string | null): Show => (kept === "all" ? "first" :
 
 /** What the hub needs to draw them: the legs with the volatility the graph itself used, the prices, and the days of its lines but expiry, where nothing is left.
  *  Null when the graph doesn't carry its options' volatility. */
-export function askFor(t: TradeGraph): { legs: { qty: number; strike: number; right: string; exp_at: string; vol: number }[]; levels: number[]; spot: number; days: number[] } | null {
+export function askFor(t: TradeGraph): { legs: { qty: number; strike: number; right: string; exp_at: string; vol: number }[]; levels: number[]; spot: number; days: number[]; follow: boolean } | null {
   const days = (t.steps ?? []).slice(0, -1).map((s) => s.days), legs = (t.trade?.legs ?? []) as unknown as { qty: number; strike: number; right: string; expiry: string; exp_at?: string; vol?: number | null }[];
   if (t.status !== "ok" || !days.length || !legs.length || legs.some((l) => l.vol == null || !l.exp_at)) return null;
   const more = (e: string) => (t.vol_shift?.find((v) => v.expiry === e)?.pts ?? 0) / 100;
-  return { legs: legs.map((l) => ({ qty: l.qty, strike: l.strike, right: l.right, exp_at: l.exp_at!, vol: Math.max(0.01, l.vol! + more(l.expiry)) })), levels: t.levels, spot: t.spot, days };
+  return { legs: legs.map((l) => ({ qty: l.qty, strike: l.strike, right: l.right, exp_at: l.exp_at!, vol: Math.max(0.01, l.vol! + more(l.expiry)) })), levels: t.levels, spot: t.spot, days, follow: !!t.follow };
 }
 
 /** A line's figure at any price, between its own points; null outside them. */

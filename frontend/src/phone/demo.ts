@@ -1,4 +1,5 @@
 // Made-up data for trying the app before it is paired (and for screenshots). Not anyone's real book.
+import type { Smile } from "../ui/smile.ts";
 import type { J } from "./data";
 
 let seed = 7;
@@ -88,6 +89,7 @@ export function demo(): J {
       families: [
         { family: "a14", label: "A14 put BWB", size: "Quarter size", state: "warn", by_sym: { SPX: { size: "Quarter size", state: "warn" }, RUT: { size: "Stand aside", state: "fail" } } },
         { family: "put_bwb", label: "Put BWB", size: "Full size", state: "ok" },
+        { family: "f49", label: "F49 put fly", size: "Quarter size", state: "warn", warn: "VIX 17.2 is still 78% of its high of 22.1 on 5 Dec (clears under 15.5). F49 lost about 2% a trade in the model this soon after a scare." },
         { family: "fly", label: "Fly + call diagonal", size: "Half size", state: "warn", by_sym: { SPX: { size: "Half size", state: "warn" } } },
       ],
       cards: [
@@ -133,6 +135,7 @@ export function demo(): J {
       stress: { n: 2, of: 11, level: "calm", signals: ["VIX9D/VIX3M rising", "Credit spreads", "USD jump", "Breadth thrust down", "Leaders breaking", "VX curve flat"].map((name, i) => ({ id: String(i), name, on: i < 2 })), hist: Array.from({ length: 30 }, () => ({ n: Math.floor(rnd() * 4) })) },
     },
     market: {
+      smile: { SPX: smile("SPX", spx, 16.4, days), RUT: smile("RUT", 2690, 21.2, days) },
       regime: { label: "Risk-off", tone: "red", lean: "Headwind for longs: be picky with fresh entries.", points: -6, validated: false,
         indexes: { SPY: { close: 727.4, chg_pct: 1.1, vs200: -1.2 }, QQQ: { close: 676.7, chg_pct: 1.4, vs200: -1.5 }, IWM: { close: 268.1, chg_pct: 0.4, vs200: -3.1 } },
         sectors: { XLP: 14.8, XLU: 11.6, XLV: 6.2, XLY: -4.1, XLRE: 2.2, XLC: -1.5, XHB: -8.3, XLB: 0.4, XLF: 3.3, XLI: -2.2, XLE: 5.1, XLK: -6.6, SMH: -9.2 } },
@@ -241,4 +244,20 @@ function fallingDemo(days: string[]) {
       expiry_pnl: xs.map((x) => Math.round(100 * (Math.max(727 - x, 0) - Math.max(695 - x, 0)) - 910)), exit_pnl: xs.map((x) => at(x, 14)) },
       accounts: [{ name: "Main", n: 1, usd: 910, why: null }, { name: "Super", n: 0, usd: 0, why: "one spread is more than this size" }],
       test: { n: 246, from: 1991, avg_pct: 0.5, avg_double_cost_pct: -2.8, by: [{ key: "fall", label: "S&P fell over 3%", pct: 88 }, { key: "flat", label: "About flat", pct: 11 }, { key: "rise", label: "S&P rose over 2%", pct: -79 }] } } };
+}
+
+/** Made-up volatility by strike, with the page's own shape (E7). */
+function smile(symbol: string, spot: number, atm: number, days: string[]): Smile {
+  const x = Array.from({ length: 21 }, (_, i) => i - 14), n = 40, last = days.slice(-n);
+  const iv = (lift: number, steep = 1) => x.map((s) => Math.round(100 * (atm + lift - s * 0.62 * steep + Math.max(0, -s - 6) * 0.12 + Math.max(0, s - 2) * 0.35)) / 100);
+  const hist = last.map((date, i) => { const w = Math.sin(i / 5); return { date, off: i === 12, old: i < 24, spot: spot * (0.96 + i / 1000), skew: 4.4 + w, tail: 5 + w * 0.7, call: 2.4 - w * 0.3, atm: atm + 2 * w }; });
+  const read = (["skew", "tail", "call", "atm"] as const).map((k) => {
+    const v = hist.slice(0, -1).filter((h) => !h.off).map((h) => h[k]).sort((a, b) => a - b), now = hist[n - 1][k];
+    return [k, { now, usual: v[Math.floor(v.length / 2)], above: Math.round((100 * v.filter((y) => y < now).length) / v.length) }];
+  });
+  return {
+    symbol, tenor: 45, x, days: n, usual_days: n - 2, imported: 24, taken: `${last[n - 1]}T15:41:00-05:00`, late: [], today: { date: last[n - 1], off: false, spot, iv: iv(0) },
+    past: ([["Session before", 1, 0.4, 1], ["A week before", 5, 2.1, 1.05], ["A month before", 21, -0.8, 0.94]] as const).map(([label, back, lift, steep]) => ({ label, date: last[n - 1 - back], iv: iv(lift, steep), spot, off: false })),
+    band: iv(0).map((v) => [v - 1.9, v + 0.3, v + 3.1]), read: Object.fromEntries(read), hist,
+  };
 }

@@ -200,8 +200,45 @@ def _a14_vol_gates(store, blob=None, V: dict | None = None) -> list[dict]:
     return [{"name": "VIX9D/VIX", "ok": ok, "value": None if front is None else round(front, 3), "src": src,
              "rule": f"under {FRONT_MAX} (backtest 2009-26, held out of sample)" + ("" if front is not None else ": no VIX9D/VIX history"),
              "flips": f"VIX9D \u2264 ~{FRONT_MAX * v:.1f} (VIX {v:.2f})" if ok is False and v else None},
-            {"name": "SKEW index", "ok": None, "warn": sk is not None and sk < SKEW_WARN, "value": sk,
+            {"name": "SKEW index", "ok": None, "only_warns": True, "warn": sk is not None and sk < SKEW_WARN, "value": sk,
              "rule": f"amber under {SKEW_WARN} (warning only, backtest 2009-26)" + ("" if sk is not None else ": no SKEW history")}]
+
+
+# 27 Dec 2026: F49 loses after a scare that hasn't faded. In the 2009-26 model replay, trades opened with VIX under 70% of its highest close
+# of 60 sessions made +1.5% (SPX) and +1.4% (RUT) a trade in 2018-26, the rest -2.5% and -1.8%; 65-75% and 40-90 sessions agree. Model
+# prices, and the one of nine readings that held, so it warns and never blocks or sizes (docs/research/volatility-response.md).
+SCARE_MAX = 0.70
+SCARE_DAYS = 60
+
+
+def scare_gate(store, V: dict | None = None) -> dict:
+    """F49's "wait after a scare" warning: VIX now against its highest close of the last 60 sessions."""
+    base = {"name": "VIX after a scare", "ok": None, "only_warns": True}
+    rule = f"amber when VIX is {100 * SCARE_MAX:.0f}% or more of its highest close in {SCARE_DAYS} sessions (warning only, model test 2009-26)"
+    try:
+        x = store.dseries("VIX").dropna()
+    except Exception:  # noqa: BLE001 - shown as missing
+        x = []
+    vix = (V or {}).get("vix")
+    if len(x) < SCARE_DAYS:
+        return {**base, "warn": False, "value": None, "rule": f"{rule}: only {len(x)} VIX closes stored"}
+    last = x.iloc[-SCARE_DAYS:]
+    vix = float(last.iloc[-1]) if vix is None else float(vix)
+    top, on = float(last.max()), last.idxmax()
+    if vix >= top:
+        return {**base, "warn": True, "value": 1.0, "rule": rule, "text": f"VIX {vix:.1f} is at its highest in {SCARE_DAYS} sessions. {SCARE_WHY}", "clears": round(SCARE_MAX * vix, 1)}
+    warn, day = vix / top >= SCARE_MAX, f"{on.day} {on:%b}"
+    return {**base, "warn": warn, "value": round(vix / top, 2), "rule": rule, "clears": round(SCARE_MAX * top, 1),
+            "text": (f"VIX {vix:.1f} is still {100 * vix / top:.0f}% of its high of {top:.1f} on {day} (clears under {SCARE_MAX * top:.1f}). {SCARE_WHY}" if warn
+                     else f"VIX {vix:.1f} is {100 * vix / top:.0f}% of its high of {top:.1f} on {day}: the scare has faded.")}
+
+
+SCARE_WHY = "F49 lost about 2% a trade in the model this soon after a scare."
+
+
+def _not_known(g: dict) -> bool:
+    """A gate that needs an answer and has none. SKEW and the scare warning only ever warn."""
+    return g.get("ok") is None and not g.get("warn") and not g.get("only_warns")
 
 
 TS_MAX = 0.90  # A14 and calendars: VIX/VIX3M below this (backtest 2009-26: they lose above it, INDEX_BACKTESTS.md s4, s6)
@@ -367,12 +404,13 @@ def rows_f49(st, blob, now, V: dict | None = None) -> list[dict]:
     store = S.store_of(st)
     D = S.backtest_data(st)
     res = f49.scan(blob, S.readiness_sizes(store), S.nav_min(st))
+    scare = scare_gate(store, V)
     out = []
     for sym, v in res.items():
         sb = (blob or {}).get("symbols", {}).get(sym)
         for c in (v.get("cands") or [])[:PER_SOURCE]:
             gates = [{"name": "target reachable", "ok": bool(c.get("reach")), "value": c.get("target_usd"), "rule": "+7% target inside the tent"},
-                     {"name": "quoted", "ok": bool(c.get("quoted")), "value": None, "rule": "every leg quoted on the chain"}]
+                     {"name": "quoted", "ok": bool(c.get("quoted")), "value": None, "rule": "every leg quoted on the chain"}, scare]
             out.append({"family": "f49", "sym": sym, "spot": sb["spot"] if sb else None,
                         "legs": [_chain_leg(sb, lg) for lg in c["legs"]], "rule": bool(c.get("rule")),
                         "hist_day": _bwb_hist(sym, sb["spot"], int(c["dte"]), c["upper"], c["short"], c["lower"], D, V) if sb else None,
@@ -564,7 +602,7 @@ def picks(rows: list[dict], paused: tuple = ()) -> list[dict]:
             out.append({"group": g, "label": label, "id": None, "verdict": "No candidate"})
             continue
         bad = [x["name"] for x in best["gates"] if x.get("ok") is False]
-        unknown = [x["name"] for x in best["gates"] if x.get("ok") is None and not x.get("warn") and x["name"] != "SKEW index"]
+        unknown = [x["name"] for x in best["gates"] if _not_known(x)]
         checked = any(x.get("ok") is not None for x in best["gates"])
         if best.get("stale"):
             tone, verdict = "a", f"Not rated: {best.get('stale_short') or best['stale_why']}"
@@ -577,6 +615,8 @@ def picks(rows: list[dict], paused: tuple = ()) -> list[dict]:
         elif any(x.get("step") for x in best["gates"]):
             g = next(x for x in best["gates"] if x.get("step"))
             tone, verdict = "a", f"Score {best['score']} · {g['name']} {g['value']}: one size down"
+        elif any(x["name"] == "VIX after a scare" and x.get("warn") for x in best["gates"]):
+            tone, verdict = "a", f"Score {best['score']} \u00b7 gates pass, but VIX is still near its scare high"
         else:
             tone, verdict = "g", f"Score {best['score']} · gates pass"
         out.append({"group": g, "label": label, "id": best["id"], "what": f"{best['sym']} {best['strikes']}",
@@ -640,7 +680,7 @@ def graph(rid: str, now: datetime | None = None) -> dict:
     t = _LAST.get(rid)
     if t is None:
         return {"status": "missing", "why": "That candidate is no longer on the board: reload the list."}
-    return G.trade_graph(t, clock.now_et(now), rng=None)
+    return G.trade_graph(t, clock.now_et(now), rng=None, follow=True)
 
 
 # ------------------------------------------------------------------ 4 Dec additions (from the Gemini fact-check)

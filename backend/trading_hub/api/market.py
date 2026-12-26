@@ -9,7 +9,7 @@ from fastapi.concurrency import run_in_threadpool
 
 from trading_hub import state
 from trading_hub.core import clock, security
-from trading_hub.market import analytics, econ, regime, season, service, surface
+from trading_hub.market import analytics, econ, regime, season, service, smile, surface
 from trading_hub.market import vix_readiness as vr
 from trading_hub.market.store import Store
 
@@ -203,6 +203,13 @@ def get_recorder() -> dict:
 @router.get("/skew")  # E3
 def get_skew(symbol: str = Query("SPX", pattern="^(SPX|RUT)$"), tenor: int = Query(30, ge=7, le=180)) -> dict:
     return _run(surface.skew_iv, store(), symbol, tenor)
+
+
+@router.get("/smile")  # E7
+def get_smile(symbol: str = Query("SPX", pattern="^(SPX|RUT)$"), tenor: int = Query(45)) -> dict:
+    if tenor not in smile.TENORS:
+        raise HTTPException(422, f"tenor must be one of {', '.join(map(str, smile.TENORS))}")
+    return _run(smile.page, store(), symbol, tenor)
 
 
 @router.get("/expected")  # E4

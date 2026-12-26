@@ -155,24 +155,52 @@ def strike_grid(spot, strikes, exps, guess=0.16):
     return out
 
 
-# from: OD desk/recorder.py:148 (IV via core.pricing with r = q = 0 on the forward: OD's model)
-def fit_rows(rows, spot):
-    """Own IV and delta from mids, priced off each expiry's put-call-parity forward. Only OTM quotes with
-    a positive bid get a vol; the forward comes from the call/put pair nearest spot."""
-    by = {}
-    for r in rows:
-        by.setdefault(r["expiry"], []).append(r)
-    for _e, q in by.items():
-        t = max(q[0]["dte"], 0.5) / 365.0
+def forwards(by: dict, spot: float) -> dict:
+    """{expiry: forward} from the call/put pair nearest spot. BUG-137 (27 Dec 2026): an expiry without such a pair took the index price
+    as its forward, 0.2 to 0.6% too low a month or two out, so its puts read 1 to 2 points too low and its calls too high. It now takes
+    its neighbours' carry; the index price is left only when no expiry has a pair."""
+    fwd, bare = {}, []
+    for e, q in by.items():
         pairs = {}
         for r in q:
             if r["mid"] is not None:
                 pairs.setdefault(r["strike"], {})[r["right"]] = r["mid"]
         both = [(k, v) for k, v in pairs.items() if "C" in v and "P" in v]
-        fwd = spot
         if both:
             k, v = min(both, key=lambda kv: abs(kv[0] - spot))
-            fwd = k + v["C"] - v["P"]
+            fwd[e] = k + v["C"] - v["P"]
+        else:
+            bare.append(e)
+    known = sorted((by[e][0]["dte"], math.log(f)) for e, f in fwd.items() if f > 0)
+    for e in bare:
+        d = by[e][0]["dte"]
+        lo, hi = [p for p in known if p[0] <= d], [p for p in known if p[0] > d]
+        if lo and hi:
+            (d1, a), (d2, b) = lo[-1], hi[0]
+        elif len(known) > 1 and known[-1][0] - known[0][0] >= 14:      # outside them: the same carry, from the nearest one
+            (d1, a), (d2, b) = known[0], known[-1]
+            near = known[-1] if lo else known[0]
+            a, d1, b, d2 = near[1], near[0], near[1] + (b - a), near[0] + (d2 - d1)
+        elif known:
+            (d1, a), (d2, b) = (0.0, math.log(spot)), known[0]
+        else:
+            fwd[e] = spot
+            continue
+        fwd[e] = math.exp(a + (b - a) * (d - d1) / (d2 - d1)) if d2 > d1 else math.exp(a)
+    return fwd
+
+
+# from: OD desk/recorder.py:148 (IV via core.pricing with r = q = 0 on the forward: OD's model)
+def fit_rows(rows, spot):
+    """Own IV and delta from mids, priced off each expiry's put-call-parity forward (`forwards`). Only OTM quotes with
+    a positive bid get a vol."""
+    by = {}
+    for r in rows:
+        by.setdefault(r["expiry"], []).append(r)
+    of = forwards(by, spot)
+    for e, q in by.items():
+        t = max(q[0]["dte"], 0.5) / 365.0
+        fwd = of[e]
         for r in q:
             r["fwd"] = fwd
             otm = (r["right"] == "P" and r["strike"] <= fwd) or (r["right"] == "C" and r["strike"] >= fwd)
@@ -256,6 +284,37 @@ def save_snapshot(store, sym, spot, rows, now=None, note="scheduled") -> dict:
     return {"spot": spot, "quotes": len(rows), "expiries": len(summ), "date": d}
 
 
+REFIT = "surface_bug137"
+
+
+def refit_once(store) -> int | None:
+    """BUG-137 in what is already recorded: volatilities worked out on the index price instead of a forward are worked out again from the
+    recorded bids and asks, which stay as they are. Once, at start-up. Returns how many expiries changed."""
+    if store.get_meta(REFIT):
+        return None
+    n = 0
+    newest = {r["id"] for r in store.query("SELECT MAX(id) AS id FROM snaps GROUP BY symbol, date")}
+    for s in store.query("SELECT id, symbol, date, spot FROM snaps WHERE spot > 0 AND id IN (SELECT DISTINCT snap_id FROM quotes q WHERE ABS(q.fwd - snaps.spot) < 1e-6)"):
+        rows = store.query("SELECT rowid AS rid, expiry, dte, strike, right, bid, ask, mid, fwd FROM quotes WHERE snap_id=?", (s["id"],))
+        bare = {r["expiry"] for r in rows if r["fwd"] is not None and abs(r["fwd"] - s["spot"]) < 1e-6}
+        fit_rows(rows, s["spot"])
+        rows = [r for r in rows if r["expiry"] in bare and abs(r["fwd"] - s["spot"]) >= 1e-6]
+        if not rows:
+            continue
+        with store.lock, store.con as con:
+            con.executemany("UPDATE quotes SET iv=?, delta=?, fwd=? WHERE rowid=?", [(r["iv"], r["delta"], r["fwd"], r["rid"]) for r in rows])
+            for x in summarize(rows, s["spot"]):
+                con.execute("UPDATE expiry_summary SET atm_strike=?, atm_iv=?, p25_iv=?, p10_iv=?, c25_iv=?, atm_put_mid=?, atm_call_mid=? WHERE snap_id=? AND expiry=?",
+                            (x["atm_strike"], x["atm_iv"], x["p25_iv"], x["p10_iv"], x["c25_iv"], x["atm_put_mid"], x["atm_call_mid"], s["id"], x["expiry"]))
+        n += len({r["expiry"] for r in rows})
+        if s["id"] in newest:
+            for k, v in tenorize(store.query("SELECT * FROM expiry_summary WHERE snap_id=? ORDER BY dte", (s["id"],))).items():
+                store.write("UPDATE tenor_daily SET atm_iv=?, p25_iv=?, p10_iv=?, c25_iv=? WHERE symbol=? AND date=? AND tenor=?",
+                            (v["atm_iv"], v["p25_iv"], v["p10_iv"], v["c25_iv"], s["symbol"], s["date"], k))
+    store.set_meta(REFIT, json.dumps({"at": clock.now_et().isoformat(timespec="seconds"), "expiries": n}))
+    return n
+
+
 async def record_all(store, chain, now=None, note="scheduled", only: list[str] | None = None) -> dict:
     """E2: snapshot SPX and RUT through `chain` (market.chain.TwsChain over the shared read-only TWS).
     ``only``: just these symbols (the scheduler passes the ones still missing this session)."""
@@ -302,7 +361,7 @@ def latest_snapshot(store, symbol):  # from: OD desk/analytics.py:124
 def missed_sessions(store, now: datetime | None = None, limit: int = 30) -> list[str]:
     """Trading days since the first recording with no snapshot for some symbol, once that day's window (to 15 minutes
     after the close) has passed: the recorder runs only while the hub and TWS are up, so a day the PC was off is missed for good."""
-    rows = store.query("SELECT date, symbol FROM snaps")
+    rows = store.query("SELECT date, symbol FROM snaps WHERE COALESCE(note, '') != 'options-desk'")   # days brought in from the old app aren't this recorder's
     if not rows:
         return []
     have: dict[str, set] = {}

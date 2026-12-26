@@ -42,6 +42,7 @@ export function GoNoGo({ d, wide }: { d: J; wide: boolean }) {
     <Card title="Strategy families" grow>
       <Paged items={fams} rowH={64} render={(f) => (
         <div key={f.family} className="fam"><div className="tr-top"><b><Dot t={f.state} /> {f.label}</b><span>{f.size}</span></div>
+          {f.warn && <div className="tiny wa" title={f.warn}>! {f.warn}</div>}
           <div className="syms">{Object.entries(obj(f.by_sym)).map(([s, x]: [string, J]) => <Chip key={s} t={x.state}>{s}: {x.size}</Chip>)}</div></div>
       )} />
     </Card>
@@ -68,7 +69,7 @@ function Index({ d, wide, onNote, flagged }: P) {
       <Paged items={cards.length ? cards : cells} rowH={wide ? 92 : 84} render={(c, i) => (
         <div key={c.id ?? i} className="icard"><div className="tr-top"><b><Dot t={c.state ?? (c.checks_ok ? "ok" : "fail")} /> {c.label ?? `${c.sym} ${c.structure}`}</b><span>{c.size ?? (c.rank ? `#${c.rank}` : "")}</span></div>
           <div className="dim tiny">{c.what ?? c.best?.label ?? ""}{isNum(c.score) ? ` · score ${c.score}` : ""}</div>
-          <div className="tr-bot"><span className="dim tiny">{c.why ?? (c.checks_n ? `${c.checks_passed}/${c.checks_n} checks` : "")}</span>{c.label && <FlagLink id={c.label} {...{ onNote, flagged }} />}</div></div>
+          <div className="tr-bot"><span className={c.warn ? "tiny wa" : "dim tiny"}>{c.warn ? `! ${c.warn}` : c.why ?? (c.checks_n ? `${c.checks_passed}/${c.checks_n} checks` : "")}</span>{c.label && <FlagLink id={c.label} {...{ onNote, flagged }} />}</div></div>
       )} empty={emptyText(d, "index/pick", "No Index candidates in the PC copy.")} />
     </Card>
   );

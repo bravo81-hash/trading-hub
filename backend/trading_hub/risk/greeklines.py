@@ -16,7 +16,7 @@ import numpy as np
 from trading_hub.core import clock
 from trading_hub.tradeplan.odds import _cdf
 
-from .model import DAY, MULT, YEAR_S, weight
+from .model import DAY, MULT, YEAR_S, vol_at, weight
 
 NAMES = ("delta", "gamma", "theta", "vega")
 SECOND = ("wvega", "vanna", "wvanna", "charm", "vomma", "wvomma")      # w: per point of 30-day volatility, each expiry by its own weight
@@ -28,7 +28,7 @@ def _delta(s: np.ndarray, g: dict, at: datetime) -> np.ndarray:
     if t <= 1e-8:
         up = np.where(s > g["strike"], 1.0, 0.0)
     else:
-        sd = max(0.01, g["vol"]) * np.sqrt(t)
+        sd = np.maximum(0.01, g["vol"]) * np.sqrt(t)
         up = _cdf(np.log(s / g["strike"]) / sd + sd / 2)
     return up if g["right"] == "C" else up - 1.0
 
@@ -36,7 +36,7 @@ def _delta(s: np.ndarray, g: dict, at: datetime) -> np.ndarray:
 def second(s: np.ndarray, g: dict, at: datetime) -> dict:
     """One leg, US$: weighted vega (per point), vanna (what a volatility point does to delta), charm (what a day does to delta), vomma (what
     a volatility point does to vega). `wvanna` and `wvomma`: the same for a point of 30-day volatility."""
-    n, w, t, vol = g["qty"] * MULT, weight(g["exp_at"], at), max(0.0, (g["exp_at"].timestamp() - at.timestamp()) / YEAR_S), max(0.01, g["vol"])
+    n, w, t, vol = g["qty"] * MULT, weight(g["exp_at"], at), max(0.0, (g["exp_at"].timestamp() - at.timestamp()) / YEAR_S), np.maximum(0.01, g["vol"])
     zero = np.zeros_like(s)
     charm = n * (_delta(s, g, at + DAY) - _delta(s, g, at)) if t > 1e-8 else zero
     if t <= 1e-8:
@@ -75,7 +75,7 @@ def _value(s: np.ndarray, legs: list[dict], at: datetime, dv: float = 0.0) -> np
     """US$ value of the legs at each price: `model.value` for a whole line at once."""
     out = np.zeros_like(s)
     for g in legs:
-        k, t, vol = g["strike"], max(0.0, (g["exp_at"].timestamp() - at.timestamp()) / YEAR_S), max(0.01, g["vol"] + dv)
+        k, t, vol = g["strike"], max(0.0, (g["exp_at"].timestamp() - at.timestamp()) / YEAR_S), np.maximum(0.01, g["vol"] + dv)
         if t <= 1e-8:
             px = np.maximum(s - k, 0.0) if g["right"] == "C" else np.maximum(k - s, 0.0)
         else:
@@ -93,7 +93,7 @@ def _gamma(s: np.ndarray, legs: list[dict], at: datetime) -> np.ndarray:
     for g in legs:
         t = (g["exp_at"].timestamp() - at.timestamp()) / YEAR_S
         if t > 1e-8:
-            sd = max(0.01, g["vol"]) * np.sqrt(t)
+            sd = np.maximum(0.01, g["vol"]) * np.sqrt(t)
             d1 = np.log(s / g["strike"]) / sd + sd / 2
             out = out + g["qty"] * MULT * np.exp(-d1 * d1 / 2) / np.sqrt(2 * np.pi) / (s * sd)
     return out
@@ -102,9 +102,10 @@ def _gamma(s: np.ndarray, legs: list[dict], at: datetime) -> np.ndarray:
 def lines(legs: list[dict], levels: list[float], spot: float, days: list[float], now: datetime) -> list[dict]:
     """[{days, delta, gamma, theta, vega, and SECOND}]: US$ per point, per point again, per day and per volatility point, at each price on each day."""
     s, h, first = np.maximum(np.asarray(levels, float), 1e-6), spot * 0.001, min(g["exp_at"] for g in legs)
-    out = []
+    own, out = legs, []
     for d in days:
         at = min(now + timedelta(days=d), first)
+        legs = [{**g, "vol": vol_at(g, s, at)} for g in own]      # what volatility is at each price; every Greek then holds it still, as TWS does
         v0, up, dn = (_value(x, legs, at) for x in (s, s + h, np.maximum(s - h, 1e-6)))
         row = {"delta": (up - dn) / (2 * h), "gamma": _gamma(s, legs, at), "theta": _value(s, legs, at + DAY) - v0, "vega": _value(s, legs, at, 0.01) - v0, **_sum(s, legs, at)}
         out.append({"days": d, **{k: [float(f"{y:.5g}") for y in v] for k, v in row.items()}})

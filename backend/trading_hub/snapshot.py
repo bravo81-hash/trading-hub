@@ -160,9 +160,12 @@ def _fill(st, snap: Snapshot, store, blob, V: dict, now: datetime) -> Snapshot:
     ts = board._ts_gate(store, blob, "a14", V)
     soft = board._ts_gate(store, blob, "f49", V)
     front = next((g for g in board._a14_vol_gates(store, blob, V) if g["name"] == "VIX9D/VIX"), None)
-    snap.gates = {"ts": ts, "soft": soft, "front": front}
+    scare = board.scare_gate(store, V)
+    snap.gates = {"ts": ts, "soft": soft, "front": front, "scare": scare}
     ok_rd = rd if isinstance(rd, dict) and not rd.get("missing") else None
     fams = C.families(ok_rd, ts, soft, front, C.paused(st.settings))
+    # said beside F49's size, never part of it
+    fams = [{**f, "warn": scare["text"]} if f["family"] == "f49" and scare["warn"] else f for f in fams]
     snap.families = [f for f in fams if not f.get("paused")]
     snap.paused = [f for f in fams if f.get("paused")]
     return snap
@@ -318,13 +321,13 @@ def gate_summary(snap: Snapshot, fams: list[dict] | None = None) -> dict:
     gs = snap.gates or {}
 
     def g(x):
-        return None if not isinstance(x, dict) else {k: x.get(k) for k in ("name", "ok", "warn", "step", "value", "rule", "flips", "src")}
+        return None if not isinstance(x, dict) else {k: x.get(k) for k in ("name", "ok", "warn", "step", "value", "rule", "flips", "src", "text", "clears") if k in x or k not in ("text", "clears")}
     return {"snapshot_id": snap.id, "term": v.get("term"), "front": v.get("front"), "vix": v.get("vix"), "vix3m": v.get("vix3m"),
             "vix9d": v.get("vix9d"), "src": v.get("src"), "asof": v.get("asof"),
             "limits": {"term": B.TS_MAX, "term_hard": B.TS_HARD, "front": B.FRONT_MAX},
-            "ts": g(gs.get("ts")), "soft": g(gs.get("soft")), "front_gate": g(gs.get("front")),
+            "ts": g(gs.get("ts")), "soft": g(gs.get("soft")), "front_gate": g(gs.get("front")), "scare": g(gs.get("scare")),
             "families": [{"family": f.get("family"), "label": f.get("label"), "gate": family_gate(f.get("family"), gs),
-                          "size": f.get("size"), "state": f.get("state"), "why": f.get("why"), "flips": f.get("flips"),
+                          "size": f.get("size"), "state": f.get("state"), "why": f.get("why"), "flips": f.get("flips"), "warn": f.get("warn"),
                           "engine": f.get("engine")} for f in (fams if fams is not None else snap.families) or []]}
 
 
@@ -369,7 +372,7 @@ def _day_warning(snap: Snapshot, account: str | None) -> dict | None:
 
 def entry_warning(st, source: str, symbol: str, strategy: str | None, account: str | None = None, snap=None) -> dict | None:
     """What to say beside Send to Stage and on the ticket when the shared verdict is against this NEW trade:
-    {level: "stand_aside" | "unknown", text}, or None when it is fine. 22 Dec 2026, his choice: warn, never refuse.
+    {level: "stand_aside" | "unknown" | "caution", text}, or None when it is fine. 22 Dec 2026, his choice: warn, never refuse.
     A verdict that can't be read is said so, never taken as fine. `snap`: the snapshot already read, when several are asked at once."""
     try:
         snap = snap or get(st)
@@ -393,4 +396,6 @@ def _family_warning(fam: dict | None, symbol: str) -> dict | None:
         return {"level": "stand_aside", "text": f"The hub says Stand aside for {what}: {row.get('why')}."}
     if not row.get("size") or row.get("state") == C.MISSING:
         return {"level": "unknown", "text": f"The hub can't size {what} right now: {row.get('why') or 'data missing'}."}
+    if fam.get("warn"):
+        return {"level": "caution", "text": str(fam["warn"])}
     return None

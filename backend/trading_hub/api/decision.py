@@ -22,7 +22,7 @@ def payload(account: str | None = None) -> dict:
     cards = []
     for c in d["cards"]:
         r = c.get("row") or {}
-        cards.append({k: c.get(k) for k in ("id", "label", "group", "state", "why", "size", "engine")}
+        cards.append({k: c.get(k) for k in ("id", "label", "group", "state", "why", "size", "engine", "warn")}
                      | {"what": f"{r['sym']} {r['strikes']} · {r['expiry']}" if r else None,
                         "score": None if not r or r.get("stale") else r.get("score"), "row_id": r.get("id")})
     return {"snapshot": snap.meta(), "vol": snap.vol, "verdict": d["verdict"], "families": d.get("families", snap.families), "cards": cards,
