@@ -86,7 +86,21 @@ def of_ticket(body: dict, mids: list[float | None], spot: float | None, now: dat
         lg["mark"]["iv"] = implied_vol(lg["mark"]["mid"], spot, lg["strike"], years, 0.0, 0.0, lg["right"])
     if any(lg["mark"]["iv"] is None for lg in t["legs"]):
         return None
-    return M.prep(t, now)
+    out = M.prep(t, now)
+    if len(sizes := [len(c["legs"]) for c in body["combos"] if c.get("legs")]) > 1:
+        cut = [sum(sizes[:i]) for i in range(len(sizes) + 1)]
+        out["orders"] = [{**out, "legs": out["legs"][a:b]} for a, b in zip(cut, cut[1:])]
+    return out
+
+
+def _orders_bad(t: dict, a14_share: float | None) -> tuple[float | None, str]:
+    """`bad_result` of a ticket. Combos sent as separate orders are added up: one can fill without the other, so none caps the other."""
+    parts = [bad_result(o, a14_share) for o in t.get("orders") or [t]]
+    if len(parts) == 1:
+        return parts[0]
+    if (gap := next((p for p in parts if p[0] in (None, float("inf"))), None)):
+        return next((p for p in parts if p[0] == float("inf")), gap)
+    return sum(p[0] for p in parts), f"its {len(parts)} orders added up, as one can fill without the other"
 
 
 def headroom(trades: list[dict], ticket: dict | None, max_loss: float | None, nav: float | None, acct: str, vals: dict, trial: dict | None,
@@ -101,7 +115,7 @@ def headroom(trades: list[dict], ticket: dict | None, max_loss: float | None, na
     share = lambda x: None if x is None or not nav else round(100 * x / nav, 3)  # noqa: E731
     out = []
     if any(x is not None for x in lims["trade"]):
-        bad, how = bad_result(ticket, value_for(vals, "bad:A14")) if ticket else (None if max_loss is None else abs(max_loss), "all it can lose")
+        bad, how = _orders_bad(ticket, value_for(vals, "bad:A14")) if ticket else (None if max_loss is None else abs(max_loss), "all it can lose")
         if ticket and max_loss is not None and bad is not None and bad > abs(max_loss):
             bad, how = abs(max_loss), "all it can lose"
         if bad == float("inf"):

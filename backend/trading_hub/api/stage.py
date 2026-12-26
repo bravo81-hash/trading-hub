@@ -208,8 +208,8 @@ def _spot(st, book: dict, sym: str) -> float | None:
 
 def _worst(body: dict, prices: dict) -> float | None:
     """US$ one lot can lose by its own legs at the mid, every option worth only what it is in the money by: inf when nothing caps it,
-    None without a price for each."""
-    legs = [lg for c in body.get("combos") or [] for lg in c.get("legs") or []]
+    None without a price for each. Each combo is an order of its own that can fill alone, so their losses add up: none caps another."""
+    combos = [c.get("legs") or [] for c in body.get("combos") or []]
     mids = [q.get("mid") for q in prices.get("legs") or []]
 
     def held(some: list[dict]) -> dict:
@@ -218,13 +218,15 @@ def _worst(body: dict, prices: dict) -> float | None:
             k = (str(lg["expiry"]).replace("-", "")[:8], float(lg["strike"]), lg["right"])
             pos[k] = pos.get(k, 0.0) + float(lg["qty"])
         return pos
-    # each combo is an order of its own: a call bought in another one caps nothing until that one fills too
-    if any(limits.uncapped(held(c.get("legs") or [])) for c in body.get("combos") or []):
+    if any(limits.uncapped(held(c)) for c in combos):
         return math.inf
-    pos = held(legs)
-    if not legs or len(mids) != len(legs) or any(m is None for m in mids):
+    if not any(combos) or len(mids) != sum(map(len, combos)) or any(m is None for m in mids):
         return None
-    return -min(limits.worst(pos, -100 * sum(float(lg["qty"]) * m for lg, m in zip(legs, mids))), 0.0)
+    total, at = 0.0, 0
+    for legs in filter(None, combos):
+        cash = -100 * sum(float(lg["qty"]) * m for lg, m in zip(legs, mids[at:at + len(legs)]))
+        total, at = total - min(limits.worst(held(legs), cash), 0.0), at + len(legs)
+    return total
 
 
 def _fits(st, body: dict, prices: dict) -> list[dict]:

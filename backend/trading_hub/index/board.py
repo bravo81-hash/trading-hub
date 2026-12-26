@@ -21,8 +21,9 @@ from __future__ import annotations
 import contextlib
 import math
 import threading
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
+from trading_hub.core import calendar as nyse
 from trading_hub.core import clock, quotes
 from trading_hub.risk import graph as G
 from trading_hub.risk import model as M
@@ -211,7 +212,7 @@ SCARE_MAX = 0.70
 SCARE_DAYS = 60
 
 
-def scare_gate(store, V: dict | None = None) -> dict:
+def scare_gate(store, V: dict | None = None, now: datetime | None = None) -> dict:
     """F49's "wait after a scare" warning: VIX now against its highest close of the last 60 sessions."""
     base = {"name": "VIX after a scare", "ok": None, "only_warns": True}
     rule = f"amber when VIX is {100 * SCARE_MAX:.0f}% or more of its highest close in {SCARE_DAYS} sessions (warning only, model test 2009-26)"
@@ -223,10 +224,13 @@ def scare_gate(store, V: dict | None = None) -> dict:
     if len(x) < SCARE_DAYS:
         return {**base, "warn": False, "value": None, "rule": f"{rule}: only {len(x)} VIX closes stored"}
     last = x.iloc[-SCARE_DAYS:]
+    newest = date.fromisoformat(str(last.index[-1])[:10])
+    if nyse.trading_days_between(newest, clock.us_date(now)) > 2:      # the high of old closes says nothing about the last 60 sessions
+        return {**base, "warn": False, "value": None, "rule": f"{rule}: not checked, the last stored VIX close is of {newest.day} {newest:%b}. Refresh the market data"}
     vix = float(last.iloc[-1]) if vix is None else float(vix)
     top, on = float(last.max()), last.idxmax()
     if vix >= top:
-        return {**base, "warn": True, "value": 1.0, "rule": rule, "text": f"VIX {vix:.1f} is at its highest in {SCARE_DAYS} sessions. {SCARE_WHY}", "clears": round(SCARE_MAX * vix, 1)}
+        return {**base, "warn": True, "value": 1.0, "rule": rule, "text": f"VIX {vix:.1f} is at its highest in {SCARE_DAYS} sessions. {SCARE_WHY}", "clears": round(SCARE_MAX * top, 1)}
     warn, day = vix / top >= SCARE_MAX, f"{on.day} {on:%b}"
     return {**base, "warn": warn, "value": round(vix / top, 2), "rule": rule, "clears": round(SCARE_MAX * top, 1),
             "text": (f"VIX {vix:.1f} is still {100 * vix / top:.0f}% of its high of {top:.1f} on {day} (clears under {SCARE_MAX * top:.1f}). {SCARE_WHY}" if warn

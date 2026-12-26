@@ -11,7 +11,7 @@ import { usePick } from "../../../ui/pickbar";
 import { day, greek, money, num, pct, pnl, pnl0, signClass } from "../../../ui/fmt";
 import { useHub } from "../../../shell/context";
 import { CloseToStage } from "./CloseToStage";
-import { askFor } from "./greeks";
+import { askFor, guessedOf } from "./greeks";
 import { GreekStrip, VegaByExpiry } from "./GreekBits";
 import { GreekLines, GreekPick, readAt, useGreekChoice, useGreekLines } from "./GreekLines";
 import { FollowPick, Head, Knob, SHIFT_TIP, ShiftNote, State, grid, tok, useFollow } from "./common";
@@ -163,7 +163,7 @@ export function Graph({ t, days = 0, size0 = "M", compact = false, fill = false,
   const names = lines.map((l, i) => ({ label: l.label, color: STEP_COLORS[i % STEP_COLORS.length], on: !off.has(l.label) }));
   const panes = (stack: boolean) => (can && greekOn.show !== "off" ? <GreekLines spot={t.spot} view={greekOn} got={got} err={greekErr} zoom={zoom} names={names} stack={stack} right={!fill || stack ? (margin ? 46 : 14) : 14} /> : null);
   const under = panes(false), greekPick = can ? <GreekPick value={greekOn} onChange={setGreek} /> : null;
-  const strip = t.status === "ok" ? <GreekStrip g={t.greeks} show={greekOn.show} weighted={greekOn.weighted} on={can ? (id, w) => setGreek({ show: greekOn.show === id && (w == null || w === greekOn.weighted) ? "first" : id, ...(w == null ? {} : { weighted: w }) }) : undefined} /> : null;
+  const strip = t.status === "ok" ? <GreekStrip g={t.greeks} guessed={guessedOf(t.trade.legs)} show={greekOn.show} weighted={greekOn.weighted} on={can ? (id, w) => setGreek({ show: greekOn.show === id && (w == null || w === greekOn.weighted) ? "first" : id, ...(w == null ? {} : { weighted: w }) }) : undefined} /> : null;
   const picker = (
     <div className="gpick">
       {lines.map((l, i) => {

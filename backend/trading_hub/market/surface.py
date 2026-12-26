@@ -163,7 +163,7 @@ def forwards(by: dict, spot: float) -> dict:
     for e, q in by.items():
         pairs = {}
         for r in q:
-            if r["mid"] is not None:
+            if r["mid"] is not None and r["bid"] is not None and r["ask"] is not None and 0 < r["bid"] <= r["ask"]:     # a forward from a one-sided quote moves every volatility of its expiry
                 pairs.setdefault(r["strike"], {})[r["right"]] = r["mid"]
         both = [(k, v) for k, v in pairs.items() if "C" in v and "P" in v]
         if both:

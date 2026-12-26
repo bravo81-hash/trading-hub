@@ -15,6 +15,7 @@ from datetime import UTC, datetime, timedelta
 
 from trading_hub import state
 from trading_hub.core import db
+from trading_hub.core.tws import nap
 
 from . import crypt, payload
 from .github import GitHubError, Repo
@@ -381,7 +382,7 @@ async def loop() -> None:
         c = cfg()
         if c["enabled"]:
             await asyncio.to_thread(sync)
-        await asyncio.sleep(max(2.0, c["every_min"]) * 60)
+        await nap(max(2.0, c["every_min"]) * 60)
 
 
 # ------------------------------------------------------------------ pairing

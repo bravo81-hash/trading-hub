@@ -7,7 +7,7 @@ import { edgeText, finding, gaveBack, rail, upDays, type RangeRow } from "../tab
 import { fall, legText, PARTS, plain, STEP_ICON, STEP_TONE, type Leg, type Split, type Step } from "../tabs/story/logic";
 import type { Greeks } from "../tabs/risk/trades/data";
 import { GreekStrip } from "../tabs/risk/trades/GreekBits";
-import { greekName, greekOf, greekText, lineKey, type GreekId } from "../tabs/risk/trades/greeks";
+import { greekName, greekText, guessedOf, lineKey, perOf, type GreekId } from "../tabs/risk/trades/greeks";
 import { around, tipHtml } from "../ui/riskDraw";
 import type { Zoom } from "../ui/zoom";
 import { useZoom } from "../ui/ZoomBits";
@@ -26,7 +26,7 @@ const zero = () => ({ yAxis: 0, lineStyle: { color: css("--dim"), type: "solid" 
 
 /** Today's Greek over the price, lined up with the graph above it. */
 function GreekPane({ t, id, weighted, zoom }: { t: J; id: GreekId; weighted: boolean; zoom: Zoom }) {
-  const d = t.greek_lines, line = lineKey(id, weighted), g = greekOf(id);
+  const d = t.greek_lines, line = lineKey(id, weighted);
   const option = useMemo(() => {
     const pts = (key: string) => arr(d?.levels).map((x: number, i: number) => [x, d[key]?.[i]]);
     return { animation: false, grid: { left: 48, right: 18, top: 16, bottom: 0 }, tooltip: { trigger: "axis", valueFormatter: (v: number) => greekText(v) }, xAxis: { type: "value", axisLabel: { show: false } }, yAxis: { type: "value", splitNumber: 2, axisLabel: { formatter: greekText } },
@@ -34,7 +34,7 @@ function GreekPane({ t, id, weighted, zoom }: { t: J; id: GreekId; weighted: boo
         markLine: { symbol: "none", silent: true, label: { show: false }, data: [zero(), ...(isNum(t.spot) ? [{ xAxis: t.spot, lineStyle: { color: css("--amber"), type: "dotted" } }] : [])] } },
         ...(line === "wvega" ? [{ name: "Not weighted", type: "line", data: pts("vega"), lineStyle: { color: css("--muted"), width: 1.2, type: "dotted" }, itemStyle: { color: css("--muted") } }] : [])] };
   }, [d, id, weighted, t.spot]);   // eslint-disable-line react-hooks/exhaustive-deps
-  return <div className="rg-greek"><b>{greekName(id, weighted)} <i>{g.per}</i></b><Chart option={option} zoom={zoom} bare /></div>;
+  return <div className="rg-greek"><b>{greekName(id, weighted)} <i>{perOf(id, weighted)}</i></b><Chart option={option} zoom={zoom} bare /></div>;
 }
 
 function RiskGraph({ t }: { t: J }) {
@@ -69,7 +69,7 @@ function RiskGraph({ t }: { t: J }) {
       </div>
       <div className="rg-chart"><Chart option={option} zoom={zoom} /></div>
       {t.greek_lines && <GreekPane t={t} {...greek} zoom={zoom} />}
-      <GreekStrip g={obj(t.greeks) as Greeks} show={t.greek_lines ? greek.id : undefined} weighted={greek.weighted} on={t.greek_lines ? (id, w) => setGreek({ id, weighted: w ?? true }) : undefined} />
+      <GreekStrip g={obj(t.greeks) as Greeks} guessed={guessedOf(arr(t.legs))} show={t.greek_lines ? greek.id : undefined} weighted={greek.weighted} on={t.greek_lines ? (id, w) => setGreek({ id, weighted: w ?? true }) : undefined} />
       <div className="dim tiny one">{obj(t.greeks).wvega != null ? "Weighted: far expiries count less, a rule of thumb. " : ""}Pinch to zoom. {t.model ? "Model prices." : "Live marks."}</div>
     </div>
   );

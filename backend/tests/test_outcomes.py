@@ -135,6 +135,36 @@ def test_one_unit_is_a_tenth_of_an_spx_option_that_all_three_list(found):
     assert 45 <= (date.fromisoformat(put["legs"][0]["expiry"]) - NOW.date()).days <= 100 < (date.fromisoformat(crash["legs"][0]["expiry"]) - NOW.date()).days
 
 
+def test_no_size_needs_more_than_the_account_has_spare(past, found):
+    need = {t["id"]: t["need"] for t in found["tools"] if "need" in t}
+    for a in ("MGN", "SMSF"):
+        for t, rows in found["accounts"][a]["sizes"].items():
+            assert all(r[0] * need[t] <= found["accounts"][a]["excess"] for r in rows), (a, t)
+    poor = {"MGN": {"nav": 150_000.0, "rate": 1.5, "excess": 1500.0}}
+    a = hedgefind.build(data(trade("puts", [leg(-3, 6500)]), margins=poor), NOW, *past, iv_day="2026-11-30")["accounts"]["MGN"]
+    assert a["excess"] == 1000 and a["sizes"]["mes"] == [] and "mes" in a["tight"]
+    unknown = hedgefind.build(data(trade("puts", [leg(-3, 6500)]), margins={}), NOW, *past, iv_day="2026-11-30")["accounts"]["MGN"]
+    assert unknown["excess"] is None and unknown["sizes"]["mes"] and unknown["tight"] == []
+
+
+def test_a_hedge_with_a_sold_leg_needs_all_it_can_lose():
+    L = lambda qty, k, r="P": {"qty": qty, "strike": k, "right": r}  # noqa: E731
+    assert hedgefind._most([L(1, 6650)], 900.0) == 900                                    # a bought put: its price
+    assert hedgefind._most([L(1, 6650), L(-1, 5950)], 600.0) == 600                       # a spread: its price
+    assert hedgefind._most([L(-1, 6700), L(2, 6000)], -500.0) == 10 * 700 - 500           # money coming in, and still 6,500 to lose
+
+
+def test_the_whole_vix_change_stands_beside_the_measured_one(found):
+    a = found["accounts"]["MGN"]
+    assert a["full"] < a["bad"] and all(len(r) == 4 and r[3] > a["full"] for r in a["sizes"]["put"])
+
+
+def test_an_option_that_ends_inside_the_span_is_marked(past):
+    d = data(trade("soon", [leg(-1, 6600, expiry="2026-12-04")]), trade("later", [leg(-1, 6600)]))
+    ends = lambda span: {i["id"]: i["ends"] for i in outcomes.build(d, NOW, *past, span=span)["items"]}  # noqa: E731
+    assert ends("week") == {"soon": True, "later": False} and ends("day")["soon"] is False
+
+
 def test_the_smsf_is_offered_nothing_that_is_sold(found):
     s, both = found["accounts"]["SMSF"], found["accounts"]["All"]
     assert s["smsf"] and set(s["sizes"]) == {"put", "far", "crash", "call", "sh"}
@@ -150,11 +180,11 @@ def test_the_starting_budget_is_a_quarter_of_what_time_earns_but_at_most_a_twent
 
 
 def test_a_book_that_fears_a_rise_gets_calls(past):
-    a = hedgefind.build(data(trade("calls", [leg(-2, 7300, "C")])), NOW, *past)["accounts"]["MGN"]
+    a = hedgefind.build(data(trade("calls", [leg(-2, 7300, "C")])), NOW, *past, iv_day="2026-11-30")["accounts"]["MGN"]
     assert a["sizes"]["call"] and a["sizes"]["meslong"] and not a["sizes"]["put"] and not a["sizes"]["mes"] and a["down"] == 0
 
 
-@pytest.mark.parametrize("change,iv_day,say", [({"smiles": {}}, None, "no recorded SPX option prices"), ({}, "2026-10-01", "refresh them first"), ({"spx": None}, None, "no SPX price")])
+@pytest.mark.parametrize("change,iv_day,say", [({"smiles": {}}, "2026-11-30", "no recorded SPX option prices"), ({}, None, "no recorded SPX option prices"), ({}, "2026-10-01", "refresh them first"), ({"spx": None}, None, "no SPX price")])
 def test_an_option_without_a_fresh_price_is_named_with_the_reason(past, change, iv_day, say):
     r = hedgefind.build(data(trade("nvda", [leg(-1, 180)], "NVDA", 200.0), **change), NOW, *past, iv_day=iv_day)
     put = next(t for t in r["tools"] if t["id"] == "put")

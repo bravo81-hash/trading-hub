@@ -1,11 +1,13 @@
 // The sums of Likely results (C22) and the Hedge finder (C23), 27 Dec 2026, shared by the PC and the phone. No React here, so `npm test` runs it.
 import { quarter } from "./hedge.ts";
 export type Span = "day" | "week" | "month";
-export const SPAN: Record<Span, { label: string; one: string; next: string; many: string }> = {
-  day: { label: "Next day", one: "day", next: "the next day", many: "days" }, week: { label: "Next week", one: "week", next: "the next week", many: "weeks" }, month: { label: "Next month", one: "month", next: "the next month", many: "months" } };
+/** `real`: the line is drawn past the worst twentieth, but in the walk-forward test of the S&P it was passed this often: 1 in 16 days, 17 weeks,
+ *  14 months (docs/research/LIKELY_RESULTS.md). The page says the tested number, not the drawn one. */
+export const SPAN: Record<Span, { label: string; one: string; next: string; many: string; real: number }> = {
+  day: { label: "Next day", one: "day", next: "the next day", many: "days", real: 16 }, week: { label: "Next week", one: "week", next: "the next week", many: "weeks", real: 17 }, month: { label: "Next month", one: "month", next: "the next month", many: "months", real: 14 } };
 export type View = { in20: number; low: number; mid: number; high: number; top: number; bad: number; full: number; won: number; hist: { edges: number[]; count: number[] };
   by: Record<string, [number, number]>; parts: { price: number; time: number; vol: number }; market: { move: number; vix: number; down: number } };
-export type Holding = { id: string; name: string; account: string; underlying: string; strategy: string | null; soft?: string | null };
+export type Holding = { id: string; name: string; account: string; underlying: string; strategy: string | null; soft?: string | null; ends?: boolean };
 export type Outcomes = { status: "ok" | "missing"; why?: string; span: Span; n: number; from: string; to: string; vix: number; views: Record<string, View>; items: Holding[]; navs: Record<string, number>;
   skipped: { name: string; account: string; why: string }[]; beta_guessed: string[] };
 
@@ -34,15 +36,15 @@ export function marketSay(v: View, span: Span): string {
 }
 
 export type HLeg = { qty: number; strike: number; right: string; expiry: string; iv: number; price: number };
-export type HTool = { id: string; name: string; say: string; why?: string; legs?: HLeg[]; iv_expiry?: string; price?: number; idle?: number; margin?: number; curve?: number[] };
-export type HAcct = { place: string; smsf: boolean; bad: number; mid: number; theta: number; nav: number | null; excess: number | null; budget: number | null; down: number; curve: number[]; sizes: Record<string, [number, number, number][]> };
+export type HTool = { id: string; name: string; say: string; why?: string; legs?: HLeg[]; iv_expiry?: string; price?: number; idle?: number; margin?: number; need?: number; curve?: number[] };
+export type HAcct = { place: string; smsf: boolean; bad: number; mid: number; theta: number; nav: number | null; excess: number | null; budget: number | null; down: number; curve: number[]; full?: number; tight?: string[]; sizes: Record<string, [number, number, number, number?][]> };
 export type Hedges = { status: "ok" | "missing"; why?: string; span: Span; n: number; moves: number[]; spx: number | null; iv_day: string | null; margin_asof: string; accounts: Record<string, HAcct>; tools: HTool[];
   skipped: { name: string; account: string; why: string }[]; beta_guessed: string[]; soft: number };
-export type Offer = { t: HTool; n: number; bad: number; mid: number; day: number; cut: number; free: boolean };
+export type Offer = { t: HTool; n: number; bad: number; mid: number; full?: number; day: number; cut: number; free: boolean };
 
-/** Whether a hedge costs money while nothing happens. Futures, SH and a put bought with the price of another don't. */
+/** Whether time costs nothing on it. That is not free: futures and SH lose the other way, and one with a sold leg can lose what `takes` says. */
 export const isFree = (t: HTool) => (t.idle ?? 0) <= 0.005;
-const row = (t: HTool, a: HAcct, s: [number, number, number]): Offer => ({ t, n: s[0], bad: s[1], mid: s[2], day: s[0] * (t.idle ?? 0), cut: s[1] - a.bad, free: isFree(t) });
+const row = (t: HTool, a: HAcct, s: [number, number, number, number?]): Offer => ({ t, n: s[0], bad: s[1], mid: s[2], full: s[3], day: s[0] * (t.idle ?? 0), cut: s[1] - a.bad, free: isFree(t) });
 export const rowsOf = (t: HTool, a: HAcct): Offer[] => (a.sizes[t.id] ?? []).map((s) => row(t, a, s));
 
 /** Each hedge at the size to compare: the ones that cost money at the largest size inside the budget, the free ones at the size that helps as
@@ -63,8 +65,9 @@ export function howMany(p: { t: HTool; n: number }, smsf: boolean): { n: number;
   if (p.t.id === "sh") return { n: p.n * 1000, unit: "US$ of SH", per: 1 };
   return !smsf && p.n % 10 === 0 ? { n: p.n / 10, unit: "SPX", per: 1 } : { n: p.n, unit: smsf ? "SPY" : "XSP", per: 10 };
 }
-/** What it takes to put on: a price for options and SH, a deposit for futures. Money coming in counts as nothing needed. */
-export const takes = (p: { t: HTool; n: number }) => (p.t.margin ? p.n * p.t.margin : Math.max(0, p.n * (p.t.price ?? 0)));
+export const sells = (t: HTool) => !!t.legs?.some((l) => l.qty < 0);
+/** What it takes from the account: the price of options and SH, a deposit for futures, and with a sold leg all it can lose. */
+export const takes = (p: { t: HTool; n: number }) => (p.t.need != null ? p.n * p.t.need : p.t.margin ? p.n * p.t.margin : Math.max(0, p.n * (p.t.price ?? 0)));
 
 const MON = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 /** The order as he would type it in TWS. The hub sends nothing. */
@@ -72,5 +75,6 @@ export function orderText(p: { t: HTool; n: number }, smsf: boolean, today: stri
   const h = howMany(p, smsf);
   if (/^mes/.test(p.t.id)) return `${p.t.id === "mes" ? "SELL" : "BUY"} ${h.n} MES ${quarter(today)}`;
   if (p.t.id === "sh") return `BUY $${h.n.toLocaleString("en-US")} of SH`;
-  return (p.t.legs ?? []).map((l) => { const [y, m, d] = l.expiry.split("-"); return `${l.qty > 0 ? "BUY" : "SELL"} ${h.n * Math.abs(l.qty)} ${h.unit} ${Number(d)} ${MON[Number(m) - 1]} ${y} ${l.strike / h.per} ${l.right === "P" ? "PUT" : "CALL"} (model about ${(l.price / h.per).toFixed(2)})`; }).join("\n");
+  const legs = p.t.legs ?? [], net = legs.reduce((s, l) => s + l.qty * l.price, 0) / h.per, one = legs.length > 1 ? `\nAs ONE combo order, limit near ${Math.abs(net).toFixed(2)} ${net < 0 ? "credit" : "debit"}` : "";
+  return legs.map((l) => { const [y, m, d] = l.expiry.split("-"); return `${l.qty > 0 ? "BUY" : "SELL"} ${h.n * Math.abs(l.qty)} ${h.unit} ${Number(d)} ${MON[Number(m) - 1]} ${y} ${l.strike / h.per} ${l.right === "P" ? "PUT" : "CALL"} (model about ${(l.price / h.per).toFixed(2)})`; }).join("\n") + one;
 }

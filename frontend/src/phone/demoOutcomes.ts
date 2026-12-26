@@ -24,10 +24,10 @@ function hedges(trades: J[], navs: J): J {
   const accounts: J = {};
   for (const a of ["All", ...Object.keys(navs)]) {
     const mine = trades.filter((t) => a === "All" || t.account === a), v = view(mine, 1.7), nav = a === "All" ? zero(Object.values(navs) as number[]) : navs[a], smsf = a === "Super";
-    accounts[a] = { place: a === "All" ? "Main" : a, smsf, bad: v.bad, mid: v.mid, theta: 0.0006 * nav, nav, excess: 0.4 * nav, budget: Math.min(0.00015 * nav, (0.05 * nav) / 365), down: 0.97, curve: moves.map((m) => Math.round(m < -1 ? (v.bad * (-m - 1)) / 6 + v.mid : v.mid * (m < 5 ? 1.3 : 0.4))),
-      sizes: Object.fromEntries(tools.filter((t) => (smsf ? ["put", "far", "crash", "sh"].includes(t.id) : t.id !== "sh")).map((t) => [t.id, lots.map((n) => [n, Math.round(v.bad + Math.min(0.8 * -v.bad, n * t.help * (1 - 0.006 * n))), Math.round(v.mid - n * t.idle * 24)])])) };
+    accounts[a] = { place: a === "All" ? "Main" : a, smsf, bad: v.bad, full: v.full, tight: [], mid: v.mid, theta: 0.0006 * nav, nav, excess: 0.4 * nav, budget: Math.min(0.00015 * nav, (0.05 * nav) / 365), down: 0.97, curve: moves.map((m) => Math.round(m < -1 ? (v.bad * (-m - 1)) / 6 + v.mid : v.mid * (m < 5 ? 1.3 : 0.4))),
+      sizes: Object.fromEntries(tools.filter((t) => (smsf ? ["put", "far", "crash", "sh"].includes(t.id) : t.id !== "sh")).map((t) => [t.id, lots.map((n) => [n, Math.round(v.bad + Math.min(0.8 * -v.bad, n * t.help * (1 - 0.006 * n))), Math.round(v.mid - n * t.idle * 24), Math.round(v.full + Math.min(0.8 * -v.full, n * t.help * (1 - 0.006 * n)))])])) };
   }
-  return { status: "ok", span: "month", n: 9290, iv_day: iso(-1), spx, moves, skipped: [], accounts, tools: tools.map(({ help, ...t }) => ({ ...t, curve: moves.map((m) => Math.round(t.id === "mes" || t.id === "sh" ? -m * help * 0.17 : m < -4 ? (-m - 4) * help * 0.32 : -t.idle * 24)) })) };
+  return { status: "ok", span: "month", n: 9290, iv_day: iso(-1), spx, moves, skipped: [], accounts, tools: tools.map(({ help, ...t }) => ({ ...t, need: t.id === "ratio" ? 4430 : t.margin ?? t.price, curve: moves.map((m) => Math.round(t.id === "mes" || t.id === "sh" ? -m * help * 0.17 : m < -4 ? (-m - 4) * help * 0.32 : -t.idle * 24)) })) };
 }
 
 function closing(trades: J[]): J {

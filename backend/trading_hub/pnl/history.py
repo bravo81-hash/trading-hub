@@ -159,6 +159,9 @@ def grid(store: Store, alias, config_flows=(), weeks: int = 53, today: date | No
         byday.setdefault(r["date"], {})[r["account"]] = r
     flows = _on_nav_days(store.flows(config_flows), byday)
     days = sorted(byday)
+    # 27 Dec 2026: the hub's own reading of a day is set against its own reading of the day before, not against the statement's marks for
+    # it: on one day those two can sit thousands apart, and that gap showed up as P&L until the statement covered the day too
+    caps = {(r["date"], r["account"]): r["nav"] for r in store.q("SELECT date, account, nav FROM nav_captures WHERE nav IS NOT NULL")}
 
     def bucket(store_: dict, key: str):
         return store_.setdefault(key, {"key": key, "days": [], "acct": {}})
@@ -176,6 +179,8 @@ def grid(store: Store, alias, config_flows=(), weeks: int = 53, today: date | No
             if not r:
                 continue
             p = prev.get(a)
+            if p and r["source"] != FLEX and byday[p[0]][a]["source"] == FLEX:
+                p = (p[0], caps.get((p[0], a), p[1]))
             flow = flows.get((d, a), 0.0)
             pnl = r["nav"] - p[1] - flow if p else None
             gap = bool(p) and nyse.trading_days_between(date.fromisoformat(p[0]), dd) > 1
@@ -235,15 +240,19 @@ def grid(store: Store, alias, config_flows=(), weeks: int = 53, today: date | No
             "first": first, "last": days[-1] if days else None, "basis": "nav"}
 
 
-def calendar(store: Store, alias, g: dict, today: date | None = None) -> dict:
+def calendar(store: Store, alias, g: dict, today: date | None = None, now: datetime | None = None) -> dict:
     """The P&L calendar, one record a day out of ``grid``'s answer ``g`` (B11). The PC and the phone draw the same shape:
 
     {today, currency: {account: "AUD"}, closed: [weekday holidays], days: [{d, spx, a: {account: {p, n, b, f, s}}, t: {account: [[symbol, pnl]]}}]}
 
     spx = the S&P's move since the captured session before, in percent; None on a holiday IBKR has a net value for. p = P&L, n = closing net value, b = net value the day started from (after deposits), f = deposits, s = the earlier session p counts
-    from when sessions in between were not captured. t = what each ticker made, from the day the hub began to keep it.
+    from when sessions in between were not captured. live = today while its session runs: its figure still moves. statement = the last day
+    IBKR's statement covers; later days are the hub's own readings and can still change. t = what each ticker made, from the day the hub began to keep it.
     """
-    today = today or clock.us_date()
+    today = today or clock.us_date(now)
+    end = nyse.session_close(today) if nyse.is_trading_day(today) else None
+    live = today.isoformat() if end and clock.now_et(now) < end + timedelta(minutes=15) and (now or clock.us_date() == today) else None
+    more = {"live": live, "statement": store.meta("flex_last").get("to")}
     days: dict[str, dict] = {}
     for m in g["months"]:
         for a, c in m["acct"].items():
@@ -252,14 +261,14 @@ def calendar(store: Store, alias, g: dict, today: date | None = None) -> dict:
                 days.setdefault(x["date"], {"d": x["date"], "spx": None, "a": {}})["a"][a] = rec
     out = [days[d] for d in sorted(days)]
     if not out:
-        return {"today": today.isoformat(), "currency": {}, "closed": [], "days": []}
+        return {"today": today.isoformat(), "currency": {}, "closed": [], "days": [], **more}
     first = out[0]["d"]
     for r in store.q("SELECT * FROM ticker_daily WHERE date>=? ORDER BY date, ABS(COALESCE(pnl, 0)) DESC", (first,)):
         if r["date"] in days:
             days[r["date"]].setdefault("t", {}).setdefault(alias(r["account"]), []).append([r["symbol"], r["pnl"]])
     if _has(store.con, "bars_daily"):
         since = (date.fromisoformat(first) - timedelta(days=7)).isoformat()
-        px = {r["date"]: r["c"] for r in store.q("SELECT date, c FROM bars_daily WHERE symbol='^GSPC' AND c>0 AND date>=?", (since,))}
+        px = {r["date"]: r["c"] for r in store.q("SELECT date, c FROM bars_daily WHERE symbol='^GSPC' AND c>0 AND date>=?", (since,)) if r["date"] != live}     # today's bar isn't a close yet
         was = nyse.previous_trading_day(date.fromisoformat(first)).isoformat()
         for r in out:  # from the captured day before to this one, as the P&L is; a missing close: no move is guessed
             if not nyse.is_trading_day(date.fromisoformat(r["d"])):
@@ -270,4 +279,4 @@ def calendar(store: Store, alias, g: dict, today: date | None = None) -> dict:
     cur = {alias(r["account"]): r["currency"] for r in store.q("SELECT account, currency FROM account_daily WHERE currency IS NOT NULL ORDER BY date")}
     lo, hi = date.fromisoformat(first).replace(day=1), (today.replace(day=28) + timedelta(days=4)).replace(day=1)
     closed = [d.isoformat() for i in range((hi - lo).days) if nyse.is_holiday(d := lo + timedelta(days=i)) and d.weekday() < 5]
-    return {"today": today.isoformat(), "currency": cur, "closed": closed, "days": out}
+    return {"today": today.isoformat(), "currency": cur, "closed": closed, "days": out, **more}

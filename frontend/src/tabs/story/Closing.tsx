@@ -19,7 +19,7 @@ const HUES = ["--blue", "--violet", "--teal", "--amber", "--green", "--red", "--
 const HOW = "Kept is the result over the most the trade could have made at its best expiry price, after each change you made to it. 100% is all of it, below zero is a loss. For calendars and diagonals the most is the model's guess (≈). "
   + "A tent like an A14 or a BWB is meant to be closed far below its peak, so compare it with other tents, not with a sold put.";
 const HELD = "What the last legs you closed settled at on their expiry day, against what you got. Only for trades with one expiry that has passed. It leaves out the extra weeks of risk and the money tied up.";
-const VERDICT = { few: ["n", "too few to compare"], weak: ["a", "could be luck"], strong: ["g", "hardly luck"] } as const;
+const VERDICT = { few: ["n", "too few to compare"], weak: ["a", "could be luck"], strong: ["g", "a clear gap"] } as const;
 
 export default function ClosingView({ demo }: { demo: boolean }) {
   const { account } = useHub(), g = useGet(`/api/story/closing${demo ? "?demo=true" : ""}`), d = g.data as Closing | null;
@@ -58,7 +58,7 @@ export default function ClosingView({ demo }: { demo: boolean }) {
       </div>
       <Panel className="cl-c" title="How long you held and how much you kept" info={HOW} right={<>{d.demo && !demo && <Pill tone="a">demo book</Pill>}{out > 0 && <span title={rows.filter((r) => r.kept == null).slice(0, 14).map((r) => `${r.name}: ${r.why ?? "no result"}`).join("\n")}><Pill tone="n">{out} left out</Pill></span>}<Tag kind="model" /></>}>
         <Chart option={cloud} style={FULL} onClick={(p) => { const r = (p as { data?: { r?: Closed } }).data?.r; if (r) goWith("review", "replay", { key: r.key }); }} /></Panel>
-      <Panel className="cl-e" title="Closed early or held longer" info="It compares, it doesn't prove: you may have held the hard ones longer. The word says how often plain luck would give a gap this big, measured on the share kept." right={<Pill tone={tone}>{word}</Pill>}>
+      <Panel className="cl-e" title="Closed early or held longer" info={'It compares, it doesn\'t prove: you may have held the hard ones longer. "A clear gap" means shuffling the trades gives one this big less than 1 time in 20. It doesn\'t say that closing early is the reason. Trades that can\'t be measured are left out, and trades still open aren\'t in it.'} right={<Pill tone={tone}>{word}</Pill>}>
         <div className="hx-r"><span>Early is before</span><ITabs items={["0.25", "0.5", "0.75"].map((x) => ({ id: x, label: `${100 * +x}% of the time` }))} value={cut} onChange={setCut} /></div>
         <table className="cl-v num"><thead><tr><th /><th>Early</th><th>Held</th></tr></thead><tbody>
           {line("Trades", (x) => String(x.n), `Under ${FEW} on a side is too few to compare`)}{line("Won", (x) => say(x.won, (v) => pct(100 * v, false, 0)))}{line("Average result", (x) => say(x.avg, pnl0))}

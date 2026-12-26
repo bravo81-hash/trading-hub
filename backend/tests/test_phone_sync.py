@@ -515,4 +515,8 @@ def test_pnl_calendar_reaches_the_phone():
     assert len(c["days"]) == 275 and c["closed"] == ["2026-12-25"]
     assert c["days"][0]["a"] == {"MGN": {"p": -50.5, "n": 97949.5, "b": 98000.0, "s": "2026-12-11"}} and c["days"][0]["spx"] == 0.1235
     assert len(c["days"][0]["t"]["MGN"]) == 8
+    days = [{"d": d, "spx": None, "a": {}} for d in ("2025-11-28", "2025-12-01", "2025-12-31", "2026-12-15")]
+    c = payload._pnl_calendar({"today": "2026-12-16", "days": days, "live": "2026-12-16", "statement": "2026-12-11"}, "2026-12-16T11:00:00-05:00")
+    assert [x["d"] for x in c["days"]] == ["2025-12-01", "2025-12-31", "2026-12-15"]      # whole months: the oldest one adds up as on the PC
+    assert (c["live"], c["statement"], c["at"]) == ("2026-12-16", "2026-12-11", "2026-12-16T11:00:00-05:00")
     assert payload._pnl_calendar(None) is None                        # a PC that doesn't have it yet: the phone keeps its old grid

@@ -2,6 +2,7 @@
 C22 likely results. For every size: what it costs a day while nothing happens, and how much smaller the bad end (the average of the worst
 twentieth of the cases) gets. The page picks the size that fits the money he wants to spend.
 
+- Nothing is offered that needs more than the account has spare: the price of what is bought, the deposit of a future, and all a sold leg can lose.
 - Prices are the model's, at the volatility the recorded SPX options have at that strike. Never a quote: he looks at the bid and ask in TWS.
 - One tenth of an SPX option is one XSP (or SPY) option, so sizes run from one XSP upwards. All strikes sit on 50 SPX points: XSP and SPY list them.
 - A book that fears a rise gets calls instead: whatever makes its bad end smaller is offered, the rest is not.
@@ -89,14 +90,14 @@ def _tools(data: dict, now: datetime, c: outcomes.Cases, iv_day: str | None) -> 
     """Each hedge with the result of ONE unit (a tenth of an SPX lot, one MES, $1,000 of SH) in every case."""
     spx, today = data.get("spx") if ok(data.get("spx")) else None, clock.us_date(now)
     smiles = (data.get("smiles") or {}).get("SPX") or {}
-    old = iv_day and nyse.trading_days_between(date.fromisoformat(iv_day), today) > exposure.IV_OLD
+    old = exposure.iv_stale(iv_day, today)
     out: list[dict] = []
     for kind in KINDS:
         row = {"id": kind[0], "name": kind[1], "say": kind[4]}
         if not spx:
             legs, src, why = None, None, "no SPX price"
         elif old:
-            legs, src, why = None, None, f"the recorded SPX option prices are from {iv_day}: refresh them first"
+            legs, src, why = None, None, old
         else:
             legs, src, why = _legs(kind, spx, smiles, today)
         if legs is None:
@@ -104,25 +105,36 @@ def _tools(data: dict, now: datetime, c: outcomes.Cases, iv_day: str | None) -> 
             continue
         b = stress.Book([normalise({"id": kind[0], "name": kind[1], "account": "x", "underlying": "SPX", "spot": spx, "legs": legs})], now)
         idle = -float(b.change(np.zeros(1), days=IDLE).sum()) / IDLE / 10
-        out.append({**row, "legs": [{"qty": lg["qty"], "strike": lg["strike"], "right": lg["right"], "expiry": lg["expiry"], "iv": lg["mark"]["iv"], "price": float(v) / 100 / lg["qty"]} for lg, v in zip(legs, b.base, strict=True)],
-                    "iv_expiry": src, "price": float(b.base.sum()) / 10, "idle": idle, "case": c.run(b)[:, 0] / 10, "lots": LOTS})
+        price = float(b.base.sum()) / 10
+        out.append({**row, "need": _most(legs, price), "legs": [{"qty": lg["qty"], "strike": lg["strike"], "right": lg["right"], "expiry": lg["expiry"], "iv": lg["mark"]["iv"], "price": float(v) / 100 / lg["qty"]} for lg, v in zip(legs, b.base, strict=True)],
+                    "iv_expiry": src, "price": price, "idle": idle, "case": c.run(b)[:, 0] / 10, "full": c.run(b, full=True)[:, 0] / 10, "lots": LOTS})
     if spx:
-        out.append({"id": "mes", "name": "Short MES futures", "say": "No cost a day, but every gain of the market is lost on it.", "price": 0.0, "idle": 0.0, "case": -5 * spx * c.move, "lots": FUTURES, "margin": exposure.MARGIN["MES"]})
-        out.append({"id": "meslong", "name": "Long MES futures", "say": "For a book that fears a rise. No cost a day, but every fall of the market is lost on it.", "price": 0.0, "idle": 0.0, "case": 5 * spx * c.move, "lots": FUTURES, "margin": exposure.MARGIN["MES"]})
-    out.append({"id": "sh", "name": "SH shares", "say": "A fund that moves against the S&P. No cost a day, but it loses in every rise.", "price": 1000.0, "idle": 0.0, "case": -1000 * c.move, "lots": FUND})
+        out.append({"id": "mes", "name": "Short MES futures", "say": "No cost a day, but every gain of the market is lost on it.", "price": 0.0, "idle": 0.0, "case": -5 * spx * c.move, "lots": FUTURES, "margin": exposure.MARGIN["MES"], "need": exposure.MARGIN["MES"]})
+        out.append({"id": "meslong", "name": "Long MES futures", "say": "For a book that fears a rise. No cost a day, but every fall of the market is lost on it.", "price": 0.0, "idle": 0.0, "case": 5 * spx * c.move, "lots": FUTURES, "margin": exposure.MARGIN["MES"], "need": exposure.MARGIN["MES"]})
+    out.append({"id": "sh", "name": "SH shares", "say": "A fund that moves against the S&P. No cost a day, but it loses in every rise.", "price": 1000.0, "need": 1000.0, "idle": 0.0, "case": -1000 * c.move, "lots": FUND})
     return out
 
 
-def sizes(tot: np.ndarray, tool: dict) -> list[list[float]]:
-    """[units, the bad end with it, the usual result with it] for each size, up to the one after which more no longer helps."""
+def _most(legs: list[dict], price: float) -> float:
+    """US$ one unit can take from the account: all it can lose at expiry, so a sold leg counts and money coming in never makes it nothing."""
+    ends = [0.0, *(lg["strike"] for lg in legs), 2 * max(lg["strike"] for lg in legs)]
+    paid = [sum(lg["qty"] * max(lg["strike"] - s if lg["right"] == "P" else s - lg["strike"], 0.0) for lg in legs) * 10 for s in ends]
+    return max(0.0, price - min(paid))
+
+
+def sizes(tot: np.ndarray, tool: dict, full: np.ndarray, spare: float | None = None) -> list[list[float]]:
+    """[units, the bad end with it, the usual result with it, the bad end with the whole VIX change] for each size, up to the one after
+    which more no longer helps or the account can't carry it (`spare`, when known)."""
     out, best = [], outcomes.average_bad(tot)
     for n in tool["lots"]:
+        if spare is not None and n * tool["need"] > spare:
+            break
         with_it = tot + n * tool["case"]
         bad = outcomes.average_bad(with_it)
         if bad <= best:                 # more of it makes the bad end worse again (or never made it better)
             break
         best = bad
-        out.append([n, round(bad), round(float(np.median(with_it)))])
+        out.append([n, round(bad), round(float(np.median(with_it))), round(outcomes.average_bad(full + n * tool.get("full", tool["case"])))])
     return out
 
 
@@ -134,7 +146,7 @@ def build(data: dict, now: datetime, spx: dict[str, float], vix: dict[str, float
     c, why = outcomes.cases(spx, vix, rut, data.get("vix"), span)
     if c is None:
         return {"status": "missing", "why": why, "skipped": left}
-    res, day, tools, lots = c.run(b), b.change(np.zeros(1), days=1)[0], _tools(data, now, c, iv_day), outcomes.groups(c.move)
+    res, whole, day, tools, lots = c.run(b), c.run(b, full=True), b.change(np.zeros(1), days=1)[0], _tools(data, now, c, iv_day), outcomes.groups(c.move)
     where, navs, margins = np.array([t["account"] for t in b.trades]), navs_usd(data.get("margins")), data.get("margins") or {}
     excess = lambda a: margins[a]["excess"] / margins[a]["rate"] if ok((margins.get(a) or {}).get("excess")) and margins[a].get("rate") else None  # noqa: E731
     mean = lambda x: [round(float(x[g].mean()), 1) for g in lots]  # noqa: E731
@@ -146,11 +158,13 @@ def build(data: dict, now: datetime, spx: dict[str, float], vix: dict[str, float
         tot, theta, nav = res[:, cols].sum(axis=1), float(day[cols].sum()), sum(navs[x] for x in set(where[cols].tolist())) if set(where[cols].tolist()) <= set(navs) else None
         caps = [x for x in (BUDGET * theta if theta > 0 else None, BUDGET_YEAR * nav / 365 if nav else None) if x is not None]
         cash = smsf.is_smsf(place)
-        bad = outcomes.bad_end(tot)
-        accounts[a] = {"place": place, "smsf": cash, "bad": round(outcomes.average_bad(tot)), "mid": round(float(np.median(tot))), "theta": theta, "nav": nav, "excess": excess(place),
+        bad, hard, spare = outcomes.bad_end(tot), whole[:, cols].sum(axis=1), excess(place)
+        fit = [t for t in tools if "case" in t and (t["id"] in SAFE or t["id"] == "sh" if cash else t["id"] != "sh")]
+        accounts[a] = {"place": place, "smsf": cash, "bad": round(outcomes.average_bad(tot)), "mid": round(float(np.median(tot))), "theta": theta, "nav": nav, "excess": spare, "full": round(outcomes.average_bad(hard)),
                        "budget": min(caps) if caps else None, "down": float((c.move[bad] < 0).mean()), "curve": mean(tot),
-                       "sizes": {t["id"]: sizes(tot, t) for t in tools if "case" in t and (t["id"] in SAFE or t["id"] == "sh" if cash else t["id"] != "sh")}}
+                       "sizes": (got := {t["id"]: sizes(tot, t, hard, spare) for t in fit}),
+                       "tight": [t["id"] for t in fit if not got[t["id"]] and spare is not None and t["need"] > spare]}
     return {"status": "ok", "model": True, "span": span, "n": len(c.move), "moves": [round(float(100 * c.move[g].mean()), 2) for g in lots],
             "spx": data.get("spx"), "iv_day": iv_day, "margin_asof": exposure.MARGIN["asof"], "accounts": accounts,
-            "tools": [{**{k: v for k, v in t.items() if k not in ("case", "lots")}, **({"curve": mean(t["case"])} if "case" in t else {})} for t in tools],
+            "tools": [{**{k: v for k, v in t.items() if k not in ("case", "full", "lots")}, **({"curve": mean(t["case"])} if "case" in t else {})} for t in tools],
             "skipped": left, "beta_guessed": sorted(set(b.guessed)), "soft": sum(1 for a in b.about() if a["soft"])}

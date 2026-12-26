@@ -66,7 +66,7 @@ test("a holiday IBKR has a net value for is closed, counts in the sum and is no 
   const m = monthOf(c, ["MGN"], "2026-12"), x = at(m, "2026-12-25");
   assert.deepEqual([x.state, x.p, m.p], ["closed", -20, -10]);
   assert.deepEqual([m.up, m.down, m.worst, lastDay(m)], [1, 0, null, "2026-12-24"]);
-  assert.ok(Math.abs(m.spx!.v - 100 * (1.01 * 1.01 - 1)) < 1e-9);
+  assert.ok(Math.abs(m.spx!.v - 1) < 1e-9);                         // from the 24th, his first day with a result: the 23rd only sets the start
   assert.match(says(x), /still moved/);
 });
 
@@ -93,4 +93,13 @@ test("a month that starts on a weekend keeps its Mondays in line", () => {
   const m = monthOf({ ...cal, days: [{ d: "2026-08-03", spx: null, a: { MGN: { p: 1, n: 2, b: 1 } } }] }, ["MGN"], "2026-08");   // 1 Aug 2026 is a Saturday
   assert.equal(m.weeks[0].cells[0].d, "2026-08-03");
   assert.equal(m.weeks.length, 5);
+});
+
+test("today is no up day while its session runs, and a weekend reading is counted but named", () => {
+  const c: Cal = { today: "2026-12-16", live: "2026-12-16", currency: { MGN: "AUD" }, closed: [], days: [
+    { d: "2026-12-14", spx: 0, a: { MGN: { p: null, n: 1000 } } }, { d: "2026-12-15", spx: 1, a: { MGN: { p: 10, n: 1010, b: 1000 } } }, { d: "2026-12-16", spx: null, a: { MGN: { p: 500, n: 1510, b: 1010 } } }] };
+  const m = monthOf(c, ["MGN"], "2026-12");
+  assert.deepEqual([m.up, m.down, m.best!.d, m.p, m.weekend], [1, 0, "2026-12-15", 510, null]);
+  const w = monthOf({ ...c, today: "2026-12-21", live: null, days: [...c.days, { d: "2026-12-19", spx: null, a: { MGN: { p: -7, n: 1503, b: 1510 } } }] }, ["MGN"], "2026-12");
+  assert.deepEqual([w.p, w.weekend, w.down], [503, -7, 0]);
 });

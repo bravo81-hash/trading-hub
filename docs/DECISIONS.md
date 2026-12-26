@@ -105,3 +105,6 @@ Update the row when he decides; don't add a second one.
 | The hedge finder starts at a cost of a quarter of what time earns the book a day, never over 5% of net value a year | 27 Dec 2026 | Pending. Judgement, not tested | He drags it to any amount |
 | The hedges that cost nothing a day (MES, SH) are shown at the size that helps as much as the best paid one | 27 Dec 2026 | Pending | Listed apart, with "they lose the other way" |
 | "Closed early" is a share of the time to expiry (25, 50 or 75%), never a share of the profit | 27 Dec 2026 | Pending | By profit it would only pick out the trades that went well |
+| The hedge finder offers no size that takes more than the account has spare; a sold leg counts with all it can lose | 27 Dec 2026 | Pending | Without a known spare amount nothing is cut |
+| Likely results says how often the line was really passed in the test: 1 day in 16, 1 week in 17, 1 month in 14 | 27 Dec 2026 | Pending | The line itself is still drawn past the worst twentieth |
+| An index dip buy not sent yet is held back when its ETF can no longer be judged; a reminder to sell stays | 27 Dec 2026 | Pending | |

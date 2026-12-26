@@ -76,12 +76,14 @@ def test_accounts_say_which_is_the_smsf_and_money_is_in_us_dollars():
 
 def test_the_put_needs_a_recorded_volatility():
     ks = list(range(5500, 7600, 100))
-    ok = exposure.build(data(trade("a", [leg(-1, 6600)]), smiles={"SPX": {"20270115": [ks, [.2] * len(ks)]}}), NOW)
+    ok = exposure.build(data(trade("a", [leg(-1, 6600)]), smiles={"SPX": {"20270115": [ks, [.2] * len(ks)]}}), NOW, None, "2026-11-30")
     assert ok["put"]["strike"] == 665 and ok["put"]["expiry"] == "2027-01-15" and ok["put"]["cost"] > 0 and ok["put"]["pnl"][0] > 0 > ok["put"]["pnl"][-1] and ok["put"]["slope"][0] < ok["put"]["slope"][20] < 0
     assert min(ok["put"]["pnl"]) >= -ok["put"]["cost"] - 1                 # it can't lose more than it costs
     for smiles in ({}, {"SPX": {"20261204": [ks, [.2] * len(ks)]}}, {"SPX": {"20270115": [ks[-5:], [.2] * 5]}}):
-        r = exposure.build(data(trade("a", [leg(-1, 6600)]), smiles=smiles), NOW)
+        r = exposure.build(data(trade("a", [leg(-1, 6600)]), smiles=smiles), NOW, None, "2026-11-30")
         assert r["put"] is None and r["put_why"]
+    r = exposure.build(data(trade("a", [leg(-1, 6600)]), smiles={"SPX": {"20270115": [ks, [.2] * len(ks)]}}), NOW)
+    assert r["put"] is None and "no recorded SPX option prices" in r["put_why"]          # volatility of an unknown day prices nothing
 
 
 def test_the_put_is_a_standard_monthly_and_its_volatility_is_dated():
@@ -108,6 +110,13 @@ def test_shares_and_index_futures_are_counted_and_the_rest_is_named():
     got, out = feed.holdings(rows, {"SPX": 7000.0})
     assert [(h["name"], h["underlying"], h["usd"]) for h in got] == [("−10 SPY shares", "SPY", -7000.0), ("−2 MES futures", "SPX", -70_000.0)]
     assert [(o["name"], o["why"]) for o in out] == [("+100 BHP shares", "priced in AUD"), ("+1 GC futures", "a future the hub can't tie to SPX or RUT"), ("+5 KO shares", "no price")] and [o["size"] for o in out] == [False, False, True]
+
+
+def test_what_the_hub_cannot_price_is_named_and_an_index_option_on_futures_warns_about_size():
+    row = lambda sym, kind: {"account": "MGN", "symbol": sym, "kind": kind, "qty": -2.0, "mult": 50.0, "currency": "USD", "px": None}  # noqa: E731
+    got, out = feed.holdings([row("ES", "FOP"), row("GC", "FOP"), row("T 4 08/15/34", "BOND")], {"SPX": 7000.0})
+    assert got == [] and [(o["name"], o["size"]) for o in out] == [("−2 ES options on futures", True), ("−2 GC options on futures", False), ("−2 T 4 08/15/34 bonds", False)]
+    assert out[0]["why"] == "the hub doesn't price options on futures"
 
 
 def test_options_the_one_report_lacks_are_priced_and_what_is_gone_is_marked():

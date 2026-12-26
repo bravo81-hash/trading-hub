@@ -378,6 +378,22 @@ def test_a_call_bought_in_another_order_caps_no_loss():
     assert stage._worst({"combos": [{"legs": [L(-1, 110, FAR), L(1, 120, FAR)]}]}, {"legs": [{"mid": 2.0}, {"mid": 1.0}]}) == 900.0
 
 
+def test_orders_that_can_fill_alone_add_their_losses_up():
+    """27 Dec 2026: a put spread and a call spread sent as two orders were counted as if only one side could lose."""
+    from trading_hub.api import stage
+    P = lambda q, k: {**L(q, k, FAR), "right": "P"}  # noqa: E731
+    C = lambda q, k: {**L(q, k, FAR), "right": "C"}  # noqa: E731
+    puts, calls, mids = [P(-1, 95), P(1, 85)], [C(-1, 105), C(1, 115)], [2.0, 1.0, 2.0, 1.0]
+    two, one = {"symbol": "XYZ", "combos": [{"legs": puts}, {"legs": calls}]}, {"symbol": "XYZ", "combos": [{"legs": puts + calls}]}
+    prices = {"legs": [{"mid": m} for m in mids]}
+    assert stage._worst(two, prices) == 1800.0 and stage._worst(one, prices) == 800.0
+    bad = lambda b: badday._orders_bad(badday.of_ticket(b, mids, 100.0, MNOW), None)  # noqa: E731
+    assert bad(two)[0] == pytest.approx(1800) and "2 orders" in bad(two)[1] and bad(one)[0] == pytest.approx(800)
+    bare = badday.of_ticket({"symbol": "XYZ", "combos": [{"legs": [C(-1, 110)]}, {"legs": [C(1, 120)]}]}, [2.0, 1.0], 100.0, MNOW)
+    row, = badday.headroom([], bare, None, 100_000.0, "MGN", {"trade": 3}, None, MNOW, None, 5)
+    assert row["lot"] is None and row["why"] == "nothing caps its loss"
+
+
 def test_the_pages_figure_doesnt_stand_in_for_legs_without_a_price():
     row, = badday.headroom([], None, None, 100_000.0, "MGN", {"trade": 3}, None, MNOW, None, 5)
     assert row["lot"] is None and "no price on every leg" in row["why"]

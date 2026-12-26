@@ -62,6 +62,13 @@ def build(data: dict, now: datetime, links: dict[str, tuple[float, float]] | Non
             "put": put, "put_why": why, "margin": MARGIN, "share_margin": SHARE_MARGIN, "skipped": left, "beta_guessed": sorted(set(b.guessed))}
 
 
+def iv_stale(iv_day: str | None, today: date) -> str | None:
+    """Why the recorded SPX volatility can't price anything now: too old, or of an unknown day. None when it can."""
+    if not iv_day:
+        return "no recorded SPX option prices"
+    return f"the recorded SPX option prices are from {iv_day}: refresh them first" if nyse.trading_days_between(date.fromisoformat(iv_day), today) > IV_OLD else None
+
+
 def _put(data: dict, spx: float | None, now: datetime, iv_day: str | None = None) -> tuple[dict | None, str | None]:
     """One SPY put as a hedge: a model price at the volatility the recorded SPX options have there, never a quote. No recorded volatility,
     no price. Its expiry is the standard monthly, which SPY always lists; an SPX weekday expiry need not exist for SPY."""
@@ -69,8 +76,8 @@ def _put(data: dict, spx: float | None, now: datetime, iv_day: str | None = None
     lo, hi, mid = PUT_DAYS
     if not spx:
         return None, "no SPX price"
-    if iv_day and nyse.trading_days_between(date.fromisoformat(iv_day), today) > IV_OLD:
-        return None, f"the recorded SPX option prices are from {iv_day}: refresh them first"
+    if why := iv_stale(iv_day, today):
+        return None, why
     months = {nyse.monthly_settlement(d.year, d.month) for d in (today + timedelta(days=n) for n in range(lo, hi + 1))}
     exp = min((d for d in months if lo <= (d - today).days <= hi), key=lambda d: abs((d - today).days - mid))
     fit = sorted((abs((date(int(e[:4]), int(e[4:6]), int(e[6:8])) - exp).days), e) for e in smile)

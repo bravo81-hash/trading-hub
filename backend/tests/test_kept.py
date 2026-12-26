@@ -65,6 +65,13 @@ def test_a_calendar_is_approximate_and_has_no_holding_figure():
     assert kept.measure(t, NOW)["max"] is None and "volatility" in kept.measure(t, NOW)["why"]
 
 
+def test_a_trade_part_of_which_expired_on_the_way_has_no_share():
+    """What came after the first expiry isn't in the sums, so a share of the most it could have made would be invented."""
+    far = Contract("XYZ", NOV, 100.0, "P")
+    m = kept.measure(closed(Fill(at(9, 16), P100, -1, 3.0), Fill(at(9, 16), far, 1, 4.5), Fill(at(11, 4), far, -1, 3.0), pnl=150.0), NOW)
+    assert m["max"] is m["kept"] is m["used"] is m["stay"] is None and m["why"] == m["stay_why"] == "part of it expired on the way" and m["days"] == 49
+
+
 def test_no_figure_where_there_is_none_to_give():
     call = Contract("XYZ", OCT, 100.0, "C")
     m = kept.measure(closed(Fill(at(9, 16), call, 1, 3.0), Fill(at(10, 1), call, -1, 5.0), pnl=200.0), NOW)

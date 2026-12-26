@@ -88,6 +88,12 @@ def holdings(rows: list[dict], spots: dict) -> tuple[list[dict], list[dict]]:
         name = f"{r['qty']:+,.0f} {r['symbol']} {'futures' if fut else 'shares'}".replace("-", "−")
         px = r["px"] if ok(r["px"]) else spots.get(u)
         other = "a future the hub can't tie to SPX or RUT" if fut and r["symbol"] not in INDEX_FUTURES else f"priced in {r['currency']}" if r["currency"] != "USD" else None
+        if r["kind"] not in ("STK", "FUT"):
+            # an option on an index future moves with the S&P, so without it a hedge size would be wrong; a bond doesn't
+            what = {"FOP": "options on futures", "BOND": "bonds", "FUND": "fund units"}.get(r["kind"], r["kind"])
+            out.append({"id": f"held:{r['account']}:{r['symbol']}:{r['kind']}", "name": f"{r['qty']:+,.0f} {r['symbol']} {what}".replace("-", "−"), "account": r["account"],
+                        "why": f"the hub doesn't price {what}", "size": r["kind"] == "FOP" and r["symbol"] in INDEX_FUTURES})
+            continue
         why = other or (None if ok(px) and px > 0 else "no price")
         if why:
             out.append({"id": f"held:{r['account']}:{r['symbol']}", "name": name, "account": r["account"], "why": why, "size": not other})      # size: it belongs in the S&P figures and is missing from them
@@ -309,7 +315,7 @@ def feed(st: Any, cycle: dict, now: datetime) -> dict | None:
     spots = {t["underlying"]: t["spot"] for t in [*data["trades"], *data["extra"]] if ok(t["spot"])}
     data["held"], data["held_out"] = holdings(raw.get("held") or [], {**{s: c["price"] for s, c in closes.items() if ok(c.get("price"))}, **spots, **({"SPX": data["spx"]} if ok(data["spx"]) else {})})
     # sticky-moneyness gaps slide each leg along C4's latest recorded smile; without one the gap view says so
-    data["smiles"] = recorded_smiles(st, {t["underlying"] for t in data["trades"]})
+    data["smiles"] = recorded_smiles(st, {t["underlying"] for t in data["trades"]} | {"SPX"})     # SPX always: the hedges are priced from it, held or not
     data["futures"], data["futures_why"] = live_futures(st, now)
     return inputs.set_inputs(st, data)
 
