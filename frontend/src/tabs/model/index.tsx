@@ -318,7 +318,7 @@ function Notes({ r, base, held, idea, index }: { index: boolean; r: Result; base
   if (flip) out.push({ tone: flip.state === "over" ? "r" : "a", label: flip.state === "over" ? "Loses if it rises" : "Short call close to flipping", text: flipText(flip) });
   if (!base && held.length) out.push({ tone: "b", label: `You hold ${held.length} on it`, text: held.map((h) => `${h.name} (${h.account})`).join("\n") });
   if (base && r.order.mode === "roll") out.push({ tone: "n", label: "One order", text: "Both sides fill together or not at all." });
-  if (base && r.order.mode === "two") out.push({ tone: "n", label: "Two tickets", text: "The closing one goes first." });
+  if (base && r.order.mode === "two") out.push({ tone: "n", label: "Two tickets", text: "This change has too many legs for one order, or sells more than it buys back. The closing one goes first." });
   return <div className="md-notes">{idea && <p title={`${idea.say}. ${idea.tag}`}><b>Makes sense when</b> {idea.when}.</p>}{out.map((n) => <span key={n.label} className={`t-${n.tone}`} title={n.text}>{n.label}</span>)}</div>;
 }
 const plain = (l: { qty: number; right: string; strike: number; expiry: string }): Leg => ({ qty: l.qty, right: l.right as "C" | "P", strike: l.strike, expiry: l.expiry });

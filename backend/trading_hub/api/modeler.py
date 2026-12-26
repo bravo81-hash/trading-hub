@@ -496,8 +496,8 @@ def _in_life(st, chain: dict, legs: list[dict], today: date) -> dict:
 
 
 def _order(chain: dict, legs: list[dict], held: list[dict] | None) -> dict:
-    """How these legs reach Stage: `new` a trade of its own, `close` only takes held legs off, `roll` one order that does both
-    (stocks), `two` a closing ticket and a new one (an index: Stage rolls stock trades only)."""
+    """How these legs reach Stage: `new` a trade of its own, `close` only takes held legs off, `roll` one order that does both,
+    `two` a closing ticket and a new one: an index change that doesn't fit in one order, or that sells more than it buys back."""
     if not held:
         return {"mode": "new", "off": [], "on": legs, "why": None}
     t, key = chain["ticker"], lambda x: C.key(x["expiry"], x["strike"], x["right"])  # noqa: E731
@@ -511,7 +511,9 @@ def _order(chain: dict, legs: list[dict], held: list[dict] | None) -> dict:
     why = None if over is None else f"you hold {abs(have[C.key(over['expiry'], over['strike'], over['right'])]):g} of the {over['strike']:g}{over['right']}, not {abs(over['qty']):g}"
     if why is None and off and on and not C.is_index(t) and len(legs) > 4:
         why = f"this change has {len(legs)} legs and a roll goes to TWS as one order of at most 4: close the trade first, then open the new one"
-    return {"mode": "new" if not off else "close" if not on else "two" if C.is_index(t) else "roll", "off": off, "on": on, "why": why}
+    more = any(sum(-x["qty"] for x in on if x["right"] == r and x["qty"] < 0) > sum(x["qty"] for x in off if x["right"] == r and x["qty"] > 0) + 1e-9 for r in "CP")
+    two = C.is_index(t) and (len(legs) > 4 or more)
+    return {"mode": "new" if not off else "close" if not on else "two" if two else "roll", "off": off, "on": on, "why": why}
 
 
 def _verdict(st, chain: dict, s: dict, strat: str, facts: dict, account) -> dict | None:

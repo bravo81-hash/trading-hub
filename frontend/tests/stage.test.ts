@@ -1,7 +1,7 @@
 // Send to Stage: limits, when Send is allowed, and how legs split into combos (src/tabs/index/stage.ts).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { closingCombos, combosFor, limitLine, net, parseLimit, rootOf, sendBlock, sendLabel, sizeLine, sourceOf, startLimits, tickKey, type CheckLine, type Combo, type StageCheck } from "../src/tabs/index/stage.ts";
+import { closingCombos, combosFor, limitLine, net, parseLimit, rootOf, sendBlock, sendLabel, sizeLine, sourceOf, standLine, standingUsd, startLimits, tickKey, type CheckLine, type Combo, type StageCheck } from "../src/tabs/index/stage.ts";
 
 const leg = (qty: number, strike: number, right = "P", expiry = "2027-01-15", mid: number | null = 5) => ({ qty, strike, right, expiry, mid });
 const check = (over: Partial<StageCheck["prices"]> = {}, block: string | null = null): StageCheck =>
@@ -130,4 +130,17 @@ test("the button names the account its ticket is for (BUG-54)", () => {
   assert.equal(sendLabel("SMSF"), "Send to Stage · SMSF");
   assert.equal(sendLabel("MGN"), "Send to Stage · MGN");
   for (const none of ["", "All"]) assert.equal(sendLabel(none), "Send to Stage");
+});
+
+test("a target order says what the trade ends at, and warns when it would fill at once", () => {
+  const s = { limit: 150, usd: 300 }, combo: Combo = { name: "Target", legs: [leg(2, 95, "P", "x", 120)] };
+  const c = (mid: number | null) => check({ legs: [{ mid }] });
+  assert.equal(standingUsd({ limit: 1.5, usd: 300 }, 1), 350);
+  assert.equal(standingUsd({ limit: 1.5, usd: null }, 1), null);
+  assert.equal(standLine(s, combo, "150", c(120)).state, "ok");          // 2 × 1.20 is 240 to buy: 150 waits below it
+  assert.match(standLine(s, combo, "150", c(120)).text, /ends at about \+\$300/);
+  assert.equal(standLine(s, combo, "240", c(120)).state, "warn");        // at the market
+  assert.equal(standLine(s, combo, "", c(120)).state, "missing");
+  assert.equal(standLine(s, combo, "150", c(null)).state, "missing");    // never "far away" on a price it doesn't have
+  assert.match(standLine({ limit: 1, usd: 50 }, { name: "T", legs: [leg(1, 95, "P", "x", 9)] }, "2", c(9)).text, /a loss, not a target/);
 });

@@ -14,11 +14,12 @@ import { Meta, TradeGraph, useRisk } from "../risk/trades/data";
 import { CloseToStage } from "../risk/trades/CloseToStage";
 import { Graph } from "../risk/trades/TradeGraph";
 import { detail, words, type Exits } from "../risk/trades/exits";
+import { SetTarget } from "../risk/trades/TargetOrder";
 import { EditPlan } from "../risk/trades/Plans";
 import { RatioPill, type IvRatio } from "../risk/trades/TimeSpreads";
 import { Foot, useToday, type Q } from "./ctx";
 import { useStepKeys } from "./keys";
-import { ACT, closingTicket, inTws, ticketAt } from "./list";
+import { ACT, closingTicket, inTws, targetTicket, ticketAt } from "./list";
 import { Decide } from "./Stock";
 
 const MARKS: Record<string, { tone: Tone; label: string; why: string }> = {
@@ -122,11 +123,12 @@ function Work({ r, warn }: { r: J; warn: ReactNode }) {
 
 /** Whether a closing order for this trade already waits in TWS (C17), so it isn't typed twice. */
 function Waiting({ id, tick }: { id: string; tick: number }) {
+  const { tickets } = useToday();
   const g = useGet("/api/exits", tick), d = g.data as Exits | null, t = d?.status === "ok" ? d.trades.find((x) => x.id === id) : null;
   if (!d || !t) return g.err ? <div className="td-wait"><Missing why={g.err} /> Orders in TWS unknown</div> : null;
   if (d.read.status !== "ok") return <div className="td-wait"><Missing why={d.read.why ?? "not read yet"} /> Orders in TWS unknown</div>;
   const [o, ...more] = t.orders;
-  return <div className={`td-wait ${o && !o.working ? "wa" : ""}`} title={t.orders.map(detail).join("\n\n") || "An order staged but not transmitted doesn't show here"}>{o ? <><i className={`eo-o ${o.working ? "" : "off"}`} /><span className="clip1">Already in TWS: {words(o)}{more.length ? ` +${more.length}` : ""}</span></> : <span className="muted">No closing order in TWS{d.read.old ? " (read a while ago)" : ""}</span>}</div>;
+  return <div className={`td-wait ${o && !o.working ? "wa" : ""}`} title={t.orders.map(detail).join("\n\n") || "An order staged but not transmitted doesn't show here"}>{o ? <><i className={`eo-o ${o.working ? "" : "off"}`} /><span className="clip1">Already in TWS: {words(o)}{more.length ? ` +${more.length}` : ""}</span></> : <>{!targetTicket(tickets, t) && <span className="muted">No closing order in TWS{d.read.old ? " (read a while ago)" : ""}</span>}<SetTarget r={t} tickets={tickets} demo={d.demo} /></>}</div>;
 }
 
 /** Where P&L sits between the stop (or decide line) and the target, % of margin. */

@@ -1,7 +1,7 @@
 // The plain logic behind Send to Stage: limits, when Send is allowed, and how legs split into combos. No React here, so
 // `npm test` can run it (tests/stage.test.ts).
 
-export type Leg = { qty: number; right: string; strike: number; expiry: string; tradingClass?: string; mid?: number | null };
+export type Leg = { qty: number; right: string; strike: number; expiry: string; tradingClass?: string; mid?: number | null; /** a roll's new leg: the hub refuses it when it would close part of another trade */ opens?: boolean };
 export type Combo = { name: string; legs: Leg[] };
 type Quote = { bid?: number | null; ask?: number | null; mid?: number | null };
 /** What POST /api/stage/check says about a ticket before it is made. `legs` are in the ticket's leg order. */
@@ -41,6 +41,24 @@ export function limitLine(combos: Combo[], limits: string[], check: StageCheck):
   });
   const worst = parts.some((p) => p.state === "warn") ? "warn" : parts.some((p) => p.state === "missing") ? "missing" : "ok";
   return line(worst, parts.map((p) => p.text).join(" · "));
+}
+
+/** A target order that stands until it fills: `usd` is what the whole trade would have made at `limit`, `now` the mid of the legs. */
+export type Standing = { limit: number; usd: number | null };
+/** What the whole trade makes when the closing order fills at `limit` instead of at the target's own price. */
+export const standingUsd = (s: Standing, limit: number | null) => (s.usd == null || limit == null ? null : s.usd + 100 * (s.limit - limit));
+
+/** The limit of a target order: what the trade ends at, and whether the price is there already. It is meant to sit away from the market. */
+export function standLine(s: Standing, combo: Combo, limit: string | undefined, check: StageCheck): CheckLine {
+  const line = (state: CheckLine["state"], text: string): CheckLine => ({ id: "limit", label: "Your target", state, text });
+  const L = parseLimit(limit), q = check.prices.legs, usd = standingUsd(s, L);
+  if (L == null) return line("missing", "no limit typed");
+  const now = net(combo.legs.map((l, i) => ({ qty: l.qty, mid: q.length === combo.legs.length ? q[i].mid : l.mid })));
+  const ends = usd == null ? "what the trade would then have made is not known" : `the whole trade then ends at about ${usd < 0 ? "−" : "+"}$${Math.abs(Math.round(usd)).toLocaleString("en-US")}, commissions in`;
+  if (usd != null && usd <= 0) return line("warn", `${cr(L)}: ${ends}. That is a loss, not a target`);
+  if (now == null) return line("missing", `${cr(L)}: ${ends}. A leg has no price, so the hub can't see how far away it is`);
+  if (L >= now) return line("warn", `${cr(L)} is where it trades now (${cr(now)}): it would fill at once`);
+  return line("ok", `${cr(L)}: ${ends}. It trades at ${cr(now)} now`);
 }
 
 /** What can be lost, in dollars, as a share of this account, and against the worst-case caps he set (Risk > Limits). */

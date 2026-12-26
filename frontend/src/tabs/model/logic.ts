@@ -166,8 +166,8 @@ export function reduce(legs: Leg[]): { lots: number; legs: Leg[] } {
   return { lots: g, legs: legs.map((l) => ({ ...l, qty: l.qty / g })) };
 }
 
-export type Ticket = { kind: "new" | "close" | "roll"; title: string; lots: number; legs: (Leg & { tradingClass?: string; mid?: number | null })[]; maxLoss: number | null };
-/** What the chosen trade sends to Stage: one ticket, or for an index trade that closes and opens at once, two. */
+export type Ticket = { kind: "new" | "close" | "roll"; title: string; lots: number; legs: (Leg & { tradingClass?: string; mid?: number | null; opens?: boolean })[]; maxLoss: number | null };
+/** What the chosen trade sends to Stage: one ticket, or two for an index change that doesn't fit in one order. */
 export function ticketsOf(r: Result): Ticket[] {
   const q = (legs: Leg[]) => legs.map((l) => { const x = r.legs.find((y) => same(y, l)); return { ...l, tradingClass: x?.cls, mid: x?.mid ?? null }; });
   const one = (kind: Ticket["kind"], title: string, legs: Leg[], loss: number | null = null): Ticket => {
@@ -177,7 +177,7 @@ export function ticketsOf(r: Result): Ticket[] {
   const o = r.order, loss = r.figures.max_loss == null || r.combined ? null : -r.figures.max_loss / r.lots;
   if (o.mode === "new") return [one("new", r.combined ? "Add to the trade" : "Send to Stage", o.on, loss)];
   if (o.mode === "close") return [one("close", "Close these legs", o.off)];
-  if (o.mode === "roll") return [one("roll", "Roll in one order", [...o.off, ...o.on])];
+  if (o.mode === "roll") return [one("roll", "Change it in one order", [...o.off, ...o.on.map((l) => ({ ...l, opens: true }))])];
   return [one("close", "1. Close these legs", o.off), one("new", "2. Then open these", o.on)];
 }
 

@@ -9,7 +9,7 @@ import { useHub } from "../../shell/context";
 import { useGet, type J } from "../market/data";
 import { TicketPlan } from "../plan/Draft";
 import type { Own } from "../plan/logic";
-import { amber, limitLine, parseLimit, sendBlock, sendLabel, fitLine, sizeLine, startLimits, tickKey, type CheckLine, type Combo, type StageCheck } from "./stage";
+import { amber, limitLine, parseLimit, sendBlock, sendLabel, fitLine, sizeLine, standLine, startLimits, tickKey, type CheckLine, type Combo, type StageCheck, type Standing } from "./stage";
 
 const RECHECK_MS = 60_000;
 
@@ -32,7 +32,7 @@ export function WeakLegs({ weak }: { weak: string[] }) {
 }
 
 const MARK: Record<CheckLine["state"], { s: string; c: string }> = { ok: { s: "✓", c: "up" }, warn: { s: "!", c: "wa" }, stop: { s: "✕", c: "dn" }, missing: { s: "?", c: "wa" }, info: { s: "•", c: "muted" } };
-const CHECK_ORDER = ["prices", "limit", "size", "cash", "clash", "smsf", "legs", "account", "exit", "verdict"];
+const CHECK_ORDER = ["prices", "limit", "stands", "size", "cash", "clash", "smsf", "legs", "account", "exit", "verdict"];
 
 /** What was checked about this ticket, one line each, in the order he reads them. ✕ stops it, ! and ? are his to weigh. */
 function CheckList({ lines }: { lines: CheckLine[] }) {
@@ -46,7 +46,7 @@ function CheckList({ lines }: { lines: CheckLine[] }) {
   );
 }
 
-export function SendToStage({ combos, symbol, account, strategy, name, source = "index", bare, closing, rolling, lots0 = 1, note, maxLoss, own0 }: { combos: Combo[]; symbol: string; account: string; strategy: string; name: string; source?: "index" | "stocks"; bare?: boolean; closing?: boolean; /** one order that closes held legs and opens their replacement (stocks only) */ rolling?: boolean; /** the lots he holds: a roll starts there and never goes above */ lots0?: number; note?: string; maxLoss?: number | null; /** his own target, stop and date from the Modeler */ own0?: Own }) {
+export function SendToStage({ combos, symbol, account, strategy, name, source = "index", bare, closing, rolling, standing, onLimit, lots0 = 1, note, maxLoss, own0 }: { combos: Combo[]; symbol: string; account: string; strategy: string; name: string; source?: "index" | "stocks"; bare?: boolean; closing?: boolean; /** one order that closes held legs and opens their replacement */ rolling?: boolean; /** a close at his target that waits in TWS until it fills or he cancels it */ standing?: Standing; onLimit?: (limit: number | null) => void; /** the lots he holds: a roll starts there and never goes above */ lots0?: number; note?: string; maxLoss?: number | null; /** his own target, stop and date from the Modeler */ own0?: Own }) {
   const { refreshTick, closeDrawer } = useHub();
   const [lots, setLots] = useState(lots0), most = rolling ? lots0 : 50;
   const [typed, setTyped] = useState<Record<number, string>>({});   // only what he typed: the rest follows the hub's quotes
@@ -59,7 +59,7 @@ export function SendToStage({ combos, symbol, account, strategy, name, source = 
   const [planOpen, setPlanOpen] = useState(false);
   const inFlight = useRef(false);   // state alone lets a fast double click through before the re-render
   const key = `${name}|${account}|${combos.map((c) => `${c.name}:${c.legs.map((l) => `${l.qty}${l.strike}${l.right}${l.expiry}`).join(",")}`).join("|")}`;
-  const body = { source, symbol, account, strategy, name, closing, rolling, quantity: closing ? 1 : lots, combos: combos.map((c) => ({ name: c.name, legs: c.legs })) };
+  const body = { source, symbol, account, strategy, name, closing, rolling, standing: !!standing, quantity: closing ? 1 : lots, combos: combos.map((c) => ({ name: c.name, legs: c.legs })) };
   useEffect(() => { setLots(lots0); setTyped({}); setSeen(false); setCheck(null); setErr(null); setMsg(null); setPlan({ own: own0 ?? {}, why: "" }); }, [key]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     let live = true;
@@ -70,12 +70,14 @@ export function SendToStage({ combos, symbol, account, strategy, name, source = 
     const id = window.setInterval(() => { if (!document.hidden) ask(); }, RECHECK_MS);
     return () => { live = false; window.clearInterval(id); };
   }, [key, lots, refreshTick]);
-  const start = startLimits(combos, check);
+  const start = standing ? [standing.limit.toFixed(2)] : startLimits(combos, check);
   const limits = combos.map((_, i) => typed[i] ?? start[i]);
-  const lines = check ? [...check.lines, limitLine(combos, limits, check), ...(closing || rolling ? [] : [sizeLine(maxLoss, lots, check.nav, check.room), fitLine(check.fits, lots)].filter((l): l is CheckLine => !!l))] : [];
+  const lines = check ? [...check.lines, standing ? standLine(standing, combos[0], limits[0], check) : limitLine(combos, limits, check), ...(closing || rolling ? [] : [sizeLine(maxLoss, lots, check.nav, check.room), fitLine(check.fits, lots)].filter((l): l is CheckLine => !!l))] : [];
   const ask = amber(lines), asked = ask.length > 0 || !!check?.prices.weak.length;
   const read = tickKey(lines, lots, limits, check?.prices.weak);
   useEffect(() => setSeen(false), [read]);   // more lots, another limit or a changed amber line needs a new look (BUG-59)
+  const first = parseLimit(limits[0]);
+  useEffect(() => onLimit?.(first), [first]);   // eslint-disable-line react-hooks/exhaustive-deps
   const why = sendBlock({ account, check, error: err, limits, seen, lines });
   const send = () => {
     if (why || inFlight.current) return;
@@ -88,7 +90,7 @@ export function SendToStage({ combos, symbol, account, strategy, name, source = 
   };
   return (
     <div className="stage-send" style={{ marginTop: bare ? 0 : 12, padding: 8, border: "1px solid var(--amber)", borderRadius: 6 }}>
-      {!bare && <h3>{closing ? "Close on Stage" : rolling ? "Roll on Stage" : "Send to Stage"} <Tag kind="read-only" /></h3>}
+      {!bare && <h3>{standing ? "Target order on Stage" : closing ? "Close on Stage" : rolling ? "Roll on Stage" : "Send to Stage"} <Tag kind="read-only" /></h3>}
       <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 16px", alignItems: "center" }}>
       {!closing && <label className="muted">Lots <input type="number" min={1} max={most} value={lots} title={rolling ? `You hold ${lots0}` : undefined} onChange={(e) => setLots(Math.min(most, Math.max(1, Math.floor(+e.target.value || 1))))} style={{ width: 60 }} /></label>}
       {combos.map((c, i) => (
@@ -111,7 +113,7 @@ export function SendToStage({ combos, symbol, account, strategy, name, source = 
         {msg?.tone === "g" && <button className="go grn" onClick={() => { closeDrawer(); goWith("today", "ticket", { id: String(msg.id) }); }}>Confirm it now →</button>}
       </div>
       {msg && <Banner tone={msg.tone} title={msg.text} />}
-      {!planOpen && <p className="muted" style={{ fontSize: 12, marginBottom: 0 }}>{note ? `${note} ` : ""}Makes a ticket only. Stage asks you to tick a box and type {symbol}; the order is then created in TWS with transmit off ({account}).</p>}
+      {!planOpen && <p className="muted" style={{ fontSize: 12, marginBottom: 0 }}>{note ? `${note} ` : ""}Makes a ticket only. Stage asks you to tick a box and type {symbol}; the order is then created in TWS with transmit off ({account}).{standing ? " It starts to wait for your price only once you press Transmit there." : ""}</p>}
     </div>
   );
 }

@@ -61,11 +61,22 @@ def _cash(st, body: dict) -> dict | None:
         legs, freed = cash.opens(body), None
         if body.get("rolling") is True and legs:
             sym = str(body.get("symbol") or "").strip().upper()
-            legs, freed = tickets.roll_cash(tickets.mark_roll(st.settings, body["account"], sym, tickets.legs_only(body, "stocks", sym), st.extras.get("positions")))
+            legs, freed = tickets.roll_cash(tickets.mark_roll(st.settings, body["account"], sym, tickets.legs_only(body, str(body["source"]), sym), st.extras.get("positions")))
         with st.lock:
             return tickets.cash_check(st.con, st.settings, inputs.current(st), body["account"], legs, tickets.lots_of(body), freed=freed)
     except (KeyError, TypeError, ValueError):   # a leg that can't be read: the Legs line, or `create`, says so
         return None
+
+
+def _spot_for(st, t: dict) -> float | None:
+    """The price a standing order is judged on; nothing else needs it."""
+    return _spot(st, inputs.current(st) or {}, str(t.get("symbol") or "").strip().upper()) if t.get("standing") is True else None
+
+
+def _look_up(st, body: dict) -> dict:
+    """The ticket's prices. A standing order's limit comes from his target, so a leg without a live bid and ask doesn't make it a guess."""
+    out = ticket_prices.look_up(st, body)
+    return {**out, "weak": []} if body.get("standing") is True else out
 
 
 def _symbol_problem(body: dict) -> str | None:
@@ -83,8 +94,8 @@ def post_check(body: dict = Body(...)) -> dict:
     nav: the account's net liquidation in US$, to size the trade against, room: what your own caps leave,
     fits: what one lot does to the limits for one trade, a bad day and a crash}. Makes nothing."""
     st, body = state.get(), _mine(body)
-    prices, money, warning = ticket_prices.look_up(st, body), _cash(st, body), _warning(st, body)
-    lines = ticket_checks.rows(st, body, prices, warning, money)
+    prices, money, warning = _look_up(st, body), _cash(st, body), _warning(st, body)
+    lines = ticket_checks.rows(st, body, prices, warning, money, _spot_for(st, body))
     if size := _roll_size(st, body):
         lines.append(size)
     block = _symbol_problem(body) or (None if body.get("closing") is True else tickets.price_problem(st.settings, prices)) or cash.problem(body["account"], money)
@@ -170,7 +181,7 @@ def _roll_size(st, body: dict) -> dict | None:
     line = lambda state, text: ticket_checks._line("size", "Added risk", state, text)  # noqa: E731
     try:
         sym, acct = str(body.get("symbol") or "").strip().upper(), body["account"]
-        combos = tickets.mark_roll(st.settings, acct, sym, tickets.legs_only(body, "stocks", sym), st.extras.get("positions"))
+        combos = tickets.mark_roll(st.settings, acct, sym, tickets.legs_only(body, str(body["source"]), sym), st.extras.get("positions"))
         limit = body["combos"][0].get("limit")
         if not isinstance(limit, (int, float)) or isinstance(limit, bool) or not math.isfinite(limit):
             return line(ticket_checks.MISSING, "set a limit first: what it adds depends on the price")
@@ -249,13 +260,14 @@ def _fits(st, body: dict, prices: dict) -> list[dict]:
 
 @router.post("/tickets", dependencies=[Depends(security.require_token)])
 def post_ticket(body: dict = Body(...)) -> dict:
-    """Send to Stage: {source: index | stocks, symbol, account, name, strategy, quantity, combos: [{name, legs, limit}]}, with `closing` for a close and `rolling` for a stock roll sent as one order.
+    """Send to Stage: {source: index | stocks, symbol, account, name, strategy, quantity, combos: [{name, legs, limit}]}, with `closing` for a close and `rolling` for a roll sent as one order, and
+    `standing` for a target order that waits in TWS until it fills or is cancelled.
     `plan`: {own: {target_usd, stop_usd, time_dte}, why} his own numbers and reason, kept with a new trade (tradeplan/).
     A trade the hub marks Stand aside still goes through, with the warning on its ticket (his choice, 22 Dec 2026). One
     without a fresh quote for every leg doesn't: the hub looks the legs up itself, whatever the request says."""
     st, body = state.get(), _mine(body)
-    ticket = _run(tickets.create, st.settings, body, positions=st.extras.get("positions"), warning=_warning(st, body), prices=ticket_prices.look_up(st, body),
-                  book=inputs.current(st))
+    ticket = _run(tickets.create, st.settings, body, positions=st.extras.get("positions"), warning=_warning(st, body), prices=_look_up(st, body),
+                  book=inputs.current(st), spot=_spot_for(st, body))
     from trading_hub.tradeplan import service as trade_plans
     trade_plans.save_with_ticket(st, ticket, body)
     return ticket
@@ -265,15 +277,17 @@ def post_ticket(body: dict = Body(...)) -> dict:
 def post_confirm(tid: int, body: dict = Body(...)) -> dict:
     st = state.get()
     _run(tickets.require_process, st.settings)
+    t = _run(tickets.get, tid)
     return _run(tickets.confirm, st.settings, tid, str(body.get("symbol") or ""), body.get("ticked") is True,
-                positions=st.extras.get("positions"), warning=_warning(st, _run(tickets.get, tid)), book=inputs.current(st))
+                positions=st.extras.get("positions"), warning=_warning(st, t), book=inputs.current(st), spot=_spot_for(st, t))
 
 
 @router.post("/tickets/{tid}/retry", dependencies=[Depends(security.require_token)])
 def post_retry(tid: int) -> dict:
     """The combos of a failed ticket that never reached TWS, as a new ticket to confirm."""
     st = state.get()
-    return _run(tickets.retry, st.settings, tid, positions=st.extras.get("positions"), warning=_warning(st, _run(tickets.get, tid)), book=inputs.current(st))
+    t = _run(tickets.get, tid)
+    return _run(tickets.retry, st.settings, tid, positions=st.extras.get("positions"), warning=_warning(st, t), book=inputs.current(st), spot=_spot_for(st, t))
 
 
 @router.post("/tickets/{tid}/not-in-tws", dependencies=[Depends(security.require_token)])
