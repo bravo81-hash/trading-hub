@@ -44,7 +44,7 @@ function PnL({ d, wide }: P) {
   });
   const MO = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const half = <Card title="Daily P&L, last 6 months" grow><DayGrid d={d} /></Card>;
-  const cal = arr(d.pnl?.calendar?.days).length ? <PnlMonth c={d.pnl.calendar} /> : half;   // an older copy from the PC has no calendar yet
+  const cal = arr(d.pnl?.calendar?.days).length ? <PnlMonth c={d.pnl.calendar} d={d} /> : half;   // an older copy from the PC has no calendar yet
   const mo = <Card title="Monthly P&L by account" grow><Chart option={stack(months, (k) => MO[+k.slice(5, 7) - 1] ?? k)} /></Card>;
   const wk = <Card title="Weekly P&L by account" grow><Chart option={stack(weeks, (k) => day(k)?.slice(4) ?? k)} /></Card>;
   const dd = obj(d.review?.drawdown), fl = obj(d.review?.fall);

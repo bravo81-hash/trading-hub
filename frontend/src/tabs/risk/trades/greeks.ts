@@ -24,6 +24,9 @@ export const WEIGHTED = "Weighted vega: volatility does not move by the same amo
 /** Which of the hub's lines a pane draws. */
 export const lineKey = (id: GreekId, weighted: boolean): LineKey => (weighted && greekOf(id).w) || id;
 export const greekName = (id: GreekId, weighted: boolean) => (weighted && greekOf(id).w ? `Weighted ${greekOf(id).label.toLowerCase()}` : greekOf(id).label);
+export const perOf = (id: GreekId, weighted: boolean) => { const g = greekOf(id); return weighted && g.w ? g.per.replace("volatility point", "point of 30-day volatility") : g.per; };
+/** Options without a volatility from TWS: the hub took their expiry's average, or 20%. */
+export const guessedOf = (legs: { iv_src?: string | null }[]) => legs.filter((l) => l.iv_src === "expiry average" || l.iv_src === "default 20%").length;
 export const idsOf = (s: Show): GreekId[] => (s === "off" ? [] : s === "first" ? FIRST : s === "second" ? SECOND : [s]);
 /** His choice as it was kept, `first` when he never made one. "all" is what the four were called before. */
 export const showOf = (kept: string | null): Show => (kept === "all" ? "first" : kept === "off" || kept === "second" || GREEKS.some((g) => g.id === kept) ? (kept as Show) : "first");

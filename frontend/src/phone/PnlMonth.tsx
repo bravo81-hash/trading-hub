@@ -3,13 +3,16 @@
 import { useMemo, useRef, useState } from "react";
 import { day, money, pct, pnl, pnl0, signClass } from "../ui/fmt";
 import { Cal, accountsOf, cellOf, fullColour, mixed, monthKeys, monthOf, moved, says, strength } from "../ui/pnlcal";
+import { reading } from "./asof";
+import type { J } from "./data";
 import { useSub, Card, MISSING, Pills, Sheet, Stat } from "./ui";
 
 const MO = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** +$1.2k: a day has room for five characters. */
 const tiny = (x: number) => { const a = Math.abs(x), s = a >= 9950 ? `${Math.round(a / 1000)}k` : a >= 1000 ? `${(a / 1000).toFixed(1)}k` : String(Math.round(a)); return `${x > 0 ? "+" : x < 0 ? "−" : ""}${s}`; };
 
-export function PnlMonth({ c }: { c: Cal }) {
+export function PnlMonth({ c, d }: { c: Cal; d: J }) {
+  const read = c.at && !Number.isNaN(Date.parse(c.at)) ? reading(c.at, d, Date.now()) : null;
   const names = useMemo(() => accountsOf(c), [c]), keys = useMemo(() => monthKeys(c), [c]);
   const [acct, setAcct] = useSub("pnlacct", ["All", ...names]);
   const [k, setK] = useState(keys.length - 1), [sel, setSel] = useState<string | null>(null), x0 = useRef<number | null>(null);
@@ -34,7 +37,7 @@ export function PnlMonth({ c }: { c: Cal }) {
             <span key={`w${j}`} className={`num wk ${signClass(w.p)}`}>{w.p == null ? "" : `${tiny(w.p)}${w.partial ? "*" : ""}`}</span>,
           ])}
         </div>)}
-      {!mixed(c, accts) && <div className="dim tiny pm-f"><span className="up">{m.up} up</span> · <span className="dn">{m.down} down</span>{m.best && <> · best {pnl0(m.best.p)}</>}{m.worst && <> · worst {pnl0(m.worst.p)}</>}{m.spx && <> · S&P {pct(m.spx.v, true, 1)}</>}{m.partial && <> · * an account is missing</>}</div>}
+      {!mixed(c, accts) && <div className="dim tiny pm-f"><span className="up">{m.up} up</span> · <span className="dn">{m.down} down</span>{m.best && <> · best {pnl0(m.best.p)}</>}{m.worst && <> · worst {pnl0(m.worst.p)}</>}{m.spx && <> · S&P {pct(m.spx.v, true, 1)}</>}{m.partial && <> · * an account is missing</>}{!!m.weekend && <> · {pnl0(m.weekend)} dated on a weekend</>}<br />{read ? <span className={read.tone === "warn" ? "am" : ""}>{read.text}</span> : "Time of reading not known"}{c.statement && <> · IBKR's statement to {day(c.statement)}</>}</div>}
       <Sheet open={!!sel} onClose={() => setSel(null)} title={day(sel, true) ?? ""}>{sel && <DaySheet c={c} accts={accts} d={sel} />}</Sheet>
     </Card>
   );
@@ -47,7 +50,7 @@ function DaySheet({ c, accts, d }: { c: Cal; accts: string[]; d: string }) {
   return (
     <div className="col pm-d">
       <Card><div className="stats4 two">
-        <Stat k={d === c.today ? "P&L so far" : "P&L"} v={pnl(x.p)} cls={signClass(x.p)} sub={x.pct != null ? `${pct(x.pct, true, 2)} of net value` : undefined} />
+        <Stat k={d === c.live ? "P&L so far" : "P&L"} v={pnl(x.p)} cls={signClass(x.p)} sub={x.pct != null ? `${pct(x.pct, true, 2)} of net value` : undefined} />
         <Stat k="S&P 500" v={pct(x.spx, true, 2)} cls={signClass(x.spx)} />
       </div></Card>
       {x.state !== "day" && <div className="pempty">{says(x)}.</div>}

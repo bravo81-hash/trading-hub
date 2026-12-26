@@ -24,7 +24,7 @@ test("sizes read as XSP, SPX or SPY and the order carries that strike and price"
   const put = tools[0];
   assert.deepEqual([howMany({ t: put, n: 3 }, false).unit, howMany({ t: put, n: 20 }, false).unit, howMany({ t: put, n: 20 }, true).unit], ["XSP", "SPX", "SPY"]);
   assert.equal(orderText({ t: put, n: 3 }, false, "2026-12-26"), "BUY 3 XSP 19 FEB 2027 665 PUT (model about 9.00)");
-  assert.equal(orderText({ t: tools[1], n: 20 }, false, "2026-12-26"), "BUY 2 SPX 19 FEB 2027 6650 PUT (model about 90.00)\nSELL 2 SPX 19 FEB 2027 5950 PUT (model about 30.00)");
+  assert.equal(orderText({ t: tools[1], n: 20 }, false, "2026-12-26"), "BUY 2 SPX 19 FEB 2027 6650 PUT (model about 90.00)\nSELL 2 SPX 19 FEB 2027 5950 PUT (model about 30.00)\nAs ONE combo order, limit near 60.00 debit");
   assert.match(orderText({ t: tools[3], n: 2 }, false, "2026-12-26"), /^SELL 2 MES /);
   assert.deepEqual([takes({ t: put, n: 2 }), takes({ t: tools[3], n: 2 }), takes({ t: { ...put, price: -70 }, n: 2 })], [1800, 6800, 0]);
 });
@@ -44,4 +44,10 @@ test("the market behind the bad end in words", () => {
   assert.equal(say(1, -4.3), "It comes from a falling market: on average S&P down 4.3% in a week, VIX near 24.");
   assert.match(say(0, 3), /rising market/);
   assert.match(say(0.5, 0), /both sides: 50%/);
+});
+
+test("what a hedge takes counts the sold leg, and a combo that pays you is a credit", () => {
+  const back: HTool = { id: "crash", name: "Crash", say: "", legs: [leg(-1, 6700, 100), leg(2, 6000, 45)], price: -100, need: 6900, idle: 0 };
+  assert.equal(takes({ t: back, n: 2 }), 13_800);
+  assert.match(orderText({ t: back, n: 1 }, false, "2026-12-26"), /limit near 1\.00 credit$/);
 });

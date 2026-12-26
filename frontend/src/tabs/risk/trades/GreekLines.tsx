@@ -7,7 +7,7 @@ import { num } from "../../../ui/fmt";
 import type { Zoom } from "../../../ui/zoom";
 import { tok } from "./common";
 import type { TradeGraph } from "./data";
-import { askFor, atPrice, GREEKS, greekName, greekOf, greekText, idsOf, lineKey, showOf, WEIGHTED, type GreekId, type GreekLine, type LineKey, type Show } from "./greeks";
+import { askFor, atPrice, GREEKS, greekName, greekOf, greekText, idsOf, lineKey, perOf, showOf, WEIGHTED, type GreekId, type GreekLine, type LineKey, type Show } from "./greeks";
 
 export type GreekView = { show: Show; weighted: boolean };
 const KEY = "hub.greeks", WKEY = "hub.greeks.weighted", listeners = new Set<(s: GreekView) => void>();
@@ -44,7 +44,7 @@ export function useGreekLines(t: TradeGraph, want: boolean): { got: GreekData; e
 export function readAt(d: GreekData, x: number): [string, string][] {
   const l = d?.lines[0];
   if (!d || !l) return [];
-  return ([["Delta", "delta"], ["Vega", "vega"], ["Gamma", "gamma"], ["Wtd vega", "wvega"], ["Theta", "theta"], ["Vanna", "wvanna"]] as [string, LineKey][]).flatMap(([k, id]) => { const v = l[id] && atPrice(d.levels, l[id], x); return v == null ? [] : [[k, greekText(v)] as [string, string]]; });
+  return ([["Delta", "delta"], ["Vega", "vega"], ["Gamma", "gamma"], ["W vega", "wvega"], ["Theta", "theta"], ["W vanna", "wvanna"]] as [string, LineKey][]).flatMap(([k, id]) => { const v = l[id] && atPrice(d.levels, l[id], x); return v == null ? [] : [[k, greekText(v)] as [string, string]]; });
 }
 
 /** `names`: the graph's own lines with their colours; one he has hidden above is hidden here too. `stack`: one under the other, each lined up with the graph. */
@@ -54,7 +54,7 @@ export function GreekLines({ spot, view, got, err, zoom, names, stack = false, r
 }
 
 function Strip({ id, weighted, got, err, spot, zoom, names, small, right, stack }: { id: GreekId; weighted: boolean; got: GreekData; err: string | null; spot: number; zoom: Zoom; names: { label: string; color: string; on: boolean }[]; small: boolean; right: number; stack: boolean }) {
-  const g = greekOf(id), line = lineKey(id, weighted), name = greekName(id, weighted), raw = line === "wvega", per = weighted && g.w ? g.per.replace("volatility point", "point of 30-day volatility") : g.per, key = names.map((n) => `${n.label}${n.on}`).join();
+  const g = greekOf(id), line = lineKey(id, weighted), name = greekName(id, weighted), raw = line === "wvega", per = perOf(id, weighted), key = names.map((n) => `${n.label}${n.on}`).join();
   const now = got && atPrice(got.levels, got.lines[0]?.[line] ?? [], spot);
   const option = useMemo<echarts.EChartsOption>(() => ({
     animation: false, grid: { left: small ? 40 : 56, right: small ? 14 : right, top: small ? 17 : 6, bottom: small ? 18 : 4 },

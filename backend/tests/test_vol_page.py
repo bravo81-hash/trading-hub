@@ -94,6 +94,25 @@ def test_recorded_days_are_worked_out_again_once_from_their_own_quotes(store):
 
 
 # ------------------------------------------------------------------ the days only options-desk had
+def test_an_older_day_is_worked_out_again_too(store):
+    """The outside review said only the newest day's 45-day figure is put right. Every recorded day's is."""
+    days = sessions(date(2026, 12, 23), 3)
+    for d in days:
+        record(store, d, bare=(49,))
+    store.write("UPDATE tenor_daily SET atm_iv=0.3")
+    store.write("UPDATE quotes SET fwd=7000.0 WHERE dte=49")
+    assert surface.refit_once(store) == 3
+    got = store.query("SELECT date, atm_iv FROM tenor_daily WHERE tenor=45 ORDER BY date")
+    assert [r["date"] for r in got] == [d.isoformat() for d in days] and all(r["atm_iv"] == pytest.approx(.15, abs=.002) for r in got)
+
+
+def test_a_one_sided_quote_gives_no_forward():
+    pair = lambda k, bid_c: [{"dte": 23, "strike": k, "right": "P", "bid": 50.0, "ask": 51.0, "mid": 50.5}, {"strike": k, "right": "C", "bid": bid_c, "ask": 90.0, "mid": 45.0 if not bid_c else 85.0}]  # noqa: E731
+    e = "20270115"
+    good, mixed = surface.forwards({e: pair(7000.0, 80.0)}, 7000.0), surface.forwards({e: pair(7000.0, 80.0) + pair(7005.0, 0.0)}, 7004.0)
+    assert good[e] != 7000.0 and mixed[e] == good[e]
+
+
 def test_old_days_come_in_once_and_never_over_the_hubs_own(store, tmp_path):
     home = tmp_path / "home" / "options-desk" / "data"
     home.mkdir(parents=True)
@@ -156,6 +175,9 @@ def test_the_phone_gets_the_page(store):
 
 
 # ------------------------------------------------------------------ F49 after a scare
+EVE = datetime(2026, 12, 23, 15, 5, tzinfo=clock.ET)
+
+
 class Vix:
     def __init__(self, closes):
         self.s = pd.Series(closes, index=pd.bdate_range(end="2026-12-23", periods=len(closes)))
@@ -165,25 +187,32 @@ class Vix:
 
 
 def test_scare_warning_is_amber_near_the_high_and_never_a_gate():
-    g = board.scare_gate(Vix([18.0] * 40 + [30.0] + [22.0] * 30), {"vix": 24.0})
+    g = board.scare_gate(Vix([18.0] * 40 + [30.0] + [22.0] * 30), {"vix": 24.0}, EVE)
     assert g["warn"] and g["ok"] is None and g["value"] == .8 and "80% of its high of 30.0" in g["text"] and "21.0" in g["text"]
-    calm = board.scare_gate(Vix([18.0] * 40 + [30.0] + [22.0] * 30), {"vix": 20.9})
+    calm = board.scare_gate(Vix([18.0] * 40 + [30.0] + [22.0] * 30), {"vix": 20.9}, EVE)
     assert not calm["warn"] and calm["value"] == .7                                      # 69.7%: under the line
-    assert board.scare_gate(Vix([18.0] * 40 + [30.0] + [22.0] * 30), {"vix": 21.0})["warn"]
-    top = board.scare_gate(Vix([18.0] * 70), {"vix": 25.0})
+    assert board.scare_gate(Vix([18.0] * 40 + [30.0] + [22.0] * 30), {"vix": 21.0}, EVE)["warn"]
+    top = board.scare_gate(Vix([18.0] * 70), {"vix": 25.0}, EVE)
     assert top["warn"] and "highest in 60 sessions" in top["text"]
-    old = board.scare_gate(Vix([40.0] + [18.0] * 60 + [15.0] * 10), {"vix": 12.0})
+    old = board.scare_gate(Vix([40.0] + [18.0] * 60 + [15.0] * 10), {"vix": 12.0}, EVE)
     assert not old["warn"] and "18.0" in old["text"]                                     # the 40 is more than 60 sessions back
 
 
 def test_scare_warning_says_when_it_cannot_tell():
-    g = board.scare_gate(Vix([18.0] * 30), {"vix": 20.0})
+    g = board.scare_gate(Vix([18.0] * 30), {"vix": 20.0}, EVE)
     assert g["value"] is None and not g["warn"] and "only 30 VIX closes" in g["rule"]
     assert not board._not_known(g) and board._not_known({"ok": None, "warn": False})
 
 
+def test_scare_warning_does_not_judge_from_old_closes():
+    old = board.scare_gate(Vix([18.0] * 70), {"vix": 18.0}, datetime(2027, 1, 8, 15, 5, tzinfo=clock.ET))
+    assert old["value"] is None and not old["warn"] and "23 Dec" in old["rule"]
+    top = board.scare_gate(Vix([20.0] * 70), {"vix": 40.0}, EVE)
+    assert top["clears"] == 14.0                                                          # from the stored high, not from a price that is still moving
+
+
 def test_scare_warning_leaves_score_and_size_alone_and_reaches_stage():
-    scare = board.scare_gate(Vix([30.0] * 60), {"vix": 29.0})
+    scare = board.scare_gate(Vix([30.0] * 60), {"vix": 29.0}, EVE)
     row = {"family": "f49", "group": "f49", "sym": "SPX", "strikes": "1/2/3", "score": 60, "blocked": False, "id": "x", "gates": [{"name": "quoted", "ok": True}, scare]}
     pick = next(p for p in board.picks([row]) if p["group"] == "f49")
     assert pick["tone"] == "a" and "near its scare high" in pick["verdict"] and pick["score"] == 60

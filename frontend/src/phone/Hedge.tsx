@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { book, byName, checks, cover, inView, needs, placeOf, sizeFor, TOOL, toolsFor, unit, withHedge, type Exposure, type Tool } from "../tabs/risk/trades/hedge";
 import { navOf, signed } from "../tabs/risk/trades/stressSum";
 import { day, num, pct, pnl0, signClass } from "../ui/fmt";
-import { emptyText } from "./asof";
+import { emptyText, readOf } from "./asof";
 import { Chart, css } from "./chart";
 import type { J } from "./data";
 import { Card, Chip, MISSING, Paged, Pills, Stat } from "./ui";
@@ -19,7 +19,7 @@ export function Hedge({ d, wide }: { d: J; wide: boolean }) {
   const J = (m: number) => ok!.moves.indexOf(m), long = ok ? b.slope[J(at)] >= 0 : true, place = ok ? placeOf(ok.accounts, acct) : null, tools = toolsFor(place, long), t = tool && tools.includes(tool) ? tool : tools[0];
   const u = ok ? unit(ok, t, long) : null, key = `${acct}|${t}|${at}|${long}`, n = !ok ? 0 : typed?.key === key ? typed.n : sizeFor(b.slope[J(at)], u, J(at), 0.5);
   const after = withHedge(b, u, n);
-  const warn = ok ? checks(ok, acct, t, n, long) : [], stop = warn.some((w) => w.stop), need = ok && u && n ? needs(ok, t, u, n, long) : 0, over = place?.excess == null || need > place.excess;
+  const warn = ok ? checks(ok, acct, t, n, long) : [], when = readOf(d, "risk/exposure"), stale = when?.tone === "warn", stop = stale || warn.some((w) => w.stop), need = ok && u && n ? needs(ok, t, u, n, long) : 0, over = place?.excess == null || need > place.excess;
   const option = useMemo(() => {
     if (!ok) return {};
     const line = (name: string, ys: number[], c: string, o: number) => ({ name, type: "line", data: ok.moves.map((m, i) => [m, 100 * ys[i]]), itemStyle: { color: css(c) }, lineStyle: { color: css(c), width: 2.2 }, areaStyle: { color: css(c), opacity: o } });
@@ -37,7 +37,7 @@ export function Hedge({ d, wide }: { d: J; wide: boolean }) {
   const size = (
     <Card title={`Hedge in ${place?.id ?? MISSING}`} right={<Pills small value={String(at)} on={(v) => { setAt(Number(v)); setTyped(null); }} options={[0, -5, -10].map((m) => ({ id: String(m), label: m ? signed(m, "%") : "Now" }))} />} className="phg">
       <Pills small value={t} on={(v) => { setTool(v); setTyped(null); }} options={tools.map((k) => ({ id: k, label: TOOL[k].label }))} />
-      {stop ? <div className="phg-q bad"><b>Check the size on the PC.</b> {warn[0].text}.</div> : u ? <><div className="phg-n num"><b>{num(n)}</b><span>{long ? (t === "PUT" || t === "SH" ? "bought" : "sold") : "bought"}{n > 0 && <em className={over ? "dn" : ""}>{usd(need)} of {place?.excess == null ? MISSING : usd(place.excess)}</em>}</span><input type="range" min={0} max={most} step={1} value={n} aria-label="Size of the hedge" onChange={(e) => setTyped({ n: Number(e.target.value), key })} /></div>
+      {stop ? <div className="phg-q bad"><b>Check the size on the PC.</b> {stale ? `The positions here are old (${when!.text.replace(/^Old: /, "")}), so a size would be wrong` : warn[0].text}.</div> : u ? <><div className="phg-n num"><b>{num(n)}</b><span>{long ? (t === "PUT" || t === "SH" ? "bought" : "sold") : "bought"}{n > 0 && <em className={over ? "dn" : ""}>{usd(need)} of {place?.excess == null ? MISSING : usd(place.excess)}</em>}</span><input type="range" min={0} max={most} step={1} value={n} aria-label="Size of the hedge" onChange={(e) => setTyped({ n: Number(e.target.value), key })} /></div>
         <div className="phg-c num">{[0, -5, -10].map((m) => { const k = cover(b.slope[J(m)], u, n, J(m)); return <span key={m}>{m ? signed(m, "%") : "Now"} <b>{k == null ? MISSING : pct(100 * k, false, 0)}</b></span>; })}<span>at −10% <b className={signClass(after.pnl[J(-10)])}>{pnl0(after.pnl[J(-10)])}</b></span></div></>
         : <div className="dim tiny">Can't price this one: {t === "PUT" ? ok.put_why : "no S&P price yet"}.</div>}
       {!stop && warn.length > 0 && <button className="phg-q" onClick={() => setLow("check")}>{warn[0].text}{warn.length > 1 ? ` · ${warn.length - 1} more` : ""}</button>}

@@ -35,6 +35,8 @@ export function PnlCalendar({ c, accounts, bar }: { c: Cal; accounts: string[]; 
           {i < keys.length - 1 && <button className="btn" onClick={() => setKey(keys[keys.length - 1])}>This month</button>}
           <b className={`pc-tot num ${signClass(m.p)}`}>{pnl0(m.p) ?? DASH}</b><span className={`num ${signClass(m.p)}`}>{pct(m.pct, true, 2)}</span>
           {(m.partial || m.missing > 0) && <span className="warnc" title={m.partial ? "On days marked * an account has no reading, so it is left out of the sum" : "Its P&L is in the next captured day"}>{m.partial ? "* an account is missing on some days" : `${m.missing} day${m.missing > 1 ? "s" : ""} not captured`}</span>}
+          {!!m.weekend && <span className="muted">{pnl0(m.weekend)} of it dated on a weekend</span>}
+          {c.statement && <span className="muted" title="Days after it are the hub's own readings around the close. They move a little when IBKR's statement comes in.">{`${key}-31` > c.statement ? `IBKR's statement to ${day(c.statement)}` : "From IBKR's statement"}</span>}
         </div>
         <div className="pc-g" role="grid" aria-label={`Daily P&L, ${name(key)}`} style={{ gridTemplateRows: `auto repeat(${m.weeks.length}, minmax(0, 1fr))` }}>
           {["Mon", "Tue", "Wed", "Thu", "Fri", "Week"].map((x) => <span key={x} className="pc-w">{x}</span>)}
@@ -46,7 +48,7 @@ export function PnlCalendar({ c, accounts, bar }: { c: Cal; accounts: string[]; 
       </div>
       <div className="pc-r">
         <div className="tiles compact">
-          <Tile label="Up / down" value={m.up + m.down ? `${m.up} / ${m.down}` : null} why="no day with a figure" sub="days" />
+          <Tile label="Up / down" value={m.up + m.down ? `${m.up} / ${m.down}` : null} why="no day with a figure" sub={c.live?.slice(0, 7) === key ? "days, without today" : "days"} />
           <Tile label="S&P 500" info="The index's own change over the month's days, up to the last close the hub has. Not compared with your risk." value={pct(m.spx?.v, true, 2)} why="a close is missing" valueClass={signClass(m.spx?.v)} sub={m.spx ? `to ${day(m.spx.to)}` : undefined} />
           <Tile label="Best day" value={pnl0(m.best?.p)} why="no up day" valueClass="up" sub={m.best ? day(m.best.d) : undefined} />
           <Tile label="Worst day" value={pnl0(m.worst?.p)} why="no down day" valueClass="dn" sub={m.worst ? day(m.worst.d) : undefined} />
@@ -84,7 +86,7 @@ function DayPanel({ c, accounts, d }: { c: Cal; accounts: string[]; d: string | 
   );
   return (
     <div className="panel pc-d">
-      <div className="ph"><h3>{day(d, true)}{d === c.today ? " · so far" : ""}</h3><b className={`num pc-tot ${signClass(x.p)}`}>{pnl(x.p) ?? DASH}{x.pct != null && <small> {pct(x.pct, true, 2)}</small>}</b></div>
+      <div className="ph"><h3>{day(d, true)}{d === c.live ? " · so far" : ""}</h3><b className={`num pc-tot ${signClass(x.p)}`}>{pnl(x.p) ?? DASH}{x.pct != null && <small> {pct(x.pct, true, 2)}</small>}</b></div>
       {x.state !== "day" && <p className="muted">{x.state === "future" ? "Still to come." : `${says(x)}.`}</p>}
       {x.since && <p className="warnc">Covers every session after {day(x.since)}: the ones in between were not captured.</p>}
       {x.partial.length > 0 && <p className="warnc">No figure for {x.partial.join(", ")}: left out of the sum.</p>}

@@ -10,7 +10,7 @@ export const PAGE_VIEWS: Record<string, string[]> = {
   "today/check": ["risk", "risk/book"],
   "book/trades": ["risk/trades", "risk/plans", "plan", "plan/odds", "story/open", "exits"],
   "book/greeks": ["risk"],
-  "book/whatif": ["risk/book", "risk/book?days=7", "risk/stress", "risk/stress/past", "risk/exposure"],
+  "book/whatif": ["risk/book", "risk/book?days=7", "risk/stress", "risk/stress/past", "risk/exposure", "risk/outcomes", "risk/hedges"],
   "book/limits": ["risk/limits"],
   "book/stocks": ["stocks/held-plans"],
 };
@@ -21,7 +21,7 @@ const OTHER_VIEWS: Record<string, string[]> = {
 };
 const VIEW_NAME: Record<string, string> = {
   pnl: "today's P&L", risk: "Greeks and margin", "risk/trades": "open trades", "risk/plans": "exit plans", "risk/capital": "capital use", "risk/book": "the what-if",
-  "risk/book?days=7": "the 7-day what-if", "stocks/held-plans": "held stocks", plan: "whole plans", "plan/odds": "chance of target", "story/open": "trade stories", ahead: "ideas", exits: "orders in TWS", "risk/exposure": "your exposure", "risk/stress": "the stress test", "risk/stress/past": "past market days",
+  "risk/book?days=7": "the 7-day what-if", "stocks/held-plans": "held stocks", plan: "whole plans", "plan/odds": "chance of target", "story/open": "trade stories", ahead: "ideas", exits: "orders in TWS", "risk/exposure": "your exposure", "risk/outcomes": "likely results", "risk/hedges": "the hedge finder", "risk/stress": "the stress test", "risk/stress/past": "past market days",
   "risk/limits": "limits", decision: "the verdict", "session/check": "the checks",
   "desk/heads": "events", "index/pick": "Index candidates", "stocks/ideas": "stock ideas", "stocks/falling": "the falling-market tools", "stocks/bounce?live=false": "the index dips", "market/regime": "the market regime", "market/term": "the VIX curve", "market/smile?symbol=SPX": "SPX volatility by strike", "market/smile?symbol=RUT": "RUT volatility by strike",
   strategies: "the strategies", "stocks/leaders": "the Leaders list", "review/journal": "the journal",
@@ -121,6 +121,12 @@ export function reading(at: string, d: J, now: number): Part {
   }
   if (t.day > s.day || (t.day === s.day && t.min >= CLOSE - 30)) return { text: `${wd(s.day)}'s close`, tone: "ok" };
   return old;
+}
+
+/** How old the reading behind one view is; null when the copy doesn't say. */
+export function readOf(d: J, view: string, now = Date.now()): Part | null {
+  const at = d?.read_at?.[view] ?? ((d?.kept?.views ?? []).includes(view) ? d.kept.at : null);
+  return at && !Number.isNaN(Date.parse(at)) ? reading(at, d, now) : null;
 }
 
 /** "Tue 22", and "15 Dec" once a week has passed: "Tue 15" alone read as this week's (third review, 23 Dec 2026). */

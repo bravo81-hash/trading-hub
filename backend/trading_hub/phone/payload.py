@@ -133,21 +133,23 @@ def _pnl(raw):
         ac = m.get("acct") or {}
         months.append({"key": m.get("key"), "acct": {n: pick(ac.get(n), "pnl", "pct", "end_nav") for n in names if ac.get(n)}})
     return {"session": t.get("session"), "in_session": t.get("in_session"), "captured_at": t.get("captured_at"),
-            "accounts": accts, "names": names, "days": days[-130:], "weeks": weeks, "months": months, "calendar": _pnl_calendar(p.get("calendar"))}
+            "accounts": accts, "names": names, "days": days[-130:], "weeks": weeks, "months": months, "calendar": _pnl_calendar(p.get("calendar"), t.get("captured_at"))}
 
 
-def _pnl_calendar(c: Any) -> dict | None:
+def _pnl_calendar(c: Any, at: str | None = None) -> dict | None:
     """The PC's P&L calendar: the last 13 months, the eight biggest tickers a day. None = this PC's hub doesn't have it yet."""
     if not isinstance(c, dict) or not isinstance(c.get("days"), list):
         return None
     days = []
-    for x in c["days"][-275:]:
+    last = (c.get("today") or (c["days"][-1]["d"] if c["days"] else ""))[:7]
+    lo = f"{int(last[:4]) - 1}{last[4:]}" if last else ""        # whole months only: a month cut in the middle adds up to something else than on the PC
+    for x in (x for x in c["days"] if x["d"][:7] >= lo):
         r = {"d": x.get("d"), "spx": rnd(x.get("spx")), "a": {n: {k: rnd(v) if k != "s" else v for k, v in v0.items() if v is not None} for n, v0 in (x.get("a") or {}).items()}}
         if x.get("t"):
             r["t"] = {n: [[s, rnd(v)] for s, v in rows[:8]] for n, rows in x["t"].items()}
         days.append(r)
-    lo = days[0]["d"][:7] if days else ""
-    return {"today": c.get("today"), "currency": c.get("currency") or {}, "closed": [d for d in c.get("closed") or [] if d[:7] >= lo], "days": days}
+    return {"today": c.get("today"), "currency": c.get("currency") or {}, "closed": [d for d in c.get("closed") or [] if d[:7] >= lo], "days": days,
+            "live": c.get("live"), "statement": c.get("statement"), "at": at}
 
 
 def _risk(raw):
@@ -548,7 +550,7 @@ def _outcomes(raw):
         return {**pick(x, "status", "span", "n", "from", "to", "vix", "beta_guessed"), "views": {a: {**pick(v, *keys), "hist": v.get("hist"), "by": v.get("by"), "parts": pick(v.get("parts"), "price", "time", "vol"), "market": pick(v.get("market"), "move", "vix", "down")}
                                                                                       for a, v in (x.get("views") or {}).items()}}
     return {"week": one(week), "month": one(ok(raw, "risk/outcomes?span=month")), "navs": pick(week, "navs").get("navs") or {},
-            "items": [pick(i, "id", "name", "account", "underlying", "strategy", "soft") for i in week.get("items") or []], "skipped": [pick(s, "name", "account", "why") for s in week.get("skipped") or []]}
+            "items": [pick(i, "id", "name", "account", "underlying", "strategy", "soft", "ends") for i in week.get("items") or []], "skipped": [pick(s, "name", "account", "why") for s in week.get("skipped") or []]}
 
 
 def _hedges(raw):
@@ -556,8 +558,8 @@ def _hedges(raw):
     x = ok(raw, "risk/hedges")
     if x.get("status") != "ok":
         return {"status": "missing", "why": x.get("why")}
-    return {**pick(x, "status", "span", "n", "iv_day", "spx"), "moves": x.get("moves"), "tools": [{**pick(t, "id", "name", "say", "why", "iv_expiry", "price", "idle", "margin"), **({"legs": t["legs"]} if t.get("legs") else {}), "curve": t.get("curve")} for t in x.get("tools") or []],
-            "accounts": {a: {**pick(v, "place", "smsf", "bad", "mid", "theta", "nav", "excess", "budget", "down"), "curve": v.get("curve"), "sizes": v.get("sizes")} for a, v in (x.get("accounts") or {}).items()},
+    return {**pick(x, "status", "span", "n", "iv_day", "spx", "soft", "beta_guessed"), "moves": x.get("moves"), "tools": [{**pick(t, "id", "name", "say", "why", "iv_expiry", "price", "idle", "margin", "need"), **({"legs": t["legs"]} if t.get("legs") else {}), "curve": t.get("curve")} for t in x.get("tools") or []],
+            "accounts": {a: {**pick(v, "place", "smsf", "bad", "mid", "theta", "nav", "excess", "budget", "down", "full", "tight"), "curve": v.get("curve"), "sizes": v.get("sizes")} for a, v in (x.get("accounts") or {}).items()},
             "skipped": [pick(s, "name", "account", "why") for s in x.get("skipped") or []]}
 
 

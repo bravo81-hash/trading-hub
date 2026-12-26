@@ -34,6 +34,7 @@ test("the headline", () => {
   const usd = (v: number) => `$${v}`;
   assert.equal(headline([], usd), "No closed trades here.");
   assert.equal(headline([t({ kept: -0.02 })], usd), "The middle trade kept none of the most it could have made.");
-  assert.equal(headline([1, 2, 3].map(() => t({ stay: 40 })), usd), "Half the trades kept at least 50% of the most they could have made. Closing 3 trades before expiry made $180 more than holding them to the end would have.");
+  assert.equal(headline([1, 2, 3].map(() => t({ stay: 40 })), usd), "Half the trades kept at least 50% of the most they could have made.");      // three trades say nothing about holding on
+  assert.equal(headline([1, 2, 3, 4, 5, 6, 7, 8].map(() => t({ stay: 40 })), usd), "Half the trades kept at least 50% of the most they could have made. Closing 8 trades before expiry made $480 more than holding them to the end would have.");
   assert.equal(headline([t({ kept: null })], usd), "Too little is known about these trades to measure.");
 });
