@@ -101,3 +101,7 @@ Update the row when he decides; don't add a second one.
 | F49 warns when VIX is 70% or more of its 60-session high, and never blocks | 27 Dec 2026 | **Accepted** 27 Dec 2026 | Model prices, one of nine readings tried. The size stays his choice |
 | The volatility page opens on "By strike & skew"; the VIX curve and the recorder are its second tab | 27 Dec 2026 | Pending | |
 | Recorded volatilities hit by BUG-137 are worked out again; the recorded bids and asks stay as they are | 27 Dec 2026 | Pending | 68 of the hub's own expiries. Can be done again from the quotes at any time |
+| Likely results come from every past move since 1990, sized to today's VIX, not from the last few years as they were | 27 Dec 2026 | Pending. Tested on the S&P alone | Sized, the 1 in 20 line was passed on 5% to 9% of days, weeks and months, calm or wild. As it was: 1% to 13% |
+| The hedge finder starts at a cost of a quarter of what time earns the book a day, never over 5% of net value a year | 27 Dec 2026 | Pending. Judgement, not tested | He drags it to any amount |
+| The hedges that cost nothing a day (MES, SH) are shown at the size that helps as much as the best paid one | 27 Dec 2026 | Pending | Listed apart, with "they lose the other way" |
+| "Closed early" is a share of the time to expiry (25, 50 or 75%), never a share of the profit | 27 Dec 2026 | Pending | By profit it would only pick out the trades that went well |

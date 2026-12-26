@@ -43,12 +43,14 @@ export const AREAS: Area[] = [
     { id: "risk", label: "Risk", views: [
       v("risk/book", "Whole book", "Total Greeks and assignment risk per account, from IBKR.", ["positions", "greeks"]),
       v("risk/exposure", "Exposure & hedge", "How long or short you are as the S&P moves, and the ES, MES or SPY that would balance it.", TRADES, ["market"]),
+      v("risk/hedges", "Hedge finder", "Puts, put spreads and futures side by side: how much smaller each makes a bad month, and what it costs a day.", TRADES, ["market"]),
       v("risk/greeks", "By ticker", "Which names carry the delta, theta and vega.", ["positions", "greeks"]),
       v("risk/expiry", "Expiries", "What expires when, and which short legs need care.", ["positions", "greeks"]),
       v("risk/margin", "Margin", "Net value, margin used and cash per account.", ["greeks"]),
       v("risk/concentration", "Concentration", "How much of the book sits in one name or theme.", ["positions", "marks"]),
     ] },
     { id: "whatif", label: "What if", views: [
+      v("risk/outcomes", "Likely results", "What the whole book could make or lose in a day, a week or a month, and which trades cause the bad end.", TRADES, ["market"]),
       v("risk/bookmove", "Market moves", "What the whole book makes or loses if the market moves.", TRADES),
       v("risk/gap", "Overnight gap", "The same for a gap before you can act.", TRADES),
       v("risk/stress", "Stress test", "The whole book at each market move and volatility change, and every past market day replayed on it.", TRADES, ["market"]),
@@ -115,6 +117,7 @@ export const AREAS: Area[] = [
       v("review/journal", "Journal", "Closed trades and the lesson from each."),
       v("review/replay", "Trade replay", "One trade day by day: what you did, how it stood and why it made or lost money.", ["marks"]),
       v("review/why", "Why it won or lost", "Every result split into time, price move, volatility and costs.", ["marks"]),
+      v("review/closing", "How you close", "How much of its best result each trade kept, and what holding on would have made.", ["marks"]),
       v("review/track", "Track records", "What the hub's stock calls and option cards did afterwards."),
       v("review/signals", "Signal log", "What the hub suggested, what you were filled at, and how both ended."),
       v("review/scoreboard", "Scoreboard", "Did you follow the rules?"),

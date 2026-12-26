@@ -11,7 +11,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query
 
 from trading_hub import state
 from trading_hub.core import security
-from trading_hub.risk import badday, capital, exposure, feed, gap, graph, greeklines, inputs, ivratio, limits, plans, stress
+from trading_hub.risk import badday, capital, exposure, feed, gap, graph, greeklines, hedgefind, inputs, ivratio, limits, outcomes, plans, stress
 from trading_hub.risk.model import ok
 
 router = APIRouter(prefix="/api/risk", tags=["risk"])
@@ -191,6 +191,32 @@ def get_stress_past(span: str = Query("day", pattern="^(day|week)$"), account: s
     spx, vix, rut = ({str(d)[:10]: float(v) for d, v in series(s).items() if v == v} for s in ("SPX", "VIX", "RUT"))
     trades, held = stress.whole(data)
     return {**stress.past(trades, _now(data), spx, vix, rut, _betas(st, data), _account(account), span, data.get("margins"), held), **_meta(st, data)}
+
+
+def _history(st) -> list[dict[str, float]]:
+    """Every daily close the hub has of SPX, VIX and RUT."""
+    from trading_hub.review import service as RS  # noqa: N812
+    from trading_hub.review import store as review_store
+    series = RS.series_from(review_store.from_state(st))
+    return [{str(d)[:10]: float(v) for d, v in series(s).items() if v == v} for s in ("SPX", "VIX", "RUT")]
+
+
+@router.get("/outcomes")
+def get_outcomes(span: str = Query("week", pattern="^(day|week|month)$")) -> dict:
+    """C22: the spread of results of the whole book over a day, a week or a month, and what each holding does to the bad end."""
+    st, data = _inputs()
+    if not data:
+        return _missing(st)
+    return {**outcomes.build(data, _now(data), *_history(st), _betas(st, data), span), **_meta(st, data)}
+
+
+@router.get("/hedges")
+def get_hedges(span: str = Query("month", pattern="^(day|week|month)$")) -> dict:
+    """C23: puts, put spreads and futures tried on those same cases, at every size: what each costs a day and how much smaller the bad end gets."""
+    st, data = _inputs()
+    if not data:
+        return _missing(st)
+    return {**hedgefind.build(data, _now(data), *_history(st), _betas(st, data), span, feed.smile_day(st, "SPX")), **_meta(st, data)}
 
 
 @router.get("/plans")

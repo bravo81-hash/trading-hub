@@ -22,6 +22,12 @@ def get_open(demo: bool = False) -> dict:
     return jsonable(service.open_ones(state.get(), demo))
 
 
+@router.get("/closing")
+def get_closing(demo: bool = False) -> dict:
+    """I10: every closed trade against the most it could have made, and against holding on to its expiry."""
+    return jsonable(service.closing(state.get(), demo))
+
+
 @router.get("/one")
 def get_one(key: str | None = Query(None, max_length=160), id: str | None = Query(None, max_length=160), demo: bool = False) -> dict:
     """One trade by ONE's key, or an open one by its id on Book > Manage."""

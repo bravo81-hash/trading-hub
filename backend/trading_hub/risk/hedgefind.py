@@ -1,0 +1,156 @@
+"""C23 hedge finder (27 Dec 2026, an idea from Optiverse, Bhavik: "Yes"): puts and put spreads side by side, each tried on the very cases of
+C22 likely results. For every size: what it costs a day while nothing happens, and how much smaller the bad end (the average of the worst
+twentieth of the cases) gets. The page picks the size that fits the money he wants to spend.
+
+- Prices are the model's, at the volatility the recorded SPX options have at that strike. Never a quote: he looks at the bid and ask in TWS.
+- One tenth of an SPX option is one XSP (or SPY) option, so sizes run from one XSP upwards. All strikes sit on 50 SPX points: XSP and SPY list them.
+- A book that fears a rise gets calls instead: whatever makes its bad end smaller is offered, the rest is not.
+- MES futures and SH shares stand beside the options. They cost nothing a day but lose as much in a rise as they gain in a fall.
+- The SMSF is a cash account at IBKR (C19): bought SPY puts and SH only, nothing sold.
+Read-only: the page writes the order as text; nothing here can stage or send one.
+"""
+from __future__ import annotations
+
+import math
+from datetime import date, datetime, timedelta
+
+import numpy as np
+
+from trading_hub.core import calendar as nyse
+from trading_hub.core import clock, smsf
+from trading_hub.tradeplan.odds import _cdf
+
+from . import exposure, outcomes, stress
+from .limits import navs_usd
+from .model import normalise, ok
+
+NEAR, FAR = (45, 100, 60), (110, 200, 150)      # days to the monthly expiry: from, to, best
+IV_NEAR = 15                                    # days between it and the recorded expiry its volatility comes from
+IDLE = 30                                       # days the cost is averaged over: what is lost if the market stands still that long
+CRASH_DELTA = 0.025
+LOTS = (*range(1, 10), *range(10, 201, 10))     # in XSP; from ten up in whole SPX
+FUTURES, FUND = range(1, 41), range(1, 101)     # MES, and $1,000 of SH
+BUDGET, BUDGET_YEAR = 0.25, 0.05                # the starting budget: a quarter of what time earns the book a day, never over 5% of net value a year. Judgement
+#        id        name              from   legs: (how many, share of the index)          what it is
+KINDS = (("put", "Put 5% under", NEAR, ((1, .95),), "Pays from a fall of 5% on. The dearest."),
+         ("far", "Put 10% under", NEAR, ((1, .90),), "Cheaper, but the first 10% of a fall is yours."),
+         ("spread", "Put spread 5% to 15%", NEAR, ((1, .95), (-1, .85)), "The sold put pays part of it. Its help ends 15% down."),
+         ("ratio", "Sell one, buy two", NEAR, ((-1, .96), (2, .90)), "Costs little or nothing, helps only in a big fall, and loses most in a slow one to its lower strike."),
+         ("crash", "Crash puts", FAR, ((1, None),), "Far under the market and months out: small change until something breaks."),
+         ("call", "Call 3% over", NEAR, ((1, 1.03),), "For a book that fears a rise: pays from a gain of 3% on."),
+         ("callspread", "Call spread 3% to 8%", NEAR, ((1, 1.03), (-1, 1.08)), "The sold call pays part of it. Its help ends 8% up."))
+SAFE = ("put", "far", "crash", "call")          # nothing sold
+
+
+def _smile(smiles: dict, exp: date) -> tuple[str, np.ndarray, np.ndarray] | None:
+    fit = sorted((abs((date(int(e[:4]), int(e[4:6]), int(e[6:8])) - exp).days), e) for e in smiles)
+    if not fit or fit[0][0] > IV_NEAR:
+        return None
+    ks, ivs = (np.array(x, float) for x in smiles[fit[0][1]])
+    return fit[0][1], ks, ivs
+
+
+def _expiry(today: date, window: tuple[int, int, int]) -> date:
+    """A standard monthly, which SPX, XSP and SPY all list."""
+    lo, hi, best = window
+    months = {nyse.monthly_settlement(d.year, d.month) for d in (today + timedelta(days=n) for n in range(lo, hi + 1))}
+    return min((d for d in months if lo <= (d - today).days <= hi), key=lambda d: (abs((d - today).days - best), -d.toordinal()))
+
+
+def _legs(kind: tuple, spx: float, smiles: dict, today: date) -> tuple[list[dict] | None, str | None, str | None]:
+    """(legs of one SPX lot, the recorded expiry their volatility is from, why there is none)."""
+    _id, _name, window, parts, _say = kind
+    exp = _expiry(today, window)
+    got = _smile(smiles, exp)
+    if got is None:
+        return None, None, f"no recorded SPX option prices about {window[2]} days out"
+    e, ks, ivs = got
+    legs = []
+    for n, share in parts:
+        if share is None:
+            t = (exp - today).days / 365
+            strikes = np.arange(math.ceil(ks.min() / 50) * 50, 0.95 * spx, 50.0)
+            if not len(strikes):
+                return None, None, "the recorded SPX options don't reach that far down"
+            sd = np.interp(strikes, ks, ivs) * math.sqrt(t)
+            delta = 1 - _cdf(np.log(spx / strikes) / sd + sd / 2)
+            if delta[0] > 2 * CRASH_DELTA:
+                return None, None, "the recorded SPX options don't reach that far down"
+            k = float(strikes[int(np.argmin(np.abs(delta - CRASH_DELTA)))])
+        else:
+            k = 50.0 * round(share * spx / 50)
+        if not ks.min() <= k <= ks.max():
+            return None, None, f"the recorded SPX options don't reach {k:,.0f}"
+        legs.append({"qty": n, "strike": k, "right": "C" if share and share > 1 else "P", "expiry": exp.isoformat(), "root": "SPXW", "open_price": 0.0, "mark": {"mid": None, "iv": float(np.interp(k, ks, ivs))}})
+    return legs, f"{e[:4]}-{e[4:6]}-{e[6:8]}", None
+
+
+def _tools(data: dict, now: datetime, c: outcomes.Cases, iv_day: str | None) -> list[dict]:
+    """Each hedge with the result of ONE unit (a tenth of an SPX lot, one MES, $1,000 of SH) in every case."""
+    spx, today = data.get("spx") if ok(data.get("spx")) else None, clock.us_date(now)
+    smiles = (data.get("smiles") or {}).get("SPX") or {}
+    old = iv_day and nyse.trading_days_between(date.fromisoformat(iv_day), today) > exposure.IV_OLD
+    out: list[dict] = []
+    for kind in KINDS:
+        row = {"id": kind[0], "name": kind[1], "say": kind[4]}
+        if not spx:
+            legs, src, why = None, None, "no SPX price"
+        elif old:
+            legs, src, why = None, None, f"the recorded SPX option prices are from {iv_day}: refresh them first"
+        else:
+            legs, src, why = _legs(kind, spx, smiles, today)
+        if legs is None:
+            out.append({**row, "why": why})
+            continue
+        b = stress.Book([normalise({"id": kind[0], "name": kind[1], "account": "x", "underlying": "SPX", "spot": spx, "legs": legs})], now)
+        idle = -float(b.change(np.zeros(1), days=IDLE).sum()) / IDLE / 10
+        out.append({**row, "legs": [{"qty": lg["qty"], "strike": lg["strike"], "right": lg["right"], "expiry": lg["expiry"], "iv": lg["mark"]["iv"], "price": float(v) / 100 / lg["qty"]} for lg, v in zip(legs, b.base, strict=True)],
+                    "iv_expiry": src, "price": float(b.base.sum()) / 10, "idle": idle, "case": c.run(b)[:, 0] / 10, "lots": LOTS})
+    if spx:
+        out.append({"id": "mes", "name": "Short MES futures", "say": "No cost a day, but every gain of the market is lost on it.", "price": 0.0, "idle": 0.0, "case": -5 * spx * c.move, "lots": FUTURES, "margin": exposure.MARGIN["MES"]})
+        out.append({"id": "meslong", "name": "Long MES futures", "say": "For a book that fears a rise. No cost a day, but every fall of the market is lost on it.", "price": 0.0, "idle": 0.0, "case": 5 * spx * c.move, "lots": FUTURES, "margin": exposure.MARGIN["MES"]})
+    out.append({"id": "sh", "name": "SH shares", "say": "A fund that moves against the S&P. No cost a day, but it loses in every rise.", "price": 1000.0, "idle": 0.0, "case": -1000 * c.move, "lots": FUND})
+    return out
+
+
+def sizes(tot: np.ndarray, tool: dict) -> list[list[float]]:
+    """[units, the bad end with it, the usual result with it] for each size, up to the one after which more no longer helps."""
+    out, best = [], outcomes.average_bad(tot)
+    for n in tool["lots"]:
+        with_it = tot + n * tool["case"]
+        bad = outcomes.average_bad(with_it)
+        if bad <= best:                 # more of it makes the bad end worse again (or never made it better)
+            break
+        best = bad
+        out.append([n, round(bad), round(float(np.median(with_it)))])
+    return out
+
+
+def build(data: dict, now: datetime, spx: dict[str, float], vix: dict[str, float], rut: dict[str, float] | None = None, betas: dict[str, float] | None = None,
+          span: str = "month", iv_day: str | None = None) -> dict:
+    b, left = outcomes.book_of(data, now, betas)
+    if not b.trades:
+        return {"status": "missing", "why": f"none of the {len(left)} holdings has a price" if left else "nothing held", "skipped": left}
+    c, why = outcomes.cases(spx, vix, rut, data.get("vix"), span)
+    if c is None:
+        return {"status": "missing", "why": why, "skipped": left}
+    res, day, tools, lots = c.run(b), b.change(np.zeros(1), days=1)[0], _tools(data, now, c, iv_day), outcomes.groups(c.move)
+    where, navs, margins = np.array([t["account"] for t in b.trades]), navs_usd(data.get("margins")), data.get("margins") or {}
+    excess = lambda a: margins[a]["excess"] / margins[a]["rate"] if ok((margins.get(a) or {}).get("excess")) and margins[a].get("rate") else None  # noqa: E731
+    mean = lambda x: [round(float(x[g].mean()), 1) for g in lots]  # noqa: E731
+    big = sorted(set(where.tolist()), key=lambda a: (smsf.is_smsf(a), -(navs.get(a) or 0)))
+    accounts = {}
+    for a in ["All", *sorted(set(where.tolist()))]:
+        cols = np.arange(len(where)) if a == "All" else np.flatnonzero(where == a)
+        place = big[0] if a == "All" else a              # for all together it sits in the largest account that may sell short
+        tot, theta, nav = res[:, cols].sum(axis=1), float(day[cols].sum()), sum(navs[x] for x in set(where[cols].tolist())) if set(where[cols].tolist()) <= set(navs) else None
+        caps = [x for x in (BUDGET * theta if theta > 0 else None, BUDGET_YEAR * nav / 365 if nav else None) if x is not None]
+        cash = smsf.is_smsf(place)
+        bad = outcomes.bad_end(tot)
+        accounts[a] = {"place": place, "smsf": cash, "bad": round(outcomes.average_bad(tot)), "mid": round(float(np.median(tot))), "theta": theta, "nav": nav, "excess": excess(place),
+                       "budget": min(caps) if caps else None, "down": float((c.move[bad] < 0).mean()), "curve": mean(tot),
+                       "sizes": {t["id"]: sizes(tot, t) for t in tools if "case" in t and (t["id"] in SAFE or t["id"] == "sh" if cash else t["id"] != "sh")}}
+    return {"status": "ok", "model": True, "span": span, "n": len(c.move), "moves": [round(float(100 * c.move[g].mean()), 2) for g in lots],
+            "spx": data.get("spx"), "iv_day": iv_day, "margin_asof": exposure.MARGIN["asof"], "accounts": accounts,
+            "tools": [{**{k: v for k, v in t.items() if k not in ("case", "lots")}, **({"curve": mean(t["case"])} if "case" in t else {})} for t in tools],
+            "skipped": left, "beta_guessed": sorted(set(b.guessed)), "soft": sum(1 for a in b.about() if a["soft"])}
