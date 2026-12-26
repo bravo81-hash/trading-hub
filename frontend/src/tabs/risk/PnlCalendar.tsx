@@ -3,7 +3,7 @@
 import { ReactNode, useEffect, useMemo, useState } from "react";
 import { Banner, SubTabs, Tile } from "../../ui/components";
 import { day, money, pct, pnl, pnl0, signClass } from "../../ui/fmt";
-import { Cal, Cell, SAYS, cellOf, fullColour, lastDay, mixed, monthKeys, monthOf, moved, strength } from "../../ui/pnlcal";
+import { Cal, Cell, cellOf, fullColour, lastDay, mixed, monthKeys, monthOf, moved, says, strength } from "../../ui/pnlcal";
 
 const MO = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const name = (k: string) => `${MO[+k.slice(5, 7) - 1]} ${k.slice(0, 4)}`;
@@ -62,10 +62,11 @@ function DayCell({ x, full, text, on, today, pick }: { x: Cell; full: number; te
   if (x.state === "out") return <span className="pc-c out" />;
   const s = Math.round(8 + 42 * strength(x.pct, full));
   return (
-    <button className={`pc-c ${x.state}${on ? " on" : ""}${today ? " today" : ""}`} onClick={pick} aria-pressed={on} title={SAYS[x.state] || undefined}
-      style={x.p ? { background: `color-mix(in srgb, var(${x.p > 0 ? "--green" : "--red"}) ${s}%, var(--panel))` } : undefined}>
+    <button className={`pc-c ${x.state}${on ? " on" : ""}${today ? " today" : ""}`} onClick={pick} aria-pressed={on} title={says(x) || undefined}
+      style={x.p && x.state !== "closed" ? { background: `color-mix(in srgb, var(${x.p > 0 ? "--green" : "--red"}) ${s}%, var(--panel))` } : undefined}>
       <i>{+x.d.slice(8)}{x.flow ? <u title="Deposit or withdrawal, not counted as P&L"> $</u> : null}</i>
-      <b className="num">{x.p != null ? `${text}${x.partial.length ? "*" : ""}` : x.state === "closed" ? "Closed" : x.state === "missing" ? "Missing" : x.state === "first" ? "Start" : ""}</b>
+      <b className="num">{x.state === "closed" ? "Closed" : x.p != null ? `${text}${x.partial.length ? "*" : ""}` : x.state === "missing" ? "Missing" : x.state === "first" ? "Start" : ""}</b>
+      {x.state === "closed" && !!x.p && <em className={`num ${signClass(x.p)}`}>{text}{x.partial.length ? "*" : ""}</em>}
       {x.since && <em>since {day(x.since)?.slice(4)}</em>}
     </button>
   );
@@ -84,7 +85,7 @@ function DayPanel({ c, accounts, d }: { c: Cal; accounts: string[]; d: string | 
   return (
     <div className="panel pc-d">
       <div className="ph"><h3>{day(d, true)}{d === c.today ? " · so far" : ""}</h3><b className={`num pc-tot ${signClass(x.p)}`}>{pnl(x.p) ?? DASH}{x.pct != null && <small> {pct(x.pct, true, 2)}</small>}</b></div>
-      {x.state !== "day" && <p className="muted">{x.state === "future" ? "Still to come." : `${SAYS[x.state]}.`}</p>}
+      {x.state !== "day" && <p className="muted">{x.state === "future" ? "Still to come." : `${says(x)}.`}</p>}
       {x.since && <p className="warnc">Covers every session after {day(x.since)}: the ones in between were not captured.</p>}
       {x.partial.length > 0 && <p className="warnc">No figure for {x.partial.join(", ")}: left out of the sum.</p>}
       {rows.length > 0 && <table><thead><tr><th>Account</th><th className="r">P&L</th><th className="r" title="Net value the day started from, after deposits">Start</th><th className="r">Close</th><th className="r">Deposits</th></tr></thead>

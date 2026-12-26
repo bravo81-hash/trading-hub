@@ -1,7 +1,7 @@
 // The P&L calendar's sums (src/ui/pnlcal.ts). Run: npm test
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fullColour, lastDay, mixed, monthKeys, monthOf, moved, shift, strength, type Cal } from "../src/ui/pnlcal.ts";
+import { fullColour, lastDay, mixed, monthKeys, monthOf, moved, says, shift, strength, type Cal } from "../src/ui/pnlcal.ts";
 
 const cal: Cal = {
   today: "2026-12-29", currency: { MGN: "AUD", SMSF: "AUD" }, closed: ["2026-12-25"],
@@ -55,6 +55,19 @@ test("the S&P stops at its last known close and never jumps a hole", () => {
   assert.ok(Math.abs(monthOf({ ...cal, days: whole }, ["MGN"], "2026-12").spx!.v - 100 * (1.01 * 0.99 * 1.02 - 1)) < 1e-9);
   const hole = { ...cal, days: whole.map((x) => (x.d === "2026-12-02" ? { ...x, spx: null } : x)) };
   assert.equal(monthOf(hole, ["MGN"], "2026-12").spx, null);
+});
+
+test("a holiday IBKR has a net value for is closed, counts in the sum and is no trading day", () => {
+  const c: Cal = { today: "2026-12-29", currency: { MGN: "AUD" }, closed: ["2026-12-25"], days: [
+    { d: "2026-12-23", spx: 1, a: { MGN: { p: null, n: 1000 } } },
+    { d: "2026-12-24", spx: 1, a: { MGN: { p: 10, n: 1010, b: 1000 } } },
+    { d: "2026-12-25", spx: null, a: { MGN: { p: -20, n: 990, b: 1010 } } },
+  ] };
+  const m = monthOf(c, ["MGN"], "2026-12"), x = at(m, "2026-12-25");
+  assert.deepEqual([x.state, x.p, m.p], ["closed", -20, -10]);
+  assert.deepEqual([m.up, m.down, m.worst, lastDay(m)], [1, 0, null, "2026-12-24"]);
+  assert.ok(Math.abs(m.spx!.v - 100 * (1.01 * 1.01 - 1)) < 1e-9);
+  assert.match(says(x), /still moved/);
 });
 
 test("what moved the day adds up to the day", () => {
