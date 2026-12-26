@@ -203,7 +203,7 @@ def _waiting(x: dict, read: dict) -> dict | None:
     """The orders that wait in TWS to close a trade. None: the hub didn't say; `known` false: TWS's orders couldn't be read."""
     if not x:
         return None
-    return {"known": read.get("status") == "ok", **pick(read, "why", "read_at"), "cover": x.get("cover"), "orders": [pick(o, *ORDER) for o in x.get("orders") or []]}
+    return {"known": read.get("status") == "ok", **pick(read, "why", "read_at"), "cover": x.get("cover"), "target": pick(x["order"], "side", "px", "units") | pick(x.get("stand"), "usd", "why") if x.get("order") else None, "orders": [pick(o, *ORDER) for o in x.get("orders") or []]}
 
 
 AFTER = ("max_gain", "max_loss", "breakevens", "end", "pop", "estimated")

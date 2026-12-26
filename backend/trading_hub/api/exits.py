@@ -47,7 +47,7 @@ def get_exits() -> dict:
 
 def _lines(reads, t: dict) -> dict:
     """The plan's target and stop in dollars, and the closing order that would take the target."""
-    out = {"target": None, "stop": None, "max_loss": None, "order": None}
+    out = {"target": None, "stop": None, "max_loss": None, "order": None, "stand": None}
     try:
         p = service.of_trade(reads, t, False)
     except (KeyError, TypeError, ValueError):
@@ -57,4 +57,5 @@ def _lines(reads, t: dict) -> dict:
     q = M.prep(t, reads.now)
     if M.ok(out["target"]) and q["priced"] and M.ok(q.get("margin")) and q["margin"] > 0:
         out["order"] = plans.close_at(q, 100 * out["target"] / q["margin"])
+        out["stand"] = exits.standing(q, out["order"], out["target"])
     return out

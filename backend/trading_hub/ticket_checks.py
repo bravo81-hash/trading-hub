@@ -15,13 +15,18 @@ from trading_hub.stocks import cash
 from trading_hub.stocks import trade_stand as T  # noqa: N812
 
 OK, WARN, STOP, MISSING, INFO = "ok", "warn", "stop", "missing", "info"
+# interactivebrokers.com, "How long will my GTC order continue to work?", read 26 Dec 2026
+STANDS = ("until it fills or you cancel it in TWS. IBKR ends it by itself at the end of next quarter, after 90 days without a login, "
+          "or on a split, merger or large dividend")
 
 
 def _line(cid: str, label: str, state: str, text: str) -> dict:
     return {"id": cid, "label": label, "state": state, "text": text}
 
 
-def _prices(settings: dict, prices: dict, closing: bool) -> dict:
+def _prices(settings: dict, prices: dict, closing: bool, standing: bool = False) -> dict:
+    if standing:
+        return _line("prices", "Prices", INFO, "the limit comes from your target, not from today's price")
     why = None if closing else tickets.price_problem(settings, prices)
     if why or prices["source"] == ticket_prices.NONE:
         return _line("prices", "Prices", WARN if closing else STOP, why or prices["text"])
@@ -39,6 +44,8 @@ def _clash(settings: dict, account: str, symbol: str, combos: list[dict], positi
         return _line("clash", label, MISSING, "IBKR positions have not been read yet")
     if why := tickets.positions_problem(settings, positions, account):
         return _line("clash", label, WARN, f"{why}: refresh positions before you confirm")
+    if chk.get("waiting"):
+        return _line("clash", label, WARN, "; ".join(chk["waiting"]))
     if closing:
         return _line("clash", label, OK, f"{account} holds every leg at IBKR, and no other ticket closes it")
     if chk["flags"]:
@@ -52,7 +59,7 @@ def _roll(settings: dict, account: str, symbol: str, combos: list[dict], positio
         return _line("clash", "You hold it", WARN, f"{why}: refresh positions before you confirm")
     if chk["flags"]:
         return _line("clash", "You hold it", WARN, "; ".join(chk["flags"][:2]))
-    return _line("clash", "You hold it", OK, f"{account} holds the legs it closes, and the new short is covered as before")
+    return _line("clash", "You hold it", OK, f"{account} holds the legs it closes, and what stays short is covered as before")
 
 
 def _verdict(warning: dict | None) -> dict:
@@ -94,11 +101,12 @@ def _exit(source: str, symbol: str, strategy: str, combos: list[dict]) -> dict:
     return _line("exit", "Exit plan", OK, f"{', '.join(b for b in bits if b)} ({x['card']} card)")
 
 
-def rows(st, body: dict, prices: dict, warning: dict | None, money: dict | None) -> list[dict]:
+def rows(st, body: dict, prices: dict, warning: dict | None, money: dict | None, spot: float | None = None) -> list[dict]:
     """The lines for a new ticket, a close or a roll, in the order he reads them."""
     s, closing, rolling = st.settings, body.get("closing") is True, body.get("rolling") is True
     source, symbol = str(body.get("source") or ""), str(body.get("symbol") or "").strip().upper()
-    out = [_prices(s, prices, closing)]
+    standing = closing and body.get("standing") is True
+    out = [_prices(s, prices, closing, standing)]
     try:
         account = tickets.account_alias(s, body.get("account"))
     except tickets.TicketError as e:
@@ -107,6 +115,9 @@ def rows(st, body: dict, prices: dict, warning: dict | None, money: dict | None)
         combos = tickets.legs_only(body, source, symbol)
     except tickets.TicketError as e:
         return [*out, _line("legs", "Legs", STOP, str(e))]
+    if standing:
+        why = tickets.standing_problem(combos, spot)
+        out.append(_line("stands", "How long", STOP if why else INFO, f"no standing order: {why}" if why else STANDS))
     try:
         held = st.extras.get("positions")
         with st.lock:

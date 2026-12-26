@@ -70,6 +70,8 @@ class BagOrderSpec:
             raise ValueError("a combo needs legs")
         if not self.account:
             raise ValueError("an order needs its account (TWS would otherwise use its default account)")
+        if self.tif not in ("DAY", "GTC"):
+            raise ValueError(f"an order is for the day or stands until cancelled, not {self.tif!r}")
         for lg in self.legs:
             if lg.exchange != route or lg.ratio <= 0 or lg.action not in ("BUY", "SELL"):
                 raise ValueError(f"bad combo leg {lg}")
@@ -96,11 +98,12 @@ class BagOrderSpec:
     def summary(self) -> str:
         legs = ", ".join(f"{lg.action} {lg.ratio}x {lg.strike:g}{lg.right} {lg.expiry} {lg.tradingClass}" for lg in self.legs)
         kind = "debit" if self.limit_price >= 0 else "credit"
+        stands = ", GTC: stands until cancelled" if self.tif == "GTC" else ""
         if self.single:
             lg = self.legs[0]
             return (f"{self.name}: {lg.action} {self.quantity * lg.ratio} {self.symbol} {lg.strike:g}{lg.right} {lg.expiry} on "
-                    f"{self.exchange} @ {abs(self.limit_price):.2f} ({kind}) | not transmitted")
-        return f"{self.name}: BUY {self.quantity} {self.symbol} BAG on {self.exchange} @ {self.limit_price:.2f} ({kind}) | not transmitted | {legs}"
+                    f"{self.exchange} @ {abs(self.limit_price):.2f} ({kind}){stands} | not transmitted")
+        return f"{self.name}: BUY {self.quantity} {self.symbol} BAG on {self.exchange} @ {self.limit_price:.2f} ({kind}){stands} | not transmitted | {legs}"
 
 
 def _gcd_ratio(qtys: list[int]) -> int:
@@ -111,7 +114,7 @@ def _gcd_ratio(qtys: list[int]) -> int:
     return g or 1
 
 
-def spec_for(combo: dict, symbol: str, lots: int, con_ids: dict, account: str, ref: str = "") -> BagOrderSpec:
+def spec_for(combo: dict, symbol: str, lots: int, con_ids: dict, account: str, ref: str = "", tif: str = "DAY") -> BagOrderSpec:
     """A ticket combo → BagOrderSpec. Leg ratios are reduced (1:2:1), the lot count multiplies the order.
     ``con_ids`` maps (class, expiry, strike, right) → the conId TWS gave for that leg; a leg without one is refused."""
     g = _gcd_ratio([lg["qty"] for lg in combo["legs"]])
@@ -127,7 +130,7 @@ def spec_for(combo: dict, symbol: str, lots: int, con_ids: dict, account: str, r
     if total and not unit:
         raise ValueError(f"{combo['name']}: {total:+.2f} for {g} units is under a cent each: not staged")
     return BagOrderSpec(name=combo["name"], symbol=symbol, legs=legs, quantity=lots * g,
-                        limit_price=unit, account=account, exchange=route, ref=ref)
+                        limit_price=unit, account=account, exchange=route, ref=ref, tif=tif)
 
 
 def _ib():

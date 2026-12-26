@@ -14,7 +14,7 @@ import sqlite3
 from datetime import datetime, timedelta
 from typing import Any, Callable
 
-from trading_hub import config, tickets
+from trading_hub import config, ticket_claims, tickets
 from trading_hub.core import clock, db
 from trading_hub.core.tws import Place, let_go, places, port_mode, where
 
@@ -99,7 +99,8 @@ async def stage_ticket(ib, t: dict, settings: dict | None = None, port: int | No
     con_ids, missing = await qualify(ib, t["symbol"], legs)
     if missing:
         return {"status": "failed", "staged": 0, "messages": ["TWS could not find: " + "; ".join(missing)]}
-    specs = [orders.spec_for(c, t["symbol"], int(t["quantity"]), con_ids, acct, ref=f"hub-{t['id']}-{k + 1}")
+    specs = [orders.spec_for(c, t["symbol"], int(t["quantity"]), con_ids, acct, ref=f"hub-{t['id']}-{k + 1}",
+                             tif="GTC" if t.get("standing") else "DAY")
              for k, c in enumerate(t["combos"])]
     msgs: list[str] = []
     ids: list[int] = []
@@ -211,9 +212,12 @@ def _finish(con, tid: int, res: dict) -> None:
 
 
 def _todays(con) -> list:
-    """Today's tickets with an order in TWS: staged ones, and failed ones whose first combos went out. Orders are for the day."""
-    return con.execute("SELECT id, status, quantity, combos, result, account_id FROM stage_tickets WHERE status IN ('staged', 'failed') AND staged >= ?",
-                       (clock.now_et().date().isoformat(),)).fetchall()
+    """Tickets with an order in TWS: staged ones, and failed ones whose first combos went out. A day order's only today; one that
+    stands until cancelled (GTC) until it filled or was cancelled, whatever day it was sent."""
+    day = clock.now_et().date().isoformat()
+    rows = con.execute("SELECT id, status, quantity, combos, result, account_id, tif, staged FROM stage_tickets WHERE status IN ('staged', 'failed') "
+                       "AND (staged >= ? OR tif='GTC')", (day,)).fetchall()
+    return [r for r in rows if r["staged"] >= day or not ticket_claims.over(json.loads(r["result"] or "{}"))]
 
 
 def _sent(r, res: dict, trades: dict) -> int:
@@ -234,8 +238,10 @@ def note_drop(con) -> None:
         n = _sent(r, res, {})
         if res.get("dropped") or not n:
             continue   # already told: the first drop removed them, a flapping connection adds nothing
-        res["dropped"] = True
         os = res.get("orders") or [None] * n
+        if r["tif"] == "GTC" and not any(o in tickets.UNSEEN or o == "waiting" for o in os):
+            continue   # he transmitted it: it stands through a dropped connection, and through the night
+        res["dropped"] = True
         res["orders"] = ["dropped" if o in tickets.UNSEEN or o == "waiting" else o for o in os]
         res.setdefault("messages", []).append(f"{clock.now_et():%H:%M} ET: the TWS connection dropped. Orders you had not "
                                               "transmitted were removed by TWS: check there before sending again")
@@ -285,7 +291,10 @@ def follow(ib, con) -> int:
             done = orders.filled_legs(mine, size, c, ids[k])
             if had[k] and sum(had[k]) > sum(done):     # a new connection may not list the first fills again
                 done = had[k]
-            now.append(orders.progress(t, done, size, c) or was[k])
+            state = orders.progress(t, done, size, c) or was[k]
+            if r["tif"] == "GTC" and ref not in trades and state in ("working", "waiting", "part"):
+                state = "ended"     # TWS lists every order of ours that is still open: this one filled or was cancelled while we weren't looking
+            now.append(state)
             legs.append([float(abs(int(lg["qty"])) * size) for lg in c["legs"]] if now[k] == "filled" else done)
         resized = sizes != [x or float(lots) for x in had_sizes]
         if now == was and legs == had and not resized:
@@ -299,7 +308,7 @@ def follow(ib, con) -> int:
             res["fills"] = {"at": clock.now_et().isoformat(timespec="seconds"), "legs": legs}
         elif now == was and not resized:
             continue
-        if all(o in ("filled", "part", "part_off", "working", "cancelled") for o in now):
+        if all(o in ("filled", "part", "part_off", "working", "cancelled", "ended") for o in now):
             res["unconfirmed"] = False   # TWS has now said something about every one of them
         con.execute("UPDATE stage_tickets SET result=? WHERE id=?", (json.dumps(res), r["id"]))
         n += 1

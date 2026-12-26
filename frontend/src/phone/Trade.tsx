@@ -66,7 +66,7 @@ function Waiting({ w }: { w: J | null }) {
   if (!w.known) return <p className="dim tiny one">Orders in TWS unknown: {w.why ?? "not read yet"}</p>;
   const os: Order[] = arr(w.orders), [o, ...more] = os;
   return o ? <div className={`twait${o.working ? "" : " off"}`} role="button" onClick={() => setOpen(!open)}><i /><span>{open ? os.map(detail).join("\n\n") : `In TWS: ${words(o)}${more.length ? ` +${more.length}` : ""}`}</span></div>
-    : <p className="dim tiny one">No closing order in TWS.</p>;
+    : <p className="dim tiny one">No closing order in TWS.{w.target?.px != null ? w.target.why ? ` No target order: ${w.target.why}.` : ` Target: ${String(w.target.side).toLowerCase()} at ${num(w.target.px, 2)}${w.target.usd != null ? ` for ${pnl0(w.target.usd)}` : ""}.` : ""}</p>;
 }
 
 /** The plan the PC works by: dates, money, odds, and every rule with where it stands. Tap a rule to read it. */

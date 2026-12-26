@@ -93,3 +93,7 @@ Update the row when he decides; don't add a second one.
 | A cap on how much of the account Leaders may take | 25 Dec 2026 | Pending. Asked for in a review; not built | The page gives no size. The test held 20 equal parts |
 | From Option Samurai, Optioneer and Option Omega: only Optioneer's P&L calendar | 26 Dec 2026 | **Accepted** 26 Dec 2026 ("go ahead with the one from optioneer") | Left out: market-wide premium scans, open interest report, roll helper, wheel tracker, auto-trading. He looks at Option Omega (backtests on recorded prices) himself |
 | The P&L calendar opens first on the P&L history page, before Weekly | 26 Dec 2026 | Pending | Book → P&L → Calendar & history |
+| Target orders that stand in TWS until cancelled, made on Stage and transmitted by him | 26 Dec 2026 | **Accepted** 26 Dec 2026 ("go ahead.") | Never for a short call in the money: a cheap buy-back there only fills after a drop |
+| SPX and RUT changes go to Stage as one order | 26 Dec 2026 | **Accepted** 26 Dec 2026 ("go ahead.") | Over four legs, or selling more than it buys back, stays two tickets |
+| A trade that closes in more than one order gets no target order | 26 Dec 2026 | Pending. My default | One of the two could fill weeks before the other |
+| A close or roll is refused while a limit order in TWS already closes the same contracts | 26 Dec 2026 | Pending. My default | Both could fill, and the second would open a new trade. A stop there only warns |

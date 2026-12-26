@@ -71,7 +71,7 @@ function exposure(trades: J[], navs: J): J {
 
 /** The demo copy with the parts the PC works out per trade and for the whole book. */
 export function withPlans(d: J): J {
-  const trades: J[] = d.trades.map((t: J) => ({ ...t, do: { tone: t.plan.pri > 2 ? "g" : "r", label: t.plan.label, why: t.plan.why, rank: t.plan.pri }, whole: plan(t), why_no_plan: null, odds: odds(t.pnl_now, t.margin), story: story(t), ideas: null }));
+  const trades: J[] = d.trades.map((t: J) => ({ ...t, do: { tone: t.plan.pri > 2 ? "g" : "r", label: t.plan.label, why: t.plan.why, rank: t.plan.pri }, whole: plan(t), why_no_plan: null, waiting: { known: true, orders: [], target: { side: "Sell", px: 4.25, units: 1, usd: Math.round(0.07 * t.margin), why: t.pnl_now >= 0.07 * t.margin ? "it is at its target now: close it instead" : null } }, odds: odds(t.pnl_now, t.margin), story: story(t), ideas: null }));
   trades.splice(2, 0, stock(d.trades[0]));
   const moves = [-20, -15, -10, -7, -5, -3, 0, 3, 5, 10], ivs = [-5, 0, 5, 10, 20, 30], usual = [5, 4, 4, 3, 3, 2, 1, 0, 0, 0];
   const hit = (t: J, i: number, m: number) => Math.round(t.margin * (Math.max(-0.95, -((m / 11) ** 2) * (m < 0 ? 0.8 : 0.5) + 0.002 * m * Math.sign(t.greeks.delta)) + 0.004 * ivs[i] * Math.sign(t.greeks.vega) * (m ? 1 : 0.5)));

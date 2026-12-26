@@ -17,7 +17,7 @@ const POLL_MS = 5000;
 const etToday = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
 /** The status word: for a staged ticket what TWS says became of its orders, when it has said it. */
 const word = (t: J): { tone: Tone; text: string } => inTws(t) ?? { tone: t.status === "staged" && t.result?.unconfirmed ? "a" : TONE[t.status] ?? "n", text: t.status };
-const old = (t: J) => t.status === "staged" && String(t.created).slice(0, 10) < etToday();
+const old = (t: J) => !t.standing && t.status === "staged" && String(t.created).slice(0, 10) < etToday();
 
 export default function StageTab() {
   const { go } = useToday();
@@ -29,7 +29,7 @@ export default function StageTab() {
   const cols: Column<J>[] = [
     { key: "id", label: "#", align: "r", render: (t) => t.id },
     { key: "st", label: "Status", render: (t) => <>{old(t) && inTws(t)?.id !== "filled" ? <span title="Staged on an earlier day. TWS drops orders that were not transmitted, so look in TWS for what became of it."><Pill tone="n">staged earlier</Pill></span>
-      : <Pill tone={word(t).tone}>{word(t).text}</Pill>}{t.closing || t.rolling ? <span className="muted"> {t.closing ? "close" : "roll"}</span> : null}</> },
+      : <Pill tone={word(t).tone}>{word(t).text}</Pill>}{t.closing || t.rolling ? <span className="muted" title={t.standing ? "Stands in TWS until it fills or you cancel it" : undefined}> {t.standing ? "target" : t.closing ? "close" : "roll"}</span> : null}</> },
     { key: "n", label: "Ticket", render: (t) => <span><b>{t.name}</b> <span className="muted">{t.symbol}{t.source === "stocks" ? " · Stocks" : ""} · {t.combos.length} combo{t.combos.length > 1 ? "s" : ""}</span>{t.checks?.warning?.level === "stand_aside" && <span title={t.checks.warning.text} style={{ marginLeft: 6 }}><Pill tone="r">stand aside</Pill></span>}</span> },
     { key: "a", label: "Account", render: (t) => t.account },
     { key: "q", label: "Lots", align: "r", render: (t) => t.quantity },
@@ -85,7 +85,7 @@ export function Ticket({ first, done }: { first: J; done: () => void }) {
   const dealt = () => postJSON("/api/session/log", { kind: "manage", key: ticketKey(t), label: `Ticket #${t.id} ${t.name}`, status: "done", account: t.account }).then(changed).catch((e) => setErr(e.message));
   return (
     <div style={{ fontSize: 12.5 }}>
-      <p><Mode d={live} /> · account {t.account} · {t.quantity} lot{t.quantity > 1 ? "s" : ""}{t.closing ? " · closing" : t.rolling ? " · rolling" : ""} · <Pill tone={word(t).tone}>{word(t).text}</Pill></p>
+      <p><Mode d={live} /> · account {t.account} · {t.quantity} lot{t.quantity > 1 ? "s" : ""}{t.standing ? " · target order, stands until it fills or you cancel it" : t.closing ? " · closing" : t.rolling ? " · rolling" : ""} · <Pill tone={word(t).tone}>{word(t).text}</Pill></p>
       {!t.closing && !t.rolling && (t.status === "new" ? <EntryWarning source={t.source} symbol={t.symbol} strategy={t.strategy} account={t.account} saved={t.checks?.warning} />
         : t.checks?.warning && <Banner tone={t.checks.warning.level === "stand_aside" ? "r" : "a"} title={t.checks.warning.text} />)}
       {t.combos.map((c: J, i: number) => (
