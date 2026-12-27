@@ -628,6 +628,8 @@ def test_an_old_ib_async_is_refused_in_words(monkeypatch):
     for v, bad in (("2.1.0", True), ("3.0.1", True), ("3.1.0", False), ("3.10rc1", False), ("4.0", False)):
         monkeypatch.setattr(im, "version", lambda _n, v=v: v)
         assert bool(tws.too_old()) is bad, v
+    monkeypatch.setattr(im, "version", lambda n: (_ for _ in ()).throw(im.PackageNotFoundError(n)))
+    assert "not installed" in tws.too_old()
     monkeypatch.setattr(im, "version", lambda _n: "2.1.0")
     s = tws.TwsService({"tws": {}})
     asyncio.run(asyncio.wait_for(s.run(), 5))

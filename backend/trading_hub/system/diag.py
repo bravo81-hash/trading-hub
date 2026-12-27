@@ -7,6 +7,8 @@ import asyncio
 import math
 import socket
 
+from trading_hub.core.lines import Lines
+
 # IB error codes the old apps explained (FLY ib_live.py, OD recorder), in plain words
 CODES = {
     326: "Client ID already in use: another app is connected with the same ID. Close it or change tws.read_client_id.",
@@ -42,15 +44,13 @@ async def _quote(ib, timeout: float = 8.0) -> dict:
     c = Index("SPX", "CBOE", "USD")
     await asyncio.wait_for(ib.qualifyContractsAsync(c), timeout)
     ib.reqMarketDataType(2)  # live in session, frozen (last close) otherwise
-    t = ib.reqMktData(c, "", False, False)
-    try:
+    with Lines(ib) as lines:
+        t = lines.stream(c)
         px, waited = None, 0.0
         while px is None and waited < timeout:
             await asyncio.sleep(0.25)
             waited += 0.25
             px = next((x for x in (t.last, t.close, t.marketPrice()) if x is not None and not math.isnan(x) and x > 0), None)
-    finally:
-        ib.cancelMktData(c)
     mdt = getattr(t, "marketDataType", None)
     return {"price": px, "market_data_type": MDT.get(mdt, "unknown") if mdt else None}
 

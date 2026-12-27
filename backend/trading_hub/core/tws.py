@@ -248,7 +248,7 @@ def too_old() -> str | None:
     try:
         v = version("ib_async")
     except PackageNotFoundError:
-        return None            # connecting says it is missing
+        return "ib_async is not installed on this computer, so the hub can't read TWS. In backend, run: pip install -e .[tws] -c constraints.txt, then restart the hub."
     if tuple(int(re.sub(r"\D.*", "", x) or 0) for x in v.split(".")[:2]) >= MIN_IB:
         return None
     return f"ib_async {v} on this computer is too old to tell a live price from an old one: the hub needs {MIN_IB[0]}.{MIN_IB[1]}. In backend, run: pip install -e .[tws] -c constraints.txt, then restart the hub."

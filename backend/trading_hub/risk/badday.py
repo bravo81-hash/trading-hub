@@ -103,6 +103,9 @@ def _orders_bad(t: dict, a14_share: float | None) -> tuple[float | None, str]:
     return sum(p[0] for p in parts), f"its {len(parts)} orders added up, as one can fill without the other"
 
 
+LOSERS = "its orders can fill one by one, so only the ones that lose count"
+
+
 def _orders_moves(t: dict, now: datetime, smiles: dict | None, day: float) -> dict:
     """`moves` of a ticket. Of combos sent as separate orders only the losing ones count at each move: the one that would gain may not have filled.
     So the fall and the rise can each come from other orders: a careful figure for each move, not one scenario."""
@@ -143,7 +146,7 @@ def headroom(trades: list[dict], ticket: dict | None, max_loss: float | None, na
         lot = None if why else _orders_moves(ticket, now, smiles, day)
         for key, cell, name in (("stress", "day", f"a {day:g}% day"), ("crash", "crash", "a 10% crash")):
             out.append({"key": key, "name": name, "base": None if why else [share(sum(m[cell][i] for m in have)) for i in (0, 1)],
-                        "lot": None if why else [share(x) for x in lot[cell]], "how": None, "why": why})
+                        "lot": None if why else [share(x) for x in lot[cell]], "how": LOSERS if not why and len(ticket.get("orders") or []) > 1 else None, "why": why})
     return [{**x, "limit": lims[x["key"]][0], "trial": lims[x["key"]][1] if trial else None} for x in out if any(v is not None for v in lims[x["key"]])]
 
 

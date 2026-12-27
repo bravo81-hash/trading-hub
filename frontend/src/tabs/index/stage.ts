@@ -74,13 +74,13 @@ export function fitLine(fits: StageCheck["fits"], lots: number): CheckLine | nul
   const most = (f: Fit, lim: number) => { let n = 0; while (n < 50 && cost(f, n + 1) <= lim + 0.05) n += 1; return n; };
   const known = fits.filter((f) => f.base && f.lot), real = known.filter((f) => f.limit != null), blind = fits.filter((f) => f.limit != null && !(f.base && f.lot));
   const say = (f: Fit) => `${f.name} ${f.key === "trade" ? "costs" : "would cost the account"} ${cost(f, lots).toFixed(1)}%`;
-  const over = real.filter((f) => cost(f, lots) > f.limit! + 0.05);
+  const over = real.filter((f) => cost(f, lots) > f.limit! + 0.05), how = known.find((f) => f.key !== "trade" && f.how)?.how, note = how ? ` For a big move ${how}.` : "";
   const fit = (fs: Fit[], lim: (f: Fit) => number) => Math.min(...fs.map((f) => most(f, lim(f)))), lotsOf = (n: number) => (n === 0 ? "no lot fits" : n >= 50 ? "50 lots or more fit" : `${n} lot${n > 1 ? "s" : ""} fit${n > 1 ? "" : "s"}`);
   const tried = known.filter((f) => f.trial != null && f.trial !== f.limit), tryOver = tried.filter((f) => cost(f, lots) > f.trial! + 0.05);
   const trial = tried.length ? ` The values you are trying: ${tryOver.length ? `over ${tryOver.map((f) => `${f.trial}% for ${f.name}`).join(" and ")}` : "inside all"}, ${lotsOf(fit(tried, (f) => f.trial!))}.` : "";
-  if (over.length) return line("warn", `${over.map((f) => `${say(f)}, over your ${f.limit}%`).join("; ")}. ${cap(lotsOf(fit(real, (f) => f.limit!)))}.${trial}`);
+  if (over.length) return line("warn", `${over.map((f) => `${say(f)}, over your ${f.limit}%`).join("; ")}. ${cap(lotsOf(fit(real, (f) => f.limit!)))}.${note}${trial}`);
   if (blind.length) return line("missing", `can't check ${blind.map((f) => f.name).join(" and ")}: ${blind[0].why}.${trial}`);
-  if (real.length) return line("ok", `${real.map((f) => `${say(f)} of your ${f.limit}%`).join("; ")}. ${cap(lotsOf(fit(real, (f) => f.limit!)))}.${trial}`);
+  if (real.length) return line("ok", `${real.map((f) => `${say(f)} of your ${f.limit}%`).join("; ")}. ${cap(lotsOf(fit(real, (f) => f.limit!)))}.${note}${trial}`);
   return trial ? line("info", trial.trim()) : null;
 }
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);

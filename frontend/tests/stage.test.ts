@@ -1,7 +1,7 @@
 // Send to Stage: limits, when Send is allowed, and how legs split into combos (src/tabs/index/stage.ts).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { closingCombos, combosFor, limitLine, net, parseLimit, rootOf, sendBlock, sendLabel, sizeLine, sourceOf, startLimits, tickKey, type CheckLine, type Combo, type StageCheck } from "../src/tabs/index/stage.ts";
+import { closingCombos, combosFor, fitLine, limitLine, net, parseLimit, rootOf, sendBlock, sendLabel, sizeLine, sourceOf, startLimits, tickKey, type CheckLine, type Combo, type StageCheck } from "../src/tabs/index/stage.ts";
 
 const leg = (qty: number, strike: number, right = "P", expiry = "2027-01-15", mid: number | null = 5) => ({ qty, strike, right, expiry, mid });
 const check = (over: Partial<StageCheck["prices"]> = {}, block: string | null = null): StageCheck =>
@@ -139,4 +139,10 @@ test("the button names the account its ticket is for (BUG-54)", () => {
   assert.equal(sendLabel("SMSF"), "Send to Stage · SMSF");
   assert.equal(sendLabel("MGN"), "Send to Stage · MGN");
   for (const none of ["", "All"]) assert.equal(sendLabel(none), "Send to Stage");
+});
+
+test("a ticket of several orders says that only the ones that lose are counted", () => {
+  const f = { key: "stress", name: "a 5% day", limit: 10, trial: null, base: [-2, 1], lot: [-1, -0.5], how: null as string | null, why: null };
+  assert.doesNotMatch(fitLine([f], 1)!.text, /For a big move/);
+  for (const limit of [10, 2.5]) assert.match(fitLine([{ ...f, limit, how: "its orders can fill one by one, so only the ones that lose count" }], 1)!.text, /For a big move its orders can fill one by one, so only the ones that lose count\.$/);
 });
