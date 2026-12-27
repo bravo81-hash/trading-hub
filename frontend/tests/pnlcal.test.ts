@@ -111,3 +111,11 @@ test("a missing S&P close in the middle takes nothing from the month (BUG-152)",
   assert.ok(Math.abs(got.v - 2) < 1e-9 && got.to === "2026-12-03");
   assert.equal(monthOf({ ...c, days: days.map((x) => ({ ...x, c: undefined })) }, ["MGN"], "2026-12").spx!.to, "2026-12-01");     // an older copy has no closes: up to the last one known
 });
+
+test("a day set against IBKR's statement is no record and marks its month", () => {
+  const day = (d: string, p: number, x?: number) => ({ d, spx: 0, a: { MGN: { p, n: 1000 + p, b: 1000, ...(x ? { x } : {}) } } });
+  const c: Cal = { today: "2026-12-04", currency: {}, closed: [], days: [day("2026-12-01", 900, 1), day("2026-12-02", 10), day("2026-12-03", -5)] };
+  const m = monthOf(c, ["MGN"], "2026-12");
+  assert.deepEqual([m.two, m.best!.p, m.p, fullColour(c, ["MGN"])], [true, 10, 905, 1]);
+  assert.equal(monthOf({ ...c, days: c.days.slice(1) }, ["MGN"], "2026-12").two, false);
+});

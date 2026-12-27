@@ -37,7 +37,7 @@ export function PnlMonth({ c, d }: { c: Cal; d: J }) {
             <span key={`w${j}`} className={`num wk ${signClass(w.p)}`}>{w.p == null ? "" : `${tiny(w.p)}${w.partial ? "*" : ""}`}</span>,
           ])}
         </div>)}
-      {!mixed(c, accts) && <div className="dim tiny pm-f"><span className="up">{m.up} up</span> · <span className="dn">{m.down} down</span>{m.best && <> · best {pnl0(m.best.p)}</>}{m.worst && <> · worst {pnl0(m.worst.p)}</>}{m.spx && <> · S&P {pct(m.spx.v, true, 1)}</>}{m.partial && <> · * an account is missing</>}{!!m.weekend && <> · {pnl0(m.weekend)} dated on a weekend</>}<br />{read ? <span className={read.tone === "warn" ? "am" : ""}>{read.text}</span> : "Time of reading not known"}{c.statement && <> · IBKR's statement to {day(c.statement)}</>}</div>}
+      {!mixed(c, accts) && <div className="dim tiny pm-f"><span className="up">{m.up} up</span> · <span className="dn">{m.down} down</span>{m.best && <> · best {pnl0(m.best.p)}</>}{m.worst && <> · worst {pnl0(m.worst.p)}</>}{m.spx && <> · S&P {pct(m.spx.v, true, 1)}</>}{m.partial && <> · * an account is missing</>}{m.two && <> · about right: two sources</>}{!!m.weekend && <> · {pnl0(m.weekend)} dated on a weekend</>}<br />{read ? <span className={read.tone === "warn" ? "am" : ""}>{read.text}</span> : "Time of reading not known"}{c.statement && <> · IBKR's statement to {day(c.statement)}</>}</div>}
       <Sheet open={!!sel} onClose={() => setSel(null)} title={day(sel, true) ?? ""}>{sel && <DaySheet c={c} accts={accts} d={sel} />}</Sheet>
     </Card>
   );
@@ -55,7 +55,7 @@ function DaySheet({ c, accts, d }: { c: Cal; accts: string[]; d: string }) {
       </div></Card>
       {x.state !== "day" && <div className="pempty">{says(x)}.</div>}
       {x.since && <div className="am tiny">Covers every session after {day(x.since)}: the ones in between were not captured.</div>}
-      {accts.some((a) => rec?.a[a]?.x) && <div className="am tiny">From IBKR's statement to the hub's own reading: only about right until the statement covers it.</div>}
+      {x.two && <div className="am tiny">From IBKR's statement to the hub's own reading: only about right until the statement covers it.</div>}
       {x.partial.length > 0 && <div className="am tiny">No figure for {x.partial.join(", ")}: left out of the sum.</div>}
       {accts.some((a) => rec?.a[a]) && <Card title="Accounts">{accts.filter((a) => rec?.a[a]).map((a) => { const r = rec!.a[a]; return (
         <div key={a} className="kv"><span>{a} <span className="dim tiny">closed at {money(r.n) ?? MISSING}{r.f ? `, deposits ${pnl0(r.f)}` : ""}</span></span><b className={`num ${signClass(r.p)}`}>{pnl0(r.p) ?? MISSING}</b></div>); })}</Card>}

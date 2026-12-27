@@ -76,7 +76,7 @@ export default function BookMoveView() {
             <Tile label="Day change" value={pnl(ok.day_chg)} why={`not known for ${ok.day_chg_missing} trade${ok.day_chg_missing === 1 ? "" : "s"}`} valueClass={signClass(ok.day_chg)} />
             <Tile label="Market +1%" info={GREEKS_NOTE} value={pnl(ib.t?.move_up_1pct)} why={ib.why} valueClass={signClass(ib.t?.move_up_1pct)} sub={`IBKR · −1% ${pnl(ib.t?.move_down_1pct) ?? "—"}`} />
             <Tile label="Theta / day" info={GREEKS_NOTE} value={pnl(ib.t?.theta)} why={ib.why} valueClass={signClass(ib.t?.theta)} sub="IBKR" />
-            <Tile label="Vega / IV pt" info={GREEKS_NOTE} value={pnl(ib.t?.vega)} why={ib.why} valueClass={signClass(ib.t?.vega)} sub={ok.wvega == null ? "IBKR" : <span title={WEIGHTED}>IBKR · weighted <b className={signClass(ok.wvega)}>{pnl0(ok.wvega)}</b>{ok.greeks_guessed || ok.skipped.length ? " *" : ""}</span>} />
+            <Tile label="Vega / IV pt" info={GREEKS_NOTE} value={pnl(ib.t?.vega)} why={ib.why} valueClass={signClass(ib.t?.vega)} sub={ok.wvega == null ? "IBKR" : <span title={ok.greeks_guessed || ok.skipped.length ? `* An estimate: some trades rest on a stand-in volatility or have no price. ${WEIGHTED}` : WEIGHTED}>IBKR · weighted <b className={signClass(ok.wvega)}>{pnl0(ok.wvega)}</b>{ok.greeks_guessed || ok.skipped.length ? " *" : ""}</span>} />
             <Tile label={`Worst in ±${range}%`} value={pnl(ok.worst?.pnl)} why="no trades" valueClass="dn" sub={ok.worst ? `at ${pct(100 * ok.worst.move, true)}` : undefined} />
           </div>
           <div style={grid("minmax(0, 1.4fr) minmax(0, 1fr)")}>

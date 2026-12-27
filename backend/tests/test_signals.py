@@ -603,6 +603,37 @@ def test_api_empty_then_demo():
     assert client.get("/api/review/signals").json()["status"] == "missing"      # demo rows never reach your database
 
 
+def test_the_installed_ib_async_never_hands_out_an_ended_ticker(monkeypatch):
+    """What market/chain and risk/metrics rest on, checked on the real library: new requests start empty, a running stream is shared."""
+    ibs = pytest.importorskip("ib_async")
+    from trading_hub.core import tws
+    ib, c = ibs.IB(), ibs.Contract(secType="IND", conId=416904, symbol="SPX", exchange="CBOE", currency="USD")
+    monkeypatch.setattr(ib.client, "getReqId", iter(range(1, 9)).__next__)
+    for f in ("reqMktData", "cancelMktData"):
+        monkeypatch.setattr(ib.client, f, lambda *a, **k: None)
+    first = ib.reqMktData(c, "", False, False)
+    assert first.marketDataType is None
+    first.last, first.marketDataType = 6500.0, 1
+    assert ib.reqMktData(c, "", False, False) is first
+    ib.cancelMktData(c)
+    new = ib.reqMktData(c, "", False, False)
+    assert new is not first and new.marketDataType is None and new.last != 6500.0
+    assert tws.too_old() is None
+
+
+def test_an_old_ib_async_is_refused_in_words(monkeypatch):
+    import importlib.metadata as im
+
+    from trading_hub.core import tws
+    for v, bad in (("2.1.0", True), ("3.0.1", True), ("3.1.0", False), ("3.10rc1", False), ("4.0", False)):
+        monkeypatch.setattr(im, "version", lambda _n, v=v: v)
+        assert bool(tws.too_old()) is bad, v
+    monkeypatch.setattr(im, "version", lambda _n: "2.1.0")
+    s = tws.TwsService({"tws": {}})
+    asyncio.run(asyncio.wait_for(s.run(), 5))
+    assert s.ib is None and not s.status.connected and "ib_async 2.1.0" in s.status.last_error
+
+
 @pytest.mark.parametrize("ticks,kind,level,live", [
     ([{"close": 90.0}], 1, 90.0, None),                              # only yesterday's close
     ([{"close": 90.0}, {"last": 101.0}], 1, 101.0, 101.0),           # the close lands first, today's price just after it
@@ -611,7 +642,7 @@ def test_api_empty_then_demo():
     ([{"last": 101.0, "marketDataType": None}, {}], 1, 101.0, 101.0)])      # it says so just after the price
 def test_a_live_level_is_never_yesterdays_close_or_a_frozen_price(monkeypatch, ticks, kind, level, live):
     from trading_hub.market import chain as C
-    tk = NS(last=None, close=None, marketDataType=kind, marketPrice=lambda: None)
+    tk = NS(last=None, close=None, marketDataType=None, marketPrice=lambda: None)
 
     async def nap(_s):
         for k, v in ({"marketDataType": kind} | ticks.pop(0) if ticks else {}).items():
@@ -625,6 +656,6 @@ def test_a_live_level_is_never_yesterdays_close_or_a_frozen_price(monkeypatch, t
     ch = C.TwsChain(NS(ib=ib, status=NS(connected=True)))
     again = list(ticks)
     assert asyncio.run(ch.level("SPY")) == level
-    tk.last = tk.close = None
+    tk.last = tk.close = tk.marketDataType = None       # the next request gets a new one
     ticks[:] = again
     assert asyncio.run(ch.live_level("SPY")) == live

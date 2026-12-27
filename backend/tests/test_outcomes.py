@@ -144,7 +144,9 @@ def test_no_size_needs_more_than_the_account_has_spare(past, found):
     a = hedgefind.build(data(trade("puts", [leg(-3, 6500)]), margins=poor), NOW, *past, iv_day="2026-11-30")["accounts"]["MGN"]
     assert a["excess"] == 1000 and a["sizes"]["mes"] == [] and "mes" in a["tight"]
     unknown = hedgefind.build(data(trade("puts", [leg(-3, 6500)]), margins={}), NOW, *past, iv_day="2026-11-30")["accounts"]["MGN"]
-    # nothing can be cut then: the page and the phone say so beside the size (hedgeFind.unsure)
+    capped = hedgefind.build(data(trade("puts", [leg(-3, 6500)]), margins={"MGN": {"nav": 1500.0, "rate": 1.5}}), NOW, *past, iv_day="2026-11-30")["accounts"]["MGN"]
+    assert capped["excess"] is None and capped["sizes"]["mes"] == [] and "mes" in capped["tight"]       # its whole net value is the outer limit
+    # nothing can be cut without that either: the page and the phone say so beside the size (hedgeFind.unsure)
     assert unknown["excess"] is None and unknown["sizes"]["mes"] and unknown["tight"] == []
 
 

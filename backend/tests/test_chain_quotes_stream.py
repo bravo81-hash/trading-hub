@@ -23,7 +23,7 @@ class FakeIB:
         return [c for c in cons if c.conId]
 
     def reqMktData(self, c, *a):
-        t = SimpleNamespace(contract=c, bid=None, ask=None, modelGreeks=None, marketDataType=1, polls=0)
+        t = SimpleNamespace(contract=c, bid=None, ask=None, modelGreeks=None, marketDataType=None, polls=0)
         self.streamed.append(c)
         self.tickers.append(t)
         return t

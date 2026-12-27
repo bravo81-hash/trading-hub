@@ -93,13 +93,14 @@ def post_check(body: dict = Body(...)) -> dict:
             "nav": _nav(st, body["account"]), "room": _room(st, body), "fits": _fits(st, body, prices), "worst": _said(body, prices)}
 
 
-def _said(body: dict, prices: dict) -> dict | None:
-    """`_worst` for the Size line: JSON has no inf, so a loss without a cap is a word of its own. None when a leg can't be read."""
+def _said(body: dict, prices: dict) -> dict:
+    """`_worst` for the Size line: JSON has no inf, so a loss without a cap is a word of its own. A leg that can't be
+    read leaves it unknown (usd None), never the page's own figure."""
     try:
         w = _worst(body, prices)
     except (KeyError, TypeError, ValueError):
-        return None
-    return {"usd": None if w is None or math.isinf(w) else round(w, 2), "open": w is not None and math.isinf(w), "orders": sum(1 for c in body.get("combos") or [] if c.get("legs"))}
+        w = None
+    return {"usd": None if w is None or math.isinf(w) else round(w, 2), "open": w is not None and math.isinf(w), "orders": sum(1 for c in body.get("combos") or [] if isinstance(c, dict) and c.get("legs"))}
 
 
 def _nav(st, account: str) -> float | None:

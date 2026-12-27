@@ -200,12 +200,8 @@ async def greeks(ib: Any, positions, as_of: date | None = None) -> dict:
                 if not c.exchange:
                     c.exchange = "SMART"
                 t = ib.reqMktData(c, "", False, False)
-                # ib_async reuses Ticker objects after a cancel: an old model quote
-                # must not pass for a fresh one.
-                t.modelGreeks = None
-                t.close = float("nan")
-                t.bid = t.ask = float("nan")  # a stale quote from an earlier request must not price the leg
-                t.marketDataType = None  # ib_async starts it at 1: "live" only once TWS says so
+                # nothing on it is reset: ib_async 3.1 (core/tws.MIN_IB) never hands out an ended one. It is empty, its type unsaid,
+                # or the one a running stream (the chain reader's) keeps up to date, which a reset would blank for both
                 live.append((c, t))
             await asyncio.sleep(GREEKS_WAIT_S)
             for c, t in live:
@@ -267,7 +263,6 @@ async def prior_close_greeks(ib: Any, unquoted, as_of: date | None = None) -> di
                 if not await answer(ib.qualifyContractsAsync(contract), sym):  # needs a conId first
                     continue
                 t = ib.reqMktData(contract, "", False, False)
-                t.close = float("nan")
                 subs.append(contract)
                 unders[sym] = t
             except Exception as exc:  # noqa: BLE001  no underlying, no estimate: stays missing

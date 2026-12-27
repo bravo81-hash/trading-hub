@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -43,6 +44,7 @@ IB_ERRORS = {
 RESTORED = {1101, 1102, 2104, 2106, 2158}
 
 
+MIN_IB = (3, 1)      # older ones hand out the last request's prices as new, marked live
 REACH_S = 2.0        # how long a place's port may take to answer
 SETTLE_S = 2.0       # TWS says within a moment of connecting that it is out of touch with IBKR
 PROOF_S = 10.0       # one daily bar of SPX: only a TWS that holds the login can fetch it
@@ -238,6 +240,18 @@ class TwsStatus:
 def _default_ib_factory() -> Any:
     from ib_async import IB  # optional dependency: pip install -e .[tws]
     return IB()
+
+
+def too_old() -> str | None:
+    """Why the installed ib_async can't be used, or None. An update of the hub's files alone doesn't update it."""
+    from importlib.metadata import PackageNotFoundError, version
+    try:
+        v = version("ib_async")
+    except PackageNotFoundError:
+        return None            # connecting says it is missing
+    if tuple(int(re.sub(r"\D.*", "", x) or 0) for x in v.split(".")[:2]) >= MIN_IB:
+        return None
+    return f"ib_async {v} on this computer is too old to tell a live price from an old one: the hub needs {MIN_IB[0]}.{MIN_IB[1]}. In backend, run: pip install -e .[tws] -c constraints.txt, then restart the hub."
 
 
 class TwsService:
@@ -436,6 +450,9 @@ class TwsService:
     async def run(self) -> None:
         """Keep the connection up until stop(). Back-off between failed attempts."""
         fails = 0
+        if self._factory is _default_ib_factory and (why := too_old()):
+            self._error(None, why)
+            return
         while not self._stop.is_set():
             if not (self.ib is not None and self._is_connected()):
                 if await (self._find() if self.many else self.connect_once()):

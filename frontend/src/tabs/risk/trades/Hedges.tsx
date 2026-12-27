@@ -17,7 +17,7 @@ import { zeroLine } from "./TradeGraph";
 const FULL = { flex: "1 1 0", height: "auto", minHeight: 0 } as const;
 export const HUE: Record<string, string> = { put: "--blue", far: "--teal", spread: "--violet", ratio: "--amber", crash: "--red", call: "--blue", callspread: "--violet", mes: "--muted", meslong: "--muted", sh: "--muted" };
 const HOW = "Each hedge is added to your book and all the past cases of Likely results are played again. Cost a day is what it loses on average if the market stands still for 30 days. Prices come from the model, at the volatility the recorded SPX options have at that strike: look at the bid and ask in TWS first, and that the strike is listed. Spread and fees come on top. "
-  + "Sizes stop at what the account has spare; when that isn't known they can't, and the page says so. "
+  + "Sizes stop at what the account has spare; when that isn't known they stop only at its whole net value, and the page says so. "
   + "Smaller by is the lesser of two readings: volatility as it was measured, and the whole jump of the VIX on every strike. "
   + "Hedges cost money over the years. They make a bad end smaller, not the book better.";
 const usd = (v: number) => `$${Math.abs(v) >= 10000 ? `${(Math.abs(v) / 1000).toFixed(0)}k` : num(Math.round(Math.abs(v)))}`;
