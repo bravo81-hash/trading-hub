@@ -394,6 +394,36 @@ def test_orders_that_can_fill_alone_add_their_losses_up():
     assert row["lot"] is None and row["why"] == "nothing caps its loss"
 
 
+def test_the_size_line_gets_the_loss_of_each_order_on_its_own():
+    """BUG-149: the limits row added the orders up, the Size line above it still said what the page made of the legs together."""
+    from trading_hub.api import stage
+    call = lambda q, k: {"legs": [L(q, k, FAR)]}  # noqa: E731
+    mids = {"legs": [{"mid": 2.0}, {"mid": 1.0}]}
+    assert stage._said({"combos": [call(-1, 110), call(1, 120)]}, mids) == {"usd": None, "open": True, "orders": 2}
+    assert stage._said({"combos": [{"legs": [L(-1, 110, FAR), L(1, 120, FAR)]}]}, mids) == {"usd": 900.0, "open": False, "orders": 1}
+    assert stage._said({"combos": [{"legs": [L(-1, 110, FAR), L(1, 120, FAR)]}]}, {"legs": []}) == {"usd": None, "open": False, "orders": 1}
+    assert stage._said({"combos": [{"legs": [{"qty": 1}]}]}, mids) is None
+
+
+def test_a_big_move_counts_only_the_orders_that_lose_on_it():
+    P, C = (lambda q, k: {**L(q, k, FAR), "right": "P"}), (lambda q, k: {**L(q, k, FAR), "right": "C"})
+    t = badday.of_ticket({"symbol": "XYZ", "combos": [{"legs": [P(-1, 95)]}, {"legs": [C(-1, 105)]}]}, [2.0, 2.0], 100.0, MNOW)
+    puts, calls = (badday.moves(o, MNOW, None, 5) for o in t["orders"])
+    got = badday._orders_moves(t, MNOW, None, 5)
+    assert got["day"][0] == pytest.approx(puts["day"][0] + min(calls["day"][0], 0)) and puts["day"][0] < 0 < calls["day"][0] and got["crash"][0] <= badday.moves(t, MNOW, None, 5)["crash"][0] + 1e-6
+
+
+def test_a_ticket_on_its_way_counts_each_of_its_orders(con, monkeypatch):  # noqa: F811
+    from trading_hub.api import stage
+    st, tag = state.get(), "20270115"
+    leg_ = lambda q, k, r, cost: ([{"expiry": tag, "strike": k, "right": r, "qty": q, "left": 1}], cost)  # noqa: E731
+    row = {"id": 7, "strategy": "x", "closing": False, "rolling": False, "legs": [], "cost": 0.0}
+    monkeypatch.setattr(st, "con", con)
+    said = lambda *orders: (monkeypatch.setattr(tickets, "others", lambda *a, **k: [{**row, "orders": list(orders)}]), stage._waiting(st, {"trades": []}, "MGN")[0][2])[1]  # noqa: E731
+    assert said(leg_(-1, 100, "P", -200.0), leg_(1, 95, "P", 100.0)) == pytest.approx(9800 + 100)       # the bought put may not fill
+    assert said(leg_(-1, 110, "C", -200.0), leg_(1, 120, "C", 100.0)) == float("inf")
+
+
 def test_the_pages_figure_doesnt_stand_in_for_legs_without_a_price():
     row, = badday.headroom([], None, None, 100_000.0, "MGN", {"trade": 3}, None, MNOW, None, 5)
     assert row["lot"] is None and "no price on every leg" in row["why"]

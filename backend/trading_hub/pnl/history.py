@@ -179,7 +179,9 @@ def grid(store: Store, alias, config_flows=(), weeks: int = 53, today: date | No
             if not r:
                 continue
             p = prev.get(a)
+            two = False
             if p and r["source"] != FLEX and byday[p[0]][a]["source"] == FLEX:
+                two = (p[0], a) not in caps      # no reading of the hub's own to set it against: the gap between the two sources is in the figure
                 p = (p[0], caps.get((p[0], a), p[1]))
             flow = flows.get((d, a), 0.0)
             pnl = r["nav"] - p[1] - flow if p else None
@@ -196,7 +198,7 @@ def grid(store: Store, alias, config_flows=(), weeks: int = 53, today: date | No
                 c["flows"] += flow
                 c["end_nav"] = r["nav"]
                 c["daily"].append({"date": d, "pnl": pnl, "nav": r["nav"], "ibkr": r["ibkr_daily"],
-                                   "since": p[0] if gap else None, "flow": flow or None, "source": r["source"]})
+                                   "since": p[0] if gap else None, "flow": flow or None, "source": r["source"], **({"two": True} if two and pnl is not None else {})})
             prev[a] = (d, r["nav"])
 
     def finish(b):
@@ -240,13 +242,20 @@ def grid(store: Store, alias, config_flows=(), weeks: int = 53, today: date | No
             "first": first, "last": days[-1] if days else None, "basis": "nav"}
 
 
+def _early_bar(store: Store, d: str) -> bool:
+    """The newest S&P bar was fetched before its session closed, so it is no close yet."""
+    at = store.q("SELECT v FROM market_meta WHERE k='bars_at:^GSPC'") if _has(store.con, "market_meta") else []
+    end = nyse.session_close(date.fromisoformat(d))
+    return bool(at and end and float(at[0]["v"]) < end.timestamp())
+
+
 def calendar(store: Store, alias, g: dict, today: date | None = None, now: datetime | None = None) -> dict:
     """The P&L calendar, one record a day out of ``grid``'s answer ``g`` (B11). The PC and the phone draw the same shape:
 
     {today, currency: {account: "AUD"}, closed: [weekday holidays], days: [{d, spx, a: {account: {p, n, b, f, s}}, t: {account: [[symbol, pnl]]}}]}
 
     spx = the S&P's move since the captured session before, in percent; None on a holiday IBKR has a net value for. p = P&L, n = closing net value, b = net value the day started from (after deposits), f = deposits, s = the earlier session p counts
-    from when sessions in between were not captured. live = today while its session runs: its figure still moves. statement = the last day
+    from when sessions in between were not captured, x = p runs from IBKR's statement to the hub's own reading, for want of one of its own the day before. c = the S&P's close. live = today while its session runs: its figure still moves. statement = the last day
     IBKR's statement covers; later days are the hub's own readings and can still change. t = what each ticker made, from the day the hub began to keep it.
     """
     today = today or clock.us_date(now)
@@ -257,7 +266,7 @@ def calendar(store: Store, alias, g: dict, today: date | None = None, now: datet
     for m in g["months"]:
         for a, c in m["acct"].items():
             for x in c["daily"]:
-                rec = {"p": x["pnl"], "n": x["nav"], "b": None if x["pnl"] is None else x["nav"] - x["pnl"], "f": x["flow"], "s": x["since"]}
+                rec = {"p": x["pnl"], "n": x["nav"], "b": None if x["pnl"] is None else x["nav"] - x["pnl"], "f": x["flow"], "s": x["since"], **({"x": 1} if x.get("two") else {})}
                 days.setdefault(x["date"], {"d": x["date"], "spx": None, "a": {}})["a"][a] = rec
     out = [days[d] for d in sorted(days)]
     if not out:
@@ -269,10 +278,14 @@ def calendar(store: Store, alias, g: dict, today: date | None = None, now: datet
     if _has(store.con, "bars_daily"):
         since = (date.fromisoformat(first) - timedelta(days=7)).isoformat()
         px = {r["date"]: r["c"] for r in store.q("SELECT date, c FROM bars_daily WHERE symbol='^GSPC' AND c>0 AND date>=?", (since,)) if r["date"] != live}     # today's bar isn't a close yet
+        if px and _early_bar(store, max(px)):
+            del px[max(px)]
         was = nyse.previous_trading_day(date.fromisoformat(first)).isoformat()
         for r in out:  # from the captured day before to this one, as the P&L is; a missing close: no move is guessed
             if not nyse.is_trading_day(date.fromisoformat(r["d"])):
                 continue   # IBKR's statement has a net value on a holiday too, the index has no close (BUG-136)
+            if px.get(r["d"]):
+                r["c"] = px[r["d"]]
             if px.get(r["d"]) and px.get(was):
                 r["spx"] = 100 * (px[r["d"]] / px[was] - 1)
             was = r["d"]

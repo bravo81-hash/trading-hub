@@ -606,13 +606,15 @@ def test_api_empty_then_demo():
 @pytest.mark.parametrize("ticks,kind,level,live", [
     ([{"close": 90.0}], 1, 90.0, None),                              # only yesterday's close
     ([{"close": 90.0}, {"last": 101.0}], 1, 101.0, 101.0),           # the close lands first, today's price just after it
-    ([{"last": 101.0}], 2, 101.0, None)])                            # frozen
+    ([{"last": 101.0}], 2, 101.0, None),                             # frozen
+    ([{"last": 101.0}], None, 101.0, None),                          # TWS never said: not live
+    ([{"last": 101.0, "marketDataType": None}, {}], 1, 101.0, 101.0)])      # it says so just after the price
 def test_a_live_level_is_never_yesterdays_close_or_a_frozen_price(monkeypatch, ticks, kind, level, live):
     from trading_hub.market import chain as C
     tk = NS(last=None, close=None, marketDataType=kind, marketPrice=lambda: None)
 
     async def nap(_s):
-        for k, v in (ticks.pop(0) if ticks else {}).items():
+        for k, v in ({"marketDataType": kind} | ticks.pop(0) if ticks else {}).items():
             setattr(tk, k, v)
 
     async def qualify(c):

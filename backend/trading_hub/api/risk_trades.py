@@ -158,7 +158,7 @@ def get_stress() -> dict:
     if not data:
         return _missing(st)
     trades, held = stress.whole(data)
-    return {**stress.grid(trades, _now(data), _betas(st, data), data.get("margins"), held), **_meta(st, data)}
+    return {**stress.grid(trades, _now(data), _betas(st, data), data.get("margins"), held, data.get("held_out")), **_meta(st, data)}
 
 
 @router.get("/exposure")
@@ -190,7 +190,7 @@ def get_stress_past(span: str = Query("day", pattern="^(day|week)$"), account: s
     series = RS.series_from(review_store.from_state(st))
     spx, vix, rut = ({str(d)[:10]: float(v) for d, v in series(s).items() if v == v} for s in ("SPX", "VIX", "RUT"))
     trades, held = stress.whole(data)
-    return {**stress.past(trades, _now(data), spx, vix, rut, _betas(st, data), _account(account), span, data.get("margins"), held), **_meta(st, data)}
+    return {**stress.past(trades, _now(data), spx, vix, rut, _betas(st, data), _account(account), span, data.get("margins"), held, data.get("held_out")), **_meta(st, data)}
 
 
 def _history(st) -> list[dict[str, float]]:

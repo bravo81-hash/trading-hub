@@ -1,7 +1,8 @@
 // The P&L calendar's sums, one copy for the PC and the phone (B11). Input is `calendar` of GET /api/pnl
 // (backend pnl/history.calendar). A day the hub has no reading for is "missing", never 0.
-export type Rec = { p?: number | null; n?: number | null; b?: number | null; f?: number | null; s?: string | null };
-export type CalDay = { d: string; spx?: number | null; a: Record<string, Rec>; t?: Record<string, [string, number | null][]> };
+export type Rec = { p?: number | null; n?: number | null; b?: number | null; f?: number | null; s?: string | null;
+  /** The P&L runs from IBKR's statement to the hub's own reading: the two can differ by thousands. */ x?: number };
+export type CalDay = { d: string; spx?: number | null; /** the S&P's close */ c?: number | null; a: Record<string, Rec>; t?: Record<string, [string, number | null][]> };
 export type Cal = { today: string; currency: Record<string, string>; closed: string[]; days: CalDay[];
   /** Today while its session runs; the last day of IBKR's statement; when the PC read the accounts (phone only). */
   live?: string | null; statement?: string | null; at?: string | null };
@@ -78,15 +79,19 @@ export function monthOf(c: Cal, accts: string[], key: string): Month {
   return {
     key, weeks, p, pct: share(days, accts, byDay, p), up: traded.filter((x) => x.p! > 0).length, down: traded.filter((x) => x.p! < 0).length,
     best: sorted.length && sorted[sorted.length - 1].p! > 0 ? sorted[sorted.length - 1] : null, worst: sorted.length && sorted[0].p! < 0 ? sorted[0] : null,
-    spx: index(work), missing: work.filter((x) => x.state === "missing").length, partial: days.some((x) => x.partial.length > 0),
+    spx: index(work, byDay), missing: work.filter((x) => x.state === "missing").length, partial: days.some((x) => x.partial.length > 0),
     weekend: total(days.filter((x) => dow(x.d) > 4).map((x) => x.p)),
   };
 }
 
-/** The S&P over the same days, up to the last one its close is known for; null when one in between is missing.
+/** The S&P over the same days, up to the last one its close is known for: from the close before the first of them, so a missing one in between takes
+ * nothing away. A copy from an older hub has no closes: there the days are chained, and null when one is missing.
  * A day after an uncaptured one carries the move of both, as its P&L does. */
-function index(work: Cell[]): Month["spx"] {
+function index(work: Cell[], byDay: Map<string, CalDay>): Month["spx"] {
   const open = work.filter((x) => x.state === "day");     // from the first day with a P&L: the day a reading began has none
+  const c = (x: Cell) => byDay.get(x.d)?.c, first = open[0];
+  const last = [...open].reverse().find((x) => ok(c(x)));
+  if (last && ok(c(first)) && ok(first.spx)) return { v: 100 * ((c(last)! / c(first)!) * (1 + first.spx! / 100) - 1), to: last.d };
   while (open.length && !ok(open[open.length - 1].spx)) open.pop();
   if (!open.length || open.some((x) => !ok(x.spx))) return null;
   return { v: 100 * (open.reduce((m, x) => m * (1 + x.spx! / 100), 1) - 1), to: open[open.length - 1].d };

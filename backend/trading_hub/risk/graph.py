@@ -166,6 +166,7 @@ def book_move(trades: list[dict], now: datetime, days: float = 0, dv: float = 0.
     return {"status": "ok" if T else "missing", "model": True, "xs": xs, "account": account or ALL,
             "total": total, "accounts": per, "n_trades": len(T),
             "unmarked": sum(1 for t in T if not t["marked"]),
+            "greeks_guessed": sum(1 for t in T if any(lg["iv_src"] != "TWS" for lg in t["legs"])),      # their Greeks rest on a stand-in volatility
             "pnl_now": sum(t["pnl_now"] for t in T),
             # unknown for any trade = unknown for the book (never counted as 0); `day_chg_missing` says how many
             "day_chg": sum(t["day_chg"] for t in T) if T and all(ok(t["day_chg"]) for t in T) else None,

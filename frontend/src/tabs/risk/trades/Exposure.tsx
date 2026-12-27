@@ -65,8 +65,8 @@ export default function ExposureView() {
         {u ? <>
           <div className="hx-r"><span>Balance it at</span><ITabs items={[0, -5, -10].map((m) => ({ id: String(m), label: m ? `S&P ${signed(m, "%")}` : "Now" }))} value={String(at)} onChange={(m) => pick(Number(m), share)} /></div>
           <div className="hx-r"><span>Take away</span><ITabs items={[0, 0.25, 0.5, 0.75, 1].map((s) => ({ id: String(s), label: s ? pct(100 * s, false, 0) : "None" }))} value={typed?.key === key ? "" : String(share)} onChange={(s) => pick(at, Number(s))} /></div>
-          <div className="hx-n"><b className="num">{num(n)}</b><span>{n === 1 ? TOOL[t].one : TOOL[t].many}</span>
-            <input type="range" min={0} max={most} step={1} value={n} aria-label="Size of the hedge" onChange={(e) => setTyped({ n: Number(e.target.value), key })} /></div>
+          <div className="hx-n"><b className="num">{stop ? "—" : num(n)}</b><span>{n === 1 ? TOOL[t].one : TOOL[t].many}</span>
+            <input type="range" min={0} max={most} step={1} value={n} aria-label="Size of the hedge" disabled={stop} onChange={(e) => setTyped({ n: Number(e.target.value), key })} /></div>
           <div className="hx-v">{[0, -5, -10].map((m) => { const c = cover(b.slope[J(m)], u, n, J(m)); return <div key={m} title={c == null ? "Hardly any exposure there to take away" : `Of the exposure at that point, the hedge takes away ${pct(100 * c, false, 0)}`}>
             <span>{m ? signed(m, "%") : "Now"}</span><i><u style={{ width: `${Math.min(100, Math.max(0, 100 * (c ?? 0)))}%`, background: `var(${c != null && c > 1.1 ? "--red" : "--green"})` }} /></i><b className="num">{c == null ? "—" : pct(100 * c, false, 0)}</b></div>; })}</div>
           <dl className="hx-f num"><dt>{t === "PUT" ? "Costs about" : "Worth"}</dt><dd>{usd(n * u.value)}{t === "PUT" && d.put ? ` · ${num(d.put.strike)} put, ${day(d.put.expiry)}` : ""}</dd>

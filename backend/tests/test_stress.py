@@ -109,6 +109,13 @@ def history(crash=-.12, vix_up=30.0):
     return spx, vix, days
 
 
+def test_what_ibkr_holds_without_a_price_is_named_too():
+    """BUG-151: a short ES put the hub can't price left the curve clean and said nothing."""
+    out = [{"id": "held:MGN:ES", "name": "ES put", "account": "MGN", "why": "an option on a future"}, {"id": "held:SMSF:X", "name": "bond", "account": "SMSF", "why": "no price"}]
+    assert [s["name"] for s in stress.grid(book(PUT), NOW, out=out)["skipped"]] == ["ES put", "bond"]
+    assert [s["name"] for s in stress.past(book(PUT), NOW, {}, {}, account="MGN", out=out)["skipped"]] == ["ES put"]
+
+
 def test_the_worst_day_is_the_crash_with_who_made_it():
     spx, vix, days = history()
     p = stress.past(book(PUT, trade("call", [leg(-1, 110, "C")])), NOW, spx, vix, margins=MARGINS)

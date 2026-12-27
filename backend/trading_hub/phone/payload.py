@@ -144,7 +144,7 @@ def _pnl_calendar(c: Any, at: str | None = None) -> dict | None:
     last = (c.get("today") or (c["days"][-1]["d"] if c["days"] else ""))[:7]
     lo = f"{int(last[:4]) - 1}{last[4:]}" if last else ""        # whole months only: a month cut in the middle adds up to something else than on the PC
     for x in (x for x in c["days"] if x["d"][:7] >= lo):
-        r = {"d": x.get("d"), "spx": rnd(x.get("spx")), "a": {n: {k: rnd(v) if k != "s" else v for k, v in v0.items() if v is not None} for n, v0 in (x.get("a") or {}).items()}}
+        r = {"d": x.get("d"), "spx": rnd(x.get("spx")), "a": {n: {k: rnd(v) if k != "s" else v for k, v in v0.items() if v is not None} for n, v0 in (x.get("a") or {}).items()}, **({"c": rnd(x["c"])} if x.get("c") else {})}
         if x.get("t"):
             r["t"] = {n: [[s, rnd(v)] for s, v in rows[:8]] for n, rows in x["t"].items()}
         days.append(r)
@@ -291,7 +291,7 @@ def _book(raw):
     # `total.dated` is the curve on the asked date, and the plain route asks for today: the second line needs its own request
     wk = ok(raw, "risk/book?days=7").get("total") or {}
     return {"week": {"days": 7, "dated": slim(wk.get("dated"))} if wk.get("dated") else None,
-            **pick(b, "xs", "pnl_now", "delta_1pct", "theta", "vega", "wvega", "worst", "n_trades", "as_of", "source", "model"), "vega_by_expiry": slim(b.get("vega_by_expiry")),
+            **pick(b, "xs", "pnl_now", "delta_1pct", "theta", "vega", "wvega", "worst", "n_trades", "greeks_guessed", "as_of", "source", "model"), "left_out": len(b.get("skipped") or []), "vega_by_expiry": slim(b.get("vega_by_expiry")),
             "total": slim(b.get("total")), "accounts": slim(b.get("accounts")),
             "what_if": pick(wi, "status", "sd_pct", "horizon_days", "vix", "spx", "sds", "spx_levels", "ivs", "grid", "accounts")}
 
@@ -548,7 +548,8 @@ def _outcomes(raw):
         if x.get("status") != "ok":
             return {"status": "missing", "why": x.get("why")}
         return {**pick(x, "status", "span", "n", "from", "to", "vix", "beta_guessed"), "views": {a: {**pick(v, *keys), "hist": v.get("hist"), "by": v.get("by"), "parts": pick(v.get("parts"), "price", "time", "vol"), "market": pick(v.get("market"), "move", "vix", "down")}
-                                                                                      for a, v in (x.get("views") or {}).items()}}
+                                                                                      for a, v in (x.get("views") or {}).items()},
+                "ends": [i["id"] for i in x.get("items") or [] if i.get("ends")]}      # a month has more of them than a week
     return {"week": one(week), "month": one(ok(raw, "risk/outcomes?span=month")), "navs": pick(week, "navs").get("navs") or {},
             "items": [pick(i, "id", "name", "account", "underlying", "strategy", "soft", "ends") for i in week.get("items") or []], "skipped": [pick(s, "name", "account", "why") for s in week.get("skipped") or []]}
 
@@ -559,7 +560,7 @@ def _hedges(raw):
     if x.get("status") != "ok":
         return {"status": "missing", "why": x.get("why")}
     return {**pick(x, "status", "span", "n", "iv_day", "spx", "soft", "beta_guessed"), "moves": x.get("moves"), "tools": [{**pick(t, "id", "name", "say", "why", "iv_expiry", "price", "idle", "margin", "need"), **({"legs": t["legs"]} if t.get("legs") else {}), "curve": t.get("curve")} for t in x.get("tools") or []],
-            "accounts": {a: {**pick(v, "place", "smsf", "bad", "mid", "theta", "nav", "excess", "budget", "down", "full", "tight"), "curve": v.get("curve"), "sizes": v.get("sizes")} for a, v in (x.get("accounts") or {}).items()},
+            "accounts": {a: {**pick(v, "place", "smsf", "bad", "mid", "theta", "nav", "excess", "budget", "down", "full", "tight", "ends", "soft", "guessed"), "curve": v.get("curve"), "sizes": v.get("sizes")} for a, v in (x.get("accounts") or {}).items()},
             "skipped": [pick(s, "name", "account", "why") for s in x.get("skipped") or []]}
 
 

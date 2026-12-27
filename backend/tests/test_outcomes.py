@@ -144,6 +144,7 @@ def test_no_size_needs_more_than_the_account_has_spare(past, found):
     a = hedgefind.build(data(trade("puts", [leg(-3, 6500)]), margins=poor), NOW, *past, iv_day="2026-11-30")["accounts"]["MGN"]
     assert a["excess"] == 1000 and a["sizes"]["mes"] == [] and "mes" in a["tight"]
     unknown = hedgefind.build(data(trade("puts", [leg(-3, 6500)]), margins={}), NOW, *past, iv_day="2026-11-30")["accounts"]["MGN"]
+    # nothing can be cut then: the page and the phone say so beside the size (hedgeFind.unsure)
     assert unknown["excess"] is None and unknown["sizes"]["mes"] and unknown["tight"] == []
 
 
@@ -152,6 +153,27 @@ def test_a_hedge_with_a_sold_leg_needs_all_it_can_lose():
     assert hedgefind._most([L(1, 6650)], 900.0) == 900                                    # a bought put: its price
     assert hedgefind._most([L(1, 6650), L(-1, 5950)], 600.0) == 600                       # a spread: its price
     assert hedgefind._most([L(-1, 6700), L(2, 6000)], -500.0) == 10 * 700 - 500           # money coming in, and still 6,500 to lose
+    assert hedgefind._most([L(-2, 7200, "C"), L(1, 7000, "C")], 100.0) == float("inf")    # more calls sold than bought
+
+
+def test_a_size_that_makes_the_other_reading_worse_is_not_offered():
+    tot, tool = np.linspace(-1000.0, 1000.0, 100), {"lots": range(1, 9), "need": 0.0, "case": np.linspace(50.0, 0.0, 100)}
+    assert len(hedgefind.sizes(tot, tool, tot)) == 8
+    assert hedgefind.sizes(tot, {**tool, "full": -tool["case"]}, tot) == []
+
+
+def test_the_finder_names_what_ends_inside_the_month_for_each_account(past):
+    d = data(trade("soon", [leg(-1, 6500, expiry="2026-12-18")]), trade("late", [leg(-1, 6500)], account="SMSF"))
+    got = {a: v["ends"] for a, v in hedgefind.build(d, NOW, *past, iv_day="2026-11-30")["accounts"].items()}
+    assert got == {"All": ["soon"], "MGN": ["soon"], "SMSF": []}
+    assert "still to come" in next(t for t in hedgefind.build(d, NOW, *past, iv_day="2026-12-02")["tools"] if t["id"] == "put")["why"]
+
+
+def test_the_phone_marks_what_ends_inside_the_month_not_only_the_week(past):
+    from trading_hub.phone import payload
+    d = data(trade("puts", [leg(-1, 6600, expiry="2026-12-18")]))
+    o = payload._outcomes({"risk/outcomes": outcomes.build(d, NOW, *past), "risk/outcomes?span=month": outcomes.build(d, NOW, *past, span="month")})
+    assert o["week"]["ends"] == [] and o["month"]["ends"] == ["puts"]
 
 
 def test_the_whole_vix_change_stands_beside_the_measured_one(found):

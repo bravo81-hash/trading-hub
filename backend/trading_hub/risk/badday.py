@@ -89,7 +89,7 @@ def of_ticket(body: dict, mids: list[float | None], spot: float | None, now: dat
     out = M.prep(t, now)
     if len(sizes := [len(c["legs"]) for c in body["combos"] if c.get("legs")]) > 1:
         cut = [sum(sizes[:i]) for i in range(len(sizes) + 1)]
-        out["orders"] = [{**out, "legs": out["legs"][a:b]} for a, b in zip(cut, cut[1:])]
+        out["orders"] = [M.prep({**out, "legs": out["legs"][a:b]}, now) for a, b in zip(cut, cut[1:])]
     return out
 
 
@@ -101,6 +101,14 @@ def _orders_bad(t: dict, a14_share: float | None) -> tuple[float | None, str]:
     if (gap := next((p for p in parts if p[0] in (None, float("inf"))), None)):
         return next((p for p in parts if p[0] == float("inf")), gap)
     return sum(p[0] for p in parts), f"its {len(parts)} orders added up, as one can fill without the other"
+
+
+def _orders_moves(t: dict, now: datetime, smiles: dict | None, day: float) -> dict:
+    """`moves` of a ticket. Of combos sent as separate orders only the losing ones count at each move: the one that would gain may not have filled."""
+    if len(orders := t.get("orders") or [t]) == 1:
+        return moves(t, now, smiles, day)
+    each = [moves(o, now, smiles, day) for o in orders]
+    return {k: [sum(min(m[k][i], 0.0) for m in each) for i in (0, 1)] for k in ("day", "crash")}
 
 
 def headroom(trades: list[dict], ticket: dict | None, max_loss: float | None, nav: float | None, acct: str, vals: dict, trial: dict | None,
@@ -131,7 +139,7 @@ def headroom(trades: list[dict], ticket: dict | None, max_loss: float | None, na
         why = ("this account's value has not been read" if not nav else f"{blind} open trade{'s' if blind > 1 else ''} not priced" if blind
                else f"{guessed} open leg{'s' if guessed > 1 else ''} without a live volatility" if guessed else "no price on every leg of this trade" if not ticket else None)
         have = [] if why else [moves(t, now, smiles, day) for t in mine]
-        lot = None if why else moves(ticket, now, smiles, day)
+        lot = None if why else _orders_moves(ticket, now, smiles, day)
         for key, cell, name in (("stress", "day", f"a {day:g}% day"), ("crash", "crash", "a 10% crash")):
             out.append({"key": key, "name": name, "base": None if why else [share(sum(m[cell][i] for m in have)) for i in (0, 1)],
                         "lot": None if why else [share(x) for x in lot[cell]], "how": None, "why": why})
