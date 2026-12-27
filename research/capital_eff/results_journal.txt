@@ -1,0 +1,34 @@
+148 closed trades, entries 2025-11-24 .. 2026-11-23
+
+ALL                                n 148  win  72%  P&L    -5,158  capital-years $ 169,032  ann. return    -3.1%  avg/trade   1.16%  worst  -64.9%
+A14                                n  81  win  73%  P&L    -4,964  capital-years $ 110,248  ann. return    -4.5%  avg/trade   1.50%  worst  -43.7%
+Allantis                           n  14  win  71%  P&L    -2,036  capital-years $  30,086  ann. return    -6.8%  avg/trade  -0.39%  worst  -31.9%
+IF                                 n   2  win  50%  P&L      -612  capital-years $  12,434  ann. return    -4.9%  avg/trade  -1.84%  worst  -15.5%
+TimeEdge                           n  20  win  75%  P&L    -4,601  capital-years $   5,045  ann. return   -91.2%  avg/trade   0.34%  worst  -39.0%
+CSP                                n   4  win 100%  P&L     3,410  capital-years $   3,746  ann. return    91.0%  avg/trade   7.08%  worst    1.2%
+Credit spread                      n   4  win  75%  P&L       625  capital-years $   2,953  ann. return    21.2%  avg/trade   9.85%  worst  -14.3%
+TimeZone                           n   3  win  67%  P&L    -2,193  capital-years $   1,364  ann. return  -160.7%  avg/trade   0.35%  worst   -9.2%
+F49                                n   6  win 100%  P&L     3,570  capital-years $   1,280  ann. return   278.9%  avg/trade   8.50%  worst    5.8%
+Debit spread                       n   6  win  17%  P&L    -1,646  capital-years $     579  ann. return  -284.2%  avg/trade -23.99%  worst  -64.9%
+Iron condor                        n   2  win   0%  P&L      -516  capital-years $     537  ann. return   -96.2%  avg/trade -10.77%  worst  -13.5%
+HV7                                n   2  win 100%  P&L     2,373  capital-years $     477  ann. return   497.7%  avg/trade   5.46%  worst    5.0%
+Long call                          n   2  win 100%  P&L     1,418  capital-years $     171  ann. return   829.5%  avg/trade  60.67%  worst   32.0%
+CC                                 n   1  win 100%  P&L       400  capital-years $      80  ann. return   497.3%  avg/trade  10.90%  worst   10.9%
+ZEBRA                              n   1  win   0%  P&L      -386  capital-years $      31  ann. return -1237.6%  avg/trade -44.08%  worst  -44.1%
+
+A14 splits
+A14 SPX                            n  43  win  77%  P&L    -7,184  capital-years $  77,941  ann. return    -9.2%  avg/trade  -0.07%  worst  -43.7%
+A14 RUT                            n  38  win  68%  P&L     2,220  capital-years $  32,307  ann. return     6.9%  avg/trade   3.27%  worst  -28.2%
+A14 entered Jun, DTE 0-50          n   9  win 100%  P&L    10,078  capital-years $   5,550  ann. return   181.6%  avg/trade   8.33%  worst    5.2%
+A14 entered Jul-Sep, DTE 0-50      n  36  win  89%  P&L    26,572  capital-years $  22,533  ann. return   117.9%  avg/trade   6.73%  worst  -43.7%
+A14 entered Jul-Sep, DTE 51-999    n  22  win  55%  P&L   -28,340  capital-years $  73,639  ann. return   -38.5%  avg/trade  -4.00%  worst  -28.2%
+A14 entered Oct-Nov, DTE 0-50      n   8  win  25%  P&L   -12,097  capital-years $   4,164  ann. return  -290.5%  avg/trade -11.52%  worst  -26.7%
+A14 entered Oct-Nov, DTE 51-999    n   6  win  67%  P&L    -1,178  capital-years $   4,362  ann. return   -27.0%  avg/trade  -2.65%  worst  -22.7%
+
+A14 by number of adjustments (margin per lot = capital tied up at close)
+A14 SPX adj 0-3 ($3,213/lot)       n  16  win  88%  P&L     7,513  capital-years $   4,298  ann. return   174.8%  avg/trade   1.35%  worst  -43.7%
+A14 SPX adj 4-10 ($5,473/lot)      n  16  win  88%  P&L     6,123  capital-years $  14,715  ann. return    41.6%  avg/trade   2.78%  worst  -26.7%
+A14 SPX adj 11-99 ($14,481/lot)    n  11  win  45%  P&L   -20,820  capital-years $  58,928  ann. return   -35.3%  avg/trade  -6.30%  worst  -27.8%
+A14 RUT adj 0-3 ($3,016/lot)       n   6  win 100%  P&L     4,343  capital-years $   2,986  ann. return   145.5%  avg/trade   6.82%  worst    5.3%
+A14 RUT adj 4-10 ($3,158/lot)      n  23  win  65%  P&L     8,591  capital-years $  16,280  ann. return    52.8%  avg/trade   6.38%  worst  -22.7%
+A14 RUT adj 11-99 ($4,253/lot)     n   9  win  56%  P&L   -10,714  capital-years $  13,041  ann. return   -82.2%  avg/trade  -7.04%  worst  -28.2%
