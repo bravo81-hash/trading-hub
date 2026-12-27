@@ -71,14 +71,23 @@ def test_a_failed_read_leaves_nothing_open(ib):
     assert ib.sent.count("stop") == 2 and ib._hub_readers == {}
 
 
-def test_a_dead_connection_leaves_no_reader_counted():
-    def gone(_c):
-        raise ConnectionError
-    fake = NS(reqMktData=lambda *a, **k: NS(), cancelMktData=gone)
-    with pytest.raises(ConnectionError), Lines(fake) as lines:
-        lines.stream(NS(conId=1))
-        lines.stream(NS(conId=2))
-    assert fake._hub_readers == {}
+def test_a_stop_that_fails_loses_no_price_and_stops_the_rest():
+    """The connection drops as a read ends: the prices are in already, and an error of the read itself is the one to show."""
+    tried = []
+
+    def gone(c):
+        tried.append(c.conId)
+        raise ConnectionError("gone")
+    fake = NS(reqMktData=lambda *a, **k: NS(last=5.0), cancelMktData=gone)
+
+    def read(then):
+        with Lines(fake) as lines:
+            got = [lines.stream(NS(conId=i)).last for i in (1, 2)]
+            return then(got)
+    assert read(sum) == 10.0 and tried == [1, 2] and fake._hub_readers == {}
+    with pytest.raises(KeyError):
+        read(lambda got: {}["body"])
+    assert tried == [1, 2, 1, 2] and fake._hub_readers == {}
 
 
 def test_every_price_request_goes_through_lines():

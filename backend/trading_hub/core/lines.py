@@ -10,7 +10,10 @@ What was opened is let go at the end, whatever happens, and TWS is told to stop 
 """
 from __future__ import annotations
 
+import logging
 from typing import Any
+
+log = logging.getLogger(__name__)
 
 
 class Lines:
@@ -32,7 +35,10 @@ class Lines:
                 del self._readers[k]
                 last.append(c)
         for c in last:
-            self.ib.cancelMktData(c)
+            try:
+                self.ib.cancelMktData(c)
+            except Exception as exc:  # noqa: BLE001  the others must still be stopped, and what was read (or why it failed) must reach the caller
+                log.warning("stopping the price of %s failed: %s", getattr(c, "symbol", None) or _key(c), exc)
 
     def stream(self, c: Any) -> Any:
         """The running price of a contract that TWS knows (qualified)."""
