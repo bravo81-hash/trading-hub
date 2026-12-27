@@ -51,7 +51,7 @@ class TwsChain:
         self.ib.reqMarketDataType(2)  # live in session, frozen close otherwise
         # streamed, not reqTickersAsync: a snapshot never completes for an index (no bid/ask) and hung (seen live)
         tk = self.ib.reqMktData(c, "", False, False)
-        tk.marketDataType = None     # set only by TWS's own word for this request, as in risk/metrics
+        # nothing on it is reset: ib_async 3.1 (core/tws.MIN_IB) gives an empty one, or the one a running stream keeps up to date, whose type TWS won't say again
         px, now, waited, had_close, unsaid = None, None, 0.0, 0.0, 0.0
         try:
             while now is None and waited < UNDER_WAIT_S and had_close < CLOSE_GRACE_S or now is not None and tk.marketDataType is None and unsaid < TYPE_GRACE_S:

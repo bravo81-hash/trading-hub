@@ -49,7 +49,7 @@ export function limitLine(combos: Combo[], limits: string[], check: StageCheck):
 export function sizeLine(maxLoss: number | null | undefined, lots: number, nav: number | null | undefined, room: StageCheck["room"] = [], own?: StageCheck["worst"]): CheckLine {
   const line = (state: CheckLine["state"], text: string): CheckLine => ({ id: "size", label: "Size", state, text });
   if (own?.open) return line("warn", own.orders > 1 ? "nothing caps the loss if one of these orders fills without the other" : "nothing caps what this trade can lose");
-  if (own && own.usd == null) return line("missing", "a leg has no price, so the largest loss is not known");
+  if (own && own.usd == null) return line("missing", "a leg has no price or can't be read, so the largest loss is not known");
   if (own?.usd != null) maxLoss = Math.max(own.usd, Math.abs(maxLoss ?? 0));
   if (maxLoss == null || !Number.isFinite(maxLoss)) return line("missing", "the largest loss is not known for this trade");
   const all = Math.abs(maxLoss) * lots, usd = `$${Math.round(all).toLocaleString("en-US")}`, n = `${lots} lot${lots > 1 ? "s" : ""}${own && own.orders > 1 ? `, its ${own.orders} orders added up` : ""}`;

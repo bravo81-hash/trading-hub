@@ -86,9 +86,11 @@ NAME = "20261224-ONESummaryReport.csv"
 BODY = b"Account,TradeId\nx,1\n"
 
 
-def test_a_report_saved_as_utf_16_can_be_read(hub_root):
-    got = report_in.save(NAME, BODY.decode().encode("utf-16"), 1_000_000)
-    assert got.read_bytes().decode("utf-8").startswith("Account,TradeId")
+@pytest.mark.parametrize("enc", ["utf-16", "utf-16-le", "utf-16-be"])       # with its mark at the start and without
+def test_a_report_saved_as_utf_16_can_be_read(hub_root, enc):
+    assert report_in.save(NAME, BODY.decode().encode(enc), 1_000_000).read_bytes() == BODY
+    with pytest.raises(ValueError, match="damaged"):
+        report_in.save(NAME, BODY.decode().encode(enc) + b"x", 1_000_000)
 
 
 def test_a_report_from_the_pc_is_the_one_that_is_read(hub_root, tmp_path):

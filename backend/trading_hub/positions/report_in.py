@@ -32,10 +32,15 @@ def save(name: str, body: bytes, modified: float | None = None, now: float | Non
         raise ValueError("That is not a ONE export: its name holds ONESummaryReport or ONEDetailReport and ends in .csv")
     if not body or len(body) > MAX_BYTES:
         raise ValueError("The file is empty" if not body else "The file is larger than 20 MB")
-    if not any("TradeId".encode(e) in body for e in ("utf-8", "utf-16-le", "utf-16-be")):
+    # one UTF-16 found a byte out of step is the other one: b"T\0r\0" sits in both
+    enc = "utf-8" if b"TradeId" in body else next((e for e in ("utf-16-le", "utf-16-be") if (i := body.find("TradeId".encode(e))) >= 0 and i % 2 == 0), None)
+    if not enc:
         raise ValueError("The file has no trades table: export it from ONE again")
-    if body[:2] in (b"\xff\xfe", b"\xfe\xff"):       # the reader takes UTF-8 only
-        body = body.decode("utf-16").encode("utf-8")
+    if enc != "utf-8":       # the reader takes UTF-8 only
+        try:
+            body = body.decode(enc).lstrip("\ufeff").encode("utf-8")
+        except UnicodeError:
+            raise ValueError("The file is damaged: export it from ONE again") from None
     now = now or time.time()
     d = folder()
     d.mkdir(parents=True, exist_ok=True)

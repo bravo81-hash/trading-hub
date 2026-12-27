@@ -104,7 +104,8 @@ def _orders_bad(t: dict, a14_share: float | None) -> tuple[float | None, str]:
 
 
 def _orders_moves(t: dict, now: datetime, smiles: dict | None, day: float) -> dict:
-    """`moves` of a ticket. Of combos sent as separate orders only the losing ones count at each move: the one that would gain may not have filled."""
+    """`moves` of a ticket. Of combos sent as separate orders only the losing ones count at each move: the one that would gain may not have filled.
+    So the fall and the rise can each come from other orders: a careful figure for each move, not one scenario."""
     if len(orders := t.get("orders") or [t]) == 1:
         return moves(t, now, smiles, day)
     each = [moves(o, now, smiles, day) for o in orders]

@@ -402,7 +402,7 @@ def test_the_size_line_gets_the_loss_of_each_order_on_its_own():
     assert stage._said({"combos": [call(-1, 110), call(1, 120)]}, mids) == {"usd": None, "open": True, "orders": 2}
     assert stage._said({"combos": [{"legs": [L(-1, 110, FAR), L(1, 120, FAR)]}]}, mids) == {"usd": 900.0, "open": False, "orders": 1}
     assert stage._said({"combos": [{"legs": [L(-1, 110, FAR), L(1, 120, FAR)]}]}, {"legs": []}) == {"usd": None, "open": False, "orders": 1}
-    assert stage._said({"combos": [{"legs": [{"qty": 1}]}]}, mids) is None
+    assert stage._said({"combos": [{"legs": [{"qty": 1}]}]}, mids) == {"usd": None, "open": False, "orders": 1}       # not known, and never the page's own figure instead
 
 
 def test_a_big_move_counts_only_the_orders_that_lose_on_it():
