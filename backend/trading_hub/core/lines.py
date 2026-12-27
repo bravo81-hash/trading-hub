@@ -1,0 +1,57 @@
+"""Prices streamed from TWS, shared by whoever reads them (BUG-158, 27 Dec 2026).
+
+`ib_async` keeps one stream per contract: a second request for it joins the first, a snapshot included, and one cancel ends it for
+everybody. So the chain reader and the risk step, reading the same SPX option, cut each other off. Every read goes through here:
+
+    with Lines(ib) as lines:
+        t = lines.stream(contract)
+
+What was opened is let go at the end, whatever happens, and TWS is told to stop only when the last reader has left.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+
+class Lines:
+    def __init__(self, ib: Any):
+        self.ib, self._mine = ib, []
+        if not hasattr(ib, "_hub_readers"):
+            ib._hub_readers = {}          # one count per connection: {contract: how many read its stream}
+        self._readers: dict = ib._hub_readers
+
+    def __enter__(self) -> Lines:
+        return self
+
+    def __exit__(self, *_: Any) -> None:
+        last, mine, self._mine = [], self._mine, []
+        for c in mine:                    # all counted down before anything is sent: a dead connection can't leave a reader behind
+            k = _key(c)
+            self._readers[k] -= 1
+            if not self._readers[k]:
+                del self._readers[k]
+                last.append(c)
+        for c in last:
+            self.ib.cancelMktData(c)
+
+    def stream(self, c: Any) -> Any:
+        """The running price of a contract that TWS knows (qualified)."""
+        t = self.ib.reqMktData(c, "", False, False)
+        self._hold(c)
+        return t
+
+    def snapshot(self, c: Any) -> Any:
+        """One look, which TWS ends itself: nothing to cancel. Where a stream runs `ib_async` hands that out instead, so it is kept open."""
+        t = self.ib.reqMktData(c, "", snapshot=True, regulatorySnapshot=False)
+        if _key(c) in self._readers:
+            self._hold(c)
+        return t
+
+    def _hold(self, c: Any) -> None:
+        k = _key(c)
+        self._readers[k] = self._readers.get(k, 0) + 1
+        self._mine.append(c)
+
+
+def _key(c: Any) -> int:
+    return getattr(c, "conId", 0) or -id(c)

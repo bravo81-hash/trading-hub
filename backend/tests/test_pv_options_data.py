@@ -163,7 +163,7 @@ def test_tws_chain_is_readonly_snapshot_batched(S):
     assert seen["mdt"] == 2
     assert all(s is True and r is False for s, r in seen["reqs"])          # every request is a one-off snapshot
     assert stats["batches"] and max(stats["batches"]) <= 25 and stats["max_open"] <= 25
-    assert seen["cancels"] == sum(stats["batches"])
+    assert seen["cancels"] == 0        # TWS ends a snapshot itself; a cancel would end another reader's stream
     assert ch["source"].startswith("TWS (OPRA, read-only snapshot)") and len(ch["expiries"]) == 3
     r = next(iter(ch["expiries"].values()))["calls"][0]
     assert r["greeks_src"] == "TWS model" and r["iv"] == 0.3

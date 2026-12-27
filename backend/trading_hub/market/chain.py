@@ -12,6 +12,7 @@ from datetime import datetime
 
 from trading_hub.core import calendar as nyse
 from trading_hub.core import quotes
+from trading_hub.core.lines import Lines
 from trading_hub.core.tws import answer
 
 UNDER_WAIT_S = 10  # longest wait for the underlying's price
@@ -50,10 +51,10 @@ class TwsChain:
             raise LookupError(f"{sym}: unknown underlying")
         self.ib.reqMarketDataType(2)  # live in session, frozen close otherwise
         # streamed, not reqTickersAsync: a snapshot never completes for an index (no bid/ask) and hung (seen live)
-        tk = self.ib.reqMktData(c, "", False, False)
-        # nothing on it is reset: ib_async 3.1 (core/tws.MIN_IB) gives an empty one, or the one a running stream keeps up to date, whose type TWS won't say again
+        # nothing on the ticker is reset: ib_async 3.1 (core/tws.MIN_IB) gives an empty one, or the one a running stream keeps up to date, whose type TWS won't say again
         px, now, waited, had_close, unsaid = None, None, 0.0, 0.0, 0.0
-        try:
+        with Lines(self.ib) as lines:
+            tk = lines.stream(c)
             while now is None and waited < UNDER_WAIT_S and had_close < CLOSE_GRACE_S or now is not None and tk.marketDataType is None and unsaid < TYPE_GRACE_S:
                 await asyncio.sleep(0.25)
                 waited += 0.25
@@ -62,8 +63,6 @@ class TwsChain:
                 unsaid += 0.25 if now is not None else 0.0
                 had_close += 0.25 if px is not None else 0.0     # yesterday's close can land just before today's price does
             self.live[sym] = now is not None and tk.marketDataType == quotes.LIVE     # not said is not live
-        finally:
-            self.ib.cancelMktData(c)
         return c, px
 
     async def level(self, sym):
@@ -148,19 +147,16 @@ class TwsChain:
         waited = []
         for i in range(0, len(q), batch):
             part = q[i:i + batch]
-            tks = [self.ib.reqMktData(c, "", False, False) for _, c in part]
-            t_b = time.monotonic()
             seen: dict = {}      # id(ticker) -> when its greeks first showed
-            try:
+            with Lines(self.ib) as lines:
+                tks = [lines.stream(c) for _, c in part]
+                t_b = time.monotonic()
                 while True:
                     await asyncio.sleep(POLL_S)
                     el = time.monotonic() - t_b
                     done = sum(1 for t in tks if _settled(t, seen, time.monotonic()))
                     if done == len(tks) or el >= QUOTE_WAIT_S or (el >= NEARLY_S and done >= NEARLY_FRAC * len(tks)):
                         break
-            finally:
-                for _, c in part:
-                    self.ib.cancelMktData(c)
             waited.append(round(time.monotonic() - t_b, 1))
             stamp = time.monotonic()
             for (key, c), t in zip(part, tks):

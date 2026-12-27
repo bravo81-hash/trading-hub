@@ -26,6 +26,7 @@ from datetime import UTC, date, datetime
 from typing import Any
 
 from trading_hub.core import clock, pricing
+from trading_hub.core.lines import Lines
 from trading_hub.core.tws import answer
 from trading_hub.positions.settlement import (
     CASH_SETTLED_ROOTS,
@@ -195,11 +196,11 @@ async def greeks(ib: Any, positions, as_of: date | None = None) -> dict:
         ib.reqMarketDataType(2)
     for chunk in _chunks(uniq.values(), MKT_DATA_CHUNK):
         live = []
-        try:
+        with Lines(ib) as lines:
             for c in chunk:
                 if not c.exchange:
                     c.exchange = "SMART"
-                t = ib.reqMktData(c, "", False, False)
+                t = lines.stream(c)
                 # nothing on it is reset: ib_async 3.1 (core/tws.MIN_IB) never hands out an ended one. It is empty, its type unsaid,
                 # or the one a running stream (the chain reader's) keeps up to date, which a reset would blank for both
                 live.append((c, t))
@@ -223,9 +224,6 @@ async def greeks(ib: Any, positions, as_of: date | None = None) -> dict:
                     # the market's bid/ask: the risk feed marks a leg at their mid, as ONE does; optPrice is IB's model
                     "bid": _num(getattr(t, "bid", None)), "ask": _num(getattr(t, "ask", None)),
                 }
-        finally:
-            for c, _ in live:
-                ib.cancelMktData(c)
     out.update(await prior_close_greeks(ib, unquoted, as_of))
     closes = {c.conId for c, _ in unquoted}
     if none := [f"{c.symbol} {c.lastTradeDateOrContractMonth} {c.strike:g}{c.right} ({'no estimate from its close' if i in closes else 'no close either'})"
@@ -255,16 +253,14 @@ async def prior_close_greeks(ib: Any, unquoted, as_of: date | None = None) -> di
     unquoted = list(unquoted)
     if not unquoted:
         return {}
-    unders, subs, out = {}, [], {}
-    try:
+    unders, out = {}, {}
+    with Lines(ib) as lines:
         for sym in sorted({c.symbol for c, _ in unquoted if c.symbol}):
             try:
                 contract = _underlying(sym)
                 if not await answer(ib.qualifyContractsAsync(contract), sym):  # needs a conId first
                     continue
-                t = ib.reqMktData(contract, "", False, False)
-                subs.append(contract)
-                unders[sym] = t
+                unders[sym] = lines.stream(contract)
             except Exception as exc:  # noqa: BLE001  no underlying, no estimate: stays missing
                 log.warning("underlying close for %s failed: %s", sym, exc)
                 continue
@@ -287,9 +283,6 @@ async def prior_close_greeks(ib: Any, unquoted, as_of: date | None = None) -> di
             out[c.conId] = {"iv": iv, **g, "theta_ib": None, "theta_estimate": g["theta"],
                             "theta_source": "prior_close_estimate", "greeks_source": "prior_close_estimate",
                             "market_data_type": None, "opt_price": opt_close, "und_price": spot}
-    finally:
-        for contract in subs:
-            ib.cancelMktData(contract)
     return out
 
 
