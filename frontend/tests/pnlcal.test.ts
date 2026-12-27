@@ -103,3 +103,11 @@ test("today is no up day while its session runs, and a weekend reading is counte
   const w = monthOf({ ...c, today: "2026-12-21", live: null, days: [...c.days, { d: "2026-12-19", spx: null, a: { MGN: { p: -7, n: 1503, b: 1510 } } }] }, ["MGN"], "2026-12");
   assert.deepEqual([w.p, w.weekend, w.down], [503, -7, 0]);
 });
+
+test("a missing S&P close in the middle takes nothing from the month (BUG-152)", () => {
+  const a = { MGN: { p: 1, n: 101, b: 100 } }, days = [{ d: "2026-12-01", spx: 1, c: 5050, a }, { d: "2026-12-02", spx: null, a }, { d: "2026-12-03", spx: null, c: 5100, a }];
+  const c: Cal = { today: "2026-12-03", currency: {}, closed: [], days };
+  const got = monthOf(c, ["MGN"], "2026-12").spx!;
+  assert.ok(Math.abs(got.v - 2) < 1e-9 && got.to === "2026-12-03");
+  assert.equal(monthOf({ ...c, days: days.map((x) => ({ ...x, c: undefined })) }, ["MGN"], "2026-12").spx!.to, "2026-12-01");     // an older copy has no closes: up to the last one known
+});

@@ -349,6 +349,10 @@ def test_calendar_sets_the_hubs_reading_against_its_own_reading_of_the_day_befor
     st.w("INSERT INTO nav_captures VALUES ('2026-09-03', 'U1111111', 98000.0)")
     c = lambda: [x["a"]["MGN"]["p"] for x in history.calendar(st, alias, history.grid(st, alias, today=date(2026, 9, 4)), today=date(2026, 9, 4))["days"]]  # noqa: E731
     assert c() == [None, 400.0, 2900.0]
+    rec = lambda: history.calendar(st, alias, history.grid(st, alias, today=date(2026, 9, 4)), today=date(2026, 9, 4))["days"][-1]["a"]["MGN"]  # noqa: E731
+    assert "x" not in rec()
+    st.w("DELETE FROM nav_captures")
+    assert rec()["p"] == 500.0 and rec()["x"] == 1                         # nothing of its own to set it against: said, not hidden (BUG-152)
     st.w("UPDATE account_daily SET source=?", (history.FLEX,))
     assert c() == [None, 400.0, 500.0]                                     # once the statement has both days it is statement against statement
 
@@ -365,7 +369,11 @@ def test_calendar_marks_today_while_its_session_runs_and_the_last_statement_day(
     day = date(2026, 9, 4)
     at = lambda h, m=0: history.calendar(st, alias, history.grid(st, alias, today=day), today=day, now=datetime(2026, 9, 4, h, m, tzinfo=clock.ET))  # noqa: E731
     assert at(12)["live"] == "2026-09-04" and at(12)["days"][-1]["spx"] is None and at(12)["statement"] == "2026-09-02"
-    assert at(17)["live"] is None and at(17)["days"][-1]["spx"] == pytest.approx(100 * (5100 / 5050 - 1))
+    assert at(17)["live"] is None and at(17)["days"][-1]["spx"] == pytest.approx(100 * (5100 / 5050 - 1)) and at(17)["days"][-1]["c"] == 5100
+    st.con.execute("CREATE TABLE IF NOT EXISTS market_meta (k TEXT PRIMARY KEY, v TEXT)")
+    for hour, known in ((15, False), (16, True)):                          # a bar fetched before the close is no close
+        st.w("INSERT OR REPLACE INTO market_meta VALUES ('bars_at:^GSPC', ?)", (str(datetime(2026, 9, 4, hour, 5, tzinfo=clock.ET).timestamp()),))
+        assert (at(17)["days"][-1]["spx"] is not None) is known
 
 
 def test_calendar_empty(st):

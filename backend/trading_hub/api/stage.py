@@ -81,7 +81,8 @@ def post_check(body: dict = Body(...)) -> dict:
     """What every Send to Stage button asks before it is pressed, with the same body and the same rules the ticket will meet:
     {block: why it can't go | null, warning, prices, cash: behind bare short puts, lines: what was checked (ticket_checks),
     nav: the account's net liquidation in US$, to size the trade against, room: what your own caps leave,
-    fits: what one lot does to the limits for one trade, a bad day and a crash}. Makes nothing."""
+    fits: what one lot does to the limits for one trade, a bad day and a crash, worst: what one lot can lose by its own legs, every
+    order on its own ({usd, open: nothing caps it, orders})}. Makes nothing."""
     st, body = state.get(), _mine(body)
     prices, money, warning = ticket_prices.look_up(st, body), _cash(st, body), _warning(st, body)
     lines = ticket_checks.rows(st, body, prices, warning, money)
@@ -89,7 +90,16 @@ def post_check(body: dict = Body(...)) -> dict:
         lines.append(size)
     block = _symbol_problem(body) or (None if body.get("closing") is True else tickets.price_problem(st.settings, prices)) or cash.problem(body["account"], money)
     return {"block": block or ticket_checks.first_stop(lines), "warning": warning, "prices": prices, "cash": money, "lines": lines,
-            "nav": _nav(st, body["account"]), "room": _room(st, body), "fits": _fits(st, body, prices)}
+            "nav": _nav(st, body["account"]), "room": _room(st, body), "fits": _fits(st, body, prices), "worst": _said(body, prices)}
+
+
+def _said(body: dict, prices: dict) -> dict | None:
+    """`_worst` for the Size line: JSON has no inf, so a loss without a cap is a word of its own. None when a leg can't be read."""
+    try:
+        w = _worst(body, prices)
+    except (KeyError, TypeError, ValueError):
+        return None
+    return {"usd": None if w is None or math.isinf(w) else round(w, 2), "open": w is not None and math.isinf(w), "orders": sum(1 for c in body.get("combos") or [] if c.get("legs"))}
 
 
 def _nav(st, account: str) -> float | None:
@@ -131,10 +141,14 @@ def _waiting(st, book: dict, account: str) -> list[tuple[int, str, float]]:
             if more > 0:
                 out.append((r["id"], str(r["strategy"] or "").upper(), more))
             continue
-        pos: dict = {}
-        for e, k, right, q in legs:
-            pos[(e, k, right)] = pos.get((e, k, right), 0.0) + q
-        out.append((r["id"], str(r["strategy"] or "").upper(), math.inf if limits.uncapped(pos) else -min(limits.worst(pos, -r["cost"]), 0.0)))
+        lost = 0.0
+        for some, cost in r["orders"]:        # one can fill without the other, so none caps another
+            pos: dict = {}
+            for lg in some:
+                k = (lg["expiry"], float(lg["strike"]), lg["right"])
+                pos[k] = pos.get(k, 0.0) + (lg["left"] if lg["qty"] > 0 else -lg["left"])
+            lost += math.inf if limits.uncapped(pos) else -min(limits.worst(pos, -cost), 0.0)
+        out.append((r["id"], str(r["strategy"] or "").upper(), lost))
     return out
 
 

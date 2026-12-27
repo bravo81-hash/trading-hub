@@ -57,10 +57,11 @@ async def lifespan(_: FastAPI):
     except Exception:
         logging.getLogger(__name__).exception("bad-close check at start-up failed")
     try:  # the volatility days only options-desk recorded, once
-        oldsurface.run_once(MarketStore(st.con, st.lock), st.settings)
+        if oldsurface.run_once(MarketStore(st.con, st.lock), st.settings):
+            MarketStore(st.con, st.lock).set_meta(surface.REFIT, "")      # days that just came in are checked too
     except Exception:
         logging.getLogger(__name__).exception("bringing in options-desk's volatility days failed")
-    try:  # BUG-137: recorded volatilities that were worked out on the index price
+    try:  # BUG-137, BUG-148: recorded volatilities whose forward the hub now works out differently
         surface.refit_once(MarketStore(st.con, st.lock))
     except Exception:
         logging.getLogger(__name__).exception("working out the recorded volatilities again failed")

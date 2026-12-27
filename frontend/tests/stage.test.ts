@@ -99,6 +99,15 @@ test("the size line counts lots and never shows a share of an unknown account", 
   assert.equal(sizeLine(null, 1, 100_000).state, "missing");
 });
 
+test("the size line shows the larger of the page's figure and the hub's own, order by order (BUG-149)", () => {
+  assert.match(sizeLine(800, 2, 100_000, [], { usd: 1800, open: false, orders: 2 }).text, /\$3,600 can be lost on 2 lots, its 2 orders added up, 3\.6%/);
+  assert.match(sizeLine(2467, 1, 100_000, [], { usd: 1800, open: false, orders: 1 }).text, /\$2,467 can be lost on 1 lot, 2\.5%/);
+  const open = sizeLine(0, 1, 100_000, [], { usd: null, open: true, orders: 2 });
+  assert.equal(open.state, "warn");
+  assert.match(open.text, /nothing caps the loss if one of these orders/);
+  assert.equal(sizeLine(800, 1, 100_000, [], { usd: null, open: false, orders: 1 }).state, "missing");
+});
+
 test("the size line counts the tickets already on their way, and names them", () => {
   const room = [{ name: "all open trades", used: 17, cap: 20, waiting: [12, 14] }];
   assert.match(sizeLine(2467, 1, 100_000, room).text, /With it and tickets #12, #14, all open trades at their worst add to 19\.5% of your 20% cap/);

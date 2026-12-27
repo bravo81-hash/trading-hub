@@ -72,7 +72,7 @@ export function SendToStage({ combos, symbol, account, strategy, name, source = 
   }, [key, lots, refreshTick]);
   const start = startLimits(combos, check);
   const limits = combos.map((_, i) => typed[i] ?? start[i]);
-  const lines = check ? [...check.lines, limitLine(combos, limits, check), ...(closing || rolling ? [] : [sizeLine(maxLoss, lots, check.nav, check.room), fitLine(check.fits, lots)].filter((l): l is CheckLine => !!l))] : [];
+  const lines = check ? [...check.lines, limitLine(combos, limits, check), ...(closing || rolling ? [] : [sizeLine(maxLoss, lots, check.nav, check.room, check.worst), fitLine(check.fits, lots)].filter((l): l is CheckLine => !!l))] : [];
   const ask = amber(lines), asked = ask.length > 0 || !!check?.prices.weak.length;
   const read = tickKey(lines, lots, limits, check?.prices.weak);
   useEffect(() => setSeen(false), [read]);   // more lots, another limit or a changed amber line needs a new look (BUG-59)

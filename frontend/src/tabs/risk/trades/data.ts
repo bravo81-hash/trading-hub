@@ -27,7 +27,7 @@ export type WhatIfRow = { account: string; spx_delta: number; worst: number; nav
 export type WhatIf = { status: "ok" | "missing"; why?: string; sd_pct: number; horizon_days: number; vix: number; spx: number; sds: number[]; spx_levels: number[]; ivs: { pts: number; label: string }[]; grid: number[][]; accounts: WhatIfRow[]; partial: string[] };
 export type BookResp = Meta & {
   xs: number[]; account: string; total: { today: number[]; dated: number[] }; accounts: Record<string, { today: number[]; dated: number[] }>;
-  n_trades: number; unmarked: number; pnl_now: number; day_chg: number | null; day_chg_missing: number; delta_1pct: number; theta: number; vega: number; wvega?: number; vega_by_expiry?: VegaRow[]; worst: Worst | null; skipped: string[]; what_if: WhatIf;
+  n_trades: number; unmarked: number; greeks_guessed?: number; pnl_now: number; day_chg: number | null; day_chg_missing: number; delta_1pct: number; theta: number; vega: number; wvega?: number; vega_by_expiry?: VegaRow[]; worst: Worst | null; skipped: string[]; what_if: WhatIf;
 };
 export type GapGrid = { total: number[][]; accounts: { label: string; cells: number[][] | null; unpriced?: number; guessed?: number; legs?: number }[] };
 export type GapResp = Meta & {

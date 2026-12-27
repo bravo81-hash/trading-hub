@@ -106,6 +106,34 @@ def test_an_older_day_is_worked_out_again_too(store):
     assert [r["date"] for r in got] == [d.isoformat() for d in days] and all(r["atm_iv"] == pytest.approx(.15, abs=.002) for r in got)
 
 
+def test_a_day_worked_out_under_an_older_rule_is_worked_out_again(store):
+    """BUG-148: the hub had refitted every day before one-sided quotes were left out, and its marker stopped it from ever looking again."""
+    d = date(2026, 12, 23)
+    record(store, d, bare=(49,))
+    good = store.query("SELECT expiry, atm_iv FROM expiry_summary ORDER BY expiry"), store.query("SELECT tenor, atm_iv FROM tenor_daily ORDER BY tenor")
+    store.set_meta("surface_bug137", "done")
+    store.write("UPDATE quotes SET fwd=7031.0, iv=NULL WHERE dte=49")                       # a forward that is neither the index price nor the right one
+    store.write("DELETE FROM expiry_summary WHERE dte=49")                                  # it had too few volatilities then
+    store.write("UPDATE tenor_daily SET atm_iv=0.9")
+    assert surface.refit_once(store) == 1 and surface.refit_once(store) is None
+    now = store.query("SELECT expiry, atm_iv FROM expiry_summary ORDER BY expiry"), store.query("SELECT tenor, atm_iv FROM tenor_daily ORDER BY tenor")
+    for a, b in zip(good, now):
+        assert len(a) == len(b) and all(y["atm_iv"] == pytest.approx(x["atm_iv"]) for x, y in zip(a, b))
+
+
+def test_a_stop_halfway_leaves_no_day_half_done(store, monkeypatch):
+    record(store, date(2026, 12, 23), bare=(49,))
+    store.write("UPDATE quotes SET fwd=7000.0 WHERE dte=49")
+    store.write("UPDATE tenor_daily SET atm_iv=0.9")
+    real = surface.tenorize
+    monkeypatch.setattr(surface, "tenorize", lambda s: 1 / 0)
+    with pytest.raises(ZeroDivisionError):
+        surface.refit_once(store)
+    assert {r["fwd"] for r in store.query("SELECT fwd FROM quotes WHERE dte=49")} == {7000.0}      # nothing of it was kept
+    monkeypatch.setattr(surface, "tenorize", real)
+    assert surface.refit_once(store) == 1 and store.query("SELECT MAX(atm_iv) AS v FROM tenor_daily")[0]["v"] < .5
+
+
 def test_a_one_sided_quote_gives_no_forward():
     pair = lambda k, bid_c: [{"dte": 23, "strike": k, "right": "P", "bid": 50.0, "ask": 51.0, "mid": 50.5}, {"strike": k, "right": "C", "bid": bid_c, "ask": 90.0, "mid": 45.0 if not bid_c else 85.0}]  # noqa: E731
     e = "20270115"

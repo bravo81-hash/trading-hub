@@ -55,6 +55,7 @@ function DaySheet({ c, accts, d }: { c: Cal; accts: string[]; d: string }) {
       </div></Card>
       {x.state !== "day" && <div className="pempty">{says(x)}.</div>}
       {x.since && <div className="am tiny">Covers every session after {day(x.since)}: the ones in between were not captured.</div>}
+      {accts.some((a) => rec?.a[a]?.x) && <div className="am tiny">From IBKR's statement to the hub's own reading: only about right until the statement covers it.</div>}
       {x.partial.length > 0 && <div className="am tiny">No figure for {x.partial.join(", ")}: left out of the sum.</div>}
       {accts.some((a) => rec?.a[a]) && <Card title="Accounts">{accts.filter((a) => rec?.a[a]).map((a) => { const r = rec!.a[a]; return (
         <div key={a} className="kv"><span>{a} <span className="dim tiny">closed at {money(r.n) ?? MISSING}{r.f ? `, deposits ${pnl0(r.f)}` : ""}</span></span><b className={`num ${signClass(r.p)}`}>{pnl0(r.p) ?? MISSING}</b></div>); })}</Card>}

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { howMany, makersOf, marketSay, orderText, propose, rowsOf, takes, tooDear, type HAcct, type HTool, type Holding, type View } from "../src/tabs/risk/trades/hedgeFind.ts";
+import { howMany, makersOf, marketSay, orderText, propose, rowsOf, takes, tooDear, unsure, type HAcct, type HTool, type Holding, type View } from "../src/tabs/risk/trades/hedgeFind.ts";
 
 const leg = (qty: number, strike: number, price: number) => ({ qty, strike, right: "P", expiry: "2027-02-19", iv: 0.2, price });
 const tools: HTool[] = [
@@ -12,6 +12,18 @@ test("each hedge takes the largest size inside the budget, the most helpful firs
   const got = propose({ tools }, a, 24);
   assert.deepEqual(got.map((o) => [o.t.id, o.n, o.cut]), [["spread", 4, 4800], ["put", 2, 4000], ["mes", 3, 6000]]);   // MES: the first size that helps as much as the best paid one
   assert.deepEqual(got.map((o) => o.day), [24, 24, 0]);
+});
+
+test("ranked by the lesser of the two readings", () => {
+  const b = { ...a, full: -50_000, sizes: { put: [[2, -16_000, 800, -44_000]], spread: [[4, -15_200, 800, -48_500]] } } as unknown as HAcct;
+  assert.deepEqual(propose({ tools }, b, 24).map((o) => [o.t.id, o.cut]), [["put", 4000], ["spread", 1500]]);
+});
+
+test("a size nobody could check against the spare money says so", () => {
+  const at = (excess: number | null) => unsure({ ...a, place: "MGN", excess } as HAcct, 5000);
+  assert.match(at(null)!, /isn't known/);
+  assert.match(at(4000)!, /more than MGN has spare/);
+  assert.equal(at(6000), null);
 });
 
 test("nothing inside the budget: the free one takes a quarter off and the dear ones are named", () => {

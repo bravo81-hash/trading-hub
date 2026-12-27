@@ -9,7 +9,7 @@ import { goWith, useRoute } from "../../../ui/route";
 import { useHub } from "../../../shell/context";
 import { Head, tok } from "./common";
 import { useRisk, type Meta } from "./data";
-import { howMany, orderText, propose, rowsOf, sells, SPAN, takes, tooDear, type Hedges, type Offer, type Span } from "./hedgeFind";
+import { howMany, orderText, propose, rowsOf, sells, SPAN, takes, tooDear, unsure, type Hedges, type Offer, type Span } from "./hedgeFind";
 import { Gaps, kUsd } from "./Outcomes";
 import { signed } from "./stressSum";
 import { zeroLine } from "./TradeGraph";
@@ -17,7 +17,8 @@ import { zeroLine } from "./TradeGraph";
 const FULL = { flex: "1 1 0", height: "auto", minHeight: 0 } as const;
 export const HUE: Record<string, string> = { put: "--blue", far: "--teal", spread: "--violet", ratio: "--amber", crash: "--red", call: "--blue", callspread: "--violet", mes: "--muted", meslong: "--muted", sh: "--muted" };
 const HOW = "Each hedge is added to your book and all the past cases of Likely results are played again. Cost a day is what it loses on average if the market stands still for 30 days. Prices come from the model, at the volatility the recorded SPX options have at that strike: look at the bid and ask in TWS first, and that the strike is listed. Spread and fees come on top. "
-  + "Nothing is offered that takes more than the account has spare. "
+  + "Sizes stop at what the account has spare; when that isn't known they can't, and the page says so. "
+  + "Smaller by is the lesser of two readings: volatility as it was measured, and the whole jump of the VIX on every strike. "
   + "Hedges cost money over the years. They make a bad end smaller, not the book better.";
 const usd = (v: number) => `$${Math.abs(v) >= 10000 ? `${(Math.abs(v) / 1000).toFixed(0)}k` : num(Math.round(Math.abs(v)))}`;
 const say = (o: Offer, smsf: boolean) => { const h = howMany(o, smsf); return h.unit.startsWith("US$") ? `$${num(h.n)} of SH` : `${num(h.n)} ${h.unit}`; };
@@ -56,37 +57,37 @@ export default function HedgesView() {
   if (!a) return <Banner tone="n" title={`Nothing with a price in ${account}`}>Pick another account in the top bar.</Banner>;
 
   const left = d.skipped.filter((s) => account === "All" || s.account === account), dear = tooDear(d, a, budget), none = d.tools.filter((t) => t.why), sizes = cur ? rowsOf(cur.t, a) : [], at = cur ? sizes.findIndex((r) => r.n === cur.n) : 0;
-  const need = cur ? takes(cur) : 0, over = a.excess != null && need > a.excess, today = (d.as_of ?? new Date().toISOString()).slice(0, 10), best = Math.max(1, ...offers.map((o) => o.cut));
+  const need = cur ? takes(cur) : 0, over = a.excess != null && need > a.excess, doubt = cur ? unsure(a, need) : null, today = (d.as_of ?? new Date().toISOString()).slice(0, 10), best = Math.max(1, ...offers.map((o) => o.cut));
   const row = (o: Offer) => <button key={o.t.id} className={`hf-r num${o.t.id === cur?.t.id ? " on" : ""}`} onClick={() => { setWhich(o.t.id); setSize(null); }} title={o.t.say}>
     <i style={{ background: `var(${HUE[o.t.id]})` }} /><b>{o.t.name}</b><span>{say(o, a.smsf)}</span><span className="hf-b"><u style={{ width: `${(100 * o.cut) / best}%` }} /></span><em className="up">{pnl0(o.cut)}</em><span>{!o.free ? `${usd(o.day)} a day` : sells(o.t) ? `can lose ${usd(takes(o))}` : "nothing"}</span></button>;
   return (
     <div className="hf fit">
       <div className="tiles compact">
         <Tile label={`Bad ${SPAN[span].one} now`} info="The average of the worst twentieth of the cases, from Likely results." value={pnl0(a.bad)} valueClass={signClass(a.bad)} sub={a.nav ? `${pct((100 * a.bad) / a.nav, true)} of net value` : undefined} onClick={() => goWith("risk", "outcomes", { s: span === "week" ? undefined : span })} />
-        <Tile label="With this hedge" info="Below it the same with the whole VIX jump on every strike, the harsher case of Likely results." value={cur ? pnl0(cur.bad) : null} why="no hedge fits the budget" valueClass={signClass(cur?.bad)} sub={cur ? `${pct((100 * cur.cut) / Math.abs(a.bad), false, 0)} smaller${cur.full != null && a.full != null ? `, whole VIX jump ${kUsd(a.full)} → ${kUsd(cur.full)}` : ""}` : undefined} />
+        <Tile label="With this hedge" info="Below it the same with the whole VIX jump on every strike, the harsher case of Likely results." value={cur ? pnl0(cur.bad) : null} why="no hedge fits the budget" valueClass={signClass(cur?.bad)} sub={cur ? `${pct((100 * (cur.bad - a.bad)) / Math.abs(a.bad), false, 0)} smaller${cur.full != null && a.full != null ? `, whole VIX jump ${kUsd(a.full)} → ${kUsd(cur.full)}` : ""}` : undefined} />
         <Tile label={`A usual ${SPAN[span].one}`} info="The middle result, without and with the hedge: what the protection takes from an ordinary one." value={cur ? `${pnl0(a.mid)} → ${pnl0(cur.mid)}` : pnl0(a.mid)} sub={cur ? `${pnl0(cur.mid - a.mid)} for the hedge` : undefined} />
         <Tile label="It costs" value={cur ? (cur.free ? sells(cur.t) ? `Can lose ${usd(need)}` : "Nothing a day" : `${usd(cur.day)} a day`) : null} why="no hedge fits the budget" sub={cur && !cur.free ? `${a.theta > 0 ? `${pct((100 * cur.day) / a.theta, false, 0)} of what time earns you` : "time earns you nothing now"}` : cur ? sells(cur.t) ? "nothing a day, but the sold leg can cost you" : "it loses when the market goes the other way" : undefined} />
         <div className="kpi hf-s"><div className="lab">What may it cost a day?</div><div className="hf-v num"><b>{usd(budget)}</b><input type="range" aria-label="Budget a day" min={0} max={Math.ceil(top)} step={top > 60 ? 1 : 0.5} value={budget} onChange={(e) => { setSpend({ key: account, v: Number(e.target.value) }); setSize(null); }} /></div>
           <div className="sub">{a.nav ? `${pct((36500 * budget) / a.nav, false, 1)} of net value a year` : "net value not known"}{spend?.key === account ? <button className="link" onClick={() => setSpend(null)}>reset</button> : ""}</div></div>
       </div>
-      <Panel className="hf-t" title={pick} info={HOW} right={<><Gaps skipped={left} soft={[]} guessed={d.beta_guessed} />{d.soft > 0 && <Pill tone="a">{d.soft} partly guessed</Pill>}{none.length > 0 && <span title={none.map((t) => `${t.name}: ${t.why}`).join("\n")}><Pill tone="n">{none.length} not priced</Pill></span>}<Head m={d} /></>}>
+      <Panel className="hf-t" title={pick} info={HOW} right={<><Gaps skipped={left} soft={[]} guessed={a.guessed ?? d.beta_guessed} /><Head m={d} /></>}>
         <h4>More protection is up, more cost is right. Each dot is the next size up.</h4><Chart option={trade} style={FULL} /></Panel>
-      <Panel className="hf-l" title="Hedges inside your budget" info="Options at the largest size the budget pays for, the most helpful first. Below them what costs nothing a day, at the size that helps as much." right={<Tag kind="model" />}>
+      <Panel className="hf-l" title="Hedges inside your budget" info="Options at the largest size the budget pays for, the most helpful first. Below them what costs nothing a day, at the size that helps as much." right={<>{none.length > 0 && <span title={none.map((t) => `${t.name}: ${t.why}`).join("\n")}><Pill tone="n">{none.length} not priced</Pill></span>}<Tag kind="model" /></>}>
         <div className="hf-rs"><div className="hf-r head"><i /><span>Hedge</span><span>Size</span><span>Bad end smaller by</span><span /><span>Costs</span></div>
           {offers.filter((o) => !o.free).map(row)}
           {!offers.some((o) => !o.free) && <p className="muted">{dear.length ? "One contract of each costs more than the budget." : a.down < 0.5 ? "No bought option makes this bad end smaller." : "No option could be priced."}</p>}
           {dear.length > 0 && <p className="muted clip1" title={dear.map((x) => `${x.t.name}: the smallest costs ${usd(x.first.day)} a day`).join("\n")}>Over budget: {dear.map((x) => `${x.t.name} (${usd(x.first.day)})`).join(", ")}</p>}
-          {a.tight?.length ? <p className="am clip1">Needs more than {a.place} has spare: {a.tight.map((id) => d.tools.find((t) => t.id === id)?.name ?? id).join(", ")}</p> : null}
+          {a.excess == null && <p className="am clip1">What {a.place} has spare isn't known, so no size is checked against it.</p>}{a.tight?.length ? <p className="am clip1">Needs more than {a.place} has spare: {a.tight.map((id) => d.tools.find((t) => t.id === id)?.name ?? id).join(", ")}</p> : null}
           {offers.some((o) => o.free) && <div className="hf-r sep">Nothing a day, but they lose another way</div>}{offers.filter((o) => o.free).map(row)}</div>
       </Panel>
-      <Panel className="hf-c" title={`Result of the ${SPAN[span].one} by S&P move`} info="The average of the past cases with a move that size, so volatility and time are in it."><Chart option={curve} style={FULL} /></Panel>
+      <Panel className="hf-c" title={`Result of the ${SPAN[span].one} by S&P move`} info="The average of the past cases with a move that size, so volatility and time are in it." right={<><Gaps skipped={[]} soft={[]} guessed={[]} ends={(a.ends ?? []).map((name) => ({ name }))} />{(a.soft ?? d.soft) > 0 && <Pill tone="a">{a.soft ?? d.soft} partly guessed</Pill>}</>}><Chart option={curve} style={FULL} /></Panel>
       <Panel className="hf-o" title={cur ? `${cur.t.name} in ${a.place}` : "Your pick"} right={account === "All" ? <Pill tone="a">for all accounts</Pill> : undefined}>
         {cur ? <>{account === "All" ? <p className="am clip1" title={cur.t.say}>Sized for all accounts, held in {a.place}. Its gain can't cover a loss in the SMSF.</p> : <p className="muted">{cur.t.say}</p>}
           <div className="hx-n"><b className="num">{say(cur, a.smsf)}</b><input type="range" aria-label="Size of the hedge" min={0} max={sizes.length - 1} step={1} value={at} onChange={(e) => setSize({ key, n: sizes[Number(e.target.value)].n })} /></div>
           <dl className="hx-f num"><dt>{cur.t.margin ? "Margin, about" : sells(cur.t) ? "Can lose" : "Price, about"}</dt><dd className={over ? "dn" : ""}>{usd(need)}{a.excess != null ? ` · ${usd(a.excess)} spare` : " · spare not known"}</dd>
             {cur.t.legs && <><dt>Expiry</dt><dd>{day(cur.t.legs[0].expiry, true)}</dd><dt>Volatility from</dt><dd title={`The recorded SPX options of ${day(cur.t.iv_expiry)}`}>{day(d.iv_day)}</dd></>}</dl>
           <pre className="tws" title="Copy this into TWS. The hub doesn't send it.">{orderText(cur, a.smsf, today)}</pre>
-          <p className={`hx-q${over ? " dn" : " am"}`}>{over ? `Needs more than ${a.place} has spare.` : left.length ? `${left.length} holding${left.length > 1 ? "s have" : " has"} no price, so the size may be wrong.` : cur.t.legs ? "Model price, no spread or fees: check the bid, the ask and that the strike is listed." : a.smsf ? "Over weeks SH drifts from the exact opposite of the S&P." : "Check today's margin in TWS's order preview."}</p></>
+          <p className={`hx-q${over ? " dn" : " am"}`}>{doubt ? doubt : left.length ? `${left.length} holding${left.length > 1 ? "s have" : " has"} no price, so the size may be wrong.` : cur.t.legs ? "Model price, no spread or fees: check the bid, the ask and that the strike is listed." : a.smsf ? "Over weeks SH drifts from the exact opposite of the S&P." : "Check today's margin in TWS's order preview."}</p></>
           : <p className="muted">Nothing here makes the bad end smaller for this money.</p>}
       </Panel>
     </div>

@@ -8,7 +8,7 @@ export const SPAN: Record<Span, { label: string; one: string; next: string; many
 export type View = { in20: number; low: number; mid: number; high: number; top: number; bad: number; full: number; won: number; hist: { edges: number[]; count: number[] };
   by: Record<string, [number, number]>; parts: { price: number; time: number; vol: number }; market: { move: number; vix: number; down: number } };
 export type Holding = { id: string; name: string; account: string; underlying: string; strategy: string | null; soft?: string | null; ends?: boolean };
-export type Outcomes = { status: "ok" | "missing"; why?: string; span: Span; n: number; from: string; to: string; vix: number; views: Record<string, View>; items: Holding[]; navs: Record<string, number>;
+export type Outcomes = { ends?: string[]; status: "ok" | "missing"; why?: string; span: Span; n: number; from: string; to: string; vix: number; views: Record<string, View>; items: Holding[]; navs: Record<string, number>;
   skipped: { name: string; account: string; why: string }[]; beta_guessed: string[] };
 
 export type By = "trade" | "ticker" | "strategy";
@@ -37,14 +37,18 @@ export function marketSay(v: View, span: Span): string {
 
 export type HLeg = { qty: number; strike: number; right: string; expiry: string; iv: number; price: number };
 export type HTool = { id: string; name: string; say: string; why?: string; legs?: HLeg[]; iv_expiry?: string; price?: number; idle?: number; margin?: number; need?: number; curve?: number[] };
-export type HAcct = { place: string; smsf: boolean; bad: number; mid: number; theta: number; nav: number | null; excess: number | null; budget: number | null; down: number; curve: number[]; full?: number; tight?: string[]; sizes: Record<string, [number, number, number, number?][]> };
+export type HAcct = { place: string; smsf: boolean; bad: number; mid: number; theta: number; nav: number | null; excess: number | null; budget: number | null; down: number; curve: number[]; full?: number; tight?: string[]; ends?: string[]; soft?: number; guessed?: string[]; sizes: Record<string, [number, number, number, number?][]> };
 export type Hedges = { status: "ok" | "missing"; why?: string; span: Span; n: number; moves: number[]; spx: number | null; iv_day: string | null; margin_asof: string; accounts: Record<string, HAcct>; tools: HTool[];
   skipped: { name: string; account: string; why: string }[]; beta_guessed: string[]; soft: number };
-export type Offer = { t: HTool; n: number; bad: number; mid: number; full?: number; day: number; cut: number; free: boolean };
+export type Offer = { t: HTool; n: number; bad: number; mid: number; full?: number; day: number; /** how much smaller the bad end gets, by the lesser of the two readings */ cut: number; free: boolean };
 
+/** What makes a size here less sure than it looks, the most serious first. */
+export function unsure(a: HAcct, need: number): string | null {
+  return a.excess == null ? `What ${a.place} has spare isn't known: check that it can carry this.` : need > a.excess ? `Needs more than ${a.place} has spare.` : null;
+}
 /** Whether time costs nothing on it. That is not free: futures and SH lose the other way, and one with a sold leg can lose what `takes` says. */
 export const isFree = (t: HTool) => (t.idle ?? 0) <= 0.005;
-const row = (t: HTool, a: HAcct, s: [number, number, number, number?]): Offer => ({ t, n: s[0], bad: s[1], mid: s[2], full: s[3], day: s[0] * (t.idle ?? 0), cut: s[1] - a.bad, free: isFree(t) });
+const row = (t: HTool, a: HAcct, s: [number, number, number, number?]): Offer => ({ t, n: s[0], bad: s[1], mid: s[2], full: s[3], day: s[0] * (t.idle ?? 0), cut: Math.min(s[1] - a.bad, s[3] != null && a.full != null ? s[3] - a.full : Infinity), free: isFree(t) });
 export const rowsOf = (t: HTool, a: HAcct): Offer[] => (a.sizes[t.id] ?? []).map((s) => row(t, a, s));
 
 /** Each hedge at the size to compare: the ones that cost money at the largest size inside the budget, the free ones at the size that helps as

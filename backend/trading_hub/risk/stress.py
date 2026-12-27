@@ -166,9 +166,10 @@ def link_of(stock, spx) -> tuple[float, float] | None:
     return float(min(max(np.cov(a, b)[0, 1] / b.var(ddof=1), BETA_RANGE[0]), BETA_RANGE[1])), float(np.corrcoef(a, b)[0, 1])
 
 
-def grid(trades: list[dict], now: datetime, betas: dict | None = None, margins: dict | None = None, held: list[dict] | None = None) -> dict:
-    """Every trade's result in every cell, so the page can add up any account and say which trades make a cell."""
+def grid(trades: list[dict], now: datetime, betas: dict | None = None, margins: dict | None = None, held: list[dict] | None = None, out: list[dict] | None = None) -> dict:
+    """`out`: what IBKR holds that has no price here (feed.holdings), named with the trades left out. Every trade's result in every cell, so the page can add up any account and say which trades make a cell."""
     b = Book(trades, now, betas, held=held)
+    b.skipped += out or []
     if not b.trades:
         return {"status": "missing", "why": f"none of the {len(trades)} open trades has a price" if trades else "no open trades", "skipped": b.skipped}
     mv, iv = np.meshgrid(np.array(MOVES) / 100, np.array(IVS) / 100)      # rows: volatility, columns: the move
@@ -182,9 +183,10 @@ def grid(trades: list[dict], now: datetime, betas: dict | None = None, margins: 
 
 
 def past(trades: list[dict], now: datetime, spx: dict[str, float], vix: dict[str, float], rut: dict[str, float] | None = None, betas: dict | None = None,
-         account: str | None = None, span: str = "day", margins: dict | None = None, held: list[dict] | None = None) -> dict:
+         account: str | None = None, span: str = "day", margins: dict | None = None, held: list[dict] | None = None, out: list[dict] | None = None) -> dict:
     """Every past day (or five-session week) replayed on today's book: the spread of results, the worst ones and what made them."""
     b = Book(trades, now, betas, account, held)
+    b.skipped += [x for x in out or [] if not account or x["account"] == account]
     if not b.trades:
         return {"status": "missing", "why": "no open trade has a price" if trades else "no open trades", "skipped": b.skipped}
     back, days = SPANS[span]

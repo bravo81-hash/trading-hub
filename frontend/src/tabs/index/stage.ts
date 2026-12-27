@@ -14,6 +14,8 @@ export type StageCheck = {
   nav: number | null;   // this account's own net value in US$, or null: never another account's
   /** What the account and one lot of this trade lose or gain, % of NAV, on a fall and a rise ([one] for a bad result): against the limits in force and the ones he tries. */
   fits?: { key: string; name: string; limit: number | null; trial: number | null; base: number[] | null; lot: number[] | null; how: string | null; why: string | null }[];
+  /** What one lot can lose by its own legs, each order on its own, in US$: `open` when nothing caps it, `usd` null when a leg has no price. */
+  worst?: { usd: number | null; open: boolean; orders: number } | null;
   room?: { name: string; used: number | null; cap: number; waiting?: number[] }[];   // your worst-case caps, % of NAV: open now plus the tickets in `waiting`
 };
 /** One line of the list beside Send. `info`: a fact to weigh, no rule behind it. */
@@ -43,11 +45,14 @@ export function limitLine(combos: Combo[], limits: string[], check: StageCheck):
   return line(worst, parts.map((p) => p.text).join(" · "));
 }
 
-/** What can be lost, in dollars, as a share of this account, and against the worst-case caps he set (Risk > Limits). */
-export function sizeLine(maxLoss: number | null | undefined, lots: number, nav: number | null | undefined, room: StageCheck["room"] = []): CheckLine {
+/** What can be lost, in dollars (the larger of the page's figure and the hub's own from the legs, `own`, where orders that can fill alone add up), as a share of this account, and against the worst-case caps he set (Risk > Limits). */
+export function sizeLine(maxLoss: number | null | undefined, lots: number, nav: number | null | undefined, room: StageCheck["room"] = [], own?: StageCheck["worst"]): CheckLine {
   const line = (state: CheckLine["state"], text: string): CheckLine => ({ id: "size", label: "Size", state, text });
+  if (own?.open) return line("warn", own.orders > 1 ? "nothing caps the loss if one of these orders fills without the other" : "nothing caps what this trade can lose");
+  if (own && own.usd == null) return line("missing", "a leg has no price, so the largest loss is not known");
+  if (own?.usd != null) maxLoss = Math.max(own.usd, Math.abs(maxLoss ?? 0));
   if (maxLoss == null || !Number.isFinite(maxLoss)) return line("missing", "the largest loss is not known for this trade");
-  const all = Math.abs(maxLoss) * lots, usd = `$${Math.round(all).toLocaleString("en-US")}`, n = `${lots} lot${lots > 1 ? "s" : ""}`;
+  const all = Math.abs(maxLoss) * lots, usd = `$${Math.round(all).toLocaleString("en-US")}`, n = `${lots} lot${lots > 1 ? "s" : ""}${own && own.orders > 1 ? `, its ${own.orders} orders added up` : ""}`;
   if (nav == null || !(nav > 0)) return line("missing", `at most ${usd} can be lost on ${n}; the account's value has not been read, so no share of it`);
   const pct = (100 * all) / nav, head = `at most ${usd} can be lost on ${n}, ${pct.toFixed(1)}% of this account`;
   if (!room.length) return line("info", `${head}. You have no cap set for it`);

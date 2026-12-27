@@ -66,6 +66,8 @@ def iv_stale(iv_day: str | None, today: date) -> str | None:
     """Why the recorded SPX volatility can't price anything now: too old, or of an unknown day. None when it can."""
     if not iv_day:
         return "no recorded SPX option prices"
+    if date.fromisoformat(iv_day) > today:
+        return f"the recorded SPX option prices are dated {iv_day}, which is still to come: check this PC's clock"
     return f"the recorded SPX option prices are from {iv_day}: refresh them first" if nyse.trading_days_between(date.fromisoformat(iv_day), today) > IV_OLD else None
 
 

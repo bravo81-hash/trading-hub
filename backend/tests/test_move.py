@@ -86,6 +86,11 @@ NAME = "20261224-ONESummaryReport.csv"
 BODY = b"Account,TradeId\nx,1\n"
 
 
+def test_a_report_saved_as_utf_16_can_be_read(hub_root):
+    got = report_in.save(NAME, BODY.decode().encode("utf-16"), 1_000_000)
+    assert got.read_bytes().decode("utf-8").startswith("Account,TradeId")
+
+
 def test_a_report_from_the_pc_is_the_one_that_is_read(hub_root, tmp_path):
     old_ = report_in.save("a " + NAME, BODY, 1_000_000)
     new = report_in.save("C:\\Users\\x\\Downloads\\" + NAME, BODY, 2_000_000)

@@ -89,6 +89,7 @@ function DayPanel({ c, accounts, d }: { c: Cal; accounts: string[]; d: string | 
       <div className="ph"><h3>{day(d, true)}{d === c.live ? " · so far" : ""}</h3><b className={`num pc-tot ${signClass(x.p)}`}>{pnl(x.p) ?? DASH}{x.pct != null && <small> {pct(x.pct, true, 2)}</small>}</b></div>
       {x.state !== "day" && <p className="muted">{x.state === "future" ? "Still to come." : `${says(x)}.`}</p>}
       {x.since && <p className="warnc">Covers every session after {day(x.since)}: the ones in between were not captured.</p>}
+      {rows.some((y) => y.r!.x) && <p className="warnc">From IBKR's statement to the hub's own reading: the two can differ, so this day is only about right until the statement covers it.</p>}
       {x.partial.length > 0 && <p className="warnc">No figure for {x.partial.join(", ")}: left out of the sum.</p>}
       {rows.length > 0 && <table><thead><tr><th>Account</th><th className="r">P&L</th><th className="r" title="Net value the day started from, after deposits">Start</th><th className="r">Close</th><th className="r">Deposits</th></tr></thead>
         <tbody>{rows.map(({ a, r }) => <tr key={a}><td><b>{a}</b></td><td className={`r num ${signClass(r!.p)}`}>{pnl0(r!.p) ?? DASH}</td><td className="r num">{money(r!.b) ?? DASH}</td><td className="r num">{money(r!.n) ?? DASH}</td><td className="r num">{r!.f ? pnl0(r!.f) : ""}</td></tr>)}</tbody></table>}
