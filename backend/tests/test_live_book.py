@@ -160,6 +160,10 @@ def test_a_trade_that_grew_or_changed_shape_never_keeps_its_old_margin():
     # what a closed leg made is no credit: the legs he holds can still lose this
     d = book(held((-2, 6400, 22.0), (2, 6300, 17.0), *OTHER_HELD), [fill(2, 6500, 20.0, 5), fill(-2, 6400, 24.0, 5)])
     assert by_name(d)["A14 Feb"]["margin"] == pytest.approx((100 - 24 + 18) * 200)
+    # without the price the closed leg went for, what it lost is not known, and neither is the margin
+    d = book(held((-2, 6600, 33.0), (2, 6300, 17.0), *OTHER_HELD), [fill(2, 6500, None, 5), fill(-2, 6600, 45.0, 5)])
+    t = by_name(d)["A14 Feb"]
+    assert t["realized_missing"] and t["margin"] is None and badday.bad_result(model.prep(t, NOW)) == (None, "what its closed part made isn't known")
     # only one side cut back, and a second expiry: no longer ONE's figure, and in two expiries not a known one
     assert by_name(book(held((-2, 6500, 28.0), (1, 6300, 17.0), *OTHER_HELD), [fill(-1, 6300, 17.0, 5)]))["A14 Feb"]["margin"] > 600_000
     later = [{**m, "expiry": "20270319"} for m in held((-2, 6400, 30.0))]
@@ -185,6 +189,10 @@ def test_fills_that_come_late_reach_the_book(monkeypatch):
     assert not risk_api.late_fills(st)                      # no book yet
     asyncio.run(risk_api._book(st, st.extras["risk"], NOW))
     assert not risk_api.late_fills(st)
+    for n in (1, 2):                                        # the second one just like the first
+        st.extras["positions"]["_fills_now"] = [fill(1, 6500, 20.0, 7)] * n
+        assert risk_api.late_fills(st)
+        asyncio.run(risk_api._book(st, st.extras["risk"], NOW))
     st.extras["positions"]["_fills_now"] = [fill(2, 6500, 20.0, 7)]
     assert risk_api.late_fills(st)
     asyncio.run(risk_api._book(st, st.extras["risk"], NOW))
@@ -245,8 +253,11 @@ def test_a_report_saved_after_the_close_is_taken_in_at_once(monkeypatch, tmp_pat
         if up[0] == "fails":
             raise RuntimeError("no answer")
 
+    could = [False, True]
+
     async def again(_st):
         did.append("told")
+        return could.pop(0)
 
     def turn():
         did.clear()
@@ -265,7 +276,7 @@ def test_a_report_saved_after_the_close_is_taken_in_at_once(monkeypatch, tmp_pat
     # BUG-179: a report saved while TWS is closed was marked as seen and never read
     os.utime(path, (2, 2))
     up[0] = False
-    assert turn() == ["told"] and turn() == []               # the book at once, from the last prices
+    assert turn() == ["told"] and turn() == ["told"] and turn() == []        # the book at once, from the last prices; again when the file couldn't be read
     up[0] = "fails"
     assert turn() == ["read"] and turn() == ["read"]         # and the comparison once TWS answers, however often it takes
     up[0] = True

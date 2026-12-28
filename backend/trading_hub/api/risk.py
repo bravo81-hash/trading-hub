@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from collections import Counter
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -86,8 +87,8 @@ async def _fills(st, res: dict) -> None:
 
 
 def _deals(st) -> frozenset:
-    return frozenset((f.get("account"), f.get("tradingClass"), f.get("expiry"), f.get("strike"), f.get("right"), f.get("side"), f.get("shares"), f.get("price"), f.get("commission"), str(f.get("time")))
-                     for f in feed.fills_of(st) if f.get("right") in ("C", "P"))
+    return frozenset(Counter((f.get("account"), f.get("tradingClass"), f.get("expiry"), f.get("strike"), f.get("right"), f.get("side"), f.get("shares"), f.get("price"), f.get("commission"), str(f.get("time")))
+                             for f in feed.fills_of(st) if f.get("right") in ("C", "P")).items())       # counted: one order can fill twice alike in one second
 
 
 def late_fills(st) -> bool:
@@ -105,12 +106,12 @@ async def _book(st, res: dict, at: datetime) -> dict | None:
     return await asyncio.to_thread(feed.feed, st, res, at)
 
 
-async def retell(st) -> None:
+async def retell(st) -> bool:
     """A new ONE report, or fills that came late: the book again from it and the last IBKR reading, whose time it keeps. After the close there is no other reading until
-    the next session, and Limits and the after-close list would stay on the old report (C28)."""
+    the next session, and Limits and the after-close list would stay on the old report (C28). False when it failed: the book stands as it was."""
     res = st.extras.get("risk")
     if not (res or {}).get("_feed"):
-        return
+        return True      # nothing read yet: the first reading takes it in
     at = clock.now_et(datetime.fromisoformat(res["captured_at"]))
     try:
         data = await _book(st, res, at)
@@ -118,9 +119,10 @@ async def retell(st) -> None:
             st.fresh.ok("risk_marks", data.get("source"), now=at)
     except Exception:  # noqa: BLE001  the book as it was stands
         log.exception("the book was not built again")
-        return
+        return False
     from trading_hub import snapshot
     snapshot.bump_input(st, "risk")
+    return True
 
 
 async def check_now() -> dict:

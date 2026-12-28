@@ -242,7 +242,7 @@ def build(one_trades: list[dict], trade_rows: list[dict], marks: list[dict], acc
             n_closed += now_["closed"]
             real = None if real is None or now_["unknown"] else real + now_["made"] - now_["comm"]
             same = ok(margin) and margin > 0 and now_["kept"] is not None
-            margin = margin * now_["kept"] if same else _most({"legs": legs, "one_pnl": min(real or 0.0, 0.0)})      # BUG-177: another shape is another margin
+            margin = margin * now_["kept"] if same else _most({"legs": legs, "one_pnl": min(real or 0.0, 0.0), "realized_missing": real is None})      # BUG-177: another shape is another margin, and not known without what the closed part lost
         trades.append({"id": f"{alias}:{t['trade_id']}", "trade_id": t["trade_id"], "name": t["trade_name"],
                        "account": alias, "underlying": t["underlying"],
                        "strategy": _strategy(t["account"], t["trade_name"]),  # None: no card applies (counted below)

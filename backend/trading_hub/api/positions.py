@@ -97,8 +97,8 @@ async def _turn(st) -> None:
             _looked = mark
     elif new and mark != _told:
         from trading_hub.api import risk
-        _told = mark
-        await risk.retell(st)
+        if await risk.retell(st):       # a report ONE was still writing is looked at again
+            _told = mark
 
 
 def cycle_due(now: datetime | None = None) -> bool:
