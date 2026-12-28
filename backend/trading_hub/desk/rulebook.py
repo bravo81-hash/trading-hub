@@ -196,7 +196,7 @@ def book(limits_now: dict) -> dict:
     return {"sections": [
         {"title": "Your limits", "note": "These sit above everything else.", "rules": limits},
         {"title": "A14", "note": f"SPX and RUT put broken-wing butterflies. In force from {R['from']}.", "rules": a14},
-        {"title": "F49", "note": "The far-from-the-money put tent. A trial: tested once, not yet traded.", "rules": tent},
+        {"title": "F49", "note": "The far-from-the-money put tent. A trial: 6 real trades so far, and no proven edge in the tests.", "rules": tent},
         {"title": "Reading the market", "note": "How the readiness bar gets its size.", "rules": market},
         {"title": "Other strategies", "note": "Card rules only, not yet reviewed in depth.", "rules": cards},
         {"title": "How you are scored", "note": "", "rules": score},

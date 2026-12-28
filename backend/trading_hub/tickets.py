@@ -270,7 +270,7 @@ def mark_roll(settings: dict | None, account: str, symbol: str, combos: list[dic
 
 def bare_calls(settings: dict | None, account: str, symbol: str, combos: list[dict], lots: int, positions: dict | None,
                others: list[dict] | None = None) -> tuple[str, str] | None:
-    """(state, why) when a new Stocks ticket leaves short calls that neither the account's long calls nor its shares stand behind;
+    """(state, why) when a new ticket leaves short calls that neither the account's long calls nor its shares stand behind;
     None when it doesn't. 24 Dec 2026 (Muse review): "Sell one more call" on a held trade is its own ticket, and at 50 lots it was 48
     naked calls nobody named. `stop` in the SMSF, and wherever the calls lean on something he holds that is too small for them; a
     plain uncovered call in MGN is his to send, so it is `warn`; `missing` when the positions can't be read. `others`: confirmed tickets."""
@@ -369,13 +369,13 @@ def roll_adds(legs: list[dict], freed: list[dict], cost: float) -> float:
 
 
 def cash_check(con, settings: dict | None, book: dict | None, account: str, legs: list[dict], lots: int, skip: int | None = None,
-               now: datetime | None = None, freed: list[dict] | None = None) -> dict | None:
-    """The cash behind the bare short puts of a new Stocks ticket (stocks/cash.behind), less what confirmed tickets already
+               now: datetime | None = None, freed: list[dict] | None = None, index: bool = False) -> dict | None:
+    """The cash behind the bare short puts of a new ticket (stocks/cash.behind), less what confirmed tickets already
     count on. A ticket still waiting for its confirm has not taken anything: it is checked again when he confirms it.
     `freed`: the held legs a roll lets go."""
     if not cash.need(legs, lots)[0]:
         return None
-    return cash.behind(book, account, legs, lots, others(con, settings, account, (book or {}).get("as_of"), skip, False, now), now, freed)
+    return cash.behind(book, account, legs, lots, others(con, settings, account, (book or {}).get("as_of"), skip, False, now), now, freed, index)
 
 
 def positions_problem(settings: dict | None, positions: dict | None, account: str, now: datetime | None = None) -> str | None:
@@ -494,9 +494,9 @@ def create(con, settings: dict, body: dict, now: datetime | None = None, positio
         settings, account, symbol, combos, positions, closing, qty, others=already)
     opened, freed = roll_cash(combos) if rolling else (cash.legs_of(combos), None)
     smsf_check(settings, account, symbol, [{"legs": opened}] if rolling else combos, check, now)
-    if source == "stocks" and not closing and (why := cash.problem(account, cash_check(con, settings, book, account, opened, qty, now=now, freed=freed))):
+    if bare_rules(source, account) and not closing and (why := cash.problem(account, cash_check(con, settings, book, account, opened, qty, now=now, freed=freed, index=source == "index"))):
         raise TicketError(why)
-    if source == "stocks" and not (closing or rolling):
+    if bare_rules(source, account) and not (closing or rolling):
         _covered(con, settings, account, symbol, combos, qty, positions, None, now)
     if warning and not (closing or rolling):
         check["warning"] = warning
@@ -512,6 +512,11 @@ def create(con, settings: dict, body: dict, now: datetime | None = None, positio
          name, qty, json.dumps(combos), body.get("note"), int(closing), json.dumps(check), priced, json.dumps(kept) if kept else None))
     con.commit()
     return {**get(con, cur.lastrowid), "clash_check": check}
+
+
+def bare_rules(source: str, account: str) -> bool:
+    """Whether bare short options are checked: on every stock ticket, and on an index one in the SMSF, which has only its cash (BUG-160)."""
+    return source == "stocks" or smsf.is_smsf(account)
 
 
 def _covered(con, settings, account, symbol, combos, lots, positions, skip, now) -> None:
@@ -608,10 +613,10 @@ def confirm(con, settings: dict, tid: int, typed: str, ticked: bool, now: dateti
         settings, t["account"], t["symbol"], t["combos"], positions, t["closing"], t["quantity"], must=True, others=already)
     opened, freed = roll_cash(t["combos"]) if rolling else (cash.legs_of(t["combos"]), None)
     smsf_check(settings, t["account"], t["symbol"], [{"legs": opened}] if rolling else t["combos"], check, now)   # the rules may have changed since it was made
-    if t["source"] == "stocks" and not t["closing"] and (why := cash.problem(t["account"], cash_check(
-            con, settings, book, t["account"], opened, t["quantity"], tid, now, freed))):
+    if bare_rules(t["source"], t["account"]) and not t["closing"] and (why := cash.problem(t["account"], cash_check(
+            con, settings, book, t["account"], opened, t["quantity"], tid, now, freed, t["source"] == "index"))):
         raise TicketError(why)
-    if t["source"] == "stocks" and not (t["closing"] or rolling):
+    if bare_rules(t["source"], t["account"]) and not (t["closing"] or rolling):
         _covered(con, settings, t["account"], t["symbol"], t["combos"], t["quantity"], positions, tid, now)
     if warning and not (t["closing"] or rolling):
         check["warning"] = warning   # the verdict as it stood when this was confirmed

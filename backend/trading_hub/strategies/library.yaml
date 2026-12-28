@@ -23,7 +23,7 @@
   wants: [flat, up]
   example:
     legs: [[1, P, -1.25, 49], [-2, P, -2.5, 49], [1, P, -4.2, 49]]
-  edge: {value: 0.9, of: margin, label: "SPX +0.9%, RUT +1.6% a trade", how: "Replay on model prices 2009-2026, only on days the hub's gates pass. Prices checked against 36 days of real quotes."}
+  edge: {value: 0.9, of: margin, label: "SPX +0.9%, RUT +1.6% a trade", how: "Replay on model prices, 2018-2026, only on days the hub's gates pass. With volatility corrected to 36 days of real quotes: SPX −0.2%, RUT +0.65%."}
   status: keep
   good:
     - Friday, 42 to 56 days out, and Today says go
@@ -47,7 +47,7 @@
   wants: [flat, up]
   example:
     legs: [[1, P, -2.5, 88], [-2, P, -3.3, 88], [1, P, -4.6, 88]]
-  edge: {value: 0.65, of: margin, label: "+0.65% a trade, worst −102%", how: "Replay on model prices 2009-2026. The 90-day version did better than the 60-day one."}
+  edge: {value: 0.65, of: margin, label: "+0.65% a trade, worst −102%", how: "Replay on model prices, 60 days, 2018-2026, only on days the gates pass. With volatility corrected to real quotes: −0.2%. The 90-day version did better."}
   status: small
   good:
     - The board allows it, so the verdict and VIX/VIX3M both pass
@@ -69,7 +69,7 @@
   wants: [flat, down]
   example:
     legs: [[1, P, -4.2, 49], [-2, P, -5.4, 49], [1, P, -7.1, 49]]
-  edge: {value: 0.75, of: margin, label: "SPX +0.75%, RUT +0.24% a trade", how: "Replay on model prices 2009-2026. A thin edge."}
+  edge: {value: 0.75, of: margin, label: "SPX +0.75%, RUT +0.24% a trade", how: "Replay on model prices, 2018-2026: SPX on days the gates pass, RUT on all days. With volatility corrected to real quotes and the gates passing: SPX −0.35%, RUT 0.0%. No proven edge. 6 real trades, all won."}
   status: keep
   good:
     - Friday, the expiry nearest 49 days
@@ -135,7 +135,7 @@
   try: AAPL
   say: Two deep calls bought, one at-the-money call sold. Moves like 100 shares with the loss capped.
   wants: [up]
-  edge: {value: 0.0, lo: -6.5, hi: 6.1, mid: 11.5, of: risk, label: "0.0% a trade, +11.5% at mid fills", how: "The hub's card replayed on 78 US stocks and ETFs 2017-2026, model prices. Its gain is the stock's own rise."}
+  edge: {value: 0.0, lo: -6.5, hi: 6.1, mid: 11.5, of: risk, label: "0.0% a trade, +11.5% at mid fills", how: "The hub's card replayed on 78 US stocks and ETFs 2019-2026, model prices. Its gain is the stock's own rise."}
   status: tight
   good:
     - The stock is above its 50-day average or has just broken out
@@ -155,7 +155,7 @@
   try: AAPL
   say: One call bought near the price, one sold higher. A fixed cost for a fixed gain.
   wants: [up]
-  edge: {value: -11.8, lo: -16.9, hi: -7.3, mid: 8.1, of: risk, label: "−11.8% a trade, +8.1% at mid fills", how: "The hub's card replayed on 78 US stocks and ETFs 2017-2026, model prices."}
+  edge: {value: -11.8, lo: -16.9, hi: -7.3, mid: 8.1, of: risk, label: "−11.8% a trade, +8.1% at mid fills", how: "The hub's card replayed on 78 US stocks and ETFs 2019-2026, model prices."}
   status: mid
   good:
     - A fresh breakout, or a jump you want to follow with little money
@@ -175,7 +175,7 @@
   try: SPY
   say: A deep call months out, with a nearer call sold against it again and again.
   wants: [up, flat]
-  edge: {value: -4.8, lo: -7.0, hi: -2.9, mid: 3.9, of: risk, label: "−4.8% a trade, +3.9% at mid fills", how: "The hub's card replayed on 78 US stocks and ETFs 2017-2026, model prices, with one short call and no rolls."}
+  edge: {value: -4.8, lo: -7.0, hi: -2.9, mid: 3.9, of: risk, label: "−4.8% a trade, +3.9% at mid fills", how: "The hub's card replayed on 78 US stocks and ETFs 2019-2026, model prices, with one short call and no rolls."}
   status: mid
   good:
     - A steady uptrend above the 200-day average
@@ -216,7 +216,7 @@
   try: KO
   say: Sell a put on a stock you would be happy to own at the strike.
   wants: [up, flat]
-  edge: {value: 0.43, lo: 0.20, hi: 0.60, mid: 0.57, of: the strike, label: "+0.43% of the strike a trade", how: "The hub's card replayed on 78 US stocks and ETFs 2017-2026, model prices. The only stock card whose range stays above zero."}
+  edge: {value: 0.43, lo: 0.20, hi: 0.60, mid: 0.57, of: the strike, label: "+0.43% of the strike a trade", how: "The hub's card replayed on 78 US stocks and ETFs 2019-2026, model prices. The only stock card whose range stays above zero."}
   status: small
   good:
     - A stock you want at that price, above its 50-day average
@@ -236,7 +236,7 @@
   try: AAPL
   say: The cash-secured put with a cheap put bought below it, so the loss has a floor.
   wants: [up, flat]
-  edge: {value: 0.4, lo: -0.7, hi: 1.4, mid: 2.4, of: risk, label: "+0.4% a trade, +2.4% at mid fills", how: "The hub's card replayed on 78 US stocks and ETFs 2017-2026, model prices. It made its money before 2022."}
+  edge: {value: 0.4, lo: -0.7, hi: 1.4, mid: 2.4, of: risk, label: "+0.4% a trade, +2.4% at mid fills", how: "The hub's card replayed on 78 US stocks and ETFs 2019-2026, model prices. It made its money before 2022."}
   status: small
   good:
     - The stock is above its 50-day average and the short strike is below support

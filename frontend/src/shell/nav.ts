@@ -56,7 +56,7 @@ export const AREAS: Area[] = [
       v("risk/stress", "Stress test", "The whole book at each market move and volatility change, and every past market day replayed on it.", TRADES, ["market"]),
     ] },
     { id: "limits", label: "Limits", views: [
-      v("risk/limits", "Limits", "How much room is left before a limit stops new trades.", ["positions", "marks", "greeks"]),
+      v("risk/limits", "Limits", "How much room is left under each limit. Going over one is a warning, never a stop.", ["positions", "marks", "greeks"]),
       v("risk/capital", "Capital use", "Margin tied up per strategy and what it earns.", ["positions", "marks", "greeks"]),
     ] },
     { id: "pnl", label: "P&L", views: [

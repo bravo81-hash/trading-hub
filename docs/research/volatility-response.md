@@ -52,5 +52,5 @@ high. Each was tried on A14, F49 and the put BWB: the worst third of 2009-17 is 
 
 Windows of 40 and 90 sessions and cuts of 65% and 75% say the same. In words: after a jump, wait until the scare has mostly gone.
 
-**Why it only warns.** These are model prices, F49 has never been traded, and it is one of nine readings tried: picking the best of nine flatters it.
+**Why it only warns.** These are model prices, F49 has only 6 real trades (all won, in a calm year), and it is one of nine readings tried: picking the best of nine flatters it.
 So it is amber, it never blocks, and it changes neither the score nor the size.

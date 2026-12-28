@@ -186,3 +186,131 @@ put volatility = VIX x 1.0: 6.1% a year, beyond its market share +2.3% (t = 2.6)
 put volatility = VIX x 0.95: 5.2% a year, beyond its market share +1.3% (t = 1.4)
 put volatility = VIX x 0.9: 4.2% a year, beyond its market share +0.2% (t = 0.3)
 put volatility = VIX x 0.85: 3.2% a year, beyond its market share -0.8% (t = -0.9)
+
+== trend_compare
+Gemini rule, Gemini funds                      6.41 vol  7.2 sh 0.69 dd  -9.5 |   5.79 vol  7.1 sh 0.75 dd  -8.2 |   7.05 vol  7.3 sh 0.64 dd  -9.5
+    vs SPY beta 0.14 alpha +3.54%/yr t=2.84 | 2017+ beta 0.19 alpha +2.24%/yr t=1.24
+Muse rule, Muse funds                          5.77 vol  7.9 sh 0.57 dd -14.1 |   4.98 vol  8.6 sh 0.54 dd -14.1 |   6.57 vol  7.1 sh 0.60 dd -10.2
+    vs SPY beta 0.26 alpha +1.86%/yr t=1.62 | 2017+ beta 0.27 alpha +0.91%/yr t=0.55
+Muse rule, Gemini funds                        5.45 vol  6.5 sh 0.63 dd  -7.4 |   4.47 vol  6.7 sh 0.60 dd  -7.4 |   6.44 vol  6.2 sh 0.66 dd  -6.0
+    vs SPY beta 0.14 alpha +2.64%/yr t=2.17 | 2017+ beta 0.18 alpha +1.77%/yr t=1.14
+Gemini rule, Muse funds                        6.71 vol  8.1 sh 0.66 dd -14.2 |   5.99 vol  7.7 sh 0.72 dd  -8.6 |   7.43 vol  8.4 sh 0.61 dd -14.2
+    vs SPY beta 0.23 alpha +2.98%/yr t=2.26 | 2017+ beta 0.30 alpha +1.32%/yr t=0.77
+Muse signal, Gemini sizing, Gemini funds       6.02 vol  7.3 sh 0.64 dd  -9.5 |   5.63 vol  7.1 sh 0.72 dd  -9.5 |   6.41 vol  7.4 sh 0.56 dd  -8.9
+    vs SPY beta 0.13 alpha +3.28%/yr t=2.29 | 2017+ beta 0.19 alpha +1.65%/yr t=0.86
+Muse funds always held, equal                  7.25 vol 13.3 sh 0.48 dd -38.5 |   5.71 vol 15.1 sh 0.41 dd -38.5 |   8.81 vol 11.4 sh 0.59 dd -22.3
+    vs SPY beta 0.62 alpha +0.08%/yr t=0.06 | 2017+ beta 0.59 alpha -0.63%/yr t=-0.37
+Muse funds, one day late                       5.24 vol  7.9 sh 0.50 dd -15.2 |   4.30 vol  8.7 sh 0.47 dd -15.2 |   6.20 vol  7.1 sh 0.55 dd -12.0
+    vs SPY beta 0.26 alpha +1.34%/yr t=1.11 | 2017+ beta 0.26 alpha +0.68%/yr t=0.36
+Muse funds, double costs                       5.67 vol  7.9 sh 0.55 dd -14.1 |   4.89 vol  8.6 sh 0.53 dd -14.1 |   6.46 vol  7.1 sh 0.58 dd -10.3
+    vs SPY beta 0.26 alpha +1.76%/yr t=1.52 | 2017+ beta 0.27 alpha +0.79%/yr t=0.48
+both 50/50                                     6.14 vol  6.9 sh 0.69 dd -10.2 |   5.45 vol  7.1 sh 0.71 dd -10.2 |   6.85 vol  6.7 sh 0.67 dd  -8.7
+    vs SPY beta 0.20 alpha +2.72%/yr t=2.49 | 2017+ beta 0.23 alpha +1.57%/yr t=1.00
+Muse: trend vs always held beta 0.45 alpha +1.62%/yr t=1.67
+Gemini vs Muse corr 0.67
+SPY                                           10.64 vol 19.6 sh 0.54 dd -55.2 |   6.88 vol 20.8 sh 0.40 dd -55.2 |  14.55 vol 18.2 sh 0.71 dd -33.7
+80% SPY 20% Gemini rule, Gemini funds         10.10 vol 16.1 sh 0.59 dd -45.3 |   7.04 vol 16.9 sh 0.45 dd -45.3 |  13.25 vol 15.3 sh 0.73 dd -28.3
+80% SPY 20% Muse rule, Muse funds              9.89 vol 16.6 sh 0.56 dd -46.9 |   6.76 vol 17.7 sh 0.43 dd -46.9 |  13.13 vol 15.4 sh 0.72 dd -28.6
+80% SPY 20% both 50/50                        10.00 vol 16.4 sh 0.58 dd -46.1 |   6.90 vol 17.3 sh 0.44 dd -46.1 |  13.19 vol 15.4 sh 0.73 dd -28.5
+80% SPY 20% T-bills                            9.08 vol 15.7 sh 0.54 dd -46.3 |   5.95 vol 16.7 sh 0.40 dd -46.3 |  12.31 vol 14.6 sh 0.71 dd -27.7
+80% SPY 20% IEF                                9.54 vol 15.3 sh 0.58 dd -44.2 |   7.08 vol 16.1 sh 0.47 dd -44.2 |  12.07 vol 14.5 sh 0.69 dd -26.7
+                           2007  2008  2009  2010  2011  2012  2013  2014  2015  2016  2017  2018  2019  2020  2021  2022  2023  2024  2025  2026
+Gemini rule, Gemini funds  12.5   7.2   1.3  11.0   6.5   5.5   7.4   6.0  -2.6   3.7  13.3  -5.5  15.9   5.4  12.9  -1.7   5.2  10.7  14.8   1.4
+Muse rule, Muse funds       9.7  -4.6  18.0   9.9   3.4   4.7   8.2   5.4  -3.6   0.7   8.8  -2.0  11.5   9.3  10.6  -8.7   6.1  11.2  20.4   1.1
+Gemini rule, Gemini funds in AUD               7.45 vol 12.8 sh 0.51 dd -30.5
+Muse rule, Muse funds in AUD                   6.80 vol 12.4 sh 0.47 dd -25.1
+['^SP500TR', 'VGTSX', 'VFITX', 'GC=F'] 2001-08-01
+  Muse rule                                   10.53 vol  6.6 sh 1.21 dd -11.1
+  Gemini rule                                 12.42 vol  7.2 sh 1.35 dd -13.0
+  always held                                 10.84 vol  8.2 sh 1.02 dd -12.5
+   Muse vs held beta 0.65 alpha +2.57%/yr t=1.50  Gemini vs held beta 0.42 alpha +6.17%/yr t=1.96
+['^SP500TR', 'VFITX', 'VUSTX', '^SPGSCI'] 1992-09-01
+  Muse rule                                    8.37 vol  5.8 sh 0.79 dd  -6.9
+  Gemini rule                                  8.96 vol  6.3 sh 0.82 dd -12.9
+  always held                                  8.35 vol  7.0 sh 0.66 dd -11.6
+   Muse vs held beta 0.70 alpha +1.37%/yr t=1.43  Gemini vs held beta 0.66 alpha +2.12%/yr t=1.44
+== muse_options
+--- None
+Muse put-write model                           7.25 vol 12.5 sh 0.48 dd -35.9
+     beta 0.55 alpha +1.71%/yr t=2.14
+real PUT index                                 6.88 vol 15.6 sh 0.39 dd -37.1
+     beta 0.59 alpha +1.42%/yr t=1.22
+Muse covered call 30d model                    8.49 vol 16.1 sh 0.48 dd -46.2
+     beta 0.79 alpha +1.51%/yr t=2.11
+Muse put spread 5%                             2.83 vol  3.9 sh 0.27 dd  -8.6
+     beta 0.11 alpha +0.21%/yr t=0.47
+SPY                                            8.07 vol 19.3 sh 0.40 dd -55.2
+     beta 1.00 alpha -0.00%/yr t=-1.78
+--- 2007
+Muse put-write model                           8.41 vol 12.8 sh 0.58 dd -35.9
+     beta 0.57 alpha +1.52%/yr t=1.50
+real PUT index                                 7.14 vol 16.9 sh 0.41 dd -37.1
+     beta 0.60 alpha +0.38%/yr t=0.27
+Muse covered call 30d model                   10.87 vol 16.5 sh 0.62 dd -46.2
+     beta 0.80 alpha +1.84%/yr t=2.24
+Muse put spread 5%                             2.74 vol  3.9 sh 0.34 dd  -6.2
+     beta 0.12 alpha +0.13%/yr t=0.24
+SPY                                           10.64 vol 19.6 sh 0.54 dd -55.2
+     beta 1.00 alpha +0.00%/yr t=1.10
+--- 2017
+Muse put-write model                          10.37 vol 12.2 sh 0.68 dd -26.0
+     beta 0.58 alpha +0.84%/yr t=0.51
+real PUT index                                 8.18 vol 18.7 sh 0.39 dd -30.0
+     beta 0.56 alpha -0.96%/yr t=-0.45
+Muse covered call 30d model                   13.92 vol 15.7 sh 0.76 dd -31.6
+     beta 0.80 alpha +1.58%/yr t=1.16
+Muse put spread 5%                             3.60 vol  4.1 sh 0.31 dd  -6.1
+     beta 0.14 alpha -0.47%/yr t=-0.56
+SPY                                           14.55 vol 18.2 sh 0.71 dd -33.7
+     beta 1.00 alpha +0.00%/yr t=1.21
+--- PBP from 2007-12-28
+PBP real fund, fee added back                  5.73 vol 15.1 sh 0.36 dd -43.2
+Muse model, 50 delta call                      9.00 vol 14.1 sh 0.59 dd -35.9
+Muse 30 delta                                 11.10 vol 16.6 sh 0.64 dd -44.8
+SPY                                           10.87 vol 19.8 sh 0.55 dd -52.8
+  fund beta 0.63 alpha -1.53%/yr t=-1.08 | model50 beta 0.58 alpha +1.89%/yr t=1.66 | model30 beta 0.80 alpha +1.90%/yr t=2.22
+--- XYLD from 2013-06-25
+XYLD real fund, fee added back                 8.82 vol 13.6 sh 0.56 dd -33.4
+Muse model, 50 delta call                     10.92 vol 12.4 sh 0.76 dd -28.4
+Muse 30 delta                                 13.88 vol 14.5 sh 0.85 dd -31.6
+SPY                                           14.09 vol 17.0 sh 0.76 dd -33.7
+  fund beta 0.68 alpha -1.21%/yr t=-0.71 | model50 beta 0.58 alpha +1.84%/yr t=1.27 | model30 beta 0.79 alpha +2.11%/yr t=1.92
+             d    vix    atm    p25    p10    c25
+0   2026-10-09  14.84  0.799  0.953    NaN  0.725
+1   2026-10-12  15.21  0.793  0.955    NaN  0.712
+2   2026-10-13  15.27  0.794  0.957  1.373  0.709
+3   2026-10-15  16.46  0.765  0.935  1.207  0.675
+4   2026-10-20  17.31  0.750  0.911  1.183  0.668
+5   2026-10-21  16.68  0.787  0.951  1.222  0.707
+6   2026-10-22  19.03  0.777  0.966    NaN    NaN
+7   2026-10-23  19.45  0.776  0.973    NaN  0.663
+8   2026-10-26  18.39  0.765  0.949  1.240  0.669
+9   2026-10-27  17.52  0.776  0.949    NaN  0.687
+10  2026-10-28  16.91  0.779  0.954  1.233  0.693
+11  2026-10-29  17.20  0.777  0.966    NaN  0.674
+12  2026-10-30  19.42  0.785  0.972    NaN  0.668
+vix    17.207
+atm     0.779
+p25     0.953
+p10     1.243
+c25     0.688
+model/VIX at 0.17 {'atm': 0.863, 'p25': 0.944, 'p16': 0.987, 'p10': 1.031, 'c25': 0.794, 'c30': 0.808}
+model/VIX at 0.2 {'atm': 0.861, 'p25': 0.958, 'p16': 1.011, 'p10': 1.064, 'c25': 0.782, 'c30': 0.799}
+== muse_skew
+{'p25': 0.944, 'p10': 1.192, 'c25': 0.68} recorded .953 1.243 .688
+covered call 30d, Muse prices                  8.49 vol 16.1 sh 0.48 dd -46.2 |  10.87 vol 16.5 sh 0.62 dd -46.2 |  13.92 vol 15.7 sh 0.76 dd -31.6
+     2007+ beta 0.80 alpha +1.84%/yr t=2.24 | 2017+ beta 0.80 alpha +1.58%/yr t=1.16
+covered call 30d, recorded skew                5.86 vol 16.0 sh 0.32 dd -47.3 |   8.10 vol 16.5 sh 0.47 dd -47.2 |  11.04 vol 15.6 sh 0.60 dd -31.6
+     2007+ beta 0.78 alpha -0.55%/yr t=-0.65 | 2017+ beta 0.78 alpha -0.81%/yr t=-0.59
+put spread 16d 5%, Muse prices                 2.83 vol  3.9 sh 0.27 dd  -8.6 |   2.74 vol  3.9 sh 0.34 dd  -6.2 |   3.60 vol  4.1 sh 0.31 dd  -6.1
+     2007+ beta 0.12 alpha +0.13%/yr t=0.24 | 2017+ beta 0.14 alpha -0.47%/yr t=-0.56
+put spread 16d 5%, recorded skew               2.37 vol  3.8 sh 0.16 dd  -8.7 |   2.36 vol  3.8 sh 0.25 dd  -7.1 |   3.20 vol  3.9 sh 0.22 dd  -5.8
+     2007+ beta 0.10 alpha -0.10%/yr t=-0.21 | 2017+ beta 0.12 alpha -0.61%/yr t=-0.76
+put-write ATM, Muse prices                     7.25 vol 12.5 sh 0.48 dd -35.9 |   8.41 vol 12.8 sh 0.58 dd -35.9 |  10.37 vol 12.2 sh 0.68 dd -26.0
+     2007+ beta 0.57 alpha +1.52%/yr t=1.50 | 2017+ beta 0.58 alpha +0.84%/yr t=0.51
+put-write ATM, recorded skew                   4.63 vol 12.5 sh 0.28 dd -38.6 |   5.77 vol 12.8 sh 0.39 dd -38.6 |   7.81 vol 12.2 sh 0.48 dd -26.9
+     2007+ beta 0.57 alpha -0.94%/yr t=-0.91 | 2017+ beta 0.57 alpha -1.42%/yr t=-0.84
+iron condor, Muse prices                       3.27 vol  5.2 sh 0.30 dd -12.9 |   3.43 vol  5.1 sh 0.40 dd -11.5 |   3.88 vol  5.3 sh 0.30 dd -11.5
+     2007+ beta 0.03 alpha +1.73%/yr t=1.88 | 2017+ beta 0.04 alpha +0.99%/yr t=0.64
+iron condor, recorded skew                     0.74 vol  5.3 sh-0.18 dd -17.3 |   0.82 vol  5.3 sh-0.09 dd -12.0 |   1.04 vol  5.5 sh-0.22 dd -12.0
+     2007+ beta -0.01 alpha -0.47%/yr t=-0.50 | 2017+ beta -0.00 alpha -1.21%/yr t=-0.77

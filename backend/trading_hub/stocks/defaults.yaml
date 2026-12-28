@@ -317,7 +317,7 @@ options:
     exit_washout_vol: 2.0    #         close below the range on >= this -> washout exit
     exit_slide_pos: 0.15     #         light-volume drift into the bottom 15% of the range -> exit
     # v2.4.8: the ITM diagonal trade plan (Claude's QQQ/SPY/IWM/GLD backtest, Jan-Nov 2026 + Tom King videos).
-    # v2.5.2: these thresholds were tuned on Jan-Nov 2026 and have now been tested on 2022-2025 out of sample (research/pmcc_backtest.py,
+    # v2.5.2: these thresholds were tuned on Jan-Nov 2026 and have now been tested on 2022-2025 out of sample (pv_scanner_v2's research/pmcc_backtest.py,
     # results in the review pack): MODEL-PRICED (Black-Scholes from VIX/VXN/realised vol), not real chains. Verdicts per setting below.
     vol_state_max: 1.3       # ATR10/ATR60 above this = vol EXPANDING: no new entry, exit flag + CHECK on a held one.
                              # v2.5.2: UNPROVEN. It cut drawdown in 2024, 2025 and 2026 but not in 2022-23 and cost return in every OOS slice

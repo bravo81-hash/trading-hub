@@ -56,14 +56,14 @@ def _mine(body: dict) -> dict:
 
 
 def _cash(st, body: dict) -> dict | None:
-    """The cash behind the short puts a new Stocks ticket leaves bare, or None for any other ticket."""
+    """The cash behind the short puts a new Stocks ticket (or an SMSF index one) leaves bare, or None for any other ticket."""
     try:
         legs, freed = cash.opens(body), None
         if body.get("rolling") is True and legs:
             sym = str(body.get("symbol") or "").strip().upper()
             legs, freed = tickets.roll_cash(tickets.mark_roll(st.settings, body["account"], sym, tickets.legs_only(body, "stocks", sym), st.extras.get("positions")))
         with st.lock:
-            return tickets.cash_check(st.con, st.settings, inputs.current(st), body["account"], legs, tickets.lots_of(body), freed=freed)
+            return tickets.cash_check(st.con, st.settings, inputs.current(st), body["account"], legs, tickets.lots_of(body), freed=freed, index=body.get("source") == "index")
     except (KeyError, TypeError, ValueError):   # a leg that can't be read: the Legs line, or `create`, says so
         return None
 
