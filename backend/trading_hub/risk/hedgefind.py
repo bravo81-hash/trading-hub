@@ -6,7 +6,7 @@ twentieth of the cases) gets. The page picks the size that fits the money he wan
   When what is spare isn't known they stop at the account's whole net value, which is no more than an outer limit (what is spare is never more):
   the page and the phone say so beside every size.
 - A size must make both readings of the bad end smaller: the measured volatility and the whole VIX change. The page ranks by the lesser of the two.
-- Prices are the model's, at the volatility the recorded SPX options have at that strike. Never a quote: he looks at the bid and ask in TWS.
+- Prices are the model's, at the volatility the recorded SPX options have at that strike and from the forward it belongs to (BUG-170). Never a quote: he looks at the bid and ask in TWS.
 - One tenth of an SPX option is one XSP (or SPY) option, so sizes run from one XSP upwards. All strikes sit on 50 SPX points: XSP and SPY list them.
 - A book that fears a rise gets calls instead: whatever makes its bad end smaller is offered, the rest is not.
 - MES futures and SH shares stand beside the options. They cost nothing a day but lose as much in a rise as they gain in a fall.
@@ -28,7 +28,7 @@ from trading_hub.tradeplan.odds import _cdf
 
 from . import exposure, outcomes, stress
 from .limits import navs_usd
-from .model import normalise, ok
+from .model import YEAR_S, index_vol, normalise, ok
 
 NEAR, FAR = (45, 100, 60), (110, 200, 150)      # days to the monthly expiry: from, to, best
 IV_NEAR = 15                                    # days between it and the recorded expiry its volatility comes from
@@ -88,7 +88,7 @@ def _legs(kind: tuple, spx: float, smiles: dict, today: date) -> tuple[list[dict
             k = 50.0 * round(share * spx / 50)
         if not ks.min() <= k <= ks.max():
             return None, None, f"the recorded SPX options don't reach {k:,.0f}"
-        legs.append({"qty": n, "strike": k, "right": "C" if share and share > 1 else "P", "expiry": exp.isoformat(), "root": "SPXW", "open_price": 0.0, "mark": {"mid": None, "iv": float(np.interp(k, ks, ivs))}})
+        legs.append({"qty": n, "strike": k, "right": "C" if share and share > 1 else "P", "expiry": exp.isoformat(), "root": "SPXW", "open_price": 0.0, "iv": float(np.interp(k, ks, ivs))})
     return legs, f"{e[:4]}-{e[4:6]}-{e[6:8]}", None
 
 
@@ -109,13 +109,16 @@ def _tools(data: dict, now: datetime, c: outcomes.Cases, iv_day: str | None) -> 
         if legs is None:
             out.append({**row, "why": why})
             continue
-        b = stress.Book([normalise({"id": kind[0], "name": kind[1], "account": "x", "underlying": "SPX", "spot": spx, "legs": legs})], now)
+        t = normalise({"id": kind[0], "name": kind[1], "account": "x", "underlying": "SPX", "spot": spx, "legs": legs})
+        for lg in t["legs"]:
+            lg["mark"] = {"mid": None, "iv": index_vol(lg["iv"], spx, lg["strike"], lg["right"], (lg["exp_at"] - now).total_seconds() / YEAR_S, (data.get("carry") or {}).get(src.replace("-", "")))}
+        b = stress.Book([t], now)
         idle = -float(b.change(np.zeros(1), days=IDLE).sum()) / IDLE / 10
         price = float(b.base.sum()) / 10
         if math.isinf(need := _most(legs, price)):
             out.append({**row, "why": "nothing caps its loss"})
             continue
-        out.append({**row, "need": need, "risk": _risk(b, 0.1), "legs": [{"qty": lg["qty"], "strike": lg["strike"], "right": lg["right"], "expiry": lg["expiry"], "iv": lg["mark"]["iv"], "price": float(v) / 100 / lg["qty"]} for lg, v in zip(legs, b.base, strict=True)],
+        out.append({**row, "need": need, "risk": _risk(b, 0.1), "legs": [{"qty": lg["qty"], "strike": lg["strike"], "right": lg["right"], "expiry": lg["expiry"], "iv": lg["iv"], "price": float(v) / 100 / lg["qty"]} for lg, v in zip(legs, b.base, strict=True)],
                     "iv_expiry": src, "price": price, "idle": idle, "case": c.run(b)[:, 0] / 10, "full": c.run(b, full=True)[:, 0] / 10, "lots": LOTS})
     if spx:
         out.append({"id": "mes", "name": "Short MES futures", "say": "No cost a day, but every gain of the market is lost on it.", "price": 0.0, "idle": 0.0, "case": -5 * spx * c.move, "risk": _straight(-5 * spx), "lots": FUTURES, "margin": exposure.MARGIN["MES"], "need": exposure.MARGIN["MES"]})
