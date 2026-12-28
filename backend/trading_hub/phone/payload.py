@@ -599,7 +599,7 @@ def _limits(raw):
     c = x.get("config") or {}
     return {**pick(c, "values", "move"), "trial": (c.get("trial") or {}).get("values"), "pending": [pick(p, "key", "new", "effective") for p in c.get("pending") or []],
             "accounts": [pick(a, "label", "checked", "reason", "left_out", "nav_usd", "alerts") for a in x.get("accounts") or []],
-            "each": [pick(e, "id", "name", "account", "underlying", "strategy", "margin", "bad", "bad_how", "open_ended", "worst", "moves", "guessed") for e in x.get("each") or []],
+            "each": [pick(e, "id", "name", "account", "underlying", "strategy", "margin", "bad", "bad_how", "lost", "by_share", "open_ended", "worst", "moves", "guessed") for e in x.get("each") or []],
             "budget": [pick(e, "id", "name", "account", "sleeve", "usd", "how") for e in x.get("budget") or []],
             "waiting": [pick(e, "id", "account", "usd") for e in x.get("waiting") or []], "left_out": [pick(e, "name", "account", "why") for e in x.get("left_out") or []]}
 

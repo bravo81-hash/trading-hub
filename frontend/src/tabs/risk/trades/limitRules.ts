@@ -1,7 +1,7 @@
 // The Limits page's arithmetic: what each limit uses now, against the values in force and the ones he is typing. The hub sends
 // what every open trade adds (risk/badday.py) and judges the values in force; this only repeats its sums so that typing
 // answers at once. No React here, so `npm test` runs it.
-export type Each = { id: string; name: string; account: string; underlying: string; strategy: string | null; margin: number | null; bad: number | null; bad_how: string; open_ended: boolean; worst: number | null; moves: { day: number[]; crash: number[] } | null; guessed: number; why?: string | null };
+export type Each = { id: string; name: string; account: string; underlying: string; strategy: string | null; margin: number | null; bad: number | null; bad_how: string; lost?: number | null; by_share?: boolean; open_ended: boolean; worst: number | null; moves: { day: number[]; crash: number[] } | null; guessed: number; why?: string | null };
 import type { BRow } from "./budgetSum";
 export type Num = number | null;
 export type Value = Num | Record<string, Num>;
@@ -58,9 +58,12 @@ export function readCell(s: string, r: Row): Num | undefined {
   return n > 0 && n <= 100 && (r.unit !== "ids" || Number.isInteger(n)) ? n : undefined;
 }
 
-/** US$ this trade loses when it goes badly, with the A14 share he is typing. */
-export const badOf = (t: Each, share: number): Num =>
-  (t.strategy === "A14" && t.margin != null && t.margin > 0 ? Math.min((share / 100) * t.margin, t.worst ?? Infinity) : t.bad);
+/** An A14 follows the share he is typing, unless it has a stop of its own. */
+const byShare = (t: Each) => t.strategy === "A14" && t.by_share !== false && t.margin != null && t.margin > 0;
+
+/** US$ this trade loses when it goes badly, with the A14 share he is typing: never less than it has lost already, nor more than it can lose. */
+export const badOf = (t: Each, share: number): Num => (byShare(t) ? Math.min(Math.max((share / 100) * t.margin!, t.lost ?? 0), t.worst ?? Infinity) : t.bad);
+const howOf = (t: Each, share: number) => (!byShare(t) || t.bad_how === "all it can lose" ? t.bad_how : (t.lost ?? 0) > (share / 100) * t.margin! ? "lost already" : `${share}% of its margin${t.lost === null ? "; its loss so far isn't known" : ""}`);
 
 /** How much of one limit one account uses now, and which trades use it, largest first. A trade that offsets the others counts below zero. */
 export function using(key: string, all: Each[], acct: string, nav: Num, share: number, held: BRow[] = []): Use {
@@ -77,7 +80,7 @@ export function using(key: string, all: Each[], acct: string, nav: Num, share: n
   const sorted = (xs: Part[]) => xs.sort((a, b) => b.pct - a.pct);
   if (key === "budget") {      // everything held, not only trades; an A14 follows the share he is typing
     const by = new Map(mine.filter((t) => t.strategy === "A14").map((t) => [t.id, t])), rows = held.filter((r) => r.account === acct);
-    const cost = (r: BRow) => { const t = by.get(r.id); return r.usd != null && t && r.how.endsWith("% of its margin") ? badOf(t, share) : r.usd; };      // shares that cover its calls, or all it can lose: the hub's own figure
+    const cost = (r: BRow) => { const t = by.get(r.id); return r.usd != null && t && (r.how.includes("% of its margin") || r.how === "lost already") ? badOf(t, share) : r.usd; };      // shares that cover its calls, or all it can lose: the hub's own figure
     const parts = sorted(rows.flatMap((r) => { const b = cost(r); return b == null ? [] : [{ id: r.id, name: r.name, pct: share_(b), how: r.how }]; }));
     return { pct: parts.length ? Math.max(0, parts.reduce((s, p) => s + p.pct, 0)) : rows.length ? null : 0, parts, short: rows.length - parts.length };
   }
@@ -89,7 +92,7 @@ export function using(key: string, all: Each[], acct: string, nav: Num, share: n
       parts: sorted(known.map((t) => ({ id: t.id, name: t.name, pct: share_(-t.moves![cell][i]) }))) };
   }
   if (key === "trade") {
-    const parts = sorted(mine.flatMap((t) => { const b = badOf(t, share); return b == null ? [] : [{ id: t.id, name: t.name, pct: share_(b), how: t.strategy === "A14" && t.bad_how !== "all it can lose" ? `${share}% of its margin` : t.bad_how }]; }));
+    const parts = sorted(mine.flatMap((t) => { const b = badOf(t, share); return b == null ? [] : [{ id: t.id, name: t.name, pct: share_(b), how: howOf(t, share) }]; }));
     return { pct: parts[0]?.pct ?? (mine.length ? null : 0), parts, short: mine.length - parts.length };
   }
   const of = key === "cap:total" ? mine : mine.filter((t) => t.strategy === (key === "cap:F49" ? "F49" : "A14"));

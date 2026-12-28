@@ -15,7 +15,7 @@ from trading_hub.core import calendar as nyse
 from trading_hub.core import clock
 
 from . import store  # noqa: F401  registers the risk_trades:1 migration
-from .model import MULT, dte_of, greeks, ok, pnl_at, prep
+from .model import AM_ROOTS, MULT, dte_of, greeks, ok, pnl_at, prep
 
 # from: od desk/a14rules.py:21-27 (the rule page)
 RULE = {"target": 7.0, "stop": 20, "time_dte": 7, "cap": 4, "worst_nav": 7.5, "delta_band": 3.0, "delta_from": "2026-11-12"}
@@ -42,8 +42,9 @@ CARDS = {
     "F49": {"tp": 7, "stop": HIS_STOP, "time_dte": 7, "adjust": "never", "below_shorts": True},
     # the FLY app's put BWB: no P&L stop (every stop tested made it worse); 75+ DTE at entry adds the close-below-shorts exit
     "Put BWB": {"tp": 10, "time_dte": 21, "adjust": "never", "below_shorts_from_dte": 75},
-    # his iron flies, long-dated ones too: the stop is the only rule he has given, so the card has no target, time stop or adjusting rule
-    "IF": {"stop": HIS_STOP, "adjust": "your call"},
+    # his index iron flies, long-dated ones too: the stop is the only rule he has given, so the card has no target, time stop or
+    # adjusting rule. One on a stock keeps the general guide of its Trade plan: he was asked about SPX
+    "IF": {"stop": HIS_STOP, "adjust": "your call", "index_only": True},
 }
 PRI = {"exit": 0, "close": 1, "decide": 2, "review": 2, "marks": 3, "slow": 4, "hold": 5}
 COMM_SIDE, TICK = 1.36, 0.05  # from: od web/risk.js:215
@@ -152,6 +153,8 @@ def short_k(t: dict) -> float | None:
 def card_for(t: dict, override: dict | None = None) -> dict | None:
     """The strategy card with your saved values on top. A trade with no card gets one only from a saved target."""
     base = CARDS.get(t.get("strategy") or "")
+    if (base or {}).get("index_only") and str(t.get("underlying") or "").upper() not in AM_ROOTS:
+        base = None
     ov = {OVERRIDES[k]: v for k, v in (override or {}).items() if k in OVERRIDES and v is not None}
     if base is None and "tp" not in ov:
         return None

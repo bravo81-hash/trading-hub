@@ -3,8 +3,8 @@
 Bhavik, 24 Dec: "I'm not happy about these limits as I didn't fully understand" them. The old ones add up worst cases at
 expiry, every trade at its worst price at once, which cannot all happen. These three can:
 - a bad result: what the strategy loses when it goes wrong. A14: a share of its margin he can set, measured on closed A14s.
-  A card with a stop: the stop and 40% more, which is how far past its stop an A14 ends when it does badly, or what it has
-  lost already when that is more. A gap overnight can cost more than either. A bare short put:
+  A card with a stop, or a trade he gave a stop of his own: the stop and 40% more, which is how far past its stop an A14 ends
+  when it does badly. Any of them: what it has lost already when that is more. A gap overnight can cost more. A bare short put:
   the stock 20% under the strike, or 20% lower than now once it is below the strike. Anything else: all it can lose. All judgement but the first.
 - a bad day and a crash: the trade repriced for an index move either way, volatility moving with it (`gap`, the model the
   stress limit already used), so trades that offset each other do so here too.
@@ -20,7 +20,7 @@ from trading_hub.core.pricing import implied_vol
 from . import gap
 from . import model as M  # noqa: N812
 from .limits import A14_BAD, id_worst, value_for
-from .plans import CARDS
+from .plans import CARDS, card_for, trade_key
 
 PAST_STOP = 1.4       # a bad exit against the stop it was meant to have: 28% on a 20% stop
 PUT_FALL = 0.20       # a stock this far under a bare short put's strike, or under its price once that is lower
@@ -37,29 +37,45 @@ def share_of(strat: str | None, a14_share: float | None = None) -> float | None:
     return (a14_share or A14_BAD) / 100 if strat == "A14" else PAST_STOP * -CARDS[strat]["stop"] / 100 if CARDS.get(strat or "", {}).get("stop") else None
 
 
+def _stop(t: dict, saved: dict | None) -> tuple[float | None, bool]:
+    """(the stop its exit plan uses, % of margin, whether he typed it for this trade). `saved`: plans.PlanStore.all()."""
+    own = (saved or {}).get(trade_key(t)) or {}
+    return (card_for(t, own) or {}).get("stop"), own.get("stop_pct") is not None
+
+
+def _by_share(t: dict, saved: dict | None) -> bool:
+    """An A14 counts at the share of margin set for all A14s, unless he gave this one a stop of its own."""
+    return t.get("strategy") == "A14" and not _stop(t, saved)[1]
+
+
 def _lost(t: dict) -> float | None:
-    """US$ the trade is down at its last prices, with what earlier legs made or lost; None when a leg has no price."""
-    if any(not M.ok(x.get("open_price")) or not M.ok((x.get("mark") or {}).get("mid")) for x in t["legs"]):
+    """US$ the trade is down at its last prices, with what earlier legs made or lost; None when either isn't known."""
+    if t.get("realized_missing") or any(not M.ok(x.get("open_price")) or not M.ok((x.get("mark") or {}).get("mid")) for x in t["legs"]):
         return None
     return -((t.get("one_pnl") or 0.0) + sum(x["qty"] * M.MULT * (x["mark"]["mid"] - x["open_price"]) for x in t["legs"]))
 
 
-def bad_result(t: dict, a14_share: float | None = None) -> tuple[float | None, str]:
+def bad_result(t: dict, a14_share: float | None = None, saved: dict | None = None) -> tuple[float | None, str]:
     """(US$ lost when this trade goes badly, how that was worked out). None when it can't be known; inf when nothing caps it."""
-    w, m, strat = id_worst(t), t.get("margin"), t.get("strategy")
+    w, m = id_worst(t), t.get("margin")
     most = None if w is None else -min(w, 0.0)
-    share = share_of(strat, a14_share)
+    stop, his = _stop(t, saved)
+    by_share = _by_share(t, saved)
+    share = share_of("A14", a14_share) if by_share else PAST_STOP * -stop / 100 if stop else None
     if share is not None and M.ok(m) and m > 0:
-        part, how = share * m, f"{100 * share:g}% of its margin"
-        if strat != "A14":
-            how = f"its {-CARDS[strat]['stop']:g}% stop and 40% more"
-            if (lost := _lost(t)) is not None and lost > part:
-                part, how = lost, "lost already, past its stop"
+        part, lost = share * m, _lost(t)
+        how = f"{100 * share:g}% of its margin" if by_share else f"{'your own' if his else 'its'} {-stop:g}% stop and 40% more"
+        if lost is None:        # the loss so far can be more than this, and nothing here can tell
+            how += "; its loss so far isn't known"
+        elif lost > part:
+            part, how = lost, "lost already"
         return (part, how) if most is None or part < most else (most, "all it can lose")
     if share is not None and most not in (None, float("inf")):     # not opened yet: ONE has no margin, and a butterfly's is what it can lose
         return share * most, f"{100 * share:g}% of what it can lose"
     if (p := _bare_put(t)) and most is not None:        # BUG-162: with what earlier legs of the trade already lost or made
-        low = M.ok(t.get("spot")) and t["spot"] < p["strike"]
+        if not M.ok(t.get("spot")):
+            return None, "no price for its stock"       # it may be far below the strike already: not known, never nothing
+        low = t["spot"] < p["strike"]
         at = (1 - PUT_FALL) * (t["spot"] if low else p["strike"])
         lost = -p["qty"] * M.MULT * (p["strike"] - at - p["open_price"]) - (t.get("one_pnl") or 0.0)
         return min(max(lost, 0.0), most), f"the stock {100 * PUT_FALL:g}% {'lower than now' if low else 'under the strike'}"
@@ -78,15 +94,15 @@ def moves(t: dict, now: datetime, smiles: dict | None = None, day: float = 5.0) 
     return {"day": [one(-day), one(day)], "crash": [one(-CRASH), one(CRASH)]}
 
 
-def rows(trades: list[dict], now: datetime, smiles: dict | None, day: float, a14_share: float | None) -> list[dict]:
-    """One row per open trade: what it adds to each limit, in US$."""
+def rows(trades: list[dict], now: datetime, smiles: dict | None, day: float, a14_share: float | None, saved: dict | None = None) -> list[dict]:
+    """One row per open trade: what it adds to each limit, in US$. `lost`: what it is down now, `by_share`: whether `bad` follows the A14 share."""
     out = []
     for t in trades:
         p = M.prep(t, now)
-        bad, how = bad_result(p, a14_share)
-        w = id_worst(p)
+        bad, how = bad_result(p, a14_share, saved)
+        w, lost = id_worst(p), _lost(p)
         out.append({"id": t.get("id"), "name": t.get("name"), "account": t.get("account"), "underlying": t.get("underlying"), "strategy": t.get("strategy"),
-                    "margin": t.get("margin"), "bad": None if bad in (None, float("inf")) else round(bad), "bad_how": how, "open_ended": w == float("-inf"),
+                    "margin": t.get("margin"), "bad": None if bad in (None, float("inf")) else round(bad), "bad_how": how, "lost": None if lost is None else round(lost), "by_share": _by_share(p, saved), "open_ended": w == float("-inf"),
                     "worst": None if w in (None, float("-inf")) else round(-min(w, 0.0)), "moves": moves(p, now, smiles, day),
                     "guessed": sum(1 for x in p["legs"] if x["iv_src"] != "TWS"), "why": p.get("unpriced_why")})
     return out

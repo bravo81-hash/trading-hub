@@ -12,7 +12,7 @@ import { useRisk, type Meta } from "./data";
 const TONE: Record<Stand, Tone> = { over: "r", near: "a", ok: "g", unknown: "a", off: "n" };
 export const HUE: Record<string, string> = { index: "--blue", stock_options: "--violet", dips: "--teal", stocks: "--amber", funds: "--dim", hedges: "--green" };
 const usd = (v: number) => `${v < 0 ? "−" : ""}$${Math.abs(Math.round(v)).toLocaleString("en-US")}`;
-const HOW = "Options: the same bad result as the limit for one trade, such as 28% of its margin for an A14 its stop and 40% more for a trade that has one, or everything paid for a spread. A stock: 20% down. Index funds, bonds, gold, commodity and managed futures funds: 10% down. "
+const HOW = "Options: the same bad result as the limit for one trade, such as 28% of its margin for an A14, its stop and 40% more for a trade that has one, or everything paid for a spread, and never less than it has lost already. A stock: 20% down. Index funds, bonds, gold, commodity and managed futures funds: 10% down. "
   + "A short MES takes away from what you hold long. A judgement, not a forecast: they rarely all go wrong together.";
 
 export default function BudgetView() {

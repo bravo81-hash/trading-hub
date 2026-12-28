@@ -88,6 +88,49 @@ def test_his_10_percent_stop_counts_for_iron_flies_and_f49():
     assert p["tp"] is None and p["lv"]["tp"] is None and p["close_at"] is None and "no target" in p["why"] and "your call" in p["adj"]["why"]
 
 
+def test_a_loss_already_made_is_never_counted_smaller_and_an_unknown_one_is_said():
+    """Gemini's and Muse's reviews of PR 186: an A14 down 35% still counted 28%, and one missing price hid a loss already made."""
+    t = trade(BWB, "A14", 10_000.0)
+    t["legs"][1]["mark"]["mid"] = 67.5                                                                      # 3,500 lost now, 35% of margin
+    assert badday.bad_result(t) == (pytest.approx(3_500), "lost already") and badday.bad_result(t, 40.0) == (pytest.approx(4_000), "40% of its margin")
+    r = badday.rows([t], TUE, None, 5, None)[0]
+    assert (r["bad"], r["lost"], r["by_share"]) == (3_500, 3_500, True)
+    t["legs"][2]["mark"] = None
+    assert badday.bad_result(t) == (pytest.approx(2_800), "28% of its margin; its loss so far isn't known")
+    assert badday.rows([t], TUE, None, 5, None)[0]["lost"] is None
+    usd, how = badday.bad_result({**trade(BWB, "Allantis", 10_000.0), "legs": t["legs"]})
+    assert usd == pytest.approx(1_400) and "10% stop" in how and "isn't known" in how
+
+
+def test_a_sold_put_without_a_stock_price_has_no_figure():
+    """BUG-162 again: without the price it was taken as above its strike, so the put $23 in the money showed $0."""
+    from trading_hub.risk import budget
+    t = {**trade([(-1, 165, "P", 41.47)], underlying="XYZ", spot=None), "one_pnl": -2_753.0}
+    assert badday.bad_result(t) == (None, "no price for its stock")
+    row = budget.rows({"trades": [{**t, "trade_id": 1}]})[0][0]
+    assert row["usd"] is None and budget.used([row], "MGN")["unknown"] == 1
+
+
+def test_a_stop_he_typed_for_one_trade_counts_instead_of_the_cards():
+    """Exit plans used it already; the budget and the limit for one trade still counted the card's."""
+    from trading_hub.risk import budget
+    allantis, a14 = {**trade(BWB, "Allantis", 10_000.0), "trade_id": 7}, {**trade(BWB, "A14", 10_000.0), "trade_id": 8}
+    saved = {"MGN#7": {"stop_pct": -30.0}, "MGN#8": {"stop_pct": -10.0}}
+    assert badday.bad_result(allantis, None, saved) == (pytest.approx(4_200), "your own 30% stop and 40% more")
+    assert badday.bad_result(a14, None, saved)[0] == pytest.approx(1_400)
+    assert [r["by_share"] for r in badday.rows([allantis, a14], TUE, None, 5, None, saved)] == [False, False]
+    assert sorted(r["usd"] for r in budget.rows({"trades": [allantis, a14]}, None, saved)[0]) == [1_400, 4_200]
+    assert badday.bad_result(allantis, None, {"MGN#7": {"stop_pct": None, "notes": "x"}})[0] == pytest.approx(1_400)
+
+
+def test_his_iron_fly_stop_is_for_the_index_only():
+    """On a stock the Trade plan shows the general guide, so the exit plan and the budget must not say 10%."""
+    from trading_hub.risk import plans
+    fly = [(1, 110, "C", 1.0), (1, 90, "P", 1.0), (-1, 100, "P", 4.0), (-1, 100, "C", 4.0)]
+    t = trade(fly, "IF", 1_000.0, underlying="XYZ", spot=100.0)
+    assert plans.plan_of(t, TUE) is None and badday.bad_result(t) == (pytest.approx(400), "all it can lose")
+
+
 def test_an_unknown_entry_price_is_missing_and_a_bare_call_has_no_ceiling():
     assert badday.bad_result(trade([(1, 6900, "P", None)], "A14"))[0] is None
     r = badday.rows([trade([(-1, 7000, "C", 50.0)])], TUE, None, 5, None)[0]
