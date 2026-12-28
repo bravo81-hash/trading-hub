@@ -213,7 +213,7 @@ def _room(st, body: dict) -> list[dict]:
         return []
     vals = limits.Limits(st.con, st.lock, st.settings).current()["values"]
     navs = limits.navs_usd(book.get("margins"))
-    by, sent = limits.worst_by(book.get("trades") or [], navs).get(acct) or {}, None
+    by, sent = limits.worst_by([*(book.get("trades") or []), *(book.get("extra") or [])], navs).get(acct) or {}, None
     out = []
     for key, name in ((str(body.get("strategy") or "").upper(), None), ("total", "all open trades")):
         cap = limits.value_for(vals, f"cap:{key}", acct)
@@ -315,7 +315,7 @@ def _fits(st, body: dict, prices: dict) -> list[dict]:
         spent["usd"] += sum(usd for *_, usd in _waiting(st, whole, acct, free)) + sum(usd for _, usd in _hedges_bad(st, book, acct))
         spent["left"] = sum(1 for x in budget.left_out(book) if x["account"] == acct)
         spent["free"] = free.get((acct, str(body.get("symbol") or "").strip().upper()), 0.0)
-        return badday.headroom(book.get("trades") or [], ticket, float(most) if isinstance(most, (int, float)) and not isinstance(most, bool) else None,
+        return badday.headroom(whole["trades"], ticket, float(most) if isinstance(most, (int, float)) and not isinstance(most, bool) else None,
                                limits.navs_usd(book.get("margins")).get(acct), acct, cur["values"], lm.trial_values(), now, book.get("smiles"), cur["move"], spent)
     except (KeyError, TypeError, ValueError):   # a leg that can't be read: the Legs line, or `create`, says so
         return []

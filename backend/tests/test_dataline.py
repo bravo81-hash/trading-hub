@@ -134,16 +134,25 @@ def test_an_export_behind_ibkr_is_named_in_the_line_and_in_the_verdict(tws):
         assert _rows()["one"]["state"] == "missing"                      # read, not compared yet: never ok
         st.extras["risk_inputs"] = {"trades": [], "behind": {}}
         assert (_rows()["one"]["state"], _rows()["one"]["at"]) == ("ok", at)
-        st.extras["risk_inputs"] = {"trades": [], "behind": {"MGN": {"gone": 3, "left_out": 0}, "Borg": {"gone": 0, "left_out": 1}}}
+        st.extras["risk_inputs"] = {"trades": [], "behind": {"MGN": {"gone": 3}}}
         got = _rows()["one"]
-        assert got["state"] == "old" and got["why"] == ("Borg: lacks 1 option contract at the size you hold; MGN: still has 3 option legs IBKR no longer holds. "
-                                                        "Record the trades in ONE and export it again")
+        assert got["state"] == "old" and got["why"] == "MGN: IBKR shows none of 3 option legs in it, and no fill that closed them. The positions may not have been read in full"
+        # C28: what he traded today is for after the close, so in the session the row stays green and says so
+        todo = [{"account": "MGN", "what": "closed", "name": "A14 Jan", "today": True, "guess": False}, {"account": "SMSF", "what": "opened", "name": "RUT", "today": True, "guess": False}]
+        st.extras["risk_inputs"] = {"trades": [], "behind": {}, "record": todo}
+        got = _rows()["one"]
+        assert (got["state"], got["record"]) == ("ok", 2)
+        assert got["why"] == "MGN: closed A14 Jan; SMSF: opened RUT options. The hub already counts what IBKR holds"
+        after = _rows(NOW.replace(hour=17))["one"]
+        assert after["state"] == "old" and "Record it in ONE and export again" in after["why"]
+        st.extras["risk_inputs"]["record"] = [{**todo[0], "today": False}]      # yesterday's: he forgot it
+        assert _rows()["one"]["state"] == "old"
     finally:
         st.extras.pop("positions", None)
         st.extras.pop("risk_inputs", None)
-    row = {"label": "MGN", "ibkr_gone": 3, "stress": {}, "over": False, "reason": "the ONE report still has 3 option legs IBKR no longer holds"}
+    row = {"label": "MGN", "ibkr_gone": 3, "stress": {}, "over": False, "reason": "IBKR shows none of 3 option legs in the ONE report"}
     lim = check.limits({"status": "ok", "accounts": [row]}, "MGN")
-    assert lim["state"] == "missing" and check.verdict([lim], "Full size")["why"].startswith("Not known yet: Limits room (the ONE report is behind IBKR).")
+    assert lim["state"] == "missing" and check.verdict([lim], "Full size")["why"].startswith("Not known yet: Limits room (IBKR's positions not read in full).")
     guessed = check.limits({"status": "ok", "accounts": [{**row, "ibkr_gone": 0, "stress": {"guessed": 2, "limit": 5}}]}, "MGN")
     assert check.verdict([guessed], "Full size")["why"].startswith("Not known yet: Limits room. ")
 

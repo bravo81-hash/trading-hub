@@ -4,7 +4,8 @@
 
 export type RowId = "tws" | "positions" | "one" | "marks" | "greeks" | "pnl" | "spx" | "rut" | "vix" | "closes" | "fly" | "held" | "ideas" | "verdict";
 export type RowState = "ok" | "old" | "failed" | "missing" | "updating";
-export type Row = { id: RowId; label: string; state: RowState; at: string | null; why: string | null; steps: string[]; close?: string; live?: boolean; snapshot?: string };
+export type Row = { id: RowId; label: string; state: RowState; at: string | null; why: string | null; steps: string[]; close?: string; live?: boolean; snapshot?: string;
+  /** The ONE report: trades he made since, to write down in ONE after the close. */ record?: number };
 export type Line = {
   now: string; phase: "closed" | "pre" | "open" | "last_hour" | "post"; live: boolean; session: string; rows: Row[]; quote_max_min: number;
   /** The rows whose quotes are being read right now. */ reading: string[] | null; auto: { timer: boolean; text: string } | null;
@@ -51,7 +52,8 @@ export function rowWord(r: Row, line: Line, nowMs: number): string {
   if (r.id === "tws") return r.state === "ok" ? "connected" : "offline";
   if (r.state === "updating") return "updating";
   if (r.state === "missing") return "not read";
-  if (r.id === "one" && r.state === "old") return "behind IBKR";
+  if (r.id === "one" && r.record && r.state !== "failed") return `${r.record} to record ${r.state === "ok" ? "after the close" : "in ONE"}`;
+  if (r.id === "one" && r.state === "old") return "doesn't match IBKR";
   const min = ageMin(r.at, nowMs);
   const today = etDay(nowMs);
   const when = r.close ? `${dayWord(r.close, today)} close` : min == null || !r.at ? null
@@ -95,7 +97,8 @@ export function summary(line: Line | null, needs: readonly RowId[], nowMs: numbe
   if (rows.every((r) => r.id === "tws")) return { tone: "g", bad: [], text: "TWS is connected", detail: "" };
   const ages = rows.filter((r) => r.id !== "tws" && r.id !== "verdict" && r.id !== "one" && !r.close).map((r) => ageMin(r.at, nowMs)).filter((x): x is number => x != null);
   const oldest = ages.length ? ageWords(Math.max(...ages)) : null;
-  return { tone: "g", bad: [], text: "Everything here is current", detail: oldest ? `oldest reading ${oldest}` : "" };
+  const later = rows.find((r) => r.id === "one")?.record;
+  return { tone: "g", bad: [], text: "Everything here is current", detail: [oldest && `oldest reading ${oldest}`, later && `${later} to record in ONE after the close`].filter(Boolean).join(" · ") };
 }
 
 /** What the Refresh button runs on this screen: what is not current; when all is, the screen's quick readings again. */

@@ -26,6 +26,7 @@ from datetime import date, datetime, time, timezone
 from trading_hub.core import calendar as nyse
 from trading_hub.core import clock
 
+from .model import ok
 from . import store  # noqa: F401  registers the risk_trades:1 migration
 
 # from: od desk/limitcfg.py:13
@@ -172,7 +173,7 @@ def navs_usd(margins: dict | None) -> dict:
 def evaluate(trades: list[dict], margins: dict | None, gaps: dict, vals: dict, move: float = 5.0, behind: dict | None = None,
              each: list[dict] | None = None, budget: list[dict] | None = None) -> list[dict]:
     """Per account: stress, caps and the A14 rule page, with alerts and `over`. `gaps` is gap.gap_grid's output, `behind`
-    feed.build's: where the ONE report and IBKR's positions differ, so the book being judged isn't the one he holds. `each`:
+    feed.build's: legs of the ONE report IBKR doesn't show and nothing explains, so the book being judged isn't known. `each`:
     badday.rows, one trade at a time. `budget`: budget.rows, everything held; over that line is an alert, never `over`."""
     # from: od desk/risk.py:564 (limits)
     navs = navs_usd(margins)
@@ -187,9 +188,6 @@ def evaluate(trades: list[dict], margins: dict | None, gaps: dict, vals: dict, m
     rows = {x["label"]: x for x in gaps.get("accounts") or []}
     for t in trades:  # an account whose trades are all unpriced (or a gap grid that is missing) is still checked
         rows.setdefault(t["account"], {"label": t["account"], "cells": None})
-    for name, d in (behind or {}).items():      # options at IBKR and none in the report: nothing to judge, and that is not "inside"
-        if d.get("left_out"):
-            rows.setdefault(name, {"label": name, "cells": None})
     for acc in (rows[k] for k in sorted(rows)):
         a, nav = acc["label"], navs.get(acc["label"])
 
@@ -242,9 +240,11 @@ def evaluate(trades: list[dict], margins: dict | None, gaps: dict, vals: dict, m
         unpriced = max([int(r.get("unpriced") or 0)] + [int(c["unpriced"] or 0) for c in caps])  # "total" repeats the strategy rows
         unchecked = []
         diff = (behind or {}).get(a) or {}
-        gone, left_out = int(diff.get("gone") or 0), int(diff.get("left_out") or 0)
-        if gone:   # BUG-71: closed at IBKR, still open in the report. It has no price or volatility because it isn't there
-            unchecked.append(f"the ONE report still has {gone} option leg{'s' if gone > 1 else ''} IBKR no longer holds: record the trades in ONE and export it again")
+        gone = int(diff.get("gone") or 0)
+        if gone:   # BUG-71, C28: a leg he closed is simply out of the book. Here most of the account's options are missing without one fill
+            unchecked.append(f"IBKR shows none of {gone} option leg{'s' if gone > 1 else ''} in the ONE report and no fill that closed {'them' if gone > 1 else 'it'}: the positions may not have been read in full")
+        # what changed since the report and can't be priced is in none of these figures
+        blind = [t for t in trades if t["account"] == a and (t.get("new") or t.get("changed")) and not ok(t.get("spot"))]
         if not nav:
             unchecked.append("no NAV for this account")
         elif pct is None:
@@ -257,7 +257,7 @@ def evaluate(trades: list[dict], margins: dict | None, gaps: dict, vals: dict, m
         if unpriced:
             unchecked.append(f"{unpriced} trade id{'s' if unpriced > 1 else ''} not priced")
         out.append({"label": a, "checked": not unchecked, "reason": "; ".join(unchecked) or None, "unchecked_reasons": unchecked,
-                    "ibkr_gone": gone, "left_out": f"{left_out} option contract{'s' if left_out > 1 else ''} at IBKR {'are' if left_out > 1 else 'is'} not in the ONE report at the size you hold, so these figures leave that out: export it again" if left_out else None, "nav_usd": round(nav) if nav else None, "a14": r or None,
+                    "ibkr_gone": gone, "left_out": f"{', '.join(str(t.get('name')) for t in blind[:2])}{f' and {len(blind) - 2} more' if len(blind) > 2 else ''}: traded since the ONE report and without a price, so these figures leave {'them' if len(blind) > 1 else 'it'} out" if blind else None, "nav_usd": round(nav) if nav else None, "a14": r or None,
                     "stress": {"move": move, "side": side, "down": down, "up": up, "pct": pct, "limit": cap, "ten": [cell(-10.0), cell(10.0)],
                                "mode": gaps.get("mode") or "strike", "strike_pct": hard, "guessed": guessed},
                     "crash": {"down": big[0], "up": big[1], "pct": big_pct, "limit": big_cap}, "one": one, "budget": spent, "tightest": _tightest(pct, cap, big_pct, big_cap, one, caps, r, move, side, spent),

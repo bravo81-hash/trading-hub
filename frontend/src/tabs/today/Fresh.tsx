@@ -31,14 +31,14 @@ export function Fresh() {
       </div>
       <div className="panel" style={{ minHeight: 0, overflow: "hidden" }}>
         <table className="frt">
-          <thead><tr><th>Reading</th><th>Read</th><th>What is wrong</th><th>Used by</th><th>Comes from</th><th /></tr></thead>
+          <thead><tr><th>Reading</th><th>Read</th><th>What to know</th><th>Used by</th><th>Comes from</th><th /></tr></thead>
           <tbody>{rows.map((r) => {
             const busy = isBusy(r, line, reading);
             return (
               <tr key={r.id}>
                 <td style={{ whiteSpace: "nowrap" }}><Dot tone={busy ? "b" : rowTone(r)} /> <b>{r.label}</b></td>
                 <td className={`num ${{ g: "up", a: "wa", r: "dn", b: "", n: "muted" }[rowTone(r)]}`} style={{ whiteSpace: "nowrap" }}>{busy ? "reading…" : rowWord(r, line, now)}</td>
-                <td>{r.state === "ok" ? <span className="muted">—</span> : <span className="clip2" title={r.why ?? undefined}>{r.why ?? "—"}</span>}</td>
+                <td>{r.why ? <span className={`clip2${r.state === "ok" ? " muted" : ""}`} style={r.record ? { WebkitLineClamp: 4 } : undefined} title={r.why}>{r.why}</span> : <span className="muted">—</span>}</td>
                 <td className="muted"><span className="clip2 one" title={usedBy(r.id).join(", ")}>{r.id === "tws" ? "everything marked TWS" : usedBy(r.id).join(", ")}</span></td>
                 <td className="muted"><span className="clip2 one" title={FROM[r.id]}>{FROM[r.id] ?? ""}</span></td>
                 <td className="r">{r.steps.length > 0 && <button className="btn" disabled={!!run?.running} onClick={() => startRefresh({ steps: r.steps, account })}>Read again</button>}</td>

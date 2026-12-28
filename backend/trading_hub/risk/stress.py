@@ -49,7 +49,7 @@ def whole(data: dict) -> tuple[list[dict], list[dict]]:
     return [*data["trades"], *(data.get("extra") or [])], data.get("held") or []
 
 
-def _as_held(raw: dict) -> dict:
+def as_held(raw: dict) -> dict:
     """The trade as IBKR holds it now. What a leg cost and what earlier legs made don't matter here: only the change from now does."""
     return {**raw, "realized_missing": False, "legs": [lg if lg.get("open_price") is not None else {**lg, "open_price": 0.0} for lg in raw["legs"] if not lg.get("gone")]}
 
@@ -62,7 +62,7 @@ class Book:
         for raw in trades:
             if account and raw.get("account") != account:
                 continue
-            t = prep(_as_held(raw), now)
+            t = prep(as_held(raw), now)
             if t["priced"]:
                 self.trades.append(t)
             else:

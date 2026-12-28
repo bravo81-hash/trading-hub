@@ -269,13 +269,15 @@ def get_limits() -> dict:
     cfg = lm.current(now)
     if not data:
         return {**_missing(st), "config": cfg}
-    grid = gap.gap_grid(data["trades"], _now(data), data.get("futures"), gap.RUT_BETA, data.get("smiles"))
+    trades = inputs.everything(data)
+    # a move from here needs no history: a trade whose closed part has no known result still counts at what is left of it
+    grid = gap.gap_grid([stress.as_held(t) if t.get("changed") else t for t in trades], _now(data), data.get("futures"), gap.RUT_BETA, data.get("smiles"))
     saved = plans.PlanStore(st.con, st.lock).all()
-    each = badday.rows(data["trades"], _now(data), data.get("smiles"), cfg["move"], limits.value_for(cfg["values"], "bad:A14"), saved)
+    each = badday.rows(trades, _now(data), data.get("smiles"), cfg["move"], limits.value_for(cfg["values"], "bad:A14"), saved)
     spent, _free = budget.rows(data, limits.value_for(cfg["values"], "bad:A14"), saved)
     from trading_hub.api.stage import waiting_bad
     return {"status": "ok", "config": cfg, "each": each, "budget": spent, "waiting": waiting_bad(st, data, sorted(limits.navs_usd(data.get("margins")))), "left_out": budget.left_out(data),
-            "accounts": limits.evaluate(data["trades"], data.get("margins"), grid, cfg["values"], cfg["move"], data.get("behind"), each, spent), **_meta(st, data)}
+            "accounts": limits.evaluate(trades, data.get("margins"), grid, cfg["values"], cfg["move"], data.get("behind"), each, spent), **_meta(st, data)}
 
 
 @router.get("/budget")

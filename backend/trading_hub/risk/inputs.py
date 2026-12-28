@@ -11,7 +11,9 @@ Shape (all optional except trades):
                "legs": [{"qty", "strike", "right", "expiry" (YYYY-MM-DD), "root", "am_settled"?,
                          "open_price", "mark": {"mid", "iv", "quote", "src"}, "gone"? (IBKR no longer holds it)}]}],
              (mark.src: "bid/ask mid", "IB model", "prior close" or "position value"; one_pnl = realised P&L less commissions)
-   "extra": [trades as above: options IBKR holds that the ONE report lacks, one per account and ticker],
+             (new: opened since the ONE report, not in it yet; changed: brought to what IBKR holds now, `shared` when it is a guess which of two trades it was)
+   "extra": [trades as above: options IBKR holds that the ONE report never had, one per account and ticker],
+   "record": [{account, what, name, today, guess}] to write down in ONE (live_book.py), "behind": {alias: {gone}} what can't be explained,
    "held": [{"id", "name", "account", "underlying", "kind" ("STK"/"FUT"), "qty", "px", "usd"}], "held_out": [{"name", "account", "why"}],
    "margins": {alias: {nav, excess, available, maint, currency, rate}},
    "vix": float, "spx": float, "futures": {"chg": {"SPX": %, "RUT": %}, "ts": iso},
@@ -40,6 +42,11 @@ def validate(data: dict) -> dict:
     if ACCOUNT_ID.search(blob):
         raise ValueError("risk inputs carry what looks like an IBKR account ID: map it to an alias first")
     return {**data, "trades": [normalise(t) for t in data["trades"]], "extra": [normalise(t) for t in data.get("extra") or []]}
+
+
+def everything(data: dict) -> list[dict]:
+    """Every option trade he holds: ONE's as they are now, the ones opened since, and what ONE never had."""
+    return [*data["trades"], *(data.get("extra") or [])]
 
 
 def _own_plans(st, data: dict) -> None:

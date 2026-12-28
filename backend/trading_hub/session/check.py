@@ -17,6 +17,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from trading_hub.core import clock
+from trading_hub.risk.live_book import words
 
 OK, WARN, FAIL, MISSING = "ok", "warn", "fail", "missing"
 
@@ -75,14 +76,22 @@ def connection(tws: dict | None, fresh: list[dict] | None, live: bool = True, ol
 KEY_SOURCES = ("ibkr_positions", "risk_marks", "index_chain")
 
 
-def recon(pos: dict | None) -> dict:
+QTY = ("IBKR_ONLY", "ONE_ONLY", "QTY_MISMATCH")      # reconcile.py: the kinds a trade he made since the report leaves behind
+
+
+def recon(pos: dict | None, record: list[dict] | None = None, live: bool = False) -> dict:
+    """`record` (risk/live_book.py): what he traded since the ONE report, which he writes down after the close. When that is all there is, and
+    it is today's, nothing is wrong."""
     r = ((pos or {}).get("result") or {}).get("recon") if pos else None
     asof = age(((pos or {}).get("freshness") or {}).get("ibkr_positions"))
     if not r:
         return _c("recon", "IBKR ↔ ONE", MISSING, None, "positions not checked yet", link="positions")
-    drift = sum(1 for rows in (r.get("accounts") or {}).values() for f in rows if f.get("actionable") and not f.get("acknowledged"))
+    todo = [f for rows in (r.get("accounts") or {}).values() for f in rows if f.get("actionable") and not f.get("acknowledged")]
+    drift = len(todo)
     ghost, unsettled = len(r.get("ghost_trades") or []), len(r.get("unsettled_trades") or [])
     sub = f"{ghost} ghost · {unsettled} unsettled"
+    if drift and not ghost and live and record and all(x["today"] for x in record) and all(f.get("status") in QTY for f in todo):
+        return _c("recon", "IBKR ↔ ONE", OK, f"{len(record)} to record after the close", words(record), link="positions", asof=asof)
     if drift or ghost:
         return _c("recon", "IBKR ↔ ONE", WARN, f"{drift + ghost} to check", sub + " · manage from IBKR's numbers", link="positions", asof=asof)
     return _c("recon", "IBKR ↔ ONE", OK, "Matched", sub, link="positions", asof=asof)
@@ -332,7 +341,7 @@ def limits(lim: dict | None, account: str) -> dict:
     if unsure and len(unsure) == len(rows):
         why = " · ".join(f"{a.get('label')}: {a.get('reason')}" for a in unsure) if len(rows) > 1 else unsure[0].get("reason")
         return _c("limits", "Limits room", MISSING, None, why, link="risk/limits", asof=age(lim.get("freshness")),
-                  because="the ONE report is behind IBKR" if all(a.get("ibkr_gone") for a in unsure) else None)
+                  because="IBKR's positions not read in full" if all(a.get("ibkr_gone") for a in unsure) else None)
     names, unknown = [x.get("label") for x in over], [x.get("label") for x in unsure]
     free = [x.get("label") for x in rows if x not in over and x not in unsure]
     val = " · ".join(([f"{', '.join(names)} over a limit"] if names else []) + ([f"{', '.join(unknown)} can't be checked"] if unknown else []))
