@@ -143,7 +143,8 @@ def _waiting(st, book: dict, account: str, free: dict | None = None) -> list[tup
     covering a call): what each loses when it goes badly instead, and a call his shares cover takes them out of `free`."""
     out = []
     for r in _on_the_way(st, book, account):
-        if r.get("source") == "hedge":      # a future or shares against the book: no trade of a strategy, so in none of these caps
+        if r.get("source") == "hedge":      # a future or shares against the book: no trade of a strategy, so in none of these caps (`_hedges_bad`)
+            _sells(r, account, free)
             continue
         legs = [(lg["expiry"], float(lg["strike"]), lg["right"], lg["left"] if lg["qty"] > 0 else -lg["left"]) for lg in r["legs"]]
         if r["rolling"]:        # only what it risks beyond the legs it lets go: the book already counts those
@@ -170,13 +171,37 @@ def _waiting(st, book: dict, account: str, free: dict | None = None) -> list[tup
     return out
 
 
+def _sells(r: dict, account: str, free: dict | None) -> None:
+    """Shares a hedge on the way sells can't stand behind a new call."""
+    if free is not None:
+        key = (account, r["symbol"])
+        free[key] = max(free.get(key, 0.0) - sum(lg["left"] for lg in r["legs"] if lg["sec"] == "STK" and lg["qty"] < 0), 0.0)
+
+
+def _hedges_bad(st, data: dict, account: str) -> list[tuple[int, float]]:
+    """[(id, US$)] of the futures and share hedges on the way: what each adds to the risk budget by its own measure (budget.rows). One that takes risk off
+    adds nothing, and isn't counted as help before it has filled."""
+    rows = [r for r in _on_the_way(st, {**data, "trades": stress.whole(data)[0]}, account) if r.get("source") == "hedge" and r["open"]]
+    held, out = list(data.get("held") or []), []
+    was = budget.used(budget.rows(data)[0], account)["usd"] if rows else 0.0
+    for r in rows:
+        for lg in r["legs"]:
+            n, one = lg["left"], hedge_ticket.held_row(r["symbol"], 1 if lg["qty"] > 0 else -1, r["px"])
+            held.append({**one, "id": f"ticket:{r['id']}", "name": f"ticket {r['symbol']}", "account": account, "qty": n * one["qty"], "usd": n * one["usd"]})
+        now = budget.used(budget.rows({**data, "held": held})[0], account)["usd"]
+        out.append((r["id"], max(now - was, 0.0)))
+        was = now
+    return out
+
+
 def waiting_bad(st, data: dict, accounts: list[str]) -> list[dict]:
     """[{id, account, usd}] for the Risk budget and Limits pages, which count what is held: a ticket on the way isn't in their sum, so they say
     what it would add, as Send to Stage does. `usd` null when nothing caps it."""
     if data.get("demo"):
         return []
     whole, free = {**data, "trades": stress.whole(data)[0]}, budget.rows(data)[1]
-    return [{"id": i, "account": a, "usd": None if math.isinf(usd) else round(usd)} for a in accounts for i, _card, usd in _waiting(st, whole, a, free)]
+    return [{"id": i, "account": a, "usd": None if math.isinf(usd) else round(usd)} for a in accounts
+            for i, usd in sorted([*((i, usd) for i, _card, usd in _waiting(st, whole, a, free)), *_hedges_bad(st, data, a)])]
 
 
 def _room(st, body: dict) -> list[dict]:
@@ -287,7 +312,7 @@ def _fits(st, body: dict, prices: dict) -> list[dict]:
         whole = {**book, "trades": stress.whole(book)[0]}
         items, free = budget.rows(book, limits.value_for(cur["values"], "bad:A14"), plans.PlanStore(st.con, st.lock).all())
         spent = budget.used(items, acct)
-        spent["usd"] += sum(usd for *_, usd in _waiting(st, whole, acct, free))
+        spent["usd"] += sum(usd for *_, usd in _waiting(st, whole, acct, free)) + sum(usd for _, usd in _hedges_bad(st, book, acct))
         spent["left"] = sum(1 for x in budget.left_out(book) if x["account"] == acct)
         spent["free"] = free.get((acct, str(body.get("symbol") or "").strip().upper()), 0.0)
         return badday.headroom(book.get("trades") or [], ticket, float(most) if isinstance(most, (int, float)) and not isinstance(most, bool) else None,
@@ -315,15 +340,16 @@ def _impact(st, body: dict, prices: dict) -> dict | None:
         free, sent = budget.rows(book)[1], []
         for r in _on_the_way(st, {**book, "trades": stress.whole(book)[0]}, acct):       # first: their calls take their shares before this one's do
             if r.get("source") == "hedge":
-                got = [hedge_ticket.takes(acct, r["symbol"], 1 if lg["qty"] > 0 else -1, (st.extras.get("hedge_quotes") or {}).get(r["symbol"], {}).get("mid"))[0] for lg in r["legs"]]
-                sent.append((r["id"], (None if None in got else sum(lg["left"] * x for lg, x in zip(r["legs"], got))) if r["open"] else 0.0))
+                got = [hedge_ticket.takes(acct, r["symbol"], 1 if lg["qty"] > 0 else -1, r["px"])[0] for lg in r["legs"]]
+                _sells(r, acct, free)
+                sent.append((r["id"], sum(lg["left"] * x for lg, x in zip(r["legs"], got)) if r["open"] else 0.0))
                 continue
             usd, used = impact.of_waiting(r["orders"], acct, r["symbol"], _spot(st, book, r["symbol"]), free.get((acct, r["symbol"]), 0.0)) if not r["rolling"] else (None, 0.0)
             free[(acct, r["symbol"])] = free.get((acct, r["symbol"]), 0.0) - used
             sent.append((r["id"], usd if r["open"] else 0.0))        # filled, but not in the ONE report yet: IBKR's margin already counts it
         if unit:
             usd, how = hedge_ticket.takes(acct, sym, side, mid)
-            margin = {"usd": usd and round(usd, 2), "how": how, "why": None if usd else how, "lots": None}
+            margin = {"usd": usd and round(usd, 2), "how": how, "why": how if usd is None else None, "lots": None}
         else:
             margin = impact.margin_of(ticket, acct, sym, spot, free.get((acct, sym), 0.0), order)
         return impact.build(book, now, _links(st, book, sym), ticket, acct, margin, sent, unit)
@@ -344,7 +370,9 @@ async def post_hedge(body: dict = Body(...)) -> dict:
     book = MD._book(st)
     now = MD._now(book)
     if source == "hedge":
-        side = 1 if body.get("side") == 1 else -1
+        side = body.get("side")
+        if side not in (1, -1) or isinstance(side, bool):
+            raise HTTPException(422, "say whether the hedge buys or sells")
         try:
             q = await hedge_ticket.read(st, sym, datetime.now(timezone.utc))
         except LookupError as e:

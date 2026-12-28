@@ -9,10 +9,11 @@ from test_cash_behind_puts import book
 from test_stage import FLAT, NOW as SNOW, ON, FakeIB, con, fixed_clock  # noqa: F401  the fixtures
 
 from trading_hub import hedge_ticket, state, ticket_checks, ticket_prices, tickets
+from trading_hub.api import stage
 from trading_hub.app import app
 from trading_hub.core import clock, security
 from trading_hub.review import signals
-from trading_hub.risk import exposure, inputs, stress
+from trading_hub.risk import exposure, hedgefind, inputs, stress
 from trading_hub.staging import orders, runner
 
 client = TestClient(app, base_url="http://localhost:8800")
@@ -209,6 +210,119 @@ def test_the_risk_graph_is_the_same_sum_as_the_stress_book():
     assert r["items"][0]["later"][j] > 100 and r["items"][0]["pnl"][j] == 0 and r["later_days"] == 30      # sold puts earn time
 
 
+def put(k, q=1, right="P", e="20270115"):
+    return {"qty": q, "strike": k, "right": right, "expiry": e, "tradingClass": "SPXW"}
+
+
 def test_a_hedge_is_no_signal_in_the_record():
-    t = {"id": 1, "source": "index", "symbol": "SPX", "strategy": "hedge", "status": "staged", "created": SNOW.isoformat(), "combos": []}
-    assert signals.log_tickets(None, [t, {**t, "source": "hedge", "strategy": "x"}], SNOW) == 0
+    t = {"id": 1, "source": "index", "symbol": "SPX", "strategy": "hedge", "status": "staged", "created": SNOW.isoformat(), "combos": [{"legs": [put(6300)]}]}
+    assert signals.log_tickets(None, [t, {**t, "source": "hedge", "strategy": "x", "combos": []}], SNOW) == 0
+
+
+def test_the_name_hedge_alone_does_not_skip_the_verdict():
+    """BUG-166: a sold strangle called "hedge" had no verdict, no plan and no signal."""
+    is_ = lambda *combos: hedge_ticket.is_hedge({"source": "index", "strategy": "hedge", "combos": [{"legs": list(c)} for c in combos]})  # noqa: E731
+    for kind in hedgefind.KINDS:       # every shape the Hedge finder offers
+        assert is_([put(100 * (share or 0.8), n, "C" if share and share > 1 else "P") for n, share in kind[3]]), kind[0]
+    strangle, credit, call_credit = [put(6000, -1), put(7200, -1, "C")], [put(6300, -1), put(6000)], [put(7000, -1, "C"), put(7200, 1, "C")]
+    calendar = [put(6300, -1, e="20261218"), put(6300)]
+    assert not any(is_(c) for c in (strangle, credit, call_credit, calendar, [put(6300, -1)], [])) and not is_()
+    assert not is_([put(6300)], [put(6300, -1)])            # one hedge doesn't carry a second order through
+    assert not hedge_ticket.is_hedge({"source": "index", "strategy": "a14", "combos": [{"legs": [put(6300)]}]})
+
+
+def test_the_check_gives_a_strangle_called_hedge_its_verdict(quoted):
+    b = {"source": "index", "symbol": "SPX", "account": "MGN", "strategy": "hedge", "name": "x", "quantity": 1, "combos": [{"name": "x", "legs": [put(6000, -1), put(7200, -1, "C")]}]}
+    lines = {x["id"]: x for x in check(b)["lines"]}
+    assert lines["verdict"]["state"] != "ok" and lines["exit"]["state"] == "missing"
+    b["combos"][0]["legs"] = [put(6300)]
+    lines = {x["id"]: x for x in check(b)["lines"]}
+    assert "verdict" not in lines and "no target or stop" in lines["exit"]["text"]
+
+
+def shares(sym, n, calls=0, account="SMSF"):
+    legs = [{"account": account, "underlying": sym, "secType": "STK", "qty": n}]
+    if calls:
+        legs.append({"account": account, "underlying": sym, "tradingClass": sym, "secType": "OPT", "right": "C", "strike": 700.0, "expiry": "20270115", "qty": -calls})
+    return {**FLAT, "legs": legs}
+
+
+def refused(con, b, held, **kw):  # noqa: F811
+    try:
+        tickets.create(con, ON, b, SNOW, held, **kw)
+    except tickets.TicketError as e:
+        return str(e)
+
+
+def test_the_smsf_sells_each_share_once(con):  # noqa: F811
+    """BUG-165: two confirmed tickets each sold the same 200 SH, which left the account 200 short."""
+    own, b = shares("SH", 200), body("SH", -1, 36.0, 200, "SMSF")
+    first = tickets.create(con, ON, b, SNOW, own)
+    second = tickets.create(con, ON, {**b, "name": "again"}, SNOW, own)
+    tickets.confirm(con, ON, first["id"], "SH", True, SNOW, own)
+    with pytest.raises(tickets.TicketError, match=f"200 are already being sold by ticket #{first['id']}"):
+        tickets.confirm(con, ON, second["id"], "SH", True, SNOW, own)
+    assert "already being sold" in refused(con, body("SH", -1, 36.0, 1, "SMSF"), own)
+    tickets.cancel(con, first["id"])
+    assert tickets.confirm(con, ON, second["id"], "SH", True, SNOW, own)["status"] == "confirmed"
+
+
+def test_the_smsf_keeps_the_shares_behind_its_calls(con):  # noqa: F811
+    assert "100 stand behind its 1 short call" in refused(con, body("SPY", -1, 670.0, 100, "SMSF"), shares("SPY", 100, 1))
+    assert "100 stand behind" in refused(con, body("SPY", -1, 670.0, 51, "SMSF"), shares("SPY", 150, 1))
+    assert refused(con, body("SPY", -1, 670.0, 50, "SMSF"), shares("SPY", 150, 1)) is None
+    assert "not been read" in refused(con, body("SPY", -1, 670.0, 1, "SMSF"), None)
+
+
+def call_ticket(account="SMSF"):
+    return {"source": "stocks", "symbol": "SPY", "account": account, "name": "call", "strategy": "x", "quantity": 1,
+            "combos": [{"name": "call", "limit": -3.0, "legs": [{"qty": -1, "right": "C", "strike": 700.0, "expiry": "20270115", "tradingClass": "SPY"}]}]}
+
+
+def test_shares_on_their_way_out_cover_no_new_call_and_the_other_way_round(con):  # noqa: F811
+    own = shares("SPY", 100)
+    assert refused(con, call_ticket(), own) is None
+    call = con.execute("SELECT max(id) FROM stage_tickets").fetchone()[0]
+    sale = tickets.create(con, ON, body("SPY", -1, 670.0, 100, "SMSF"), SNOW, own)["id"]
+    tickets.confirm(con, ON, sale, "SPY", True, SNOW, own)
+    with pytest.raises(tickets.TicketError, match="no long call or shares behind"):
+        tickets.confirm(con, ON, call, "SPY", True, SNOW, own)
+    tickets.cancel(con, sale)
+    tickets.confirm(con, ON, call, "SPY", True, SNOW, own)
+    assert "stand behind" in refused(con, body("SPY", -1, 670.0, 100, "SMSF"), own)
+
+
+def test_elsewhere_selling_the_shares_behind_a_call_is_said_not_stopped(quoted, monkeypatch):
+    monkeypatch.setitem(quoted.extras, "positions", shares("SPY", 150, 1, "MGN"))
+    bare = lambda n: next((x for x in check(body("SPY", -1, 670.0, n))["lines"] if x["id"] == "bare"), None)  # noqa: E731
+    assert bare(50) is None and bare(51)["state"] == "warn" and "1 of them would have nothing behind" in bare(51)["text"]
+
+
+def test_the_smsf_line_is_not_green_when_the_cash_was_not_checked(quoted, monkeypatch):
+    line = lambda b: next(x for x in check(b)["lines"] if x["id"] == "smsf")  # noqa: E731
+    assert line(body("SH", 1, 36.0, 100, "SMSF"))["state"] == "ok"
+    monkeypatch.setitem(quoted.extras, "hedge_quotes", {})
+    ln = line(body("SH", 1, 36.0, 100, "SMSF"))
+    assert ln["state"] == "missing" and "no price for SH" in ln["text"]
+
+
+def on_way(i, sym, side, n, px, **kw):
+    lg = {**hedge_ticket.leg(sym, side, SNOW.date()), "left": float(n), "order": 0}
+    return {"id": i, "source": "hedge", "symbol": sym, "strategy": "hedge", "closing": False, "rolling": False, "open": True, "cost": 0.0, "px": px, "legs": [lg], "orders": [([lg], 0.0)], **kw}
+
+
+def test_a_hedge_on_its_way_counts_at_its_own_limit_and_in_the_risk_budget(quoted, monkeypatch):
+    monkeypatch.setitem(quoted.extras, "hedge_quotes", {**quoted.extras["hedge_quotes"], "SH": None})      # as after a restart of the hub
+    quoted.extras["hedge_quotes"].pop("SH")
+    monkeypatch.setattr(stage, "_on_the_way", lambda st, b, a: [on_way(7, "SH", 1, 200, 36.4)])
+    assert check(body())["impact"]["waiting_usd"] == 7280
+    held = inputs.current(None)["held"][0]             # 100 SPY at 670
+    monkeypatch.setattr(stage, "_on_the_way", lambda st, b, a: [on_way(8, "MES", -1, 2, 6700.0), on_way(9, "MES", -1, 40, 6700.0)] if a == "MGN" else [])
+    got = stage.waiting_bad(quoted, inputs.current(None), ["MGN", "SMSF"])
+    # 2 short MES take the 67,000 long SPY to nothing: no help counted before it fills. 40 more are a 1,340,000 short, 10% of it when the index rises
+    assert held["usd"] == 67_000 and got == [{"id": 8, "account": "MGN", "usd": 0}, {"id": 9, "account": "MGN", "usd": 134_000}]
+
+
+def test_a_side_that_is_not_one_is_refused():
+    for side in (None, 0, "sell", True, 2):
+        assert client.post("/api/stage/hedge", json={"source": "hedge", "symbol": "MES", "side": side}, headers=H).status_code == 422

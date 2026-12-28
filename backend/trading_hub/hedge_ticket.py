@@ -68,8 +68,24 @@ def say(leg_: dict, n: int, limit: float | None = None) -> str:
 
 
 def is_hedge(t: dict) -> bool:
-    """Any hedge, options too: it takes risk off, so the entry verdict and the trade cards have nothing to say about it."""
-    return t.get("source") == "hedge" or str(t.get("strategy") or "").lower() == STRATEGY
+    """Any hedge, options too: it takes risk off, so the entry verdict and the trade cards have nothing to say about it. The name alone isn't
+    enough for options (BUG-166): each order also has to look like one, or a sold strangle called "hedge" would skip them all."""
+    if t.get("source") == "hedge":
+        return True
+    combos = t.get("combos") or []
+    return str(t.get("strategy") or "").lower() == STRATEGY and bool(combos) and all(_pays_in_a_big_move(c.get("legs") or []) for c in combos)
+
+
+def _pays_in_a_big_move(legs: list[dict]) -> bool:
+    """All puts or all calls of one expiry, worth something when the market goes far their way: every shape the Hedge finder offers. A sold
+    option, a credit spread, a strangle and a calendar are not."""
+    try:
+        if len({(str(x["right"]).upper()[:1], str(x["expiry"])) for x in legs}) != 1:
+            return False
+        n, k = sum(float(x["qty"]) for x in legs), sum(float(x["qty"]) * float(x["strike"]) for x in legs)
+    except (KeyError, TypeError, ValueError):
+        return False
+    return k > 0 and n >= 0 if str(legs[0]["right"]).upper()[:1] == "P" else n > 0 or (n == 0 and k < 0)
 
 
 def on_tick(px: float | None, tick: float) -> float | None:
@@ -92,6 +108,8 @@ def takes(account: str, symbol: str, side: int, px: float | None) -> tuple[float
         return exposure.MARGIN["MES"] * p.mult / PLAIN["MES"].mult, f"IBKR's overnight margin, {exposure.MARGIN['asof']}"
     if not px:
         return None, "no price for it"
+    if smsf.is_smsf(account) and side < 0:
+        return 0.0, "it sells what the account holds"
     if smsf.is_smsf(account) or side > 0:
         return px, "its price"
     return px * exposure.SHARE_MARGIN, "what must stand behind shares sold short"

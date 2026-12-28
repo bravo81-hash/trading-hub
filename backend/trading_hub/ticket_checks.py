@@ -88,6 +88,12 @@ STOCK_EXITS = {   # the rules Book > Manage will check once he holds it (stocks/
 }
 
 
+def _uncovered(room: dict, n: int) -> float:
+    """Short calls that lose the shares behind them when `n` more are sold (tickets.share_room)."""
+    left = lambda sold: max(room["calls"] - max(room["has"] - sold, 0.0) // 100, 0.0)  # noqa: E731
+    return left(room["sold"] + n) - left(room["sold"])
+
+
 def _hedge(st, account: str, symbol: str, combos: list[dict], lots: int, held: dict | None, prices: dict) -> list[dict]:
     """The lines only a futures or share hedge has: what it is worth, whether the account may hold it, and what he has of it already."""
     p, lg, mid = hedge_ticket.PLAIN[symbol], combos[0]["legs"][0], (prices["legs"] or [{}])[0].get("mid")
@@ -104,16 +110,21 @@ def _hedge(st, account: str, symbol: str, combos: list[dict], lots: int, held: d
     mine = {**combos[0], "limit": None if mid is None else lg["qty"] * mid}
     with st.lock:
         why = tickets.hedge_check(st.con, st.settings, inputs.current(st), account, symbol, [mine], lots, held)
-    if smsf.is_smsf(account):
-        out.append(_line("smsf", "SMSF rules", STOP, why) if why else _line("smsf", "SMSF rules", OK, "bought outright, from cash that is there"))
+        room = tickets.share_room(st.con, st.settings, account, symbol, held) if p.sec == "STK" and lg["qty"] < 0 and not smsf.is_smsf(account) else None
+    if room and (n := _uncovered(room, lots)):
+        out.append(_line("bare", "Uncovered calls", WARN, f"it sells shares that stand behind your short {symbol} calls: {n:g} of them would have nothing behind, and nothing caps the loss"))
+    if smsf.is_smsf(account) and why is None and mid is None and lg["qty"] > 0:
+        out.append(_line("smsf", "SMSF rules", MISSING, f"cash not checked: no price for {symbol}"))
+    elif smsf.is_smsf(account):
+        out.append(_line("smsf", "SMSF rules", STOP, why) if why else _line("smsf", "SMSF rules", OK, "bought outright, from cash that is there" if lg["qty"] > 0 else "sells shares it holds, and no call or other ticket needs them"))
     elif p.sec == "FUT":
         out.append(_line("smsf", "Futures", INFO, "TWS refuses it if this account has no permission for futures"))
     return out
 
 
-def _exit(source: str, symbol: str, strategy: str, combos: list[dict]) -> dict:
+def _exit(source: str, symbol: str, strategy: str, combos: list[dict], hedge: bool = False) -> dict:
     """How the hub will tell him to leave this trade: the trade card its Exit plan will use, or the stock structure's rules."""
-    if source == "hedge" or strategy.lower() == hedge_ticket.STRATEGY:
+    if hedge:
         return _line("exit", "Exit plan", INFO, "a hedge has no target or stop: take it off when its reason is gone. Book > Risk > Exposure shows what the book still needs")
     if source != "index":
         if strategy in STOCK_EXITS:
@@ -184,7 +195,7 @@ def rows(st, body: dict, prices: dict, warning: dict | None, money: dict | None)
     if source == "hedge":
         out += _hedge(st, account, symbol, combos, tickets.lots_of(body), held, prices)
     try:
-        leave = _exit(source, symbol, str(body.get("strategy") or ""), combos)
+        leave = _exit(source, symbol, str(body.get("strategy") or ""), combos, hedge_ticket.is_hedge(body))
     except (ValueError, KeyError, TypeError) as e:   # an odd expiry must not hide the other lines
         leave = _line("exit", "Exit plan", MISSING, f"could not be worked out: {e}"[:120])
     return [*out, leave, *([] if hedge_ticket.is_hedge(body) else [_verdict(warning)])]       # the verdict is about entries: a hedge is none

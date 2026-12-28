@@ -51,7 +51,7 @@ def on_the_way(con, account: str, since=None, skip: int | None = None, new: bool
     of a failed one only the combos that reached TWS. `new`: also count tickets not confirmed yet. `cost`: US$ those
     contracts cost at the ticket's own limits (a credit is negative; nothing for a future). A roll is two rows with its number, both `rolling`: what it
     closes, and what it opens with the held legs it lets go in `freed`. `orders`: [(its legs, its cost)] of a ticket that is
-    no close or roll, one for each combo, as each is an order of its own."""
+    no close or roll, one for each combo, as each is an order of its own. `px`: the limit of a hedge's future or share."""
     day, since_t = clock.us_date(now).isoformat(), _time(since) if since else None
     rows = con.execute("SELECT id, status, closing, source, symbol, strategy, quantity, combos, staged, result FROM stage_tickets WHERE account=? AND id IS NOT ? "
                        "AND (status IN ('new', 'confirmed', 'staging') OR (status IN ('staged', 'failed') AND staged >= ?)) ORDER BY id", (account, skip, day))
@@ -72,6 +72,8 @@ def on_the_way(con, account: str, since=None, skip: int | None = None, new: bool
             cost, legs = cost + paid, legs + some
             orders += [(some, paid)] if some else []
         base = {k: r[k] for k in ("id", "status", "source", "symbol", "strategy")}
+        if r["source"] == "hedge" and combos:
+            base["px"] = abs(float(combos[0]["limit"]))
         off = [lg for lg in legs if lg.get("off")]
         if off:
             out.append({**base, "closing": True, "rolling": True, "cost": 0.0, "legs": off})
