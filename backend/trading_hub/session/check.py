@@ -345,7 +345,7 @@ def limits(lim: dict | None, account: str) -> dict:
     names, unknown = [x.get("label") for x in over], [x.get("label") for x in unsure]
     free = [x.get("label") for x in rows if x not in over and x not in unsure]
     val = " · ".join(([f"{', '.join(names)} over a limit"] if names else []) + ([f"{', '.join(unknown)} can't be checked"] if unknown else []))
-    why = (over[0].get("alerts") or ["over"])[0] if over else unsure[0].get("reason") if unsure else None
+    why = (over[0].get("stops") or over[0].get("alerts") or ["over"])[0] if over else unsure[0].get("reason") if unsure else None
     if over and not free:
         c = _c("limits", "Limits room", FAIL, val if len(rows) == 1 or unknown else "every account over a limit", why, blocks=True, link="risk/limits")
         c.update(blocked=names + unknown, unsure=unknown)
@@ -367,6 +367,8 @@ def limits(lim: dict | None, account: str) -> dict:
     if out:   # BUG-71: room worked out on a book that lacks something he holds is not a pass; it stops nothing by itself
         return _c("limits", "Limits room", WARN, val, " · ".join((f"{x['label']}: " if len(rows) > 1 else "") + x["left_out"] for x in out), link="risk/limits",
                   asof=age(lim.get("freshness")))
+    if near["pct"] > near["limit"]:     # BUG-176: 10.4% of 7.5% stood beside a green tick. It stops nothing (limits.evaluate: `stops`), and it isn't fine
+        return _c("limits", "Limits room", WARN, val, f"{near['what']} is over its limit. A warning: it stops no new trade", link="risk/limits", asof=age(lim.get("freshness")))
     return _c("limits", "Limits room", OK, val, sub, link="risk/limits", asof=age(lim.get("freshness")))
 
 

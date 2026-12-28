@@ -79,7 +79,9 @@ def test_a_new_trade_counts_at_once_with_the_name_of_the_ticket_it_was_sent_with
     assert [lg["open_price"] for lg in t["legs"]] == [26.0, 15.0] and t["one_pnl"] == -6.0
     assert t["margin"] == pytest.approx((200 - 11) * 300 + 6)      # the most it can lose, until ONE has its margin
     acct, card, _ = room(d)
-    assert acct["checked"] and card["state"] == C.OK and acct["left_out"] is None
+    assert acct["checked"] and acct["left_out"] is None and not acct["over"]
+    # BUG-176: 12% of the account in one A14 against his 7.5% is amber, says that it stops nothing, and leaves the verdict alone
+    assert card["state"] == C.WARN and "it stops no new trade" in card["sub"] and C.verdict([card], "Full size")["state"] != "no_entries"
     assert acct["stress"]["down"] < base["stress"]["down"]          # and it takes room straight away
     assert d["record"][0]["what"] == "opened" and book(held((-2, 6500, 28.0), (2, 6300, 17.0), *OTHER_HELD, *new), fills)["trades"][-1]["name"] == "SPX options, not in ONE yet"
 
@@ -188,3 +190,13 @@ def test_a_report_saved_after_the_close_is_taken_in_at_once(monkeypatch, tmp_pat
     assert not api._new_report(st) and not api._new_report(st)       # the one it started with is no news
     os.utime(path, (1, 1))
     assert api._new_report(st) and not api._new_report(st)
+
+
+def test_a_blocked_account_gives_the_reason_that_blocks_it():
+    """BUG-176: SMSF was closed to new trades for its bad day, and the card named an A14 id over the 7.5% rule, which only warns."""
+    data = book(held((-2, 6500, 28.0), (2, 6300, 17.0), *OTHER_HELD))
+    every = [{**t, "strategy": "A14"} for t in data["trades"]]
+    a = limits.evaluate(every, data["margins"], gap.gap_grid(every, NOW), {"stress": .1, "id:A14": .1}, 5.0)[0]
+    assert "worst case" in a["alerts"][0] and a["over"] and [x[:8] for x in a["stops"]] == ["a 5% day"]
+    card = C.limits({"status": "ok", "accounts": [a]}, "MGN")
+    assert card["blocks"] and card["sub"].startswith("a 5% day")

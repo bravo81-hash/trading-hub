@@ -212,11 +212,12 @@ def evaluate(trades: list[dict], margins: dict | None, gaps: dict, vals: dict, m
         crashed = big_cap is not None and big_pct is not None and big_pct > big_cap and not guessed
         one = _one_trade([x for x in each or [] if x["account"] == a], nav, value_for(vals, "trade", a))
         r = rule.get(a) or {}
-        alerts = list(r.get("alerts") or [])
+        alerts, stops = list(r.get("alerts") or []), []      # `stops`: the ones behind `over`; the others only warn
         if breach:
-            alerts.append(f"a {move:g}% day with IVs moving with it would cost {pct:.1f}% of NAV, over your {cap:g}% limit")
+            stops.append(f"a {move:g}% day with IVs moving with it would cost {pct:.1f}% of NAV, over your {cap:g}% limit")
         if crashed:
-            alerts.append(f"a 10% crash or jump would cost {big_pct:.1f}% of NAV, over your {big_cap:g}% limit")
+            stops.append(f"a 10% crash or jump would cost {big_pct:.1f}% of NAV, over your {big_cap:g}% limit")
+        alerts += stops
         alerts += [f"{o['name']}: a bad result costs {o['pct']:.1f}% of NAV, over your {one['limit']:g}% for one trade" for o in one["over"]]
         spent = _budget(budget, a, nav, value_for(vals, "budget", a)) if budget is not None else None
         if spent and spent["over"]:
@@ -230,8 +231,9 @@ def evaluate(trades: list[dict], margins: dict | None, gaps: dict, vals: dict, m
             name = "all strategies together" if key == "total" else f"all {key} worst cases"
             over = lim is not None and w["n"] > 0 and (w["open_ended"] > 0 or (w["pct"] is not None and w["pct"] > lim))
             if over:
-                alerts.append(f"{name} add to {w['pct']:.1f}% of NAV, over your {lim:g}% cap" if not w["open_ended"]
-                              else f"{'a trade' if key == 'total' else f'an {key} id'} has no ceiling: over your {lim:g}% cap")
+                stops.append(f"{name} add to {w['pct']:.1f}% of NAV, over your {lim:g}% cap" if not w["open_ended"]
+                             else f"{'a trade' if key == 'total' else f'an {key} id'} has no ceiling: over your {lim:g}% cap")
+                alerts.append(stops[-1])
             caps.append({"key": key, "pct": w["pct"], "cap": lim, "over": over, "n": w["n"],
                          "open_ended": w["open_ended"], "unpriced": w["unpriced"]})
         over = bool(breach or crashed or any(c["over"] for c in caps))
@@ -261,7 +263,7 @@ def evaluate(trades: list[dict], margins: dict | None, gaps: dict, vals: dict, m
                     "stress": {"move": move, "side": side, "down": down, "up": up, "pct": pct, "limit": cap, "ten": [cell(-10.0), cell(10.0)],
                                "mode": gaps.get("mode") or "strike", "strike_pct": hard, "guessed": guessed},
                     "crash": {"down": big[0], "up": big[1], "pct": big_pct, "limit": big_cap}, "one": one, "budget": spent, "tightest": _tightest(pct, cap, big_pct, big_cap, one, caps, r, move, side, spent),
-                    "cap": value_for(vals, "cap:A14", a), "caps": caps, "over": over, "alerts": alerts})
+                    "cap": value_for(vals, "cap:A14", a), "caps": caps, "over": over, "alerts": alerts, "stops": stops})
     return out
 
 
