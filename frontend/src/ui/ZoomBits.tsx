@@ -1,13 +1,13 @@
 // What a graph he can zoom needs around its canvas (C15), the same on the PC and the phone: the state, the three buttons, and the bar that
 // shows which part of the prices is on screen.
 import { useCallback, useEffect, useReducer, useRef } from "react";
-import { Win, Zoom, clamp, pan, step, zoomAt } from "./zoom";
+import { Bus, Win, Zoom, clamp, pan, step, zoomAt } from "./zoom";
 
 /** Where one graph is zoomed to. It stays put through a price refresh, and starts over when `key` (the trade) changes. */
 export function useZoom(key: string, levels: number[], view?: number[] | null, home?: number): Zoom {
   const [, again] = useReducer((n: number) => n + 1, 0);
-  const s = useRef<{ key: string; win: Win | null; raf: number }>({ key, win: null, raf: 0 }).current;
-  if (s.key !== key) { s.key = key; s.win = null; }
+  const s = useRef<{ key: string; win: Win | null; raf: number; bus: Bus }>({ key, win: null, raf: 0, bus: { x: null, hear: new Set() } }).current;
+  if (s.key !== key) { s.key = key; s.win = null; s.bus.x = null; }
   const full: Win = levels.length ? [levels[0], levels[levels.length - 1]] : [0, 1], open: Win = view?.length === 2 ? [view[0], view[1]] : full;
   const set = useCallback((w: Win | null) => {
     s.win = w;
@@ -15,7 +15,7 @@ export function useZoom(key: string, levels: number[], view?: number[] | null, h
   }, [s]);
   useEffect(() => () => { cancelAnimationFrame(s.raf); s.raf = 0; }, [s]);
   const now = () => (s.win ? clamp(s.win, full) : open);
-  return { full, view: open, win: s.win && now(), now, set, home };
+  return { full, view: open, win: s.win && now(), now, set, home, bus: s.bus };
 }
 
 export function ZoomBits({ z }: { z: Zoom }) {

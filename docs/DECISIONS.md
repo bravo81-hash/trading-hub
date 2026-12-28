@@ -121,3 +121,5 @@ Update the row when he decides; don't add a second one.
 | F49 on watch only: scored and logged, never a go | 28 Dec 2026 | **Accepted** 28 Dec 2026 ("All five") | No edge since 2018 once volatility is corrected. One switch in Settings brings it back; open F49 trades keep their exit plans |
 | Removed: the macro "support starter" and the looser bounce note | 28 Dec 2026 | **Accepted** 28 Dec 2026 ("All five") | Both trailed the tested rule beside them |
 | On Send to Stage the checks that are fine share one line | 28 Dec 2026 | Pending | Makes room for the before and after strip without scrolling |
+| Greeks under a risk graph stay as lines until he presses ONE; then every graph shows rows as OptionNet Explorer does | 28 Dec 2026 | Pending. He asked to have both | One switch for all graphs, kept on each computer or phone |
+| In the ONE view: blue above zero, red below, today's date first, and no strip of Greeks as the box has the same numbers | 28 Dec 2026 | Pending | The later dates come with a click on the date |

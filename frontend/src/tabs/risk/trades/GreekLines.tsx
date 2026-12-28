@@ -6,6 +6,7 @@ import { Chart } from "../../../ui/Chart";
 import { num } from "../../../ui/fmt";
 import type { Zoom } from "../../../ui/zoom";
 import { tok } from "./common";
+import { OneButton, useOneLook } from "./GreekTable";
 import type { TradeGraph } from "./data";
 import { askFor, atPrice, GREEKS, greekName, greekOf, greekText, idsOf, lineKey, perOf, showOf, WEIGHTED, type GreekId, type GreekLine, type LineKey, type Show } from "./greeks";
 
@@ -20,7 +21,9 @@ export function useGreekChoice(): [GreekView, (s: Partial<GreekView>) => void] {
 }
 
 export function GreekPick({ value, onChange }: { value: GreekView; onChange: (s: Partial<GreekView>) => void }) {
+  const [one, setOne] = useOneLook();
   return <>
+    {value.show !== "off" && <OneButton on={one} set={setOne} />}
     {value.show !== "off" && idsOf(value.show).some((id) => greekOf(id).w) && <button className={`chip gk-w ${value.weighted ? "on" : ""}`} aria-pressed={value.weighted} title={`${WEIGHTED}\nClick for ${value.weighted ? "plain" : "weighted"} vega.`} onClick={() => onChange({ weighted: !value.weighted })}>Weighted</button>}
     <select className={`chip gk-pick ${value.show !== "off" ? "on" : ""}`} aria-label="Greeks under the graph" title="The Greeks under the graph, over the same prices" value={value.show} onChange={(e) => onChange({ show: e.target.value as Show })}>
       <option value="first">1st degree</option><option value="second">2nd degree</option>{GREEKS.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}<option value="off">No Greeks</option></select></>;

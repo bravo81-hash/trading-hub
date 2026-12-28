@@ -14,6 +14,8 @@ import { CloseToStage } from "./CloseToStage";
 import { askFor, guessedOf } from "./greeks";
 import { GreekStrip, VegaByExpiry } from "./GreekBits";
 import { GreekLines, GreekPick, readAt, useGreekChoice, useGreekLines } from "./GreekLines";
+import { GreekTable, useOneLook } from "./GreekTable";
+import { rowsOf } from "./oneTable";
 import { FollowPick, Head, Knob, SHIFT_TIP, ShiftNote, State, grid, tok, useFollow } from "./common";
 import { OddsBar } from "../../plan/Parts";
 import { about, leftOut, type Odds } from "../../plan/logic";
@@ -126,7 +128,7 @@ export function Graph({ t, days = 0, size0 = "M", compact = false, fill = false,
   /** One expected move, in points: shaded around the price. */ em?: number | null }) {
   const [size, setSize] = useState<keyof typeof SIZES>(size0);
   const [off, setOff] = useState<Set<string>>(new Set());
-  const [big, setBig] = useState(false), [greekOn, setGreek] = useGreekChoice(), can = useMemo(() => !!askFor(t), [t]);
+  const [big, setBig] = useState(false), [greekOn, setGreek] = useGreekChoice(), can = useMemo(() => !!askFor(t), [t]), [look] = useOneLook(), one = look && can && greekOn.show !== "off", [on1, setOn1] = useState(0);
   const { got, err: greekErr } = useGreekLines(t, can && (big || greekOn.show !== "off")), read = useRef(got);
   read.current = got;
   useEffect(() => {
@@ -161,7 +163,10 @@ export function Graph({ t, days = 0, size0 = "M", compact = false, fill = false,
   const bigOption = useMemo(() => (big ? draw(true) : {}), [...drawn, big]);   // eslint-disable-line react-hooks/exhaustive-deps
   const toggle = (k: string) => setOff((o) => { const n = new Set(o); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const names = lines.map((l, i) => ({ label: l.label, color: STEP_COLORS[i % STEP_COLORS.length], on: !off.has(l.label) }));
-  const panes = (stack: boolean) => (can && greekOn.show !== "off" ? <GreekLines spot={t.spot} view={greekOn} got={got} err={greekErr} zoom={zoom} names={names} stack={stack} right={!fill || stack ? (margin ? 46 : 14) : 14} /> : null);
+  const dates = Math.max(1, lines.length - 1), when = Math.min(on1, dates - 1), room = (stack: boolean) => (!fill || stack ? (margin ? 46 : 14) : 14);
+  const table = (stack: boolean) => <div className={`gk one ${stack ? "stack" : ""}`}><GreekTable rows={rowsOf(greekOn.show, greekOn.weighted, { levels: t.levels, ys: lines[when]?.ys ?? [] }, got?.lines[when] ? { levels: got.levels, line: got.lines[when] } : null)}
+    spot={t.spot} margin={margin} zoom={zoom} left={56} right={room(stack)} weighted={greekOn.weighted} err={greekErr} date={lines[when]?.label ?? ""} next={dates > 1 ? () => setOn1((when + 1) % dates) : undefined} /></div>;
+  const panes = (stack: boolean) => (one ? table(stack) : can && greekOn.show !== "off" ? <GreekLines spot={t.spot} view={greekOn} got={got} err={greekErr} zoom={zoom} names={names} stack={stack} right={room(stack)} /> : null);
   const under = panes(false), greekPick = can ? <GreekPick value={greekOn} onChange={setGreek} /> : null;
   const strip = t.status === "ok" ? <GreekStrip g={t.greeks} guessed={guessedOf(t.trade.legs)} show={greekOn.show} weighted={greekOn.weighted} on={can ? (id, w) => setGreek({ show: greekOn.show === id && (w == null || w === greekOn.weighted) ? "first" : id, ...(w == null ? {} : { weighted: w }) }) : undefined} /> : null;
   const picker = (
@@ -204,7 +209,7 @@ export function Graph({ t, days = 0, size0 = "M", compact = false, fill = false,
       </div>
   );
   if (fill) return (
-    <div className="gfill">
+    <div className={`gfill${one ? " g1on" : ""}`}>
       <div className="gfill-top">{picker}<span style={{ marginLeft: "auto" }} />{greekPick}
         <button className="btn" title="Open the graph in a large window (Esc closes)" aria-label="Expand" onClick={() => setBig(true)}>⤢</button></div>
       <div className="hd-box"><Chart option={option} zoom={zoom} style={{ flex: 1, height: "auto", minHeight: 90 }} />{over?.(zoom)}</div>
@@ -221,7 +226,7 @@ export function Graph({ t, days = 0, size0 = "M", compact = false, fill = false,
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>{picker}<span style={{ marginLeft: "auto" }} />{greekPick}</div>
         <FitChart option={option} zoom={zoom} height={SIZES[size]} min={145} />
         {under}
-        {strip}
+        {one ? null : strip}
         {under ? line : tiles}
         {foot}
       </Panel>
