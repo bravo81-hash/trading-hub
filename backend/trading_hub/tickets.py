@@ -294,6 +294,31 @@ def _shares(positions: dict | None, account: str, symbol: str) -> float:
                    and str(lg.get("underlying") or "").upper().replace(" ", ".") == symbol), 0.0)
 
 
+def _selling(others: list[dict] | None, symbol: str) -> tuple[float, list[dict]]:
+    """(shares of `symbol` that other tickets already sell, those tickets): only a hedge sells shares."""
+    by = [o for o in others or [] if o.get("source") == "hedge" and o["symbol"] == symbol and any(lg["sec"] == "STK" and lg["qty"] < 0 for lg in o["legs"])]
+    return sum(lg["left"] for o in by for lg in o["legs"]), by
+
+
+def _covering(positions: dict | None, account: str, symbol: str, others: list[dict] | None) -> float:
+    """How many short calls the account's shares can stand behind, without the ones another ticket sells (BUG-165)."""
+    return max(_shares(positions, account, symbol) - _selling(others, symbol)[0], 0.0) // 100
+
+
+def _with_sent(held, others: list[dict] | None, symbol: str) -> dict:
+    """The options held on `symbol`, with what the tickets on their way do to the calls: at its worst for whoever leans on them."""
+    before = _held_net(held)
+    for o in (o for o in others or [] if o["symbol"] == symbol and o.get("source") != "hedge"):
+        sent = _netted([{**lg, "qty": lg["left"] if lg["qty"] > 0 else -lg["left"]} for lg in o["legs"]])
+        # it already leans on the same calls or shares, or it sells the ones that stood behind; a spread of its own covers nothing else
+        if o["closing"] and not o["rolling"]:
+            sent = {k: q for k, q in sent.items() if q < 0}      # a short he is buying back may still be there when this one fills
+        if o["closing"] or o["rolling"] or _bare(sent, "C") > 0:
+            for k, q in sent.items():
+                before[k] = before.get(k, 0.0) + q
+    return before
+
+
 def bare_calls(settings: dict | None, account: str, symbol: str, combos: list[dict], lots: int, positions: dict | None,
                others: list[dict] | None = None) -> tuple[str, str] | None:
     """(state, why) when a new ticket leaves short calls that neither the account's long calls nor its shares stand behind;
@@ -307,21 +332,12 @@ def bare_calls(settings: dict | None, account: str, symbol: str, combos: list[di
     chk = clash.position_check(positions, settings, account, symbol, True)
     if chk.status != "live":
         return "missing", f"{own:g} short call{'s' if own > 1 else ''} with nothing behind in this order, and IBKR positions have not been read"
-    shares = _shares(positions, account, symbol)
-    before = _held_net(chk.held)
-    for o in (o for o in others or [] if o["symbol"] == symbol):
-        sent = _netted([{**lg, "qty": lg["left"] if lg["qty"] > 0 else -lg["left"]} for lg in o["legs"]])
-        # it already leans on the same calls or shares, or it sells the ones that stood behind; a spread of its own covers nothing else
-        if o["closing"] and not o["rolling"]:
-            sent = {k: q for k, q in sent.items() if q < 0}      # a short he is buying back may still be there when this one fills
-        if o["closing"] or o["rolling"] or _bare(sent, "C") > 0:
-            for k, q in sent.items():
-                before[k] = before.get(k, 0.0) + q
+    before = _with_sent(chk.held, others, symbol)
     after = dict(before)
     for net in alone:
         for k, q in net.items():
             after[k] = after.get(k, 0.0) + q
-    room = shares // 100
+    room = _covering(positions, account, symbol, others)
     was, extra = max(_bare(before, "C") - room, 0.0), max(_bare(after, "C") - room, 0.0)
     if extra <= was + 1e-9:
         return None
@@ -348,7 +364,7 @@ def close_problem(con, settings: dict | None, book: dict | None, account: str, s
         for lg in o["legs"]:
             if lg["qty"] < 0:
                 before[contract(lg)] = before.get(contract(lg), 0.0) - lg["left"]
-    room = _shares(positions, account, symbol) // 100
+    room = _covering(positions, account, symbol, others)
     puts = lambda net: [{"right": "P", "expiry": e, "strike": k, "qty": q} for (_, e, r, k), q in net.items() if r == "P" and q]  # noqa: E731
     for some in ([*([c] for c in combos), combos] if len(combos) > 1 else [combos]):
         after = dict(before)
@@ -394,7 +410,7 @@ def roll_check(settings: dict | None, account: str, symbol: str, combos: list[di
         raise TicketError("leg clash, not staged: " + "; ".join(c.text for c in blocking[:3]))
     avoided = [c for c in clash.find_conflicts(off, replace(chk, held=[])) if c.kind == "avoid"]
     return {"status": chk.status, "scope": chk.scope, "summary": chk.summary, "flags": [c.text for c in [*found, *avoided]], "rolling": True,
-            "bare_calls": max(_bare(after, "C") - _shares(positions, account, symbol) // 100, 0.0)}
+            "bare_calls": max(_bare(after, "C") - _covering(positions, account, symbol, others), 0.0)}
 
 
 def roll_cash(combos: list[dict]) -> tuple[list[dict], list[dict]]:
@@ -507,6 +523,17 @@ def clash_check(settings: dict | None, account: str, symbol: str, combos: list[d
     return {"status": chk.status, "scope": chk.scope, "summary": chk.summary, "flags": [c.text for c in found]}
 
 
+def share_room(con, settings: dict | None, account: str, symbol: str, positions: dict | None, skip: int | None = None, now: datetime | None = None) -> dict | None:
+    """What stands in the way of selling shares the account holds (BUG-165): {has, sold: already being sold by the tickets `by`, calls: short calls that lean
+    on the rest}. None without a read of the positions."""
+    chk = clash.position_check(positions, settings, account, symbol, True)
+    if chk.status != "live":
+        return None
+    sent = others(con, settings, account, (positions or {}).get("captured_at"), skip, False, now)
+    sold, by = _selling(sent, symbol)
+    return {"has": _shares(positions, account, symbol), "sold": sold, "by": by, "calls": _bare(_with_sent(chk.held, sent, symbol), "C")}
+
+
 def hedge_check(con, settings: dict | None, book: dict | None, account: str, symbol: str, combos: list[dict], qty: int, positions: dict | None,
                 skip: int | None = None, now: datetime | None = None) -> str | None:
     """Why a futures or share hedge can't go in the SMSF, or None. It is a cash account at IBKR: nothing sold that it doesn't hold, no
@@ -517,8 +544,14 @@ def hedge_check(con, settings: dict | None, book: dict | None, account: str, sym
         return "the SMSF is a cash account: the hub stages no futures there. Use a bought put or SH"
     lg, limit = combos[0]["legs"][0], combos[0].get("limit")
     if lg["qty"] < 0:
-        has = _shares(positions, account, symbol)
-        return None if qty <= has else f"the SMSF may not sell shares short: it holds {has:g} {symbol}"
+        r = share_room(con, settings, account, symbol, positions, skip, now)
+        if r is None:
+            return "the SMSF may not sell shares short, and what it holds has not been read: refresh positions first"
+        if qty <= max(r["has"] - r["sold"] - 100 * r["calls"], 0.0):
+            return None
+        taken = [f"{r['sold']:g} are already being sold by {ticket_claims.names(r['by'])}"] if r["sold"] else []
+        taken += [f"{100 * r['calls']:g} stand behind its {r['calls']:g} short call{'s' if r['calls'] > 1 else ''}"] if r["calls"] else []
+        return f"the SMSF may not sell shares short: it holds {r['has']:g} {symbol}" + (f", of which {' and '.join(taken)}" if taken else "")
     if limit is None:
         return None
     sent = others(con, settings, account, (book or {}).get("as_of"), skip, False, now)
@@ -646,6 +679,7 @@ def _row(r) -> dict:
     d["prices"] = json.loads(d["prices"]) if d.get("prices") else None
     d.pop("account_id", None)     # an account ID never leaves this module by the normal way out (frozen_account)
     d["closing"] = bool(d.get("closing"))
+    d["hedge"] = hedge_ticket.is_hedge(d)      # what the Stage tab goes by, so it and the checks agree
     d["rolling"] = not d["closing"] and any(lg.get("off") for c in d["combos"] for lg in c["legs"])   # marked by `mark_roll`
     return d
 

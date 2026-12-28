@@ -87,7 +87,7 @@ export function Ticket({ first, done }: { first: J; done: () => void }) {
   return (
     <div style={{ fontSize: 12.5 }}>
       <p><Mode d={live} /> · account {t.account} · {sizeOf(t)}{t.closing ? " · closing" : t.rolling ? " · rolling" : ""} · <Pill tone={word(t).tone}>{word(t).text}</Pill></p>
-      {!t.closing && !t.rolling && t.strategy !== "hedge" && (t.status === "new" ? <EntryWarning source={t.source} symbol={t.symbol} strategy={t.strategy} account={t.account} saved={t.checks?.warning} />
+      {!t.closing && !t.rolling && !t.hedge && (t.status === "new" ? <EntryWarning source={t.source} symbol={t.symbol} strategy={t.strategy} account={t.account} saved={t.checks?.warning} />
         : t.checks?.warning && <Banner tone={t.checks.warning.level === "stand_aside" ? "r" : "a"} title={t.checks.warning.text} />)}
       {t.combos.map((c: J, i: number) => (
         <div key={i} style={{ marginBottom: 8 }}>
@@ -95,7 +95,7 @@ export function Ticket({ first, done }: { first: J; done: () => void }) {
           <Legs legs={c.legs} />
         </div>
       ))}
-      {!t.closing && !t.rolling && t.strategy !== "hedge" && <SavedPlan id={t.id} />}
+      {!t.closing && !t.rolling && !t.hedge && <SavedPlan id={t.id} />}
       {t.prices && <p className="muted" title="The quotes the limits came from. A new trade can't be confirmed on old ones.">Prices: {t.prices.text}</p>}
       {t.prices?.weak?.length > 0 && <WeakLegs weak={t.prices.weak} />}
       {t.checks && <p className={t.checks.status === "live" ? "muted" : "dn"}>{t.closing || t.rolling ? "Holdings" : "Leg clash"} {t.checks.status === "live" ? "checked against IBKR" : "not checked against live IBKR positions"}: {t.checks.summary}{t.checks.flags?.length ? ` · ${t.checks.flags.join("; ")}` : ""}</p>}
