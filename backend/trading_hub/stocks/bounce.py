@@ -42,7 +42,8 @@ EVIDENCE = (
     "alone: 143 trades, 83% winners, +1.1% a trade in about 4 days (any uptrend day held 4 days: +0.15%, 57%). The 30 DTE "
     "call debit spread, priced with Black-Scholes from each ETF's vol index (VIX/VXN/RVX x 0.9 plus a skew) with "
     "half-spread and commission costs: 140 trades, 76% winners, +14% a trade on the debit, profit factor 2.85 (2003-13 "
-    "3.19, 2014-26 2.59, 2022-26 2.02). Without the 50-day filter: 169 trades, PF 2.21. About 6 trades a year, so it adds "
+    "3.19, 2014-26 2.59, 2022-26 2.02). Those bars are not adjusted for dividends; adjusted, 2022-26 falls to about 1.4. "
+    "Without the 50-day filter: 169 trades, PF 2.21. About 6 trades a year, so it adds "
     "little to NAV: 3% risk a trade with clusters sharing one budget made +1.6% a year with a -7% worst drawdown. Model "
     "prices, not recorded quotes: paper-trade first. research/bounce_bt, docs/research/BOUNCE.md."
 )

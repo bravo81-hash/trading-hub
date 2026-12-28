@@ -1194,7 +1194,7 @@ def itm_diagonal(chain, cs, settings, account, iv=None, held: bool = False, held
     stays near-flat (8-15 percent of a share, capped at options.itm_diag.net_delta_max; outside it the card is a CHECK).
     Net debit, long vega / short gamma; the payoff is a tent that peaks at the short strike, a big rally loses a little
     (debit > width) and a drop loses a lot. Two entries: Range / Chop (range exits) and Pullback to Support (trend exits,
-    v2.5.1). A separate income tool, not a PV signal (journalled on its own). v2.5.2: tested 2022-25, model-priced (research/pmcc_backtest.py)."""
+    v2.5.1). A separate income tool, not a PV signal (journalled on its own). v2.5.2: tested 2022-25, model-priced (pv_scanner_v2's research/pmcc_backtest.py)."""
     ic = _icfg(settings)
     ok, why = itm_chart_gates(cs, settings)
     held_gate_fail = None

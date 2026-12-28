@@ -5,6 +5,7 @@ from datetime import datetime
 import pytest
 from fastapi.testclient import TestClient
 
+from test_stage import FLAT, NOW as SNOW, ON, con, fixed_clock  # noqa: F401  the fixtures
 from trading_hub import state, ticket_claims, tickets
 from trading_hub.app import app
 from trading_hub.core import clock, security
@@ -157,3 +158,43 @@ def test_two_tickets_cannot_count_on_the_same_cash(quoted):
     assert ok(two)["status"] == "confirmed"
     assert [o["id"] for o in ticket_claims.on_the_way(con, "SMSF", now=NOW)] == [two["id"]]
     con.close()
+
+
+# ---------------------------------------------------------------- BUG-160: index tickets in the SMSF
+def index_ticket(account, *legs, **kw):
+    return {"source": "index", "symbol": "SPX", "name": "x", "account": account, "quantity": 1, "combos": [{"name": "x", "legs": list(legs), "limit": -5.0}], **kw}
+
+
+def held(*accounts):
+    return {**FLAT, "accounts": list(accounts), "captured_at": SNOW.isoformat()}
+
+
+@pytest.mark.parametrize("cash_usd,ok", [(600_000, True), (599_000, False), (None, False)])
+def test_a_bare_index_put_in_the_smsf_needs_its_cash(con, cash_usd, ok):  # noqa: F811
+    args = (con, ON, index_ticket("SMSF", leg(strike=6000.0)), SNOW, held("SMSF"))
+    b = {**book(smsf=cash_usd, cur="USD"), "as_of": SNOW.isoformat()}
+    if ok:
+        t = tickets.create(*args, book=b)
+        with pytest.raises(tickets.TicketError, match="is the most this put can cost"):      # the cash went in between
+            tickets.confirm(con, ON, t["id"], "SPX", True, SNOW, held("SMSF"), book=None)
+        assert tickets.confirm(con, ON, t["id"], "SPX", True, SNOW, held("SMSF"), book=b)["status"] == "confirmed"
+        with pytest.raises(tickets.TicketError, match="already behind ticket"):              # and it can't be promised twice
+            tickets.create(con, ON, index_ticket("SMSF", leg(strike=5000.0)), SNOW, held("SMSF"), book=b)
+    else:
+        with pytest.raises(tickets.TicketError, match=r"\$600,000 is the most this put can cost"):
+            tickets.create(*args, book=b)
+
+
+def test_a_bare_index_call_is_stopped_in_the_smsf_only(con):  # noqa: F811
+    call = leg(strike=7500.0, right="C")
+    with pytest.raises(tickets.TicketError, match="the loss has no limit"):
+        tickets.create(con, ON, index_ticket("SMSF", call), SNOW, held("SMSF"))
+    for sold in (call, leg(strike=6000.0)):
+        assert tickets.create(con, ON, index_ticket("MGN", sold), SNOW, held("MGN"))["status"] == "new"
+
+
+def test_a_covered_index_trade_in_the_smsf_needs_no_cash_reading(con):  # noqa: F811
+    fly = [leg(1, 6100.0), leg(-2, 6000.0), leg(1, 5800.0)]
+    assert tickets.create(con, ON, index_ticket("SMSF", *fly), SNOW, held("SMSF"))["status"] == "new"
+    assert cash.opens(index_ticket("MGN", leg())) == [] and cash.opens(index_ticket("SMSF", leg(), closing=True)) == []
+    assert len(cash.opens(index_ticket(" smsf ", leg()))) == 1

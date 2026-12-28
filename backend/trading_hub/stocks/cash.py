@@ -56,10 +56,10 @@ def _old(book: dict, now: datetime | None) -> str | None:
 
 
 def behind(book: dict | None, account: str, legs: list[dict], lots: int = 1, others: list[dict] | None = None, now: datetime | None = None,
-           freed: list[dict] | None = None) -> dict | None:
+           freed: list[dict] | None = None, index: bool = False) -> dict | None:
     """{level: ok | short | unknown, text}, or None when no short put here is left bare. `book`: risk.inputs.current(st).
     `others`: ticket_claims.on_the_way rows for this account. `freed`: held legs a roll closes in the same order, whose cash
-    comes free with it, so only the difference has to be there."""
+    comes free with it, so only the difference has to be there. `index`: cash-settled puts, where the strike is what they can cost at worst."""
     usd_need, n = need(legs, lots)
     back = need(freed or [], lots)[0]
     usd_need -= back
@@ -70,6 +70,8 @@ def behind(book: dict | None, account: str, legs: list[dict], lots: int = 1, oth
     free, cur = m.get("available"), str(m.get("currency") or "").upper()
     rate = 1.0 if cur == "USD" else m.get("rate")
     what = f"${usd_need:,.0f}{' more' if back else ''} buys the shares if {'this put is' if n <= 1 else f'these {n:g} puts are'} assigned"
+    if index:
+        what = f"${usd_need:,.0f} is the most {'this put' if n <= 1 else f'these {n:g} puts'} can cost, with no long put behind"
     margin = "" if smsf.is_smsf(acct) else f" In {acct or 'this account'} it is sold on margin, not secured by cash: IBKR holds only part of that."
     why = ("this is the demo book" if (book or {}).get("demo") else
            f"no Available Funds from IBKR for {acct or 'this account'}" if free is None else
@@ -77,7 +79,7 @@ def behind(book: dict | None, account: str, legs: list[dict], lots: int = 1, oth
     if why:
         return {"level": "unknown", "text": f"{what}. Cash not checked: {why}.{margin}"}
     usd, at = free / rate, (clock.et_and_melbourne(book.get("as_of")) or {}).get("et") or "an unknown time"
-    held = [(o["id"], max(need(o["legs"])[0] - need(o.get("freed") or [])[0], 0.0)) for o in others or [] if not o["closing"] and o["source"] == "stocks"]
+    held = [(o["id"], max(need(o["legs"])[0] - need(o.get("freed") or [])[0], 0.0)) for o in others or [] if not o["closing"] and (o["source"] == "stocks" or smsf.is_smsf(acct))]
     held = [(i, x) for i, x in held if x]
     taken = sum(x for _, x in held)
     less = f", ${taken:,.0f} of it already behind ticket{'s' if len(held) > 1 else ''} {', '.join(f'#{i}' for i, _ in held)}" if held else ""
@@ -93,8 +95,8 @@ def problem(account: str, c: dict | None) -> str | None:
 
 
 def opens(body: dict) -> list[dict]:
-    """The legs a new Stocks ticket opens, or [] for a close or an index ticket (cash-settled: no shares to buy)."""
-    if body.get("source") != "stocks" or body.get("closing") is True:
+    """The legs a new ticket opens whose bare short puts need cash: a Stocks ticket's, and an index one's in the SMSF (BUG-160). [] for a close."""
+    if body.get("closing") is True or not (body.get("source") == "stocks" or smsf.is_smsf(body.get("account"))):
         return []
     return legs_of(body.get("combos"))
 

@@ -42,6 +42,10 @@ Any day in an uptrend held 4 days: +0.15%, 57% up. Both halves: 2000-12 PF 6.3, 
 | 2003-13 / 2014-26 | 68 / 72 | 77 / 75% | +14.5 / +13.3% | 3.19 / 2.59 | 2.15 / 2.26 |
 | 2022-26 only | 29 | 76% | +11.0% | 2.02 | 1.35 |
 
+**Checked again 28 Dec 2026 on bars adjusted for dividends** (`research/outside_bt`, IWM's volatility from VIX): the ETF result holds, the
+spread's profit factor goes from 3.01 to 2.57 over all years and from 1.97 to **1.42 since 2022**. The table above uses bars that are not adjusted, so
+their recent years are too kind.
+
 The 50-day filter drops 29 trades, mostly dips taken while the trend was rolling over (2011 turned from −10% to +8%
 a trade, 2022 from −23% to −6%). 2018 and 2023 still lost. Worst trades still lose most of the debit (QQQ Feb 2025
 −91%, IWM Oct 2018 −82%).
