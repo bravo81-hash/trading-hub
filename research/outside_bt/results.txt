@@ -1,0 +1,181 @@
+== vol_managed
+full | 07-16 | 17-26
+SPY                                           10.64 vol 19.6 sh 0.54 dd -55.2 |   6.88 vol 20.8 sh 0.40 dd -55.2 |  14.55 vol 18.2 sh 0.71 dd -33.7
+cash cagr 1.4709441340899687
+S1A                                            9.42 vol 12.7 sh 0.66 dd -32.3 |   6.96 vol 12.8 sh 0.55 dd -32.3 |  11.95 vol 12.6 sh 0.77 dd -18.0
+S1A 2x cost                                    9.34 vol 12.7 sh 0.65 dd -32.5 |   6.88 vol 12.8 sh 0.54 dd -32.5 |  11.87 vol 12.6 sh 0.77 dd -18.1
+S1A one day late                               9.42 vol 12.7 sh 0.66 dd -32.2 |   6.90 vol 12.8 sh 0.54 dd -32.2 |  12.00 vol 12.6 sh 0.77 dd -17.0
+  avg w 0.84 beta 0.69 alpha +1.39%/yr t=1.24 yr>=17 beta 0.74 alpha +0.48%/yr t=0.52
+  constant 0.84 SPY + cash                     9.40 vol 16.5 sh 0.54 dd -48.2 |   6.15 vol 17.5 sh 0.40 dd -48.2 |  12.77 vol 15.3 sh 0.71 dd -28.9
+  constant 0.65 SPY (same vol)                 7.80 vol 12.7 sh 0.54 dd -38.7 |   5.13 vol 13.5 sh 0.40 dd -38.7 |  10.54 vol 11.8 sh 0.71 dd -22.9
+   2008 -20.4   2020 9.9   2022 -14.3   2018-02-09 -7.2   2020-03-23 -16.6
+S1B                                           11.03 vol 16.2 sh 0.64 dd -37.7 |   7.39 vol 16.3 sh 0.48 dd -37.7 |  14.82 vol 16.1 sh 0.79 dd -19.8
+S1B 2x cost                                   10.81 vol 16.2 sh 0.62 dd -37.9 |   7.17 vol 16.3 sh 0.47 dd -37.9 |  14.60 vol 16.1 sh 0.78 dd -19.9
+S1B one day late                              10.86 vol 16.4 sh 0.62 dd -37.7 |   7.47 vol 16.4 sh 0.49 dd -37.7 |  14.37 vol 16.3 sh 0.76 dd -20.1
+  avg w 1.125 beta 0.86 alpha +1.62%/yr t=1.01 yr>=17 beta 0.92 alpha +1.22%/yr t=0.79
+  constant 1.13 SPY + cash                    11.33 vol 22.0 sh 0.53 dd -60.3 |   7.16 vol 23.4 sh 0.39 dd -60.3 |  15.68 vol 20.5 sh 0.70 dd -37.3
+  constant 0.83 SPY (same vol)                 9.30 vol 16.2 sh 0.54 dd -47.6 |   6.09 vol 17.2 sh 0.40 dd -47.6 |  12.62 vol 15.1 sh 0.71 dd -28.5
+   2008 -23.7   2020 14.3   2022 -15.7   2018-02-09 -9.8   2020-03-23 -19.3
+200d on/off 1% band                            7.74 vol 11.8 sh 0.57 dd -21.4 |   5.64 vol 11.4 sh 0.49 dd -18.4 |   9.89 vol 12.2 sh 0.64 dd -21.4
+200d, half out when below                      9.51 vol 14.2 sh 0.61 dd -35.5 |   6.66 vol 14.4 sh 0.48 dd -35.5 |  12.45 vol 14.0 sh 0.74 dd -24.7
+--- before the test window: never seen by Gemini
+S&P TR                                        11.91 vol 15.7 sh 0.53 dd -47.4 |  19.31 vol 14.0 sh 0.97 dd -19.2 |   1.13 vol 17.9 sh-0.01 dd -47.4
+S1A                                           10.14 vol 12.4 sh 0.51 dd -42.2 |  16.80 vol 12.0 sh 0.94 dd -16.0 |   0.37 vol 12.9 sh-0.13 dd -42.2
+   beta 0.81 alpha -0.40%/yr t=-0.59
+  constant 0.88                               11.14 vol 13.9 sh 0.53 dd -42.6 |  17.70 vol 12.4 sh 0.97 dd -17.1 |   1.50 vol 15.9 sh-0.01 dd -42.6
+S1B                                           11.15 vol 15.9 sh 0.48 dd -50.9 |  19.54 vol 15.8 sh 0.89 dd -19.5 |  -0.94 vol 16.1 sh-0.15 dd -50.9
+   beta 1.04 alpha -0.81%/yr t=-0.80
+  constant 1.18                               13.06 vol 18.5 sh 0.53 dd -54.6 |  21.84 vol 16.6 sh 0.97 dd -22.6 |   0.46 vol 21.2 sh-0.01 dd -54.6
+200d on/off                                   11.31 vol 11.7 sh 0.62 dd -15.7 |  16.28 vol 12.5 sh 0.87 dd -13.9 |   3.88 vol 10.5 sh 0.14 dd -13.2
+S&P price only 1962-
+S&P                                            5.16 vol 14.2 sh-0.03 dd -48.2 |   7.42 vol 16.5 sh 0.26 dd -56.8
+S1A                                            5.58 vol 11.5 sh-0.03 dd -36.8 |   6.91 vol 12.1 sh 0.26 dd -43.5
+beta 0.85 alpha +0.06%/yr t=0.15
+S1B                                            3.62 vol 15.3 sh-0.11 dd -47.6 |   6.47 vol 15.8 sh 0.21 dd -52.5
+beta 1.12 alpha -1.04%/yr t=-1.10
+years S1A beats SPY
+4 20
+     2007  2008  2009  2010  2011  2012  2013  2014  2015  2016  2017  2018  2019  2020  2021  2022  2023  2024  2025  2026
+spy   5.1 -36.8  26.4  15.1   1.9  16.0  32.3  13.5   1.2  12.0  21.7  -4.6  31.2  18.3  28.7 -18.2  26.2  24.9  17.7   9.8
+s1a   4.5 -20.4  16.2  16.2  -1.2  12.9  28.7  11.8  -1.1   9.8  21.7  -3.7  23.4   9.9  24.7 -14.3  23.0  22.2  14.0   5.7
+rebalances 217 490
+
+== trend6
+start 2007-01-03 00:00:00
+S2                                             6.41 vol  7.2 sh 0.69 dd  -9.5 |   5.79 vol  7.1 sh 0.75 dd  -8.2 |   7.05 vol  7.3 sh 0.64 dd  -9.5
+S2 one day late                                6.29 vol  7.2 sh 0.68 dd  -9.5 |   5.74 vol  7.2 sh 0.74 dd  -8.2 |   6.84 vol  7.3 sh 0.62 dd  -9.5
+S2 2x                                          6.24 vol  7.2 sh 0.67 dd  -9.5 |   5.62 vol  7.1 sh 0.73 dd  -8.2 |   6.87 vol  7.3 sh 0.62 dd  -9.5
+ vs SPY beta 0.14 alpha +3.54%/yr t=2.84 | avg invested 0.83 {'SPY': 0.175, 'EFA': 0.123, 'IEF': 0.245, 'TLT': 0.099, 'GLD': 0.109, 'DBC': 0.077}
+same 6, inv-vol, no trend                      5.40 vol  7.1 sh 0.57 dd -18.2 |   5.20 vol  6.8 sh 0.69 dd -15.3 |   5.61 vol  7.4 sh 0.45 dd -18.2
+  trend vs no trend beta 0.64 alpha +2.34%/yr t=2.75
+same 6, equal, no trend                        6.03 vol  9.4 sh 0.52 dd -28.1 |   4.40 vol  9.9 sh 0.43 dd -28.1 |   7.70 vol  8.8 sh 0.61 dd -17.5
+same 6, equal, trend                           5.22 vol  6.4 sh 0.60 dd -13.4 |   3.68 vol  6.8 sh 0.49 dd -13.4 |   6.78 vol  6.0 sh 0.73 dd  -8.0
+60/40 SPY/IEF daily                            8.23 vol 11.3 sh 0.63 dd -31.4 |   7.03 vol 11.5 sh 0.60 dd -31.4 |   9.46 vol 11.0 sh 0.66 dd -21.0
+constant 0.37 SPY+cash (same vol)              5.23 vol  7.2 sh 0.54 dd -22.9 |   3.36 vol  7.7 sh 0.40 dd -22.9 |   7.14 vol  6.7 sh 0.71 dd -13.4
+other list in Gemini part 2                    7.04 vol  7.4 sh 0.78 dd  -8.9 |   8.98 vol  7.3 sh 0.89 dd  -7.9
+ lb120 tv0.15                                  6.09 vol  6.2 sh 0.75 dd  -8.5 |   5.98 vol  6.2 sh 0.89 dd  -8.5 |   6.20 vol  6.2 sh 0.62 dd  -8.5
+ lb120 tv0.25                                  7.77 vol  8.2 sh 0.78 dd -12.2 |   7.71 vol  8.4 sh 0.86 dd -12.2 |   7.83 vol  7.9 sh 0.69 dd -11.0
+ lb180 tv0.15                                  5.72 vol  6.1 sh 0.70 dd  -9.2 |   4.95 vol  6.2 sh 0.72 dd  -6.6 |   6.50 vol  6.0 sh 0.69 dd  -9.2
+ lb180 tv0.25                                  6.86 vol  8.0 sh 0.69 dd -12.5 |   6.49 vol  8.2 sh 0.74 dd  -9.3 |   7.23 vol  7.8 sh 0.63 dd -12.5
+ lb252 tv0.15                                  5.81 vol  6.2 sh 0.71 dd -11.0 |   5.58 vol  5.9 sh 0.87 dd  -8.0 |   6.04 vol  6.5 sh 0.57 dd -11.0
+ lb252 tv0.25                                  6.77 vol  8.1 sh 0.67 dd -14.0 |   6.55 vol  7.5 sh 0.82 dd  -9.3 |   6.99 vol  8.6 sh 0.55 dd -14.0
+         2007  2008  2009  2010  2011  2012  2013  2014  2015  2016  2017  2018  2019  2020  2021  2022  2023  2024  2025  2026
+s2       12.5   7.2   1.3  11.0   6.5   5.5   7.4   6.0  -2.6   3.7  13.3  -5.5  15.9   5.4  12.9  -1.7   5.2  10.7  14.8   1.4
+notrend  14.4  -1.7   7.2  15.3  10.8   6.6  -1.8   2.3  -4.6   5.6  11.4  -2.2  14.8   6.0   7.1 -12.0   9.1   7.3  16.4   1.1
+spy       5.1 -36.8  26.4  15.1   1.9  16.0  32.3  13.5   1.2  12.0  21.7  -4.6  31.2  18.3  28.7 -18.2  26.2  24.9  17.7   9.8
+days SPY<-1% 639 mean spy -2.002475186902307 mean s2 -0.26260782447106673 corr -0.030641300918222376 full corr 0.2828283658853057
+12 worst SPY months: mean [-9.72 -0.78]
+2018-02 -5.425129443677923
+cov -4.1910435877697605
+--- before: index funds stand-in (VFINX=S&P TR, VTRIX/VGTSX intl, VFITX, VUSTX, gold fut, commodity index)
+1992-09-01 00:00:00
+5 assets, no gold: trend                       9.40 vol  6.2 sh 0.89 dd  -9.9
+  no trend                                     8.08 vol  5.3 sh 0.81 dd  -7.4
+  S&P                                         10.92 vol 16.0 sh 0.50 dd -47.4
+beta 0.94 alpha +1.57%/yr t=1.45
+--- combos since 2007
+60 S1A/40 S2                                   8.39 vol  9.2 sh 0.77 dd -17.7 |   6.71 vol  8.9 sh 0.71 dd -17.7 |  10.11 vol  9.5 sh 0.82 dd -12.7
+60 SPY/40 S2                                   9.40 vol 12.9 sh 0.65 dd -34.3 |   7.01 vol 13.2 sh 0.54 dd -34.3 |  11.85 vol 12.6 sh 0.77 dd -22.6
+constant 0.47 SPY                              6.17 vol  9.2 sh 0.54 dd -28.8 |   4.03 vol  9.8 sh 0.40 dd -28.8 |   8.37 vol  8.5 sh 0.71 dd -16.9
+rotation top3 of 6 same list                  10.15 vol 11.1 sh 0.80 dd -14.4 |   8.89 vol 11.3 sh 0.76 dd -14.4 |  11.42 vol 10.8 sh 0.83 dd -10.6
+In AUD: SPY                                   11.72 vol 19.4 sh 0.59 dd -41.4 |   7.81 vol 21.3 sh 0.43 dd -41.4 |  15.78 vol 17.3 sh 0.80 dd -25.1
+In AUD: S1A                                   10.49 vol 14.7 sh 0.65 dd -30.8 |   7.89 vol 16.3 sh 0.51 dd -30.8 |  13.15 vol 12.9 sh 0.84 dd -14.6
+In AUD: S2                                     7.45 vol 12.8 sh 0.51 dd -30.5 |   6.71 vol 15.3 sh 0.46 dd -30.5 |   8.20 vol  9.7 sh 0.62 dd -19.9
+
+== trend6_days
+trading day of month, cagr, sharpe, dd, sharpe since 2017
+(0, 6.29, 0.68, -9.3, 0.74)
+(2, 5.97, 0.64, -9.0, 0.53)
+(4, 5.8, 0.62, -9.4, 0.54)
+(6, 6.15, 0.66, -9.3, 0.62)
+(8, 5.81, 0.61, -11.4, 0.5)
+(10, 5.84, 0.61, -12.1, 0.54)
+(12, 6.06, 0.64, -12.2, 0.59)
+(14, 5.4, 0.56, -11.7, 0.49)
+(16, 6.08, 0.65, -9.5, 0.68)
+(18, 6.18, 0.66, -9.3, 0.73)
+(20, 6.18, 0.66, -9.3, 0.73)
+80 SPY 20 cash                                 9.08 vol 15.7 sh 0.54 dd -46.3 |  12.31 vol 14.6 sh 0.71 dd -27.7
+80 SPY 20 S2                                  10.10 vol 16.1 sh 0.59 dd -45.3 |  13.25 vol 15.3 sh 0.73 dd -28.3
+80 SPY 20 IEF                                  9.54 vol 15.3 sh 0.58 dd -44.2 |  12.07 vol 14.5 sh 0.69 dd -26.7
+80 SPY 20 GLD                                 10.84 vol 16.4 sh 0.62 dd -43.9 |  14.49 vol 15.4 sh 0.80 dd -28.2
+hub rule, max 1/6 each                         3.60 vol 12.2 sh 0.23 dd -38.0 |   4.21 vol 11.4 sh 0.37 dd -23.4 |   2.99 vol 12.9 sh 0.11 dd -38.0
+   beta 0.32 alpha -0.33%/yr t=-0.12 corr S2 0.65 [('2008', 1.2), ('2020', 0.9), ('2022', -7.6)]
+hub rule, 1/24 each                            3.32 vol  6.8 sh 0.30 dd -14.4 |   2.84 vol  6.7 sh 0.37 dd -14.4 |   3.81 vol  6.8 sh 0.24 dd -13.2
+   beta 0.15 alpha +0.54%/yr t=0.38 corr S2 0.65 [('2008', 1.0), ('2020', 0.0), ('2022', 1.3)]
+
+== puts_macro
+PUT index (real prices)                        7.14 vol 16.9 sh 0.41 dd -37.1 |   6.10 vol 14.9 sh 0.43 dd -37.1 |   8.18 vol 18.7 sh 0.39 dd -30.0
+beta 0.60 alpha +0.09%/yr t=0.07
+constant 0.86 SPY                              9.60 vol 16.9 sh 0.54 dd -49.3 |   6.27 vol 18.0 sh 0.40 dd -49.3 |  13.05 vol 15.8 sh 0.71 dd -29.7
+PUT 1997-2006                                 10.75 vol 11.3 sh 0.66 dd -31.3
+SPY                                            8.34 vol 18.9 sh 0.34 dd -47.5
+2008 PUT -26.8 SPY -36.8
+2020 PUT 2.1 SPY 18.3
+2022 PUT -7.7 SPY -18.2
+mar20 -28.917191757341243 feb18 -5.823337943790252 dd08-09 {'cagr': 0.4871764123415945, 'vol': 22.661549868426782, 'sh': 0.07579547112638746, 'dd': -37.09405381464376}
+Macro 40w, all as listed                       3.61 vol 12.2 sh 0.23 dd -39.3 |   4.06 vol 11.4 sh 0.36 dd -24.2 |   3.17 vol 13.0 sh 0.12 dd -39.3
+Gemini version (22 ETFs)                       3.94 vol 12.0 sh 0.26 dd -36.7 |   4.20 vol 11.4 sh 0.37 dd -23.6 |   3.69 vol 12.6 sh 0.16 dd -36.7
+ same, inverse vol                             3.62 vol  7.9 sh 0.30 dd -26.6 |   4.27 vol  8.1 sh 0.49 dd -16.9 |   2.97 vol  7.8 sh 0.11 dd -26.6
+ all 24 held, equal                            3.83 vol 13.5 sh 0.24 dd -39.2 |   1.57 vol 15.0 sh 0.14 dd -39.2 |   6.14 vol 11.8 sh 0.36 dd -26.1
+2008 0.6
+2022 -4.2
+mar20 -11.108674681831376
+MF slice live                                  4.36 vol 12.2 sh 0.09 dd -19.2
+SPY same                                      14.38 vol 17.5 sh 0.63 dd -22.1
+corr -0.11893879092901934
+2022 from 2022-03-09 00:00:00 7.668348403095404
+MF v S2 corr 0.1288393953319759
+S2 same dates                                  5.33 vol  7.2 sh 0.21 dd  -8.8
+90/10                                         13.59 vol 15.6 sh 0.64 dd -18.3
+90 SPY/10 cash                                13.45 vol 15.7 sh 0.63 dd -19.9
+90/10 S2                                      13.55 vol 16.1 sh 0.62 dd -20.2
+SPMO since Nov 2015                           16.76 vol 20.9 sh 0.74 dd -30.9
+SPY                                           13.95 vol 17.8 sh 0.70 dd -33.7
+beta 1.00 alpha +2.87%/yr t=1.06
+
+== dips_cash
+dips capped+Tbill                              4.76 vol  4.9 sh 0.68 dd  -6.2 |   4.36 vol  4.4 sh 0.87 dd  -5.1 |   5.17 vol  5.4 sh 0.53 dd  -6.2
+  avg invested 0.095 max 1.0 days>100% 0 beta 0.06 alpha +2.63%/yr t=3.29 | since 2017 beta 0.09 alpha +1.61%/yr t=1.28
+dips uncapped+Tbill, margin charged            4.96 vol  5.0 sh 0.70 dd  -6.4 |   4.47 vol  4.4 sh 0.88 dd  -5.1 |   5.46 vol  5.5 sh 0.56 dd  -6.4
+  avg invested 0.097 max 1.2 days>100% 31 beta 0.06 alpha +2.83%/yr t=3.52 | since 2017 beta 0.09 alpha +1.90%/yr t=1.51
+dips uncapped, 0% cash                         3.61 vol  5.0 sh 0.44 dd  -7.3 |   3.95 vol  4.5 sh 0.77 dd  -5.1 |   3.26 vol  5.5 sh 0.18 dd  -7.3
+  avg invested 0.097 max 1.2 days>100% 31 beta 0.06 alpha +1.53%/yr t=1.71 | since 2017 beta 0.09 alpha -0.19%/yr t=-0.14
+half size, capped                              3.22 vol  2.5 sh 0.70 dd  -3.0 |   2.51 vol  2.2 sh 0.88 dd  -2.5 |   3.94 vol  2.7 sh 0.56 dd  -3.0
+  avg invested 0.048 max 0.61 days>100% 0 beta 0.03 alpha +1.41%/yr t=3.53 | since 2017 beta 0.05 alpha +0.96%/yr t=1.52
+[('2008', 0.6), ('2022', 1.7)] -2.9102083973139403
+
+== w_bounce
+raw same close 2000+ spread n= 146  win  76.0%  avg +14.71%  median +17.74%  PF  3.01 | ETF n= 146  win  82.9%  avg  +1.17%  median  +1.34%  PF  5.50
+raw same close 2014+ spread n=  72  win  75.0%  avg +13.27%  median +17.36%  PF  2.63 | ETF n=  72  win  80.6%  avg  +1.05%  median  +1.20%  PF  4.15
+raw same close 2022+ spread n=  29  win  75.9%  avg +10.54%  median +17.28%  PF  1.97 | ETF n=  29  win  79.3%  avg  +0.85%  median  +1.48%  PF  2.67
+raw next open  2000+ spread n= 146  win  74.0%  avg +13.08%  median +17.01%  PF  2.64 | ETF n= 146  win  78.8%  avg  +1.04%  median  +1.19%  PF  4.73
+raw next open  2014+ spread n=  72  win  75.0%  avg +14.20%  median +24.91%  PF  2.66 | ETF n=  72  win  76.4%  avg  +1.06%  median  +1.20%  PF  4.13
+raw next open  2022+ spread n=  29  win  72.4%  avg +10.95%  median +24.91%  PF  1.99 | ETF n=  29  win  72.4%  avg  +0.73%  median  +1.38%  PF  2.41
+adj same close 2000+ spread n= 151  win  75.5%  avg +12.94%  median +17.13%  PF  2.57 | ETF n= 151  win  83.4%  avg  +1.16%  median  +1.34%  PF  4.93
+adj same close 2014+ spread n=  77  win  77.9%  avg +13.01%  median +17.41%  PF  2.44 | ETF n=  77  win  81.8%  avg  +1.07%  median  +1.34%  PF  3.70
+adj same close 2022+ spread n=  31  win  71.0%  avg  +5.91%  median +17.13%  PF  1.42 | ETF n=  31  win  74.2%  avg  +0.57%  median  +1.42%  PF  1.81
+adj next open  2000+ spread n= 151  win  70.2%  avg +11.00%  median +15.61%  PF  2.20 | ETF n= 151  win  77.5%  avg  +1.01%  median  +1.19%  PF  4.12
+adj next open  2014+ spread n=  77  win  74.0%  avg +13.13%  median +25.10%  PF  2.32 | ETF n=  77  win  76.6%  avg  +1.02%  median  +1.20%  PF  3.44
+adj next open  2022+ spread n=  31  win  67.7%  avg  +6.09%  median +17.06%  PF  1.42 | ETF n=  31  win  67.7%  avg  +0.43%  median  +1.35%  PF  1.59
+
+== z_SPX_45
+SPX 45 F=S cost x1.0 846 all 0.13 2018+ -0.66 2022+ -0.04 | gated n524 1.21 (-0.39..2.53) 2018+ 0.59 2022+ 1.22
+SPX 45 forward cost x1.0 846 all 0.24 2018+ -0.61 2022+ -0.14 | gated n524 1.34 (-0.35..2.70) 2018+ 0.53 2022+ 0.88
+SPX 45 forward+smile on forward cost x1.0 846 all 0.24 2018+ -0.53 2022+ -0.00 | gated n524 1.35 (-0.33..2.79) 2018+ 0.58 2022+ 0.95
+
+== z_RUT_60
+RUT 60 F=S cost x1.0 843 all 0.37 2018+ -0.57 2022+ 0.69 | gated n521 1.57 (0.00..2.84) 2018+ 1.14 2022+ 2.61
+RUT 60 forward cost x1.0 843 all 0.39 2018+ -0.67 2022+ 0.57 | gated n521 1.54 (-0.01..2.85) 2018+ 0.87 2022+ 2.26
+RUT 60 forward+smile on forward cost x1.0 843 all 0.35 2018+ -0.68 2022+ 0.51 | gated n521 1.51 (-0.02..2.80) 2018+ 0.88 2022+ 2.29
+
+== z_SPX_45_2
+SPX 45 F=S cost x2.0 846 all -1.57 2018+ -2.45 2022+ -1.56 | gated n524 -0.54 (-2.04..0.79) 2018+ -1.37 2022+ -0.96
+SPX 45 forward cost x2.0 846 all -1.63 2018+ -2.76 2022+ -1.95 | gated n524 -0.56 (-2.29..0.86) 2018+ -1.67 2022+ -0.99
+SPX 45 forward+smile on forward cost x2.0 846 all -1.62 2018+ -2.56 2022+ -1.55 | gated n524 -0.62 (-2.19..0.79) 2018+ -1.54 2022+ -0.68
+
+== z_RUT_60_2
+RUT 60 F=S cost x2.0 843 all -0.69 2018+ -1.62 2022+ -0.14 | gated n521 0.45 (-1.16..1.75) 2018+ -0.14 2022+ 1.17
+RUT 60 forward cost x2.0 843 all -0.69 2018+ -1.71 2022+ -0.29 | gated n521 0.55 (-1.01..1.87) 2018+ -0.02 2022+ 1.42
+RUT 60 forward+smile on forward cost x2.0 843 all -0.60 2018+ -1.53 2022+ -0.05 | gated n521 0.67 (-0.87..1.95) 2018+ 0.22 2022+ 1.78
+
