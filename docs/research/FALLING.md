@@ -27,5 +27,5 @@ year since 2006, all of it from 2008 and 2020. A VIX stand-in for 1990 to 2006 l
   strike and had no 1% band around the average. The hub shows whole XSP strikes any day, and can't see whether XSP lists the date: check in TWS.
 - **No counts on old data**: an account or position reading that is old or has no time, a fund close more than a session old, or unknown free
   cash in the SMSF gives a reason instead of a number. The phone checks the age again when it is opened.
-- Not covered: nothing adds up the risk of the slice, the spread, a MES short and the dips together.
+- The slice, the spread, a MES short and the dips are added up as one risk on Book → Limits → Risk budget (C24, 28 Dec 2026).
 - Nothing here places or stages an order.

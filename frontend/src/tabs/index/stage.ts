@@ -1,6 +1,8 @@
 // The plain logic behind Send to Stage: limits, when Send is allowed, and how legs split into combos. No React here, so
 // `npm test` can run it (tests/stage.test.ts).
 
+import type { Impact } from "./bookImpact";
+
 export type Leg = { qty: number; right: string; strike: number; expiry: string; tradingClass?: string; mid?: number | null };
 export type Combo = { name: string; legs: Leg[] };
 type Quote = { bid?: number | null; ask?: number | null; mid?: number | null };
@@ -16,6 +18,7 @@ export type StageCheck = {
   fits?: { key: string; name: string; limit: number | null; trial: number | null; base: number[] | null; lot: number[] | null; how: string | null; why: string | null }[];
   /** What one lot can lose by its own legs, each order on its own, in US$: `open` when nothing caps it, `usd` null when a leg has no price. */
   worst?: { usd: number | null; open: boolean; orders: number } | null;
+  impact?: Impact | null;   // the whole book before this order and what one lot adds
   room?: { name: string; used: number | null; cap: number; waiting?: number[] }[];   // your worst-case caps, % of NAV: open now plus the tickets in `waiting`
 };
 /** One line of the list beside Send. `info`: a fact to weigh, no rule behind it. */

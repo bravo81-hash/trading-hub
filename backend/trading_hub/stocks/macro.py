@@ -12,8 +12,9 @@ What the research found (research/macro_bt, 5 Dec 2026):
 - Macro drivers (dollar, real yields, copper/gold, gold/silver, 10-year yield) did not separate good trades from bad
   ones in both halves. They are context only and never set size or exits, the same finding as the stock exits work.
 
-So a support pullback is a small starter that earns full size only when the trend rule turns on. Size comes from
-dollars at the stop and from how much the position adds to what the book already holds.
+So a fall into long-term support is no reason to buy: the hub waits for the trend rule. Until 28 Dec 2026 it offered a one-third
+"starter" there; Bhavik had it removed, because it lost to the rule beside it. Size comes from dollars at the stop and from how
+much the position adds to what the book already holds.
 """
 from __future__ import annotations
 
@@ -102,8 +103,10 @@ INDEX_SECTOR = {"SPY": "US index (S&P 500)", "IWM": "US index (Russell 2000)", "
 def needed(positions: dict | None = None) -> list[str]:
     """Every ticker the Macro view reads (refresh downloads these), plus held shares listed outside the US."""
     held = {y[0] for leg in (positions or {}).get("legs") or [] if (y := yahoo_symbol(leg)) and y[1] != "USD"}
-    from .falling import FUNDS   # it imports this module
-    return sorted(set(UNIVERSE) | set(DRIVER_SYMBOLS) | set(SECTORS) | set(FUNDS) | held)
+    from .falling import FUNDS   # they import this module
+    from .trend6 import BILL
+    from .trend6 import FUNDS as SIX
+    return sorted(set(UNIVERSE) | set(DRIVER_SYMBOLS) | set(SECTORS) | set(FUNDS) | set(SIX) | {BILL} | held)
 
 
 def yahoo_symbol(leg: dict) -> tuple[str, str] | None:
@@ -127,20 +130,12 @@ RULES = {
                       "No target: the few long trends pay for the many small stops.",
               "evidence": "24 macro ETFs 2006-26: +2.3% a trade (2006-15 +2.9%, 2016-26 +1.9%), 28% winners, worst 5% −7.6%, "
                           "13 weeks average. Better than buying any week (+0.10% vs +0.18% a week held) with a third of the tail."},
-    "support": {"tag": "judgement", "title": "Long-term support pullback",
-                "rule": "Price falls 15%+ from its 52-week high into the 200-week average or a prior major low and closes the week "
-                        "strongly. A starter only: one third of full size. Stop under the signal week's low − ¼ ATR. Take half "
-                        "at the 50-week; trail the rest on a weekly close below the 20-week. Build to full size only when the "
-                        "trend rule turns on. Never add below the 20-week.",
-                "evidence": "Tested and found NO edge: macro ETFs −0.8% a 26-week hold (any week +2.6%), win 27%; stocks and sector "
-                            "ETFs also lagged buying any week. The stop under the signal low cut the worst 5% from −17% to −13%. "
-                            "So it is a small, defined-risk bet on a turn, not a setup with an edge."},
     "drivers": {"tag": "judgement", "title": "Macro drivers",
                 "rule": "Context only. They explain the move and tell you what to watch; they never set size, entries or exits.",
                 "evidence": "Driver agreement did not separate winning trades from losing ones in both halves (trend trades: "
-                            "+5.3% vs +1.3% in 2006-15, +1.0% vs +1.4% in 2016-26). Support trades did better with drivers against."},
+                            "+5.3% vs +1.3% in 2006-15, +1.0% vs +1.4% in 2016-26)."},
     "size": {"tag": "judgement", "title": "Size and diversification",
-             "rule": "Risk 0.5-1% of the account at the stop on a full position (starter: a third). Count correlated names as one "
+             "rule": "Risk 0.5-1% of the account at the stop on a full position. Count correlated names as one "
                      "bet: gold + silver + miners share one budget. Prefer what the book lacks: correlation to the book under 0.3.",
              "evidence": "Same dollars-at-stop sizing as the stock and A14 plans."},
 }
@@ -180,15 +175,6 @@ def weekly(df: pd.DataFrame | None) -> pd.DataFrame | None:
     return w
 
 
-def _support_at(w: pd.DataFrame, i: int) -> float | None:
-    """The long-term support the week tested, or None. Same test as the research."""
-    a, lo, cl = w.atr.iloc[i], w.Low.iloc[i], w.Close.iloc[i]
-    if not (a > 0) or cl > w.hi52.iloc[i] * 0.85:
-        return None
-    hits = [s for s in (w.ma200.iloc[i], w.low_prior.iloc[i]) if _f(s) is not None and lo <= s + 0.5 * a and cl >= s - 0.25 * a]
-    return max(hits) if hits else None
-
-
 def ticker_state(ticker: str, df: pd.DataFrame | None) -> dict:
     """Where one macro ETF stands on the weekly rules, with plan levels. Missing bars stay missing."""
     name, group = UNIVERSE.get(ticker, (ticker, None))
@@ -213,19 +199,8 @@ def ticker_state(ticker: str, df: pd.DataFrame | None) -> dict:
         while k >= 0 and _f(done.Close.iloc[k]) and done.ma40.iloc[k] == done.ma40.iloc[k] and done.Close.iloc[k] > done.ma40.iloc[k]:
             weeks_on += 1
             k -= 1
-    # support test in the last two completed weeks, with the strong close the setup needs
-    sup = sig = None
-    for k in (i, i - 1):
-        s = _support_at(done, k) if k > 0 else None
-        if s is not None:
-            rng = done.High.iloc[k] - done.Low.iloc[k]
-            strong = rng > 0 and (done.Close.iloc[k] - done.Low.iloc[k]) / rng >= 0.6 and done.Close.iloc[k] > done.Close.iloc[k - 1]
-            sup, sig = s, {"week": str(done.index[k].date()), "low": _r(done.Low.iloc[k]), "strong_close": bool(strong)}
-            break
     if trend_on:
         status, label = "trend", f"Trend on · {weeks_on} wk"
-    elif sup is not None:
-        status, label = "support", "At support" + (" · strong close" if sig["strong_close"] else " · no strong close yet")
     elif down:
         status, label = "down", "Downtrend"
     else:
@@ -235,18 +210,11 @@ def ticker_state(ticker: str, df: pd.DataFrame | None) -> dict:
         risk = close - m40
         plan = {"kind": "trend", "tag": "tested", "exit": _r(m40), "exit_basis": "weekly close below the 40-week",
                 "risk_pct": _r(100 * risk / close, 1), "per_1k": int(1000 / risk) if risk > 0 else None}
-    elif status == "support" and atr:
-        stop = min(sig["low"], sup) - 0.25 * atr
-        risk = close - stop
-        plan = {"kind": "support", "tag": "judgement", "stop": _r(stop), "stop_basis": "signal week's low − ¼ ATR (intraday)",
-                "half_at": _r(m50), "half_basis": "the 50-week average", "trail_basis": "then a weekly close below the 20-week",
-                "full_size_when": _r(m40), "full_basis": "a weekly close above the 40-week while it rises",
-                "risk_pct": _r(100 * risk / close, 1), "per_1k": int(1000 / risk) if risk > 0 else None, "size": "starter: one third"}
     hist = w.iloc[-160:]
     return {**base, "status": status, "label": label, "date": str(done.index[i].date()), "partial_week": partial,
             "close": _r(close), "last": _r(w.Close.iloc[-1]), "atr": _r(atr),
             "ma20": _r(r.ma20), "ma40": _r(m40), "ma50": _r(m50), "ma200": _r(r.ma200), "rising40": rising40, "downtrend": down,
-            "support": _r(sup), "signal": sig, "prior_low": _r(r.low_prior), "off_high_pct": _r(100 * (close / r.hi52 - 1), 1),
+            "prior_low": _r(r.low_prior), "off_high_pct": _r(100 * (close / r.hi52 - 1), 1),
             "to_ma40_pct": _r(100 * (close / m40 - 1), 1) if m40 else None, "plan": plan,
             "chart": {"t": [str(x.date()) for x in hist.index], "c": [_r(x) for x in hist.Close],
                       "ma20": [_r(x) for x in hist.ma20], "ma40": [_r(x) for x in hist.ma40], "ma200": [_r(x) for x in hist.ma200]}}

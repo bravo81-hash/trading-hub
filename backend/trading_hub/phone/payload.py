@@ -18,7 +18,7 @@ SCHEMA = 1
 PATHS = ["shell", "freshness", "pnl", "risk", "risk/trades", "risk/plans", "risk/book", "risk/book?days=7", "risk/capital",
          "decision",
          "session/check", "desk/heads", "market/regime", "market/term", "market/smile?symbol=SPX", "market/smile?symbol=RUT", "market/readiness", "market/expected",
-         "index/pick", "stocks/held-plans", "stocks/bounce?live=false", "stocks/falling", "stocks/ideas", "review/journal", "review/scoreboard", "alerts/tradingview",
+         "index/pick", "stocks/held-plans", "stocks/bounce?live=false", "stocks/falling", "stocks/trend-funds", "stocks/ideas", "review/journal", "review/scoreboard", "alerts/tradingview",
          "market/breadth", "market/cross-asset", "strategies", "review/evidence", "stocks/leaders",
          "plan", "plan/odds", "story/open", "ahead", "exits", "own-alerts", "risk/stress", "risk/stress/past", "risk/exposure", "risk/outcomes", "risk/outcomes?span=month", "risk/hedges", "story/closing", "risk/limits"]
 SLOW = {"review/journal", "review/scoreboard", "stocks/ideas", "market/term", "market/smile?symbol=SPX", "market/smile?symbol=RUT", "market/expected", "market/breadth",
@@ -583,19 +583,30 @@ def _falling(raw):
             "put": {**pick(p, "state", "why"), "plan": p.get("plan"), "accounts": [pick(a, "name", "n", "usd", "why") for a in p.get("accounts") or []], "test": p.get("test")}}
 
 
+def _fund_trend(raw):
+    """The six-fund monthly trend (stocks/trend6.py), to look at only."""
+    x = ok(raw, "stocks/trend-funds")
+    if not x.get("decided"):
+        return None
+    return {**pick(x, "status", "why", "decided", "trade_on", "next", "cash_pct", "months", "test"), "cfg": pick(x.get("cfg"), "fund_pct"), "book": pick(x.get("book"), "as_of", "old"),
+            "rows": [pick(r, "ticker", "say", "on", "ret_pct", "hurdle_pct", "vol_pct", "weight_pct", "as_of") for r in x.get("rows") or []],
+            "accounts": [pick(a, "name", "target_usd", "rows", "need_usd", "why") for a in x.get("accounts") or []]}
+
+
 def _limits(raw):
     """His limits, the ones he is trying, and what each open trade adds: the phone does the same sums as the PC's Limits page."""
     x = ok(raw, "risk/limits")
     c = x.get("config") or {}
     return {**pick(c, "values", "move"), "trial": (c.get("trial") or {}).get("values"), "pending": [pick(p, "key", "new", "effective") for p in c.get("pending") or []],
             "accounts": [pick(a, "label", "checked", "reason", "left_out", "nav_usd", "alerts") for a in x.get("accounts") or []],
-            "each": [pick(e, "id", "name", "account", "underlying", "strategy", "margin", "bad", "bad_how", "open_ended", "worst", "moves", "guessed") for e in x.get("each") or []]}
+            "each": [pick(e, "id", "name", "account", "underlying", "strategy", "margin", "bad", "bad_how", "open_ended", "worst", "moves", "guessed") for e in x.get("each") or []],
+            "budget": [pick(e, "id", "name", "account", "sleeve", "usd", "how") for e in x.get("budget") or []]}
 
 
 SECTIONS = {"own_alerts": _own_alerts, "outcomes": _outcomes, "hedges": _hedges, "closing": _closing, "stress": _stress, "exposure": _exposure, "limits": _limits, "hub": _hub, "freshness": _freshness, "pnl": _pnl, "risk": _risk, "book": _book, "capital": _capital,
             "decision": _decision, "session": _session, "heads": _heads, "market": _market, "index": _index,
             "stocks": _stocks, "review": _review, "alerts": _alerts, "breadth": _breadth, "cross": _cross,
-            "strategies": _strategies, "leaders": _leaders, "evidence": _evidence, "dips": _dips, "falling": _falling}
+            "strategies": _strategies, "leaders": _leaders, "evidence": _evidence, "dips": _dips, "falling": _falling, "fund_trend": _fund_trend}
 
 
 def shape(raw: dict, inbox: list[dict] | None = None) -> dict:

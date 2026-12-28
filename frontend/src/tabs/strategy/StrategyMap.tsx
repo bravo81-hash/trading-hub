@@ -108,9 +108,9 @@ function StocksMap() {
 const X0 = 0.7, X1 = 1.05, Y0 = 0.8, Y1 = 1.1;
 // 7 Dec 2026: every index structure, rated by the hub's own rules (board gates + FLY conditions + FLY's Rule-card verdict)
 const ORDER = ["call_cal", "put_cal", "fly", "put_bwb", "f49", "a14"];
-const ST_COL: Record<string, string> = { fit: "var(--green)", wait: "var(--amber)", skip: "var(--dim)", missing: "var(--dim)", locked: "var(--dim)" };
+const ST_COL: Record<string, string> = { fit: "var(--green)", wait: "var(--amber)", skip: "var(--dim)", missing: "var(--dim)", locked: "var(--dim)", watch: "var(--dim)" };
 const ENG_COL: Record<string, string> = { ok: "var(--green)", wait: "var(--amber)", skip: "var(--red-text)", missing: "var(--dim)" };
-const ST_WORD: Record<string, string> = { fit: "fits now", wait: "wait", skip: "skip", missing: "data missing", locked: "SMSF lock" };
+const ST_WORD: Record<string, string> = { fit: "fits now", wait: "wait", skip: "skip", missing: "data missing", locked: "SMSF lock", watch: "watch only" };
 
 /** Opens the Rule card for a structure (Index > Rule cards, preset to that card). */
 export function openRuleCard(fam: string) {

@@ -20,8 +20,8 @@ import { Foot, useToday, type Q } from "./ctx";
 import { inTws, newAt, openingTicket, ticketAt } from "./list";
 
 const STATE: Record<string, { tone: Tone; label: string }> = {
-  pass: { tone: "g", label: "PASS" }, wait: { tone: "a", label: "WAIT" }, fail: { tone: "r", label: "FAIL" }, none: { tone: "n", label: "NONE" } };
-const ORDER: Record<string, number> = { pass: 0, wait: 1, fail: 2, none: 3 };
+  pass: { tone: "g", label: "PASS" }, wait: { tone: "a", label: "WAIT" }, fail: { tone: "r", label: "FAIL" }, none: { tone: "n", label: "NONE" }, watch: { tone: "n", label: "WATCH ONLY" } };
+const ORDER: Record<string, number> = { pass: 0, wait: 1, fail: 2, watch: 3, none: 4 };
 const usd0 = (x: number | null | undefined) => (x == null || !Number.isFinite(x) ? "—" : `$${num(Math.abs(x), 0)}`);
 const MON = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 const exp = (e: string) => (e && e.length >= 8 ? `${MON[+e.slice(4, 6) - 1]}${e.slice(6, 8)}'${e.slice(2, 4)}` : e);
@@ -152,7 +152,7 @@ function Detail({ c, account, staging, logged }: { c: J; account: string; stagin
         <Stamp r={r} />
         <span className="muted">score <b style={{ color: "var(--text)" }}>{r.stale ? "—" : r.score}</b> <Tag kind="heuristic" /></span>
         <Pill tone={s.tone}><span style={{ fontSize: 13 }}>{s.label}{c.size && c.state === "pass" ? ` · ${String(c.size).toUpperCase()}` : ""}</span></Pill>
-        {c.state !== "pass" && <div className={c.state === "fail" ? "dn" : "wa"} style={{ flexBasis: "100%" }}>{c.why}</div>}
+        {c.state !== "pass" && <div className={c.state === "fail" ? "dn" : c.state === "watch" ? "muted" : "wa"} style={{ flexBasis: "100%" }}>{c.why}</div>}
         {c.warn && <div className="wa" style={{ flexBasis: "100%" }}><b>Wait after a scare?</b> {c.warn} It only warns.</div>}
       </div>
       <div className="panel" style={{ display: "flex", flexDirection: "column", minHeight: 0, overflow: "hidden" }}>

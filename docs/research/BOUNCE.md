@@ -24,7 +24,8 @@ Daily bars, decided after 15:30 ET on the forming bar (the hub reads it from TWS
 | One at a time | One trade per ETF. A repeat signal while it is open is not an add. |
 | Size | Debit = 3% of NAV (`stocks.bounce.risk_pct`). ETFs firing together split one trade's budget. |
 
-Gemini's "loose" entry (%B < 0.10 and RSI(2) < 15 **or** %K(5, 3) < 20) is shown as "loose only" for reference.
+Gemini's "loose" entry (%B < 0.10 and RSI(2) < 15 **or** %K(5, 3) < 20) was shown as "loose only" for reference until 28 Dec 2026. Bhavik had
+the note removed: about twice the trades, a lower profit factor, and nothing to do on it.
 
 ## 2. Results (TradingView daily bars 2000-2026, entry and exit at the close)
 

@@ -681,6 +681,17 @@ def get_falling() -> dict:
                                      st.extras.get("positions"), cfg=S.get("falling"), max_age=age))
 
 
+@router.get("/trend-funds")
+def get_trend_funds() -> dict:
+    """G33: the six-fund monthly trend rule: this month's mix, the last thirteen, and what a slice would hold in each account. Advice only."""
+    from trading_hub.core import freshness
+    from trading_hub.index.service import store_of
+    from trading_hub.stocks import trend6
+    st, S, _pos, _box = _ctx()
+    age = getattr(freshness.sources().get("ibkr_risk"), "max_age", None) or timedelta(minutes=10)
+    return SV.jsonable(trend6.build(_macro_getter(S, store_of(st)), st.extras.get("risk"), st.extras.get("positions"), cfg=S.get("trend_funds"), max_age=age))
+
+
 # ------------------------------------------------------------------ leaders (docs/research/MULTIBAGGERS.md)
 _leaders_busy = asyncio.Lock()
 

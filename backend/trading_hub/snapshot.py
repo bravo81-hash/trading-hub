@@ -163,7 +163,7 @@ def _fill(st, snap: Snapshot, store, blob, V: dict, now: datetime) -> Snapshot:
     scare = board.scare_gate(store, V)
     snap.gates = {"ts": ts, "soft": soft, "front": front, "scare": scare}
     ok_rd = rd if isinstance(rd, dict) and not rd.get("missing") else None
-    fams = C.families(ok_rd, ts, soft, front, C.paused(st.settings))
+    fams = C.families(ok_rd, ts, soft, front, C.paused(st.settings), C.watched(st.settings))
     # said beside F49's size, never part of it
     fams = [{**f, "warn": scare["text"]} if f["family"] == "f49" and scare["warn"] else f for f in fams]
     snap.families = [f for f in fams if not f.get("paused")]
@@ -392,6 +392,10 @@ def _family_warning(fam: dict | None, symbol: str) -> dict | None:
         return {"level": "unknown", "text": "The hub has no verdict for this strategy, so this trade was not checked against one."}
     row = {**fam, **((fam.get("by_sym") or {}).get("SPX" if symbol == "SPXW" else "RUT" if symbol == "RUTW" else symbol) or {})}
     what = f"{fam.get('label')} on {symbol}"
+    if fam.get("watch"):
+        if fam.get("would") == C.STAND_ASIDE:
+            return {"level": "stand_aside", "text": f"{fam['why']}. Today it is Stand aside as well: {fam.get('gates_why')}."}
+        return {"level": "caution", "text": f"{fam['why']}." + (f" {fam['warn']}" if fam.get("warn") else "")}
     if row.get("size") == C.STAND_ASIDE:
         return {"level": "stand_aside", "text": f"The hub says Stand aside for {what}: {row.get('why')}."}
     if not row.get("size") or row.get("state") == C.MISSING:

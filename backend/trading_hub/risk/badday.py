@@ -31,11 +31,16 @@ def _bare_put(t: dict) -> dict | None:
     return legs[0] if len(legs) == 1 and legs[0]["right"] == "P" and legs[0]["qty"] < 0 and t.get("underlying") not in M.AM_ROOTS else None
 
 
+def share_of(strat: str | None, a14_share: float | None = None) -> float | None:
+    """The part of its margin (or of what it can lose) a card loses when it goes badly; None for a trade without one."""
+    return (a14_share or A14_BAD) / 100 if strat == "A14" else PAST_STOP * -CARDS[strat]["stop"] / 100 if CARDS.get(strat or "", {}).get("stop") else None
+
+
 def bad_result(t: dict, a14_share: float | None = None) -> tuple[float | None, str]:
     """(US$ lost when this trade goes badly, how that was worked out). None when it can't be known; inf when nothing caps it."""
     w, m, strat = id_worst(t), t.get("margin"), t.get("strategy")
     most = None if w is None else -min(w, 0.0)
-    share = (a14_share or A14_BAD) / 100 if strat == "A14" else PAST_STOP * -CARDS[strat]["stop"] / 100 if CARDS.get(strat or "", {}).get("stop") else None
+    share = share_of(strat, a14_share)
     if share is not None and M.ok(m) and m > 0:
         part, how = share * m, f"{100 * share:g}% of its margin"
         return (part, how) if most is None or part < most else (most, "all it can lose")
@@ -116,17 +121,18 @@ def _orders_moves(t: dict, now: datetime, smiles: dict | None, day: float) -> di
 
 
 def headroom(trades: list[dict], ticket: dict | None, max_loss: float | None, nav: float | None, acct: str, vals: dict, trial: dict | None,
-             now: datetime, smiles: dict | None, day: float) -> list[dict]:
+             now: datetime, smiles: dict | None, day: float, budget: dict | None = None) -> list[dict]:
     """What one lot of a new trade does to the three limits, for Send to Stage: [{key, name, limit, trial, base, lot, why}]. `base`
     and `lot` are the account's and one lot's P&L in % of NAV, a fall and a rise ([one] for the trade limit); the page adds as
-    many lots as he types. A limit he has neither set nor is trying is left out. `why`: what isn't known, never a pass."""
-    lims = {k: (value_for(vals, k, acct), value_for(trial, k, acct) if trial else None) for k in ("trade", "stress", "crash")}
+    many lots as he types. A limit he has neither set nor is trying is left out. `why`: what isn't known, never a pass.
+    `budget`: what the account already has on the risk budget, {usd, unknown, free: shares left to cover a call} (risk/budget.py)."""
+    lims = {k: (value_for(vals, k, acct), value_for(trial, k, acct) if trial else None) for k in ("trade", "stress", "crash", *(["budget"] if budget else []))}
     if not any(x is not None for v in lims.values() for x in v):
         return []
     mine = [M.prep(t, now) for t in trades if t.get("account") == acct]
     share = lambda x: None if x is None or not nav else round(100 * x / nav, 3)  # noqa: E731
     out = []
-    if any(x is not None for x in lims["trade"]):
+    if any(x is not None for k in ("trade", "budget") for x in lims.get(k, ())):
         bad, how = _orders_bad(ticket, value_for(vals, "bad:A14")) if ticket else (None if max_loss is None else abs(max_loss), "all it can lose")
         if ticket and max_loss is not None and bad is not None and bad > abs(max_loss):
             bad, how = abs(max_loss), "all it can lose"
@@ -135,6 +141,12 @@ def headroom(trades: list[dict], ticket: dict | None, max_loss: float | None, na
         elif bad is None and not ticket:
             how = "no price on every leg, so what it can lose isn't known"
         known = bad not in (None, float("inf")) and nav
+        if budget:
+            from .budget import ticket_loss
+            own = ticket_loss(ticket["legs"], bad, budget["free"]) if ticket else bad
+            gone = budget["unknown"]
+            why = ("this account's value has not been read" if not nav else f"{gone} holding{'s have' if gone > 1 else ' has'} no figure" if gone else how if own in (None, float("inf")) or budget["usd"] == float("inf") else None)
+            out.append({"key": "budget", "name": "every bad result at once", "base": None if why else [share(-budget["usd"])], "lot": None if why else [share(-own)], "how": None, "why": why})
         out.append({"key": "trade", "name": "a bad result", "base": [0.0], "lot": [share(-bad)] if known else None, "how": how,
                     "why": None if known else "this account's value has not been read" if not nav else how})
     if any(x is not None for k in ("stress", "crash") for x in lims[k]):

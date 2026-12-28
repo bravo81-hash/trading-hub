@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { Chart } from "../../../ui/Chart";
 import { postJSON } from "../../../ui/api";
 import { Info, ITabs, Panel, Pill, Tag, Tile } from "../../../ui/components";
-import { day, num, pct, pnl0, signClass } from "../../../ui/fmt";
+import { day, num, pct, pnl0, signClass, usdShort } from "../../../ui/fmt";
 import { goWith } from "../../../ui/route";
 import { useHub } from "../../../shell/context";
 import { AlertEditor } from "../../alerts/Editor";
@@ -16,7 +16,7 @@ import { navOf, signed } from "./stressSum";
 import { zeroLine } from "./TradeGraph";
 
 const FULL = { flex: "1 1 0", height: "auto", minHeight: 0 } as const;
-export const usd = (v: number) => { const a = Math.abs(v); return `$${a >= 1e6 ? `${(a / 1e6).toFixed(2)}M` : a >= 1000 ? `${(a / 1000).toFixed(a >= 10000 ? 0 : 1)}k` : a.toFixed(0)}`; };
+export const usd = usdShort;
 const axis = (v: number) => (v < 0 ? "−" : "") + usd(v), side = (v: number) => (Math.abs(v) < 1 ? "flat" : v > 0 ? "long" : "short");
 const HOW = "What the book acts like: US$ of the S&P 500 that would gain or lose the same on a small move. Every option is repriced at each step with the volatility change measured for that move, the same model as the Stress test. "
   + "This is the price move alone, with volatility standing still from that point; in the Profit or loss graph volatility keeps moving, so short options lose a little faster there than this says. "

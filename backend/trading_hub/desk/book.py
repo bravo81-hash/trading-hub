@@ -100,7 +100,7 @@ def market_notice(st) -> dict[str, str | None]:
     from trading_hub.api import market as M
     from trading_hub.session import check as C
     out: dict[str, str | None] = {"index": None, "stocks": None}
-    fams = getattr(_safe(snapshot.get, st), "families", None) or []
+    fams = [f for f in getattr(_safe(snapshot.get, st), "families", None) or [] if not f.get("watch")]
     if fams and all(f.get("size") == C.STAND_ASIDE for f in fams):
         out["index"] = f"No new index trades today: every strategy is on Stand aside ({fams[0].get('why')})"
     label = (((_safe(M.get_regime) or {}).get("banner") or {}).get("label")) or ""

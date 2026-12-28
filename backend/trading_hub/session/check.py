@@ -172,8 +172,19 @@ def paused(settings: dict | None) -> tuple[str, ...]:
     return ("cal",) if ((settings or {}).get("index") or {}).get("pause_calendars", True) else ()
 
 
+# 28 Dec 2026 (Bhavik, decision card "All five"): F49 is watched, not offered. It stays on the board and in the signal log, so
+# its record goes on; it is never a GO, and Stage says so and still sends (his 22 Dec choice). Held ones are managed as usual.
+WATCH = "Watch only"
+WATCH_WHY = {"f49": "On watch only since 28 Dec: no edge in the tests since 2018 once volatility is corrected, and the same bet as A14"}
+
+
+def watched(settings: dict | None) -> tuple[str, ...]:
+    """The families the hub follows but doesn't offer. Switch: index.watch_f49 (System → Settings)."""
+    return ("f49",) if ((settings or {}).get("index") or {}).get("watch_f49", True) else ()
+
+
 def families(rd: dict | None, ts: dict | None, soft: dict | None, front: dict | None,
-             paused: tuple | list | set = ()) -> list[dict]:
+             paused: tuple | list | set = (), watch: tuple | list | set = ()) -> list[dict]:
     """Per-family entry size for the session. `ts` = VIX/VIX3M gate for A14 and calendars (0.90), `soft` = the same reading
     for F49, put BWB and fly (amber 0.90-1.00, block at 1.00), `front` = VIX9D/VIX (A14 only). Missing data is never a pass."""
     size = (rd or {}).get("size")
@@ -194,6 +205,8 @@ def families(rd: dict | None, ts: dict | None, soft: dict | None, front: dict | 
             # thin RVX premium). The family row stays SPX's; each symbol's own verdict rides along for the Check.
             row["by_sym"] = {sym: {k: r[k] for k in ("size", "state", "why")}
                              for sym, r in (("SPX", row), ("RUT", _family(fam, label, "RUT", rd, ts, soft, front, size, hard, strat)))}
+        if fam in watch:      # `would`: the size its gates give today, for the signal log and the warning on Stage
+            row = {**row, "watch": True, "would": row["size"], "gates_why": row["why"], "size": WATCH, "state": "watch", "why": WATCH_WHY.get(fam, "watch only")}
         out.append(row)
     return out
 
@@ -356,6 +369,7 @@ def verdict(checks: list[dict], size: str | None, live: bool = True, fams: list[
                 "why": "Not known yet: " + ", ".join(c["label"] for c in deciding_missing) + ". Missing never counts as a pass.",
                 "size": None}
     sz = size or by.get("size", {}).get("value")
+    fams = [f for f in fams or [] if not f.get("watch")]      # one that is only watched opens and stops nothing
     if fams:
         open_ = [f for f in fams if f["state"] in (OK, WARN)]
         if not open_:

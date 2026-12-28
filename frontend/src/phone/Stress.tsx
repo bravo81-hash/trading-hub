@@ -79,7 +79,7 @@ export function LimitsNow({ d, wide }: { d: J; wide: boolean }) {
   if (!acct) return <Card title="Limits" grow><div className="pempty">{emptyText(d, "risk/limits", d.limits ? "No account was checked." : "Not in the PC's copy yet.")}</div></Card>;
   const share = trying(values, draft, OLD.find((r) => r.key === "bad:A14")!, "") ?? 28;
   const rows = [...MAIN, ...OLD.filter((r) => r.key !== "bad:A14")].map((r) => {
-    const kept = valueOf(values, r.key, r.per ? acct.label : ""), v = trying(values, draft, r, r.per ? acct.label : ""), lim = v ?? (r.key === "ids:A14" ? 4 : null), u = using(r.key, each, acct.label, acct.nav_usd ?? null, share);
+    const kept = valueOf(values, r.key, r.per ? acct.label : ""), v = trying(values, draft, r, r.per ? acct.label : ""), lim = v ?? (r.key === "ids:A14" ? 4 : null), u = using(r.key, each, acct.label, acct.nav_usd ?? null, share, arr(l.budget));
     return { r, u, lim, trial: v !== kept, state: stands(u, lim) };
   }).filter((x) => x.r.per && MAIN.includes(x.r) ? true : x.lim != null);
   const cur = rows.find((x) => x.r.key === key) ?? rows[0], name = (r: Row) => (r.key === "stress" ? `A bad day: ${num(l.move ?? 5)}% either way` : r.label);

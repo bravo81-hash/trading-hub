@@ -11,7 +11,7 @@ import { useGet } from "./data";
 type J = any;
 const nn = (x: number | null | undefined, d = 0) => num(x, d) ?? "—";
 const px = (x: number | null | undefined, d = 2) => (x == null || !Number.isFinite(x) ? null : nn(x, d));
-const STATUS: Record<string, Tone> = { trend: "g", support: "a", down: "r", neutral: "n", missing: "n" };
+const STATUS: Record<string, Tone> = { trend: "g", down: "r", neutral: "n", missing: "n" };
 const ROLE: Record<string, Tone> = { diversifier: "g", "partly overlaps": "a", "adds to the book": "r" };
 const perPage = () => Math.max(6, Math.min(14, Math.floor((window.innerHeight - 320) / 36)));
 const GROUP_ORDER = ["all", "precious", "industrial", "energy", "broad", "rates", "usd", "fx", "em", "rate_eq"];
@@ -51,7 +51,7 @@ export function MacroView() {
     <div className="fit" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       <div className="tiles compact" style={{ gridTemplateColumns: "repeat(5, minmax(0, 1fr))" }}>
         <Tile label="Trend on" info={d.rules?.trend?.rule + " " + d.rules?.trend?.evidence} value={String(n("trend"))} sub={<>40-week rule <Tag kind="validated" /></>} />
-        <Tile label="At support" info={d.rules?.support?.rule + " " + d.rules?.support?.evidence} value={String(n("support"))} sub={<>starter only, no edge alone <Tag kind="heuristic" /></>} />
+        <Tile label="In a downtrend" info="Close under a falling 50-week average. No buys here: a fall into long-term support did worse than buying any week in the test." value={String(n("down"))} sub="wait for the 40-week" />
         <Tile label="Diversifiers with trend on" info="Trend on and daily correlation to your book under 0.3 (last year, today's deltas)." value={div.length ? div.join(" ") : "none"} />
         <Tile label="Book vs S&P" info={conc.basis ?? conc.why ?? ""} value={conc.status === "ok" ? `${nn(conc.spy_equiv_x_nav ?? NaN, 2)}× NAV` : null} why={conc.why ?? "no risk book"}
           sub={conc.status === "ok" ? `S&P explains ${nn(100 * (conc.r2_spy ?? NaN), 0)}% of daily swings` : undefined} />
@@ -64,14 +64,14 @@ export function MacroView() {
             {GROUP_ORDER.map((k) => <button key={k} className={`chip ${grp === k ? "on" : ""}`} onClick={() => setGrp(k)} title={d.groups?.[k]?.why}>{k === "all" ? "All" : d.groups?.[k]?.label ?? k}</button>)}
           </div>
           <table style={{ fontSize: 12.5 }}>
-            <thead><tr><th>ETF</th><th>Status</th><th className="r">Close</th><th className="r" title="Distance from the 40-week average">vs 40w</th><th className="r" title="Long-term support the price is testing (200-week or prior major low)">Support</th><th title="Daily correlation to your book over the last year">Vs book</th></tr></thead>
+            <thead><tr><th>ETF</th><th>Status</th><th className="r">Close</th><th className="r" title="Distance from the 40-week average">vs 40w</th><th className="r" title="Below the highest price of the last 52 weeks">Off high</th><th title="Daily correlation to your book over the last year">Vs book</th></tr></thead>
             <tbody>{shown.map((r) => (
               <tr key={r.ticker} className={`click ${sel === r.ticker ? "sel" : ""}`} onClick={() => setSel(r.ticker)} title={r.why ?? `${r.name}: ${d.groups?.[r.group]?.label ?? ""}`}>
                 <td><b>{r.ticker}</b> <span className="muted">{r.name}</span>{r.held && <> <Pill tone="b">held</Pill></>}</td>
                 <td>{r.status === "missing" ? <Missing why={r.why} /> : <Pill tone={STATUS[r.status]}>{r.label}</Pill>}</td>
                 <td className="r">{px(r.close) ?? "—"}</td>
                 <td className="r">{r.to_ma40_pct == null ? "—" : `${r.to_ma40_pct > 0 ? "+" : ""}${nn(r.to_ma40_pct, 1)}%`}</td>
-                <td className="r">{px(r.support) ?? "—"}</td>
+                <td className="r">{r.off_high_pct == null ? "—" : `${nn(r.off_high_pct, 1)}%`}</td>
                 <td>{r.role ? <Pill tone={ROLE[r.role]}>{nn(r.corr_book, 2)}</Pill> : <span className="muted">—</span>}</td>
               </tr>))}
             </tbody>
@@ -101,8 +101,7 @@ function Detail({ r, grp, rules }: { r: J; grp: J; rules: J }) {
       tooltip: { trigger: "axis" as const }, legend: { top: 0, data: ["Close", "20w", "40w", "200w"] }, grid: { left: 44, right: 10, top: 26, bottom: 22 },
       xAxis: { type: "category" as const, data: c.t, axisLabel: { formatter: (v: string) => v.slice(0, 7) } },
       yAxis: { type: "value" as const, scale: true },
-      series: [line("Close", c.c), line("20w", c.ma20, true), line("40w", c.ma40), line("200w", c.ma200, true),
-        ...(r.support ? [{ name: "Support", type: "line" as const, data: [], markLine: { symbol: "none", data: [{ yAxis: r.support }], label: { formatter: "support" } } }] : [])],
+      series: [line("Close", c.c), line("20w", c.ma20, true), line("40w", c.ma40), line("200w", c.ma200, true)],
     };
   }, [r]);
   const p = r.plan;
@@ -123,12 +122,6 @@ function Detail({ r, grp, rules }: { r: J; grp: J; rules: J }) {
           <Tile label="Risk to line" value={`${nn(p.risk_pct, 1)}%`} sub={p.per_1k ? `${p.per_1k} sh per $1,000 at risk` : undefined} info={rules?.size?.rule} />
           <Tile label="Trend age" value={r.label.replace("Trend on · ", "")} info={rules?.trend?.evidence} />
         </div>}
-        {p?.kind === "support" && <div className="tiles compact" style={{ gridTemplateColumns: "repeat(4, minmax(0, 1fr))" }}>
-          <Tile label="Stop" info={rules?.support?.evidence} value={px(p.stop)} sub={<>{nn(p.risk_pct, 1)}% · {p.per_1k} sh/$1k <Tag kind="heuristic" /></>} />
-          <Tile label="Half off" value={px(p.half_at)} sub={p.half_basis} info={`${p.half_basis}, ${p.trail_basis}.`} />
-          <Tile label="Full size when" value={px(p.full_size_when)} sub="weekly close above, 40w rising" info={rules?.support?.rule} />
-          <Tile label="Size" value="⅓" sub="starter" info={rules?.size?.rule} />
-        </div>}
         {!p && <div className="tiles compact" style={{ gridTemplateColumns: "repeat(4, minmax(0, 1fr))" }}>
           <Tile label="40-week" value={px(r.ma40)} sub={r.rising40 ? "rising" : "falling"} info="A weekly close above a rising 40-week turns the trend rule on." />
           <Tile label="200-week" value={px(r.ma200)} />
@@ -136,7 +129,7 @@ function Detail({ r, grp, rules }: { r: J; grp: J; rules: J }) {
           <Tile label="Off 52-week high" value={r.off_high_pct == null ? null : `${nn(r.off_high_pct, 1)}%`} why="no high" />
         </div>}
         <div className="muted" style={{ fontSize: 12 }}>
-          {r.status === "trend" ? "Trend trade: no target, out on a weekly close below the 40-week." : r.status === "support" ? "Support test: a starter bet on a turn, no edge on its own." : r.status === "down" ? "Downtrend: wait for the 40-week to turn." : "No setup now."}
+          {r.status === "trend" ? "Trend trade: no target, out on a weekly close below the 40-week." : r.status === "down" ? "Downtrend: wait for the 40-week to turn." : "No setup now."}
           {r.corr_book != null && <> · vs your book {nn(r.corr_book, 2)} ({r.role})</>}
         </div>
       </> : <Drivers grp={grp} />}

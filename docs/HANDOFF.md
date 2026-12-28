@@ -202,6 +202,7 @@ says "deploy". Merges from bot sessions are blocked: open the PR, get CI green, 
 | 28 Dec 2026 | Thirteenth outside review (Gemini: no findings; Meta Muse; PR 182): BUG-159. Not changed: `Lines` counts by contract id, which every contract the hub streams has (no combos or continuous futures); a contract without one is counted on its own. |
 | 28 Dec 2026 | Gemini's own strategy ideas checked (`docs/research/OUTSIDE_IDEAS.md`, `research/outside_bt`). Only the six-fund trend rule held up, as a diversifier. Nothing built yet. |
 | 28 Dec 2026 | Muse's own strategy ideas and hub audit checked (same page). None of its strategies beats what is there; its covered call rests on call prices about 15% too high. BUG-160 fixed (bare index options in the SMSF); evidence labels on the Strategies page corrected. Five items wait for Bhavik's pick, at the top of that page. |
+| 28 Dec 2026 | Bhavik picked all five: risk budget (C24), before and after (C25), fund trend (G33), F49 on watch, two weak signals removed. `risk/budget.py` is the one place that says what a bad result costs, for the page, the limits and Stage. `session/check.watched` says which strategies are only watched; ask it, never test for "f49". `stocks/trend6.py` decides on the last session of the month and gives no mix when one fund has a hole. |
 
 ## Done
 

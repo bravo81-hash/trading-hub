@@ -89,7 +89,7 @@ export function demo(): J {
       families: [
         { family: "a14", label: "A14 put BWB", size: "Quarter size", state: "warn", by_sym: { SPX: { size: "Quarter size", state: "warn" }, RUT: { size: "Stand aside", state: "fail" } } },
         { family: "put_bwb", label: "Put BWB", size: "Full size", state: "ok" },
-        { family: "f49", label: "F49 put fly", size: "Quarter size", state: "warn", warn: "VIX 17.2 is still 78% of its high of 22.1 on 5 Dec (clears under 15.5). F49 lost about 2% a trade in the model this soon after a scare." },
+        { family: "f49", label: "F49 put fly", size: "Watch only", state: "watch", watch: true, why: "On watch only since 28 Dec: no edge in the tests since 2018 once volatility is corrected, and the same bet as A14" },
         { family: "fly", label: "Fly + call diagonal", size: "Half size", state: "warn", by_sym: { SPX: { size: "Half size", state: "warn" } } },
       ],
       cards: [
@@ -155,7 +155,7 @@ export function demo(): J {
         signal: { setup: i % 2 ? "Pullback to the 20-day" : "Heavy-volume reclaim of the 50-day", one_line: "1.8x volume, holding", spark: Array.from({ length: 30 }, (_, j) => 100 + j * 0.4 + (rnd() - 0.5) * 4) },
         best: { label: i % 2 ? "Bull call spread 45 DTE" : "ZEBRA 60 DTE" } })),
     },
-    dips: dipsDemo(days), falling: fallingDemo(days),
+    dips: dipsDemo(days), falling: fallingDemo(days), fund_trend: fundTrendDemo(),
     review: {
       overview: { n: 154, open: 28, win_rate: 0.72, pnl: 10619, curve: Array.from({ length: 120 }, (_, i) => ({ d: iso(new Date(now.getTime() - (120 - i) * 864e5)), v: Math.round(i * 88 + Math.sin(i / 7) * 1400) })) },
       edge: [["A14", 0.18, 79], ["F49", 0.42, 8], ["TimeEdge", -0.12, 20], ["Allantis", 0.05, 15], ["Flyagonal", 0.22, 12]].map(([strategy, expectancy_r, n]) => ({ strategy, expectancy_r, n, win_rate: 0.7, judge: "too few trades to prove" })),
@@ -244,6 +244,16 @@ function fallingDemo(days: string[]) {
       expiry_pnl: xs.map((x) => Math.round(100 * (Math.max(727 - x, 0) - Math.max(695 - x, 0)) - 910)), exit_pnl: xs.map((x) => at(x, 14)) },
       accounts: [{ name: "Main", n: 1, usd: 910, why: null }, { name: "Super", n: 0, usd: 0, why: "one spread is more than this size" }],
       test: { n: 246, from: 1991, avg_pct: 0.5, avg_double_cost_pct: -2.8, by: [{ key: "fall", label: "S&P fell over 3%", pct: 88 }, { key: "flat", label: "About flat", pct: 11 }, { key: "rise", label: "S&P rose over 2%", pct: -79 }] } } };
+}
+
+/** A made-up month of the six-fund trend. */
+function fundTrendDemo() {
+  const end = (back: number) => { const d = new Date(); return iso(new Date(Date.UTC(d.getFullYear(), d.getMonth() - back, 0))); }, months = Array.from({ length: 13 }, (_, i) => ({ decided: end(12 - i), weights: [20 + 4 * Math.sin(i), 18 + 3 * Math.cos(i), i > 8 ? 12 : 0, 0, i < 9 ? 14 : 0, i > 3 ? 16 : 0].map((x) => Math.round(10 * x) / 10) }));
+  const w = months[12].weights, T = [["SPY", "US shares", 6.4], ["EFA", "Shares outside the US", 4.1], ["IEF", "7-10 year Treasuries", 3.6], ["TLT", "20-year Treasuries", -3.3], ["GLD", "Gold", -8.2], ["DBC", "Commodities", 16.1]] as const;
+  return { status: "ok", why: null, decided: end(0), trade_on: iso(new Date(new Date().getFullYear(), new Date().getMonth(), 2)), next: end(-1), cfg: { fund_pct: 10 }, book: { as_of: new Date().toISOString(), old: null }, cash_pct: Math.round(10 * (100 - w.reduce((a, b) => a + b, 0))) / 10, months,
+    rows: T.map(([ticker, say, ret], i) => ({ ticker, say, on: w[i] > 0, ret_pct: ret, hurdle_pct: 3, vol_pct: 17, weight_pct: w[i], as_of: end(0) })),
+    accounts: [{ name: "Main", target_usd: 10000, need_usd: 1900, why: null, rows: [{ ticker: "SPY", want: 3, have: 3 }, { ticker: "EFA", want: 20, have: 20 }, { ticker: "IEF", want: 13, have: 0 }, { ticker: "DBC", want: 57, have: 40 }] }, { name: "Super", target_usd: 6000, need_usd: 0, why: "no share counts: the reading of your accounts is old", rows: [] }],
+    test: { from: 2007, a_year: 6.4, spy_a_year: 10.6, worst_fall: -9.5, spy_worst_fall: -55, years: [[2008, 7.2, -36.8], [2013, 7.4, 32.3], [2018, -5.5, -4.6], [2020, 5.4, 18.3], [2022, -1.7, -18.2], [2024, 10.7, 24.9]] } };
 }
 
 /** Made-up volatility by strike, with the page's own shape (E7). */

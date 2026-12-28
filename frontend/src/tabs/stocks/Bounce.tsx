@@ -100,7 +100,6 @@ function Card({ r }: { r: J }) {
         <h2 style={{ fontSize: 15, margin: 0 }}>{r.ticker}</h2>
         <Pill tone={a.tone}>{a.label}</Pill>
         {r.state?.repeat_setup && <Pill tone="n">setup again: already in trade</Pill>}
-        {!r.setup_today && r.loose_today && <span className="muted" title="Gemini's looser rule fires today; the strict rule does not. Reference only: fewer winners, half the profit factor's edge.">loose only</span>}
         <span className="muted" style={{ marginLeft: "auto", fontSize: 12 }}>
           {day(r.as_of)}{r.live_bar ? " · forming bar (TWS)" : behind > 0 ? ` · ${behind} session${behind > 1 ? "s" : ""} behind` : ""}
         </span>

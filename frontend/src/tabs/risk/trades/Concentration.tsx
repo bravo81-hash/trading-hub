@@ -74,7 +74,7 @@ export default function ConcentrationView() {
               <tr key={r.ticker} className="click" onClick={() => go("stocks", "macro")} title={r.name}>
                 <td><b>{r.ticker}</b> <span className="muted">{r.name}</span></td>
                 <td className="r">{nn(r.corr_book, 2)}</td>
-                <td><Pill tone={r.status === "trend" ? "g" : r.status === "support" ? "a" : "n"}>{r.status === "trend" ? "trend on" : r.status === "support" ? "at support" : r.status === "down" ? "downtrend" : "no setup"}</Pill></td>
+                <td><Pill tone={r.status === "trend" ? "g" : "n"}>{r.status === "trend" ? "trend on" : r.status === "down" ? "downtrend" : "no setup"}</Pill></td>
               </tr>))}
             </tbody>
           </table>

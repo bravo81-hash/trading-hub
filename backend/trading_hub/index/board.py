@@ -27,7 +27,7 @@ from trading_hub.core import calendar as nyse
 from trading_hub.core import clock, quotes
 from trading_hub.risk import graph as G
 from trading_hub.risk import model as M
-from trading_hub.session.check import paused
+from trading_hub.session.check import paused, watched
 
 from . import a14, conflicts, f49
 from . import service as S
@@ -548,7 +548,7 @@ def build(st, account: str | None = None, now: datetime | None = None, V: dict |
         x["rank"] = k + 1
     return {"status": "ok" if rows else "missing",
             "why": None if rows else "No candidates yet: fetch the chain (TWS) and load the Market history.",
-            "rows": rows, "unpriced": unpriced, "rejected": rejected, "heat": heat(rows), "picks": picks(rows, paused(st.settings)), "verdicts": verdicts,
+            "rows": rows, "unpriced": unpriced, "rejected": rejected, "heat": heat(rows), "picks": picks(rows, paused(st.settings), watched(st.settings)), "verdicts": verdicts,
             "why_not_bwb": why_not_bwb(rows, unpriced, verdicts), "alerts": regime_alerts(st, S.backtest_data(st), V),
             "weights": w, "account": acct, "clash_check": _clash_label(st, scope), "chain_ts": a14.oldest_ts(blob),
             "context": context(st, blob, now, V), "vol": V,
@@ -595,7 +595,7 @@ def heat(rows: list[dict]) -> dict:
     return {"cols": cols, "rows": grid}
 
 
-def picks(rows: list[dict], paused: tuple = ()) -> list[dict]:
+def picks(rows: list[dict], paused: tuple = (), watch: tuple = ()) -> list[dict]:
     """The top row of each group, for the cards above the list."""
     out = []
     for g, label in (("a14", "A14 put BWB"), ("f49", "F49 put fly"), ("fly", "Fly + call diagonal"), ("cal", "Calendars")):
@@ -623,6 +623,8 @@ def picks(rows: list[dict], paused: tuple = ()) -> list[dict]:
             tone, verdict = "a", f"Score {best['score']} \u00b7 gates pass, but VIX is still near its scare high"
         else:
             tone, verdict = "g", f"Score {best['score']} · gates pass"
+        if g in watch:
+            tone, verdict = "n", f"Watch only · {verdict[0].lower()}{verdict[1:]}"
         out.append({"group": g, "label": label, "id": best["id"], "what": f"{best['sym']} {best['strikes']}",
                     "score": None if best.get("stale") else best["score"], "tone": tone, "verdict": verdict})
     return out

@@ -218,6 +218,24 @@ def test_log_route_needs_token_and_a_note_to_skip():
     assert any(e["key"] == "k1" for e in w["entries"])
 
 
+def test_f49_on_watch_is_followed_and_never_a_go():
+    """28 Dec 2026 (Bhavik's card): F49 stays on the board and in the log; it opens nothing and stops nothing."""
+    from trading_hub import snapshot
+    from trading_hub.session import check as C
+    rd, ok = {"size": "Full size", "strategies": []}, {"ok": True, "value": 0.85, "rule": "<0.90"}
+    assert C.watched({}) == ("f49",) and C.watched({"index": {"watch_f49": False}}) == ()
+    fams = C.families(rd, ok, ok, ok, watch=("f49",))
+    f49 = next(f for f in fams if f["family"] == "f49")
+    assert f49["size"] == C.WATCH and f49["state"] == "watch" and f49["would"] == "Full size"
+    plain = C.families(rd, ok, ok, ok)
+    checks = [{"id": "size", "state": "ok", "value": "Full size", "label": "Size", "why": ""}]
+    assert C.verdict(checks, "Full size", True, fams)["label"] == C.verdict(checks, "Full size", True, plain)["label"]          # the day's verdict is about the others
+    card = S.card(next(c for c in S.CARDS if c["id"] == "f49"), [_row(group="f49")], GO, {}, fams)
+    assert card["state"] == "watch" and not card.get("would_pass") and "gates pass today" in card["why"]
+    assert snapshot._family_warning(f49, "SPX")["level"] == "caution"                       # Stage says so and still sends
+    assert snapshot._family_warning({**f49, "would": C.STAND_ASIDE}, "SPX")["level"] == "stand_aside"
+
+
 def test_paused_calendars_stand_aside():
     """19 Dec 2026 (Bhavik's card): calendars paused -> Stand aside on both indexes, whatever the gates say."""
     from trading_hub.session import check as C

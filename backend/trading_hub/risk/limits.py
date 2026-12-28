@@ -30,9 +30,9 @@ from . import store  # noqa: F401  registers the risk_trades:1 migration
 
 # from: od desk/limitcfg.py:13
 STRATEGIES = ("A14", "F49")
-KEYS = tuple(f"cap:{s}" for s in STRATEGIES) + ("cap:total", "stress", "ids:A14", "trade", "crash", "id:A14", "bad:A14", "fall")
-PER_ACCOUNT = ("trade", "stress", "crash", "id:A14", "cap:A14", "cap:F49", "cap:total", "fall")
-NAMES = {"trade": "one trade that goes badly", "crash": "10% crash", "id:A14": "one A14 at its worst at expiry", "bad:A14": "what a bad A14 loses, % of its margin",
+KEYS = tuple(f"cap:{s}" for s in STRATEGIES) + ("cap:total", "stress", "ids:A14", "trade", "crash", "id:A14", "bad:A14", "fall", "budget")
+PER_ACCOUNT = ("trade", "stress", "crash", "id:A14", "cap:A14", "cap:F49", "cap:total", "fall", "budget")
+NAMES = {"budget": "risk budget: every bad result at once", "trade": "one trade that goes badly", "crash": "10% crash", "id:A14": "one A14 at its worst at expiry", "bad:A14": "what a bad A14 loses, % of its margin",
          "cap:A14": "A14 worst-case cap", "cap:F49": "F49 worst-case cap", "cap:total": "cap on all strategies together",
          "stress": "stress limit", "fall": "fall from peak to stop and reassess", "ids:A14": "A14 ids per ticker and account"}
 # from: od desk/a14rules.py:20 and od desk/positions.py:22 (the A14 card)
@@ -42,7 +42,8 @@ A14_STOP = 20
 CAP = 4
 WORST_NAV = 100 * STOP_NAV / A14_STOP  # 7.5% of NAV
 A14_BAD = 28.0       # % of margin: how a bad one of his closed A14s ended (his ONE history, 24 Dec 2026)
-DEFAULTS = {"id:A14": WORST_NAV, "bad:A14": A14_BAD}
+BUDGET = 25.0        # % of NAV, all bad results at once (risk/budget.py). A judgement, 28 Dec 2026: he can type his own
+DEFAULTS = {"id:A14": WORST_NAV, "bad:A14": A14_BAD, "budget": BUDGET}
 # True is OD's rule (a stress figure counts whatever volatility it was priced on); the golden tests use it. 22 Dec 2026:
 # with TWS closed, half the legs had no IV and the stand-in made an account read "over your limit" that was inside it on
 # live IVs. The hub now shows that figure as an estimate and calls the limit unchecked, neither over nor inside.
@@ -169,10 +170,10 @@ def navs_usd(margins: dict | None) -> dict:
 
 
 def evaluate(trades: list[dict], margins: dict | None, gaps: dict, vals: dict, move: float = 5.0, behind: dict | None = None,
-             each: list[dict] | None = None) -> list[dict]:
+             each: list[dict] | None = None, budget: list[dict] | None = None) -> list[dict]:
     """Per account: stress, caps and the A14 rule page, with alerts and `over`. `gaps` is gap.gap_grid's output, `behind`
     feed.build's: where the ONE report and IBKR's positions differ, so the book being judged isn't the one he holds. `each`:
-    badday.rows, one trade at a time."""
+    badday.rows, one trade at a time. `budget`: budget.rows, everything held; over that line is an alert, never `over`."""
     # from: od desk/risk.py:564 (limits)
     navs = navs_usd(margins)
     ids_cap = value_for(vals, "ids:A14")
@@ -219,6 +220,9 @@ def evaluate(trades: list[dict], margins: dict | None, gaps: dict, vals: dict, m
         if crashed:
             alerts.append(f"a 10% crash or jump would cost {big_pct:.1f}% of NAV, over your {big_cap:g}% limit")
         alerts += [f"{o['name']}: a bad result costs {o['pct']:.1f}% of NAV, over your {one['limit']:g}% for one trade" for o in one["over"]]
+        spent = _budget(budget, a, nav, value_for(vals, "budget", a)) if budget is not None else None
+        if spent and spent["over"]:
+            alerts.append(f"every bad result at once would cost {'at least ' if spent['unknown'] else ''}{spent['pct']:.1f}% of NAV, over your {spent['limit']:g}% risk budget")
         caps = []
         for key in ("A14", "F49", "total"):
             w, lim = (by.get(a) or {}).get(key), value_for(vals, f"cap:{key}", a)
@@ -256,7 +260,7 @@ def evaluate(trades: list[dict], margins: dict | None, gaps: dict, vals: dict, m
                     "ibkr_gone": gone, "left_out": f"{left_out} option contract{'s' if left_out > 1 else ''} at IBKR {'are' if left_out > 1 else 'is'} not in the ONE report at the size you hold, so these figures leave that out: export it again" if left_out else None, "nav_usd": round(nav) if nav else None, "a14": r or None,
                     "stress": {"move": move, "side": side, "down": down, "up": up, "pct": pct, "limit": cap, "ten": [cell(-10.0), cell(10.0)],
                                "mode": gaps.get("mode") or "strike", "strike_pct": hard, "guessed": guessed},
-                    "crash": {"down": big[0], "up": big[1], "pct": big_pct, "limit": big_cap}, "one": one, "tightest": _tightest(pct, cap, big_pct, big_cap, one, caps, r, move, side),
+                    "crash": {"down": big[0], "up": big[1], "pct": big_pct, "limit": big_cap}, "one": one, "budget": spent, "tightest": _tightest(pct, cap, big_pct, big_cap, one, caps, r, move, side, spent),
                     "cap": value_for(vals, "cap:A14", a), "caps": caps, "over": over, "alerts": alerts})
     return out
 
@@ -269,11 +273,19 @@ def _one_trade(rows: list[dict], nav: float | None, lim: float | None) -> dict:
             "unknown": len(rows) - len(known)}
 
 
-def _tightest(pct, cap, big_pct, big_cap, one: dict, caps: list[dict], a14: dict, move: float, side: str) -> dict | None:
+def _budget(rows: list[dict], acct: str, nav: float | None, lim: float | None) -> dict:
+    """{limit, pct, unknown, over}: every bad result of this account added up. `pct` leaves the `unknown` ones out."""
+    mine = [r for r in rows if r["account"] == acct]
+    pct = round(100 * max(sum(r["usd"] for r in mine if r["usd"] is not None), 0) / nav, 1) if nav else None
+    return {"limit": lim, "pct": pct, "unknown": sum(1 for r in mine if r["usd"] is None), "over": lim is not None and pct is not None and pct > lim}
+
+
+def _tightest(pct, cap, big_pct, big_cap, one: dict, caps: list[dict], a14: dict, move: float, side: str, spent: dict | None = None) -> dict | None:
     """{what, pct, limit}: the limit with the largest part used, for the one-line summaries (Today, the phone). Each figure is
     beside its own limit: until 24 Dec 2026 they showed all A14s together against the limit for one (BUG-73)."""
     xs = [(f"{move:g}% {side} in a day", pct, cap), ("10% crash", big_pct, big_cap), ("largest bad trade", one["largest"], one["limit"]),
           ("largest A14 at its worst", a14.get("largest"), a14.get("lim"))]
+    xs += [("every bad result at once", spent["pct"], spent["limit"])] if spent and not spent["unknown"] else []
     xs += [("every trade at its worst" if c["key"] == "total" else f"every {c['key']} at its worst", c["pct"], c["cap"]) for c in caps]
     best = max(((w, p, lim) for w, p, lim in xs if p is not None and lim), key=lambda x: x[1] / x[2], default=None)
     return best and {"what": best[0], "pct": best[1], "limit": best[2]}

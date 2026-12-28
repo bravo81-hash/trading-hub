@@ -49,7 +49,7 @@ export function PickView() {
           const b = c?.best;
           return (
             <Panel key={sym + s} title={<>{sym} · {s === "bwb" ? "A14 put BWB" : "Put calendar"} {c?.rank && <span className="muted">#{c.rank}</span>} {modelTop(c) && <Pill tone="n">model #1 (detail)</Pill>}
-              {(() => { const k = cardOf(sym, s); return k ? <Pill tone={k.state === "pass" ? "g" : k.state === "fail" ? "r" : "a"}>{`verdict: ${k.state}${k.size ? ` · ${String(k.size).toLowerCase()}` : ""}`}</Pill> : null; })()}</>}
+              {(() => { const k = cardOf(sym, s); return k ? <Pill tone={k.state === "pass" ? "g" : k.state === "fail" ? "r" : k.state === "watch" ? "n" : "a"}>{`verdict: ${k.state}${k.size ? ` · ${String(k.size).toLowerCase()}` : ""}`}</Pill> : null; })()}</>}
               right={<Tag kind="model" />}>
               {(() => { const k = cardOf(sym, s); return k?.what ? <div className="muted" style={{ fontSize: 11.5, marginBottom: 4 }}
                 title="The day's verdict uses the Index board's card for this strategy (same as Today and All trades). This rule model ranks shapes its own way; its best is shown below as detail.">

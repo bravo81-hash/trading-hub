@@ -21,7 +21,7 @@ from trading_hub.tradeplan import odds, rules
 HERE = Path(__file__).resolve().parent
 STOCK, INDEX = ("EXAMPLE", 100.0, 0.30), ("SPX", 6000.0, 0.16)
 STATUS = {"keep": ("Keep trading it", "g"), "small": ("Keep it small", "g"), "tight": ("Only on tight quotes", "a"), "mid": ("Only with a fill near the mid", "a"),
-          "paper": ("Paper-trade it first", "a"), "unproven": ("Unproven, small only", "a"), "paused": ("Paused", "n")}
+          "paper": ("Paper-trade it first", "a"), "unproven": ("Unproven, small only", "a"), "paused": ("Paused", "n"), "watch": ("Watch only", "n")}
 RESULT = {"lost": "Tested, not worth it", "untested": "Not tested"}
 _kept: dict = {}
 
@@ -30,12 +30,12 @@ def _yaml(name: str) -> list[dict]:
     return yaml.safe_load((HERE / name).read_text(encoding="utf-8")) or []
 
 
-def text(paused: tuple = ()) -> list[dict]:
+def text(paused: tuple = (), watch: tuple = ()) -> list[dict]:
     """library.yaml with each entry's playbook beside it. A paused family stays, marked as paused: this page explains, it offers nothing."""
     books = {r["id"]: r for r in playbooks.load()}
     out = []
     for r in _yaml("library.yaml"):
-        status = "paused" if r.get("family") in paused else "unproven" if r["status"] == "paused" else r["status"]
+        status = "paused" if r.get("family") in paused else "unproven" if r["status"] == "paused" else "watch" if r.get("family", r["id"]) in watch else r["status"]
         word, tone = STATUS[status]
         side = lambda k: [{"text": x["text"], "video": bool(x.get("video"))} if isinstance(x, dict) else {"text": x, "video": False} for x in r[k]]  # noqa: B023, E731
         out.append({**r, "status": status, "status_label": word, "tone": tone, "good": side("good"), "bad": side("bad"), "playbook": books.get(r.get("playbook"))})
@@ -116,10 +116,10 @@ def _bounce(plan: dict, now: datetime) -> None:
     plan["prices"] = [x for x in plan["prices"] if x["kind"] not in ("target", "stop")]
 
 
-def build(now: datetime, paused: tuple = ()) -> dict:
+def build(now: datetime, paused: tuple = (), watch: tuple = ()) -> dict:
     """Everything the four pages show. The examples only change with the date, so they are worked out once a day."""
-    key = (clock.us_date(now).isoformat(), paused)
+    key = (clock.us_date(now).isoformat(), paused, watch)
     if _kept.get("key") != key:
         at = clock.now_et(now).replace(hour=15, minute=30, second=0, microsecond=0)
-        _kept.update(key=key, out={"status": "ok", "rows": [{**r, "example": example(r, at)} for r in text(paused)], "not_used": not_used()})
+        _kept.update(key=key, out={"status": "ok", "rows": [{**r, "example": example(r, at)} for r in text(paused, watch)], "not_used": not_used()})
     return _kept["out"]
