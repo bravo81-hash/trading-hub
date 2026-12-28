@@ -112,7 +112,7 @@ class _Trade:
 def follow(one_trades: list[dict], marks: list[dict], fills: list[dict], alias_of, now: datetime) -> dict:
     """{trades: ONE's trades with only the legs IBKR still holds (a closed one left out), new: legs opened since as groups,
     record: what to write down in ONE, unsure: {account: legs IBKR doesn't show and nothing explains}}. A changed trade carries
-    `live`: {paid (commissions before), made, comm, unknown, closed, kept, guess}."""
+    `live`: {paid (commissions before), made, comm, unknown, closed, kept (its size against the report's, when its shape is the same), guess}."""
     today = clock.us_date(now)
     by, held, mark = _by_contract(fills), defaultdict(float), {}
     for m in marks:
@@ -232,17 +232,31 @@ def _joined(groups: list[dict]) -> list[dict]:
     return out
 
 
+def _times(t: _Trade) -> float | None:
+    """How many times its old size the trade is now, when every leg changed alike (2 lots of 4 closed: 0.5; 10 added to 1: 11). None when it has another
+    shape now: ONE's margin belongs to the old one, and says nothing about this one (BUG-177)."""
+    was, now = defaultdict(float), defaultdict(float)
+    for k, w, lg in zip(t.keys, t.was, t.legs):
+        was[k] += w
+        now[k] += lg["qty"]
+    for r in t.added:
+        now[r["key"]] += r["qty"]
+    if any(abs(was.get(k, 0.0)) <= EPS for k in now):
+        return None
+    times = {round(q / was[k], 6) for k, q in now.items()}
+    return next(iter(times)) if len(times) == 1 and min(times) > EPS else None
+
+
 def _kept(t: _Trade) -> dict:
     """The trade as `feed.build` reads it."""
     cut = t.share() > EPS
     if not cut and not t.added:
         return t.src
-    keep = {round(abs(lg["qty"]) / abs(w), 6) for lg, w in zip(t.legs, t.was) if w}
     legs = [lg for lg in t.legs if abs(lg["qty"]) > EPS]
     legs += [{"tradingClass": r["mark"]["tradingClass"], "underlying": r["mark"]["underlying"], "expiry": r["mark"]["expiry"], "expiry_listed": None, "right": r["mark"]["right"], "strike": r["mark"]["strike"],
               "qty": r["qty"], "open_price": r["px"], "open_price_missing": not ok(r["px"]), "comm": 0.0} for r in t.added]
     return {**t.src, "legs": legs, "live": {"paid": sum(lg.get("comm") or 0.0 for lg in t.src["legs"]), "made": t.made, "comm": t.comm + sum(r["comm"] for r in t.added), "unknown": t.unknown, "closed": sum(1 for lg, w in zip(t.legs, t.was) if abs(lg["qty"] - w) > EPS),
-                                            "kept": next(iter(keep)) if len(keep) == 1 and not t.added else None, "guess": t.guess}}
+                                            "kept": _times(t), "guess": t.guess}}
 
 
 def _record(book: list[_Trade], groups: list[dict]) -> list[dict]:
@@ -267,8 +281,8 @@ def as_trade(g: dict, spot: float | None, taken: set, ticket: dict | None = None
         tid, n = f"{base}-{n}", n + 1
     taken.add(tid)
     legs = [{"qty": x["qty"], "strike": x["mark"]["strike"], "right": x["mark"]["right"], "expiry": x["mark"]["expiry"], "root": x["mark"]["tradingClass"],
-             # without a fill its cost isn't known: counted from its price now, as something held and not as something made
-             "open_price": x["cost"] / x["qty"] if x["priced"] else x["mark"]["mid"] if ok(x["mark"]["mid"]) else 0.0,
+             # without a fill its cost isn't known: counted from its price now, as something held and not as something made. No price either: not known, never zero (BUG-178)
+             "open_price": x["cost"] / x["qty"] if x["priced"] else x["mark"]["mid"] if ok(x["mark"]["mid"]) else None,
              "mark": mark_of(x["mark"])} for x in g["legs"].values() if abs(x["qty"]) > EPS]
     name = str((ticket or {}).get("name") or "").strip()
     strategy = str((ticket or {}).get("strategy") or "").strip() or None

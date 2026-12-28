@@ -93,10 +93,14 @@ def moved(st) -> bool:
         return False
 
 
+_with: frozenset | None = None      # the fills the book was last built with; None while it is being built
+
+
 async def _fills(st, res: dict) -> None:
     """The fills behind a contract that changed since the ONE report: read again when the last positions read is older than this one."""
+    global _with
     from trading_hub.api import positions
-    pos = st.extras.get("positions") or {}
+    pos, _with = st.extras.get("positions") or {}, None      # the book is built right after this: nothing to tell it until then
     try:
         if not pos or datetime.fromisoformat(pos["captured_at"]) >= datetime.fromisoformat(res["captured_at"]) or _options(pos.get("legs")) == _options(res["_feed"]["marks"]):
             return
@@ -105,19 +109,41 @@ async def _fills(st, res: dict) -> None:
         log.warning("fills not read again: %s", exc)
 
 
+def _deals(st) -> frozenset:
+    return frozenset((f.get("account"), f.get("tradingClass"), f.get("expiry"), f.get("strike"), f.get("right"), f.get("side"), f.get("shares"), f.get("price"), f.get("commission"), str(f.get("time")))
+                     for f in feed.fills_of(st) if f.get("right") in ("C", "P"))
+
+
+def late_fills(st) -> bool:
+    """The book has the right holdings but was built before TWS had sent the fills behind them (or a fill's commission): without them a trade he
+    opened stands as one ONE never had, with no cost (BUG-180)."""
+    pos, res = st.extras.get("positions") or {}, st.extras.get("risk") or {}
+    marks = (res.get("_feed") or {}).get("marks")
+    return _with is not None and bool(marks) and _options(pos.get("legs")) == _options(marks) and _deals(st) != _with
+
+
+async def _book(st, res: dict, at: datetime) -> dict | None:
+    """ONE's trades priced with these marks. It reads the ONE report and index history: off the event loop, so the page keeps answering meanwhile."""
+    global _with
+    _with = _deals(st)
+    return await asyncio.to_thread(feed.feed, st, res, at)
+
+
 async def retell(st) -> None:
-    """A new ONE report: the book again from it and the last IBKR reading, whose time it keeps. After the close there is no other reading until
+    """A new ONE report, or fills that came late: the book again from it and the last IBKR reading, whose time it keeps. After the close there is no other reading until
     the next session, and Limits and the after-close list would stay on the old report (C28)."""
     res = st.extras.get("risk")
     if not (res or {}).get("_feed"):
         return
     at = clock.now_et(datetime.fromisoformat(res["captured_at"]))
     try:
-        data = await asyncio.to_thread(feed.feed, st, res, at)
-        if data and not inputs.sparse(data):
+        data = await _book(st, res, at)
+        if data and (few := _few(res)):         # building it said ok
+            st.fresh.failed("risk_marks", few)
+        elif data and not inputs.sparse(data):
             st.fresh.ok("risk_marks", data.get("source"), now=at)
     except Exception:  # noqa: BLE001  the book as it was stands
-        log.exception("the new ONE report was not taken into the book")
+        log.exception("the book was not built again")
         return
     from trading_hub import snapshot
     snapshot.bump_input(st, "risk")
@@ -151,8 +177,7 @@ async def check_now() -> dict:
         st.fresh.ok("ibkr_risk")
     await _fills(st, res)
     try:  # C3 views: ONE's trades priced with these marks
-        # reads the ONE report and index history: off the event loop, so the page keeps answering meanwhile
-        data = await asyncio.to_thread(feed.feed, st, res, clock.now_et())
+        data = await _book(st, res, clock.now_et())
         if data is None:
             st.fresh.failed("risk_marks", "no ONE report found: trades can't be grouped")
         elif few:
@@ -196,8 +221,9 @@ async def loop() -> None:
         wait = CYCLE_S
         try:
             if _ib(state.get()) is not None and (clock.session_phase() in ("open", "last_hour") or _early(state.get())):
-                _seen = _options(((state.get().extras.get("positions") or {}).get("legs")))
+                holds = _options(((state.get().extras.get("positions") or {}).get("legs")))
                 await check_now()
+                _seen = holds       # only once it was read: a read that failed is tried again in a minute, not in five (BUG-179)
                 if _few(state.get().extras.get("risk") or {}):
                     wait = AGAIN_S
         except Thin:

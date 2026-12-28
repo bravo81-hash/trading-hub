@@ -137,5 +137,15 @@ def test_the_first_reading_after_a_start_is_shown_but_not_as_fresh_when_it_is_th
     assert run(monkeypatch, {**reading(0, 0), "_feed": {"marks": []}}) == [(0, set())]       # nothing held is no thin reading
 
 
+def test_a_new_one_report_does_not_make_a_thin_reading_fresh(monkeypatch):
+    said = {}
+    st = NS(extras={"risk": reading(0, 10)}, fresh=NS(failed=lambda k, why, **kw: said.update({k: why}), ok=lambda k, *a, **kw: said.pop(k, None)))
+    monkeypatch.setattr(api.feed, "feed", lambda st, *a: (st.fresh.ok("risk_marks"), {"trades": []})[1])
+    from trading_hub import snapshot
+    monkeypatch.setattr(snapshot, "bump_input", lambda *a: None)
+    asyncio.run(api.retell(st))
+    assert "only 10 of 30" in said["risk_marks"]
+
+
 def test_the_note_on_the_fullest_reading_stays_inside():
     assert "_best" not in json.dumps(api.service.public({"a": 1, "_best": {"share": 1.0}}))
