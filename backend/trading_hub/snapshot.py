@@ -59,7 +59,7 @@ class Snapshot:
 
     def meta(self) -> dict:
         v = self.vol or {}
-        return {"id": self.id, "built": self.built, "vol": {k: v.get(k) for k in ("term", "front", "vix", "vix3m", "vix9d", "src", "asof")}}
+        return {"id": self.id, "built": self.built, "vol": {k: v.get(k) for k in ("term", "front", "vix", "vix3m", "vix9d", "src", "asof", "said")}}
 
 
 # ------------------------------------------------------------------ the key
@@ -323,7 +323,7 @@ def gate_summary(snap: Snapshot, fams: list[dict] | None = None) -> dict:
     def g(x):
         return None if not isinstance(x, dict) else {k: x.get(k) for k in ("name", "ok", "warn", "step", "value", "rule", "flips", "src", "text", "clears") if k in x or k not in ("text", "clears")}
     return {"snapshot_id": snap.id, "term": v.get("term"), "front": v.get("front"), "vix": v.get("vix"), "vix3m": v.get("vix3m"),
-            "vix9d": v.get("vix9d"), "src": v.get("src"), "asof": v.get("asof"),
+            "vix9d": v.get("vix9d"), "src": v.get("src"), "asof": v.get("asof"), "said": v.get("said"),
             "limits": {"term": B.TS_MAX, "term_hard": B.TS_HARD, "front": B.FRONT_MAX},
             "ts": g(gs.get("ts")), "soft": g(gs.get("soft")), "front_gate": g(gs.get("front")), "scare": g(gs.get("scare")),
             "families": [{"family": f.get("family"), "label": f.get("label"), "gate": "watch" if f.get("watch") else family_gate(f.get("family"), gs),

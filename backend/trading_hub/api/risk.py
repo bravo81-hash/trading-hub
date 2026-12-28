@@ -11,11 +11,12 @@ from trading_hub.core import clock, security
 from trading_hub.core.tws import answer, nap
 from trading_hub.review import journal
 from trading_hub.review import store as review_store
-from trading_hub.risk import feed, metrics, service
+from trading_hub.risk import feed, inputs, metrics, service
 from trading_hub.story import extremes, marks
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/risk", tags=["risk"])
+AGAIN_S = 60   # a read without most of the prices is tried again after this, once in a row
 CYCLE_S = 300  # TM collected Greeks every 5 minutes (they need market-data lines)
 LIMIT_S = 300  # one whole read (25 s as a rule, 158 s once after a restart): past this it has failed (BUG-115)
 _busy = asyncio.Lock()
@@ -70,15 +71,19 @@ async def check_now() -> dict:
 
 async def loop() -> None:
     """Refresh every CYCLE_S while TWS is connected and the US session is open."""
+    again = False
     while True:
+        read = False
         try:
             if _ib(state.get()) is not None and clock.session_phase() in ("open", "last_hour"):
                 await check_now()
+                read = True
         except HTTPException:
             pass
         except Exception:
             log.exception("risk cycle failed")
-        await nap(CYCLE_S)
+        again = read and not again and bool(inputs.sparse(state.get().extras.get("risk_inputs")))
+        await nap(AGAIN_S if again else CYCLE_S)
 
 
 @router.get("")

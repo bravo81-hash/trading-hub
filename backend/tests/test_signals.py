@@ -658,6 +658,7 @@ def test_a_live_level_is_never_yesterdays_close_or_a_frozen_price(monkeypatch, t
     ch = C.TwsChain(NS(ib=ib, status=NS(connected=True)))
     again = list(ticks)
     assert asyncio.run(ch.level("SPY")) == level
+    assert ch.kind["SPY"] == ("live" if live else "close" if level == 90.0 else {2: "frozen"}.get(kind))
     tk.last = tk.close = tk.marketDataType = None       # the next request gets a new one
     ticks[:] = again
     assert asyncio.run(ch.live_level("SPY")) == live

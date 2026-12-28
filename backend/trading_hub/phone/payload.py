@@ -306,7 +306,7 @@ def _decision(raw):
     d = ok(raw, "decision")
     g = d.get("gates_now") or {}
     return {"verdict": pick(d.get("verdict"), "state", "tone", "label", "why", "size", "open"),
-            "vol": pick(d.get("vol"), "vix", "vix3m", "vix9d", "term", "front", "src", "asof"),
+            "vol": pick(d.get("vol"), "vix", "vix3m", "vix9d", "term", "front", "src", "asof", "said"),
             "families": [pick(f, "family", "label", "size", "state", "why", "flips", "by_sym", "warn") for f in d.get("families") or []],
             "cards": [pick(c, "id", "label", "group", "state", "why", "size", "what", "score", "warn") for c in d.get("cards") or []],
             "gates": {"limits": slim(g.get("limits")), "ts": pick(g.get("ts"), "name", "ok", "warn", "value", "rule", "flips"),

@@ -37,7 +37,7 @@ def test_families_carry_per_symbol_verdicts():
 
 
 def test_gate_label_uses_the_source_and_heads_time_is_et():
-    assert C._gate_asof({"src": "live", "rule": "under 0.96"}) == "live (chain)"
+    assert C._gate_asof({"src": "live", "rule": "under 0.96"}) == "with the quotes"
     assert C._gate_asof({"rule": "under 0.96"}) == "last close"
     assert C.et_hhmm("2026-12-10T21:23:00+00:00") == "16:23"
 

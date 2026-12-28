@@ -64,6 +64,7 @@ async def refresh_index_chain(dte_min: int = 7, dte_max: int = 110,
         try:
             blob = await a14.fetch_chain(chain, syms, dte_min, dte_max, clock.now_et())
             blob["vol"] = {k: await chain.level(k) for k in ("VIX", "VIX9D", "VIX3M")}
+            blob["vol_kind"] = {k: v for k, v in (getattr(chain, "kind", None) or {}).items() if k in blob["vol"]}
         except Exception as e:  # noqa: BLE001  the page shows why
             st.fresh.failed("index_chain", f"{type(e).__name__}: {e}")
             raise HTTPException(502, f"chain fetch failed: {e}") from e

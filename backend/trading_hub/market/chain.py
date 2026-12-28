@@ -42,6 +42,7 @@ class TwsChain:
             raise RuntimeError("TWS is not connected (read-only connection on client 50).")
         self.ib = tws.ib
         self.live: dict = {}     # sym -> did the last level come from a live quote (not frozen, delayed or yesterday's close)?
+        self.kind: dict = {}     # sym -> what TWS says the last level is: "live", "frozen", "delayed", ..., "close" (only yesterday's close came), None: not said
 
     async def _underlying(self, sym):
         from ib_async import Index, Stock
@@ -63,6 +64,7 @@ class TwsChain:
                 unsaid += 0.25 if now is not None else 0.0
                 had_close += 0.25 if px is not None else 0.0     # yesterday's close can land just before today's price does
             self.live[sym] = now is not None and tk.marketDataType == quotes.LIVE     # not said is not live
+            self.kind[sym] = None if px is None else "close" if now is None else "live" if self.live[sym] else quotes.NOT_LIVE.get(tk.marketDataType)
         return c, px
 
     async def level(self, sym):

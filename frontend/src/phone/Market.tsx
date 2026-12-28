@@ -37,7 +37,7 @@ function Vol({ d, wide }: P) {
     </Card>
   );
   const gauges = (
-    <Card title="Gates now" right={<span className="dim">{vol.src ?? ""}</span>}>
+    <Card title="Gates now" right={<span className="dim">{vol.src === "live" ? vol.said ?? "live" : vol.src ?? ""}</span>}>
       <div className="limits">
         <Limit label="VIX / VIX3M" value={vol.term} limit={lim.term ?? 0.9} hard={lim.term_hard ?? 1} />
         <Limit label="VIX9D / VIX" value={vol.front} limit={lim.front ?? 0.96} />

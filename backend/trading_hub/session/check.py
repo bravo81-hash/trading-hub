@@ -139,7 +139,7 @@ def _gate_asof(g: dict) -> str:
     """11 Dec: the board's gates now say their source ('src'); VIX9D/VIX's rule text never said "live with the chain",
     so it read "last close" while it was live. Older payloads fall back to the rule text."""
     src = g.get("src") or ("live" if "live with the chain" in str(g.get("rule")) else "close")
-    return "live (chain)" if src == "live" else "last close"
+    return "with the quotes" if src == "live" else "last close"
 
 
 def ts_check(strict: dict | None, soft: dict | None) -> dict:

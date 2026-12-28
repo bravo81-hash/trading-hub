@@ -46,12 +46,13 @@ def _vix(st, store, blob, now: datetime) -> dict:
     steps = ["index_chain"]
     v = board.vol_now(store, blob, now)
     if v.get("src") == "live":
-        return {**_quotes("vix", "VIX", v["asof"], steps, now), "live": True}
+        return {**_quotes("vix", "VIX", v["asof"], steps, now), "live": v.get("said") == "live"}
     if not v.get("asof"):
         return _row("vix", "VIX", MISSING, None, "no VIX reading", steps)
     trading = clock.session_phase(now) in ("open", "last_hour")
     behind = clock.sessions_behind(v["asof"], now) or 0
-    why = "the gates are on yesterday's close until the quotes are read" if trading else f"{behind} session(s) behind" if behind else None
+    unlive = trading and any(board._not_todays(blob, k) for k in ("VIX", "VIX3M")) and not clock.chain_age(blob.get("ts"), now)["stale"]
+    why = "TWS sent no live VIX, so the gates are on yesterday's close" if unlive else "the gates are on yesterday's close until the quotes are read" if trading else f"{behind} session(s) behind" if behind else None
     return _row("vix", "VIX", OLD if trading or behind else OK, None, why, steps if trading else ["market"], close=str(v["asof"])[:10])
 
 
