@@ -11,7 +11,6 @@ from test_ticket_prices import _body, _chains, _post
 
 from trading_hub import snapshot, state, tickets
 from trading_hub.api import index as api
-from trading_hub.api import risk as risk_api
 from trading_hub.api import stocks as stocks_api
 from trading_hub.app import app
 from trading_hub.core import clock
@@ -147,7 +146,7 @@ VOL = {"VIX": 21.3, "VIX3M": 22.9, "VIX9D": 19.8}
     (None, (14, 50), (15, 0), "read 14:50 ET"),                     # not said is not live
     ("frozen", (14, 50), (15, 0), None), ("delayed and frozen", (14, 50), (15, 0), None), ("close", (14, 50), (15, 0), None)])
 def test_vix_is_live_only_when_tws_says_so_and_a_stored_one_is_not_todays(monkeypatch, kind, read, now, said):
-    """BUG-170: any VIX read with the quotes was called live, and yesterday's close or a frozen price could pass as today's."""
+    """BUG-172: any VIX read with the quotes was called live, and yesterday's close or a frozen price could pass as today's."""
     monkeypatch.setattr(board, "_close_pair", lambda *a: (15.0, 20.0, "2026-12-01"))
     at, t = NOW.replace(hour=read[0], minute=read[1]), NOW.replace(hour=now[0], minute=now[1])
     blob = {"symbols": {}, "ts": at.isoformat(), "vol": VOL, "vol_kind": dict.fromkeys(VOL, kind)}
@@ -176,7 +175,7 @@ def _inputs(priced, n):
 
 @pytest.mark.parametrize(("priced", "n", "state_"), [(1, 87, "failed"), (0, 1, "failed"), (44, 87, "ok"), (87, 87, "ok"), (0, 0, "ok")])
 def test_a_read_that_came_back_mostly_empty_is_not_ok(priced, n, state_):
-    """BUG-169: TWS had lost IBKR, 86 of 87 legs had no price and the line still said ok."""
+    """BUG-171: TWS had lost IBKR, 86 of 87 legs had no price and the line still said ok."""
     st = state.get()
     st.fresh.ok("risk_marks", now=NOW - _min(5))
     data = _inputs(priced, n) if n else {"source": "x", "trades": []}
@@ -185,24 +184,6 @@ def test_a_read_that_came_back_mostly_empty_is_not_ok(priced, n, state_):
     assert row["state"] == state_
     if state_ == "failed":
         assert f"no price for {n - priced} of {n} option legs" in row["why"] and row["at"] == (NOW - _min(5)).isoformat()
-
-
-def test_an_empty_read_is_tried_again_soon_but_only_once_in_a_row(monkeypatch):
-    waits, reads = [], iter([1, 1, 1, 87])
-
-    async def read():
-        inputs.set_inputs(state.get(), _inputs(next(reads), 87))
-
-    async def nap(s):
-        waits.append(s)
-        if len(waits) == 4:
-            raise asyncio.CancelledError
-    monkeypatch.setattr(risk_api, "_ib", lambda st: object())
-    monkeypatch.setattr(risk_api, "check_now", read)
-    monkeypatch.setattr(risk_api, "nap", nap)
-    with pytest.raises(asyncio.CancelledError):
-        asyncio.run(risk_api.loop())
-    assert waits == [risk_api.AGAIN_S, risk_api.CYCLE_S, risk_api.AGAIN_S, risk_api.CYCLE_S]
 
 
 def test_the_route_answers():

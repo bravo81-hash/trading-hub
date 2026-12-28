@@ -337,7 +337,7 @@ def live_vol(blob, now: datetime | None = None) -> dict | None:
 
 
 def _not_todays(blob, sym: str) -> bool:
-    """TWS gave this level only as a stored price while the market was open: it can be yesterday's, so no gate runs on it (BUG-170).
+    """TWS gave this level only as a stored price while the market was open: it can be yesterday's, so no gate runs on it (BUG-172).
     After the bell a frozen price is the day's last one, and it stands."""
     kind = ((blob or {}).get("vol_kind") or {}).get(sym)
     if (kind != "close" and "frozen" not in str(kind)) or not blob.get("ts"):
@@ -346,7 +346,7 @@ def _not_todays(blob, sym: str) -> bool:
 
 
 def _said(blob, now: datetime | None = None) -> str:
-    """"live" only when TWS called VIX and VIX3M live, the market is open and the reading is not old; else when it was read (BUG-170)."""
+    """"live" only when TWS called VIX and VIX3M live, the market is open and the reading is not old; else when it was read (BUG-172)."""
     now, kinds = clock.now_et(now), [((blob.get("vol_kind") or {}).get(k)) for k in ("VIX", "VIX3M")]
     if kinds == ["live", "live"] and clock.session_phase(now) in ("open", "last_hour") and not clock.quote_age(blob["ts"], now)["stale"]:
         return "live"

@@ -58,7 +58,7 @@ def unpriced(data: dict) -> tuple[int, int]:
 
 
 def sparse(data: dict | None) -> str | None:
-    """Why a read that came back mostly empty is no read (BUG-169: TWS had lost IBKR, 86 of 87 legs had no price and the line said ok)."""
+    """Why a read that came back mostly empty is no read (BUG-171: TWS had lost IBKR, 86 of 87 legs had no price and the line said ok)."""
     none, n = unpriced(data) if data else (0, 0)
     return f"TWS sent no price for {none} of {n} option legs: read again" if none * 2 > n else None
 
