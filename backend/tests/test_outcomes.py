@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from trading_hub import state
 from trading_hub.app import app
 from trading_hub.core import calendar, clock
-from trading_hub.risk import hedgefind, inputs, outcomes
+from trading_hub.risk import exposure, hedgefind, inputs, outcomes
 
 client = TestClient(app, base_url="http://localhost:8800")
 NOW = datetime(2026, 12, 1, 15, 5, tzinfo=clock.ET)
@@ -233,3 +233,22 @@ def test_the_phone_gets_the_same_numbers_or_the_reason_there_are_none(past, foun
     assert payload._hedges({})["status"] == "missing" and payload._outcomes({})["week"]["status"] == "missing"
     c = payload._closing({"story/closing": {"status": "ok", "trades": [{"key": str(i), "kept": None} for i in range(200)]}})
     assert c["n"] == 200 and len(c["trades"]) == 150
+
+
+def test_the_risk_graph_starts_from_the_stress_book_and_a_future_is_a_straight_line(found):
+    r = found
+    assert r["risk_moves"] == list(exposure.STEPS) and r["risk_days"][0] == 0 and 30 in r["risk_days"]
+    j, a = r["risk_moves"].index(0), r["accounts"]["MGN"]
+    assert len(a["risk"]) == len(r["risk_days"]) and a["risk"][0][j] == 0 and a["risk"][2][j] > 0          # sold puts: nothing today, time in a month
+    tools = {t["id"]: t for t in r["tools"] if t.get("price") is not None}
+    put, mes = tools["put"]["risk"], tools["mes"]["risk"]
+    assert put[0][0] > 0 and put[0][j] == 0 and put[2][j] < 0 and put[2][-1] >= -tools["put"]["price"] - 1          # a bought put never loses more than its price
+    assert mes[0] == mes[-1] and mes[0][j] == 0 and mes[0][j + 5] == -mes[0][j - 5] < 0
+
+
+def test_the_phone_has_the_risk_graph_of_today_and_in_a_month(found):
+    from trading_hub.phone import payload
+    x = payload.shape({"risk/hedges": found})["hedges"]
+    k = found["risk_days"].index(30)
+    assert x["risk_days"] == [0, 30] and x["accounts"]["MGN"]["risk"] == [found["accounts"]["MGN"]["risk"][i] for i in (0, k)]
+    assert next(t for t in x["tools"] if t["id"] == "mes")["risk"][1] == next(t for t in found["tools"] if t["id"] == "mes")["risk"][k]

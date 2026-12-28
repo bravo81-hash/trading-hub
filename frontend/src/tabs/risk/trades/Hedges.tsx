@@ -1,5 +1,5 @@
 // C23 hedge finder (27 Dec 2026, an idea from Optiverse): puts, put spreads and futures tried on the same cases as Likely results. How much smaller does the
-// bad end get for the money he is willing to lose a day? The order is text to type in TWS: nothing is staged from here.
+// bad end get for the money he is willing to lose a day? C27 (29 Dec 2026): the risk graph with and without each hedge, and Send to Stage.
 import type * as echarts from "echarts";
 import { useMemo, useState } from "react";
 import { Chart } from "../../../ui/Chart";
@@ -9,7 +9,9 @@ import { goWith, useRoute } from "../../../ui/route";
 import { useHub } from "../../../shell/context";
 import { Head, tok } from "./common";
 import { useRisk, type Meta } from "./data";
-import { howMany, orderText, propose, rowsOf, sells, SPAN, takes, tooDear, unsure, type Hedges, type Offer, type Span } from "./hedgeFind";
+import { HedgeButton } from "./HedgeToStage";
+import { askOf } from "./hedgeStage";
+import { howMany, orderText, propose, riskOn, rowsOf, sells, SPAN, takes, tooDear, unsure, type Hedges, type Offer, type Span } from "./hedgeFind";
 import { Gaps, kUsd } from "./Outcomes";
 import { signed } from "./stressSum";
 import { zeroLine } from "./TradeGraph";
@@ -28,6 +30,7 @@ export default function HedgesView() {
   const span: Span = params.s === "day" || params.s === "week" ? params.s : "month";
   const { data, err } = useRisk<Hedges & Meta>("/api/risk/hedges", { span }, refreshTick);
   const [spend, setSpend] = useState<{ key: string; v: number } | null>(null), [which, setWhich] = useState<string | null>(null), [size, setSize] = useState<{ key: string; n: number } | null>(null);
+  const [draw, setDraw] = useState<"this" | "all" | "past">("this"), [late, setLate] = useState(30);
   const d = data?.status === "ok" && data.span === span ? data : null, a = d ? d.accounts[account] ?? null : null;
   const start = a?.budget ?? 10, budget = spend?.key === account ? spend.v : start;
   const offers = useMemo(() => (d && a ? propose(d, a, budget) : []), [d, a, budget]);
@@ -44,6 +47,20 @@ export default function HedgesView() {
         ...(i === 0 ? { markLine: { symbol: "none", silent: true, animation: false, data: [{ xAxis: budget, label: { formatter: "your budget", color: tok("--amber"), fontSize: 11, position: "insideEndTop" as const }, lineStyle: { color: tok("--amber"), type: "dashed" as const, width: 1.6 } }] } } : {}) })),
         ...(cur && !cur.free ? [{ name: cur.t.name, type: "scatter" as const, data: [[cur.day, cur.cut, say(cur, a.smsf)]], symbolSize: 15, z: 9, itemStyle: { color: "transparent", borderColor: tok("--text"), borderWidth: 2.4 } }] : [])] };
   }, [d, a, budget, cur, top]);
+  const risk = useMemo<{ o: echarts.EChartsOption; strip: { m: number; a: number; b: number | null }[] } | null>(() => {
+    if (!d || !a) return null;
+    const all = draw === "all", picks = all ? offers.map((o) => (o.t.id === cur?.t.id ? cur : o)) : cur ? [cur] : [], k = d.risk_days?.indexOf(late) ?? -1, on = riskOn(d, a, k, picks), now = all || !late ? null : riskOn(d, a, 0, picks);
+    if (!on) return null;
+    const line = (name: string, ys: number[], c: string, w: number, dash = false) => ({ name, type: "line" as const, showSymbol: false, data: on.moves.map((m, i) => [m, Math.round(ys[i])]), itemStyle: { color: tok(c) }, lineStyle: { color: tok(c), width: w, type: dash ? "dashed" as const : "solid" as const } });
+    const when = late ? `in ${late} days` : "today", at = [-20, -10, -5, 0, 5].map((m) => ({ m, i: on.moves.indexOf(m) })).filter((x) => x.i >= 0), mine = cur ? picks.indexOf(cur) : -1;
+    const zero = { markLine: { symbol: "none", silent: true, animation: false, data: [{ yAxis: 0, ...zeroLine() }] } };
+    const series = all ? picks.map((o, i) => ({ ...line(o.t.name, on.hedged[i].map((v, j) => v - on.now[j]), HUE[o.t.id], o === cur ? 3 : 1.6), ...(i ? {} : zero) }))
+      : now ? [{ ...line("Book today", now.now, "--blue", 2.4), ...zero }, ...(cur ? [line("With the hedge", now.hedged[0], "--green", 2.6)] : []), line(`Book ${when}`, on.now, "--blue", 1.5, true), ...(cur ? [line(`With it ${when}`, on.hedged[0], "--green", 1.6, true)] : [])]
+      : [{ ...line("Book today", on.now, "--blue", 2.4), ...zero }, ...(cur ? [line("With the hedge", on.hedged[0], "--green", 2.6)] : [])];
+    return { strip: at.map(({ m, i }) => ({ m, a: on.now[i], b: mine < 0 ? null : on.hedged[mine][i] })),
+      o: { animation: false, grid: { left: 52, right: 14, top: 24, bottom: 22 }, legend: { type: "scroll", top: 0, left: 0, itemHeight: 8, itemGap: 10 }, tooltip: { trigger: "axis", valueFormatter: (v) => pnl0(v as number) ?? "—" },
+        xAxis: { type: "value", min: on.moves[0], max: on.moves[on.moves.length - 1], axisLabel: { formatter: (v: number) => signed(v, "%") } }, yAxis: { type: "value", axisLabel: { formatter: kUsd }, splitNumber: 4 }, series } };
+  }, [d, a, offers, cur, draw, late]);
   const curve = useMemo<echarts.EChartsOption>(() => {
     if (!d || !a) return {};
     const line = (name: string, ys: number[], c: string, o: number) => ({ name, type: "line" as const, smooth: 0.2, showSymbol: false, data: d.moves.map((m, i) => [m, Math.round(ys[i])]), itemStyle: { color: tok(c) }, lineStyle: { color: tok(c), width: 2.4 }, areaStyle: { color: tok(c), opacity: o } });
@@ -80,13 +97,20 @@ export default function HedgesView() {
           {a.excess == null && <p className="am clip1">What {a.place} has spare isn't known, so no size is checked against it.</p>}{a.tight?.length ? <p className="am clip1">Needs more than {a.place} has spare: {a.tight.map((id) => d.tools.find((t) => t.id === id)?.name ?? id).join(", ")}</p> : null}
           {offers.some((o) => o.free) && <div className="hf-r sep">Nothing a day, but they lose another way</div>}{offers.filter((o) => o.free).map(row)}</div>
       </Panel>
-      <Panel className="hf-c" title={`Result of the ${SPAN[span].one} by S&P move`} info="The average of the past cases with a move that size, so volatility and time are in it." right={<><Gaps skipped={[]} soft={[]} guessed={[]} ends={(a.ends ?? []).map((name) => ({ name }))} />{(a.soft ?? d.soft) > 0 && <Pill tone="a">{a.soft ?? d.soft} partly guessed</Pill>}</>}><Chart option={curve} style={FULL} /></Panel>
+      <Panel className="hf-c" title={<ITabs items={[{ id: "this", label: "Risk graph" }, { id: "all", label: "Each hedge alone" }, { id: "past", label: "Past cases" }]} value={draw} onChange={setDraw} />}
+        info={draw === "past" ? `The average result of the past ${SPAN[span].many} with a move that size, so volatility and time are in it.` : "Profit or loss of the whole book from now at every S&P move, volatility moving along as it usually does: the same sum as Exposure & hedge. Model prices, no spread or fees. Each hedge alone: what every hedge in the list would add on that day, at its size there."}
+        right={draw === "past" ? <><Gaps skipped={[]} soft={[]} guessed={[]} ends={(a.ends ?? []).map((name) => ({ name }))} />{(a.soft ?? d.soft) > 0 && <Pill tone="a">{a.soft ?? d.soft} partly guessed</Pill>}</>
+          : <ITabs items={(d.risk_days ?? []).map((n) => ({ id: String(n), label: n ? `${n}d` : "Today" }))} value={String(late)} onChange={(n) => setLate(Number(n))} />}>
+        {draw === "past" ? <Chart option={curve} style={FULL} /> : risk ? <><Chart option={risk.o} style={FULL} />
+          <div className="hf-g num"><span>S&P{late ? `, in ${late} days` : ", today"}<em>without</em><em>with</em></span>{risk.strip.map((x) => <span key={x.m}>{x.m ? signed(x.m, "%") : "0%"}<b className={signClass(x.a)}>{kUsd(x.a)}</b><b className={signClass(x.b)}>{x.b == null ? "—" : kUsd(x.b)}</b></span>)}</div></>
+          : <p className="muted">No risk graph in this reading yet.</p>}
+      </Panel>
       <Panel className="hf-o" title={cur ? `${cur.t.name} in ${a.place}` : "Your pick"} right={account === "All" ? <Pill tone="a">for all accounts</Pill> : undefined}>
         {cur ? <>{account === "All" ? <p className="am clip1" title={cur.t.say}>Sized for all accounts, held in {a.place}. Its gain can't cover a loss in the SMSF.</p> : <p className="muted">{cur.t.say}</p>}
-          <div className="hx-n"><b className="num">{say(cur, a.smsf)}</b><input type="range" aria-label="Size of the hedge" min={0} max={sizes.length - 1} step={1} value={at} onChange={(e) => setSize({ key, n: sizes[Number(e.target.value)].n })} /></div>
+          <div className="hx-n"><b className="num">{say(cur, a.smsf)}</b><HedgeButton ask={askOf(cur, a.smsf)} account={a.place} /><input type="range" aria-label="Size of the hedge" min={0} max={sizes.length - 1} step={1} value={at} onChange={(e) => setSize({ key, n: sizes[Number(e.target.value)].n })} /></div>
           <dl className="hx-f num"><dt>{cur.t.margin ? "Margin, about" : sells(cur.t) ? "Can lose" : "Price, about"}</dt><dd className={over ? "dn" : ""}>{usd(need)}{a.excess != null ? ` · ${usd(a.excess)} spare` : " · spare not known"}</dd>
             {cur.t.legs && <><dt>Expiry</dt><dd>{day(cur.t.legs[0].expiry, true)}</dd><dt>Volatility from</dt><dd title={`The recorded SPX options of ${day(cur.t.iv_expiry)}`}>{day(d.iv_day)}</dd></>}</dl>
-          <pre className="tws" title="Copy this into TWS. The hub doesn't send it.">{orderText(cur, a.smsf, today)}</pre>
+          <pre className="tws" title="The order in words, to copy into TWS if you would rather type it">{orderText(cur, a.smsf, today)}</pre>
           <p className={`hx-q${over ? " dn" : " am"}`}>{doubt ? doubt : left.length ? `${left.length} holding${left.length > 1 ? "s have" : " has"} no price, so the size may be wrong.` : cur.t.legs ? "Model price, no spread or fees: check the bid, the ask and that the strike is listed." : a.smsf ? "Over weeks SH drifts from the exact opposite of the S&P." : "Check today's margin in TWS's order preview."}</p></>
           : <p className="muted">Nothing here makes the bad end smaller for this money.</p>}
       </Panel>

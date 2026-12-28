@@ -533,8 +533,8 @@ def _exposure(raw):
     x = ok(raw, "risk/exposure")
     t = x.get("triggers") or {}
     tr = t.get("trend") or {}
-    return {**pick(x, "why", "status", "spx", "spy", "put_why", "margin", "share_margin", "beta_guessed", "level"), "moves": x.get("moves") or [], "put": x.get("put"),
-            "items": [{**pick(i, "id", "name", "account", "underlying", "beta", "corr", "soft"), "pnl": i.get("pnl"), "slope": i.get("slope")} for i in x.get("items") or []],
+    return {**pick(x, "why", "status", "spx", "spy", "put_why", "margin", "share_margin", "beta_guessed", "level", "later_days"), "moves": x.get("moves") or [], "put": x.get("put"),
+            "items": [{**pick(i, "id", "name", "account", "underlying", "beta", "corr", "soft"), "pnl": i.get("pnl"), "slope": i.get("slope"), "later": i.get("later")} for i in x.get("items") or []],
             "accounts": [pick(a, "id", "smsf", "nav", "excess") for a in x.get("accounts") or []], "skipped": [pick(s, "name", "account", "why", "size") for s in x.get("skipped") or []],
             "triggers": {"trend": {**pick(tr, "why", "on", "since", "avg", "line", "back", "px", "asof"), "hist": [[p[0], rnd(p[1]), rnd(p[2])] for p in (tr.get("hist") or [])[::-1][:120:2][::-1]]},
                          "curve": pick(t.get("curve"), "why", "on", "term", "asof", "src")}}
@@ -560,8 +560,12 @@ def _hedges(raw):
     x = ok(raw, "risk/hedges")
     if x.get("status") != "ok":
         return {"status": "missing", "why": x.get("why")}
-    return {**pick(x, "status", "span", "n", "iv_day", "spx", "soft", "beta_guessed"), "moves": x.get("moves"), "tools": [{**pick(t, "id", "name", "say", "why", "iv_expiry", "price", "idle", "margin", "need"), **({"legs": t["legs"]} if t.get("legs") else {}), "curve": t.get("curve")} for t in x.get("tools") or []],
-            "accounts": {a: {**pick(v, "place", "smsf", "bad", "mid", "theta", "nav", "excess", "budget", "down", "full", "tight", "ends", "soft", "guessed"), "curve": v.get("curve"), "sizes": v.get("sizes")} for a, v in (x.get("accounts") or {}).items()},
+    days = [d for d in x.get("risk_days") or [] if d in (0, 30)]      # the risk graph now and in a month: the PC has the days between
+
+    def risk(r):
+        return [r["risk"][x["risk_days"].index(d)] for d in days] if r.get("risk") else None
+    return {**pick(x, "status", "span", "n", "iv_day", "spx", "soft", "beta_guessed"), "moves": x.get("moves"), "risk_moves": x.get("risk_moves"), "risk_days": days, "tools": [{**pick(t, "id", "name", "say", "why", "iv_expiry", "price", "idle", "margin", "need"), **({"legs": t["legs"]} if t.get("legs") else {}), "curve": t.get("curve"), "risk": risk(t)} for t in x.get("tools") or []],
+            "accounts": {a: {**pick(v, "place", "smsf", "bad", "mid", "theta", "nav", "excess", "budget", "down", "full", "tight", "ends", "soft", "guessed"), "curve": v.get("curve"), "risk": risk(v), "sizes": v.get("sizes")} for a, v in (x.get("accounts") or {}).items()},
             "skipped": [pick(s, "name", "account", "why") for s in x.get("skipped") or []]}
 
 

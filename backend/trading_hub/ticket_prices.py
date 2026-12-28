@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from trading_hub import hedge_ticket
 from trading_hub.core import calendar, clock, quotes
 from trading_hub.index import conflicts as clash
 
@@ -33,6 +34,8 @@ def _legs(body: dict, sym: str) -> list[tuple]:
 
 
 def _say(k: tuple) -> str:
+    if not k[2]:
+        return k[0]          # a future or a share
     return f"{k[3]:g}{k[2]} {k[1][:4]}-{k[1][4:6]}-{k[1][6:]}"
 
 
@@ -128,6 +131,15 @@ def _modeled(st, sym: str, keys: list[tuple]) -> list[dict]:
     return [{**_found(c["source"], oldest, NAMES[c["source"]], keys, quoted), "max_min": clock.QUOTE_MAX_MIN}]
 
 
+def _plain(st, sym: str, keys: list[tuple]) -> dict:
+    """The future or share of a hedge, as hedge_ticket read it last."""
+    q = (st.extras.get("hedge_quotes") or {}).get(sym)
+    if not q or not keys or any(k != (sym, q["expiry"], "", 0.0) for k in keys):
+        return _newest([], f"the hub has no price for {sym}: open the hedge again")
+    name = "Yahoo price (about 15 minutes late: check the limit in TWS)" if q["source"] == "yahoo" else NAMES[q["source"]].replace("chain", "price")
+    return {**_found(q["source"], _iso(q["ts"]), name, keys, {keys[0]: q}), "max_min": clock.QUOTE_MAX_MIN}
+
+
 def _marks(st, sym: str, account: str, keys: list[tuple]) -> dict:
     """A close is priced at the marks of what you hold. Every leg that isn't on a bid/ask mid is named with what it is on."""
     from trading_hub.risk import inputs
@@ -164,4 +176,6 @@ def look_up(st, body: dict) -> dict:
         return _newest([], "the legs can't be read")
     if body.get("closing") is True:
         return _marks(st, sym, str(body.get("account") or "").strip().upper(), keys)
+    if body.get("source") == "hedge":
+        return _plain(st, sym, keys)
     return _index(st, sym, keys) if body.get("source") == "index" else _stock(st, sym, keys)

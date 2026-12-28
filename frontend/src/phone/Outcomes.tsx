@@ -1,7 +1,7 @@
 // Likely results and the hedge finder on the phone (C22, C23, 27 Dec 2026): what the whole book could make or lose in a week or a month, which trades cause
 // the bad end, and what would make it smaller for how much a day. The sums are the PC's (hedgeFind.ts). View only: the phone never prepares an order.
 import { useMemo, useState } from "react";
-import { howMany, makersOf, marketSay, propose, rowsOf, sells, SPAN, takes, tooDear, unsure, type Hedges, type Offer, type Outcomes, type Span } from "../tabs/risk/trades/hedgeFind";
+import { howMany, makersOf, marketSay, propose, riskOn, rowsOf, sells, SPAN, takes, tooDear, unsure, type Hedges, type Offer, type Outcomes, type Span } from "../tabs/risk/trades/hedgeFind";
 import { navOf, signed } from "../tabs/risk/trades/stressSum";
 import { day, num, pct, pnl0, signClass } from "../ui/fmt";
 import { emptyText, readOf } from "./asof";
@@ -39,16 +39,19 @@ export function Likely({ d, wide }: { d: J; wide: boolean }) {
 
 export function FindHedge({ d, wide }: { d: J; wide: boolean }) {
   const x = d.hedges as Hedges | undefined, ok = x?.status === "ok" ? x : null;
-  const [acct, setAcct] = useState("All"), [spend, setSpend] = useState<{ a: string; v: number } | null>(null), [which, setWhich] = useState<string | null>(null);
+  const [acct, setAcct] = useState("All"), [spend, setSpend] = useState<{ a: string; v: number } | null>(null), [which, setWhich] = useState<string | null>(null), [draw, setDraw] = useState("30");
   const a = ok ? ok.accounts[acct] ?? ok.accounts.All : null, start = a?.budget ?? 10, budget = spend?.a === acct ? spend.v : start;
   const offers = useMemo(() => (ok && a ? propose(ok, a, budget) : []), [ok, a, budget]), cur = offers.find((o) => o.t.id === which) ?? offers[0] ?? null;
   const option = useMemo(() => {
     if (!ok || !a) return {};
-    const line = (name: string, ys: number[], c: string) => ({ name, type: "line", smooth: 0.2, data: ok.moves.map((m, i) => [m, Math.round(ys[i])]), itemStyle: { color: css(c) }, lineStyle: { color: css(c), width: 2.2 } });
+    const g = draw === "past" ? null : riskOn(ok, a, ok.risk_days?.indexOf(Number(draw)) ?? -1, cur ? [cur] : []);
+    if (!g && draw !== "past") return null;
+    const xs = g?.moves ?? ok.moves, now = g?.now ?? a.curve, hedged = g ? g.hedged[0] : cur?.t.curve ? a.curve.map((v, i) => v + cur.n * cur.t.curve![i]) : undefined;
+    const line = (name: string, ys: number[], c: string) => ({ name, type: "line", smooth: g ? 0 : 0.2, data: xs.map((m, i) => [m, Math.round(ys[i])]), itemStyle: { color: css(c) }, lineStyle: { color: css(c), width: 2.2 } });
     return { animation: false, grid: { left: 40, right: 12, top: 22, bottom: 18 }, legend: { top: 0, right: 0, itemHeight: 7 }, tooltip: { trigger: "axis", valueFormatter: (v: number) => pnl0(v) },
-      xAxis: { type: "value", min: Math.floor(ok.moves[0]), max: Math.ceil(ok.moves[ok.moves.length - 1]), axisLabel: { formatter: (v: number) => signed(v, "%") } }, yAxis: { type: "value", splitNumber: 3, axisLabel: { formatter: k } },
-      series: [{ ...line("Now", a.curve, "--blue"), markLine: { symbol: "none", silent: true, label: { show: false }, lineStyle: { color: css("--dim") }, data: [{ yAxis: 0 }] } }, ...(cur?.t.curve ? [line("With the hedge", a.curve.map((v, i) => v + cur.n * cur.t.curve![i]), "--green")] : [])] };
-  }, [ok, a, cur]);
+      xAxis: { type: "value", min: Math.floor(xs[0]), max: Math.ceil(xs[xs.length - 1]), axisLabel: { formatter: (v: number) => signed(v, "%") } }, yAxis: { type: "value", splitNumber: 3, axisLabel: { formatter: k } },
+      series: [{ ...line("Without", now, "--blue"), markLine: { symbol: "none", silent: true, label: { show: false }, lineStyle: { color: css("--dim") }, data: [{ yAxis: 0 }] } }, ...(hedged ? [line("With the hedge", hedged, "--green")] : [])] };
+  }, [ok, a, cur, draw]);
   if (!ok || !a) return <Card title="Hedge finder" grow><div className="pempty">{x?.why ?? emptyText(d, "risk/hedges", "Not in the PC's copy yet.")}</div></Card>;
   const top = Math.max(4 * start, 1.2 * budget, a.nav ? (0.1 * a.nav) / 365 : 0, ...ok.tools.filter((t) => rowsOf(t, a).length).map((t) => 1.5 * (t.idle ?? 0))), best = Math.max(1, ...offers.map((o) => o.cut)), dear = tooDear(ok, a, budget), over = cur && a.excess != null && takes(cur) > a.excess, doubt = cur ? unsure(a, takes(cur)) : null;
   const say = (o: Offer) => { const h = howMany(o, a.smsf); return h.unit.startsWith("US$") ? `$${num(h.n)} SH` : `${num(h.n)} ${h.unit.replace(/ futures?/, "")}`; };
@@ -60,7 +63,7 @@ export function FindHedge({ d, wide }: { d: J; wide: boolean }) {
     <Paged items={offers} rowH={42} gap={3} empty={dear.length ? "One contract of each costs more than that." : a.down < 0.5 ? "Your bad months come from a rise: no put helps." : "Nothing here makes a bad month smaller."} render={(o) => (
       <div key={o.t.id} role="button" className={`pfh-r num${o === cur ? " on" : ""}`} onClick={() => setWhich(o.t.id)}><div className="tr-top"><b>{o.t.name}</b><b className="up">{pnl0(o.cut)}</b></div>
         <div className="pfh-l"><span className="bar"><i style={{ width: `${(100 * o.cut) / best}%` }} /></span><span className="dim">{say(o)}</span><span className="dim">{o.free ? (sells(o.t) ? `can lose ${usd(takes(o))}` : "nothing a day, loses the other way") : `${usd(o.day)} a day`}</span></div></div>)} /></Card>;
-  const chart = <Card title="Month by S&P move" right={cur && <Chip t={over ? "act" : "n"}>{cur.t.margin ? "margin" : sells(cur.t) ? "can lose" : "price"} {usd(takes(cur))}{over ? ", too much" : a.excess == null ? ", spare not known" : ""}</Chip>} grow><Chart option={option} /></Card>;
-  const note = <div className="dim tiny pnote">{stale && <b className="am">{when?.text ?? "Time of reading not known"}: sizes are for the positions of then. </b>}{doubt && <b className="am">{doubt} </b>}{a.ends?.length ? `${a.ends.length} trade${a.ends.length > 1 ? "s" : ""} with an option that ends inside the month, valued at its end. ` : ""}{cur ? `${cur.t.say}${cur.t.legs ? ` ${cur.t.legs.map((l) => `${l.qty > 0 ? "Buy" : "Sell"} ${Math.abs(l.qty)} × ${num(l.strike)} ${l.right === "P" ? "put" : "call"}`).join(", ")} (SPX strikes), ${day(cur.t.legs[0].expiry)}.` : ""} ` : ""}{acct === "All" && a.place ? `Held in ${a.place}: its gain can't cover the SMSF. ` : ""}{ok.skipped.length ? `${ok.skipped.length} holdings without a price left out, so the size may be wrong. ` : ""}{(a.soft ?? ok.soft) ? `${a.soft ?? ok.soft} partly guessed. ` : ""}Model prices{ok.iv_day ? `, volatility of ${day(ok.iv_day)}` : ""}. The order text is on the PC.</div>;
+  const chart = <Card title={<Pills small value={draw} on={setDraw} options={[...(ok.risk_days ?? []).map((n) => ({ id: String(n), label: n ? `In ${n} days` : "Today" })), { id: "past", label: "Past months" }]} />} right={cur && <Chip t={over ? "act" : "n"}>{cur.t.margin ? "margin" : sells(cur.t) ? "can lose" : "price"} {usd(takes(cur))}{over ? ", too much" : a.excess == null ? ", spare not known" : ""}</Chip>} grow>{option ? <Chart option={option} /> : <div className="pempty">Not in the PC's copy yet.</div>}</Card>;
+  const note = <div className="dim tiny pnote">{stale && <b className="am">{when?.text ?? "Time of reading not known"}: sizes are for the positions of then. </b>}{doubt && <b className="am">{doubt} </b>}{a.ends?.length ? `${a.ends.length} trade${a.ends.length > 1 ? "s" : ""} with an option that ends inside the month, valued at its end. ` : ""}{cur ? `${cur.t.say}${cur.t.legs ? ` ${cur.t.legs.map((l) => `${l.qty > 0 ? "Buy" : "Sell"} ${Math.abs(l.qty)} × ${num(l.strike)} ${l.right === "P" ? "put" : "call"}`).join(", ")} (SPX strikes), ${day(cur.t.legs[0].expiry)}.` : ""} ` : ""}{acct === "All" && a.place ? `Held in ${a.place}: its gain can't cover the SMSF. ` : ""}{ok.skipped.length ? `${ok.skipped.length} holdings without a price left out, so the size may be wrong. ` : ""}{(a.soft ?? ok.soft) ? `${a.soft ?? ok.soft} partly guessed. ` : ""}Model prices{ok.iv_day ? `, volatility of ${day(ok.iv_day)}` : ""}. Send to Stage is on the PC.</div>;
   return wide ? <div className="grid2"><div className="col fill">{head}{chart}{note}</div><div className="col fill">{list}</div></div> : <div className="col fill">{head}{list}{chart}{note}</div>;
 }

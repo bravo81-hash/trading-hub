@@ -80,11 +80,28 @@ def behind(book: dict | None, account: str, legs: list[dict], lots: int = 1, oth
         return {"level": "unknown", "text": f"{what}. Cash not checked: {why}.{margin}"}
     usd, at = free / rate, (clock.et_and_melbourne(book.get("as_of")) or {}).get("et") or "an unknown time"
     held = [(o["id"], max(need(o["legs"])[0] - need(o.get("freed") or [])[0], 0.0)) for o in others or [] if not o["closing"] and (o["source"] == "stocks" or smsf.is_smsf(acct))]
+    held += [(o["id"], max(float(o.get("cost") or 0.0), 0.0)) for o in others or [] if o["source"] == "hedge" and smsf.is_smsf(acct)]      # shares it pays for in full
     held = [(i, x) for i, x in held if x]
     taken = sum(x for _, x in held)
     less = f", ${taken:,.0f} of it already behind ticket{'s' if len(held) > 1 else ''} {', '.join(f'#{i}' for i, _ in held)}" if held else ""
     ok = usd - taken >= usd_need
     return {"level": "ok" if ok else "short", "text": f"{what}; {acct} has ${usd:,.0f} free ({at}){less}{'' if ok else ', not enough'}.{margin}"}
+
+
+def short_of(book: dict | None, account: str, usd_need: float, others: list[dict] | None = None, now: datetime | None = None) -> str | None:
+    """Why the SMSF's cash doesn't pay for something bought outright (shares of a hedge, C27), or None. Same reading, same age rule as `behind`;
+    what other confirmed tickets cost, or need behind their puts, is no longer free."""
+    acct = smsf.alias(account)
+    m = ((book or {}).get("margins") or {}).get(acct) or {}
+    free, cur = m.get("available"), str(m.get("currency") or "").upper()
+    rate = 1.0 if cur == "USD" else m.get("rate")
+    why = ("this is the demo book" if (book or {}).get("demo") else f"no Available Funds from IBKR for {acct}" if free is None else
+           f"no {cur or 'currency'} rate from IBKR" if not rate else _old(book, now))
+    if why:
+        return f"it costs ${usd_need:,.0f} and the cash is not checked: {why}. Press Refresh and send it again"
+    taken = sum(max(float(o.get("cost") or 0.0), 0.0) + need(o["legs"])[0] for o in others or [] if not o["closing"])
+    left = free / rate - taken
+    return None if left >= usd_need else f"it costs ${usd_need:,.0f} and {acct} has ${max(left, 0.0):,.0f} free" + (f", after ${taken:,.0f} for tickets on their way" if taken else "")
 
 
 def problem(account: str, c: dict | None) -> str | None:

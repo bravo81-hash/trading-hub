@@ -68,14 +68,16 @@ export function Curve({ x, series, spot, strikes, height = 340 }: { x: number[];
 export const exp8 = (e: string | null | undefined) => (e && e.length === 8 ? `${e.slice(6, 8)}/${e.slice(4, 6)}/${e.slice(2, 4)}` : e ?? "—");
 
 /** Legs of a structure on the shared table: qty, class, expiry, strike; IV, delta and mid when known. */
-export type LegRow = { qty: number; tradingClass?: string; expiry?: string; strike: number; right: string; iv?: number | null; delta?: number | null; mid?: number | null; note?: string; source?: string };
+export type LegRow = { qty: number; tradingClass?: string; expiry?: string; strike: number; right: string; iv?: number | null; delta?: number | null; mid?: number | null; note?: string; source?: string; sec?: string };
+const month = (e?: string) => (e ? `${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(e.slice(4, 6)) - 1]} ${e.slice(0, 4)}` : "shares");
 export function Legs({ legs }: { legs: LegRow[] }) {
   const has = (k: keyof LegRow) => legs.some((l) => l[k] != null);
+  const plain = legs.some((l) => l.sec);      // a hedge in futures or shares: no strike
   const cols: Column<LegRow & { i: number }>[] = [
     { key: "q", label: "Qty", align: "r", render: (l) => `${l.qty > 0 ? "+" : ""}${l.qty}` },
-    ...(has("tradingClass") ? [{ key: "c", label: "Class", render: (l: LegRow) => l.tradingClass ?? "—" }] : []),
-    ...(has("expiry") ? [{ key: "e", label: "Expiry", render: (l: LegRow) => exp8(l.expiry) }] : []),
-    { key: "k", label: "Strike", align: "r", render: (l) => `${l.strike}${l.right}` },
+    ...(has("tradingClass") ? [{ key: "c", label: plain ? "What" : "Class", render: (l: LegRow) => l.tradingClass ?? "—" }] : []),
+    ...(has("expiry") ? [{ key: "e", label: "Expiry", render: (l: LegRow) => (l.sec ? month(l.expiry) : exp8(l.expiry)) }] : []),
+    ...(plain ? [] : [{ key: "k", label: "Strike", align: "r" as const, render: (l: LegRow) => `${l.strike}${l.right}` }]),
     ...(has("note") ? [{ key: "n", label: "", render: (l: LegRow) => <span className="muted">{l.note}</span> }] : []),
     ...(has("mid") ? [{ key: "m", label: "Mid", align: "r" as const, render: (l: LegRow) => num(l.mid, 2) }] : []),
     ...(has("iv") ? [{ key: "v", label: "IV", align: "r" as const, render: (l: LegRow) => num(l.iv, 1) }] : []),
