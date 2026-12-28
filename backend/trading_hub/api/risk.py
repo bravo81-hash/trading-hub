@@ -30,17 +30,41 @@ class Thin(HTTPException):
     """A reading TWS sent most underlying prices of missing."""
 
 
+def _priced(res: dict | None) -> tuple[int, int]:
+    """(options whose underlying has a price, all of them) of one reading."""
+    rows = ((res or {}).get("_feed") or {}).get("marks") or []
+    return sum(1 for m in rows if m["spot"] is not None), len(rows)
+
+
+def _few(res: dict) -> str | None:
+    """Why a reading counts as failed though it is the one shown, or None: the first after a start, or nothing better came for a quarter of an hour (BUG-190)."""
+    have, n = _priced(res)
+    return f"TWS sent the price behind only {have} of {n} options" if n and have < 0.5 * n else None
+
+
+def _best(old: dict | None, new: dict) -> dict:
+    """{share, at} of the fullest reading in use over the last KEEP_MIN minutes: what the next one is held against. Against the last one alone, a feed that
+    dies bit by bit (30 prices, 16, 8, 4) passed every time (BUG-190)."""
+    have, n = _priced(new)
+    mine, was = {"share": have / n if n else 0.0, "at": new["captured_at"]}, (old or {}).get("_best")
+    return was if was and was["share"] > mine["share"] and not _past(was["at"], new) else mine
+
+
+def _past(at: str, new: dict) -> bool:
+    return datetime.fromisoformat(new["captured_at"]) - datetime.fromisoformat(at) > timedelta(minutes=KEEP_MIN)
+
+
 def _thin(old: dict | None, new: dict) -> str | None:
     """Why this reading must not replace the last one, or None (BUG-169). TWS lost its link to IBKR in the middle of one on 28 Dec 2026: a price came
     for 1 of 29 trades, and for five minutes every page and the phone showed that one as the whole book."""
-    marks = lambda r: ((r or {}).get("_feed") or {}).get("marks") or []  # noqa: E731
-    was, now = marks(old), marks(new)
-    have = lambda rows: sum(1 for m in rows if m["spot"] is not None)  # noqa: E731
-    if not was or not now or datetime.fromisoformat(new["captured_at"]) - datetime.fromisoformat(old["captured_at"]) > timedelta(minutes=KEEP_MIN):
+    have, n = _priced(new)
+    was, all_ = _priced(old)
+    if not all_ or not n:
         return None
-    if have(now) / len(now) >= 0.5 * have(was) / len(was):
+    best = [b for b in (old.get("_best"), {"share": was / all_, "at": old["captured_at"]}) if b and not _past(b["at"], new)]
+    if not best or have / n >= 0.5 * max(b["share"] for b in best):
         return None
-    return f"TWS sent the price behind only {have(now)} of {len(now)} options: the reading before it is kept"
+    return f"TWS sent the price behind only {have} of {n} options: the reading before it is kept"
 
 
 def _ib(st):
@@ -115,7 +139,9 @@ async def retell(st) -> bool:
     at = clock.now_et(datetime.fromisoformat(res["captured_at"]))
     try:
         data = await _book(st, res, at)
-        if data and not inputs.sparse(data):
+        if data and (few := _few(res)):         # building it said ok
+            st.fresh.failed("risk_marks", few)
+        elif data and not inputs.sparse(data):
             st.fresh.ok("risk_marks", data.get("source"), now=at)
     except Exception:  # noqa: BLE001  the book as it was stands
         log.exception("the book was not built again")
@@ -142,15 +168,22 @@ async def check_now() -> dict:
         for source in ("ibkr_risk", "risk_marks"):
             st.fresh.failed(source, why)
         raise Thin(502, why)
+    res["_best"], few = _best(st.extras.get("risk"), res), _few(res)
     st.extras["risk"] = res
     from trading_hub import snapshot
     snapshot.bump_input(st, "risk")
-    st.fresh.ok("ibkr_risk")
+    if few:         # shown, because there is nothing better, but never as fresh
+        log.warning("risk reading is thin: %s", few)
+        st.fresh.failed("ibkr_risk", few)
+    else:
+        st.fresh.ok("ibkr_risk")
     await _fills(st, res)
     try:  # C3 views: ONE's trades priced with these marks
         data = await _book(st, res, clock.now_et())
         if data is None:
             st.fresh.failed("risk_marks", "no ONE report found: trades can't be grouped")
+        elif few:
+            st.fresh.failed("risk_marks", few)
     except Exception as exc:
         data = None
         log.exception("risk inputs feed failed")
@@ -193,6 +226,8 @@ async def loop() -> None:
                 holds = _options(((state.get().extras.get("positions") or {}).get("legs")))
                 await check_now()
                 _seen = holds       # only once it was read: a read that failed is tried again in a minute, not in five (BUG-179)
+                if _few(state.get().extras.get("risk") or {}):
+                    wait = AGAIN_S
         except Thin:
             wait = AGAIN_S
         except HTTPException:

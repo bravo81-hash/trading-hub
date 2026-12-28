@@ -15,6 +15,7 @@ import math
 import re
 from dataclasses import replace
 from datetime import datetime, timedelta
+from itertools import combinations
 
 from trading_hub import hedge_ticket, ticket_claims
 from trading_hub.core import calendar, clock, db, smsf
@@ -305,18 +306,34 @@ def _covering(positions: dict | None, account: str, symbol: str, others: list[di
     return max(_shares(positions, account, symbol) - _selling(others, symbol)[0], 0.0) // 100
 
 
-def _with_sent(held, others: list[dict] | None, symbol: str) -> dict:
-    """The options held on `symbol`, with what the tickets on their way do to the calls: at its worst for whoever leans on them."""
-    before = _held_net(held)
+MOST_ORDERS = 6     # up to this many waiting orders on one ticker every mix of filled and not filled is tried (64)
+
+
+def _outcomes(held, others: list[dict] | None, symbol: str) -> list[dict]:
+    """The options held on `symbol` once each mix of the orders on their way has filled, the first with none of them (BUG-186). An order fills
+    as a whole and another may not, so two orders of one ticket never stand behind each other. A rule that has to hold is tried on every one."""
+    net, orders = _held_net(held), {}
     for o in (o for o in others or [] if o["symbol"] == symbol and o.get("source") != "hedge"):
-        sent = _netted([{**lg, "qty": lg["left"] if lg["qty"] > 0 else -lg["left"]} for lg in o["legs"]])
-        # it already leans on the same calls or shares, or it sells the ones that stood behind; a spread of its own covers nothing else
-        if o["closing"] and not o["rolling"]:
-            sent = {k: q for k, q in sent.items() if q < 0}      # a short he is buying back may still be there when this one fills
-        if o["closing"] or o["rolling"] or _bare(sent, "C") > 0:
-            for k, q in sent.items():
-                before[k] = before.get(k, 0.0) + q
-    return before
+        for lg in o["legs"]:
+            one = orders.setdefault((o["id"], lg.get("order")), {})
+            one[contract(lg)] = one.get(contract(lg), 0.0) + (lg["left"] if lg["qty"] > 0 else -lg["left"])
+
+    def after(some) -> dict:
+        out = dict(net)
+        for one in some:
+            for k, q in one.items():
+                out[k] = out.get(k, 0.0) + q
+        return out
+    sent = list(orders.values())
+    if len(sent) > MOST_ORDERS:       # too many to try: everything sold fills and nothing bought does, which is at least as bad as any mix
+        return [net, after([{k: q for k, q in one.items() if q < 0} for one in sent])]
+    return [after(some) for n in range(len(sent) + 1) for some in combinations(sent, n)]
+
+
+def _counts(others: list[dict] | None) -> list[dict]:
+    """Those a close or a roll has to reckon with. A new trade or a roll he hasn't confirmed has taken nothing yet, so it can't hold up a close: it is
+    checked again when he confirms it."""
+    return [o for o in others or [] if o.get("status") != "new" or (o["closing"] and not o["rolling"])]
 
 
 def bare_calls(settings: dict | None, account: str, symbol: str, combos: list[dict], lots: int, positions: dict | None,
@@ -332,16 +349,17 @@ def bare_calls(settings: dict | None, account: str, symbol: str, combos: list[di
     chk = clash.position_check(positions, settings, account, symbol, True)
     if chk.status != "live":
         return "missing", f"{own:g} short call{'s' if own > 1 else ''} with nothing behind in this order, and IBKR positions have not been read"
-    before = _with_sent(chk.held, others, symbol)
-    after = dict(before)
-    for net in alone:
-        for k, q in net.items():
-            after[k] = after.get(k, 0.0) + q
-    room = _covering(positions, account, symbol, others)
-    was, extra = max(_bare(before, "C") - room, 0.0), max(_bare(after, "C") - room, 0.0)
-    if extra <= was + 1e-9:
+    room, n, before = _covering(positions, account, symbol, others), 0.0, {}
+    for now_ in _outcomes(chk.held, others, symbol):
+        after = dict(now_)
+        for net in alone:
+            for k, q in net.items():
+                after[k] = after.get(k, 0.0) + q
+        extra = max(_bare(after, "C") - room, 0.0) - max(_bare(now_, "C") - room, 0.0)
+        if extra > n + 1e-9:
+            n, before = extra, now_
+    if n <= 0:
         return None
-    n = extra - was
     behind = room > 0 or any(q > 0 and k[2] == "C" for k, q in before.items())
     text = f"{n:g} short call{'s' if n > 1 else ''} with no long call or shares behind: the loss has no limit"
     if smsf.is_smsf(account) or behind:
@@ -352,32 +370,29 @@ def bare_calls(settings: dict | None, account: str, symbol: str, combos: list[di
 def close_problem(con, settings: dict | None, book: dict | None, account: str, symbol: str, combos: list[dict], lots: int, positions: dict | None,
                   others: list[dict] | None = None, skip: int | None = None, now: datetime | None = None, index: bool = False) -> str | None:
     """Why a close can't go in the SMSF: it sells the long leg that stands behind a short one he keeps, or None (BUG-161). A short call then
-    needs shares, a short put its cash. Each order is also looked at alone, as one can fill without the other. `others`: closing tickets on the way;
-    a long leg one of them sells is gone here too, a short one it buys back may still be there."""
+    needs shares, a short put its cash. Each order is also looked at alone, as one can fill without the other. `others`: tickets on the way, closing
+    ones and new ones (BUG-187): a call one of them sells may lean on the same shares."""
     if not smsf.is_smsf(account):
         return None
     chk = clash.position_check(positions, settings, account, symbol, True)
     if chk.status != "live":        # nothing to compare with yet: `confirm` needs a live read
         return None
-    before = _held_net(chk.held)
-    for o in (o for o in others or [] if o["closing"] and o["symbol"] == symbol):
-        for lg in o["legs"]:
-            if lg["qty"] < 0:
-                before[contract(lg)] = before.get(contract(lg), 0.0) - lg["left"]
-    room = _covering(positions, account, symbol, others)
+    room, sent = _covering(positions, account, symbol, others), None
     puts = lambda net: [{"right": "P", "expiry": e, "strike": k, "qty": q} for (_, e, r, k), q in net.items() if r == "P" and q]  # noqa: E731
-    for some in ([*([c] for c in combos), combos] if len(combos) > 1 else [combos]):
-        after = dict(before)
-        for k, q in _netted([lg for c in some for lg in c["legs"]]).items():
-            after[k] = after.get(k, 0.0) + q * lots
-        n = max(_bare(after, "C") - room, 0.0) - max(_bare(before, "C") - room, 0.0)
-        if n > 1e-9:
-            return f"this would leave {n:g} short call{'s' if n > 1 else ''} with no long call or shares behind: buy the short leg back in the same order, or before this one"
-        n = _bare(after, "P") - _bare(before, "P")
-        if n > 1e-9:
-            sent = _on_way(con, settings, account, (book or {}).get("as_of"), skip, False, now)
-            if why := cash.problem(account, cash.behind(book, account, puts(after), 1, sent, now, puts(before), index)):
-                return f"this would leave {n:g} short put{'s' if n > 1 else ''} with no long put behind: buy the short leg back in the same order, or before this one. {why}"
+    mine = [_netted([lg for c in some for lg in c["legs"]]) for n in range(1, len(combos) + 1) for some in combinations(combos, n)]
+    for before in _outcomes(chk.held, _counts(others), symbol):
+        for some in mine:
+            after = dict(before)
+            for k, q in some.items():
+                after[k] = after.get(k, 0.0) + q * lots
+            n = max(_bare(after, "C") - room, 0.0) - max(_bare(before, "C") - room, 0.0)
+            if n > 1e-9:
+                return f"this would leave {n:g} short call{'s' if n > 1 else ''} with no long call or shares behind: buy the short leg back in the same order, or before this one"
+            n = _bare(after, "P") - _bare(before, "P")
+            if n > 1e-9:
+                sent = _on_way(con, settings, account, (book or {}).get("as_of"), skip, False, now) if sent is None else sent
+                if why := cash.problem(account, cash.behind(book, account, puts(after), 1, sent, now, puts(before), index)):
+                    return f"this would leave {n:g} short put{'s' if n > 1 else ''} with no long put behind: buy the short leg back in the same order, or before this one. {why}"
     return None
 
 
@@ -397,12 +412,14 @@ def roll_check(settings: dict | None, account: str, symbol: str, combos: list[di
     after = dict(left)
     for k, q in _netted(new).items():
         after[k] = after.get(k, 0.0) + q * lots
+    change = {k: q - before.get(k, 0.0) for k, q in after.items()}
+    mixes = _outcomes(chk.held, _counts(others), symbol)        # a long leg another ticket sells stands behind nothing new
     for right, word in (("C", "call"), ("P", "put")):
         sold = -sum(lg["qty"] for lg in new if lg["right"] == right and lg["qty"] < 0)
         back = sum(lg["qty"] for lg in off if lg["right"] == right and lg["qty"] > 0)
         if sold > back:
             raise TicketError(f"not a roll: it sells {sold * lots} {word}{'s' if sold * lots > 1 else ''} and buys back {back * lots}")
-        if _bare(after, right) > _bare(before, right) + 1e-9:
+        if any(_bare({**now_, **{k: now_.get(k, 0.0) + q for k, q in change.items()}}, right) > _bare(now_, right) + 1e-9 for now_ in mixes):
             raise TicketError(f"this roll would leave a short {word} with no long {word} behind it: not staged")
     held = [replace(h, qty=left[k]) for h in chk.held if left.get(k := (h.trading_class, *h.key))]
     found = clash.find_conflicts(new, replace(chk, held=held), bool(clash.cfg(settings).get("skip_same_side", False)))
@@ -531,7 +548,7 @@ def share_room(con, settings: dict | None, account: str, symbol: str, positions:
         return None
     sent = others(con, settings, account, (positions or {}).get("captured_at"), skip, False, now)
     sold, by = _selling(sent, symbol)
-    return {"has": _shares(positions, account, symbol), "sold": sold, "by": by, "calls": _bare(_with_sent(chk.held, sent, symbol), "C")}
+    return {"has": _shares(positions, account, symbol), "sold": sold, "by": by, "calls": max(_bare(net, "C") for net in _outcomes(chk.held, sent, symbol))}
 
 
 def hedge_check(con, settings: dict | None, book: dict | None, account: str, symbol: str, combos: list[dict], qty: int, positions: dict | None,

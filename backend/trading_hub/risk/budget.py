@@ -80,8 +80,10 @@ def rows(data: dict, share: float | None = None, saved: dict | None = None) -> t
     trades = [t for t in trades if t["legs"] and not all(x.get("gone") for x in t["legs"])]
     free: dict = defaultdict(float)
     for h in held:
-        if h["kind"] == "STK" and h["qty"] > 0:
+        if h["kind"] == "STK":
             free[(h["account"], h["underlying"])] += h["qty"]
+    for key in free:        # less what a ticket on its way sells (api/stage._hedges_bad): sold shares stand behind no call
+        free[key] = max(free[key], 0.0)
     out = [_option(t, share, free, saved) for t in trades]
     net, longs = defaultdict(list), defaultdict(float)
     for h in held:

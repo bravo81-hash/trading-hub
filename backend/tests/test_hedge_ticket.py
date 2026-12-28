@@ -231,6 +231,18 @@ def test_the_name_hedge_alone_does_not_skip_the_verdict():
     assert not hedge_ticket.is_hedge({"source": "index", "strategy": "a14", "combos": [{"legs": [put(6300)]}]})
 
 
+def test_a_ratio_or_an_option_far_in_the_money_is_no_hedge():
+    """BUG-188: more bought than sold was enough, at any strikes and any price."""
+    def is_(limit, *legs):
+        return hedge_ticket.is_hedge({"source": "index", "strategy": "hedge", "combos": [{"legs": list(legs), "limit": limit}]})
+    assert is_(-5.0, put(6720, -1), put(6300, 2)) and is_(12.0, put(6720, -1), put(6300, 2))        # sell one, buy two, for a credit or a debit
+    assert not is_(None, put(7000, -4), put(3600, 10))                                             # pays only in a collapse
+    assert not is_(None, put(7000, -1), put(6000, 3))                                              # 1,000 points lost on the way there
+    assert is_(90.0, put(6650)) and not is_(2100.0, put(9000)) and not is_(1500.0, put(5500, 1, "C"))
+    assert is_(60.0, put(6650), put(5950, -1)) and not is_(95.0, put(9000), put(8900, -1))
+    assert not is_(0.0, put(6650)) and not is_("x", put(6650))
+
+
 def test_the_check_gives_a_strangle_called_hedge_its_verdict(quoted):
     b = {"source": "index", "symbol": "SPX", "account": "MGN", "strategy": "hedge", "name": "x", "quantity": 1, "combos": [{"name": "x", "legs": [put(6000, -1), put(7200, -1, "C")]}]}
     lines = {x["id"]: x for x in check(b)["lines"]}
@@ -319,8 +331,36 @@ def test_a_hedge_on_its_way_counts_at_its_own_limit_and_in_the_risk_budget(quote
     held = inputs.current(None)["held"][0]             # 100 SPY at 670
     monkeypatch.setattr(stage, "_on_the_way", lambda st, b, a: [on_way(8, "MES", -1, 2, 6700.0), on_way(9, "MES", -1, 40, 6700.0)] if a == "MGN" else [])
     got = stage.waiting_bad(quoted, inputs.current(None), ["MGN", "SMSF"])
-    # 2 short MES take the 67,000 long SPY to nothing: no help counted before it fills. 40 more are a 1,340,000 short, 10% of it when the index rises
-    assert held["usd"] == 67_000 and got == [{"id": 8, "account": "MGN", "usd": 0}, {"id": 9, "account": "MGN", "usd": 134_000}]
+    # 2 short MES take the 67,000 long SPY to nothing: no help counted before it fills. 40 more are a 1,340,000 short, 10% of it when the
+    # index rises: 134,000 for the book, which counts 6,700 without them (BUG-189: that was added on top)
+    assert held["usd"] == 67_000 and got == [{"id": 8, "account": "MGN", "usd": 0}, {"id": 9, "account": "MGN", "usd": 127_300}]
+
+
+def test_what_waiting_hedges_add_does_not_depend_on_their_order(quoted, monkeypatch):
+    """BUG-189: a sale made first hid what a purchase after it added, though the purchase can fill alone."""
+    sell, buy = on_way(8, "MES", -1, 2, 6700.0), on_way(9, "MES", 1, 1, 6700.0)
+    for rows in ([sell, buy], [buy, sell], [on_way(8, "SH", 1, 1000, 67.0), buy]):
+        monkeypatch.setattr(stage, "_on_the_way", lambda st, b, a, rows=rows: rows)
+        assert {x["id"]: x["usd"] for x in stage.waiting_bad(quoted, inputs.current(None), ["MGN"])} == {8: 0, 9: 3350}
+    small = [on_way(i, "MES", -1, 2, 6700.0) for i in (1, 2, 3)]            # 67,000 long to 134,000 short, two at a time
+    monkeypatch.setattr(stage, "_on_the_way", lambda st, b, a: small)
+    assert sum(x["usd"] for x in stage.waiting_bad(quoted, inputs.current(None), ["MGN"])) == 6700
+
+
+def test_shares_a_waiting_hedge_sells_cover_no_call_whichever_was_made_first(quoted, monkeypatch):
+    """BUG-189: held or on its way, the call was still counted as covered."""
+    data = inputs.current(None)
+    call = {"id": 5, "source": "stocks", "symbol": "SPY", "strategy": "cc", "closing": False, "rolling": False, "open": True, "cost": -300.0}
+    lg = {"qty": -1, "right": "C", "strike": 700.0, "expiry": "20270115", "tradingClass": "SPY", "sec": "OPT", "left": 1.0, "order": 0}
+    call = {**call, "legs": [lg], "orders": [([lg], -300.0)]}
+    waiting = lambda *rows: monkeypatch.setattr(stage, "_on_the_way", lambda st, b, a: list(rows)) or {x["id"]: x["usd"] for x in stage.waiting_bad(quoted, data, ["MGN"])}  # noqa: E731
+    assert waiting(call)[5] is not None                                      # 100 SPY held stand behind it
+    for rows in ((call, on_way(6, "SPY", -1, 100, 670.0)), (on_way(6, "SPY", -1, 100, 670.0), call)):
+        assert waiting(*rows)[5] is None
+    t = {"id": "one", "trade_id": "1", "name": "SPY call", "account": "MGN", "underlying": "SPY", "spot": 670.0, "one_pnl": 0.0,
+         "legs": [{"qty": -1.0, "right": "C", "strike": 700.0, "expiry": "2027-01-15", "open_price": 3.0, "mark": {"mid": 3.0, "iv": 0.2}}]}
+    data = {**data, "trades": [t], "extra": []}
+    assert waiting(on_way(6, "SPY", -1, 100, 670.0)) == {6: None} and waiting(on_way(6, "SPY", 1, 10, 670.0))[6] == 670
 
 
 def test_a_side_that_is_not_one_is_refused():

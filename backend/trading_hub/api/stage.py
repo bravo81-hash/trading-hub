@@ -142,7 +142,7 @@ def _waiting(st, book: dict, account: str, free: dict | None = None) -> list[tup
     one session must not each be checked as if the other weren't there. `free` (budget.rows: shares not yet
     covering a call): what each loses when it goes badly instead, and a call his shares cover takes them out of `free`."""
     out = []
-    for r in _on_the_way(st, book, account):
+    for r in _sales_first(_on_the_way(st, book, account)):
         if r.get("source") == "hedge":      # a future or shares against the book: no trade of a strategy, so in none of these caps (`_hedges_bad`)
             _sells(r, account, free)
             continue
@@ -171,6 +171,11 @@ def _waiting(st, book: dict, account: str, free: dict | None = None) -> list[tup
     return out
 
 
+def _sales_first(rows: list[dict]) -> list[dict]:
+    """The hedges first: shares one of them sells stand behind no call on the way, whichever ticket he made first (BUG-189)."""
+    return sorted(rows, key=lambda r: r.get("source") != "hedge")
+
+
 def _sells(r: dict, account: str, free: dict | None) -> None:
     """Shares a hedge on the way sells can't stand behind a new call."""
     if free is not None:
@@ -180,18 +185,25 @@ def _sells(r: dict, account: str, free: dict | None) -> None:
 
 def _hedges_bad(st, data: dict, account: str) -> list[tuple[int, float]]:
     """[(id, US$)] of the futures and share hedges on the way: what each adds to the risk budget by its own measure (budget.rows). One that takes risk off
-    adds nothing, and isn't counted as help before it has filled."""
+    adds nothing, and isn't counted as help before it has filled: neither for the book nor for another ticket. So those that add to the market and those
+    that take away are summed apart, and the side that comes out worse counts (BUG-189). inf when it takes the shares from behind a sold call."""
     rows = [r for r in _on_the_way(st, {**data, "trades": stress.whole(data)[0]}, account) if r.get("source") == "hedge" and r["open"]]
-    held, out = list(data.get("held") or []), []
-    was = budget.used(budget.rows(data)[0], account)["usd"] if rows else 0.0
-    for r in rows:
-        for lg in r["legs"]:
-            n, one = lg["left"], hedge_ticket.held_row(r["symbol"], 1 if lg["qty"] > 0 else -1, r["px"])
-            held.append({**one, "id": f"ticket:{r['id']}", "name": f"ticket {r['symbol']}", "account": account, "qty": n * one["qty"], "usd": n * one["usd"]})
-        now = budget.used(budget.rows({**data, "held": held})[0], account)["usd"]
-        out.append((r["id"], max(now - was, 0.0)))
-        was = now
-    return out
+    if not rows:
+        return []
+    start = budget.used(budget.rows(data)[0], account)
+
+    def side(up: bool) -> dict:
+        held, most, blind, out = list(data.get("held") or []), start["usd"], start["unknown"], {}
+        for r in (r for r in rows if ((r["legs"][0]["qty"] > 0) != (r["symbol"] == "SH")) == up):
+            for lg in r["legs"]:
+                n, one = lg["left"], hedge_ticket.held_row(r["symbol"], 1 if lg["qty"] > 0 else -1, r["px"])
+                held.append({**one, "id": f"ticket:{r['id']}", "name": f"ticket {r['symbol']}", "account": account, "qty": n * one["qty"], "usd": n * one["usd"]})
+            now = budget.used(budget.rows({**data, "held": held})[0], account)
+            out[r["id"]] = math.inf if now["unknown"] > blind else max(now["usd"] - most, 0.0)
+            most, blind = max(most, now["usd"]), max(blind, now["unknown"])
+        return out
+    worse = max(side(True), side(False), key=lambda out: sum(out.values()))
+    return [(r["id"], worse.get(r["id"], 0.0)) for r in rows]
 
 
 def waiting_bad(st, data: dict, accounts: list[str]) -> list[dict]:
@@ -338,7 +350,7 @@ def _impact(st, body: dict, prices: dict) -> dict | None:
             ticket = badday.of_ticket(body, [q.get("mid") for q in prices.get("legs") or []], spot, now)
         order = "close" if body.get("closing") is True else "roll" if body.get("rolling") is True else "open"
         free, sent = budget.rows(book)[1], []
-        for r in _on_the_way(st, {**book, "trades": stress.whole(book)[0]}, acct):       # first: their calls take their shares before this one's do
+        for r in _sales_first(_on_the_way(st, {**book, "trades": stress.whole(book)[0]}, acct)):       # first: their calls take their shares before this one's do
             if r.get("source") == "hedge":
                 got = [hedge_ticket.takes(acct, r["symbol"], 1 if lg["qty"] > 0 else -1, r["px"])[0] for lg in r["legs"]]
                 _sells(r, acct, free)
