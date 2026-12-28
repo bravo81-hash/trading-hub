@@ -17,6 +17,7 @@ from trading_hub.core import clock
 from trading_hub.index import a14, board
 from trading_hub.market.store import Store
 from trading_hub.risk import inputs
+from trading_hub.session import check
 from trading_hub.system import dataline, sources, update
 
 ET = clock.ET
@@ -122,10 +123,63 @@ def test_the_line_gives_each_thing_its_own_time(tws):
     assert got["pnl"]["state"] == "failed" and got["pnl"]["why"] == "TWS said no"
 
 
+def test_an_export_behind_ibkr_is_named_in_the_line_and_in_the_verdict(tws):
+    """29 Dec 2026: Go / no-go stopped every entry on 3 legs still open in ONE, while the line said everything was current (BUG-173)."""
+    st, at = state.get(), "2026-12-02T09:10:00-05:00"
+    try:
+        assert _rows()["one"]["state"] == "missing"
+        st.extras["positions"] = {"one": None, "one_error": "No ONE report found"}
+        assert _rows()["one"]["state"] == "failed" and _rows()["one"]["why"] == "No ONE report found"
+        st.extras["positions"] = {"one": {"file": "x.xlsx", "modified_at": at}}
+        assert _rows()["one"]["state"] == "missing"                      # read, not compared yet: never ok
+        st.extras["risk_inputs"] = {"trades": [], "behind": {}}
+        assert (_rows()["one"]["state"], _rows()["one"]["at"]) == ("ok", at)
+        st.extras["risk_inputs"] = {"trades": [], "behind": {"MGN": {"gone": 3, "left_out": 0}, "Borg": {"gone": 0, "left_out": 1}}}
+        got = _rows()["one"]
+        assert got["state"] == "old" and got["why"] == ("Borg: lacks 1 option contract at the size you hold; MGN: still has 3 option legs IBKR no longer holds. "
+                                                        "Record the trades in ONE and export it again")
+    finally:
+        st.extras.pop("positions", None)
+        st.extras.pop("risk_inputs", None)
+    row = {"label": "MGN", "ibkr_gone": 3, "stress": {}, "over": False, "reason": "the ONE report still has 3 option legs IBKR no longer holds"}
+    lim = check.limits({"status": "ok", "accounts": [row]}, "MGN")
+    assert lim["state"] == "missing" and check.verdict([lim], "Full size")["why"].startswith("Not known yet: Limits room (the ONE report is behind IBKR).")
+    guessed = check.limits({"status": "ok", "accounts": [{**row, "ibkr_gone": 0, "stress": {"guessed": 2, "limit": 5}}]}, "MGN")
+    assert check.verdict([guessed], "Full size")["why"].startswith("Not known yet: Limits room. ")
+
+
+def test_go_no_go_and_the_line_take_the_oldest_reading_from_the_same_rows(tws):
+    """The card said 12 min, the line 17: the card asked only when either index was last read (BUG-174)."""
+    st = state.get()
+    _chains(spx=NOW - _min(16), rut=NOW - _min(12))
+    st.fresh.ok("index_chain", now=NOW - _min(12))
+    for s in ("ibkr_positions", "risk_marks", "ibkr_risk"):
+        st.fresh.ok(s, now=NOW - _min(3))
+    assert dataline.oldest_quote(st, NOW) == (NOW - _min(16)).isoformat()
+    c = check.connection({"connected": True, "mode": "live"}, st.fresh.all(NOW), True, dataline.oldest_quote(st, NOW))
+    assert c["state"] == "ok" and c["asof"] == "Wed 14:44 ET, the oldest reading"
+
+
+def test_the_line_says_which_quotes_are_being_read():
+    """Reading SPX marked RUT and FLY as "reading…" too, and Fresh data marked none (BUG-175)."""
+    async def go():
+        async with api._fetch("spx", "vix"):
+            return dataline.payload(state.get(), NOW)["reading"], api.fetching()
+    assert asyncio.run(go()) == (["spx", "vix"], True)
+    assert dataline.payload(state.get(), NOW)["reading"] is None
+
+    async def fails():
+        async with api._fetch("fly"):
+            raise RuntimeError
+    with pytest.raises(RuntimeError):
+        asyncio.run(fails())
+    assert api.reading() == [] and not api.fetching()
+
+
 def test_one_unreadable_source_does_not_take_the_line_down(monkeypatch):
     monkeypatch.setattr(dataline, "_ideas", lambda *a: 1 / 0)
     got = _rows()
-    assert got["ideas"]["state"] == "missing" and "ZeroDivisionError" in got["ideas"]["why"] and len(got) == 13
+    assert got["ideas"]["state"] == "missing" and "ZeroDivisionError" in got["ideas"]["why"] and len(got) == 14
 
 
 def test_vix_on_yesterdays_close_is_old_only_while_the_market_trades(monkeypatch):

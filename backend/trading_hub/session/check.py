@@ -14,6 +14,10 @@ Missing data is a check that has not passed: it can only make the verdict strict
 """
 from __future__ import annotations
 
+from datetime import datetime
+
+from trading_hub.core import clock
+
 OK, WARN, FAIL, MISSING = "ok", "warn", "fail", "missing"
 
 # Readiness size words (market/vix_readiness.size_for) and what they let through
@@ -29,9 +33,10 @@ FAMILIES = [("a14", "A14 put BWB"), ("f49", "F49 put fly"), ("put_bwb", "Put BWB
 
 
 def _c(cid: str, label: str, state: str, value: str | None, sub: str | None = None, tag: str | None = None,
-       blocks: bool = False, link: str | None = None, asof: str | None = None) -> dict:
-    """`asof` says how old the reading is: 'live', 'N min ago' or 'close of <date>' (daily signals are meant to be)."""
-    return {"id": cid, "label": label, "state": state, "value": value, "sub": sub, "tag": tag, "blocks": blocks, "link": link, "asof": asof}
+       blocks: bool = False, link: str | None = None, asof: str | None = None, because: str | None = None) -> dict:
+    """`asof` says how old the reading is: 'live', 'N min ago' or 'close of <date>' (daily signals are meant to be).
+    `because`: a few words the verdict puts behind the name of a check that isn't known."""
+    return {"id": cid, "label": label, "state": state, "value": value, "sub": sub, "tag": tag, "blocks": blocks, "link": link, "asof": asof, "because": because}
 
 
 def age(f: dict | None) -> str | None:
@@ -46,9 +51,9 @@ def close_of(d) -> str | None:
     return f"close of {str(d)[:10]}" if d else None
 
 
-def connection(tws: dict | None, fresh: list[dict] | None, live: bool = True) -> dict:
+def connection(tws: dict | None, fresh: list[dict] | None, live: bool = True, oldest: str | None = None) -> dict:
     """In market hours a key source that is stale, failed or never fetched blocks entries: no trigger on old data.
-    Outside market hours it only warns (planning)."""
+    Outside market hours it only warns (planning). `oldest`: when the oldest reading was taken, as the line on top has it."""
     if not tws or not tws.get("connected"):
         why = (tws or {}).get("last_error") or "not connected"
         return _c("conn", "Connection & data", FAIL, "TWS not connected", why, blocks=True, link="system")
@@ -60,9 +65,10 @@ def connection(tws: dict | None, fresh: list[dict] | None, live: bool = True) ->
         words = " · ".join(f"{f.get('label') or f['source']} {f['state']}" + (f" ({age(f)})" if age(f) else "") for f in bad)
         return _c("conn", "Connection & data", FAIL if live else WARN, f"{len(bad)} source(s) behind", words, blocks=live, link="system",
                   asof="now")
-    oldest = max((by[k] for k in KEY_SOURCES if k in by), key=lambda f: f.get("age_min") or 0, default=None)
-    return _c("conn", "Connection & data", OK, f"TWS {mode} · data fresh", "read-only, client " + str(tws.get("client_id", "?")),
-              asof=f"oldest {age(oldest)}" if oldest else None)
+    # BUG-174: a clock time, because this is worked out once and read for minutes. The PC page puts the line's own sentence here
+    at = datetime.fromisoformat(oldest).astimezone(clock.ET) if oldest else None
+    return _c("conn", "Connection & data", OK, f"TWS {mode} · data fresh", "positions, option prices and index quotes · read-only, client " + str(tws.get("client_id", "?")),
+              asof=f"{at:%a %H:%M} ET, the oldest reading" if at else None)
 
 
 # What a trigger is pulled on: IBKR positions, the option marks the plans and graphs use, and the SPX/RUT chain.
@@ -325,7 +331,8 @@ def limits(lim: dict | None, account: str) -> dict:
     unsure = [a for a in rows if not a.get("over") and ((a.get("stress") or {}).get("guessed") and a["stress"].get("limit") is not None or a.get("ibkr_gone"))]
     if unsure and len(unsure) == len(rows):
         why = " · ".join(f"{a.get('label')}: {a.get('reason')}" for a in unsure) if len(rows) > 1 else unsure[0].get("reason")
-        return _c("limits", "Limits room", MISSING, None, why, link="risk/limits", asof=age(lim.get("freshness")))
+        return _c("limits", "Limits room", MISSING, None, why, link="risk/limits", asof=age(lim.get("freshness")),
+                  because="the ONE report is behind IBKR" if all(a.get("ibkr_gone") for a in unsure) else None)
     names, unknown = [x.get("label") for x in over], [x.get("label") for x in unsure]
     free = [x.get("label") for x in rows if x not in over and x not in unsure]
     val = " · ".join(([f"{', '.join(names)} over a limit"] if names else []) + ([f"{', '.join(unknown)} can't be checked"] if unknown else []))
@@ -366,7 +373,7 @@ def verdict(checks: list[dict], size: str | None, live: bool = True, fams: list[
                 "why": "; ".join(f"{c['label']}: {c['value']}" for c in blocking), "size": None}
     if deciding_missing:
         return {"state": "no_entries", "tone": "a", "label": "Manage only · data missing",
-                "why": "Not known yet: " + ", ".join(c["label"] for c in deciding_missing) + ". Missing never counts as a pass.",
+                "why": "Not known yet: " + ", ".join(c["label"] + (f" ({c['because']})" if c.get("because") else "") for c in deciding_missing) + ". Missing never counts as a pass.",
                 "size": None}
     sz = size or by.get("size", {}).get("value")
     fams = [f for f in fams or [] if not f.get("watch")]      # one that is only watched opens and stops nothing

@@ -318,7 +318,7 @@ def _decision(raw):
 def _session(raw):
     s = ok(raw, "session/check")
     ch = s.get("charts") or {}
-    return {"checks": [pick(c, "id", "label", "state", "value", "sub", "blocks", "asof") for c in s.get("checks") or []],
+    return {"checks": [pick(c, "id", "label", "state", "value", "sub", "blocks", "asof", "because") for c in s.get("checks") or []],
             "strategies": slim(s.get("strategies")),
             "charts": {"spx": every(ch.get("spx"), 60), "band": slim(ch.get("band")), "ivts": every(ch.get("ivts"), 40),
                        "front": every(ch.get("front"), 40), "curve": slim(ch.get("curve")), "ts_max": ch.get("ts_max"),

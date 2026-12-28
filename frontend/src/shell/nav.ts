@@ -18,11 +18,11 @@ const v = (at: string, label: string, say: string, needs: RowId[] = [], also?: s
 export const AREAS: Area[] = [
   { id: "today", label: "Today", key: "t", say: "The last hour as one list: check, act on open trades, enter, finish.", groups: [
     { id: "ready", label: "Ready?", views: [
-      v("today/data", "Fresh data", "Every reading the hub decides on, its age, and what refreshes it.", ["positions", "marks", "greeks", "spx", "rut", "vix", "fly", "closes", "verdict"]),
-      v("today/check", "Go / no-go", "Today's verdict, the checks behind it and the size each strategy is allowed.", ["positions", "marks", "greeks", ...QUOTES]),
-      v("today/brief", "Book and events", "Your book in one look, alerts, and the events of the next days.", ["positions", "marks", "greeks", "pnl", "closes", "verdict"], ["heads"]),
+      v("today/data", "Fresh data", "Every reading the hub decides on, its age, and what refreshes it.", ["positions", "one", "marks", "greeks", "spx", "rut", "vix", "fly", "closes", "verdict"]),
+      v("today/check", "Go / no-go", "Today's verdict, the checks behind it and the size each strategy is allowed.", ["positions", "one", "marks", "greeks", ...QUOTES]),
+      v("today/brief", "Book and events", "Your book in one look, alerts, and the events of the next days.", ["positions", "one", "marks", "greeks", "pnl", "closes", "verdict"], ["heads"]),
     ] },
-    { id: "trades", label: "Open trades", views: [v("today/trade", "Open trades", "The trades whose plan says act today, most urgent first.", TRADES)] },
+    { id: "trades", label: "Open trades", views: [v("today/trade", "Open trades", "The trades whose plan says act today, most urgent first.", ["one", ...TRADES])] },
     { id: "new", label: "New trades", views: [v("today/new", "New trades", "The best trade per strategy that passes the rules today.", QUOTES)] },
     { id: "finish", label: "Stage and finish", views: [
       v("today/stage", "Stage", "Tickets waiting for your confirm. Nothing transmits: you do that in TWS.", ["tws"]),
@@ -56,8 +56,8 @@ export const AREAS: Area[] = [
       v("risk/stress", "Stress test", "The whole book at each market move and volatility change, and every past market day replayed on it.", TRADES, ["market"]),
     ] },
     { id: "limits", label: "Limits", views: [
-      v("risk/limits", "Limits", "How much room is left under each limit. Going over one is a warning, never a stop.", ["positions", "marks", "greeks"]),
-      v("risk/budget", "Risk budget", "What every strategy would lose if it all went badly at once, against one line per account.", ["positions", "marks", "greeks"]),
+      v("risk/limits", "Limits", "How much room is left under each limit. Going over one is a warning, never a stop.", ["positions", "one", "marks", "greeks"]),
+      v("risk/budget", "Risk budget", "What every strategy would lose if it all went badly at once, against one line per account.", ["positions", "one", "marks", "greeks"]),
       v("risk/capital", "Capital use", "Margin tied up per strategy and what it earns.", ["positions", "marks", "greeks"]),
     ] },
     { id: "pnl", label: "P&L", views: [

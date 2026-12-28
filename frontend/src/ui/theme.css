@@ -105,6 +105,7 @@ a.link { color: var(--blue); text-decoration: none; }
 /* long text in a table or list: cut to one or two lines, the whole of it in the tooltip */
 .clip1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .clip2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.clip2.one { -webkit-line-clamp: 1; }
 
 /* pills, tags */
 .pill { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
