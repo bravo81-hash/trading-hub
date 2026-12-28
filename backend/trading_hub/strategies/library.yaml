@@ -79,7 +79,7 @@
     - VIX/VIX3M at 1.00 or more
     - Four already open on that index
   wrong: The index falls through the tent and out the other side.
-  fix: Out on a daily close below the short strikes. Never adjust it.
+  fix: Out at a loss of 10% of margin (your stop, not tested), or on a daily close below the short strikes. Never adjust it.
 
 - id: fly_diagonal
   group: index

@@ -94,7 +94,7 @@ function Work({ r, warn }: { r: J; warn: ReactNode }) {
         <div className="panel"><div className="ph"><h3>Plan</h3><span className="tag">card</span></div><PlanBar r={r} />
           <div className="sx-pt" style={{ marginTop: 8 }}>
             <div><b>P&L now</b><span className={signClass(r.pnl_now)}>{pnl(r.pnl_now)} ({pct(r.total_pct, true) ?? "—"})</span></div>
-            <div><b>Target</b>{pct(p.tp, true)} {p.lv?.tp != null ? `· ${pnl(p.lv.tp)}` : ""}</div>
+            <div><b>Target</b>{pct(p.tp, true) ?? "none"} {p.lv?.tp != null ? `· ${pnl(p.lv.tp)}` : ""}</div>
             <div><b>{p.stop != null ? "Stop" : "Exits"}</b>{p.stop != null ? `${pct(p.stop, true)} · ${pnl(p.lv?.stop) ?? "—"}` : (p.exits ?? []).join(" · ") || "none"}</div>
             <div><b>Time stop</b>{p.time_dte != null ? `${p.time_dte} DTE` : "none"}</div>
           </div>
@@ -140,7 +140,7 @@ function PlanBar({ r }: { r: J }) {
     <div className="sx-prog" style={{ background: "linear-gradient(90deg, rgba(240,96,90,.45), var(--track) 35%, var(--track) 65%, rgba(63,185,80,.45))" }}>
       <span className="m" style={{ left: pos(lo) }}>{p.stop != null ? "stop" : p.decide != null ? "decide" : ""} {pct(lo, true, 0)}</span>
       {p.decide != null && p.stop != null && <><span className="z" style={{ left: pos(p.decide), background: "var(--amber)" }} /><span className="m" style={{ left: pos(p.decide) }}>decide</span></>}
-      <span className="m" style={{ left: pos(hi) }}>target {pct(hi, true, 0)}</span>
+      <span className="m" style={{ left: pos(hi) }}>{p.tp != null ? "target " : ""}{pct(hi, true, 0)}</span>
       <span className="z" style={{ left: pos(lo), background: "var(--red)" }} /><span className="z" style={{ left: pos(hi), background: "var(--green)" }} />
       <span className="now" style={{ left: pos(r.total_pct), background: nowTone }} title={`now ${pct(r.total_pct, true)}`} />
     </div>

@@ -23,6 +23,7 @@ GAP = 900  # seconds: fills closer than this are one ticket
 OCC = re.compile(r"(\d{6})([CP])(\d{8})$")
 # The Trade plan cards (stop % of ONE margin, time stop in DTE, adjustments allowed).
 # Other, IF, M200, Earnings and Batman have no card; Flyagonal and F49 have no % stop.
+# His 10% stop for iron flies and F49 (28 Dec 2026, risk/plans.HIS_STOP) is not scored here: a later rule never marks down an earlier trade.
 CARDS = {"A14": {"stop": 20, "time": 7, "adjust": "gated"}, "Allantis": {"stop": 10, "time": 2, "adjust": "gated"},
          "HV7": {"stop": 10, "time": 2, "adjust": "never"}, "TimeEdge": {"stop": 15, "time": 1, "adjust": "one"},
          "Triple Cal": {"stop": 15, "time": 1, "adjust": "one"}, "TimeZone": {"stop": 5, "time": 7, "adjust": "one"},

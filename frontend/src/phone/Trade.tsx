@@ -129,7 +129,7 @@ function OldPlan({ t, why }: { t: J; why: string }) {
     <div className="plan">
       {why && <p className="am">{why}</p>}
       {p.why && <p>{p.why}</p>}
-      <div className="stats4"><Stat k="Target" v={pct(p.tp, true)} cls="up" /><Stat k="Decide" v={pct(p.decide, true)} cls="am" /><Stat k="Stop" v={pct(p.stop, true)} cls="dn" /><Stat k="DTE" v={num(p.dte)} sub={p.time_dte ? `exit by ${p.time_dte} DTE` : undefined} /></div>
+      <div className="stats4"><Stat k="Target" v={pct(p.tp, true) ?? "none"} cls="up" /><Stat k="Decide" v={pct(p.decide, true)} cls="am" /><Stat k="Stop" v={pct(p.stop, true)} cls="dn" /><Stat k="DTE" v={num(p.dte)} sub={p.time_dte ? `exit by ${p.time_dte} DTE` : undefined} /></div>
       <ul className="exits">{arr(p.exits).map((e, i) => <li key={i}>{e}</li>)}</ul>
     </div>
   );

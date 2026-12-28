@@ -40,9 +40,9 @@ export type GapResp = Meta & {
 export type CloseAt = { side: "Sell" | "Buy"; px: number; units: number; ratio: string; shape: string; lots: number | null; cash: number; n_legs: number; total: number; now: number | null };
 export type Level = { past?: boolean; dn?: number | null; up?: number | null } | null;
 export type Plan = {
-  act: "exit" | "close" | "decide" | "review" | "marks" | "slow" | "hold"; label: string; why: string; pri: number; tp: number; decide: number | null; stop: number | null;
+  act: "exit" | "close" | "decide" | "review" | "marks" | "slow" | "hold"; label: string; why: string; pri: number; tp: number | null; decide: number | null; stop: number | null;
   dte: number; time_dte: number | null; max_days?: number | null; dit?: number | null; move: number | null; adj: { ok: string; why: string; vs?: string }; how: string; delta?: number | null; partial?: boolean; unverified?: boolean;
-  lv: { tp: number; decide: number | null; stop: number | null }; band: [number, number] | null; close_at: CloseAt | null; stop_close_at: CloseAt | null;
+  lv: { tp: number | null; decide: number | null; stop: number | null }; band: [number, number] | null; close_at: CloseAt | null; stop_close_at: CloseAt | null;
   at: { decide: Level; stop: Level; stop_iv: Level }; custom: boolean; notes: string | null; basis: string;
 };
 export type PlanRow = { key: string; id: string; name: string; account: string; underlying: string; strategy: string | null; total_pct: number | null; pnl_now: number; unquoted?: string[]; spot: number; entered: string | null; dit: number | null; expiries?: string[]; plan: Plan };
