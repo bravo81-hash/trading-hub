@@ -4,7 +4,17 @@ Bhavik asked Gemini and Meta Muse to find strategies on their own, first without
 they brought. Gemini is below; Muse follows when its answer is in. Scripts and output: `research/outside_bt/`.
 Daily Yahoo bars adjusted for dividends, 3 Jan 2007 to 24 Dec 2026, 0.05% a side, T-bill interest on idle cash, no tax.
 
-Gemini's own Part 1 script and trade lists did not come with its answer, so S1 and S2 were rebuilt from its written rules.
+S1 and S2 were first rebuilt from Gemini's written rules. Its own script and five trade lists came later the same day.
+
+## Its own script and trade lists
+- Run on fresh Yahoo bars, its script gives its Part 1 table and four trade lists back exactly, dates and weights included, but only
+  when three days the US market was shut in 2026 are left in (25 May, 7 September, 26 November; Yahoo has a VIX bar on them). They shift
+  its 210-day look-back. Without them S2 made 1.4% in 2026, not 3.9%, and 6.5% a year since 2007, not 6.7%. The rest barely moves.
+- The dips list matches the hub's own code on 418 of 419 trades.
+- No look-ahead was found.
+- The script holds only the three kept strategies. The failed ideas in its table (dual momentum, sectors, put spreads, SVXY and
+  others) have no code, so those rows are unchecked.
+- No verdict changes.
 
 ## Verdicts
 
@@ -13,7 +23,7 @@ Gemini's own Part 1 script and trade lists did not come with its answer, so S1 a
 | S1 volatility-managed SPY, up to 1.0x | 9.4% a year, worst fall −33%, Sharpe 0.65 | 9.4%, −32%, 0.66 | Arithmetic right, **edge not there**. Don't add |
 | S1 up to 1.5x on margin | 11.2%, −37%, 0.64 | 11.0%, −38%, 0.64 | **No.** Loses to plain SPY before 2007 |
 | S2 trend rule on six funds | 6.7%, −9%, 0.73 | 6.4%, −9.5%, 0.69 | **Worth a small card**, as a diversifier |
-| S3 25-delta cash-secured puts on SPY | 6.9%, −23%, modelled | Real put-selling index: 7.1%, −37% | **No** |
+| S3 25-delta cash-secured puts on SPY | 6.9%, −23%, modelled | Same with its assumptions. Real put-selling index: 7.1%, −37% | **Not proven**: it rests on the assumed option price |
 
 ### S1: volatility-managed SPY
 - Since 2007 it beat a fixed mix with the same swings (9.4% against 7.8%), but the extra 1.4% a year is not proven (t = 1.2; about 2 is
@@ -40,7 +50,12 @@ volatility, never over 100% in all, the rest in T-bills.
 ### S3: selling puts on SPY
 The CBOE put-selling index uses real prices. Since 2007: 7.1% a year, worst fall −37%, nothing beyond its share of the market
 (+0.1% a year, t = 0.1). It lost 27% in 2008 where Gemini's model lost 5%. That index sells at the money, so it is not the same trade,
-but the gap says the model was kind. The hub's cash-secured put card is on single stocks and has its own test.
+but the gap says the model was kind. 
+On Gemini's own model the trade does make about 3 to 4% a year beyond its market share (t over 3), but that comes from pricing the put 1.3 volatility points **above**
+the VIX. On 13 recorded days in October 2026 the real 25-delta SPX put sat 0.8 points **below** it. Priced that way about 1.4% is left
+(t = 1.6), and at 10% under the VIX nothing (`csp_vol.py`). Thirteen days are few: a lead for a test on recorded prices, not a trade.
+
+The hub's cash-secured put card is on single stocks and has its own test.
 
 ## What Gemini said about the hub's tests
 
@@ -56,11 +71,10 @@ but the gap says the model was kind. The hub's cash-secured put card is on singl
 | Leaders: use SPMO | Fair, and the page already says so. SPMO since November 2015: 16.8% a year against 14.0% for SPY, not proven (t = 1.1), fell 31% against 34% |
 
 ## Faults in Gemini's own answer
-- Its crisis columns disagree between its two parts for the same strategies (S1 at 1.5x in 2008: −22.7%, then −28.0%; S3: −4.7%, then −15.4%).
-  Its second script reuses the first one's returns, so they should be equal. For S1 the re-run supports the first (−23.7%). Don't use the second table's
-  crisis figures.
+- Several crisis figures in its second table did not come from its script. Running it gives −22.7% for S1 at 1.5x in 2008 where the table says
+  −28.0%, −22.4% for S3 in March 2020 (table −14.8%) and +0.6% for the 40-week rule in 2008 (table −11.4%). Don't use that table's crisis column.
 - S1's confidence rose from 75% to 85% and S2's from 70% to 80% with no new test.
-- The A14 row was not a result of its script; it says so.
+- Its A14 model loses everything (−63% a year), which is a fault of the model. It left that out and showed the hub's own figures instead, and said so.
 - The tax idea (a badge for the 50% discount after 12 months) uses rules that are ending: see below.
 
 ## Its eight features

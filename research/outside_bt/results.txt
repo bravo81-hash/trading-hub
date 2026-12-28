@@ -179,3 +179,10 @@ RUT 60 F=S cost x2.0 843 all -0.69 2018+ -1.62 2022+ -0.14 | gated n521 0.45 (-1
 RUT 60 forward cost x2.0 843 all -0.69 2018+ -1.71 2022+ -0.29 | gated n521 0.55 (-1.01..1.87) 2018+ -0.02 2022+ 1.42
 RUT 60 forward+smile on forward cost x2.0 843 all -0.60 2018+ -1.53 2022+ -0.05 | gated n521 0.67 (-0.87..1.95) 2018+ 0.22 2022+ 1.78
 
+== csp_vol
+13 recorded days, 25-delta put volatility / VIX: 0.953, less VIX: -0.8 points
+put volatility = VIX x 1.075: 7.6% a year, beyond its market share +3.8% (t = 4.4)
+put volatility = VIX x 1.0: 6.1% a year, beyond its market share +2.3% (t = 2.6)
+put volatility = VIX x 0.95: 5.2% a year, beyond its market share +1.3% (t = 1.4)
+put volatility = VIX x 0.9: 4.2% a year, beyond its market share +0.2% (t = 0.3)
+put volatility = VIX x 0.85: 3.2% a year, beyond its market share -0.8% (t = -0.9)
