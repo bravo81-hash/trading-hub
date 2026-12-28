@@ -128,3 +128,7 @@ Update the row when he decides; don't add a second one.
 | A hedge can be sent as MES, ES, SPY shares or SH, and nothing else that isn't an option | 29 Dec 2026 | Pending. He asked for staging of hedges | One ticket takes at most 50 lots or MES, 20 ES, 10,000 shares. The SMSF gets no futures and sells nothing short |
 | A hedge gets no entry verdict, no trade plan and no line in the signal record | 29 Dec 2026 | Pending | Those judge new trades. A hedge comes off when its reason is gone, not at a target |
 | In the Crash row, stock options take the extra volatility only where it costs money | 29 Dec 2026 | Pending | Only SPX and RUT were measured, so a gain on stocks from a bigger jump has nothing behind it. Index hedges keep theirs |
+| An option gone from IBKR without a fill is believed closed or expired while the account still shows more other options than went missing | 29 Dec 2026 | Pending | Otherwise the positions read may be unfinished, and Limits room says so |
+| Two trades holding the same contract: a closing order goes to the trade whose other legs it closed; true twins are a guess, and the note says "or its twin" | 29 Dec 2026 | Pending | The account's figures are right either way. A guessed trade gets no line in the daily history |
+| Until ONE has a new trade, its margin is the most it can lose, where it has one expiry and a floor | 29 Dec 2026 | Pending | Others show no margin and no % until ONE has them |
+| Trades made today are a note in the session and amber after the close | 29 Dec 2026 | Pending. He records after the close | |

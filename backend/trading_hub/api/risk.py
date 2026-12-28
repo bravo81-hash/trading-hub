@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -12,7 +13,7 @@ from trading_hub.core import clock, security
 from trading_hub.core.tws import answer, nap
 from trading_hub.review import journal
 from trading_hub.review import store as review_store
-from trading_hub.risk import feed, metrics, service
+from trading_hub.risk import feed, inputs, live_book, metrics, service
 from trading_hub.story import extremes, marks
 
 log = logging.getLogger(__name__)
@@ -47,6 +48,57 @@ def _ib(st):
     return st.tws.ib
 
 
+def _options(rows: list[dict] | None) -> dict[tuple, float]:
+    return {live_book.contract(r["account"], r["tradingClass"], r["right"], r["strike"], r["expiry"]): float(r["qty"])
+            for r in rows or [] if r.get("right") in ("C", "P") and r.get("expiry") and abs(float(r["qty"])) > 1e-9}
+
+
+_seen: dict[tuple, float] | None = None      # the holdings that last ended a pause early: once is enough, also when the book can't take one of them in
+
+
+def moved(st) -> bool:
+    """He bought or sold an option since the last reading of the book: the positions read sees it within half a minute, the book only every five
+    minutes, and until then it judged room and exits on trades he no longer has (C28)."""
+    pos, risk = st.extras.get("positions") or {}, st.extras.get("risk") or {}
+    marks = (risk.get("_feed") or {}).get("marks")
+    try:
+        if marks is None or not pos.get("legs") or datetime.fromisoformat(pos["captured_at"]) <= datetime.fromisoformat(risk["captured_at"]):
+            return False
+        return _options(pos["legs"]) != _options(marks)
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+async def _fills(st, res: dict) -> None:
+    """The fills behind a contract that changed since the ONE report: read again when the last positions read is older than this one."""
+    from trading_hub.api import positions
+    pos = st.extras.get("positions") or {}
+    try:
+        if not pos or datetime.fromisoformat(pos["captured_at"]) >= datetime.fromisoformat(res["captured_at"]) or _options(pos.get("legs")) == _options(res["_feed"]["marks"]):
+            return
+        await positions.check_now()
+    except Exception as exc:  # noqa: BLE001  the last fills stand
+        log.warning("fills not read again: %s", exc)
+
+
+async def retell(st) -> None:
+    """A new ONE report: the book again from it and the last IBKR reading, whose time it keeps. After the close there is no other reading until
+    the next session, and Limits and the after-close list would stay on the old report (C28)."""
+    res = st.extras.get("risk")
+    if not (res or {}).get("_feed"):
+        return
+    at = clock.now_et(datetime.fromisoformat(res["captured_at"]))
+    try:
+        data = await asyncio.to_thread(feed.feed, st, res, at)
+        if data and not inputs.sparse(data):
+            st.fresh.ok("risk_marks", data.get("source"), now=at)
+    except Exception:  # noqa: BLE001  the book as it was stands
+        log.exception("the new ONE report was not taken into the book")
+        return
+    from trading_hub import snapshot
+    snapshot.bump_input(st, "risk")
+
+
 async def check_now() -> dict:
     """Run one cycle. 503 when TWS isn't connected."""
     st = state.get()
@@ -68,6 +120,7 @@ async def check_now() -> dict:
     from trading_hub import snapshot
     snapshot.bump_input(st, "risk")
     st.fresh.ok("ibkr_risk")
+    await _fills(st, res)
     try:  # C3 views: ONE's trades priced with these marks
         # reads the ONE report and index history: off the event loop, so the page keeps answering meanwhile
         data = await asyncio.to_thread(feed.feed, st, res, clock.now_et())
@@ -78,27 +131,41 @@ async def check_now() -> dict:
         log.exception("risk inputs feed failed")
         st.fresh.failed("risk_marks", f"{type(exc).__name__}: {exc}")
     if data:
+        # one he opened since the report has no ONE trade to save under yet, and a guess between two trades is no history of either
+        kept = [t for t in data.get("trades") or [] if not t.get("new") and not t.get("shared")]
         try:  # daily mark of each open trade, for the Review journal's MFE/MAE and give-back (LIFECYCLE.md)
-            await asyncio.to_thread(journal.snapshot_open, review_store.from_state(st), data.get("trades"), clock.now_et())
+            await asyncio.to_thread(journal.snapshot_open, review_store.from_state(st), kept, clock.now_et())
         except Exception:
             log.exception("daily trade marks not saved")
         try:  # the same trades leg by leg: what "since the last close" is split from
-            await asyncio.to_thread(marks.save, review_store.from_state(st), data.get("trades"), clock.now_et())
+            await asyncio.to_thread(marks.save, review_store.from_state(st), kept, clock.now_et())
         except Exception:
             log.exception("daily leg prices not saved")
         try:  # how high and how low each trade has been today
-            await asyncio.to_thread(extremes.save, review_store.from_state(st), data.get("trades"), clock.now_et())
+            await asyncio.to_thread(extremes.save, review_store.from_state(st), kept, clock.now_et())
         except Exception:
             log.exception("the day's best and worst not saved")
     return service.public(res)
 
 
+def _early(st) -> bool:
+    return moved(st) and _options(st.extras["positions"]["legs"]) != _seen
+
+
+def _wake():
+    """Ends the pause early once he has traded, but not before AGAIN_S: an order that fills in parts is read once, not at every part."""
+    start = time.monotonic()
+    return lambda: time.monotonic() - start >= AGAIN_S and _early(state.get())
+
+
 async def loop() -> None:
-    """Refresh every CYCLE_S while TWS is connected and the US session is open."""
+    """Refresh every CYCLE_S while TWS is connected and the US session is open, and soon after he traded."""
+    global _seen
     while True:
         wait = CYCLE_S
         try:
-            if _ib(state.get()) is not None and clock.session_phase() in ("open", "last_hour"):
+            if _ib(state.get()) is not None and (clock.session_phase() in ("open", "last_hour") or _early(state.get())):
+                _seen = _options(((state.get().extras.get("positions") or {}).get("legs")))
                 await check_now()
         except Thin:
             wait = AGAIN_S
@@ -106,7 +173,7 @@ async def loop() -> None:
             pass
         except Exception:
             log.exception("risk cycle failed")
-        await nap(wait)
+        await nap(wait, wake=_wake())
 
 
 @router.get("")

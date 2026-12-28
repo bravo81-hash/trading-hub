@@ -119,12 +119,12 @@ def test_what_the_hub_cannot_price_is_named_and_an_index_option_on_futures_warns
     assert out[0]["why"] == "the hub doesn't price options on futures"
 
 
-def test_options_the_one_report_lacks_are_priced_and_what_is_gone_is_marked():
+def test_options_the_one_report_lacks_are_priced_and_what_he_closed_is_out():
     mark = lambda strike, qty: {"account": "MGN", "tradingClass": "SPXW", "underlying": "SPX", "expiry": "20270115", "right": "P", "strike": strike, "qty": qty, "mid": 5.0, "quote": "live", "price_src": "bid/ask mid", "iv": .2, "spot": 7000.0}  # noqa: E731
     one = lambda strike, qty: {"qty": qty, "strike": strike, "right": "P", "expiry": "20270115", "tradingClass": "SPXW", "open_price": 4.0}  # noqa: E731
     d = feed.build([{"account": "G", "trade_id": "1", "trade_name": "x", "underlying": "SPX", "legs": [one(6600.0, -2), one(6000.0, 1)]}], [], [mark(6600.0, -3), mark(6500.0, 4)], {"G": "MGN"}, {}, NOW)
     v = inputs.validate(d)
-    assert [lg.get("gone") for lg in v["trades"][0]["legs"]] == [None, True]
+    assert [(lg["strike"], lg["qty"]) for lg in v["trades"][0]["legs"]] == [(6600.0, -2)]      # the 6000 put was closed: the account still shows more than that (C28)
     assert [(t["name"], [(lg["strike"], lg["qty"]) for lg in t["legs"]]) for t in v["extra"]] == [("SPX options not in ONE", [(6600.0, -1.0), (6500.0, 4.0)])]
     held_by_ibkr = exposure.build(inputs.validate({"trades": [trade("all", [{**leg(-3, 6600), "mark": v["extra"][0]["legs"][0]["mark"], "root": "SPXW"}, {**leg(4, 6500), "mark": v["extra"][0]["legs"][0]["mark"], "root": "SPXW"}])]}), NOW)
     r = exposure.build(v, NOW)

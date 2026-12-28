@@ -450,7 +450,7 @@ def unpriced(trades: list[dict], now: datetime) -> list[dict]:
     for raw in trades:
         t = prep(raw, now)
         why = t.get("unpriced_why") if not t["priced"] else (
-            "no usable margin in the ONE report, so its P&L as a % of margin (and its plan) can't be stated"
+            "no usable margin (ONE has none for it), so its P&L as a % of margin (and its plan) can't be stated"
             if card_for(t, None) and not ok(t.get("total_pct")) else None)  # Codex on #17: never dropped silently
         if why:
             out.append({"id": t.get("id"), "name": t.get("name"), "account": t.get("account"),

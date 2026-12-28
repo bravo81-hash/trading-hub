@@ -200,6 +200,7 @@ async def run_cycle(ib: Any, settings: dict, kv: Kv, prints: settlement.PrintCac
         confirmed = ib is not None and bool(result["accounts"]) and not result["ibkr_errors"]
         tv_list.write(ibkr["legs"], confirmed=confirmed)  # TradingView "Hub · Positions" list (aliases only)
     result["_all_fills"] = all_fills
+    result["_fills_now"] = ibkr["fills_today"]      # with their order numbers: which legs were one order (risk/live_book.py)
     result["_fills_earlier"] = fill_history.update(kv, today=clock.us_date(now), fills_today=ibkr["fills_today"], tws_fills=all_fills,
                                                    alias=aliases, captured_at=ibkr["captured_at"])
     result["_raw"] = raw  # kept server-side for the import CSV; never sent to the page

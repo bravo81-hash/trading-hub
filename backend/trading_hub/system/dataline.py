@@ -101,10 +101,10 @@ def _verdict(st, now: datetime) -> dict:
     return _row("verdict", "Verdict", OK if fresh else UPDATING, cur.built, None if fresh else "something changed: being worked out again", snapshot=cur.id)
 
 
-def _one(st) -> dict:
+def _one(st, live: bool) -> dict:
     """ONE's export against what IBKR holds (BUG-173). What an old export stops is said by the limits check, so it has to be said
-    here too. `at` is when the export was made. Reading it again can't mend one that is behind: he records the trades first."""
-    from trading_hub.risk import inputs
+    here too. `at` is when the export was made, `record` how many trades he still has to write down in ONE."""
+    from trading_hub.risk import inputs, live_book
     rid, label, steps = "one", "ONE report", ["positions", "risk"]
     res = st.extras.get("positions")
     if not res:
@@ -114,15 +114,15 @@ def _one(st) -> dict:
     at, data = res["one"].get("modified_at"), inputs.current(st)
     if not data or data.get("demo") or "behind" not in data:
         return _row(rid, label, MISSING, None, "not compared with what IBKR holds yet", steps)
-    said = []
-    for acct, d in sorted((data["behind"] or {}).items()):
-        gone, out = int(d.get("gone") or 0), int(d.get("left_out") or 0)
-        words = [f"still has {gone} option leg{'s' if gone > 1 else ''} IBKR no longer holds"] if gone else []
-        words += [f"lacks {out} option contract{'s' if out > 1 else ''} at the size you hold"] if out else []
-        said += [f"{acct}: {' and '.join(words)}"] if words else []
+    said = [f"{a}: IBKR shows none of {d['gone']} option legs in it, and no fill that closed them" for a, d in sorted((data["behind"] or {}).items()) if d.get("gone")]
     if said:
-        return _row(rid, label, OLD, at, f"{'; '.join(said)}. Record the trades in ONE and export it again", steps)
-    return _row(rid, label, OK, at, None, steps)
+        return _row(rid, label, OLD, at, f"{'; '.join(said)}. The positions may not have been read in full", steps)
+    # C28: what he traded since is counted from IBKR. In the session that is a note for after the close, not a fault
+    todo = data.get("record") or []
+    if not todo:
+        return _row(rid, label, OK, at, None, steps, record=0)
+    later = live and all(r["today"] for r in todo)
+    return _row(rid, label, OK if later else OLD, at, f"{live_book.words(todo)}. {'The hub already counts what IBKR holds' if later else 'Record it in ONE and export again; the hub already counts what IBKR holds'}", steps, record=len(todo))
 
 
 def oldest_quote(st, now: datetime) -> str | None:
@@ -156,7 +156,7 @@ def payload(st, now: datetime | None = None) -> dict:
     except Exception:  # noqa: BLE001
         blob = None
     rows = [_tws(st), *(_safe(rid, lab, _fresh, st, rid, lab, src, steps, now) for rid, lab, src, steps in FRESH_ROWS)]
-    rows.insert(2, _safe("one", "ONE report", _one, st))
+    rows.insert(2, _safe("one", "ONE report", _one, st, clock.session_phase(now) in ("open", "last_hour")))
     rows += [_safe(s.lower(), f"{s} quotes", _quotes, s.lower(), f"{s} quotes", a14.sym_ts(blob, s), ["index_chain"], now) for s in index_api.SYMS]
     rows += [_safe("vix", "VIX", _vix, st, store, blob, now), _safe("closes", "Daily signals", _closes, st, now),
              _safe("fly", "FLY quotes", _fly, st, store, now), _safe("held", "Held stocks' options", _fresh, st, "held", "Held stocks' options",

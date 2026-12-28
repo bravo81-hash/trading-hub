@@ -12,7 +12,7 @@ from fastapi.responses import PlainTextResponse
 from trading_hub import state
 from trading_hub.core import calendar, clock, security
 from trading_hub.core.tws import answer, nap
-from trading_hub.positions import import_store, report_in, service, settlement, snapshots, structures
+from trading_hub.positions import import_store, one_reader, report_in, service, settlement, snapshots, structures
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/positions", tags=["positions"])
@@ -25,6 +25,7 @@ AFTER_CLOSE = timedelta(hours=1)
 _busy = asyncio.Lock()
 DEAF = 2           # reads without an answer, and no good one between them, before the hub hangs up and connects again
 _unanswered = 0
+_looked: tuple | None = None      # the newest ONE report at the last look, and when it was saved
 
 
 def _ib(st):
@@ -54,6 +55,7 @@ async def check_now() -> dict:
         _unanswered = 0
         st.extras["one_import_error"] = service.save_imports(res, st.settings, kv)
     from trading_hub import snapshot
+    before = (st.extras.get("positions") or {}).get("one")
     prev_fp = snapshot.positions_fingerprint(st.extras.get("positions"))
     new_fp = snapshot.positions_fingerprint(res)
     st.extras["positions"] = res
@@ -64,7 +66,25 @@ async def check_now() -> dict:
         st.fresh.ok("one_report", res["one"]["file"])
     else:
         st.fresh.failed("one_report", res.get("one_error") or "no ONE report")
+    if res.get("one") and _which(res["one"]) != _which(before):
+        from trading_hub.api import risk
+        await risk.retell(st)
     return res
+
+
+def _which(one: dict | None) -> tuple | None:
+    return (one.get("file"), one.get("modified_at")) if one else None
+
+
+def _new_report(st) -> bool:
+    """He saved another ONE report. He writes his trades down after the close, when nothing else is read any more, so this is looked at all day (C28)."""
+    global _looked
+    path = one_reader.find_default_csv(service.config(st.settings)["one_export_dirs"])
+    if not path:
+        return False
+    mark = (path, os.path.getmtime(path))
+    fresh, _looked = _looked is not None and mark != _looked, mark
+    return fresh
 
 
 def cycle_due(now: datetime | None = None) -> bool:
@@ -78,7 +98,8 @@ async def loop() -> None:
     """A14: refresh every CYCLE_S while TWS is connected, from the open until AFTER_CLOSE past the close."""
     while True:
         try:
-            if _ib(state.get()) is not None and cycle_due():
+            new = await asyncio.to_thread(_new_report, state.get())
+            if _ib(state.get()) is not None and (cycle_due() or new):
                 await check_now()
         except HTTPException:
             pass
