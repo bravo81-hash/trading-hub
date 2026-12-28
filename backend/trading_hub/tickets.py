@@ -1,8 +1,9 @@
 """Stage tickets (J1, hub side): what Index sends to Stage, and the confirm step. No order code here.
 
 A ticket is a row in `stage_tickets`: the combos to stage (legs by class, expiry, strike and right; a signed
-limit per combo, + debit / − credit), lots and the account alias. Index (`source: index`, SPX/RUT on Cboe) and,
-since 16 Dec 2026, Stocks (`source: stocks`, single-stock/ETF options routed SMART) create one.
+limit per combo, + debit / − credit), lots and the account alias. Index (`source: index`, SPX/RUT on Cboe),
+since 16 Dec 2026 Stocks (`source: stocks`, single-stock/ETF options routed SMART), and since 29 Dec 2026 the hedge pages
+(`source: hedge`, one future or share order, see hedge_ticket.py) create one.
 It becomes `confirmed` only when staging is switched on, the box is ticked and the symbol is typed. The
 staging process (trading_hub.staging, client 77, its own process) picks up confirmed tickets, places them
 with transmit=False and writes back `staged` or `failed`. The hub never imports the staging package.
@@ -15,7 +16,7 @@ import re
 from dataclasses import replace
 from datetime import datetime, timedelta
 
-from trading_hub import ticket_claims
+from trading_hub import hedge_ticket, ticket_claims
 from trading_hub.core import calendar, clock, db, smsf
 from trading_hub.core.tws import places, port_mode, where
 from trading_hub.index import conflicts as clash
@@ -69,7 +70,7 @@ ALTER TABLE stage_tickets ADD COLUMN account_id TEXT
 
 SYMBOLS = {"SPX": {"SPX", "SPXW"}, "RUT": {"RUT", "RUTW"}}
 STATUSES = ("new", "confirmed", "staging", "staged", "failed", "cancelled", "expired")
-SOURCES = ("index", "stocks")
+SOURCES = ("index", "stocks", "hedge")
 # Stocks tickets: a plain US ticker (BRK.B style allowed); cash-settled indexes go through Index, never SMART.
 STOCK_TICKER = re.compile(r"^[A-Z][A-Z0-9]{0,5}(\.[A-Z])?$")
 NOT_STOCKS = {"SPX", "SPXW", "RUT", "RUTW", "NDX", "NDXP", "XSP", "VIX", "DJX", "OEX", "XEO", "MRUT"}
@@ -120,11 +121,24 @@ def check_symbol(source: str, symbol: str) -> None:
     if source == "index":
         if symbol not in SYMBOLS:
             raise TicketError("Index stages SPX or RUT combos only")
+    elif source == "hedge":
+        if symbol not in hedge_ticket.PLAIN:
+            raise TicketError(f"{symbol or 'no ticker'}: a hedge without options is {', '.join(hedge_ticket.PLAIN)} only")
     elif not STOCK_TICKER.match(symbol) or symbol in NOT_STOCKS:
         raise TicketError(f"{symbol or 'no ticker'}: Stocks stages single-stock or ETF options only")
 
 
-def _leg(lg: dict, symbol: str, classes: set[str]) -> dict:
+def _plain(lg: dict, symbol: str) -> dict:
+    """The one leg of a futures or share hedge: a side and nothing else is taken from the request, but its month has to be the one the hub would use."""
+    want = hedge_ticket.leg(symbol, 1, clock.us_date())
+    if lg.get("qty") not in (1, -1) or isinstance(lg.get("qty"), bool) or lg.get("sec") != want["sec"] or str(lg.get("expiry") or "") != want["expiry"]:
+        raise TicketError(f"bad hedge leg {lg!r}: open the hedge again")
+    return {**want, "qty": int(lg["qty"])}
+
+
+def _leg(lg: dict, symbol: str, classes: set[str], source: str = "") -> dict:
+    if source == "hedge":
+        return _plain(lg, symbol)
     try:
         out = {"qty": int(lg["qty"]), "right": str(lg["right"]).upper()[:1], "strike": float(lg["strike"]),
                "expiry": str(lg["expiry"]).replace("-", "")[:8], "tradingClass": str(lg.get("tradingClass") or symbol).upper()}
@@ -141,8 +155,8 @@ def _leg(lg: dict, symbol: str, classes: set[str]) -> dict:
     return out
 
 
-def _combo(c: dict, symbol: str, classes: set[str]) -> dict:
-    legs = [_leg(lg, symbol, classes) for lg in c.get("legs") or []]
+def _combo(c: dict, symbol: str, classes: set[str], source: str = "") -> dict:
+    legs = [_leg(lg, symbol, classes, source) for lg in c.get("legs") or []]
     if not legs:
         raise TicketError("a combo needs legs")
     if len(legs) > 4:
@@ -159,6 +173,12 @@ def _combo(c: dict, symbol: str, classes: set[str]) -> dict:
     if lim is None or isinstance(lim, bool) or not isinstance(lim, (int, float)) or not math.isfinite(lim):
         raise TicketError(f"{c.get('name') or 'combo'}: set a limit price (+ debit, − credit)")
     lim = round(float(lim), 2)
+    if source == "hedge":
+        tick = hedge_ticket.PLAIN[symbol].tick
+        if len(legs) != 1 or lim == 0 or (legs[0]["qty"] > 0) != (lim > 0):
+            raise TicketError(f"a hedge in {symbol} is one order: a plus price to buy, a minus price to sell")
+        if abs(lim - hedge_ticket.on_tick(lim, tick)) > 1e-9:
+            raise TicketError(f"{symbol} moves in steps of {tick:g}: {abs(hedge_ticket.on_tick(lim, tick)):,.2f} is the nearest price")
     if len(legs) == 1 and (lim == 0 or (legs[0]["qty"] > 0) != (lim > 0)):  # one leg is sent as a plain option order
         raise TicketError(f"{c.get('name') or 'combo'}: a bought option is a debit (+), a sold one a credit (−), never zero")
     unit = math.gcd(*(abs(lg["qty"]) for lg in legs))
@@ -170,7 +190,7 @@ def _combo(c: dict, symbol: str, classes: set[str]) -> dict:
 def legs_only(body: dict, source: str, symbol: str) -> list[dict]:
     """The request's combos with their legs read and no limit asked for: what can be checked before he sets one."""
     check_symbol(source, symbol)
-    combos = [{"name": str(c.get("name") or "Combo")[:80], "legs": [_leg(lg, symbol, classes_for(source, symbol)) for lg in c.get("legs") or []]}
+    combos = [{"name": str(c.get("name") or "Combo")[:80], "legs": [_leg(lg, symbol, classes_for(source, symbol), source) for lg in c.get("legs") or []]}
               for c in body.get("combos") or []]
     if not any(c["legs"] for c in combos):
         raise TicketError("a ticket needs at least one combo")
@@ -487,6 +507,24 @@ def clash_check(settings: dict | None, account: str, symbol: str, combos: list[d
     return {"status": chk.status, "scope": chk.scope, "summary": chk.summary, "flags": [c.text for c in found]}
 
 
+def hedge_check(con, settings: dict | None, book: dict | None, account: str, symbol: str, combos: list[dict], qty: int, positions: dict | None,
+                skip: int | None = None, now: datetime | None = None) -> str | None:
+    """Why a futures or share hedge can't go in the SMSF, or None. It is a cash account at IBKR: nothing sold that it doesn't hold, no
+    futures from here, and what it buys has to be paid from cash that is there. Elsewhere margin decides, and the page warns."""
+    if not smsf.is_smsf(account):
+        return None
+    if hedge_ticket.PLAIN[symbol].sec == "FUT":
+        return "the SMSF is a cash account: the hub stages no futures there. Use a bought put or SH"
+    lg, limit = combos[0]["legs"][0], combos[0].get("limit")
+    if lg["qty"] < 0:
+        has = _shares(positions, account, symbol)
+        return None if qty <= has else f"the SMSF may not sell shares short: it holds {has:g} {symbol}"
+    if limit is None:
+        return None
+    sent = others(con, settings, account, (book or {}).get("as_of"), skip, False, now)
+    return cash.short_of(book, account, qty * float(limit), sent, now)
+
+
 def smsf_check(settings: dict | None, account: str, symbol: str, combos: list[dict], check: dict, now: datetime | None) -> None:
     """The SMSF's structure rules, for what it opens. A close already matched to live holdings only takes risk off, and its
     flipped legs can look like a spread the SMSF may not open, so it is let through."""
@@ -507,7 +545,7 @@ def create(con, settings: dict, body: dict, now: datetime | None = None, positio
     were first set, for a ticket sent again. `book` (risk.inputs.current): the funds behind a bare short put. `rolling` (Stocks): one order that closes held legs and opens the ones that
     replace them (roll_check); it is no new trade, so it carries no verdict."""
     if body.get("source") not in SOURCES:
-        raise TicketError("only Index or Stocks can send a candidate to Stage")
+        raise TicketError("only Index, Stocks or a hedge can go to Stage")
     source = body["source"]
     symbol = str(body.get("symbol") or "").strip().upper()
     check_symbol(source, symbol)
@@ -515,15 +553,20 @@ def create(con, settings: dict, body: dict, now: datetime | None = None, positio
         raise TicketError("MODELLED prices: not staged. Connect TWS and load the live chain first "
                           "(synthetic strikes may not exist on the live chain).")
     qty = body.get("quantity")
-    if isinstance(qty, bool) or not isinstance(qty, int) or not 1 <= qty <= MAX_LOTS:
-        raise TicketError(f"lots must be a whole number from 1 to {MAX_LOTS}")
+    most = hedge_ticket.PLAIN[symbol].most if source == "hedge" else MAX_LOTS
+    if isinstance(qty, bool) or not isinstance(qty, int) or not 1 <= qty <= most:
+        raise TicketError(f"{'the size' if source == 'hedge' else 'lots'} must be a whole number from 1 to {most}")
     account = account_alias(settings, body.get("account"))
     closing, rolling = body.get("closing") is True, body.get("rolling") is True
+    if source == "hedge" and closing:
+        raise TicketError("a hedge without options is sent as a buy or a sell, never as a close")
     if rolling and (closing or source != "stocks"):
         raise TicketError("only a stock trade is rolled as one order")
-    combos = [_combo(c, symbol, classes_for(source, symbol)) for c in body.get("combos") or []]
+    combos = [_combo(c, symbol, classes_for(source, symbol), source) for c in body.get("combos") or []]
     if not combos:
         raise TicketError("a ticket needs at least one combo")
+    if source == "hedge" and len(combos) != 1:
+        raise TicketError("a hedge without options is one order")
     if not closing and (why := price_problem(settings, prices, now)):
         raise TicketError(why)
     if rolling:
@@ -541,6 +584,8 @@ def create(con, settings: dict, body: dict, now: datetime | None = None, positio
         raise TicketError(why)
     if bare_rules(source, account) and not (closing or rolling):
         _covered(con, settings, account, symbol, combos, qty, positions, None, now)
+    if source == "hedge" and (why := hedge_check(con, settings, book, account, symbol, combos, qty, positions, None, now)):
+        raise TicketError(f"not staged: {why}")
     if warning and not (closing or rolling):
         check["warning"] = warning
     # `max_min` is the limit for sending. Once made, a ticket lives by its own `ticket_ttl_min`: a confirm in the last
@@ -663,6 +708,8 @@ def confirm(con, settings: dict, tid: int, typed: str, ticked: bool, now: dateti
         raise TicketError(why)
     if bare_rules(t["source"], t["account"]) and not (t["closing"] or rolling):
         _covered(con, settings, t["account"], t["symbol"], t["combos"], t["quantity"], positions, tid, now)
+    if t["source"] == "hedge" and (why := hedge_check(con, settings, book, t["account"], t["symbol"], t["combos"], t["quantity"], positions, tid, now)):
+        raise TicketError(why)
     if warning and not (t["closing"] or rolling):
         check["warning"] = warning   # the verdict as it stood when this was confirmed
     con.execute("UPDATE stage_tickets SET status='confirmed', confirmed=?, checks=?, account_id=? WHERE id=? AND status='new'",

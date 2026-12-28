@@ -72,8 +72,8 @@ def of_waiting(orders: list[tuple[list[dict], float]], acct: str, underlying: st
     return total if known else None, used
 
 
-def build(data: dict, now: datetime, links: dict, ticket: dict | None, acct: str, margin: dict, waiting: list[tuple[int, float | None]]) -> dict:
-    """`ticket`: one lot (badday.of_ticket) or None without a price on every leg. Slopes in US$ per 1% of the S&P at `moves`.
+def build(data: dict, now: datetime, links: dict, ticket: dict | None, acct: str, margin: dict, waiting: list[tuple[int, float | None]], unit: dict | None = None) -> dict:
+    """`ticket`: one lot (badday.of_ticket) or None without a price on every leg. `unit`: one future or share of a hedge instead (hedge_ticket.held_row). Slopes in US$ per 1% of the S&P at `moves`.
     `waiting`: (number, margin it will take) of the tickets of this account that are on the way and not in "before"."""
     betas = {u: x[0] for u, x in links.items()}
     trades, held = stress.whole(data)
@@ -97,8 +97,8 @@ def build(data: dict, now: datetime, links: dict, ticket: dict | None, acct: str
     accounts = sorted(set(navs) | {t["account"] for t in b.trades})
     views = [view(acct, mine, [acct])] + ([view("All", np.ones(len(b.trades), bool), accounts)] if accounts != [acct] else [])
     lot, why = None, "no price on every leg of this trade"
-    if ticket:
-        tb = stress.Book([ticket], now, betas)
+    if ticket or unit:
+        tb = stress.Book([ticket] if ticket else [], now, betas, held=[unit] if unit else None)
         if tb.trades:
             tp, ts = exposure._lines(tb)
             lot, why = {"slope": np.round(ts.sum(axis=1), 2).tolist(), "pnl": np.round(tp.sum(axis=1), 1).tolist(), "beta": tb.beta[0], "beta_guessed": bool(tb.guessed)}, None

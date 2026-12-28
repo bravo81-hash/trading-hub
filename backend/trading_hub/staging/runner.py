@@ -44,6 +44,8 @@ async def qualify(ib, symbol: str, legs: list[dict]) -> tuple[dict, list[str]]:
     are listed on their expiry date and are never tried a day early (that is a different, real Thursday expiry).
     conIds saved on a ticket are ignored: every leg is looked up from the fields you confirmed."""
     from ib_async import Option
+    if legs and legs[0].get("sec"):
+        return await _plain(ib, symbol, legs)
     route, sym = orders.route_for(symbol), orders.ib_symbol(symbol)
     out, missing = {}, []
     for lg in legs:
@@ -63,6 +65,23 @@ async def qualify(ib, symbol: str, legs: list[dict]) -> tuple[dict, list[str]]:
             out[key] = found
         else:
             missing.append(f"{lg['tradingClass']} {lg['expiry']} {lg['strike']:g}{lg['right']}")
+    return out, missing
+
+
+async def _plain(ib, symbol: str, legs: list[dict]) -> tuple[dict, list[str]]:
+    """The future or share of a hedge. TWS has to answer with that very product, in the month you confirmed."""
+    from ib_async import Future, Stock
+    out, missing = {}, []
+    for lg in legs:
+        route = orders.route_for(symbol, lg["sec"])
+        c = Future(symbol, lg["expiry"], route, currency="USD") if lg["sec"] == "FUT" else Stock(symbol, route, "USD")
+        q = await ib.qualifyContractsAsync(c)
+        got = q[0] if q else None
+        if (got is not None and getattr(got, "conId", 0) and got.symbol == symbol and got.secType == lg["sec"]
+                and str(got.lastTradeDateOrContractMonth or "").startswith(lg["expiry"])):
+            out[(lg["tradingClass"], lg["expiry"], float(lg["strike"]), lg["right"])] = got.conId
+        else:
+            missing.append(f"{symbol} {lg['sec']} {lg['expiry']}".strip())
     return out, missing
 
 

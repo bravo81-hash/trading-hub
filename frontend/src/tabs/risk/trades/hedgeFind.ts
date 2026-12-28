@@ -36,10 +36,10 @@ export function marketSay(v: View, span: Span): string {
 }
 
 export type HLeg = { qty: number; strike: number; right: string; expiry: string; iv: number; price: number };
-export type HTool = { id: string; name: string; say: string; why?: string; legs?: HLeg[]; iv_expiry?: string; price?: number; idle?: number; margin?: number; need?: number; curve?: number[] };
-export type HAcct = { place: string; smsf: boolean; bad: number; mid: number; theta: number; nav: number | null; excess: number | null; budget: number | null; down: number; curve: number[]; full?: number; tight?: string[]; ends?: string[]; soft?: number; guessed?: string[]; sizes: Record<string, [number, number, number, number?][]> };
+export type HTool = { id: string; name: string; say: string; why?: string; legs?: HLeg[]; iv_expiry?: string; price?: number; idle?: number; margin?: number; need?: number; curve?: number[]; /** one unit at every move of `risk_moves`, a row for each of `risk_days` */ risk?: number[][] };
+export type HAcct = { place: string; smsf: boolean; bad: number; mid: number; theta: number; nav: number | null; excess: number | null; budget: number | null; down: number; curve: number[]; full?: number; tight?: string[]; ends?: string[]; soft?: number; guessed?: string[]; risk?: number[][]; sizes: Record<string, [number, number, number, number?][]> };
 export type Hedges = { status: "ok" | "missing"; why?: string; span: Span; n: number; moves: number[]; spx: number | null; iv_day: string | null; margin_asof: string; accounts: Record<string, HAcct>; tools: HTool[];
-  skipped: { name: string; account: string; why: string }[]; beta_guessed: string[]; soft: number };
+  skipped: { name: string; account: string; why: string }[]; beta_guessed: string[]; soft: number; risk_moves?: number[]; risk_days?: number[] };
 export type Offer = { t: HTool; n: number; bad: number; mid: number; full?: number; day: number; /** how much smaller the bad end gets, by the lesser of the two readings */ cut: number; free: boolean };
 
 /** What makes a size here less sure than it looks, the most serious first. */
@@ -63,18 +63,25 @@ const better = (x: Offer, y: Offer) => y.cut - x.cut || x.day - y.day;
 /** Hedges that help this account but whose smallest size costs more than the budget, with what that size costs a day. */
 export const tooDear = (d: { tools: HTool[] }, a: HAcct, budget: number) => d.tools.filter((t) => t.price != null && !isFree(t)).map((t) => ({ t, first: rowsOf(t, a)[0] })).filter((x) => x.first && x.first.day > budget + 1e-9);
 
-/** How many of what: sizes count tenths of an SPX option, so ten of them are one SPX. The SMSF trades SPY. */
+/** How many of what: sizes count tenths of an SPX option, so ten of them are one SPX. The rest, and all of the SMSF, is SPY: Stage has no route for XSP. */
 export function howMany(p: { t: HTool; n: number }, smsf: boolean): { n: number; unit: string; per: number } {
   if (/^mes/.test(p.t.id)) return { n: p.n, unit: p.n === 1 ? "MES future" : "MES futures", per: 1 };
   if (p.t.id === "sh") return { n: p.n * 1000, unit: "US$ of SH", per: 1 };
-  return !smsf && p.n % 10 === 0 ? { n: p.n / 10, unit: "SPX", per: 1 } : { n: p.n, unit: smsf ? "SPY" : "XSP", per: 10 };
+  return !smsf && p.n % 10 === 0 ? { n: p.n / 10, unit: "SPX", per: 1 } : { n: p.n, unit: "SPY", per: 10 };
 }
 export const sells = (t: HTool) => !!t.legs?.some((l) => l.qty < 0);
 /** What it takes from the account: the price of options and SH, a deposit for futures, and with a sold leg all it can lose. */
 export const takes = (p: { t: HTool; n: number }) => (p.t.need != null ? p.n * p.t.need : p.t.margin ? p.n * p.t.margin : Math.max(0, p.n * (p.t.price ?? 0)));
 
 const MON = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
-/** The order as he would type it in TWS. The hub sends nothing. */
+/** The risk graph on day `k` of `risk_days`: the book, and the book with each of these hedges. Null when the copy is older than the graph. */
+export function riskOn(d: Hedges, a: HAcct, k: number, offers: { t: HTool; n: number }[]): { moves: number[]; now: number[]; hedged: number[][] } | null {
+  const now = a.risk?.[k];
+  if (!d.risk_moves || !now || offers.some((o) => !o.t.risk?.[k])) return null;
+  return { moves: d.risk_moves, now, hedged: offers.map((o) => now.map((v, i) => v + o.n * o.t.risk![k][i])) };
+}
+
+/** The order as he would type it in TWS, the same as Send to Stage makes. */
 export function orderText(p: { t: HTool; n: number }, smsf: boolean, today: string): string {
   const h = howMany(p, smsf);
   if (/^mes/.test(p.t.id)) return `${p.t.id === "mes" ? "SELL" : "BUY"} ${h.n} MES ${quarter(today)}`;

@@ -1,12 +1,12 @@
 // Exposure and hedge sums (C19, 25 Dec 2026), shared by the PC and the phone. No React here, so `npm test` runs it.
 // A "slope" is US$ made or lost per 1% of the S&P; times 100 it is the US$ of S&P the book acts like.
-export type Item = { id: string; name: string; account: string; underlying: string; beta: number; corr: number | null; soft?: string | null; pnl: number[]; slope: number[] };
+export type Item = { id: string; name: string; account: string; underlying: string; beta: number; corr: number | null; soft?: string | null; pnl: number[]; slope: number[]; /** P&L `later_days` on */ later?: number[] };
 export type Acct = { id: string; smsf: boolean; nav: number | null; excess: number | null };
-export type Put = { strike: number; expiry: string; iv: number; iv_day?: string | null; iv_expiry?: string; cost: number; pnl: number[]; slope: number[] };
+export type Put = { strike: number; expiry: string; iv: number; iv_day?: string | null; iv_expiry?: string; cost: number; pnl: number[]; slope: number[]; later?: number[] };
 export type Trend = { why?: string; on?: boolean; since?: string; avg?: number; line?: number; back?: number; px?: number; asof?: string; hist?: [string, number, number][] };
 export type Curve = { why?: string; on?: boolean; term?: number; asof?: string | null; src?: string | null };
 export type Exposure = {
-  status: "ok" | "missing"; why?: string; moves: number[]; spx: number | null; spy: number | null; items: Item[]; accounts: Acct[]; put: Put | null; put_why: string | null;
+  status: "ok" | "missing"; why?: string; moves: number[]; later_days?: number; spx: number | null; spy: number | null; items: Item[]; accounts: Acct[]; put: Put | null; put_why: string | null;
   margin: { MES: number; asof: string }; share_margin: number; skipped: { name: string; account: string; why: string; size?: boolean }[]; beta_guessed: string[]; triggers: { trend: Trend; curve: Curve }; level: { value: number; own: boolean };
 };
 export type Tool = "MES" | "ES" | "SPY" | "PUT" | "SH";
@@ -20,7 +20,7 @@ export const TOOL: Record<Tool, { label: string; one: string; many: string; tip:
 
 const add = (rows: number[][], n: number) => Array.from({ length: n }, (_, j) => rows.reduce((s, r) => s + r[j], 0));
 export const inView = <T extends { account: string }>(rows: T[], account: string) => rows.filter((r) => account === "All" || r.account === account);
-export const book = (items: Item[], n: number) => ({ slope: add(items.map((i) => i.slope), n), pnl: add(items.map((i) => i.pnl), n) });
+export const book = (items: Item[], n: number) => ({ slope: add(items.map((i) => i.slope), n), pnl: add(items.map((i) => i.pnl), n), later: items.every((i) => i.later) ? add(items.map((i) => i.later!), n) : null });
 
 /** Where a hedge for this view would sit: the account itself, or for all together the largest one that may sell short. */
 export function placeOf(accounts: Acct[], account: string): Acct | null {
@@ -31,21 +31,22 @@ export function placeOf(accounts: Acct[], account: string): Acct | null {
 /** What may be used there. An SMSF at IBKR is a cash account: nothing sold short, and no futures here. `long`: the book is long, so the hedge is short. */
 export const toolsFor = (a: Acct | null, long: boolean): Tool[] => (a?.smsf ? (long ? ["PUT", "SH"] : ["SPY"]) : long ? ["MES", "ES", "SPY", "PUT"] : ["MES", "ES", "SPY"]);
 
-export type Unit = { slope: number[]; pnl: number[]; value: number };
+export type Unit = { slope: number[]; pnl: number[]; later: number[] | null; value: number };
 /** One unit of the hedge at every move: long the S&P when the book is short, else against it. Null with the prices missing. */
 export function unit(d: Exposure, t: Tool, long: boolean): Unit | null {
-  if (t === "PUT") return long && d.put ? { slope: d.put.slope, pnl: d.put.pnl, value: d.put.cost } : null;
+  if (t === "PUT") return long && d.put ? { slope: d.put.slope, pnl: d.put.pnl, later: d.put.later ?? null, value: d.put.cost } : null;
   const spy = d.spy ?? (d.spx == null ? null : d.spx / 10);      // SPY sits within about 1% of a tenth of the index
   const value = t === "SH" ? 1000 : t === "SPY" ? spy : d.spx == null ? null : d.spx * (t === "ES" ? 50 : 5);
   if (value == null) return null;
   const per = (long ? -1 : 1) * value * 0.01;
-  return { slope: d.moves.map(() => per), pnl: d.moves.map((m) => m * per), value };
+  const pnl = d.moves.map((m) => m * per);
+  return { slope: d.moves.map(() => per), pnl, later: pnl, value };
 }
 
 /** Units that take away `share` (0 to 1) of the exposure at move `j`. Whole units, the nearest. */
 export const sizeFor = (slope: number, u: Unit | null, j: number, share: number): number => (!u || Math.abs(u.slope[j]) < 1e-6 ? 0 : Math.max(0, Math.round((-slope * share) / u.slope[j])));
 
-export const withHedge = (b: { slope: number[]; pnl: number[] }, u: Unit | null, n: number) => ({ slope: b.slope.map((v, j) => v + n * (u?.slope[j] ?? 0)), pnl: b.pnl.map((v, j) => v + n * (u?.pnl[j] ?? 0)) });
+export const withHedge = (b: { slope: number[]; pnl: number[]; later?: number[] | null }, u: Unit | null, n: number) => ({ later: b.later && (!u || u.later) ? b.later.map((v, j) => v + n * (u?.later?.[j] ?? 0)) : null, slope: b.slope.map((v, j) => v + n * (u?.slope[j] ?? 0)), pnl: b.pnl.map((v, j) => v + n * (u?.pnl[j] ?? 0)) });
 
 /** How much of the exposure at move `j` the hedge takes away: 1 is all of it, over 1 turns the book round. Null when there is hardly any. */
 export const cover = (slope: number, u: Unit | null, n: number, j: number): number | null => (!u || Math.abs(slope) < 1 ? null : (-n * u.slope[j]) / slope);
@@ -99,7 +100,7 @@ export function quarter(today: string): string {
   }
 }
 
-/** The order as he would type it in TWS. The hub sends nothing. */
+/** The order as he would type it in TWS, the same as Send to Stage makes. */
 export function order(d: Exposure, t: Tool, n: number, long: boolean, today: string): string {
   if (t === "PUT") { const [y, m, dd] = (d.put?.expiry ?? "--").split("-"); return `BUY ${n} SPY ${Number(dd)} ${["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"][Number(m) - 1]} ${y} ${d.put?.strike} PUT (model about ${((d.put?.cost ?? 0) / 100).toFixed(2)} each, check the quote)`; }
   if (t === "SH") return `BUY $${(n * 1000).toLocaleString("en-US")} of SH`;

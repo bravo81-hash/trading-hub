@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 from datetime import datetime
 
+from trading_hub import hedge_ticket
 from trading_hub.core import clock
 
 GONE = ("cancelled", "dropped", "part_off")   # what is left of this order will never trade
@@ -48,7 +49,7 @@ def on_the_way(con, account: str, since=None, skip: int | None = None, new: bool
     """[{id, status, closing, rolling, source, symbol, strategy, cost, legs: [{qty, right, strike, expiry, tradingClass, order, left}]}]: every other ticket
     of this account that is or can still become an order. Orders are for the day, so only today's staged tickets count, and
     of a failed one only the combos that reached TWS. `new`: also count tickets not confirmed yet. `cost`: US$ those
-    contracts cost at the ticket's own limits (a credit is negative). A roll is two rows with its number, both `rolling`: what it
+    contracts cost at the ticket's own limits (a credit is negative; nothing for a future). A roll is two rows with its number, both `rolling`: what it
     closes, and what it opens with the held legs it lets go in `freed`. `orders`: [(its legs, its cost)] of a ticket that is
     no close or roll, one for each combo, as each is an order of its own."""
     day, since_t = clock.us_date(now).isoformat(), _time(since) if since else None
@@ -65,7 +66,8 @@ def on_the_way(con, account: str, since=None, skip: int | None = None, new: bool
         for k, c in enumerate(combos):
             size = _lots(res, k, lots)
             part = _part(res, k, c, size, since_t, r["staged"])
-            paid = 100 * size * float(c["limit"]) * min(lg["left"] / (abs(int(lg["qty"])) * size) for lg in part)
+            per = 100 if r["source"] != "hedge" else hedge_ticket.PLAIN[r["symbol"]].mult if c["legs"][0]["sec"] == "STK" else 0      # a future is a deposit, not a price paid
+            paid = per * size * float(c["limit"]) * min(lg["left"] / (abs(int(lg["qty"])) * size) for lg in part)
             some = [lg for lg in part if lg["left"] > 0]
             cost, legs = cost + paid, legs + some
             orders += [(some, paid)] if some else []

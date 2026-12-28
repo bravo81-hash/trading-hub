@@ -3,7 +3,7 @@
 
 import type { Impact } from "./bookImpact";
 
-export type Leg = { qty: number; right: string; strike: number; expiry: string; tradingClass?: string; mid?: number | null };
+export type Leg = { qty: number; right: string; strike: number; expiry: string; tradingClass?: string; mid?: number | null; /** a future or shares, not an option (source "hedge") */ sec?: "FUT" | "STK" };
 export type Combo = { name: string; legs: Leg[] };
 type Quote = { bid?: number | null; ask?: number | null; mid?: number | null };
 /** What POST /api/stage/check says about a ticket before it is made. `legs` are in the ticket's leg order. */
@@ -24,7 +24,11 @@ export type StageCheck = {
 /** One line of the list beside Send. `info`: a fact to weigh, no rule behind it. */
 export type CheckLine = { id: string; label: string; state: "ok" | "warn" | "stop" | "missing" | "info"; text: string };
 
-const cr = (x: number) => (x === 0 ? "even" : `${Math.abs(x).toFixed(2)} ${x > 0 ? "debit" : "credit"}`);
+/** Shares or a future: a price to buy or sell at, not a debit or credit. */
+export const plain = (legs: { sec?: string }[]) => legs.some((l) => l.sec);
+/** Such a price as the ticket wants it: + to buy, − to sell. */
+export const signedLimit = (s: string, legs: { qty: number; sec?: string }[]): string => { const v = parseLimit(s); return !plain(legs) || v == null ? s : String(Math.sign(legs[0].qty) * Math.abs(v)); };
+const debit = (x: number) => (x === 0 ? "even" : `${Math.abs(x).toFixed(2)} ${x > 0 ? "debit" : "credit"}`);
 
 /** Where the typed limit sits in the market: between the mid and the price he would get right now, or outside both sides.
  *  A leg without a bid and an ask means it can't be compared, and says so. */
@@ -34,7 +38,7 @@ export function limitLine(combos: Combo[], limits: string[], check: StageCheck):
   if (q.length !== n) return line("missing", "can't be compared: the hub has no quotes for these legs");
   let at = 0;
   const parts: { state: CheckLine["state"]; text: string }[] = combos.map((c, i) => {
-    const legs = c.legs.map((l, k) => ({ qty: l.qty, ...q[at + k] })), who = combos.length > 1 ? `${c.name}: ` : "", L = parseLimit(limits[i]);
+    const legs = c.legs.map((l, k) => ({ qty: l.qty, ...q[at + k] })), who = combos.length > 1 ? `${c.name}: ` : "", L = parseLimit(limits[i]), cr = plain(c.legs) ? (x: number) => Math.abs(x).toFixed(2) : debit;
     at += c.legs.length;
     if (L == null) return { state: "missing" as const, text: `${who}no limit typed` };
     if (legs.some((l) => l.bid == null || l.ask == null)) return { state: "missing" as const, text: `${who}can't be compared: a leg has no bid and ask` };
@@ -42,7 +46,7 @@ export function limitLine(combos: Combo[], limits: string[], check: StageCheck):
     const now = sum((l) => (l.qty > 0 ? l.ask! : l.bid!)), best = sum((l) => (l.qty > 0 ? l.bid! : l.ask!)), mid = Math.round(((now + best) / 2) * 100) / 100;
     if (L > now + 0.005) return { state: "warn" as const, text: `${who}${cr(L)} is worse than the market: it would fill at once at about ${cr(now)}` };
     if (L < best - 0.005) return { state: "warn" as const, text: `${who}${cr(L)} is better than anyone offers (${cr(best)}): it will not fill` };
-    return { state: "ok" as const, text: `${who}${cr(L)}; the mid is ${cr(mid)}, filling right now costs ${cr(now)}` };
+    return { state: "ok" as const, text: `${who}${cr(L)}; the mid is ${cr(mid)}, filling right now ${plain(c.legs) ? "is" : "costs"} ${cr(now)}` };
   });
   const worst = parts.some((p) => p.state === "warn") ? "warn" : parts.some((p) => p.state === "missing") ? "missing" : "ok";
   return line(worst, parts.map((p) => p.text).join(" · "));

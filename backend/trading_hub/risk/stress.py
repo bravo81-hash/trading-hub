@@ -85,6 +85,8 @@ class Book:
                 self.beta.append(1.0)
             elif u == "RUT":
                 self.beta.append(RUT_BETA)
+            elif u == "SH":                 # made to move against the S&P, as SPY is made to move with it. Without a year of prices it counted as one for one WITH it (BUG-164)
+                self.beta.append(-1.0)
             elif ok((betas or {}).get(u)):
                 self.beta.append(float(betas[u]))
             else:

@@ -29,6 +29,7 @@ import math
 import random
 from datetime import date, datetime
 
+from trading_hub import hedge_ticket
 from trading_hub.core import calendar, clock, db, freshness, quotes
 from trading_hub.index import conflicts
 from trading_hub.risk import plans
@@ -363,10 +364,10 @@ def _sessions_back(day: date, n: int) -> str:
 
 
 def log_tickets(d, tickets: list[dict], now: datetime) -> int:
-    """A ticket whose strikes match no logged idea is yours, not the hub's: kept so its fill can be compared with its limit."""
+    """A ticket whose strikes match no logged idea is yours, not the hub's: kept so its fill can be compared with its limit. A hedge is no idea."""
     day, n = clock.us_date(now).isoformat(), 0
     for t in tickets:
-        if t.get("closing") or t.get("rolling") or t.get("status") not in ("confirmed", "staging", "staged") or str(t["created"])[:10] != day:
+        if t.get("closing") or t.get("rolling") or hedge_ticket.is_hedge(t) or t.get("status") not in ("confirmed", "staging", "staged") or str(t["created"])[:10] != day:
             continue
         legs = [norm_leg(lg, t["symbol"]) for c in t["combos"] for lg in c["legs"]]
         if d.query("SELECT 1 FROM signal_log WHERE legkey=? AND day>=?", (leg_key(legs, t["symbol"]), _sessions_back(clock.us_date(now), FILL_LOOKBACK))):

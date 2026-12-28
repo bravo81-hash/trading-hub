@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 from datetime import datetime
 
+from trading_hub import hedge_ticket
 from trading_hub.core import clock
 from trading_hub.modeler import chain as C  # noqa: N812
 from trading_hub.modeler import figures as F  # noqa: N812
@@ -138,7 +139,7 @@ def _board(st, sym: str) -> list[dict]:
 
 def save_with_ticket(st, ticket: dict, body: dict) -> None:
     """Keep the plan a new ticket was sent with. A failure here never touches the ticket."""
-    if ticket.get("duplicate") or body.get("closing") is True or body.get("rolling") is True:
+    if ticket.get("duplicate") or body.get("closing") is True or body.get("rolling") is True or hedge_ticket.is_hedge(body):      # a hedge has no target or stop of its own
         return
     try:
         mine = body.get("plan") if isinstance(body.get("plan"), dict) else {}

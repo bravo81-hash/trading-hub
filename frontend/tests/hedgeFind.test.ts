@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { howMany, makersOf, marketSay, orderText, propose, rowsOf, takes, tooDear, unsure, type HAcct, type HTool, type Holding, type View } from "../src/tabs/risk/trades/hedgeFind.ts";
+import { howMany, makersOf, marketSay, orderText, propose, riskOn, rowsOf, takes, tooDear, unsure, type HAcct, type Hedges, type HTool, type Holding, type View } from "../src/tabs/risk/trades/hedgeFind.ts";
 
 const leg = (qty: number, strike: number, price: number) => ({ qty, strike, right: "P", expiry: "2027-02-19", iv: 0.2, price });
 const tools: HTool[] = [
@@ -32,10 +32,10 @@ test("nothing inside the budget: the free one takes a quarter off and the dear o
   assert.deepEqual(rowsOf(tools[2], a), []);
 });
 
-test("sizes read as XSP, SPX or SPY and the order carries that strike and price", () => {
+test("sizes read as SPX or SPY and the order carries that strike and price", () => {
   const put = tools[0];
-  assert.deepEqual([howMany({ t: put, n: 3 }, false).unit, howMany({ t: put, n: 20 }, false).unit, howMany({ t: put, n: 20 }, true).unit], ["XSP", "SPX", "SPY"]);
-  assert.equal(orderText({ t: put, n: 3 }, false, "2026-12-26"), "BUY 3 XSP 19 FEB 2027 665 PUT (model about 9.00)");
+  assert.deepEqual([howMany({ t: put, n: 3 }, false).unit, howMany({ t: put, n: 20 }, false).unit, howMany({ t: put, n: 20 }, true).unit], ["SPY", "SPX", "SPY"]);   // Stage has no route for XSP
+  assert.equal(orderText({ t: put, n: 3 }, false, "2026-12-26"), "BUY 3 SPY 19 FEB 2027 665 PUT (model about 9.00)");
   assert.equal(orderText({ t: tools[1], n: 20 }, false, "2026-12-26"), "BUY 2 SPX 19 FEB 2027 6650 PUT (model about 90.00)\nSELL 2 SPX 19 FEB 2027 5950 PUT (model about 30.00)\nAs ONE combo order, limit near 60.00 debit");
   assert.match(orderText({ t: tools[3], n: 2 }, false, "2026-12-26"), /^SELL 2 MES /);
   assert.deepEqual([takes({ t: put, n: 2 }), takes({ t: tools[3], n: 2 }), takes({ t: { ...put, price: -70 }, n: 2 })], [1800, 6800, 0]);
@@ -62,4 +62,14 @@ test("what a hedge takes counts the sold leg, and a combo that pays you is a cre
   const back: HTool = { id: "crash", name: "Crash", say: "", legs: [leg(-1, 6700, 100), leg(2, 6000, 45)], price: -100, need: 6900, idle: 0 };
   assert.equal(takes({ t: back, n: 2 }), 13_800);
   assert.match(orderText({ t: back, n: 1 }, false, "2026-12-26"), /limit near 1\.00 credit$/);
+});
+
+test("the risk graph adds the hedge at its size, on the day picked, and is missing in an older copy", () => {
+  const d = { risk_moves: [-10, 0, 10], risk_days: [0, 30] } as unknown as Hedges, b = { ...a, risk: [[-900, 0, 200], [-950, 100, 180]] } as unknown as HAcct;
+  const put = { ...tools[0], risk: [[300, 0, -50], [280, -60, -90]] };
+  assert.deepEqual(riskOn(d, b, 1, [{ t: put, n: 2 }]), { moves: [-10, 0, 10], now: [-950, 100, 180], hedged: [[-390, -20, 0]] });
+  assert.deepEqual(riskOn(d, b, 0, [])?.hedged, []);
+  assert.equal(riskOn(d, b, 0, [{ t: tools[0], n: 1 }]), null);
+  assert.equal(riskOn(d, a, 0, []), null);
+  assert.equal(riskOn(d, b, -1, []), null);
 });

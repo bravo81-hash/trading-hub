@@ -14,7 +14,7 @@ function view(trades: J[], k: number): J {
 }
 
 function hedges(trades: J[], navs: J): J {
-  const spx = 7300, e = iso(58), far = iso(150), moves = Array.from({ length: 22 }, (_, i) => Math.round((-9 + 0.75 * i) * 10) / 10), lots = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 30];
+  const spx = 7300, e = iso(58), far = iso(150), moves = Array.from({ length: 22 }, (_, i) => Math.round((-9 + 0.75 * i) * 10) / 10), lots = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 30], steps = Array.from({ length: 31 }, (_, i) => i - 20), days = [0, 30];
   const leg = (qty: number, strike: number, price: number, expiry = e) => ({ qty, strike, right: "P", expiry, iv: 0.2, price });
   const tools: J[] = [
     { id: "put", name: "Put 5% under", say: "Pays from a fall of 5% on. The dearest.", legs: [leg(1, 6950, 98)], price: 980, idle: 13.9, help: 1900 }, { id: "far", name: "Put 10% under", say: "Cheaper, but the first 10% of a fall is yours.", legs: [leg(1, 6550, 52)], price: 520, idle: 9.2, help: 1050 },
@@ -24,10 +24,10 @@ function hedges(trades: J[], navs: J): J {
   const accounts: J = {};
   for (const a of ["All", ...Object.keys(navs)]) {
     const mine = trades.filter((t) => a === "All" || t.account === a), v = view(mine, 1.7), nav = a === "All" ? zero(Object.values(navs) as number[]) : navs[a], smsf = a === "Super";
-    accounts[a] = { place: a === "All" ? "Main" : a, smsf, bad: v.bad, full: v.full, tight: [], mid: v.mid, theta: 0.0006 * nav, nav, excess: 0.4 * nav, budget: Math.min(0.00015 * nav, (0.05 * nav) / 365), down: 0.97, curve: moves.map((m) => Math.round(m < -1 ? (v.bad * (-m - 1)) / 6 + v.mid : v.mid * (m < 5 ? 1.3 : 0.4))),
+    accounts[a] = { place: a === "All" ? "Main" : a, smsf, bad: v.bad, full: v.full, tight: [], mid: v.mid, theta: 0.0006 * nav, nav, excess: 0.4 * nav, budget: Math.min(0.00015 * nav, (0.05 * nav) / 365), down: 0.97, risk: days.map((d) => steps.map((m) => Math.round((m < 0 ? v.bad * 0.16 * (-m) ** 1.15 : v.bad * 0.03 * m) * (d ? 1.1 : 1) + (d ? 2.2 * v.mid * Math.exp(-((m / 5) ** 2)) : 0)))), curve: moves.map((m) => Math.round(m < -1 ? (v.bad * (-m - 1)) / 6 + v.mid : v.mid * (m < 5 ? 1.3 : 0.4))),
       sizes: Object.fromEntries(tools.filter((t) => (smsf ? ["put", "far", "crash", "sh"].includes(t.id) : t.id !== "sh")).map((t) => [t.id, lots.map((n) => [n, Math.round(v.bad + Math.min(0.8 * -v.bad, n * t.help * (1 - 0.006 * n))), Math.round(v.mid - n * t.idle * 24), Math.round(v.full + Math.min(0.8 * -v.full, n * t.help * (1 - 0.006 * n)))])])) };
   }
-  return { status: "ok", span: "month", n: 9290, iv_day: iso(-1), spx, moves, skipped: [], accounts, tools: tools.map(({ help, ...t }) => ({ ...t, need: t.id === "ratio" ? 4430 : t.margin ?? t.price, curve: moves.map((m) => Math.round(t.id === "mes" || t.id === "sh" ? -m * help * 0.17 : m < -4 ? (-m - 4) * help * 0.32 : -t.idle * 24)) })) };
+  return { status: "ok", span: "month", n: 9290, iv_day: iso(-1), spx, moves, risk_moves: steps, risk_days: days, skipped: [], accounts, tools: tools.map(({ help, ...t }) => ({ ...t, need: t.id === "ratio" ? 4430 : t.margin ?? t.price, risk: days.map((d) => steps.map((m) => Math.round(t.id === "mes" || t.id === "sh" ? -m * (t.id === "mes" ? 365 : 10) : help * 0.045 * Math.max(0, -m - (d ? 2 : 0)) ** 1.4 - Math.min(Math.abs(t.price), t.idle * d + 0.01 * help * Math.max(0, m))))), curve: moves.map((m) => Math.round(t.id === "mes" || t.id === "sh" ? -m * help * 0.17 : m < -4 ? (-m - 4) * help * 0.32 : -t.idle * 24)) })) };
 }
 
 function closing(trades: J[]): J {

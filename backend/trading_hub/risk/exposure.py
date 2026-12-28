@@ -5,7 +5,7 @@ One set of numbers with the stress test: the same `stress.Book`, the same betas,
 is the loss there. Exposure is in US$ per 1% of the S&P. It is given at every move, not only now: a book of short puts gets longer as
 the market falls, so a hedge that balances it today is too small 5% lower.
 
-Read-only. The page works out a hedge and writes the order as text; nothing here can stage or send one.
+Read-only. The page works out a hedge and can hand it to Send to Stage (hedge_ticket.py); nothing here stages or sends one.
 """
 from __future__ import annotations
 
@@ -28,6 +28,7 @@ SHARE_MARGIN = 0.30                           # Reg T: what a margin account mus
 PUT_DAYS, PUT_UNDER = (25, 75, 45), 0.95      # a put about 45 days out, 5% under the index
 IV_NEAR, IV_OLD = 15, 5                       # days between the put and the SPX expiry its volatility comes from; sessions that reading may be old
 TREND_N, BAND = 200, 0.01
+LATER = 30                                    # the second line of the risk graph: this many days on
 LEVEL = 1.5                                   # judgement, not tested
 LEVEL_KEY = "hedge_level"
 
@@ -37,6 +38,12 @@ def _lines(b: stress.Book) -> tuple[np.ndarray, np.ndarray]:
     m = np.array(STEPS) / 100
     dv = volmove.usual(b.index_moves(m))
     return b.change(m, dv=dv), (b.change(m + STEP, dv=dv) - b.change(m - STEP, dv=dv)) / (2 * STEP) / 100
+
+
+def at_days(b: stress.Book, days: float) -> np.ndarray:
+    """The book's risk graph: P&L at every step once `days` have passed, one column per holding. Volatility goes with the move as in `_lines`, so day 0 is that P&L."""
+    m = np.array(STEPS) / 100
+    return b.change(m, dv=volmove.usual(b.index_moves(m)), days=days)
 
 
 def build(data: dict, now: datetime, links: dict[str, tuple[float, float]] | None = None, iv_day: str | None = None) -> dict:
@@ -49,14 +56,14 @@ def build(data: dict, now: datetime, links: dict[str, tuple[float, float]] | Non
     accounts = sorted({t["account"] for t in b.trades} | set(navs))
     if not b.trades:
         return {"status": "missing", "why": f"none of the {len(left)} holdings has a price" if left else "nothing held", "skipped": left}
-    pnl, slope = _lines(b)
+    (pnl, slope), late = _lines(b), at_days(b, LATER)
     corr = lambda u: 1.0 if u in ("SPX", "SPY", "XSP") else links[u][1] if u in links else None  # noqa: E731
     spx = data.get("spx") if ok(data.get("spx")) else None
     put, why = _put(data, spx, now, iv_day)
     usd = lambda a, k: margins[a][k] / margins[a]["rate"] if a in margins and ok(margins[a].get(k)) and margins[a].get("rate") else None  # noqa: E731
-    return {"status": "ok", "model": True, "moves": list(STEPS), "spx": spx, "rut_beta": RUT_BETA,
+    return {"status": "ok", "model": True, "moves": list(STEPS), "later_days": LATER, "spx": spx, "rut_beta": RUT_BETA,
             "items": [{"id": a["id"], "name": a["name"], "account": a["account"], "underlying": a["underlying"], "beta": a["beta"], "soft": a["soft"], "corr": corr(a["underlying"]),
-                       "pnl": np.round(pnl[:, i], 0).tolist(), "slope": np.round(slope[:, i], 1).tolist()} for i, a in enumerate(b.about())],
+                       "pnl": np.round(pnl[:, i], 0).tolist(), "later": np.round(late[:, i], 0).tolist(), "slope": np.round(slope[:, i], 1).tolist()} for i, a in enumerate(b.about())],
             "accounts": [{"id": a, "smsf": smsf.is_smsf(a), "nav": navs.get(a), "excess": usd(a, "excess")} for a in accounts],
             "spy": next((h["px"] for h in held if h["underlying"] == "SPY"), None) or next((t["spot"] for t in trades if t["underlying"] == "SPY" and ok(t.get("spot"))), None),
             "put": put, "put_why": why, "margin": MARGIN, "share_margin": SHARE_MARGIN, "skipped": left, "beta_guessed": sorted(set(b.guessed))}
@@ -95,7 +102,7 @@ def _put(data: dict, spx: float | None, now: datetime, iv_day: str | None = None
                    "legs": [{"qty": 1, "strike": strike, "right": "P", "expiry": exp.isoformat(), "root": "SPY", "open_price": 0.0, "mark": {"mid": None, "iv": iv}}]})
     b = stress.Book([t], now)
     pnl, slope = _lines(b)
-    return {"strike": strike, "expiry": exp.isoformat(), "iv": iv, "iv_day": iv_day, "iv_expiry": f"{e[:4]}-{e[4:6]}-{e[6:8]}", "cost": float(b.base.sum()), "pnl": np.round(pnl[:, 0], 1).tolist(), "slope": np.round(slope[:, 0], 2).tolist()}, None
+    return {"strike": strike, "expiry": exp.isoformat(), "iv": iv, "iv_day": iv_day, "iv_expiry": f"{e[:4]}-{e[4:6]}-{e[6:8]}", "cost": float(b.base.sum()), "pnl": np.round(pnl[:, 0], 1).tolist(), "later": np.round(at_days(b, LATER)[:, 0], 1).tolist(), "slope": np.round(slope[:, 0], 2).tolist()}, None
 
 
 # ------------------------------------------------------------------ when
