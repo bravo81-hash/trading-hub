@@ -296,9 +296,9 @@ def vol_now(store, blob=None, now: datetime | None = None) -> dict:
             blob = None
     lv = live_vol(blob, now)
     out = {"vix": None, "vix3m": None, "vix9d": None, "term": None, "front": None, "src": None, "front_src": None,
-           "asof": None, "front_asof": None}
+           "asof": None, "front_asof": None, "said": None}
     if lv:
-        out.update(vix=lv["vix"], vix3m=lv["vix3m"], term=lv["vix"] / lv["vix3m"], src="live", asof=lv["ts"])
+        out.update(vix=lv["vix"], vix3m=lv["vix3m"], term=lv["vix"] / lv["vix3m"], src="live", asof=lv["ts"], said=lv["said"])
         if lv.get("vix9d"):
             out.update(vix9d=lv["vix9d"], front=lv["vix9d"] / lv["vix"], front_src="live", front_asof=lv["ts"])
     else:
@@ -329,11 +329,30 @@ def _vol_chain_stale(blob, now: datetime | None = None) -> bool:
 def live_vol(blob, now: datetime | None = None) -> dict | None:
     """11 Dec: the chain's live VIX / VIX3M / VIX9D, with the time they were read. None when there is no chain, it is
     from before the current session, or VIX or VIX3M is missing. Read through vol_now, never on its own."""
-    vol = (blob or {}).get("vol") or {}
+    vol = {k: v for k, v in ((blob or {}).get("vol") or {}).items() if v and not _not_todays(blob, k)}
     if not vol.get("VIX") or not vol.get("VIX3M") or not (blob or {}).get("ts") or _vol_chain_stale(blob, now):
         return None
     return {"vix": float(vol["VIX"]), "vix3m": float(vol["VIX3M"]),
-            "vix9d": float(vol["VIX9D"]) if vol.get("VIX9D") else None, "ts": blob["ts"]}
+            "vix9d": float(vol["VIX9D"]) if vol.get("VIX9D") else None, "ts": blob["ts"], "said": _said(blob, now)}
+
+
+def _not_todays(blob, sym: str) -> bool:
+    """TWS gave this level only as a stored price while the market was open: it can be yesterday's, so no gate runs on it (BUG-172).
+    After the bell a frozen price is the day's last one, and it stands."""
+    kind = ((blob or {}).get("vol_kind") or {}).get(sym)
+    if (kind != "close" and "frozen" not in str(kind)) or not blob.get("ts"):
+        return False
+    return kind == "close" or clock.session_phase(datetime.fromisoformat(blob["ts"])) in ("open", "last_hour")
+
+
+def _said(blob, now: datetime | None = None) -> str:
+    """"live" only when TWS called VIX and VIX3M live, the market is open and the reading is not old; else when it was read (BUG-172)."""
+    now, kinds = clock.now_et(now), [((blob.get("vol_kind") or {}).get(k)) for k in ("VIX", "VIX3M")]
+    if kinds == ["live", "live"] and clock.session_phase(now) in ("open", "last_hour") and not clock.quote_age(blob["ts"], now)["stale"]:
+        return "live"
+    t = datetime.fromisoformat(blob["ts"])
+    at = f"read {(t.astimezone(clock.ET) if t.tzinfo else t):%H:%M} ET"
+    return f"{at}, delayed" if "delayed" in kinds else at
 
 
 def live_of(V: dict | None) -> dict | None:
@@ -358,7 +377,7 @@ def ts_gate_for(family: str, r: float | None, src: str, vix3m: float | None = No
     """VIX/VIX3M gate for one family. A14 and calendars: under 0.90. F49, put BWB, fly: amber (one size step down) at
     0.90-1.00, blocked at 1.00. `flips` names the VIX level that clears it (at today's VIX3M)."""
     soft = family in TS_SOFT
-    where = "live with the chain" if src == "live" else "last close"
+    where = "read with the quotes" if src == "live" else "last close"
     if r is None:
         return {"name": "VIX/VIX3M", "ok": None, "value": None, "family": family,
                 "rule": "no VIX/VIX3M history", "flips": None}

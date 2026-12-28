@@ -2,17 +2,19 @@
 // when it was read, whether that is still good, what refreshes it); this turns the rows a screen uses into one sentence,
 // a word per row and the steps a Refresh needs. Ages count from the hub's own clock. No React here, so `npm test` runs it.
 
-export type RowId = "tws" | "positions" | "marks" | "greeks" | "pnl" | "spx" | "rut" | "vix" | "closes" | "fly" | "held" | "ideas" | "verdict";
+export type RowId = "tws" | "positions" | "one" | "marks" | "greeks" | "pnl" | "spx" | "rut" | "vix" | "closes" | "fly" | "held" | "ideas" | "verdict";
 export type RowState = "ok" | "old" | "failed" | "missing" | "updating";
 export type Row = { id: RowId; label: string; state: RowState; at: string | null; why: string | null; steps: string[]; close?: string; live?: boolean; snapshot?: string };
 export type Line = {
   now: string; phase: "closed" | "pre" | "open" | "last_hour" | "post"; live: boolean; session: string; rows: Row[]; quote_max_min: number;
-  reading: string | null; auto: { timer: boolean; text: string } | null;
+  /** The rows whose quotes are being read right now. */ reading: string[] | null; auto: { timer: boolean; text: string } | null;
 };
 export type Tone = "g" | "a" | "r" | "b" | "n";
 
 /** Read from TWS: with TWS away these can't be refreshed, so its own row counts as a problem on their screens. */
 const FROM_TWS = new Set<RowId>(["positions", "marks", "greeks", "pnl", "spx", "rut", "vix", "fly", "held"]);
+/** Reading it again can't mend it: he records the trades in ONE and exports it first. */
+const HIS = new Set<RowId>(["one"]);
 const SLOW = new Set(["find", "held_chains", "expected"]);   // minutes, not seconds: only when that is what is asked for
 const ET = "America/New_York";
 const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -49,6 +51,7 @@ export function rowWord(r: Row, line: Line, nowMs: number): string {
   if (r.id === "tws") return r.state === "ok" ? "connected" : "offline";
   if (r.state === "updating") return "updating";
   if (r.state === "missing") return "not read";
+  if (r.id === "one" && r.state === "old") return "behind IBKR";
   const min = ageMin(r.at, nowMs);
   const today = etDay(nowMs);
   const when = r.close ? `${dayWord(r.close, today)} close` : min == null || !r.at ? null
@@ -58,6 +61,8 @@ export function rowWord(r: Row, line: Line, nowMs: number): string {
 }
 
 export const rowTone = (r: Row): Tone => ({ ok: "g", old: "a", failed: "r", missing: "n", updating: "b" } as Record<RowState, Tone>)[r.state];
+/** Being read right now: by the Refresh (its running steps) or by the last-hour refresh. One rule for the line and Fresh data. */
+export const isBusy = (r: Row, line: Line | null, running: ReadonlySet<string>) => r.steps.some((k) => running.has(k)) || !!line?.reading?.includes(r.id);
 const needsFix = (r: Row) => r.state === "old" || r.state === "failed" || r.state === "missing";
 
 /** The rows a screen is built from, in the hub's order. TWS joins them where a reading comes from TWS. */
@@ -88,7 +93,7 @@ export function summary(line: Line | null, needs: readonly RowId[], nowMs: numbe
       detail: "Prices move again at 09:30 ET. Numbers read after the close stay right until then." };
   }
   if (rows.every((r) => r.id === "tws")) return { tone: "g", bad: [], text: "TWS is connected", detail: "" };
-  const ages = rows.filter((r) => r.id !== "tws" && r.id !== "verdict" && !r.close).map((r) => ageMin(r.at, nowMs)).filter((x): x is number => x != null);
+  const ages = rows.filter((r) => r.id !== "tws" && r.id !== "verdict" && r.id !== "one" && !r.close).map((r) => ageMin(r.at, nowMs)).filter((x): x is number => x != null);
   const oldest = ages.length ? ageWords(Math.max(...ages)) : null;
   return { tone: "g", bad: [], text: "Everything here is current", detail: oldest ? `oldest reading ${oldest}` : "" };
 }
@@ -97,7 +102,7 @@ export function summary(line: Line | null, needs: readonly RowId[], nowMs: numbe
 export function refreshSteps(line: Line | null, needs: readonly RowId[], also: readonly string[] = []): { steps: string[]; fixes: boolean } {
   const rows = line ? rowsFor(line, needs) : [];
   const uniq = (xs: string[]) => [...new Set(xs)];
-  const want = uniq(rows.filter(needsFix).flatMap((r) => r.steps));
+  const want = uniq(rows.filter((r) => needsFix(r) && !HIS.has(r.id)).flatMap((r) => r.steps));
   if (want.length) {
     const quick = want.filter((s) => !SLOW.has(s));
     return { steps: quick.length ? quick : want, fixes: true };

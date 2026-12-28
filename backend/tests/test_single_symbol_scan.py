@@ -63,7 +63,7 @@ def test_refresh_index_chain_single_symbol_preserves_other_symbol(monkeypatch):
 
     class DummyChain:
         def __init__(self, tws):
-            pass
+            self.kind = {"SPX": "live", "VIX": "live", "VIX3M": "frozen"}
 
         async def level(self, sym):
             return {"VIX": 15.2, "VIX9D": 14.1, "VIX3M": 17.6}[sym]
@@ -83,6 +83,7 @@ def test_refresh_index_chain_single_symbol_preserves_other_symbol(monkeypatch):
     out = asyncio.run(I.refresh_index_chain(symbols=("SPX",)))
     assert seen_syms == [("SPX",)]
     assert out["requested"] == ["SPX"]
+    assert a14.load_chain(store)["vol_kind"] == {"VIX": "live", "VIX3M": "frozen"}
     assert list(out["symbols"].keys()) == ["SPX"]
     saved = a14.load_chain(store)
     assert saved["symbols"]["SPX"]["spot"] == 6010.0

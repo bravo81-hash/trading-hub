@@ -96,7 +96,8 @@ def test_stale_data_blocks_entries_in_market_hours():
     never = [f for f in FRESH if f["source"] != "risk_marks"]  # never fetched counts too
     assert C.connection(tws, never, live=True)["state"] == "fail"
     assert C.connection(tws, stale, live=False)["state"] == "warn"  # weekend planning only warns
-    assert C.connection(tws, FRESH)["asof"] == "oldest live"
+    assert C.connection(tws, FRESH)["asof"] is None
+    assert C.connection(tws, FRESH, oldest="2026-12-28T20:41:10+00:00")["asof"] == "Mon 15:41 ET, the oldest reading"
 
 
 def test_no_go_outside_market_hours():

@@ -22,6 +22,9 @@ FRESH_ROWS = [  # id, label, freshness source, update steps that read it again
 ]
 
 
+TIMED = ("positions", "marks", "greeks", "spx", "rut", "vix", "fly")      # what Go / no-go reads from TWS
+
+
 def _row(rid: str, label: str, state: str, at: str | None = None, why: str | None = None, steps: list[str] | None = None, **more) -> dict:
     return {"id": rid, "label": label, "state": state, "at": at, "why": why, "steps": steps or [], **more}
 
@@ -46,12 +49,13 @@ def _vix(st, store, blob, now: datetime) -> dict:
     steps = ["index_chain"]
     v = board.vol_now(store, blob, now)
     if v.get("src") == "live":
-        return {**_quotes("vix", "VIX", v["asof"], steps, now), "live": True}
+        return {**_quotes("vix", "VIX", v["asof"], steps, now), "live": v.get("said") == "live"}
     if not v.get("asof"):
         return _row("vix", "VIX", MISSING, None, "no VIX reading", steps)
     trading = clock.session_phase(now) in ("open", "last_hour")
     behind = clock.sessions_behind(v["asof"], now) or 0
-    why = "the gates are on yesterday's close until the quotes are read" if trading else f"{behind} session(s) behind" if behind else None
+    unlive = trading and any(board._not_todays(blob, k) for k in ("VIX", "VIX3M")) and not clock.chain_age(blob.get("ts"), now)["stale"]
+    why = "TWS sent no live VIX, so the gates are on yesterday's close" if unlive else "the gates are on yesterday's close until the quotes are read" if trading else f"{behind} session(s) behind" if behind else None
     return _row("vix", "VIX", OLD if trading or behind else OK, None, why, steps if trading else ["market"], close=str(v["asof"])[:10])
 
 
@@ -97,6 +101,36 @@ def _verdict(st, now: datetime) -> dict:
     return _row("verdict", "Verdict", OK if fresh else UPDATING, cur.built, None if fresh else "something changed: being worked out again", snapshot=cur.id)
 
 
+def _one(st) -> dict:
+    """ONE's export against what IBKR holds (BUG-173). What an old export stops is said by the limits check, so it has to be said
+    here too. `at` is when the export was made. Reading it again can't mend one that is behind: he records the trades first."""
+    from trading_hub.risk import inputs
+    rid, label, steps = "one", "ONE report", ["positions", "risk"]
+    res = st.extras.get("positions")
+    if not res:
+        return _row(rid, label, MISSING, None, "not read yet", steps)
+    if not res.get("one"):
+        return _row(rid, label, FAILED, None, res.get("one_error") or "no ONE report", steps)
+    at, data = res["one"].get("modified_at"), inputs.current(st)
+    if not data or data.get("demo") or "behind" not in data:
+        return _row(rid, label, MISSING, None, "not compared with what IBKR holds yet", steps)
+    said = []
+    for acct, d in sorted((data["behind"] or {}).items()):
+        gone, out = int(d.get("gone") or 0), int(d.get("left_out") or 0)
+        words = [f"still has {gone} option leg{'s' if gone > 1 else ''} IBKR no longer holds"] if gone else []
+        words += [f"lacks {out} option contract{'s' if out > 1 else ''} at the size you hold"] if out else []
+        said += [f"{acct}: {' and '.join(words)}"] if words else []
+    if said:
+        return _row(rid, label, OLD, at, f"{'; '.join(said)}. Record the trades in ONE and export it again", steps)
+    return _row(rid, label, OK, at, None, steps)
+
+
+def oldest_quote(st, now: datetime) -> str | None:
+    """When the oldest TWS reading behind Go / no-go was taken: the same rows and times as the line on top (BUG-174)."""
+    got = [r["at"] for r in payload(st, now)["rows"] if r["id"] in TIMED and r["at"]]
+    return min(got, key=datetime.fromisoformat, default=None)
+
+
 def _safe(rid: str, label: str, fn, *a) -> dict:
     try:
         return fn(*a)
@@ -122,6 +156,7 @@ def payload(st, now: datetime | None = None) -> dict:
     except Exception:  # noqa: BLE001
         blob = None
     rows = [_tws(st), *(_safe(rid, lab, _fresh, st, rid, lab, src, steps, now) for rid, lab, src, steps in FRESH_ROWS)]
+    rows.insert(2, _safe("one", "ONE report", _one, st))
     rows += [_safe(s.lower(), f"{s} quotes", _quotes, s.lower(), f"{s} quotes", a14.sym_ts(blob, s), ["index_chain"], now) for s in index_api.SYMS]
     rows += [_safe("vix", "VIX", _vix, st, store, blob, now), _safe("closes", "Daily signals", _closes, st, now),
              _safe("fly", "FLY quotes", _fly, st, store, now), _safe("held", "Held stocks' options", _fresh, st, "held", "Held stocks' options",
@@ -131,5 +166,5 @@ def payload(st, now: datetime | None = None) -> dict:
     live = phase in ("open", "last_hour")
     return {"now": now.isoformat(timespec="seconds"), "phase": phase, "live": live,
             "session": (clock.us_date(now) if live or phase == "post" else nyse.last_completed_session(now)).isoformat(),
-            "rows": rows, "quote_max_min": clock.QUOTE_MAX_MIN, "reading": "quotes" if index_api.fetching() else None,
+            "rows": rows, "quote_max_min": clock.QUOTE_MAX_MIN, "reading": index_api.reading() or None,
             "auto": update.auto_words(st)}

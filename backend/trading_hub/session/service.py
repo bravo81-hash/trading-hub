@@ -97,6 +97,7 @@ def check_core(account: str, snap, now: datetime) -> dict:
     VIX/VIX3M and VIX9D/VIX gates and its family sizes are the very objects the header and Index read."""
     from trading_hub.api import desk, market, positions, risk_trades
     from trading_hub.index import service as IS
+    from trading_hub.system import dataline
     st = state.get()
     accounts = st.settings.get("accounts", {}) or {}
     tws = st.tws.status.public(accounts) if st.tws else None
@@ -108,7 +109,7 @@ def check_core(account: str, snap, now: datetime) -> dict:
     ts_g, soft_g, front_g = (snap.gates or {}).get("ts"), (snap.gates or {}).get("soft"), (snap.gates or {}).get("front")
     w = window(now)
     checks = [
-        C.connection(tws, st.fresh.all(now), w["open"]), C.recon(pos), C.big_move(reg), C.regime(reg),
+        C.connection(tws, st.fresh.all(now), w["open"], dataline.oldest_quote(st, now)), C.recon(pos), C.big_move(reg), C.regime(reg),
         C.readiness(rd), C.ts_check(ts_g, soft_g),
         C.gate("front", "VIX9D / VIX", front_g, "A14 only"), C.events(heads, rd), C.limits(lim, account),
     ]
