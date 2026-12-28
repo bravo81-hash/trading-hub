@@ -56,6 +56,16 @@ def test_a_fall_is_judged_by_what_fixed_strikes_did_and_the_crash_case_is_harshe
     assert volmove.past(-.05, .10) == pytest.approx(.03) and volmove.usual(np.array([.02]))[0] == pytest.approx(-.013)
 
 
+def test_a_stock_trade_never_makes_the_crash_row_milder():
+    """BUG-168: bought stock options were given the index's whole jump as a gain, though a stock's own jump was never measured."""
+    long, short = trade("long", [leg(1, 95, "C")], "AAPL"), trade("short", [leg(-1, 95, "P")], "AAPL")
+    g = stress.grid(book(long, short, trade("spx", [leg(1, 90, "P")])), NOW, {"AAPL": 1.0})
+    for m in (-5, -10, -20):
+        assert cell(g, m, "crash", 0) == cell(g, m, "usual", 0) < 0                            # the extra points would help it: not counted
+        assert cell(g, m, "crash", 1) < cell(g, m, "usual", 1) < 0                             # they hurt it: counted
+        assert cell(g, m, "crash", 2) > cell(g, m, "usual", 2)                                 # the index was measured: a hedge keeps its gain
+
+
 def test_a_cell_is_the_same_black_scholes_as_the_other_risk_graphs():
     legs = [leg(-1, 95, "P", "2026-12-31")]                                     # 30 days: the volatility shift arrives in full
     t = model.prep(book(trade("a", legs))[0], NOW)

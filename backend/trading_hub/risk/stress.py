@@ -5,7 +5,7 @@ A model, not a forecast: each leg is repriced by Black-Scholes at its own volati
 - Stocks move by their own beta to SPX over the last year when the hub has the prices, else one for one, and the answer says which.
 - A volatility shift is in points of 30-day volatility. Longer options move less, by the square root of time: a two-year call
   doesn't gain 25 points because the VIX did. (Limits and Overnight gap move every option by the full amount, so their figures differ.)
-- The first two rows go with the move (`volmove`): "usual" is what fixed strikes were measured to do, "crash" the whole jump on every strike.
+- The first two rows go with the move (`volmove`): "usual" is what fixed strikes were measured to do, "crash" the whole jump on every strike, for a stock only where it costs him.
 - A past day brings its own SPX move and its own VIX change, turned into a fixed strike's change by `volmove.past`; the harsher reading
   adds the VIX's whole change. A rise is added in points, a fall is taken as a share, so a drop from 80 to 60 can't take today's
   volatility below nothing.
@@ -124,7 +124,11 @@ class Book:
         return self.change(move, dv=volmove.usual(self.index_moves(move)), days=days)
 
     def crash(self, move: np.ndarray, days: float = 0.0) -> np.ndarray:
-        return self.change(move, dv=volmove.crash(move), days=days)
+        """The whole jump on every index strike. A stock's own jump was never measured, so its trades take it only where that costs them:
+        counted as a gain, it made this row milder than `usual` for a book of long stock options (BUG-168)."""
+        out = self.change(move, dv=volmove.crash(move), days=days)
+        stock = np.array([t["underlying"] not in volmove.MEASURED for t in self.trades], bool)
+        return np.where(stock[None, :], np.minimum(out, self.usual(move, days)), out)
 
     def change(self, move: np.ndarray, vix0: np.ndarray | None = None, dv: np.ndarray | None = None, days: float = 0.0, own: dict | None = None) -> np.ndarray:
         """P&L per scenario (rows) and trade (columns). `move`: the SPX move as a fraction; `dv`: the change in 30-day volatility as a fraction
