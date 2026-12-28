@@ -127,8 +127,12 @@ class Book:
         """The whole jump on every index strike. A stock's own jump was never measured, so its trades take it only where that costs them:
         counted as a gain, it made this row milder than `usual` for a book of long stock options (BUG-168)."""
         out = self.change(move, dv=volmove.crash(move), days=days)
+        return self.harsher(out, self.usual(move, days))
+
+    def harsher(self, crash: np.ndarray, usual: np.ndarray) -> np.ndarray:
+        """`crash`, but never milder than `usual` for a stock's options."""
         stock = np.array([t["underlying"] not in volmove.MEASURED for t in self.trades], bool)
-        return np.where(stock[None, :], np.minimum(out, self.usual(move, days)), out)
+        return np.where(stock[None, :], np.minimum(crash, usual), crash)
 
     def change(self, move: np.ndarray, vix0: np.ndarray | None = None, dv: np.ndarray | None = None, days: float = 0.0, own: dict | None = None) -> np.ndarray:
         """P&L per scenario (rows) and trade (columns). `move`: the SPX move as a fraction; `dv`: the change in 30-day volatility as a fraction
@@ -204,7 +208,7 @@ def past(trades: list[dict], now: datetime, spx: dict[str, float], vix: dict[str
     move, v0, dv = s[back:] / s[:-back] - 1, v[:-back] / 100, (v[back:] - v[:-back]) / 100
     own = {"RUT": r[back:] / r[:-back] - 1}
     res = b.change(move, v0, volmove.past(b.index_moves(move, own), dv[:, None]), days, own)
-    hard = b.change(move, v0, dv, days, own).sum(axis=1)                      # every strike takes the VIX's whole change
+    hard = b.harsher(b.change(move, v0, dv, days, own), res).sum(axis=1)     # every index strike takes the VIX's whole change
     tot, ds = res.sum(axis=1), ds[back:]
     order = np.argsort(tot)
 

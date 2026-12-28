@@ -13,7 +13,7 @@ Shape (all optional except trades):
              (mark.src: "bid/ask mid", "IB model", "prior close" or "position value"; one_pnl = realised P&L less commissions)
              (new: opened since the ONE report, not in it yet; changed: brought to what IBKR holds now, `shared` when it is a guess which of two trades it was)
    "extra": [trades as above: options IBKR holds that the ONE report never had, one per account and ticker],
-   "record": [{account, what, name, today, guess}] to write down in ONE (live_book.py), "behind": {alias: {gone}} what can't be explained,
+   "record": [{account, what, name, today, guess}] to write down in ONE (live_book.py), "behind": {alias: {gone}} what can't be explained, "one_at": when the ONE report behind all this was saved,
    "held": [{"id", "name", "account", "underlying", "kind" ("STK"/"FUT"), "qty", "px", "usd"}], "held_out": [{"name", "account", "why"}],
    "margins": {alias: {nav, excess, available, maint, currency, rate}},
    "vix": float, "spx": float, "futures": {"chg": {"SPX": %, "RUT": %}, "ts": iso},

@@ -9,8 +9,9 @@ Account IDs stop here: trades and margins are keyed by alias.
 from __future__ import annotations
 
 import math
+import os
 import re
-from datetime import datetime, time
+from datetime import datetime, time, timedelta, timezone
 from typing import Any
 
 from trading_hub.core import clock
@@ -240,7 +241,8 @@ def build(one_trades: list[dict], trade_rows: list[dict], marks: list[dict], acc
         if now_:        # changed since the report: what the closed part made, from its fills
             n_closed += now_["closed"]
             real = None if real is None or now_["unknown"] else real + now_["made"] - now_["comm"]
-            margin = margin * now_["kept"] if ok(margin) and now_["kept"] is not None else margin
+            same = ok(margin) and margin > 0 and now_["kept"] is not None
+            margin = margin * now_["kept"] if same else _most({"legs": legs, "one_pnl": min(real or 0.0, 0.0)})      # BUG-177: another shape is another margin
         trades.append({"id": f"{alias}:{t['trade_id']}", "trade_id": t["trade_id"], "name": t["trade_name"],
                        "account": alias, "underlying": t["underlying"],
                        "strategy": _strategy(t["account"], t["trade_name"]),  # None: no card applies (counted below)
@@ -267,25 +269,42 @@ def build(one_trades: list[dict], trade_rows: list[dict], marks: list[dict], acc
 
 
 def _ticket(g: dict, tickets: list[dict]) -> dict | None:
-    """The hub's own ticket a new trade was sent with: the same account, contracts and sides. It knows the strategy; IBKR doesn't."""
-    want = {(k, up) for k, up in g["legs"]}
+    """The hub's own ticket a new trade was sent with: the same account, contracts and proportions, in TWS within the day before the fill (its orders
+    are good for the day). It knows the strategy; IBKR doesn't. A ticket he cancelled, or one of last month's, names nothing (BUG-181)."""
+    if g["at"] is None:
+        return None
+    want = _shape({k: x["qty"] for (k, _up), x in g["legs"].items()})
     for x in tickets:
-        if str(x.get("account") or "").upper() != g["account"].upper() or x.get("closing"):
+        if str(x.get("account") or "").upper() != g["account"].upper() or x.get("closing") or x.get("status") not in ("staging", "staged"):
             continue
         try:
-            got = {(live_book.contract(g["account"], lg["tradingClass"], lg["right"], lg["strike"], lg["expiry"]), lg["qty"] > 0) for c in x["combos"] for lg in c["legs"] if lg.get("right") in ("C", "P")}
+            if not timedelta(0) <= g["at"] - datetime.fromisoformat(x["created"]) <= timedelta(days=1):
+                continue
+            got: dict = {}
+            for lg in (lg for c in x["combos"] for lg in c["legs"] if lg.get("right") in ("C", "P")):
+                k = live_book.contract(g["account"], lg["tradingClass"], lg["right"], lg["strike"], lg["expiry"])
+                got[k] = got.get(k, 0.0) + lg["qty"]
         except (KeyError, TypeError, ValueError):
             continue
-        if got == want:
+        if _shape(got) == want:
             from .badday import _card
             return {"name": x.get("name"), "strategy": _card(x.get("strategy"))}
     return None
 
 
+def _shape(legs: dict) -> dict:
+    """{contract: quantity} for one lot, so 3 lots of a ticket are still that ticket."""
+    legs = {k: q for k, q in legs.items() if q}
+    unit = min((abs(q) for q in legs.values()), default=1)
+    return {k: round(q / unit, 6) for k, q in legs.items()}
+
+
 def _most(t: dict) -> float | None:
-    """ONE's margin is the most a trade can lose. Until ONE has the trade the hub works that out, where one expiry and a floor make it a fact."""
+    """ONE's margin is the most a trade can lose. Until ONE has the trade as it is now the hub works that out, where one expiry and a floor make it a fact.
+    None otherwise: `badday` then goes by what it can lose, and the plan's % of margin is not known."""
     from .limits import id_worst
-    if len({lg["expiry"] for lg in t["legs"]}) != 1:
+    from trading_hub.index import conflicts as clash
+    if len({clash.contract_day(lg["root"], str(lg["expiry"]).replace("-", "")) for lg in t["legs"]}) != 1:      # ONE and IBKR write, and for a monthly date, the same day differently
         return None
     w = id_worst(t)
     return -w if w is not None and math.isfinite(w) and w < 0 else None
@@ -308,6 +327,16 @@ def read_one(settings: dict, as_of) -> tuple[list[dict], list[dict], list[dict]]
     return one_reader.extract_one_trades(legs), rows, legs
 
 
+def one_saved(settings: dict) -> str | None:
+    """When the newest ONE report was saved, as the positions read writes it (`one.modified_at`)."""
+    from trading_hub.positions.service import config
+    path = one_reader.find_default_csv(config(settings)["one_export_dirs"])
+    try:
+        return datetime.fromtimestamp(os.path.getmtime(path), timezone.utc).isoformat() if path else None
+    except OSError:
+        return None
+
+
 def fills_of(st: Any) -> list[dict]:
     """The fills of today and of the last days, by alias, as the positions read last saw them."""
     res = st.extras.get("positions") or {}
@@ -327,12 +356,14 @@ def feed(st: Any, cycle: dict, now: datetime) -> dict | None:
     """Build and store the inputs from a risk cycle's private `_feed` part. None when ONE is missing."""
     from . import inputs
     raw = cycle.get("_feed")
+    saved = one_saved(st.settings) if raw else None      # before it is read: a report saved in between is then the newer one, never taken for this one
     one = read_one(st.settings, clock.us_date(now)) if raw else None
     if not one:
         return None
     from trading_hub.positions.service import config
     data = build(one[0], one[1], raw["marks"], config(st.settings)["account_map"], raw["balances"], now, one[2],
                  raw.get("usd_rates"), config(st.settings)["flex_timezone"], fills_of(st), _tickets(st))
+    data["one_at"] = saved
     closes = index_closes(st, {t["underlying"] for t in data["trades"]} | {"SPX", "VIX", "VIX3M"}, now)
     # VIX/VIX3M at the last close, for the cards' term-structure rules (both closes from the same session, else missing)
     v, v3 = closes.get("VIX") or {}, closes.get("VIX3M") or {}

@@ -134,6 +134,11 @@ def test_an_export_behind_ibkr_is_named_in_the_line_and_in_the_verdict(tws):
         assert _rows()["one"]["state"] == "missing"                      # read, not compared yet: never ok
         st.extras["risk_inputs"] = {"trades": [], "behind": {}}
         assert (_rows()["one"]["state"], _rows()["one"]["at"]) == ("ok", at)
+        # BUG-182: the time beside a comparison is that of the report it was made from
+        early = (datetime.fromisoformat(at) - _min(30)).isoformat()
+        st.extras["risk_inputs"] = {"trades": [], "behind": {}, "one_at": early}
+        got = _rows()["one"]
+        assert (got["state"], got["at"]) == ("missing", early) and got["why"].startswith("a newer report is saved")
         st.extras["risk_inputs"] = {"trades": [], "behind": {"MGN": {"gone": 3}}}
         got = _rows()["one"]
         assert got["state"] == "old" and got["why"] == "MGN: IBKR shows none of 3 option legs in it, and no fill that closed them. The positions may not have been read in full"
@@ -164,9 +169,9 @@ def test_go_no_go_and_the_line_take_the_oldest_reading_from_the_same_rows(tws):
     st.fresh.ok("index_chain", now=NOW - _min(12))
     for s in ("ibkr_positions", "risk_marks", "ibkr_risk"):
         st.fresh.ok(s, now=NOW - _min(3))
-    assert dataline.oldest_quote(st, NOW) == (NOW - _min(16)).isoformat()
-    c = check.connection({"connected": True, "mode": "live"}, st.fresh.all(NOW), True, dataline.oldest_quote(st, NOW))
-    assert c["state"] == "ok" and c["asof"] == "Wed 14:44 ET, the oldest reading"
+    c = check.connection({"connected": True, "mode": "live"}, st.fresh.all(NOW), True, dataline.readings(st, NOW))
+    assert c["asof"] == "Wed 14:44 ET, the oldest reading"
+    assert c["state"] == "warn" and "FLY quotes: not fetched yet" in c["sub"] and "SPX" not in c["sub"]      # BUG-182
 
 
 def test_the_line_says_which_quotes_are_being_read():

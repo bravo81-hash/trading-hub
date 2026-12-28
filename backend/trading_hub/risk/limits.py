@@ -246,7 +246,8 @@ def evaluate(trades: list[dict], margins: dict | None, gaps: dict, vals: dict, m
         if gone:   # BUG-71, C28: a leg he closed is simply out of the book. Here most of the account's options are missing without one fill
             unchecked.append(f"IBKR shows none of {gone} option leg{'s' if gone > 1 else ''} in the ONE report and no fill that closed {'them' if gone > 1 else 'it'}: the positions may not have been read in full")
         # what changed since the report and can't be priced is in none of these figures
-        blind = [t for t in trades if t["account"] == a and (t.get("new") or t.get("changed")) and not ok(t.get("spot"))]
+        blind = [t for t in trades if t["account"] == a and (t.get("new") or t.get("changed"))
+                 and (not ok(t.get("spot")) or t.get("realized_missing") or any(lg.get("open_price") is None for lg in t["legs"]))]       # model.prep prices none of these (BUG-178)
         if not nav:
             unchecked.append("no NAV for this account")
         elif pct is None:
