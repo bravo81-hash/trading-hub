@@ -120,7 +120,7 @@ export function BoardView() {
                   {c.size && <span className="muted" style={{ fontSize: 11.5, whiteSpace: "nowrap" }}>{String(c.size).replace(/ size$/i, "").toLowerCase()}</span>}</div>
                 <div style={{ fontWeight: 600, fontSize: 13, lineHeight: 1.25 }}>{r ? `${r.sym} ${r.strikes}` : "—"}</div>
                 <div style={{ fontSize: 12, lineHeight: 1.3, color: `var(--${tone})`, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
-                  {c.state === "pass" ? "PASS" : c.state === "fail" ? "FAIL" : c.state === "wait" ? "WAIT" : "NONE"} · {c.why}</div>
+                  {c.state === "pass" ? "PASS" : c.state === "fail" ? "FAIL" : c.state === "wait" ? "WAIT" : c.state === "watch" ? "WATCH ONLY" : "NONE"} · {c.why}</div>
                 {c.warn && <div className="wa" style={{ fontSize: 12, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }} title={c.warn}>! {c.warn}</div>}
               </div>
             </button>

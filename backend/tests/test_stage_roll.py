@@ -1,5 +1,6 @@
 """A roll sent to Stage as one order (J11): it may only take off what is held, and its cash and caps count the difference."""
 import asyncio
+import threading
 from datetime import timedelta
 
 import pytest
@@ -124,3 +125,25 @@ def test_a_check_before_sending_says_what_it_rolls(con, monkeypatch):  # noqa: F
     r = TestClient(app, base_url="http://localhost:8800").post("/api/stage/check", json=ROLL, headers={"X-Hub-Token": security.TOKEN})
     lines = {x["id"]: x for x in r.json()["lines"]}
     assert r.status_code == 200 and lines["clash"]["label"] == "You hold it" and r.json()["room"] == []
+
+
+def test_a_roll_says_what_it_did_not_check(con, monkeypatch):  # noqa: F811
+    """Muse's review of PR 185: a sold put rolled in the SMSF with no free cash read as "covered as before"."""
+    from types import SimpleNamespace
+
+    from trading_hub import ticket_checks
+    down = body(L(1, 100, right="P"), L(-1, 95, FAR, "P"), account="SMSF", limit=-.5)
+    st = SimpleNamespace(settings=ON, con=con, lock=threading.RLock(), extras={"positions": held(L(-1, 100, right="P"), account="SMSF")})
+    prices = {"source": "tws", "ts": NOW.isoformat(), "text": "", "weak": [], "max_min": 30}
+    look = lambda b, book: (setattr(st, "book", book), {x["id"]: x for x in ticket_checks.rows(st, b, prices, None, None)})[1]  # noqa: E731
+    monkeypatch.setattr(inputs, "current", lambda s: s.book)
+    got = look(down, _book(0))
+    assert got["cash"]["state"] == "info" and "$9,500 if assigned" in got["cash"]["text"] and "Not checked again" in got["cash"]["text"] and " 0 USD free" in got["cash"]["text"]
+    assert "covered" not in got["clash"]["text"].replace("uncovered", "")
+    assert "has not been read" in look(down, None)["cash"]["text"]
+    st.extras["positions"] = held(L(-1, 102))
+    bare = body(L(1, 102), L(-1, 105, FAR))
+    assert look(bare, None)["clash"]["state"] == "warn" and "nothing caps the loss" in look(bare, None)["clash"]["text"] and "cash" not in look(bare, None)
+    shares = {"account": "MGN", "underlying": "XYZ", "secType": "STK", "qty": 100}
+    st.extras["positions"] = {**held(L(-1, 102)), "legs": [*held(L(-1, 102))["legs"], shares]}
+    assert look(bare, None)["clash"]["state"] in ("ok", "warn") and "nothing caps" not in look(bare, None)["clash"]["text"]

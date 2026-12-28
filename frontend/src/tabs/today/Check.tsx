@@ -17,7 +17,7 @@ import { Foot } from "./ctx";
 import { useStepKeys } from "./keys";
 
 const MARK: Record<string, { s: string; c: string }> = { ok: { s: "✓", c: "up" }, warn: { s: "!", c: "wa" }, fail: { s: "✕", c: "dn" }, missing: { s: "?", c: "muted" } };
-const sizeTone = (s: string | null | undefined): Tone => (!s ? "n" : s === "Full size" ? "g" : s === "Stand aside" ? "r" : s.startsWith("Unknown") ? "n" : "a");
+const sizeTone = (s: string | null | undefined): Tone => (!s ? "n" : s === "Watch only" ? "n" : s === "Full size" ? "g" : s === "Stand aside" ? "r" : s.startsWith("Unknown") ? "n" : "a");
 
 function FamPill({ f, v, sym }: { f: J; v: J; sym?: string }) {
   const txt = f.size == null ? "unknown" : v.state === "closed" ? `${f.size} · plan` : v.state === "go" ? f.size : f.state === "fail" ? "stopped" : "no entries";

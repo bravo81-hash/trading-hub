@@ -315,6 +315,9 @@ def card(c: dict, rows: list[dict], verdict: dict | None, sizes: dict, fams: lis
         return {**out, "state": "wait", "why": f"Size not known: {(fam or {}).get('why') or 'readiness not computed'}"}
     if size == C.STAND_ASIDE:
         return {**out, "state": "fail", "why": f"Size: stand aside · {fam.get('why')}" + (f" · {notes[0]}" if notes else "")}
+    if fam.get("watch"):
+        aside = fam.get("would") in (None, C.STAND_ASIDE)
+        return {**out, "state": "watch", "why": f"{fam.get('why')}. " + (f"Today: {fam.get('gates_why')}" if aside else f"Its gates pass today ({str(fam['would']).lower()})")}
     out["would_pass"] = True
     if (verdict or {}).get("state") != "go":
         return {**out, "state": "wait", "why": (verdict or {}).get("label") or "Check step not passed"}

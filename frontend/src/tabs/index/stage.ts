@@ -1,6 +1,8 @@
 // The plain logic behind Send to Stage: limits, when Send is allowed, and how legs split into combos. No React here, so
 // `npm test` can run it (tests/stage.test.ts).
 
+import type { Impact } from "./bookImpact";
+
 export type Leg = { qty: number; right: string; strike: number; expiry: string; tradingClass?: string; mid?: number | null };
 export type Combo = { name: string; legs: Leg[] };
 type Quote = { bid?: number | null; ask?: number | null; mid?: number | null };
@@ -13,9 +15,10 @@ export type StageCheck = {
   lines: CheckLine[];   // what the hub checked, in reading order (ticket_checks.py)
   nav: number | null;   // this account's own net value in US$, or null: never another account's
   /** What the account and one lot of this trade lose or gain, % of NAV, on a fall and a rise ([one] for a bad result): against the limits in force and the ones he tries. */
-  fits?: { key: string; name: string; limit: number | null; trial: number | null; base: number[] | null; lot: number[] | null; how: string | null; why: string | null }[];
+  fits?: { key: string; name: string; limit: number | null; trial: number | null; base: number[] | null; lot: number[] | null; how: string | null; why: string | null; /** lots his shares cover */ lots?: number | null; /** holdings that aren't in it */ left?: number }[];
   /** What one lot can lose by its own legs, each order on its own, in US$: `open` when nothing caps it, `usd` null when a leg has no price. */
   worst?: { usd: number | null; open: boolean; orders: number } | null;
+  impact?: Impact | null;   // the whole book before this order and what one lot adds
   room?: { name: string; used: number | null; cap: number; waiting?: number[] }[];   // your worst-case caps, % of NAV: open now plus the tickets in `waiting`
 };
 /** One line of the list beside Send. `info`: a fact to weigh, no rule behind it. */
@@ -70,16 +73,17 @@ export function fitLine(fits: StageCheck["fits"], lots: number): CheckLine | nul
   if (!fits?.length) return null;
   const line = (state: CheckLine["state"], text: string): CheckLine => ({ id: "fits", label: "Your limits", state, text });
   type Fit = NonNullable<StageCheck["fits"]>[number];
+  const naked = (f: Fit) => f.lots != null && lots > f.lots;      // his shares cover only so many: past that nothing caps it
   const cost = (f: Fit, n: number) => Math.max(0, ...f.base!.map((b, i) => -(b + n * f.lot![i])));
-  const most = (f: Fit, lim: number) => { let n = 0; while (n < 50 && cost(f, n + 1) <= lim + 0.05) n += 1; return n; };
-  const known = fits.filter((f) => f.base && f.lot), real = known.filter((f) => f.limit != null), blind = fits.filter((f) => f.limit != null && !(f.base && f.lot));
+  const most = (f: Fit, lim: number) => { let n = 0; while (n < Math.min(50, f.lots ?? 50) && cost(f, n + 1) <= lim + 0.05) n += 1; return n; };
+  const known = fits.filter((f) => f.base && f.lot && !naked(f)), real = known.filter((f) => f.limit != null), blind = fits.filter((f) => f.limit != null && !known.includes(f));
   const say = (f: Fit) => `${f.name} ${f.key === "trade" ? "costs" : "would cost the account"} ${cost(f, lots).toFixed(1)}%`;
-  const over = real.filter((f) => cost(f, lots) > f.limit! + 0.05), how = known.find((f) => f.key !== "trade" && f.how)?.how, note = how ? ` For a big move ${how}.` : "";
+  const over = real.filter((f) => cost(f, lots) > f.limit! + 0.05), how = known.find((f) => f.key !== "trade" && f.how)?.how, out = known.find((f) => f.left)?.left, note = (how ? ` For a big move ${how}.` : "") + (out ? ` ${out} holding${out > 1 ? "s aren't" : " isn't"} counted: the hub has no US$ figure.` : "");
   const fit = (fs: Fit[], lim: (f: Fit) => number) => Math.min(...fs.map((f) => most(f, lim(f)))), lotsOf = (n: number) => (n === 0 ? "no lot fits" : n >= 50 ? "50 lots or more fit" : `${n} lot${n > 1 ? "s" : ""} fit${n > 1 ? "" : "s"}`);
   const tried = known.filter((f) => f.trial != null && f.trial !== f.limit), tryOver = tried.filter((f) => cost(f, lots) > f.trial! + 0.05);
   const trial = tried.length ? ` The values you are trying: ${tryOver.length ? `over ${tryOver.map((f) => `${f.trial}% for ${f.name}`).join(" and ")}` : "inside all"}, ${lotsOf(fit(tried, (f) => f.trial!))}.` : "";
   if (over.length) return line("warn", `${over.map((f) => `${say(f)}, over your ${f.limit}%`).join("; ")}. ${cap(lotsOf(fit(real, (f) => f.limit!)))}.${note}${trial}`);
-  if (blind.length) return line("missing", `can't check ${blind.map((f) => f.name).join(" and ")}: ${blind[0].why}.${trial}`);
+  if (blind.length) return line("missing", `can't check ${blind.map((f) => f.name).join(" and ")}: ${naked(blind[0]) ? `your shares cover ${blind[0].lots} lot${blind[0].lots === 1 ? "" : "s"}, and nothing caps the rest` : blind[0].why}.${trial}`);
   if (real.length) return line("ok", `${real.map((f) => `${say(f)} of your ${f.limit}%`).join("; ")}. ${cap(lotsOf(fit(real, (f) => f.limit!)))}.${note}${trial}`);
   return trial ? line("info", trial.trim()) : null;
 }

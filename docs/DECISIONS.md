@@ -111,3 +111,13 @@ Update the row when he decides; don't add a second one.
 | Hedges are ranked by the lesser of two gains: volatility as measured, and the whole VIX change on every strike | 27 Dec 2026 | Pending | A size is offered only if it helps in both |
 | The Size line shows the larger of the page's figure and the hub's own, where orders that can fill alone add up | 27 Dec 2026 | Pending | Two spreads sent as two orders show more than the same legs sent as one |
 | A price counts as live only when TWS says so | 27 Dec 2026 | Pending | One TWS says nothing about shows as not live |
+| Send to Stage shows S&P exposure and margin of the whole book before and after the order | 28 Dec 2026 | **Accepted** 28 Dec 2026 ("All five") | Margin is an estimate; TWS has the real one |
+| One risk budget over all strategies, which warns and never refuses | 28 Dec 2026 | **Accepted** 28 Dec 2026 ("All five") | |
+| The risk budget starts at 25% of each account | 28 Dec 2026 | Pending. Judgement, not tested | Changed on Book → Limits |
+| Rolling a sold put or call he already holds: only what the roll adds is checked, in the SMSF too, and Stage says what was not checked | 28 Dec 2026 | Pending | Refusing it would block the roll that takes risk off |
+| The budget bar counts what is held; tickets on the way are named beside it, and Send to Stage counts them | 28 Dec 2026 | Pending | A ticket may never fill |
+| Six-fund monthly trend page, PC and phone | 28 Dec 2026 | **Accepted** 28 Dec 2026 ("All five") | A diversifier, not a money-maker |
+| Its slice starts at 10% of each account | 28 Dec 2026 | Pending. Judgement | System → Settings → Stocks |
+| F49 on watch only: scored and logged, never a go | 28 Dec 2026 | **Accepted** 28 Dec 2026 ("All five") | No edge since 2018 once volatility is corrected. One switch in Settings brings it back; open F49 trades keep their exit plans |
+| Removed: the macro "support starter" and the looser bounce note | 28 Dec 2026 | **Accepted** 28 Dec 2026 ("All five") | Both trailed the tested rule beside them |
+| On Send to Stage the checks that are fine share one line | 28 Dec 2026 | Pending | Makes room for the before and after strip without scrolling |

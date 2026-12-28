@@ -294,7 +294,8 @@ def log_index(d, board: dict, families: list[dict] | None, now: datetime) -> int
         fam = size.get(r["group"]) or {}
         fam = {**fam, **((fam.get("by_sym") or {}).get(r["sym"]) or {})}
         state = row_state(r)
-        aside = fam.get("size") in (None, "Stand aside")
+        size_now = fam.get("would") if fam.get("watch") else fam.get("size")      # one on watch only is followed as before: that is what watching is for
+        aside = size_now in (None, "Stand aside")
         if state in ("passes", "smaller") and aside:
             state = "paused" if fam.get("paused") else "stand aside"
         rule, take = f"{r['family']}:{r['sym']}", state in ("passes", "smaller")
@@ -303,7 +304,7 @@ def log_index(d, board: dict, families: list[dict] | None, now: datetime) -> int
                  state=state, take=take, track=_follow(d, day, rule, r["sym"], leg_key(legs, r["sym"]), take),
                  entry={"max_loss": round(r["max_loss"], 2), "exp_pnl": round(r["exp_pnl"], 2)},
                  exits=index_exits(r["family"], r["sym"], r["dte"]),
-                 inputs={"label": r["kind"], "score": r["score"], "spot": (spots.get(r["sym"]) or {}).get("spot"), "size": fam.get("size"), "chain_ts": r["chain_ts"], "quote_min": age,
+                 inputs={"label": r["kind"], "score": r["score"], "spot": (spots.get(r["sym"]) or {}).get("spot"), "size": size_now, "chain_ts": r["chain_ts"], "quote_min": age,
                          "vix": v.get("vix"), "vix3m": v.get("vix3m"), "vix9d": v.get("vix9d"), "term": v.get("term"),
                          "vol_src": v.get("src"), "gates": [{k: g.get(k) for k in ("name", "ok", "value")} for g in r["gates"]]},
                  now=now) is not None

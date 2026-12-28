@@ -395,6 +395,9 @@ falling:                # falling-market tools (docs/research/FALLING.md)
   drift_pct: 25         # top up or trim when the slice is this far from its target
   put_risk_pct: 1       # bear put spread: debit (= max loss) as % of the account
 
+trend_funds:            # six-fund monthly trend (docs/research/OUTSIDE_IDEAS.md)
+  fund_pct: 10          # share of each account in the rule; what no fund earns stays in T-bills
+
 bounce:                 # triple oversold bounce on SPY/QQQ/IWM (docs/research/BOUNCE.md)
   risk_pct: 3           # debit (= max loss) per trade as % of NAV; ETFs firing together split this one budget
   dip_size_pct: 20      # index dips in shares (docs/research/DIPS.md): % of the account per ETF

@@ -2,6 +2,7 @@
 // where every limit stands. View only; the sums are the PC's own (stressSum.ts, limitRules.ts).
 import { useMemo, useState } from "react";
 import { MAIN, OLD, stands, trying, using, valueOf, type Each, type Row, type State, type Use } from "../tabs/risk/trades/limitRules";
+import { withWaiting } from "../tabs/risk/trades/budgetSum";
 import { CRASH, makers, navOf, rowName, signed, total, USUAL, volWords, type PastRow, type StressTrade, type VolRow } from "../tabs/risk/trades/stressSum";
 import { sh } from "../tabs/plan/Parts";
 import { num, pct, pnl0, signClass } from "../ui/fmt";
@@ -79,11 +80,12 @@ export function LimitsNow({ d, wide }: { d: J; wide: boolean }) {
   if (!acct) return <Card title="Limits" grow><div className="pempty">{emptyText(d, "risk/limits", d.limits ? "No account was checked." : "Not in the PC's copy yet.")}</div></Card>;
   const share = trying(values, draft, OLD.find((r) => r.key === "bad:A14")!, "") ?? 28;
   const rows = [...MAIN, ...OLD.filter((r) => r.key !== "bad:A14")].map((r) => {
-    const kept = valueOf(values, r.key, r.per ? acct.label : ""), v = trying(values, draft, r, r.per ? acct.label : ""), lim = v ?? (r.key === "ids:A14" ? 4 : null), u = using(r.key, each, acct.label, acct.nav_usd ?? null, share);
+    const kept = valueOf(values, r.key, r.per ? acct.label : ""), v = trying(values, draft, r, r.per ? acct.label : ""), lim = v ?? (r.key === "ids:A14" ? 4 : null), u = using(r.key, each, acct.label, acct.nav_usd ?? null, share, arr(l.budget));
     return { r, u, lim, trial: v !== kept, state: stands(u, lim) };
   }).filter((x) => x.r.per && MAIN.includes(x.r) ? true : x.lim != null);
   const cur = rows.find((x) => x.r.key === key) ?? rows[0], name = (r: Row) => (r.key === "stress" ? `A bad day: ${num(l.move ?? 5)}% either way` : r.label);
   const said = (r: Row, v: number | null) => (v == null ? MISSING : r.unit === "ids" ? num(v) : `${num(v, Number.isInteger(v) ? 0 : 1)}%`);
+  const next = cur.r.key === "budget" ? withWaiting(arr(l.waiting), acct.label, cur.u.pct, acct.nav_usd ?? null, cur.lim) : null, out = cur.r.key === "budget" ? arr(l.left_out).filter((x) => x.account === acct.label).length : 0;
   const trying_ = Object.keys(draft).length > 0;
   const top = (x: { u: Use; lim: number | null }) => (x.lim == null ? Math.max(100, x.u.pct ?? 0) : Math.max(x.lim, x.u.pct ?? 0) * 1.12);     // no limit: a share of the whole account
   const list = (
@@ -101,6 +103,6 @@ export function LimitsNow({ d, wide }: { d: J; wide: boolean }) {
         <div key={p.id} className="walkr num"><span>{short(p.name, 40)}</span><span className="bar"><i style={{ left: 0, width: `${(100 * Math.abs(p.pct)) / most}%`, background: `var(${p.pct < 0 ? "--green" : "--red"})` }} /></span><b>{said(cur.r, Math.round(p.pct * 10) / 10)}</b></div>)} /></Card>);
   const alerts: string[] = arr(acct.alerts), warn = !acct.checked ? `Can't check ${acct.label}: ${acct.reason}. Missing is not a pass.` : acct.left_out ? `Leaves out something you hold: ${acct.left_out}.` : alerts[0] ? `${alerts[0][0].toUpperCase()}${alerts[0].slice(1)}.` : null;
   const head = <><Pills value={acct.label} on={setAcct} options={accts.map((a) => ({ id: a.label, label: a.label, n: arr(a.alerts).length }))} />{warn && <div className="warnl">{warn}{alerts.length > 1 ? ` And ${alerts.length - 1} more.` : ""}</div>}</>;
-  const note = <div className="dim tiny">{trying_ ? "Amber: a value you are trying, not in force. " : ""}{cur.u.short ? `${cur.u.short} trade${cur.u.short > 1 ? "s have" : " has"} no figure here. ` : ""}A bar in green offsets the others. Change limits on the PC, under Book.</div>;
+  const note = <div className="dim tiny">{next ? `Held only; ${next.text}. ` : ""}{out ? `${out} holding${out > 1 ? "s" : ""} not counted. ` : ""}{trying_ ? "Amber: a value you are trying, not in force. " : ""}{cur.u.short ? `${cur.u.short} trade${cur.u.short > 1 ? "s have" : " has"} no figure here. ` : ""}A bar in green offsets the others. Change limits on the PC, under Book.</div>;
   return wide ? <div className="grid2"><div className="col fill">{head}{list}</div><div className="col fill">{who}{note}</div></div> : <div className="col fill">{head}{list}{who}{note}</div>;
 }

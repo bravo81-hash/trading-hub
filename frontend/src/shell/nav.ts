@@ -57,6 +57,7 @@ export const AREAS: Area[] = [
     ] },
     { id: "limits", label: "Limits", views: [
       v("risk/limits", "Limits", "How much room is left under each limit. Going over one is a warning, never a stop.", ["positions", "marks", "greeks"]),
+      v("risk/budget", "Risk budget", "What every strategy would lose if it all went badly at once, against one line per account.", ["positions", "marks", "greeks"]),
       v("risk/capital", "Capital use", "Margin tied up per strategy and what it earns.", ["positions", "marks", "greeks"]),
     ] },
     { id: "pnl", label: "P&L", views: [
@@ -96,6 +97,7 @@ export const AREAS: Area[] = [
       v("stocks/ideas", "Ideas", "Stocks that pass the rules, each with its best option structure.", ["ideas", "positions"], ["find"]),
       v("stocks/bounce", "Bounce", "Dips in SPY, QQQ and IWM: shares at the next open, or the stricter signal as a spread.", ["closes"], ["market"]),
       v("stocks/falling", "Falling market", "Three ways to do well when the market falls, and what each did in tests.", ["closes"], ["market", "macro"]),
+      v("stocks/trend", "Fund trend", "Six funds held only while they beat T-bills, decided once a month. A steadier side pocket, not a money-maker.", ["closes"], ["market", "macro"]),
       v("stocks/leaders", "Leaders", "The strongest big stocks, picked again once a month: the hub's hunt for multi-baggers."),
       v("stocks/screen", "Quick screen", "Trend, IV and setup of every name on your lists.", ["ideas"], ["find"]),
       v("stocks/scanner", "All scanned", "The full table behind Ideas.", ["ideas"], ["find"]),
@@ -195,7 +197,7 @@ export const KEYS: { key: string; at: string; label: string }[] = [
 const WAS: Record<string, string> = {
   "strategy/how": "playbooks study desk page html app visual lab video", "strategy/compare": "desk compare timing", "strategy/fit": "strategy map router", "strategy/out": "rejected lizard condor 111 112", "model/trade": "what if scenario compare payoff risk profile", "model/find": "optionstrat optimizer target price expect find a trade",
   "today/check": "session check verdict", "today/brief": "session brief desk heads-up", "today/trade": "session manage", "today/new": "session enter", "today/finish": "session wrap",
-  "risk/graph": "risk & p&l", "risk/exposure": "beta weighted delta net long short futures spy protect insurance trigger", "stocks/falling": "bear short side put spread managed futures dbmf kmlm cta crash", "risk/today": "risk & p&l", "stocks/held": "held & rolls", "risk/manage": "held & rolls roll monitor strike expiry breakeven", "market/spy": "readiness size", "index/detail": "a14 f49 fly", "positions/recon": "positions reconciliation",
+  "risk/graph": "risk & p&l", "risk/exposure": "beta weighted delta net long short futures spy protect insurance trigger", "stocks/trend": "six fund monthly rotation momentum diversifier etf treasuries gold commodities gemini", "risk/budget": "total risk all strategies together sizing heat", "stocks/falling": "bear short side put spread managed futures dbmf kmlm cta crash", "risk/today": "risk & p&l", "stocks/held": "held & rolls", "risk/manage": "held & rolls roll monitor strike expiry breakeven", "market/spy": "readiness size", "index/detail": "a14 f49 fly", "positions/recon": "positions reconciliation",
 };
 
 /** Search the menu by name, area, description or old name: every word typed has to appear somewhere. */

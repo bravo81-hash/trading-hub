@@ -11,6 +11,7 @@ from datetime import datetime
 
 from trading_hub import ticket_prices, tickets
 from trading_hub.core import clock, smsf
+from trading_hub.risk import inputs
 from trading_hub.stocks import cash
 from trading_hub.stocks import trade_stand as T  # noqa: N812
 
@@ -52,7 +53,20 @@ def _roll(settings: dict, account: str, symbol: str, combos: list[dict], positio
         return _line("clash", "You hold it", WARN, f"{why}: refresh positions before you confirm")
     if chk["flags"]:
         return _line("clash", "You hold it", WARN, "; ".join(chk["flags"][:2]))
-    return _line("clash", "You hold it", OK, f"{account} holds the legs it closes, and the new short is covered as before")
+    if n := chk["bare_calls"]:
+        return _line("clash", "You hold it", WARN, f"{account} holds the legs it closes, but {n:g} short call{'s stay' if n > 1 else ' stays'} with no shares or long call behind, as now: nothing caps the loss")
+    return _line("clash", "You hold it", OK, f"{account} holds the legs it closes, and it adds no uncovered short")
+
+
+def _moved(account: str, combos: list[dict], lots: int, book: dict | None) -> dict | None:
+    """What a roll in the SMSF says about the cash behind a bare short put when it needs no more than the put it closes. A roll is
+    checked on the difference only, so nobody looked whether the rest is there: said, never a pass."""
+    usd, _n = cash.need(tickets.roll_cash(combos)[0], lots)
+    if not usd or not smsf.is_smsf(account):
+        return None
+    free = (((book or {}).get("margins") or {}).get(account) or {})
+    has = "its free cash has not been read" if free.get("available") is None else f"{account} has {free['available']:,.0f} {str(free.get('currency') or '').upper()} free now"
+    return _line("cash", "Cash behind it", INFO, f"${usd:,.0f} if assigned, no more than the put it closes. Not checked again on a roll; {has}")
 
 
 def _verdict(warning: dict | None) -> dict:
@@ -116,6 +130,11 @@ def rows(st, body: dict, prices: dict, warning: dict | None, money: dict | None)
         out.append(_roll(s, account, symbol, combos, held, tickets.lots_of(body), others) if rolling else _clash(s, account, symbol, combos, held, closing, tickets.lots_of(body), others))
     except tickets.TicketError as e:
         out.append(_line("clash", "You hold it" if closing or rolling else "Clash with open trades", STOP, str(e)))
+    if closing:
+        with st.lock:
+            why = tickets.close_problem(st.con, s, inputs.current(st), account, symbol, combos, tickets.lots_of(body), held, others, index=source == "index")
+        if why:
+            out.append(_line("bare", "What it leaves", STOP, why))
     if tickets.bare_rules(source, account) and not (closing or rolling):
         with st.lock:
             sent = tickets.others(st.con, s, account, (held or {}).get("captured_at"), new=False)
@@ -131,6 +150,8 @@ def rows(st, body: dict, prices: dict, warning: dict | None, money: dict | None)
         why = cash.problem(account, money)
         out.append(_line("cash", "Cash behind it" if smsf.is_smsf(account) else "Sold on margin",
                          STOP if why else {"ok": OK, "short": WARN}.get(money["level"], MISSING), why or money["text"]))
+    elif rolling and (moved := _moved(account, combos, tickets.lots_of(body), inputs.current(st))):
+        out.append(moved)
     if closing or rolling:
         return out
     try:

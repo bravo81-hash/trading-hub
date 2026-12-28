@@ -6,6 +6,8 @@ Daily Yahoo bars adjusted for dividends, 3 Jan 2007 to 24 Dec 2026, 0.05% a side
 
 ## The list to pick from
 
+Bhavik picked all five on 28 Dec 2026. Built as C25, C24, G33, the setting `index.watch_f49`, and two removals.
+
 | # | Item | Why |
 |---|---|---|
 | 1 | Before a trade goes to Stage: S&P exposure and margin of the whole book, before and after | Both asked for it. Stage shows only lots against the limits |
@@ -159,9 +161,9 @@ The hub's cash-secured put card is on single stocks and has its own test.
 
 | Idea | State |
 |---|---|
-| Book before and after a new trade | Partly there: Stage says how many lots fit the bad day and crash limits. S&P exposure and margin before and after are missing |
-| One budget over all strategies | Missing. FALLING.md already says nothing adds them up |
-| Rebalance card for S1 and S2 | S2 only |
+| Book before and after a new trade | Built as C25. Before that: Stage says how many lots fit the bad day and crash limits. S&P exposure and margin before and after are missing |
+| One budget over all strategies | Built as C24. FALLING.md had said nothing adds them up |
+| Rebalance card for S1 and S2 | Built for S2 only (G33) |
 | Compare hold, roll, halve, close on one graph | There: Manage and the Modeler |
 | Fill against mid | There: Review, Signal log |
 | Wheel ledger | Partly there: the hub follows a trade through its rolls inside one ONE trade |

@@ -144,6 +144,10 @@ def book(limits_now: dict) -> dict:
            "They are left out of the Index and Today screens, the strategy map and the chain fetch, and staging one shows a warning. Switch: System → Settings → Index.",
            "Real trades to 1 Dec 2026: −$8.9k over 17 SPX/RUT calendars. The model prices longer-dated vol 4–9% high, so the backtest can't vouch for them either. Revisit with more recorded quotes.",
            "You, 19 Dec 2026", "System → Settings"),
+        _r("F49 on watch only", "The far put tent stays on the Index board and in the signal log, but it is never a GO. Held ones are managed as usual.",
+           "Staging one shows a warning and still sends. Switch: System → Settings → Index.",
+           "With volatility corrected to recorded quotes and the gates passing it made −0.35% a trade on SPX and 0.0% on RUT since 2018, and it pays in the same markets as A14. Your 6 real trades all won: too few to tell. Look again after about 30 logged signals.",
+           "You, 28 Dec 2026", "System → Settings"),
     ]
 
     cards = []
@@ -272,7 +276,7 @@ def macro_rules() -> list[dict]:
                                                                      for k, sgn in g["drivers"]) + ".",
                "Standard macro links. Context only: the test found they don't time trades.", who["judgement"], "Ideas → Market → Macro ETFs → Drivers")
             for g in M.GROUPS.values()]
-    return out + bounce_rules() + falling_rules()
+    return out + bounce_rules() + falling_rules() + trend_rules()
 
 
 def bounce_rules() -> list[dict]:
@@ -312,6 +316,14 @@ def falling_rules() -> list[dict]:
            f"XSP, about {F.DTE} days out: buy the {100 * F.BUY_DELTA:g}-delta put, sell the {100 * F.SELL_DELTA:g}-delta put. Debit = {C['put_risk_pct']:g}% of the "
            f"account at most. Out on a profit with RSI(2) under 10, or after {F.HOLD} trading days.", F.PUT_EVIDENCE, who, where),
     ]
+
+
+def trend_rules() -> list[dict]:
+    """The six-fund monthly trend (docs/research/OUTSIDE_IDEAS.md, 28 Dec 2026), read from stocks/trend6.py."""
+    from trading_hub.stocks import trend6 as T
+    return [_r("Fund trend, once a month", f"At the last close of the month hold {', '.join(T.FUNDS)} only where the last {T.LOOK} sessions beat T-bills. Share = ({100 * T.TARGET:g}% / {len(T.FUNDS)}) ÷ "
+               f"the fund's own yearly swings over {T.SWING} sessions, never over 100% in all. The rest in T-bills.", f"Buy and sell at the next open, then leave it for the month. {T.CFG['fund_pct']:g}% of each account to start (stocks.trend_funds.fund_pct). A diversifier, not a money-maker.",
+               T.EVIDENCE, "Gemini's idea, re-run by Claude 28 Dec 2026 (OUTSIDE_IDEAS.md)", "Ideas → Stocks → Fund trend")]
 
 
 def stock_exits() -> list[dict]:

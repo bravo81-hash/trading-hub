@@ -198,3 +198,29 @@ def test_a_covered_index_trade_in_the_smsf_needs_no_cash_reading(con):  # noqa: 
     assert tickets.create(con, ON, index_ticket("SMSF", *fly), SNOW, held("SMSF"))["status"] == "new"
     assert cash.opens(index_ticket("MGN", leg())) == [] and cash.opens(index_ticket("SMSF", leg(), closing=True)) == []
     assert len(cash.opens(index_ticket(" smsf ", leg()))) == 1
+
+
+def has(*legs, account="SMSF", shares=0):
+    rows = [{"account": account, "secType": "OPT", "underlying": "SPX", "symbol": "SPX", "tradingClass": "SPXW", "multiplier": 100, **lg} for lg in legs]
+    return {**held(account), "legs": rows}
+
+
+@pytest.mark.parametrize("right,short,long", [("P", 6000.0, 5800.0), ("C", 6500.0, 6600.0)])
+def test_a_close_cannot_sell_the_leg_behind_a_short_one_in_the_smsf(con, right, short, long):  # noqa: F811
+    """BUG-161 (Gemini's review of PR 184): the ticket only had to be something he holds."""
+    s, k = leg(-1, short, right), leg(1, long, right)
+    pos = has(s, k)
+    b = {**book(smsf=1_000, cur="USD"), "as_of": SNOW.isoformat()}
+    close = lambda *legs, account="SMSF", combos=None: index_ticket(account, *[{**x, "qty": -x["qty"], "tradingClass": "SPXW"} for x in legs], closing=True, **({"combos": combos} if combos else {}))  # noqa: E731
+    with pytest.raises(tickets.TicketError, match=f"leave 1 short {'put' if right == 'P' else 'call'}"):
+        tickets.create(con, ON, close(k), SNOW, pos, book=b)
+    split = [{"name": n, "legs": close(x)["combos"][0]["legs"], "limit": lim} for n, x, lim in (("a", k, -1.0), ("b", s, 1.0))]
+    with pytest.raises(tickets.TicketError, match="would leave"):                                              # the first can fill without the second
+        tickets.create(con, ON, close(combos=split), SNOW, pos, book=b)
+    whole = tickets.create(con, ON, close(s, k), SNOW, pos, book=b)
+    tickets.cancel(con, whole["id"])
+    tickets.cancel(con, tickets.create(con, ON, {**close(combos=split[1:]), "name": "short only"}, SNOW, pos, book=b)["id"])
+    assert tickets.create(con, ON, close(k, account="MGN"), SNOW, has(s, k, account="MGN"), book=b)["status"] == "new"
+    if right == "P":
+        rich = {**book(smsf=700_000, cur="USD"), "as_of": SNOW.isoformat()}                                    # with the cash there it is a cash-secured put
+        assert tickets.create(con, ON, {**close(k), "name": "long only"}, SNOW, pos, book=rich)["status"] == "new"

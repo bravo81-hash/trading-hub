@@ -89,8 +89,9 @@ export function withPlans(d: J): J {
         worst: [...named, day("2008-10-15", -9, null, 5), day("2020-06-11", -5.9, null, 4)].map((x) => ({ ...x, label: null })).sort((a, b) => a.pnl - b.pnl), named } },
     exposure: exposure(trades, navs),
     ...outcomesDemo(trades, navs), read_at: { ...((d as J).read_at ?? {}), "risk/hedges": new Date().toISOString(), "risk/exposure": new Date().toISOString() },
-    limits: { values: { "trade": { "*": 3 }, "stress": { "*": 10 }, "crash": { "*": 20 }, "id:A14": null, "ids:A14": null, "bad:A14": 28, "cap:A14": null, "cap:F49": null, "cap:total": null }, move: 5, trial: null, pending: [],
+    limits: { values: { "trade": { "*": 3 }, "stress": { "*": 10 }, "crash": { "*": 20 }, "id:A14": null, "ids:A14": null, "bad:A14": 28, "cap:A14": null, "cap:F49": null, "cap:total": null, "budget": 25 }, move: 5, trial: null, pending: [],
       accounts: Object.keys(navs).map((label) => ({ label, checked: true, reason: null, left_out: null, nav_usd: navs[label], alerts: [] })),
+      budget: [...trades.map((t) => ({ id: t.id, name: t.name, account: t.account, sleeve: "index", usd: Math.round(0.25 * t.margin), how: "25% of its margin" })), ...Object.keys(navs).map((a) => ({ id: `held:${a}`, name: "+20 SPY shares", account: a, sleeve: "dips", usd: 1400, how: "the index 10% down" }))],
       each: trades.map((t) => ({ id: t.id, name: t.name, account: t.account, underlying: t.underlying, strategy: t.strategy, margin: t.margin, bad: Math.round(0.25 * t.margin), bad_how: "25% of its margin", open_ended: false, worst: Math.round(0.95 * t.margin), moves: { day: [hit(t, 3, -5), hit(t, 0, 5)], crash: [hit(t, 4, -10), hit(t, 0, 10)] }, guessed: 0 })) },
   };
 }

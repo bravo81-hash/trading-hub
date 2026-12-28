@@ -66,6 +66,9 @@ mean reversion with tested rules.
 What the stops did do is cut the tail: the stop under the signal week's low took the worst 5% from about −17% to −13%.
 So a support buy is a small, defined-risk bet on a turn, not a setup with an edge.
 
+**28 December 2026: removed from the hub** (Bhavik, card "All five"). Gemini and Muse both said the same: a rule that lost in the test has no
+place beside the one that worked. The Macro page now shows the trend rule, "downtrend" and "no setup" only.
+
 ## 3. What worked on the same ETFs: the 40-week trend rule (tested)
 
 Buy on a weekly close above a rising 40-week average (about the 200-day), sell on a weekly close below it.
@@ -91,7 +94,7 @@ explain the move and tell you what to watch; they never set size, entries or exi
 | Rule | Tag |
 |---|---|
 | Macro trend: in on a weekly close above a rising 40-week, out on a weekly close below it, no target. | tested |
-| Support pullback: one-third starter. Stop under the signal week's low − ¼ weekly ATR. Half off at the 50-week, trail the rest on a weekly close below the 20-week. Full size only when the trend rule turns on. Never add below the 20-week. | judgement (tested as no edge; the stop is the tested part) |
+| ~~Support pullback: one-third starter.~~ Removed 28 Dec 2026. It was: stop under the signal week's low − ¼ weekly ATR. Half off at the 50-week, trail the rest on a weekly close below the 20-week. Full size only when the trend rule turns on. Never add below the 20-week. | judgement (tested as no edge; the stop is the tested part) |
 | Drivers: context only. | tested as no timing value |
 | Size: 0.5-1% of the account at the stop on a full position. Correlated names share one budget (gold + silver + miners = one bet). Prefer what the book lacks: correlation to the book under 0.3. | judgement |
 

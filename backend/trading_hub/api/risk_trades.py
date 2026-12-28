@@ -11,7 +11,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query
 
 from trading_hub import state
 from trading_hub.core import security
-from trading_hub.risk import badday, capital, exposure, feed, gap, graph, greeklines, hedgefind, inputs, ivratio, limits, outcomes, plans, stress
+from trading_hub.risk import badday, budget, capital, exposure, feed, gap, graph, greeklines, hedgefind, inputs, ivratio, limits, outcomes, plans, stress
 from trading_hub.risk.model import ok
 
 router = APIRouter(prefix="/api/risk", tags=["risk"])
@@ -129,13 +129,14 @@ def get_gap(beta: float = Query(gap.RUT_BETA, gt=0, le=5)) -> dict:
             "overnight": gap.overnight_risk(data["trades"], data.get("vix"), now, beta, data.get("smiles")), **_meta(st, data)}
 
 
-def _links(st, data: dict) -> dict[str, tuple[float, float]]:
-    """{stock: (its beta to SPX, its correlation with it) over the last year}, from the daily closes the hub has. Read once per day."""
+def _links(st, data: dict, also: str | None = None) -> dict[str, tuple[float, float]]:
+    """{stock: (its beta to SPX, its correlation with it) over the last year}, from the daily closes the hub has. Read once per day.
+    `also`: a ticker he doesn't hold yet."""
     from trading_hub.core import clock
     from trading_hub.review import service as RS  # noqa: N812
     from trading_hub.review import store as review_store
     from trading_hub.story.service import _live_closes
-    day, names = clock.us_date().isoformat(), {t["underlying"] for part in stress.whole(data) for t in part} - {"SPX", "SPY", "XSP"}
+    day, names = clock.us_date().isoformat(), {t["underlying"] for part in stress.whole(data) for t in part} | ({also} if also else set()) - {"SPX", "SPY", "XSP"}
     kept = st.extras.get("stress_betas")
     if not kept or kept[0] != day:
         kept = st.extras["stress_betas"] = (day, {})
@@ -270,8 +271,21 @@ def get_limits() -> dict:
         return {**_missing(st), "config": cfg}
     grid = gap.gap_grid(data["trades"], _now(data), data.get("futures"), gap.RUT_BETA, data.get("smiles"))
     each = badday.rows(data["trades"], _now(data), data.get("smiles"), cfg["move"], limits.value_for(cfg["values"], "bad:A14"))
-    return {"status": "ok", "config": cfg, "each": each,
-            "accounts": limits.evaluate(data["trades"], data.get("margins"), grid, cfg["values"], cfg["move"], data.get("behind"), each), **_meta(st, data)}
+    spent, _free = budget.rows(data, limits.value_for(cfg["values"], "bad:A14"))
+    from trading_hub.api.stage import waiting_bad
+    return {"status": "ok", "config": cfg, "each": each, "budget": spent, "waiting": waiting_bad(st, data, sorted(limits.navs_usd(data.get("margins")))), "left_out": budget.left_out(data),
+            "accounts": limits.evaluate(data["trades"], data.get("margins"), grid, cfg["values"], cfg["move"], data.get("behind"), each, spent), **_meta(st, data)}
+
+
+@router.get("/budget")
+def get_budget() -> dict:
+    """C24: what every holding of every strategy loses when it goes badly, added up per account against one line."""
+    st, data = _inputs()
+    if not data:
+        return _missing(st)
+    from trading_hub.api.stage import waiting_bad
+    lm, navs = _limits_store(st), limits.navs_usd(data.get("margins"))
+    return {**budget.build(data, lm.current(_now())["values"], lm.trial_values(_now()), navs), "waiting": waiting_bad(st, data, sorted(navs)), **_meta(st, data)}
 
 
 @router.post("/limits/trial", dependencies=[Depends(security.require_token)])
