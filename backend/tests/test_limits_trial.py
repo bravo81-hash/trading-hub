@@ -61,6 +61,16 @@ def test_a_bare_short_put_counts_a_stock_20_percent_lower():
     assert usd == 2 * 100 * (20 - 3) and "20% under" in how
 
 
+def test_a_short_put_rolled_at_a_loss_or_below_its_strike_is_not_counted_at_nothing():
+    """BUG-162, seen on the real book: a put sold for 41.47 at 165 with the stock at 141.68 and 2,753 already lost showed $0."""
+    t = trade([(-1, 165, "P", 41.47)], underlying="XYZ", spot=141.68)
+    usd, how = badday.bad_result({**t, "one_pnl": -2_753.0})
+    assert usd == pytest.approx(3_772, abs=1) and "20% lower than now" in how
+    otm = trade([(-1, 100, "P", 3.0)], underlying="XYZ", spot=104.0)
+    assert badday.bad_result({**otm, "one_pnl": 500.0})[0] == 1_200 and badday.bad_result({**otm, "one_pnl": -500.0})[0] == 2_200
+    assert badday.bad_result({**otm, "realized_missing": True})[0] is None                             # not known is not nothing
+
+
 def test_an_unknown_entry_price_is_missing_and_a_bare_call_has_no_ceiling():
     assert badday.bad_result(trade([(1, 6900, "P", None)], "A14"))[0] is None
     r = badday.rows([trade([(-1, 7000, "C", 50.0)])], TUE, None, 5, None)[0]

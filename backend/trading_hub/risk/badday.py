@@ -4,7 +4,7 @@ Bhavik, 24 Dec: "I'm not happy about these limits as I didn't fully understand" 
 expiry, every trade at its worst price at once, which cannot all happen. These three can:
 - a bad result: what the strategy loses when it goes wrong. A14: a share of its margin he can set, measured on closed A14s.
   A card with a stop: the stop and 40% more, which is how far past its stop an A14 ends when it does badly. A bare short put:
-  the stock 20% under the strike. Anything else: all it can lose. All judgement but the first.
+  the stock 20% under the strike, or 20% lower than now once it is below the strike. Anything else: all it can lose. All judgement but the first.
 - a bad day and a crash: the trade repriced for an index move either way, volatility moving with it (`gap`, the model the
   stress limit already used), so trades that offset each other do so here too.
 Nothing here places an order.
@@ -22,7 +22,7 @@ from .limits import A14_BAD, id_worst, value_for
 from .plans import CARDS
 
 PAST_STOP = 1.4       # a bad exit against the stop it was meant to have: 28% on a 20% stop
-PUT_FALL = 0.20       # a stock this far under a bare short put's strike
+PUT_FALL = 0.20       # a stock this far under a bare short put's strike, or under its price once that is lower
 CRASH = 10.0          # % index move of the crash limit
 
 
@@ -46,8 +46,11 @@ def bad_result(t: dict, a14_share: float | None = None) -> tuple[float | None, s
         return (part, how) if most is None or part < most else (most, "all it can lose")
     if share is not None and most not in (None, float("inf")):     # not opened yet: ONE has no margin, and a butterfly's is what it can lose
         return share * most, f"{100 * share:g}% of what it can lose"
-    if (p := _bare_put(t)) and p.get("open_price") is not None:
-        return max(-p["qty"] * M.MULT * (PUT_FALL * p["strike"] - p["open_price"]), 0.0), f"the stock {100 * PUT_FALL:g}% under the strike"
+    if (p := _bare_put(t)) and most is not None:        # BUG-162: with what earlier legs of the trade already lost or made
+        low = M.ok(t.get("spot")) and t["spot"] < p["strike"]
+        at = (1 - PUT_FALL) * (t["spot"] if low else p["strike"])
+        lost = -p["qty"] * M.MULT * (p["strike"] - at - p["open_price"]) - (t.get("one_pnl") or 0.0)
+        return min(max(lost, 0.0), most), f"the stock {100 * PUT_FALL:g}% {'lower than now' if low else 'under the strike'}"
     return (None, "a leg has no entry price") if most is None else (most, "nothing caps its loss" if most == float("inf") else "all it can lose")
 
 
