@@ -1,7 +1,9 @@
 """Likely results of the whole book (C22) and the hedge finder on the same cases (C23)."""
 from __future__ import annotations
 
+import math
 from datetime import date, datetime, timedelta
+from types import SimpleNamespace as NS
 
 import numpy as np
 import pytest
@@ -9,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from trading_hub import state
 from trading_hub.app import app
-from trading_hub.core import calendar, clock
+from trading_hub.core import calendar, clock, pricing
 from trading_hub.risk import exposure, hedgefind, inputs, outcomes
 
 client = TestClient(app, base_url="http://localhost:8800")
@@ -252,3 +254,19 @@ def test_the_phone_has_the_risk_graph_of_today_and_in_a_month(found):
     k = found["risk_days"].index(30)
     assert x["risk_days"] == [0, 30] and x["accounts"]["MGN"]["risk"] == [found["accounts"]["MGN"]["risk"][i] for i in (0, k)]
     assert next(t for t in x["tools"] if t["id"] == "mes")["risk"][1] == next(t for t in found["tools"] if t["id"] == "mes")["risk"][k]
+
+
+def test_a_hedge_is_priced_from_the_forward_its_volatility_belongs_to():
+    """BUG-170, seen on the real book: from the index alone the puts came out 12 to 18% too dear and the calls 16 to 25% too cheap."""
+    carry = {e: 0.035 for e in SMILES["SPX"]}
+    d = data(trade("puts", [leg(-2, 6600)]), carry=carry)
+    c = NS(run=lambda b, full=False: np.zeros((1, len(b.trades))), move=np.zeros(1))
+    got, plain = ({t["id"]: t for t in hedgefind._tools(x, NOW, c, "2026-11-30")} for x in (d, {**d, "carry": {}}))
+    for tid in ("put", "far", "call", "crash"):
+        lg = got[tid]["legs"][0]
+        years = (calendar.expiry_datetime(date.fromisoformat(lg["expiry"]), am_settled=False) - NOW).total_seconds() / (365 * 86400)
+        want = pricing.bs_price(7000 * math.exp(0.035 * years), lg["strike"], years, 0, 0, lg["iv"], lg["right"])
+        assert lg["price"] == pytest.approx(want, abs=0.01), tid
+        assert (lg["price"] < plain[tid]["legs"][0]["price"]) == (lg["right"] == "P") and lg["iv"] == plain[tid]["legs"][0]["iv"]
+    a, b = exposure._put(d, 7000.0, NOW, "2026-11-30")[0], exposure._put({**d, "carry": {}}, 7000.0, NOW, "2026-11-30")[0]
+    assert a["cost"] < b["cost"] and a["iv"] == b["iv"]

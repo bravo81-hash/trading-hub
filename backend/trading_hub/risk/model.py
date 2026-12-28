@@ -11,7 +11,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from trading_hub.core import calendar as nyse
 from trading_hub.core import clock
-from trading_hub.core.pricing import bs_price
+from trading_hub.core.pricing import bs_price, implied_vol
 
 from . import volmove
 
@@ -78,6 +78,15 @@ def normalise(t: dict) -> dict:
         if out.get(k):
             out[k] = _aware(out[k]).isoformat()
     return out
+
+
+def index_vol(iv: float, spot: float, strike: float, right: str, years: float, carry: float | None) -> float:
+    """A volatility recorded against the forward, as the one that gives the same price from the index itself, which is how every trade here is priced
+    (no rates, no dividends). `carry`: feed.recorded_carry of its expiry; without one the volatility is used as it is."""
+    if not carry or years <= 0:
+        return iv
+    px = bs_price(spot * math.exp(carry * years), strike, years, 0.0, 0.0, iv, right)
+    return implied_vol(px, spot, strike, years, 0.0, 0.0, right) or iv
 
 
 def _etday(x: datetime) -> date:
