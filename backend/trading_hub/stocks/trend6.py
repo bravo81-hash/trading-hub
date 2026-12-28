@@ -4,7 +4,7 @@ At each month end hold a fund only where its return over the last 210 sessions b
 swings over 60 sessions, never over 100% in all; what is left stays in T-bills. Bought at the next open, held all month.
 A diversifier, not a money-maker: it made less than half of SPY, with a sixth of its worst fall. Advice only: nothing here builds an order.
 
-- Decided once a month on the last close of the month. In between the mix doesn't change, whatever prices do.
+- Decided once a month on the last close of the month, once it has settled (15 minutes). A bar saved before that is not a close. In between the mix doesn't change, whatever prices do.
 - Every fund and the T-bill rate are needed: with one missing there is no mix, never a mix without it.
 - What an account "should hold" is counted only on a price and an account reading of today.
 """
@@ -17,14 +17,17 @@ import pandas as pd
 
 from trading_hub.core import calendar as nyse
 from trading_hub.core import clock
+from trading_hub.core.bars import SETTLE
 
 from .bounce import _date, _f
-from .falling import MAX_BEHIND, accounts, book_of, finished
+from .dips import finished
+from .falling import MAX_BEHIND, accounts, book_of
 
 FUNDS = {"SPY": "US shares", "EFA": "Shares outside the US", "IEF": "7-10 year Treasuries", "TLT": "20-year Treasuries", "GLD": "Gold", "DBC": "Commodities"}
 BILL = "^IRX"                      # 13-week T-bill yield, %
 LOOK, SWING, TARGET, FEE = 210, 60, 0.20, 0.0015      # sessions, sessions, yearly swings of the sum of six, what a T-bill fund keeps
 MONTHS = 13
+BILL_OLD = 5                       # sessions a T-bill rate is carried forward (bond holidays), never longer
 CFG = {"fund_pct": 10.0}           # settings: stocks.trend_funds.fund_pct
 LIMITS = {"fund_pct": (0, 30)}
 # research/outside_bt: the rule on dividend-adjusted closes, 0.05% a trade, January 2007 to 24 December 2026, against holding SPY
@@ -55,12 +58,12 @@ def month_ends(last: date, n: int) -> list[date]:
     return out[::-1]
 
 
-def closes(get, now: datetime) -> tuple[pd.DataFrame | None, pd.Series | None, dict[str, str]]:
+def closes(get, now: datetime, read_at=None) -> tuple[pd.DataFrame | None, pd.Series | None, dict[str, str]]:
     """(the six funds' closes on days all have one, the T-bill rate on those days, {ticker: why it can't be used})."""
     got, why = {}, {}
     for t in (*FUNDS, BILL):
         df = get(t)
-        s = finished(None if df is None or "Close" not in df else df["Close"], now)
+        s = None if df is None or "Close" not in df or not len(df) else finished(df, now, read_at(t) if read_at else None)["Close"].astype(float)
         if s is None or not len(s):
             why[t] = "no daily bars"
             continue
@@ -70,7 +73,9 @@ def closes(get, now: datetime) -> tuple[pd.DataFrame | None, pd.Series | None, d
         return None, None, why
     px = pd.DataFrame({t: got[t] for t in FUNDS}).dropna()
     px = px[[nyse.is_trading_day(d.date()) for d in px.index]]
-    bill = got[BILL].reindex(px.index.union(got[BILL].index)).ffill().reindex(px.index)
+    bill = got[BILL].reindex(px.index.union(got[BILL].index)).ffill(limit=BILL_OLD).reindex(px.index)
+    if len(px) and pd.isna(bill.iloc[-1]):
+        return None, None, {BILL: "no reading from the last week"}
     return px, (bill / 100 - FEE).clip(lower=0), why
 
 
@@ -128,16 +133,16 @@ def account(acc: dict, positions: dict | None, now_mix: dict, prices: dict[str, 
     return out
 
 
-def build(get, risk: dict | None, positions: dict | None, *, cfg: dict | None = None, now: datetime | None = None, max_age: timedelta = timedelta(minutes=10)) -> dict:
-    """get(sym) -> daily bars (dividends in) or None."""
+def build(get, risk: dict | None, positions: dict | None, *, cfg: dict | None = None, now: datetime | None = None, max_age: timedelta = timedelta(minutes=10), read_at=None) -> dict:
+    """get(sym) -> daily bars (dividends in) or None. read_at(sym) -> when they were downloaded."""
     now, C = clock.now_et(now), cfg_of(cfg)
-    ends = month_ends(nyse.last_completed_session(now), MONTHS)
+    ends = month_ends(nyse.last_completed_session(now - timedelta(seconds=SETTLE)), MONTHS)
     decided, first = ends[-1], nyse.next_trading_day(ends[-1])
     upcoming = nyse.previous_trading_day(date(first.year + (first.month == 12), first.month % 12 + 1, 1))
     book = book_of(risk, positions, max_age, now)
     base = {"decided": decided.isoformat(), "trade_on": first.isoformat(), "next": upcoming.isoformat(), "cfg": C, "book": book, "test": TEST, "evidence": EVIDENCE,
             "rows": [], "cash_pct": None, "months": [], "accounts": []}
-    px, bill, why = closes(get, now)
+    px, bill, why = closes(get, now, read_at)
     if why:
         return {**base, "status": "missing", "why": f"{'; '.join(sorted({w for w in why.values()}))} for {', '.join('the T-bill rate' if t == BILL else t for t in why)}: press Refresh data"}
     m = mix(px, bill, decided)

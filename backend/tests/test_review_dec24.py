@@ -417,7 +417,7 @@ def test_a_ticket_on_its_way_counts_each_of_its_orders(con, monkeypatch):  # noq
     from trading_hub.api import stage
     st, tag = state.get(), "20270115"
     leg_ = lambda q, k, r, cost: ([{"expiry": tag, "strike": k, "right": r, "qty": q, "left": 1}], cost)  # noqa: E731
-    row = {"id": 7, "strategy": "x", "closing": False, "rolling": False, "legs": [], "cost": 0.0}
+    row = {"id": 7, "symbol": "NVDA", "strategy": "x", "closing": False, "rolling": False, "legs": [], "cost": 0.0}
     monkeypatch.setattr(st, "con", con)
     said = lambda *orders: (monkeypatch.setattr(tickets, "others", lambda *a, **k: [{**row, "orders": list(orders)}]), stage._waiting(st, {"trades": []}, "MGN")[0][2])[1]  # noqa: E731
     assert said(leg_(-1, 100, "P", -200.0), leg_(1, 95, "P", 100.0)) == pytest.approx(9800 + 100)       # the bought put may not fill

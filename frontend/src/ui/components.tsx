@@ -270,5 +270,5 @@ export function EnginePill({ e, style }: { e: Engine | null | undefined; style?:
     title={`${e.text ?? engineShort(e)}${e.label ? `\nFLY label: ${e.label}` : ""}\nThe FLY engine's own verdict (its size and state come from the session gates).`}>{engineShort(e)}</span>;
 }
 /** 13 Dec (sync audit #6): the snapshot's per-family VIX gate: pass | one_size_down | blocked | missing (never a pass). */
-export const GATE_LABEL: Record<string, string> = { pass: "pass", one_size_down: "1 size down", blocked: "blocked", missing: "missing" };
-export const GATE_TONE: Record<string, Tone> = { pass: "g", one_size_down: "a", blocked: "r", missing: "n" };
+export const GATE_LABEL: Record<string, string> = { pass: "pass", one_size_down: "1 size down", blocked: "blocked", missing: "missing", watch: "watch only" };
+export const GATE_TONE: Record<string, Tone> = { pass: "g", one_size_down: "a", blocked: "r", missing: "n", watch: "n" };

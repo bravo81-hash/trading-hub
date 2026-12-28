@@ -125,7 +125,8 @@ def headroom(trades: list[dict], ticket: dict | None, max_loss: float | None, na
     """What one lot of a new trade does to the three limits, for Send to Stage: [{key, name, limit, trial, base, lot, why}]. `base`
     and `lot` are the account's and one lot's P&L in % of NAV, a fall and a rise ([one] for the trade limit); the page adds as
     many lots as he types. A limit he has neither set nor is trying is left out. `why`: what isn't known, never a pass.
-    `budget`: what the account already has on the risk budget, {usd, unknown, free: shares left to cover a call} (risk/budget.py)."""
+    `budget`: what the account already has on the risk budget, {usd, unknown, free: shares left to cover a call, left: holdings
+    that aren't in it} (risk/budget.py). Its `lots`: how many lots the shares cover, None when that doesn't matter."""
     lims = {k: (value_for(vals, k, acct), value_for(trial, k, acct) if trial else None) for k in ("trade", "stress", "crash", *(["budget"] if budget else []))}
     if not any(x is not None for v in lims.values() for x in v):
         return []
@@ -142,11 +143,12 @@ def headroom(trades: list[dict], ticket: dict | None, max_loss: float | None, na
             how = "no price on every leg, so what it can lose isn't known"
         known = bad not in (None, float("inf")) and nav
         if budget:
-            from .budget import ticket_loss
+            from .budget import covered_lots, ticket_loss
             own = ticket_loss(ticket["legs"], bad, budget["free"]) if ticket else bad
-            gone = budget["unknown"]
-            why = ("this account's value has not been read" if not nav else f"{gone} holding{'s have' if gone > 1 else ' has'} no figure" if gone else how if own in (None, float("inf")) or budget["usd"] == float("inf") else None)
-            out.append({"key": "budget", "name": "every bad result at once", "base": None if why else [share(-budget["usd"])], "lot": None if why else [share(-own)], "how": None, "why": why})
+            gone, lots = budget["unknown"], covered_lots(ticket["legs"], budget["free"]) if ticket and bad == float("inf") != own else None
+            why = ("this account's value has not been read" if not nav else f"{gone} holding{'s have' if gone > 1 else ' has'} no figure" if gone
+                   else how if own in (None, float("inf")) else "a ticket on Stage or in TWS has no limit to its loss" if budget["usd"] == float("inf") else None)
+            out.append({"key": "budget", "name": "every bad result at once", "base": None if why else [share(-budget["usd"])], "lot": None if why else [share(-own)], "how": None, "why": why, "lots": lots, "left": budget.get("left", 0)})
         out.append({"key": "trade", "name": "a bad result", "base": [0.0], "lot": [share(-bad)] if known else None, "how": how,
                     "why": None if known else "this account's value has not been read" if not nav else how})
     if any(x is not None for k in ("stress", "crash") for x in lims[k]):

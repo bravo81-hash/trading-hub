@@ -12,7 +12,7 @@ const say = (r: Row, v: number | null, x: number | null) => (v == null ? "—" :
 const TIP: Record<Row["id"], string> = {
   now: "US$ of the S&P the whole book acts like, as a multiple of net value. The same figure as Book › Exposure & hedge.",
   down: "The same after the S&P has fallen 5%: short options get longer on the way down.",
-  margin: "The part of net value TWS holds as margin. What this order adds is an estimate for one lot, times your lots: TWS's preview has the real figure.",
+  margin: "Net value less what IBKR calls excess liquidity: the part that isn't spare. In the SMSF that is everything invested. What this order adds is an estimate for one lot, times your lots: TWS's preview has the real figure.",
 };
 
 export function ImpactStrip({ d, lots, open, setOpen }: { d: Impact; lots: number; open: boolean; setOpen: (b: boolean) => void }) {

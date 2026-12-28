@@ -7,7 +7,8 @@ spread. Nothing added them up. This does: what every holding loses when it goes 
 What a bad result is:
 - options: `badday.bad_result`, the figure of the limit for one trade. Short calls his shares cover have no loss of their own
 - one stock: 20% down. Index funds, bonds, gold and commodity or managed futures funds: 10% down
-- index shares and index futures are one position: a short MES takes away from long SPY, and from the other shares he holds long
+- index shares and index futures are one position: a short MES takes away from long SPY, and from the other stocks he holds long, but
+  never from bonds, gold, commodities or managed futures, which don't fall with the S&P
 All of it a judgement, not a measurement, and not a forecast: they rarely all go wrong together. A holding without a figure is
 counted as unknown, never as nothing. Nothing here places an order.
 """
@@ -24,11 +25,12 @@ SLEEVES = {"index": "Index options", "stock_options": "Stock options", "dips": "
 INDEX = {"SPX", "XSP", "RUT", "NDX"}
 INDEX_FUNDS = {"SPY": 1, "VOO": 1, "IVV": 1, "QQQ": 1, "IWM": 1, "SH": -1}      # SH moves against the index
 FUNDS = {"DBMF", "KMLM", "CTA", "EFA", "IEF", "TLT", "GLD", "DBC"}
+STOCK_FUNDS = {"EFA"}      # the ones of those that hold stocks
 CASH = {"BIL", "SGOV", "SHV", "TBIL", "USFR"}      # Treasury bills: nothing to lose that matters here
 STOCK_FALL, INDEX_FALL = 0.20, 0.10
 
 
-def _short_calls(legs: list[dict]) -> float:
+def short_calls(legs: list[dict]) -> float:
     """Contracts short beyond the calls held long."""
     return max(-sum(float(x["qty"]) for x in legs if x["right"] == "C"), 0.0)
 
@@ -48,6 +50,12 @@ def _sleeve(t: dict) -> str:
     return "index" if u in INDEX else "dips" if u in INDEX_FUNDS else "stock_options"
 
 
+def covered_lots(legs: list[dict], free_shares: float) -> int | None:
+    """How many lots of these legs his free shares cover; None when they leave no short call to cover."""
+    n = short_calls(legs)
+    return int((free_shares + 1e-6) // (MULT * n)) if n else None
+
+
 def _option(t: dict, share: float | None, free: dict) -> dict:
     """One trade's row. `free`: shares not yet covering another call, by (account, ticker); a covered call takes its own."""
     legs = [x for x in t["legs"] if not x.get("gone")]
@@ -56,7 +64,7 @@ def _option(t: dict, share: float | None, free: dict) -> dict:
         return {**row, "usd": None, "how": "a leg has no price"}
     usd, how = badday.bad_result({**t, "legs": legs}, share)
     if usd == math.inf:
-        key, need = (t.get("account"), t.get("underlying")), MULT * _short_calls(legs)
+        key, need = (t.get("account"), t.get("underlying")), MULT * short_calls(legs)
         if need <= free.get(key, 0.0) + 1e-6:
             free[key] -= need
             cash = (t.get("one_pnl") or 0.0) - sum(float(x["qty"]) * MULT * x["open_price"] for x in legs)
@@ -83,7 +91,8 @@ def rows(data: dict, share: float | None = None) -> tuple[list[dict], dict]:
         if h["kind"] == "FUT" or u in INDEX_FUNDS:
             net[h["account"]].append((h, h["usd"] * (1 if h["kind"] == "FUT" else INDEX_FUNDS[u])))
             continue
-        longs[h["account"]] += max(h["usd"], 0.0)
+        if u not in FUNDS or u in STOCK_FUNDS:
+            longs[h["account"]] += max(h["usd"], 0.0)
         fall = INDEX_FALL if u in FUNDS else STOCK_FALL
         out.append({**row, "sleeve": "funds" if u in FUNDS else "stocks", "usd": round(fall * abs(h["usd"])), "how": f"a {100 * fall:g}% {'fall' if h['usd'] > 0 else 'rise'}"})
     for a, xs in net.items():
@@ -94,7 +103,7 @@ def rows(data: dict, share: float | None = None) -> tuple[list[dict], dict]:
             out.append({**row, "sleeve": "dips", "usd": round(INDEX_FALL * usd), "how": f"the index {100 * INDEX_FALL:g}% down"})
         else:
             covers = min(-usd, longs[a])
-            out.append({**row, "sleeve": "hedges", "usd": round(INDEX_FALL * (-usd - 2 * covers)), "how": "a short that takes away from your long shares" if covers else f"the index {100 * INDEX_FALL:g}% up"})
+            out.append({**row, "sleeve": "hedges", "usd": round(INDEX_FALL * (-usd - 2 * covers)), "how": "a short that takes away from your long stocks" if covers else f"the index {100 * INDEX_FALL:g}% up"})
     for x in data.get("held_out") or []:
         if x.get("size"):
             out.append({"id": x["id"], "name": x["name"], "account": x["account"], "sleeve": "stocks", "usd": None, "how": x["why"]})
@@ -107,13 +116,18 @@ def used(items: list[dict], acct: str) -> dict:
     return {"usd": max(sum(r["usd"] for r in mine if r["usd"] is not None), 0), "unknown": sum(1 for r in mine if r["usd"] is None)}
 
 
+def left_out(data: dict) -> list[dict]:
+    """Holdings that are not in the sum and not among the unknown ones: bonds, and what isn't priced in US$."""
+    return [{k: x[k] for k in ("name", "account", "why")} for x in data.get("held_out") or [] if not x.get("size")]
+
+
 def build(data: dict, vals: dict, trial: dict | None, navs: dict) -> dict:
     """The page: every row, each account's line and value, and what isn't in it."""
     items, _free = rows(data, value_for(vals, "bad:A14"))
     names = sorted(set(navs) | {r["account"] for r in items})
     return {"status": "ok", "sleeves": [{"key": k, "label": v} for k, v in SLEEVES.items()], "rows": items,
             "accounts": [{"id": a, "nav": navs.get(a), "limit": value_for(vals, "budget", a), "trial": value_for(trial, "budget", a) if trial else None, **used(items, a)} for a in names],
-            "left_out": [{k: x[k] for k in ("name", "account", "why")} for x in data.get("held_out") or [] if not x.get("size")]}
+            "left_out": left_out(data)}
 
 
 def of_waiting(strategy: str, lost: float, orders: list[tuple[list[dict], float]]) -> float:
@@ -130,6 +144,6 @@ def ticket_loss(legs: list[dict], bad: float | None, free_shares: float) -> floa
     pos: dict = defaultdict(float)
     for x in legs:
         pos[(str(x["expiry"]), float(x["strike"]), x["right"])] += float(x["qty"])
-    if bad == math.inf and uncapped(pos) and MULT * _short_calls(legs) <= free_shares + 1e-6:
+    if bad == math.inf and uncapped(pos) and MULT * short_calls(legs) <= free_shares + 1e-6:
         return covered_loss(legs, -sum(float(x["qty"]) * MULT * x["open_price"] for x in legs))
     return bad

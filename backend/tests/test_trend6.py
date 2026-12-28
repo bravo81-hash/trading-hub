@@ -103,3 +103,19 @@ def test_settings_route_and_phone():
     d = payload.shape({"stocks/trend-funds": build()})["fund_trend"]
     assert d["rows"][0]["ticker"] == "SPY" and "evidence" not in d and "stocks/trend-funds" in payload.PATHS
     assert payload.shape({})["fund_trend"] is None or "missing" in str(payload.shape({})["fund_trend"])
+
+
+def test_a_month_end_counts_only_once_it_has_settled():
+    """Muse's review of PR 185: at 16:01 the last bar is not the close yet, and one saved at 15:59 never becomes it."""
+    end = {t: pd.concat([f, pd.DataFrame({"Close": [f["Close"].iloc[-1] * 1.01] * 5}, index=pd.DatetimeIndex(calendar.trading_days(date(2026, 12, 24), date(2026, 12, 31))))]) for t, f in FRAMES.items()}
+    at = lambda h, m: datetime(2026, 12, 31, h, m, tzinfo=clock.ET)  # noqa: E731
+    assert build(end, at(16, 1))["decided"] == "2026-11-30"
+    late = build(end, at(18, 0), read_at=lambda _t: at(15, 59))
+    assert late["decided"] == "2026-12-31" and late["status"] == "missing" and "stop at 2026-12-30" in late["why"]
+    assert build(end, at(18, 0), read_at=lambda _t: at(17, 0))["status"] == "ok"
+
+
+def test_a_t_bill_rate_is_carried_a_week_and_no_longer():
+    cut = lambda d: {**FRAMES, "^IRX": FRAMES["^IRX"][:d]}  # noqa: E731
+    assert build(cut("2026-12-18"))["status"] == "ok"
+    assert "last week for the T-bill rate" in build(cut("2026-12-10"))["why"]

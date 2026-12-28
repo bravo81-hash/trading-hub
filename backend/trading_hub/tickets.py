@@ -268,6 +268,12 @@ def mark_roll(settings: dict | None, account: str, symbol: str, combos: list[dic
             for c in combos]
 
 
+def _shares(positions: dict | None, account: str, symbol: str) -> float:
+    """Shares of `symbol` the account holds at IBKR, never below zero."""
+    return max(sum(float(lg.get("qty") or 0) for lg in (positions or {}).get("legs") or [] if lg.get("secType") == "STK" and str(lg.get("account") or "").upper() == account
+                   and str(lg.get("underlying") or "").upper().replace(" ", ".") == symbol), 0.0)
+
+
 def bare_calls(settings: dict | None, account: str, symbol: str, combos: list[dict], lots: int, positions: dict | None,
                others: list[dict] | None = None) -> tuple[str, str] | None:
     """(state, why) when a new ticket leaves short calls that neither the account's long calls nor its shares stand behind;
@@ -281,8 +287,7 @@ def bare_calls(settings: dict | None, account: str, symbol: str, combos: list[di
     chk = clash.position_check(positions, settings, account, symbol, True)
     if chk.status != "live":
         return "missing", f"{own:g} short call{'s' if own > 1 else ''} with nothing behind in this order, and IBKR positions have not been read"
-    shares = sum(float(lg.get("qty") or 0) for lg in (positions or {}).get("legs") or [] if lg.get("secType") == "STK" and str(lg.get("account") or "").upper() == account
-                 and str(lg.get("underlying") or "").upper().replace(" ", ".") == symbol)
+    shares = _shares(positions, account, symbol)
     before = _held_net(chk.held)
     for o in (o for o in others or [] if o["symbol"] == symbol):
         sent = _netted([{**lg, "qty": lg["left"] if lg["qty"] > 0 else -lg["left"]} for lg in o["legs"]])
@@ -296,7 +301,7 @@ def bare_calls(settings: dict | None, account: str, symbol: str, combos: list[di
     for net in alone:
         for k, q in net.items():
             after[k] = after.get(k, 0.0) + q
-    room = max(shares, 0.0) // 100
+    room = shares // 100
     was, extra = max(_bare(before, "C") - room, 0.0), max(_bare(after, "C") - room, 0.0)
     if extra <= was + 1e-9:
         return None
@@ -306,6 +311,38 @@ def bare_calls(settings: dict | None, account: str, symbol: str, combos: list[di
     if smsf.is_smsf(account) or behind:
         return "stop", text + (f". What {account} holds covers {own - n:g}" if behind else "")
     return "warn", text
+
+
+def close_problem(con, settings: dict | None, book: dict | None, account: str, symbol: str, combos: list[dict], lots: int, positions: dict | None,
+                  others: list[dict] | None = None, skip: int | None = None, now: datetime | None = None, index: bool = False) -> str | None:
+    """Why a close can't go in the SMSF: it sells the long leg that stands behind a short one he keeps, or None (BUG-161). A short call then
+    needs shares, a short put its cash. Each order is also looked at alone, as one can fill without the other. `others`: closing tickets on the way;
+    a long leg one of them sells is gone here too, a short one it buys back may still be there."""
+    if not smsf.is_smsf(account):
+        return None
+    chk = clash.position_check(positions, settings, account, symbol, True)
+    if chk.status != "live":        # nothing to compare with yet: `confirm` needs a live read
+        return None
+    before = _held_net(chk.held)
+    for o in (o for o in others or [] if o["closing"] and o["symbol"] == symbol):
+        for lg in o["legs"]:
+            if lg["qty"] < 0:
+                before[contract(lg)] = before.get(contract(lg), 0.0) - lg["left"]
+    room = _shares(positions, account, symbol) // 100
+    puts = lambda net: [{"right": "P", "expiry": e, "strike": k, "qty": q} for (_, e, r, k), q in net.items() if r == "P" and q]  # noqa: E731
+    for some in ([*([c] for c in combos), combos] if len(combos) > 1 else [combos]):
+        after = dict(before)
+        for k, q in _netted([lg for c in some for lg in c["legs"]]).items():
+            after[k] = after.get(k, 0.0) + q * lots
+        n = max(_bare(after, "C") - room, 0.0) - max(_bare(before, "C") - room, 0.0)
+        if n > 1e-9:
+            return f"this would leave {n:g} short call{'s' if n > 1 else ''} with no long call or shares behind: buy the short leg back in the same order, or before this one"
+        n = _bare(after, "P") - _bare(before, "P")
+        if n > 1e-9:
+            sent = _on_way(con, settings, account, (book or {}).get("as_of"), skip, False, now)
+            if why := cash.problem(account, cash.behind(book, account, puts(after), 1, sent, now, puts(before), index)):
+                return f"this would leave {n:g} short put{'s' if n > 1 else ''} with no long put behind: buy the short leg back in the same order, or before this one. {why}"
+    return None
 
 
 def roll_check(settings: dict | None, account: str, symbol: str, combos: list[dict], lots: int, positions: dict | None,
@@ -349,6 +386,9 @@ def others(con, settings: dict | None, account: str, since=None, skip: int | Non
     """The other tickets that can still trade in this account (ticket_claims), once those out of time are let go."""
     expire(con, settings, now)
     return ticket_claims.on_the_way(con, account, since, skip, new, now)
+
+
+_on_way = others        # the same, where a parameter is called `others`
 
 
 def roll_adds(legs: list[dict], freed: list[dict], cost: float) -> float:
@@ -496,6 +536,8 @@ def create(con, settings: dict, body: dict, now: datetime | None = None, positio
     smsf_check(settings, account, symbol, [{"legs": opened}] if rolling else combos, check, now)
     if bare_rules(source, account) and not closing and (why := cash.problem(account, cash_check(con, settings, book, account, opened, qty, now=now, freed=freed, index=source == "index"))):
         raise TicketError(why)
+    if closing and (why := close_problem(con, settings, book, account, symbol, combos, qty, positions, already, now=now, index=source == "index")):
+        raise TicketError(why)
     if bare_rules(source, account) and not (closing or rolling):
         _covered(con, settings, account, symbol, combos, qty, positions, None, now)
     if warning and not (closing or rolling):
@@ -615,6 +657,8 @@ def confirm(con, settings: dict, tid: int, typed: str, ticked: bool, now: dateti
     smsf_check(settings, t["account"], t["symbol"], [{"legs": opened}] if rolling else t["combos"], check, now)   # the rules may have changed since it was made
     if bare_rules(t["source"], t["account"]) and not t["closing"] and (why := cash.problem(t["account"], cash_check(
             con, settings, book, t["account"], opened, t["quantity"], tid, now, freed, t["source"] == "index"))):
+        raise TicketError(why)
+    if t["closing"] and (why := close_problem(con, settings, book, t["account"], t["symbol"], t["combos"], t["quantity"], positions, already, tid, now, t["source"] == "index")):
         raise TicketError(why)
     if bare_rules(t["source"], t["account"]) and not (t["closing"] or rolling):
         _covered(con, settings, t["account"], t["symbol"], t["combos"], t["quantity"], positions, tid, now)

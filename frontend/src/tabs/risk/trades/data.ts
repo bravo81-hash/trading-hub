@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { getJSON } from "../../../ui/api";
 import type { FreshState } from "../../../ui/components";
 import type { RiskResponse, Totals } from "../types";
-import type { BRow } from "./budgetSum";
+import type { BRow, LeftOut, Waiting } from "./budgetSum";
 import type { Each, Value } from "./limitRules";
 
 export type Meta = { status: "ok" | "missing"; why?: string; freshness: FreshState; as_of: string | null; source: string | null; demo: boolean; model: true; unmatched_legs?: number; unmapped_one_accounts?: string[]; unclassified_trades?: number };
@@ -60,7 +60,7 @@ export type A14 = { ids: Record<string, number>; cap: number; lim: number | null
 export type LimitAcct = { label: string; checked: boolean; reason: string | null; left_out?: string | null; unchecked_reasons: string[]; nav_usd: number | null; a14: A14 | null; stress: { move: number; down: number | null; up: number | null; pct: number | null; limit: number | null; ten: (number | null)[]; mode: string; strike_pct: number | null; guessed?: number }; crash: { down: number | null; up: number | null; pct: number | null; limit: number | null }; one: { limit: number | null; largest: number | null; name: string | null; over: { id: string; name: string; pct: number }[]; unknown: number }; tightest: { what: string; pct: number; limit: number } | null; cap: number | null; caps: Cap[]; over: boolean; alerts: string[] };
 export type LimitChange = { id: number; made: string; key: string; old: number | null; new: number | null; effective: string };
 export type LimitsConfig = { values: Record<string, Value>; trial: { made: string; values: Record<string, number | null> } | null; pending: LimitChange[]; log: LimitChange[]; names: Record<string, string>; strategies: string[]; move: number; today: string };
-export type LimitsResp = Meta & { config: LimitsConfig; accounts?: LimitAcct[]; each?: Each[]; budget?: BRow[] };
+export type LimitsResp = Meta & { config: LimitsConfig; accounts?: LimitAcct[]; each?: Each[]; budget?: BRow[]; waiting?: Waiting[]; left_out?: LeftOut[] };
 
 export const ok = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
 

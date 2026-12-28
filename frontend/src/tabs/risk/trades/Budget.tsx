@@ -5,7 +5,7 @@ import { Panel, Pill, Tag, type Tone } from "../../../ui/components";
 import { num, pct } from "../../../ui/fmt";
 import { go } from "../../../ui/route";
 import { useHub } from "../../../shell/context";
-import { sayStand, slices, stand, type BAcct, type Budget, type Stand } from "./budgetSum";
+import { sayStand, slices, stand, withWaiting, type BAcct, type Budget, type Stand } from "./budgetSum";
 import { Head, State, usePaged } from "./common";
 import { useRisk, type Meta } from "./data";
 
@@ -44,10 +44,11 @@ export default function BudgetView() {
 }
 
 function Bar({ d, a, on, pick }: { d: Budget; a: BAcct; on: boolean; pick: () => void }) {
-  const ss = slices(d, a), used = a.nav ? (100 * a.usd) / a.nav : null, gross = ss.reduce((t, s) => t + Math.max(s.pct ?? 0, 0), 0), top = Math.max(gross, a.limit ?? 0, a.trial ?? 0, 1) * 1.1, st = stand(a);
+  const ss = slices(d, a), used = a.nav ? (100 * a.usd) / a.nav : null, gross = ss.reduce((t, s) => t + Math.max(s.pct ?? 0, 0), 0), top = Math.max(gross, a.limit ?? 0, a.trial ?? 0, 1) * 1.1, st = stand(a), next = withWaiting(d.waiting, a.id, used, a.nav, a.limit);
   return (
     <button className={on ? "on" : ""} onClick={pick} aria-pressed={on}>
       <span className="bg-n"><b>{a.id}</b><strong className={`num ${st === "over" ? "dn" : ""}`}>{used == null ? "—" : `${a.unknown ? "at least " : ""}${num(used, 1)}%`}</strong><span className="muted num">of the account, {usd(a.usd)}</span><Pill tone={TONE[st]}>{sayStand(a)}</Pill></span>
+      {next && <span className={`num ${next.over ? "wa" : "muted"}`} title="Tickets on Stage or in TWS that haven't filled. The bar is what you hold.">{next.text}</span>}
       <span className="bg-b">{ss.filter((s) => (s.pct ?? 0) > 0).map((s) => <i key={s.key} title={`${s.label}: ${pct(s.pct)}`} style={{ width: `${(100 * s.pct!) / top}%`, background: `var(${HUE[s.key]})` }} />)}
         {a.limit != null && <u style={{ left: `${(100 * a.limit) / top}%` }}><em className="num">{num(a.limit, Number.isInteger(a.limit) ? 0 : 1)}%</em></u>}
         {a.trial != null && a.trial !== a.limit && <u className="try" title="The value you are trying on the Limits page" style={{ left: `${(100 * a.trial) / top}%` }} />}</span>

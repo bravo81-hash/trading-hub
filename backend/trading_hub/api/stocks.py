@@ -685,11 +685,16 @@ def get_falling() -> dict:
 def get_trend_funds() -> dict:
     """G33: the six-fund monthly trend rule: this month's mix, the last thirteen, and what a slice would hold in each account. Advice only."""
     from trading_hub.core import freshness
-    from trading_hub.index.service import store_of
     from trading_hub.stocks import trend6
     st, S, _pos, _box = _ctx()
     age = getattr(freshness.sources().get("ibkr_risk"), "max_age", None) or timedelta(minutes=10)
-    return SV.jsonable(trend6.build(_macro_getter(S, store_of(st)), st.extras.get("risk"), st.extras.get("positions"), cfg=S.get("trend_funds"), max_age=age))
+    marks = D.fetch_marks(S, "yfinance")
+
+    def read_at(t: str):
+        at = D.fetched_at(S, "yfinance", t, marks)
+        return datetime.fromtimestamp(at, UTC) if at else None
+    # Yahoo's bars only: they have the dividends in. TWS's and the store's don't, and a bond fund without its 3-4% a year reads as falling.
+    return SV.jsonable(trend6.build(lambda t: D.read_cache(S, "yfinance", t), st.extras.get("risk"), st.extras.get("positions"), cfg=S.get("trend_funds"), max_age=age, read_at=read_at))
 
 
 # ------------------------------------------------------------------ leaders (docs/research/MULTIBAGGERS.md)

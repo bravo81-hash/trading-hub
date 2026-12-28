@@ -116,6 +116,12 @@ def rows(st, body: dict, prices: dict, warning: dict | None, money: dict | None)
         out.append(_roll(s, account, symbol, combos, held, tickets.lots_of(body), others) if rolling else _clash(s, account, symbol, combos, held, closing, tickets.lots_of(body), others))
     except tickets.TicketError as e:
         out.append(_line("clash", "You hold it" if closing or rolling else "Clash with open trades", STOP, str(e)))
+    if closing:
+        from trading_hub.risk import inputs
+        with st.lock:
+            why = tickets.close_problem(st.con, s, inputs.current(st), account, symbol, combos, tickets.lots_of(body), held, others, index=source == "index")
+        if why:
+            out.append(_line("bare", "What it leaves", STOP, why))
     if tickets.bare_rules(source, account) and not (closing or rolling):
         with st.lock:
             sent = tickets.others(st.con, s, account, (held or {}).get("captured_at"), new=False)

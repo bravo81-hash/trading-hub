@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { curves, marginLine, notes, rows, type Impact, type View } from "../src/tabs/index/bookImpact.ts";
-import { sayStand, slices, stand, type BAcct, type Budget } from "../src/tabs/risk/trades/budgetSum.ts";
+import { sayStand, slices, stand, withWaiting, type BAcct, type Budget } from "../src/tabs/risk/trades/budgetSum.ts";
+import { fitLine } from "../src/tabs/index/stage.ts";
 import { using, type Each } from "../src/tabs/risk/trades/limitRules.ts";
 import { headline, heldIn, months, step, type TrendFunds } from "../src/tabs/stocks/trendwords.ts";
 
@@ -56,4 +57,32 @@ test("the fund trend says the month it is held in", () => {
   const s = months(t, (x) => x).series as { name: string; data: number[] }[];
   assert.deepEqual([s.length, s[6].name, s[6].data[0]], [7, "T-bills", 60]);
   assert.deepEqual([step({ want: 10, have: 0 }), step({ want: 10, have: 30 }), step({ want: 100, have: 98 })], ["buy", "over", "ok"]);
+});
+
+test("shares cover only so many calls", () => {
+  const c = { ...d, margin: { usd: 0, how: "your shares cover it", why: null, lots: 1 } };
+  assert.equal(rows(c, v, 1)[2].after, 40_000);
+  assert.equal(rows(c, v, 5)[2].after, null);
+  assert.equal(marginLine(c, 1), null);
+  assert.match(marginLine(c, 5)!.text, /cover 1 lot,/);
+  const fit = [{ key: "budget", name: "every bad result at once", limit: 25, trial: null, base: [-1], lot: [0], how: null, why: null, lots: 2 }];
+  assert.match(fitLine(fit, 1)!.text, /2 lots fit\./);
+  assert.equal(fitLine(fit, 3)!.state, "missing");
+  assert.match(fitLine([{ ...fit[0], left: 1 }], 1)!.text, /1 holding isn't counted/);
+});
+
+test("tickets on the way are counted before the margin is called enough", () => {
+  assert.equal(marginLine({ ...d, waiting: [4], waiting_usd: 56_000 }, 1)!.text.startsWith("with #4 on the way it takes more"), true);
+  assert.equal(marginLine({ ...d, waiting: [4], waiting_usd: 55_000 }, 1), null);
+  assert.match(notes({ ...d, orders: 2 }, v)[0], /all 2 orders filled/);
+  assert.equal(rows(d, { ...v, smsf: true }, 1)[2].label, "Cash tied up");
+  const w = [{ id: 7, account: "MGN", usd: 10_000 }];
+  assert.deepEqual(withWaiting(w, "MGN", 20, 100_000, 25), { over: true, text: "with #7 on the way: 30.0%, over your 25%" });
+  assert.equal(withWaiting(w, "SMSF", 20, 100_000, 25), null);
+  assert.equal(withWaiting([{ ...w[0], usd: null }], "MGN", 20, 100_000, 25)!.over, true);
+});
+
+test("an A14 whose calls his shares cover keeps the hub's own figure", () => {
+  const each = [{ id: "1", account: "MGN", strategy: "A14", margin: 10_000, bad: 2800, worst: 9000 }] as Each[];
+  assert.equal(using("budget", each, "MGN", 100_000, 28, [row("1", "index", 0, "your shares cover the short calls")]).pct, 0);
 });

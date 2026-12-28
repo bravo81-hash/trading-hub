@@ -600,7 +600,8 @@ def _limits(raw):
     return {**pick(c, "values", "move"), "trial": (c.get("trial") or {}).get("values"), "pending": [pick(p, "key", "new", "effective") for p in c.get("pending") or []],
             "accounts": [pick(a, "label", "checked", "reason", "left_out", "nav_usd", "alerts") for a in x.get("accounts") or []],
             "each": [pick(e, "id", "name", "account", "underlying", "strategy", "margin", "bad", "bad_how", "open_ended", "worst", "moves", "guessed") for e in x.get("each") or []],
-            "budget": [pick(e, "id", "name", "account", "sleeve", "usd", "how") for e in x.get("budget") or []]}
+            "budget": [pick(e, "id", "name", "account", "sleeve", "usd", "how") for e in x.get("budget") or []],
+            "waiting": [pick(e, "id", "account", "usd") for e in x.get("waiting") or []], "left_out": [pick(e, "name", "account", "why") for e in x.get("left_out") or []]}
 
 
 SECTIONS = {"own_alerts": _own_alerts, "outcomes": _outcomes, "hedges": _hedges, "closing": _closing, "stress": _stress, "exposure": _exposure, "limits": _limits, "hub": _hub, "freshness": _freshness, "pnl": _pnl, "risk": _risk, "book": _book, "capital": _capital,

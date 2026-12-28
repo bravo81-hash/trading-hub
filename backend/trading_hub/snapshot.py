@@ -326,7 +326,7 @@ def gate_summary(snap: Snapshot, fams: list[dict] | None = None) -> dict:
             "vix9d": v.get("vix9d"), "src": v.get("src"), "asof": v.get("asof"),
             "limits": {"term": B.TS_MAX, "term_hard": B.TS_HARD, "front": B.FRONT_MAX},
             "ts": g(gs.get("ts")), "soft": g(gs.get("soft")), "front_gate": g(gs.get("front")), "scare": g(gs.get("scare")),
-            "families": [{"family": f.get("family"), "label": f.get("label"), "gate": family_gate(f.get("family"), gs),
+            "families": [{"family": f.get("family"), "label": f.get("label"), "gate": "watch" if f.get("watch") else family_gate(f.get("family"), gs),
                           "size": f.get("size"), "state": f.get("state"), "why": f.get("why"), "flips": f.get("flips"), "warn": f.get("warn"),
                           "engine": f.get("engine")} for f in (fams if fams is not None else snap.families) or []]}
 

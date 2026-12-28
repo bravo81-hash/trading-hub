@@ -77,7 +77,7 @@ export function using(key: string, all: Each[], acct: string, nav: Num, share: n
   const sorted = (xs: Part[]) => xs.sort((a, b) => b.pct - a.pct);
   if (key === "budget") {      // everything held, not only trades; an A14 follows the share he is typing
     const by = new Map(mine.filter((t) => t.strategy === "A14").map((t) => [t.id, t])), rows = held.filter((r) => r.account === acct);
-    const cost = (r: BRow) => { const t = by.get(r.id); return r.usd == null || !t || r.how === "all it can lose" ? r.usd : badOf(t, share); };
+    const cost = (r: BRow) => { const t = by.get(r.id); return r.usd != null && t && r.how.endsWith("% of its margin") ? badOf(t, share) : r.usd; };      // shares that cover its calls, or all it can lose: the hub's own figure
     const parts = sorted(rows.flatMap((r) => { const b = cost(r); return b == null ? [] : [{ id: r.id, name: r.name, pct: share_(b), how: r.how }]; }));
     return { pct: parts.length ? Math.max(0, parts.reduce((s, p) => s + p.pct, 0)) : rows.length ? null : 0, parts, short: rows.length - parts.length };
   }

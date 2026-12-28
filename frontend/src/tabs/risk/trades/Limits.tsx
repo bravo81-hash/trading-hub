@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { postJSON } from "../../../ui/api";
 import { Banner, Column, Info, Panel, Pill, RuleId, Table, Tile, Tone, V } from "../../../ui/components";
 import { day, money, num, pct, pnl, signClass, timeET } from "../../../ui/fmt";
-import type { BRow } from "./budgetSum";
+import { withWaiting, type BRow, type LeftOut, type Waiting } from "./budgetSum";
 import { useHub } from "../../../shell/context";
 import { Head, ITabs, State, grid, usePaged } from "./common";
 import { Cap, LimitAcct, LimitChange, LimitsConfig, LimitsResp, useRisk } from "./data";
@@ -36,7 +36,7 @@ export default function LimitsView() {
         </>}
         {view !== "log" && unchecked.length > 0 && <Banner tone="a" title={`Can't check ${unchecked.map((a) => a.label).join(", ")}`}>{unchecked.map((a) => `${a.label}: ${a.reason}`).join(" · ")}. Missing is not a pass.</Banner>}
       </Panel>
-      {view === "try" && data?.config && all && all.length > 0 && <Try cfg={data.config} accts={all} each={data.each ?? []} held={data.budget ?? []} move={data.config.move} onKept={reload} />}
+      {view === "try" && data?.config && all && all.length > 0 && <Try cfg={data.config} accts={all} each={data.each ?? []} held={data.budget ?? []} waiting={data.waiting ?? []} out={data.left_out ?? []} move={data.config.move} onKept={reload} />}
       {view === "check" && accts && <div style={grid(`repeat(${Math.max(1, accts.length)}, minmax(0, 1fr))`)}>{accts.map((a) => <Account key={a.label} a={a} narrow={accts.length > 1} />)}</div>}
       {view === "log" && data?.config && <Log cfg={data.config} />}
     </>
@@ -47,7 +47,7 @@ const said = (r: Row, v: number | null | undefined) => (v == null ? null : r.uni
 const name = (r: Row, move: number) => (r.key === "stress" ? `A bad day: ${num(move, 0)}% either way` : r.label);
 
 /** The table he types in, and what the picked limit is made of. Values being tried are saved as he goes and judge nothing. */
-function Try({ cfg, accts, each, held, move, onKept }: { cfg: LimitsConfig; accts: LimitAcct[]; each: Each[]; held: BRow[]; move: number; onKept: () => void }) {
+function Try({ cfg, accts, each, held, waiting, out, move, onKept }: { cfg: LimitsConfig; accts: LimitAcct[]; each: Each[]; held: BRow[]; waiting: Waiting[]; out: LeftOut[]; move: number; onKept: () => void }) {
   const labels = accts.map((a) => a.label), nav = Object.fromEntries(accts.map((a) => [a.label, a.nav_usd]));
   const [draft, setDraft] = useState<Draft>(cfg.trial?.values ?? {});
   const [at, setAt] = useState<{ row: Row; acct: string }>({ row: MAIN[0], acct: labels[0] });
@@ -98,7 +98,7 @@ function Try({ cfg, accts, each, held, move, onKept }: { cfg: LimitsConfig; acct
           {msg && <span className={msg.tone === "r" ? "dn" : "up"} role="status">{msg.text}</span>}
         </div>
       </Panel>
-      <Made r={at.row} acct={at.acct} accts={labels} pickAcct={(a) => setAt({ row: at.row, acct: a })} u={use(at.row, at.acct)} limit={trying(cfg.values, draft, at.row, at.acct)} kept={valueOf(cfg.values, at.row.key, at.acct)} nav={nav[at.acct]} move={move} share={share} />
+      <Made r={at.row} acct={at.acct} accts={labels} pickAcct={(a) => setAt({ row: at.row, acct: a })} u={use(at.row, at.acct)} limit={trying(cfg.values, draft, at.row, at.acct)} kept={valueOf(cfg.values, at.row.key, at.acct)} nav={nav[at.acct]} waiting={waiting} out={out.filter((x) => x.account === at.acct)} move={move} share={share} />
     </div>
   );
 }
@@ -125,13 +125,14 @@ function Cell({ r, acct, cfg, draft, use, on, span, pick, set }: { r: Row; acct:
 }
 
 /** What the picked limit is made of: one bar per open trade, and the limit as a line. */
-function Made({ r, acct, accts, pickAcct, u, limit, kept, nav, move, share }: { r: Row; acct: string; accts: string[]; pickAcct: (a: string) => void; u: Use; limit: number | null; kept: number | null; nav: number | null; move: number; share: number }) {
+function Made({ r, acct, accts, pickAcct, u, limit, kept, nav, waiting, out, move, share }: { waiting: Waiting[]; out: LeftOut[]; r: Row; acct: string; accts: string[]; pickAcct: (a: string) => void; u: Use; limit: number | null; kept: number | null; nav: number | null; move: number; share: number }) {
   const lim = limit ?? (r.key === "ids:A14" ? 4 : null), s = stands(u, lim), sums = r.key === "stress" || r.key === "crash" || r.key === "budget" || r.key.startsWith("cap:"), ids = r.unit === "ids";
   const top = u.parts[0], more = top ? moreLike(r.key, u, top, lim) : null;
   const max = Math.max(...u.parts.map((p) => Math.abs(p.pct)), sums ? 0 : lim ?? 0, 0.01), neg = u.parts.some((p) => p.pct < 0);
   const [rows, pager] = usePaged(u.parts, 11);
   const usd = (p: number) => (nav ? `$${Math.round((p * nav) / 100).toLocaleString("en-US")}` : null);
   const head = r.key === "stress" ? `A ${num(move, 0)}% ${u.side ?? "move"} in a day` : r.key === "crash" ? `A 10% ${u.side === "rise" ? "jump" : "crash"}` : r.key === "budget" ? "Every bad result at once" : r.key === "trade" ? "Your largest trade, if it goes badly," : r.key === "id:A14" ? "Your largest A14, at its worst," : r.key === "cap:total" ? "Every trade at its own worst price" : "Every one at its own worst price";
+  const next = r.key === "budget" ? withWaiting(waiting, acct, u.pct, nav, lim) : null;
   const verdict = u.none ? "One of them has no ceiling, so it is over any limit." : u.pct == null ? "Not known: an open trade or the account's value has no figure."
     : lim == null ? "This limit is off." : s === "over" ? `Over your ${said(r, lim)} by ${said(r, Math.round((u.pct - lim) * 10) / 10)}.` : s === "unknown" ? (u.guessed ? `An estimate: ${u.guessed} leg${u.guessed > 1 ? "s have" : " has"} no live volatility, so it is called neither inside nor over ${said(r, lim)}.` : "Can't be called inside: a trade has no price.") : `Inside your ${said(r, lim)}, with ${said(r, Math.round((lim - u.pct) * 10) / 10)} left.`;
   if (r.key === "bad:A14") return <Panel title={r.label} className="lm-made"><p>When an A14 goes badly it loses about <b className="num">{num(share, 0)}%</b> of its margin. The first limit uses that share for every A14.</p><p className="muted">Your stop is 20%, but a bad one ends past it. 28% is how a bad one of your closed A14s ended. Type more to be stricter.</p></Panel>;
@@ -152,6 +153,8 @@ function Made({ r, acct, accts, pickAcct, u, limit, kept, nav, move, share }: { 
       <div className="lm-foot muted">
         {pager}
         {neg && <span>{r.key === "budget" ? "Green ones offset the others." : "Green trades gain on that day and offset the others."}</span>}
+        {next && <span className={next.over ? "wa" : ""}>Held only; {next.text}.</span>}
+        {r.key === "budget" && out.length > 0 && <span className="wa" title={out.map((x) => `${x.name}: ${x.why}`).join("\n")}>{out.length} not counted.</span>}
         {u.short > 0 && <span className="wa">{u.short} trade{u.short > 1 ? "s" : ""} left out: no figure.</span>}
         {more != null && <span>{more > 0 ? <>Room for <b>{more}</b> more like {top.name}.</> : <>No room for another like {top.name}.</>}</span>}
         {limit !== kept && <span>In force: {said(r, kept) ?? "off"}.</span>}

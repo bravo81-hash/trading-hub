@@ -207,6 +207,6 @@
     worst_time: Below the 200-day, or when the dip is the start of a trend break (2011, 2018, 2022 losses came from this).
   verdict: differs
   differences:
-    - Entry. The loose rule doubles the trades but drops the profit factor from 2.85 to 2.0 on the same spread; the hub shows it as "loose only", for reference. Gemini's other filters (daily or weekly Supertrend, price above the 50-day, 8/21 EMA, golden cross) all tested worse; the hub's rising 50-day filter is the one that helped.
+    - Entry. The loose rule doubles the trades but drops the profit factor from 2.85 to 2.0 on the same spread; so the hub leaves it out (28 Dec 2026). Gemini's other filters (daily or weekly Supertrend, price above the 50-day, 8/21 EMA, golden cross) all tested worse; the hub's rising 50-day filter is the one that helped.
     - Structure. Gemini's 45 DTE put credit spread won 84% of the time but made only +1.2% a trade (PF 1.47 at 0.20 delta); the call debit spread made +12% (PF 2.2) on the same signals, +14% (PF 2.85) with the 50-day filter.
     - Exit. The playbook holds for 50% of the credit or 21 DTE; the hub exits on the bounce (RSI(2) above 70) or after 10 days. A close above the 5-day average exit tested worse (PF 2.84 to 2.38).

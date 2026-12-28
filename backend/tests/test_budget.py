@@ -98,7 +98,7 @@ FLY = [{"qty": q, "strike": k, "right": "P", "expiry": "2027-01-15"} for q, k in
 def test_before_is_the_exposure_page_and_one_lot_adds_to_it():
     d = data(trade("puts", [leg(-2, 6600)]), trade("s", [leg(-1, 6500)], account="SMSF"), held=[held("SPY", 20, 700.0)])
     t = badday.of_ticket(body(FLY), [110.0, 80.0, 40.0], 7000.0, NOW)
-    r = impact.build(d, NOW, {}, t, "MGN", {"usd": 1, "how": "", "why": None}, [7])
+    r = impact.build(d, NOW, {}, t, "MGN", {"usd": 1, "how": "", "why": None}, [(7, 400.0), (8, None)])
     e = exposure.build(d, NOW)
     mgn, both = r["views"]
     assert mgn["id"] == "MGN" and mgn["nav"] == 100_000 and mgn["excess"] == 50_000 and both["id"] == "All" and both["excess"] == 70_000
@@ -107,21 +107,71 @@ def test_before_is_the_exposure_page_and_one_lot_adds_to_it():
     after = exposure.build(data(*d["trades"], {**trade("new", []), "legs": t["legs"]}, held=d["held"]), NOW)
     j = r["moves"].index(-5)
     assert both["slope"][j] + r["lot"]["slope"][j] == pytest.approx(sum(i["slope"][j] for i in after["items"]), abs=.5)
-    assert r["waiting"] == [7]
+    assert r["waiting"] == [7, 8] and r["waiting_usd"] == 400 and r["orders"] == 1
+
+
+def lot(*orders, spot=100.0):
+    legs = [[{"qty": q, "strike": float(k), "right": r, "expiry": "2027-01-15", "open_price": px} for q, k, r, px in o] for o in orders]
+    return {"legs": sum(legs, []), "orders": [{"legs": x} for x in legs]}
+
+
+def margin(t, acct="MGN", free=0.0, order="open", und="NVDA", spot=100.0):
+    return impact.margin_of(t, acct, und, spot, free, order)
+
+
+PUT90, PUT80, CALL110 = (-1, 90, "P", 1.0), (-1, 80, "P", .5), (-1, 110, "C", 2.0)
 
 
 def test_margin_is_an_estimate_and_says_when_it_is_not_known():
-    put = [{"qty": -1, "strike": 90.0, "right": "P", "open_price": 1.0}]
-    m = lambda legs, worst, acct="MGN", covered=False, order="open", und="NVDA", spot=100.0: impact.margin_of(legs, worst, acct, und, spot, covered, order)  # noqa: E731
-    assert m(put, 8900.0)["usd"] == 1000 and m(put, 8900.0, "SMSF")["usd"] == 8900                         # 20% of 100 less the 10 it is out of the money
-    assert m(put * 2, 1234.4)["usd"] == 1234
-    assert m(put * 2, math.inf)["usd"] is None and m(put * 2, math.inf, covered=True)["usd"] == 0
-    assert m(put, None)["why"] and m(put, 1.0, order="close")["usd"] is None and m(put, 1.0, spot=None)["usd"] is None
+    assert margin(lot([PUT90]))["usd"] == 1000 and margin(lot([PUT90]), "SMSF")["usd"] == 8900                 # 20% of 100 less the 10 it is out of the money
+    assert margin(lot([(1, 100, "P", 5.0), PUT90]))["usd"] == 400                                              # a spread: what it costs
+    assert margin(lot([(-1, 100, "P", 5.0), (1, 90, "P", 1.0)]))["usd"] == 600
+    assert margin(lot([CALL110]))["usd"] is None and margin(None)["why"]
+    assert margin(lot([PUT90]), order="close")["usd"] is None and margin(lot([PUT90]), spot=None)["usd"] is None
+
+
+def test_shares_stand_behind_calls_and_never_behind_a_put():
+    """Muse's review of PR 185: a covered call sold with a bare put showed no margin at all."""
+    both = margin(lot([CALL110, PUT90]), free=100)
+    assert both["usd"] == 1000 and both["lots"] == 1
+    assert margin(lot([CALL110, PUT90]), "SMSF", free=100)["usd"] == 8700                                      # the strike less both credits
+    one = margin(lot([CALL110]), free=250)
+    assert one["usd"] == 0 and one["lots"] == 2                                                                # Gemini's: the shares cover two lots, not fifty
+    assert margin(lot([CALL110], [CALL110]), free=100)["usd"] is None                                          # two orders can't use the same shares
+
+
+def test_each_order_has_its_own_margin():
+    assert margin(lot([PUT90], [PUT80]))["usd"] == 1800
+    assert margin(lot([PUT90], [(1, 95, "C", 3.0), CALL110]))["usd"] == 1100
+
+
+def test_a_ticket_on_the_way_takes_its_margin_and_its_shares():
+    legs = lambda *xs: [{"qty": q, "left": abs(q), "strike": k, "right": r, "expiry": "20270115"} for q, k, r in xs]  # noqa: E731
+    assert impact.of_waiting([(legs((-1, 90, "P")), -100.0)], "MGN", "NVDA", 100.0, 0.0) == (1000, 0.0)
+    assert impact.of_waiting([(legs((-1, 110, "C")), -200.0)], "MGN", "NVDA", 100.0, 100.0) == (0, 100.0)
+    assert impact.of_waiting([(legs((-1, 110, "C")), -200.0)], "MGN", "NVDA", 100.0, 0.0)[0] is None
+
+
+def test_a_short_future_does_not_hedge_bonds_or_gold():
+    mes, tlt, gld = held("MES", -2, 7000.0, kind="FUT", mult=5), held("TLT", 1000, 100.0), held("GLD", 300, 300.0)
+    r = by(data(held=[tlt, gld, mes]))["index:MGN"]
+    assert r["usd"] == 7000 and "up" in r["how"]                                                               # a bet of its own
+    assert by(data(held=[tlt, held("EFA", 1000, 100.0), mes]))["index:MGN"]["usd"] == -7000
+
+
+def test_waiting_calls_take_their_shares_first(monkeypatch):
+    from trading_hub.api import stage
+    call = {"id": 4, "symbol": "NVDA", "strategy": None, "rolling": False, "closing": False, "open": True, "cost": -200.0,
+            "legs": [], "orders": [([{"qty": -1, "left": 1, "strike": 110.0, "right": "C", "expiry": "20270115"}], -200.0)]}
+    monkeypatch.setattr(stage, "_on_the_way", lambda st, book, acct: [call, {**call, "id": 5}] if acct == "MGN" else [])
+    d = data(held=[held("NVDA", 100, 100.0)])
+    assert stage.waiting_bad(None, d, ["MGN", "SMSF"]) == [{"id": 4, "account": "MGN", "usd": 0}, {"id": 5, "account": "MGN", "usd": None}]
+    assert stage._waiting(None, d, "MGN")[0][2] == math.inf                                                    # the worst-case caps keep their own measure
 
 
 def test_a_ticket_without_a_price_still_shows_the_book_it_would_join(monkeypatch):
     d = data(trade("puts", [leg(-2, 6600)]))
-    r = impact.build(d, NOW, {}, None, "MGN", impact.margin_of([], None, "MGN", "SPX", None, False, "open"), [])
+    r = impact.build(d, NOW, {}, None, "MGN", impact.margin_of(None, "MGN", "SPX", None, 0.0, "open"), [])
     assert r["lot"] is None and r["why"] and any(r["views"][0]["slope"]) and r["margin"]["usd"] is None
     empty = impact.build(data(), NOW, {}, None, "SMSF", {"usd": None, "how": None, "why": "x"}, [])
     assert set(empty["views"][0]["slope"]) == {0.0}
