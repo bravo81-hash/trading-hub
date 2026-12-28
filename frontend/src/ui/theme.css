@@ -994,3 +994,4 @@ i.in { background: var(--teal); } i.ex { background: var(--amber); }
 .g1-d { position: absolute; left: 0; top: 0; height: 17px; padding: 0 2px; border: 0; background: none; color: var(--blue); font: 600 11px/17px inherit; font-family: inherit; text-align: right; cursor: pointer; white-space: nowrap; } .g1-d:disabled { color: var(--muted); cursor: default; } .g1-w { position: absolute; left: 62px; bottom: 6px; font-size: 12px; }
 .tgv .gpick .chip span { display: none !important; } .tgv > .panel:last-child > .ph { white-space: nowrap; } .tgv > .panel:last-child > .ph h3 { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .tgv > .panel:last-child > .ph .subtabs { flex-wrap: nowrap; }
+.g1 .late, .gk.late { opacity: 0.4; } .g1-g { position: absolute; left: 6px; right: 6px; bottom: 0; color: var(--amber); font-size: 10.5px; line-height: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

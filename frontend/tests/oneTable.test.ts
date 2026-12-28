@@ -1,7 +1,7 @@
 // The table under a risk graph, as in OptionNet Explorer (src/tabs/risk/trades/oneTable.ts, and the columns in src/ui/zoom.ts).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cells, cellText, rowsOf } from "../src/tabs/risk/trades/oneTable.ts";
+import { cells, cellText, rowsOf, tone } from "../src/tabs/risk/trades/oneTable.ts";
 import { columns, wire, type Bus, type Zoom } from "../src/ui/zoom.ts";
 
 test("columns stand on round prices, wide enough for their figures, and cover the whole width", () => {
@@ -16,11 +16,15 @@ test("columns stand on round prices, wide enough for their figures, and cover th
 });
 
 const line = { delta: [10, 0, -10], gamma: [1, 2, 3], theta: [1, 1, 1], vega: [5, 5, 5], wvega: [3, 3, 3] };
-test("the P&L first, then the Greeks he picked; what the hub didn't send is left out", () => {
+test("a graph with one price has no columns instead of broken ones", () => assert.deepEqual(columns([6800, 6800], 400, 46), { step: 1, at: [] }));
+
+test("the P&L first, then the Greeks he picked; a line the hub didn't send stands empty, never as zero", () => {
   const pnl = { levels: [90, 100, 110], ys: [-50, 0, 50] }, g = { levels: [90, 100, 110], line };
   assert.deepEqual(rowsOf("first", true, pnl, g).map((r) => r.label), ["P&L", "Delta", "Gamma", "Theta", "W vega"]);
   assert.deepEqual(rowsOf("first", false, pnl, g).map((r) => r.ys[0]), [-50, 10, 1, 1, 5]);
-  assert.deepEqual(rowsOf("second", true, pnl, g).map((r) => r.id), ["pnl", "vega"]);
+  const second = rowsOf("second", true, pnl, g);
+  assert.deepEqual(second.map((r) => [r.id, r.ys.length]), [["pnl", 3], ["vega", 3], ["vanna", 0], ["charm", 0], ["vomma", 0]]);
+  assert.deepEqual(cells(second[2], [90, 100]), { vs: [null, null], top: 0 });
   assert.deepEqual(rowsOf("first", true, pnl, null).map((r) => r.id), ["pnl"]);
 });
 
@@ -32,6 +36,8 @@ test("a price the line doesn't reach has no figure, and the biggest on screen se
 test("figures as ONE writes them", () => {
   assert.deepEqual([-17248.4, 0.3, -0.4].map((v) => cellText("pnl", v)), ["−17,248", "0", "0"]);
   assert.deepEqual([81.06, -346.23, -1748.41, 0.27, -0.0357, -0.00092, 0.00001].map((v) => cellText("vega", v)), ["81.06", "−346.2", "−1,748", "0.27", "−0.036", "−0.0009", "0"]);
+  assert.deepEqual([-172481, 99999.4, 1_250_300].map((v) => cellText("pnl", v)), ["−172k", "99,999", "1,250k"]);
+  assert.deepEqual([tone("gamma", -0.00001), tone("gamma", -0.0002), tone("pnl", 0.3), tone("pnl", 7)], ["", "dn", "", "up"]);
 });
 
 test("the pointer's price reaches the table; a mouse that leaves takes it away, a lifted finger does not", () => {

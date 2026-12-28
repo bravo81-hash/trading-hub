@@ -7,7 +7,7 @@ import { Bus, Win, Zoom, clamp, pan, step, zoomAt } from "./zoom";
 export function useZoom(key: string, levels: number[], view?: number[] | null, home?: number): Zoom {
   const [, again] = useReducer((n: number) => n + 1, 0);
   const s = useRef<{ key: string; win: Win | null; raf: number; bus: Bus }>({ key, win: null, raf: 0, bus: { x: null, hear: new Set() } }).current;
-  if (s.key !== key) { s.key = key; s.win = null; s.bus.x = null; }
+  if (s.key !== key) { s.key = key; s.win = null; s.bus = { x: null, hear: new Set() }; }      // a new one, so whoever listens lets go of the last price
   const full: Win = levels.length ? [levels[0], levels[levels.length - 1]] : [0, 1], open: Win = view?.length === 2 ? [view[0], view[1]] : full;
   const set = useCallback((w: Win | null) => {
     s.win = w;

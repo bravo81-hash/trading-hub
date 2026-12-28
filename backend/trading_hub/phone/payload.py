@@ -223,12 +223,13 @@ def _ideas(a: dict) -> dict | None:
 
 
 def _greek_lines(x: dict, idx: list[int]) -> dict | None:
-    """Today's Greeks over the price, at every other price of the graph and in three figures: the phone draws one at a time. None when an
+    """Today's Greeks over the price, at every other price of the graph, today's and the strikes (gamma peaks there), in three figures. None when an
     option has no volatility, as on the PC."""
     t, lv = x.get("trade") or {}, x.get("levels") or []
     legs, at = t.get("legs") or [], [lv[i] for i in idx if i < len(lv)][::2]
     if x.get("status") != "ok" or not legs or len(at) < 2 or not t.get("spot") or not x.get("at") or any(lg.get("vol") is None or not lg.get("exp_at") for lg in legs):
         return None
+    at = sorted({*at, *(p for p in (t["spot"], *(lg["strike"] for lg in legs)) if at[0] < p < at[-1])})
     got = greeklines.lines([{**pick(lg, "qty", "strike", "right", "vol"), "exp_at": datetime.fromisoformat(lg["exp_at"]), **({"from": t["spot"]} if x.get("follow") else {})} for lg in legs], at, t["spot"], [0], datetime.fromisoformat(x["at"]))[0]
     return {"levels": [rnd(v) for v in at], **{k: [float(f"{v:.3g}") for v in got[k]] for k in (*greeklines.NAMES, *SECOND)}}
 
@@ -251,7 +252,7 @@ def _trades(raw):
             **pick(t, "name", "account", "underlying", "strategy", "spot", "margin", "pnl_now", "one_pnl", "total_pct",
                    "day_chg", "day_pct", "entered", "dit_now", "entry_dte", "first_exp", "basis", "marked", "per_day"),
             "unquoted": len(t.get("unquoted") or []),
-            "legs": [pick(lg, "qty", "strike", "right", "expiry", "mid", "open_price", "price_src") for lg in (t.get("legs") or [])[:12]],
+            "legs": [pick(lg, "qty", "strike", "right", "expiry", "mid", "open_price", "price_src", "iv_src") for lg in (t.get("legs") or [])[:12]],
             "greeks": {**pick(x.get("greeks"), "delta", "gamma", "theta", "vega", "dollar_delta_1pct"), **slim(pick(x.get("greeks"), *SECOND, "by_expiry"))},
             "sd": rnd(x.get("sd")), "follow": x.get("follow"), "greek_lines": _greek_lines(x, idx),
             "xs": [rnd(x["xs"][i]) for i in idx], "levels": [rnd((x.get("levels") or [None] * (i + 1))[i]) for i in idx],

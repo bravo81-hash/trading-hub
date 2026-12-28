@@ -67,6 +67,7 @@ export function colStep([a, b]: Win, width: number, least = 54): number {
 
 /** The columns on screen: round prices with half a step either side. The first and last may stick out and are cut by the edge. */
 export function columns(w: Win, width: number, least: number): { step: number; at: number[] } {
+  if (!(w[1] > w[0])) return { step: 1, at: [] };
   const step = colStep(w, width, least), at: number[] = [];
   for (let i = Math.floor(w[0] / step + 0.5); i * step - step / 2 < w[1]; i++) at.push(+(i * step).toPrecision(12));
   return { step, at };

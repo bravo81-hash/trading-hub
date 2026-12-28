@@ -70,11 +70,11 @@ function RiskGraph({ t }: { t: J }) {
         <button onClick={() => setOn(new Set(on.size < all.length ? all : []))}>{on.size < all.length ? "All" : "None"}</button>{t.greek_lines && <OneButton on={look} set={setLook} className="rg-one" />}
       </div>
       <div className="rg-chart"><Chart option={option} zoom={zoom} /></div>
-      {one ? <div className="rg-tab"><GreekTable rows={rowsOf(second ? "second" : "first", greek.weighted, { levels: xs, ys: arr(steps[0].ys) }, { levels: arr(t.greek_lines.levels), line: t.greek_lines })} spot={t.spot} margin={isNum(t.margin) && t.margin > 0 ? t.margin : null} zoom={zoom} left={48} right={18} col={COL_PHONE} date="Today" weighted={greek.weighted} />
+      {one ? <div className="rg-tab"><GreekTable rows={rowsOf(second ? "second" : "first", greek.weighted, { levels: xs, ys: arr(steps[0].ys) }, { levels: arr(t.greek_lines.levels), line: t.greek_lines })} spot={t.spot} margin={isNum(t.margin) && t.margin > 0 ? t.margin : null} zoom={zoom} left={48} right={18} col={COL_PHONE} date="Today" weighted={greek.weighted} guessed={guessedOf(arr(t.legs))} />
         <div className="rg-tog"><button className={second ? "" : "on"} onClick={() => setSecond(false)}>1st degree</button><button className={second ? "on" : ""} onClick={() => setSecond(true)}>2nd degree</button><button className={greek.weighted ? "on" : ""} onClick={() => setGreek({ ...greek, weighted: !greek.weighted })}>Weighted</button></div></div>
         : t.greek_lines && <GreekPane t={t} {...greek} zoom={zoom} />}
       {!one && <GreekStrip g={obj(t.greeks) as Greeks} guessed={guessedOf(arr(t.legs))} show={t.greek_lines ? greek.id : undefined} weighted={greek.weighted} on={t.greek_lines ? (id, w) => setGreek({ id, weighted: w ?? true }) : undefined} />}
-      <div className={`dim tiny one${one ? " rg-note" : ""}`}>{obj(t.greeks).wvega != null ? "Weighted: far expiries count less, a rule of thumb. " : ""}Pinch to zoom. {t.model ? "Model prices." : "Live marks."}</div>
+      <div className={`dim tiny one${one ? " rg-note" : ""}`}>{obj(t.greeks).wvega != null ? "Weighted: far expiries count less, a rule of thumb. " : ""}{one ? "Theta is a day, vega a volatility point. " : "Pinch to zoom. "}{t.model ? "Model prices." : "Live marks."}</div>
     </div>
   );
 }
