@@ -79,7 +79,7 @@ def bad_result(t: dict, a14_share: float | None = None, saved: dict | None = Non
         at = (1 - PUT_FALL) * (t["spot"] if low else p["strike"])
         lost = -p["qty"] * M.MULT * (p["strike"] - at - p["open_price"]) - (t.get("one_pnl") or 0.0)
         return min(max(lost, 0.0), most), f"the stock {100 * PUT_FALL:g}% {'lower than now' if low else 'under the strike'}"
-    return (None, "a leg has no entry price") if most is None else (most, "nothing caps its loss" if most == float("inf") else "all it can lose")
+    return (None, "what its closed part made isn't known" if t.get("realized_missing") else "a leg has no entry price") if most is None else (most, "nothing caps its loss" if most == float("inf") else "all it can lose")
 
 
 def moves(t: dict, now: datetime, smiles: dict | None = None, day: float = 5.0) -> dict | None:

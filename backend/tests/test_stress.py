@@ -136,6 +136,15 @@ def test_the_worst_day_is_the_crash_with_who_made_it():
     assert sum(x["pnl"] for x in w["by"]) == pytest.approx(w["pnl"], abs=1)
 
 
+def test_a_stocks_own_options_never_make_a_past_crash_milder():
+    """BUG-184: the Crash figures of the past days gave a bought stock option the VIX's whole jump as a gain, as BUG-168 did on the grid."""
+    spx, vix, _ = history()
+    p = lambda und, n: stress.past(book(trade("x", [leg(n, 95, "C")], und)), NOW, spx, vix, betas={"AAPL": 1.0}, margins=MARGINS)  # noqa: E731
+    bought, sold, index = p("AAPL", 1), p("AAPL", -1), p("SPX", 1)
+    assert bought["crash"]["worst"] == pytest.approx(bought["worst"][0]["pnl"]) and sold["crash"]["worst"] <= sold["worst"][0]["pnl"]
+    assert index["crash"]["worst"] > index["worst"][0]["pnl"]
+
+
 def test_a_falling_vix_never_takes_volatility_below_nothing():
     spx, vix, _ = history(vix_up=60.0)
     p = stress.past(book(trade("long", [leg(1, 100, "C", iv=.12)])), NOW, spx, vix)

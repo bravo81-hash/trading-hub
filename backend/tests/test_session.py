@@ -97,7 +97,39 @@ def test_stale_data_blocks_entries_in_market_hours():
     assert C.connection(tws, never, live=True)["state"] == "fail"
     assert C.connection(tws, stale, live=False)["state"] == "warn"  # weekend planning only warns
     assert C.connection(tws, FRESH)["asof"] is None
-    assert C.connection(tws, FRESH, oldest="2026-12-28T20:41:10+00:00")["asof"] == "Mon 15:41 ET, the oldest reading"
+    assert C.connection(tws, FRESH, readings=[_reading("2026-12-28T20:41:10+00:00")])["asof"] == "Mon 15:41 ET, the oldest reading"
+
+
+def _reading(at, state="ok", why=None, label="SPX quotes"):
+    return {"id": "x", "label": label, "state": state, "at": at, "why": why}
+
+
+def test_data_fresh_is_never_said_over_a_reading_that_is_not():
+    """BUG-182: FLY quotes nobody had read and yesterday's VIX stood under "data fresh". Amber, and it stops nothing."""
+    tws = {"connected": True, "mode": "live"}
+    c = C.connection(tws, FRESH, True, [_reading("2026-12-28T20:41:10+00:00"), _reading(None, "missing", "not fetched yet", "FLY quotes")])
+    assert (c["state"], c["value"], c["sub"], c["blocks"]) == (C.WARN, "TWS live · 1 reading not current", "FLY quotes: not fetched yet", False)
+    checks = _all_ok()
+    checks[0] = c
+    assert C.verdict(checks, "Full size")["state"] == "go"
+
+
+def _acct(label, pct, limit=10, **more):
+    return {"label": label, "over": False, "tightest": {"what": "5% fall in a day", "pct": pct, "limit": limit}, **more}
+
+
+def test_all_shows_the_account_with_the_least_room_and_every_warning():
+    """BUG-183: under "All" the card showed the first account by name, and a warning without a percentage of its own was green."""
+    room = lambda *a, who="All": C.limits({"status": "ok", "accounts": list(a)}, who)  # noqa: E731
+    c = room(_acct("Borg", 1.0), _acct("MGN", 4.0), _acct("SMSF", 9.0))
+    assert (c["state"], c["value"]) == (C.OK, "SMSF: 9.0% of 10%") and room(_acct("MGN", 4.0), who="MGN")["value"] == "4.0% of 10%"
+    c = room(_acct("Borg", 1.0), _acct("MGN", 4.0, alerts=["3 SPX ids open: the rule's cap is 2", "every bad result at once would cost at least 12% of NAV, over your 10% risk budget"]))
+    assert c["state"] == C.WARN and c["sub"] == "MGN: 3 SPX ids open: the rule's cap is 2 (and 1 more). A warning: it stops no new trade" and not c["blocks"]
+    c = room(_acct("MGN", 4.0), {"label": "SMSF", "over": False, "tightest": None, "reason": "no NAV for this account"})
+    assert c["state"] == C.WARN and c["sub"] == "SMSF: not checked, no NAV for this account"
+    # a crash figure on guessed volatility is not known, also when he has no limit for the day
+    c = room(_acct("MGN", 40.0, stress={"guessed": 2, "limit": None}, crash={"pct": 40.0, "limit": 20}, reason="2 of 4 option legs have no live volatility"), who="MGN")
+    assert c["state"] == C.MISSING
 
 
 def test_no_go_outside_market_hours():

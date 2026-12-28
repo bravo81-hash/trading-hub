@@ -52,9 +52,10 @@ def close_of(d) -> str | None:
     return f"close of {str(d)[:10]}" if d else None
 
 
-def connection(tws: dict | None, fresh: list[dict] | None, live: bool = True, oldest: str | None = None) -> dict:
+def connection(tws: dict | None, fresh: list[dict] | None, live: bool = True, readings: list[dict] = ()) -> dict:
     """In market hours a key source that is stale, failed or never fetched blocks entries: no trigger on old data.
-    Outside market hours it only warns (planning). `oldest`: when the oldest reading was taken, as the line on top has it."""
+    Outside market hours it only warns (planning). `readings`: the rows of the line on top (system/dataline.py). One that isn't
+    current turns the card amber: "data fresh" stood over FLY quotes nobody had read and yesterday's VIX (BUG-182)."""
     if not tws or not tws.get("connected"):
         why = (tws or {}).get("last_error") or "not connected"
         return _c("conn", "Connection & data", FAIL, "TWS not connected", why, blocks=True, link="system")
@@ -67,7 +68,12 @@ def connection(tws: dict | None, fresh: list[dict] | None, live: bool = True, ol
         return _c("conn", "Connection & data", FAIL if live else WARN, f"{len(bad)} source(s) behind", words, blocks=live, link="system",
                   asof="now")
     # BUG-174: a clock time, because this is worked out once and read for minutes. The PC page puts the line's own sentence here
+    oldest = min((r["at"] for r in readings if r["at"]), key=datetime.fromisoformat, default=None)
     at = datetime.fromisoformat(oldest).astimezone(clock.ET) if oldest else None
+    late = [r for r in readings if r["state"] in ("old", "failed", "missing")]
+    if late:
+        return _c("conn", "Connection & data", WARN, f"TWS {mode} · {len(late)} reading{'s' if len(late) > 1 else ''} not current", " · ".join(f"{r['label']}: {r['why'] or r['state']}" for r in late),
+                  link="system", asof=f"{at:%a %H:%M} ET, the oldest reading" if at else None)
     return _c("conn", "Connection & data", OK, f"TWS {mode} · data fresh", "positions, option prices and index quotes · read-only, client " + str(tws.get("client_id", "?")),
               asof=f"{at:%a %H:%M} ET, the oldest reading" if at else None)
 
@@ -337,7 +343,7 @@ def limits(lim: dict | None, account: str) -> dict:
     over = [a for a in rows if a.get("over")]
     # 22 Dec 2026: a stress figure priced on stand-in volatilities can't say over or inside, so that account is "not known"
     # and takes no new entries until its volatilities are back.
-    unsure = [a for a in rows if not a.get("over") and ((a.get("stress") or {}).get("guessed") and a["stress"].get("limit") is not None or a.get("ibkr_gone"))]
+    unsure = [a for a in rows if not a.get("over") and ((a.get("stress") or {}).get("guessed") and (a["stress"].get("limit") is not None or (a.get("crash") or {}).get("limit") is not None) or a.get("ibkr_gone"))]
     if unsure and len(unsure) == len(rows):
         why = " · ".join(f"{a.get('label')}: {a.get('reason')}" for a in unsure) if len(rows) > 1 else unsure[0].get("reason")
         return _c("limits", "Limits room", MISSING, None, why, link="risk/limits", asof=age(lim.get("freshness")),
@@ -345,7 +351,7 @@ def limits(lim: dict | None, account: str) -> dict:
     names, unknown = [x.get("label") for x in over], [x.get("label") for x in unsure]
     free = [x.get("label") for x in rows if x not in over and x not in unsure]
     val = " · ".join(([f"{', '.join(names)} over a limit"] if names else []) + ([f"{', '.join(unknown)} can't be checked"] if unknown else []))
-    why = (over[0].get("alerts") or ["over"])[0] if over else unsure[0].get("reason") if unsure else None
+    why = (over[0].get("stops") or over[0].get("alerts") or ["over"])[0] if over else unsure[0].get("reason") if unsure else None
     if over and not free:
         c = _c("limits", "Limits room", FAIL, val if len(rows) == 1 or unknown else "every account over a limit", why, blocks=True, link="risk/limits")
         c.update(blocked=names + unknown, unsure=unknown)
@@ -357,16 +363,24 @@ def limits(lim: dict | None, account: str) -> dict:
                link="risk/limits", asof=age(lim.get("freshness")))
         c.update(blocked=names + unknown, unsure=unknown, open=free)
         return c
-    a = rows[0]
-    near = a.get("tightest")   # BUG-73: this read every A14's worst case together against the limit for one
-    if near:
-        val, sub = f"{near['pct']:.1f}% of {near['limit']:g}%", f"{near['what']}, the limit closest to being used up"
-    else:
-        return _c("limits", "Limits room", MISSING, None, a.get("reason") or "no limit set", link="risk/limits")
-    out = [x for x in rows if x.get("left_out")]
+    many = len(rows) > 1
+    of = lambda x: f"{x['label']}: " if many else ""  # noqa: E731
+    known = [x for x in rows if x.get("tightest")]      # BUG-73: this read every A14's worst case together against the limit for one
+    if not known:
+        return _c("limits", "Limits room", MISSING, None, rows[0].get("reason") or "no limit set", link="risk/limits")
+    a = max(known, key=lambda x: x["tightest"]["pct"] / x["tightest"]["limit"])     # BUG-183: "All" showed the first account by name, and not the one with the least room
+    near = a["tightest"]
+    val, sub = f"{of(a)}{near['pct']:.1f}% of {near['limit']:g}%", f"{near['what']}, the limit closest to being used up"
+    out = [(x, x["left_out"]) for x in rows if x.get("left_out")] + [(x, f"not checked, {x['reason']}") for x in rows if x not in known and x.get("reason") and not x.get("left_out")]
     if out:   # BUG-71: room worked out on a book that lacks something he holds is not a pass; it stops nothing by itself
-        return _c("limits", "Limits room", WARN, val, " · ".join((f"{x['label']}: " if len(rows) > 1 else "") + x["left_out"] for x in out), link="risk/limits",
+        return _c("limits", "Limits room", WARN, val, " · ".join(of(x) + why for x, why in out), link="risk/limits",
                   asof=age(lim.get("freshness")))
+    # BUG-176: 10.4% of 7.5% stood beside a green tick. It stops nothing (limits.evaluate: `stops`), and it isn't fine. An alert can also have no
+    # percentage of its own: one A14 id too many, or a risk budget over its line with a trade of unknown size (BUG-183)
+    said = [f"{of(x)}{t[:1].upper()}{t[1:]}" for x in sorted(rows, key=lambda x: x is not a) for t in x.get("alerts") or []]
+    if said or near["pct"] > near["limit"]:
+        first = said[0] if said else f"{near['what']} is over its limit"
+        return _c("limits", "Limits room", WARN, val, f"{first}{f' (and {len(said) - 1} more)' if len(said) > 1 else ''}. A warning: it stops no new trade", link="risk/limits", asof=age(lim.get("freshness")))
     return _c("limits", "Limits room", OK, val, sub, link="risk/limits", asof=age(lim.get("freshness")))
 
 

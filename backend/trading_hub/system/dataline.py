@@ -111,9 +111,13 @@ def _one(st, live: bool) -> dict:
         return _row(rid, label, MISSING, None, "not read yet", steps)
     if not res.get("one"):
         return _row(rid, label, FAILED, None, res.get("one_error") or "no ONE report", steps)
-    at, data = res["one"].get("modified_at"), inputs.current(st)
+    seen, data = res["one"].get("modified_at"), inputs.current(st)
     if not data or data.get("demo") or "behind" not in data:
         return _row(rid, label, MISSING, None, "not compared with what IBKR holds yet", steps)
+    # what follows comes from the report the book was built from, so its time does too. The positions read can have seen another one (BUG-182)
+    at = data.get("one_at") or seen
+    if seen and datetime.fromisoformat(seen) > datetime.fromisoformat(at):
+        return _row(rid, label, MISSING, at, "a newer report is saved, and the limits still stand on the one before it", steps)
     said = [f"{a}: IBKR shows none of {d['gone']} option legs in it, and no fill that closed them" for a, d in sorted((data["behind"] or {}).items()) if d.get("gone")]
     if said:
         return _row(rid, label, OLD, at, f"{'; '.join(said)}. The positions may not have been read in full", steps)
@@ -125,10 +129,9 @@ def _one(st, live: bool) -> dict:
     return _row(rid, label, OK if later else OLD, at, f"{live_book.words(todo)}. {'The hub already counts what IBKR holds' if later else 'Record it in ONE and export again; the hub already counts what IBKR holds'}", steps, record=len(todo))
 
 
-def oldest_quote(st, now: datetime) -> str | None:
-    """When the oldest TWS reading behind Go / no-go was taken: the same rows and times as the line on top (BUG-174)."""
-    got = [r["at"] for r in payload(st, now)["rows"] if r["id"] in TIMED and r["at"]]
-    return min(got, key=datetime.fromisoformat, default=None)
+def readings(st, now: datetime) -> list[dict]:
+    """The TWS readings behind Go / no-go: the same rows and times as the line on top (BUG-174)."""
+    return [r for r in payload(st, now)["rows"] if r["id"] in TIMED]
 
 
 def _safe(rid: str, label: str, fn, *a) -> dict:

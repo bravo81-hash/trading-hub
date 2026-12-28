@@ -110,7 +110,7 @@ def check_core(account: str, snap, now: datetime) -> dict:
     ts_g, soft_g, front_g = (snap.gates or {}).get("ts"), (snap.gates or {}).get("soft"), (snap.gates or {}).get("front")
     w = window(now)
     checks = [
-        C.connection(tws, st.fresh.all(now), w["open"], dataline.oldest_quote(st, now)), C.recon(pos, (inputs.current(st) or {}).get("record"), w["open"]), C.big_move(reg), C.regime(reg),
+        C.connection(tws, st.fresh.all(now), w["open"], dataline.readings(st, now)), C.recon(pos, (inputs.current(st) or {}).get("record"), w["open"]), C.big_move(reg), C.regime(reg),
         C.readiness(rd), C.ts_check(ts_g, soft_g),
         C.gate("front", "VIX9D / VIX", front_g, "A14 only"), C.events(heads, rd), C.limits(lim, account),
     ]

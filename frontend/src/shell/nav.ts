@@ -26,7 +26,7 @@ export const AREAS: Area[] = [
     { id: "new", label: "New trades", views: [v("today/new", "New trades", "The best trade per strategy that passes the rules today.", QUOTES)] },
     { id: "finish", label: "Stage and finish", views: [
       v("today/stage", "Stage", "Tickets waiting for your confirm. Nothing transmits: you do that in TWS.", ["tws"]),
-      v("today/finish", "Finish", "What is still open, the day's log and the book before and after.", TRADES),
+      v("today/finish", "Finish", "What is still open, the day's log and the book before and after.", ["one", ...TRADES]),
     ] },
   ] },
   { id: "book", label: "Book", key: "b", say: "What you hold: each trade, its risk, limits and P&L.", groups: [
@@ -68,11 +68,11 @@ export const AREAS: Area[] = [
       v("stocks/held", "Exit plans", "Each stock you hold: its exit line and what to do.", ["positions", "held", "closes"]),
     ] },
     { id: "one", label: "ONE check", views: [
-      v("positions/recon", "Differences", "Where ONE and IBKR disagree. IBKR is right.", ["positions"]),
+      v("positions/recon", "Differences", "Where ONE and IBKR disagree. IBKR is right.", ["positions", "one"]),
       v("positions/held", "By ticker", "Everything held, grouped by name.", ["positions"]),
       v("positions/changes", "Changes today", "Today's fills to repeat in ONE.", ["positions"]),
       v("positions/import", "Import file", "Today's fills as a file ONE can read.", ["positions"]),
-      v("positions/naming", "Names", "Trade names in ONE that don't match their legs.", ["positions"]),
+      v("positions/naming", "Names", "Trade names in ONE that don't match their legs.", ["positions", "one"]),
       v("positions/cost", "Cost basis", "Why ONE and IBKR show a different open P&L.", ["positions"]),
       v("positions/legs", "IBKR legs", "Every leg as TWS reports it.", ["positions"]),
     ] },

@@ -522,7 +522,7 @@ def _stress(raw):
     """The whole book at each move and volatility change, per trade so the phone can add up an account; and the past days."""
     s, p = ok(raw, "risk/stress"), ok(raw, "risk/stress/past")
     day = ("date", "label", "move", "vix", "pnl", "by")
-    past = {**pick(p, "n", "from", "to", "in20", "in100", "tail", "lost", "median", "nav", "n_trades", "crash"), "hist": p.get("hist"), "worst": [pick(x, *day) for x in (p.get("worst") or [])[:8]],
+    past = {**pick(p, "n", "from", "to", "in20", "in100", "tail", "lost", "median", "nav", "n_trades", "crash", "beta_guessed"), "skipped": [pick(x, "name", "account", "why") for x in p.get("skipped") or []], "hist": p.get("hist"), "worst": [pick(x, *day) for x in (p.get("worst") or [])[:8]],
             "named": [pick(x, *day) for x in p.get("named") or []]} if p.get("status") == "ok" else {"why": p.get("why")}
     return {**pick(s, "why", "moves", "rows", "measured_to", "navs", "beta_guessed"), "trades": [{**pick(t, "id", "name", "account", "underlying", "soft"), "cells": t.get("cells")} for t in s.get("trades") or []],
             "skipped": [pick(x, "name", "account", "why") for x in s.get("skipped") or []], "past": past}
@@ -603,7 +603,7 @@ def _limits(raw):
     x = ok(raw, "risk/limits")
     c = x.get("config") or {}
     return {**pick(c, "values", "move"), "trial": (c.get("trial") or {}).get("values"), "pending": [pick(p, "key", "new", "effective") for p in c.get("pending") or []],
-            "accounts": [pick(a, "label", "checked", "reason", "left_out", "nav_usd", "alerts") for a in x.get("accounts") or []],
+            "accounts": [pick(a, "label", "checked", "reason", "left_out", "nav_usd", "alerts", "stops") for a in x.get("accounts") or []],
             "each": [pick(e, "id", "name", "account", "underlying", "strategy", "margin", "bad", "bad_how", "lost", "by_share", "open_ended", "worst", "moves", "guessed") for e in x.get("each") or []],
             "budget": [pick(e, "id", "name", "account", "sleeve", "usd", "how") for e in x.get("budget") or []],
             "waiting": [pick(e, "id", "account", "usd") for e in x.get("waiting") or []], "left_out": [pick(e, "name", "account", "why") for e in x.get("left_out") or []]}

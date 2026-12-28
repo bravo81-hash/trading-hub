@@ -53,7 +53,7 @@ export function Brief() {
   const textByKey = Object.fromEntries((text.data?.rows ?? []).map((r: J) => [r.key, r]));
   const entry = (fly.data?.rows ?? []).filter((r: J) => r.status === "ok" && r.decision === "yes");
   const alerts: { tone: Tone; title: string; body: string; to?: () => void }[] = [
-    ...(acctLim?.alerts ?? []).map((a: string) => ({ tone: "r" as Tone, title: `Limits ${acctLim.label}`, body: a })),
+    ...(acctLim?.alerts ?? []).map((a: string) => ({ tone: (acctLim.stops?.includes(a) ? "r" : "a") as Tone, title: `Limits ${acctLim.label}`, body: a })),
     ...Object.entries((falls.data?.accounts ?? {}) as Record<string, J>).filter(([a, f]) => (account === "All" || a === account) && (f.state === "over" || f.state === "unknown")).map(([a, f]) => ({
       tone: (f.state === "over" ? "r" : "a") as Tone, title: `Fall from peak ${a}`, to: () => go("review", "scoreboard"),
       body: f.state === "over" ? `${pct(Math.abs(f.now))} down, past your ${pct(f.level, false, 0)}: stop and reassess` : `can't be checked against your ${pct(f.level, false, 0)}: the last account value is from ${day(f.asof) ?? "an unknown day"}` })),

@@ -49,7 +49,7 @@ function Limits() {
         <div key={a.label} style={{ display: "grid", gap: 6 }}>
           <div className="ph" style={{ marginBottom: 0 }}><h3>{a.label}</h3>{a.over ? <Pill tone="r">over a limit</Pill> : !a.checked ? <Pill tone="n">not checked</Pill> : a.alerts.length ? <Pill tone="a">{a.alerts.length} alert{a.alerts.length > 1 ? "s" : ""}</Pill> : <Pill tone="g">inside</Pill>}</div>
           {!a.checked && <Banner tone="a" title={`Can't be checked: ${a.reason ?? "no data"}`}>Missing is not a pass.</Banner>}
-          {(a.alerts as string[]).map((t) => <Banner key={t} tone="r" title={t} />)}
+          {(a.alerts as string[]).map((t) => <Banner key={t} tone={a.stops?.includes(t) ? "r" : "a"} title={t} />)}
           {a.stress && line(`${num(a.stress.move, 0)}% ${a.stress.side ?? "move"} in a day${a.stress.guessed ? " (estimate)" : ""}`, pct(a.stress.pct), pct(a.stress.limit), a.stress.limit != null && a.stress.pct > a.stress.limit)}
           {a.crash && line("10% crash or jump", pct(a.crash.pct), pct(a.crash.limit), a.crash.limit != null && a.crash.pct > a.crash.limit)}
           {a.one && line("Largest trade, if it goes badly", pct(a.one.largest), pct(a.one.limit), a.one.over?.length > 0)}
