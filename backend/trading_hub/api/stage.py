@@ -9,7 +9,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException
 from trading_hub import snapshot, state, ticket_checks, ticket_prices, tickets
 from trading_hub.core import security, smsf
 from trading_hub.index import service as index_service
-from trading_hub.risk import badday, budget, impact, inputs, limits, stress
+from trading_hub.risk import badday, budget, impact, inputs, limits, plans, stress
 from trading_hub.stocks import cash
 
 router = APIRouter(prefix="/api/stage", tags=["stage"])
@@ -280,7 +280,7 @@ def _fits(st, body: dict, prices: dict) -> list[dict]:
             own = _worst(body, prices)              # the page's own figure can't make a trade look smaller than its legs say, nor stand in for them
             most = None if own is None else max(abs(float(most)), own)
         whole = {**book, "trades": stress.whole(book)[0]}
-        items, free = budget.rows(book, limits.value_for(cur["values"], "bad:A14"))
+        items, free = budget.rows(book, limits.value_for(cur["values"], "bad:A14"), plans.PlanStore(st.con, st.lock).all())
         spent = budget.used(items, acct)
         spent["usd"] += sum(usd for *_, usd in _waiting(st, whole, acct, free))
         spent["left"] = sum(1 for x in budget.left_out(book) if x["account"] == acct)

@@ -71,7 +71,7 @@ def test_an_index_card_follows_risk_trade_plans_and_his_numbers_there():
 @pytest.mark.parametrize("card", [k for k in plans.CARDS])
 def test_no_index_card_is_left_without_a_way_out(card):
     p = plan([leg(1, 6000, "P", JAN, 60.0, root="SPX"), leg(-1, 5900, "P", JAN, 40.0, root="SPX")], "SPX", card, spot=6200.0, margin=2000.0)
-    assert p["basis"] == "card" and any(r["kind"] == "target" for r in p["exits"]) and any(r["kind"] in ("stop", "close", "none") for r in p["exits"])
+    assert p["basis"] == "card" and any(r["kind"] == "target" for r in p["exits"]) == ("tp" in plans.CARDS[card]) and any(r["kind"] in ("stop", "close", "none") for r in p["exits"])
 
 
 def test_a_shape_without_a_rule_gets_a_guide_that_says_so():

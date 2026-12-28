@@ -64,7 +64,7 @@
     basis: F49 test of 9 Nov 2026 (SPX 2009-2026, +4.6% a year, 10.5% drawdown; heuristic, thin edge). Time stop moved 14 to 7 DTE on 5 Dec.
     entry: Friday, the expiry nearest 49 days. Shorts one at-the-money straddle below the index, wings in straddle units. At most 4 ids a ticker, A14 readiness size.
     target: +7%.
-    defense: Exit on a close below the shorts. Out at 7 DTE. Never adjusted.
+    defense: Out at a loss of 10% of margin (your stop, 28 Dec 2026, not in the test). Exit on a close below the shorts. Out at 7 DTE. Never adjusted.
   playbook:
     source: None. F49 is the hub's own card; no video covers it.
   verdict: own

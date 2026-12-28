@@ -56,13 +56,13 @@ def covered_lots(legs: list[dict], free_shares: float) -> int | None:
     return int((free_shares + 1e-6) // (MULT * n)) if n else None
 
 
-def _option(t: dict, share: float | None, free: dict) -> dict:
+def _option(t: dict, share: float | None, free: dict, saved: dict | None = None) -> dict:
     """One trade's row. `free`: shares not yet covering another call, by (account, ticker); a covered call takes its own."""
     legs = [x for x in t["legs"] if not x.get("gone")]
     row = {"id": t.get("id"), "name": t.get("name"), "account": t.get("account"), "sleeve": _sleeve({**t, "legs": legs})}
     if any(not ok(x.get("open_price")) or (t.get("trade_id") is None and "mark" in x and not ok((x["mark"] or {}).get("mid"))) for x in legs):
         return {**row, "usd": None, "how": "a leg has no price"}
-    usd, how = badday.bad_result({**t, "legs": legs}, share)
+    usd, how = badday.bad_result({**t, "legs": legs}, share, saved)
     if usd == math.inf:
         key, need = (t.get("account"), t.get("underlying")), MULT * short_calls(legs)
         if need <= free.get(key, 0.0) + 1e-6:
@@ -73,16 +73,16 @@ def _option(t: dict, share: float | None, free: dict) -> dict:
     return {**row, "usd": None if usd is None else round(usd), "how": how}
 
 
-def rows(data: dict, share: float | None = None) -> tuple[list[dict], dict]:
+def rows(data: dict, share: float | None = None, saved: dict | None = None) -> tuple[list[dict], dict]:
     """([{id, name, account, sleeve, usd, how}], shares left to cover a new call). `usd`: lost when it goes badly, null when that isn't
-    known, below zero for an index short that takes away from what he holds long."""
+    known, below zero for an index short that takes away from what he holds long. `saved`: the stops he typed for single trades (plans.PlanStore.all)."""
     trades, held = stress.whole(data)
     trades = [t for t in trades if t["legs"] and not all(x.get("gone") for x in t["legs"])]
     free: dict = defaultdict(float)
     for h in held:
         if h["kind"] == "STK" and h["qty"] > 0:
             free[(h["account"], h["underlying"])] += h["qty"]
-    out = [_option(t, share, free) for t in trades]
+    out = [_option(t, share, free, saved) for t in trades]
     net, longs = defaultdict(list), defaultdict(float)
     for h in held:
         u, row = h["underlying"], {"id": h["id"], "name": h["name"], "account": h["account"]}
@@ -121,9 +121,9 @@ def left_out(data: dict) -> list[dict]:
     return [{k: x[k] for k in ("name", "account", "why")} for x in data.get("held_out") or [] if not x.get("size")]
 
 
-def build(data: dict, vals: dict, trial: dict | None, navs: dict) -> dict:
+def build(data: dict, vals: dict, trial: dict | None, navs: dict, saved: dict | None = None) -> dict:
     """The page: every row, each account's line and value, and what isn't in it."""
-    items, _free = rows(data, value_for(vals, "bad:A14"))
+    items, _free = rows(data, value_for(vals, "bad:A14"), saved)
     names = sorted(set(navs) | {r["account"] for r in items})
     return {"status": "ok", "sleeves": [{"key": k, "label": v} for k, v in SLEEVES.items()], "rows": items,
             "accounts": [{"id": a, "nav": navs.get(a), "limit": value_for(vals, "budget", a), "trial": value_for(trial, "budget", a) if trial else None, **used(items, a)} for a in names],
