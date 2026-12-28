@@ -6,6 +6,7 @@ import { Chart } from "../../../ui/Chart";
 import { num } from "../../../ui/fmt";
 import type { Zoom } from "../../../ui/zoom";
 import { tok } from "./common";
+import { OneButton, useOneLook } from "./GreekTable";
 import type { TradeGraph } from "./data";
 import { askFor, atPrice, GREEKS, greekName, greekOf, greekText, idsOf, lineKey, perOf, showOf, WEIGHTED, type GreekId, type GreekLine, type LineKey, type Show } from "./greeks";
 
@@ -20,25 +21,29 @@ export function useGreekChoice(): [GreekView, (s: Partial<GreekView>) => void] {
 }
 
 export function GreekPick({ value, onChange }: { value: GreekView; onChange: (s: Partial<GreekView>) => void }) {
+  const [one, setOne] = useOneLook();
   return <>
+    {value.show !== "off" && <OneButton on={one} set={setOne} />}
     {value.show !== "off" && idsOf(value.show).some((id) => greekOf(id).w) && <button className={`chip gk-w ${value.weighted ? "on" : ""}`} aria-pressed={value.weighted} title={`${WEIGHTED}\nClick for ${value.weighted ? "plain" : "weighted"} vega.`} onClick={() => onChange({ weighted: !value.weighted })}>Weighted</button>}
     <select className={`chip gk-pick ${value.show !== "off" ? "on" : ""}`} aria-label="Greeks under the graph" title="The Greeks under the graph, over the same prices" value={value.show} onChange={(e) => onChange({ show: e.target.value as Show })}>
       <option value="first">1st degree</option><option value="second">2nd degree</option>{GREEKS.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}<option value="off">No Greeks</option></select></>;
 }
 
 export type GreekData = { levels: number[]; lines: GreekLine[] } | null;
-/** The lines from the hub, for the panes and for what pops up over the graph. */
-export function useGreekLines(t: TradeGraph, want: boolean): { got: GreekData; err: string | null } {
+/** The lines from the hub, for the panes and for what pops up over the graph. While he drags a slider or a strike the last ones stay, marked
+ *  `late`; those of another trade (`key`) never do. */
+export function useGreekLines(t: TradeGraph, key: string, want: boolean): { got: GreekData; err: string | null; late: boolean } {
   const ask = useMemo(() => { const a = want ? askFor(t) : null; return a && JSON.stringify(a); }, [t, want]);
-  const [got, setGot] = useState<GreekData>(null), [err, setErr] = useState<string | null>(null);
+  const [last, setLast] = useState<{ key: string; ask: string; got: GreekData; err: string | null } | null>(null);
   useEffect(() => {
     if (!ask) return;
     let live = true;
     const body = JSON.parse(ask);
-    const w = window.setTimeout(() => postJSON<{ lines: GreekLine[] }>("/api/risk/greek-lines", body).then((x) => { if (live) { setGot({ levels: body.levels, lines: x.lines }); setErr(null); } }).catch((e) => { if (live) { setGot(null); setErr(e.message); } }), 60);
+    const w = window.setTimeout(() => postJSON<{ lines: GreekLine[] }>("/api/risk/greek-lines", body).then((x) => { if (live) setLast({ key, ask, got: { levels: body.levels, lines: x.lines }, err: null }); }).catch((e) => { if (live) setLast({ key, ask, got: null, err: e.message }); }), 60);
     return () => { live = false; window.clearTimeout(w); };
-  }, [ask]);
-  return { got: ask ? got : null, err };
+  }, [ask, key]);
+  const mine = ask && last?.key === key ? last : null;
+  return { got: mine?.got ?? null, err: mine?.err ?? null, late: !!mine?.got && mine.ask !== ask };
 }
 /** Today's Greeks at a price, for the pop-up: null when the lines don't reach it. */
 export function readAt(d: GreekData, x: number): [string, string][] {
@@ -48,9 +53,9 @@ export function readAt(d: GreekData, x: number): [string, string][] {
 }
 
 /** `names`: the graph's own lines with their colours; one he has hidden above is hidden here too. `stack`: one under the other, each lined up with the graph. */
-export function GreekLines({ spot, view, got, err, zoom, names, stack = false, right = 14 }: { spot: number; view: GreekView; got: GreekData; err: string | null; zoom: Zoom; names: { label: string; color: string; on: boolean }[]; stack?: boolean; right?: number }) {
+export function GreekLines({ spot, view, got, err, zoom, names, stack = false, right = 14, late = false }: { spot: number; view: GreekView; got: GreekData; err: string | null; zoom: Zoom; names: { label: string; color: string; on: boolean }[]; stack?: boolean; right?: number; late?: boolean }) {
   const ids = idsOf(view.show), small = ids.length > 1 && !stack;
-  return <div className={`gk ${small ? "all" : ""} ${stack ? "stack" : ""}`}>{ids.map((id) => <Strip key={id} id={id} weighted={view.weighted} got={got} err={err} spot={spot} zoom={zoom} names={names} small={small} right={right} stack={stack} />)}</div>;
+  return <div className={`gk ${small ? "all" : ""} ${stack ? "stack" : ""} ${late ? "late" : ""}`}>{ids.map((id) => <Strip key={id} id={id} weighted={view.weighted} got={got} err={err} spot={spot} zoom={zoom} names={names} small={small} right={right} stack={stack} />)}</div>;
 }
 
 function Strip({ id, weighted, got, err, spot, zoom, names, small, right, stack }: { id: GreekId; weighted: boolean; got: GreekData; err: string | null; spot: number; zoom: Zoom; names: { label: string; color: string; on: boolean }[]; small: boolean; right: number; stack: boolean }) {

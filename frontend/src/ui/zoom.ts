@@ -3,7 +3,10 @@
 export type Win = [number, number];
 /** `full`: how far out he can go. `view`: what the graph opens on. `win`: where he is now, or null while he has not touched it.
  * `now`: the same as of this instant, for a mouse that is faster than the drawing. */
-export type Zoom = { full: Win; view: Win; win: Win | null; now: () => Win; set: (w: Win | null) => void; home?: number };
+export type Zoom = { full: Win; view: Win; win: Win | null; now: () => Win; set: (w: Win | null) => void; home?: number;
+  /** The price under the pointer, on whichever of the graphs that share this zoom it is. */ bus?: Bus };
+export type Bus = { x: number | null; hear: Set<(x: number | null) => void> };
+const tell = (b: Bus | undefined, x: number | null) => { if (b && b.x !== x) { b.x = x; b.hear.forEach((f) => f(x)); } };
 type J = any;   // an ECharts option: the two builds have different types for the same shape
 
 /** No closer than this share of the whole width: past it a curve is two points and a straight line. */
@@ -55,6 +58,20 @@ export function fitY(lines: [number, number][][], [a, b]: Win, rows = 5): { min:
 
 /** The lines of an option as [price, P&L] points. */
 export const linesOf = (option: J): [number, number][][] => (option.series ?? []).flatMap((s: J) => (s.type === "line" && Array.isArray(s.data) && Array.isArray(s.data[0]) ? [s.data] : []));
+
+/** Round prices with at least `least` pixels between them: the columns of the table under the graph. */
+export function colStep([a, b]: Win, width: number, least = 54): number {
+  const raw = ((b - a) * least) / Math.max(width, least), mag = 10 ** Math.floor(Math.log10(raw));
+  return NICE.find((n) => n * mag >= raw - 1e-12)! * mag;
+}
+
+/** The columns on screen: round prices with half a step either side. The first and last may stick out and are cut by the edge. */
+export function columns(w: Win, width: number, least: number): { step: number; at: number[] } {
+  if (!(w[1] > w[0])) return { step: 1, at: [] };
+  const step = colStep(w, width, least), at: number[] = [];
+  for (let i = Math.floor(w[0] / step + 0.5); i * step - step / 2 < w[1]; i++) at.push(+(i * step).toPrecision(12));
+  return { step, at };
+}
 
 const round = (v: number, n: number) => Math.abs(v / n - Math.round(v / n)) < 1e-6;
 const list = (a: J): J[] => (Array.isArray(a) ? a : [a ?? {}]);
@@ -111,12 +128,16 @@ export function wire(el: HTMLElement, get: () => Zoom | undefined, margins: () =
     const turn = Math.max(-240, Math.min(240, e.deltaY * px)) * (e.ctrlKey ? 0.01 : 0.0018);     // ctrl: how a browser reports a pinch on a touchpad
     z.set(zoomAt(z.now(), Math.exp(turn), at(e.clientX), z.full));
   };
+  const point = (e: PointerEvent) => { const z = get(); if (z) { const [a, b] = z.now(), { l, w } = wide(), p = (e.clientX - el.getBoundingClientRect().left - l) / w; tell(z.bus, p < 0 || p > 1 ? null : a + (b - a) * p); } };
+  const leave = (e: PointerEvent) => { if (e.pointerType !== "touch") tell(get()?.bus, null); };      // a finger that is lifted leaves the figures standing
   const press = (e: PointerEvent) => {
+    point(e);
     if (e.button !== 0 || !get()) return;
     down.set(e.pointerId, e.clientX);
     if (down.size === 1) { from = e.clientX; moving = false; }
   };
   const move = (e: PointerEvent) => {
+    point(e);
     const z = get(), was = down.get(e.pointerId);
     if (!z || was == null) return;
     if (down.size === 1) {
@@ -140,7 +161,7 @@ export function wire(el: HTMLElement, get: () => Zoom | undefined, margins: () =
   const twice = () => get()?.set(null);
   // a drag that ends over something clickable must not click it (the chart's own click, the backdrop of the large window)
   const click = (e: MouseEvent) => { if (moving) { e.stopPropagation(); e.preventDefault(); moving = false; } };
-  const on: [string, (e: never) => void, AddEventListenerOptions?][] = [["wheel", wheel, { passive: false }], ["pointerdown", press], ["pointermove", move], ["pointerup", up], ["pointercancel", up], ["dblclick", twice], ["click", click, { capture: true }]];
+  const on: [string, (e: never) => void, AddEventListenerOptions?][] = [["wheel", wheel, { passive: false }], ["pointerdown", press], ["pointermove", move], ["pointerup", up], ["pointercancel", up], ["pointerleave", leave], ["dblclick", twice], ["click", click, { capture: true }]];
   on.forEach(([k, f, o]) => el.addEventListener(k, f as EventListener, o));
   return () => on.forEach(([k, f, o]) => el.removeEventListener(k, f as EventListener, o));
 }
