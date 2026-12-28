@@ -13,7 +13,7 @@ from trading_hub.core import clock, security
 from trading_hub.core.tws import answer, nap
 from trading_hub.review import journal
 from trading_hub.review import store as review_store
-from trading_hub.risk import feed, live_book, metrics, service
+from trading_hub.risk import feed, inputs, live_book, metrics, service
 from trading_hub.story import extremes, marks
 
 log = logging.getLogger(__name__)
@@ -79,6 +79,24 @@ async def _fills(st, res: dict) -> None:
         await positions.check_now()
     except Exception as exc:  # noqa: BLE001  the last fills stand
         log.warning("fills not read again: %s", exc)
+
+
+async def retell(st) -> None:
+    """A new ONE report: the book again from it and the last IBKR reading, whose time it keeps. After the close there is no other reading until
+    the next session, and Limits and the after-close list would stay on the old report (C28)."""
+    res = st.extras.get("risk")
+    if not (res or {}).get("_feed"):
+        return
+    at = clock.now_et(datetime.fromisoformat(res["captured_at"]))
+    try:
+        data = await asyncio.to_thread(feed.feed, st, res, at)
+        if data and not inputs.sparse(data):
+            st.fresh.ok("risk_marks", data.get("source"), now=at)
+    except Exception:  # noqa: BLE001  the book as it was stands
+        log.exception("the new ONE report was not taken into the book")
+        return
+    from trading_hub import snapshot
+    snapshot.bump_input(st, "risk")
 
 
 async def check_now() -> dict:

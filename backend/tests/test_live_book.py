@@ -165,3 +165,26 @@ def test_the_book_is_read_again_soon_after_a_trade_and_once(monkeypatch):
     assert risk_api.moved(st) and not risk_api._early(st)            # one the book can't take in doesn't make it read all day
     ex["positions"]["captured_at"] = "2026-12-29T15:17:00-05:00"      # older than the book: the book knows better
     assert not risk_api.moved(st)
+
+
+def test_a_report_saved_after_the_close_is_taken_in_at_once(monkeypatch, tmp_path):
+    """29 Dec 2026: he had recorded his trades, "IBKR ↔ ONE" said matched, and Limits still named the legs of the report before it."""
+    import asyncio
+    import os
+
+    from trading_hub.api import positions as api
+    marked = []
+    st, told = SimpleNamespace(settings={}, fresh=SimpleNamespace(ok=lambda *a, now: marked.append(now)), extras={"risk": {"captured_at": "2026-12-29T21:04:00+00:00", "_feed": {"marks": []}}}), []
+    monkeypatch.setattr(risk_api.feed, "feed", lambda s, res, now: told.append(now) or {"trades": [], "source": "x"})
+    monkeypatch.setattr("trading_hub.snapshot.bump_input", lambda *a: None)
+    asyncio.run(risk_api.retell(st))
+    assert marked == told and told[0].isoformat() == "2026-12-29T16:04:00-05:00"        # the prices keep their own time: they don't turn fresh
+    asyncio.run(risk_api.retell(SimpleNamespace(settings={}, extras={})))      # nothing read yet: nothing to tell
+    assert len(told) == 1
+    path = tmp_path / "one.xlsx"
+    path.write_text("a")
+    monkeypatch.setattr(api, "_looked", None)
+    monkeypatch.setattr(api.one_reader, "find_default_csv", lambda dirs: str(path))
+    assert not api._new_report(st) and not api._new_report(st)       # the one it started with is no news
+    os.utime(path, (1, 1))
+    assert api._new_report(st) and not api._new_report(st)
