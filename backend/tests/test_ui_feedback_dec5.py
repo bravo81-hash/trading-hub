@@ -13,8 +13,8 @@ from trading_hub.risk import plans
 
 def test_f49_exits_name_its_own_rules_not_blanks():
     e = plans.exits_of(plans.CARDS["F49"], {"legs": []})
-    assert e["exits"] == ["close below shorts", "out at 7 DTE"]
-    assert "No P&L stop on this card." in e["exits_why"] and e["exits_why"][0].startswith("Target +7%")
+    assert e["exits"] == ["stop -10%", "close below shorts", "out at 7 DTE"]
+    assert "No P&L stop on this card." in plans.exits_of(plans.CARDS["Put BWB"], {"legs": []})["exits_why"] and e["exits_why"][0].startswith("Target +7%")
 
 
 def test_a14_exits_list_decide_stop_and_time():

@@ -3,7 +3,8 @@
 Bhavik, 24 Dec: "I'm not happy about these limits as I didn't fully understand" them. The old ones add up worst cases at
 expiry, every trade at its worst price at once, which cannot all happen. These three can:
 - a bad result: what the strategy loses when it goes wrong. A14: a share of its margin he can set, measured on closed A14s.
-  A card with a stop: the stop and 40% more, which is how far past its stop an A14 ends when it does badly. A bare short put:
+  A card with a stop: the stop and 40% more, which is how far past its stop an A14 ends when it does badly, or what it has
+  lost already when that is more. A gap overnight can cost more than either. A bare short put:
   the stock 20% under the strike, or 20% lower than now once it is below the strike. Anything else: all it can lose. All judgement but the first.
 - a bad day and a crash: the trade repriced for an index move either way, volatility moving with it (`gap`, the model the
   stress limit already used), so trades that offset each other do so here too.
@@ -36,6 +37,13 @@ def share_of(strat: str | None, a14_share: float | None = None) -> float | None:
     return (a14_share or A14_BAD) / 100 if strat == "A14" else PAST_STOP * -CARDS[strat]["stop"] / 100 if CARDS.get(strat or "", {}).get("stop") else None
 
 
+def _lost(t: dict) -> float | None:
+    """US$ the trade is down at its last prices, with what earlier legs made or lost; None when a leg has no price."""
+    if any(not M.ok(x.get("open_price")) or not M.ok((x.get("mark") or {}).get("mid")) for x in t["legs"]):
+        return None
+    return -((t.get("one_pnl") or 0.0) + sum(x["qty"] * M.MULT * (x["mark"]["mid"] - x["open_price"]) for x in t["legs"]))
+
+
 def bad_result(t: dict, a14_share: float | None = None) -> tuple[float | None, str]:
     """(US$ lost when this trade goes badly, how that was worked out). None when it can't be known; inf when nothing caps it."""
     w, m, strat = id_worst(t), t.get("margin"), t.get("strategy")
@@ -43,6 +51,10 @@ def bad_result(t: dict, a14_share: float | None = None) -> tuple[float | None, s
     share = share_of(strat, a14_share)
     if share is not None and M.ok(m) and m > 0:
         part, how = share * m, f"{100 * share:g}% of its margin"
+        if strat != "A14":
+            how = f"its {-CARDS[strat]['stop']:g}% stop and 40% more"
+            if (lost := _lost(t)) is not None and lost > part:
+                part, how = lost, "lost already, past its stop"
         return (part, how) if most is None or part < most else (most, "all it can lose")
     if share is not None and most not in (None, float("inf")):     # not opened yet: ONE has no margin, and a butterfly's is what it can lose
         return share * most, f"{100 * share:g}% of what it can lose"

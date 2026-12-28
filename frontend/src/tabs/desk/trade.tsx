@@ -44,5 +44,5 @@ function Risk({ id, tick }: { id: string; tick: number }) {
 function Exits({ p }: { p: J }) {
   const lines: string[] = p.exits ?? [
     ...(p.decide != null ? [`decide ${pct(p.decide, true)}`] : []), ...(p.stop != null ? [`stop ${pct(p.stop, true)}`] : [])];
-  return <Tile label="Target · exits" info={(p.exits_why ?? lines).join("\n")} value={pct(p.tp, true)} sub={lines.join(" · ") || "no other exit"} />;
+  return <Tile label="Target · exits" info={(p.exits_why ?? lines).join("\n")} value={pct(p.tp, true) ?? "no target"} sub={lines.join(" · ") || "no other exit"} />;
 }

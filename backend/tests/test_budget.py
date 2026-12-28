@@ -70,7 +70,7 @@ def test_what_has_no_figure_is_unknown_and_never_nothing():
 
 
 def test_over_the_line_is_an_alert_and_never_stops_the_day():
-    d = data(trade("p", [leg(1, 6900, px=300.0)], strategy="F49", margin=None))
+    d = data(trade("p", [leg(1, 6900, px=300.0)], strategy="ZEBRA", margin=None))
     run = lambda lim, items: limits.evaluate(d["trades"], d["margins"], {}, {"budget": lim}, 5, None, None, items)[0]  # noqa: E731
     items = budget.rows(d)[0]
     a = run(10, items)

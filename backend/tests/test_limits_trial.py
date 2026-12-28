@@ -71,6 +71,23 @@ def test_a_short_put_rolled_at_a_loss_or_below_its_strike_is_not_counted_at_noth
     assert badday.bad_result({**otm, "realized_missing": True})[0] is None                             # not known is not nothing
 
 
+def test_his_10_percent_stop_counts_for_iron_flies_and_f49():
+    """Bhavik, 28 Dec 2026: "10% loss as a stop". Counted like the other stops: 40% past it, or what is lost already when that is more."""
+    from trading_hub.risk import plans
+    fly = [(1, 7100, "C", 40.0), (1, 6900, "P", 40.0), (-1, 7000, "P", 80.0), (-1, 7000, "C", 80.0)]
+    for card in ("IF", "F49"):
+        usd, how = badday.bad_result(trade(fly, card, 2_000.0))
+        assert usd == pytest.approx(280) and "10% stop and 40% more" in how
+        down = trade(fly, card, 2_000.0)
+        down["legs"][2]["mark"]["mid"] = 84.0                                                              # 400 lost now, 20% of margin
+        assert badday.bad_result(down)[0] == pytest.approx(400) and "lost already" in badday.bad_result(down)[1]
+        assert plans.plan_of(trade(fly, card, 2_000.0), TUE)["act"] == "hold"
+        p = plans.plan_of(M.prep({**trade(fly, card, 2_000.0), "one_pnl": -200.0}, TUE), TUE)
+        assert (p["act"], p["label"], p["stop"]) == ("exit", "Exit: hard stop", -10)
+    p = plans.plan_of(trade(fly, "IF", 2_000.0), TUE)
+    assert p["tp"] is None and p["lv"]["tp"] is None and p["close_at"] is None and "no target" in p["why"] and "your call" in p["adj"]["why"]
+
+
 def test_an_unknown_entry_price_is_missing_and_a_bare_call_has_no_ceiling():
     assert badday.bad_result(trade([(1, 6900, "P", None)], "A14"))[0] is None
     r = badday.rows([trade([(-1, 7000, "C", 50.0)])], TUE, None, 5, None)[0]

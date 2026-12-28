@@ -12,7 +12,7 @@ import { useRisk, type Meta } from "./data";
 const TONE: Record<Stand, Tone> = { over: "r", near: "a", ok: "g", unknown: "a", off: "n" };
 export const HUE: Record<string, string> = { index: "--blue", stock_options: "--violet", dips: "--teal", stocks: "--amber", funds: "--dim", hedges: "--green" };
 const usd = (v: number) => `${v < 0 ? "−" : ""}$${Math.abs(Math.round(v)).toLocaleString("en-US")}`;
-const HOW = "Options: the same bad result as the limit for one trade, such as 28% of its margin for an A14 or everything paid for a spread. A stock: 20% down. Index funds, bonds, gold, commodity and managed futures funds: 10% down. "
+const HOW = "Options: the same bad result as the limit for one trade, such as 28% of its margin for an A14 its stop and 40% more for a trade that has one, or everything paid for a spread. A stock: 20% down. Index funds, bonds, gold, commodity and managed futures funds: 10% down. "
   + "A short MES takes away from what you hold long. A judgement, not a forecast: they rarely all go wrong together.";
 
 export default function BudgetView() {
@@ -31,7 +31,7 @@ export default function BudgetView() {
         <div className="bg-s">{mySlices.map((s) => (
           <button key={s.key} className={sleeve === s.key ? "on" : ""} aria-pressed={sleeve === s.key} onClick={() => setSleeve(sleeve === s.key ? null : s.key)}>
             <i style={{ background: `var(${HUE[s.key]})` }} /><span>{s.label}</span><em className="muted">{s.n} held{s.unknown ? `, ${s.unknown} without a figure` : ""}</em><b className="num">{s.pct == null ? "—" : pct(s.pct)}</b><b className="num muted">{usd(s.usd)}</b></button>))}</div>
-        <p className="muted bg-f">Over the line is a warning here and on Send to Stage, never a stop. <button className="link" onClick={() => go("risk", "limits")}>Change the line →</button>{out.length > 0 && <span className="wa" title={out.map((x) => `${x.name}: ${x.why}`).join("\n")}> {out.length} not counted</span>}</p>
+        <p className="muted bg-f">A trade with a stop counts at that stop and 40% more. It does not cover a gap overnight, which can cost more: see the crash limit. Over the line is a warning here and on Send to Stage, never a stop. <button className="link" onClick={() => go("risk", "limits")}>Change the line →</button>{out.length > 0 && <span className="wa" title={out.map((x) => `${x.name}: ${x.why}`).join("\n")}> {out.length} not counted</span>}</p>
       </Panel>
       <Panel title={`${sleeve ? d.sleeves.find((s) => s.key === sleeve)?.label : "Everything"} in ${cur.id}`} right={pager} info="Each holding's own bad result. Hover a row to see how it was worked out.">
         <div className="bg-r">{rows?.map((r) => (
