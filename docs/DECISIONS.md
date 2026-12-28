@@ -114,6 +114,7 @@ Update the row when he decides; don't add a second one.
 | Send to Stage shows S&P exposure and margin of the whole book before and after the order | 28 Dec 2026 | **Accepted** 28 Dec 2026 ("All five") | Margin is an estimate; TWS has the real one |
 | One risk budget over all strategies, which warns and never refuses | 28 Dec 2026 | **Accepted** 28 Dec 2026 ("All five") | |
 | The risk budget starts at 25% of each account | 28 Dec 2026 | Pending. Judgement, not tested | Changed on Book → Limits |
+| Rolling a sold put or call he already holds: only what the roll adds is checked, in the SMSF too, and Stage says what was not checked | 28 Dec 2026 | Pending | Refusing it would block the roll that takes risk off |
 | The budget bar counts what is held; tickets on the way are named beside it, and Send to Stage counts them | 28 Dec 2026 | Pending | A ticket may never fill |
 | Six-fund monthly trend page, PC and phone | 28 Dec 2026 | **Accepted** 28 Dec 2026 ("All five") | A diversifier, not a money-maker |
 | Its slice starts at 10% of each account | 28 Dec 2026 | Pending. Judgement | System → Settings → Stocks |

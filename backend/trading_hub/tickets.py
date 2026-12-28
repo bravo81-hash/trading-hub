@@ -373,7 +373,8 @@ def roll_check(settings: dict | None, account: str, symbol: str, combos: list[di
     if blocking := [c for c in found if c.blocking]:
         raise TicketError("leg clash, not staged: " + "; ".join(c.text for c in blocking[:3]))
     avoided = [c for c in clash.find_conflicts(off, replace(chk, held=[])) if c.kind == "avoid"]
-    return {"status": chk.status, "scope": chk.scope, "summary": chk.summary, "flags": [c.text for c in [*found, *avoided]], "rolling": True}
+    return {"status": chk.status, "scope": chk.scope, "summary": chk.summary, "flags": [c.text for c in [*found, *avoided]], "rolling": True,
+            "bare_calls": max(_bare(after, "C") - _shares(positions, account, symbol) // 100, 0.0)}
 
 
 def roll_cash(combos: list[dict]) -> tuple[list[dict], list[dict]]:
