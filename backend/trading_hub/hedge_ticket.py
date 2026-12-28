@@ -67,25 +67,41 @@ def say(leg_: dict, n: int, limit: float | None = None) -> str:
     return f"{'BUY' if leg_['qty'] > 0 else 'SELL'} {n:,} {sym}{' ' + month_name(leg_['expiry']) if leg_['expiry'] else ''}" + (f" at {abs(limit):,.2f}" if limit is not None else "")
 
 
+# judgement: a bought option of more than 15% of its strike is far in the money, and a spread of over half its width has little left to pay
+DEAREST, DEAREST_SPREAD = 0.15, 0.5
+FAR, BETWEEN = 0.25, 0.10     # "a big move": a quarter past its nearest strike. A sold option may lose up to a tenth of its strike on the way there
+
+
 def is_hedge(t: dict) -> bool:
     """Any hedge, options too: it takes risk off, so the entry verdict and the trade cards have nothing to say about it. The name alone isn't
     enough for options (BUG-166): each order also has to look like one, or a sold strangle called "hedge" would skip them all."""
     if t.get("source") == "hedge":
         return True
     combos = t.get("combos") or []
-    return str(t.get("strategy") or "").lower() == STRATEGY and bool(combos) and all(_pays_in_a_big_move(c.get("legs") or []) for c in combos)
+    return str(t.get("strategy") or "").lower() == STRATEGY and bool(combos) and all(_pays_in_a_big_move(c.get("legs") or [], c.get("limit")) for c in combos)
 
 
-def _pays_in_a_big_move(legs: list[dict]) -> bool:
-    """All puts or all calls of one expiry, worth something when the market goes far their way: every shape the Hedge finder offers. A sold
-    option, a credit spread, a strangle and a calendar are not."""
+def _pays_in_a_big_move(legs: list[dict], limit: float | None = None) -> bool:
+    """All puts or all calls of one expiry that pay once the market is a quarter past the nearest strike: every shape the Hedge finder offers. A sold
+    option, a credit spread, a strangle and a calendar do not. Nor do these (BUG-188): a ratio that pays only in a collapse or loses a lot on the way there,
+    and an option so far in the money that it is a trade on direction. `limit`: its price, when he has set one."""
     try:
         if len({(str(x["right"]).upper()[:1], str(x["expiry"])) for x in legs}) != 1:
             return False
-        n, k = sum(float(x["qty"]) for x in legs), sum(float(x["qty"]) * float(x["strike"]) for x in legs)
+        put, qk = str(legs[0]["right"]).upper()[:1] == "P", [(float(x["qty"]), float(x["strike"])) for x in legs]
+        px = None if limit is None else float(limit)
     except (KeyError, TypeError, ValueError):
         return False
-    return k > 0 and n >= 0 if str(legs[0]["right"]).upper()[:1] == "P" else n > 0 or (n == 0 and k < 0)
+    worth = lambda s: sum(q * max(k - s if put else s - k, 0.0) for q, k in qk)  # noqa: E731
+    near, n = (max if put else min)(k for _, k in qk), sum(q for q, _ in qk)
+    big, sold, least = worth(near * (1 - FAR if put else 1 + FAR)), -sum(q for q, _ in qk if q < 0), min(worth(k) for _, k in qk)
+    if n < 0 or big <= 0 or least < -BETWEEN * near * sold - 1e-9:
+        return False
+    if px is None:
+        return True
+    if least >= 0 and px <= 0:
+        return False
+    return px <= (DEAREST * sum(q * k for q, k in qk if q > 0) if n > 0 else DEAREST_SPREAD * big)
 
 
 def on_tick(px: float | None, tick: float) -> float | None:
