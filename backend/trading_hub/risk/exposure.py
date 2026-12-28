@@ -19,7 +19,7 @@ from trading_hub.core import clock, smsf
 
 from . import stress, volmove
 from .limits import navs_usd
-from .model import RUT_BETA, normalise, ok
+from .model import RUT_BETA, YEAR_S, index_vol, normalise, ok
 
 STEPS = tuple(range(-20, 11))                 # SPX, %
 STEP = 0.005                                  # exposure is measured half a percent either side
@@ -99,7 +99,9 @@ def _put(data: dict, spx: float | None, now: datetime, iv_day: str | None = None
         return None, "the recorded SPX options don't reach 5% under the index"
     iv = float(np.interp(10 * strike, ks, ivs))
     t = normalise({"id": "put", "name": "put", "account": "x", "underlying": "SPY", "spot": spx / 10,
-                   "legs": [{"qty": 1, "strike": strike, "right": "P", "expiry": exp.isoformat(), "root": "SPY", "open_price": 0.0, "mark": {"mid": None, "iv": iv}}]})
+                   "legs": [{"qty": 1, "strike": strike, "right": "P", "expiry": exp.isoformat(), "root": "SPY", "open_price": 0.0}]})
+    lg = t["legs"][0]
+    lg["mark"] = {"mid": None, "iv": index_vol(iv, spx / 10, strike, "P", (lg["exp_at"] - now).total_seconds() / YEAR_S, (data.get("carry") or {}).get(e))}
     b = stress.Book([t], now)
     pnl, slope = _lines(b)
     return {"strike": strike, "expiry": exp.isoformat(), "iv": iv, "iv_day": iv_day, "iv_expiry": f"{e[:4]}-{e[4:6]}-{e[6:8]}", "cost": float(b.base.sum()), "pnl": np.round(pnl[:, 0], 1).tolist(), "later": np.round(at_days(b, LATER)[:, 0], 1).tolist(), "slope": np.round(slope[:, 0], 2).tolist()}, None

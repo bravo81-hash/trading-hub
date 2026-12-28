@@ -1,4 +1,5 @@
 """C3 live inputs: ONE's trades priced with the risk cycle's IBKR marks (risk/feed.py)."""
+import math
 import asyncio
 
 import pytest
@@ -220,6 +221,34 @@ def test_recorded_smiles_and_stated_futures(tmp_path):
     sm = feed.recorded_smiles(st, {"SPX", "RUT"})
     assert list(sm) == ["SPX"] and len(sm["SPX"]["20260918"][0]) == 6
     assert feed.recorded_smiles(SimpleNamespace(con=None, lock=threading.RLock()), {"SPX"}) == {}
+    assert feed.recorded_carry(st) == {"20260918": 0.0} and feed.recorded_carry(SimpleNamespace(con=None, lock=threading.RLock())) == {}
+    s.write("UPDATE quotes SET fwd=6400*1.005", ())
+    assert feed.recorded_carry(st)["20260918"] == pytest.approx(365 * math.log(1.005) / 29)
+
+
+def test_a_reading_that_lost_most_prices_does_not_replace_the_last_one(monkeypatch):
+    """BUG-169, 28 Dec 2026: TWS lost its link in the middle of a reading, and one priced trade of 29 stood in for the book, on the phone too."""
+    import asyncio
+    from types import SimpleNamespace as NS
+    from trading_hub import state
+    from trading_hub.api import risk as api
+    read = lambda at, n: {"captured_at": f"2026-12-28T20:{at}:00+00:00", "_feed": {"marks": [{"spot": 1.0 if i < n else None} for i in range(30)]}}  # noqa: E731
+    good = read("30", 30)
+    assert "only 1 of 30" in api._thin(good, read("35", 1)) and api._thin(good, read("35", 14)) and not api._thin(good, read("35", 15))
+    assert not api._thin(good, read("46", 1))                       # nothing better came for a quarter of an hour: say what there is
+    assert not api._thin(None, read("35", 1)) and not api._thin({"captured_at": good["captured_at"]}, read("35", 1))
+    assert not api._thin(read("30", 0), read("35", 0)) and not api._thin(good, {**read("35", 0), "_feed": {"marks": []}})      # none before, or nothing held now
+    bad = {}
+    st = NS(extras={"risk": good}, settings={}, con=None, lock=None, tws=NS(ib=object(), status=NS(connected=True, last_error=None)), fresh=NS(failed=lambda k, why: bad.update({k: why}), ok=lambda *a: bad.update(ok=1)))
+
+    async def cycle(*a):
+        return read("35", 1)
+    monkeypatch.setattr(state, "get", lambda: st)
+    monkeypatch.setattr(api.service, "run_cycle", cycle)
+    monkeypatch.setattr(api, "_busy", asyncio.Lock())
+    with pytest.raises(api.Thin):
+        asyncio.run(api.check_now())
+    assert st.extras["risk"] is good and set(bad) == {"ibkr_risk", "risk_marks"}
 
 
 def test_partial_book_figures_stay_missing_or_partial():

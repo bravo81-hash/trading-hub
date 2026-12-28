@@ -8,6 +8,7 @@ Account IDs stop here: trades and margins are keyed by alias.
 """
 from __future__ import annotations
 
+import math
 import re
 from datetime import datetime, time
 from typing import Any
@@ -316,6 +317,7 @@ def feed(st: Any, cycle: dict, now: datetime) -> dict | None:
     data["held"], data["held_out"] = holdings(raw.get("held") or [], {**{s: c["price"] for s, c in closes.items() if ok(c.get("price"))}, **spots, **({"SPX": data["spx"]} if ok(data["spx"]) else {})})
     # sticky-moneyness gaps slide each leg along C4's latest recorded smile; without one the gap view says so
     data["smiles"] = recorded_smiles(st, {t["underlying"] for t in data["trades"]} | {"SPX"})     # SPX always: the hedges are priced from it, held or not
+    data["carry"] = recorded_carry(st)
     data["futures"], data["futures_why"] = live_futures(st, now)
     return inputs.set_inputs(st, data)
 
@@ -341,6 +343,18 @@ def recorded_smiles(st: Any, symbols) -> dict:
     except Exception:  # noqa: BLE001  no recorded surface: legs keep their own IV and the gap view says so
         return out
     return {s: v for s, v in out.items() if v}
+
+
+def recorded_carry(st: Any, symbol: str = "SPX") -> dict:
+    """{"YYYYMMDD": how far that expiry's forward stands over the index, as a yearly rate} on the day `recorded_smiles` comes from. The recorded
+    volatilities belong to that forward, so a price made from the index alone is wrong (BUG-170)."""
+    from trading_hub.market.store import Store
+    try:
+        rows = Store(st.con, st.lock).query("SELECT q.expiry, MAX(q.dte) AS dte, MAX(q.fwd) AS fwd, s.spot FROM quotes q JOIN snaps s ON s.id = q.snap_id WHERE s.id = "
+                                            "(SELECT id FROM snaps WHERE symbol=? ORDER BY date DESC, id DESC LIMIT 1) AND q.fwd > 0 AND s.spot > 0 AND q.dte >= 1 GROUP BY q.expiry", (symbol,))
+    except Exception:  # noqa: BLE001  no recorded surface: there is no volatility to price from either
+        return {}
+    return {str(r["expiry"])[:8]: 365 * math.log(r["fwd"] / r["spot"]) / r["dte"] for r in rows}
 
 
 def smile_day(st: Any, symbol: str) -> str | None:
