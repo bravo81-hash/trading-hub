@@ -526,3 +526,10 @@ def test_pnl_calendar_reaches_the_phone():
     assert [x["d"] for x in c["days"]] == ["2025-12-01", "2025-12-31", "2026-12-15"]      # whole months: the oldest one adds up as on the PC
     assert (c["live"], c["statement"], c["at"]) == ("2026-12-16", "2026-12-11", "2026-12-16T11:00:00-05:00")
     assert payload._pnl_calendar(None) is None                        # a PC that doesn't have it yet: the phone keeps its old grid
+
+
+def test_no_test_can_reach_the_real_keyring():
+    """BUG-196: on a computer with his real token in the keyring, a failing test printed it."""
+    with pytest.raises(ImportError):
+        import keyring  # noqa: F401
+    assert crypt.secret_set("flex_token", "abc12345") == "file" and crypt.secret_get("flex_token") == "abc12345"

@@ -78,4 +78,6 @@ The tests and the installer run on a real Mac in the automatic checks. Tried on 
 
 Rehearsed on 29 Dec 2026 with a copy of his real data in a folder of its own (`TRADING_HUB_ROOT`), staging and phone copy off: the data arrived whole, the hub was connected to the PC's TWS through the narrow rule in 7 seconds and read every position; BUG-195 came out of it.
 
-Not checked until the move: staging into the PC's TWS from the Mac, and ONE's report sent by the launcher.
+Moved on 30 Dec 2026: the live hub and staging run on the Mac. Checked that morning: the PC's button opens the Mac's page, the launcher sends ONE's report by itself, every trade is priced, the phone copy goes out, IBKR statements are fetched, and a test order staged on the Mac reached the PC's TWS in about 9 seconds, not transmitted; deleting it in TWS cancelled the ticket. An update that leaves `backend/trading_hub/staging/` alone needs only `launcher/mac/install.sh --no-start` and then `launcher/mac/restart.sh hub`, so staging keeps running and staged orders stay in TWS.
+
+Not checked yet: staging into the Mac's own TWS, and a day with the PC off.

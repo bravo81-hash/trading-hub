@@ -49,6 +49,13 @@ def _import_files_in_tmp(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_real_keyring(monkeypatch):
+    """The computer's own keyring holds his real token and keys (BUG-196): a test neither reads nor writes it. One that
+    needs a keyring puts a made-up one in its place."""
+    monkeypatch.setitem(sys.modules, "keyring", None)
+
+
+@pytest.fixture(autouse=True)
 def _no_leaders_download(monkeypatch):
     """The app's update loop ranks 1,200 stocks from Yahoo when nothing is saved: never in a test."""
     from datetime import UTC, datetime
