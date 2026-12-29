@@ -17,7 +17,7 @@ type AcctToday = {
   nav: Money; currency: string | null; nav_change: Money; prior_nav: Money; prior_date: string | null; pnl_by_ticker_total: Money;
   ibkr_daily: Money; ibkr_unrealized: Money; ibkr_realized: Money; by_ticker: Record<string, TickerPnl>;
 };
-type Today = { captured_at: string; session: string; marks_since: string | null; in_session: boolean; usd_rate_known: boolean; accounts: Record<string, AcctToday> };
+type Today = { captured_at: string; session: string; marks_since: string | null; in_session: boolean; /** A newer session has begun since: not today's. */ old?: boolean; usd_rate_known: boolean; accounts: Record<string, AcctToday> };
 type DayRow = { date: string; pnl: Money; nav: number; ibkr: Money; since: string | null; flow: number | null; source: string };
 type Cell = { pnl: Money; pct: Money; start_nav: Money; end_nav: Money; ibkr: Money; flows: number; daily: DayRow[] };
 type Bucket = { key: string; days: string[]; acct: Record<string, Cell>; notes?: string[]; complete?: boolean; trading_days?: number };
@@ -74,7 +74,7 @@ function TodayView({ t, accounts, right }: { t: Today | null; accounts: string[]
     <>
       {!t.marks_since && <Banner tone="a" title="No closing values from an earlier session">Today's P&L by ticker needs each contract's value at the last close. It starts the session after the first capture.</Banner>}
       {!t.usd_rate_known && <Banner tone="a" title="No exchange rate from IBKR">US-dollar contracts can't be converted to the account's currency, so their P&L shows as missing.</Banner>}
-      {!t.in_session && <Banner tone="n" title={`Session of ${day(t.session)}`}>The market isn't open. Figures are for the last session; IBKR's own daily figure resets overnight and isn't stored outside the session.</Banner>}
+      {!t.in_session && <Banner tone="n" title={`Session of ${day(t.session)}`}>{t.old ? "This is the last reading, not today's: open TWS and refresh." : "The market isn't open."} Figures are for the last session; IBKR's own daily figure resets overnight and isn't stored outside the session.</Banner>}
       {accounts.map((a) => <AccountToday key={a} alias={a} x={t.accounts[a]} t={t} right={a === accounts[0] ? right : undefined} />)}
     </>
   );
@@ -82,20 +82,21 @@ function TodayView({ t, accounts, right }: { t: Today | null; accounts: string[]
 
 function AccountToday({ alias, x, t, right }: { alias: string; x: AcctToday | undefined; t: Today; right?: React.ReactNode }) {
   if (!x) return <Panel title={`${alias}: today`} right={right}><p className="muted">IBKR returned nothing for this account.</p></Panel>;
+  const when = t.old ? day(t.session) : "today", When = t.old ? day(t.session) : "Today";
   type Row = TickerPnl & { sym: string };
   const rows: Row[] = Object.entries(x.by_ticker).map(([sym, r]) => ({ ...r, sym }));
   const cols: Column<Row>[] = [
     { key: "s", label: "Ticker", render: (r) => <b>{r.sym}</b> },
-    { key: "d", label: `Today (${x.currency ?? "base"})`, align: "r", title: "Value now − value at the last close + cash from today's fills, converted with IBKR's exchange rate", render: (r) => <V v={pnl(r.daily)} why={r.missing ? `${r.missing} contract(s) had no value now or at the last close` : "no earlier close"} className={signClass(r.daily)} /> },
+    { key: "d", label: `${When} (${x.currency ?? "base"})`, align: "r", title: "Value now − value at the last close + cash from today's fills, converted with IBKR's exchange rate", render: (r) => <V v={pnl(r.daily)} why={r.missing ? `${r.missing} contract(s) had no value now or at the last close` : "no earlier close"} className={signClass(r.daily)} /> },
     { key: "i", label: "IBKR daily (check)", align: "r", title: "Sum of IBKR's per-contract daily P&L, in contract currency", render: (r) => <V v={pnl(r.ibkr)} why="IBKR sent no daily P&L for a contract" className={signClass(r.ibkr)} /> },
     { key: "o", label: "Open", align: "r", render: (r) => num(r.open) },
-    { key: "c", label: "Closed/expired today", align: "r", render: (r) => num(r.closed) },
+    { key: "c", label: `Closed/expired ${when}`, align: "r", render: (r) => num(r.closed) },
     { key: "ccy", label: "Ccy", render: (r) => r.currency ?? "—" },
   ];
   return (
-    <Panel title={`${alias}: today`} info={`Session ${t.session}. Collected ${timeET(t.captured_at, true)}.`} right={right}>
+    <Panel title={`${alias}: ${when}`} info={`Session ${t.session}. Collected ${timeET(t.captured_at, true)}.`} right={right}>
       <div className="tiles">
-        <Tile label="Today, by ticker" info="The headline (options-desk method): every contract held or traded, valued now against the last close, plus today's fill cash." value={pnl(x.pnl_by_ticker_total)} why="a contract has no value now or at the last close" valueClass={signClass(x.pnl_by_ticker_total)} />
+        <Tile label={`${When}, by ticker`} info="The headline (options-desk method): every contract held or traded, valued now against the last close, plus today's fill cash." value={pnl(x.pnl_by_ticker_total)} why="a contract has no value now or at the last close" valueClass={signClass(x.pnl_by_ticker_total)} />
         <Tile label="NAV change" info={`Net liquidation now against our capture at the last session${x.prior_date ? ` (${day(x.prior_date)})` : ""}. Includes deposits and stock.`} value={pnl(x.nav_change)} why="no NAV for the last session" valueClass={signClass(x.nav_change)} sub={x.nav_change != null && x.prior_nav ? pct(100 * x.nav_change / x.prior_nav, true, 2) : undefined} />
         <Tile label="IBKR daily P&L" info="IBKR's own account figure (reqPnL). A check only: it marks options at official closes, often stale for far-OTM index puts." value={pnl(x.ibkr_daily)} why="IBKR sent no daily P&L" valueClass={signClass(x.ibkr_daily)} sub={<Pill tone="n">check</Pill>} />
         <Tile label="Net liquidation" value={money(x.nav)} why="IBKR sent no NAV" sub={x.currency ?? undefined} />

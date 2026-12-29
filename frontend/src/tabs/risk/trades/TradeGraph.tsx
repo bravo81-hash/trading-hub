@@ -21,7 +21,7 @@ import { OddsBar } from "../../plan/Parts";
 import { about, leftOut, type Odds } from "../../plan/logic";
 import { TradeGraph as TG, TradesResp, acctParam, ok, useRisk } from "./data";
 
-export const BASIS = { live: "live marks", snapshot: "every leg priced, but not all live (prior close, delayed or frozen)", full: "last fully priced total", partial: "a leg has no price: counted at its open price" };
+export const BASIS = { live: "live marks", snapshot: "every leg priced, but not all live (last reading, prior close, delayed or frozen)", full: "last fully priced total", partial: "a leg has no price: counted at its open price" };
 
 type At = { dn: number | null; up: number | null } | null | undefined;
 /** How a trade is likely to end (/api/plan/odds): the shares, or why there are none, and the prices its target and stop are reached at today. */

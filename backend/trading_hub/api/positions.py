@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import PlainTextResponse
 
-from trading_hub import state
+from trading_hub import kept_readings, state
 from trading_hub.core import calendar, clock, security
 from trading_hub.core.tws import answer, nap
 from trading_hub.positions import import_store, one_reader, report_in, service, settlement, snapshots, structures
@@ -60,6 +60,7 @@ async def check_now() -> dict:
     prev_fp = snapshot.positions_fingerprint(st.extras.get("positions"))
     new_fp = snapshot.positions_fingerprint(res)
     st.extras["positions"] = res
+    await kept_readings.keep(st, "positions", res)
     if prev_fp != new_fp:
         snapshot.bump_input(st, "positions")
     st.fresh.ok("ibkr_positions")

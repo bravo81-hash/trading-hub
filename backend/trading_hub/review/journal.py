@@ -48,13 +48,12 @@ def _context(t, load):
     d0, d1 = _us(t["open"]), _us(t["close"])
     out = {"entry": d0, "exit": d1}
     vix, v3 = load("VIX"), load("VIX3M")
-    a = lambda s, d: float(s[s.index <= d].iloc[-1]) if d and len(s[s.index <= d]) else None  # noqa: E731
+    a = lambda s, d: float(s[s.index <= d].iloc[-1]) if d and len(s) and len(s[s.index <= d]) else None  # noqa: E731
     out["vix"] = a(vix, d0)
     v3m = a(v3, d0)
     out["ivts"] = out["vix"] / v3m if out["vix"] and v3m else None
     und = t["underlying"] if t["underlying"] in ("SPX", "RUT", "NDX") else None
-    if und and d0:
-        s = load(und)
+    if und and d0 and len(s := load(und)):
         pre = s[s.index <= d0]
         if len(pre) >= 20:
             out["vs_sma20"] = 100 * (float(pre.iloc[-1]) / float(pre.iloc[-20:].mean()) - 1)

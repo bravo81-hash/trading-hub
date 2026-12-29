@@ -8,6 +8,7 @@ import type { Tone } from "../../ui/components";
 import { num, pct, pnl, signClass } from "../../ui/fmt";
 import { go, goWith } from "../../ui/route";
 import { useHub } from "../../shell/context";
+import { readAt } from "../../shell/line";
 import { useGet, type J } from "../market/data";
 import { State } from "../risk/trades/common";
 import { Meta, TradeGraph, useRisk } from "../risk/trades/data";
@@ -24,6 +25,7 @@ import { Decide } from "./Stock";
 const MARKS: Record<string, { tone: Tone; label: string; why: string }> = {
   live: { tone: "g", label: "marks live", why: "every leg priced from TWS now" },
   snapshot: { tone: "a", label: "marks not all live", why: "every leg priced, but some from the prior close, delayed or frozen: check the price in TWS" },
+  away: { tone: "a", label: "last prices", why: "TWS is offline: these are the last prices the hub read. Check the price in TWS before you act" },
   full: { tone: "a", label: "marks old", why: "the last time every leg was priced: check the price in TWS" },
   partial: { tone: "r", label: "a leg unpriced", why: "a leg has no price and is counted at its open price: don't act on this P&L" } };
 
@@ -73,6 +75,8 @@ function Work({ r, warn }: { r: J; warn: ReactNode }) {
   const flags = notes.filter((n) => n.kind === "flag" && n.ref === r.key), t = closingTicket(tickets, r);
   const act = ACT[p.act] ?? { tone: "n" as Tone, label: p.label };
   const canStage = !!shell?.staging_enabled && g.data?.status === "ok" && !g.data.demo && !t;
+  const away = shell?.tws.connected === false && !g.data?.demo && (p.basis === "live" || p.basis === "snapshot");
+  const marks = away ? "away" : p.basis, readTime = p.as_of ?? (away ? g.data?.as_of : null);
   const text = r.tws?.order ? [r.tws.order, ...(r.tws.alerts ?? [])].join("\n") : null;
   return (
     <div className="td-body td-work">
@@ -81,7 +85,7 @@ function Work({ r, warn }: { r: J; warn: ReactNode }) {
         <span className="muted">{r.account} · {r.strategy ?? "no card"} · {num(p.dte)} DTE{r.dit != null ? ` · day ${r.dit}` : ""}</span>
         <span style={{ flex: 1 }} />
         {p.unverified && <span title={`legs without a bid/ask quote: ${(r.unquoted ?? []).join("; ")}`}><Pill tone="a">P&L not verified</Pill></span>}
-        {p.basis && <span title={MARKS[p.basis]?.why}><Pill tone={MARKS[p.basis]?.tone ?? "n"}>{MARKS[p.basis]?.label ?? p.basis}{p.as_of ? ` · ${String(p.as_of).slice(11, 16)}` : ""}</Pill></span>}
+        {p.basis && <span title={MARKS[marks]?.why}><Pill tone={MARKS[marks]?.tone ?? "n"}>{MARKS[marks]?.label ?? marks}{readTime ? ` · ${readAt(readTime, Date.now())}` : ""}</Pill></span>}
         <Pill tone={act.tone}><span style={{ fontSize: 13 }}>{act.label.toUpperCase()}{p.act === "hold" ? "" : " TODAY"}</span></Pill>
         {flags.map((n) => <span key={n.id} className="td-flag">✎ <b>From your phone</b> {n.text || "look at this in the last hour"} <button className="link" onClick={() => clearFlags(r.key)}>Clear</button></span>)}
         {warn && <div style={{ flexBasis: "100%" }}>{warn}</div>}

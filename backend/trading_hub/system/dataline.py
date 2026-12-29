@@ -8,7 +8,7 @@ State: ok · old · failed · missing (never read) · updating. A row is never "
 """
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from trading_hub.core import calendar as nyse
 from trading_hub.core import clock
@@ -20,6 +20,9 @@ FRESH_ROWS = [  # id, label, freshness source, update steps that read it again
     ("greeks", "Greeks and margin", "ibkr_risk", ["risk"]),
     ("pnl", "Today's P&L", "ibkr_pnl", ["pnl"]),
 ]
+
+OWN = {r[0] for r in FRESH_ROWS}
+NEAR_CLOSE = timedelta(minutes=20)      # his trades are read every 5 minutes: one read this shortly before the bell is the session's
 
 
 TIMED = ("positions", "marks", "greeks", "spx", "rut", "vix", "fly")      # what Go / no-go reads from TWS
@@ -33,6 +36,8 @@ def _fresh(st, rid: str, label: str, source: str, steps: list[str], now: datetim
     f = st.fresh.status(source, now)
     state = {"ok": OK, "stale": OLD, "pending": UPDATING, "failed": FAILED}.get(f["state"], MISSING)
     why = f["error"] or f.get("note") or {MISSING: "not read yet", OLD: "TWS has not been read for a while"}.get(state)
+    if state == OK and rid in OWN and not clock.nyse.is_rth(now) and (old := clock.reading_old(f["last_ok"], NEAR_CLOSE, now, NEAR_CLOSE)):
+        state, why = OLD, f"the last reading {old}: TWS was not open since"      # BUG-191: what he sees now is that reading, and the line called it the last session's
     return _row(rid, label, state, f["last_ok"], why, steps)
 
 

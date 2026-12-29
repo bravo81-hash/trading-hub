@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from trading_hub import config, state
+from trading_hub import config, kept_readings, state
 from trading_hub.api import alerts as alerts_api
 from trading_hub.api import desk as desk_api
 from trading_hub.api import exits as exits_api
@@ -65,6 +65,10 @@ async def lifespan(_: FastAPI):
         surface.refit_once(MarketStore(st.con, st.lock))
     except Exception:
         logging.getLogger(__name__).exception("working out the recorded volatilities again failed")
+    try:  # BUG-191: his trades as last read, until TWS is there to read them again
+        await kept_readings.restore(st)
+    except Exception:
+        logging.getLogger(__name__).exception("the last readings were not put back")
     if (st.settings.get("tws", {}) or {}).get("autoconnect", True):
         st.tws = TwsService(st.settings, on_ok=lambda: st.fresh.ok("tws"),
                             on_fail=lambda why: st.fresh.failed("tws", why),
