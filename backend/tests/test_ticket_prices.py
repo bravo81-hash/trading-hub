@@ -150,4 +150,4 @@ def test_the_check_needs_the_token_and_makes_nothing():
 def test_every_send_goes_through_the_lookup():
     """The rule is only as good as the route that applies it."""
     src = (Path(ticket_prices.__file__).parent / "api" / "stage.py").read_text(encoding="utf-8")
-    assert "prices=ticket_prices.look_up(st, body)" in src and tickets.LIVE_SOURCES == ("tws", "yahoo")
+    assert "prices=_look_up(st, body)" in src and tickets.LIVE_SOURCES == ("tws", "yahoo")

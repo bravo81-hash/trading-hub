@@ -1,6 +1,7 @@
 """Which open trade each order waiting in TWS would close (C17), and what the trade would have made then. Pure: orders in, matches out."""
 from __future__ import annotations
 
+from trading_hub import tickets
 from trading_hub.index import conflicts as clash
 
 from .model import MULT, ok
@@ -84,6 +85,22 @@ def match(orders: list[dict], trades: list[dict]) -> tuple[dict[str, list[dict]]
         if not hits:
             loose.append({k: o[k] for k in ("account", "symbol", "side", "type", "price", "units", "tif", "working")})
     return by, loose
+
+
+def standing(t: dict, at: dict | None, target: float | None) -> dict | None:
+    """The order that takes the target and stands in TWS until it fills: {limit: for all of it, + debit / − credit, usd: what the whole trade would then
+    have made, legs: turned round, why: no such order gets offered, or None}. None without a target price."""
+    if not at:
+        return None
+    legs = [{**{k: lg.get(k) for k in ("strike", "right", "expiry", "root")}, "qty": -lg["qty"], "mid": lg.get("mid")} for lg in t["legs"]]
+    sell = at["side"] == "Sell"
+    why = tickets.standing_problem([{"legs": legs}], t.get("spot"))
+    if at["px"] <= 0:
+        why = "its target leaves nothing to pay, so no order can take it"
+    elif ok(t.get("pnl_now")) and ok(target) and t["pnl_now"] >= target:
+        why = "it is at its target now: close it instead"
+    usd = result({"side": "SELL" if sell else "BUY", "units": at["units"]}, t, at["px"])
+    return {"limit": round(at["px"] * at["units"] * (-1 if sell else 1), 2), "usd": usd, "legs": legs, "why": why}
 
 
 def cover(orders: list[dict]) -> str:

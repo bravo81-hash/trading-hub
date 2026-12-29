@@ -54,7 +54,8 @@ def _order(trade, known: dict, alias) -> dict | None:
     kind = str(getattr(o, "orderType", "") or "").upper()
     price = _num(getattr(o, "lmtPrice", None)) if "LMT" in kind or "LIMIT" in kind or kind == "REL" else None
     trigger = _num(getattr(o, "trailStopPrice", None)) if kind.startswith("TRAIL") else _num(getattr(o, "auxPrice", None)) if kind in STOPS else None
-    return {"account": alias(getattr(o, "account", "")), "symbol": c.symbol, "secType": c.secType, "side": "BUY" if side > 0 else "SELL", "type": kind,
+    ref = str(getattr(o, "orderRef", "") or "")
+    return {"ref": ref if ref.startswith("hub-") else None, "account": alias(getattr(o, "account", "")), "symbol": c.symbol, "secType": c.secType, "side": "BUY" if side > 0 else "SELL", "type": kind,
             "price": price, "trigger": trigger, "units": left, "filled": done, "tif": str(getattr(o, "tif", "") or "DAY").upper(),
             "until": str(getattr(o, "goodTillDate", "") or "") or None, "working": status in WORKING, "status": status,
             "when": [w for w in (_condition(x) for x in getattr(o, "conditions", None) or []) if w], "legs": legs}

@@ -1,7 +1,7 @@
 // Today's list (src/tabs/today/list.ts): nothing he must act on is left out, "Next" always goes to what is still open.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { allItems, buildList, closingTicket, fitList, inTws, leftOf, newAt, nextOf, rowOf, ticketLogged, tradeAt, type Inputs } from "../src/tabs/today/list.ts";
+import { allItems, buildList, closingTicket, fitList, inTws, leftOf, newAt, nextOf, rowOf, targetName, targetTicket, ticketLogged, tradeAt, type Inputs } from "../src/tabs/today/list.ts";
 
 const trade = (id: number, act: string, over: object = {}) => ({ key: `MGN#${id}`, id: `MGN#${id}`, name: `Trade ${id}`, account: "MGN", pnl_now: 100 * id, plan: { act, label: act, why: `why ${id}` }, log: null, ...over });
 const card = (id: string, state: string, over: object = {}) => ({ id, label: id.toUpperCase(), state, why: "gate", size: "Half size", row: { id: `${id}-1`, sym: "SPX", kind: "BWB", expiry: "22 Jan 27", strikes: "1 / 2 / 3", score: 70 }, ...over });
@@ -147,4 +147,13 @@ test("an index dip is on the list until its open has passed", () => {
   assert.deepEqual(got.map((i) => [i.label, i.pill?.text, i.right?.text]), [["SPY dip", "Buy", "Tue 29 Dec 01:30"], ["QQQ dip", "Add", "Tue 29 Dec 01:30"], ["IWM dip", "Sell", "Tue 29 Dec 01:30"]]);
   assert.equal(list([row("SPY", "buy", true), row("QQQ", "hold"), row("IWM", null)]).length, 0);
   assert.equal(list([row("SPY", "buy")], Date.parse(due.iso)).length, 0);   // the page stayed open over the open
+});
+
+test("a target order keeps its ticket for as long as it stands, and a roll counts as the trade's ticket", () => {
+  const row = { name: "SPX fly", account: "MGN" }, old = "2026-11-02T10:00:00-05:00";
+  const t = (orders: string[], over: object = {}) => ({ id: 7, name: targetName("SPX fly"), account: "MGN", standing: true, closing: true, status: "staged", staged: old, created: old, result: { orders }, ...over });
+  assert.equal(targetTicket([t(["working"])], row)?.id, 7);
+  for (const gone of ["filled", "cancelled", "ended", "dropped"]) assert.equal(targetTicket([t([gone])], row), null, gone);
+  assert.equal(closingTicket([t(["working"])], row), null);                 // it waits: the trade still needs its own decision
+  assert.equal(closingTicket([{ id: 8, name: "Roll SPX fly", account: "MGN", rolling: true, source: "index", status: "new" }], row)?.id, 8);
 });

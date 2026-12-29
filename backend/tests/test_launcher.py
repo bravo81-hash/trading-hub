@@ -177,3 +177,46 @@ if [ "$2" = status ]; then cat '{link}'; elif [ {int(obeys)} = 1 ]; then : > '{l
                        env={**os.environ, "HOME": str(tmp_path), "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}"})
     assert r.returncode == 0 and "serve --https=443 off" in asked.read_text(encoding="utf-8") and "STILL OPEN on the trading PC" in r.stdout
     assert ("is closed" in r.stdout and not r.stderr) if obeys else ("WARNING" in r.stderr and "127.0.0.1:8800" in r.stderr)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="bash scripts")
+@pytest.mark.parametrize("on, answers, wants", [
+    (["hub", "staging"], True, []),                              # all runs: only the page opens
+    (["hub"], True, ["bootstrap staging"]),                      # staging is off (BUG-69)
+    ([], True, ["bootstrap hub", "bootstrap staging"]),
+    (["hub", "staging"], False, ["bootout hub", "bootstrap hub"]),   # it hangs: the hub alone is restarted, never staging
+])
+def test_the_macs_button_starts_what_is_off_and_leaves_the_rest(tmp_path, on, answers, wants):
+    """Stand-ins for launchctl, curl, osascript and open: nothing real is started. The hub answers once it was started again."""
+    tools, agents, state = tmp_path / "bin", tmp_path / "Library" / "LaunchAgents", tmp_path / "on"
+    for d in (tools, agents, state):
+        d.mkdir(parents=True)
+    for n in ("hub", "staging"):
+        (agents / f"com.tradinghub.{n}.plist").write_text("")
+    for n in on:
+        (state / n).write_text("ok" if answers else "hangs")
+    (tools / "launchctl").write_text(f"""#!/bin/bash
+n="${{@: -1}}"; n="${{n%.plist}}"; n="${{n##*.}}"
+[ "$1" = print ] || echo "$1 $n" >> '{tmp_path}/did'
+case "$1" in print) [ -f '{state}'/$n ] ;; bootout) rm -f '{state}'/$n ;; bootstrap) echo ok > '{state}'/$n ;; esac
+""")
+    (tools / "curl").write_text(f"#!/bin/bash\ngrep -qs ok '{state}/hub'\n")
+    (tools / "osascript").write_text("#!/bin/bash\n")          # he presses "Restart the hub"
+    (tools / "open").write_text(f"#!/bin/bash\necho \"$1\" >> '{tmp_path}/opened'\n")
+    for f in tools.iterdir():
+        f.chmod(0o755)
+    env = {**os.environ, "HOME": str(tmp_path), "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}", "HUB_WAIT": "1"}
+    env.pop("HUB_PORT", None)
+    r = subprocess.run(["bash", str(LAUNCHER / "mac" / "open-hub.sh")], capture_output=True, text=True, env=env)
+    did = (tmp_path / "did").read_text().splitlines() if (tmp_path / "did").exists() else []
+    assert r.returncode == 0 and did == wants, r.stderr
+    assert (tmp_path / "opened").read_text() == "http://127.0.0.1:8800/today\n"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="bash scripts")
+def test_the_macs_button_says_so_when_the_hub_was_never_set_up(tmp_path):
+    (tmp_path / "osascript").write_text(f"#!/bin/bash\necho \"${{@: -1}}\" >> '{tmp_path}/said'\n")
+    (tmp_path / "osascript").chmod(0o755)
+    r = subprocess.run(["bash", str(LAUNCHER / "mac" / "open-hub.sh")], capture_output=True, text=True,
+                       env={**os.environ, "HOME": str(tmp_path), "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"})
+    assert r.returncode == 1 and "isn't set up" in (tmp_path / "said").read_text()
