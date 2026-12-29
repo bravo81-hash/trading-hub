@@ -242,6 +242,10 @@ def ready_tickets(path: Path, frm: str) -> int:
             con.execute("UPDATE stage_tickets SET status='failed', staged=?, result=? WHERE id=?",
                         (confirmed or clock.now_et().isoformat(timespec="seconds"), json.dumps(res), tid))
         con.execute("UPDATE sqlite_sequence SET seq = seq + 100 WHERE name='stage_tickets'")
+        # signs of life of the other computer's staging process and TWS: here they would say "ready" before anything runs (BUG-199)
+        for t in ("stage_heartbeat", "tws_where"):
+            if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (t,)).fetchone():
+                con.execute(f"DELETE FROM {t}")
         con.commit()
         return len(rows)
 

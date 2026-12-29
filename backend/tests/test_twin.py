@@ -469,3 +469,16 @@ def test_a_mac_that_starts_before_its_network_waits_a_minute(two, monkeypatch):
     assert not two.step(w, "mac")          # its own note says it has the hub, but the PC may have taken it
     w.born -= 61
     assert two.step(w, "mac")              # still no internet: a restart must not leave him without a hub
+
+
+def test_the_other_computers_signs_of_life_do_not_come_along(two):
+    """BUG-199: for a minute after the first real move Stage said "ready" with the Mac's heartbeat, and the launcher waited to start staging."""
+    from trading_hub.staging import runner
+    con = two.con("mac")
+    runner.heartbeat(con, True, 17496, "client 77 on Trading PC", "Trading PC")
+    assert tickets.status(con, {"staging": {"enabled": True}})["process"]["alive"]
+    con.close()
+    off(two)
+    con = two.con("pc")
+    assert not tickets.status(con, {"staging": {"enabled": True}})["process"]["alive"]
+    con.close()
