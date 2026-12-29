@@ -11,7 +11,10 @@ import { useHub } from "../../shell/context";
 import { readAt } from "../../shell/line";
 import { useGet, type J } from "../market/data";
 import { State } from "../risk/trades/common";
-import { Meta, TradeGraph, useRisk } from "../risk/trades/data";
+import { livePlan, moving } from "../../shell/live";
+import { useLive } from "../../shell/useLive";
+import { LiveMark } from "../../ui/LiveBits";
+import { LIVE_MS, Meta, TradeGraph, useRisk } from "../risk/trades/data";
 import { CloseToStage } from "../risk/trades/CloseToStage";
 import { Graph } from "../risk/trades/TradeGraph";
 import { detail, words, type Exits } from "../risk/trades/exits";
@@ -60,13 +63,16 @@ function Blank({ children }: { children: ReactNode }) {
   return <div className="td-body" style={{ gridTemplateRows: "minmax(0, 1fr) auto" }}><div className="panel td-col" style={{ gap: 8 }}>{children}</div><Foot /></div>;
 }
 
-function Work({ r, warn }: { r: J; warn: ReactNode }) {
+function Work({ r: book, warn }: { r: J; warn: ReactNode }) {
+  const ids = book.id == null ? [] : [String(book.id)], live = useLive(ids), row = live?.on ? live.trades[ids[0]] : undefined;
+  // the P&L as it streams (C30); what to do about it stays the plan's, which is judged on the last whole reading
+  const r: J = livePlan(book, live);
   const { refreshTick, shell, openDrawer, closeDrawer } = useHub();
   const { notes, clearFlags, changed, goNext, go: open, tickets } = useToday();
   const p = r.plan;
   const [note, setNote] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
-  const g = useRisk<TradeGraph & Meta>(`/api/risk/trades/${encodeURIComponent(String(r.id ?? ""))}`, {}, refreshTick);
+  const g = useRisk<TradeGraph & Meta>(`/api/risk/trades/${encodeURIComponent(String(r.id ?? ""))}`, { live: "true" }, refreshTick, moving(live, ids) ? LIVE_MS : undefined);
   const log = (status: "done" | "skipped" | "open", n?: string) =>
     postJSON("/api/session/log", { kind: "manage", key: r.key, label: `${ACT[p.act]?.label ?? p.label} ${r.name}`, status, note: n, account: r.account,
       data: { act: p.act, pnl: r.pnl_now, why: p.why } })
@@ -97,7 +103,7 @@ function Work({ r, warn }: { r: J; warn: ReactNode }) {
       <div className="td-side" style={{ display: "flex", flexDirection: "column", gap: 10, minHeight: 0, overflow: "hidden" }}>
         <div className="panel"><div className="ph"><h3>Plan</h3><span className="tag">card</span></div><PlanBar r={r} />
           <div className="sx-pt" style={{ marginTop: 8 }}>
-            <div><b>P&L now</b><span className={signClass(r.pnl_now)}>{pnl(r.pnl_now)} ({pct(r.total_pct, true) ?? "—"})</span></div>
+            <div><b>P&L now</b><span className={signClass(r.pnl_now)}>{pnl(r.pnl_now)} ({pct(r.total_pct, true) ?? "—"})</span> <LiveMark r={row} d={live} /></div>
             <div><b>Target</b>{pct(p.tp, true) ?? "none"} {p.lv?.tp != null ? `· ${pnl(p.lv.tp)}` : ""}</div>
             <div><b>{p.stop != null ? "Stop" : "Exits"}</b>{p.stop != null ? `${pct(p.stop, true)} · ${pnl(p.lv?.stop) ?? "—"}` : (p.exits ?? []).join(" · ") || "none"}</div>
             <div><b>Time stop</b>{p.time_dte != null ? `${p.time_dte} DTE` : "none"}</div>

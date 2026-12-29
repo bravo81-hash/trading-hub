@@ -13,7 +13,10 @@ import { rootOf, sourceOf, closingCombos } from "../index/stage";
 import { State } from "../risk/trades/common";
 import { rollName } from "../today/list";
 import { deltaFlip, flipText } from "../model/logic";
-import type { TradeGraph } from "../risk/trades/data";
+import { moving } from "../../shell/live";
+import { useLive } from "../../shell/useLive";
+import { LiveMark } from "../../ui/LiveBits";
+import { LIVE_MS, type TradeGraph } from "../risk/trades/data";
 import { Graph } from "../risk/trades/TradeGraph";
 import { at, firstPick, flags, inWords, measuresFor, nearest, rollCombo, show, tint, type Board, type Cell, type LegView, type Measure } from "./logic";
 
@@ -23,7 +26,7 @@ const RECHECK_MS = 60_000;
 const url = (id: string, more = "") => `/api/manage/${encodeURIComponent(id)}${more}`;
 
 /** The board of one trade: read once when opened, again when the prices are old, and on demand. */
-function useBoard(id: string) {
+function useBoard(id: string, moves: boolean) {
   const { refreshTick } = useHub();
   const [b, setB] = useState<Board | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -41,22 +44,23 @@ function useBoard(id: string) {
   useEffect(() => {
     live.current = true;
     let failed = 0;
-    const load = () => getJSON<Board>(url(id)).then((x) => {
+    const load = () => getJSON<Board>(url(id, "?live=true")).then((x) => {
       if (!live.current) return;
       setB(x); setErr(null);
       if (x.read_due && failed < 2) { failed += 1; read(false); }
     }).catch((e) => { if (live.current) setErr(e.message); });
     load();
-    const t = window.setInterval(() => { if (!document.hidden) load(); }, RECHECK_MS);
+    const t = window.setInterval(() => { if (!document.hidden) load(); }, moves ? 2 * LIVE_MS : RECHECK_MS);
     return () => { live.current = false; window.clearInterval(t); };
-  }, [id, refreshTick, read]);
+  }, [id, refreshTick, read, moves]);
   return { b, err, reading, readErr, read };
 }
 
 type Graphs = { before: TradeGraph; after: TradeGraph | null };
 
 export function ManageBoard({ id }: { id: string }) {
-  const { b, err, reading, readErr, read } = useBoard(id);
+  const ids = useMemo(() => [id], [id]), feed = useLive(ids), row = feed?.on ? feed.trades[id] : undefined, moves = moving(feed, ids);
+  const { b, err, reading, readErr, read } = useBoard(id, moves);
   const { openDrawer } = useHub();
   const [sel, setSel] = useState<{ k: number; e: string } | null>(null);
   const [mine, setMine] = useState(false);   // he picked a cell himself: a new reading must not move it
@@ -68,11 +72,17 @@ export function ManageBoard({ id }: { id: string }) {
   const stamp = `${b?.chain?.fetched_at ?? ""}|${b?.as_of ?? ""}`;
   useEffect(() => {
     if (!b) return;
-    let live = true;
-    const q = good ? `?strike=${good.strike}&expiry=${good.expiry}` : "";
-    getJSON<Graphs>(url(id, `/graph${q}`)).then((x) => { if (live) { setG(x); setGErr(null); } }).catch((e) => { if (live) setGErr(e.message); });
-    return () => { live = false; };
-  }, [id, good?.strike, good?.expiry, stamp, b?.rollable]);
+    let live = true, busy = false;
+    const q = good ? `&strike=${good.strike}&expiry=${good.expiry}` : "";
+    const load = () => {
+      if (busy || document.hidden) return;
+      busy = true;
+      getJSON<Graphs>(url(id, `/graph?live=true${q}`)).then((x) => { if (live) { setG(x); setGErr(null); } }).catch((e) => { if (live) setGErr(e.message); }).finally(() => { busy = false; });
+    };
+    load();
+    const t = moves ? window.setInterval(load, LIVE_MS) : 0;
+    return () => { live = false; window.clearInterval(t); };
+  }, [id, good?.strike, good?.expiry, stamp, b?.rollable, moves]);
   const pick = (k: number, e: string) => { setMine(true); setSel({ k, e }); };
   const shown = g?.after?.status === "ok" ? g.after : g?.before ?? null;
   const isRoll = shown !== null && shown === g?.after;
@@ -84,7 +94,7 @@ export function ManageBoard({ id }: { id: string }) {
     return isRoll && good ? [...out, { x: good.short_strike, label: `${good.short_strike} new`, tone: "--violet" }] : out;
   }, [b, good, isRoll]);
   if (!b) return <div className="panel">{err ? <Banner tone="r" title="Couldn't load this trade">{err}</Banner> : <span className="muted">Loading the trade…</span>}</div>;
-  const act = ACTION[b.advice.action], c = b.chain;
+  const act = ACTION[b.advice.action], c = b.chain, made = row?.pnl ?? b.pnl, share = row?.pnl != null ? row.pct : b.pnl_pct;
 
   const stage = (kind: "roll" | "close") => {
     const roll = kind === "roll" && good ? rollCombo(good) : null;
@@ -101,8 +111,8 @@ export function ManageBoard({ id }: { id: string }) {
         <Pill tone={act.tone}><span style={{ fontSize: 13 }}>{act.word}</span></Pill>
         <div className="mg-why"><b>{b.advice.title} <span className="mg-name" title={b.name}>{b.name} · {b.account}</span></b><span className="why" title={b.advice.why}>{b.advice.why}</span></div>
         <div className="mg-facts num">
-          <span><i>{b.underlying}</i> <b>{num(b.spot, 2) ?? <Missing why="no stock price" />}</b></span>
-          <span title={b.why_no_pnl ?? "Everything this trade has made or lost, past rolls and commissions included"}><i>P&L</i> <b className={signClass(b.pnl)}>{pnl0(b.pnl) ?? <Missing why={b.why_no_pnl ?? "not priced"} />}</b>{b.pnl_pct != null && <i> {pct(b.pnl_pct, true, 0)}</i>}</span>
+          <span><i>{b.underlying}</i> <b>{num(row?.spot ?? b.spot, 2) ?? <Missing why="no stock price" />}</b></span>
+          <span title={b.why_no_pnl ?? "Everything this trade has made or lost, past rolls and commissions included"}><i>P&L</i> <b className={signClass(made)}>{pnl0(made) ?? <Missing why={b.why_no_pnl ?? "not priced"} />}</b>{share != null && <i> {pct(share, true, 0)}</i>} <LiveMark r={row} d={feed} /></span>
           <Events b={b} />
           {b.rollable && <span className="mg-read">{c ? <span title={`Option prices read ${timeET(c.fetched_at) ?? ""}`} className={c.source === "tws" ? "muted" : "wa"}>{SOURCE[c.source]}{c.source !== "demo" ? ` · ${timeET(c.fetched_at) ?? "?"}` : ""}</span> : null}
             <button className="btn" disabled={reading} onClick={() => read(true)} title="Read the option prices again">{reading ? "Reading…" : "Read again"}</button></span>}

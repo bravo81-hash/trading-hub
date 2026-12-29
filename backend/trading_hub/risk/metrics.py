@@ -212,24 +212,30 @@ async def greeks(ib: Any, positions, as_of: date | None = None) -> dict:
                     if close is not None and close > 0:
                         unquoted.append((c, close))
                     continue
-                iv, spot = _num(g.impliedVol), _num(g.undPrice)
-                years = years_to_expiry(c.lastTradeDateOrContractMonth, as_of)
-                out[c.conId] = {
-                    "iv": iv, "delta": _num(g.delta), "gamma": _num(g.gamma), "vega": _num(g.vega),
-                    "theta": _num(g.theta), "theta_ib": _num(g.theta),
-                    "theta_estimate": theta_estimate(spot, _num(c.strike), years, iv, c.right),
-                    "theta_source": "ib", "greeks_source": "ib",
-                    "market_data_type": _data_type(c, getattr(t, "marketDataType", None)),
-                    "opt_price": _num(g.optPrice), "und_price": spot,
-                    # the market's bid/ask: the risk feed marks a leg at their mid, as ONE does; optPrice is IB's model
-                    "bid": _num(getattr(t, "bid", None)), "ask": _num(getattr(t, "ask", None)),
-                }
+                out[c.conId] = reading(c, t, as_of)
     out.update(await prior_close_greeks(ib, unquoted, as_of))
     closes = {c.conId for c, _ in unquoted}
     if none := [f"{c.symbol} {c.lastTradeDateOrContractMonth} {c.strike:g}{c.right} ({'no estimate from its close' if i in closes else 'no close either'})"
                 for i, c in uniq.items() if i not in out]:
         log.info("no greeks from TWS for %d of %d options: %s", len(none), len(uniq), ", ".join(none))
     return out
+
+
+def reading(c, t, as_of: date | None = None) -> dict:
+    """What one option's stream says now: IB's model Greeks, and the market's bid and ask."""
+    g = t.modelGreeks
+    iv, spot = _num(getattr(g, "impliedVol", None)), _num(getattr(g, "undPrice", None))
+    theta = _num(getattr(g, "theta", None))
+    return {
+        "iv": iv, "delta": _num(getattr(g, "delta", None)), "gamma": _num(getattr(g, "gamma", None)), "vega": _num(getattr(g, "vega", None)),
+        "theta": theta, "theta_ib": theta,
+        "theta_estimate": theta_estimate(spot, _num(c.strike), years_to_expiry(c.lastTradeDateOrContractMonth, as_of), iv, c.right),
+        "theta_source": "ib", "greeks_source": "ib",
+        "market_data_type": _data_type(c, getattr(t, "marketDataType", None)),
+        "opt_price": _num(getattr(g, "optPrice", None)), "und_price": spot,
+        # the market's bid/ask: the risk feed marks a leg at their mid, as ONE does; optPrice is IB's model
+        "bid": _num(getattr(t, "bid", None)), "ask": _num(getattr(t, "ask", None)),
+    }
 
 
 def _data_type(c, mdt):

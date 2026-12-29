@@ -134,3 +134,7 @@ Update the row when he decides; don't add a second one.
 | Trades made today are a note in the session and amber after the close | 29 Dec 2026 | Pending. He records after the close | |
 | A combined risk graph ends at the first expiry among its trades | 29 Dec 2026 | Pending | Going on would need a guess about what the expired options turned into. The page names the date |
 | A combined risk graph holds open option trades only, not shares or futures beside them | 29 Dec 2026 | Pending | Said in the info text. Exposure & hedge counts them |
+| Live prices: always for SPX, RUT, VIX and his tickers, every leg of the trade on screen, the rest in rounds; the phone stays periodic | 29 Dec 2026 | **Accepted** 29 Dec 2026 ("yes" to that offer) | Goes live after the move to the Mac |
+| The hub keeps at most 40 live prices of its own, and 60 with everything else it reads | 29 Dec 2026 | Pending. IBKR gives a login 100 to start with, shared by TWS, ONE and the hub | He changes the 40 in System → Settings. When IBKR refuses one, the hub takes a smaller share by itself and says "fewer live" |
+| The verdict on a trade (hold, close, exit) waits for the next whole reading of the book, about 5 minutes; only its P&L and graph move at once | 29 Dec 2026 | Pending | A verdict that flips with every tick is hard to act on |
+| Prices stream from 9:30 to the close, New York time, not overnight | 29 Dec 2026 | Pending | Overnight quotes are wide and read as moves that nobody could trade |

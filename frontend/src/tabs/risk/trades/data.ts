@@ -1,12 +1,12 @@
 // C3 Risk trades & what-ifs: API types and the one fetch hook every C3 view uses.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getJSON } from "../../../ui/api";
 import type { FreshState } from "../../../ui/components";
 import type { RiskResponse, Totals } from "../types";
 import type { BRow, LeftOut, Waiting } from "./budgetSum";
 import type { Each, Value } from "./limitRules";
 
-export type Meta = { status: "ok" | "missing"; why?: string; freshness: FreshState; as_of: string | null; source: string | null; demo: boolean; model: true; unmatched_legs?: number; unmapped_one_accounts?: string[]; unclassified_trades?: number };
+export type Meta = { status: "ok" | "missing"; why?: string; freshness: FreshState; as_of: string | null; source: string | null; demo: boolean; model: true; unmatched_legs?: number; unmapped_one_accounts?: string[]; unclassified_trades?: number; /** C30: every option price in it streams now, and when the oldest was read. */ live?: boolean; live_at?: string | null };
 export type Leg = { qty: number; strike: number; right: "C" | "P"; expiry: string; root?: string | null; am_settled: boolean; open_price: number | null; mid: number | null; vol: number; iv_src: string; exp_at: string };
 export type VolShift = { expiry: string; pts: number }[];
 export type TradeInfo = {
@@ -64,16 +64,23 @@ export type LimitsResp = Meta & { config: LimitsConfig; accounts?: LimitAcct[]; 
 
 export const ok = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
 
-/** GET a C3 route with query params; re-fetches when the URL or the shell's refresh tick changes. */
-export function useRisk<T>(path: string, params: Record<string, string | number | undefined>, tick: number) {
+/** How often a graph on live prices is drawn again (C30). */
+export const LIVE_MS = 2500;
+/** GET a C3 route with query params; re-fetches when the URL or the shell's refresh tick changes, and every `every` ms (null path: nothing to ask).
+ *  The next question waits for the last answer, and an answer to an older question never replaces a newer one's. */
+export function useRisk<T>(path: string | null, params: Record<string, string | number | undefined>, tick: number, every = 60_000) {
   const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => [k, String(v)])).toString();
-  const url = q ? `${path}?${q}` : path;
+  const url = path && (q ? `${path}?${q}` : path), at = useRef(url), busy = useRef<string | null>(null);
+  at.current = url;
   const [data, setData] = useState<T | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const load = useCallback(() => {
-    getJSON<T>(url).then((d) => { setData(d); setErr(null); }).catch((e) => setErr(String(e.message ?? e)));
+    if (!url || busy.current === url) return;
+    busy.current = url;
+    getJSON<T>(url).then((d) => { if (at.current === url) { setData(d); setErr(null); } }).catch((e) => { if (at.current === url) setErr(String(e.message ?? e)); })
+      .finally(() => { if (busy.current === url) busy.current = null; });
   }, [url]);
-  useEffect(() => { load(); const id = window.setInterval(() => { if (!document.hidden) load(); }, 60_000); return () => window.clearInterval(id); }, [load, tick]);
+  useEffect(() => { load(); const id = window.setInterval(() => { if (!document.hidden) load(); }, every); return () => window.clearInterval(id); }, [load, tick, every]);
   return { data, err, reload: load };
 }
 

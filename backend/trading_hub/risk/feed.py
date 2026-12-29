@@ -49,9 +49,7 @@ def ibkr_marks(positions, greeks: dict, pnl: dict, alias) -> list[dict]:
             continue
         g = greeks.get(c.conId) or {}
         mult = float(c.multiplier or 100) or 100.0
-        mid, src = market_mid(g.get("bid"), g.get("ask")), MID_SRC
-        if not ok(mid):  # no two-sided quote: IB's model price, labelled as one
-            mid, src = g.get("opt_price"), ("prior close" if g.get("greeks_source") == "prior_close_estimate" else "IB model")
+        mid, src = price_of(g)
         quote = _quote(g) if ok(mid) else None
         if not ok(mid):
             mv = (pnl.get((p.account, c.conId)) or {}).get("market_value")
@@ -66,6 +64,14 @@ def ibkr_marks(positions, greeks: dict, pnl: dict, alias) -> list[dict]:
                     "iv": g.get("iv") if ok(g.get("iv")) and g.get("greeks_source") == "ib" else None,
                     "spot": g.get("und_price") if ok(g.get("und_price")) and g["und_price"] > 0 else None})
     return out
+
+
+def price_of(g: dict) -> tuple[float | None, str]:
+    """(an option's price, where it came from): halfway bid and ask, else IB's model price, labelled as one."""
+    mid = market_mid(g.get("bid"), g.get("ask"))
+    if ok(mid):
+        return mid, MID_SRC
+    return g.get("opt_price"), "prior close" if g.get("greeks_source") == "prior_close_estimate" else "IB model"
 
 
 INDEX_FUTURES = {"ES": "SPX", "MES": "SPX", "RTY": "RUT", "M2K": "RUT"}   # priced at their index: the future sits within about 1% of it

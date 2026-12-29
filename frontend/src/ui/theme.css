@@ -502,6 +502,10 @@ a.btn { color: inherit; text-decoration: none; }
 .dl-say { display: flex; align-items: center; gap: 6px; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; padding: 3px 8px; border-radius: 6px; } .dl-say:hover { background: var(--hover); }
 .dl-say .dot { display: none; } .dline.a .dl-say b { color: var(--amber); } .dline.r .dl-say b { color: var(--red-text); } .dline.g .dl-say b { color: var(--green); }
 /* no room for every reading: the last ones (the healthy ones) wrap out of sight, never the first */
+/* C30: live prices */
+.lv { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; color: var(--muted); white-space: nowrap; } .lv.g { color: var(--green); } .lv.a { color: var(--amber); }
+.lv i { width: 7px; height: 7px; border-radius: 50%; background: var(--green); animation: lv 1.6s ease-in-out infinite; } @keyframes lv { 50% { opacity: 0.35; } } @media (prefers-reduced-motion: reduce) { .lv i { animation: none; } }
+.lq { display: inline-flex; gap: 12px; flex: none; } .lq i { font-style: normal; color: var(--muted); } .lq em { font-style: normal; margin-left: 4px; font-size: 11.5px; } .lq .off { opacity: 0.55; } .lq-no { color: var(--amber); font-size: 11.5px; max-width: 260px; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
 .dl-rows { display: flex; flex-wrap: wrap; gap: 8px 5px; height: 22px; min-width: 0; flex: 1 1 0; justify-content: flex-end; overflow: hidden; }
 .dl-r { flex: none; height: 22px; padding: 0 8px; border: 1px solid var(--line); border-radius: 11px; font-size: 11.5px; color: var(--muted); } .dl-r b { font-weight: 650; color: var(--text); }
 .dl-r:not(:disabled):hover { border-color: var(--blue); } .dl-r:disabled { cursor: default; }
@@ -1008,4 +1012,4 @@ i.in { background: var(--teal); } i.ex { background: var(--amber); }
 .g1-d { position: absolute; left: 0; top: 0; height: 17px; padding: 0 2px; border: 0; background: none; color: var(--blue); font: 600 11px/17px inherit; font-family: inherit; text-align: right; cursor: pointer; white-space: nowrap; } .g1-d:disabled { color: var(--muted); cursor: default; } .g1-w { position: absolute; left: 62px; bottom: 6px; font-size: 12px; }
 .tgv .gpick .chip span { display: none !important; } .tgv > .panel:last-child > .ph { white-space: nowrap; } .tgv > .panel:last-child > .ph h3 { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .tgv > .panel:last-child > .ph .subtabs { flex-wrap: nowrap; }
-.g1 .late, .gk.late { opacity: 0.4; } .g1-g { position: absolute; left: 6px; right: 6px; bottom: 0; color: var(--amber); font-size: 10.5px; line-height: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.g1 .late, .gk.late { opacity: 0.4; transition: opacity 0s 0.7s; } .g1-g { position: absolute; left: 6px; right: 6px; bottom: 0; color: var(--amber); font-size: 10.5px; line-height: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
