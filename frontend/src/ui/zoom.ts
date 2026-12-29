@@ -98,11 +98,14 @@ export function beside(pt: [number, number], size: { contentSize: [number, numbe
 }
 const UNDER = 36;   // pixels: the buttons end above this, on the phone too
 
+/** See-through, so the curves behind it stay in sight (Bhavik, 29 Dec 2026); the edge around each letter keeps the figures readable on top of them. */
+const EDGE = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [0, 0, 2], [0, 0, 2], [0, 0, 4], [0, 0, 4], [0, 0, 4], [0, 0, 6]].map(([x, y, blur]) => `${x}px ${y}px ${blur}px var(--panel2)`).join(",");
+const GLASS = `background-color:color-mix(in srgb,var(--panel2) 40%,transparent);box-shadow:none;text-shadow:${EDGE};`;
 /** The whole option at a window. The prices at the two edges are never round, so they get no label. The bar needs a little room below. */
 export function framed(option: J, w: Win, height: number, room?: Room, words: J[] = []): J {
   const x = axes(option, w, height, room), edge = { showMinLabel: false, showMaxLabel: false };
   const join = (was: J, now: J, base: J, last: J) => { const n = list(now), out = list(was).map((a, i) => ({ ...a, ...n[i], axisLabel: { ...(i ? {} : base), ...a?.axisLabel, ...n[i]?.axisLabel, ...(i ? edge : last) } })); return Array.isArray(was) ? out : out[0]; };
-  return { ...option, fit: undefined, ...(words.length ? { series: list(option.series).map((s) => words.find((n) => n.name === s.name) ?? s) } : {}), animation: false, ...(option.tooltip ? { tooltip: { ...option.tooltip, position: (pt: [number, number], _p: J, _d: J, _r: J, size: J) => beside(pt, size) } } : {}), grid: { ...option.grid, bottom: (option.grid?.bottom ?? 24) + 7 },
+  return { ...option, fit: undefined, ...(words.length ? { series: list(option.series).map((s) => words.find((n) => n.name === s.name) ?? s) } : {}), animation: false, ...(option.tooltip ? { tooltip: { ...option.tooltip, extraCssText: GLASS, position: (pt: [number, number], _p: J, _d: J, _r: J, size: J) => beside(pt, size) } } : {}), grid: { ...option.grid, bottom: (option.grid?.bottom ?? 24) + 7 },
     xAxis: join(option.xAxis, x.xAxis, { hideOverlap: true }, edge), yAxis: join(option.yAxis, x.yAxis, {}, {}) };
 }
 

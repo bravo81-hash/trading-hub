@@ -19,7 +19,7 @@ export function OneButton({ on, set, className = "chip gk-w" }: { on: boolean; s
     title={on ? "The Greeks as in OptionNet Explorer: a number and a bar for every price.\nClick for the lines." : "Show the Greeks as in OptionNet Explorer: a number and a bar for every price, with the P&L on top."}>ONE</button>;
 }
 
-const HEAD = 15, FOOT = 14, TALLEST = 52;
+const HEAD = 15, FOOT = 14, TALLEST = 52, NEAR = 44;   // NEAR: pixels between two figures that do not touch
 /** `dates`: the days it can stand on; a click on the date goes to the next one. `margin`: for the % under the P&L.
  *  `late`: the Greeks are still those of a moment ago, for another volatility or strike. `guessed`: options without a volatility from TWS. */
 export function GreekTable({ rows, spot, margin, zoom, left, right, col = COL, date, next, err, weighted, late = false, guessed = 0, follow = false }: { rows: OneRow[]; spot: number; margin: number | null; zoom: Zoom; left: number; right: number; col?: number; date: string; next?: () => void; err?: string | null; weighted: boolean; late?: boolean; guessed?: number; follow?: boolean }) {
@@ -38,14 +38,17 @@ export function GreekTable({ rows, spot, margin, zoom, left, right, col = COL, d
   const tall = (r: OneRow) => (r.id === "pnl" && margin ? 1.6 : 1), unit = Math.min(TALLEST, Math.max(0, H - HEAD) / Math.max(1, rows.reduce((s, r) => s + tall(r), 0)));
   const p = x != null && x >= w[0] && x <= w[1] ? x : spot >= w[0] && spot <= w[1] ? spot : null, here = p === spot && x == null, bx = p == null ? 0 : Math.min(Math.max(px(p) - BOX / 2, left - 4), W - BOX);
   const pc = (v: number) => `${v < 0 && Math.round((100 * v) / margin!) !== 0 ? "−" : ""}${Math.abs(Math.round((100 * v) / margin!))}%`;
+  // the box is see-through: the bars and the columns beside it stay in sight. Only figures that would lie under its own are left out.
+  const mid = bx + BOX / 2, under = (cx: number) => p != null && Math.abs(cx - mid) < NEAR;
+  const said = (r: OneRow, v: number, cx: number, zero: number, two: boolean) => <><text x={cx} textAnchor="middle" y={v < 0 ? zero - (two ? 14 : 3) : zero + 11}>{cellText(r.id, v)}</text>{two && <text x={cx} textAnchor="middle" y={v < 0 ? zero - 3 : zero + 22}>{pc(v)}</text>}</>;
   let y = HEAD;
   return (
     <div className="g1" ref={el} role="img" aria-label="P&L and Greeks at each price">
       {W > 0 && unit > 14 && w[1] > w[0] && <svg width={W} height={H}>
         <clipPath id={cut}><rect x={left} y={0} width={plot} height={H} /></clipPath>
-        {at.map((c) => { const cx = px(c); return cx < left + 20 || cx > left + plot - 16 ? null : <text key={c} className="g1-p" x={cx} y={11} textAnchor="middle">{num(c, step >= 1 ? 0 : step >= 0.1 ? 1 : 2)}</text>; })}
+        {at.map((c) => { const cx = px(c); return cx < left + 20 || cx > left + plot - 16 || under(cx) ? null : <text key={c} className="g1-p" x={cx} y={11} textAnchor="middle">{num(c, step >= 1 ? 0 : step >= 0.1 ? 1 : 2)}</text>; })}
         {rows.map((r) => {
-          const h = unit * tall(r), y0 = y, two = r.id === "pnl" && margin, zero = y0 + h / 2, bar = Math.max(3, h / 2 - 2), { vs, top } = cells(r, at);
+          const h = unit * tall(r), y0 = y, two = r.id === "pnl" && !!margin, zero = y0 + h / 2, bar = Math.max(3, h / 2 - 2), { vs, top } = cells(r, at);
           y += h;
           return (
             <g key={r.id} className={late && r.id !== "pnl" ? "late" : ""}>
@@ -54,16 +57,16 @@ export function GreekTable({ rows, spot, margin, zoom, left, right, col = COL, d
                 {at.map((c, i) => { const v = vs[i]; if (v == null || !top) return null; const t = Math.max(0.5, (bar * Math.abs(v)) / top); return <rect key={c} className={v < 0 ? "dn" : "up"} x={px(c - step / 2)} width={px(c + step / 2) - px(c - step / 2)} y={v < 0 ? zero : zero - t} height={t} />; })}
               </g>
               <line className="g1-z" x1={left} x2={left + plot} y1={zero} y2={zero} />
-              {at.map((c, i) => { const v = vs[i], cx = px(c); if (v == null || cx < left + 20 || cx > left + plot - 20) return null; const cls = tone(r.id, v);
-                return <g key={c} className={cls}><text x={cx} textAnchor="middle" y={v < 0 ? zero - (two ? 14 : 3) : zero + 11}>{cellText(r.id, v)}</text>{two && <text x={cx} textAnchor="middle" y={v < 0 ? zero - 3 : zero + 22}>{pc(v)}</text>}</g>; })}
+              {at.map((c, i) => { const v = vs[i], cx = px(c); if (v == null || cx < left + 20 || cx > left + plot - 20 || under(cx)) return null;
+                return <g key={c} className={tone(r.id, v)}>{said(r, v, cx, zero, two)}</g>; })}
             </g>);
         })}
         {p != null && (() => { let by = HEAD; return (
           <g className={`g1-b ${here ? "here" : ""}`}>
             <line x1={px(p)} x2={px(p)} y1={0} y2={H} /><rect x={bx} y={0.5} width={BOX - 1} height={H - 1} rx={4} />
-            <text className="p" x={bx + BOX / 2} y={12} textAnchor="middle">{num(p, p < 1000 ? 2 : 0)}</text>
-            {rows.map((r) => { const h = unit * tall(r), mid = by + h / 2, v = atPrice(r.levels, r.ys, p), two = r.id === "pnl" && margin; by += h;
-              return <g key={r.id} className={`${v == null ? "" : tone(r.id, v)} ${late && r.id !== "pnl" ? "late" : ""}`}><text x={bx + BOX / 2} y={mid + (two ? -2 : 4)} textAnchor="middle">{v == null ? "—" : cellText(r.id, v)}</text>{two && v != null && <text x={bx + BOX / 2} y={mid + 11} textAnchor="middle">{pc(v)}</text>}</g>; })}
+            <text className="p" x={mid} y={12} textAnchor="middle">{num(p, p < 1000 ? 2 : 0)}</text>
+            {rows.map((r) => { const h = unit * tall(r), zero = by + h / 2, v = atPrice(r.levels, r.ys, p); by += h;
+              return <g key={r.id} className={`${v == null ? "" : tone(r.id, v)} ${late && r.id !== "pnl" ? "late" : ""}`}>{v == null ? <text x={mid} y={zero + 4} textAnchor="middle">—</text> : said(r, v, mid, zero, r.id === "pnl" && !!margin)}</g>; })}
           </g>); })()}
       </svg>}
       <button type="button" className="g1-d" style={{ width: left - 4 }} disabled={!next} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} onClick={next} title={next ? "The date these figures are for. Click for the next one." : "The figures are for today."}>{date}</button>

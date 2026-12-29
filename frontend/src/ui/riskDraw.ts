@@ -154,7 +154,7 @@ export function tipHtml(ps: unknown, o: { spot: number; sd?: number | null; marg
   const x = (rows[0] ?? all[0])?.value?.[0];
   if (x == null) return "";
   const cell = 'style="text-align:right;padding:0 0 0 14px;border:0"', p = below(x, o.spot, o.sd), more = o.more?.(x) ?? [];
-  return `<b>${num(x, 2)}</b> <span style="opacity:.75">${pc(100 * (x / o.spot - 1))} from now</span><table style="border-spacing:0;line-height:1.45">${rows.map((r) => `<tr><td style="padding:0;border:0">${r.marker} ${r.seriesName}</td><td ${cell}><b>${o.money(r.value[1]) ?? "—"}</b></td>${o.margin ? `<td ${cell}><span style="opacity:.7">${pc((100 * r.value[1]!) / o.margin)}</span></td>` : ""}</tr>`).join("")}</table>`
-    + (more.length ? `<div style="border-top:1px solid;opacity:.9;margin-top:4px;padding-top:3px;display:grid;grid-template-columns:auto auto auto auto;gap:0 10px">${more.map(([k, v]) => `<span style="opacity:.7">${k}</span><b style="text-align:right">${v}</b>`).join("")}</div>` : "")
-    + (p != null ? `<div style="opacity:.75;margin-top:3px">Ends below this at expiry: about ${Math.round(100 * p)}%</div>` : "");
+  return `<b>${num(x, 2)}</b> <span style="color:var(--muted)">${pc(100 * (x / o.spot - 1))} from now</span><table style="border-spacing:0;line-height:1.45">${rows.map((r) => `<tr><td style="padding:0;border:0">${r.marker} ${r.seriesName}</td><td ${cell}><b>${o.money(r.value[1]) ?? "—"}</b></td>${o.margin ? `<td ${cell}><span style="color:var(--muted)">${pc((100 * r.value[1]!) / o.margin)}</span></td>` : ""}</tr>`).join("")}</table>`
+    + (more.length ? `<div style="border-top:1px solid var(--line);margin-top:4px;padding-top:3px;display:grid;grid-template-columns:auto auto auto auto;gap:0 10px">${more.map(([k, v]) => `<span style="color:var(--muted)">${k}</span><b style="text-align:right">${v}</b>`).join("")}</div>` : "")
+    + (p != null ? `<div style="color:var(--muted);margin-top:3px">Ends below this at expiry: about ${Math.round(100 * p)}%</div>` : "");
 }
