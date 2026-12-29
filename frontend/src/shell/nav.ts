@@ -33,7 +33,7 @@ export const AREAS: Area[] = [
     { id: "trades", label: "Trades", views: [
       v("risk/manage", "Manage", "Every open trade: hold it, roll it or close it, with each strike and expiry priced.", TRADES, ["held"]),
       v("risk/calendar", "Trade plans", "Every open trade on one calendar: what to do today, what comes next and when to be out.", TRADES, ["held"]),
-      v("risk/graph", "Risk graphs", "One open trade at a time: its payoff today, on the way and at expiry.", TRADES),
+      v("risk/graph", "Risk graphs", "An open trade, or several on one ticker together: the payoff today, on the way and at expiry.", TRADES),
       v("risk/plans", "Exit plans", "Every open trade's target, stop and time exit, and what to do now.", TRADES),
       v("risk/exits", "Exit orders", "Which open trades have a closing order waiting in TWS, and what it would leave.", TRADES, ["held"]),
       v("risk/alerts", "My alerts", "Tell me when: your own conditions on a trade or a ticker, each with the change you planned.", TRADES),

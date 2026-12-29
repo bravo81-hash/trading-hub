@@ -111,6 +111,11 @@ def trade_graph(trade: dict, now: datetime, days: float = 0, dv: float = 0.0, rn
     t = prep(trade, now)
     if not t["priced"]:
         return {"id": t.get("id"), "status": "missing", "why": t["unpriced_why"], "trade": _public(t, now)}
+    return _draw(t, now, days, dv, rng, n, over, term, follow)
+
+
+def _draw(t: dict, now: datetime, days: float, dv: float, rng: float | None, n: int, over: tuple | None, term: bool, follow: bool) -> dict:
+    """`trade_graph` of a trade that is prepped and priced."""
     ties = follow and t["underlying"] in volmove.MEASURED
     if ties:
         t = {**t, "legs": follow_(t["legs"], t["underlying"], t["spot"])}
@@ -130,6 +135,63 @@ def trade_graph(trade: dict, now: datetime, days: float = 0, dv: float = 0.0, rn
             "at": min(now + timedelta(days=days), t["first_exp"]).isoformat(),
             **({"vol_shift": shift_by_expiry(t["legs"], dv, now)} if term and dv else {}),
             "greeks": greeks(u if term else t, now), "sd": spread(t["legs"], t["spot"], t["first_exp"], now), "trade": _public(t, now)}
+
+
+def together(trades: list[dict], now: datetime, days: float = 0, dv: float = 0.0, follow: bool = False, each: bool = True) -> dict:
+    """C29: several open trades on one ticker as one graph, as OptionNet Explorer combines them: at every price and date the sum of what each
+    trade makes there. The curves end at the first expiry among them, since past it a guess about the expired options would be needed.
+    A trade without a price is left out and named in `left_out`, never counted as zero. `parts`: each trade's share of it, over the same prices.
+
+    All of them are looked at from one price, the first trade's: their marks can be read seconds apart. `dv` is in points of 30-day volatility."""
+    if len({t.get("underlying") for t in trades}) > 1:
+        raise ValueError("those trades are on different tickers")
+    spot = next((t["spot"] for t in trades if ok(t.get("spot"))), None)
+    T = [prep({**t, "spot": spot} if ok(t.get("spot")) else t, now) for t in trades]
+    left = [{"id": t.get("id"), "name": t.get("name"), "account": t.get("account"), "why": t["unpriced_why"]} for t in T if not t["priced"]]
+    T = [t for t in T if t["priced"]]
+    key = "together:" + ",".join(str(t.get("id")) for t in T)
+    if not T:
+        return {"id": key, "status": "missing", "why": "none of these trades has a price", "left_out": left, "parts": []}
+    whole = _one(T, key)
+    g = _draw(whole, now, days, dv, None, N_POINTS, None, True, follow)
+    g["trade"]["legs"] = _net(g["trade"]["legs"])
+    parts = []
+    for t in T:
+        gk = greeks({**t, "legs": shifted(t["legs"], dv, now)}, now)
+        ends = {}
+        if each:      # its own curve today and on the last date of the whole: they add up to it
+            u = {**t, "legs": shifted(follow_(t["legs"], t["underlying"], spot) if g["follow"] else t["legs"], dv, now)}
+            ends = {k: [round(pnl_at(u, x, at), 2) for x in g["levels"]] for k, at in (("today", now), ("expiry", whole["first_exp"]))}
+        parts.append({"id": t.get("id"), "name": t.get("name"), "account": t.get("account"), "pnl_now": t["pnl_now"], "margin": t.get("margin"), "first_exp": t["first_exp"].isoformat(),
+                      "greeks": {k: gk[k] for k in ("delta", "gamma", "theta", "vega", "wvega", "dollar_delta_1pct")}, **ends})
+    return {**g, "ids": [str(t.get("id")) for t in T], "parts": parts, "left_out": left}
+
+
+def _one(T: list[dict], key: str) -> dict:  # noqa: N803
+    """Prepped trades on one ticker at one price as a single one. What isn't known for every one of them isn't known for the sum."""
+    add = lambda k: sum(t[k] for t in T) if all(ok(t.get(k)) for t in T) else None  # noqa: E731
+    pct = lambda x, m: 100 * x / m if ok(x) and ok(m) and m else None  # noqa: E731
+    accts, kinds, worst_first = _accounts(T), {t.get("strategy") for t in T}, ("partial", "full", "snapshot", "live")
+    m, pnl, chg = add("margin"), add("pnl_now"), add("day_chg")
+    return {"id": key, "name": f"{len(T)} {T[0]['underlying']} trades" if len(T) > 1 else T[0].get("name"), "account": " + ".join(accts), "underlying": T[0]["underlying"],
+            "strategy": kinds.pop() if len(kinds) == 1 else None, "spot": T[0]["spot"], "beta": T[0]["beta"], "priced": True, "legs": [lg for t in T for lg in t["legs"]],
+            "model0": add("model0"), "at0": T[0]["at0"], "pnl_now": pnl, "one_pnl": add("one_pnl"), "margin": m, "total_pct": pct(pnl, m), "day_chg": chg, "day_pct": pct(chg, m),
+            "first_exp": min(t["first_exp"] for t in T), "last_exp": max(t["last_exp"] for t in T), "marked": all(t["marked"] for t in T),
+            "basis": next(b for b in worst_first if any(t["basis"] == b for t in T)), "unquoted": [x for t in T for x in t["unquoted"]], "quotes": sorted({q for t in T for q in t["quotes"]})}
+
+
+def _net(legs: list[dict]) -> list[dict]:
+    """The same contract in two trades as one line, for the list of options and the strikes on the graph. One that nets to nothing is gone, unless all do."""
+    out: dict[tuple, dict] = {}
+    for lg in legs:
+        k = (lg["exp_at"], lg["strike"], lg["right"], lg["root"], lg["vol"])
+        if k in out:
+            had = out[k]
+            out[k] = {**had, "qty": had["qty"] + lg["qty"], "open_price": had["open_price"] if had["open_price"] == lg["open_price"] else None}
+        else:
+            out[k] = dict(lg)
+    rows = sorted(out.values(), key=lambda x: (x["exp_at"], x["strike"], x["right"]))
+    return [x for x in rows if x["qty"]] or rows
 
 
 def _public(t: dict, now: datetime) -> dict:

@@ -139,6 +139,9 @@ body { font-size: 13px; -webkit-tap-highlight-color: transparent; user-select: n
 .tdetail .stats4 { grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.25fr); gap: 6px; } .tdetail .pstat b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; }
 .tdetail { display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 0; }
 .tdetail-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.tg-row { display: flex; gap: 6px; align-items: center; flex: none; overflow: hidden; } .tg-row button { padding: 4px 11px; border: 1px solid var(--line); border-radius: 13px; font-size: 12px; font-weight: 600; white-space: nowrap; } .tg-row button.on { border-color: var(--blue); background: var(--sel-bg); }
+.tg-parts { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; } .tg-parts .tog-adds { grid-template-columns: 1fr 1fr; gap: 10px 14px; margin: 0; flex: none; }
+.tg-part { display: flex; align-items: center; gap: 9px; height: 42px; padding: 0 10px; background: var(--panel2); border-radius: 8px; } .tg-part > i { width: 10px; height: 10px; border-radius: 3px; flex: none; } .tg-part > div { flex: 1; min-width: 0; line-height: 1.25; } .tg-part > div > * { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .tg-part span { font-size: 11px; color: var(--muted); }
 .rg { display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 0; }
 .rg-tog { display: flex; gap: 4px; flex-wrap: wrap; }
 .rg-tog button { padding: 3px 8px; border: 1px solid var(--line); border-radius: 12px; font-size: 11px; color: var(--dim); }

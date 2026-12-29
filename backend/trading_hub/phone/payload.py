@@ -15,7 +15,7 @@ from trading_hub.risk.greeklines import SECOND
 log = logging.getLogger(__name__)
 SCHEMA = 1
 
-PATHS = ["shell", "freshness", "pnl", "risk", "risk/trades", "risk/plans", "risk/book", "risk/book?days=7", "risk/capital",
+PATHS = ["shell", "freshness", "pnl", "risk", "risk/trades", "risk/together/all", "risk/plans", "risk/book", "risk/book?days=7", "risk/capital",
          "decision",
          "session/check", "desk/heads", "market/regime", "market/term", "market/smile?symbol=SPX", "market/smile?symbol=RUT", "market/readiness", "market/expected",
          "index/pick", "stocks/held-plans", "stocks/bounce?live=false", "stocks/falling", "stocks/trend-funds", "stocks/ideas", "review/journal", "review/scoreboard", "alerts/tradingview",
@@ -24,7 +24,7 @@ PATHS = ["shell", "freshness", "pnl", "risk", "risk/trades", "risk/plans", "risk
 SLOW = {"review/journal", "review/scoreboard", "stocks/ideas", "market/term", "market/smile?symbol=SPX", "market/smile?symbol=RUT", "market/expected", "market/breadth",
         "market/cross-asset", "strategies", "review/evidence"}  # rebuilt hourly
 # Views the hub only has while TWS feeds it; service.keep_last holds their last good reading over a restart.
-TWS_FED = ["risk", "risk/trades", "risk/plans", "risk/book", "risk/book?days=7", "risk/capital", "stocks/held-plans", "pnl",
+TWS_FED = ["risk", "risk/trades", "risk/together/all", "risk/plans", "risk/book", "risk/book?days=7", "risk/capital", "stocks/held-plans", "pnl",
            "plan", "plan/odds", "story/open", "ahead", "exits", "risk/stress", "risk/stress/past", "risk/exposure", "risk/outcomes", "risk/outcomes?span=month", "risk/hedges", "risk/limits"]
 
 # ------------------------------------------------------------------ helpers
@@ -234,6 +234,27 @@ def _greek_lines(x: dict, idx: list[int]) -> dict | None:
     return {"levels": [rnd(v) for v in at], **{k: [float(f"{v:.3g}") for v in got[k]] for k in (*greeklines.NAMES, *SECOND)}}
 
 
+def _drawn(x: dict) -> dict:
+    """What the phone draws a risk graph from: 41 points across the view and every strike, whole dollars, the options and the Greeks."""
+    t = x.get("trade") or {}
+    idx = thin(x.get("levels") or x.get("xs") or [], x.get("view"), {lg.get("strike") for lg in t.get("legs") or []} - {None}, 41)
+    cut = lambda ys: [round(ys[i]) if isinstance(ys[i], (int, float)) else None for i in idx if i < len(ys)]  # noqa: E731
+    return {"legs": [pick(lg, "qty", "strike", "right", "expiry", "mid", "open_price", "price_src", "iv_src") for lg in (t.get("legs") or [])[:40]],
+            "greeks": {**pick(x.get("greeks"), "delta", "gamma", "theta", "vega", "dollar_delta_1pct"), **slim(pick(x.get("greeks"), *SECOND, "by_expiry"))},
+            "sd": rnd(x.get("sd")), "follow": x.get("follow"), "greek_lines": _greek_lines(x, idx),
+            "xs": [rnd(x["xs"][i]) for i in idx], "levels": [rnd((x.get("levels") or [None] * (i + 1))[i]) for i in idx],
+            "view": [rnd(v) for v in x.get("view") or []] or None,
+            "steps": [{"label": s.get("label"), "days": s.get("days"), "ys": cut(s.get("ys") or [])} for s in (x.get("steps") or []) if isinstance(s, dict)]}
+
+
+def _together(raw) -> list[dict]:
+    """C29: each ticker with two or more open trades as one graph, over all accounts and per account."""
+    return [{**pick(x, "id", "ticker", "for", "status", "model", "why", "ids"), **pick(x.get("trade"), "name", "account", "underlying", "spot", "margin", "pnl_now", "total_pct", "first_exp", "basis"), **_drawn(x),
+             "parts": [pick(p, "id", "name", "account", "pnl_now", "first_exp") | {"greeks": pick(p.get("greeks"), "dollar_delta_1pct", "theta", "wvega")} for p in x.get("parts") or []],
+             "left_out": [pick(p, "id", "name", "account", "why") for p in x.get("left_out") or []]}
+            for x in ok(raw, "risk/together/all").get("groups") or [] if isinstance(x, dict)]
+
+
 def _trades(raw):
     whole = {str(p.get("id")): p for p in ok(raw, "plan").get("trades") or [] if isinstance(p, dict)}
     odds, told, ahead = (ok(raw, k).get("trades") or {} for k in ("plan/odds", "story/open", "ahead"))
@@ -244,21 +265,13 @@ def _trades(raw):
         if not isinstance(x, dict):
             continue
         t = x.get("trade") or {}
-        idx = thin(x.get("levels") or x.get("xs") or [], x.get("view"), {lg.get("strike") for lg in t.get("legs") or []} - {None}, 41)
-        cut = lambda ys: [round(ys[i]) if isinstance(ys[i], (int, float)) else None for i in idx if i < len(ys)]  # noqa: E731
         p = plans.get(t.get("id") or x.get("id")) or {}
         out.append({
             "id": t.get("id") or x.get("id"), "status": x.get("status"), "model": x.get("model"),
             **pick(t, "name", "account", "underlying", "strategy", "spot", "margin", "pnl_now", "one_pnl", "total_pct",
                    "day_chg", "day_pct", "entered", "dit_now", "entry_dte", "first_exp", "basis", "marked", "per_day"),
             "unquoted": len(t.get("unquoted") or []),
-            "legs": [pick(lg, "qty", "strike", "right", "expiry", "mid", "open_price", "price_src", "iv_src") for lg in (t.get("legs") or [])[:12]],
-            "greeks": {**pick(x.get("greeks"), "delta", "gamma", "theta", "vega", "dollar_delta_1pct"), **slim(pick(x.get("greeks"), *SECOND, "by_expiry"))},
-            "sd": rnd(x.get("sd")), "follow": x.get("follow"), "greek_lines": _greek_lines(x, idx),
-            "xs": [rnd(x["xs"][i]) for i in idx], "levels": [rnd((x.get("levels") or [None] * (i + 1))[i]) for i in idx],
-            "view": [rnd(v) for v in x.get("view") or []] or None,
-            "steps": [{"label": s.get("label"), "days": s.get("days"), "ys": cut(s.get("ys") or [])}
-                      for s in (x.get("steps") or []) if isinstance(s, dict)],
+            **_drawn(x),
             "worst": slim(x.get("worst")),
             "plan": pick(p.get("plan"), *PLAN_KEYS) if p else None,
         })
@@ -609,7 +622,7 @@ def _limits(raw):
             "waiting": [pick(e, "id", "account", "usd") for e in x.get("waiting") or []], "left_out": [pick(e, "name", "account", "why") for e in x.get("left_out") or []]}
 
 
-SECTIONS = {"own_alerts": _own_alerts, "outcomes": _outcomes, "hedges": _hedges, "closing": _closing, "stress": _stress, "exposure": _exposure, "limits": _limits, "hub": _hub, "freshness": _freshness, "pnl": _pnl, "risk": _risk, "book": _book, "capital": _capital,
+SECTIONS = {"together": _together, "own_alerts": _own_alerts, "outcomes": _outcomes, "hedges": _hedges, "closing": _closing, "stress": _stress, "exposure": _exposure, "limits": _limits, "hub": _hub, "freshness": _freshness, "pnl": _pnl, "risk": _risk, "book": _book, "capital": _capital,
             "decision": _decision, "session": _session, "heads": _heads, "market": _market, "index": _index,
             "stocks": _stocks, "review": _review, "alerts": _alerts, "breadth": _breadth, "cross": _cross,
             "strategies": _strategies, "leaders": _leaders, "evidence": _evidence, "dips": _dips, "falling": _falling, "fund_trend": _fund_trend}

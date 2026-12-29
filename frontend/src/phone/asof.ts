@@ -8,7 +8,7 @@ import { dayWord } from "../shell/line.ts";   // the extension lets `npm test` r
 export const PAGE_VIEWS: Record<string, string[]> = {
   "today/do": ["pnl", "risk", "risk/trades", "risk/plans", "risk/capital", "stocks/held-plans"],
   "today/check": ["risk", "risk/book"],
-  "book/trades": ["risk/trades", "risk/plans", "plan", "plan/odds", "story/open", "exits"],
+  "book/trades": ["risk/trades", "risk/together/all", "risk/plans", "plan", "plan/odds", "story/open", "exits"],
   "book/greeks": ["risk"],
   "book/whatif": ["risk/book", "risk/book?days=7", "risk/stress", "risk/stress/past", "risk/exposure", "risk/outcomes", "risk/hedges"],
   "book/limits": ["risk/limits"],
@@ -20,7 +20,7 @@ const OTHER_VIEWS: Record<string, string[]> = {
   "ideas/market": ["market/regime", "market/term", "market/smile?symbol=SPX", "market/smile?symbol=RUT"], "ideas/strategies": ["strategies"], "ideas/leaders": ["stocks/leaders"], "review/": ["review/journal"],
 };
 const VIEW_NAME: Record<string, string> = {
-  pnl: "today's P&L", risk: "Greeks and margin", "risk/trades": "open trades", "risk/plans": "exit plans", "risk/capital": "capital use", "risk/book": "the what-if",
+  pnl: "today's P&L", risk: "Greeks and margin", "risk/trades": "open trades", "risk/together/all": "trades on one graph", "risk/plans": "exit plans", "risk/capital": "capital use", "risk/book": "the what-if",
   "risk/book?days=7": "the 7-day what-if", "stocks/held-plans": "held stocks", plan: "whole plans", "plan/odds": "chance of target", "story/open": "trade stories", ahead: "ideas", exits: "orders in TWS", "risk/exposure": "your exposure", "risk/outcomes": "likely results", "risk/hedges": "the hedge finder", "risk/stress": "the stress test", "risk/stress/past": "past market days",
   "risk/limits": "limits", decision: "the verdict", "session/check": "the checks",
   "desk/heads": "events", "index/pick": "Index candidates", "stocks/ideas": "stock ideas", "stocks/falling": "the falling-market tools", "stocks/trend-funds": "the fund trend", "stocks/bounce?live=false": "the index dips", "market/regime": "the market regime", "market/term": "the VIX curve", "market/smile?symbol=SPX": "SPX volatility by strike", "market/smile?symbol=RUT": "RUT volatility by strike",

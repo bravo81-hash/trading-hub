@@ -132,3 +132,5 @@ Update the row when he decides; don't add a second one.
 | Two trades holding the same contract: a closing order goes to the trade whose other legs it closed; true twins are a guess, and the note says "or its twin" | 29 Dec 2026 | Pending | The account's figures are right either way. A guessed trade gets no line in the daily history |
 | Until ONE has a trade as it is now, its margin is the most it can lose (closed losses in, closed gains not), where it has one expiry and a floor; one that only changed size keeps ONE's margin, scaled | 29 Dec 2026 | Pending | Others show no margin and no % until ONE has them |
 | Trades made today are a note in the session and amber after the close | 29 Dec 2026 | Pending. He records after the close | |
+| A combined risk graph ends at the first expiry among its trades | 29 Dec 2026 | Pending | Going on would need a guess about what the expired options turned into. The page names the date |
+| A combined risk graph holds open option trades only, not shares or futures beside them | 29 Dec 2026 | Pending | Said in the info text. Exposure & hedge counts them |

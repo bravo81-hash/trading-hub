@@ -7,6 +7,8 @@
   --bar: #0f141b; --side: #11161d; --track: #30363d; --neutral: #262d37; --hover: #1c232d; --code: #0b0f14; --code-text: #c9d4df;
   --green-bg: rgba(63,185,80,.15); --red-bg: rgba(240,96,90,.15); --amber-bg: rgba(227,165,53,.15);
   --blue-bg: rgba(88,166,255,.15); --teal-bg: rgba(57,197,187,.15); --sel-bg: rgba(88,166,255,.08); --stage-bg: rgba(227,165,53,.08);
+  /* one colour a trade where several stand together (C29): in this order they pass the check for colour blindness on both panels */
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #008300; --s7: #9085e9; --s8: #e66767;
   color-scheme: dark;
 }
 /* 24 Dec 2026: softer, he found the white one too bright. Nothing is white; the brightest surface is a warm sand tone ("make it even warmer"). */
@@ -17,6 +19,7 @@
   --bar: #e5dcca; --side: #e8dfce; --track: #cec2ab; --neutral: #dacfba; --hover: #e3d9c5; --code: #e3d9c6; --code-text: #2b2620;
   --green-bg: rgba(17,98,42,.13); --red-bg: rgba(176,28,41,.12); --amber-bg: rgba(168,98,0,.19);
   --blue-bg: rgba(7,87,176,.12); --teal-bg: rgba(18,95,101,.13); --sel-bg: rgba(7,87,176,.08); --stage-bg: rgba(140,92,0,.10);
+  --s1: #2a78d6; --s2: #d0521f; --s3: #14905f; --s4: #a56f00; --s5: #cf4f86; --s6: #007a00; --s7: #4a3aa7; --s8: #c93030;
   color-scheme: light;
 }
 /* on the darker cells of a heat table the number is ink: red on red could not be read */
@@ -367,7 +370,7 @@ a.btn { color: inherit; text-decoration: none; }
 /* the ticker drawer is open: the list keeps what picks a name (ticker, spark, state, close, IV, structure) */
 .wrap.with-drawer .qscreen :is(th, td):is(:nth-child(5), :nth-child(6), :nth-child(7), :nth-child(8), :nth-child(11)) { display: none; }
 /* a trade's drawer is open on Trade graphs: the list keeps name, account, P&L, % and worst; the tiles go compact */
-.wrap.with-drawer .tgv :is(th, td):is(:nth-child(2), :nth-child(4), :nth-child(7), :nth-child(8), :nth-child(10)) { display: none; }
+.wrap.with-drawer .tgv .spare { display: none; }
 .wrap.with-drawer .tgv .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .wrap.with-drawer .tgv .kpi { padding: 5px 8px 4px; }
 .wrap.with-drawer .tgv .kpi .val { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -811,8 +814,13 @@ i.in { background: var(--teal); } i.ex { background: var(--amber); }
 .str.past { grid-template-rows: auto minmax(0, 1.15fr) minmax(0, 1fr); } .past .str-g { display: flex; flex-direction: column; } .str-h { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 18px; } .str-h > div { min-height: 0; min-width: 0; display: flex; flex-direction: column; }
 .str-w { flex: 1 1 0; min-height: 0; overflow: hidden; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 25px; gap: 1px 12px; align-content: start; font-size: 12px; } .str-w button { display: grid; grid-template-columns: 79px minmax(0, 1fr) 42px 60px; gap: 5px; align-items: center; text-align: left; padding: 0 6px; border-radius: 5px; border: 1px solid transparent; } .str-w button:hover { background: var(--hover); } .str-w button.on { background: var(--sel-bg); border-color: var(--blue); } .str-w span { color: var(--muted); } .str-w i, .str-w em { text-align: right; } .str-w em { font-weight: 700; }
 .ends-c { display: inline-grid; grid-template-columns: 30px 48px; gap: 5px; align-items: center; } .ends-c b { text-align: right; } .ends-c > span { display: flex; height: 9px; border-radius: 3px; overflow: hidden; }
+.tog-tick { display: flex; padding: 3px 0; cursor: pointer; } .tog-tick input { margin: 0; cursor: pointer; width: 14px; height: 14px; }
+.tog-adds { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px 14px; margin-top: 7px; font-size: 12px; }
+.tog-adds span { display: flex; justify-content: space-between; gap: 6px; white-space: nowrap; overflow: hidden; } .tog-adds span i { font-style: normal; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.tog-bar { position: relative; height: 9px; margin-top: 3px; background: var(--track); border-radius: 3px; } .tog-bar i { position: absolute; top: 0; bottom: 0; border-right: 2px solid var(--panel); } .tog-bar u { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: var(--text); }
+.tog-note { font-size: 12px; margin-top: 6px; display: flex; gap: 9px; align-items: center; } .tog-note p { min-width: 0; } .tog-note .chip { padding: 1px 9px; font-size: 12px; white-space: nowrap; } .tog-note b { font-weight: 600; }
 .tg-n { display: block; min-width: 84px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (max-width: 1500px) { .tgv .tg-n { max-width: 124px; } }
+@media (max-width: 1500px) { .tgv .tg-n { max-width: 118px; } .tgv > .panel:first-child :is(th, td) { padding-left: 4px; padding-right: 4px; } .tgv > .panel:first-child :is(th, td):first-child { padding-right: 2px; } }
 @media (max-width: 1390px) { .tgv th:has(.wide), .tgv td:has(> .wide) { display: none; } .tgv .tg-n { max-width: 104px; } .tgv th, .tgv td { padding-left: 4px; padding-right: 4px; } .tgv .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .tgv .tiles .kpi { padding: 7px 9px; } .tgv .tiles .val { font-size: 16px; white-space: nowrap; } .tgv .tiles .lab { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .tgv .ph > span > .muted { display: none; } .str-w { font-size: 11.5px; gap: 1px 6px; } .str-w button { padding: 0 4px; } }
 
 /* A graph he can zoom (C15): three buttons in its top corner, and a thin bar under the prices with the part on screen. */
@@ -882,6 +890,7 @@ i.in { background: var(--teal); } i.ex { background: var(--amber); }
 @container (max-height: 300px) { .gk.all { display: none; } }
 /* every Greek at today's price, and vega by expiry */
 .gs { display: grid; grid-template-columns: .8fr .8fr .8fr .8fr 1.35fr .8fr .8fr .8fr; gap: 3px; flex: none; margin-top: 3px; } .gs > * { all: unset; box-sizing: border-box; min-width: 0; display: flex; flex-direction: column; padding: 2px 6px; border-radius: 5px; background: var(--panel2); border: 1px solid transparent; line-height: 1.25; } .gs > button { cursor: pointer; } .gs > button:hover, .gs > button:focus-visible { border-color: var(--line); } .gs > .on { border-color: var(--blue); } .gs > .lead { background: var(--blue-bg); }
+.wrap:not(.with-drawer) .tgv > .panel > .gs:has(> :nth-child(9)) { grid-template-columns: .8fr .8fr .8fr .8fr 1.2fr .8fr .8fr .8fr .8fr; }
 .gs span { font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .gs b { font-size: 13px; white-space: nowrap; }
 .vx { display: grid; gap: 3px; font-size: 12px; cursor: help; } .vx > div { display: grid; grid-template-columns: 62px 34px 48px minmax(0, 1fr) 46px 54px; gap: 6px; align-items: center; } .vx .h { color: var(--muted); font-size: 10.5px; } .vx .t { border-top: 1px solid var(--line2); padding-top: 3px; } .vx > div > :nth-child(5), .vx > div > :nth-child(6), .vx > div > :nth-child(2), .vx > div > :nth-child(3) { text-align: right; }
 .vx .b { position: relative; height: 13px; border-radius: 3px; background: linear-gradient(90deg, transparent calc(50% - .5px), var(--dim) 0 calc(50% + .5px), transparent 0), var(--panel2); } .vx .b i { position: absolute; border-radius: 2px; } .vx i.raw { background: var(--green); opacity: .28; top: 0; bottom: 0; } .vx i.w { background: var(--green); top: 3px; bottom: 3px; } .vx i.neg { background: var(--red); } .vx .k { color: var(--muted); font-size: 10.5px; text-align: center; white-space: nowrap; overflow: hidden; } .vx .k i { display: inline-block; width: 10px; height: 7px; border-radius: 2px; background: var(--muted); margin-left: 6px; }

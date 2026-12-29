@@ -44,7 +44,24 @@ function trade(id: string, strat: string, und: string, acct: string, spot: numbe
   };
 }
 
+/** The made-up trades on one ticker added up, as the PC does it with real ones. */
+function together(ts: J[], who: string): J {
+  const [a] = ts, add = (f: (t: J) => number) => ts.reduce((s, t) => s + f(t), 0), over = (f: (t: J) => number[]) => f(a).map((_, i) => add((t) => f(t)[i])), g = (k: string) => add((t) => t.greeks[k]);
+  const days = new Map<string, J>();
+  ts.flatMap((t) => t.greeks.by_expiry as J[]).forEach((r) => { const o = days.get(r.expiry); days.set(r.expiry, o ? { ...o, vega: o.vega + r.vega, wvega: o.wvega + r.wvega } : r); });
+  const margin = add((t) => t.margin), pnl_now = add((t) => t.pnl_now), greeks: J = { by_expiry: [...days.values()].sort((x, y) => x.days - y.days) }, greek_lines: J = { levels: a.greek_lines.levels };
+  Object.keys(a.greeks).filter((k) => k !== "by_expiry").forEach((k) => { greeks[k] = g(k); });
+  Object.keys(a.greek_lines).filter((k) => k !== "levels").forEach((k) => { greek_lines[k] = over((t) => t.greek_lines[k]); });
+  return { id: `together:${who}:${a.underlying}`, ticker: a.underlying, for: who, status: "ok", model: true, ids: ts.map((t) => t.id), name: `${ts.length} ${a.underlying} trades`, account: [...new Set(ts.map((t) => t.account))].join(" + "), underlying: a.underlying, spot: a.spot, margin, pnl_now, total_pct: (100 * pnl_now) / margin, first_exp: "2027-02-19",
+    xs: a.xs, levels: a.levels, steps: a.steps.map((s: J, i: number) => ({ ...s, ys: over((t) => t.steps[i].ys) })), greeks, greek_lines, sd: a.sd, legs: ts.flatMap((t) => t.legs), left_out: [], parts: ts.map((t) => ({ id: t.id, name: t.name, account: t.account, pnl_now: t.pnl_now, first_exp: "2027-02-19", greeks: t.greeks })) };
+}
+
 export function demo(): J {
+  const d = made(), ts: J[] = d.trades;
+  return { ...d, together: ["SPX", "RUT"].flatMap((u) => ["ALL", "Main", "Super"].flatMap((who) => { const xs = ts.filter((t) => t.underlying === u && (who === "ALL" || t.account === who)); return xs.length > 1 ? [together(xs, who)] : []; })) };
+}
+
+function made(): J {
   const days = weekdays(126);
   const names = ["Main", "Super", "Kids"];
   const navs = [220000, 160000, 30000];

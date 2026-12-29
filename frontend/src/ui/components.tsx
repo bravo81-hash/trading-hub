@@ -106,15 +106,16 @@ export function SubTabs<T extends string>({ items, value, onChange }: { items: {
   );
 }
 
-export type Column<R> = { key: string; label: ReactNode; render: (r: R) => ReactNode; align?: "r"; title?: string;
+export type Column<R> = { key: string; label: ReactNode; render: (r: R) => ReactNode; align?: "r"; title?: string; /** A class for its cells, for a page that hides some columns. */ cls?: string;
   /** What the column sorts by; with it, a click on the header sorts (up, down, the page's own order). */ sort?: (r: R) => SortVal };
 export type Sorter<R> = { rows: R[] | null | undefined; at: Sort; click: (key: string) => void };
 
 /** One column title; with a `sort` it is a button. */
 export function Th<R>({ c, s }: { c: Column<R>; s: Sorter<R> }) {
   const on = s.at?.key === c.key;
-  if (!c.sort) return <th className={c.align} title={c.title}>{c.label}</th>;
-  return <th className={c.align} title={c.title} aria-sort={on ? (s.at!.desc ? "descending" : "ascending") : undefined}>
+  const cls = [c.align, c.cls].filter(Boolean).join(" ") || undefined;
+  if (!c.sort) return <th className={cls} title={c.title}>{c.label}</th>;
+  return <th className={cls} title={c.title} aria-sort={on ? (s.at!.desc ? "descending" : "ascending") : undefined}>
     <button className={`th-sort ${on ? "on" : ""}`} title={c.title ?? "Sort"} onClick={() => s.click(c.key)}>{c.label}<i>{on ? (s.at!.desc ? "▼" : "▲") : "↕"}</i></button></th>;
 }
 
@@ -149,7 +150,7 @@ export function Table<R>(props: TableProps<R>) {
             const cls = [props.onRowClick ? "click" : "", props.selected === k ? "sel" : ""].join(" ").trim();
             return (
               <tr key={k} className={cls || undefined} onClick={props.onRowClick ? () => props.onRowClick!(r) : undefined}>
-                {columns.map((c) => <td key={c.key} className={c.align}>{c.render(r)}</td>)}
+                {columns.map((c) => <td key={c.key} className={[c.align, c.cls].filter(Boolean).join(" ") || undefined}>{c.render(r)}</td>)}
               </tr>
             );
           })
