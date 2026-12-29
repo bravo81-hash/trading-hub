@@ -187,6 +187,7 @@ def test_built_page_is_served_outside_api_only(tmp_path, monkeypatch):
 def test_serve_without_a_console_logs_to_a_file(monkeypatch, tmp_path):
     """pythonw (the launcher) has no stdout/stderr; serve must not crash in uvicorn's log setup."""
     import sys
+    from types import SimpleNamespace
 
     import uvicorn
 
@@ -196,7 +197,8 @@ def test_serve_without_a_console_logs_to_a_file(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "root", lambda: tmp_path)
     monkeypatch.setattr(sys, "stdout", None)
     monkeypatch.setattr(sys, "stderr", None)
-    monkeypatch.setattr(uvicorn, "run", lambda *a, **k: seen.update(out=sys.stdout, cfg=k.get("log_config")))
+    monkeypatch.setattr(uvicorn, "Config", lambda *a, **k: seen.update(out=sys.stdout, cfg=k.get("log_config")))
+    monkeypatch.setattr(uvicorn, "Server", lambda cfg: SimpleNamespace(run=lambda: None, started=True))
     assert cli.main(["serve"]) == 0
     # 11 Dec: hub.log is a rotating handler (5 MB x 3) every logger shares; prints go to hub-console.log
     assert seen["out"] is not None and (tmp_path / "data" / "hub-console.log").exists()

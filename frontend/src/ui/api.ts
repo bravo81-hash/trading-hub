@@ -10,7 +10,11 @@ export class ApiError extends Error {
 async function handle<T>(r: Response): Promise<T> {
   if (!r.ok) {
     let msg = r.statusText;
-    try { msg = (await r.json()).detail ?? msg; } catch { /* body not JSON */ }
+    try {
+      const j = await r.json();
+      msg = j.detail ?? msg;
+      if (r.status === 503 && j.waiting) location.reload();   // the hub moved to his other computer: this address now has the page that says so
+    } catch { /* body not JSON */ }
     throw new ApiError(r.status, msg);
   }
   return r.json() as Promise<T>;

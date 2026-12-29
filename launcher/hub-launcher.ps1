@@ -53,7 +53,7 @@ while ($true) {
         $null = Send-OneReport $mac
         $lastLook = Get-Date
     }
-    if (-not $linked) { $linked = Test-Linked }
+    if (-not $linked) { $linked = Test-Linked; if ($linked) { $url = $here } }      # linked while this was running
     if (-not $mac -and -not $linked -and ($was.Values -contains $true) -and ((Get-Date) - $lastLook).TotalSeconds -ge $check) {
         Watch-Hub
         $lastLook = Get-Date

@@ -8,17 +8,18 @@ import { timeET } from "../../ui/fmt";
 import { useGet, type J } from "../market/data";
 import { go, useRoute } from "../../ui/route";
 import { PhoneAlerts } from "./alerts";
+import { Computers } from "./computers";
 import { Guide } from "./guide";
 import { PhoneSync } from "./phone";
 import { Settings } from "./settings";
 import { DataSources } from "./sources";
 
-type Part = "health" | "sources" | "settings" | "sharing" | "phone" | "alerts" | "guide";
+type Part = "health" | "sources" | "settings" | "sharing" | "phone" | "computers" | "alerts" | "guide";
 const ST: Record<string, Tone> = { done: "g", partial: "a", failed: "r", skipped: "n", running: "b", waiting: "n" };
 
 export default function SystemTab() {
   const { sub } = useRoute();
-  const part: Part = (["health", "sources", "settings", "sharing", "phone", "alerts", "guide"] as Part[]).includes(sub as Part) ? (sub as Part) : "health";
+  const part: Part = (["health", "sources", "settings", "sharing", "phone", "computers", "alerts", "guide"] as Part[]).includes(sub as Part) ? (sub as Part) : "health";
   return (
     <>
       {part === "health" && <Health />}
@@ -26,6 +27,7 @@ export default function SystemTab() {
       {part === "settings" && <Settings />}
       {part === "sharing" && <Sharing />}
       {part === "phone" && <PhoneSync />}
+      {part === "computers" && <Computers />}
       {part === "alerts" && <PhoneAlerts />}
       {part === "guide" && <Guide />}
     </>
