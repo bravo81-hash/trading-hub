@@ -1,6 +1,7 @@
 // The line under the top bar, the same on every screen: one sentence on whether what he sees is current, a word per
 // reading this screen uses, and the one Refresh. It replaced the source counts and the strip of market readings (23 Dec 2026).
 import { Dot } from "../ui/components";
+import { LiveQuotes } from "../ui/LiveBits";
 import { go } from "../ui/route";
 import { isBusy, rowsFor, rowTone, rowWord, summary, type Row, type RowId } from "./line";
 import { RefreshHere, startRefresh, useRefresh } from "./Refresh";
@@ -34,6 +35,7 @@ export function DataLine({ shell, account, needs, also }: { shell: Shell | null;
       <button className="dl-say" onClick={() => go("today", "data")} title={`${sum.bad.length ? sum.text : head.text}${sum.detail ? `\n${sum.detail}` : ""}\n\nClick for every reading, its age and its source.`}>
         <Dot tone={head.tone} /><b>{sum.bad.length ? sum.text.split(":")[0] : head.text}</b>{!sum.bad.length && sum.detail && head.tone === "g" && <span className="dim"> · {sum.detail}</span>}
       </button>
+      <LiveQuotes open={!!line?.live} />
       <span className="dl-rows">
         {rows.map((r) => {
           const b = busy(r), t = rowTone(r);

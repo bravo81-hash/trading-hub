@@ -6,6 +6,8 @@ import { useHub } from "../../shell/context";
 import { setBackTo } from "../../shell/backTo";
 import { summary } from "../../shell/line";
 import { VIEWS, viewOf } from "../../shell/nav";
+import { livePlan } from "../../shell/live";
+import { useLive } from "../../shell/useLive";
 import { useLine } from "../../shell/useLine";
 import { postJSON } from "../../ui/api";
 import { Pill } from "../../ui/components";
@@ -89,12 +91,13 @@ export default function TodayTab() {
   const notes: J[] = inbox.data?.notes ?? [];
   const sum = line ? summary(line, NEEDS, now) : null;
   const minute = Math.floor(Date.now() / 60_000);      // the page renders at least every 30 s: an order leaves the list at its open
+  const live = useLive(), plans = useMemo(() => man.data && { ...man.data, due: man.data.due?.map((r: J) => livePlan(r, live)), hold: man.data.hold?.map((r: J) => livePlan(r, live)) }, [man.data, live]);      // the P&L as it streams (C30)
   const sections = useMemo(() => buildList({
     account, seen, staging: !!shell?.staging_enabled, notes: inbox.data ? notes : null,
     fresh: sum ? { tone: sum.tone, text: sum.text, bad: sum.bad.length } : null,
-    check: chk.data, manage: man.data, enter: ent.data, wrap: wrap.data, tickets: tix.data, held: held.data, bounce: bounce.data, alerts: own.d?.alerts ?? null, now: minute * 60_000,
+    check: chk.data, manage: plans, enter: ent.data, wrap: wrap.data, tickets: tix.data, held: held.data, bounce: bounce.data, alerts: own.d?.alerts ?? null, now: minute * 60_000,
     errs: { check: chk.err, manage: man.err, enter: ent.err },
-  }), [account, seen, shell?.staging_enabled, inbox.data, sum?.tone, sum?.text, chk.data, man.data, ent.data, wrap.data, tix.data, held.data, bounce.data, minute, own.d, chk.err, man.err, ent.err]);
+  }), [account, seen, shell?.staging_enabled, inbox.data, sum?.tone, sum?.text, chk.data, plans, ent.data, wrap.data, tix.data, held.data, bounce.data, minute, own.d, chk.err, man.err, ent.err]);
   const items = allItems(sections), next = nextOf(sections, at), left = leftOf(sections);
   const ready = (chk.data || chk.err) && (man.data || man.err) && line;
 
