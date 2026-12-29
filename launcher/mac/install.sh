@@ -87,6 +87,7 @@ agent com.tradinghub.hub "trading_hub serve" 10 hub.out.log
 # staging leaves by itself while staging.enabled is false; macOS then looks again once a minute
 agent com.tradinghub.staging "trading_hub.staging" 60 staging.out.log
 
+"$HERE/button.sh" || echo "The button couldn't be made; the hub doesn't need it. Try launcher/mac/button.sh later." >&2
 "$HERE/restart.sh"
 for _ in $(seq 1 45); do
   if curl -fsS --noproxy '*' "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1; then

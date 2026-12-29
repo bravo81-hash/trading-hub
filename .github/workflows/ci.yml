@@ -50,7 +50,16 @@ jobs:
           second=$(lsof -tnP -iTCP:8800 -sTCP:LISTEN)
           test -n "$second" && test "$first" != "$second"
           test -s data/hub.log
-      - run: launcher/mac/install.sh && launcher/mac/uninstall.sh
+      - name: The button starts a hub that is off
+        run: |
+          launchctl bootout "gui/$(id -u)/com.tradinghub.hub"
+          for _ in $(seq 1 20); do launchctl print "gui/$(id -u)/com.tradinghub.hub" >/dev/null 2>&1 || break; sleep 0.5; done
+          plutil -lint "$HOME/Applications/Trading Hub.app/Contents/Info.plist"
+          open "$HOME/Applications/Trading Hub.app"
+          for _ in $(seq 1 45); do curl -fsS http://127.0.0.1:8800/api/health && break; sleep 2; done
+          curl -fsS http://127.0.0.1:8800/api/health
+          launcher/mac/button.sh --dock && launcher/mac/button.sh --dock | grep -q "already"
+      - run: launcher/mac/install.sh && launcher/mac/uninstall.sh && test ! -e "$HOME/Applications/Trading Hub.app"
       - if: failure()
         run: tail -50 data/hub.log data/hub.out.log data/staging.log || true
 

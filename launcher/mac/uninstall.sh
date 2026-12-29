@@ -6,6 +6,8 @@ for name in staging hub; do
   launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
   rm -f "$HOME/Library/LaunchAgents/$label.plist"
 done
+APP="$HOME/Applications/Trading Hub.app"
+if grep -qs com.tradinghub.button "$APP/Contents/Info.plist"; then rm -rf "$APP"; fi
 echo "Stopped. The hub no longer starts at login."
 
 # The private link stays on by itself, also after a restart: close it, and look whether it is really closed.
