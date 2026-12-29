@@ -5,6 +5,8 @@ from __future__ import annotations
 import math
 from datetime import date, datetime
 
+import numpy as np
+
 from trading_hub.core import calendar as nyse
 from trading_hub.core import clock
 
@@ -45,36 +47,109 @@ def _yyyymmdd(s: str) -> date:
     return date(int(s[:4]), int(s[4:6]), int(s[6:8]))
 
 
-NEAR_DAYS = 10     # a recorded expiry this close to the leg's is read strike for strike
-SLIDE_FAR = True   # False is OD's rule (a leg further away keeps its IV); the golden tests use it
+NEAR_DAYS = 10     # OD's rule: a recorded expiry this close to the leg's is read strike for strike
+SLIDE_FAR = True   # False is OD's rule (the nearest expiry whatever it holds, and a leg further away keeps its IV); the golden tests use it
+SD = 0.16          # the volatility the recorder spreads its strikes by (market/surface.strike_grid): the unit moneyness is counted in here
+ASKED = (-2.6, 1.6)     # what it asks for, in those standard deviations from the index
+HOLE = 0.8         # two recorded strikes further apart than this say nothing about the smile between them
+NEAR_SD, NEAR_LOG = 0.2, 0.2    # how fast a recorded slope loses its say: with distance along the strikes, and with the log of days to expiry
+REACH = 0.5        # this far past what was recorded the last slope goes on, then the smile is flat
+_GRID = np.arange(-5.0, 4.01, 0.05)
+_smooth: tuple = (None, {})     # (the smiles they were made from, {(day, index, days to expiry): what `_curve` gave})
+
+
+def _curve(sm: dict, days: int, s0: float, today: date) -> tuple[np.ndarray, np.ndarray]:
+    """The recorded smile at `days` to expiry over `_GRID`, up to a constant, and which of the grid is backed by something recorded.
+
+    Its slope at a point is a weighted straight-line fit of the slopes between neighbouring recorded strikes, those of near expiries and near
+    strikes first: put against moneyness per √time, all expiries have nearly the same. So a hole in one is filled by its neighbours.
+    Checked on SPX of 28 and 29 Dec 2026: each expiry worked out from the others alone is within 0.2 volatility points at 95% of its strikes."""
+    xs, gs, ws = [], [], []
+    for e, (ks, ivs) in sm.items():
+        d = max((_yyyymmdd(e) - today).days, 1)
+        x = np.log(np.array(ks, float) / s0) / (SD * math.sqrt(d / 365))
+        dx = np.diff(x)
+        keep = (dx > 0.02) & (dx <= HOLE)
+        xs.append(((x[1:] + x[:-1]) / 2)[keep])
+        gs.append((np.diff(np.array(ivs, float))[keep]) / dx[keep])
+        ws.append(np.minimum(dx[keep], REACH) * math.exp(-0.5 * (math.log(d / days) / NEAR_LOG) ** 2))
+    x, g, w = np.concatenate(xs), np.concatenate(gs), np.concatenate(ws)
+    if not len(x) or not w.max() > 0:
+        return np.zeros(len(_GRID)), np.zeros(len(_GRID), bool)
+    off = x - _GRID[:, None]
+    w = w / w.max() * np.exp(-0.5 * (off / NEAR_SD) ** 2)
+    s, s1, s2, t, t1 = w.sum(1), (w * off).sum(1), (w * off * off).sum(1), (w * g).sum(1), (w * off * g).sum(1)
+    backed = s > 0.05
+    if not backed.any():
+        return np.zeros(len(_GRID)), backed
+    det = s * s2 - s1 * s1
+    line = det > 1e-6 * s * s
+    slope = np.where(line, (s2 * t - s1 * t1) / np.where(line, det, 1.0), t / np.maximum(s, 1e-300))
+    slope = np.interp(_GRID, _GRID[backed], slope[backed])
+    lo, hi = _GRID[backed][0], _GRID[backed][-1]
+    slope[(_GRID < lo - REACH) | (_GRID > hi + REACH)] = 0.0
+    return np.concatenate([[0.0], np.cumsum((slope[1:] + slope[:-1]) / 2 * np.diff(_GRID))]), backed
+
+
+def curve(sm: dict, days: int, s0: float, today: date) -> tuple[np.ndarray, np.ndarray]:
+    """`_curve`, remembered for as long as the same recording is read: every trade and every move asks for the same few."""
+    global _smooth
+    if _smooth[0] is not sm:
+        _smooth = (sm, {})
+    kept = _smooth[1]
+    if (key := (today, s0, days)) not in kept:
+        if len(kept) > 500:
+            kept.clear()
+        kept[key] = _curve(sm, days, s0, today)
+    return kept[key]
 
 
 def slid(t: dict, x: float, smiles: dict, now: datetime) -> list[dict] | None:
     """The legs with the smile slid to spot × (1 + x) (sticky moneyness), or None to keep each strike's IV.
 
     `smiles`: {underlying: {"YYYYMMDD": (strikes, ivs)}} from the latest recorded surface (C4 recorder).
-    A leg further than NEAR_DAYS from every recorded expiry reads the nearest one at the strike with the same
-    moneyness per √time. 22 Dec 2026: it used to keep its own IV, so a time spread had one side slid and the other
-    not: a +5% day read about three times too big, and the account read "over a limit"."""
+    22 Dec 2026: a leg far from every recorded expiry kept its own IV, so a time spread had one side slid and the other not, and an account
+    read "over a limit". BUG-197, 30 Dec 2026: the nearest expiry was read even where its recorded strikes ended or had a hole, along a flat or
+    a straight line, and the holes are elsewhere every day: MGN's 5% day read 2.1% and the next day 8.0% on the same trades. Now all
+    recorded expiries give the shape together (`_curve`). A leg nothing recorded backs says `thin`: its figure counts as an estimate."""
     # from: od desk/risk.py:477 (the √time read is the hub's)
     sm = (smiles or {}).get(t.get("underlying")) or {}
     if not sm or not x:
         return None
     today, s0 = clock.us_date(now), t["spot"]
+    if not SLIDE_FAR:
+        return _slid_od(t, x, sm, today)
+    out = []
+    for lg in t["legs"]:
+        days = max((date.fromisoformat(lg["expiry"]) - today).days, 1)
+        ivs, backed = curve(sm, days, s0, today)
+        after, before = (math.log(k / s0) / (SD * math.sqrt(days / 365)) for k in (lg["strike"] / (1 + x), lg["strike"]))
+        thin = any(not backed[np.abs(_GRID - min(max(u, ASKED[0]), ASKED[1])) <= REACH].any() for u in (after, before))
+        out.append({**lg, "vol": max(0.01, lg["vol"] + float(np.interp(after, _GRID, ivs) - np.interp(before, _GRID, ivs))), **({"thin": True} if thin else {})})
+    return out
+
+
+def _slid_od(t: dict, x: float, sm: dict, today: date) -> list[dict]:
+    """OD's rule, for the golden tests."""
     out = []
     for lg in t["legs"]:
         xd = date.fromisoformat(lg["expiry"])
         e = min(sm, key=lambda e: abs((_yyyymmdd(e) - xd).days))
-        ks, ivs = [float(k) for k in sm[e][0]], [float(v) for v in sm[e][1]]
-        after, before = lg["strike"] / (1 + x), lg["strike"]
         if abs((_yyyymmdd(e) - xd).days) > NEAR_DAYS:
-            if not SLIDE_FAR:
-                out.append(lg)
-                continue
-            r = (max((_yyyymmdd(e) - today).days, 1) / max((xd - today).days, 1)) ** 0.5
-            after, before = (s0 * math.exp(math.log(k / s0) * r) for k in (after, before))
-        out.append({**lg, "vol": max(0.01, lg["vol"] + interp(after, ks, ivs) - interp(before, ks, ivs))})
+            out.append(lg)
+            continue
+        ks, ivs = [float(k) for k in sm[e][0]], [float(v) for v in sm[e][1]]
+        out.append({**lg, "vol": max(0.01, lg["vol"] + interp(lg["strike"] / (1 + x), ks, ivs) - interp(lg["strike"], ks, ivs))})
     return out
+
+
+def thin_legs(t: dict, moves, smiles: dict | None, now: datetime) -> int:
+    """How many legs of a prepped trade have a volatility from TWS but no recorded one for these index moves (percent, SPX)."""
+    bad: set[int] = set()
+    for g in moves:
+        x = g / 100 * (RUT_BETA if t["underlying"] == "RUT" else 1)
+        bad |= {i for i, lg in enumerate(slid(t, x, smiles or {}, now) or []) if lg.get("thin") and lg.get("iv_src") == "TWS"}
+    return len(bad)
 
 
 def change(t: dict, x: float, dv: float, at: datetime, now: datetime, moved: list | None = None) -> float:
@@ -124,9 +199,11 @@ def gap_grid(trades: list[dict], now: datetime, futures: dict | None = None, bet
     unpriced = {a: sum(1 for t in trades if t["account"] == a) - sum(1 for t in book if t["account"] == a) for a in names}
 
     def stand_in(tt):
-        """Legs priced on a stand-in volatility (model.prep: their expiry's average, or 20%), and all legs."""
+        """Legs priced on a stand-in volatility (model.prep: their expiry's average, or 20%), those the recorded volatilities can't
+        move (`thin`, BUG-197), and all legs."""
         legs = [lg for t in tt for lg in t["legs"]]
-        return {"guessed": sum(1 for lg in legs if lg["iv_src"] != "TWS"), "legs": len(legs)}
+        thin = sum(thin_legs(t, (-10, -5, 5, 10), smiles, now) for t in tt)
+        return {"guessed": sum(1 for lg in legs if lg["iv_src"] != "TWS") + thin, "thin": thin, "legs": len(legs)}
 
     def acct(a, m):
         mine = [t for t in book if t["account"] == a]

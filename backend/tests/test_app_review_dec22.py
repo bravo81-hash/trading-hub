@@ -61,8 +61,8 @@ def test_a_leg_beyond_the_recorded_surface_slides_too():
     d_front, d_back = front["vol"] - t["legs"][0]["vol"], back["vol"] - t["legs"][1]["vol"]
     assert d_front > 0.003                                       # the strike moved further below spot: up the skew
     assert d_back == pytest.approx(d_front * (151 / 178) ** 0.5, rel=0.05)   # 22 Dec: this was exactly 0
-    # a leg on a recorded expiry is still read strike for strike, as OD did
-    assert d_front == pytest.approx(gap.interp(7000 / 1.05, *sm["SPX"]["20270521"]) - gap.interp(7000.0, *sm["SPX"]["20270521"]))
+    # one densely recorded expiry gives its own smile back
+    assert d_front == pytest.approx(gap.interp(7000 / 1.05, *sm["SPX"]["20270521"]) - gap.interp(7000.0, *sm["SPX"]["20270521"]), abs=1e-5)
 
 
 def test_a_calendars_up_day_is_not_a_one_sided_vol_hit():

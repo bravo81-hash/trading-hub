@@ -253,7 +253,10 @@ def evaluate(trades: list[dict], margins: dict | None, gaps: dict, vals: dict, m
         elif pct is None:
             unchecked.append("no stress figure: the book could not be priced at the gap")
         elif guessed > gone and (cap is not None or big_cap is not None):
-            unchecked.append(f"{guessed} of {acc.get('legs')} option legs have no live volatility, so the stress figure is an estimate")
+            thin = int(acc.get("thin") or 0)
+            what = [f"{guessed - thin} of {acc.get('legs')} option legs have no live volatility"] if guessed > thin else []
+            what += [f"the last recorded volatilities have a hole at the strikes of {thin} of {acc.get('legs')} option legs"] if thin else []
+            unchecked.append(f"{' and '.join(what)}, so the stress figure is an estimate")
         unpriced = max(unpriced, int(acc.get("unpriced") or 0))
         if one["limit"] is not None and one["unknown"] and not unpriced:
             unchecked.append(f"{one['unknown']} trade{'s' if one['unknown'] > 1 else ''} with no known bad result")
