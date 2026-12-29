@@ -139,7 +139,7 @@ $script:up = $true; $out.first = Send-OneReport $hub; $out.again = Send-OneRepor
 $out.asked = $script:asked
 $out | ConvertTo-Json -Depth 4 -Compress""" % (here / "mac-hub.txt", f)
     (tmp_path / "t.ps1").write_text(src, encoding="utf-8")
-    r = subprocess.run([PWSH, "-NoProfile", "-NonInteractive", "-File", str(tmp_path / "t.ps1")], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+    r = subprocess.run([PWSH, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(tmp_path / "t.ps1")], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
     assert r.returncode == 0 and not r.stderr, r.stderr
     out = json.loads(r.stdout.strip().splitlines()[-1])
     assert out["none"] is None and out["http://mac.tail1.ts.net"] is None and out["https://evil.example"] is None
@@ -246,7 +246,7 @@ def test_the_button_opens_the_hub_where_it_runs(tmp_path, linked):
     if linked:
         (tmp_path / "data" / "twin.json").write_text("{}")
     (tmp_path / "t.ps1").write_text(TWO % (tmp_path / "backend", LAUNCHER / "common.ps1"), encoding="utf-8")
-    r = subprocess.run([PWSH, "-NoProfile", "-NonInteractive", "-File", str(tmp_path / "t.ps1")], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+    r = subprocess.run([PWSH, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(tmp_path / "t.ps1")], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
     assert r.returncode == 0 and not r.stderr, r.stderr
     here, mac = "http://127.0.0.1:8800/", "https://mac.tail1.ts.net/"
     assert json.loads(r.stdout.strip().splitlines()[-1]) == {
