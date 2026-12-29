@@ -173,6 +173,10 @@ class TwsChain:
                  time.monotonic() - t0)
         return rows
 
+    def unlisted(self, sym, grid) -> list[tuple]:
+        """Which of `grid` TWS said it has no contract for when `quotes` asked today."""
+        return [g for g in grid if _QUAL.get((sym, g[0], float(g[1]), g[2], g[3]), False) is None]
+
 
 def _complete(t) -> bool:
     g = getattr(t, "modelGreeks", None)
