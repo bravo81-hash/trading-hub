@@ -83,7 +83,8 @@ def _row(t: dict, now: datetime) -> dict:
     first = min(x["exp_at"] for x in p["legs"])
     # a P&L with a leg counted at its open price is not one: the list leaves it empty
     good = p.get("priced") and p.get("basis") != "partial"
-    return {"id": t.get("id"), "name": t.get("name"), "account": t.get("account"), "underlying": t.get("underlying"), "strategy": t.get("strategy"),
+    return {"expired": max(x["exp_at"] for x in p["legs"]) < now,
+            "id": t.get("id"), "name": t.get("name"), "account": t.get("account"), "underlying": t.get("underlying"), "strategy": t.get("strategy"),
             "expiry": first.date().isoformat(), "dte": M.dte_of(first, now), "expiries": sorted({x["expiry"] for x in p["legs"]}),
             "pnl": round(p["pnl_now"], 0) if good else None, "pnl_pct": round(p["total_pct"], 1) if good and M.ok(p.get("total_pct")) else None,
             "why_no_pnl": None if good else p.get("unpriced_why") or "a leg has no price"}
@@ -108,6 +109,8 @@ def rows_of(st, data: dict, only: str | None = None) -> list[dict]:
             a = roll.advise(roll.kind_of(t), s, status, None)
             tone, label, rank = DO[a["action"]]
             r |= {"kind": roll.kind_of(t), "shape": s["shape"], "key": None, "do": {"tone": tone, "label": label, "why": f"{a['title']}. {a['why']}", "rank": rank}}
+        if r["expired"]:
+            r["do"] = {"tone": "n", "label": "Expired", "why": plans.GONE, "rank": 3}
         rows.append(r)
     return sorted(rows, key=lambda r: (r["do"]["rank"], r["dte"], str(r["name"])))
 

@@ -14,6 +14,7 @@ function Notes({ t, each, setEach }: { t: Together; each: boolean; setEach: (on:
   return (
     <div className="muted tog-note"><button className={`chip ${each ? "on" : ""}`} aria-pressed={each} onClick={() => setEach(!each)} title="Each trade as a dashed line of its own, in the colour of its tick: at expiry, or today when you hide the Expiry line">Each trade</button><p className="clip1">
       {t.left_out.length > 0 && <b className="wa" title={t.left_out.map((x) => `${x.name ?? x.id}: ${x.why}`).join("\n")}>{t.left_out.length} left out, no price. </b>}
+      {(t.trade.unquoted?.length ?? 0) > 0 && <b className="wa" title={`Options without a bid/ask quote now:\n${t.trade.unquoted!.join("\n")}`}>P&L not verified. </b>}
       {later > 0 && <span title={`The first to expire: ${first.map((p) => p.name).join(", ")}.\nThe graph ends there. After it ${later} trade${later > 1 ? "s go" : " goes"} on, and what the expired options turned into would be a guess.`}>The graph ends {day(t.trade.first_exp)}, at the first expiry. {later} trade{later > 1 ? "s go" : " goes"} on after it.</span>}
     </p></div>
   );

@@ -197,7 +197,7 @@ def _net(legs: list[dict]) -> list[dict]:
 
 def _public(t: dict, now: datetime) -> dict:
     keep = ("id", "name", "account", "underlying", "strategy", "spot", "margin", "one_pnl", "pnl_now", "basis",
-            "marked", "unquoted", "total_pct", "day_chg", "day_pct", "entered", "dit_now", "per_day", "entry_dte", "beta")
+            "marked", "unquoted", "quotes", "total_pct", "day_chg", "day_pct", "entered", "dit_now", "per_day", "entry_dte", "beta")
     out = {k: t.get(k) for k in keep}
     out["first_exp"] = t["first_exp"].isoformat() if t.get("first_exp") else None
     out["legs"] = [{k: lg.get(k) for k in ("qty", "strike", "right", "expiry", "root", "am_settled", "open_price", "mid",

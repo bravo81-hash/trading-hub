@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from trading_hub import state
+from trading_hub import kept_readings, state
 from trading_hub.core import clock, security
 from trading_hub.core.tws import answer, nap
 from trading_hub.review import journal
@@ -40,6 +40,12 @@ def _few(res: dict) -> str | None:
     """Why a reading counts as failed though it is the one shown, or None: the first after a start, or nothing better came for a quarter of an hour (BUG-190)."""
     have, n = _priced(res)
     return f"TWS sent the price behind only {have} of {n} options" if n and have < 0.5 * n else None
+
+
+def _bare(res: dict) -> bool:
+    """Most options came without a price of their own: the same half as `inputs.sparse`, asked of the reading itself, so it also counts with no ONE report."""
+    marks = ((res or {}).get("_feed") or {}).get("marks") or []
+    return sum(m.get("mid") is None for m in marks) * 2 > len(marks)
 
 
 def _best(old: dict | None, new: dict) -> dict:
@@ -177,6 +183,8 @@ async def check_now() -> dict:
         st.fresh.failed("ibkr_risk", few)
     else:
         st.fresh.ok("ibkr_risk")
+        if not _bare(res):
+            await kept_readings.keep(st, "risk", res)       # a thin one never takes the place of the last good one
     await _fills(st, res)
     try:  # C3 views: ONE's trades priced with these marks
         data = await _book(st, res, clock.now_et())

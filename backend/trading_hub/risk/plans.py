@@ -424,6 +424,9 @@ def _adjust_gate(t, c, p, dte, move, band, dl, win) -> tuple[dict, str]:
     return adj, how
 
 
+GONE = "Its options have expired since the last reading. It leaves the list with the next one from TWS."
+
+
 def plans(trades: list[dict], now: datetime, saved: dict | None = None, stats: dict | None = None) -> list[dict]:
     """Every open trade with a card or a saved plan, most urgent first."""
     # from: od web/risk.js:486 (planView ordering)
@@ -436,6 +439,8 @@ def plans(trades: list[dict], now: datetime, saved: dict | None = None, stats: d
         pace_of(t, now, stats)
         key = trade_key(t)
         p = plan_of(t, now, (saved or {}).get(key), (stats or {}).get("speed"))
+        if p and t["last_exp"] < now:       # the book is older than its options (TWS closed since): nothing is left to close
+            p |= {"act": "marks", "label": "Expired", "why": GONE, "pri": PRI["marks"], "how": ""}
         if p:
             out.append({"key": key, "id": t.get("id"), "name": t.get("name"), "account": t.get("account"),
                         "underlying": t.get("underlying"), "strategy": t.get("strategy"), "total_pct": t["total_pct"],

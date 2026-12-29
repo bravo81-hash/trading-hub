@@ -249,7 +249,7 @@ def _drawn(x: dict) -> dict:
 
 def _together(raw) -> list[dict]:
     """C29: each ticker with two or more open trades as one graph, over all accounts and per account."""
-    return [{**pick(x, "id", "ticker", "for", "status", "model", "why", "ids"), **pick(x.get("trade"), "name", "account", "underlying", "spot", "margin", "pnl_now", "total_pct", "first_exp", "basis"), **_drawn(x),
+    return [{**pick(x, "id", "ticker", "for", "status", "model", "why", "ids"), **pick(x.get("trade"), "name", "account", "underlying", "spot", "margin", "pnl_now", "total_pct", "first_exp", "basis"), **_drawn(x), "unquoted": len((x.get("trade") or {}).get("unquoted") or []),
              "parts": [pick(p, "id", "name", "account", "pnl_now", "first_exp") | {"greeks": pick(p.get("greeks"), "dollar_delta_1pct", "theta", "wvega")} for p in x.get("parts") or []],
              "left_out": [pick(p, "id", "name", "account", "why") for p in x.get("left_out") or []]}
             for x in ok(raw, "risk/together/all").get("groups") or [] if isinstance(x, dict)]

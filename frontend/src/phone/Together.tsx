@@ -42,7 +42,7 @@ export function TogetherDetail({ g, d }: { g: J; d: J }) {
           <Paged items={parts} rowH={42} gap={5} render={(p) => <div key={p.id} className="tg-part"><i style={{ background: `var(${colour(String(p.id))})` }} /><div><b>{p.name}</b><span>{p.account} · to {day(p.first_exp)}</span></div><b className={`num ${signClass(p.pnl_now)}`}>{pnl0(p.pnl_now) ?? MISSING}</b></div>} />
         </div>}
       </div>
-      <div className="dim tiny one">{left.length > 0 && <b className="am">{left.length} left out, no price. </b>}{later > 0 ? `Ends ${day(g.first_exp)}, at the first expiry; ${num(later)} go on after it.` : "Every trade ends on the same day."}</div>
+      <div className="dim tiny one">{left.length > 0 && <b className="am">{left.length} left out, no price. </b>}{g.unquoted > 0 && <b className="am">P&L not verified. </b>}{later > 0 ? `Ends ${day(g.first_exp)}, at the first expiry; ${num(later)} go on after it.` : "Every trade ends on the same day."}</div>
     </div>
   );
 }

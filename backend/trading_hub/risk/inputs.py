@@ -24,9 +24,11 @@ from __future__ import annotations
 import json
 import logging
 import re
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from trading_hub import config
+from trading_hub.core import clock
 
 from .model import normalise
 
@@ -83,11 +85,32 @@ def set_inputs(st, data: dict) -> dict:
     return v
 
 
+OLD_DAYS = 4     # as long as the phone lets a kept reading stand in: a long weekend
+
+
+def _aged(v: dict) -> dict:
+    """With TWS closed for longer than a long weekend the book still shows, but no target or stop is called on its prices: they count as not verified,
+    like a leg without a bid and ask, and say which day they are from (BUG-191)."""
+    if v.get("demo") or v.get("aged"):
+        return v
+    try:
+        at = clock.now_et(datetime.fromisoformat(v["as_of"]))
+    except (KeyError, TypeError, ValueError):
+        return v
+    if clock.now_et() - at > timedelta(days=OLD_DAYS):
+        v["aged"] = True
+        for t in everything(v):
+            for lg in t.get("legs") or []:
+                if isinstance(lg.get("mark"), dict) and lg["mark"].get("mid") is not None:
+                    lg["mark"] |= {"src": f"price of {at:%a} {at.day} {at:%b}", "quote": "last reading"}
+    return v
+
+
 def current(st) -> dict | None:
     """The inputs in use, or None (missing). A demo file is read once and labelled as such."""
     v = st.extras.get("risk_inputs")
     if v is not None:
-        return v
+        return _aged(v)
     path = ((st.settings.get("risk") or {}).get("demo_inputs"))
     if not path:
         return None

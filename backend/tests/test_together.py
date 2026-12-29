@@ -119,6 +119,20 @@ def test_the_phone_gets_every_option_and_who_has_no_price(book):
     assert nvda["ids"] == ["y"] and [x["id"] for x in nvda["left_out"]] == ["x"]
 
 
+def test_prices_of_an_old_reading_are_not_verified_in_the_sum_either(book):
+    from datetime import timedelta
+    from trading_hub.core import clock
+    old = {**copy.deepcopy(BOOK), "as_of": (clock.now_et() - timedelta(days=5)).isoformat()}
+    for t in old["trades"]:
+        for lg in t["legs"]:
+            lg["mark"] = {**(lg.get("mark") or {}), "mid": (lg.get("mark") or {}).get("mid") or lg["open_price"], "quote": "live"}
+    inputs.set_inputs(book, old)
+    raw = client.get("/api/risk/together/all").json()
+    t = raw["groups"][0]["trade"]
+    assert t["basis"] == "snapshot" and t["quotes"] == ["last reading"] and "price of" in t["unquoted"][0]
+    assert payload.shape({"risk/together/all": raw})["together"][0]["unquoted"] == len(t["unquoted"])
+
+
 def test_the_route(book):
     ids = [t["id"] for t in SPX]
     r = client.get("/api/risk/together", params={"ids": ",".join(ids[:2])}).json()
