@@ -1,4 +1,5 @@
 """The hub taken to another computer, and ONE's report handed over the web (24 Dec 2026)."""
+import json
 import os
 import sqlite3
 from pathlib import Path
@@ -8,6 +9,7 @@ import pytest
 from trading_hub import config
 from trading_hub.core import db, security
 from trading_hub.phone import crypt
+from trading_hub.pnl import flex
 from trading_hub.positions import one_reader, report_in, service
 from trading_hub.system import move
 
@@ -61,6 +63,32 @@ def test_everything_arrives_and_nothing_is_readable_on_the_way(old, tmp_path, mo
     assert config.load_settings()["accounts"]["MGN"] == "U7654321" and {p.name for p in (new / "data").iterdir()} - {"trading_hub.db-wal", "trading_hub.db-shm"} == {"stocks", "trading_hub.db"}
     with pytest.raises(move.MoveError, match="already has"):     # never over a hub that is there
         move.unpack(out, PW)
+
+
+def test_one_report_and_the_statement_key_come_along(old, tmp_path, monkeypatch):
+    """BUG-195, found with his real data on 29 Dec 2026: no trades without ONE's report, no IBKR statements without the query ID."""
+    root, kept = old
+    down = tmp_path / "Downloads"
+    down.mkdir()
+    for name, at in (("1 ONESummaryReport.csv", 1_000_000), ("2 ONESummaryReport.csv", 2_000_000), ("3 ONEDetailReport.csv", 1_500_000)):
+        (down / name).write_bytes(BODY)
+        os.utime(down / name, (at, at))
+    (tmp_path / "flex.json").write_text('{"token": "t-secret", "query_id": 123456}')
+    (root / "settings.local.yaml").write_text(json.dumps({"positions": {"one_export_dirs": [str(down)]},
+                                                          "pnl": {"flex": {"key_file": str(tmp_path / "flex.json")}}}))
+    (root / "settings.ui.yaml").write_text("pnl: {flex: {hour: 9}}\n")
+    r = move.pack(tmp_path / "hub.move", PW)
+    assert r["one_reports"] == 2 and "t-secret" not in str(r) and "123456" not in str(r)
+    new = tmp_path / "new"
+    new.mkdir()
+    monkeypatch.setenv("TRADING_HUB_ROOT", str(new))
+    move.unpack(tmp_path / "hub.move", PW)
+    got = {p.name: p.stat().st_mtime for p in (new / "data" / "one-reports").iterdir()}
+    assert got == {"2 ONESummaryReport.csv": 2_000_000, "3 ONEDetailReport.csv": 1_500_000}
+    (tmp_path / "flex.json").unlink()          # the other app's file stays behind
+    monkeypatch.setattr(crypt, "secret_get", kept.get)
+    s = config.load_settings()
+    assert flex.key(s) == {"token": "t-secret", "query_id": "123456"} and s["pnl"]["flex"]["hour"] == 9
 
 
 def test_a_cut_or_changed_file_is_refused(old, tmp_path, monkeypatch):
