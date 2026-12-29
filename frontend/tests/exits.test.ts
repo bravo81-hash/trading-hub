@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { detail, line, toType, words, type Order } from "../src/tabs/risk/trades/exits.ts";
+import { detail, line, standCombos, toType, words, type Order } from "../src/tabs/risk/trades/exits.ts";
 
 const o: Order = { side: "BUY", type: "LMT", price: 0.5, trigger: null, units: 2, tif: "GTC", until: null, working: true, when: [], role: "target", opens: false, full: true, closes: 1, usd: 197, also: [] };
 
@@ -21,3 +21,10 @@ test("the money line runs from the stop to the target and stretches for an order
 });
 
 test("the order to type", () => assert.equal(toType({ underlying: "CSCO", order: { side: "buy", px: 0.75, units: 1, ratio: "-1 75P", lots: 1, total: -75 } }), "CSCO -1 75P\nBUY 1 LMT 0.75 GTC"));
+
+test("the target order goes to Stage as the hub turned it, not turned round again", () => {
+  const legs = [{ qty: 2, strike: 75, right: "P", expiry: "2026-12-18", root: "CSCO", mid: 1.1 }, { qty: -2, strike: 70, right: "P", expiry: "2026-12-18", root: null, mid: 0.4 }];
+  const [c, ...more] = standCombos({ stand: { limit: 1.5, usd: 300, why: null, legs } });
+  assert.equal(more.length, 0);
+  assert.deepEqual(c.legs.map((l) => [l.qty, l.tradingClass, l.mid]), [[2, "CSCO", 1.1], [-2, undefined, 0.4]]);
+});

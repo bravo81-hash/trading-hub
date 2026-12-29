@@ -14,7 +14,7 @@ import sqlite3
 from datetime import datetime, timedelta
 from typing import Any, Callable
 
-from trading_hub import config, tickets
+from trading_hub import config, ticket_claims, tickets
 from trading_hub.core import clock, db
 from trading_hub.core.tws import Place, let_go, places, port_mode, where
 
@@ -25,6 +25,7 @@ POLL_S = 2.0
 RETRY_S = 10.0
 ACK_S = 6.0        # how long to wait for TWS to report an order back
 SETTLE_S = 1.0     # an accepted order can still be refused a moment later
+GONE_S = 60.0      # between the two answers from TWS that must both leave out a standing order before it counts as gone
 PING_S = 4.0       # how long TWS may take to answer after an order it said nothing about
 SENT = "STAGED (not transmitted)"
 UNSEEN = "SENT to TWS (not transmitted). Press Transmit there; if it isn't listed, don't send it again before you have checked."
@@ -118,7 +119,8 @@ async def stage_ticket(ib, t: dict, settings: dict | None = None, port: int | No
     con_ids, missing = await qualify(ib, t["symbol"], legs)
     if missing:
         return {"status": "failed", "staged": 0, "messages": ["TWS could not find: " + "; ".join(missing)]}
-    specs = [orders.spec_for(c, t["symbol"], int(t["quantity"]), con_ids, acct, ref=f"hub-{t['id']}-{k + 1}")
+    specs = [orders.spec_for(c, t["symbol"], int(t["quantity"]), con_ids, acct, ref=f"hub-{t['id']}-{k + 1}",
+                             tif="GTC" if t.get("standing") else "DAY")
              for k, c in enumerate(t["combos"])]
     msgs: list[str] = []
     ids: list[int] = []
@@ -230,9 +232,12 @@ def _finish(con, tid: int, res: dict) -> None:
 
 
 def _todays(con) -> list:
-    """Today's tickets with an order in TWS: staged ones, and failed ones whose first combos went out. Orders are for the day."""
-    return con.execute("SELECT id, status, quantity, combos, result, account_id FROM stage_tickets WHERE status IN ('staged', 'failed') AND staged >= ?",
-                       (clock.now_et().date().isoformat(),)).fetchall()
+    """Tickets with an order in TWS: staged ones, and failed ones whose first combos went out. A day order's only today; one that
+    stands until cancelled (GTC) until it filled or was cancelled, whatever day it was sent."""
+    day = clock.now_et().date().isoformat()
+    rows = con.execute("SELECT id, status, quantity, combos, result, account_id, tif, staged FROM stage_tickets WHERE status IN ('staged', 'failed') "
+                       "AND (staged >= ? OR tif='GTC')", (day,)).fetchall()
+    return [r for r in rows if r["staged"] >= day or not ticket_claims.over(json.loads(r["result"] or "{}"))]
 
 
 def _sent(r, res: dict, trades: dict) -> int:
@@ -253,9 +258,12 @@ def note_drop(con) -> None:
         n = _sent(r, res, {})
         if res.get("dropped") or not n:
             continue   # already told: the first drop removed them, a flapping connection adds nothing
-        res["dropped"] = True
         os = res.get("orders") or [None] * n
-        res["orders"] = ["dropped" if o in tickets.UNSEEN or o == "waiting" else o for o in os]
+        lost = tickets.UNSEEN if r["tif"] == "GTC" else (*tickets.UNSEEN, "waiting")
+        if r["tif"] == "GTC" and not any(o in lost for o in os):
+            continue   # TWS has named it: it stands through a dropped connection, and through the night, until `_gone` says otherwise
+        res["dropped"] = True
+        res["orders"] = ["dropped" if o in lost else o for o in os]
         res.setdefault("messages", []).append(f"{clock.now_et():%H:%M} ET: the TWS connection dropped. Orders you had not "
                                               "transmitted were removed by TWS: check there before sending again")
         con.execute("UPDATE stage_tickets SET result=? WHERE id=?", (json.dumps(res), r["id"]))
@@ -269,13 +277,42 @@ def _stray(ref: str) -> None:
 
 
 _told: set[str] = set()
+_missed: dict[str, float] = {}      # standing order → when TWS first left it out of an answer, on this connection
+_asked: list[float] = []            # when TWS was last asked
 
 
-def follow(ib, con) -> int:
+def _unlisted(ib, con) -> set[str]:
+    """Standing orders the ticket says can still fill and this connection knows nothing about."""
+    known = {getattr(t.order, "orderRef", "") for t in ib.trades()}
+    return {ref for r in _todays(con) if r["tif"] == "GTC" for k, o in enumerate(json.loads(r["result"] or "{}").get("orders") or [])
+            if o in ("working", "waiting", "part") and (ref := f"hub-{r['id']}-{k + 1}") not in known}
+
+
+async def _gone(ib, con) -> set[str]:
+    """Standing orders TWS says it no longer has: filled or cancelled while nobody looked. Letting one go frees its contracts for another
+    close, so its absence alone proves nothing: a connection goes on when TWS didn't answer for the open orders at the start, and right after
+    its login TWS may not have them yet. It takes two answers `GONE_S` apart, both without the order. No answer: it still stands."""
+    if not (missing := _unlisted(ib, con)):
+        _missed.clear()
+        return set()
+    now = asyncio.get_running_loop().time()
+    if _asked and now - _asked[0] < GONE_S:
+        return set()
+    _asked[:] = [now]
+    await asyncio.wait_for(ib.reqOpenOrdersAsync(), PING_S)
+    missing &= _unlisted(ib, con)       # the answer adds what TWS does have to `ib.trades()`
+    gone = {ref for ref in missing if ref in _missed}
+    seen = {ref: _missed.get(ref, now) for ref in missing - gone}
+    _missed.clear()
+    _missed.update(seen)
+    return gone
+
+
+def follow(ib, con, gone: set[str] | frozenset[str] = frozenset()) -> int:
     """Write on today's tickets what TWS says became of each combo (`orders.progress`), and how much of each leg filled, so
     Stage can say filled, working or still unseen. An order or a fill counts only when its account and contracts are the
     ticket's own. Reads the connection's own orders and fills; places and changes nothing. A combo this connection knows
-    nothing about keeps what was last written. Returns how many tickets changed."""
+    nothing about keeps what was last written, unless it is one of `gone` (`_gone`). Returns how many tickets changed."""
     n, rows = 0, _todays(con)
     if not rows:
         return 0
@@ -304,7 +341,10 @@ def follow(ib, con) -> int:
             done = orders.filled_legs(mine, size, c, ids[k])
             if had[k] and sum(had[k]) > sum(done):     # a new connection may not list the first fills again
                 done = had[k]
-            now.append(orders.progress(t, done, size, c) or was[k])
+            state = orders.progress(t, done, size, c) or was[k]
+            if ref in gone and ref not in trades and state in ("working", "waiting", "part"):
+                state = "ended"     # it filled or was cancelled while we weren't looking
+            now.append(state)
             legs.append([float(abs(int(lg["qty"])) * size) for lg in c["legs"]] if now[k] == "filled" else done)
         resized = sizes != [x or float(lots) for x in had_sizes]
         if now == was and legs == had and not resized:
@@ -318,7 +358,7 @@ def follow(ib, con) -> int:
             res["fills"] = {"at": clock.now_et().isoformat(timespec="seconds"), "legs": legs}
         elif now == was and not resized:
             continue
-        if all(o in ("filled", "part", "part_off", "working", "cancelled") for o in now):
+        if all(o in ("filled", "part", "part_off", "working", "cancelled", "ended") for o in now):
             res["unconfirmed"] = False   # TWS has now said something about every one of them
         con.execute("UPDATE stage_tickets SET result=? WHERE id=?", (json.dumps(res), r["id"]))
         n += 1
@@ -436,8 +476,10 @@ async def _pass(ib, con, settings, place: Place | None, many: bool, cid, tws, ba
         try:
             await ib.connectAsync(host, port, clientId=cid, timeout=int(tws.get("connect_timeout_s", 8)))
             log.info("staging connected to %s:%s as client %s", host, port, cid)
+            _missed.clear()
+            _asked.clear()
             note_drop(con)   # any new connection, a restart of this process included, means the last one ended
-            _look(ib, con)   # before anything new is placed: an order he did transmit is working or filled, not dropped
+            await _look(ib, con)   # before anything new is placed: an order he did transmit is working or filled, not dropped
         except Exception as e:  # noqa: BLE001  retried; the Stage tab shows the detail
             heartbeat(con, False, port, f"connect failed{on}: {type(e).__name__}: {e}{bad_settings}", name)
             return
@@ -445,11 +487,16 @@ async def _pass(ib, con, settings, place: Place | None, many: bool, cid, tws, ba
               f"client {cid}{on} · staging switched off: new tickets are refused, staged orders stay in TWS") + ("" if sure() else " · nothing new is sent until the hub sees this TWS logged in")
               + bad_settings, name)
     await tick(ib, con, settings, port, reload, place.mode, sure)
-    _look(ib, con)
+    await _look(ib, con)
 
 
-def _look(ib, con) -> None:
+async def _look(ib, con) -> None:
+    gone: set[str] = set()
     try:
-        follow(ib, con)
+        gone = await _gone(ib, con)
+    except Exception as e:  # noqa: BLE001  no answer: every standing order still stands
+        log.warning("TWS did not say which orders are open: %s: %s", type(e).__name__, e)
+    try:
+        follow(ib, con, gone)
     except Exception as e:  # noqa: BLE001  a report, not an order: it must never disturb the staging pass
         log.warning("could not read what became of the staged orders: %s: %s", type(e).__name__, e)

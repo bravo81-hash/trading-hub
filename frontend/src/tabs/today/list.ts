@@ -54,7 +54,7 @@ type InTws = { id: string; tone: Tone; text: string; short: string };   // short
 const ORDER: InTws[] = [
   { id: "dropped", tone: "r", text: "not in TWS any more", short: "dropped" }, { id: "part_off", tone: "r", text: "part filled, rest cancelled", short: "part filled" },
   { id: "sent_unseen", tone: "a", text: "sent: transmit it in TWS", short: "transmit" }, { id: "waiting", tone: "a", text: "in TWS: press Transmit", short: "transmit" },
-  { id: "cancelled", tone: "n", text: "cancelled in TWS", short: "cancelled" }, { id: "part", tone: "a", text: "part filled", short: "part filled" },
+  { id: "ended", tone: "a", text: "no longer in TWS: filled or cancelled", short: "gone" }, { id: "cancelled", tone: "n", text: "cancelled in TWS", short: "cancelled" }, { id: "part", tone: "a", text: "part filled", short: "part filled" },
   { id: "working", tone: "b", text: "working in TWS", short: "working" }, { id: "filled", tone: "g", text: "filled", short: "filled" }];
 export function inTws(t: J): InTws | null {
   const os: (string | null)[] = t.status === "staged" ? t.result?.orders ?? [] : [];
@@ -66,7 +66,7 @@ export function inTws(t: J): InTws | null {
 }
 const ordersOf = (t: J): (string | null)[] => (t.status === "staged" ? t.result?.orders ?? [] : []);
 /** Nothing of this ticket will still trade: it no longer stands for the trade, so he can send the rest again. */
-const dead = (t: J) => { const os = ordersOf(t); return os.length > 0 && os.every((o) => o === "cancelled" || o === "dropped" || o === "part_off"); };
+const dead = (t: J) => { const os = ordersOf(t); return os.length > 0 && os.every((o) => o === "cancelled" || o === "dropped" || o === "part_off" || o === "ended"); };
 /** TWS has said nothing about an order of this ticket: only he can see whether it is there. */
 export const unseen = (t: J) => ordersOf(t).includes("sent_unseen");
 export const partOff = (t: J) => ordersOf(t).includes("part_off");
@@ -75,13 +75,17 @@ export const ticketKey = (t: J) => `ticket:${t.id}`;
 /** Whether the day's log says this ticket is dealt with: its own line, or the line of the trade it closes or opens. */
 export const ticketLogged = (t: J, entries: J[]) => entries.some((e) => e.status !== "open" && e.status !== "to_place" && (e.key === ticketKey(t)
   || (heldStock(t) && e.kind === "manage" && e.key === stockKey(t.symbol) && String(e.ts) > String(t.created))   // the stock rows carry no account
-  || (e.account === t.account && String(e.ts) > String(t.created) && (t.closing ? e.kind === "manage" && t.name.startsWith("Close ") && String(e.label).endsWith(` ${t.name.slice(6)}`) : e.kind === "entry" && e.data?.ticket === t.name))));
+  || (e.account === t.account && String(e.ts) > String(t.created) && (t.closing || t.rolling ? e.kind === "manage" && /^(Close|Roll) /.test(t.name) && String(e.label).endsWith(` ${t.name.replace(/^(Close|Roll) /, "")}`) : e.kind === "entry" && e.data?.ticket === t.name))));
 const heldStock = (t: J) => t.source === "stocks" && (t.closing || t.rolling);
 const onStage = (t: J) => LIVE.has(t.status) && !dead(t);
 const where = (t: J): { tone: Tone; text: string } => { const w = inTws(t); return w ? { tone: w.tone, text: w.short } : { tone: "a", text: "on Stage" }; };
 
-/** The live Stage ticket that closes this trade, or opens this structure (the names send.tsx gives them). */
-export const closingTicket = (tickets: J[], r: J): J | null => tickets.find((t) => t.closing && t.account === r.account && t.name === `Close ${r.name}` && onStage(t)) ?? null;
+/** The ticket of a trade's target order, from the day he sends it until it filled or is gone. */
+export const targetName = (name: string) => `Target ${name}`;
+export const targetTicket = (tickets: J[], r: { name: string; account: string }): J | null =>
+  tickets.find((t) => t.standing && t.account === r.account && t.name === targetName(r.name) && onStage(t) && inTws(t)?.id !== "filled") ?? null;
+/** The live Stage ticket that closes or rolls this trade, or opens this structure (the names send.tsx gives them). */
+export const closingTicket = (tickets: J[], r: J): J | null => tickets.find((t) => t.account === r.account && ((t.closing && t.name === `Close ${r.name}`) || (t.rolling && t.name === rollName(r.name))) && onStage(t)) ?? null;
 /** The live ticket that closes or rolls one of the trades he holds on this stock. */
 export const stockTicket = (tickets: J[], r: J): J | null => tickets.find((t) => heldStock(t) && onStage(t)
   && ((r.trades ?? []) as J[]).some((x) => x.account === t.account && (t.name === `Close ${x.name}` || t.name === rollName(x.name)))) ?? null;

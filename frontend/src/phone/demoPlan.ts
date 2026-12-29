@@ -73,7 +73,7 @@ function exposure(trades: J[], navs: J): J {
 
 /** The demo copy with the parts the PC works out per trade and for the whole book. */
 export function withPlans(d: J): J {
-  const trades: J[] = d.trades.map((t: J) => ({ ...t, do: { tone: t.plan.pri > 2 ? "g" : "r", label: t.plan.label, why: t.plan.why, rank: t.plan.pri }, whole: plan(t), why_no_plan: null, odds: odds(t.pnl_now, t.margin), story: story(t), ideas: null }));
+  const trades: J[] = d.trades.map((t: J) => ({ ...t, do: { tone: t.plan.pri > 2 ? "g" : "r", label: t.plan.label, why: t.plan.why, rank: t.plan.pri }, whole: plan(t), why_no_plan: null, waiting: { known: true, orders: [], target: { side: "Sell", px: 4.25, units: 1, usd: Math.round(0.07 * t.margin), why: t.pnl_now >= 0.07 * t.margin ? "it is at its target now: close it instead" : null } }, odds: odds(t.pnl_now, t.margin), story: story(t), ideas: null }));
   trades.splice(2, 0, stock(d.trades[0]));
   const moves = [-20, -15, -10, -7, -5, -3, 0, 3, 5, 10], ivs = [-5, 0, 5, 10, 20, 30];
   const measured = (m: number) => Math.round(-6.5 * m) / 10, crash = (m: number) => (m < 0 ? -1.5 * m : measured(m));

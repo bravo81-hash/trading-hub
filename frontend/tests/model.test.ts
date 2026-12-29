@@ -36,6 +36,7 @@ const result = (mode: string, off: Leg[], on: Leg[], combined = true) => ({ lots
 test("what reaches Stage: one new trade, one close, one roll, or two tickets with the close first", () => {
   const roll = ticketsOf(result("roll", [L(2, 100)], [L(-2, 105, E[2])]));
   assert.equal(roll.length, 1); assert.equal(roll[0].kind, "roll"); assert.equal(roll[0].lots, 2); assert.deepEqual(roll[0].legs.map((l) => l.qty), [1, -1]);
+  assert.deepEqual(roll[0].legs.map((l) => l.opens), [undefined, true]);   // the hub refuses it if the new leg would close another trade
   assert.deepEqual(ticketsOf(result("two", [L(1, 100)], [L(-1, 105)])).map((t) => t.kind), ["close", "new"]);
   const fresh = ticketsOf({ ...result("new", [], [L(1, 100), L(-1, 105)], false), lots: 3 } as Result)[0];
   assert.equal(fresh.lots, 3); assert.equal(fresh.maxLoss, 100); assert.equal(fresh.legs[0].tradingClass, "XYZ");
