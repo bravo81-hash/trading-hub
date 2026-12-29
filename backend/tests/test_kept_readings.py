@@ -176,3 +176,11 @@ def test_the_line_says_when_a_reading_is_from_before_the_last_close(root):
         st.fresh.ok("risk_marks", now=datetime(2026, 8, day, hour, minute, tzinfo=clock.ET))
         assert row()["state"] == want, (day, hour)
     assert "before the last close" in row()["why"]
+
+
+def test_the_journal_opens_before_any_index_history_is_stored():
+    import pandas as pd
+
+    from trading_hub.review import journal
+    got = journal._context({"open": datetime(2026, 8, 18, 5, 43), "close": None, "underlying": "SPX"}, lambda s: pd.Series(dtype=float))
+    assert got["vix"] is None
