@@ -62,7 +62,7 @@ test("the figures pop up beside the pointer and never over the buttons", () => {
 });
 
 test("a zoom redraws the axes only, a new graph draws everything at the same window", () => {
-  const calls: [Record<string, unknown>, boolean | undefined][] = [], inst = { setOption: (o: never, all?: boolean) => { calls.push([o, all]); }, getHeight: () => 300, dispatchAction: () => {} };
+  const calls: [Record<string, unknown>, boolean | undefined][] = [], inst = { setOption: (o: never, all?: boolean) => { calls.push([o, all]); }, getHeight: () => 300, getWidth: () => 600, dispatchAction: () => {} };
   const option = { series: [{ type: "line", data: [[50, 0], [150, 10]] }], grid: { bottom: 20 } }, drawn = { inst: null, option: null };
   draw(inst, option, z([80, 120]), drawn);
   draw(inst, option, z([90, 110]), drawn);

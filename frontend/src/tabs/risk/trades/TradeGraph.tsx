@@ -4,7 +4,7 @@ import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Chart } from "../../../ui/Chart";
 import { Column, Panel, Pill, SubTabs, Table, Tile, V } from "../../../ui/components";
 import { FitChart, FitTable } from "../../../ui/fit";
-import { around, crossings as breakevens, marginAxis, tipHtml, topAxis } from "../../../ui/riskDraw";
+import { around, crossings as breakevens, fitted, marginAxis, tipHtml, topAxis, type Around } from "../../../ui/riskDraw";
 import type { Zoom } from "../../../ui/zoom";
 import { useZoom } from "../../../ui/ZoomBits";
 import { usePick } from "../../../ui/pickbar";
@@ -156,13 +156,15 @@ export function Graph({ t, days = 0, size0 = "M", compact = false, fill = false,
   const draw = (rich: boolean): echarts.EChartsOption => {
     if (t.status !== "ok" || !ends) return {};
     const last = lines.length - 1, end = (e: End) => ({ pnl: e.pnl, on: e.on, x: t.spot * (1 + e.move) }), right = rich && margin;
+    const ring: Around = { levels: t.levels, ys: lines[last] && !off.has(lines[last].label) ? lines[last].ys : null, spot: t.spot, tok, sd: em ?? t.sd, legs: strikes && !busy ? t.trade.legs : [], now: t.trade.pnl_now, best: end(ends.best), worst: end(ends.worst), goals, rich };
     return {
+      fit: fitted(ring),
       tooltip: { trigger: "axis", formatter: (ps: unknown) => tipHtml(ps, { spot: t.spot, sd: em ?? t.sd, margin, money: pnl0, more: (x) => readAt(read.current, x) }) },
-      grid: { left: 56, right: right ? 46 : 14, top: rich ? 30 : 14, bottom: 28 },
+      grid: { left: 56, right: right ? 50 : 14, top: rich ? 30 : 14, bottom: 28 },
       xAxis: [{ type: "value", min: "dataMin", max: "dataMax", axisLabel: { formatter: (v: number) => num(v) ?? "" } }, ...(rich ? [topAxis(t.spot)] : [])],
       yAxis: [{ type: "value", axisLabel: { formatter: (v: number) => (Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(v)) } }, ...(right ? [marginAxis(right)] : [])],
       series: [
-        ...around({ levels: t.levels, ys: lines[last] && !off.has(lines[last].label) ? lines[last].ys : null, spot: t.spot, tok, sd: em ?? t.sd, legs: strikes && !busy ? t.trade.legs : [], now: t.trade.pnl_now, best: end(ends.best), worst: end(ends.worst), goals, rich }),
+        ...around(ring),
         ...lines.flatMap((l, i) => (off.has(l.label) ? [] : [{ name: l.label, type: "line" as const, data: t.levels.map((x, k) => [x, l.ys[k]]), z: i ? 3 : 5, lineStyle: { color: tok(STEP_COLORS[i % STEP_COLORS.length]), width: i === last ? 0 : i ? 1.4 : 2.4 }, itemStyle: { color: tok(i === last ? "--green" : STEP_COLORS[i % STEP_COLORS.length]) } }])),
         ...(parts ? parts.map((p) => ({ name: p.name, type: "line" as const, data: t.levels.map((x, k) => [x, (off.has(lines[last]?.label) ? p.today : p.expiry)[k]]), z: 4, showSymbol: false, lineStyle: { color: p.colour, width: 1.6, type: "dashed" as const }, itemStyle: { color: p.colour } })) : []),
         ...(ghost ? [{ name: ghost.label, type: "line" as const, data: ghost.levels.map((x, i) => [x, ghost.ys[i]]), lineStyle: { color: tok("--muted"), width: 1.6, type: "dotted" as const }, itemStyle: { color: tok("--muted") }, z: 1 }] : []),
@@ -170,14 +172,14 @@ export function Graph({ t, days = 0, size0 = "M", compact = false, fill = false,
           data: marks.map((m) => ({ xAxis: m.x, lineStyle: { color: tok(m.tone ?? "--violet"), type: "solid" as const, width: 1, opacity: 0.7 },
             label: { formatter: m.label, color: tok(m.tone ?? "--violet"), fontSize: 11, position: (m.top ? "insideEndBottom" : "insideStartTop") as "insideStartTop", rotate: 0, distance: 4 } })) } }] : []),
       ],
-    } as echarts.EChartsOption;
+    } as unknown as echarts.EChartsOption;
   };
   const drawn = [t, days, off, parts, ghost, marks, goals, em, strikes, busy];
   const option = useMemo(() => draw(!fill), [...drawn, fill]);   // eslint-disable-line react-hooks/exhaustive-deps
   const bigOption = useMemo(() => (big ? draw(true) : {}), [...drawn, big]);   // eslint-disable-line react-hooks/exhaustive-deps
   const toggle = (k: string) => setOff((o) => { const n = new Set(o); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const names = lines.map((l, i) => ({ label: l.label, color: STEP_COLORS[i % STEP_COLORS.length], on: !off.has(l.label) }));
-  const dates = Math.max(1, lines.length - 1), when = Math.min(on1.key === key ? on1.i : 0, dates - 1), room = (stack: boolean) => (!fill || stack ? (margin ? 46 : 14) : 14);
+  const dates = Math.max(1, lines.length - 1), when = Math.min(on1.key === key ? on1.i : 0, dates - 1), room = (stack: boolean) => (!fill || stack ? (margin ? 50 : 14) : 14);
   const table = (stack: boolean) => <div className={`gk one ${stack ? "stack" : ""}`}><GreekTable rows={rowsOf(greekOn.show, greekOn.weighted, { levels: t.levels, ys: lines[when]?.ys ?? [] }, got?.lines[when] ? { levels: got.levels, line: got.lines[when] } : null)}
     spot={t.spot} margin={margin} zoom={zoom} left={56} right={room(stack)} weighted={greekOn.weighted} err={greekErr} date={lines[when]?.label ?? ""} late={late} guessed={guessedOf(t.trade.legs)} follow={!!t.follow} next={dates > 1 ? () => setOn1({ key, i: (when + 1) % dates }) : undefined} /></div>;
   const panes = (stack: boolean) => (one ? table(stack) : can && greekOn.show !== "off" ? <GreekLines spot={t.spot} view={greekOn} got={got} err={greekErr} zoom={zoom} names={names} stack={stack} right={room(stack)} late={late} /> : null);
@@ -264,12 +266,29 @@ function Big({ t, under, greekPick, zoom, head, picker, option, tiles, strip, cl
           {tiles}
           {strip && <><h4>Greeks at {num(t.spot, t.spot < 1000 ? 2 : 0)}</h4>{strip}</>}
           {t.greeks.by_expiry && <><h4>Where the vega sits</h4><VegaByExpiry rows={t.greeks.by_expiry} max={5} /></>}
-          <h4>Options</h4>
-          <table className="gbig-legs num"><tbody>{t.trade.legs.slice(0, 10).map((l, i) => <tr key={i}><td className={signClass(l.qty)}>{num(l.qty, 0, true)}</td><td>{num(l.strike, l.strike % 1 ? 1 : 0)}{l.right}</td><td>{day(l.expiry)?.replace(/^\w+\s/, "")}</td><td title="Implied volatility">{pct(100 * l.vol)}</td></tr>)}</tbody></table>
-          {t.trade.legs.length > 10 && <span className="muted">and {t.trade.legs.length - 10} more</span>}
+          <BigLegs legs={t.trade.legs} />
         </div>
       </div>
     </div>
+  );
+}
+
+const LEG_H = 20;   // pixels: one option in the list below
+/** The options, as many as there is room for under the figures; the rest a page on. */
+function BigLegs({ legs }: { legs: TG["trade"]["legs"] }) {
+  const el = useRef<HTMLDivElement>(null), [n, setN] = useState(4), [at, setAt] = useState(0);
+  useEffect(() => {
+    if (!el.current) return;
+    const ro = new ResizeObserver(([e]) => setN(Math.max(1, Math.floor(e.contentRect.height / LEG_H))));
+    ro.observe(el.current);
+    return () => ro.disconnect();
+  }, []);
+  const from = at < legs.length ? at : 0, more = legs.length > n;
+  return (
+    <>
+      <h4 className="gbig-lh">Options{more && <span className="num"><button className="btn" disabled={!from} onClick={() => setAt(Math.max(0, from - n))} aria-label="Previous options">‹</button>{from + 1}–{Math.min(legs.length, from + n)} of {legs.length}<button className="btn" disabled={from + n >= legs.length} onClick={() => setAt(from + n)} aria-label="Next options">›</button></span>}</h4>
+      <div ref={el} className="gbig-lb"><table className="gbig-legs num"><tbody>{legs.slice(from, from + n).map((l, i) => <tr key={i} style={{ height: LEG_H }}><td className={signClass(l.qty)}>{num(l.qty, 0, true)}</td><td>{num(l.strike, l.strike % 1 ? 1 : 0)}{l.right}</td><td>{day(l.expiry)?.replace(/^\w+\s/, "")}</td><td title="Implied volatility">{pct(100 * l.vol)}</td></tr>)}</tbody></table></div>
+    </>
   );
 }
 

@@ -10,7 +10,7 @@ import { GreekStrip } from "../tabs/risk/trades/GreekBits";
 import { greekName, greekText, guessedOf, lineKey, perOf, type GreekId } from "../tabs/risk/trades/greeks";
 import { GreekTable, OneButton, useOneLook } from "../tabs/risk/trades/GreekTable";
 import { COL_PHONE, rowsOf } from "../tabs/risk/trades/oneTable";
-import { around, tipHtml } from "../ui/riskDraw";
+import { around, fitted, tipHtml, type Around } from "../ui/riskDraw";
 import type { Zoom } from "../ui/zoom";
 import { useZoom } from "../ui/ZoomBits";
 import { day, greek, money, num, pct, pnl, pnl0, signClass } from "../ui/fmt";
@@ -47,13 +47,15 @@ export function RiskGraph({ t }: { t: J }) {
   const option = useMemo(() => {
     const end = steps[steps.length - 1], margin = isNum(t.margin) && t.margin > 0 ? t.margin : null, o = obj(t.odds);
     const goals = ([["target", "--green"], ["stop", "--red"]] as const).flatMap(([id, tone]) => (isNum(obj(o[id]).usd) ? [{ usd: obj(o[id]).usd, label: id, tone }] : []));
+    const ring: Around | null = isNum(t.spot) ? { levels: xs, ys: end && on.has(end.label) && arr(end.ys).every(isNum) ? end.ys : null, spot: t.spot, tok: css, sd: t.sd, legs: arr(t.legs), now: isNum(t.pnl_now) ? t.pnl_now : null, goals, rich: false } : null;
     return {
+      ...(ring ? { fit: fitted(ring) } : {}),
       grid: { left: 48, right: 18, top: 10, bottom: 24 },
       tooltip: { trigger: "axis", formatter: (ps: unknown) => tipHtml(ps, { spot: t.spot, sd: t.sd, margin, money: pnl0 }) },
       xAxis: { type: "value", min: Math.min(...xs), max: Math.max(...xs), axisLabel: { formatter: (x: number) => num(x) } },
       yAxis: { type: "value", axisLabel: { formatter: (x: number) => (Math.abs(x) >= 1000 ? `${(x / 1000).toFixed(1)}k` : String(x)) } },
       series: [
-        ...(isNum(t.spot) ? around({ levels: xs, ys: end && on.has(end.label) && arr(end.ys).every(isNum) ? end.ys : null, spot: t.spot, tok: css, sd: t.sd, legs: arr(t.legs), now: isNum(t.pnl_now) ? t.pnl_now : null, goals, rich: false }) : []),
+        ...(ring ? around(ring) : []),
         ...steps.flatMap((s, i) => (on.has(s.label) ? [{ name: s.label, type: "line", z: i ? 3 : 5, data: xs.map((x, j) => [x, arr(s.ys)[j]]), lineStyle: { width: i === steps.length - 1 ? 0 : i ? 1.4 : 2.4, color: css(STEP_COLORS[i % 4]) }, itemStyle: { color: css(i === steps.length - 1 ? "--green" : STEP_COLORS[i % 4]) } }] : [])),
       ],
     };
