@@ -122,6 +122,22 @@ def test_the_recorder_takes_a_strike_that_exists():
     assert {"C", "P"} == {r["right"] for r in rows if r["expiry"] == "20270521" and r["strike"] == 7400}       # the pair its forward comes from
 
 
+def test_expected_moves_ask_only_for_their_own_strikes():
+    """They ask for a few near and round strikes per expiry already: no stand-ins from the last expiry's list."""
+    class Near(Fake):
+        async def option_params_for(self, sym):
+            ks = [float(k) for k in range(7000, 7805, 5)]
+            return 7419.0, {"20270119": ("SPXW", ks, "20270119"), "20270521": ("SPXW", ks[::20], "20270521")}
+
+        def unlisted(self, sym, grid):
+            raise AssertionError("not for expected moves")
+    con = sqlite3.connect(":memory:", check_same_thread=False)
+    con.row_factory = sqlite3.Row
+    db.migrate(con)
+    out = asyncio.run(surface.refresh_expected(Store(con, threading.RLock()), Near(), now=AT["2026-12-28"]))
+    assert all("error" not in x for x in out["symbols"].values()) and out["symbols"]["SPX"]["expiries"]
+
+
 def test_unlisted_is_what_tws_said_it_doesnt_have():
     keep = dict(chain._QUAL)
     try:

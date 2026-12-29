@@ -561,7 +561,7 @@ async def refresh_expected(store, chain, holdings: dict | None = None, now=None)
                                    for m in (25, 50)} if sym in ("SPX", "RUT") else set())
                 grid += [(ib_e, k, r, cls) for k in ks for r in ("C", "P")]
             back = {params[e][2]: e for e in exps}
-            rows = await _quotes(chain, sym, grid, strikes)
+            rows = await chain.quotes(sym, grid)
             for r in rows:
                 r["expiry"] = back.get(r["expiry"], r["expiry"])
             per = expected_from_quotes(spot, exps, rows, hx, now)
