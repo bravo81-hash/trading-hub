@@ -19,6 +19,9 @@ FIELDS: list[dict] = [
     {"key": "tws.port", "label": "TWS API port", "type": "choice", "choices": [7496, 7497, 4001, 4002], "group": "TWS",
      "why": "7496 TWS live, 7497 TWS paper, 4001/4002 Gateway. Takes effect on restart."},
     {"key": "tws.autoconnect", "label": "Connect to TWS on start", "type": "bool", "group": "TWS", "why": "Takes effect on restart."},
+    {"key": "tws.live_lines", "label": "Live prices at once (0 = off)", "type": "int", "min": 0, "max": 80, "group": "TWS",
+     "why": "IBKR gives a login about 100 streamed prices, shared with TWS's own windows (Ctrl+Alt+= in TWS shows how many are in use). Fewer here "
+            "leaves more for TWS, and the rest of the book comes round more slowly. Takes effect on restart."},
     {"key": "positions.max_snapshot_age_min", "label": "Oldest IBKR snapshot for an import file (min)", "type": "int", "min": 1, "max": 120, "group": "Positions"},
     {"key": "risk.expiry_window_days", "label": "Expiry radar window (US days)", "type": "int", "min": 1, "max": 30, "group": "Risk"},
     {"key": "email.to", "label": "Report e-mail to", "type": "email", "group": "Sharing"},
@@ -59,7 +62,7 @@ FIELDS: list[dict] = [
     {"key": "stocks.iv_sweep.include_pv_longs", "label": "IV sweep includes PV longs", "type": "bool", "group": "Stocks"},
 ]
 BY_KEY = {f["key"]: f for f in FIELDS}
-DEFAULTS = {"index.pause_calendars": True, "index.watch_f49": True, "index.auto.last_hour": True, "phone.enabled": False, "phone.every_min": 10, "phone.repo": "", "scheduler.enabled": True, "scheduler.open_min": 15, "scheduler.closed_min": 60}
+DEFAULTS = {"index.pause_calendars": True, "index.watch_f49": True, "index.auto.last_hour": True, "phone.enabled": False, "phone.every_min": 10, "phone.repo": "", "scheduler.enabled": True, "scheduler.open_min": 15, "scheduler.closed_min": 60, "tws.live_lines": 40}
 
 
 def _get(d: dict, path: str) -> Any:

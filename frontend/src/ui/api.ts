@@ -16,7 +16,7 @@ async function handle<T>(r: Response): Promise<T> {
   return r.json() as Promise<T>;
 }
 
-export const getJSON = <T>(url: string) => fetch(url).then((r) => handle<T>(r));
+export const getJSON = <T>(url: string, signal?: AbortSignal) => fetch(url, { signal }).then((r) => handle<T>(r));
 
 const post = (url: string, body?: unknown) =>
   fetch(url, {

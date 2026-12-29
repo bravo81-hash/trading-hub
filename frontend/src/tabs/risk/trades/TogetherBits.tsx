@@ -4,7 +4,7 @@ import { Panel } from "../../../ui/components";
 import { day } from "../../../ui/fmt";
 import { Adds } from "./Adds";
 import { State, tok } from "./common";
-import { useRisk, type TradeGraph } from "./data";
+import { LIVE_MS, useRisk, type TradeGraph } from "./data";
 import { Graph } from "./TradeGraph";
 import { colourOf, type Together } from "./together";
 
@@ -20,8 +20,8 @@ function Notes({ t, each, setEach }: { t: Together; each: boolean; setEach: (on:
   );
 }
 
-export function TogetherGraph({ ids, days, dv, follow, tick, rows }: { ids: string[]; days: number; dv: number; follow: boolean; tick: number; rows: TradeGraph[] }) {
-  const { data, err } = useRisk<Together>("/api/risk/together", { ids: ids.join(","), days, dv, follow: String(follow) }, tick);
+export function TogetherGraph({ ids, days, dv, follow, tick, rows, live = false }: { ids: string[]; /** Its options stream: drawn again every few seconds. */ live?: boolean; days: number; dv: number; follow: boolean; tick: number; rows: TradeGraph[] }) {
+  const { data, err } = useRisk<Together>("/api/risk/together", { ids: ids.join(","), days, dv, follow: String(follow), live: "true" }, tick, live ? LIVE_MS : undefined);
   const colour = (id: string) => colourOf(id, rows), [each, setEach] = useState(false);
   const lines = useMemo(() => (data?.parts ?? []).map((p) => ({ name: p.name, today: p.today, expiry: p.expiry, colour: tok(colour(p.id)) })), [data]);   // eslint-disable-line react-hooks/exhaustive-deps
   if (err || !data) return <Panel title={`${ids.length} trades together`}>{err ? <State m={null} err={err} /> : <p className="muted">Adding them up…</p>}</Panel>;

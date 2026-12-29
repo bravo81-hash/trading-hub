@@ -47,6 +47,13 @@ def _missing(st) -> dict:
     return {"status": "missing", "why": "no option marks yet: the Risk inputs have not been read", **_meta(st, None)}
 
 
+def _live(st, data: dict, ids) -> tuple[datetime, list[dict], dict]:
+    """(now, the open trades with those in `ids` on live prices, {live, live_at} of them): C30, for the graph on screen."""
+    from trading_hub.live import book
+    now = _now(data)
+    return (now, *book.trades(data, st.extras.get("live") if ids else None, ids, now))
+
+
 def _account(a: str | None) -> str | None:
     return None if not a or a.upper() == graph.ALL else a
 
@@ -64,22 +71,23 @@ def get_trades(days: float = Query(0, ge=0, le=400), dv: float = Query(0, ge=-30
 
 
 @router.get("/together")
-def get_together(ids: str = Query(min_length=1, max_length=4000), days: float = Query(0, ge=0, le=400), dv: float = Query(0, ge=-30, le=60), follow: bool = True) -> dict:
+def get_together(ids: str = Query(min_length=1, max_length=4000), days: float = Query(0, ge=0, le=400), dv: float = Query(0, ge=-30, le=60), follow: bool = True, live: bool = False) -> dict:
     """C29: the open trades with these ids (a comma between them, one ticker) as one risk graph, and what each adds."""
     st, data = _inputs()
     if not data:
         return _missing(st)
     want = list(dict.fromkeys(x for x in ids.split(",") if x))
-    have = {str(t.get("id")): t for t in data["trades"]}
+    now, trades, stamp = _live(st, data, want if live else [])
+    have = {str(t.get("id")): t for t in trades}
     gone = [{"id": i, "name": None, "account": None, "why": "it is no longer open"} for i in want if i not in have]
     rows = [have[i] for i in want if i in have]
     if not rows:
         raise HTTPException(404, "none of those trades is open")
     try:
-        got = graph.together(rows, _now(data), days, dv / 100, follow)
+        got = graph.together(rows, now, days, dv / 100, follow)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
-    return {**got, "left_out": [*got["left_out"], *gone], **_meta(st, data), "status": got["status"]}
+    return {**got, "left_out": [*got["left_out"], *gone], **_meta(st, data), **stamp, "status": got["status"]}
 
 
 @router.get("/together/all")
@@ -113,14 +121,15 @@ def post_greek_lines(body: dict = Body(...)) -> dict:
 
 @router.get("/trades/{trade_id}")
 def get_trade(trade_id: str, days: float = Query(0, ge=0, le=400), dv: float = Query(0, ge=-30, le=60),
-              rng: float | None = Query(None, gt=0, le=50, alias="range"), follow: bool = True) -> dict:
+              rng: float | None = Query(None, gt=0, le=50, alias="range"), follow: bool = True, live: bool = False) -> dict:
     st, data = _inputs()
     if not data:
         return _missing(st)
-    t = next((t for t in data["trades"] if str(t.get("id")) == trade_id), None)
+    now, trades, stamp = _live(st, data, [trade_id] if live else [])
+    t = next((t for t in trades if str(t.get("id")) == trade_id), None)
     if t is None:
         raise HTTPException(404, "no open trade with that id")
-    return {**graph.trade_graph(t, _now(data), days, dv / 100, rng and rng / 100, term=True, follow=follow), **_meta(st, data)}
+    return {**graph.trade_graph(t, now, days, dv / 100, rng and rng / 100, term=True, follow=follow), **_meta(st, data), **stamp}
 
 
 @router.get("/ivratio")

@@ -5,7 +5,7 @@ import asyncio
 import logging
 import time
 from collections import Counter
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
 
@@ -24,6 +24,7 @@ LIMIT_S = 300  # one whole read (25 s as a rule, 158 s once after a restart): pa
 KEEP_MIN = 15     # a reading with most prices missing doesn't replace one younger than this
 AGAIN_S = 60      # and is tried again this soon
 _busy = asyncio.Lock()
+_building = asyncio.Lock()      # one book at a time: an older one must never land on a newer
 
 
 class Thin(HTTPException):
@@ -132,8 +133,31 @@ def late_fills(st) -> bool:
 async def _book(st, res: dict, at: datetime) -> dict | None:
     """ONE's trades priced with these marks. It reads the ONE report and index history: off the event loop, so the page keeps answering meanwhile."""
     global _with
-    _with = _deals(st)
-    return await asyncio.to_thread(feed.feed, st, res, at)
+    async with _building:
+        _with = _deals(st)
+        return await asyncio.to_thread(feed.feed, st, res, at)
+
+
+async def freshen(st, live) -> bool:
+    """Between two whole reads: the book again on what the live prices have read since (C30), about once a minute, so plans, limits, alerts and the
+    phone work from it too. The decision snapshot keeps its own pace: it is built again at the next whole read. False: nothing to renew."""
+    from trading_hub.live import book
+    res, data = st.extras.get("risk") or {}, st.extras.get("risk_inputs")
+    old = (res.get("_feed") or {}).get("marks")
+    if not old or not data or data.get("demo") or _busy.locked() or _building.locked() or _few(res) or res.get("_kept"):
+        return False
+    if _options((st.extras.get("positions") or {}).get("legs")) != _options(old):
+        return False        # he traded: the whole read comes first
+    marks, at = book.marks(data, old, live, datetime.now(UTC))
+    if all(a is b for a, b in zip(marks, old)):
+        return False
+    # its time is that of the oldest price in it
+    got = await _book(st, {**res, "_feed": {**res["_feed"], "marks": marks}}, clock.now_et(at or datetime.fromisoformat(res["captured_at"])))
+    if st.extras.get("risk") is not res:        # a whole read ended meanwhile, and its book waited for this one
+        return False
+    if got and not inputs.sparse(got):
+        st.fresh.ok("risk_marks", got.get("source"), now=clock.now_et(datetime.fromisoformat(got["as_of"])))
+    return bool(got)
 
 
 async def retell(st) -> bool:

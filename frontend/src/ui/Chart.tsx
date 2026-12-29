@@ -52,19 +52,29 @@ function useThemeKey(): string {
 export function Chart({ option, style, onClick, zoom, bare }: { option: echarts.EChartsOption; style?: CSSProperties; onClick?: (p: unknown) => void; zoom?: Zoom; /** It shares its zoom with the graph above, which has the buttons. */ bare?: boolean }) {
   const el = useRef<HTMLDivElement>(null);
   const inst = useRef<echarts.ECharts | null>(null);
+  const tip = useRef<{ x: number; y: number } | null>(null);
   const themeKey = useThemeKey();
 
   useEffect(() => {
     if (!el.current) return;
     inst.current = echarts.init(el.current, ensureTheme(), { renderer: "canvas" });
+    // where the pointer rests: a graph drawn again with new prices loses its figures, so they are put back there (C30)
+    const zr = inst.current.getZr();
+    zr.on("mousemove", (e) => { const m = e.event as unknown as MouseEvent; tip.current = m.buttons ? null : { x: e.offsetX, y: e.offsetY }; });
+    zr.on("globalout", () => { tip.current = null; });
     const ro = new ResizeObserver(() => { inst.current?.resize(); if (inst.current && z.current) draw(inst.current, opt.current, z.current, drawn.current); });   // more room or less: the words stand elsewhere
     ro.observe(el.current);
-    return () => { ro.disconnect(); inst.current?.dispose(); inst.current = null; };
+    return () => { ro.disconnect(); tip.current = null; inst.current?.dispose(); inst.current = null; };
   }, [themeKey]);
 
   const z = useRef(zoom), opt = useRef(option), drawn = useRef<Drawn>({ inst: null, option: null }), [a, b] = zoom ? zoom.now() : [0, 0];
   z.current = zoom; opt.current = option;
-  useEffect(() => { if (inst.current) draw(inst.current, option, z.current, drawn.current); }, [option, themeKey, a, b]);
+  useEffect(() => {
+    if (!inst.current) return;
+    const again = drawn.current.inst === inst.current && drawn.current.option !== option;
+    draw(inst.current, option, z.current, drawn.current);
+    if (again && tip.current && option.tooltip) inst.current.dispatchAction({ type: "showTip", ...tip.current });
+  }, [option, themeKey, a, b]);
   const can = !!zoom;
   useEffect(() => {
     if (!can || !el.current) return;

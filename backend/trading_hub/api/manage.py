@@ -158,6 +158,12 @@ def _events(st, ticker: str) -> dict:
     return (box.get("roll_events") or {}).get(ticker) or HC.events_from_structurer(box.get("structurer")).get(ticker.upper()) or {"earnings_unknown": True}
 
 
+def _moving(st, data: dict, tid: str) -> dict:
+    """The trade on the prices streaming now (C30), or as the book has it."""
+    from trading_hub.live import book
+    return _find({"trades": book.trades(data, st.extras.get("live"), [tid], clock.now_et())[0]}, tid)
+
+
 def _view(st, data: dict, t: dict) -> dict:
     now = _now(data)
     chain = None if _is_index(t) else _chain(st, t)
@@ -173,18 +179,19 @@ def _view(st, data: dict, t: dict) -> dict:
 
 
 @router.get("/{tid}")
-def get_one(tid: str) -> dict:
+def get_one(tid: str, live: bool = False) -> dict:
+    """The board of one trade. `live`: its money on the prices streaming now; what to do stays the verdict of the last whole reading, as in the list."""
     st = state.get()
     data = _data(st)
-    return _view(st, data, _find(data, tid))
+    return _view(st, data, _moving(st, data, tid) if live else _find(data, tid))
 
 
 @router.get("/{tid}/graph")
-def get_graph(tid: str, strike: float | None = None, expiry: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$")) -> dict:
-    """{before, after}: five lines from today to expiry each; `after` once a strike and an expiry are picked."""
+def get_graph(tid: str, strike: float | None = None, expiry: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"), live: bool = False) -> dict:
+    """{before, after}: five lines from today to expiry each; `after` once a strike and an expiry are picked. `live`: on the prices streaming now (C30)."""
     st = state.get()
     data = _data(st)
-    t = _find(data, tid)
+    t = _moving(st, data, tid) if live else _find(data, tid)
     return SV.jsonable(roll.graphs(t, None if _is_index(t) else _chain(st, t), strike, expiry, _now(data)))
 
 
@@ -247,4 +254,4 @@ async def post_read(tid: str, force: bool = False) -> dict:
             jobs = [_read(st, data, t)] + ([] if data.get("demo") else [_read_events(st, TS.norm(t["underlying"]))])
             chain = (await asyncio.gather(*jobs))[0]
             st.extras.setdefault("stocks", {}).setdefault("rolls", {})[tid] = chain
-    return await asyncio.to_thread(_view, st, data, t)
+    return await asyncio.to_thread(_view, st, data, _moving(st, data, tid))
