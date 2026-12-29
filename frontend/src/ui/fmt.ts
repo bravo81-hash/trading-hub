@@ -21,6 +21,9 @@ export function pnl(x: Maybe<number>): string | null {
 }
 
 /** pnl() in whole dollars: a table of outcomes, where cents are noise. */
+/** US$ in a few characters: $1.24M, $45k, $3.2k, $180. */
+export const usdShort = (v: number) => { const a = Math.abs(v); return `$${a >= 1e6 ? `${(a / 1e6).toFixed(2)}M` : a >= 1000 ? `${(a / 1000).toFixed(a >= 10000 ? 0 : 1)}k` : a.toFixed(0)}`; };
+
 export const pnl0 = (x: Maybe<number>): string | null => (ok(x) ? `${Math.round(x) > 0 ? "+" : Math.round(x) < 0 ? MINUS : ""}$${Math.abs(Math.round(x)).toLocaleString("en-US")}` : null);
 
 /** 6.8% (one decimal). `signed` adds +/−. Input is a percent, not a fraction. */

@@ -14,6 +14,11 @@ Missing data is a check that has not passed: it can only make the verdict strict
 """
 from __future__ import annotations
 
+from datetime import datetime
+
+from trading_hub.core import clock
+from trading_hub.risk.live_book import words
+
 OK, WARN, FAIL, MISSING = "ok", "warn", "fail", "missing"
 
 # Readiness size words (market/vix_readiness.size_for) and what they let through
@@ -29,9 +34,10 @@ FAMILIES = [("a14", "A14 put BWB"), ("f49", "F49 put fly"), ("put_bwb", "Put BWB
 
 
 def _c(cid: str, label: str, state: str, value: str | None, sub: str | None = None, tag: str | None = None,
-       blocks: bool = False, link: str | None = None, asof: str | None = None) -> dict:
-    """`asof` says how old the reading is: 'live', 'N min ago' or 'close of <date>' (daily signals are meant to be)."""
-    return {"id": cid, "label": label, "state": state, "value": value, "sub": sub, "tag": tag, "blocks": blocks, "link": link, "asof": asof}
+       blocks: bool = False, link: str | None = None, asof: str | None = None, because: str | None = None) -> dict:
+    """`asof` says how old the reading is: 'live', 'N min ago' or 'close of <date>' (daily signals are meant to be).
+    `because`: a few words the verdict puts behind the name of a check that isn't known."""
+    return {"id": cid, "label": label, "state": state, "value": value, "sub": sub, "tag": tag, "blocks": blocks, "link": link, "asof": asof, "because": because}
 
 
 def age(f: dict | None) -> str | None:
@@ -46,9 +52,10 @@ def close_of(d) -> str | None:
     return f"close of {str(d)[:10]}" if d else None
 
 
-def connection(tws: dict | None, fresh: list[dict] | None, live: bool = True) -> dict:
+def connection(tws: dict | None, fresh: list[dict] | None, live: bool = True, readings: list[dict] = ()) -> dict:
     """In market hours a key source that is stale, failed or never fetched blocks entries: no trigger on old data.
-    Outside market hours it only warns (planning)."""
+    Outside market hours it only warns (planning). `readings`: the rows of the line on top (system/dataline.py). One that isn't
+    current turns the card amber: "data fresh" stood over FLY quotes nobody had read and yesterday's VIX (BUG-182)."""
     if not tws or not tws.get("connected"):
         why = (tws or {}).get("last_error") or "not connected"
         return _c("conn", "Connection & data", FAIL, "TWS not connected", why, blocks=True, link="system")
@@ -60,23 +67,37 @@ def connection(tws: dict | None, fresh: list[dict] | None, live: bool = True) ->
         words = " · ".join(f"{f.get('label') or f['source']} {f['state']}" + (f" ({age(f)})" if age(f) else "") for f in bad)
         return _c("conn", "Connection & data", FAIL if live else WARN, f"{len(bad)} source(s) behind", words, blocks=live, link="system",
                   asof="now")
-    oldest = max((by[k] for k in KEY_SOURCES if k in by), key=lambda f: f.get("age_min") or 0, default=None)
-    return _c("conn", "Connection & data", OK, f"TWS {mode} · data fresh", "read-only, client " + str(tws.get("client_id", "?")),
-              asof=f"oldest {age(oldest)}" if oldest else None)
+    # BUG-174: a clock time, because this is worked out once and read for minutes. The PC page puts the line's own sentence here
+    oldest = min((r["at"] for r in readings if r["at"]), key=datetime.fromisoformat, default=None)
+    at = datetime.fromisoformat(oldest).astimezone(clock.ET) if oldest else None
+    late = [r for r in readings if r["state"] in ("old", "failed", "missing")]
+    if late:
+        return _c("conn", "Connection & data", WARN, f"TWS {mode} · {len(late)} reading{'s' if len(late) > 1 else ''} not current", " · ".join(f"{r['label']}: {r['why'] or r['state']}" for r in late),
+                  link="system", asof=f"{at:%a %H:%M} ET, the oldest reading" if at else None)
+    return _c("conn", "Connection & data", OK, f"TWS {mode} · data fresh", "positions, option prices and index quotes · read-only, client " + str(tws.get("client_id", "?")),
+              asof=f"{at:%a %H:%M} ET, the oldest reading" if at else None)
 
 
 # What a trigger is pulled on: IBKR positions, the option marks the plans and graphs use, and the SPX/RUT chain.
 KEY_SOURCES = ("ibkr_positions", "risk_marks", "index_chain")
 
 
-def recon(pos: dict | None) -> dict:
+QTY = ("IBKR_ONLY", "ONE_ONLY", "QTY_MISMATCH")      # reconcile.py: the kinds a trade he made since the report leaves behind
+
+
+def recon(pos: dict | None, record: list[dict] | None = None, live: bool = False) -> dict:
+    """`record` (risk/live_book.py): what he traded since the ONE report, which he writes down after the close. When that is all there is, and
+    it is today's, nothing is wrong."""
     r = ((pos or {}).get("result") or {}).get("recon") if pos else None
     asof = age(((pos or {}).get("freshness") or {}).get("ibkr_positions"))
     if not r:
         return _c("recon", "IBKR ↔ ONE", MISSING, None, "positions not checked yet", link="positions")
-    drift = sum(1 for rows in (r.get("accounts") or {}).values() for f in rows if f.get("actionable") and not f.get("acknowledged"))
+    todo = [f for rows in (r.get("accounts") or {}).values() for f in rows if f.get("actionable") and not f.get("acknowledged")]
+    drift = len(todo)
     ghost, unsettled = len(r.get("ghost_trades") or []), len(r.get("unsettled_trades") or [])
     sub = f"{ghost} ghost · {unsettled} unsettled"
+    if drift and not ghost and live and record and all(x["today"] for x in record) and all(f.get("status") in QTY for f in todo):
+        return _c("recon", "IBKR ↔ ONE", OK, f"{len(record)} to record after the close", words(record), link="positions", asof=asof)
     if drift or ghost:
         return _c("recon", "IBKR ↔ ONE", WARN, f"{drift + ghost} to check", sub + " · manage from IBKR's numbers", link="positions", asof=asof)
     return _c("recon", "IBKR ↔ ONE", OK, "Matched", sub, link="positions", asof=asof)
@@ -139,7 +160,7 @@ def _gate_asof(g: dict) -> str:
     """11 Dec: the board's gates now say their source ('src'); VIX9D/VIX's rule text never said "live with the chain",
     so it read "last close" while it was live. Older payloads fall back to the rule text."""
     src = g.get("src") or ("live" if "live with the chain" in str(g.get("rule")) else "close")
-    return "live (chain)" if src == "live" else "last close"
+    return "with the quotes" if src == "live" else "last close"
 
 
 def ts_check(strict: dict | None, soft: dict | None) -> dict:
@@ -172,8 +193,19 @@ def paused(settings: dict | None) -> tuple[str, ...]:
     return ("cal",) if ((settings or {}).get("index") or {}).get("pause_calendars", True) else ()
 
 
+# 28 Dec 2026 (Bhavik, decision card "All five"): F49 is watched, not offered. It stays on the board and in the signal log, so
+# its record goes on; it is never a GO, and Stage says so and still sends (his 22 Dec choice). Held ones are managed as usual.
+WATCH = "Watch only"
+WATCH_WHY = {"f49": "On watch only since 28 Dec: no edge in the tests since 2018 once volatility is corrected, and the same bet as A14"}
+
+
+def watched(settings: dict | None) -> tuple[str, ...]:
+    """The families the hub follows but doesn't offer. Switch: index.watch_f49 (System → Settings)."""
+    return ("f49",) if ((settings or {}).get("index") or {}).get("watch_f49", True) else ()
+
+
 def families(rd: dict | None, ts: dict | None, soft: dict | None, front: dict | None,
-             paused: tuple | list | set = ()) -> list[dict]:
+             paused: tuple | list | set = (), watch: tuple | list | set = ()) -> list[dict]:
     """Per-family entry size for the session. `ts` = VIX/VIX3M gate for A14 and calendars (0.90), `soft` = the same reading
     for F49, put BWB and fly (amber 0.90-1.00, block at 1.00), `front` = VIX9D/VIX (A14 only). Missing data is never a pass."""
     size = (rd or {}).get("size")
@@ -194,6 +226,8 @@ def families(rd: dict | None, ts: dict | None, soft: dict | None, front: dict | 
             # thin RVX premium). The family row stays SPX's; each symbol's own verdict rides along for the Check.
             row["by_sym"] = {sym: {k: r[k] for k in ("size", "state", "why")}
                              for sym, r in (("SPX", row), ("RUT", _family(fam, label, "RUT", rd, ts, soft, front, size, hard, strat)))}
+        if fam in watch:      # `would`: the size its gates give today, for the signal log and the warning on Stage
+            row = {**row, "watch": True, "would": row["size"], "gates_why": row["why"], "size": WATCH, "state": "watch", "why": WATCH_WHY.get(fam, "watch only")}
         out.append(row)
     return out
 
@@ -309,14 +343,15 @@ def limits(lim: dict | None, account: str) -> dict:
     over = [a for a in rows if a.get("over")]
     # 22 Dec 2026: a stress figure priced on stand-in volatilities can't say over or inside, so that account is "not known"
     # and takes no new entries until its volatilities are back.
-    unsure = [a for a in rows if not a.get("over") and ((a.get("stress") or {}).get("guessed") and a["stress"].get("limit") is not None or a.get("ibkr_gone"))]
+    unsure = [a for a in rows if not a.get("over") and ((a.get("stress") or {}).get("guessed") and (a["stress"].get("limit") is not None or (a.get("crash") or {}).get("limit") is not None) or a.get("ibkr_gone"))]
     if unsure and len(unsure) == len(rows):
         why = " · ".join(f"{a.get('label')}: {a.get('reason')}" for a in unsure) if len(rows) > 1 else unsure[0].get("reason")
-        return _c("limits", "Limits room", MISSING, None, why, link="risk/limits", asof=age(lim.get("freshness")))
+        return _c("limits", "Limits room", MISSING, None, why, link="risk/limits", asof=age(lim.get("freshness")),
+                  because="IBKR's positions not read in full" if all(a.get("ibkr_gone") for a in unsure) else None)
     names, unknown = [x.get("label") for x in over], [x.get("label") for x in unsure]
     free = [x.get("label") for x in rows if x not in over and x not in unsure]
     val = " · ".join(([f"{', '.join(names)} over a limit"] if names else []) + ([f"{', '.join(unknown)} can't be checked"] if unknown else []))
-    why = (over[0].get("alerts") or ["over"])[0] if over else unsure[0].get("reason") if unsure else None
+    why = (over[0].get("stops") or over[0].get("alerts") or ["over"])[0] if over else unsure[0].get("reason") if unsure else None
     if over and not free:
         c = _c("limits", "Limits room", FAIL, val if len(rows) == 1 or unknown else "every account over a limit", why, blocks=True, link="risk/limits")
         c.update(blocked=names + unknown, unsure=unknown)
@@ -328,16 +363,24 @@ def limits(lim: dict | None, account: str) -> dict:
                link="risk/limits", asof=age(lim.get("freshness")))
         c.update(blocked=names + unknown, unsure=unknown, open=free)
         return c
-    a = rows[0]
-    near = a.get("tightest")   # BUG-73: this read every A14's worst case together against the limit for one
-    if near:
-        val, sub = f"{near['pct']:.1f}% of {near['limit']:g}%", f"{near['what']}, the limit closest to being used up"
-    else:
-        return _c("limits", "Limits room", MISSING, None, a.get("reason") or "no limit set", link="risk/limits")
-    out = [x for x in rows if x.get("left_out")]
+    many = len(rows) > 1
+    of = lambda x: f"{x['label']}: " if many else ""  # noqa: E731
+    known = [x for x in rows if x.get("tightest")]      # BUG-73: this read every A14's worst case together against the limit for one
+    if not known:
+        return _c("limits", "Limits room", MISSING, None, rows[0].get("reason") or "no limit set", link="risk/limits")
+    a = max(known, key=lambda x: x["tightest"]["pct"] / x["tightest"]["limit"])     # BUG-183: "All" showed the first account by name, and not the one with the least room
+    near = a["tightest"]
+    val, sub = f"{of(a)}{near['pct']:.1f}% of {near['limit']:g}%", f"{near['what']}, the limit closest to being used up"
+    out = [(x, x["left_out"]) for x in rows if x.get("left_out")] + [(x, f"not checked, {x['reason']}") for x in rows if x not in known and x.get("reason") and not x.get("left_out")]
     if out:   # BUG-71: room worked out on a book that lacks something he holds is not a pass; it stops nothing by itself
-        return _c("limits", "Limits room", WARN, val, " · ".join((f"{x['label']}: " if len(rows) > 1 else "") + x["left_out"] for x in out), link="risk/limits",
+        return _c("limits", "Limits room", WARN, val, " · ".join(of(x) + why for x, why in out), link="risk/limits",
                   asof=age(lim.get("freshness")))
+    # BUG-176: 10.4% of 7.5% stood beside a green tick. It stops nothing (limits.evaluate: `stops`), and it isn't fine. An alert can also have no
+    # percentage of its own: one A14 id too many, or a risk budget over its line with a trade of unknown size (BUG-183)
+    said = [f"{of(x)}{t[:1].upper()}{t[1:]}" for x in sorted(rows, key=lambda x: x is not a) for t in x.get("alerts") or []]
+    if said or near["pct"] > near["limit"]:
+        first = said[0] if said else f"{near['what']} is over its limit"
+        return _c("limits", "Limits room", WARN, val, f"{first}{f' (and {len(said) - 1} more)' if len(said) > 1 else ''}. A warning: it stops no new trade", link="risk/limits", asof=age(lim.get("freshness")))
     return _c("limits", "Limits room", OK, val, sub, link="risk/limits", asof=age(lim.get("freshness")))
 
 
@@ -353,9 +396,10 @@ def verdict(checks: list[dict], size: str | None, live: bool = True, fams: list[
                 "why": "; ".join(f"{c['label']}: {c['value']}" for c in blocking), "size": None}
     if deciding_missing:
         return {"state": "no_entries", "tone": "a", "label": "Manage only · data missing",
-                "why": "Not known yet: " + ", ".join(c["label"] for c in deciding_missing) + ". Missing never counts as a pass.",
+                "why": "Not known yet: " + ", ".join(c["label"] + (f" ({c['because']})" if c.get("because") else "") for c in deciding_missing) + ". Missing never counts as a pass.",
                 "size": None}
     sz = size or by.get("size", {}).get("value")
+    fams = [f for f in fams or [] if not f.get("watch")]      # one that is only watched opens and stops nothing
     if fams:
         open_ = [f for f in fams if f["state"] in (OK, WARN)]
         if not open_:

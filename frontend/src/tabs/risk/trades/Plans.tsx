@@ -6,6 +6,8 @@ import { FitTable } from "../../../ui/fit";
 import { usePick } from "../../../ui/pickbar";
 import { day, num, pct, pnl, signClass, timeET } from "../../../ui/fmt";
 import { useHub } from "../../../shell/context";
+import { livePlan } from "../../../shell/live";
+import { useLive } from "../../../shell/useLive";
 import { Head, State, grid } from "./common";
 import { CloseTrade } from "./CloseToStage";
 import { CloseAt, Level, PlanRow, PlansResp, Saved, useRisk } from "./data";
@@ -26,7 +28,8 @@ export function EditPlan({ k, onSaved }: { k: string; onSaved: () => void }) {
 export default function PlansView() {
   const { account, refreshTick, openDrawer, closeDrawer } = useHub();
   const { data, err, reload } = useRisk<PlansResp>("/api/risk/plans", {}, refreshTick);
-  const mine = useMemo(() => data?.plans?.filter((p) => account === "All" || p.account === account) ?? null, [data, account]);
+  const live = useLive();
+  const mine = useMemo(() => data?.plans?.filter((p) => account === "All" || p.account === account).map((p) => livePlan(p, live)) ?? null, [data, account, live]);      // the P&L as it streams (C30)
   const pick = usePick(mine, (r) => ({ name: r.name, ticker: r.underlying, strategy: r.strategy, expiries: r.expiries ?? [] })), rows = pick.rows;
   const unpriced = data?.unpriced?.filter((p) => account === "All" || p.account === account) ?? [];
 
@@ -43,7 +46,7 @@ export default function PlansView() {
     { key: "en", label: "Entry", sort: (r) => r.entered, render: (r) => <V v={day(r.entered)} why="ONE has no open date for this trade" /> },
     { key: "dit", label: "DIT", align: "r", sort: (r) => r.dit, render: (r) => <V v={r.dit != null ? String(r.dit) : null} why="ONE has no open date for this trade" /> },
     { key: "p", label: "P&L % margin", align: "r", sort: (r) => r.total_pct, render: (r) => <V v={pct(r.total_pct, true)} why="no ONE margin" className={signClass(r.total_pct)} /> },
-    { key: "t", label: "Target", align: "r", sort: (r) => r.plan.tp, render: (r) => <span className="num">{pct(r.plan.tp, true)}</span> },
+    { key: "t", label: "Target", align: "r", sort: (r) => r.plan.tp, render: (r) => <V v={pct(r.plan.tp, true)} why="this card has no target" /> },
     { key: "d", label: "Decide", align: "r", render: (r) => <V v={pct(r.plan.decide, true)} why="this card has no decide line" /> },
     { key: "s", label: "Stop", align: "r", sort: (r) => r.plan.stop, render: (r) => <V v={pct(r.plan.stop, true)} why="this card has no stop: watch the time stop" /> },
     { key: "dte", label: "DTE / time stop", align: "r", sort: (r) => r.plan.dte, render: (r) => <span className="num">{r.plan.dte} / <V v={r.plan.time_dte != null ? String(r.plan.time_dte) : null} why="no time stop on this card" />{r.plan.max_days != null && <span className="muted"> · day {r.plan.dit ?? "?"} of {r.plan.max_days}</span>}</span> },
@@ -65,7 +68,7 @@ export default function PlansView() {
             <div key={k} className="panel" style={{ padding: "7px 9px", background: "var(--panel2)" }}>
               <div className="ph" style={{ marginBottom: 4 }}><h3>{k}</h3><span className="tag">heuristic</span></div>
               <div className="num" style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: "2px 10px", fontSize: 12 }}>
-                <span className="muted">Target</span><span>{pct(Number(c.tp), true)}{c.tp_by ? Object.entries(c.tp_by as Record<string, number>).map(([u, v]) => ` · ${u} ${pct(Number(v), true)}`).join("") : ""}</span>
+                <span className="muted">Target</span><span>{c.tp != null ? pct(Number(c.tp), true) : <V v={null} why="no target on this card" />}{c.tp_by ? Object.entries(c.tp_by as Record<string, number>).map(([u, v]) => ` · ${u} ${pct(Number(v), true)}`).join("") : ""}</span>
                 <span className="muted">Decide</span><V v={c.decide != null ? pct(Number(c.decide), true) : null} why="no decide line" />
                 <span className="muted">Stop</span><V v={c.stop != null ? pct(Number(c.stop), true) : null} why="no stop on this card" />
                 <span className="muted">Time stop</span><V v={[c.time_dte != null ? `${c.time_dte} DTE` : c.time_frac != null ? `${pct(100 * Number(c.time_frac), false, 0)} of DTE` : null, c.max_days != null ? `day ${c.max_days}` : null].filter(Boolean).join(" or ") || null} why="none" />
@@ -113,7 +116,7 @@ function Editor({ r, saved, card, onSaved }: { r: PlanRow; saved: Saved | null; 
         <Tile label="Spot" value={num(r.spot, 2)} valueClass="num" sub={p.band ? `band ${num(p.band[0])}–${num(p.band[1])}` : "no delta band"} />
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: "4px 10px" }} className="num">
-        <span className="muted">Target at</span><span>{pnl(p.lv.tp)}</span>
+        <span className="muted">Target at</span><V v={pnl(p.lv.tp)} why="no target" />
         <span className="muted">Decide at</span><V v={p.lv.decide != null ? `${pnl(p.lv.decide)} · index ${lvl(p.at.decide) ?? "—"}` : null} why="no decide line" />
         <span className="muted">Stop at</span><V v={p.lv.stop != null ? `${pnl(p.lv.stop)} · index ${lvl(p.at.stop) ?? "—"}` : null} why="no stop" />
         <span className="muted">Stop with IV</span><V v={lvl(p.at.stop_iv)} why="no stop, or the joint IV move never reaches it" />

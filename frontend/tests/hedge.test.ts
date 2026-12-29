@@ -80,3 +80,13 @@ test("a size from part of the book says so first, and what else to know follows"
   assert.match(order(d, "PUT", 1, true, "2026-12-24"), /model about 6\.00 each, check the quote/);
   assert.match(texts({ ...d, beta_guessed: ["SPX"] }, "MGN", "MES", 1)[0], /one for one/);
 });
+
+test("the risk graph a month on: futures keep their line, a copy without it draws nothing", () => {
+  const items = d.items.map((i) => ({ ...i, later: i.pnl.map((v) => v + 50) })), x = { ...d, items, put: { ...d.put!, later: [3400, -90, -400] } } as Exposure, b = book(items, 3);
+  assert.deepEqual(b.later, b.pnl.map((v) => v + 100));
+  assert.deepEqual(withHedge(b, unit(x, "MES", true), 2).later!.map((v, j) => Math.round(v - b.later![j])), [7000, 0, -3500]);
+  assert.equal(withHedge(b, unit(x, "PUT", true), 1).later![1], b.later![1] - 90);
+  assert.equal(book(d.items, 3).later, null);
+  assert.equal(withHedge(book(d.items, 3), unit(d, "MES", true), 2).later, null);
+  assert.equal(withHedge(b, unit(d, "PUT", true), 1).later, null);
+});

@@ -378,6 +378,52 @@ def test_a_call_bought_in_another_order_caps_no_loss():
     assert stage._worst({"combos": [{"legs": [L(-1, 110, FAR), L(1, 120, FAR)]}]}, {"legs": [{"mid": 2.0}, {"mid": 1.0}]}) == 900.0
 
 
+def test_orders_that_can_fill_alone_add_their_losses_up():
+    """27 Dec 2026: a put spread and a call spread sent as two orders were counted as if only one side could lose."""
+    from trading_hub.api import stage
+    P = lambda q, k: {**L(q, k, FAR), "right": "P"}  # noqa: E731
+    C = lambda q, k: {**L(q, k, FAR), "right": "C"}  # noqa: E731
+    puts, calls, mids = [P(-1, 95), P(1, 85)], [C(-1, 105), C(1, 115)], [2.0, 1.0, 2.0, 1.0]
+    two, one = {"symbol": "XYZ", "combos": [{"legs": puts}, {"legs": calls}]}, {"symbol": "XYZ", "combos": [{"legs": puts + calls}]}
+    prices = {"legs": [{"mid": m} for m in mids]}
+    assert stage._worst(two, prices) == 1800.0 and stage._worst(one, prices) == 800.0
+    bad = lambda b: badday._orders_bad(badday.of_ticket(b, mids, 100.0, MNOW), None)  # noqa: E731
+    assert bad(two)[0] == pytest.approx(1800) and "2 orders" in bad(two)[1] and bad(one)[0] == pytest.approx(800)
+    bare = badday.of_ticket({"symbol": "XYZ", "combos": [{"legs": [C(-1, 110)]}, {"legs": [C(1, 120)]}]}, [2.0, 1.0], 100.0, MNOW)
+    row, = badday.headroom([], bare, None, 100_000.0, "MGN", {"trade": 3}, None, MNOW, None, 5)
+    assert row["lot"] is None and row["why"] == "nothing caps its loss"
+
+
+def test_the_size_line_gets_the_loss_of_each_order_on_its_own():
+    """BUG-149: the limits row added the orders up, the Size line above it still said what the page made of the legs together."""
+    from trading_hub.api import stage
+    call = lambda q, k: {"legs": [L(q, k, FAR)]}  # noqa: E731
+    mids = {"legs": [{"mid": 2.0}, {"mid": 1.0}]}
+    assert stage._said({"combos": [call(-1, 110), call(1, 120)]}, mids) == {"usd": None, "open": True, "orders": 2}
+    assert stage._said({"combos": [{"legs": [L(-1, 110, FAR), L(1, 120, FAR)]}]}, mids) == {"usd": 900.0, "open": False, "orders": 1}
+    assert stage._said({"combos": [{"legs": [L(-1, 110, FAR), L(1, 120, FAR)]}]}, {"legs": []}) == {"usd": None, "open": False, "orders": 1}
+    assert stage._said({"combos": [{"legs": [{"qty": 1}]}]}, mids) == {"usd": None, "open": False, "orders": 1}       # not known, and never the page's own figure instead
+
+
+def test_a_big_move_counts_only_the_orders_that_lose_on_it():
+    P, C = (lambda q, k: {**L(q, k, FAR), "right": "P"}), (lambda q, k: {**L(q, k, FAR), "right": "C"})
+    t = badday.of_ticket({"symbol": "XYZ", "combos": [{"legs": [P(-1, 95)]}, {"legs": [C(-1, 105)]}]}, [2.0, 2.0], 100.0, MNOW)
+    puts, calls = (badday.moves(o, MNOW, None, 5) for o in t["orders"])
+    got = badday._orders_moves(t, MNOW, None, 5)
+    assert got["day"][0] == pytest.approx(puts["day"][0] + min(calls["day"][0], 0)) and puts["day"][0] < 0 < calls["day"][0] and got["crash"][0] <= badday.moves(t, MNOW, None, 5)["crash"][0] + 1e-6
+
+
+def test_a_ticket_on_its_way_counts_each_of_its_orders(con, monkeypatch):  # noqa: F811
+    from trading_hub.api import stage
+    st, tag = state.get(), "20270115"
+    leg_ = lambda q, k, r, cost: ([{"expiry": tag, "strike": k, "right": r, "qty": q, "left": 1}], cost)  # noqa: E731
+    row = {"id": 7, "symbol": "NVDA", "strategy": "x", "closing": False, "rolling": False, "legs": [], "cost": 0.0}
+    monkeypatch.setattr(st, "con", con)
+    said = lambda *orders: (monkeypatch.setattr(tickets, "others", lambda *a, **k: [{**row, "orders": list(orders)}]), stage._waiting(st, {"trades": []}, "MGN")[0][2])[1]  # noqa: E731
+    assert said(leg_(-1, 100, "P", -200.0), leg_(1, 95, "P", 100.0)) == pytest.approx(9800 + 100)       # the bought put may not fill
+    assert said(leg_(-1, 110, "C", -200.0), leg_(1, 120, "C", 100.0)) == float("inf")
+
+
 def test_the_pages_figure_doesnt_stand_in_for_legs_without_a_price():
     row, = badday.headroom([], None, None, 100_000.0, "MGN", {"trade": 3}, None, MNOW, None, 5)
     assert row["lot"] is None and "no price on every leg" in row["why"]

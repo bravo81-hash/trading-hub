@@ -7,7 +7,8 @@ fewer days and a wider range). All
 figures are points of 30-day volatility: an option takes them times `model.reach` for the time it has left.
 
 The worst recorded day was a fall of 4.5%. Beyond that `usual` is the same line drawn on, not a measurement, so `crash` stands beside it:
-the whole 1.5 points on every strike. Neither is a forecast. Stocks take the index's points too: theirs were never measured.
+the whole 1.5 points on every strike. Neither is a forecast. Stocks take the index's points too: theirs were never measured,
+so `stress.Book.crash` never counts the extra ones as a gain on them.
 """
 from __future__ import annotations
 

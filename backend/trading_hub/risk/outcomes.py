@@ -83,6 +83,12 @@ def book_of(data: dict, now: datetime, betas: dict[str, float] | None = None) ->
     return b, [*b.skipped, *(data.get("held_out") or [])]
 
 
+def ends_inside(t: dict, now: datetime, days: int) -> bool:
+    """An option of this trade expires before the end of the span: it is valued at the price at the end, not at the one on its own last day."""
+    until = now.timestamp() + 86400 * days
+    return any(lg.get("exp_at") is not None and lg["exp_at"].timestamp() < until for lg in t.get("legs") or [])
+
+
 def _view(b: stress.Book, c: Cases, res: np.ndarray, full: np.ndarray, cols: np.ndarray) -> dict:
     tot = res[:, cols].sum(axis=1)
     bad = bad_end(tot)
@@ -112,5 +118,5 @@ def build(data: dict, now: datetime, spx: dict[str, float], vix: dict[str, float
     where = np.array([t["account"] for t in b.trades])
     views = {"All": _view(b, c, res, full, np.arange(len(where))), **{a: _view(b, c, res, full, np.flatnonzero(where == a)) for a in sorted(set(where.tolist()))}}
     return {"status": "ok", "model": True, "span": span, "n": len(c.move), "from": c.dates[0], "to": c.dates[-1], "vix": 100 * c.vix, "views": views,
-            "items": [{k: a[k] for k in ("id", "name", "account", "underlying", "strategy", "soft")} for a in b.about()], "navs": navs_usd(data.get("margins")),
+            "items": [{**{k: a[k] for k in ("id", "name", "account", "underlying", "strategy", "soft")}, "ends": ends_inside(t, now, c.days)} for a, t in zip(b.about(), b.trades, strict=True)], "navs": navs_usd(data.get("margins")),
             "skipped": left, "beta_guessed": sorted(set(b.guessed))}

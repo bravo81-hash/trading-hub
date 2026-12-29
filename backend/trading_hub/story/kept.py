@@ -76,6 +76,8 @@ def measure(t, now: datetime) -> dict:
     if ends:
         out["life"] = max((clock.us_date(ends) - clock.us_date(start)).days, 0)
         out["used"] = 1.0 if out["expired"] else min(max((end - start).total_seconds(), 0.0) / max((ends - start).total_seconds(), 1.0), 1.0)
+    if out["stay_why"] == "part of it expired on the way":      # what came after that isn't in `tops`: a share of them would be a made-up number
+        return {**out, "used": None, "why": out["stay_why"]}
     if tops and all(x is not None for x, _a in tops):
         top, approx = max(tops, key=lambda x: x[0])
         if top > SMALL:

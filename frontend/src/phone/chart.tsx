@@ -41,7 +41,7 @@ export function Chart({ option, style, className, zoom, bare }: { option: Opt; s
   useEffect(() => {
     if (!el.current) return;
     inst.current = echarts.init(el.current, theme(), { renderer: "canvas" });
-    const ro = new ResizeObserver(() => inst.current?.resize());
+    const ro = new ResizeObserver(() => { inst.current?.resize(); if (inst.current && z.current) draw(inst.current, opt.current, z.current, drawn.current); });   // more room or less: the words stand elsewhere
     ro.observe(el.current);
     return () => { ro.disconnect(); inst.current?.dispose(); inst.current = null; };
   }, []);

@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from trading_hub import config, state
+from trading_hub import config, kept_readings, state
 from trading_hub.api import alerts as alerts_api
 from trading_hub.api import desk as desk_api
 from trading_hub.api import exits as exits_api
@@ -17,6 +17,7 @@ from trading_hub.api import manage as manage_api
 from trading_hub.api import modeler as modeler_api
 from trading_hub.api import ahead as ahead_api
 from trading_hub.api import plan as plan_api
+from trading_hub.api import live as live_api
 from trading_hub.api import market as market_api
 from trading_hub.api import phone as phone_api
 from trading_hub.api import own_alerts as own_alerts_api
@@ -57,13 +58,18 @@ async def lifespan(_: FastAPI):
     except Exception:
         logging.getLogger(__name__).exception("bad-close check at start-up failed")
     try:  # the volatility days only options-desk recorded, once
-        oldsurface.run_once(MarketStore(st.con, st.lock), st.settings)
+        if oldsurface.run_once(MarketStore(st.con, st.lock), st.settings):
+            MarketStore(st.con, st.lock).set_meta(surface.REFIT, "")      # days that just came in are checked too
     except Exception:
         logging.getLogger(__name__).exception("bringing in options-desk's volatility days failed")
-    try:  # BUG-137: recorded volatilities that were worked out on the index price
+    try:  # BUG-137, BUG-148: recorded volatilities whose forward the hub now works out differently
         surface.refit_once(MarketStore(st.con, st.lock))
     except Exception:
         logging.getLogger(__name__).exception("working out the recorded volatilities again failed")
+    try:  # BUG-191: his trades as last read, until TWS is there to read them again
+        await kept_readings.restore(st)
+    except Exception:
+        logging.getLogger(__name__).exception("the last readings were not put back")
     if (st.settings.get("tws", {}) or {}).get("autoconnect", True):
         st.tws = TwsService(st.settings, on_ok=lambda: st.fresh.ok("tws"),
                             on_fail=lambda why: st.fresh.failed("tws", why),
@@ -71,6 +77,7 @@ async def lifespan(_: FastAPI):
         st.tws.start()
     loop = asyncio.get_running_loop()
     cycles = [loop.create_task(positions_api.loop()), loop.create_task(risk_api.loop()),
+              loop.create_task(live_api.loop()),  # C30: the prices that stream
               loop.create_task(pnl_api.loop()), loop.create_task(stocks_api.iv_loop()),  # E5 daily IV sweep
               loop.create_task(update.loop()),  # N3 timer
               loop.create_task(index_api.auto_loop()),  # live Index board in market hours
@@ -98,6 +105,7 @@ app.include_router(risk_api.router)
 app.include_router(pnl_api.router)
 app.include_router(review_api.router)
 app.include_router(risk_trades_api.router)  # C3 Risk trades
+app.include_router(live_api.router)  # C30: live prices, asked for once a second by the page on screen
 app.include_router(manage_api.router)  # 24 Dec 2026: hold, roll or close one open trade
 app.include_router(plan_api.router)  # 24 Dec 2026: every trade's plan, before and while it is on
 app.include_router(exits_api.router)  # 24 Dec 2026: the orders waiting in TWS beside each open trade, read only

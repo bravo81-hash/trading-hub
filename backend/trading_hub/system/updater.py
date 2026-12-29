@@ -11,7 +11,7 @@ from trading_hub import config
 
 def _git(*args: str, timeout: int = 60) -> tuple[int, str]:
     try:
-        r = subprocess.run(["git", "-C", str(config.root()), *args], capture_output=True, text=True, timeout=timeout,
+        r = subprocess.run(["git", "-C", str(config.root()), *args], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except (OSError, subprocess.TimeoutExpired) as e:
         return 1, f"{type(e).__name__}: {e}"

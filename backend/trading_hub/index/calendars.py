@@ -230,7 +230,7 @@ def strategy_gates(store, symbol, pairs, entry_days: dict | None = None, now=Non
     tr = (vix_readiness.trend(store, symbol) or {}).get("vs_sma20")
     quiet = False if ev else (True if feed.get("state") == "ok" else None)
     no_back = _check("VIX below VIX3M (no backwardation)", None if backwardation is None else not backwardation,
-                     f"VIX {vix:.2f} / VIX3M {vix3m:.2f} ({'live' if V['src'] == 'live' else 'close ' + str(V['asof'])})" if known else "–")
+                     f"VIX {vix:.2f} / VIX3M {vix3m:.2f} ({V['said'] if V['src'] == 'live' else 'close ' + str(V['asof'])})" if known else "–")
     common = [_check("VIX/VIX3M below 0.90 (since 2009, calendars entered at 0.90+ lost on average; model)",
                      None if ivts is None else ivts < 0.90, f"{ivts:.3f} · {band['label']}" if ivts else "–"),
               _check(f"{symbol} above its 20-day average (below it, calendars lost on average since 2009; model)",

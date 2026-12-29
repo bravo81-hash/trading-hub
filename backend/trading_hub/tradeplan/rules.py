@@ -100,8 +100,9 @@ def _index_rules(t: dict, c: dict, card: str, margin: float | None, first: date,
     base = TESTED if card in CARD_TESTED else CARD
     tag = lambda k: YOURS if own.get(k) is not None else base  # noqa: E731
     usd = lambda p: None if margin is None or p is None else margin * p / 100  # noqa: E731
-    ex.append(_rule("target", "target", f"Take profit at +{c['tp']:g}% of margin", "Close the whole trade. Put the closing order in TWS as good-till-cancelled right after you are filled.",
-                    tag("target_pct"), usd=usd(c["tp"]), pct=c["tp"], of="margin"))
+    if c.get("tp") is not None:
+        ex.append(_rule("target", "target", f"Take profit at +{c['tp']:g}% of margin", "Close the whole trade. Put the closing order in TWS as good-till-cancelled right after you are filled.",
+                        tag("target_pct"), usd=usd(c["tp"]), pct=c["tp"], of="margin"))
     if c.get("stop") is not None:
         line = plans._line(c.get("stop_ivts"), und)
         ex.append(_rule("stop", "stop", f"Hard stop at {c['stop']:g}% of margin".replace("-", "−"), "Close the whole trade today. No adjustment." + (
@@ -131,7 +132,8 @@ def _index_rules(t: dict, c: dict, card: str, margin: float | None, first: date,
               else "Adjust if the rules on Manage allow it, " + ("else hold to the stop." if c.get("hold_past_decide") else "else close."))
         mg.append(_rule("decide", "decide", f"Decide at {c['decide']:g}% of margin".replace("-", "−"), do, tag("decide_pct"), usd=usd(c["decide"]), pct=c["decide"], of="margin"))
     adjust = {"never": "Never adjust it. Only the exits below decide.", "one": "One adjustment is allowed in its life. The next breach means exit.",
-              "gated": ("Adjust only when its delta is beyond ±3 a lot, and only with more than 21 days left." if c.get("delta_band") else "Adjust only while it loses, never a winner, and only with more than 21 days left.")}[c["adjust"]]
+              "gated": ("Adjust only when its delta is beyond ±3 a lot, and only with more than 21 days left." if c.get("delta_band") else "Adjust only while it loses, never a winner, and only with more than 21 days left."),
+              "your call": "The hub has no adjusting rule for this one. Whatever you change, the stop counts the whole trade, with what earlier legs made or lost."}[c["adjust"]]
     mg.append(_rule("adjust", "adjust", "Adjusting", adjust, tag("adjust")))
     if c.get("pace"):
         mg.append(_rule("pace", "pace", "Too slow", "If it earns less a day than your trades usually do, close it on the first green day and free the margin.", base))

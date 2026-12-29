@@ -15,6 +15,8 @@ const CLS: Record<string, string> = { g: "up", r: "dn", a: "wa", n: "", b: "" };
 /** 13 Dec (sync audit #4/#16): the visible stamp is always a date ("11 Dec") or "live"; a read time goes in the tooltip
  *  with its day ("read Fri 11 Dec 17:27 ET"). A bare 17:27 next to an 08:17 clock read like a future time. */
 type AsOf = { live?: boolean; date?: string | null; time?: string | null; stamp?: string | null; behind?: number | null } | null;
+/** VIX with the quotes: "live" only when TWS says so and the reading is fresh, else when it was read (BUG-172). */
+const volAsof = (v: { said?: string | null }): AsOf => (!v.said || v.said === "live" ? { live: true } : { time: v.said });
 const asofText = (a: AsOf) => (!a ? null : a.live ? "live" : a.date ? (day(a.date) ?? a.date).replace(/^\w{3}\s/, "") : a.time ? a.time : null);
 
 function Cell({ label, tag, value, cls, sub, why, onClick, asof, wide }: { label: string; tag?: "heuristic" | "validated"; value: ReactNode; cls?: string; sub?: ReactNode; why: string; onClick?: () => void; asof?: AsOf; wide?: boolean }) {
@@ -68,7 +70,7 @@ export function Readings() {
     <div className="ctx">
       <Cell wide label="Today" value={d?.verdict?.label} why={dc.err ?? "decision not built yet"} cls={d ? CLS[d.verdict?.tone ?? "n"] : undefined}
         sub={d ? todaySub(d) : undefined} onClick={() => go("today", "check")}
-        asof={V ? (V.src === "live" ? { live: true } : { date: V.asof }) : null} />
+        asof={V ? (V.src === "live" ? volAsof(V) : { date: V.asof }) : null} />
       <Cell label="Regime" tag="heuristic" value={b?.label} why={reg.err ?? "no SPY/QQQ/IWM bars yet"}
         cls={b ? ({ green: "up", red: "dn", amber: "wa" } as Record<string, string>)[b.tone] : undefined}
         sub={b ? `${b.points >= 0 ? "+" : ""}${b.points} pts · ${b.lean.split(":")[0]}` : undefined} asof={b ? { date: ra?.banner, behind: ra?.behind?.banner } : null}
@@ -86,7 +88,7 @@ export function Readings() {
         cls={band ? CLS[bandTone(band.band)] : undefined}
         sub={V?.vix != null ? `VIX ${num(V.vix, 2)} / ${num(V.vix3m, 2)}${band?.label ? ` · ${band.label}` : ""}` : band?.label}
         onClick={() => go("market", "vol")}
-        asof={V?.src ? (V.src === "live" ? { live: true } : { date: V.asof, behind: va?.behind?.vol }) : r ? (va?.vol_live ? { live: true } : { date: va?.vol ?? r.date, behind: va?.behind?.vol }) : null} />
+        asof={V?.src ? (V.src === "live" ? volAsof(V) : { date: V.asof, behind: va?.behind?.vol }) : r ? (va?.vol_live ? { live: true } : { date: va?.vol ?? r.date, behind: va?.behind?.vol }) : null} />
       <Cell label="Event risk" why={hd.err ?? "heads-up not fetched yet"} value={ev ? ev.level.charAt(0).toUpperCase() + ev.level.slice(1) : null}
         cls={ev ? ({ red: "dn", amber: "wa", green: "up" } as Record<string, string>)[ev.level] : undefined}
         sub={[ev?.why?.[0], r?.events_feed?.note].filter(Boolean).join("\n") || undefined} onClick={() => go("today", "brief")} asof={h?.ts ? etRead(h.ts) : null} />

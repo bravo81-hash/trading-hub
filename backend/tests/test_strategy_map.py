@@ -82,7 +82,7 @@ def test_index_map_reads_the_gates_and_the_trail(monkeypatch, calendars_on):
     fams = {f["family"]: f for f in m["families"]}
     # every index structure is on the map now (7 Dec 2026): nothing left in an "untested" row
     assert set(fams) == {"a14", "f49", "put_bwb", "fly", "put_cal", "call_cal"} and m["untested"] == []
-    assert fams["a14"]["fits"] is True and fams["f49"]["fits"] is True and fams["a14"]["zone"]["y_basis"] == "rule"
+    assert fams["a14"]["fits"] is True and fams["f49"]["state"] == "watch" and fams["a14"]["zone"]["y_basis"] == "rule"
     assert fams["put_cal"]["zone"]["y_basis"] == "heuristic" and fams["put_cal"]["placement"] == "rule + heuristic"
     # this fake store has no SPX history: FLY's conditions and verdict are missing, never a pass
     assert m["fly_missing"] and all(fams[k]["state"] == "missing" and fams[k]["fits"] is None for k in FLY_KEYS)
@@ -99,9 +99,9 @@ def test_index_map_leaves_the_paused_calendars_out(monkeypatch):
 def test_index_map_front_stress_dims_a14_only(monkeypatch):
     _patch(monkeypatch, {"VIX": [16.0] * 5, "VIX3M": [19.0] * 5, "VIX9D": [17.0] * 5})
     fams = _fams()
-    assert fams["a14"]["fits"] is False and fams["f49"]["fits"] is True
+    assert fams["a14"]["fits"] is False
     # VIX9D/VIX above 1.0 is the leg-based heuristic: a caution on F49, never a fail
-    assert fams["f49"]["caution"] is True and fams["f49"]["state"] == "fit"
+    assert fams["f49"]["caution"] is True and fams["f49"]["state"] == "watch"
 
 
 def test_index_map_missing_is_missing_not_a_pass(monkeypatch):

@@ -16,6 +16,8 @@ from trading_hub.app import app
 from trading_hub.core import clock
 from trading_hub.index import a14, board
 from trading_hub.market.store import Store
+from trading_hub.risk import inputs
+from trading_hub.session import check
 from trading_hub.system import dataline, sources, update
 
 ET = clock.ET
@@ -121,16 +123,135 @@ def test_the_line_gives_each_thing_its_own_time(tws):
     assert got["pnl"]["state"] == "failed" and got["pnl"]["why"] == "TWS said no"
 
 
+def test_an_export_behind_ibkr_is_named_in_the_line_and_in_the_verdict(tws):
+    """29 Dec 2026: Go / no-go stopped every entry on 3 legs still open in ONE, while the line said everything was current (BUG-173)."""
+    st, at = state.get(), "2026-12-02T09:10:00-05:00"
+    try:
+        assert _rows()["one"]["state"] == "missing"
+        st.extras["positions"] = {"one": None, "one_error": "No ONE report found"}
+        assert _rows()["one"]["state"] == "failed" and _rows()["one"]["why"] == "No ONE report found"
+        st.extras["positions"] = {"one": {"file": "x.xlsx", "modified_at": at}}
+        assert _rows()["one"]["state"] == "missing"                      # read, not compared yet: never ok
+        st.extras["risk_inputs"] = {"trades": [], "behind": {}}
+        assert (_rows()["one"]["state"], _rows()["one"]["at"]) == ("ok", at)
+        # BUG-182: the time beside a comparison is that of the report it was made from
+        early = (datetime.fromisoformat(at) - _min(30)).isoformat()
+        st.extras["risk_inputs"] = {"trades": [], "behind": {}, "one_at": early}
+        got = _rows()["one"]
+        assert (got["state"], got["at"]) == ("missing", early) and got["why"].startswith("a newer report is saved")
+        st.extras["risk_inputs"] = {"trades": [], "behind": {"MGN": {"gone": 3}}}
+        got = _rows()["one"]
+        assert got["state"] == "old" and got["why"] == "MGN: IBKR shows none of 3 option legs in it, and no fill that closed them. The positions may not have been read in full"
+        # C28: what he traded today is for after the close, so in the session the row stays green and says so
+        todo = [{"account": "MGN", "what": "closed", "name": "A14 Jan", "today": True, "guess": False}, {"account": "SMSF", "what": "opened", "name": "RUT", "today": True, "guess": False}]
+        st.extras["risk_inputs"] = {"trades": [], "behind": {}, "record": todo}
+        got = _rows()["one"]
+        assert (got["state"], got["record"]) == ("ok", 2)
+        assert got["why"] == "MGN: closed A14 Jan; SMSF: opened RUT options. The hub already counts what IBKR holds"
+        after = _rows(NOW.replace(hour=17))["one"]
+        assert after["state"] == "old" and "Record it in ONE and export again" in after["why"]
+        st.extras["risk_inputs"]["record"] = [{**todo[0], "today": False}]      # yesterday's: he forgot it
+        assert _rows()["one"]["state"] == "old"
+    finally:
+        st.extras.pop("positions", None)
+        st.extras.pop("risk_inputs", None)
+    row = {"label": "MGN", "ibkr_gone": 3, "stress": {}, "over": False, "reason": "IBKR shows none of 3 option legs in the ONE report"}
+    lim = check.limits({"status": "ok", "accounts": [row]}, "MGN")
+    assert lim["state"] == "missing" and check.verdict([lim], "Full size")["why"].startswith("Not known yet: Limits room (IBKR's positions not read in full).")
+    guessed = check.limits({"status": "ok", "accounts": [{**row, "ibkr_gone": 0, "stress": {"guessed": 2, "limit": 5}}]}, "MGN")
+    assert check.verdict([guessed], "Full size")["why"].startswith("Not known yet: Limits room. ")
+
+
+def test_go_no_go_and_the_line_take_the_oldest_reading_from_the_same_rows(tws):
+    """The card said 12 min, the line 17: the card asked only when either index was last read (BUG-174)."""
+    st = state.get()
+    _chains(spx=NOW - _min(16), rut=NOW - _min(12))
+    st.fresh.ok("index_chain", now=NOW - _min(12))
+    for s in ("ibkr_positions", "risk_marks", "ibkr_risk"):
+        st.fresh.ok(s, now=NOW - _min(3))
+    c = check.connection({"connected": True, "mode": "live"}, st.fresh.all(NOW), True, dataline.readings(st, NOW))
+    assert c["asof"] == "Wed 14:44 ET, the oldest reading"
+    assert c["state"] == "warn" and "FLY quotes: not fetched yet" in c["sub"] and "SPX" not in c["sub"]      # BUG-182
+
+
+def test_the_line_says_which_quotes_are_being_read():
+    """Reading SPX marked RUT and FLY as "reading…" too, and Fresh data marked none (BUG-175)."""
+    async def go():
+        async with api._fetch("spx", "vix"):
+            return dataline.payload(state.get(), NOW)["reading"], api.fetching()
+    assert asyncio.run(go()) == (["spx", "vix"], True)
+    assert dataline.payload(state.get(), NOW)["reading"] is None
+
+    async def fails():
+        async with api._fetch("fly"):
+            raise RuntimeError
+    with pytest.raises(RuntimeError):
+        asyncio.run(fails())
+    assert api.reading() == [] and not api.fetching()
+
+
 def test_one_unreadable_source_does_not_take_the_line_down(monkeypatch):
     monkeypatch.setattr(dataline, "_ideas", lambda *a: 1 / 0)
     got = _rows()
-    assert got["ideas"]["state"] == "missing" and "ZeroDivisionError" in got["ideas"]["why"] and len(got) == 13
+    assert got["ideas"]["state"] == "missing" and "ZeroDivisionError" in got["ideas"]["why"] and len(got) == 14
 
 
 def test_vix_on_yesterdays_close_is_old_only_while_the_market_trades(monkeypatch):
     monkeypatch.setattr(board, "vol_now", lambda *a, **k: {"src": "close", "asof": "2026-12-01"})
     assert _rows()["vix"]["state"] == "old" and _rows()["vix"]["close"] == "2026-12-01"
     assert _rows(NOW.replace(hour=8))["vix"]["state"] == "ok"
+
+
+VOL = {"VIX": 21.3, "VIX3M": 22.9, "VIX9D": 19.8}
+
+
+@pytest.mark.parametrize(("kind", "read", "now", "said"), [
+    ("live", (14, 50), (15, 0), "live"),
+    ("live", (14, 0), (14, 45), "read 14:00 ET"),                   # it was live, but not any more
+    ("live", (15, 58), (16, 30), "read 15:58 ET"),                  # after the bell nothing is
+    ("frozen", (16, 10), (16, 30), "read 16:10 ET"),                # the day's last price stands
+    ("delayed", (14, 50), (15, 0), "read 14:50 ET, delayed"),
+    (None, (14, 50), (15, 0), "read 14:50 ET"),                     # not said is not live
+    ("frozen", (14, 50), (15, 0), None), ("delayed and frozen", (14, 50), (15, 0), None), ("close", (14, 50), (15, 0), None)])
+def test_vix_is_live_only_when_tws_says_so_and_a_stored_one_is_not_todays(monkeypatch, kind, read, now, said):
+    """BUG-172: any VIX read with the quotes was called live, and yesterday's close or a frozen price could pass as today's."""
+    monkeypatch.setattr(board, "_close_pair", lambda *a: (15.0, 20.0, "2026-12-01"))
+    at, t = NOW.replace(hour=read[0], minute=read[1]), NOW.replace(hour=now[0], minute=now[1])
+    blob = {"symbols": {}, "ts": at.isoformat(), "vol": VOL, "vol_kind": dict.fromkeys(VOL, kind)}
+    v = board.vol_now(None, blob, t)
+    assert (v["vix"], v["src"], v["said"]) == ((21.3, "live", said) if said else (15.0, "close", None))
+    row = dataline._vix(None, None, blob, t)
+    if said:
+        assert row["live"] is (said == "live")
+    else:
+        assert row["state"] == "old" and row["why"] == "TWS sent no live VIX, so the gates are on yesterday's close"
+
+
+def test_a_stored_vix9d_alone_leaves_the_other_two(monkeypatch):
+    monkeypatch.setattr(board, "_close_pair", lambda *a: (12.0, 15.0, "2026-12-01"))
+    blob = {"ts": NOW.isoformat(), "vol": VOL, "vol_kind": {"VIX": "live", "VIX3M": "live", "VIX9D": "close"}}
+    v = board.vol_now(None, blob, NOW)
+    assert v["vix"] == 21.3 and v["said"] == "live" and v["front_src"] == "close" and v["front"] == 0.8
+
+
+def _inputs(priced, n):
+    legs = [{"qty": 1, "strike": 100.0 + i, "right": "P", "expiry": "2027-02-19", "root": "SPY", "open_price": 1.0,
+             "mark": {"mid": 1.0 if i < priced else None, "iv": .2, "quote": "live" if i < priced else None}} for i in range(n)]
+    gone = {**legs[0], "mark": None, "gone": True}                  # IBKR no longer holds it: no price is expected
+    return {"source": "x", "trades": [{"id": "MGN:1", "trade_id": 1, "name": "t", "account": "MGN", "underlying": "SPY", "spot": 100.0, "legs": [*legs, gone, gone]}]}
+
+
+@pytest.mark.parametrize(("priced", "n", "state_"), [(1, 87, "failed"), (0, 1, "failed"), (44, 87, "ok"), (87, 87, "ok"), (0, 0, "ok")])
+def test_a_read_that_came_back_mostly_empty_is_not_ok(priced, n, state_):
+    """BUG-171: TWS had lost IBKR, 86 of 87 legs had no price and the line still said ok."""
+    st = state.get()
+    st.fresh.ok("risk_marks", now=NOW - _min(5))
+    data = _inputs(priced, n) if n else {"source": "x", "trades": []}
+    inputs.set_inputs(st, data)
+    row = _rows()["marks"]
+    assert row["state"] == state_
+    if state_ == "failed":
+        assert f"no price for {n - priced} of {n} option legs" in row["why"] and row["at"] == (NOW - _min(5)).isoformat()
 
 
 def test_the_route_answers():
@@ -291,10 +412,11 @@ def test_the_check_says_what_one_lot_does_to_the_limits_for_a_trade_and_a_bad_da
     book = {"trades": [trade], "margins": {"MGN": {"nav": 150_000.0, "rate": 1.5, "currency": "AUD"}}}
     monkeypatch.setattr(inputs, "current", lambda st: book)
     b = {**_body(_chains()), "max_loss": -2000.0}
-    assert _post(b, "check").json()["fits"] == []                          # none set, none being tried
+    first, = _post(b, "check").json()["fits"]                              # none set, none being tried: the risk budget is always there
+    assert first["key"] == "budget" and first["limit"] == 25 and first["base"][0] < 0 and first["lot"][0] < 0
     state.get().settings.setdefault("risk", {})["limits"] = {"trade": 3, "stress": 10}
     got = {x["key"]: x for x in _post(b, "check").json()["fits"]}
-    assert set(got) == {"trade", "stress"} and got["trade"]["limit"] == 3 and got["trade"]["trial"] is None
+    assert set(got) == {"budget", "trade", "stress"} and got["trade"]["limit"] == 3 and got["trade"]["trial"] is None
     assert -2.0 <= got["trade"]["lot"][0] < 0                              # never more than all it can lose: 2,000 of US$100,000
     assert got["stress"]["why"] is None and len(got["stress"]["base"]) == len(got["stress"]["lot"]) == 2
     trade["spot"] = None                                                   # an open trade without a price: not known, never room

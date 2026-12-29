@@ -18,22 +18,22 @@ const v = (at: string, label: string, say: string, needs: RowId[] = [], also?: s
 export const AREAS: Area[] = [
   { id: "today", label: "Today", key: "t", say: "The last hour as one list: check, act on open trades, enter, finish.", groups: [
     { id: "ready", label: "Ready?", views: [
-      v("today/data", "Fresh data", "Every reading the hub decides on, its age, and what refreshes it.", ["positions", "marks", "greeks", "spx", "rut", "vix", "fly", "closes", "verdict"]),
-      v("today/check", "Go / no-go", "Today's verdict, the checks behind it and the size each strategy is allowed.", ["positions", "marks", "greeks", ...QUOTES]),
-      v("today/brief", "Book and events", "Your book in one look, alerts, and the events of the next days.", ["positions", "marks", "greeks", "pnl", "closes", "verdict"], ["heads"]),
+      v("today/data", "Fresh data", "Every reading the hub decides on, its age, and what refreshes it.", ["positions", "one", "marks", "greeks", "spx", "rut", "vix", "fly", "closes", "verdict"]),
+      v("today/check", "Go / no-go", "Today's verdict, the checks behind it and the size each strategy is allowed.", ["positions", "one", "marks", "greeks", ...QUOTES]),
+      v("today/brief", "Book and events", "Your book in one look, alerts, and the events of the next days.", ["positions", "one", "marks", "greeks", "pnl", "closes", "verdict"], ["heads"]),
     ] },
-    { id: "trades", label: "Open trades", views: [v("today/trade", "Open trades", "The trades whose plan says act today, most urgent first.", TRADES)] },
+    { id: "trades", label: "Open trades", views: [v("today/trade", "Open trades", "The trades whose plan says act today, most urgent first.", ["one", ...TRADES])] },
     { id: "new", label: "New trades", views: [v("today/new", "New trades", "The best trade per strategy that passes the rules today.", QUOTES)] },
     { id: "finish", label: "Stage and finish", views: [
       v("today/stage", "Stage", "Tickets waiting for your confirm. Nothing transmits: you do that in TWS.", ["tws"]),
-      v("today/finish", "Finish", "What is still open, the day's log and the book before and after.", TRADES),
+      v("today/finish", "Finish", "What is still open, the day's log and the book before and after.", ["one", ...TRADES]),
     ] },
   ] },
   { id: "book", label: "Book", key: "b", say: "What you hold: each trade, its risk, limits and P&L.", groups: [
     { id: "trades", label: "Trades", views: [
       v("risk/manage", "Manage", "Every open trade: hold it, roll it or close it, with each strike and expiry priced.", TRADES, ["held"]),
       v("risk/calendar", "Trade plans", "Every open trade on one calendar: what to do today, what comes next and when to be out.", TRADES, ["held"]),
-      v("risk/graph", "Risk graphs", "One open trade at a time: its payoff today, on the way and at expiry.", TRADES),
+      v("risk/graph", "Risk graphs", "An open trade, or several on one ticker together: the payoff today, on the way and at expiry.", TRADES),
       v("risk/plans", "Exit plans", "Every open trade's target, stop and time exit, and what to do now.", TRADES),
       v("risk/exits", "Exit orders", "Which open trades have a closing order waiting in TWS, and what it would leave.", TRADES, ["held"]),
       v("risk/alerts", "My alerts", "Tell me when: your own conditions on a trade or a ticker, each with the change you planned.", TRADES),
@@ -56,7 +56,8 @@ export const AREAS: Area[] = [
       v("risk/stress", "Stress test", "The whole book at each market move and volatility change, and every past market day replayed on it.", TRADES, ["market"]),
     ] },
     { id: "limits", label: "Limits", views: [
-      v("risk/limits", "Limits", "How much room is left before a limit stops new trades.", ["positions", "marks", "greeks"]),
+      v("risk/limits", "Limits", "How much room is left under each limit. Going over one is a warning, never a stop.", ["positions", "one", "marks", "greeks"]),
+      v("risk/budget", "Risk budget", "What every strategy would lose if it all went badly at once, against one line per account.", ["positions", "one", "marks", "greeks"]),
       v("risk/capital", "Capital use", "Margin tied up per strategy and what it earns.", ["positions", "marks", "greeks"]),
     ] },
     { id: "pnl", label: "P&L", views: [
@@ -67,11 +68,11 @@ export const AREAS: Area[] = [
       v("stocks/held", "Exit plans", "Each stock you hold: its exit line and what to do.", ["positions", "held", "closes"]),
     ] },
     { id: "one", label: "ONE check", views: [
-      v("positions/recon", "Differences", "Where ONE and IBKR disagree. IBKR is right.", ["positions"]),
+      v("positions/recon", "Differences", "Where ONE and IBKR disagree. IBKR is right.", ["positions", "one"]),
       v("positions/held", "By ticker", "Everything held, grouped by name.", ["positions"]),
       v("positions/changes", "Changes today", "Today's fills to repeat in ONE.", ["positions"]),
       v("positions/import", "Import file", "Today's fills as a file ONE can read.", ["positions"]),
-      v("positions/naming", "Names", "Trade names in ONE that don't match their legs.", ["positions"]),
+      v("positions/naming", "Names", "Trade names in ONE that don't match their legs.", ["positions", "one"]),
       v("positions/cost", "Cost basis", "Why ONE and IBKR show a different open P&L.", ["positions"]),
       v("positions/legs", "IBKR legs", "Every leg as TWS reports it.", ["positions"]),
     ] },
@@ -96,6 +97,7 @@ export const AREAS: Area[] = [
       v("stocks/ideas", "Ideas", "Stocks that pass the rules, each with its best option structure.", ["ideas", "positions"], ["find"]),
       v("stocks/bounce", "Bounce", "Dips in SPY, QQQ and IWM: shares at the next open, or the stricter signal as a spread.", ["closes"], ["market"]),
       v("stocks/falling", "Falling market", "Three ways to do well when the market falls, and what each did in tests.", ["closes"], ["market", "macro"]),
+      v("stocks/trend", "Fund trend", "Six funds held only while they beat T-bills, decided once a month. A steadier side pocket, not a money-maker.", ["closes"], ["market", "macro"]),
       v("stocks/leaders", "Leaders", "The strongest big stocks, picked again once a month: the hub's hunt for multi-baggers."),
       v("stocks/screen", "Quick screen", "Trend, IV and setup of every name on your lists.", ["ideas"], ["find"]),
       v("stocks/scanner", "All scanned", "The full table behind Ideas.", ["ideas"], ["find"]),
@@ -195,7 +197,7 @@ export const KEYS: { key: string; at: string; label: string }[] = [
 const WAS: Record<string, string> = {
   "strategy/how": "playbooks study desk page html app visual lab video", "strategy/compare": "desk compare timing", "strategy/fit": "strategy map router", "strategy/out": "rejected lizard condor 111 112", "model/trade": "what if scenario compare payoff risk profile", "model/find": "optionstrat optimizer target price expect find a trade",
   "today/check": "session check verdict", "today/brief": "session brief desk heads-up", "today/trade": "session manage", "today/new": "session enter", "today/finish": "session wrap",
-  "risk/graph": "risk & p&l", "risk/exposure": "beta weighted delta net long short futures spy protect insurance trigger", "stocks/falling": "bear short side put spread managed futures dbmf kmlm cta crash", "risk/today": "risk & p&l", "stocks/held": "held & rolls", "risk/manage": "held & rolls roll monitor strike expiry breakeven", "market/spy": "readiness size", "index/detail": "a14 f49 fly", "positions/recon": "positions reconciliation",
+  "risk/graph": "risk & p&l", "risk/exposure": "beta weighted delta net long short futures spy protect insurance trigger", "stocks/trend": "six fund monthly rotation momentum diversifier etf treasuries gold commodities gemini", "risk/budget": "total risk all strategies together sizing heat", "stocks/falling": "bear short side put spread managed futures dbmf kmlm cta crash", "risk/today": "risk & p&l", "stocks/held": "held & rolls", "risk/manage": "held & rolls roll monitor strike expiry breakeven", "market/spy": "readiness size", "index/detail": "a14 f49 fly", "positions/recon": "positions reconciliation",
 };
 
 /** Search the menu by name, area, description or old name: every word typed has to appear somewhere. */

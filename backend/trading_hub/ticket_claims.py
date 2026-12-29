@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 from datetime import datetime
 
+from trading_hub import hedge_ticket
 from trading_hub.core import clock
 
 GONE = ("cancelled", "dropped", "part_off", "ended")   # what is left of this order will never trade. "ended": a standing order TWS no longer lists
@@ -55,8 +56,9 @@ def on_the_way(con, account: str, since=None, skip: int | None = None, new: bool
     """[{id, status, closing, rolling, source, symbol, strategy, cost, legs: [{qty, right, strike, expiry, tradingClass, order, left}]}]: every other ticket
     of this account that is or can still become an order. A day order ends with its day, so only today's staged tickets count, a
     standing one (GTC) until it filled or is gone, and of a failed one only the combos that reached TWS. `new`: also count tickets not confirmed yet. `cost`: US$ those
-    contracts cost at the ticket's own limits (a credit is negative). A roll is two rows with its number, both `rolling`: what it
-    closes, and what it opens with the held legs it lets go in `freed`."""
+    contracts cost at the ticket's own limits (a credit is negative; nothing for a future). A roll is two rows with its number, both `rolling`: what it
+    closes, and what it opens with the held legs it lets go in `freed`. `orders`: [(its legs, its cost)] of a ticket that is
+    no close or roll, one for each combo, as each is an order of its own. `px`: the limit of a hedge's future or share."""
     day, since_t = clock.us_date(now).isoformat(), _time(since) if since else None
     rows = con.execute("SELECT id, status, closing, source, symbol, strategy, quantity, combos, staged, result, tif FROM stage_tickets WHERE account=? AND id IS NOT ? "
                        "AND (status IN ('new', 'confirmed', 'staging') OR (status IN ('staged', 'failed') AND (staged >= ? OR tif='GTC'))) ORDER BY id", (account, skip, day))
@@ -69,13 +71,18 @@ def on_the_way(con, account: str, since=None, skip: int | None = None, new: bool
             continue
         if r["status"] == "failed":
             combos = combos[:int(res["staged"]) if res.get("staged") is not None else len(res.get("orders") or [])]
-        lots, legs, cost = int(r["quantity"]), [], 0.0
+        lots, legs, cost, orders = int(r["quantity"]), [], 0.0, []
         for k, c in enumerate(combos):
             size = _lots(res, k, lots)
             part = _part(res, k, c, size, since_t, r["staged"])
-            cost += 100 * size * float(c["limit"]) * min(lg["left"] / (abs(int(lg["qty"])) * size) for lg in part)
-            legs += [lg for lg in part if lg["left"] > 0]
+            per = 100 if r["source"] != "hedge" else hedge_ticket.PLAIN[r["symbol"]].mult if c["legs"][0]["sec"] == "STK" else 0      # a future is a deposit, not a price paid
+            paid = per * size * float(c["limit"]) * min(lg["left"] / (abs(int(lg["qty"])) * size) for lg in part)
+            some = [lg for lg in part if lg["left"] > 0]
+            cost, legs = cost + paid, legs + some
+            orders += [(some, paid)] if some else []
         base = {k: r[k] for k in ("id", "status", "source", "symbol", "strategy")} | {"standing": r["tif"] == "GTC"}
+        if r["source"] == "hedge" and combos:
+            base["px"] = abs(float(combos[0]["limit"]))
         off = [lg for lg in legs if lg.get("off")]
         if off:
             out.append({**base, "closing": True, "rolling": True, "cost": 0.0, "legs": off})
@@ -83,7 +90,7 @@ def on_the_way(con, account: str, since=None, skip: int | None = None, new: bool
             if legs:
                 out.append({**base, "closing": False, "rolling": True, "cost": cost, "legs": legs, "freed": [{**lg, "qty": -lg["qty"]} for lg in off]})
         elif legs:
-            out.append({**base, "closing": bool(r["closing"]), "rolling": False, "cost": cost, "legs": legs})
+            out.append({**base, "closing": bool(r["closing"]), "rolling": False, "cost": cost, "legs": legs, "orders": orders})
     return out
 
 

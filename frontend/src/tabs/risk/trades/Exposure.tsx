@@ -1,22 +1,24 @@
 // C19 exposure and hedge (25 Dec 2026): how long or short the book is as the S&P moves, and what ES, MES, SPY (or in the SMSF a put or SH) would
-// do about it. The figures come from the stress test's own model. The order is text to type in TWS: nothing is staged from here.
+// do about it. The figures come from the stress test's own model. The order can go to Stage from here (C27) or be typed in TWS.
 import type * as echarts from "echarts";
 import { useMemo, useState } from "react";
 import { Chart } from "../../../ui/Chart";
 import { postJSON } from "../../../ui/api";
 import { Info, ITabs, Panel, Pill, Tag, Tile } from "../../../ui/components";
-import { day, num, pct, pnl0, signClass } from "../../../ui/fmt";
+import { day, num, pct, pnl0, signClass, usdShort } from "../../../ui/fmt";
 import { goWith } from "../../../ui/route";
 import { useHub } from "../../../shell/context";
 import { AlertEditor } from "../../alerts/Editor";
 import { Head, State, tok } from "./common";
 import { useRisk, type Meta } from "./data";
 import { book, byName, checks, cover, follows, inView, needs, order, placeOf, sizeFor, TOOL, toolsFor, unit, withHedge, type Exposure, type Tool } from "./hedge";
+import { HedgeButton } from "./HedgeToStage";
+import { askTool } from "./hedgeStage";
 import { navOf, signed } from "./stressSum";
 import { zeroLine } from "./TradeGraph";
 
 const FULL = { flex: "1 1 0", height: "auto", minHeight: 0 } as const;
-export const usd = (v: number) => { const a = Math.abs(v); return `$${a >= 1e6 ? `${(a / 1e6).toFixed(2)}M` : a >= 1000 ? `${(a / 1000).toFixed(a >= 10000 ? 0 : 1)}k` : a.toFixed(0)}`; };
+export const usd = usdShort;
 const axis = (v: number) => (v < 0 ? "−" : "") + usd(v), side = (v: number) => (Math.abs(v) < 1 ? "flat" : v > 0 ? "long" : "short");
 const HOW = "What the book acts like: US$ of the S&P 500 that would gain or lose the same on a small move. Every option is repriced at each step with the volatility change measured for that move, the same model as the Stress test. "
   + "This is the price move alone, with volatility standing still from that point; in the Profit or loss graph volatility keeps moving, so short options lose a little faster there than this says. "
@@ -44,13 +46,16 @@ export default function ExposureView() {
   const warn = checks(d, account, t, n, long), stop = !!warn[0]?.stop;
   const need = u && n ? needs(d, t, u, n, long) : 0, today = (d.as_of ?? new Date().toISOString()).slice(0, 10);
 
-  const chart = (rows: number[], hedged: number[], k: number): echarts.EChartsOption => {
+  const late = b.later && after.later ? { book: b.later, hedged: after.later, say: `in ${d.later_days} days` } : null;
+  const chart = (rows: number[], hedged: number[], k: number, later: typeof late = null): echarts.EChartsOption => {
     const xy = (ys: number[]) => d.moves.map((m, i) => [m, ys[i] * k]);
-    return { animation: false, grid: { left: 54, right: 14, top: 24, bottom: 22 }, legend: { top: 0, right: 0, itemHeight: 8 }, tooltip: { trigger: "axis", valueFormatter: (v) => (k === 1 ? pnl0(v as number) ?? "—" : `${side(v as number)} ${usd(v as number)}`) },
+    return { animation: false, grid: { left: 54, right: 14, top: 24, bottom: 22 }, legend: { type: "scroll", top: 0, right: 0, itemHeight: 8, itemGap: 10 }, tooltip: { trigger: "axis", valueFormatter: (v) => (k === 1 ? pnl0(v as number) ?? "—" : `${side(v as number)} ${usd(v as number)}`) },
       xAxis: { type: "value", min: d.moves[0], max: d.moves[d.moves.length - 1], axisLabel: { formatter: (v: number) => signed(v, "%") } }, yAxis: { type: "value", axisLabel: { formatter: axis }, splitNumber: 4 },
       series: [{ name: "Book now", type: "line", data: xy(rows), itemStyle: { color: tok("--blue") }, lineStyle: { width: 2.4, color: tok("--blue") }, areaStyle: { color: tok("--blue"), opacity: n ? 0.06 : 0.14 },
         markLine: { symbol: "none", silent: true, animation: false, data: [{ yAxis: 0, ...zeroLine() }, { xAxis: at, label: { show: false }, lineStyle: { color: tok("--amber"), type: "dotted" as const } }] } },
-        ...(n && !stop ? [{ name: "With the hedge", type: "line" as const, data: xy(hedged), itemStyle: { color: tok("--green") }, lineStyle: { width: 2.6, color: tok("--green") }, areaStyle: { color: tok("--green"), opacity: 0.12 } }] : [])] };
+        ...(n && !stop ? [{ name: "With the hedge", type: "line" as const, data: xy(hedged), itemStyle: { color: tok("--green") }, lineStyle: { width: 2.6, color: tok("--green") }, areaStyle: { color: tok("--green"), opacity: 0.12 } }] : []),
+        ...(later ? [{ name: `Book ${later.say}`, type: "line" as const, data: xy(later.book), itemStyle: { color: tok("--blue") }, lineStyle: { width: 1.5, color: tok("--blue"), type: "dashed" as const } }] : []),
+        ...(later && n && !stop ? [{ name: `With it ${later.say}`, type: "line" as const, data: xy(later.hedged), itemStyle: { color: tok("--green") }, lineStyle: { width: 1.6, color: tok("--green"), type: "dashed" as const } }] : [])] };
   };
   const names = byName(items, now, window.innerHeight < 720 ? 7 : 8), top = Math.max(1, ...names.map((r) => Math.abs(r.v)));
   return (
@@ -58,22 +63,23 @@ export default function ExposureView() {
       <div className="tiles compact">{tile(0, "The book now acts")}{tile(-5, "After S&P −5%")}{tile(-10, "After S&P −10%")}{tile(5, "After S&P +5%")}
         <Tile label="S&P −10% with this hedge" value={stop ? "—" : pnl0(after.pnl[J(-10)])} valueClass={stop ? "" : signClass(after.pnl[J(-10)])} sub={stop ? "part of the book has no price" : n ? `without it ${pnl0(b.pnl[J(-10)])}` : "no hedge picked"} /></div>
       <Panel className="hx-c" title="How long you are as the S&P moves" info={HOW} right={<Pill tone="n">price move only</Pill>}><Chart option={chart(b.slope, after.slope, 100)} style={FULL} /></Panel>
-      <Panel className="hx-c" title="Profit or loss" info="The change from now if the S&P moves this far at once, volatility moving along as it usually does. The hedge is in the green line." right={<Head m={data} />}><Chart option={chart(b.pnl, after.pnl, 1)} style={FULL} /></Panel>
+      <Panel className="hx-c" title="Risk graph" info="Profit or loss from now if the S&P moves this far, volatility moving along as it usually does. Solid lines: today. Dashed: a month from now, so with the time your options earn and the hedge costs. Blue is the book, green the book with the hedge." right={<Head m={data} />}><Chart option={chart(b.pnl, after.pnl, 1, late)} style={FULL} /></Panel>
 
-      <Panel className="hx-b" title={`Hedge in ${place?.id ?? "—"}`} info="Works out the size only. Nothing is staged or sent: type the order in TWS yourself." right={account === "All" ? <span title={`Sized for every account together and held in ${place?.id}. Its gain lands there: it can't be moved into the SMSF. Pick an account in the top bar to hedge that one alone.`}><Pill tone="a">for all accounts</Pill></span> : undefined}>
+      <Panel className="hx-b" title={`Hedge in ${place?.id ?? "—"}`} info="Works out the size. Send to Stage looks up the live price and makes a ticket you confirm there; or type the order in TWS yourself." right={account === "All" ? <span title={`Sized for every account together and held in ${place?.id}. Its gain lands there: it can't be moved into the SMSF. Pick an account in the top bar to hedge that one alone.`}><Pill tone="a">for all accounts</Pill></span> : undefined}>
         <ITabs items={tools.map((x) => ({ id: x, label: <span title={TOOL[x].tip}>{TOOL[x].label}</span> }))} value={t} onChange={(x) => { setTool(x); setTyped(null); }} />
         {u ? <>
           <div className="hx-r"><span>Balance it at</span><ITabs items={[0, -5, -10].map((m) => ({ id: String(m), label: m ? `S&P ${signed(m, "%")}` : "Now" }))} value={String(at)} onChange={(m) => pick(Number(m), share)} /></div>
           <div className="hx-r"><span>Take away</span><ITabs items={[0, 0.25, 0.5, 0.75, 1].map((s) => ({ id: String(s), label: s ? pct(100 * s, false, 0) : "None" }))} value={typed?.key === key ? "" : String(share)} onChange={(s) => pick(at, Number(s))} /></div>
-          <div className="hx-n"><b className="num">{num(n)}</b><span>{n === 1 ? TOOL[t].one : TOOL[t].many}</span>
-            <input type="range" min={0} max={most} step={1} value={n} aria-label="Size of the hedge" onChange={(e) => setTyped({ n: Number(e.target.value), key })} /></div>
+          <div className="hx-n"><b className="num">{stop ? "—" : num(n)}</b><span>{n === 1 ? TOOL[t].one : TOOL[t].many}</span>
+            <input type="range" min={0} max={most} step={1} value={n} aria-label="Size of the hedge" disabled={stop} onChange={(e) => setTyped({ n: Number(e.target.value), key })} /></div>
           <div className="hx-v">{[0, -5, -10].map((m) => { const c = cover(b.slope[J(m)], u, n, J(m)); return <div key={m} title={c == null ? "Hardly any exposure there to take away" : `Of the exposure at that point, the hedge takes away ${pct(100 * c, false, 0)}`}>
             <span>{m ? signed(m, "%") : "Now"}</span><i><u style={{ width: `${Math.min(100, Math.max(0, 100 * (c ?? 0)))}%`, background: `var(${c != null && c > 1.1 ? "--red" : "--green"})` }} /></i><b className="num">{c == null ? "—" : pct(100 * c, false, 0)}</b></div>; })}</div>
           <dl className="hx-f num"><dt>{t === "PUT" ? "Costs about" : "Worth"}</dt><dd>{usd(n * u.value)}{t === "PUT" && d.put ? ` · ${num(d.put.strike)} put, ${day(d.put.expiry)}` : ""}</dd>
             <dt title={t === "MES" || t === "ES" ? `About ${usd(d.margin.MES)} per MES overnight, ${d.margin.asof}. TWS's order preview has today's figure.` : undefined}>{t === "PUT" || t === "SH" || !long ? "Money it takes" : "Margin, about"}</dt><dd className={place?.excess != null && need > place.excess ? "dn" : ""}>{usd(need)}{place?.excess != null ? ` of ${usd(place.excess)} spare` : ""}</dd>
             <dt>If the S&P gains 5%</dt><dd className={signClass(n * u.pnl[J(5)])}>{pnl0(n * u.pnl[J(5)])}</dd></dl>
           {warn.length > 0 && <p className={`hx-q ${warn[0].stop ? "dn" : "am"}`} title={warn.map((w) => (w.more ? `${w.text}\n${w.more}` : w.text)).join("\n\n")}>{warn[0].text}.{warn.length > 1 ? ` +${warn.length - 1} more` : ""}</p>}
-          {warn[0]?.stop ? <p className="muted">No order shown until every holding has a price: refresh the option prices.</p> : n > 0 ? <pre className="tws" title="Copy this into TWS. The hub doesn't send it.">{order(d, t, n, long, today)}</pre> : <p className="muted">Pick a size to see the order.</p>}
+          {warn[0]?.stop ? <p className="muted">No order shown until every holding has a price: refresh the option prices.</p> : n > 0 ? <pre className="tws" title="The order in words, to copy into TWS if you would rather type it">{order(d, t, n, long, today)}</pre> : <p className="muted">Pick a size to see the order.</p>}
+          {!stop && n > 0 && place && <div><HedgeButton ask={askTool(d, t, n, long)} account={place.id} /></div>}
         </> : <p className="muted">Can't price this one: {t === "PUT" ? d.put_why : "no S&P price yet"}.</p>}
         {place?.smsf && <p className="note" title="IBKR Australia: SMSF accounts are cash accounts and may not sell securities short. Its page doesn't say if one may hold futures, so the hub doesn't offer them.">SMSF: nothing sold short, so no short SPY. Futures: ask IBKR first.</p>}
       </Panel>

@@ -7,7 +7,7 @@ The setup (daily bars, decided in the last hour on the forming bar):
 - Bollinger %B (20 days, 2 standard deviations) below 0.10;
 - RSI(2) below 10 and Stochastic %K(14, 3) below 20 ("strict", the rule to trade);
   "loose" (Gemini's variant) is %B below 0.10 and (RSI(2) below 15 or %K(5, 3) below 20): about twice the trades,
-  lower quality, shown for reference only.
+  lower quality. Only the research script reads it: the hub stopped showing it on 28 Dec 2026.
 Trade: buy a ~30 DTE call debit spread (long the at-the-money call, short the 0.25-delta call). Exit on the first close
 with RSI(2) above 70, or after 10 trading days. No stop: the debit is the most you can lose. One trade per ETF; when
 two or three fire together they are one market bet, so they share one trade's risk.
@@ -42,7 +42,8 @@ EVIDENCE = (
     "alone: 143 trades, 83% winners, +1.1% a trade in about 4 days (any uptrend day held 4 days: +0.15%, 57%). The 30 DTE "
     "call debit spread, priced with Black-Scholes from each ETF's vol index (VIX/VXN/RVX x 0.9 plus a skew) with "
     "half-spread and commission costs: 140 trades, 76% winners, +14% a trade on the debit, profit factor 2.85 (2003-13 "
-    "3.19, 2014-26 2.59, 2022-26 2.02). Without the 50-day filter: 169 trades, PF 2.21. About 6 trades a year, so it adds "
+    "3.19, 2014-26 2.59, 2022-26 2.02). Those bars are not adjusted for dividends; adjusted, 2022-26 falls to about 1.4. "
+    "Without the 50-day filter: 169 trades, PF 2.21. About 6 trades a year, so it adds "
     "little to NAV: 3% risk a trade with clusters sharing one budget made +1.6% a year with a -7% worst drawdown. Model "
     "prices, not recorded quotes: paper-trade first. research/bounce_bt, docs/research/BOUNCE.md."
 )
@@ -193,7 +194,6 @@ def ticker_view(ticker: str, df: pd.DataFrame | None, iv: tuple[float, str] | No
     ind = indicators(df, R)
     ent = entries(ind, "strict", R)
     trades, state = walk(ind, ent, R)
-    loose_today = bool(entries(ind, "loose", R).iat[-1])
     last = ind.iloc[-1]
     as_of = pd.Timestamp(ind.index[-1]).date()
     behind = clock.sessions_behind(as_of)
@@ -238,7 +238,7 @@ def ticker_view(ticker: str, df: pd.DataFrame | None, iv: tuple[float, str] | No
              "entries": [_date(t["entry"]) for t in trades if t["entry"] >= tail.index[0]],
              "exits": [_date(t["exit"]) for t in done if t["exit"] >= tail.index[0]]}
     return {"ticker": ticker, "status": "ok", "as_of": as_of.isoformat(), "sessions_behind": behind, "live_bar": live,
-            "tests": tests, "setup_today": bool(ent.iat[-1]), "loose_today": loose_today, "state": st, "action": action,
+            "tests": tests, "setup_today": bool(ent.iat[-1]), "state": st, "action": action,
             "plan": plan, "iv_missing": iv_bad or (None if iv else "No IV for this ETF yet (Yahoo IV sweep or vol index): no prices"),
             "history": hist, "stats": stats, "chart": chart}
 

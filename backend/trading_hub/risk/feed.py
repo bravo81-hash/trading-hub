@@ -8,14 +8,17 @@ Account IDs stop here: trades and margins are keyed by alias.
 """
 from __future__ import annotations
 
+import math
+import os
 import re
-from datetime import datetime, time
+from datetime import datetime, time, timedelta, timezone
 from typing import Any
 
 from trading_hub.core import clock
 from trading_hub.positions import one_reader
 from trading_hub.positions.reconcile import resolve_one_account
 
+from . import live_book
 from .model import MID_SRC, ok
 
 STRATS = [  # from: OD desk/trades.py:13 (label, patterns matched against group + name, upper-case)
@@ -46,9 +49,7 @@ def ibkr_marks(positions, greeks: dict, pnl: dict, alias) -> list[dict]:
             continue
         g = greeks.get(c.conId) or {}
         mult = float(c.multiplier or 100) or 100.0
-        mid, src = market_mid(g.get("bid"), g.get("ask")), MID_SRC
-        if not ok(mid):  # no two-sided quote: IB's model price, labelled as one
-            mid, src = g.get("opt_price"), ("prior close" if g.get("greeks_source") == "prior_close_estimate" else "IB model")
+        mid, src = price_of(g)
         quote = _quote(g) if ok(mid) else None
         if not ok(mid):
             mv = (pnl.get((p.account, c.conId)) or {}).get("market_value")
@@ -63,6 +64,14 @@ def ibkr_marks(positions, greeks: dict, pnl: dict, alias) -> list[dict]:
                     "iv": g.get("iv") if ok(g.get("iv")) and g.get("greeks_source") == "ib" else None,
                     "spot": g.get("und_price") if ok(g.get("und_price")) and g["und_price"] > 0 else None})
     return out
+
+
+def price_of(g: dict) -> tuple[float | None, str]:
+    """(an option's price, where it came from): halfway bid and ask, else IB's model price, labelled as one."""
+    mid = market_mid(g.get("bid"), g.get("ask"))
+    if ok(mid):
+        return mid, MID_SRC
+    return g.get("opt_price"), "prior close" if g.get("greeks_source") == "prior_close_estimate" else "IB model"
 
 
 INDEX_FUTURES = {"ES": "SPX", "MES": "SPX", "RTY": "RUT", "M2K": "RUT"}   # priced at their index: the future sits within about 1% of it
@@ -88,6 +97,12 @@ def holdings(rows: list[dict], spots: dict) -> tuple[list[dict], list[dict]]:
         name = f"{r['qty']:+,.0f} {r['symbol']} {'futures' if fut else 'shares'}".replace("-", "−")
         px = r["px"] if ok(r["px"]) else spots.get(u)
         other = "a future the hub can't tie to SPX or RUT" if fut and r["symbol"] not in INDEX_FUTURES else f"priced in {r['currency']}" if r["currency"] != "USD" else None
+        if r["kind"] not in ("STK", "FUT"):
+            # an option on an index future moves with the S&P, so without it a hedge size would be wrong; a bond doesn't
+            what = {"FOP": "options on futures", "BOND": "bonds", "FUND": "fund units"}.get(r["kind"], r["kind"])
+            out.append({"id": f"held:{r['account']}:{r['symbol']}:{r['kind']}", "name": f"{r['qty']:+,.0f} {r['symbol']} {what}".replace("-", "−"), "account": r["account"],
+                        "why": f"the hub doesn't price {what}", "size": r["kind"] == "FOP" and r["symbol"] in INDEX_FUTURES})
+            continue
         why = other or (None if ok(px) and px > 0 else "no price")
         if why:
             out.append({"id": f"held:{r['account']}:{r['symbol']}", "name": name, "account": r["account"], "why": why, "size": not other})      # size: it belongs in the S&P figures and is missing from them
@@ -170,8 +185,9 @@ def _opened(raw: str | None, one_tz: str | None = None) -> str | None:
 
 def build(one_trades: list[dict], trade_rows: list[dict], marks: list[dict], account_map: dict,
           balances: dict, now: datetime, one_legs: list[dict] = (), usd_rates: dict | None = None,
-          one_tz: str | None = None) -> dict:
-    """The `risk.inputs` dict. ``balances`` is {alias: account_values row}; ``one_legs`` all ONE legs;
+          one_tz: str | None = None, fills: list[dict] = (), tickets: list[dict] = ()) -> dict:
+    """The `risk.inputs` dict. ONE's trades are first brought to what IBKR holds now (live_book.follow), so a trade he closed or
+    opened since the report counts as it is; `fills` are IBKR's, by alias, and `tickets` the hub's own, for a new trade's name. ``balances`` is {alias: account_values row}; ``one_legs`` all ONE legs;
     ``usd_rates`` {alias: account currency per US$} from IBKR (a non-USD account without one keeps no rate).
 
     `one_pnl` is the P&L already realised: commissions paid and closed legs. ONE's Summary Report doesn't break
@@ -194,12 +210,12 @@ def build(one_trades: list[dict], trade_rows: list[dict], marks: list[dict], acc
     for k, n in closed_tx.items():
         closed[k] = closed.get(k, 0) + n
     trades, unmapped, unmatched = [], set(), 0
-    behind: dict[str, dict] = {}            # {account: {gone: ONE legs IBKR no longer holds, left_out: IBKR contracts ONE has less or more of}}
-    in_one: dict[int, float] = {}
+    live = live_book.follow(one_trades, marks, list(fills), lambda a: resolve_one_account(a, account_map), now)
+    behind: dict[str, dict] = {a: {"gone": 0} for a in live["unsure"]}      # {account: {gone: ONE legs IBKR doesn't show, and no fill or full reading explains it}}
     # the same stock's price from any other option IBKR marked in this reading, for a trade whose own legs all have a value
     # but brought no stock price (BUG-77). A leg IBKR doesn't show leaves the trade unpriced, as before
     spot_of = {m["underlying"]: m["spot"] for m in sorted(marks, key=lambda m: m["quote"] == "live") if m["spot"] is not None and m.get("underlying")}
-    for t in one_trades:
+    for t in live["trades"]:
         alias = resolve_one_account(t["account"], account_map)
         if not alias:
             unmapped.add(t["account"])
@@ -210,16 +226,14 @@ def build(one_trades: list[dict], trade_rows: list[dict], marks: list[dict], acc
             m = _match(lg, alias, marks)
             if m is None:
                 unmatched += 1
-                behind.setdefault(alias, {"gone": 0, "left_out": 0})["gone"] += 1
-            else:
-                in_one[id(m)] = in_one.get(id(m), 0.0) + float(lg["qty"])
-                if m["spot"] is not None:
-                    spots.append(m["spot"])
+                if alias in live["unsure"]:
+                    behind[alias]["gone"] += 1
+            elif m["spot"] is not None:
+                spots.append(m["spot"])
             legs.append({"qty": lg["qty"], "strike": lg["strike"], "right": lg["right"],
                          "expiry": lg.get("expiry_listed") or lg["expiry"], "root": lg["tradingClass"],
                          "open_price": None if lg.get("open_price_missing") else lg.get("open_price"),
-                         "mark": {"mid": m["mid"], "iv": m["iv"], "quote": m.get("quote"),
-                                  **({"src": m["price_src"]} if m.get("price_src") else {})} if m else None, **({} if m else {"gone": True})})
+                         "mark": live_book.mark_of(m) if m else None, **({} if m else {"gone": True})})
         margin = head.get("margin")
         n_closed = closed.get((t["account"], t["trade_id"]), 0)
         real = realized.get((t["account"], t["trade_id"]))
@@ -227,8 +241,14 @@ def build(one_trades: list[dict], trade_rows: list[dict], marks: list[dict], acc
             # nothing closed yet: the P&L so far is the commissions paid, as in ONE's own figure
             comms = head.get("comms")
             if not ok(comms):
-                comms = sum(lg.get("comm") or 0.0 for lg in t["legs"])
+                comms = t["live"]["paid"] if t.get("live") else sum(lg.get("comm") or 0.0 for lg in t["legs"])
             real = -abs(comms or 0.0)
+        now_ = t.get("live")
+        if now_:        # changed since the report: what the closed part made, from its fills
+            n_closed += now_["closed"]
+            real = None if real is None or now_["unknown"] else real + now_["made"] - now_["comm"]
+            same = ok(margin) and margin > 0 and now_["kept"] is not None
+            margin = margin * now_["kept"] if same else _most({"legs": legs, "one_pnl": min(real or 0.0, 0.0), "realized_missing": real is None})      # BUG-177: another shape is another margin, and not known without what the closed part lost
         trades.append({"id": f"{alias}:{t['trade_id']}", "trade_id": t["trade_id"], "name": t["trade_name"],
                        "account": alias, "underlying": t["underlying"],
                        "strategy": _strategy(t["account"], t["trade_name"]),  # None: no card applies (counted below)
@@ -237,29 +257,63 @@ def build(one_trades: list[dict], trade_rows: list[dict], marks: list[dict], acc
                        "opened": _opened(head.get("open_date"), one_tz), "legs": legs,
                        "one_key": f"{t['account']}#{t['trade_id']}",  # the Review journal's key for this trade
                        "one_pnl": real,
-                       "realized_missing": bool(n_closed) and real is None, "closed_legs": n_closed})
-    extra: dict[tuple, dict] = {}
-    for m in marks:
-        more = float(m["qty"]) - in_one.get(id(m), 0.0)
-        if abs(more) > 1e-9:
-            _add_extra(extra, m, more, spot_of)
-            behind.setdefault(m["account"], {"gone": 0, "left_out": 0})["left_out"] += 1
+                       "realized_missing": bool(n_closed) and real is None, "closed_legs": n_closed,
+                       **({"changed": True, **({"shared": True} if now_["guess"] else {})} if now_ else {})})
+    extra, taken = [], {t["id"] for t in trades}
+    for g in live["new"]:
+        spot = next((x["mark"]["spot"] for x in g["legs"].values() if x["mark"]["spot"] is not None), None)
+        t = live_book.as_trade(g, spot if spot is not None else spot_of.get(g["underlying"]), taken, _ticket(g, tickets))
+        t["margin"] = _most(t)
+        (trades if g["seen"] else extra).append(t)      # opened since the report: a trade like any other. Older ones ONE never had: in the totals only
     margins = {a: {"nav": b.get("NetLiquidation"), "excess": b.get("ExcessLiquidity"),
                    "available": b.get("AvailableFunds"), "maint": b.get("MaintMarginReq"),
                    "currency": b.get("currency"), "rate": _rate(b.get("currency"), (usd_rates or {}).get(a))}
                for a, b in balances.items()}
-    return {"as_of": now.isoformat(), "source": "IBKR marks + ONE trades", "trades": trades, "extra": list(extra.values()), "margins": margins,
+    return {"as_of": now.isoformat(), "source": "IBKR marks + ONE trades", "trades": trades, "extra": extra, "margins": margins, "record": live["record"],
             "unmatched_legs": unmatched, "behind": behind, "unmapped_one_accounts": sorted(unmapped),
             "unclassified_trades": sum(1 for t in trades if t["strategy"] is None)}
 
 
-def _add_extra(extra: dict, m: dict, qty: float, spot_of: dict) -> None:
-    """A contract IBKR holds more or less of than the ONE report, as part of one "not in ONE" trade per account and ticker."""
-    a, u = m["account"], m["underlying"]
-    t = extra.setdefault((a, u), {"id": f"extra:{a}:{u}", "trade_id": None, "name": f"{u} options not in ONE", "account": a, "underlying": u, "strategy": None,
-                                  "spot": m["spot"] if m["spot"] is not None else spot_of.get(u), "margin": None, "opened": None, "legs": []})
-    t["legs"].append({"qty": qty, "strike": m["strike"], "right": m["right"], "expiry": m["expiry"], "root": m["tradingClass"], "open_price": m["mid"] if ok(m["mid"]) else 0.0,
-                      "mark": {"mid": m["mid"], "iv": m["iv"], "quote": m["quote"], **({"src": m["price_src"]} if m.get("price_src") else {})}})
+def _ticket(g: dict, tickets: list[dict]) -> dict | None:
+    """The hub's own ticket a new trade was sent with: the same account, contracts and proportions, in TWS within the day before the fill (its orders
+    are good for the day). It knows the strategy; IBKR doesn't. A ticket he cancelled, or one of last month's, names nothing (BUG-181)."""
+    if g["at"] is None:
+        return None
+    want = _shape({k: x["qty"] for (k, _up), x in g["legs"].items()})
+    for x in tickets:
+        if str(x.get("account") or "").upper() != g["account"].upper() or x.get("closing") or x.get("status") not in ("staging", "staged"):
+            continue
+        try:
+            if not timedelta(0) <= g["at"] - datetime.fromisoformat(x["created"]) <= timedelta(days=1):
+                continue
+            got: dict = {}
+            for lg in (lg for c in x["combos"] for lg in c["legs"] if lg.get("right") in ("C", "P")):
+                k = live_book.contract(g["account"], lg["tradingClass"], lg["right"], lg["strike"], lg["expiry"])
+                got[k] = got.get(k, 0.0) + lg["qty"]
+        except (KeyError, TypeError, ValueError):
+            continue
+        if _shape(got) == want:
+            from .badday import _card
+            return {"name": x.get("name"), "strategy": _card(x.get("strategy"))}
+    return None
+
+
+def _shape(legs: dict) -> dict:
+    """{contract: quantity} for one lot, so 3 lots of a ticket are still that ticket."""
+    legs = {k: q for k, q in legs.items() if q}
+    unit = min((abs(q) for q in legs.values()), default=1)
+    return {k: round(q / unit, 6) for k, q in legs.items()}
+
+
+def _most(t: dict) -> float | None:
+    """ONE's margin is the most a trade can lose. Until ONE has the trade as it is now the hub works that out, where one expiry and a floor make it a fact.
+    None otherwise: `badday` then goes by what it can lose, and the plan's % of margin is not known."""
+    from .limits import id_worst
+    from trading_hub.index import conflicts as clash
+    if len({clash.contract_day(lg["root"], str(lg["expiry"]).replace("-", "")) for lg in t["legs"]}) != 1:      # ONE and IBKR write, and for a monthly date, the same day differently
+        return None
+    w = id_worst(t)
+    return -w if w is not None and math.isfinite(w) and w < 0 else None
 
 
 def _rate(currency: str | None, ibkr: float | None) -> float | None:
@@ -279,16 +333,43 @@ def read_one(settings: dict, as_of) -> tuple[list[dict], list[dict], list[dict]]
     return one_reader.extract_one_trades(legs), rows, legs
 
 
+def one_saved(settings: dict) -> str | None:
+    """When the newest ONE report was saved, as the positions read writes it (`one.modified_at`)."""
+    from trading_hub.positions.service import config
+    path = one_reader.find_default_csv(config(settings)["one_export_dirs"])
+    try:
+        return datetime.fromtimestamp(os.path.getmtime(path), timezone.utc).isoformat() if path else None
+    except OSError:
+        return None
+
+
+def fills_of(st: Any) -> list[dict]:
+    """The fills of today and of the last days, by alias, as the positions read last saw them."""
+    res = st.extras.get("positions") or {}
+    return [*(res.get("_fills_earlier") or []), *(res.get("_fills_now") or res.get("fills_today") or [])]
+
+
+def _tickets(st: Any) -> list[dict]:
+    from trading_hub import tickets
+    try:
+        with st.lock:
+            return tickets.listing(st.con)
+    except Exception:  # noqa: BLE001  without them a new trade only lacks its strategy's name
+        return []
+
+
 def feed(st: Any, cycle: dict, now: datetime) -> dict | None:
     """Build and store the inputs from a risk cycle's private `_feed` part. None when ONE is missing."""
     from . import inputs
     raw = cycle.get("_feed")
+    saved = one_saved(st.settings) if raw else None      # before it is read: a report saved in between is then the newer one, never taken for this one
     one = read_one(st.settings, clock.us_date(now)) if raw else None
     if not one:
         return None
     from trading_hub.positions.service import config
     data = build(one[0], one[1], raw["marks"], config(st.settings)["account_map"], raw["balances"], now, one[2],
-                 raw.get("usd_rates"), config(st.settings)["flex_timezone"])
+                 raw.get("usd_rates"), config(st.settings)["flex_timezone"], fills_of(st), _tickets(st))
+    data["one_at"] = saved
     closes = index_closes(st, {t["underlying"] for t in data["trades"]} | {"SPX", "VIX", "VIX3M"}, now)
     # VIX/VIX3M at the last close, for the cards' term-structure rules (both closes from the same session, else missing)
     v, v3 = closes.get("VIX") or {}, closes.get("VIX3M") or {}
@@ -309,7 +390,8 @@ def feed(st: Any, cycle: dict, now: datetime) -> dict | None:
     spots = {t["underlying"]: t["spot"] for t in [*data["trades"], *data["extra"]] if ok(t["spot"])}
     data["held"], data["held_out"] = holdings(raw.get("held") or [], {**{s: c["price"] for s, c in closes.items() if ok(c.get("price"))}, **spots, **({"SPX": data["spx"]} if ok(data["spx"]) else {})})
     # sticky-moneyness gaps slide each leg along C4's latest recorded smile; without one the gap view says so
-    data["smiles"] = recorded_smiles(st, {t["underlying"] for t in data["trades"]})
+    data["smiles"] = recorded_smiles(st, {t["underlying"] for t in data["trades"]} | {"SPX"})     # SPX always: the hedges are priced from it, held or not
+    data["carry"] = recorded_carry(st)
     data["futures"], data["futures_why"] = live_futures(st, now)
     return inputs.set_inputs(st, data)
 
@@ -335,6 +417,18 @@ def recorded_smiles(st: Any, symbols) -> dict:
     except Exception:  # noqa: BLE001  no recorded surface: legs keep their own IV and the gap view says so
         return out
     return {s: v for s, v in out.items() if v}
+
+
+def recorded_carry(st: Any, symbol: str = "SPX") -> dict:
+    """{"YYYYMMDD": how far that expiry's forward stands over the index, as a yearly rate} on the day `recorded_smiles` comes from. The recorded
+    volatilities belong to that forward, so a price made from the index alone is wrong (BUG-170)."""
+    from trading_hub.market.store import Store
+    try:
+        rows = Store(st.con, st.lock).query("SELECT q.expiry, MAX(q.dte) AS dte, MAX(q.fwd) AS fwd, s.spot FROM quotes q JOIN snaps s ON s.id = q.snap_id WHERE s.id = "
+                                            "(SELECT id FROM snaps WHERE symbol=? ORDER BY date DESC, id DESC LIMIT 1) AND q.fwd > 0 AND s.spot > 0 AND q.dte >= 1 GROUP BY q.expiry", (symbol,))
+    except Exception:  # noqa: BLE001  no recorded surface: there is no volatility to price from either
+        return {}
+    return {str(r["expiry"])[:8]: 365 * math.log(r["fwd"] / r["spot"]) / r["dte"] for r in rows}
 
 
 def smile_day(st: Any, symbol: str) -> str | None:

@@ -6,7 +6,7 @@ import { Chart } from "../../ui/Chart";
 import { EnginePill, Info, Missing, Pill, Tag } from "../../ui/components";
 import type { Tone } from "../../ui/components";
 import { num } from "../../ui/fmt";
-import { refreshSteps } from "../../shell/line";
+import { refreshSteps, summary } from "../../shell/line";
 import { viewOf } from "../../shell/nav";
 import { startRefresh } from "../../shell/Refresh";
 import { useLine } from "../../shell/useLine";
@@ -17,7 +17,7 @@ import { Foot } from "./ctx";
 import { useStepKeys } from "./keys";
 
 const MARK: Record<string, { s: string; c: string }> = { ok: { s: "✓", c: "up" }, warn: { s: "!", c: "wa" }, fail: { s: "✕", c: "dn" }, missing: { s: "?", c: "muted" } };
-const sizeTone = (s: string | null | undefined): Tone => (!s ? "n" : s === "Full size" ? "g" : s === "Stand aside" ? "r" : s.startsWith("Unknown") ? "n" : "a");
+const sizeTone = (s: string | null | undefined): Tone => (!s ? "n" : s === "Watch only" ? "n" : s === "Full size" ? "g" : s === "Stand aside" ? "r" : s.startsWith("Unknown") ? "n" : "a");
 
 function FamPill({ f, v, sym }: { f: J; v: J; sym?: string }) {
   const txt = f.size == null ? "unknown" : v.state === "closed" ? `${f.size} · plan` : v.state === "go" ? f.size : f.state === "fail" ? "stopped" : "no entries";
@@ -32,11 +32,12 @@ const SHORT: Record<string, string> = { "Full size": "Full", "Half size": "Half"
 
 export function Check({ q }: { q: { data: J | null; err: string | null; loading: boolean; reload: () => void } }) {
   const d: J = q.data;
-  const { line } = useLine();
+  const { line, now } = useLine();
   const { account } = useHub();
   // Checking again only means something on fresh quotes: read what is old first, then the page reloads by itself.
   const { steps, fixes } = refreshSteps(line, viewOf("today/check")!.needs);
   const again = () => (fixes ? void startRefresh({ steps, account }) : q.reload());
+  const sum = summary(line, viewOf("today/check")!.needs, now);
   useStepKeys({ R: again }, [fixes, steps.join(), account, q.reload]);
   if (!d) return <div className="panel"><Missing why={q.err ?? "loading"} /> {q.err ?? "Running the checks…"}</div>;
   const v = d.verdict;
@@ -74,7 +75,8 @@ export function Check({ q }: { q: { data: J | null; err: string | null; loading:
             <div className="h">{c.label}{c.tag && <span className="tag">{c.tag}</span>}<span className={`st ${MARK[c.state].c}`}>{MARK[c.state].s}</span></div>
             <div className={`v ${c.state === "fail" ? "dn" : c.state === "warn" ? "wa" : ""}`}>{limitsValue(c) ?? <Missing why={c.sub ?? "no data"} />}</div>
             <div className="x">{c.sub ?? ""}</div>
-            {c.asof && <div className="note" style={{ marginTop: "auto", color: c.asof === "live" || String(c.asof).includes("live") || c.asof === "now" ? "var(--dim)" : "var(--muted)" }}>as of {c.asof}</div>}
+            {c.id === "conn" && c.state === "ok" && line ? <div className={`note${sum.bad.length ? " wa" : ""}`} style={{ marginTop: "auto" }} title={sum.detail}>{sum.bad.length ? "not current: " + sum.text.split(": ").slice(1).join(": ") : sum.tone === "g" ? sum.detail : sum.text}</div>
+              : c.asof && <div className="note" style={{ marginTop: "auto", color: c.asof === "live" || String(c.asof).includes("live") || c.asof === "now" ? "var(--dim)" : "var(--muted)" }}>as of {c.asof}</div>}
           </div>
         ))}
         <Pictures c={d.charts} />

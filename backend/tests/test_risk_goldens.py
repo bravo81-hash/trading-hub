@@ -94,6 +94,9 @@ def test_pace_and_plan_match_od(tid):
         (gp["act"], gp["label"], gp["pri"], gp["adj"], gp["dte"], gp["partial"])
     # 5 Dec 2026 (LIFECYCLE.md): RUT A14 target +10, where options-desk kept +7
     want_tp = 10 if (t.get("strategy"), t.get("underlying")) == ("A14", "RUT") and gp["tp"] == 7 else gp["tp"]
+    if t.get("strategy") == "F49":        # 28 Dec 2026: his 10% stop, where options-desk had none
+        assert (p["tp"], p["decide"], p["stop"], gp["stop"]) == (want_tp, gp["decide"], -10, None) and p["act"] == gp["act"]
+        return
     assert (p["tp"], p["decide"], p["stop"]) == (want_tp, gp["decide"], gp["stop"])
     if gp["delta"] is not None:
         assert p["delta"] == pytest.approx(gp["delta"], rel=1e-4, abs=1e-3)

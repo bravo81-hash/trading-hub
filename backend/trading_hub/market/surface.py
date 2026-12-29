@@ -163,7 +163,7 @@ def forwards(by: dict, spot: float) -> dict:
     for e, q in by.items():
         pairs = {}
         for r in q:
-            if r["mid"] is not None:
+            if r["mid"] is not None and r["bid"] is not None and r["ask"] is not None and 0 < r["bid"] <= r["ask"]:     # a forward from a one-sided quote moves every volatility of its expiry
                 pairs.setdefault(r["strike"], {})[r["right"]] = r["mid"]
         both = [(k, v) for k, v in pairs.items() if "C" in v and "P" in v]
         if both:
@@ -259,6 +259,18 @@ def tenorize(summary):
     return res
 
 
+def _put_summary(con, sid, sym, d, summ) -> None:
+    con.executemany("INSERT INTO expiry_summary VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    [(sid, sym, d, s["expiry"], s["dte"], s["t"], s["atm_strike"], s["atm_iv"], s["p25_iv"], s["p10_iv"],
+                      s["c25_iv"], s["atm_put_mid"], s["atm_call_mid"]) for s in summ])
+
+
+def _put_tenors(con, sym, d, summ) -> None:
+    con.execute("DELETE FROM tenor_daily WHERE symbol=? AND date=?", (sym, d))  # a re-record with fewer tenors must not keep old ones
+    con.executemany("INSERT OR REPLACE INTO tenor_daily VALUES (?,?,?,?,?,?,?)",
+                    [(sym, d, k, v["atm_iv"], v["p25_iv"], v["p10_iv"], v["c25_iv"]) for k, v in tenorize(summ).items()])
+
+
 # from: OD desk/recorder.py:228 (persisting part)
 def save_snapshot(store, sym, spot, rows, now=None, note="scheduled") -> dict:
     """One snapshot per symbol per session: a re-record replaces that day's rows."""
@@ -274,43 +286,42 @@ def save_snapshot(store, sym, spot, rows, now=None, note="scheduled") -> dict:
                 [(sid, r["expiry"], r["dte"], r["strike"], r["right"], r["bid"], r["ask"], r["mid"], r["iv"], r["delta"],
                   r.get("gamma"), r.get("vega"), r.get("theta"), r.get("ib_iv"), r["fwd"]) for r in rows], many=True)
     summ = summarize(rows, spot)
-    store.write("INSERT INTO expiry_summary VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                [(sid, sym, d, s["expiry"], s["dte"], s["t"], s["atm_strike"], s["atm_iv"], s["p25_iv"], s["p10_iv"],
-                  s["c25_iv"], s["atm_put_mid"], s["atm_call_mid"]) for s in summ], many=True)
-    ten = tenorize(summ)
-    store.write("DELETE FROM tenor_daily WHERE symbol=? AND date=?", (sym, d))  # a re-record with fewer tenors must not keep old ones
-    store.write("INSERT OR REPLACE INTO tenor_daily VALUES (?,?,?,?,?,?,?)",
-                [(sym, d, k, v["atm_iv"], v["p25_iv"], v["p10_iv"], v["c25_iv"]) for k, v in ten.items()], many=True)
+    with store.lock, store.con as con:
+        _put_summary(con, sid, sym, d, summ)
+        _put_tenors(con, sym, d, summ)
     return {"spot": spot, "quotes": len(rows), "expiries": len(summ), "date": d}
 
 
-REFIT = "surface_bug137"
+REFIT = "surface_forwards_2"      # raise it whenever `forwards` changes, or what is already recorded keeps the old rule
 
 
 def refit_once(store) -> int | None:
-    """BUG-137 in what is already recorded: volatilities worked out on the index price instead of a forward are worked out again from the
-    recorded bids and asks, which stay as they are. Once, at start-up. Returns how many expiries changed."""
+    """What is already recorded, by the forwards of today: an expiry whose forward comes out differently gets its volatilities worked out again
+    from the recorded bids and asks, which stay as they are (BUG-137: the index price for a forward; BUG-148: one from a one-sided quote).
+    Once per rule, at start-up; each day in one step, so a stop halfway leaves every day either old or new and the rest for the next start.
+    Returns how many expiries changed."""
     if store.get_meta(REFIT):
         return None
     n = 0
     newest = {r["id"] for r in store.query("SELECT MAX(id) AS id FROM snaps GROUP BY symbol, date")}
-    for s in store.query("SELECT id, symbol, date, spot FROM snaps WHERE spot > 0 AND id IN (SELECT DISTINCT snap_id FROM quotes q WHERE ABS(q.fwd - snaps.spot) < 1e-6)"):
+    for s in store.query("SELECT id, symbol, date, spot FROM snaps WHERE spot > 0"):
         rows = store.query("SELECT rowid AS rid, expiry, dte, strike, right, bid, ask, mid, fwd FROM quotes WHERE snap_id=?", (s["id"],))
-        bare = {r["expiry"] for r in rows if r["fwd"] is not None and abs(r["fwd"] - s["spot"]) < 1e-6}
-        fit_rows(rows, s["spot"])
-        rows = [r for r in rows if r["expiry"] in bare and abs(r["fwd"] - s["spot"]) >= 1e-6]
-        if not rows:
+        by: dict = {}
+        for r in rows:
+            by.setdefault(r["expiry"], []).append(r)
+        # an index price would be a worse forward than what is there: only a real one replaces it
+        moved = {e for e, f in forwards(by, s["spot"]).items() if abs(f - s["spot"]) >= 1e-6 and any(r["fwd"] is None or abs(r["fwd"] - f) >= 1e-6 for r in by[e])}
+        if not moved:
             continue
+        fit_rows(rows, s["spot"])
+        rows = [r for r in rows if r["expiry"] in moved]
         with store.lock, store.con as con:
             con.executemany("UPDATE quotes SET iv=?, delta=?, fwd=? WHERE rowid=?", [(r["iv"], r["delta"], r["fwd"], r["rid"]) for r in rows])
-            for x in summarize(rows, s["spot"]):
-                con.execute("UPDATE expiry_summary SET atm_strike=?, atm_iv=?, p25_iv=?, p10_iv=?, c25_iv=?, atm_put_mid=?, atm_call_mid=? WHERE snap_id=? AND expiry=?",
-                            (x["atm_strike"], x["atm_iv"], x["p25_iv"], x["p10_iv"], x["c25_iv"], x["atm_put_mid"], x["atm_call_mid"], s["id"], x["expiry"]))
-        n += len({r["expiry"] for r in rows})
-        if s["id"] in newest:
-            for k, v in tenorize(store.query("SELECT * FROM expiry_summary WHERE snap_id=? ORDER BY dte", (s["id"],))).items():
-                store.write("UPDATE tenor_daily SET atm_iv=?, p25_iv=?, p10_iv=?, c25_iv=? WHERE symbol=? AND date=? AND tenor=?",
-                            (v["atm_iv"], v["p25_iv"], v["p10_iv"], v["c25_iv"], s["symbol"], s["date"], k))
+            con.executemany("DELETE FROM expiry_summary WHERE snap_id=? AND expiry=?", [(s["id"], e) for e in moved])
+            _put_summary(con, s["id"], s["symbol"], s["date"], summarize(rows, s["spot"]))
+            if s["id"] in newest:
+                _put_tenors(con, s["symbol"], s["date"], [dict(r) for r in con.execute("SELECT * FROM expiry_summary WHERE snap_id=? ORDER BY dte", (s["id"],)).fetchall()])
+        n += len(moved)
     store.set_meta(REFIT, json.dumps({"at": clock.now_et().isoformat(timespec="seconds"), "expiries": n}))
     return n
 

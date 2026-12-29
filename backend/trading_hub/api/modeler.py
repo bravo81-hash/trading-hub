@@ -59,7 +59,7 @@ def _ticker(x) -> str:
 
 def _demo_spot(book: dict, t: str) -> tuple[float, float]:
     held = next((x for x in book.get("trades") or [] if C.norm(x.get("underlying")) == t and x.get("spot")), None)
-    return (held["spot"], MG._iv(held)) if held else (book.get("spx") or 6000.0, 0.16) if t == "SPX" else (100.0, 0.30)
+    return (held["spot"], MG._iv(held)) if held else (book.get("spx") or 6000.0, 0.16) if t == "SPX" else ((book.get("spx") or 6000.0) / 10, 0.16) if t == "SPY" else (100.0, 0.30)
 
 
 async def _open(st, book: dict, t: str, S_: dict, now: datetime) -> dict:

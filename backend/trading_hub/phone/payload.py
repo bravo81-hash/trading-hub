@@ -15,16 +15,16 @@ from trading_hub.risk.greeklines import SECOND
 log = logging.getLogger(__name__)
 SCHEMA = 1
 
-PATHS = ["shell", "freshness", "pnl", "risk", "risk/trades", "risk/plans", "risk/book", "risk/book?days=7", "risk/capital",
+PATHS = ["shell", "freshness", "pnl", "risk", "risk/trades", "risk/together/all", "risk/plans", "risk/book", "risk/book?days=7", "risk/capital",
          "decision",
          "session/check", "desk/heads", "market/regime", "market/term", "market/smile?symbol=SPX", "market/smile?symbol=RUT", "market/readiness", "market/expected",
-         "index/pick", "stocks/held-plans", "stocks/bounce?live=false", "stocks/falling", "stocks/ideas", "review/journal", "review/scoreboard", "alerts/tradingview",
+         "index/pick", "stocks/held-plans", "stocks/bounce?live=false", "stocks/falling", "stocks/trend-funds", "stocks/ideas", "review/journal", "review/scoreboard", "alerts/tradingview",
          "market/breadth", "market/cross-asset", "strategies", "review/evidence", "stocks/leaders",
          "plan", "plan/odds", "story/open", "ahead", "exits", "own-alerts", "risk/stress", "risk/stress/past", "risk/exposure", "risk/outcomes", "risk/outcomes?span=month", "risk/hedges", "story/closing", "risk/limits"]
 SLOW = {"review/journal", "review/scoreboard", "stocks/ideas", "market/term", "market/smile?symbol=SPX", "market/smile?symbol=RUT", "market/expected", "market/breadth",
         "market/cross-asset", "strategies", "review/evidence"}  # rebuilt hourly
 # Views the hub only has while TWS feeds it; service.keep_last holds their last good reading over a restart.
-TWS_FED = ["risk", "risk/trades", "risk/plans", "risk/book", "risk/book?days=7", "risk/capital", "stocks/held-plans", "pnl",
+TWS_FED = ["risk", "risk/trades", "risk/together/all", "risk/plans", "risk/book", "risk/book?days=7", "risk/capital", "stocks/held-plans", "pnl",
            "plan", "plan/odds", "story/open", "ahead", "exits", "risk/stress", "risk/stress/past", "risk/exposure", "risk/outcomes", "risk/outcomes?span=month", "risk/hedges", "risk/limits"]
 
 # ------------------------------------------------------------------ helpers
@@ -133,21 +133,23 @@ def _pnl(raw):
         ac = m.get("acct") or {}
         months.append({"key": m.get("key"), "acct": {n: pick(ac.get(n), "pnl", "pct", "end_nav") for n in names if ac.get(n)}})
     return {"session": t.get("session"), "in_session": t.get("in_session"), "captured_at": t.get("captured_at"),
-            "accounts": accts, "names": names, "days": days[-130:], "weeks": weeks, "months": months, "calendar": _pnl_calendar(p.get("calendar"))}
+            "accounts": accts, "names": names, "days": days[-130:], "weeks": weeks, "months": months, "calendar": _pnl_calendar(p.get("calendar"), t.get("captured_at"))}
 
 
-def _pnl_calendar(c: Any) -> dict | None:
+def _pnl_calendar(c: Any, at: str | None = None) -> dict | None:
     """The PC's P&L calendar: the last 13 months, the eight biggest tickers a day. None = this PC's hub doesn't have it yet."""
     if not isinstance(c, dict) or not isinstance(c.get("days"), list):
         return None
     days = []
-    for x in c["days"][-275:]:
-        r = {"d": x.get("d"), "spx": rnd(x.get("spx")), "a": {n: {k: rnd(v) if k != "s" else v for k, v in v0.items() if v is not None} for n, v0 in (x.get("a") or {}).items()}}
+    last = (c.get("today") or (c["days"][-1]["d"] if c["days"] else ""))[:7]
+    lo = f"{int(last[:4]) - 1}{last[4:]}" if last else ""        # whole months only: a month cut in the middle adds up to something else than on the PC
+    for x in (x for x in c["days"] if x["d"][:7] >= lo):
+        r = {"d": x.get("d"), "spx": rnd(x.get("spx")), "a": {n: {k: rnd(v) if k != "s" else v for k, v in v0.items() if v is not None} for n, v0 in (x.get("a") or {}).items()}, **({"c": rnd(x["c"])} if x.get("c") else {})}
         if x.get("t"):
             r["t"] = {n: [[s, rnd(v)] for s, v in rows[:8]] for n, rows in x["t"].items()}
         days.append(r)
-    lo = days[0]["d"][:7] if days else ""
-    return {"today": c.get("today"), "currency": c.get("currency") or {}, "closed": [d for d in c.get("closed") or [] if d[:7] >= lo], "days": days}
+    return {"today": c.get("today"), "currency": c.get("currency") or {}, "closed": [d for d in c.get("closed") or [] if d[:7] >= lo], "days": days,
+            "live": c.get("live"), "statement": c.get("statement"), "at": at}
 
 
 def _risk(raw):
@@ -221,14 +223,36 @@ def _ideas(a: dict) -> dict | None:
 
 
 def _greek_lines(x: dict, idx: list[int]) -> dict | None:
-    """Today's Greeks over the price, at every other price of the graph and in three figures: the phone draws one at a time. None when an
+    """Today's Greeks over the price, at every other price of the graph, today's and the strikes (gamma peaks there), in three figures. None when an
     option has no volatility, as on the PC."""
     t, lv = x.get("trade") or {}, x.get("levels") or []
     legs, at = t.get("legs") or [], [lv[i] for i in idx if i < len(lv)][::2]
     if x.get("status") != "ok" or not legs or len(at) < 2 or not t.get("spot") or not x.get("at") or any(lg.get("vol") is None or not lg.get("exp_at") for lg in legs):
         return None
+    at = sorted({*at, *(p for p in (t["spot"], *(lg["strike"] for lg in legs)) if at[0] < p < at[-1])})
     got = greeklines.lines([{**pick(lg, "qty", "strike", "right", "vol"), "exp_at": datetime.fromisoformat(lg["exp_at"]), **({"from": t["spot"]} if x.get("follow") else {})} for lg in legs], at, t["spot"], [0], datetime.fromisoformat(x["at"]))[0]
     return {"levels": [rnd(v) for v in at], **{k: [float(f"{v:.3g}") for v in got[k]] for k in (*greeklines.NAMES, *SECOND)}}
+
+
+def _drawn(x: dict) -> dict:
+    """What the phone draws a risk graph from: 41 points across the view and every strike, whole dollars, the options and the Greeks."""
+    t = x.get("trade") or {}
+    idx = thin(x.get("levels") or x.get("xs") or [], x.get("view"), {lg.get("strike") for lg in t.get("legs") or []} - {None}, 41)
+    cut = lambda ys: [round(ys[i]) if isinstance(ys[i], (int, float)) else None for i in idx if i < len(ys)]  # noqa: E731
+    return {"legs": [pick(lg, "qty", "strike", "right", "expiry", "mid", "open_price", "price_src", "iv_src") for lg in (t.get("legs") or [])[:200]],
+            "greeks": {**pick(x.get("greeks"), "delta", "gamma", "theta", "vega", "dollar_delta_1pct"), **slim(pick(x.get("greeks"), *SECOND, "by_expiry"))},
+            "sd": rnd(x.get("sd")), "follow": x.get("follow"), "greek_lines": _greek_lines(x, idx),
+            "xs": [rnd(x["xs"][i]) for i in idx], "levels": [rnd((x.get("levels") or [None] * (i + 1))[i]) for i in idx],
+            "view": [rnd(v) for v in x.get("view") or []] or None,
+            "steps": [{"label": s.get("label"), "days": s.get("days"), "ys": cut(s.get("ys") or [])} for s in (x.get("steps") or []) if isinstance(s, dict)]}
+
+
+def _together(raw) -> list[dict]:
+    """C29: each ticker with two or more open trades as one graph, over all accounts and per account."""
+    return [{**pick(x, "id", "ticker", "for", "status", "model", "why", "ids"), **pick(x.get("trade"), "name", "account", "underlying", "spot", "margin", "pnl_now", "total_pct", "first_exp", "basis"), **_drawn(x), "unquoted": len((x.get("trade") or {}).get("unquoted") or []),
+             "parts": [pick(p, "id", "name", "account", "pnl_now", "first_exp") | {"greeks": pick(p.get("greeks"), "dollar_delta_1pct", "theta", "wvega")} for p in x.get("parts") or []],
+             "left_out": [pick(p, "id", "name", "account", "why") for p in x.get("left_out") or []]}
+            for x in ok(raw, "risk/together/all").get("groups") or [] if isinstance(x, dict)]
 
 
 def _trades(raw):
@@ -241,21 +265,13 @@ def _trades(raw):
         if not isinstance(x, dict):
             continue
         t = x.get("trade") or {}
-        idx = thin(x.get("levels") or x.get("xs") or [], x.get("view"), {lg.get("strike") for lg in t.get("legs") or []} - {None}, 41)
-        cut = lambda ys: [round(ys[i]) if isinstance(ys[i], (int, float)) else None for i in idx if i < len(ys)]  # noqa: E731
         p = plans.get(t.get("id") or x.get("id")) or {}
         out.append({
             "id": t.get("id") or x.get("id"), "status": x.get("status"), "model": x.get("model"),
             **pick(t, "name", "account", "underlying", "strategy", "spot", "margin", "pnl_now", "one_pnl", "total_pct",
                    "day_chg", "day_pct", "entered", "dit_now", "entry_dte", "first_exp", "basis", "marked", "per_day"),
             "unquoted": len(t.get("unquoted") or []),
-            "legs": [pick(lg, "qty", "strike", "right", "expiry", "mid", "open_price", "price_src") for lg in (t.get("legs") or [])[:12]],
-            "greeks": {**pick(x.get("greeks"), "delta", "gamma", "theta", "vega", "dollar_delta_1pct"), **slim(pick(x.get("greeks"), *SECOND, "by_expiry"))},
-            "sd": rnd(x.get("sd")), "follow": x.get("follow"), "greek_lines": _greek_lines(x, idx),
-            "xs": [rnd(x["xs"][i]) for i in idx], "levels": [rnd((x.get("levels") or [None] * (i + 1))[i]) for i in idx],
-            "view": [rnd(v) for v in x.get("view") or []] or None,
-            "steps": [{"label": s.get("label"), "days": s.get("days"), "ys": cut(s.get("ys") or [])}
-                      for s in (x.get("steps") or []) if isinstance(s, dict)],
+            **_drawn(x),
             "worst": slim(x.get("worst")),
             "plan": pick(p.get("plan"), *PLAN_KEYS) if p else None,
         })
@@ -289,7 +305,7 @@ def _book(raw):
     # `total.dated` is the curve on the asked date, and the plain route asks for today: the second line needs its own request
     wk = ok(raw, "risk/book?days=7").get("total") or {}
     return {"week": {"days": 7, "dated": slim(wk.get("dated"))} if wk.get("dated") else None,
-            **pick(b, "xs", "pnl_now", "delta_1pct", "theta", "vega", "wvega", "worst", "n_trades", "as_of", "source", "model"), "vega_by_expiry": slim(b.get("vega_by_expiry")),
+            **pick(b, "xs", "pnl_now", "delta_1pct", "theta", "vega", "wvega", "worst", "n_trades", "greeks_guessed", "as_of", "source", "model"), "left_out": len(b.get("skipped") or []), "vega_by_expiry": slim(b.get("vega_by_expiry")),
             "total": slim(b.get("total")), "accounts": slim(b.get("accounts")),
             "what_if": pick(wi, "status", "sd_pct", "horizon_days", "vix", "spx", "sds", "spx_levels", "ivs", "grid", "accounts")}
 
@@ -303,7 +319,7 @@ def _decision(raw):
     d = ok(raw, "decision")
     g = d.get("gates_now") or {}
     return {"verdict": pick(d.get("verdict"), "state", "tone", "label", "why", "size", "open"),
-            "vol": pick(d.get("vol"), "vix", "vix3m", "vix9d", "term", "front", "src", "asof"),
+            "vol": pick(d.get("vol"), "vix", "vix3m", "vix9d", "term", "front", "src", "asof", "said"),
             "families": [pick(f, "family", "label", "size", "state", "why", "flips", "by_sym", "warn") for f in d.get("families") or []],
             "cards": [pick(c, "id", "label", "group", "state", "why", "size", "what", "score", "warn") for c in d.get("cards") or []],
             "gates": {"limits": slim(g.get("limits")), "ts": pick(g.get("ts"), "name", "ok", "warn", "value", "rule", "flips"),
@@ -315,7 +331,7 @@ def _decision(raw):
 def _session(raw):
     s = ok(raw, "session/check")
     ch = s.get("charts") or {}
-    return {"checks": [pick(c, "id", "label", "state", "value", "sub", "blocks", "asof") for c in s.get("checks") or []],
+    return {"checks": [pick(c, "id", "label", "state", "value", "sub", "blocks", "asof", "because") for c in s.get("checks") or []],
             "strategies": slim(s.get("strategies")),
             "charts": {"spx": every(ch.get("spx"), 60), "band": slim(ch.get("band")), "ivts": every(ch.get("ivts"), 40),
                        "front": every(ch.get("front"), 40), "curve": slim(ch.get("curve")), "ts_max": ch.get("ts_max"),
@@ -519,7 +535,7 @@ def _stress(raw):
     """The whole book at each move and volatility change, per trade so the phone can add up an account; and the past days."""
     s, p = ok(raw, "risk/stress"), ok(raw, "risk/stress/past")
     day = ("date", "label", "move", "vix", "pnl", "by")
-    past = {**pick(p, "n", "from", "to", "in20", "in100", "tail", "lost", "median", "nav", "n_trades", "crash"), "hist": p.get("hist"), "worst": [pick(x, *day) for x in (p.get("worst") or [])[:8]],
+    past = {**pick(p, "n", "from", "to", "in20", "in100", "tail", "lost", "median", "nav", "n_trades", "crash", "beta_guessed"), "skipped": [pick(x, "name", "account", "why") for x in p.get("skipped") or []], "hist": p.get("hist"), "worst": [pick(x, *day) for x in (p.get("worst") or [])[:8]],
             "named": [pick(x, *day) for x in p.get("named") or []]} if p.get("status") == "ok" else {"why": p.get("why")}
     return {**pick(s, "why", "moves", "rows", "measured_to", "navs", "beta_guessed"), "trades": [{**pick(t, "id", "name", "account", "underlying", "soft"), "cells": t.get("cells")} for t in s.get("trades") or []],
             "skipped": [pick(x, "name", "account", "why") for x in s.get("skipped") or []], "past": past}
@@ -530,8 +546,8 @@ def _exposure(raw):
     x = ok(raw, "risk/exposure")
     t = x.get("triggers") or {}
     tr = t.get("trend") or {}
-    return {**pick(x, "why", "status", "spx", "spy", "put_why", "margin", "share_margin", "beta_guessed", "level"), "moves": x.get("moves") or [], "put": x.get("put"),
-            "items": [{**pick(i, "id", "name", "account", "underlying", "beta", "corr", "soft"), "pnl": i.get("pnl"), "slope": i.get("slope")} for i in x.get("items") or []],
+    return {**pick(x, "why", "status", "spx", "spy", "put_why", "margin", "share_margin", "beta_guessed", "level", "later_days"), "moves": x.get("moves") or [], "put": x.get("put"),
+            "items": [{**pick(i, "id", "name", "account", "underlying", "beta", "corr", "soft"), "pnl": i.get("pnl"), "slope": i.get("slope"), "later": i.get("later")} for i in x.get("items") or []],
             "accounts": [pick(a, "id", "smsf", "nav", "excess") for a in x.get("accounts") or []], "skipped": [pick(s, "name", "account", "why", "size") for s in x.get("skipped") or []],
             "triggers": {"trend": {**pick(tr, "why", "on", "since", "avg", "line", "back", "px", "asof"), "hist": [[p[0], rnd(p[1]), rnd(p[2])] for p in (tr.get("hist") or [])[::-1][:120:2][::-1]]},
                          "curve": pick(t.get("curve"), "why", "on", "term", "asof", "src")}}
@@ -546,9 +562,10 @@ def _outcomes(raw):
         if x.get("status") != "ok":
             return {"status": "missing", "why": x.get("why")}
         return {**pick(x, "status", "span", "n", "from", "to", "vix", "beta_guessed"), "views": {a: {**pick(v, *keys), "hist": v.get("hist"), "by": v.get("by"), "parts": pick(v.get("parts"), "price", "time", "vol"), "market": pick(v.get("market"), "move", "vix", "down")}
-                                                                                      for a, v in (x.get("views") or {}).items()}}
+                                                                                      for a, v in (x.get("views") or {}).items()},
+                "ends": [i["id"] for i in x.get("items") or [] if i.get("ends")]}      # a month has more of them than a week
     return {"week": one(week), "month": one(ok(raw, "risk/outcomes?span=month")), "navs": pick(week, "navs").get("navs") or {},
-            "items": [pick(i, "id", "name", "account", "underlying", "strategy", "soft") for i in week.get("items") or []], "skipped": [pick(s, "name", "account", "why") for s in week.get("skipped") or []]}
+            "items": [pick(i, "id", "name", "account", "underlying", "strategy", "soft", "ends") for i in week.get("items") or []], "skipped": [pick(s, "name", "account", "why") for s in week.get("skipped") or []]}
 
 
 def _hedges(raw):
@@ -556,8 +573,12 @@ def _hedges(raw):
     x = ok(raw, "risk/hedges")
     if x.get("status") != "ok":
         return {"status": "missing", "why": x.get("why")}
-    return {**pick(x, "status", "span", "n", "iv_day", "spx"), "moves": x.get("moves"), "tools": [{**pick(t, "id", "name", "say", "why", "iv_expiry", "price", "idle", "margin"), **({"legs": t["legs"]} if t.get("legs") else {}), "curve": t.get("curve")} for t in x.get("tools") or []],
-            "accounts": {a: {**pick(v, "place", "smsf", "bad", "mid", "theta", "nav", "excess", "budget", "down"), "curve": v.get("curve"), "sizes": v.get("sizes")} for a, v in (x.get("accounts") or {}).items()},
+    days = [d for d in x.get("risk_days") or [] if d in (0, 30)]      # the risk graph now and in a month: the PC has the days between
+
+    def risk(r):
+        return [r["risk"][x["risk_days"].index(d)] for d in days] if r.get("risk") else None
+    return {**pick(x, "status", "span", "n", "iv_day", "spx", "soft", "beta_guessed"), "moves": x.get("moves"), "risk_moves": x.get("risk_moves"), "risk_days": days, "tools": [{**pick(t, "id", "name", "say", "why", "iv_expiry", "price", "idle", "margin", "need"), **({"legs": t["legs"]} if t.get("legs") else {}), "curve": t.get("curve"), "risk": risk(t)} for t in x.get("tools") or []],
+            "accounts": {a: {**pick(v, "place", "smsf", "bad", "mid", "theta", "nav", "excess", "budget", "down", "full", "tight", "ends", "soft", "guessed"), "curve": v.get("curve"), "risk": risk(v), "sizes": v.get("sizes")} for a, v in (x.get("accounts") or {}).items()},
             "skipped": [pick(s, "name", "account", "why") for s in x.get("skipped") or []]}
 
 
@@ -580,19 +601,31 @@ def _falling(raw):
             "put": {**pick(p, "state", "why"), "plan": p.get("plan"), "accounts": [pick(a, "name", "n", "usd", "why") for a in p.get("accounts") or []], "test": p.get("test")}}
 
 
+def _fund_trend(raw):
+    """The six-fund monthly trend (stocks/trend6.py), to look at only."""
+    x = ok(raw, "stocks/trend-funds")
+    if not x.get("decided"):
+        return None
+    return {**pick(x, "status", "why", "decided", "trade_on", "next", "cash_pct", "months", "test"), "cfg": pick(x.get("cfg"), "fund_pct"), "book": pick(x.get("book"), "as_of", "old"),
+            "rows": [pick(r, "ticker", "say", "on", "ret_pct", "hurdle_pct", "vol_pct", "weight_pct", "as_of") for r in x.get("rows") or []],
+            "accounts": [pick(a, "name", "target_usd", "rows", "need_usd", "why") for a in x.get("accounts") or []]}
+
+
 def _limits(raw):
     """His limits, the ones he is trying, and what each open trade adds: the phone does the same sums as the PC's Limits page."""
     x = ok(raw, "risk/limits")
     c = x.get("config") or {}
     return {**pick(c, "values", "move"), "trial": (c.get("trial") or {}).get("values"), "pending": [pick(p, "key", "new", "effective") for p in c.get("pending") or []],
-            "accounts": [pick(a, "label", "checked", "reason", "left_out", "nav_usd", "alerts") for a in x.get("accounts") or []],
-            "each": [pick(e, "id", "name", "account", "underlying", "strategy", "margin", "bad", "bad_how", "open_ended", "worst", "moves", "guessed") for e in x.get("each") or []]}
+            "accounts": [pick(a, "label", "checked", "reason", "left_out", "nav_usd", "alerts", "stops") for a in x.get("accounts") or []],
+            "each": [pick(e, "id", "name", "account", "underlying", "strategy", "margin", "bad", "bad_how", "lost", "by_share", "open_ended", "worst", "moves", "guessed") for e in x.get("each") or []],
+            "budget": [pick(e, "id", "name", "account", "sleeve", "usd", "how") for e in x.get("budget") or []],
+            "waiting": [pick(e, "id", "account", "usd") for e in x.get("waiting") or []], "left_out": [pick(e, "name", "account", "why") for e in x.get("left_out") or []]}
 
 
-SECTIONS = {"own_alerts": _own_alerts, "outcomes": _outcomes, "hedges": _hedges, "closing": _closing, "stress": _stress, "exposure": _exposure, "limits": _limits, "hub": _hub, "freshness": _freshness, "pnl": _pnl, "risk": _risk, "book": _book, "capital": _capital,
+SECTIONS = {"together": _together, "own_alerts": _own_alerts, "outcomes": _outcomes, "hedges": _hedges, "closing": _closing, "stress": _stress, "exposure": _exposure, "limits": _limits, "hub": _hub, "freshness": _freshness, "pnl": _pnl, "risk": _risk, "book": _book, "capital": _capital,
             "decision": _decision, "session": _session, "heads": _heads, "market": _market, "index": _index,
             "stocks": _stocks, "review": _review, "alerts": _alerts, "breadth": _breadth, "cross": _cross,
-            "strategies": _strategies, "leaders": _leaders, "evidence": _evidence, "dips": _dips, "falling": _falling}
+            "strategies": _strategies, "leaders": _leaders, "evidence": _evidence, "dips": _dips, "falling": _falling, "fund_trend": _fund_trend}
 
 
 def shape(raw: dict, inbox: list[dict] | None = None) -> dict:

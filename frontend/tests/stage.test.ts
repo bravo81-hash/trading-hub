@@ -1,7 +1,7 @@
 // Send to Stage: limits, when Send is allowed, and how legs split into combos (src/tabs/index/stage.ts).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { closingCombos, combosFor, limitLine, net, parseLimit, rootOf, sendBlock, sendLabel, sizeLine, sourceOf, standLine, standingUsd, startLimits, tickKey, type CheckLine, type Combo, type StageCheck } from "../src/tabs/index/stage.ts";
+import { closingCombos, combosFor, fitLine, limitLine, net, parseLimit, rootOf, sendBlock, sendLabel, sizeLine, sourceOf, standLine, standingUsd, startLimits, tickKey, type CheckLine, type Combo, type StageCheck } from "../src/tabs/index/stage.ts";
 
 const leg = (qty: number, strike: number, right = "P", expiry = "2027-01-15", mid: number | null = 5) => ({ qty, strike, right, expiry, mid });
 const check = (over: Partial<StageCheck["prices"]> = {}, block: string | null = null): StageCheck =>
@@ -99,6 +99,15 @@ test("the size line counts lots and never shows a share of an unknown account", 
   assert.equal(sizeLine(null, 1, 100_000).state, "missing");
 });
 
+test("the size line shows the larger of the page's figure and the hub's own, order by order (BUG-149)", () => {
+  assert.match(sizeLine(800, 2, 100_000, [], { usd: 1800, open: false, orders: 2 }).text, /\$3,600 can be lost on 2 lots, its 2 orders added up, 3\.6%/);
+  assert.match(sizeLine(2467, 1, 100_000, [], { usd: 1800, open: false, orders: 1 }).text, /\$2,467 can be lost on 1 lot, 2\.5%/);
+  const open = sizeLine(0, 1, 100_000, [], { usd: null, open: true, orders: 2 });
+  assert.equal(open.state, "warn");
+  assert.match(open.text, /nothing caps the loss if one of these orders/);
+  assert.equal(sizeLine(800, 1, 100_000, [], { usd: null, open: false, orders: 1 }).state, "missing");
+});
+
 test("the size line counts the tickets already on their way, and names them", () => {
   const room = [{ name: "all open trades", used: 17, cap: 20, waiting: [12, 14] }];
   assert.match(sizeLine(2467, 1, 100_000, room).text, /With it and tickets #12, #14, all open trades at their worst add to 19\.5% of your 20% cap/);
@@ -143,4 +152,10 @@ test("a target order says what the trade ends at, and warns when it would fill a
   assert.equal(standLine(s, combo, "", c(120)).state, "missing");
   assert.equal(standLine(s, combo, "150", c(null)).state, "missing");    // never "far away" on a price it doesn't have
   assert.match(standLine({ limit: 1, usd: 50 }, { name: "T", legs: [leg(1, 95, "P", "x", 9)] }, "2", c(9)).text, /a loss, not a target/);
+});
+
+test("a ticket of several orders says that only the ones that lose are counted", () => {
+  const f = { key: "stress", name: "a 5% day", limit: 10, trial: null, base: [-2, 1], lot: [-1, -0.5], how: null as string | null, why: null };
+  assert.doesNotMatch(fitLine([f], 1)!.text, /For a big move/);
+  for (const limit of [10, 2.5]) assert.match(fitLine([{ ...f, limit, how: "its orders can fill one by one, so only the ones that lose count" }], 1)!.text, /For a big move its orders can fill one by one, so only the ones that lose count\.$/);
 });

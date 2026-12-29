@@ -53,7 +53,7 @@ export function Brief() {
   const textByKey = Object.fromEntries((text.data?.rows ?? []).map((r: J) => [r.key, r]));
   const entry = (fly.data?.rows ?? []).filter((r: J) => r.status === "ok" && r.decision === "yes");
   const alerts: { tone: Tone; title: string; body: string; to?: () => void }[] = [
-    ...(acctLim?.alerts ?? []).map((a: string) => ({ tone: "r" as Tone, title: `Limits ${acctLim.label}`, body: a })),
+    ...(acctLim?.alerts ?? []).map((a: string) => ({ tone: (acctLim.stops?.includes(a) ? "r" : "a") as Tone, title: `Limits ${acctLim.label}`, body: a })),
     ...Object.entries((falls.data?.accounts ?? {}) as Record<string, J>).filter(([a, f]) => (account === "All" || a === account) && (f.state === "over" || f.state === "unknown")).map(([a, f]) => ({
       tone: (f.state === "over" ? "r" : "a") as Tone, title: `Fall from peak ${a}`, to: () => go("review", "scoreboard"),
       body: f.state === "over" ? `${pct(Math.abs(f.now))} down, past your ${pct(f.level, false, 0)}: stop and reassess` : `can't be checked against your ${pct(f.level, false, 0)}: the last account value is from ${day(f.asof) ?? "an unknown day"}` })),
@@ -105,7 +105,7 @@ export function Brief() {
           sub={acctLim && risk ? `${acctLim.label} · ${risk.what} · ${risk.lim != null ? `limit ${pct(risk.lim)}` : "limit not set"}` : undefined}
           meter={risk && risk.val != null && risk.lim ? { fill: Math.min(risk.val / risk.lim, 1), tone: acctLim.over ? "r" : "a", limit: 1 } : undefined}
           onClick={() => go("risk", "limits")} />
-        <Tile label="Today's P&L" info="NAV change since the prior close (Book › P&L); IBKR's own daily figure underneath."
+        <Tile label={today?.old ? `P&L of ${day(today.session)}` : "Today's P&L"} info="NAV change since the prior close (Book › P&L); IBKR's own daily figure underneath."
           value={pnl(pnlNow)} why={W(pnlR, "no NAV capture today yet")} valueClass={signClass(pnlNow)}
           sub={ibkrDay != null ? `NAV change · IBKR ${pnl(ibkrDay)}` : "NAV change"} onClick={() => go("risk", "today")} />
         <Tile label="Market +1% / Θ" info={GREEKS_NOTE}

@@ -111,11 +111,11 @@ def book(limits_now: dict) -> dict:
         _r("What it is", f"A put butterfly 1/−2/1 whose shorts sit one at-the-money straddle below the index (about 0.8 sd), at the Friday expiry nearest {R['entry_dte']} days. Upper long {F.UP_X:g} straddles above the shorts, lower long {F.LOW_X:g} below.",
            "The straddle is the at-the-money call plus put for that expiry: the market's own expected move. On 9 Nov that put the SPX tent at 7050/6950/6800.",
            "Your idea of 9 Nov: stay far enough below the market that an ordinary fall doesn't reach the shorts. Name a trade F49 in ONE and the desk reads it on this card.", "You, 9 and 11 Nov 2026", "Ideas → Index → Rule cards"),
-        _r("Exits", f"Close at +{F.TARGET:g}% of the worst case, on a close below the shorts, or at {F.TIME_DTE} days to expiry, whichever comes first. Never adjusted.",
+        _r("Exits", f"Close at +{F.TARGET:g}% of the worst case, at −{abs(PLAN_CARDS['F49']['stop']):g}% of margin, on a close below the shorts, or at {F.TIME_DTE} days to expiry, whichever comes first. Never adjusted.",
            "Below the shorts the trade loses until its last two weeks, so the card leaves there.",
            "In the model the index closed below the shorts in 20% of trades, with a median loss of about 9% of the worst case at that close; held to expiry instead, the deepest fall was 86%. The target was reached first in only 9% of trades: most end at the time exit. "
-           "Tested 5 Dec 2026: leaving at 7 days beat 14 in both halves (SPX +1.4% a trade against +1.0%, RUT +1.1% against +0.9%), same tail.",
-           "You, 9 Nov 2026 (as tested); 7 days " + EXITS, "Book → Trades → Exit plans"),
+           "Tested 5 Dec 2026: leaving at 7 days beat 14 in both halves (SPX +1.4% a trade against +1.0%, RUT +1.1% against +0.9%), same tail. The loss stop is yours and is not in any of these figures.",
+           "You, 9 Nov 2026 (as tested); 7 days " + EXITS + "; stop: you, 28 Dec 2026", "Book → Trades → Exit plans"),
         _r("Size and entry", f"An id's worst case is {F.WORST_NAV:g}% of NAV at full size, scaled by the readiness bar, the same lots in every account. Fridays only, at most {F.CAP} ids a ticker.",
            "The same sizing as A14, because that is what the test used. The F49 cap in Your limits sits above it.",
            "These are the test's settings carried over, not choices you have made yet: change them if you want different ones. The midweek entry rule is A14's only.", "Carried over from the 9 Nov test (yours to confirm)", "Ideas → Index → Rule cards"),
@@ -144,10 +144,14 @@ def book(limits_now: dict) -> dict:
            "They are left out of the Index and Today screens, the strategy map and the chain fetch, and staging one shows a warning. Switch: System → Settings → Index.",
            "Real trades to 1 Dec 2026: −$8.9k over 17 SPX/RUT calendars. The model prices longer-dated vol 4–9% high, so the backtest can't vouch for them either. Revisit with more recorded quotes.",
            "You, 19 Dec 2026", "System → Settings"),
+        _r("F49 on watch only", "The far put tent stays on the Index board and in the signal log, but it is never a GO. Held ones are managed as usual.",
+           "Staging one shows a warning and still sends. Switch: System → Settings → Index.",
+           "With volatility corrected to recorded quotes and the gates passing it made −0.35% a trade on SPX and 0.0% on RUT since 2018, and it pays in the same markets as A14. Your 6 real trades all won: too few to tell. Look again after about 30 logged signals.",
+           "You, 28 Dec 2026", "System → Settings"),
     ]
 
     cards = []
-    how = {"gated": "adjust only on the gates", "one": "one adjustment, then exit", "never": "never adjusted"}
+    how = {"gated": "adjust only on the gates", "your call": "adjusting is your call", "one": "one adjustment, then exit", "never": "never adjusted"}
     for name, c in PLAN_CARDS.items():
         if name in ("A14", "F49"):
             continue
@@ -161,6 +165,9 @@ def book(limits_now: dict) -> dict:
             why = ("Tested 5 Dec 2026 (model, gated, since 2009): SPX 60-day +1.5% a trade with this card, every P&L stop made it worse. "
                    "The 90-day lost 72% in its worst 5% of trades in 2018–26; the close-below-shorts exit cut that to 21%. RUT put BWBs showed no edge under any exit: the board marks them.")
             who = EXITS + " (tested)"
+        elif name == "IF":
+            why = "Your stop. The hub has no target, time exit or adjusting rule for iron flies, and has not tested any."
+            who = "You, 28 Dec 2026 (untested)"
         elif name == "HV7":
             why = ("Set from your own closed trades in ONE on 24 Oct. It has one expiry and is entered with VIX at 27 or more, when the curve is often already inverted, "
                    "so it has no curve exit. The strategy itself showed no edge in the hub's test (−0.4% a trade, 95 trades).")
@@ -196,7 +203,7 @@ def book(limits_now: dict) -> dict:
     return {"sections": [
         {"title": "Your limits", "note": "These sit above everything else.", "rules": limits},
         {"title": "A14", "note": f"SPX and RUT put broken-wing butterflies. In force from {R['from']}.", "rules": a14},
-        {"title": "F49", "note": "The far-from-the-money put tent. A trial: tested once, not yet traded.", "rules": tent},
+        {"title": "F49", "note": "The far-from-the-money put tent. A trial: 6 real trades so far, and no proven edge in the tests.", "rules": tent},
         {"title": "Reading the market", "note": "How the readiness bar gets its size.", "rules": market},
         {"title": "Other strategies", "note": "Card rules only, not yet reviewed in depth.", "rules": cards},
         {"title": "How you are scored", "note": "", "rules": score},
@@ -272,7 +279,7 @@ def macro_rules() -> list[dict]:
                                                                      for k, sgn in g["drivers"]) + ".",
                "Standard macro links. Context only: the test found they don't time trades.", who["judgement"], "Ideas → Market → Macro ETFs → Drivers")
             for g in M.GROUPS.values()]
-    return out + bounce_rules() + falling_rules()
+    return out + bounce_rules() + falling_rules() + trend_rules()
 
 
 def bounce_rules() -> list[dict]:
@@ -312,6 +319,14 @@ def falling_rules() -> list[dict]:
            f"XSP, about {F.DTE} days out: buy the {100 * F.BUY_DELTA:g}-delta put, sell the {100 * F.SELL_DELTA:g}-delta put. Debit = {C['put_risk_pct']:g}% of the "
            f"account at most. Out on a profit with RSI(2) under 10, or after {F.HOLD} trading days.", F.PUT_EVIDENCE, who, where),
     ]
+
+
+def trend_rules() -> list[dict]:
+    """The six-fund monthly trend (docs/research/OUTSIDE_IDEAS.md, 28 Dec 2026), read from stocks/trend6.py."""
+    from trading_hub.stocks import trend6 as T
+    return [_r("Fund trend, once a month", f"At the last close of the month hold {', '.join(T.FUNDS)} only where the last {T.LOOK} sessions beat T-bills. Share = ({100 * T.TARGET:g}% / {len(T.FUNDS)}) ÷ "
+               f"the fund's own yearly swings over {T.SWING} sessions, never over 100% in all. The rest in T-bills.", f"Buy and sell at the next open, then leave it for the month. {T.CFG['fund_pct']:g}% of each account to start (stocks.trend_funds.fund_pct). A diversifier, not a money-maker.",
+               T.EVIDENCE, "Gemini's idea, re-run by Claude 28 Dec 2026 (OUTSIDE_IDEAS.md)", "Ideas → Stocks → Fund trend")]
 
 
 def stock_exits() -> list[dict]:

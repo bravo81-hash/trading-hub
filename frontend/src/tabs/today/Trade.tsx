@@ -8,9 +8,13 @@ import type { Tone } from "../../ui/components";
 import { num, pct, pnl, signClass } from "../../ui/fmt";
 import { go, goWith } from "../../ui/route";
 import { useHub } from "../../shell/context";
+import { readAt } from "../../shell/line";
 import { useGet, type J } from "../market/data";
 import { State } from "../risk/trades/common";
-import { Meta, TradeGraph, useRisk } from "../risk/trades/data";
+import { livePlan, moving } from "../../shell/live";
+import { useLive } from "../../shell/useLive";
+import { LiveMark } from "../../ui/LiveBits";
+import { LIVE_MS, Meta, TradeGraph, useRisk } from "../risk/trades/data";
 import { CloseToStage } from "../risk/trades/CloseToStage";
 import { Graph } from "../risk/trades/TradeGraph";
 import { detail, words, type Exits } from "../risk/trades/exits";
@@ -25,6 +29,7 @@ import { Decide } from "./Stock";
 const MARKS: Record<string, { tone: Tone; label: string; why: string }> = {
   live: { tone: "g", label: "marks live", why: "every leg priced from TWS now" },
   snapshot: { tone: "a", label: "marks not all live", why: "every leg priced, but some from the prior close, delayed or frozen: check the price in TWS" },
+  away: { tone: "a", label: "last prices", why: "TWS is offline: these are the last prices the hub read. Check the price in TWS before you act" },
   full: { tone: "a", label: "marks old", why: "the last time every leg was priced: check the price in TWS" },
   partial: { tone: "r", label: "a leg unpriced", why: "a leg has no price and is counted at its open price: don't act on this P&L" } };
 
@@ -59,13 +64,16 @@ function Blank({ children }: { children: ReactNode }) {
   return <div className="td-body" style={{ gridTemplateRows: "minmax(0, 1fr) auto" }}><div className="panel td-col" style={{ gap: 8 }}>{children}</div><Foot /></div>;
 }
 
-function Work({ r, warn }: { r: J; warn: ReactNode }) {
+function Work({ r: book, warn }: { r: J; warn: ReactNode }) {
+  const ids = book.id == null ? [] : [String(book.id)], live = useLive(ids), row = live?.on ? live.trades[ids[0]] : undefined;
+  // the P&L as it streams (C30); what to do about it stays the plan's, which is judged on the last whole reading
+  const r: J = livePlan(book, live);
   const { refreshTick, shell, openDrawer, closeDrawer } = useHub();
   const { notes, clearFlags, changed, goNext, go: open, tickets } = useToday();
   const p = r.plan;
   const [note, setNote] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
-  const g = useRisk<TradeGraph & Meta>(`/api/risk/trades/${encodeURIComponent(String(r.id ?? ""))}`, {}, refreshTick);
+  const g = useRisk<TradeGraph & Meta>(`/api/risk/trades/${encodeURIComponent(String(r.id ?? ""))}`, { live: "true" }, refreshTick, moving(live, ids) ? LIVE_MS : undefined);
   const log = (status: "done" | "skipped" | "open", n?: string) =>
     postJSON("/api/session/log", { kind: "manage", key: r.key, label: `${ACT[p.act]?.label ?? p.label} ${r.name}`, status, note: n, account: r.account,
       data: { act: p.act, pnl: r.pnl_now, why: p.why } })
@@ -74,6 +82,8 @@ function Work({ r, warn }: { r: J; warn: ReactNode }) {
   const flags = notes.filter((n) => n.kind === "flag" && n.ref === r.key), t = closingTicket(tickets, r);
   const act = ACT[p.act] ?? { tone: "n" as Tone, label: p.label };
   const canStage = !!shell?.staging_enabled && g.data?.status === "ok" && !g.data.demo && !t;
+  const away = shell?.tws.connected === false && !g.data?.demo && (p.basis === "live" || p.basis === "snapshot");
+  const marks = away ? "away" : p.basis, readTime = p.as_of ?? (away ? g.data?.as_of : null);
   const text = r.tws?.order ? [r.tws.order, ...(r.tws.alerts ?? [])].join("\n") : null;
   return (
     <div className="td-body td-work">
@@ -82,7 +92,7 @@ function Work({ r, warn }: { r: J; warn: ReactNode }) {
         <span className="muted">{r.account} · {r.strategy ?? "no card"} · {num(p.dte)} DTE{r.dit != null ? ` · day ${r.dit}` : ""}</span>
         <span style={{ flex: 1 }} />
         {p.unverified && <span title={`legs without a bid/ask quote: ${(r.unquoted ?? []).join("; ")}`}><Pill tone="a">P&L not verified</Pill></span>}
-        {p.basis && <span title={MARKS[p.basis]?.why}><Pill tone={MARKS[p.basis]?.tone ?? "n"}>{MARKS[p.basis]?.label ?? p.basis}{p.as_of ? ` · ${String(p.as_of).slice(11, 16)}` : ""}</Pill></span>}
+        {p.basis && <span title={MARKS[marks]?.why}><Pill tone={MARKS[marks]?.tone ?? "n"}>{MARKS[marks]?.label ?? marks}{readTime ? ` · ${readAt(readTime, Date.now())}` : ""}</Pill></span>}
         <Pill tone={act.tone}><span style={{ fontSize: 13 }}>{act.label.toUpperCase()}{p.act === "hold" ? "" : " TODAY"}</span></Pill>
         {flags.map((n) => <span key={n.id} className="td-flag">✎ <b>From your phone</b> {n.text || "look at this in the last hour"} <button className="link" onClick={() => clearFlags(r.key)}>Clear</button></span>)}
         {warn && <div style={{ flexBasis: "100%" }}>{warn}</div>}
@@ -94,8 +104,8 @@ function Work({ r, warn }: { r: J; warn: ReactNode }) {
       <div className="td-side" style={{ display: "flex", flexDirection: "column", gap: 10, minHeight: 0, overflow: "hidden" }}>
         <div className="panel"><div className="ph"><h3>Plan</h3><span className="tag">card</span></div><PlanBar r={r} />
           <div className="sx-pt" style={{ marginTop: 8 }}>
-            <div><b>P&L now</b><span className={signClass(r.pnl_now)}>{pnl(r.pnl_now)} ({pct(r.total_pct, true) ?? "—"})</span></div>
-            <div><b>Target</b>{pct(p.tp, true)} {p.lv?.tp != null ? `· ${pnl(p.lv.tp)}` : ""}</div>
+            <div><b>P&L now</b><span className={signClass(r.pnl_now)}>{pnl(r.pnl_now)} ({pct(r.total_pct, true) ?? "—"})</span> <LiveMark r={row} d={live} /></div>
+            <div><b>Target</b>{pct(p.tp, true) ?? "none"} {p.lv?.tp != null ? `· ${pnl(p.lv.tp)}` : ""}</div>
             <div><b>{p.stop != null ? "Stop" : "Exits"}</b>{p.stop != null ? `${pct(p.stop, true)} · ${pnl(p.lv?.stop) ?? "—"}` : (p.exits ?? []).join(" · ") || "none"}</div>
             <div><b>Time stop</b>{p.time_dte != null ? `${p.time_dte} DTE` : "none"}</div>
           </div>
@@ -142,7 +152,7 @@ function PlanBar({ r }: { r: J }) {
     <div className="sx-prog" style={{ background: "linear-gradient(90deg, rgba(240,96,90,.45), var(--track) 35%, var(--track) 65%, rgba(63,185,80,.45))" }}>
       <span className="m" style={{ left: pos(lo) }}>{p.stop != null ? "stop" : p.decide != null ? "decide" : ""} {pct(lo, true, 0)}</span>
       {p.decide != null && p.stop != null && <><span className="z" style={{ left: pos(p.decide), background: "var(--amber)" }} /><span className="m" style={{ left: pos(p.decide) }}>decide</span></>}
-      <span className="m" style={{ left: pos(hi) }}>target {pct(hi, true, 0)}</span>
+      <span className="m" style={{ left: pos(hi) }}>{p.tp != null ? "target " : ""}{pct(hi, true, 0)}</span>
       <span className="z" style={{ left: pos(lo), background: "var(--red)" }} /><span className="z" style={{ left: pos(hi), background: "var(--green)" }} />
       <span className="now" style={{ left: pos(r.total_pct), background: nowTone }} title={`now ${pct(r.total_pct, true)}`} />
     </div>

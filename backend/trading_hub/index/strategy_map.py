@@ -20,7 +20,7 @@ import logging
 import math
 
 from trading_hub.core import clock, smsf
-from trading_hub.session.check import paused
+from trading_hub.session.check import WATCH, WATCH_WHY, paused, watched
 
 from . import a14
 from . import board as B
@@ -249,6 +249,8 @@ def build(st, account: str | None = None) -> dict:
                  f"one size down: {amber['name']}" if amber and state == "fit" else
                  (verdict or {}).get("label") if verdict and state in ("skip", "wait") else
                  "data missing" if state == "missing" else "fits now")
+        if fam in watched(st.settings) and state == "fit":
+            state, short = "watch", WATCH.lower()
         caution = [h for h in heuristics if h["ok"] is False]
         fams.append({"family": fam, "label": label, "tag": tag, "legs": legs, "greeks": greeks, "reasoning": reasoning,
                      "zone": zone, "rules": rules, "flips": next((r["flips"] for r in rules if r.get("flips")), None), "heuristics": heuristics, "verdict": verdict, "state": state,

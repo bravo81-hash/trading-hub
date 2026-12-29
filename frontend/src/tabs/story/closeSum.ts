@@ -26,7 +26,7 @@ export function side(rows: Closed[]): Side {
   return { n: p.length, won: p.length ? win.length / p.length : null, avg: p.length ? total / p.length : null, kept: median(measured(win).map((r) => r.kept!)), days: median(d.map((r) => r.days!)), perDay: days ? sum(d.map((r) => r.pnl!)) / days : null };
 }
 
-/** How often shuffling the trades between the two groups gives a difference this big: a small number means it is hardly luck. Same answer every time. */
+/** How often shuffling the trades between the two groups gives a difference this big: a small number means plain luck seldom does it. It doesn't say why. Same answer every time. */
 export function chance(a: number[], b: number[], rounds = 2000): number | null {
   if (a.length < 2 || b.length < 2) return null;
   const all = [...a, ...b], mean = (xs: number[]) => sum(xs) / xs.length, real = Math.abs(mean(a) - mean(b)), whole = sum(all);
@@ -72,6 +72,6 @@ export function headline(rows: Closed[], money: (v: number) => string): string {
   const s = staying(rows), g = s.made - s.stay, m = median(measured(rows).map((r) => r.kept!));
   if (!rows.length) return "No closed trades here.";
   const a = m == null ? "" : m <= 0 ? "The middle trade kept none of the most it could have made." : `Half the trades kept at least ${share(m)} of the most they could have made.`;
-  const b = s.n < 3 ? "" : ` Closing ${s.n} trades before expiry made ${money(Math.abs(g))} ${g >= 0 ? "more" : "less"} than holding them to the end would have.`;
+  const b = s.n < FEW ? "" : ` Closing ${s.n} trades before expiry made ${money(Math.abs(g))} ${g >= 0 ? "more" : "less"} than holding them to the end would have.`;
   return (a + b).trim() || "Too little is known about these trades to measure.";
 }

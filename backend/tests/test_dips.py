@@ -269,6 +269,20 @@ def test_an_unsent_dip_alert_follows_the_newest_answer(phone):
     assert [r for r, _ in said()] == ["dip:buy"]                          # told is told
 
 
+def test_an_unsent_buy_is_held_back_once_its_etf_cannot_be_judged(phone):
+    def said():
+        return [r for r, in alerts._db().con.execute("SELECT rule FROM phone_alerts WHERE trade='dip:SPY' AND cleared IS NULL")]
+
+    def view(act, status="ok"):
+        return {"rows": [{"ticker": "SPY", "status": status, "action": act, "passed": False, "as_of": "2026-12-23", "due": {"mel": "Fri 25 Dec 01:30 MEL"}, "accounts": [{"name": "MGN", "n": 10}]}]}
+    alerts.dip_note(view("buy"), AFTER)
+    alerts.dip_note(view(None, "old"), AFTER)
+    assert said() == []
+    alerts.dip_note(view("sell"), AFTER)
+    alerts.dip_note(view(None, "old"), AFTER)
+    assert said() == ["dip:sell"]                                         # a reminder to get out stays
+
+
 def test_an_etf_without_an_answer_is_asked_less_and_less_often(phone, monkeypatch):
     view = {"rows": [{"ticker": "SPY", "status": "old", "action": None}]}
     start, asked = datetime(2026, 12, 24, 13, 0, tzinfo=ET), 0

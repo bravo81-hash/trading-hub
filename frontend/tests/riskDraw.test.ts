@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { atPrice, idsOf, lineKey, showOf } from "../src/tabs/risk/trades/greeks.ts";
-import { around, below, crossings, fade, halves, marginAxis, QUIET, strikes, tipHtml, topAxis } from "../src/ui/riskDraw.ts";
+import { around, below, crossings, fade, feet, fitted, gap, halves, marginAxis, QUIET, sides, strikes, tipHtml, topAxis } from "../src/ui/riskDraw.ts";
 import { pnl0 } from "../src/ui/fmt.ts";
 import { axes, framed } from "../src/ui/zoom.ts";
 
@@ -63,4 +63,41 @@ test("he sees the first degree until he chooses, and weighting changes only the 
   assert.deepEqual([lineKey("vega", true), lineKey("vega", false), lineKey("delta", true)], ["wvega", "vega", "delta"]);
   assert.equal(atPrice(xs, ys, 95), 0);
   assert.equal(atPrice(xs, ys, 120), null);
+});
+
+test("a small best over a deep loss: the breakevens go under the zero line and the range loses its words", () => {
+  const draw = (best: number) => around({ ...base, ys: [-1000, best, -300], sd: 5, best: { pnl: best, x: 100, on: false } });
+  const words = (o: ReturnType<typeof around>) => [o.find((s) => s.markPoint).markPoint.data[0].label.position, o.find((s) => s.markArea).markArea.data[1][0].label.show];
+  assert.deepEqual(words(draw(100)), ["bottom", false]);
+  assert.deepEqual(words(draw(900)), ["top", true]);
+});
+
+test("strikes too close for their words share a mark with the contracts added up, and part again when zoomed in", () => {
+  const ks = strikes([{ qty: 1, strike: 100 }, { qty: -2, strike: 105 }, { qty: 3, strike: 110 }, { qty: 1, strike: 200 }]);
+  assert.deepEqual(feet(ks, 1, true), [{ x: 105, bought: 4, sold: 2, of: [100, 105, 110] }, { x: 200, bought: 1, sold: 0, of: [200] }]);
+  assert.equal(feet(ks, 10, true).length, 4);
+  // no two marks closer than their words, however crowded
+  const many = strikes(Array.from({ length: 40 }, (_, i) => ({ qty: i % 3 ? 1 : -2, strike: 6000 + 13 * i }))), f = feet(many, 0.5, true);
+  assert.equal(f.reduce((n, x) => n + x.bought, 0), 26);
+  assert.equal(f.reduce((n, x) => n + x.sold, 0), 28);
+  for (let i = 1; i < f.length; i++) assert.ok((f[i].x - f[i - 1].x) * 0.5 >= 17);
+});
+
+test("prices on the zero line go above, below, or stay unnamed when neither side has room", () => {
+  assert.deepEqual(sides([0, 20, 40, 100], [36, 36, 36, 36], "top"), ["top", "bottom", "top", "top"].map((x, i) => (i === 2 ? null : x)));
+  assert.deepEqual(sides([0, 100], [36, 36], "bottom"), ["bottom", "bottom"]);
+});
+
+test("the words are set again for the prices on screen, and the price now hides a round price behind its mark", () => {
+  const ring = { ...base, legs: [{ qty: 1, strike: 99 }, { qty: -1, strike: 101 }] }, shown = (win: [number, number]) => fitted(ring)(win, 100)[0].markLine.data.filter((l: { lineStyle: { color: string }; label: { show?: boolean } }) => l.lineStyle.color === "transparent").length;
+  assert.deepEqual([shown([50, 150]), shown([98, 102])], [1, 0]);
+  const o = { grid: {}, series: [{ type: "line", data: [[50, 0], [150, 1000]] }], xAxis: [{}, topAxis(100)], yAxis: [{}] }, a = axes(o, [50, 150], 300, { px: 400, home: 100 });
+  assert.deepEqual([90, 100, 130].map(a.xAxis[0].axisLabel.formatter), ["90", "", "130"].map((x, i) => (i === 0 ? "90" : x)));
+  assert.deepEqual([40, 48].map(a.xAxis[1].axisLabel.formatter), ["+40%", ""]);
+});
+
+test("the words for the worst go in the first space between the strikes' marks, or stay away", () => {
+  assert.equal(gap([], 80, 400), 40);
+  assert.equal(gap([50, 100, 250], 80, 400), 152);
+  assert.equal(gap([50, 100, 200, 250], 80, 340), null);
 });

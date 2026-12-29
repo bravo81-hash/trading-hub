@@ -22,6 +22,7 @@ from datetime import date, datetime
 import numpy as np
 import pandas as pd
 
+from trading_hub.core.lines import Lines
 from trading_hub.core.tws import answer
 
 from .options_math import bs_greeks, implied_vol
@@ -369,9 +370,10 @@ async def _tws_chain_async(settings, ib, ticker, spot_hint=None, asof=None, clas
     und = Index(sym, TWS_INDEX[sym], "USD") if sym in TWS_INDEX else Stock(sym.replace("-", " "), "SMART", "USD")
     q = await answer(ib.qualifyContractsAsync(und), ticker)
     und = q[0] if q else und
-    ut = ib.reqMktData(und, "", snapshot=True, regulatorySnapshot=False)
-    stats["snapshot_flags"].append(True)
-    await _wait_filled([ut], float(c.get("tws_snapshot_wait", 4)), _spot_ready)   # indexes have no bid/ask
+    with Lines(ib) as lines:
+        ut = lines.snapshot(und)
+        stats["snapshot_flags"].append(True)
+        await _wait_filled([ut], float(c.get("tws_snapshot_wait", 4)), _spot_ready)   # indexes have no bid/ask
     spot, spot_src = underlying_price(ut) or (spot_hint, None)
     if not spot:
         raise ValueError(f"{ticker}: no underlying price from TWS")
@@ -420,18 +422,12 @@ async def _tws_chain_async(settings, ib, ticker, spot_hint=None, asof=None, clas
     for i in range(0, len(qualified), batch_n):
         chunk = qualified[i:i + batch_n]
         stats["batches"].append(len(chunk))
-        tks = []
-        for x in chunk:
-            tks.append(ib.reqMktData(x[-1], "", snapshot=True, regulatorySnapshot=False))
-            stats["snapshot_flags"].append(True)
-        stats["max_open"] = max(stats["max_open"], len(tks))
-        await _wait_filled(tks, float(c.get("tws_snapshot_wait", 4)))
-        for x, t in zip(chunk, tks):
-            quotes.append((x, t))
-            try:
-                ib.cancelMktData(x[-1])      # snapshots end on their own; this frees the line either way
-            except Exception:
-                pass
+        with Lines(ib) as lines:             # a snapshot ends by itself; a cancel would only end another reader's stream
+            tks = [lines.snapshot(x[-1]) for x in chunk]
+            stats["snapshot_flags"] += [True] * len(tks)
+            stats["max_open"] = max(stats["max_open"], len(tks))
+            await _wait_filled(tks, float(c.get("tws_snapshot_wait", 4)))
+        quotes += zip(chunk, tks)
     chain = {"ticker": sym, "spot": round(float(spot), 4), "spot_src": spot_src, "source": "TWS (OPRA, read-only snapshot)",
              "expiries": {}, "notes": [], "earnings": None,
              # the latest any of its quotes is: 1 live, 2 frozen, 3 and 4 delayed; None when TWS didn't say it of one of them (ticket_prices names it)

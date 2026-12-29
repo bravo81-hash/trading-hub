@@ -7,6 +7,7 @@ Nothing here can reach an order path: Stage (C10) reads a candidate's `legs` lat
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import threading
 import time
@@ -47,6 +48,18 @@ def _chain_meta(st, blob, sym: str | None = None) -> dict:
 
 
 _FETCH_LOCK = asyncio.Lock()  # one chain fetch at a time: the auto-refresh and the button share TWS client 50
+_READING: list[str] = []      # the data line's rows the fetch holding the lock reads
+
+
+@contextlib.asynccontextmanager
+async def _fetch(*rows: str):
+    """One fetch at a time, and which quotes it reads: the line said "reading…" beside all four for each of them (BUG-175)."""
+    async with _FETCH_LOCK:
+        _READING[:] = rows
+        try:
+            yield
+        finally:
+            _READING.clear()
 
 
 async def refresh_index_chain(dte_min: int = 7, dte_max: int = 110,
@@ -60,10 +73,11 @@ async def refresh_index_chain(dte_min: int = 7, dte_max: int = 110,
         chain = TwsChain(st.tws)
     except RuntimeError as e:
         raise HTTPException(503, str(e)) from e
-    async with _FETCH_LOCK:
+    async with _fetch(*(s.lower() for s in syms), "vix"):
         try:
             blob = await a14.fetch_chain(chain, syms, dte_min, dte_max, clock.now_et())
             blob["vol"] = {k: await chain.level(k) for k in ("VIX", "VIX9D", "VIX3M")}
+            blob["vol_kind"] = {k: v for k, v in (getattr(chain, "kind", None) or {}).items() if k in blob["vol"]}
         except Exception as e:  # noqa: BLE001  the page shows why
             st.fresh.failed("index_chain", f"{type(e).__name__}: {e}")
             raise HTTPException(502, f"chain fetch failed: {e}") from e
@@ -313,7 +327,7 @@ async def refresh_fly_chain(strategy: str, account: str | None = None) -> dict:
     except RuntimeError as e:
         raise HTTPException(503, str(e)) from e
     try:
-        async with _FETCH_LOCK:
+        async with _fetch("fly"):
             blob = await live.fetch(chain, strategy, load_settings(st.settings), acct, float(vix.iloc[-1]), clock.now_et())
     except Exception as e:  # noqa: BLE001  the page shows why
         st.fresh.failed("index_chain", f"FLY {strategy}: {type(e).__name__}: {e}")
@@ -447,6 +461,11 @@ RETRY_MIN = 5.0
 def fetching() -> bool:
     """An index or FLY chain is being read right now."""
     return _FETCH_LOCK.locked()
+
+
+def reading() -> list[str]:
+    """The quotes being read right now, by their row in the data line."""
+    return list(_READING)
 
 
 def busy() -> bool:

@@ -1,7 +1,9 @@
 // The plain logic behind Send to Stage: limits, when Send is allowed, and how legs split into combos. No React here, so
 // `npm test` can run it (tests/stage.test.ts).
 
-export type Leg = { qty: number; right: string; strike: number; expiry: string; tradingClass?: string; mid?: number | null; /** a roll's new leg: the hub refuses it when it would close part of another trade */ opens?: boolean };
+import type { Impact } from "./bookImpact";
+
+export type Leg = { qty: number; right: string; strike: number; expiry: string; tradingClass?: string; mid?: number | null; /** a future or shares, not an option (source "hedge") */ sec?: "FUT" | "STK"; /** a roll's new leg: the hub refuses it when it would close part of another trade */ opens?: boolean };
 export type Combo = { name: string; legs: Leg[] };
 type Quote = { bid?: number | null; ask?: number | null; mid?: number | null };
 /** What POST /api/stage/check says about a ticket before it is made. `legs` are in the ticket's leg order. */
@@ -13,13 +15,20 @@ export type StageCheck = {
   lines: CheckLine[];   // what the hub checked, in reading order (ticket_checks.py)
   nav: number | null;   // this account's own net value in US$, or null: never another account's
   /** What the account and one lot of this trade lose or gain, % of NAV, on a fall and a rise ([one] for a bad result): against the limits in force and the ones he tries. */
-  fits?: { key: string; name: string; limit: number | null; trial: number | null; base: number[] | null; lot: number[] | null; how: string | null; why: string | null }[];
+  fits?: { key: string; name: string; limit: number | null; trial: number | null; base: number[] | null; lot: number[] | null; how: string | null; why: string | null; /** lots his shares cover */ lots?: number | null; /** holdings that aren't in it */ left?: number }[];
+  /** What one lot can lose by its own legs, each order on its own, in US$: `open` when nothing caps it, `usd` null when a leg has no price. */
+  worst?: { usd: number | null; open: boolean; orders: number } | null;
+  impact?: Impact | null;   // the whole book before this order and what one lot adds
   room?: { name: string; used: number | null; cap: number; waiting?: number[] }[];   // your worst-case caps, % of NAV: open now plus the tickets in `waiting`
 };
 /** One line of the list beside Send. `info`: a fact to weigh, no rule behind it. */
 export type CheckLine = { id: string; label: string; state: "ok" | "warn" | "stop" | "missing" | "info"; text: string };
 
-const cr = (x: number) => (x === 0 ? "even" : `${Math.abs(x).toFixed(2)} ${x > 0 ? "debit" : "credit"}`);
+/** Shares or a future: a price to buy or sell at, not a debit or credit. */
+export const plain = (legs: { sec?: string }[]) => legs.some((l) => l.sec);
+/** Such a price as the ticket wants it: + to buy, − to sell. */
+export const signedLimit = (s: string, legs: { qty: number; sec?: string }[]): string => { const v = parseLimit(s); return !plain(legs) || v == null ? s : String(Math.sign(legs[0].qty) * Math.abs(v)); };
+const debit = (x: number) => (x === 0 ? "even" : `${Math.abs(x).toFixed(2)} ${x > 0 ? "debit" : "credit"}`);
 
 /** Where the typed limit sits in the market: between the mid and the price he would get right now, or outside both sides.
  *  A leg without a bid and an ask means it can't be compared, and says so. */
@@ -29,7 +38,7 @@ export function limitLine(combos: Combo[], limits: string[], check: StageCheck):
   if (q.length !== n) return line("missing", "can't be compared: the hub has no quotes for these legs");
   let at = 0;
   const parts: { state: CheckLine["state"]; text: string }[] = combos.map((c, i) => {
-    const legs = c.legs.map((l, k) => ({ qty: l.qty, ...q[at + k] })), who = combos.length > 1 ? `${c.name}: ` : "", L = parseLimit(limits[i]);
+    const legs = c.legs.map((l, k) => ({ qty: l.qty, ...q[at + k] })), who = combos.length > 1 ? `${c.name}: ` : "", L = parseLimit(limits[i]), cr = plain(c.legs) ? (x: number) => Math.abs(x).toFixed(2) : debit;
     at += c.legs.length;
     if (L == null) return { state: "missing" as const, text: `${who}no limit typed` };
     if (legs.some((l) => l.bid == null || l.ask == null)) return { state: "missing" as const, text: `${who}can't be compared: a leg has no bid and ask` };
@@ -37,7 +46,7 @@ export function limitLine(combos: Combo[], limits: string[], check: StageCheck):
     const now = sum((l) => (l.qty > 0 ? l.ask! : l.bid!)), best = sum((l) => (l.qty > 0 ? l.bid! : l.ask!)), mid = Math.round(((now + best) / 2) * 100) / 100;
     if (L > now + 0.005) return { state: "warn" as const, text: `${who}${cr(L)} is worse than the market: it would fill at once at about ${cr(now)}` };
     if (L < best - 0.005) return { state: "warn" as const, text: `${who}${cr(L)} is better than anyone offers (${cr(best)}): it will not fill` };
-    return { state: "ok" as const, text: `${who}${cr(L)}; the mid is ${cr(mid)}, filling right now costs ${cr(now)}` };
+    return { state: "ok" as const, text: `${who}${cr(L)}; the mid is ${cr(mid)}, filling right now ${plain(c.legs) ? "is" : "costs"} ${cr(now)}` };
   });
   const worst = parts.some((p) => p.state === "warn") ? "warn" : parts.some((p) => p.state === "missing") ? "missing" : "ok";
   return line(worst, parts.map((p) => p.text).join(" · "));
@@ -55,17 +64,20 @@ export function standLine(s: Standing, combo: Combo, limit: string | undefined, 
   if (L == null) return line("missing", "no limit typed");
   const now = net(combo.legs.map((l, i) => ({ qty: l.qty, mid: q.length === combo.legs.length ? q[i].mid : l.mid })));
   const ends = usd == null ? "what the trade would then have made is not known" : `the whole trade then ends at about ${usd < 0 ? "−" : "+"}$${Math.abs(Math.round(usd)).toLocaleString("en-US")}, commissions in`;
-  if (usd != null && usd <= 0) return line("warn", `${cr(L)}: ${ends}. That is a loss, not a target`);
-  if (now == null) return line("missing", `${cr(L)}: ${ends}. A leg has no price, so the hub can't see how far away it is`);
-  if (L >= now) return line("warn", `${cr(L)} is where it trades now (${cr(now)}): it would fill at once`);
-  return line("ok", `${cr(L)}: ${ends}. It trades at ${cr(now)} now`);
+  if (usd != null && usd <= 0) return line("warn", `${debit(L)}: ${ends}. That is a loss, not a target`);
+  if (now == null) return line("missing", `${debit(L)}: ${ends}. A leg has no price, so the hub can't see how far away it is`);
+  if (L >= now) return line("warn", `${debit(L)} is where it trades now (${debit(now)}): it would fill at once`);
+  return line("ok", `${debit(L)}: ${ends}. It trades at ${debit(now)} now`);
 }
 
-/** What can be lost, in dollars, as a share of this account, and against the worst-case caps he set (Risk > Limits). */
-export function sizeLine(maxLoss: number | null | undefined, lots: number, nav: number | null | undefined, room: StageCheck["room"] = []): CheckLine {
+/** What can be lost, in dollars (the larger of the page's figure and the hub's own from the legs, `own`, where orders that can fill alone add up), as a share of this account, and against the worst-case caps he set (Risk > Limits). */
+export function sizeLine(maxLoss: number | null | undefined, lots: number, nav: number | null | undefined, room: StageCheck["room"] = [], own?: StageCheck["worst"]): CheckLine {
   const line = (state: CheckLine["state"], text: string): CheckLine => ({ id: "size", label: "Size", state, text });
+  if (own?.open) return line("warn", own.orders > 1 ? "nothing caps the loss if one of these orders fills without the other" : "nothing caps what this trade can lose");
+  if (own && own.usd == null) return line("missing", "a leg has no price or can't be read, so the largest loss is not known");
+  if (own?.usd != null) maxLoss = Math.max(own.usd, Math.abs(maxLoss ?? 0));
   if (maxLoss == null || !Number.isFinite(maxLoss)) return line("missing", "the largest loss is not known for this trade");
-  const all = Math.abs(maxLoss) * lots, usd = `$${Math.round(all).toLocaleString("en-US")}`, n = `${lots} lot${lots > 1 ? "s" : ""}`;
+  const all = Math.abs(maxLoss) * lots, usd = `$${Math.round(all).toLocaleString("en-US")}`, n = `${lots} lot${lots > 1 ? "s" : ""}${own && own.orders > 1 ? `, its ${own.orders} orders added up` : ""}`;
   if (nav == null || !(nav > 0)) return line("missing", `at most ${usd} can be lost on ${n}; the account's value has not been read, so no share of it`);
   const pct = (100 * all) / nav, head = `at most ${usd} can be lost on ${n}, ${pct.toFixed(1)}% of this account`;
   if (!room.length) return line("info", `${head}. You have no cap set for it`);
@@ -83,17 +95,18 @@ export function fitLine(fits: StageCheck["fits"], lots: number): CheckLine | nul
   if (!fits?.length) return null;
   const line = (state: CheckLine["state"], text: string): CheckLine => ({ id: "fits", label: "Your limits", state, text });
   type Fit = NonNullable<StageCheck["fits"]>[number];
+  const naked = (f: Fit) => f.lots != null && lots > f.lots;      // his shares cover only so many: past that nothing caps it
   const cost = (f: Fit, n: number) => Math.max(0, ...f.base!.map((b, i) => -(b + n * f.lot![i])));
-  const most = (f: Fit, lim: number) => { let n = 0; while (n < 50 && cost(f, n + 1) <= lim + 0.05) n += 1; return n; };
-  const known = fits.filter((f) => f.base && f.lot), real = known.filter((f) => f.limit != null), blind = fits.filter((f) => f.limit != null && !(f.base && f.lot));
+  const most = (f: Fit, lim: number) => { let n = 0; while (n < Math.min(50, f.lots ?? 50) && cost(f, n + 1) <= lim + 0.05) n += 1; return n; };
+  const known = fits.filter((f) => f.base && f.lot && !naked(f)), real = known.filter((f) => f.limit != null), blind = fits.filter((f) => f.limit != null && !known.includes(f));
   const say = (f: Fit) => `${f.name} ${f.key === "trade" ? "costs" : "would cost the account"} ${cost(f, lots).toFixed(1)}%`;
-  const over = real.filter((f) => cost(f, lots) > f.limit! + 0.05);
+  const over = real.filter((f) => cost(f, lots) > f.limit! + 0.05), how = known.find((f) => f.key !== "trade" && f.how)?.how, out = known.find((f) => f.left)?.left, note = (how ? ` For a big move ${how}.` : "") + (out ? ` ${out} holding${out > 1 ? "s aren't" : " isn't"} counted: the hub has no US$ figure.` : "");
   const fit = (fs: Fit[], lim: (f: Fit) => number) => Math.min(...fs.map((f) => most(f, lim(f)))), lotsOf = (n: number) => (n === 0 ? "no lot fits" : n >= 50 ? "50 lots or more fit" : `${n} lot${n > 1 ? "s" : ""} fit${n > 1 ? "" : "s"}`);
   const tried = known.filter((f) => f.trial != null && f.trial !== f.limit), tryOver = tried.filter((f) => cost(f, lots) > f.trial! + 0.05);
   const trial = tried.length ? ` The values you are trying: ${tryOver.length ? `over ${tryOver.map((f) => `${f.trial}% for ${f.name}`).join(" and ")}` : "inside all"}, ${lotsOf(fit(tried, (f) => f.trial!))}.` : "";
-  if (over.length) return line("warn", `${over.map((f) => `${say(f)}, over your ${f.limit}%`).join("; ")}. ${cap(lotsOf(fit(real, (f) => f.limit!)))}.${trial}`);
-  if (blind.length) return line("missing", `can't check ${blind.map((f) => f.name).join(" and ")}: ${blind[0].why}.${trial}`);
-  if (real.length) return line("ok", `${real.map((f) => `${say(f)} of your ${f.limit}%`).join("; ")}. ${cap(lotsOf(fit(real, (f) => f.limit!)))}.${trial}`);
+  if (over.length) return line("warn", `${over.map((f) => `${say(f)}, over your ${f.limit}%`).join("; ")}. ${cap(lotsOf(fit(real, (f) => f.limit!)))}.${note}${trial}`);
+  if (blind.length) return line("missing", `can't check ${blind.map((f) => f.name).join(" and ")}: ${naked(blind[0]) ? `your shares cover ${blind[0].lots} lot${blind[0].lots === 1 ? "" : "s"}, and nothing caps the rest` : blind[0].why}.${trial}`);
+  if (real.length) return line("ok", `${real.map((f) => `${say(f)} of your ${f.limit}%`).join("; ")}. ${cap(lotsOf(fit(real, (f) => f.limit!)))}.${note}${trial}`);
   return trial ? line("info", trial.trim()) : null;
 }
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);

@@ -29,7 +29,7 @@ export function GatesNow({ g }: { g: J | null | undefined }) {
   const fams: J[] = g.families ?? [];
   const tip = [`VIX/VIX3M ${ok(g.term) ? Number(g.term).toFixed(3) : "—"} (A14${fams.some((f) => f.family === "cal") ? " + calendars" : ""} needs < ${g.limits?.term ?? 0.9}; F49, BWB, fly go one size down ${g.limits?.term ?? 0.9}–${g.limits?.term_hard ?? 1}, blocked at ${g.limits?.term_hard ?? 1})`,
     `VIX9D/VIX ${ok(g.front) ? Number(g.front).toFixed(3) : "—"} (A14 needs < ${g.limits?.front ?? 0.96})`,
-    ...fams.map((f) => `${f.label ?? f.family}: ${GATE_LABEL[f.gate] ?? f.gate}${f.flips ? ` · clears at ${f.flips}` : ""}`), `${g.src === "live" ? "live" : "last close"} · snapshot ${g.snapshot_id ?? "—"}`].join("\n");
+    ...fams.map((f) => `${f.label ?? f.family}: ${GATE_LABEL[f.gate] ?? f.gate}${f.flips ? ` · clears at ${f.flips}` : ""}`), `${g.src === "live" ? g.said ?? "live" : "last close"} · snapshot ${g.snapshot_id ?? "—"}`].join("\n");
   return (
     <span title={tip} style={{ display: "inline-flex", gap: 5, alignItems: "center", flexWrap: "nowrap", whiteSpace: "nowrap" }}>
       <b className={ok(g.term) && g.term >= (g.limits?.term ?? 0.9) ? "wa" : "up"}>{ok(g.term) ? Number(g.term).toFixed(3) : "—"}</b>
@@ -120,7 +120,7 @@ export function BoardView() {
                   {c.size && <span className="muted" style={{ fontSize: 11.5, whiteSpace: "nowrap" }}>{String(c.size).replace(/ size$/i, "").toLowerCase()}</span>}</div>
                 <div style={{ fontWeight: 600, fontSize: 13, lineHeight: 1.25 }}>{r ? `${r.sym} ${r.strikes}` : "—"}</div>
                 <div style={{ fontSize: 12, lineHeight: 1.3, color: `var(--${tone})`, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
-                  {c.state === "pass" ? "PASS" : c.state === "fail" ? "FAIL" : c.state === "wait" ? "WAIT" : "NONE"} · {c.why}</div>
+                  {c.state === "pass" ? "PASS" : c.state === "fail" ? "FAIL" : c.state === "wait" ? "WAIT" : c.state === "watch" ? "WATCH ONLY" : "NONE"} · {c.why}</div>
                 {c.warn && <div className="wa" style={{ fontSize: 12, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }} title={c.warn}>! {c.warn}</div>}
               </div>
             </button>

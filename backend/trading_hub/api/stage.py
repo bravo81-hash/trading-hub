@@ -1,15 +1,16 @@
 """Stage routes (J1, hub side). Tickets only: the staging process (client 77) places them, never this server."""
 from __future__ import annotations
 
+import asyncio
 import math
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Body, Depends, HTTPException
 
-from trading_hub import snapshot, state, ticket_checks, ticket_prices, tickets
-from trading_hub.core import security, smsf
+from trading_hub import hedge_ticket, snapshot, state, ticket_checks, ticket_prices, tickets
+from trading_hub.core import clock, security, smsf
 from trading_hub.index import service as index_service
-from trading_hub.risk import badday, inputs, limits
+from trading_hub.risk import badday, budget, impact, inputs, limits, plans, stress
 from trading_hub.stocks import cash
 
 router = APIRouter(prefix="/api/stage", tags=["stage"])
@@ -38,8 +39,8 @@ def get_tickets() -> dict:
 
 
 def _warning(st, t: dict) -> dict | None:
-    """The shared verdict on a new trade, or None for a close or a roll. Read before the ticket lock is taken: it can build a snapshot."""
-    if t.get("closing") is True or t.get("rolling") is True:
+    """The shared verdict on a new trade, or None for a close, a roll or a hedge. Read before the ticket lock is taken: it can build a snapshot."""
+    if t.get("closing") is True or t.get("rolling") is True or hedge_ticket.is_hedge(t):
         return None
     return snapshot.entry_warning(st, str(t.get("source") or ""), str(t.get("symbol") or "").strip().upper(), t.get("strategy"), t.get("account"))
 
@@ -56,14 +57,14 @@ def _mine(body: dict) -> dict:
 
 
 def _cash(st, body: dict) -> dict | None:
-    """The cash behind the short puts a new Stocks ticket leaves bare, or None for any other ticket."""
+    """The cash behind the short puts a new Stocks ticket (or an SMSF index one) leaves bare, or None for any other ticket."""
     try:
         legs, freed = cash.opens(body), None
         if body.get("rolling") is True and legs:
             sym = str(body.get("symbol") or "").strip().upper()
             legs, freed = tickets.roll_cash(tickets.mark_roll(st.settings, body["account"], sym, tickets.legs_only(body, str(body["source"]), sym), st.extras.get("positions")))
         with st.lock:
-            return tickets.cash_check(st.con, st.settings, inputs.current(st), body["account"], legs, tickets.lots_of(body), freed=freed)
+            return tickets.cash_check(st.con, st.settings, inputs.current(st), body["account"], legs, tickets.lots_of(body), freed=freed, index=body.get("source") == "index")
     except (KeyError, TypeError, ValueError):   # a leg that can't be read: the Legs line, or `create`, says so
         return None
 
@@ -92,7 +93,9 @@ def post_check(body: dict = Body(...)) -> dict:
     """What every Send to Stage button asks before it is pressed, with the same body and the same rules the ticket will meet:
     {block: why it can't go | null, warning, prices, cash: behind bare short puts, lines: what was checked (ticket_checks),
     nav: the account's net liquidation in US$, to size the trade against, room: what your own caps leave,
-    fits: what one lot does to the limits for one trade, a bad day and a crash}. Makes nothing."""
+    fits: what one lot does to the limits for one trade, a bad day and a crash, worst: what one lot can lose by its own legs, every
+    order on its own ({usd, open: nothing caps it, orders}), impact: the whole book's S&P exposure and margin before it and what
+    one lot adds (risk/impact.py)}. Makes nothing."""
     st, body = state.get(), _mine(body)
     prices, money, warning = _look_up(st, body), _cash(st, body), _warning(st, body)
     lines = ticket_checks.rows(st, body, prices, warning, money, _spot_for(st, body))
@@ -100,7 +103,19 @@ def post_check(body: dict = Body(...)) -> dict:
         lines.append(size)
     block = _symbol_problem(body) or (None if body.get("closing") is True else tickets.price_problem(st.settings, prices)) or cash.problem(body["account"], money)
     return {"block": block or ticket_checks.first_stop(lines), "warning": warning, "prices": prices, "cash": money, "lines": lines,
-            "nav": _nav(st, body["account"]), "room": _room(st, body), "fits": _fits(st, body, prices)}
+            "nav": _nav(st, body["account"]), "room": _room(st, body), "fits": _fits(st, body, prices), "worst": _said(body, prices), "impact": _impact(st, body, prices)}
+
+
+def _said(body: dict, prices: dict) -> dict | None:
+    """`_worst` for the Size line: JSON has no inf, so a loss without a cap is a word of its own. A leg that can't be
+    read leaves it unknown (usd None), never the page's own figure."""
+    if body.get("source") == "hedge":       # its own Size line says what a move costs
+        return None
+    try:
+        w = _worst(body, prices)
+    except (KeyError, TypeError, ValueError):
+        w = None
+    return {"usd": None if w is None or math.isinf(w) else round(w, 2), "open": w is not None and math.isinf(w), "orders": sum(1 for c in body.get("combos") or [] if isinstance(c, dict) and c.get("legs"))}
 
 
 def _nav(st, account: str) -> float | None:
@@ -108,11 +123,10 @@ def _nav(st, account: str) -> float | None:
     return index_service.nav_min(st, account) if account in ((st.extras.get("risk") or {}).get("per_account") or {}) else None
 
 
-def _waiting(st, book: dict, account: str) -> list[tuple[int, str, float]]:
-    """[(id, STRATEGY, US$ it can lose)] for today's other new trades and rolls on Stage or in TWS that the book doesn't show yet,
-    at their own limits and by the caps' own measure (limits.worst): two trades sent in one session must not each be
-    checked as if the other weren't there. The book (ONE's trades) shows one once it has filled and the book holds as many
-    of each contract as IBKR does: adding to a spread he already had looks the same but for the number."""
+def _on_the_way(st, book: dict, account: str) -> list[dict]:
+    """Today's other new trades and rolls on Stage or in TWS that the book doesn't show yet (ticket_claims rows, `open`: still not filled at the
+    last positions read). The book (ONE's trades) shows one once it has filled and the book holds as many of each contract as
+    IBKR does: adding to a spread he already had looks the same but for the number."""
     held: dict = {}
     for t in book.get("trades") or []:
         for lg in t["legs"] if t.get("account") == account else []:
@@ -124,7 +138,6 @@ def _waiting(st, book: dict, account: str) -> list[tuple[int, str, float]]:
         if lg.get("account") == account and lg.get("right"):
             k = tickets.contract(lg)
             at_ib[k] = at_ib.get(k, 0.0) + float(lg["qty"])
-    out = []
     with st.lock:
         rows = tickets.others(st.con, st.settings, account)
         open_yet = {r["id"] for r in tickets.others(st.con, st.settings, account, read)} if read else {r["id"] for r in rows}
@@ -132,8 +145,17 @@ def _waiting(st, book: dict, account: str) -> list[tuple[int, str, float]]:
     def in_book(lg: dict) -> bool:
         k, side = tickets.contract(lg), 1 if lg["qty"] > 0 else -1
         return side * (held.get(k, 0.0) - at_ib.get(k, 0.0)) > -1e-9
-    for r in rows:
-        if r["closing"] or (r["id"] not in open_yet and all(in_book(lg) for lg in r["legs"])):
+    return [{**r, "open": r["id"] in open_yet} for r in rows if not r["closing"] and (r["id"] in open_yet or not all(in_book(lg) for lg in r["legs"]))]
+
+
+def _waiting(st, book: dict, account: str, free: dict | None = None) -> list[tuple[int, str, float]]:
+    """[(id, STRATEGY, US$ it can lose)] of those, at their own limits and by the caps' own measure (limits.worst): two trades sent in
+    one session must not each be checked as if the other weren't there. `free` (budget.rows: shares not yet
+    covering a call): what each loses when it goes badly instead, and a call his shares cover takes them out of `free`."""
+    out = []
+    for r in _sales_first(_on_the_way(st, book, account)):
+        if r.get("source") == "hedge":      # a future or shares against the book: no trade of a strategy, so in none of these caps (`_hedges_bad`)
+            _sells(r, account, free)
             continue
         legs = [(lg["expiry"], float(lg["strike"]), lg["right"], lg["left"] if lg["qty"] > 0 else -lg["left"]) for lg in r["legs"]]
         if r["rolling"]:        # only what it risks beyond the legs it lets go: the book already counts those
@@ -142,11 +164,67 @@ def _waiting(st, book: dict, account: str) -> list[tuple[int, str, float]]:
             if more > 0:
                 out.append((r["id"], str(r["strategy"] or "").upper(), more))
             continue
-        pos: dict = {}
-        for e, k, right, q in legs:
-            pos[(e, k, right)] = pos.get((e, k, right), 0.0) + q
-        out.append((r["id"], str(r["strategy"] or "").upper(), math.inf if limits.uncapped(pos) else -min(limits.worst(pos, -r["cost"]), 0.0)))
+        lost = 0.0
+        for some, cost in r["orders"]:        # one can fill without the other, so none caps another
+            pos: dict = {}
+            for lg in some:
+                k = (lg["expiry"], float(lg["strike"]), lg["right"])
+                pos[k] = pos.get(k, 0.0) + (lg["left"] if lg["qty"] > 0 else -lg["left"])
+            own = [{"expiry": e, "strike": k, "right": right, "qty": q} for (e, k, right), q in pos.items()]
+            key, n = (account, r["symbol"]), 100 * budget.short_calls(own) if limits.uncapped(pos) else 0.0
+            if n and free is not None and n <= free.get(key, 0.0) + 1e-6:
+                free[key] -= n
+                lost += budget.covered_loss(own, -cost)
+            else:
+                lost += math.inf if n else -min(limits.worst(pos, -cost), 0.0)
+        card = str(r["strategy"] or "").upper()
+        out.append((r["id"], card, budget.of_waiting(card, lost, r["orders"]) if free is not None else lost))
     return out
+
+
+def _sales_first(rows: list[dict]) -> list[dict]:
+    """The hedges first: shares one of them sells stand behind no call on the way, whichever ticket he made first (BUG-189)."""
+    return sorted(rows, key=lambda r: r.get("source") != "hedge")
+
+
+def _sells(r: dict, account: str, free: dict | None) -> None:
+    """Shares a hedge on the way sells can't stand behind a new call."""
+    if free is not None:
+        key = (account, r["symbol"])
+        free[key] = max(free.get(key, 0.0) - sum(lg["left"] for lg in r["legs"] if lg["sec"] == "STK" and lg["qty"] < 0), 0.0)
+
+
+def _hedges_bad(st, data: dict, account: str) -> list[tuple[int, float]]:
+    """[(id, US$)] of the futures and share hedges on the way: what each adds to the risk budget by its own measure (budget.rows). One that takes risk off
+    adds nothing, and isn't counted as help before it has filled: neither for the book nor for another ticket. So those that add to the market and those
+    that take away are summed apart, and the side that comes out worse counts (BUG-189). inf when it takes the shares from behind a sold call."""
+    rows = [r for r in _on_the_way(st, {**data, "trades": stress.whole(data)[0]}, account) if r.get("source") == "hedge" and r["open"]]
+    if not rows:
+        return []
+    start = budget.used(budget.rows(data)[0], account)
+
+    def side(up: bool) -> dict:
+        held, most, blind, out = list(data.get("held") or []), start["usd"], start["unknown"], {}
+        for r in (r for r in rows if ((r["legs"][0]["qty"] > 0) != (r["symbol"] == "SH")) == up):
+            for lg in r["legs"]:
+                n, one = lg["left"], hedge_ticket.held_row(r["symbol"], 1 if lg["qty"] > 0 else -1, r["px"])
+                held.append({**one, "id": f"ticket:{r['id']}", "name": f"ticket {r['symbol']}", "account": account, "qty": n * one["qty"], "usd": n * one["usd"]})
+            now = budget.used(budget.rows({**data, "held": held})[0], account)
+            out[r["id"]] = math.inf if now["unknown"] > blind else max(now["usd"] - most, 0.0)
+            most, blind = max(most, now["usd"]), max(blind, now["unknown"])
+        return out
+    worse = max(side(True), side(False), key=lambda out: sum(out.values()))
+    return [(r["id"], worse.get(r["id"], 0.0)) for r in rows]
+
+
+def waiting_bad(st, data: dict, accounts: list[str]) -> list[dict]:
+    """[{id, account, usd}] for the Risk budget and Limits pages, which count what is held: a ticket on the way isn't in their sum, so they say
+    what it would add, as Send to Stage does. `usd` null when nothing caps it."""
+    if data.get("demo"):
+        return []
+    whole, free = {**data, "trades": stress.whole(data)[0]}, budget.rows(data)[1]
+    return [{"id": i, "account": a, "usd": None if math.isinf(usd) else round(usd)} for a in accounts
+            for i, usd in sorted([*((i, usd) for i, _card, usd in _waiting(st, whole, a, free)), *_hedges_bad(st, data, a)])]
 
 
 def _room(st, body: dict) -> list[dict]:
@@ -154,11 +232,11 @@ def _room(st, body: dict) -> list[dict]:
     what is open now and by the tickets in `waiting` (_waiting). A cap you have not set is left out; `used` is null when one
     of them can't be priced at its worst."""
     book, acct = inputs.current(st), body["account"]
-    if body.get("closing") is True or body.get("rolling") is True or not book or book.get("demo"):
+    if body.get("closing") is True or body.get("rolling") is True or body.get("source") == "hedge" or not book or book.get("demo"):
         return []
     vals = limits.Limits(st.con, st.lock, st.settings).current()["values"]
     navs = limits.navs_usd(book.get("margins"))
-    by, sent = limits.worst_by(book.get("trades") or [], navs).get(acct) or {}, None
+    by, sent = limits.worst_by([*(book.get("trades") or []), *(book.get("extra") or [])], navs).get(acct) or {}, None
     out = []
     for key, name in ((str(body.get("strategy") or "").upper(), None), ("total", "all open trades")):
         cap = limits.value_for(vals, f"cap:{key}", acct)
@@ -219,8 +297,8 @@ def _spot(st, book: dict, sym: str) -> float | None:
 
 def _worst(body: dict, prices: dict) -> float | None:
     """US$ one lot can lose by its own legs at the mid, every option worth only what it is in the money by: inf when nothing caps it,
-    None without a price for each."""
-    legs = [lg for c in body.get("combos") or [] for lg in c.get("legs") or []]
+    None without a price for each. Each combo is an order of its own that can fill alone, so their losses add up: none caps another."""
+    combos = [c.get("legs") or [] for c in body.get("combos") or []]
     mids = [q.get("mid") for q in prices.get("legs") or []]
 
     def held(some: list[dict]) -> dict:
@@ -229,20 +307,22 @@ def _worst(body: dict, prices: dict) -> float | None:
             k = (str(lg["expiry"]).replace("-", "")[:8], float(lg["strike"]), lg["right"])
             pos[k] = pos.get(k, 0.0) + float(lg["qty"])
         return pos
-    # each combo is an order of its own: a call bought in another one caps nothing until that one fills too
-    if any(limits.uncapped(held(c.get("legs") or [])) for c in body.get("combos") or []):
+    if any(limits.uncapped(held(c)) for c in combos):
         return math.inf
-    pos = held(legs)
-    if not legs or len(mids) != len(legs) or any(m is None for m in mids):
+    if not any(combos) or len(mids) != sum(map(len, combos)) or any(m is None for m in mids):
         return None
-    return -min(limits.worst(pos, -100 * sum(float(lg["qty"]) * m for lg, m in zip(legs, mids))), 0.0)
+    total, at = 0.0, 0
+    for legs in filter(None, combos):
+        cash = -100 * sum(float(lg["qty"]) * m for lg, m in zip(legs, mids[at:at + len(legs)]))
+        total, at = total - min(limits.worst(held(legs), cash), 0.0), at + len(legs)
+    return total
 
 
 def _fits(st, body: dict, prices: dict) -> list[dict]:
     """How many lots of this trade fit under the limits for one trade, a bad day and a crash (risk/badday.headroom), against
     the limits in force and the ones he is trying. Nothing for a close or a roll, or without a real book."""
     book, acct = inputs.current(st), body["account"]
-    if body.get("closing") is True or body.get("rolling") is True or not book or book.get("demo"):
+    if body.get("closing") is True or body.get("rolling") is True or body.get("source") == "hedge" or not book or book.get("demo"):
         return []
     lm = limits.Limits(st.con, st.lock, st.settings)
     cur, now = lm.current(), datetime.now(timezone.utc)
@@ -252,10 +332,91 @@ def _fits(st, body: dict, prices: dict) -> list[dict]:
         if isinstance(most, (int, float)) and not isinstance(most, bool):
             own = _worst(body, prices)              # the page's own figure can't make a trade look smaller than its legs say, nor stand in for them
             most = None if own is None else max(abs(float(most)), own)
-        return badday.headroom(book.get("trades") or [], ticket, float(most) if isinstance(most, (int, float)) and not isinstance(most, bool) else None,
-                               limits.navs_usd(book.get("margins")).get(acct), acct, cur["values"], lm.trial_values(), now, book.get("smiles"), cur["move"])
+        whole = {**book, "trades": stress.whole(book)[0]}
+        items, free = budget.rows(book, limits.value_for(cur["values"], "bad:A14"), plans.PlanStore(st.con, st.lock).all())
+        spent = budget.used(items, acct)
+        spent["usd"] += sum(usd for *_, usd in _waiting(st, whole, acct, free)) + sum(usd for _, usd in _hedges_bad(st, book, acct))
+        spent["left"] = sum(1 for x in budget.left_out(book) if x["account"] == acct)
+        spent["free"] = free.get((acct, str(body.get("symbol") or "").strip().upper()), 0.0)
+        return badday.headroom(whole["trades"], ticket, float(most) if isinstance(most, (int, float)) and not isinstance(most, bool) else None,
+                               limits.navs_usd(book.get("margins")).get(acct), acct, cur["values"], lm.trial_values(), now, book.get("smiles"), cur["move"], spent)
     except (KeyError, TypeError, ValueError):   # a leg that can't be read: the Legs line, or `create`, says so
         return []
+
+
+def _impact(st, body: dict, prices: dict) -> dict | None:
+    """The book before this order and what one lot changes. Nothing without a real book."""
+    from trading_hub.api.risk_trades import _links
+    book, acct = inputs.current(st), body["account"]
+    if not book or book.get("demo"):
+        return None
+    sym, now = str(body.get("symbol") or "").strip().upper(), datetime.now(timezone.utc)
+    try:
+        unit = None
+        if body.get("source") == "hedge":
+            side, mid = 1 if body["combos"][0]["legs"][0]["qty"] > 0 else -1, (prices.get("legs") or [{}])[0].get("mid")
+            spot, ticket, unit = mid, None, hedge_ticket.held_row(sym, side, mid)
+        else:
+            spot = _spot(st, book, sym)
+            ticket = badday.of_ticket(body, [q.get("mid") for q in prices.get("legs") or []], spot, now)
+        order = "close" if body.get("closing") is True else "roll" if body.get("rolling") is True else "open"
+        free, sent = budget.rows(book)[1], []
+        for r in _sales_first(_on_the_way(st, {**book, "trades": stress.whole(book)[0]}, acct)):       # first: their calls take their shares before this one's do
+            if r.get("source") == "hedge":
+                got = [hedge_ticket.takes(acct, r["symbol"], 1 if lg["qty"] > 0 else -1, r["px"])[0] for lg in r["legs"]]
+                _sells(r, acct, free)
+                sent.append((r["id"], sum(lg["left"] * x for lg, x in zip(r["legs"], got)) if r["open"] else 0.0))
+                continue
+            usd, used = impact.of_waiting(r["orders"], acct, r["symbol"], _spot(st, book, r["symbol"]), free.get((acct, r["symbol"]), 0.0)) if not r["rolling"] else (None, 0.0)
+            free[(acct, r["symbol"])] = free.get((acct, r["symbol"]), 0.0) - used
+            sent.append((r["id"], usd if r["open"] else 0.0))        # filled, but not in the ONE report yet: IBKR's margin already counts it
+        if unit:
+            usd, how = hedge_ticket.takes(acct, sym, side, mid)
+            margin = {"usd": usd and round(usd, 2), "how": how, "why": how if usd is None else None, "lots": None}
+        else:
+            margin = impact.margin_of(ticket, acct, sym, spot, free.get((acct, sym), 0.0), order)
+        return impact.build(book, now, _links(st, book, sym), ticket, acct, margin, sent, unit)
+    except (KeyError, TypeError, ValueError):   # a leg that can't be read: the Legs line, or `create`, says so
+        return None
+
+
+@router.post("/hedge", dependencies=[Depends(security.require_token)])
+async def post_hedge(body: dict = Body(...)) -> dict:
+    """A hedge he picked, made ready for a ticket: {source, symbol, side} for a future or shares, {source, symbol, legs} for options. Reads
+    the live price of each leg and answers {legs, moved: what had to go to a listed strike or expiry, most: the largest ticket}. Makes nothing."""
+    from trading_hub.api import modeler as MD  # noqa: N812
+    from trading_hub.modeler import chain as C  # noqa: N812
+    from trading_hub.stocks import service as SV  # noqa: N812
+    st, source, sym = state.get(), str(body.get("source") or ""), str(body.get("symbol") or "").strip().upper()
+    if why := _symbol_problem({"source": source, "symbol": sym}):
+        raise HTTPException(422, why)
+    book = MD._book(st)
+    now = MD._now(book)
+    if source == "hedge":
+        side = body.get("side")
+        if side not in (1, -1) or isinstance(side, bool):
+            raise HTTPException(422, "say whether the hedge buys or sells")
+        try:
+            q = await hedge_ticket.read(st, sym, datetime.now(timezone.utc))
+        except LookupError as e:
+            raise HTTPException(502, str(e)) from e
+        return {"legs": [{**hedge_ticket.leg(sym, side, clock.us_date()), "mid": q["mid"]}], "moved": [], "tick": hedge_ticket.PLAIN[sym].tick, "most": hedge_ticket.PLAIN[sym].most}
+    legs, S_ = MD._legs(body.get("legs")), SV.settings_for(st.settings)
+    if not legs:
+        raise HTTPException(422, "no legs")
+    try:
+        async with MD._locks.setdefault(sym, asyncio.Lock()):
+            ch = await MD._chain(st, book, sym, now)
+            legs, moved = hedge_ticket.nearest(ch["listed"], legs, clock.us_date(now))
+            if ch["source"] == "yahoo" and (new := [e for e in {x["expiry"] for x in legs} if not ch["listed"][e]["strikes"]]):
+                await MD._add(st, ch, [], new, S_, now)       # Yahoo's strikes come with the expiry
+            legs, off = hedge_ticket.on_strikes(ch["listed"], legs, ch["spot"])
+            wants = [C.key(x["expiry"], x["strike"], x["right"]) for x in legs]
+            if due := [*C.missing(ch, wants), *C.old(ch, wants, now)]:
+                await MD._add(st, ch, due, [], S_, now)
+    except LookupError as e:
+        raise HTTPException(409, f"{sym}: {e}") from e
+    return SV.jsonable({"legs": [{**x, "mid": ch["quotes"][w]["mid"]} for x, w in zip(legs, wants, strict=True)], "moved": [*moved, *off], "most": tickets.MAX_LOTS})
 
 
 @router.post("/tickets", dependencies=[Depends(security.require_token)])

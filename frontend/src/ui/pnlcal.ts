@@ -1,16 +1,22 @@
 // The P&L calendar's sums, one copy for the PC and the phone (B11). Input is `calendar` of GET /api/pnl
 // (backend pnl/history.calendar). A day the hub has no reading for is "missing", never 0.
-export type Rec = { p?: number | null; n?: number | null; b?: number | null; f?: number | null; s?: string | null };
-export type CalDay = { d: string; spx?: number | null; a: Record<string, Rec>; t?: Record<string, [string, number | null][]> };
-export type Cal = { today: string; currency: Record<string, string>; closed: string[]; days: CalDay[] };
+export type Rec = { p?: number | null; n?: number | null; b?: number | null; f?: number | null; s?: string | null;
+  /** The P&L runs from IBKR's statement to the hub's own reading: the two can differ by thousands. */ x?: number };
+export type CalDay = { d: string; spx?: number | null; /** the S&P's close */ c?: number | null; a: Record<string, Rec>; t?: Record<string, [string, number | null][]> };
+export type Cal = { today: string; currency: Record<string, string>; closed: string[]; days: CalDay[];
+  /** Today while its session runs; the last day of IBKR's statement; when the PC read the accounts (phone only). */
+  live?: string | null; statement?: string | null; at?: string | null };
 export type Cell = {
   d: string; state: "day" | "first" | "closed" | "future" | "waiting" | "missing" | "before" | "out";
   p: number | null; pct: number | null; spx: number | null; partial: string[]; since: string | null; flow: number | null;
+  /** Part of it is the gap between IBKR's statement and the hub's own reading (Rec.x), so it is no single day's record either. */ two: boolean;
 };
 export type Week = { cells: Cell[]; p: number | null; pct: number | null; partial: boolean };
 export type Month = {
   key: string; weeks: Week[]; p: number | null; pct: number | null; up: number; down: number; best: Cell | null; worst: Cell | null;
-  spx: { v: number; to: string } | null; missing: number; partial: boolean;
+  spx: { v: number; to: string } | null; missing: number; partial: boolean; /** a day of it is `two` */ two: boolean;
+  /** P&L of readings dated on a weekend: in the sums, but there is no cell for them. */
+  weekend: number | null;
 };
 
 const ok = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
@@ -44,7 +50,7 @@ export function cellOf(c: Cal, accts: string[], d: string, byDay: Map<string, Ca
     : !starts || d < starts ? "before" : d === c.today ? "waiting" : "missing";
   return {
     d, state, p, pct: p != null && base && base > 0 ? (100 * p) / base : null, spx: rec?.spx ?? null, partial: known.length ? lacking(c, accts, rec, d) : [],
-    since: known.map((r) => r.s).filter((s): s is string => !!s).sort()[0] ?? null, flow: total(rs.map((r) => r.f)) || null,
+    since: known.map((r) => r.s).filter((s): s is string => !!s).sort()[0] ?? null, flow: total(rs.map((r) => r.f)) || null, two: known.some((r) => !!r.x),
   };
 }
 
@@ -60,7 +66,7 @@ export function monthOf(c: Cal, accts: string[], key: string): Month {
   const next = shift(key, 1) + "-01";
   for (let mon = plus(`${key}-01`, -dow(`${key}-01`)); mon < next; mon = plus(mon, 7)) {
     const seven = Array.from({ length: 7 }, (_, i) => plus(mon, i)).map((d): Cell => (d.slice(0, 7) === key ? cellOf(c, accts, d, byDay)
-      : { d, state: "out", p: null, pct: null, spx: null, partial: [], since: null, flow: null }));
+      : { d, state: "out", p: null, pct: null, spx: null, partial: [], since: null, flow: null, two: false }));
     const inside = seven.filter((x) => x.state !== "out");
     if (!inside.some((x) => dow(x.d) < 5)) { if (inside.length) all.push(...inside.filter((x) => x.p != null)); continue; }
     const p = total(inside.map((x) => x.p));   // a reading dated on a weekend still counts in its week
@@ -68,20 +74,25 @@ export function monthOf(c: Cal, accts: string[], key: string): Month {
     all.push(...inside);
   }
   const days = all.filter((x) => x.p != null), p = total(days.map((x) => x.p)), work = all.filter((x) => dow(x.d) < 5);
-  // IBKR's statement has a net value on a holiday too: it counts in the sums, but it is no trading day (BUG-136)
-  const traded = days.filter((x) => x.state !== "closed"), one = traded.filter((x) => !x.since);   // a figure over several days is no single day's record
+  // today is no result while its session runs. IBKR's statement has a net value on a holiday too: it counts in the sums, but it is no trading day (BUG-136)
+  const traded = days.filter((x) => x.state !== "closed" && dow(x.d) < 5 && x.d !== c.live), one = traded.filter((x) => !x.since && !x.two);   // a figure over several days or from two sources is no single day's record
   const sorted = [...one].sort((a, b) => a.p! - b.p!);
   return {
     key, weeks, p, pct: share(days, accts, byDay, p), up: traded.filter((x) => x.p! > 0).length, down: traded.filter((x) => x.p! < 0).length,
     best: sorted.length && sorted[sorted.length - 1].p! > 0 ? sorted[sorted.length - 1] : null, worst: sorted.length && sorted[0].p! < 0 ? sorted[0] : null,
-    spx: index(work), missing: work.filter((x) => x.state === "missing").length, partial: days.some((x) => x.partial.length > 0),
+    spx: index(work, byDay), missing: work.filter((x) => x.state === "missing").length, partial: days.some((x) => x.partial.length > 0), two: days.some((x) => x.two),
+    weekend: total(days.filter((x) => dow(x.d) > 4).map((x) => x.p)),
   };
 }
 
-/** The S&P over the same days, up to the last one its close is known for; null when one in between is missing.
+/** The S&P over the same days, up to the last one its close is known for: from the close before the first of them, so a missing one in between takes
+ * nothing away. A copy from an older hub has no closes: there the days are chained, and null when one is missing.
  * A day after an uncaptured one carries the move of both, as its P&L does. */
-function index(work: Cell[]): Month["spx"] {
-  const open = work.filter((x) => x.state === "day" || x.state === "first");
+function index(work: Cell[], byDay: Map<string, CalDay>): Month["spx"] {
+  const open = work.filter((x) => x.state === "day");     // from the first day with a P&L: the day a reading began has none
+  const c = (x: Cell) => byDay.get(x.d)?.c, first = open[0];
+  const last = [...open].reverse().find((x) => ok(c(x)));
+  if (last && ok(c(first)) && ok(first.spx)) return { v: 100 * ((c(last)! / c(first)!) * (1 + first.spx! / 100) - 1), to: last.d };
   while (open.length && !ok(open[open.length - 1].spx)) open.pop();
   if (!open.length || open.some((x) => !ok(x.spx))) return null;
   return { v: 100 * (open.reduce((m, x) => m * (1 + x.spx! / 100), 1) - 1), to: open[open.length - 1].d };
@@ -97,7 +108,7 @@ export function monthKeys(c: Cal): string[] {
 /** The day size (% of net value) that gets the full colour: nine days in ten of the last year are smaller, so one wild day doesn't grey out the rest. */
 export function fullColour(c: Cal, accts: string[]): number {
   const byDay = new Map(c.days.map((x) => [x.d, x]));
-  const xs = c.days.slice(-252).map((x) => cellOf(c, accts, x.d, byDay)).filter((x) => x.state === "day" && x.pct != null && !x.since).map((x) => Math.abs(x.pct!)).sort((a, b) => a - b);
+  const xs = c.days.slice(-252).map((x) => cellOf(c, accts, x.d, byDay)).filter((x) => x.state === "day" && x.pct != null && !x.since && !x.two).map((x) => Math.abs(x.pct!)).sort((a, b) => a - b);
   return Math.max(0.1, xs[Math.floor(xs.length * 0.9)] ?? 0.1);
 }
 

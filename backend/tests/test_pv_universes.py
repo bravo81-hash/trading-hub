@@ -4,7 +4,6 @@
 
 import asyncio
 import json
-import time
 
 import pandas as pd
 import pytest
@@ -204,7 +203,7 @@ def test_tws_history_requests_are_paced(S):
             return [c]
 
         async def reqHistoricalDataAsync(self, c, **kw):
-            starts.append(time.monotonic())
+            starts.append(asyncio.get_running_loop().time())
             return [Bar()]
 
         def disconnect(self):
@@ -215,7 +214,20 @@ def test_tws_history_requests_are_paced(S):
             self.symbol = a[0]
 
     S["tws"].update(request_gap_s=0.05, concurrency=6)
-    out, errs = asyncio.run(D._tws_fetch_async(S, FakeIB(), [f"T{i}" for i in range(8)], {}, None, (Stock, Stock)))
+    class Loop(asyncio.SelectorEventLoop):
+        """Its clock jumps to the next timer, so a busy machine can't make two starts look closer than they were asked for."""
+        now = 0.0
+
+        def time(self):
+            return self.now
+
+        def _run_once(self):
+            if not self._ready and self._scheduled:
+                self.now = max(self.now, self._scheduled[0].when())
+            super()._run_once()
+
+    with asyncio.Runner(loop_factory=Loop) as r:
+        out, errs = r.run(D._tws_fetch_async(S, FakeIB(), [f"T{i}" for i in range(8)], {}, None, (Stock, Stock)))
     assert len(out) == 8 and not errs
     gaps = [b - a for a, b in zip(starts, starts[1:])]
-    assert min(gaps) >= 0.045
+    assert len(gaps) == 7 and min(gaps) >= 0.05 - 1e-9

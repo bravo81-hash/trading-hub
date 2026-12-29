@@ -1,5 +1,5 @@
 """Move the whole hub to another computer (24 Dec 2026: from the trading PC to the Mac Mini): one encrypted file with the
-database, the private settings, the readings kept in data/ and the secrets from the OS keyring. Nothing on the old computer
+database, the private settings, the readings kept in data/, ONE's newest reports and the secrets from the OS keyring. Nothing on the old computer
 is changed. The file is AES-256-GCM under a passphrase (PBKDF2-SHA256, 600k rounds, as system/share.py) and is safe to carry
 over any drive; delete it afterwards.
 
@@ -34,6 +34,7 @@ CHUNK = 8 * 1024 * 1024
 SETTINGS = ("settings.local.yaml", config.UI_FILE)
 SKIP = re.compile(r"(\.log(\.\d+)?|\.lock|\.part|\.db|\.db-(wal|shm|journal)|\.bak.*|phone_secrets\.json)$", re.I)
 SECRETS = (*crypt.NAMES, "smtp", "tv_webhook")
+QUERY = "flex_query_id"      # not a secret by itself, but it travels with the token
 WIN_PATH = re.compile(r"^[A-Za-z]:[\\/]|\\\\")
 
 
@@ -113,7 +114,10 @@ def pack(path: Path, passphrase: str) -> dict:
             a.backup(b)              # a consistent copy, also while the hub writes
         _check(copy)
         files = [p for p in sorted((root / "data").rglob("*")) if p.is_file() and not p.is_symlink() and not SKIP.search(p.name)]
+        reports = [p for p in _reports(settings) if root / "data" not in p.parents]     # one in data/ goes along already
         kept = {n: v for n in SECRETS if (v := _secret(n))}
+        if key := _flex_elsewhere(settings):
+            kept = {"flex_token": key["token"], **kept, QUERY: key["query_id"]}
         bundle = Path(tmp) / "hub.tar"
         with tarfile.open(bundle, "w:gz", compresslevel=6) as tar:
             tar.add(copy, "hub.db")
@@ -122,6 +126,8 @@ def pack(path: Path, passphrase: str) -> dict:
                     tar.add(root / name, name)
             for p in files:
                 tar.add(p, p.relative_to(root).as_posix(), recursive=False)
+            for p in reports:
+                tar.add(p, f"data/one-reports/{p.name}", recursive=False)
             raw = json.dumps(kept).encode()
             info = tarfile.TarInfo("secrets.json")
             info.size = len(raw)
@@ -133,8 +139,31 @@ def pack(path: Path, passphrase: str) -> dict:
             os.replace(part, path)
         finally:
             part.unlink(missing_ok=True)
-    return {"file": str(path), "mb": round(path.stat().st_size / 1e6, 1), "files": len(files), "secrets": sorted(kept),
+    return {"file": str(path), "mb": round(path.stat().st_size / 1e6, 1), "files": len(files), "one_reports": len(reports), "secrets": sorted(kept),
             "settings": [n for n in SETTINGS if (root / n).exists()]}
+
+
+def _reports(settings: dict) -> list[Path]:
+    """ONE's newest report of each kind: without one the hub can't tell which legs belong together (BUG-195)."""
+    from trading_hub.review import one_report
+    found = {p for p in (one_report.report_path(settings), one_report.detail_path(settings)) if p}
+    return [p for p in sorted(Path(f).resolve() for f in found) if p.is_file()]
+
+
+def _flex_elsewhere(settings: dict) -> dict | None:
+    """The key of IBKR's statements when it sits in another app's file, which stays behind on the old computer (BUG-195)."""
+    from trading_hub.pnl import flex
+    f = (settings.get("pnl") or {}).get("flex") or {}
+    return flex.key(settings) if f.get("key_file") and not (f.get("token") and f.get("query_id")) else None
+
+
+def _keep_query(root: Path, query_id: str) -> None:
+    """In settings.ui.yaml, which wins, and the file it came from is no longer asked for."""
+    p = root / config.UI_FILE
+    ui = (yaml.safe_load(p.read_text(encoding="utf-8")) or {}) if p.exists() else {}
+    ui.setdefault("pnl", {}).setdefault("flex", {}).update(query_id=str(query_id), key_file="")
+    p.write_text(yaml.safe_dump(ui, sort_keys=True), encoding="utf-8")
+    os.chmod(p, 0o600)
 
 
 def _check(path: Path) -> None:
@@ -178,6 +207,8 @@ def unpack(path: Path, passphrase: str) -> dict:
                 os.chmod(root / name, 0o600)
         target.parent.mkdir(parents=True, exist_ok=True)
         _put(out / "hub.db", target)
+    if query := handed.pop(QUERY, None):
+        _keep_query(root, query)
     kept = {name: _keep(name, v) for name, v in handed.items()}
     return {"files": n, "secrets": kept, "check": windows_paths(config.load_settings(root))}
 

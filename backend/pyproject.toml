@@ -19,7 +19,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-tws = ["ib_async>=1.0"]
+tws = ["ib_async>=3.1"]
 dev = ["pytest>=8.0"]
 review = []  # kept so `pip install -e .[review]` still works; openpyxl is now a core dependency
 

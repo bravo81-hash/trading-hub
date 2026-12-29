@@ -57,7 +57,7 @@ class StubIB:
 
     def reqMktData(self, c, *a):
         self.open_lines += 1
-        t = NS(modelGreeks=None, close=float("nan"), marketDataType=1)
+        t = getattr(self, "shared", None) or NS(modelGreeks=None, close=float("nan"), marketDataType=None)
         q = self.quotes.get(getattr(c, "conId", None))
         sym = getattr(c, "symbol", None)
 
@@ -279,7 +279,16 @@ def test_stock_option_marks_never_live_outside_us_hours(monkeypatch):
     assert metrics._data_type(stock, 1) == 1
 
 
-def test_data_type_is_reset_so_no_tick_58_is_not_live(cache):
+def test_a_ticker_another_stream_keeps_live_is_not_blanked():
+    """27 Dec 2026: the resets wiped the quote and the type of a contract the chain reader had open, and TWS says a type only once."""
+    c = opt(1, "SPX", 6000.0, "P")
+    ib = StubIB([], {})
+    ib.shared = NS(modelGreeks=NS(impliedVol=.2, delta=-.5, gamma=.001, vega=5.0, theta=-1.0, optPrice=50.0, undPrice=6000.0), close=48.0, bid=49.0, ask=51.0, marketDataType=1)
+    g = asyncio.run(metrics.greeks(ib, [NS(contract=c, position=1)]))[1]
+    assert (g["bid"], g["ask"], g["market_data_type"], ib.shared.bid) == (49.0, 51.0, 1, 49.0)
+
+
+def test_no_word_about_the_data_type_is_not_live(cache):
     ib = book()
     ib.data_type = None  # TWS sent no market-data-type tick
     g = asyncio.run(metrics.greeks(ib, ib._pos))

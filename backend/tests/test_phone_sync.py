@@ -78,6 +78,12 @@ def test_the_phone_gets_the_second_degree_greeks_and_todays_lines():
     assert x["greeks"]["wvega"] == payload.rnd(g["greeks"]["wvega"]) and len(x["greeks"]["by_expiry"]) == 2 and x["sd"] > 0
     assert 20 < len(lines["levels"]) == len(lines["wvega"]) < 35 and set(lines) == {"levels", "delta", "gamma", "theta", "vega", *greeklines.SECOND}
     assert t["book"]["wvega"] == 12.35 and len(t["book"]["vega_by_expiry"]) == 2
+    # Gamma peaks at the strike: a week out, the points beside it alone would show too little of it (BUG-163).
+    near = graph.trade_graph({"id": "MGN:10", "name": "short put", "account": "MGN", "underlying": "SPX", "strategy": "x", "spot": 6712.0, "legs": [{**leg(-1, 3), "strike": 6745.0, "mark": {"mid": 60.0}}]}, now, rng=None)
+    y = payload.shape({"risk/trades": {"trades": [near]}})["trades"][0]
+    assert {6712.0, 6745.0} <= set(y["greek_lines"]["levels"]) and y["greek_lines"]["levels"] == sorted(y["greek_lines"]["levels"])
+    assert y["greek_lines"]["gamma"][y["greek_lines"]["levels"].index(6712.0)] == pytest.approx(near["greeks"]["gamma"], rel=0.02)
+    assert [x["iv_src"] for x in y["legs"]] == ["default 20%"]      # the phone has to say that the Greeks are partly a guess
     del g["trade"]["legs"][0]["vol"]
     assert payload.shape({"risk/trades": {"trades": [g]}})["trades"][0]["greek_lines"] is None      # not guessed
 
@@ -515,4 +521,8 @@ def test_pnl_calendar_reaches_the_phone():
     assert len(c["days"]) == 275 and c["closed"] == ["2026-12-25"]
     assert c["days"][0]["a"] == {"MGN": {"p": -50.5, "n": 97949.5, "b": 98000.0, "s": "2026-12-11"}} and c["days"][0]["spx"] == 0.1235
     assert len(c["days"][0]["t"]["MGN"]) == 8
+    days = [{"d": d, "spx": None, "a": {}} for d in ("2025-11-28", "2025-12-01", "2025-12-31", "2026-12-15")]
+    c = payload._pnl_calendar({"today": "2026-12-16", "days": days, "live": "2026-12-16", "statement": "2026-12-11"}, "2026-12-16T11:00:00-05:00")
+    assert [x["d"] for x in c["days"]] == ["2025-12-01", "2025-12-31", "2026-12-15"]      # whole months: the oldest one adds up as on the PC
+    assert (c["live"], c["statement"], c["at"]) == ("2026-12-16", "2026-12-11", "2026-12-16T11:00:00-05:00")
     assert payload._pnl_calendar(None) is None                        # a PC that doesn't have it yet: the phone keeps its old grid

@@ -97,6 +97,8 @@ def check_core(account: str, snap, now: datetime) -> dict:
     VIX/VIX3M and VIX9D/VIX gates and its family sizes are the very objects the header and Index read."""
     from trading_hub.api import desk, market, positions, risk_trades
     from trading_hub.index import service as IS
+    from trading_hub.risk import inputs
+    from trading_hub.system import dataline
     st = state.get()
     accounts = st.settings.get("accounts", {}) or {}
     tws = st.tws.status.public(accounts) if st.tws else None
@@ -108,7 +110,7 @@ def check_core(account: str, snap, now: datetime) -> dict:
     ts_g, soft_g, front_g = (snap.gates or {}).get("ts"), (snap.gates or {}).get("soft"), (snap.gates or {}).get("front")
     w = window(now)
     checks = [
-        C.connection(tws, st.fresh.all(now), w["open"]), C.recon(pos), C.big_move(reg), C.regime(reg),
+        C.connection(tws, st.fresh.all(now), w["open"], dataline.readings(st, now)), C.recon(pos, (inputs.current(st) or {}).get("record"), w["open"]), C.big_move(reg), C.regime(reg),
         C.readiness(rd), C.ts_check(ts_g, soft_g),
         C.gate("front", "VIX9D / VIX", front_g, "A14 only"), C.events(heads, rd), C.limits(lim, account),
     ]
@@ -315,6 +317,9 @@ def card(c: dict, rows: list[dict], verdict: dict | None, sizes: dict, fams: lis
         return {**out, "state": "wait", "why": f"Size not known: {(fam or {}).get('why') or 'readiness not computed'}"}
     if size == C.STAND_ASIDE:
         return {**out, "state": "fail", "why": f"Size: stand aside · {fam.get('why')}" + (f" · {notes[0]}" if notes else "")}
+    if fam.get("watch"):
+        aside = fam.get("would") in (None, C.STAND_ASIDE)
+        return {**out, "state": "watch", "why": f"{fam.get('why')}. " + (f"Today: {fam.get('gates_why')}" if aside else f"Its gates pass today ({str(fam['would']).lower()})")}
     out["would_pass"] = True
     if (verdict or {}).get("state") != "go":
         return {**out, "state": "wait", "why": (verdict or {}).get("label") or "Check step not passed"}

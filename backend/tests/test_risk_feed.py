@@ -1,4 +1,5 @@
 """C3 live inputs: ONE's trades priced with the risk cycle's IBKR marks (risk/feed.py)."""
+import math
 import asyncio
 
 import pytest
@@ -47,9 +48,14 @@ def test_cycle_keeps_marks_private_and_aliased():
     assert tsla["mid"] == pytest.approx(12.0) and tsla["iv"] is None  # no model quote: position value / (qty x 100)
 
 
+def spx(raw):
+    """Only the one SPX option of the read: too little left in the account to believe that ONE's other legs were closed, so they stay unpriced (live_book)."""
+    return [m for m in raw["marks"] if m["tradingClass"] == "SPXW"]
+
+
 def test_one_trades_get_ibkr_marks_and_unmatched_legs_stay_unpriced():
     raw = cycle()["_feed"]
-    data = feed.build(one_trades(), ROWS, raw["marks"], ONE_MAP, raw["balances"], NOW)
+    data = feed.build(one_trades(), ROWS, spx(raw), ONE_MAP, raw["balances"], NOW)
     assert data["unmapped_one_accounts"] == ["Unknown group"] and data["unmatched_legs"] == 1
     t = data["trades"][0]
     assert t["id"] == "MGN:41" and t["account"] == "MGN" and t["spot"] == 6380.0 and t["margin"] == 18000.0
@@ -65,7 +71,7 @@ def test_saturday_osi_expiry_matches_the_friday_contract():
     raw = cycle()["_feed"]
     tr = one_trades()[:1]
     tr[0]["legs"] = [{**one_leg(-2, 6400.0, "P"), "expiry": "20260822", "expiry_listed": None}]
-    t = feed.build(tr, ROWS, raw["marks"], ONE_MAP, raw["balances"], NOW)["trades"][0]
+    t = feed.build(tr, ROWS, spx(raw), ONE_MAP, raw["balances"], NOW)["trades"][0]
     assert t["legs"][0]["mark"]["mid"] == 25.0
 
 
@@ -79,21 +85,21 @@ def test_trade_with_closed_legs_is_unpriced_not_counted_from_zero():
     from trading_hub.risk import limits
     raw = cycle()["_feed"]
     closed = [{**one_leg(1, 6500.0, "P"), "account": "Margin", "trade_id": "41", "is_open": False}]
-    t = feed.build(one_trades(), ROWS, raw["marks"], ONE_MAP, raw["balances"], NOW, closed)["trades"][0]
+    t = feed.build(one_trades(), ROWS, spx(raw), ONE_MAP, raw["balances"], NOW, closed)["trades"][0]
     assert t["realized_missing"] and t["one_pnl"] is None and t["closed_legs"] == 1
     v = inputs.validate({"trades": [t]})["trades"][0]
     assert prep(v, NOW)["priced"] is False and limits.id_worst(v) is None
-    fresh = feed.build(one_trades(), ROWS, raw["marks"], ONE_MAP, raw["balances"], NOW)["trades"][0]
+    fresh = feed.build(one_trades(), ROWS, spx(raw), ONE_MAP, raw["balances"], NOW)["trades"][0]
     assert fresh["one_pnl"] == 0.0 and not fresh["realized_missing"]
 
 
 def test_strategy_from_one_name_and_unclassified_count():
     raw = cycle()["_feed"]
     tr = one_trades()[:1]
-    data = feed.build(tr, ROWS, raw["marks"], ONE_MAP, raw["balances"], NOW)
+    data = feed.build(tr, ROWS, spx(raw), ONE_MAP, raw["balances"], NOW)
     assert data["trades"][0]["strategy"] is None and data["unclassified_trades"] == 1
     tr[0]["trade_name"] = "MGN.SPX.A14-PBWB.0731 - 2 LOTS"
-    data = feed.build(tr, ROWS, raw["marks"], ONE_MAP, raw["balances"], NOW)
+    data = feed.build(tr, ROWS, spx(raw), ONE_MAP, raw["balances"], NOW)
     assert data["trades"][0]["strategy"] == "A14" and data["unclassified_trades"] == 0
     assert feed._strategy("Margin", "SPX F49 tent") == "F49" and feed._strategy("TE.SPX", "x") == "TimeEdge"
 
@@ -115,7 +121,7 @@ def test_usd_rate_from_ibkr_never_assumed_parity():
 def test_what_if_leaves_nav_pct_missing_without_a_rate():
     from trading_hub.risk import graph
     raw = cycle()["_feed"]
-    tr = feed.build(one_trades()[:1], ROWS, raw["marks"], ONE_MAP, raw["balances"], NOW)["trades"]
+    tr = feed.build(one_trades()[:1], ROWS, spx(raw), ONE_MAP, raw["balances"], NOW)["trades"]
     v = inputs.validate({"trades": tr})["trades"]
     out = graph.what_if(v, NOW, 18.0, 6380.0, margins={"MGN": {"nav": 1e5, "excess": 5e4, "currency": "AUD", "rate": None}})
     row = out["accounts"][0]
@@ -138,7 +144,7 @@ def test_prior_close_and_delayed_marks_are_a_snapshot_not_live():
     raw = cycle()["_feed"]
     tr = one_trades()[:1]
     tr[0]["legs"] = tr[0]["legs"][:1]
-    data = feed.build(tr, ROWS, raw["marks"], ONE_MAP, raw["balances"], NOW)
+    data = feed.build(tr, ROWS, spx(raw), ONE_MAP, raw["balances"], NOW)
     data["trades"][0]["legs"][0]["mark"]["quote"] = "prior close"
     p = prep(inputs.validate(data)["trades"][0], NOW)
     assert p["marked"] and p["basis"] == "snapshot" and p["quotes"] == ["prior close"]
@@ -149,36 +155,11 @@ def test_f49_hold_says_the_close_was_not_checked():
     raw = cycle()["_feed"]
     tr = one_trades()[:1]
     tr[0]["trade_name"] = "F49 Aug"
-    t = prep(inputs.validate(feed.build(tr, ROWS, raw["marks"], ONE_MAP, raw["balances"], NOW))["trades"][0], NOW)
+    t = prep(inputs.validate(feed.build(tr, ROWS, spx(raw), ONE_MAP, raw["balances"], NOW))["trades"][0], NOW)
     assert t["strategy"] == "F49"
     assert plans.plan_of(t, NOW)["close_unchecked"] is True
     t["index_close"] = {"price": 6500.0, "date": "2026-08-20", "source": "daily close"}
     assert plans.plan_of(t, NOW)["close_unchecked"] is False
-
-
-def test_a_report_behind_ibkr_says_so_instead_of_blaming_volatility():
-    """BUG-71: legs closed at IBKR but still open in the ONE report read "no live volatility"; contracts opened since were left out unsaid."""
-    from trading_hub.risk import gap, limits
-    from trading_hub.session import check as C
-    raw = cycle()["_feed"]
-    look = lambda marks: feed.build(one_trades()[:1], ROWS, marks, ONE_MAP, raw["balances"], NOW)  # noqa: E731
-    legs = one_trades()[:1][0]["legs"]
-    acct = "MGN"
-    mine = [{"account": acct, "tradingClass": x["tradingClass"], "underlying": "SPX", "expiry": x.get("expiry_listed") or x["expiry"], "right": x["right"],
-             "strike": float(x["strike"]), "qty": float(x["qty"]), "mid": 20.0, "quote": "live", "price_src": None, "iv": 0.2, "spot": 7000.0} for x in legs]
-
-    def judged(marks):
-        data = inputs.validate(look(marks))
-        a = next(a for a in limits.evaluate(data["trades"], data["margins"], gap.gap_grid(data["trades"], NOW), {"stress": 90}, 5.0, data["behind"]) if a["label"] == acct)
-        return a, C.limits({"status": "ok", "accounts": [a]}, acct)
-    a, c = judged(mine[1:])                                   # one leg closed at IBKR
-    assert a["checked"] is False and "1 option leg IBKR no longer holds" in a["reason"] and "volatility" not in a["reason"]
-    assert c["state"] == C.MISSING and "export it again" in c["sub"]
-    a, c = judged([*mine, {**mine[0], "strike": 1234.0}])      # one opened since the report
-    assert "option contract" in a["left_out"] and a["ibkr_gone"] == 0
-    assert c["state"] != C.OK and "export it again" in c["sub"]
-    a, _ = judged(mine)
-    assert a["ibkr_gone"] == 0
 
 
 def test_unpriced_account_keeps_a_row_and_is_unchecked():
@@ -187,7 +168,7 @@ def test_unpriced_account_keeps_a_row_and_is_unchecked():
     tr = one_trades()[:1]
     tr[0]["legs"] = tr[0]["legs"][:1]
     other = {**tr[0], "account": "Super", "trade_id": "7", "legs": [one_leg(-1, 5000.0, "P", expiry="20261218")]}
-    data = inputs.validate(feed.build(tr + [other], ROWS, raw["marks"], ONE_MAP, raw["balances"], NOW))
+    data = inputs.validate(feed.build(tr + [other], ROWS, spx(raw), ONE_MAP, raw["balances"], NOW))
     g = gap.gap_grid(data["trades"], NOW)
     rows = {a["label"]: a for a in g["accounts"]}
     assert rows["SMSF"]["cells"] is None and rows["SMSF"]["unpriced"] == 1
@@ -200,7 +181,7 @@ def test_unpriced_trades_are_listed_by_plans_not_dropped():
     raw = cycle()["_feed"]
     tr = one_trades()[:1]
     other = {**tr[0], "trade_id": "8", "legs": [one_leg(-1, 5000.0, "P", expiry="20261218")]}
-    data = inputs.validate(feed.build(tr + [other], ROWS, raw["marks"], ONE_MAP, raw["balances"], NOW))
+    data = inputs.validate(feed.build(tr + [other], ROWS, spx(raw), ONE_MAP, raw["balances"], NOW))
     data["trades"][1]["spot"] = None
     u = plans.unpriced(data["trades"], NOW)
     assert [x["id"] for x in u] == ["MGN:8"] and u[0]["why"]
@@ -220,6 +201,34 @@ def test_recorded_smiles_and_stated_futures(tmp_path):
     sm = feed.recorded_smiles(st, {"SPX", "RUT"})
     assert list(sm) == ["SPX"] and len(sm["SPX"]["20260918"][0]) == 6
     assert feed.recorded_smiles(SimpleNamespace(con=None, lock=threading.RLock()), {"SPX"}) == {}
+    assert feed.recorded_carry(st) == {"20260918": 0.0} and feed.recorded_carry(SimpleNamespace(con=None, lock=threading.RLock())) == {}
+    s.write("UPDATE quotes SET fwd=6400*1.005", ())
+    assert feed.recorded_carry(st)["20260918"] == pytest.approx(365 * math.log(1.005) / 29)
+
+
+def test_a_reading_that_lost_most_prices_does_not_replace_the_last_one(monkeypatch):
+    """BUG-169, 28 Dec 2026: TWS lost its link in the middle of a reading, and one priced trade of 29 stood in for the book, on the phone too."""
+    import asyncio
+    from types import SimpleNamespace as NS
+    from trading_hub import state
+    from trading_hub.api import risk as api
+    read = lambda at, n: {"captured_at": f"2026-12-28T20:{at}:00+00:00", "_feed": {"marks": [{"spot": 1.0 if i < n else None} for i in range(30)]}}  # noqa: E731
+    good = read("30", 30)
+    assert "only 1 of 30" in api._thin(good, read("35", 1)) and api._thin(good, read("35", 14)) and not api._thin(good, read("35", 15))
+    assert not api._thin(good, read("46", 1))                       # nothing better came for a quarter of an hour: say what there is
+    assert not api._thin(None, read("35", 1)) and not api._thin({"captured_at": good["captured_at"]}, read("35", 1))
+    assert not api._thin(read("30", 0), read("35", 0)) and not api._thin(good, {**read("35", 0), "_feed": {"marks": []}})      # none before, or nothing held now
+    bad = {}
+    st = NS(extras={"risk": good}, settings={}, con=None, lock=None, tws=NS(ib=object(), status=NS(connected=True, last_error=None)), fresh=NS(failed=lambda k, why: bad.update({k: why}), ok=lambda *a: bad.update(ok=1)))
+
+    async def cycle(*a):
+        return read("35", 1)
+    monkeypatch.setattr(state, "get", lambda: st)
+    monkeypatch.setattr(api.service, "run_cycle", cycle)
+    monkeypatch.setattr(api, "_busy", asyncio.Lock())
+    with pytest.raises(api.Thin):
+        asyncio.run(api.check_now())
+    assert st.extras["risk"] is good and set(bad) == {"ibkr_risk", "risk_marks"}
 
 
 def test_partial_book_figures_stay_missing_or_partial():
@@ -227,7 +236,7 @@ def test_partial_book_figures_stay_missing_or_partial():
     raw = cycle()["_feed"]
     tr = one_trades()[:1]
     other = {**tr[0], "trade_id": "8", "legs": [one_leg(-1, 5000.0, "P", expiry="20261218")]}
-    data = inputs.validate(feed.build(tr + [other], ROWS, raw["marks"], ONE_MAP, raw["balances"], NOW))
+    data = inputs.validate(feed.build(tr + [other], ROWS, spx(raw), ONE_MAP, raw["balances"], NOW))
     bm = graph.book_move(data["trades"], NOW)
     assert bm["day_chg"] is None and bm["day_chg_missing"] >= 1  # unknown for one trade: unknown for the book
     assert capital.capital_use(data["trades"], NOW)["book_pace"] is not None
@@ -257,7 +266,7 @@ def test_mixed_book_what_if_and_gap_say_partial():
     raw = cycle()["_feed"]
     tr = one_trades()[:1]
     other = {**tr[0], "trade_id": "8", "legs": [one_leg(-1, 5000.0, "P", expiry="20261218")]}
-    data = inputs.validate(feed.build(tr + [other], ROWS, raw["marks"], ONE_MAP, raw["balances"], NOW))
+    data = inputs.validate(feed.build(tr + [other], ROWS, spx(raw), ONE_MAP, raw["balances"], NOW))
     w = graph.what_if(data["trades"], NOW, 18.0, 6400.0, margins=data["margins"])
     assert w["status"] == "ok" and w["partial"] and w["accounts"][0]["unpriced"] == 1
     g = gap.gap_grid(data["trades"], NOW)
@@ -274,18 +283,18 @@ def test_detail_report_reductions_mark_realized_missing_and_no_margin_is_listed(
     legs = one_reader._collapse_detail_transactions(tx)
     assert len(legs) == 1 and legs[0]["qty"] == -1 and legs[0]["closed_tx"] == 1
     raw = cycle()["_feed"]
-    t = feed.build(one_trades(), ROWS, raw["marks"], ONE_MAP, raw["balances"], NOW, legs)["trades"][0]
+    t = feed.build(one_trades(), ROWS, spx(raw), ONE_MAP, raw["balances"], NOW, legs)["trades"][0]
     # sold 2 at 10, bought 1 back at 4: +$600 realised at the average cost (LIFECYCLE.md: adjusted trades get priced)
     assert not t["realized_missing"] and t["one_pnl"] == pytest.approx(600.0) and t["closed_legs"] == 1
     assert t["one_key"] == "Margin#41"
     bad = [tx[0], {**tx[1], "open_price": 0.0, "open_price_missing": True}]
-    t = feed.build(one_trades(), ROWS, raw["marks"], ONE_MAP, raw["balances"], NOW,
+    t = feed.build(one_trades(), ROWS, spx(raw), ONE_MAP, raw["balances"], NOW,
                    one_reader._collapse_detail_transactions(bad))["trades"][0]
     assert t["realized_missing"] and t["one_pnl"] is None
     assert "closed_tx" not in one_reader._collapse_detail_transactions(tx[:1])[0]
     tr = one_trades()[:1]
     tr[0]["trade_name"] = "MGN.SPX.A14-PBWB.0731 - 2 LOTS"
-    data = inputs.validate(feed.build(tr, ROWS, raw["marks"], ONE_MAP, raw["balances"], NOW))
+    data = inputs.validate(feed.build(tr, ROWS, spx(raw), ONE_MAP, raw["balances"], NOW))
     data["trades"][0]["margin"] = None
     assert plans.plans(data["trades"], NOW) == []
     u = plans.unpriced(data["trades"], NOW)
@@ -297,10 +306,10 @@ def test_blank_one_entry_price_leaves_the_trade_unpriced():
     from trading_hub.risk import plans
     raw = cycle()["_feed"]
     tr = one_trades()[:1]
-    data = feed.build(tr, ROWS, raw["marks"], ONE_MAP, raw["balances"], NOW)
+    data = feed.build(tr, ROWS, spx(raw), ONE_MAP, raw["balances"], NOW)
     assert all(lg["open_price"] is not None for lg in data["trades"][0]["legs"])
     tr[0]["legs"][0] = {**tr[0]["legs"][0], "open_price": 0.0, "open_price_missing": True}
-    data = inputs.validate(feed.build(tr, ROWS, raw["marks"], ONE_MAP, raw["balances"], NOW))
+    data = inputs.validate(feed.build(tr, ROWS, spx(raw), ONE_MAP, raw["balances"], NOW))
     t = prep(data["trades"][0], NOW)
     assert t["priced"] is False and "entry price" in t["unpriced_why"]
     assert "entry price" in plans.unpriced(data["trades"], NOW)[0]["why"]

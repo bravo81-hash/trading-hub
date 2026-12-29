@@ -34,7 +34,7 @@ export function GoNoGo({ d, wide }: { d: J; wide: boolean }) {
   const ck = (
     <Card title="Checks, as the PC last saw them" grow>
       <Paged items={checks} rowH={46} cols={wide ? 1 : 2} render={(c) => (
-        <div key={c.id} className="check"><Dot t={c.state} /><div><b>{c.label}</b><span className="dim tiny">{c.value}{wide && c.asof ? ` · ${c.asof}` : ""}</span></div></div>
+        <div key={c.id} className="check"><Dot t={c.state} /><div><b>{c.label}</b><span className="dim tiny" title={c.sub}>{c.value ?? c.because ?? c.sub ?? MISSING}{wide && c.asof ? ` · ${c.asof}` : ""}</span></div></div>
       )} />
     </Card>
   );

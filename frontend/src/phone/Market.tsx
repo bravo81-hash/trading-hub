@@ -5,6 +5,7 @@ import { Chart, css, Spark } from "./chart";
 import type { J } from "./data";
 import { arr, isNum, obj, when } from "./h";
 import { Falling } from "./Falling";
+import { FundTrend } from "./FundTrend";
 import { Card, Chip, Dot, Limit, MISSING, Paged, Pills, Stat, useSub } from "./ui";
 
 type P = { d: J; wide: boolean };
@@ -36,7 +37,7 @@ function Vol({ d, wide }: P) {
     </Card>
   );
   const gauges = (
-    <Card title="Gates now" right={<span className="dim">{vol.src ?? ""}</span>}>
+    <Card title="Gates now" right={<span className="dim">{vol.src === "live" ? vol.said ?? "live" : vol.src ?? ""}</span>}>
       <div className="limits">
         <Limit label="VIX / VIX3M" value={vol.term} limit={lim.term ?? 0.9} hard={lim.term_hard ?? 1} />
         <Limit label="VIX9D / VIX" value={vol.front} limit={lim.front ?? 0.96} />
@@ -201,13 +202,14 @@ export function Events({ d, wide }: P) {
 }
 
 export function Market(p: P) {
-  const [s, set] = useSub("market", ["vol", "skew", "regime", "breadth", "moves", "falling"] as const);
+  const [s, set] = useSub("market", ["vol", "skew", "regime", "breadth", "moves", "falling", "funds"] as const);
   return (
     <div className="screen inner">
-      <Pills small value={s} on={set} options={[{ id: "vol", label: "Vol" }, { id: "skew", label: "Skew" }, { id: "regime", label: "Regime" }, { id: "breadth", label: "Breadth" }, { id: "moves", label: "Moves" }, { id: "falling", label: "Falling" }]} />
+      <Pills small value={s} on={set} options={[{ id: "vol", label: "Vol" }, { id: "skew", label: "Skew" }, { id: "regime", label: "Regime" }, { id: "breadth", label: "Breadth" }, { id: "moves", label: "Moves" }, { id: "falling", label: "Falling" }, { id: "funds", label: "Funds" }]} />
       {s === "vol" && <Vol {...p} />}
       {s === "skew" && <Skew {...p} />}
       {s === "falling" && <Falling {...p} />}
+      {s === "funds" && <FundTrend {...p} />}
       {s === "regime" && <Regime {...p} />}
       {s === "breadth" && <Breadth {...p} />}
       {s === "moves" && <Moves {...p} />}

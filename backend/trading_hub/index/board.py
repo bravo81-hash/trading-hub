@@ -21,12 +21,13 @@ from __future__ import annotations
 import contextlib
 import math
 import threading
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
+from trading_hub.core import calendar as nyse
 from trading_hub.core import clock, quotes
 from trading_hub.risk import graph as G
 from trading_hub.risk import model as M
-from trading_hub.session.check import paused
+from trading_hub.session.check import paused, watched
 
 from . import a14, conflicts, f49
 from . import service as S
@@ -211,7 +212,7 @@ SCARE_MAX = 0.70
 SCARE_DAYS = 60
 
 
-def scare_gate(store, V: dict | None = None) -> dict:
+def scare_gate(store, V: dict | None = None, now: datetime | None = None) -> dict:
     """F49's "wait after a scare" warning: VIX now against its highest close of the last 60 sessions."""
     base = {"name": "VIX after a scare", "ok": None, "only_warns": True}
     rule = f"amber when VIX is {100 * SCARE_MAX:.0f}% or more of its highest close in {SCARE_DAYS} sessions (warning only, model test 2009-26)"
@@ -223,10 +224,13 @@ def scare_gate(store, V: dict | None = None) -> dict:
     if len(x) < SCARE_DAYS:
         return {**base, "warn": False, "value": None, "rule": f"{rule}: only {len(x)} VIX closes stored"}
     last = x.iloc[-SCARE_DAYS:]
+    newest = date.fromisoformat(str(last.index[-1])[:10])
+    if nyse.trading_days_between(newest, clock.us_date(now)) > 2:      # the high of old closes says nothing about the last 60 sessions
+        return {**base, "warn": False, "value": None, "rule": f"{rule}: not checked, the last stored VIX close is of {newest.day} {newest:%b}. Refresh the market data"}
     vix = float(last.iloc[-1]) if vix is None else float(vix)
     top, on = float(last.max()), last.idxmax()
     if vix >= top:
-        return {**base, "warn": True, "value": 1.0, "rule": rule, "text": f"VIX {vix:.1f} is at its highest in {SCARE_DAYS} sessions. {SCARE_WHY}", "clears": round(SCARE_MAX * vix, 1)}
+        return {**base, "warn": True, "value": 1.0, "rule": rule, "text": f"VIX {vix:.1f} is at its highest in {SCARE_DAYS} sessions. {SCARE_WHY}", "clears": round(SCARE_MAX * top, 1)}
     warn, day = vix / top >= SCARE_MAX, f"{on.day} {on:%b}"
     return {**base, "warn": warn, "value": round(vix / top, 2), "rule": rule, "clears": round(SCARE_MAX * top, 1),
             "text": (f"VIX {vix:.1f} is still {100 * vix / top:.0f}% of its high of {top:.1f} on {day} (clears under {SCARE_MAX * top:.1f}). {SCARE_WHY}" if warn
@@ -292,9 +296,9 @@ def vol_now(store, blob=None, now: datetime | None = None) -> dict:
             blob = None
     lv = live_vol(blob, now)
     out = {"vix": None, "vix3m": None, "vix9d": None, "term": None, "front": None, "src": None, "front_src": None,
-           "asof": None, "front_asof": None}
+           "asof": None, "front_asof": None, "said": None}
     if lv:
-        out.update(vix=lv["vix"], vix3m=lv["vix3m"], term=lv["vix"] / lv["vix3m"], src="live", asof=lv["ts"])
+        out.update(vix=lv["vix"], vix3m=lv["vix3m"], term=lv["vix"] / lv["vix3m"], src="live", asof=lv["ts"], said=lv["said"])
         if lv.get("vix9d"):
             out.update(vix9d=lv["vix9d"], front=lv["vix9d"] / lv["vix"], front_src="live", front_asof=lv["ts"])
     else:
@@ -325,11 +329,30 @@ def _vol_chain_stale(blob, now: datetime | None = None) -> bool:
 def live_vol(blob, now: datetime | None = None) -> dict | None:
     """11 Dec: the chain's live VIX / VIX3M / VIX9D, with the time they were read. None when there is no chain, it is
     from before the current session, or VIX or VIX3M is missing. Read through vol_now, never on its own."""
-    vol = (blob or {}).get("vol") or {}
+    vol = {k: v for k, v in ((blob or {}).get("vol") or {}).items() if v and not _not_todays(blob, k)}
     if not vol.get("VIX") or not vol.get("VIX3M") or not (blob or {}).get("ts") or _vol_chain_stale(blob, now):
         return None
     return {"vix": float(vol["VIX"]), "vix3m": float(vol["VIX3M"]),
-            "vix9d": float(vol["VIX9D"]) if vol.get("VIX9D") else None, "ts": blob["ts"]}
+            "vix9d": float(vol["VIX9D"]) if vol.get("VIX9D") else None, "ts": blob["ts"], "said": _said(blob, now)}
+
+
+def _not_todays(blob, sym: str) -> bool:
+    """TWS gave this level only as a stored price while the market was open: it can be yesterday's, so no gate runs on it (BUG-172).
+    After the bell a frozen price is the day's last one, and it stands."""
+    kind = ((blob or {}).get("vol_kind") or {}).get(sym)
+    if (kind != "close" and "frozen" not in str(kind)) or not blob.get("ts"):
+        return False
+    return kind == "close" or clock.session_phase(datetime.fromisoformat(blob["ts"])) in ("open", "last_hour")
+
+
+def _said(blob, now: datetime | None = None) -> str:
+    """"live" only when TWS called VIX and VIX3M live, the market is open and the reading is not old; else when it was read (BUG-172)."""
+    now, kinds = clock.now_et(now), [((blob.get("vol_kind") or {}).get(k)) for k in ("VIX", "VIX3M")]
+    if kinds == ["live", "live"] and clock.session_phase(now) in ("open", "last_hour") and not clock.quote_age(blob["ts"], now)["stale"]:
+        return "live"
+    t = datetime.fromisoformat(blob["ts"])
+    at = f"read {(t.astimezone(clock.ET) if t.tzinfo else t):%H:%M} ET"
+    return f"{at}, delayed" if "delayed" in kinds else at
 
 
 def live_of(V: dict | None) -> dict | None:
@@ -354,7 +377,7 @@ def ts_gate_for(family: str, r: float | None, src: str, vix3m: float | None = No
     """VIX/VIX3M gate for one family. A14 and calendars: under 0.90. F49, put BWB, fly: amber (one size step down) at
     0.90-1.00, blocked at 1.00. `flips` names the VIX level that clears it (at today's VIX3M)."""
     soft = family in TS_SOFT
-    where = "live with the chain" if src == "live" else "last close"
+    where = "read with the quotes" if src == "live" else "last close"
     if r is None:
         return {"name": "VIX/VIX3M", "ok": None, "value": None, "family": family,
                 "rule": "no VIX/VIX3M history", "flips": None}
@@ -544,7 +567,7 @@ def build(st, account: str | None = None, now: datetime | None = None, V: dict |
         x["rank"] = k + 1
     return {"status": "ok" if rows else "missing",
             "why": None if rows else "No candidates yet: fetch the chain (TWS) and load the Market history.",
-            "rows": rows, "unpriced": unpriced, "rejected": rejected, "heat": heat(rows), "picks": picks(rows, paused(st.settings)), "verdicts": verdicts,
+            "rows": rows, "unpriced": unpriced, "rejected": rejected, "heat": heat(rows), "picks": picks(rows, paused(st.settings), watched(st.settings)), "verdicts": verdicts,
             "why_not_bwb": why_not_bwb(rows, unpriced, verdicts), "alerts": regime_alerts(st, S.backtest_data(st), V),
             "weights": w, "account": acct, "clash_check": _clash_label(st, scope), "chain_ts": a14.oldest_ts(blob),
             "context": context(st, blob, now, V), "vol": V,
@@ -591,7 +614,7 @@ def heat(rows: list[dict]) -> dict:
     return {"cols": cols, "rows": grid}
 
 
-def picks(rows: list[dict], paused: tuple = ()) -> list[dict]:
+def picks(rows: list[dict], paused: tuple = (), watch: tuple = ()) -> list[dict]:
     """The top row of each group, for the cards above the list."""
     out = []
     for g, label in (("a14", "A14 put BWB"), ("f49", "F49 put fly"), ("fly", "Fly + call diagonal"), ("cal", "Calendars")):
@@ -619,6 +642,8 @@ def picks(rows: list[dict], paused: tuple = ()) -> list[dict]:
             tone, verdict = "a", f"Score {best['score']} \u00b7 gates pass, but VIX is still near its scare high"
         else:
             tone, verdict = "g", f"Score {best['score']} · gates pass"
+        if g in watch:
+            tone, verdict = "n", f"Watch only · {verdict[0].lower()}{verdict[1:]}"
         out.append({"group": g, "label": label, "id": best["id"], "what": f"{best['sym']} {best['strikes']}",
                     "score": None if best.get("stale") else best["score"], "tone": tone, "verdict": verdict})
     return out

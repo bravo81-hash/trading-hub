@@ -17,6 +17,7 @@ const POLL_MS = 5000;
 const etToday = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
 /** The status word: for a staged ticket what TWS says became of its orders, when it has said it. */
 const word = (t: J): { tone: Tone; text: string } => inTws(t) ?? { tone: t.status === "staged" && t.result?.unconfirmed ? "a" : TONE[t.status] ?? "n", text: t.status };
+const sizeOf = (t: J) => { const sec = t.combos?.[0]?.legs?.[0]?.sec, one = sec === "FUT" ? "contract" : sec === "STK" ? "share" : "lot"; return `${t.quantity} ${one}${t.quantity > 1 ? "s" : ""}`; };
 const old = (t: J) => !t.standing && t.status === "staged" && String(t.created).slice(0, 10) < etToday();
 
 export default function StageTab() {
@@ -85,22 +86,22 @@ export function Ticket({ first, done }: { first: J; done: () => void }) {
   const dealt = () => postJSON("/api/session/log", { kind: "manage", key: ticketKey(t), label: `Ticket #${t.id} ${t.name}`, status: "done", account: t.account }).then(changed).catch((e) => setErr(e.message));
   return (
     <div style={{ fontSize: 12.5 }}>
-      <p><Mode d={live} /> · account {t.account} · {t.quantity} lot{t.quantity > 1 ? "s" : ""}{t.standing ? " · target order, stands until it fills or you cancel it" : t.closing ? " · closing" : t.rolling ? " · rolling" : ""} · <Pill tone={word(t).tone}>{word(t).text}</Pill></p>
-      {!t.closing && !t.rolling && (t.status === "new" ? <EntryWarning source={t.source} symbol={t.symbol} strategy={t.strategy} account={t.account} saved={t.checks?.warning} />
+      <p><Mode d={live} /> · account {t.account} · {sizeOf(t)}{t.standing ? " · target order, stands until it fills or you cancel it" : t.closing ? " · closing" : t.rolling ? " · rolling" : ""} · <Pill tone={word(t).tone}>{word(t).text}</Pill></p>
+      {!t.closing && !t.rolling && !t.hedge && (t.status === "new" ? <EntryWarning source={t.source} symbol={t.symbol} strategy={t.strategy} account={t.account} saved={t.checks?.warning} />
         : t.checks?.warning && <Banner tone={t.checks.warning.level === "stand_aside" ? "r" : "a"} title={t.checks.warning.text} />)}
       {t.combos.map((c: J, i: number) => (
         <div key={i} style={{ marginBottom: 8 }}>
-          <b>{c.name}</b> <span className="muted">limit {c.limit == null ? "missing" : c.limit === 0 ? "0.00 even" : c.limit > 0 ? `${c.limit.toFixed(2)} debit` : `${Math.abs(c.limit).toFixed(2)} credit`}</span>
+          <b>{c.name}</b> <span className="muted">limit {c.limit == null ? "missing" : c.legs?.[0]?.sec ? `${c.limit > 0 ? "buy" : "sell"} at ${Math.abs(c.limit).toFixed(2)}` : c.limit === 0 ? "0.00 even" : c.limit > 0 ? `${c.limit.toFixed(2)} debit` : `${Math.abs(c.limit).toFixed(2)} credit`}</span>
           <Legs legs={c.legs} />
         </div>
       ))}
-      {!t.closing && !t.rolling && <SavedPlan id={t.id} />}
+      {!t.closing && !t.rolling && !t.hedge && <SavedPlan id={t.id} />}
       {t.prices && <p className="muted" title="The quotes the limits came from. A new trade can't be confirmed on old ones.">Prices: {t.prices.text}</p>}
       {t.prices?.weak?.length > 0 && <WeakLegs weak={t.prices.weak} />}
       {t.checks && <p className={t.checks.status === "live" ? "muted" : "dn"}>{t.closing || t.rolling ? "Holdings" : "Leg clash"} {t.checks.status === "live" ? "checked against IBKR" : "not checked against live IBKR positions"}: {t.checks.summary}{t.checks.flags?.length ? ` · ${t.checks.flags.join("; ")}` : ""}</p>}
       {t.result?.unconfirmed ? <Banner tone="a" title="TWS did not confirm every order">Look for them in TWS before you send anything again.</Banner>
         : unseen(t) && !old(t) ? <Banner tone="a" title="Sent to TWS: press Transmit there">TWS doesn't report an order it holds with transmit off, so the hub can't see whether it is there. If it isn't listed, don't send it again: check TWS first.</Banner> : null}
-      {t.result?.lots && <Banner tone="a" title={`Not the ${t.quantity} lot${t.quantity > 1 ? "s" : ""} on this ticket`}>The size was changed in TWS: {t.combos.slice(0, t.result.lots.length).map((c: J, i: number) => `${c.name} ${t.result.lots[i]}`).join(" · ")}. The hub counts what is in TWS.</Banner>}
+      {t.result?.lots && <Banner tone="a" title={`Not the ${sizeOf(t)} on this ticket`}>The size was changed in TWS: {t.combos.slice(0, t.result.lots.length).map((c: J, i: number) => `${c.name} ${t.result.lots[i]}`).join(" · ")}. The hub counts what is in TWS.</Banner>}
       {partOff(t) && <Banner tone="r" title="Part of it filled, and the rest was cancelled">Check what you hold now in TWS and in Book, then send what is left.</Banner>}
       {t.result?.messages?.map((m: string, i: number) => <p key={i} className={t.status === "failed" ? "dn" : "muted"}>{m}</p>)}
       {t.status === "new" && (

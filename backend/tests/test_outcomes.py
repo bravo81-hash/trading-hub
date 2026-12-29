@@ -1,7 +1,9 @@
 """Likely results of the whole book (C22) and the hedge finder on the same cases (C23)."""
 from __future__ import annotations
 
+import math
 from datetime import date, datetime, timedelta
+from types import SimpleNamespace as NS
 
 import numpy as np
 import pytest
@@ -9,8 +11,8 @@ from fastapi.testclient import TestClient
 
 from trading_hub import state
 from trading_hub.app import app
-from trading_hub.core import calendar, clock
-from trading_hub.risk import hedgefind, inputs, outcomes
+from trading_hub.core import calendar, clock, pricing
+from trading_hub.risk import exposure, hedgefind, inputs, outcomes
 
 client = TestClient(app, base_url="http://localhost:8800")
 NOW = datetime(2026, 12, 1, 15, 5, tzinfo=clock.ET)
@@ -135,6 +137,60 @@ def test_one_unit_is_a_tenth_of_an_spx_option_that_all_three_list(found):
     assert 45 <= (date.fromisoformat(put["legs"][0]["expiry"]) - NOW.date()).days <= 100 < (date.fromisoformat(crash["legs"][0]["expiry"]) - NOW.date()).days
 
 
+def test_no_size_needs_more_than_the_account_has_spare(past, found):
+    need = {t["id"]: t["need"] for t in found["tools"] if "need" in t}
+    for a in ("MGN", "SMSF"):
+        for t, rows in found["accounts"][a]["sizes"].items():
+            assert all(r[0] * need[t] <= found["accounts"][a]["excess"] for r in rows), (a, t)
+    poor = {"MGN": {"nav": 150_000.0, "rate": 1.5, "excess": 1500.0}}
+    a = hedgefind.build(data(trade("puts", [leg(-3, 6500)]), margins=poor), NOW, *past, iv_day="2026-11-30")["accounts"]["MGN"]
+    assert a["excess"] == 1000 and a["sizes"]["mes"] == [] and "mes" in a["tight"]
+    unknown = hedgefind.build(data(trade("puts", [leg(-3, 6500)]), margins={}), NOW, *past, iv_day="2026-11-30")["accounts"]["MGN"]
+    capped = hedgefind.build(data(trade("puts", [leg(-3, 6500)]), margins={"MGN": {"nav": 1500.0, "rate": 1.5}}), NOW, *past, iv_day="2026-11-30")["accounts"]["MGN"]
+    assert capped["excess"] is None and capped["sizes"]["mes"] == [] and "mes" in capped["tight"]       # its whole net value is the outer limit
+    # nothing can be cut without that either: the page and the phone say so beside the size (hedgeFind.unsure)
+    assert unknown["excess"] is None and unknown["sizes"]["mes"] and unknown["tight"] == []
+
+
+def test_a_hedge_with_a_sold_leg_needs_all_it_can_lose():
+    L = lambda qty, k, r="P": {"qty": qty, "strike": k, "right": r}  # noqa: E731
+    assert hedgefind._most([L(1, 6650)], 900.0) == 900                                    # a bought put: its price
+    assert hedgefind._most([L(1, 6650), L(-1, 5950)], 600.0) == 600                       # a spread: its price
+    assert hedgefind._most([L(-1, 6700), L(2, 6000)], -500.0) == 10 * 700 - 500           # money coming in, and still 6,500 to lose
+    assert hedgefind._most([L(-2, 7200, "C"), L(1, 7000, "C")], 100.0) == float("inf")    # more calls sold than bought
+
+
+def test_a_size_that_makes_the_other_reading_worse_is_not_offered():
+    tot, tool = np.linspace(-1000.0, 1000.0, 100), {"lots": range(1, 9), "need": 0.0, "case": np.linspace(50.0, 0.0, 100)}
+    assert len(hedgefind.sizes(tot, tool, tot)) == 8
+    assert hedgefind.sizes(tot, {**tool, "full": -tool["case"]}, tot) == []
+
+
+def test_the_finder_names_what_ends_inside_the_month_for_each_account(past):
+    d = data(trade("soon", [leg(-1, 6500, expiry="2026-12-18")]), trade("late", [leg(-1, 6500)], account="SMSF"))
+    got = {a: v["ends"] for a, v in hedgefind.build(d, NOW, *past, iv_day="2026-11-30")["accounts"].items()}
+    assert got == {"All": ["soon"], "MGN": ["soon"], "SMSF": []}
+    assert "still to come" in next(t for t in hedgefind.build(d, NOW, *past, iv_day="2026-12-02")["tools"] if t["id"] == "put")["why"]
+
+
+def test_the_phone_marks_what_ends_inside_the_month_not_only_the_week(past):
+    from trading_hub.phone import payload
+    d = data(trade("puts", [leg(-1, 6600, expiry="2026-12-18")]))
+    o = payload._outcomes({"risk/outcomes": outcomes.build(d, NOW, *past), "risk/outcomes?span=month": outcomes.build(d, NOW, *past, span="month")})
+    assert o["week"]["ends"] == [] and o["month"]["ends"] == ["puts"]
+
+
+def test_the_whole_vix_change_stands_beside_the_measured_one(found):
+    a = found["accounts"]["MGN"]
+    assert a["full"] < a["bad"] and all(len(r) == 4 and r[3] > a["full"] for r in a["sizes"]["put"])
+
+
+def test_an_option_that_ends_inside_the_span_is_marked(past):
+    d = data(trade("soon", [leg(-1, 6600, expiry="2026-12-04")]), trade("later", [leg(-1, 6600)]))
+    ends = lambda span: {i["id"]: i["ends"] for i in outcomes.build(d, NOW, *past, span=span)["items"]}  # noqa: E731
+    assert ends("week") == {"soon": True, "later": False} and ends("day")["soon"] is False
+
+
 def test_the_smsf_is_offered_nothing_that_is_sold(found):
     s, both = found["accounts"]["SMSF"], found["accounts"]["All"]
     assert s["smsf"] and set(s["sizes"]) == {"put", "far", "crash", "call", "sh"}
@@ -150,11 +206,11 @@ def test_the_starting_budget_is_a_quarter_of_what_time_earns_but_at_most_a_twent
 
 
 def test_a_book_that_fears_a_rise_gets_calls(past):
-    a = hedgefind.build(data(trade("calls", [leg(-2, 7300, "C")])), NOW, *past)["accounts"]["MGN"]
+    a = hedgefind.build(data(trade("calls", [leg(-2, 7300, "C")])), NOW, *past, iv_day="2026-11-30")["accounts"]["MGN"]
     assert a["sizes"]["call"] and a["sizes"]["meslong"] and not a["sizes"]["put"] and not a["sizes"]["mes"] and a["down"] == 0
 
 
-@pytest.mark.parametrize("change,iv_day,say", [({"smiles": {}}, None, "no recorded SPX option prices"), ({}, "2026-10-01", "refresh them first"), ({"spx": None}, None, "no SPX price")])
+@pytest.mark.parametrize("change,iv_day,say", [({"smiles": {}}, "2026-11-30", "no recorded SPX option prices"), ({}, None, "no recorded SPX option prices"), ({}, "2026-10-01", "refresh them first"), ({"spx": None}, None, "no SPX price")])
 def test_an_option_without_a_fresh_price_is_named_with_the_reason(past, change, iv_day, say):
     r = hedgefind.build(data(trade("nvda", [leg(-1, 180)], "NVDA", 200.0), **change), NOW, *past, iv_day=iv_day)
     put = next(t for t in r["tools"] if t["id"] == "put")
@@ -179,3 +235,38 @@ def test_the_phone_gets_the_same_numbers_or_the_reason_there_are_none(past, foun
     assert payload._hedges({})["status"] == "missing" and payload._outcomes({})["week"]["status"] == "missing"
     c = payload._closing({"story/closing": {"status": "ok", "trades": [{"key": str(i), "kept": None} for i in range(200)]}})
     assert c["n"] == 200 and len(c["trades"]) == 150
+
+
+def test_the_risk_graph_starts_from_the_stress_book_and_a_future_is_a_straight_line(found):
+    r = found
+    assert r["risk_moves"] == list(exposure.STEPS) and r["risk_days"][0] == 0 and 30 in r["risk_days"]
+    j, a = r["risk_moves"].index(0), r["accounts"]["MGN"]
+    assert len(a["risk"]) == len(r["risk_days"]) and a["risk"][0][j] == 0 and a["risk"][2][j] > 0          # sold puts: nothing today, time in a month
+    tools = {t["id"]: t for t in r["tools"] if t.get("price") is not None}
+    put, mes = tools["put"]["risk"], tools["mes"]["risk"]
+    assert put[0][0] > 0 and put[0][j] == 0 and put[2][j] < 0 and put[2][-1] >= -tools["put"]["price"] - 1          # a bought put never loses more than its price
+    assert mes[0] == mes[-1] and mes[0][j] == 0 and mes[0][j + 5] == -mes[0][j - 5] < 0
+
+
+def test_the_phone_has_the_risk_graph_of_today_and_in_a_month(found):
+    from trading_hub.phone import payload
+    x = payload.shape({"risk/hedges": found})["hedges"]
+    k = found["risk_days"].index(30)
+    assert x["risk_days"] == [0, 30] and x["accounts"]["MGN"]["risk"] == [found["accounts"]["MGN"]["risk"][i] for i in (0, k)]
+    assert next(t for t in x["tools"] if t["id"] == "mes")["risk"][1] == next(t for t in found["tools"] if t["id"] == "mes")["risk"][k]
+
+
+def test_a_hedge_is_priced_from_the_forward_its_volatility_belongs_to():
+    """BUG-170, seen on the real book: from the index alone the puts came out 12 to 18% too dear and the calls 16 to 25% too cheap."""
+    carry = {e: 0.035 for e in SMILES["SPX"]}
+    d = data(trade("puts", [leg(-2, 6600)]), carry=carry)
+    c = NS(run=lambda b, full=False: np.zeros((1, len(b.trades))), move=np.zeros(1))
+    got, plain = ({t["id"]: t for t in hedgefind._tools(x, NOW, c, "2026-11-30")} for x in (d, {**d, "carry": {}}))
+    for tid in ("put", "far", "call", "crash"):
+        lg = got[tid]["legs"][0]
+        years = (calendar.expiry_datetime(date.fromisoformat(lg["expiry"]), am_settled=False) - NOW).total_seconds() / (365 * 86400)
+        want = pricing.bs_price(7000 * math.exp(0.035 * years), lg["strike"], years, 0, 0, lg["iv"], lg["right"])
+        assert lg["price"] == pytest.approx(want, abs=0.01), tid
+        assert (lg["price"] < plain[tid]["legs"][0]["price"]) == (lg["right"] == "P") and lg["iv"] == plain[tid]["legs"][0]["iv"]
+    a, b = exposure._put(d, 7000.0, NOW, "2026-11-30")[0], exposure._put({**d, "carry": {}}, 7000.0, NOW, "2026-11-30")[0]
+    assert a["cost"] < b["cost"] and a["iv"] == b["iv"]

@@ -12,6 +12,7 @@ from datetime import datetime
 
 from trading_hub.core import calendar as nyse
 from trading_hub.core import quotes
+from trading_hub.core.lines import Lines
 from trading_hub.core.tws import answer
 
 UNDER_WAIT_S = 10  # longest wait for the underlying's price
@@ -21,6 +22,7 @@ NEARLY_S, NEARLY_FRAC = 4.0, 0.95   # after this long, stop once this share of t
 POLL_S = 0.2
 BA_GRACE_S = 0.6     # a line with its greeks waits this long for bid/ask (a no-bid line never gets one) before it counts as done
 CLOSE_GRACE_S = 1.0  # only yesterday's close has arrived: wait this long for a price of today
+TYPE_GRACE_S = 1.0   # the price is in, TWS has not said yet whether it is live
 QUOTE_TTL_S = 120    # a quote this fresh is reused (the four FLY scans ask for many of the same SPX lines)
 SHORT_TTL_S = 20     # a line that came back without greeks or a price is read again after this long, not after QUOTE_TTL_S
 _QUAL: dict = {}     # (sym, expiry, strike, right, class) -> qualified Option, or None when TWS has no such contract
@@ -40,6 +42,7 @@ class TwsChain:
             raise RuntimeError("TWS is not connected (read-only connection on client 50).")
         self.ib = tws.ib
         self.live: dict = {}     # sym -> did the last level come from a live quote (not frozen, delayed or yesterday's close)?
+        self.kind: dict = {}     # sym -> what TWS says the last level is: "live", "frozen", "delayed", ..., "close" (only yesterday's close came), None: not said
 
     async def _underlying(self, sym):
         from ib_async import Index, Stock
@@ -49,18 +52,19 @@ class TwsChain:
             raise LookupError(f"{sym}: unknown underlying")
         self.ib.reqMarketDataType(2)  # live in session, frozen close otherwise
         # streamed, not reqTickersAsync: a snapshot never completes for an index (no bid/ask) and hung (seen live)
-        tk = self.ib.reqMktData(c, "", False, False)
-        px, now, waited, had_close = None, None, 0.0, 0.0
-        try:
-            while now is None and waited < UNDER_WAIT_S and had_close < CLOSE_GRACE_S:
+        # nothing on the ticker is reset: ib_async 3.1 (core/tws.MIN_IB) gives an empty one, or the one a running stream keeps up to date, whose type TWS won't say again
+        px, now, waited, had_close, unsaid = None, None, 0.0, 0.0, 0.0
+        with Lines(self.ib) as lines:
+            tk = lines.stream(c)
+            while now is None and waited < UNDER_WAIT_S and had_close < CLOSE_GRACE_S or now is not None and tk.marketDataType is None and unsaid < TYPE_GRACE_S:
                 await asyncio.sleep(0.25)
                 waited += 0.25
                 now = next((v for v in (tk.last, tk.marketPrice()) if _num(v, 1e-9)), None)
                 px = now if now is not None else tk.close if _num(tk.close, 1e-9) else None
+                unsaid += 0.25 if now is not None else 0.0
                 had_close += 0.25 if px is not None else 0.0     # yesterday's close can land just before today's price does
-            self.live[sym] = now is not None and getattr(tk, "marketDataType", None) not in quotes.NOT_LIVE
-        finally:
-            self.ib.cancelMktData(c)
+            self.live[sym] = now is not None and tk.marketDataType == quotes.LIVE     # not said is not live
+            self.kind[sym] = None if px is None else "close" if now is None else "live" if self.live[sym] else quotes.NOT_LIVE.get(tk.marketDataType)
         return c, px
 
     async def level(self, sym):
@@ -145,19 +149,16 @@ class TwsChain:
         waited = []
         for i in range(0, len(q), batch):
             part = q[i:i + batch]
-            tks = [self.ib.reqMktData(c, "", False, False) for _, c in part]
-            t_b = time.monotonic()
             seen: dict = {}      # id(ticker) -> when its greeks first showed
-            try:
+            with Lines(self.ib) as lines:
+                tks = [lines.stream(c) for _, c in part]
+                t_b = time.monotonic()
                 while True:
                     await asyncio.sleep(POLL_S)
                     el = time.monotonic() - t_b
                     done = sum(1 for t in tks if _settled(t, seen, time.monotonic()))
                     if done == len(tks) or el >= QUOTE_WAIT_S or (el >= NEARLY_S and done >= NEARLY_FRAC * len(tks)):
                         break
-            finally:
-                for _, c in part:
-                    self.ib.cancelMktData(c)
             waited.append(round(time.monotonic() - t_b, 1))
             stamp = time.monotonic()
             for (key, c), t in zip(part, tks):

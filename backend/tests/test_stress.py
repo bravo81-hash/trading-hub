@@ -56,6 +56,16 @@ def test_a_fall_is_judged_by_what_fixed_strikes_did_and_the_crash_case_is_harshe
     assert volmove.past(-.05, .10) == pytest.approx(.03) and volmove.usual(np.array([.02]))[0] == pytest.approx(-.013)
 
 
+def test_a_stock_trade_never_makes_the_crash_row_milder():
+    """BUG-168: bought stock options were given the index's whole jump as a gain, though a stock's own jump was never measured."""
+    long, short = trade("long", [leg(1, 95, "C")], "AAPL"), trade("short", [leg(-1, 95, "P")], "AAPL")
+    g = stress.grid(book(long, short, trade("spx", [leg(1, 90, "P")])), NOW, {"AAPL": 1.0})
+    for m in (-5, -10, -20):
+        assert cell(g, m, "crash", 0) == cell(g, m, "usual", 0) < 0                            # the extra points would help it: not counted
+        assert cell(g, m, "crash", 1) < cell(g, m, "usual", 1) < 0                             # they hurt it: counted
+        assert cell(g, m, "crash", 2) > cell(g, m, "usual", 2)                                 # the index was measured: a hedge keeps its gain
+
+
 def test_a_cell_is_the_same_black_scholes_as_the_other_risk_graphs():
     legs = [leg(-1, 95, "P", "2026-12-31")]                                     # 30 days: the volatility shift arrives in full
     t = model.prep(book(trade("a", legs))[0], NOW)
@@ -109,6 +119,13 @@ def history(crash=-.12, vix_up=30.0):
     return spx, vix, days
 
 
+def test_what_ibkr_holds_without_a_price_is_named_too():
+    """BUG-151: a short ES put the hub can't price left the curve clean and said nothing."""
+    out = [{"id": "held:MGN:ES", "name": "ES put", "account": "MGN", "why": "an option on a future"}, {"id": "held:SMSF:X", "name": "bond", "account": "SMSF", "why": "no price"}]
+    assert [s["name"] for s in stress.grid(book(PUT), NOW, out=out)["skipped"]] == ["ES put", "bond"]
+    assert [s["name"] for s in stress.past(book(PUT), NOW, {}, {}, account="MGN", out=out)["skipped"]] == ["ES put"]
+
+
 def test_the_worst_day_is_the_crash_with_who_made_it():
     spx, vix, days = history()
     p = stress.past(book(PUT, trade("call", [leg(-1, 110, "C")])), NOW, spx, vix, margins=MARGINS)
@@ -117,6 +134,15 @@ def test_the_worst_day_is_the_crash_with_who_made_it():
     assert w["pnl"] < p["tail"] <= p["in100"] < p["in20"] < p["median"] and w["move"] == pytest.approx(-12) and sum(p["hist"]["count"]) == p["n"] and p["nav"] == 100_000
     assert p["crash"]["worst"] < w["pnl"] and p["crash"]["worst_day"] == "2024-08-05" and p["crash"]["tail"] <= p["crash"]["in100"] < p["in100"]
     assert sum(x["pnl"] for x in w["by"]) == pytest.approx(w["pnl"], abs=1)
+
+
+def test_a_stocks_own_options_never_make_a_past_crash_milder():
+    """BUG-184: the Crash figures of the past days gave a bought stock option the VIX's whole jump as a gain, as BUG-168 did on the grid."""
+    spx, vix, _ = history()
+    p = lambda und, n: stress.past(book(trade("x", [leg(n, 95, "C")], und)), NOW, spx, vix, betas={"AAPL": 1.0}, margins=MARGINS)  # noqa: E731
+    bought, sold, index = p("AAPL", 1), p("AAPL", -1), p("SPX", 1)
+    assert bought["crash"]["worst"] == pytest.approx(bought["worst"][0]["pnl"]) and sold["crash"]["worst"] <= sold["worst"][0]["pnl"]
+    assert index["crash"]["worst"] > index["worst"][0]["pnl"]
 
 
 def test_a_falling_vix_never_takes_volatility_below_nothing():

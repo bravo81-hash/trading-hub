@@ -46,7 +46,7 @@ Nothing on the PC changes until step 6.
 1. **Both computers:** install [Tailscale](https://tailscale.com/download) and log in with the same account. In its admin page under DNS, switch on MagicDNS and HTTPS certificates. Under Access controls, set the rule above and save it: the steps below open the links it guards.
 2. **Mac:** install TWS, Python 3.12 and Node.js (LTS). In TWS: API → Settings → Enable ActiveX and Socket Clients, port 7496, "Allow connections from localhost only" on, "Read-Only API" off if you stage from it.
 3. **Mac:** `git clone https://github.com/bravo81-hash/trading-hub ~/trading-hub`. Not in Downloads, Documents or Desktop: macOS keeps background programs out of those.
-4. **PC:** `python -m trading_hub move out hub.move` (press Enter at the passphrase for a made-up one, and note it), and carry the file to the Mac. **Mac:** after `launcher/mac/install.sh --no-start`, in `backend`: `.venv/bin/python -m trading_hub move in <file>`. Delete the file on both. It lists settings that still name a Windows folder.
+4. **PC:** `python -m trading_hub move out hub.move` (press Enter at the passphrase for a made-up one, and note it), and carry the file to the Mac. **Mac:** after `launcher/mac/install.sh --no-start`, in `backend`: `.venv/bin/python -m trading_hub move in <file>`. Delete the file on both. ONE's newest reports go along. It lists settings that still name a Windows folder: `pnl.seed_od_db` and `pnl.seed_tm_nav_history` can go, both were read once and are in the database.
 5. **Mac:** add to `settings.local.yaml`, then run `launcher/mac/install.sh`:
 
    ```yaml
@@ -76,4 +76,6 @@ Nothing on the PC changes until step 6.
 
 The tests and the installer run on a real Mac in the automatic checks. Tried on his own computers on 24 Dec 2026 with an empty hub and staging off: the page opened on the PC over the private link, and other logins, made-up names and a faked login were refused; the hub read the PC's TWS, followed his login to the Mac and back by itself, and read all positions each time. It was without TWS for 2:45 and 2:08 minutes, part of it BUG-87, fixed since. TWS said only error 1100 when its login went.
 
-Not checked until the move: staging into the PC's TWS from the Mac, ONE's report sent by the launcher, and the move of the real data.
+Rehearsed on 29 Dec 2026 with a copy of his real data in a folder of its own (`TRADING_HUB_ROOT`), staging and phone copy off: the data arrived whole, the hub was connected to the PC's TWS through the narrow rule in 7 seconds and read every position; BUG-195 came out of it.
+
+Not checked until the move: staging into the PC's TWS from the Mac, and ONE's report sent by the launcher.

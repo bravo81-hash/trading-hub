@@ -5,7 +5,7 @@ A model, not a forecast: each leg is repriced by Black-Scholes at its own volati
 - Stocks move by their own beta to SPX over the last year when the hub has the prices, else one for one, and the answer says which.
 - A volatility shift is in points of 30-day volatility. Longer options move less, by the square root of time: a two-year call
   doesn't gain 25 points because the VIX did. (Limits and Overnight gap move every option by the full amount, so their figures differ.)
-- The first two rows go with the move (`volmove`): "usual" is what fixed strikes were measured to do, "crash" the whole jump on every strike.
+- The first two rows go with the move (`volmove`): "usual" is what fixed strikes were measured to do, "crash" the whole jump on every strike, for a stock only where it costs him.
 - A past day brings its own SPX move and its own VIX change, turned into a fixed strike's change by `volmove.past`; the harsher reading
   adds the VIX's whole change. A rise is added in points, a fall is taken as a share, so a drop from 80 to 60 can't take today's
   volatility below nothing.
@@ -49,7 +49,7 @@ def whole(data: dict) -> tuple[list[dict], list[dict]]:
     return [*data["trades"], *(data.get("extra") or [])], data.get("held") or []
 
 
-def _as_held(raw: dict) -> dict:
+def as_held(raw: dict) -> dict:
     """The trade as IBKR holds it now. What a leg cost and what earlier legs made don't matter here: only the change from now does."""
     return {**raw, "realized_missing": False, "legs": [lg if lg.get("open_price") is not None else {**lg, "open_price": 0.0} for lg in raw["legs"] if not lg.get("gone")]}
 
@@ -62,7 +62,7 @@ class Book:
         for raw in trades:
             if account and raw.get("account") != account:
                 continue
-            t = prep(_as_held(raw), now)
+            t = prep(as_held(raw), now)
             if t["priced"]:
                 self.trades.append(t)
             else:
@@ -85,6 +85,8 @@ class Book:
                 self.beta.append(1.0)
             elif u == "RUT":
                 self.beta.append(RUT_BETA)
+            elif u == "SH":                 # made to move against the S&P, as SPY is made to move with it. Without a year of prices it counted as one for one WITH it (BUG-164)
+                self.beta.append(-1.0)
             elif ok((betas or {}).get(u)):
                 self.beta.append(float(betas[u]))
             else:
@@ -122,7 +124,15 @@ class Book:
         return self.change(move, dv=volmove.usual(self.index_moves(move)), days=days)
 
     def crash(self, move: np.ndarray, days: float = 0.0) -> np.ndarray:
-        return self.change(move, dv=volmove.crash(move), days=days)
+        """The whole jump on every index strike. A stock's own jump was never measured, so its trades take it only where that costs them:
+        counted as a gain, it made this row milder than `usual` for a book of long stock options (BUG-168)."""
+        out = self.change(move, dv=volmove.crash(move), days=days)
+        return self.harsher(out, self.usual(move, days))
+
+    def harsher(self, crash: np.ndarray, usual: np.ndarray) -> np.ndarray:
+        """`crash`, but never milder than `usual` for a stock's options."""
+        stock = np.array([t["underlying"] not in volmove.MEASURED for t in self.trades], bool)
+        return np.where(stock[None, :], np.minimum(crash, usual), crash)
 
     def change(self, move: np.ndarray, vix0: np.ndarray | None = None, dv: np.ndarray | None = None, days: float = 0.0, own: dict | None = None) -> np.ndarray:
         """P&L per scenario (rows) and trade (columns). `move`: the SPX move as a fraction; `dv`: the change in 30-day volatility as a fraction
@@ -166,9 +176,10 @@ def link_of(stock, spx) -> tuple[float, float] | None:
     return float(min(max(np.cov(a, b)[0, 1] / b.var(ddof=1), BETA_RANGE[0]), BETA_RANGE[1])), float(np.corrcoef(a, b)[0, 1])
 
 
-def grid(trades: list[dict], now: datetime, betas: dict | None = None, margins: dict | None = None, held: list[dict] | None = None) -> dict:
-    """Every trade's result in every cell, so the page can add up any account and say which trades make a cell."""
+def grid(trades: list[dict], now: datetime, betas: dict | None = None, margins: dict | None = None, held: list[dict] | None = None, out: list[dict] | None = None) -> dict:
+    """`out`: what IBKR holds that has no price here (feed.holdings), named with the trades left out. Every trade's result in every cell, so the page can add up any account and say which trades make a cell."""
     b = Book(trades, now, betas, held=held)
+    b.skipped += out or []
     if not b.trades:
         return {"status": "missing", "why": f"none of the {len(trades)} open trades has a price" if trades else "no open trades", "skipped": b.skipped}
     mv, iv = np.meshgrid(np.array(MOVES) / 100, np.array(IVS) / 100)      # rows: volatility, columns: the move
@@ -182,9 +193,10 @@ def grid(trades: list[dict], now: datetime, betas: dict | None = None, margins: 
 
 
 def past(trades: list[dict], now: datetime, spx: dict[str, float], vix: dict[str, float], rut: dict[str, float] | None = None, betas: dict | None = None,
-         account: str | None = None, span: str = "day", margins: dict | None = None, held: list[dict] | None = None) -> dict:
+         account: str | None = None, span: str = "day", margins: dict | None = None, held: list[dict] | None = None, out: list[dict] | None = None) -> dict:
     """Every past day (or five-session week) replayed on today's book: the spread of results, the worst ones and what made them."""
     b = Book(trades, now, betas, account, held)
+    b.skipped += [x for x in out or [] if not account or x["account"] == account]
     if not b.trades:
         return {"status": "missing", "why": "no open trade has a price" if trades else "no open trades", "skipped": b.skipped}
     back, days = SPANS[span]
@@ -196,7 +208,7 @@ def past(trades: list[dict], now: datetime, spx: dict[str, float], vix: dict[str
     move, v0, dv = s[back:] / s[:-back] - 1, v[:-back] / 100, (v[back:] - v[:-back]) / 100
     own = {"RUT": r[back:] / r[:-back] - 1}
     res = b.change(move, v0, volmove.past(b.index_moves(move, own), dv[:, None]), days, own)
-    hard = b.change(move, v0, dv, days, own).sum(axis=1)                      # every strike takes the VIX's whole change
+    hard = b.harsher(b.change(move, v0, dv, days, own), res).sum(axis=1)     # every index strike takes the VIX's whole change
     tot, ds = res.sum(axis=1), ds[back:]
     order = np.argsort(tot)
 

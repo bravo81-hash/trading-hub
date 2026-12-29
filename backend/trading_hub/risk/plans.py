@@ -15,7 +15,7 @@ from trading_hub.core import calendar as nyse
 from trading_hub.core import clock
 
 from . import store  # noqa: F401  registers the risk_trades:1 migration
-from .model import MULT, dte_of, greeks, ok, pnl_at, prep
+from .model import AM_ROOTS, MULT, dte_of, greeks, ok, pnl_at, prep
 
 # from: od desk/a14rules.py:21-27 (the rule page)
 RULE = {"target": 7.0, "stop": 20, "time_dte": 7, "cap": 4, "worst_nav": 7.5, "delta_band": 3.0, "delta_from": "2026-11-12"}
@@ -25,6 +25,7 @@ RULE = {"target": 7.0, "stop": 20, "time_dte": 7, "cap": 4, "worst_nav": 7.5, "d
 # 5 Dec 2026 (docs/research/LIFECYCLE.md, approved by you 5 Dec): RUT A14 target +10% (model and your fills agree),
 # Allantis closes by day 45 in the trade (your fills, 14 trades, one calm stretch).
 CAL_EXIT = {"*": 1.00}  # regime exit for structures short the front month, long the back (judgement, untested)
+HIS_STOP = -10          # % of margin: "10% loss as a stop" for iron flies and F49 (Bhavik, 28 Dec 2026). Not tested
 CARDS = {
     "A14": {"tp": RULE["target"], "decide": -6, "stop": -RULE["stop"], "time_dte": RULE["time_dte"], "adjust": "gated",
             "pace": True, "hold_past_decide": True, "delta_band": True, "reshape_from": 21, "same_lots": True,
@@ -38,9 +39,12 @@ CARDS = {
     "TimeZone": {"tp": 5, "stop": -5, "time_dte": 7, "adjust": "one", "regime_exit": CAL_EXIT},
     # his Flyagonal: a call BWB and a put diagonal, 4-14 days. The hub's own fly + call diagonal is the Allantis card (BUG-111)
     "Flyagonal": {"tp": 10, "stop": -15, "time_frac": 2 / 3, "adjust": "one", "regime_exit": CAL_EXIT},
-    "F49": {"tp": 7, "time_dte": 7, "adjust": "never", "below_shorts": True},
+    "F49": {"tp": 7, "stop": HIS_STOP, "time_dte": 7, "adjust": "never", "below_shorts": True},
     # the FLY app's put BWB: no P&L stop (every stop tested made it worse); 75+ DTE at entry adds the close-below-shorts exit
     "Put BWB": {"tp": 10, "time_dte": 21, "adjust": "never", "below_shorts_from_dte": 75},
+    # his index iron flies, long-dated ones too: the stop is the only rule he has given, so the card has no target, time stop or
+    # adjusting rule. One on a stock keeps the general guide of its Trade plan: he was asked about SPX
+    "IF": {"stop": HIS_STOP, "adjust": "your call", "index_only": True},
 }
 PRI = {"exit": 0, "close": 1, "decide": 2, "review": 2, "marks": 3, "slow": 4, "hold": 5}
 COMM_SIDE, TICK = 1.36, 0.05  # from: od web/risk.js:215
@@ -149,6 +153,8 @@ def short_k(t: dict) -> float | None:
 def card_for(t: dict, override: dict | None = None) -> dict | None:
     """The strategy card with your saved values on top. A trade with no card gets one only from a saved target."""
     base = CARDS.get(t.get("strategy") or "")
+    if (base or {}).get("index_only") and str(t.get("underlying") or "").upper() not in AM_ROOTS:
+        base = None
     ov = {OVERRIDES[k]: v for k, v in (override or {}).items() if k in OVERRIDES and v is not None}
     if base is None and "tp" not in ov:
         return None
@@ -185,8 +191,8 @@ def regime_of(t: dict, c: dict) -> dict:
 
 
 def exits_of(c: dict, t: dict) -> dict:
-    """Every exit a card has besides the target, short for the Desk tile and spelled out for its tooltip: F49 has no
-    decide or stop line, so it shows its close-below-shorts and time exits instead of blanks."""
+    """Every exit a card has besides the target, short for the Desk tile and spelled out for its tooltip: a card without a
+    decide or stop line shows its other exits instead of blanks."""
     short, why = [], []
     if ok(c.get("decide")):
         short.append(f"decide {c['decide']:g}%")
@@ -213,7 +219,7 @@ def exits_of(c: dict, t: dict) -> dict:
         why.append("Time stop: out after 2/3 of the days to expiry at entry.")
     if not ok(c.get("stop")):
         why.append("No P&L stop on this card.")
-    return {"exits": short, "exits_why": [f"Target +{c['tp']:g}% of margin."] + why}
+    return {"exits": short, "exits_why": [f"Target +{c['tp']:g}% of margin." if ok(c.get("tp")) else "No target on this card."] + why}
 
 
 def plan_of(t: dict, now: datetime, override: dict | None = None, speed: dict | None = None) -> dict | None:
@@ -223,7 +229,7 @@ def plan_of(t: dict, now: datetime, override: dict | None = None, speed: dict | 
     if not c or not ok(t.get("total_pct")):
         return None
     sp = speed or {"target": 0.4, "slow": 0.2}
-    p, dte, tp = t["total_pct"], dte_of(t["first_exp"], now), c["tp"]
+    p, dte, tp = t["total_pct"], dte_of(t["first_exp"], now), c.get("tp")
     m = t["margin"]
 
     def usd(x):
@@ -254,7 +260,7 @@ def plan_of(t: dict, now: datetime, override: dict | None = None, speed: dict | 
         slow_why = f"held {t.get('dit_now')}d vs {_f(t.get('usual_hold'))}d usual for this entry DTE"
     common = {"tp": tp, "decide": c.get("decide"), "stop": c.get("stop"), "dte": dte, "time_dte": c.get("time_dte"),
               "max_days": c.get("max_days"), "dit": t.get("dit_now"), "move": move,
-              "lv": {"tp": usd(tp), "decide": usd(c["decide"]) if ok(c.get("decide")) else None,
+              "lv": {"tp": usd(tp) if ok(tp) else None, "decide": usd(c["decide"]) if ok(c.get("decide")) else None,
                      "stop": usd(c["stop"]) if ok(c.get("stop")) else None},
               "band": [t["entry_spot"] * 0.985, t["entry_spot"] * 1.015] if ok(t.get("entry_spot")) else None,
               "close_at": close_at(t, tp), "stop_close_at": close_at(t, c["stop"]) if ok(c.get("stop")) else None,
@@ -308,7 +314,7 @@ def plan_of(t: dict, now: datetime, override: dict | None = None, speed: dict | 
                                                            "exit at today's marks.")
     elif below:
         act, label, why = "exit", "Exit: close below shorts", close_why
-    elif p >= tp:
+    elif ok(tp) and p >= tp:
         act, label, why = "close", "Close: target", f"{_pct(p)} reached the +{tp:g}% target."
     elif time_hit:
         act, label, why = "close", "Close: time stop", (f"{dte} DTE: inside the {c['time_dte']} DTE time stop." if ok(c.get("time_dte"))
@@ -332,7 +338,8 @@ def plan_of(t: dict, now: datetime, override: dict | None = None, speed: dict | 
     else:
         lo = c["decide"] if ok(c.get("decide")) else c.get("stop") if ok(c.get("stop")) else None
         act, label = "hold", "Hold"
-        why = f"between {lo}% and +{tp:g}%: let it work." if lo is not None else f"below the +{tp:g}% target: let it work."
+        why = (f"above the {lo}% stop: let it work. This card has no target." if not ok(tp) else
+               f"between {lo}% and +{tp:g}%: let it work." if lo is not None else f"below the +{tp:g}% target: let it work.")
         if rg["unknown"] and rg["exit_line"] is not None:
             why += f" The VIX/VIX3M exit ({rg['exit_line']:.2f}) was not checked: no daily VIX and VIX3M close."
         if close_unchecked:
@@ -353,6 +360,8 @@ def _adjust_gate(t, c, p, dte, move, band, dl, win) -> tuple[dict, str]:
     how = ""
     if c["adjust"] == "never":
         return {"ok": "no", "why": "this strategy is never adjusted"}, how
+    if c["adjust"] == "your call":
+        return {"ok": "?", "why": "the hub has no adjusting rule for this strategy: your call"}, how
     if c["adjust"] == "one":
         n = t.get("adjustments")
         if not ok(n):
@@ -415,6 +424,9 @@ def _adjust_gate(t, c, p, dte, move, band, dl, win) -> tuple[dict, str]:
     return adj, how
 
 
+GONE = "Its options have expired since the last reading. It leaves the list with the next one from TWS."
+
+
 def plans(trades: list[dict], now: datetime, saved: dict | None = None, stats: dict | None = None) -> list[dict]:
     """Every open trade with a card or a saved plan, most urgent first."""
     # from: od web/risk.js:486 (planView ordering)
@@ -427,6 +439,8 @@ def plans(trades: list[dict], now: datetime, saved: dict | None = None, stats: d
         pace_of(t, now, stats)
         key = trade_key(t)
         p = plan_of(t, now, (saved or {}).get(key), (stats or {}).get("speed"))
+        if p and t["last_exp"] < now:       # the book is older than its options (TWS closed since): nothing is left to close
+            p |= {"act": "marks", "label": "Expired", "why": GONE, "pri": PRI["marks"], "how": ""}
         if p:
             out.append({"key": key, "id": t.get("id"), "name": t.get("name"), "account": t.get("account"),
                         "underlying": t.get("underlying"), "strategy": t.get("strategy"), "total_pct": t["total_pct"],
@@ -441,7 +455,7 @@ def unpriced(trades: list[dict], now: datetime) -> list[dict]:
     for raw in trades:
         t = prep(raw, now)
         why = t.get("unpriced_why") if not t["priced"] else (
-            "no usable margin in the ONE report, so its P&L as a % of margin (and its plan) can't be stated"
+            "no usable margin (ONE has none for it), so its P&L as a % of margin (and its plan) can't be stated"
             if card_for(t, None) and not ok(t.get("total_pct")) else None)  # Codex on #17: never dropped silently
         if why:
             out.append({"id": t.get("id"), "name": t.get("name"), "account": t.get("account"),

@@ -11,7 +11,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query
 
 from trading_hub import state
 from trading_hub.core import security
-from trading_hub.risk import badday, capital, exposure, feed, gap, graph, greeklines, hedgefind, inputs, ivratio, limits, outcomes, plans, stress
+from trading_hub.risk import badday, budget, capital, exposure, feed, gap, graph, greeklines, hedgefind, inputs, ivratio, limits, outcomes, plans, stress
 from trading_hub.risk.model import ok
 
 router = APIRouter(prefix="/api/risk", tags=["risk"])
@@ -47,6 +47,13 @@ def _missing(st) -> dict:
     return {"status": "missing", "why": "no option marks yet: the Risk inputs have not been read", **_meta(st, None)}
 
 
+def _live(st, data: dict, ids) -> tuple[datetime, list[dict], dict]:
+    """(now, the open trades with those in `ids` on live prices, {live, live_at} of them): C30, for the graph on screen."""
+    from trading_hub.live import book
+    now = _now(data)
+    return (now, *book.trades(data, st.extras.get("live") if ids else None, ids, now))
+
+
 def _account(a: str | None) -> str | None:
     return None if not a or a.upper() == graph.ALL else a
 
@@ -63,6 +70,41 @@ def get_trades(days: float = Query(0, ge=0, le=400), dv: float = Query(0, ge=-30
     return {"status": "ok", "trades": rows, **_meta(st, data)}
 
 
+@router.get("/together")
+def get_together(ids: str = Query(min_length=1, max_length=4000), days: float = Query(0, ge=0, le=400), dv: float = Query(0, ge=-30, le=60), follow: bool = True, live: bool = False) -> dict:
+    """C29: the open trades with these ids (a comma between them, one ticker) as one risk graph, and what each adds."""
+    st, data = _inputs()
+    if not data:
+        return _missing(st)
+    want = list(dict.fromkeys(x for x in ids.split(",") if x))
+    now, trades, stamp = _live(st, data, want if live else [])
+    have = {str(t.get("id")): t for t in trades}
+    gone = [{"id": i, "name": None, "account": None, "why": "it is no longer open"} for i in want if i not in have]
+    rows = [have[i] for i in want if i in have]
+    if not rows:
+        raise HTTPException(404, "none of those trades is open")
+    try:
+        got = graph.together(rows, now, days, dv / 100, follow)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return {**got, "left_out": [*got["left_out"], *gone], **_meta(st, data), **stamp, "status": got["status"]}
+
+
+@router.get("/together/all")
+def get_together_all() -> dict:
+    """C29 for the phone, which only looks: every ticker with two or more open trades as one graph, over all accounts and in each account that holds two or more of them."""
+    st, data = _inputs()
+    if not data:
+        return _missing(st)
+    now, by = _now(data), {}
+    for t in data["trades"]:
+        by.setdefault((t["underlying"], graph.ALL), []).append(t)
+        by.setdefault((t["underlying"], t["account"]), []).append(t)
+    groups = [{"ticker": u, "for": a, **graph.together(ts, now, follow=True, each=False)} for (u, a), ts in sorted(by.items())
+              if len(ts) > 1 and (a == graph.ALL or len(ts) < len(by[(u, graph.ALL)]))]      # an account that holds them all is the same picture as ALL
+    return {"status": "ok", "groups": groups, **_meta(st, data)}
+
+
 @router.post("/greek-lines", dependencies=[Depends(security.require_token)])
 def post_greek_lines(body: dict = Body(...)) -> dict:
     """C18: {legs: [{qty, strike, right, exp_at, vol}], levels, spot, days} of a graph on screen to its Greeks at every price. Keeps nothing."""
@@ -72,21 +114,22 @@ def post_greek_lines(body: dict = Body(...)) -> dict:
     except (KeyError, TypeError, ValueError) as exc:
         raise HTTPException(422, "that graph has no option prices to work from") from exc
     numbers = [*levels, *days, spot, *(x[k] for x in legs for k in ("qty", "strike", "vol"))]
-    if not legs or len(legs) > 40 or not 2 <= len(levels) <= 600 or not 1 <= len(days) <= 8 or not all(ok(x) for x in numbers) or spot <= 0 or any(x["strike"] <= 0 or x["right"] not in ("C", "P") or x["exp_at"].tzinfo is None for x in legs):
+    if not legs or len(legs) > 200 or not 2 <= len(levels) <= 600 or not 1 <= len(days) <= 8 or not all(ok(x) for x in numbers) or spot <= 0 or any(x["strike"] <= 0 or x["right"] not in ("C", "P") or x["exp_at"].tzinfo is None for x in legs):
         raise HTTPException(422, "that graph has no option prices to work from")
     return {"status": "ok", "lines": greeklines.lines(legs, levels, spot, [min(max(d, 0), 1500) for d in days], _now(_inputs()[1]))}
 
 
 @router.get("/trades/{trade_id}")
 def get_trade(trade_id: str, days: float = Query(0, ge=0, le=400), dv: float = Query(0, ge=-30, le=60),
-              rng: float | None = Query(None, gt=0, le=50, alias="range"), follow: bool = True) -> dict:
+              rng: float | None = Query(None, gt=0, le=50, alias="range"), follow: bool = True, live: bool = False) -> dict:
     st, data = _inputs()
     if not data:
         return _missing(st)
-    t = next((t for t in data["trades"] if str(t.get("id")) == trade_id), None)
+    now, trades, stamp = _live(st, data, [trade_id] if live else [])
+    t = next((t for t in trades if str(t.get("id")) == trade_id), None)
     if t is None:
         raise HTTPException(404, "no open trade with that id")
-    return {**graph.trade_graph(t, _now(data), days, dv / 100, rng and rng / 100, term=True, follow=follow), **_meta(st, data)}
+    return {**graph.trade_graph(t, now, days, dv / 100, rng and rng / 100, term=True, follow=follow), **_meta(st, data), **stamp}
 
 
 @router.get("/ivratio")
@@ -129,13 +172,14 @@ def get_gap(beta: float = Query(gap.RUT_BETA, gt=0, le=5)) -> dict:
             "overnight": gap.overnight_risk(data["trades"], data.get("vix"), now, beta, data.get("smiles")), **_meta(st, data)}
 
 
-def _links(st, data: dict) -> dict[str, tuple[float, float]]:
-    """{stock: (its beta to SPX, its correlation with it) over the last year}, from the daily closes the hub has. Read once per day."""
+def _links(st, data: dict, also: str | None = None) -> dict[str, tuple[float, float]]:
+    """{stock: (its beta to SPX, its correlation with it) over the last year}, from the daily closes the hub has. Read once per day.
+    `also`: a ticker he doesn't hold yet."""
     from trading_hub.core import clock
     from trading_hub.review import service as RS  # noqa: N812
     from trading_hub.review import store as review_store
     from trading_hub.story.service import _live_closes
-    day, names = clock.us_date().isoformat(), {t["underlying"] for part in stress.whole(data) for t in part} - {"SPX", "SPY", "XSP"}
+    day, names = clock.us_date().isoformat(), {t["underlying"] for part in stress.whole(data) for t in part} | ({also} if also else set()) - {"SPX", "SPY", "XSP"}
     kept = st.extras.get("stress_betas")
     if not kept or kept[0] != day:
         kept = st.extras["stress_betas"] = (day, {})
@@ -158,7 +202,7 @@ def get_stress() -> dict:
     if not data:
         return _missing(st)
     trades, held = stress.whole(data)
-    return {**stress.grid(trades, _now(data), _betas(st, data), data.get("margins"), held), **_meta(st, data)}
+    return {**stress.grid(trades, _now(data), _betas(st, data), data.get("margins"), held, data.get("held_out")), **_meta(st, data)}
 
 
 @router.get("/exposure")
@@ -190,7 +234,7 @@ def get_stress_past(span: str = Query("day", pattern="^(day|week)$"), account: s
     series = RS.series_from(review_store.from_state(st))
     spx, vix, rut = ({str(d)[:10]: float(v) for d, v in series(s).items() if v == v} for s in ("SPX", "VIX", "RUT"))
     trades, held = stress.whole(data)
-    return {**stress.past(trades, _now(data), spx, vix, rut, _betas(st, data), _account(account), span, data.get("margins"), held), **_meta(st, data)}
+    return {**stress.past(trades, _now(data), spx, vix, rut, _betas(st, data), _account(account), span, data.get("margins"), held, data.get("held_out")), **_meta(st, data)}
 
 
 def _history(st) -> list[dict[str, float]]:
@@ -268,10 +312,26 @@ def get_limits() -> dict:
     cfg = lm.current(now)
     if not data:
         return {**_missing(st), "config": cfg}
-    grid = gap.gap_grid(data["trades"], _now(data), data.get("futures"), gap.RUT_BETA, data.get("smiles"))
-    each = badday.rows(data["trades"], _now(data), data.get("smiles"), cfg["move"], limits.value_for(cfg["values"], "bad:A14"))
-    return {"status": "ok", "config": cfg, "each": each,
-            "accounts": limits.evaluate(data["trades"], data.get("margins"), grid, cfg["values"], cfg["move"], data.get("behind"), each), **_meta(st, data)}
+    trades = inputs.everything(data)
+    # a move from here needs no history: a trade whose closed part has no known result still counts at what is left of it
+    grid = gap.gap_grid([stress.as_held(t) if t.get("changed") else t for t in trades], _now(data), data.get("futures"), gap.RUT_BETA, data.get("smiles"))
+    saved = plans.PlanStore(st.con, st.lock).all()
+    each = badday.rows(trades, _now(data), data.get("smiles"), cfg["move"], limits.value_for(cfg["values"], "bad:A14"), saved)
+    spent, _free = budget.rows(data, limits.value_for(cfg["values"], "bad:A14"), saved)
+    from trading_hub.api.stage import waiting_bad
+    return {"status": "ok", "config": cfg, "each": each, "budget": spent, "waiting": waiting_bad(st, data, sorted(limits.navs_usd(data.get("margins")))), "left_out": budget.left_out(data),
+            "accounts": limits.evaluate(trades, data.get("margins"), grid, cfg["values"], cfg["move"], data.get("behind"), each, spent), **_meta(st, data)}
+
+
+@router.get("/budget")
+def get_budget() -> dict:
+    """C24: what every holding of every strategy loses when it goes badly, added up per account against one line."""
+    st, data = _inputs()
+    if not data:
+        return _missing(st)
+    from trading_hub.api.stage import waiting_bad
+    lm, navs = _limits_store(st), limits.navs_usd(data.get("margins"))
+    return {**budget.build(data, lm.current(_now())["values"], lm.trial_values(_now()), navs, plans.PlanStore(st.con, st.lock).all()), "waiting": waiting_bad(st, data, sorted(navs)), **_meta(st, data)}
 
 
 @router.post("/limits/trial", dependencies=[Depends(security.require_token)])

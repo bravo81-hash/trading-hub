@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 
 from trading_hub import state
 from trading_hub.core import clock, quotes
+from trading_hub.core.lines import Lines
 from trading_hub.core.tws import answer
 from trading_hub.modeler import chain as C  # noqa: N812
 from trading_hub.modeler import figures as F  # noqa: N812
@@ -120,21 +121,22 @@ async def read_spots(ib, symbols: list[str], now: datetime | None = None) -> dic
     from trading_hub.stocks.options_data import _spot_ready, _wait_filled, underlying_price
     out, subs = {}, []
     ib.reqMarketDataType(2)
-    for sym in symbols[:MOST_TICKERS]:
-        try:
-            c = _CONTRACTS.get(sym)
-            if c is None:
-                c = metrics._underlying(sym.replace(".", " "))
-                if not await answer(ib.qualifyContractsAsync(c), sym) or not c.conId:
-                    out[sym] = {"v": None, "why": "TWS doesn't know this ticker"}
-                    continue
-                _CONTRACTS[sym] = c
-            # a snapshot is this call's own: it never ends a stream the board or the risk cycle has open on the same ticker, and TWS closes it itself
-            subs.append((sym, ib.reqMktData(c, "", snapshot=True, regulatorySnapshot=False)))
-        except Exception as exc:  # noqa: BLE001 - one ticker must not stop the others
-            log.warning("own alerts: %s not read: %s", sym, exc)
-            out[sym] = {"v": None, "why": "TWS did not answer"}
-    await _wait_filled([t for _, t in subs], WAIT_S, _spot_ready)
+    with Lines(ib) as lines:
+        for sym in symbols[:MOST_TICKERS]:
+            try:
+                c = _CONTRACTS.get(sym)
+                if c is None:
+                    c = metrics._underlying(sym.replace(".", " "))
+                    if not await answer(ib.qualifyContractsAsync(c), sym) or not c.conId:
+                        out[sym] = {"v": None, "why": "TWS doesn't know this ticker"}
+                        continue
+                    _CONTRACTS[sym] = c
+                # a snapshot is this call's own: it never ends a stream the board or the risk cycle has open on the same ticker, and TWS closes it itself
+                subs.append((sym, lines.snapshot(c)))
+            except Exception as exc:  # noqa: BLE001 - one ticker must not stop the others
+                log.warning("own alerts: %s not read: %s", sym, exc)
+                out[sym] = {"v": None, "why": "TWS did not answer"}
+        await _wait_filled([t for _, t in subs], WAIT_S, _spot_ready)
     at = clock.now_et(now).isoformat()
     for sym, t in subs:
         got, kind = underlying_price(t), getattr(t, "marketDataType", None)

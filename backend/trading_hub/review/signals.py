@@ -29,6 +29,7 @@ import math
 import random
 from datetime import date, datetime
 
+from trading_hub import hedge_ticket
 from trading_hub.core import calendar, clock, db, freshness, quotes
 from trading_hub.index import conflicts
 from trading_hub.risk import plans
@@ -294,7 +295,8 @@ def log_index(d, board: dict, families: list[dict] | None, now: datetime) -> int
         fam = size.get(r["group"]) or {}
         fam = {**fam, **((fam.get("by_sym") or {}).get(r["sym"]) or {})}
         state = row_state(r)
-        aside = fam.get("size") in (None, "Stand aside")
+        size_now = fam.get("would") if fam.get("watch") else fam.get("size")      # one on watch only is followed as before: that is what watching is for
+        aside = size_now in (None, "Stand aside")
         if state in ("passes", "smaller") and aside:
             state = "paused" if fam.get("paused") else "stand aside"
         rule, take = f"{r['family']}:{r['sym']}", state in ("passes", "smaller")
@@ -303,7 +305,7 @@ def log_index(d, board: dict, families: list[dict] | None, now: datetime) -> int
                  state=state, take=take, track=_follow(d, day, rule, r["sym"], leg_key(legs, r["sym"]), take),
                  entry={"max_loss": round(r["max_loss"], 2), "exp_pnl": round(r["exp_pnl"], 2)},
                  exits=index_exits(r["family"], r["sym"], r["dte"]),
-                 inputs={"label": r["kind"], "score": r["score"], "spot": (spots.get(r["sym"]) or {}).get("spot"), "size": fam.get("size"), "chain_ts": r["chain_ts"], "quote_min": age,
+                 inputs={"label": r["kind"], "score": r["score"], "spot": (spots.get(r["sym"]) or {}).get("spot"), "size": size_now, "chain_ts": r["chain_ts"], "quote_min": age,
                          "vix": v.get("vix"), "vix3m": v.get("vix3m"), "vix9d": v.get("vix9d"), "term": v.get("term"),
                          "vol_src": v.get("src"), "gates": [{k: g.get(k) for k in ("name", "ok", "value")} for g in r["gates"]]},
                  now=now) is not None
@@ -362,10 +364,10 @@ def _sessions_back(day: date, n: int) -> str:
 
 
 def log_tickets(d, tickets: list[dict], now: datetime) -> int:
-    """A ticket whose strikes match no logged idea is yours, not the hub's: kept so its fill can be compared with its limit."""
+    """A ticket whose strikes match no logged idea is yours, not the hub's: kept so its fill can be compared with its limit. A hedge is no idea."""
     day, n = clock.us_date(now).isoformat(), 0
     for t in tickets:
-        if t.get("closing") or t.get("rolling") or t.get("status") not in ("confirmed", "staging", "staged") or str(t["created"])[:10] != day:
+        if t.get("closing") or t.get("rolling") or hedge_ticket.is_hedge(t) or t.get("status") not in ("confirmed", "staging", "staged") or str(t["created"])[:10] != day:
             continue
         legs = [norm_leg(lg, t["symbol"]) for c in t["combos"] for lg in c["legs"]]
         if d.query("SELECT 1 FROM signal_log WHERE legkey=? AND day>=?", (leg_key(legs, t["symbol"]), _sessions_back(clock.us_date(now), FILL_LOOKBACK))):

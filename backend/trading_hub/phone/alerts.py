@@ -14,6 +14,7 @@ from datetime import UTC, datetime, time, timedelta
 
 from trading_hub import state
 from trading_hub.core import clock, db
+from trading_hub.core.tws import nap
 from trading_hub.risk.model import MID_SRC
 
 from . import push
@@ -296,6 +297,10 @@ def dip_note(view: dict, now: datetime) -> bool:
     rows, st = view.get("rows") or [], _db()
     for r in rows:
         act = r.get("action")
+        if r.get("status") != "ok" and r.get("ticker"):         # it can't be judged any more: a buy not sent yet is held back until it can. A reminder to sell stays
+            with st.lock:
+                st.con.execute("DELETE FROM phone_alerts WHERE trade=? AND rule IN ('dip:buy', 'dip:add') AND sent IS NULL AND cleared IS NULL", (f"dip:{r['ticker']}",))
+                st.con.commit()
         if r.get("status") != "ok" or r.get("passed"):
             continue
         trade, day = f"dip:{r['ticker']}", r["as_of"]
@@ -426,4 +431,4 @@ async def loop() -> None:
             raise
         except Exception:  # noqa: BLE001 - the loop must keep going
             log.exception("phone alerts: round failed")
-        await asyncio.sleep(wait)
+        await nap(wait)

@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 
 from fastapi import APIRouter, Body, Depends, HTTPException
 
-from trading_hub import state
+from trading_hub import kept_readings, state
 from trading_hub.core import calendar as nyse
 from trading_hub.core import clock, security
 from trading_hub.core.tws import answer, nap
@@ -55,6 +55,7 @@ async def check_now() -> dict:
             st.fresh.failed("ibkr_pnl", str(exc))
             raise HTTPException(502, f"IBKR P&L collection failed: {exc}") from exc
     st.extras["pnl_today"] = res
+    await kept_readings.keep(st, "pnl_today", res)
     st.fresh.ok("ibkr_pnl")
     return res
 
@@ -118,13 +119,20 @@ def get_pnl(weeks: int = 53) -> dict:
     grid = history.grid(s, _alias(st), _config_flows(st), weeks=max(1, min(weeks, 260)))
     return {
         "freshness": {x["source"]: x for x in st.fresh.all() if x["source"] in ("ibkr_pnl", "ibkr_flex")},
-        "today": st.extras.get("pnl_today"),
+        "today": _today(st.extras.get("pnl_today")),
         "history": grid,
         "calendar": history.calendar(s, _alias(st), grid),
         "flex": flex.info(s, st.settings),
         "seeded": {"options-desk": s.meta("seed_od") or None, "TWS Matcher": s.meta("seed_tm") or None},
         "configured_flows": len(cfg.get("cash_flows") or []),
     }
+
+
+def _today(t: dict | None) -> dict | None:
+    """The last reading. `old`: a newer session has begun since, so nothing may call it today's; it is then no reading of an open market either (BUG-191)."""
+    if not t or t.get("session") == today.session_date(clock.now_et()):
+        return t
+    return {**t, "old": True, "in_session": False}
 
 
 def _config_flows(st) -> list[dict]:

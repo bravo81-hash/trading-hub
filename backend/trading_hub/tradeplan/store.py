@@ -184,7 +184,7 @@ def attach(st, data: dict | None, now: datetime | None = None) -> None:
     s, now = Store(st.con, st.lock), clock.now_et(now)
     if not data.get("demo"):
         cards = plans.PlanStore(st.con, st.lock)
-        for w, t in s.link(data["trades"], now):
+        for w, t in s.link([t for t in data["trades"] if not t.get("new")], now):
             if is_index(t) and w["own"] and cards.get(plans.trade_key(t)) is None and (vals := to_card(w["own"], t.get("margin"))):
                 cards.save(plans.trade_key(t), vals, now)
     with st.lock:

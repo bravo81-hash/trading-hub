@@ -7,6 +7,7 @@ import { Pager, useRows } from "../../ui/pagelist";
 import { goWith, useRoute } from "../../ui/route";
 import { useHub } from "../../shell/context";
 import { useNavCounts } from "../../shell/navSlot";
+import { useLive } from "../../shell/useLive";
 import { useGet } from "../market/data";
 import { AlertEditor } from "../alerts/Editor";
 import { TradePlan } from "../plan/PlanView";
@@ -22,7 +23,8 @@ export default function ManageView() {
   const { account, refreshTick, openDrawer } = useHub();
   const { params } = useRoute();
   const g = useGet("/api/manage", refreshTick);
-  const all: Row[] | null = g.data?.status === "ok" ? g.data.trades : null;
+  const live = useLive(), read: Row[] | null = g.data?.status === "ok" ? g.data.trades : null;
+  const all = useMemo(() => read?.map((r) => { const x = live?.on ? live.trades[r.id] : undefined; return x?.pnl != null ? { ...r, pnl: x.pnl, pnl_pct: x.pct } : r; }) ?? null, [read, live]);      // the P&L as it streams (C30)
   const mine = useMemo(() => all?.filter((r) => account === "All" || r.account === account) ?? null, [all, account]);
   const pick = usePick(mine, (r) => ({ name: r.name, ticker: r.underlying, strategy: r.strategy ?? r.shape, expiries: r.expiries }), true);
   const s = useSorted(COLS, pick.rows), rows = s.rows ?? [];

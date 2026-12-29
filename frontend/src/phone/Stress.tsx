@@ -2,6 +2,7 @@
 // where every limit stands. View only; the sums are the PC's own (stressSum.ts, limitRules.ts).
 import { useMemo, useState } from "react";
 import { MAIN, OLD, stands, trying, using, valueOf, type Each, type Row, type State, type Use } from "../tabs/risk/trades/limitRules";
+import { withWaiting } from "../tabs/risk/trades/budgetSum";
 import { CRASH, makers, navOf, rowName, signed, total, USUAL, volWords, type PastRow, type StressTrade, type VolRow } from "../tabs/risk/trades/stressSum";
 import { sh } from "../tabs/plan/Parts";
 import { num, pct, pnl0, signClass } from "../ui/fmt";
@@ -40,7 +41,7 @@ export function Stress({ d, wide }: { d: J; wide: boolean }) {
   const who = (
     <Card title={`SPX ${signed(moves[j], "%") || "0%"}, ${rows[i].key === "iv" ? "" : `${rowName(rows[i]).toLowerCase()}, `}${volWords(rows[i], j)}`} right={<b className={`num ${signClass(cells[i][j])}`}>{pnl0(cells[i][j])}</b>} grow>
       <Who rows={makers(mine, i, j, 40).map((x) => ({ id: x.t.id, name: x.t.name, v: x.v }))} /></Card>);
-  const note = <div className="dim tiny">A model. Meas.: volatility as options really moved on 51 recorded days (falls up to 4.5%). Crash: more than twice that.{(() => { const n = mine.filter((t) => t.soft).length; return n ? ` ${n} trade${n > 1 ? "s" : ""} partly guessed: no live price or volatility.` : ""; })()}{left.length ? ` ${left.length} trade${left.length > 1 ? "s" : ""} without a price left out.` : ""}{arr(s.beta_guessed).length ? ` ${arr(s.beta_guessed).join(", ")} move one for one with SPX.` : ""}</div>;
+  const note = <div className="dim tiny">A model. Meas.: volatility as options really moved on 51 recorded days (falls up to 4.5%). Crash: more than twice that, for stocks only where it hurts.{(() => { const n = mine.filter((t) => t.soft).length; return n ? ` ${n} trade${n > 1 ? "s" : ""} partly guessed: no live price or volatility.` : ""; })()}{left.length ? ` ${left.length} trade${left.length > 1 ? "s" : ""} without a price left out.` : ""}{arr(s.beta_guessed).length ? ` ${arr(s.beta_guessed).join(", ")} move one for one with SPX.` : ""}</div>;
   const head = <><Pills value={acct} on={setAcct} options={accts.map((a) => ({ id: a, label: a }))} /><Card><div className="stats4">{[-20, -10, -5, 5].filter((m) => moves.includes(m)).map(tile)}</div></Card></>;
   return wide ? <div className="grid2"><div className="col fill">{head}{grid}</div><div className="col fill">{who}{note}</div></div> : <div className="col fill">{head}{grid}{who}{note}</div>;
 }
@@ -65,7 +66,7 @@ export function PastDays({ d, wide }: { d: J; wide: boolean }) {
       <Paged items={rows} rowH={34} gap={3} render={(r, i) => (
         <div key={r.date} role="button" className={`pastr num${r === cur ? " on" : ""}`} onClick={() => setAt(i)}><span>{sh(r.date)} {r.date.slice(0, 4)}</span><b>{r.label ?? ""}</b><em>{pct(r.move, true)}</em><b className={signClass(r.pnl)}>{pnl0(r.pnl)}</b></div>)} /></Card>);
   const who = cur && <Card title={`${cur.label ?? sh(cur.date)}: SPX ${pct(cur.move, true)}, VIX ${num(cur.vix[0], 0)} to ${num(cur.vix[1], 0)}`} right={<b className={`num ${signClass(cur.pnl)}`}>{pnl0(cur.pnl)}</b>} grow><Who rows={cur.by.map((x) => ({ id: x.id, name: x.name, v: x.pnl }))} /></Card>;
-  const note = <div className="dim tiny">What the past would do to this book, by the model, with volatility moving as measured. Crash: every option takes the VIX's whole change. It doesn't say how likely it is to come back.</div>;
+  const note = <div className="dim tiny">What the past would do to this book, by the model, with volatility moving as measured. Crash: every index option takes the VIX's whole change, a stock's only where that hurts.{arr(p.skipped).length ? ` ${arr(p.skipped).length} holding${arr(p.skipped).length > 1 ? "s" : ""} without a price left out.` : ""}{arr(p.beta_guessed).length ? ` ${arr(p.beta_guessed).join(", ")} move one for one with SPX.` : ""} It doesn't say how likely it is to come back.</div>;
   return wide ? <div className="grid2"><div className="col fill">{tiles}{chart}{note}</div><div className="col fill">{list}{who}</div></div> : <div className="col fill">{tiles}{chart}{list}{who}{note}</div>;
 }
 
@@ -79,11 +80,12 @@ export function LimitsNow({ d, wide }: { d: J; wide: boolean }) {
   if (!acct) return <Card title="Limits" grow><div className="pempty">{emptyText(d, "risk/limits", d.limits ? "No account was checked." : "Not in the PC's copy yet.")}</div></Card>;
   const share = trying(values, draft, OLD.find((r) => r.key === "bad:A14")!, "") ?? 28;
   const rows = [...MAIN, ...OLD.filter((r) => r.key !== "bad:A14")].map((r) => {
-    const kept = valueOf(values, r.key, r.per ? acct.label : ""), v = trying(values, draft, r, r.per ? acct.label : ""), lim = v ?? (r.key === "ids:A14" ? 4 : null), u = using(r.key, each, acct.label, acct.nav_usd ?? null, share);
+    const kept = valueOf(values, r.key, r.per ? acct.label : ""), v = trying(values, draft, r, r.per ? acct.label : ""), lim = v ?? (r.key === "ids:A14" ? 4 : null), u = using(r.key, each, acct.label, acct.nav_usd ?? null, share, arr(l.budget));
     return { r, u, lim, trial: v !== kept, state: stands(u, lim) };
   }).filter((x) => x.r.per && MAIN.includes(x.r) ? true : x.lim != null);
   const cur = rows.find((x) => x.r.key === key) ?? rows[0], name = (r: Row) => (r.key === "stress" ? `A bad day: ${num(l.move ?? 5)}% either way` : r.label);
   const said = (r: Row, v: number | null) => (v == null ? MISSING : r.unit === "ids" ? num(v) : `${num(v, Number.isInteger(v) ? 0 : 1)}%`);
+  const next = cur.r.key === "budget" ? withWaiting(arr(l.waiting), acct.label, cur.u.pct, acct.nav_usd ?? null, cur.lim) : null, out = cur.r.key === "budget" ? arr(l.left_out).filter((x) => x.account === acct.label).length : 0;
   const trying_ = Object.keys(draft).length > 0;
   const top = (x: { u: Use; lim: number | null }) => (x.lim == null ? Math.max(100, x.u.pct ?? 0) : Math.max(x.lim, x.u.pct ?? 0) * 1.12);     // no limit: a share of the whole account
   const list = (
@@ -99,8 +101,8 @@ export function LimitsNow({ d, wide }: { d: J; wide: boolean }) {
     <Card title={`What makes it: ${name(cur.r)}`} grow>
       <Paged items={parts} rowH={25} gap={3} empty="Nothing counts towards it." render={(p) => (
         <div key={p.id} className="walkr num"><span>{short(p.name, 40)}</span><span className="bar"><i style={{ left: 0, width: `${(100 * Math.abs(p.pct)) / most}%`, background: `var(${p.pct < 0 ? "--green" : "--red"})` }} /></span><b>{said(cur.r, Math.round(p.pct * 10) / 10)}</b></div>)} /></Card>);
-  const alerts: string[] = arr(acct.alerts), warn = !acct.checked ? `Can't check ${acct.label}: ${acct.reason}. Missing is not a pass.` : acct.left_out ? `Leaves out something you hold: ${acct.left_out}.` : alerts[0] ? `${alerts[0][0].toUpperCase()}${alerts[0].slice(1)}.` : null;
+  const stops: string[] = arr(acct.stops), alerts: string[] = [...stops, ...arr(acct.alerts).filter((x: string) => !stops.includes(x))], warn = !acct.checked ? `Can't check ${acct.label}: ${acct.reason}. Missing is not a pass.` : acct.left_out ? `Leaves out something you hold: ${acct.left_out}.` : alerts[0] ? `${alerts[0][0].toUpperCase()}${alerts[0].slice(1)}.${stops.length ? " No new trades here." : " A warning: it stops no new trade."}` : null;
   const head = <><Pills value={acct.label} on={setAcct} options={accts.map((a) => ({ id: a.label, label: a.label, n: arr(a.alerts).length }))} />{warn && <div className="warnl">{warn}{alerts.length > 1 ? ` And ${alerts.length - 1} more.` : ""}</div>}</>;
-  const note = <div className="dim tiny">{trying_ ? "Amber: a value you are trying, not in force. " : ""}{cur.u.short ? `${cur.u.short} trade${cur.u.short > 1 ? "s have" : " has"} no figure here. ` : ""}A bar in green offsets the others. Change limits on the PC, under Book.</div>;
+  const note = <div className="dim tiny">{next ? `Held only; ${next.text}. ` : ""}{out ? `${out} holding${out > 1 ? "s" : ""} not counted. ` : ""}{trying_ ? "Amber: a value you are trying, not in force. " : ""}{cur.r.key === "budget" ? "Stops count with 40% more; an overnight gap can cost more. " : ""}{cur.u.short ? `${cur.u.short} trade${cur.u.short > 1 ? "s have" : " has"} no figure here. ` : ""}A bar in green offsets the others. Change limits on the PC, under Book.</div>;
   return wide ? <div className="grid2"><div className="col fill">{head}{list}</div><div className="col fill">{who}{note}</div></div> : <div className="col fill">{head}{list}{who}{note}</div>;
 }

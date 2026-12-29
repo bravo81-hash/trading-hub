@@ -1,14 +1,14 @@
 // The line under the top bar, the same on every screen: one sentence on whether what he sees is current, a word per
 // reading this screen uses, and the one Refresh. It replaced the source counts and the strip of market readings (23 Dec 2026).
 import { Dot } from "../ui/components";
+import { LiveQuotes } from "../ui/LiveBits";
 import { go } from "../ui/route";
-import { rowsFor, rowTone, rowWord, summary, type Row, type RowId } from "./line";
+import { isBusy, rowsFor, rowTone, rowWord, summary, type Row, type RowId } from "./line";
 import { RefreshHere, startRefresh, useRefresh } from "./Refresh";
 import type { Shell } from "./types";
 import { useLine } from "./useLine";
 
-const SHORT: Partial<Record<RowId, string>> = { marks: "Option prices", greeks: "Greeks", pnl: "P&L", spx: "SPX", rut: "RUT", fly: "FLY", closes: "Daily", held: "Held options", ideas: "Ideas" };
-const QUOTES = new Set<RowId>(["spx", "rut", "vix", "fly"]);
+const SHORT: Partial<Record<RowId, string>> = { one: "ONE", marks: "Option prices", greeks: "Greeks", pnl: "P&L", spx: "SPX", rut: "RUT", fly: "FLY", closes: "Daily", held: "Held options", ideas: "Ideas" };
 
 /** Which TWS this is. Connected + live = green LIVE, paper = teal PAPER, away = red with the last error in the tooltip. */
 function twsBadge(tws: Shell["tws"] | undefined): { text: string; color: string; tone: "g" | "r" | "n"; tip: string } {
@@ -25,7 +25,7 @@ export function DataLine({ shell, account, needs, also }: { shell: Shell | null;
   const { s: run } = useRefresh();
   const sum = summary(line, needs, now), tws = twsBadge(shell?.tws);
   const reading = new Set((run?.steps ?? []).filter((x) => run?.running && x.state === "running").map((x) => x.key));
-  const busy = (r: Row) => r.steps.some((k) => reading.has(k)) || (!!line?.reading && QUOTES.has(r.id));
+  const busy = (r: Row) => isBusy(r, line, reading);
   const rank = (r: Row) => ({ failed: 0, missing: 1, old: 2, updating: 3, ok: 4 })[r.state];
   const rows = (line ? rowsFor(line, needs) : []).filter((r) => r.id !== "tws").sort((a, b) => rank(a) - rank(b));
   const head = !asked ? { tone: "n" as const, text: "Asking the hub…" } : sum;
@@ -35,6 +35,7 @@ export function DataLine({ shell, account, needs, also }: { shell: Shell | null;
       <button className="dl-say" onClick={() => go("today", "data")} title={`${sum.bad.length ? sum.text : head.text}${sum.detail ? `\n${sum.detail}` : ""}\n\nClick for every reading, its age and its source.`}>
         <Dot tone={head.tone} /><b>{sum.bad.length ? sum.text.split(":")[0] : head.text}</b>{!sum.bad.length && sum.detail && head.tone === "g" && <span className="dim"> · {sum.detail}</span>}
       </button>
+      <LiveQuotes open={!!line?.live} />
       <span className="dl-rows">
         {rows.map((r) => {
           const b = busy(r), t = rowTone(r);

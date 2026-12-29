@@ -21,6 +21,10 @@ test("the A14 share he types moves the first limit, never past all it can lose",
   assert.ok(Math.abs(using("trade", book, "MGN", 100_000, 28).pct! - 2.8) < 1e-9);
   assert.equal(using("trade", book, "MGN", 100_000, 40).parts[0].how, "40% of its margin");
   assert.equal(badOf(book[0], 90), 7_000); assert.equal(badOf(book[1], 90), 900);
+  const down = t({ margin: 10_000, worst: 7_000, bad: 3_500, bad_how: "lost already", lost: 3_500 });       // whatever share he types, never less than it has lost
+  assert.equal(badOf(down, 28), 3_500); assert.equal(badOf(down, 40), 4_000);
+  assert.equal(using("trade", [down], "MGN", 100_000, 28).parts[0].how, "lost already");
+  assert.equal(badOf(t({ margin: 10_000, bad: 1_400, by_share: false }), 40), 1_400);                      // a stop of its own
 });
 
 test("a missing price or value is never room", () => {

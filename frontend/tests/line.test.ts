@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ageWords, refreshSteps, rowsFor, rowWord, summary, type Line, type Row, type RowId } from "../src/shell/line.ts";
+import { ageWords, isBusy, refreshSteps, rowsFor, rowWord, summary, type Line, type Row, type RowId } from "../src/shell/line.ts";
 
 const NOW = "2026-12-22T15:10:00-05:00", T = Date.parse(NOW);
 const row = (id: RowId, over: Partial<Row> = {}): Row => ({ id, label: ({ spx: "SPX quotes", marks: "Your option prices", closes: "Daily signals", tws: "TWS", ideas: "Stock ideas", held: "Held stocks' options" } as Record<string, string>)[id] ?? id,
@@ -61,4 +61,24 @@ test("Refresh runs what is not current; when all is, the screen's quick steps; s
   assert.deepEqual(refreshSteps(l, ["ideas"], ["find"]), { steps: ["find"], fixes: false });
   assert.deepEqual(refreshSteps(line([tws, row("ideas", { state: "old" }), row("marks", { state: "old" })]), ["ideas", "marks"]).steps, ["risk"]);
   assert.deepEqual(refreshSteps(l, [], ["flex"]), { steps: ["flex"], fixes: false });
+});
+
+test("an export behind IBKR is named, never hides behind a Refresh that can't mend it, and its age is not a reading's age", () => {
+  const needs: RowId[] = ["spx", "one"], one = row("one", { label: "ONE report", state: "old", at: "2026-12-22T09:10:00-05:00", why: "MGN: IBKR shows none of 3 option legs in it", steps: ["positions", "risk"] });
+  const s = summary(line([tws, one, row("spx")]), needs, T);
+  assert.deepEqual([s.tone, s.text], ["a", "1 thing here is not current: ONE report (doesn't match IBKR)"]);
+  assert.deepEqual(refreshSteps(line([tws, one, row("spx")]), needs), { steps: ["positions", "risk", "index_chain"], fixes: false });
+  assert.deepEqual(refreshSteps(line([tws, one, row("spx", { state: "old" })]), needs), { steps: ["index_chain"], fixes: true });
+  assert.equal(summary(line([tws, { ...one, state: "ok", why: null }, row("spx")]), needs, T).detail, "oldest reading 4 min");
+  // C28: what he traded today waits for the close. It is said, and nothing turns amber; after the close it does
+  const todo = { ...one, record: 2 };
+  const day = summary(line([tws, { ...todo, state: "ok" }, row("spx")]), needs, T);
+  assert.deepEqual([day.tone, day.detail], ["g", "oldest reading 4 min · 2 to record in ONE after the close"]);
+  assert.equal(summary(line([tws, todo, row("spx")], { live: false, phase: "post" }), needs, T).text, "1 thing here is not current: ONE report (2 to record in ONE)");
+});
+
+test("only the quotes being read say so", () => {
+  const l = line([row("spx"), row("fly")], { reading: ["spx", "vix"] });
+  assert.deepEqual(l.rows.map((r) => isBusy(r, l, new Set())), [true, false]);
+  assert.equal(isBusy(row("fly"), l, new Set(["fly"])), true);
 });

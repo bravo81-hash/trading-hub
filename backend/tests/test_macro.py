@@ -28,15 +28,14 @@ def test_rising_series_is_trend_on_with_a_tested_exit_at_the_40_week():
     assert s["partial_week"] is False and s["chart"]["c"][-1] == s["close"]
 
 
-def test_pullback_to_the_200_week_with_a_strong_close_is_a_support_starter():
+def test_a_fall_into_the_200_week_is_no_reason_to_buy():
+    """28 Dec 2026: the one-third "support starter" is gone. It lost to the trend rule beside it."""
     up, down = list(np.linspace(20, 100, 1100)), list(np.linspace(100, 72, 250))
     w = macro.weekly(friday_end(bars(up + down)))
     t = float(w.ma200.iloc[-1])
     tail = [t * 1.0, t * 0.995, t * 1.01, t * 1.03, t * 1.05]          # dip to the 200-week, close strong
     s = macro.ticker_state("SLV", friday_end(bars(up + down + tail)))
-    assert s["status"] == "support" and s["signal"]["strong_close"]
-    p = s["plan"]
-    assert p["tag"] == "judgement" and p["size"].startswith("starter") and p["stop"] < s["support"] < s["close"]
+    assert s["status"] in ("down", "neutral") and s["plan"] is None and "support" not in s
 
 
 def test_too_little_history_is_missing_never_a_state():
@@ -110,8 +109,8 @@ def test_build_without_bars_says_so_and_rulebook_lists_the_macro_rules():
     out = macro.build(lambda s: None)
     assert out["status"] == "missing" and len(out["missing"]) == len(macro.UNIVERSE)
     names = [r["name"] for r in rulebook.macro_rules()]
-    assert "Macro trend (40-week)" in names and "Long-term support pullback" in names
-    assert macro.RULES["support"]["tag"] == "judgement" and macro.RULES["trend"]["tag"] == "tested"
+    assert "Macro trend (40-week)" in names and "Long-term support pullback" not in names
+    assert macro.RULES["trend"]["tag"] == "tested"
 
 
 def test_nav_borrows_the_rate_of_another_account_in_the_same_currency():

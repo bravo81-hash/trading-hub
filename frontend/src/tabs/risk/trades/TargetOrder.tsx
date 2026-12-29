@@ -33,7 +33,7 @@ function TargetTicket({ r, s }: { r: ExitRow; s: Standing }) {
     <>
       <div className="eo-t"><Rail r={r} plan={standingUsd(s, limit)} /><p className="muted"><i className="eo-dot" /> P&L now <i className="eo-o off" /> This order</p></div>
       <SendToStage bare closing standing={s} onLimit={setLimit} source={sourceOf(r.underlying)} symbol={rootOf(r.underlying)} account={r.account} strategy={r.strategy ?? "close"} name={targetName(r.name)}
-        combos={standCombos(r)} note="To close or roll this trade another way later, cancel this order in TWS first." />
+        combos={standCombos(r)} note="To close or roll another way later, cancel it in TWS first." />
     </>
   );
 }

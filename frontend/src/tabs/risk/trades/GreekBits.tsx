@@ -6,21 +6,22 @@ import { GREEKS, greekText, WEIGHTED, type GreekId, type Show } from "./greeks";
 const signed = (v: number) => `${v > 0 ? "+" : ""}${greekText(v)}`;
 type Cell = { id: GreekId; label: string; v: number | null | undefined; tip: string; /** Vega stands twice: as it is, and weighted. */ weighted?: boolean };
 /** Every Greek at today's price, second degree and weighted vega with them. */
-export function cellsOf(g: Greeks): Cell[] {
+export function cellsOf(g: Greeks, weighted = true): Cell[] {
   return GREEKS.flatMap((x): Cell[] => {
     const tip = `${x.label}, ${x.per}. ${x.say}`;
     if (x.id === "vega") return [{ id: "vega", label: "Vega", v: g.vega, tip: `${tip} Every expiry counts the same here.`, weighted: false }, { id: "vega", label: "Weighted vega", v: g.wvega, tip: WEIGHTED, weighted: true }];
-    return [{ id: x.id, label: x.label, v: g[x.w ?? x.id] ?? g[x.id], tip: x.w ? `${tip} Weighted to 30-day volatility.` : tip }];
+    const w = weighted && x.w && g[x.w] != null ? x.w : null;
+    return [{ id: x.id, label: w ? `W ${x.label.toLowerCase()}` : x.label, v: g[w ?? x.id], tip: w ? `${tip} Weighted to 30-day volatility, so it differs from TWS.` : tip }];
   });
 }
 
 /** `on`: a tap on one draws it over the price; for vega it says which of the two. */
-export function GreekStrip({ g, show, weighted, on }: { g: Greeks; show?: Show; weighted?: boolean; on?: (id: GreekId, weighted?: boolean) => void }) {
+export function GreekStrip({ g, show, weighted, guessed = 0, on }: { g: Greeks; guessed?: number; show?: Show; weighted?: boolean; on?: (id: GreekId, weighted?: boolean) => void }) {
   if (g.wvega == null) return null;
-  return <div className="gs num">{cellsOf(g).map((c) => {
+  return <div className="gs num">{cellsOf(g, weighted).map((c) => {
     const body = <><span>{c.label}</span><b className={signClass(c.v)}>{c.v == null ? "—" : signed(c.v)}</b></>, cls = `${c.weighted ? "lead" : ""} ${show === c.id && (c.weighted == null || c.weighted === weighted) ? "on" : ""}`;
     return on ? <button key={c.label} type="button" className={cls} title={`${c.tip}\nClick to draw it over the price.`} onClick={() => on(c.id, c.weighted)}>{body}</button> : <div key={c.label} className={cls} title={c.tip}>{body}</div>;
-  })}</div>;
+  })}{guessed > 0 && <div title="TWS sent no volatility for them. The hub took the average of their expiry, or 20%, so every Greek here is partly a guess."><span>Guessed IV</span><b className="warnc">{guessed} leg{guessed > 1 ? "s" : ""}</b></div>}</div>;
 }
 
 /** A bar per expiry: the vega as it is (pale) and what is left of it once it is weighted (full). */
