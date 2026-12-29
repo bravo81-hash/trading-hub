@@ -223,6 +223,22 @@ def off(two):
     return k, two.keeper("pc")
 
 
+def test_a_pc_that_was_off_the_whole_time_still_gets_the_newest_copy(two):
+    """On holiday: the PC was off for days, the Mac worked on and went off, and only then does the PC start. The copy is on GitHub."""
+    k, w = two.keeper("mac"), two.waiter("pc")
+    say(two, "mac", "before the holiday")
+    two.step(k, "mac")
+    two.step(w, "pc")
+    for day in range(3):        # the PC is off; a new whole copy a day, and the old ones are removed
+        k.copy["base"]["at"] = 0
+        say(two, "mac", f"day {day}")
+        two.step(k, "mac", 86_400)
+    w = two.waiter("pc")        # the Mac went dark two days ago, and the PC starts afresh
+    assert not two.step(w, "pc", 2 * 86_400)
+    assert two.step(w, "pc", 15) and role.holding() and role.may_start_staging()      # its second look, 15 seconds later
+    assert said(two, "pc") == "day 2"
+
+
 def test_the_mac_comes_back_and_waits_and_what_it_never_sent_is_kept(two):
     k, w = two.keeper("mac"), two.waiter("pc")
     two.step(k, "mac")
