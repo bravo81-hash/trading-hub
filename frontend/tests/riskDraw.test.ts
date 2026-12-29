@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { atPrice, idsOf, lineKey, showOf } from "../src/tabs/risk/trades/greeks.ts";
-import { around, below, crossings, fade, feet, fitted, halves, marginAxis, QUIET, sides, strikes, tipHtml, topAxis } from "../src/ui/riskDraw.ts";
+import { around, below, crossings, fade, feet, fitted, gap, halves, marginAxis, QUIET, sides, strikes, tipHtml, topAxis } from "../src/ui/riskDraw.ts";
 import { pnl0 } from "../src/ui/fmt.ts";
 import { axes, framed } from "../src/ui/zoom.ts";
 
@@ -94,4 +94,10 @@ test("the words are set again for the prices on screen, and the price now hides 
   const o = { grid: {}, series: [{ type: "line", data: [[50, 0], [150, 1000]] }], xAxis: [{}, topAxis(100)], yAxis: [{}] }, a = axes(o, [50, 150], 300, { px: 400, home: 100 });
   assert.deepEqual([90, 100, 130].map(a.xAxis[0].axisLabel.formatter), ["90", "", "130"].map((x, i) => (i === 0 ? "90" : x)));
   assert.deepEqual([40, 48].map(a.xAxis[1].axisLabel.formatter), ["+40%", ""]);
+});
+
+test("the words for the worst go in the first space between the strikes' marks, or stay away", () => {
+  assert.equal(gap([], 80, 400), 40);
+  assert.equal(gap([50, 100, 250], 80, 400), 152);
+  assert.equal(gap([50, 100, 200, 250], 80, 340), null);
 });

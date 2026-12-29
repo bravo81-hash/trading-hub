@@ -57,6 +57,12 @@ export function sides(at: number[], wide: number[], first: "top" | "bottom"): ("
   });
 }
 
+/** The middle of the first space from the left, in pixels, that holds `need` between the marks (each about 24 wide) and ends before `end`. */
+export function gap(marks: number[], need: number, end: number): number | null {
+  for (const from of [0, ...marks.map((m) => m + 12)]) if (from >= 0 && from + need <= end && marks.every((m) => m + 12 <= from || m - 12 >= from + need)) return from + need / 2;
+  return null;
+}
+
 /** The chance the price ends below `x` at expiry, on the graph's own volatility and no drift. `sd`: one standard deviation in points. */
 export function below(x: number, spot: number, sd: number | null | undefined): number | null {
   if (!sd || !(x > 0) || !(spot > 0)) return null;
@@ -97,17 +103,22 @@ export function around(a: Around): J[] {
   }
   // a small best over a deep loss: the words along the top would sit on each other, so the breakevens go below the zero line and the range keeps only its shade
   const deep = a.ys ? Math.max(...a.ys) - Math.min(...a.ys) : 0, low = !!a.ys && !!a.best && a.best.pnl > 0 && a.best.pnl < 0.2 * deep;
-  const areas = a.sd ? [[2, 0.045], [1, 0.07]].map(([n, o]) => [{ xAxis: spot - n * a.sd!, itemStyle: { color: tok("--amber"), opacity: o }, label: { show: rich && n === 1 && !low, position: a.best && a.ys && !a.best.on && a.best.x > spot - 0.4 * a.sd! && a.best.x < spot + a.sd! ? "insideTopLeft" : "insideTopRight", distance: 5, color: tok("--amber"), fontSize: 11, formatter: `usual range ±${num(a.sd, a.sd! < 10 ? 1 : 0)}` } }, { xAxis: spot + n * a.sd! }]) : [];
-  const tall = a.ys ? Math.max(...a.ys) - Math.min(...a.ys) : 0;
+  const left = a.best && a.ys && !a.best.on && a.best.x > spot - 0.4 * a.sd! && a.best.x < spot + a.sd!;
+  // both stand along the top: in a narrow window the range keeps only its shade when "best" is in the way
+  const px = a.room ? a.room.px / (a.room.win[1] - a.room.win[0]) : 0, mid = a.sd ? (left ? (spot - a.sd) * px + 51 : (spot + a.sd) * px - 51) : 0, hit = !!px && !!a.ys && !!a.best && !a.best.on && Math.abs(a.best.x * px + 50 - mid) < 92;
+  const areas = a.sd ? [[2, 0.045], [1, 0.07]].map(([n, o]) => [{ xAxis: spot - n * a.sd!, itemStyle: { color: tok("--amber"), opacity: o }, label: { show: rich && n === 1 && !low && !hit, position: left ? "insideTopLeft" : "insideTopRight", distance: 5, color: tok("--amber"), fontSize: 11, formatter: `usual range ±${num(a.sd, a.sd! < 10 ? 1 : 0)}` } }, { xAxis: spot + n * a.sd! }]) : [];
   const ks = strikes(a.legs ?? []), per = a.room ? a.room.px / (a.room.win[1] - a.room.win[0]) : 0, seen = (x: number) => !a.room || (x >= a.room.win[0] && x <= a.room.win[1]);
   const marksAt: Foot[] = a.room ? feet(ks.filter((k) => seen(k.x)), per, rich) : ks.map((k) => ({ ...k, of: [k.x] })), own = new Set(marksAt.filter((f) => f.of.length === 1).map((f) => f.x));
   const foot = (k: { bought: number; sold: number }) => ({ position: "start", distance: rich ? -27 : -13, rotate: 0, align: "center", lineHeight: 12, fontSize: 10, rich: { b: { color: tok("--green"), fontSize: 11 }, s: { color: tok("--red"), fontSize: 11 } },
     formatter: `${rich ? [k.bought ? `{b|+${k.bought}}` : "", k.sold ? `{s|−${k.sold}}` : ""].filter(Boolean).join(" ") + "\n" : ""}${k.bought ? "{b|▲}" : ""}${k.sold ? "{s|▼}" : ""}` });
+  // the words "worst" stand low, where the strikes have their marks: in the first space from the left that is wide enough, else nowhere
+  const tall = a.ys ? Math.max(...a.ys) - Math.min(...a.ys) : 0, loss = a.worst && !a.worst.on && a.ys ? a.worst.pnl : null, need = 6.2 * `worst ${pnl0(loss ?? 0)}`.length + 6;
+  const end = (a.room?.px ?? 0) - ((a.goals ?? []).some((g) => Math.abs(g.usd - (loss ?? 0)) < 0.3 * tall) ? 95 : 0), at = a.room && gap(marksAt.map((f) => (f.x - a.room!.win[0]) * per), need, end);
   const lines: J[] = [
     { yAxis: 0, lineStyle: { color: tok("--muted"), type: "solid", width: 1.2 }, label: { show: false } },
     { xAxis: spot, lineStyle: { color: tok("--amber"), type: "dotted", width: 1.4 }, label: { position: "start", distance: 3, formatter: num(spot, spot < 1000 ? 2 : 0), ...pill(tok("--amber")) } },
     ...(a.goals ?? []).map((g) => ({ yAxis: g.usd, lineStyle: { color: fade(tok(g.tone), 0.75), type: "dashed", width: 1.2 }, label: { position: a.goals!.some((o) => o.usd > g.usd && o.usd - g.usd < CLOSE * 3 * tall) ? (rich ? "insideEndBottom" : "insideStartBottom") : rich ? "insideEndTop" : "insideStartTop", formatter: `${g.label} ${pnl0(g.usd)}`, color: tok(g.tone), fontSize: fs } })),
-    ...(a.worst && !a.worst.on && a.ys ? [{ yAxis: a.worst.pnl, lineStyle: { color: fade(tok("--red"), 0.6), type: "dotted", width: 1 }, label: { show: rich, position: "insideStartTop", formatter: `worst ${pnl0(a.worst.pnl)}`, color: tok("--red"), fontSize: fs } }] : []),
+    ...(a.worst && !a.worst.on && a.ys ? [{ yAxis: a.worst.pnl, lineStyle: { color: fade(tok("--red"), 0.6), type: "dotted", width: 1 }, label: { show: rich && !a.room, position: "insideStartTop", formatter: `worst ${pnl0(a.worst.pnl)}`, color: tok("--red"), fontSize: fs } }] : []),
     ...(a.now != null ? [{ yAxis: a.now, lineStyle: { color: fade(tok("--text"), 0.4), type: "dotted", width: 1 }, label: { position: "start", distance: 2, formatter: short(a.now), ...pill(tok(a.now < 0 ? "--red" : "--green")) } }] : []),
     // a strike: a faint line with its mark at the foot, green for bought and red for sold
     ...ks.map((k) => ({ xAxis: k.x, lineStyle: { color: fade(tok(k.bought && k.sold ? "--muted" : k.sold ? "--red" : "--green"), 0.22), type: "solid", width: 1 },
@@ -123,6 +134,7 @@ export function around(a: Around): J[] {
     ...be.map((x, i) => ({ coord: [x, 0], symbol: "diamond", symbolSize: rich ? 11 : 9, itemStyle: { color: tok("--panel"), borderColor: tok("--text"), borderWidth: 1.8 },
       label: { show: side(x, i) != null, position: side(x, i) ?? "top", distance: 4, formatter: name(x), color: tok("--text"), fontSize: fs, fontWeight: 600, textBorderColor: tok("--panel"), textBorderWidth: 3 } })),
     ...(a.best && !a.best.on && a.ys ? [{ coord: [a.best.x, a.best.pnl], symbol: "circle", symbolSize: rich ? 11 : 8, itemStyle: { color: "transparent", borderColor: tok("--green"), borderWidth: 2 }, label: { show: rich, position: !a.room || (a.room.win[1] - a.best.x) * per > 110 ? "right" : (a.room.win[1] - a.best.x) * per > 50 ? "bottom" : "left", distance: 6, textBorderColor: tok("--panel"), textBorderWidth: 3, formatter: `best ${pnl0(a.best.pnl)}`, color: tok("--green"), fontSize: fs, fontWeight: 600 } }] : []),
+    ...(rich && loss != null && at != null ? [{ coord: [a.room!.win[0] + at / per, loss], symbol: "circle", symbolSize: 1, itemStyle: { color: "transparent" }, label: { show: true, position: "top", distance: 3, formatter: `worst ${pnl0(loss)}`, color: tok("--red"), fontSize: fs, textBorderColor: tok("--panel"), textBorderWidth: 3 } }] : []),
     ...(a.now != null ? [{ coord: [spot, a.now], symbol: "circle", symbolSize: 9, itemStyle: { color: tok("--amber"), borderColor: tok("--panel"), borderWidth: 1.5 }, label: { show: false } }] : []),
   ];
   out.push({ name: QUIET + "dots", type: "line", data: [], silent: true, z: 6, markPoint: { silent: true, animation: false, data: dots } });
