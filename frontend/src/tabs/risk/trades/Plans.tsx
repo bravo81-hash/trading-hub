@@ -6,6 +6,8 @@ import { FitTable } from "../../../ui/fit";
 import { usePick } from "../../../ui/pickbar";
 import { day, num, pct, pnl, signClass, timeET } from "../../../ui/fmt";
 import { useHub } from "../../../shell/context";
+import { livePlan } from "../../../shell/live";
+import { useLive } from "../../../shell/useLive";
 import { Head, State, grid } from "./common";
 import { CloseTrade } from "./CloseToStage";
 import { CloseAt, Level, PlanRow, PlansResp, Saved, useRisk } from "./data";
@@ -26,7 +28,8 @@ export function EditPlan({ k, onSaved }: { k: string; onSaved: () => void }) {
 export default function PlansView() {
   const { account, refreshTick, openDrawer, closeDrawer } = useHub();
   const { data, err, reload } = useRisk<PlansResp>("/api/risk/plans", {}, refreshTick);
-  const mine = useMemo(() => data?.plans?.filter((p) => account === "All" || p.account === account) ?? null, [data, account]);
+  const live = useLive();
+  const mine = useMemo(() => data?.plans?.filter((p) => account === "All" || p.account === account).map((p) => livePlan(p, live)) ?? null, [data, account, live]);      // the P&L as it streams (C30)
   const pick = usePick(mine, (r) => ({ name: r.name, ticker: r.underlying, strategy: r.strategy, expiries: r.expiries ?? [] })), rows = pick.rows;
   const unpriced = data?.unpriced?.filter((p) => account === "All" || p.account === account) ?? [];
 

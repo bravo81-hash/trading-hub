@@ -12,6 +12,7 @@ tws:
   places: []              # docs/MAC.md: TWS on two computers with one login, best first. Empty: the host and port above
   read_client_id: 50      # one read-only ID for every view (unused by the old apps)
   staging_client_id: 77   # Stage only
+  live_lines: 40          # prices kept streaming (C30); IBKR allows a login about 100, TWS's windows included. 0 = off
   autoconnect: true       # connect on start and reconnect with back-off
   connect_timeout_s: 8
   reconnect_backoff_s: [2, 5, 15, 30, 60]

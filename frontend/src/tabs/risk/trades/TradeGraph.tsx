@@ -10,6 +10,9 @@ import { useZoom } from "../../../ui/ZoomBits";
 import { usePick } from "../../../ui/pickbar";
 import { day, greek, money, num, pct, pnl, pnl0, signClass } from "../../../ui/fmt";
 import { useHub } from "../../../shell/context";
+import { moving, withLive } from "../../../shell/live";
+import { useLive } from "../../../shell/useLive";
+import { LiveMark } from "../../../ui/LiveBits";
 import { CloseToStage } from "./CloseToStage";
 import { askFor, guessedOf } from "./greeks";
 import { GreekStrip, VegaByExpiry } from "./GreekBits";
@@ -19,7 +22,7 @@ import { rowsOf } from "./oneTable";
 import { FollowPick, Head, Knob, SHIFT_TIP, ShiftNote, State, grid, tok, useFollow } from "./common";
 import { OddsBar } from "../../plan/Parts";
 import { about, leftOut, type Odds } from "../../plan/logic";
-import { TradeGraph as TG, TradesResp, acctParam, ok, useRisk } from "./data";
+import { LIVE_MS, Meta, TradeGraph as TG, TradesResp, acctParam, ok, useRisk } from "./data";
 import { colourOf, lost, onTicker, still, tick, type Seen } from "./together";
 import { TogetherGraph } from "./TogetherBits";
 
@@ -53,9 +56,14 @@ export default function TradeGraphView() {
   const { data, err } = useRisk<TradesResp>("/api/risk/trades", { days, dv, follow: String(follow), account: acctParam(account) }, refreshTick);
   const ends = useRisk<{ trades: Record<string, Ending> }>("/api/plan/odds", {}, refreshTick).data?.trades ?? {};
   const trades = data?.status === "ok" ? data.trades : null;
-  const pick = usePick(trades, (t) => ({ name: t.trade.name, ticker: t.trade.underlying, strategy: t.trade.strategy, expiries: t.trade.legs.map((l) => l.expiry) }));
+  const [on, setOn] = useState<string[]>([]), live = useLive(on);      // the trades on the graph stream (C30)
+  const now = useMemo(() => trades?.map((t) => withLive(t, live?.on ? live.trades[t.id] : undefined)) ?? null, [trades, live]);
+  const pick = usePick(now, (t) => ({ name: t.trade.name, ticker: t.trade.underlying, strategy: t.trade.strategy, expiries: t.trade.legs.map((l) => l.expiry) }));
   const kept = still(picked, trades ?? []), first = pick.rows?.[0], shown = kept.length ? kept : picked.length === 1 && trades?.some((t) => t.id === picked[0]) ? picked : first ? [first.id] : [];
-  const cur = trades?.find((t) => t.id === shown[0]) ?? null, many = shown.length > 1;
+  const cur = trades?.find((t) => t.id === shown[0]) ?? null, many = shown.length > 1, names = shown.join(",");
+  useEffect(() => setOn(names ? names.split(",") : []), [names]);
+  const moves = moving(live, shown), lg = useRisk<TG & Meta>(moves && !many && cur ? `/api/risk/trades/${encodeURIComponent(cur.id)}` : null, { days, dv, follow: String(follow), live: "true" }, refreshTick, LIVE_MS);
+  const drawn = moves && lg.data?.id === cur?.id && lg.data?.status === "ok" ? lg.data : cur;
   const seen = useRef<Seen>({});
   trades?.forEach((t) => { seen.current[t.id] = { name: t.trade.name, account: t.trade.account }; });
   const gone = trades ? lost(picked, trades, seen.current, account) : [];
@@ -76,7 +84,7 @@ export default function TradeGraphView() {
     { key: "th", cls: "spare slim", label: "Theta / day", align: "r", sort: (t) => t.greeks?.theta, render: (t) => <V v={pnl(t.greeks?.theta)} why="not priced" className={signClass(t.greeks?.theta)} /> },
     { key: "w", label: "Worst", title: `The worst it gets within ±10%, ${days ? `at T+${days}` : "on the way to expiry"}`, align: "r", sort: (t) => t.worst?.dated.pnl, render: (t) => <V v={pnl0(t.worst?.dated.pnl)} why="not priced" className="dn" /> },
     { key: "o", cls: "spare", label: "Target first", title: ENDS, sort: (t) => ends[t.id]?.odds?.target, render: (t) => <EndsCell e={ends[t.id]} /> },
-    { key: "b", label: "", title: "Are its option prices live?", render: (t) => <span title={[BASIS[t.trade.basis], t.trade.quotes?.join(", ")].filter(Boolean).join("\n")} className={t.trade.basis === "live" ? "up" : t.trade.basis === "partial" ? "dn" : "wa"}>●</span> },
+    { key: "b", label: "", title: "Are its option prices live?", render: (t) => live?.on && live.trades[t.id]?.at && t.trade.basis !== "partial" ? <LiveMark r={live.trades[t.id]} d={live} dot /> : <span title={[BASIS[t.trade.basis], t.trade.quotes?.join(", ")].filter(Boolean).join("\n")} className={t.trade.basis === "live" ? "up" : t.trade.basis === "partial" ? "dn" : "wa"}>●</span> },
   ];
 
   return (
@@ -95,7 +103,7 @@ export default function TradeGraphView() {
             <FitTable columns={cols} rows={pick.rows} empty={pick.on ? "No trade matches the filter." : undefined} rowKey={(t) => t.id} selected={many ? null : cur?.id ?? null}
               onRowClick={(t) => { setPicked([t.id]); openDrawer({ title: t.trade.name, sub: `${t.trade.account} · ${t.trade.underlying} · ${BASIS[t.trade.basis]}`, body: <><CloseToStage t={t} demo={data?.demo} /><Legs t={t} /></> }); }} />
           </Panel>
-          {many ? <TogetherGraph ids={shown} days={days} dv={dv} follow={follow} tick={refreshTick} rows={trades} /> : cur && <Graph t={cur} days={days} marks={lines(ends[cur.id], cur.spot)} goals={goalsOf(ends[cur.id])} foot={ends[cur.id]?.odds ? <OddsBar o={ends[cur.id].odds!} /> : ends[cur.id]?.why ? <p className="muted clip1" style={{ fontSize: 12, marginTop: 6 }} title={ends[cur.id].why!}>How it ends: {ends[cur.id].why}</p> : null} />}
+          {many ? <TogetherGraph ids={shown} days={days} dv={dv} follow={follow} tick={refreshTick} rows={trades} live={moves} /> : cur && drawn && <Graph t={drawn} days={days} marks={lines(ends[cur.id], cur.spot)} goals={goalsOf(ends[cur.id])} foot={ends[cur.id]?.odds ? <OddsBar o={ends[cur.id].odds!} /> : ends[cur.id]?.why ? <p className="muted clip1" style={{ fontSize: 12, marginTop: 6 }} title={ends[cur.id].why!}>How it ends: {ends[cur.id].why}</p> : null} />}
         </div>
       )}
     </>
