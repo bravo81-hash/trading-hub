@@ -20,13 +20,14 @@ from .store import Store, Taken
 
 log = logging.getLogger(__name__)
 LOOK_S = 15.0
-SILENT_S = 180.0
+NET_S = 60.0         # a computer that starts before its network: this long before its own old note is believed
 TELL_S = 300.0
 ASK_S = 120.0       # how long the other computer gets to hand over before the page offers "anyway"
 
 
 class Waiter:
     def __init__(self, store: Store, alive: Callable[[str], bool] | None = None, sleep: Callable[[float], None] = time.sleep):
+        self.born = time.monotonic()
         self.store, self.sleep = store, sleep
         self.alive = alive or hub_answers
         self.dir = role.folder()
@@ -120,7 +121,7 @@ class Waiter:
             self.fetch(who["id"], c)
         self.tell()
         gone = self.store.now() - self.theirs["at"] if fresh else time.monotonic() - self.first[1]
-        self.silent = self.silent + 1 if gone > SILENT_S else 0
+        self.silent = self.silent + 1 if gone > (role.SILENT_S if mine else role.patience(me.get("peer"))) else 0
         if self.anyway.is_set():
             return self.take()
         if fresh and self.theirs.get("released") and self.theirs.get("to") in (None, me["id"]) and not mine:
@@ -229,7 +230,7 @@ class Waiter:
             self.silent = 0
             log.warning("waiting: %s", link.why(e))
             me = role.load()
-            if me.get("holding") and not me.get("checked") and not me.get("taking"):
+            if me.get("holding") and not me.get("checked") and not me.get("taking") and (me.get("forced") or time.monotonic() - self.born >= NET_S):
                 return True      # it had the hub when it stopped, and nothing says otherwise: a restart without internet
             if self.anyway.is_set():
                 self.anyway.clear()
@@ -257,7 +258,7 @@ class Waiter:
         who = self.who or {}
         return {"waiting": True, "name": me["name"], "say": self.status["say"], "error": self.status["error"], "taking": self.status["taking"], "problem": self.status["problem"],
                 "hub": who.get("name"), "peer": me.get("peer"), "copy": (self.have or {}).get("made"),
-                "asked": self.asked is not None, "slow": bool(self.asked and time.monotonic() - self.asked > ASK_S), "left": me.get("left")}
+                "asked": self.asked is not None, "after": round(role.patience(me.get("peer")) / 60) + 1, "slow": bool(self.asked and time.monotonic() - self.asked > ASK_S), "left": me.get("left")}
 
 
 def hub_answers(peer: str) -> bool:

@@ -265,7 +265,7 @@ def test_the_mac_comes_back_and_waits_and_what_it_never_sent_is_kept(two):
     v = kp.view()
     assert v["left"]["on"] == "Mac" and v["other"]["on"] and v["other"]["have"] and v["warn"] is None
     # the PC goes off: the Mac takes it back with what was typed there
-    two.step(m, "mac", 200)
+    two.step(m, "mac", 1900)
     assert two.step(m, "mac", 20) and said(two, "mac") == "typed on the PC"
     s = yaml.safe_load((two.at("mac") / "settings.local.yaml").read_text())
     assert s["app"]["private_names"] == ["mac.x.ts.net"] and s["app"]["port"] == 8800 and s["tws"]["places"] and s["positions"]["one_dirs"] == ["/Users/me/Downloads"]
@@ -328,6 +328,7 @@ def test_github_away_never_stops_the_hub_and_never_starts_a_second(two):
     for _ in range(5):
         assert not two.step(w, "pc", 500)
     m = two.waiter("mac")                      # a restart without internet: it had the hub
+    m.born -= 61
     assert two.step(m, "mac")
     two.at("pc")
     w.anyway.set()                             # his own word
@@ -446,3 +447,25 @@ def test_the_copy_can_only_write_where_it_belongs(tmp_path, monkeypatch):
         with pytest.raises(ValueError, match="doesn't belong"):
             copies.put_extras(zlib.compress(buf.getvalue()))
     assert config.root() == tmp_path and not (tmp_path / "data").exists()
+
+
+def test_bad_internet_on_the_road_does_not_take_the_hub_from_the_pc(two):
+    """The Mac can't ask the PC whether its hub still runs, so four minutes without GitHub prove nothing."""
+    off(two)
+    w = two.waiter("mac")
+    two.step(w, "mac")
+    kp = two.keeper("pc")
+    two.step(kp, "pc")
+    two.step(w, "mac", 1)
+    assert not two.step(w, "mac", 1500) and not two.step(w, "mac", 20)
+    assert not two.step(w, "mac", 400) and two.step(w, "mac", 20)      # past half an hour, seen twice
+
+
+def test_a_mac_that_starts_before_its_network_waits_a_minute(two, monkeypatch):
+    k = two.keeper("mac")
+    two.step(k, "mac")
+    w = two.waiter("mac")
+    two.hub.down = True
+    assert not two.step(w, "mac")          # its own note says it has the hub, but the PC may have taken it
+    w.born -= 61
+    assert two.step(w, "mac")              # still no internet: a restart must not leave him without a hub

@@ -40,7 +40,7 @@ $("anyway").onclick=()=>{if(confirm("Start the hub here without waiting for the 
 function draw(d){last=d;const hub=d.hub?the(d.hub):"the other computer",me=the(d.name);
  $("hub").textContent=d.hub||"The other computer";$("me").textContent=d.name;$("copy").textContent=d.copy?"has a copy of "+when(d.copy):"has no copy yet";
  $("head").textContent=d.taking?"Starting the hub on "+me:d.error?"Can't ask where the hub runs":"The hub runs on "+hub;
- $("say").textContent=d.taking?"This page opens it by itself.":d.error?"GitHub doesn't answer, so this computer waits. It takes over by itself once it knows "+hub+" is off.":d.asked?d.say[0].toUpperCase()+d.say.slice(1)+". This page opens the hub by itself.":"This computer keeps a copy and takes over by itself about 4 minutes after "+hub+" goes off.";
+ $("say").textContent=d.taking?"This page opens it by itself.":d.error?"GitHub doesn't answer, so this computer waits. It takes over by itself once it knows "+hub+" is off.":d.asked?d.say[0].toUpperCase()+d.say.slice(1)+". This page opens the hub by itself.":"This computer keeps a copy and takes over by itself about "+d.after+" minutes after "+hub+" goes off.";
  const e=d.error||d.problem;show($("err"),!!e);if(e)$("err").textContent=e;
  const o=$("open");show(o,!!d.peer&&!d.taking);if(d.peer){o.href=d.peer+"today";o.textContent="Open it on "+hub}
  const t=$("take"),a=$("anyway");t.textContent="Use it on "+me+" instead";t.disabled=d.taking||d.asked||went||!d.copy;show(t,!d.error&&!d.taking);

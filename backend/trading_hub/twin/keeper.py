@@ -236,7 +236,7 @@ class Keeper:
             ago = None
         have = o.get("have") or {}
         behind = bool(self.copy) and (have.get("n"), have.get("seq")) != (self.copy["n"], self.copy["seq"])
-        return {"on": True, "name": me.get("name"), "n": me.get("n"), "closing": self.closing, "sent": self.status["sent"], "error": self.status["error"], "bytes": self.status["bytes"],
+        return {"on": True, "after": round(role.patience(None if me.get("peer") else "x") / 60) + 1, "name": me.get("name"), "n": me.get("n"), "closing": self.closing, "sent": self.status["sent"], "error": self.status["error"], "bytes": self.status["bytes"],
                 "from": me.get("from"), "took": me.get("took"), "tickets": me.get("tickets"), "lost_keys": me.get("lost_keys"),
                 "other": {"name": o["name"], "seen_s": ago, "on": ago is not None and ago < 600, "have": have.get("made"), "behind": behind, "problem": o.get("problem"),
                           "same_version": o.get("commit") == link.running()} if o.get("name") else None,

@@ -65,7 +65,7 @@ export function Computers() {
         {Object.entries(left.his as Record<string, number>).map(([k, n]) => `${k} (${n})`).join(", ")}. That is kept there in data/left-behind/{left.file}. Check here whether something is missing and type it again.{" "}
         <button className="btn" onClick={() => run("/api/twin/left-seen", { at: left.at })}>I've checked</button></Banner>}
       {d.lost_keys?.length > 0 && <Banner tone="a" title={`Not saved on this computer: ${(d.lost_keys as string[]).join(", ")}`}>Enter {d.lost_keys.length === 1 ? "it" : "them"} again under System.</Banner>}
-      <Panel title="Where the hub runs" info="One computer at a time, so your orders and plans can never be in two places. When the hub's computer is silent for about 4 minutes the other one takes over by itself."
+      <Panel title="Where the hub runs" info="One computer at a time, so your orders and plans can never be in two places. When the hub's computer is silent for a while the other one takes over by itself: 4 minutes when that is the PC, half an hour when it is the Mac, so a bad connection on the road does not take the hub away from you."
         right={o && <button className="btn" disabled={busy || d.closing || !o.on} title={o.on ? undefined : `${The(o.name)} is off`} onClick={move}>Move it to {the(o.name)}</button>}>
         <div className="twin">
           <Box name={d.name} hub tone="g" word="runs the hub" rows={[["Copy sent", sent ? timeET(sent, true) : null, d.error ?? "the first copy is on its way"], ["Here since", d.took ? timeET(d.took, true) : "the two were linked"], ["Came from", d.from ?? "nowhere, it started here"]]} />
@@ -79,7 +79,7 @@ export function Computers() {
       </Panel>
       <div className="grid2">
         <Panel title="When this one goes off">
-          <ul className="note twin-list"><li>{o ? The(o.name) : "The other computer"} takes over by itself after about 4 minutes, if it is on and has internet. Moving it yourself is faster and loses nothing.</li>
+          <ul className="note twin-list"><li>{o ? The(o.name) : "The other computer"} takes over by itself after about {d.after} minutes, if it is on and has internet. Moving it yourself is faster and loses nothing.</li>
             <li>What you typed goes out within about 15 seconds, everything else within 5 minutes. A sudden power cut can leave those last moments on this computer: they are kept, and the hub tells you.</li></ul>
         </Panel>
         <Panel title="After a move" right={<button className="btn" disabled={busy} onClick={() => run("/api/twin/send", undefined, "Sent.")}>Send a copy now</button>}>

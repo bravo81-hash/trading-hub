@@ -14,7 +14,8 @@ from pathlib import Path
 
 from trading_hub import config
 
-ALIVE_S = 120.0      # shorter than the silence the other computer waits for (waiter.SILENT_S)
+SILENT_S, BLIND_S = 180.0, 1800.0     # how long the hub is silent before the other computer takes it: see `patience`
+ALIVE_S = 120.0      # shorter than the silence the other computer waits for (SILENT_S)
 _LOCK = threading.RLock()
 
 
@@ -73,6 +74,12 @@ def slug(name: str) -> str:
     if not s:
         raise ValueError("Give this computer a name, for example Mac")
     return s
+
+
+def patience(peer: str | None) -> float:
+    """A computer that can ask the other hub itself (`peer`) knows quickly that it is really off. One that can't would take the
+    hub out of his hands whenever his internet drops, in the middle of a session: it waits half an hour, or for his word."""
+    return SILENT_S if peer else BLIND_S
 
 
 def on() -> bool:
