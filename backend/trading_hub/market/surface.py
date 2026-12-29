@@ -7,6 +7,7 @@ Vol values returned to the UI are in vol points (15.2 = 15.2%).
 from __future__ import annotations
 
 import json
+import logging
 import math
 from datetime import date, datetime, time, timedelta, timezone
 
@@ -20,6 +21,7 @@ from trading_hub.core.volmath import interp_by_delta, interp_total_variance, per
 from trading_hub.sources.cboe import CBOE_TENORS
 
 ET = clock.ET
+log = logging.getLogger(__name__)
 LOOKBACK = 252
 TENORS = [7, 14, 21, 30, 45, 60, 90, 120, 180]
 RECORD_AT = time(15, 40)  # ET, OD config.json record.time_et
@@ -140,19 +142,42 @@ def _nearest(strikes, x):  # from: OD desk/recorder.py:79
 
 # from: OD desk/recorder.py:83 (strike grid part)
 def strike_grid(spot, strikes, exps, guess=0.16):
-    """(expiry, strike, right) to quote per expiry: OTM puts to ~2.7 sd, calls to ~1.7 sd, plus ATM both sides."""
+    """(expiry, strike, right) to quote per expiry: OTM puts to ~3.2 sd, calls to ~2.2 sd, plus ATM both sides. OD stopped at 2.7 and 1.7:
+    the lower puts of an F49 are held further down than that (BUG-198)."""
     wide = [k for k in strikes if k % 25 == 0] or strikes
     out = []
     for e, dte in exps:
         t = max(dte, 1) / 365.0
         grid = strikes if dte <= 45 else wide
         sd = spot * guess * math.sqrt(t)
-        ks = {(_nearest(grid, spot - k * sd), "P") for k in (0, .2, .4, .6, .8, 1.0, 1.25, 1.5, 1.8, 2.2, 2.7)}
-        ks |= {(_nearest(grid, spot + k * sd), "C") for k in (0, .2, .4, .6, .8, 1.0, 1.3, 1.7)}
+        ks = {(_nearest(grid, spot - k * sd), "P") for k in (0, .2, .4, .6, .8, 1.0, 1.25, 1.5, 1.8, 2.2, 2.7, 3.2)}
+        ks |= {(_nearest(grid, spot + k * sd), "C") for k in (0, .2, .4, .6, .8, 1.0, 1.3, 1.7, 2.2)}
         atm = _nearest(grid, spot)
         ks |= {(atm, "C"), (atm, "P")}
         out += [(e, k, r) for k, r in sorted(ks)]
     return out
+
+
+ROUND = (25, 50, 100)      # strikes every expiry is likelier to list, tried in this order
+
+
+async def _quotes(chain, sym: str, grid: list[tuple], strikes: list[float]) -> list[dict]:
+    """Quotes for the grid [(expiry, strike, right, class)], and for the nearest round strike where TWS has no such contract. BUG-198, 30 Dec
+    2026: one strike list serves all expiries, but each lists only some of it. What didn't exist was dropped without a word: about 70 of 475
+    SPX strikes a day, and nearly half of some expiries."""
+    rows, asked, now = await chain.quotes(sym, grid), set(grid), {g: g for g in grid}      # now: what stands in for each of the grid
+    for step in ROUND:
+        none, even = set(chain.unlisted(sym, list(now.values()))), [k for k in strikes if k % step == 0]
+        if not none or not even:
+            continue
+        now = {g: (g[0], _nearest(even, g[1]), *g[2:]) if at in none else at for g, at in now.items()}
+        if more := [g for g in dict.fromkeys(now.values()) if g not in asked]:
+            asked |= set(more)
+            rows += await chain.quotes(sym, more)
+    none = set(chain.unlisted(sym, list(now.values())))
+    if left := [g for g, at in now.items() if at in none]:
+        log.warning("%s recorder: no listed strike near %d of the %d asked for (%s)", sym, len(left), len(grid), ", ".join(sorted({g[0] for g in left})))
+    return rows
 
 
 def forwards(by: dict, spot: float) -> dict:
@@ -347,7 +372,7 @@ async def record_all(store, chain, now=None, note="scheduled", only: list[str] |
             sess = session_date(now)
             exps = pick_expiries(cls_of.keys(), sess)
             grid = [(e, k, r, cls_of[e]) for e, k, r in strike_grid(spot, strikes, exps)]
-            rows = await chain.quotes(sym, grid)
+            rows = await _quotes(chain, sym, grid, strikes)
             for r in rows:
                 r["dte"] = (datetime.strptime(r["expiry"], "%Y%m%d").date() - sess).days
             fit_rows(rows, spot)

@@ -54,7 +54,7 @@ export default function GapView() {
         </span>} />}>
         {(() => { const x = `${MODE_TEXT[mode]} ${ok && ok.slid.length > 0 ? `Smile from the recorder for ${ok.slid.join(", ")}. ` : ""}${mode === "moneyness" && ok && (ok.no_smile?.length ?? 0) > 0 ? `No recorded smile for ${ok.no_smile!.join(", ")}: those legs keep their own IV.` : ""}`;
           const n = pick === "ALL" ? ok : g?.accounts.find((a) => a.label === pick);
-          const est = n?.guessed ? `Estimate: ${n.guessed} of ${n.legs} option legs have no live volatility and use a stand-in. ` : "";
+          const est = n?.guessed ? `Estimate: ${n.guessed} of ${n.legs} option legs have no live volatility, or none was recorded near their strikes. ` : "";
           return <div className="muted clip1" title={est + x}>{est && <b className="wa">{est}</b>}{x}</div>; })()}
       </Panel>
       <State m={data} err={err} />

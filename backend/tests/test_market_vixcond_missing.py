@@ -228,6 +228,9 @@ def test_recorder_rejects_a_chain_with_no_usable_quotes():
 
         async def quotes(self, sym, grid):  # contracts qualified, but no bid/ask came back
             return [{"expiry": e, "strike": k, "right": r, "bid": None, "ask": None, "mid": None, "ib_iv": None} for e, k, r, _ in grid]
+
+        def unlisted(self, sym, grid):
+            return []
     res = asyncio.run(surface.record_all(s, Chain(), now, only=["SPX"]))
     assert "no usable quotes" in res["SPX"]["error"]
     assert "SPX" in surface.missing_today(s, now)  # nothing saved: the loop retries it
@@ -255,6 +258,9 @@ def test_recorder_rejects_a_chain_with_too_few_ivs_for_any_expiry(monkeypatch):
 
         async def quotes(self, sym, grid):
             return [{"expiry": e, "strike": k, "right": r, "bid": 1.0, "ask": 1.2, "mid": 1.1, "ib_iv": None} for e, k, r, _ in grid]
+
+        def unlisted(self, sym, grid):
+            return []
 
     def one_iv(rows, spot):  # only one contract ends up with an IV
         for i, r in enumerate(rows):

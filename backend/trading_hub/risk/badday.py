@@ -104,7 +104,7 @@ def rows(trades: list[dict], now: datetime, smiles: dict | None, day: float, a14
         out.append({"id": t.get("id"), "name": t.get("name"), "account": t.get("account"), "underlying": t.get("underlying"), "strategy": t.get("strategy"),
                     "margin": t.get("margin"), "bad": None if bad in (None, float("inf")) else round(bad), "bad_how": how, "lost": None if lost is None else round(lost), "by_share": _by_share(p, saved), "open_ended": w == float("-inf"),
                     "worst": None if w in (None, float("-inf")) else round(-min(w, 0.0)), "moves": moves(p, now, smiles, day),
-                    "guessed": sum(1 for x in p["legs"] if x["iv_src"] != "TWS"), "why": p.get("unpriced_why")})
+                    "guessed": sum(1 for x in p["legs"] if x["iv_src"] != "TWS") + (gap.thin_legs(p, (-day, day, -CRASH, CRASH), smiles, now) if p.get("priced") else 0), "why": p.get("unpriced_why")})
     return out
 
 
@@ -185,8 +185,10 @@ def headroom(trades: list[dict], ticket: dict | None, max_loss: float | None, na
     if any(x is not None for k in ("stress", "crash") for x in lims[k]):
         blind = sum(1 for t in mine if not t.get("priced"))
         guessed = sum(1 for t in mine if t.get("priced") for lg in t["legs"] if lg["iv_src"] != "TWS")
+        thin = 0 if guessed else sum(gap.thin_legs(t, (-day, day, -CRASH, CRASH), smiles, now) for t in mine if t.get("priced"))
         why = ("this account's value has not been read" if not nav else f"{blind} open trade{'s' if blind > 1 else ''} not priced" if blind
-               else f"{guessed} open leg{'s' if guessed > 1 else ''} without a live volatility" if guessed else "no price on every leg of this trade" if not ticket else None)
+               else f"{guessed} open leg{'s' if guessed > 1 else ''} without a live volatility" if guessed
+               else f"the last recorded volatilities have a hole at the strikes of {thin} open leg{'s' if thin > 1 else ''}" if thin else "no price on every leg of this trade" if not ticket else None)
         have = [] if why else [moves(t, now, smiles, day) for t in mine]
         lot = None if why else _orders_moves(ticket, now, smiles, day)
         for key, cell, name in (("stress", "day", f"a {day:g}% day"), ("crash", "crash", "a 10% crash")):
