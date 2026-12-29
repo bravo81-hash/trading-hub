@@ -53,8 +53,7 @@ def _context(t, load):
     v3m = a(v3, d0)
     out["ivts"] = out["vix"] / v3m if out["vix"] and v3m else None
     und = t["underlying"] if t["underlying"] in ("SPX", "RUT", "NDX") else None
-    if und and d0:
-        s = load(und)
+    if und and d0 and len(s := load(und)):
         pre = s[s.index <= d0]
         if len(pre) >= 20:
             out["vs_sma20"] = 100 * (float(pre.iloc[-1]) / float(pre.iloc[-20:].mean()) - 1)
