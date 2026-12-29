@@ -1022,5 +1022,6 @@ i.in { background: var(--teal); } i.ex { background: var(--amber); }
 .twin-name { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; } .twin-name b { font-size: 20px; color: var(--text); }
 .twin-box dl { grid-column: 1 / -1; margin: 0; display: grid; gap: 5px; } .twin-box dl div { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 8px; } .twin-box dd { margin: 0; color: var(--text); }
 .twin-line { position: relative; border-top: 2px dashed var(--line); text-align: center; font-size: 12px; color: var(--muted); } .twin-line span { position: relative; top: 6px; }
+.twin-list { padding-left: 18px; display: grid; gap: 4px; }
 .twin-line.ok { border-top: 2px solid var(--green); } .twin-line.bad { border-top-color: var(--red); color: var(--red); }
 @media (max-width: 760px) { .twin { grid-template-columns: 1fr; gap: 12px; } .twin-line { padding-bottom: 10px; } }
