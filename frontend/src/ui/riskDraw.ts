@@ -30,6 +30,33 @@ export function strikes(legs: { qty: number; strike: number }[]): { x: number; b
   return [...m.values()].sort((a, b) => a.x - b.x);
 }
 
+export type Foot = { /** Where its words stand. */ x: number; bought: number; sold: number; /** The strikes it speaks for. */ of: number[] };
+/** Strikes whose words would sit on each other share one mark in the middle, with their contracts added up. Zoomed in they part again.
+ * `px`: how many pixels one point of price is. `rich`: with the number of contracts, not only the arrows. */
+export function feet(ks: { x: number; bought: number; sold: number }[], px: number, rich: boolean): Foot[] {
+  const wide = (f: Foot) => Math.max(11 * (+!!f.bought + +!!f.sold), rich ? 6.5 * (words(f).length) : 0);
+  const out: Foot[] = [];
+  for (const k of ks) {
+    out.push({ x: k.x, bought: k.bought, sold: k.sold, of: [k.x] });
+    for (let i = out.length - 1; i > 0 && (out[i].x - out[i - 1].x) * px < (wide(out[i]) + wide(out[i - 1])) / 2 + 4; i--) {
+      const of = [...out[i - 1].of, ...out[i].of];
+      out.splice(i - 1, 2, { x: (of[0] + of[of.length - 1]) / 2, bought: out[i - 1].bought + out[i].bought, sold: out[i - 1].sold + out[i].sold, of });
+    }
+  }
+  return out;
+}
+const words = (f: { bought: number; sold: number }) => [f.bought ? `+${f.bought}` : "", f.sold ? `−${f.sold}` : ""].filter(Boolean).join(" ");
+
+/** Above or below its point for each price along the zero line, or null where neither side has room: the point stays, the figures under the graph name it. */
+export function sides(at: number[], wide: number[], first: "top" | "bottom"): ("top" | "bottom" | null)[] {
+  const end = { top: -Infinity, bottom: -Infinity }, other = first === "top" ? "bottom" : "top";
+  return at.map((x, i) => {
+    const s = [first, other].find((k) => x - wide[i] / 2 > end[k as "top"] + 4) as "top" | "bottom" | undefined;
+    if (s) end[s] = x + wide[i] / 2;
+    return s ?? null;
+  });
+}
+
 /** The chance the price ends below `x` at expiry, on the graph's own volatility and no drift. `sd`: one standard deviation in points. */
 export function below(x: number, spot: number, sd: number | null | undefined): number | null {
   if (!sd || !(x > 0) || !(spot > 0)) return null;
@@ -54,7 +81,10 @@ export type Around = {
   /** One standard deviation by the first expiry, in points. */ sd?: number | null; legs?: { qty: number; strike: number }[]; now?: number | null; best?: End | null; worst?: End | null;
   /** The target and the stop, in dollars. */ goals?: { usd: number; label: string; tone: string }[];
   /** With words on it: there is room for them. */ rich: boolean;
+  /** The prices on screen and the pixels they have: what tells whether words would sit on each other. Without it nothing is moved. */ room?: { win: [number, number]; px: number };
 };
+/** The two series with words in them, for the prices on screen: an option carries this as `fit`, and zoom.ts asks it again as he zooms. */
+export const fitted = (a: Around) => (win: [number, number], px: number): J[] => around({ ...a, room: { win, px } }).filter((s) => s.name === QUIET + "marks" || s.name === QUIET + "dots");
 
 const CLOSE = 0.045;   // breakevens nearer to each other than this share of the graph share the space for their price
 /** Everything drawn on the plot besides the curves. */
@@ -69,6 +99,10 @@ export function around(a: Around): J[] {
   const deep = a.ys ? Math.max(...a.ys) - Math.min(...a.ys) : 0, low = !!a.ys && !!a.best && a.best.pnl > 0 && a.best.pnl < 0.2 * deep;
   const areas = a.sd ? [[2, 0.045], [1, 0.07]].map(([n, o]) => [{ xAxis: spot - n * a.sd!, itemStyle: { color: tok("--amber"), opacity: o }, label: { show: rich && n === 1 && !low, position: a.best && a.ys && !a.best.on && a.best.x > spot - 0.4 * a.sd! && a.best.x < spot + a.sd! ? "insideTopLeft" : "insideTopRight", distance: 5, color: tok("--amber"), fontSize: 11, formatter: `usual range ±${num(a.sd, a.sd! < 10 ? 1 : 0)}` } }, { xAxis: spot + n * a.sd! }]) : [];
   const tall = a.ys ? Math.max(...a.ys) - Math.min(...a.ys) : 0;
+  const ks = strikes(a.legs ?? []), per = a.room ? a.room.px / (a.room.win[1] - a.room.win[0]) : 0, seen = (x: number) => !a.room || (x >= a.room.win[0] && x <= a.room.win[1]);
+  const marksAt: Foot[] = a.room ? feet(ks.filter((k) => seen(k.x)), per, rich) : ks.map((k) => ({ ...k, of: [k.x] })), own = new Set(marksAt.filter((f) => f.of.length === 1).map((f) => f.x));
+  const foot = (k: { bought: number; sold: number }) => ({ position: "start", distance: rich ? -27 : -13, rotate: 0, align: "center", lineHeight: 12, fontSize: 10, rich: { b: { color: tok("--green"), fontSize: 11 }, s: { color: tok("--red"), fontSize: 11 } },
+    formatter: `${rich ? [k.bought ? `{b|+${k.bought}}` : "", k.sold ? `{s|−${k.sold}}` : ""].filter(Boolean).join(" ") + "\n" : ""}${k.bought ? "{b|▲}" : ""}${k.sold ? "{s|▼}" : ""}` });
   const lines: J[] = [
     { yAxis: 0, lineStyle: { color: tok("--muted"), type: "solid", width: 1.2 }, label: { show: false } },
     { xAxis: spot, lineStyle: { color: tok("--amber"), type: "dotted", width: 1.4 }, label: { position: "start", distance: 3, formatter: num(spot, spot < 1000 ? 2 : 0), ...pill(tok("--amber")) } },
@@ -76,16 +110,19 @@ export function around(a: Around): J[] {
     ...(a.worst && !a.worst.on && a.ys ? [{ yAxis: a.worst.pnl, lineStyle: { color: fade(tok("--red"), 0.6), type: "dotted", width: 1 }, label: { show: rich, position: "insideStartTop", formatter: `worst ${pnl0(a.worst.pnl)}`, color: tok("--red"), fontSize: fs } }] : []),
     ...(a.now != null ? [{ yAxis: a.now, lineStyle: { color: fade(tok("--text"), 0.4), type: "dotted", width: 1 }, label: { position: "start", distance: 2, formatter: short(a.now), ...pill(tok(a.now < 0 ? "--red" : "--green")) } }] : []),
     // a strike: a faint line with its mark at the foot, green for bought and red for sold
-    ...strikes(a.legs ?? []).map((k) => ({ xAxis: k.x, lineStyle: { color: fade(tok(k.bought && k.sold ? "--muted" : k.sold ? "--red" : "--green"), 0.22), type: "solid", width: 1 },
-      label: { position: "start", distance: rich ? -27 : -13, rotate: 0, align: "center", lineHeight: 12, fontSize: 10, rich: { b: { color: tok("--green"), fontSize: 11 }, s: { color: tok("--red"), fontSize: 11 } },
-        formatter: `${rich ? [k.bought ? `{b|+${k.bought}}` : "", k.sold ? `{s|−${k.sold}}` : ""].filter(Boolean).join(" ") + "\n" : ""}${k.bought ? "{b|▲}" : ""}${k.sold ? "{s|▼}" : ""}` } })),
+    ...ks.map((k) => ({ xAxis: k.x, lineStyle: { color: fade(tok(k.bought && k.sold ? "--muted" : k.sold ? "--red" : "--green"), 0.22), type: "solid", width: 1 },
+      label: own.has(k.x) ? foot(k) : { show: false } })),
+    ...marksAt.filter((f) => f.of.length > 1).map((f) => ({ xAxis: f.x, lineStyle: { color: "transparent", width: 1 }, label: foot(f) })),
   ];
   out.push({ name: QUIET + "marks", type: "line", data: [], silent: true, z: 1, ...(areas.length ? { markArea: { silent: true, animation: false, data: areas } } : {}), markLine: { symbol: "none", silent: true, animation: false, data: lines } });
   const be = a.ys ? crossings(a.levels, a.ys) : [], wide = a.levels[a.levels.length - 1] - a.levels[0];
+  const name = (x: number) => num(x, x < 100 ? 2 : 0) ?? "", shown = be.filter(seen);
+  const put = a.room ? sides(shown.map((x) => (x - a.room!.win[0]) * per), shown.map((x) => (fs * 0.62) * name(x).length), low ? "bottom" : "top") : [];
+  const side = (x: number, i: number) => (a.room ? put[shown.indexOf(x)] ?? null : low || (i && x - be[i - 1] < CLOSE * wide) ? "bottom" : "top");
   const dots: J[] = [
     ...be.map((x, i) => ({ coord: [x, 0], symbol: "diamond", symbolSize: rich ? 11 : 9, itemStyle: { color: tok("--panel"), borderColor: tok("--text"), borderWidth: 1.8 },
-      label: { show: true, position: low || (i && x - be[i - 1] < CLOSE * wide) ? "bottom" : "top", distance: 4, formatter: num(x, x < 100 ? 2 : 0), color: tok("--text"), fontSize: fs, fontWeight: 600, textBorderColor: tok("--panel"), textBorderWidth: 3 } })),
-    ...(a.best && !a.best.on && a.ys ? [{ coord: [a.best.x, a.best.pnl], symbol: "circle", symbolSize: rich ? 11 : 8, itemStyle: { color: "transparent", borderColor: tok("--green"), borderWidth: 2 }, label: { show: rich, position: "right", distance: 6, formatter: `best ${pnl0(a.best.pnl)}`, color: tok("--green"), fontSize: fs, fontWeight: 600 } }] : []),
+      label: { show: side(x, i) != null, position: side(x, i) ?? "top", distance: 4, formatter: name(x), color: tok("--text"), fontSize: fs, fontWeight: 600, textBorderColor: tok("--panel"), textBorderWidth: 3 } })),
+    ...(a.best && !a.best.on && a.ys ? [{ coord: [a.best.x, a.best.pnl], symbol: "circle", symbolSize: rich ? 11 : 8, itemStyle: { color: "transparent", borderColor: tok("--green"), borderWidth: 2 }, label: { show: rich, position: !a.room || (a.room.win[1] - a.best.x) * per > 110 ? "right" : (a.room.win[1] - a.best.x) * per > 50 ? "bottom" : "left", distance: 6, textBorderColor: tok("--panel"), textBorderWidth: 3, formatter: `best ${pnl0(a.best.pnl)}`, color: tok("--green"), fontSize: fs, fontWeight: 600 } }] : []),
     ...(a.now != null ? [{ coord: [spot, a.now], symbol: "circle", symbolSize: 9, itemStyle: { color: tok("--amber"), borderColor: tok("--panel"), borderWidth: 1.5 }, label: { show: false } }] : []),
   ];
   out.push({ name: QUIET + "dots", type: "line", data: [], silent: true, z: 6, markPoint: { silent: true, animation: false, data: dots } });
