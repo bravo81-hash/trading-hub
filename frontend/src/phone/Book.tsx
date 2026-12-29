@@ -9,6 +9,7 @@ import { ago, arr, isNum, obj, short, tradeTitle } from "./h";
 import { Hedge } from "./Hedge";
 import { FindHedge, Likely } from "./Outcomes";
 import { LimitsNow, PastDays, Stress } from "./Stress";
+import { groupsFor, noGraph, TogetherDetail } from "./Together";
 import { planOf, TradeDetail } from "./Trade";
 import { Bullet, Card, Chip, CloseNote, Dot, MISSING, Paged, Pills, Sheet, Stat, useSub } from "./ui";
 
@@ -40,16 +41,20 @@ function Trades({ d, wide, onNote, flagged, open }: P) {
   const accts = ["All", ...new Set(ts.map((t) => t.account).filter(Boolean))];
   const shown = ts.filter((t) => acct === "All" || t.account === acct)
     .sort((a, b) => (a.plan?.pri ?? 9) - (b.plan?.pri ?? 9) || (a.total_pct ?? 0) - (b.total_pct ?? 0));
-  const cur = ts.find((t) => t.id === sel);
+  const cur = ts.find((t) => t.id === sel), groups = groupsFor(d, acct), grp = cur ? undefined : groups.find((g) => g.id === sel);
+  const title = grp ? grp.name : cur ? (wide ? cur.name : tradeTitle(cur)) : wide ? "Pick a trade" : "";
+  const detail = grp ? <TogetherDetail key={grp.id} g={grp} d={d} /> : cur && <TradeDetail key={cur.id} t={cur} d={d} onNote={onNote} flagged={flagged} />;
   const list = (
     <div className="col fill">
       <div className="rowx"><Pills value={acct} on={setAcct} options={accts.map((a) => ({ id: a, label: a }))} />
         <span className="dim tiny">{ts.length > 0 && <>{shown.length} trades · {pnl(shown.reduce((s, t) => s + (t.pnl_now ?? 0), 0))}</>}</span></div>
+      {groups.length > 0 && <div className="tg-row"><span className="dim tiny">One graph:</span>{groups.map((g) => <button key={g.id} className={g.id === sel ? "on" : ""} onClick={() => setSel(g.id)}>All {arr(g.ids).length} {g.ticker}</button>)}</div>}
+      {noGraph(d, acct).map((x) => <p key={x} className="am tiny one">{x}</p>)}
       <Paged items={shown} rowH={74} render={(t) => <TradeRow key={t.id} t={t} sel={t.id === sel} flag={flagged.has(t.id)} onClick={() => setSel(t.id)} />} empty={emptyText(d, "risk/trades", "No open trades.")} />
     </div>
   );
-  if (wide) return <div className="split">{list}<Card title={cur ? cur.name : "Pick a trade"} grow>{cur && <TradeDetail key={cur.id} t={cur} d={d} onNote={onNote} flagged={flagged} />}</Card></div>;
-  return <>{list}<Sheet open={!!cur} onClose={() => setSel(null)} title={cur ? tradeTitle(cur) : ""}>{cur && <TradeDetail key={cur.id} t={cur} d={d} onNote={onNote} flagged={flagged} />}</Sheet></>;
+  if (wide) return <div className="split">{list}<Card title={title} grow>{detail}</Card></div>;
+  return <>{list}<Sheet open={!!detail} onClose={() => setSel(null)} title={title}>{detail}</Sheet></>;
 }
 
 function Greeks({ d, wide }: P) {

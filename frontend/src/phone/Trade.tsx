@@ -39,7 +39,7 @@ function GreekPane({ t, id, weighted, zoom }: { t: J; id: GreekId; weighted: boo
   return <div className="rg-greek"><b>{greekName(id, weighted)} <i>{perOf(id, weighted)}</i></b><Chart option={option} zoom={zoom} bare /></div>;
 }
 
-function RiskGraph({ t }: { t: J }) {
+export function RiskGraph({ t }: { t: J }) {
   const steps = arr(t.steps), [greek, setGreek] = useState<{ id: GreekId; weighted: boolean }>({ id: "vega", weighted: true }), [look, setLook] = useOneLook(), [second, setSecond] = useState(false), one = look && !!t.greek_lines;
   const [on, setOn] = useState<Set<string>>(() => new Set(steps.map((s) => s.label)));
   const xs: number[] = arr(t.levels).length ? t.levels : arr(t.xs).map((x: number) => (t.spot ?? 1) * (1 + x));

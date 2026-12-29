@@ -20,6 +20,8 @@ import { FollowPick, Head, Knob, SHIFT_TIP, ShiftNote, State, grid, tok, useFoll
 import { OddsBar } from "../../plan/Parts";
 import { about, leftOut, type Odds } from "../../plan/logic";
 import { TradeGraph as TG, TradesResp, acctParam, ok, useRisk } from "./data";
+import { colourOf, lost, onTicker, still, tick, type Seen } from "./together";
+import { TogetherGraph } from "./TogetherBits";
 
 export const BASIS = { live: "live marks", snapshot: "every leg priced, but not all live (last reading, prior close, delayed or frozen)", full: "last fully priced total", partial: "a leg has no price: counted at its open price" };
 
@@ -46,25 +48,34 @@ export default function TradeGraphView() {
   const { account, refreshTick, openDrawer } = useHub();
   const [days, setDays] = useState(7);
   const [dv, setDv] = useState(0);
-  const [sel, setSel] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string[]>([]);
   const [follow, setFollow] = useFollow();
   const { data, err } = useRisk<TradesResp>("/api/risk/trades", { days, dv, follow: String(follow), account: acctParam(account) }, refreshTick);
   const ends = useRisk<{ trades: Record<string, Ending> }>("/api/plan/odds", {}, refreshTick).data?.trades ?? {};
   const trades = data?.status === "ok" ? data.trades : null;
   const pick = usePick(trades, (t) => ({ name: t.trade.name, ticker: t.trade.underlying, strategy: t.trade.strategy, expiries: t.trade.legs.map((l) => l.expiry) }));
-  const cur = trades?.find((t) => t.id === sel) ?? pick.rows?.[0] ?? null;
+  const kept = still(picked, trades ?? []), first = pick.rows?.[0], shown = kept.length ? kept : picked.length === 1 && trades?.some((t) => t.id === picked[0]) ? picked : first ? [first.id] : [];
+  const cur = trades?.find((t) => t.id === shown[0]) ?? null, many = shown.length > 1;
+  const seen = useRef<Seen>({});
+  trades?.forEach((t) => { seen.current[t.id] = { name: t.trade.name, account: t.trade.account }; });
+  const gone = trades ? lost(picked, trades, seen.current, account) : [];
+  const peers = onTicker(pick.rows ?? [], cur?.trade.underlying), all = peers.length > 1 && peers.every((x) => shown.includes(x));
 
   const cols: Column<TG>[] = [
+    { key: "t", label: "", title: "Tick the trades to see together on one graph (one ticker at a time)", render: (t) => {
+      const on = shown.includes(t.id), dead = t.status !== "ok", other = !on && t.trade.underlying !== cur?.trade.underlying;
+      return <label className="tog-tick" title={dead ? `No price for it: ${t.why ?? "not priced"}` : on ? (many ? "On the graph. Click to take it off" : "On the graph. Tick more to see them together") : other ? `Show it. ${t.trade.underlying} and ${cur?.trade.underlying} can't share a graph` : "Add it to the graph"} onClick={(e) => e.stopPropagation()}>
+        <input type="checkbox" aria-label={`${t.trade.name} on the graph`} checked={on && !dead} disabled={dead} style={many && on ? { accentColor: `var(${colourOf(t.id, trades ?? [])})` } : undefined} onChange={() => setPicked(tick(shown, t.id, trades ?? []))} /></label>; } },
     { key: "n", label: "Trade", sort: (t) => t.trade.name, render: (t) => <b className="tg-n" title={t.trade.name}>{t.trade.name}</b> },
-    ...(account === "All" ? [{ key: "a", label: "Acct", sort: (t: TG) => t.trade.account, render: (t: TG) => t.trade.account }] : []),
+    ...(account === "All" ? [{ key: "a", cls: "spare", label: "Acct", sort: (t: TG) => t.trade.account, render: (t: TG) => t.trade.account }] : []),
     { key: "x", label: "Expiry", title: "The first expiry", sort: (t) => t.trade.first_exp, render: (t) => <V v={day(t.trade.first_exp)} why="no legs" /> },
-    { key: "dit", label: <span className="wide">DIT</span>, title: "Days in the trade", align: "r", sort: (t) => t.trade.dit_now, render: (t) => <span className="wide" title={t.trade.entered ? `Opened ${day(t.trade.entered, true)}` : undefined}><V v={ok(t.trade.dit_now) ? String(t.trade.dit_now) : null} why="ONE has no open date for this trade" /></span> },
+    { key: "dit", cls: "spare", label: <span className="wide">DIT</span>, title: "Days in the trade", align: "r", sort: (t) => t.trade.dit_now, render: (t) => <span className="wide" title={t.trade.entered ? `Opened ${day(t.trade.entered, true)}` : undefined}><V v={ok(t.trade.dit_now) ? String(t.trade.dit_now) : null} why="ONE has no open date for this trade" /></span> },
     { key: "p", label: "P&L now", align: "r", sort: (t) => t.trade.pnl_now, render: (t) => <V v={pnl0(t.trade.pnl_now)} why="no spot or marks" className={signClass(t.trade.pnl_now)} /> },
     { key: "pc", label: "% margin", align: "r", sort: (t) => t.trade.total_pct, render: (t) => <V v={pct(t.trade.total_pct, true)} why="no ONE margin for this trade" className={signClass(t.trade.total_pct)} /> },
-    { key: "d", label: "Delta / 1%", align: "r", sort: (t) => t.greeks?.dollar_delta_1pct, render: (t) => <V v={pnl0(t.greeks?.dollar_delta_1pct)} why="not priced" /> },
-    { key: "th", label: "Theta / day", align: "r", sort: (t) => t.greeks?.theta, render: (t) => <V v={pnl(t.greeks?.theta)} why="not priced" className={signClass(t.greeks?.theta)} /> },
+    { key: "d", cls: "spare", label: "Delta / 1%", align: "r", sort: (t) => t.greeks?.dollar_delta_1pct, render: (t) => <V v={pnl0(t.greeks?.dollar_delta_1pct)} why="not priced" /> },
+    { key: "th", cls: "spare", label: "Theta / day", align: "r", sort: (t) => t.greeks?.theta, render: (t) => <V v={pnl(t.greeks?.theta)} why="not priced" className={signClass(t.greeks?.theta)} /> },
     { key: "w", label: "Worst", title: `The worst it gets within ±10%, ${days ? `at T+${days}` : "on the way to expiry"}`, align: "r", sort: (t) => t.worst?.dated.pnl, render: (t) => <V v={pnl0(t.worst?.dated.pnl)} why="not priced" className="dn" /> },
-    { key: "o", label: "Target first", title: ENDS, sort: (t) => ends[t.id]?.odds?.target, render: (t) => <EndsCell e={ends[t.id]} /> },
+    { key: "o", cls: "spare", label: "Target first", title: ENDS, sort: (t) => ends[t.id]?.odds?.target, render: (t) => <EndsCell e={ends[t.id]} /> },
     { key: "b", label: "", title: "Are its option prices live?", render: (t) => <span title={[BASIS[t.trade.basis], t.trade.quotes?.join(", ")].filter(Boolean).join("\n")} className={t.trade.basis === "live" ? "up" : t.trade.basis === "partial" ? "dn" : "wa"}>●</span> },
   ];
 
@@ -77,12 +88,14 @@ export default function TradeGraphView() {
       <State m={data} err={err} />
       {trades && (
         <div className="tgv" style={grid("minmax(0, 1.42fr) minmax(0, 1fr)")}>
-          <Panel title="Open trades" info="Click a trade to draw it; the ⓘ drawer shows its legs.">
+          <Panel title="Open trades" info="Click a trade to draw it alone; the drawer shows its legs. Tick more trades on the same ticker to see them as one graph: at every price the sum of what each makes there. Shares and futures you hold beside them are not in it. Percentages are of ONE's margins added up, over accounts too."
+            right={peers.length > 1 ? <button className={`chip clickable ${all ? "on" : ""}`} aria-pressed={all} title={all ? "Back to one trade" : `One graph of the ${peers.length} ${cur!.trade.underlying} trades in this list`} onClick={() => setPicked(all ? [shown[0]] : peers)}>{all ? "Back to one trade" : `All ${peers.length} ${cur!.trade.underlying} together`}</button> : undefined}>
             {pick.bar}
-            <FitTable columns={cols} rows={pick.rows} empty={pick.on ? "No trade matches the filter." : undefined} rowKey={(t) => t.id} selected={cur?.id ?? null}
-              onRowClick={(t) => { setSel(t.id); openDrawer({ title: t.trade.name, sub: `${t.trade.account} · ${t.trade.underlying} · ${BASIS[t.trade.basis]}`, body: <><CloseToStage t={t} demo={data?.demo} /><Legs t={t} /></> }); }} />
+            {gone.length > 0 && <p className="wa clip1 tog-gone" title={gone.map((x) => `${x.name} ${x.why}`).join("\n")}>Off the graph: {gone.map((x) => `${x.name} ${x.why}`).join(", ")}. <button className="link" onClick={() => setPicked(shown)}>OK</button></p>}
+            <FitTable columns={cols} rows={pick.rows} empty={pick.on ? "No trade matches the filter." : undefined} rowKey={(t) => t.id} selected={many ? null : cur?.id ?? null}
+              onRowClick={(t) => { setPicked([t.id]); openDrawer({ title: t.trade.name, sub: `${t.trade.account} · ${t.trade.underlying} · ${BASIS[t.trade.basis]}`, body: <><CloseToStage t={t} demo={data?.demo} /><Legs t={t} /></> }); }} />
           </Panel>
-          {cur && <Graph t={cur} days={days} marks={lines(ends[cur.id], cur.spot)} goals={goalsOf(ends[cur.id])} foot={ends[cur.id]?.odds ? <OddsBar o={ends[cur.id].odds!} /> : ends[cur.id]?.why ? <p className="muted clip1" style={{ fontSize: 12, marginTop: 6 }} title={ends[cur.id].why!}>How it ends: {ends[cur.id].why}</p> : null} />}
+          {many ? <TogetherGraph ids={shown} days={days} dv={dv} follow={follow} tick={refreshTick} rows={trades} /> : cur && <Graph t={cur} days={days} marks={lines(ends[cur.id], cur.spot)} goals={goalsOf(ends[cur.id])} foot={ends[cur.id]?.odds ? <OddsBar o={ends[cur.id].odds!} /> : ends[cur.id]?.why ? <p className="muted clip1" style={{ fontSize: 12, marginTop: 6 }} title={ends[cur.id].why!}>How it ends: {ends[cur.id].why}</p> : null} />}
         </div>
       )}
     </>
@@ -121,7 +134,7 @@ function curvesOf(t: TG, days: number): { label: string; ys: number[]; worst: { 
 }
 
 /** `fill`: no panel and no size picker; the chart takes the height its parent leaves (side panels on Index and Stocks). */
-export function Graph({ t, days = 0, size0 = "M", compact = false, fill = false, ghost, marks, goals, strikes = true, em, foot, over }: { /** Drawn over the plot, with the zoom it stands on: the strikes he can drag in the Modeler. */ over?: (z: Zoom) => ReactNode; t: TG; /** What stands under the figures (how the trade is likely to end). */ foot?: ReactNode; days?: number; size0?: keyof typeof SIZES; compact?: boolean; fill?: boolean;
+export function Graph({ t, days = 0, size0 = "M", compact = false, fill = false, ghost, marks, goals, strikes = true, em, foot, over, parts }: { /** Thin lines of the trades it is the sum of (C29): at expiry, or today when he has hidden expiry. */ parts?: { name: string; colour: string; today: number[]; expiry: number[] }[]; /** Drawn over the plot, with the zoom it stands on: the strikes he can drag in the Modeler. */ over?: (z: Zoom) => ReactNode; t: TG; /** What stands under the figures (how the trade is likely to end). */ foot?: ReactNode; days?: number; size0?: keyof typeof SIZES; compact?: boolean; fill?: boolean;
   /** A second line to compare with, over the same prices (the trade as it is, beside the trade after a roll). */ ghost?: { label: string; levels: number[]; ys: number[] } | null;
   /** Prices worth seeing: strikes and breakevens, as thin upright lines. */ marks?: { x: number; label: string; tone?: string; top?: boolean }[];
   /** Target and stop in dollars, as level lines. */ goals?: Goal[]; /** Off when the strikes are shown another way. */ strikes?: boolean;
@@ -151,6 +164,7 @@ export function Graph({ t, days = 0, size0 = "M", compact = false, fill = false,
       series: [
         ...around({ levels: t.levels, ys: lines[last] && !off.has(lines[last].label) ? lines[last].ys : null, spot: t.spot, tok, sd: em ?? t.sd, legs: strikes && !busy ? t.trade.legs : [], now: t.trade.pnl_now, best: end(ends.best), worst: end(ends.worst), goals, rich }),
         ...lines.flatMap((l, i) => (off.has(l.label) ? [] : [{ name: l.label, type: "line" as const, data: t.levels.map((x, k) => [x, l.ys[k]]), z: i ? 3 : 5, lineStyle: { color: tok(STEP_COLORS[i % STEP_COLORS.length]), width: i === last ? 0 : i ? 1.4 : 2.4 }, itemStyle: { color: tok(i === last ? "--green" : STEP_COLORS[i % STEP_COLORS.length]) } }])),
+        ...(parts ? parts.map((p) => ({ name: p.name, type: "line" as const, data: t.levels.map((x, k) => [x, (off.has(lines[last]?.label) ? p.today : p.expiry)[k]]), z: 4, showSymbol: false, lineStyle: { color: p.colour, width: 1.6, type: "dashed" as const }, itemStyle: { color: p.colour } })) : []),
         ...(ghost ? [{ name: ghost.label, type: "line" as const, data: ghost.levels.map((x, i) => [x, ghost.ys[i]]), lineStyle: { color: tok("--muted"), width: 1.6, type: "dotted" as const }, itemStyle: { color: tok("--muted") }, z: 1 }] : []),
         ...(marks?.length ? [{ name: "\u200blevels", type: "line" as const, data: [], markLine: { symbol: "none", silent: true, animation: false,
           data: marks.map((m) => ({ xAxis: m.x, lineStyle: { color: tok(m.tone ?? "--violet"), type: "solid" as const, width: 1, opacity: 0.7 },
@@ -158,7 +172,7 @@ export function Graph({ t, days = 0, size0 = "M", compact = false, fill = false,
       ],
     } as echarts.EChartsOption;
   };
-  const drawn = [t, days, off, ghost, marks, goals, em, strikes, busy];
+  const drawn = [t, days, off, parts, ghost, marks, goals, em, strikes, busy];
   const option = useMemo(() => draw(!fill), [...drawn, fill]);   // eslint-disable-line react-hooks/exhaustive-deps
   const bigOption = useMemo(() => (big ? draw(true) : {}), [...drawn, big]);   // eslint-disable-line react-hooks/exhaustive-deps
   const toggle = (k: string) => setOff((o) => { const n = new Set(o); if (n.has(k)) n.delete(k); else n.add(k); return n; });

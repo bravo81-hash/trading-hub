@@ -63,6 +63,40 @@ def get_trades(days: float = Query(0, ge=0, le=400), dv: float = Query(0, ge=-30
     return {"status": "ok", "trades": rows, **_meta(st, data)}
 
 
+@router.get("/together")
+def get_together(ids: str = Query(min_length=1, max_length=4000), days: float = Query(0, ge=0, le=400), dv: float = Query(0, ge=-30, le=60), follow: bool = True) -> dict:
+    """C29: the open trades with these ids (a comma between them, one ticker) as one risk graph, and what each adds."""
+    st, data = _inputs()
+    if not data:
+        return _missing(st)
+    want = list(dict.fromkeys(x for x in ids.split(",") if x))
+    have = {str(t.get("id")): t for t in data["trades"]}
+    gone = [{"id": i, "name": None, "account": None, "why": "it is no longer open"} for i in want if i not in have]
+    rows = [have[i] for i in want if i in have]
+    if not rows:
+        raise HTTPException(404, "none of those trades is open")
+    try:
+        got = graph.together(rows, _now(data), days, dv / 100, follow)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return {**got, "left_out": [*got["left_out"], *gone], **_meta(st, data), "status": got["status"]}
+
+
+@router.get("/together/all")
+def get_together_all() -> dict:
+    """C29 for the phone, which only looks: every ticker with two or more open trades as one graph, over all accounts and in each account that holds two or more of them."""
+    st, data = _inputs()
+    if not data:
+        return _missing(st)
+    now, by = _now(data), {}
+    for t in data["trades"]:
+        by.setdefault((t["underlying"], graph.ALL), []).append(t)
+        by.setdefault((t["underlying"], t["account"]), []).append(t)
+    groups = [{"ticker": u, "for": a, **graph.together(ts, now, follow=True, each=False)} for (u, a), ts in sorted(by.items())
+              if len(ts) > 1 and (a == graph.ALL or len(ts) < len(by[(u, graph.ALL)]))]      # an account that holds them all is the same picture as ALL
+    return {"status": "ok", "groups": groups, **_meta(st, data)}
+
+
 @router.post("/greek-lines", dependencies=[Depends(security.require_token)])
 def post_greek_lines(body: dict = Body(...)) -> dict:
     """C18: {legs: [{qty, strike, right, exp_at, vol}], levels, spot, days} of a graph on screen to its Greeks at every price. Keeps nothing."""
@@ -72,7 +106,7 @@ def post_greek_lines(body: dict = Body(...)) -> dict:
     except (KeyError, TypeError, ValueError) as exc:
         raise HTTPException(422, "that graph has no option prices to work from") from exc
     numbers = [*levels, *days, spot, *(x[k] for x in legs for k in ("qty", "strike", "vol"))]
-    if not legs or len(legs) > 40 or not 2 <= len(levels) <= 600 or not 1 <= len(days) <= 8 or not all(ok(x) for x in numbers) or spot <= 0 or any(x["strike"] <= 0 or x["right"] not in ("C", "P") or x["exp_at"].tzinfo is None for x in legs):
+    if not legs or len(legs) > 200 or not 2 <= len(levels) <= 600 or not 1 <= len(days) <= 8 or not all(ok(x) for x in numbers) or spot <= 0 or any(x["strike"] <= 0 or x["right"] not in ("C", "P") or x["exp_at"].tzinfo is None for x in legs):
         raise HTTPException(422, "that graph has no option prices to work from")
     return {"status": "ok", "lines": greeklines.lines(legs, levels, spot, [min(max(d, 0), 1500) for d in days], _now(_inputs()[1]))}
 

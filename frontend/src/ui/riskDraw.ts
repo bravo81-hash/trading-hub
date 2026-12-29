@@ -65,7 +65,9 @@ export function around(a: Around): J[] {
     const h = halves(a.levels, a.ys), part = (id: string, data: Pt[], c: string) => ({ name: QUIET + id, type: "line", data, silent: true, showSymbol: false, connectNulls: false, z: 2, lineStyle: { color: tok(c), width: 2.2 }, itemStyle: { color: tok(c) }, areaStyle: { color: tok(c), opacity: 0.13, origin: 0 } });
     out.push(part("up", h.up, "--green"), part("down", h.down, "--red"));
   }
-  const areas = a.sd ? [[2, 0.045], [1, 0.07]].map(([n, o]) => [{ xAxis: spot - n * a.sd!, itemStyle: { color: tok("--amber"), opacity: o }, label: { show: rich && n === 1, position: "insideTopRight", distance: 5, color: tok("--amber"), fontSize: 11, formatter: `usual range ±${num(a.sd, a.sd! < 10 ? 1 : 0)}` } }, { xAxis: spot + n * a.sd! }]) : [];
+  // a small best over a deep loss: the words along the top would sit on each other, so the breakevens go below the zero line and the range keeps only its shade
+  const deep = a.ys ? Math.max(...a.ys) - Math.min(...a.ys) : 0, low = !!a.ys && !!a.best && a.best.pnl > 0 && a.best.pnl < 0.2 * deep;
+  const areas = a.sd ? [[2, 0.045], [1, 0.07]].map(([n, o]) => [{ xAxis: spot - n * a.sd!, itemStyle: { color: tok("--amber"), opacity: o }, label: { show: rich && n === 1 && !low, position: a.best && a.ys && !a.best.on && a.best.x > spot - 0.4 * a.sd! && a.best.x < spot + a.sd! ? "insideTopLeft" : "insideTopRight", distance: 5, color: tok("--amber"), fontSize: 11, formatter: `usual range ±${num(a.sd, a.sd! < 10 ? 1 : 0)}` } }, { xAxis: spot + n * a.sd! }]) : [];
   const tall = a.ys ? Math.max(...a.ys) - Math.min(...a.ys) : 0;
   const lines: J[] = [
     { yAxis: 0, lineStyle: { color: tok("--muted"), type: "solid", width: 1.2 }, label: { show: false } },
@@ -82,7 +84,7 @@ export function around(a: Around): J[] {
   const be = a.ys ? crossings(a.levels, a.ys) : [], wide = a.levels[a.levels.length - 1] - a.levels[0];
   const dots: J[] = [
     ...be.map((x, i) => ({ coord: [x, 0], symbol: "diamond", symbolSize: rich ? 11 : 9, itemStyle: { color: tok("--panel"), borderColor: tok("--text"), borderWidth: 1.8 },
-      label: { show: true, position: i && x - be[i - 1] < CLOSE * wide ? "bottom" : "top", distance: 4, formatter: num(x, x < 100 ? 2 : 0), color: tok("--text"), fontSize: fs, fontWeight: 600, textBorderColor: tok("--panel"), textBorderWidth: 3 } })),
+      label: { show: true, position: low || (i && x - be[i - 1] < CLOSE * wide) ? "bottom" : "top", distance: 4, formatter: num(x, x < 100 ? 2 : 0), color: tok("--text"), fontSize: fs, fontWeight: 600, textBorderColor: tok("--panel"), textBorderWidth: 3 } })),
     ...(a.best && !a.best.on && a.ys ? [{ coord: [a.best.x, a.best.pnl], symbol: "circle", symbolSize: rich ? 11 : 8, itemStyle: { color: "transparent", borderColor: tok("--green"), borderWidth: 2 }, label: { show: rich, position: "right", distance: 6, formatter: `best ${pnl0(a.best.pnl)}`, color: tok("--green"), fontSize: fs, fontWeight: 600 } }] : []),
     ...(a.now != null ? [{ coord: [spot, a.now], symbol: "circle", symbolSize: 9, itemStyle: { color: tok("--amber"), borderColor: tok("--panel"), borderWidth: 1.5 }, label: { show: false } }] : []),
   ];

@@ -11,7 +11,7 @@ export type Leg = { qty: number; strike: number; right: "C" | "P"; expiry: strin
 export type VolShift = { expiry: string; pts: number }[];
 export type TradeInfo = {
   id: string; name: string; account: string; underlying: string; strategy: string | null; spot: number; margin: number | null;
-  one_pnl: number | null; pnl_now: number | null; basis: "live" | "snapshot" | "full" | "partial"; quotes?: string[]; marked: boolean; total_pct: number | null;
+  one_pnl: number | null; pnl_now: number | null; basis: "live" | "snapshot" | "full" | "partial"; quotes?: string[]; unquoted?: string[]; marked: boolean; total_pct: number | null;
   day_chg: number | null; entered: string | null; dit_now: number | null; entry_dte: number | null; beta: number; first_exp: string | null; legs: Leg[];
 };
 /** Vega in one expiry: as it is, and weighted to 30 days. */

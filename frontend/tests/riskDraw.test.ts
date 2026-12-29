@@ -64,3 +64,10 @@ test("he sees the first degree until he chooses, and weighting changes only the 
   assert.equal(atPrice(xs, ys, 95), 0);
   assert.equal(atPrice(xs, ys, 120), null);
 });
+
+test("a small best over a deep loss: the breakevens go under the zero line and the range loses its words", () => {
+  const draw = (best: number) => around({ ...base, ys: [-1000, best, -300], sd: 5, best: { pnl: best, x: 100, on: false } });
+  const words = (o: ReturnType<typeof around>) => [o.find((s) => s.markPoint).markPoint.data[0].label.position, o.find((s) => s.markArea).markArea.data[1][0].label.show];
+  assert.deepEqual(words(draw(100)), ["bottom", false]);
+  assert.deepEqual(words(draw(900)), ["top", true]);
+});
