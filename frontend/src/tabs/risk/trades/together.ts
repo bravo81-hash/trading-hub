@@ -22,6 +22,16 @@ export const onTicker = (rows: Row[], ticker: string | undefined) => rows.filter
 /** Which of what he picked is still there and priced. */
 export const still = (shown: string[], rows: Row[]) => shown.filter((x) => rows.some((r) => r.id === x && r.status === "ok"));
 
+/** What he had ticked that has left the graph by itself: closed, or without a price now. Trades of an account he isn't looking at don't count. */
+export type Seen = Record<string, { name: string; account: string }>;
+export function lost(picked: string[], rows: Row[], seen: Seen, account: string): { name: string; why: string }[] {
+  return picked.flatMap((id) => {
+    const r = rows.find((x) => x.id === id), was = seen[id];
+    if (r ? r.status === "ok" : !was || (account !== "All" && was.account !== account)) return [];
+    return [{ name: was?.name ?? id, why: r ? "has no price now" : "is no longer open" }];
+  });
+}
+
 export const COLOURS = 8;
 /** A trade's colour goes by its place among the open trades on its ticker, so ticking another one never repaints it. Past eight they share the grey. */
 export function colourOf(id: string, rows: Row[]): string {

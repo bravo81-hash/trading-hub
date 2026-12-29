@@ -20,7 +20,7 @@ import { FollowPick, Head, Knob, SHIFT_TIP, ShiftNote, State, grid, tok, useFoll
 import { OddsBar } from "../../plan/Parts";
 import { about, leftOut, type Odds } from "../../plan/logic";
 import { TradeGraph as TG, TradesResp, acctParam, ok, useRisk } from "./data";
-import { colourOf, onTicker, still, tick } from "./together";
+import { colourOf, lost, onTicker, still, tick, type Seen } from "./together";
 import { TogetherGraph } from "./TogetherBits";
 
 export const BASIS = { live: "live marks", snapshot: "every leg priced, but not all live (prior close, delayed or frozen)", full: "last fully priced total", partial: "a leg has no price: counted at its open price" };
@@ -56,6 +56,9 @@ export default function TradeGraphView() {
   const pick = usePick(trades, (t) => ({ name: t.trade.name, ticker: t.trade.underlying, strategy: t.trade.strategy, expiries: t.trade.legs.map((l) => l.expiry) }));
   const kept = still(picked, trades ?? []), first = pick.rows?.[0], shown = kept.length ? kept : picked.length === 1 && trades?.some((t) => t.id === picked[0]) ? picked : first ? [first.id] : [];
   const cur = trades?.find((t) => t.id === shown[0]) ?? null, many = shown.length > 1;
+  const seen = useRef<Seen>({});
+  trades?.forEach((t) => { seen.current[t.id] = { name: t.trade.name, account: t.trade.account }; });
+  const gone = trades ? lost(picked, trades, seen.current, account) : [];
   const peers = onTicker(pick.rows ?? [], cur?.trade.underlying), all = peers.length > 1 && peers.every((x) => shown.includes(x));
 
   const cols: Column<TG>[] = [
@@ -85,9 +88,10 @@ export default function TradeGraphView() {
       <State m={data} err={err} />
       {trades && (
         <div className="tgv" style={grid("minmax(0, 1.42fr) minmax(0, 1fr)")}>
-          <Panel title="Open trades" info="Click a trade to draw it alone; the drawer shows its legs. Tick more trades on the same ticker to see them as one graph: at every price the sum of what each makes there. Shares and futures you hold beside them are not in it."
+          <Panel title="Open trades" info="Click a trade to draw it alone; the drawer shows its legs. Tick more trades on the same ticker to see them as one graph: at every price the sum of what each makes there. Shares and futures you hold beside them are not in it. Percentages are of ONE's margins added up, over accounts too."
             right={peers.length > 1 ? <button className={`chip clickable ${all ? "on" : ""}`} aria-pressed={all} title={all ? "Back to one trade" : `One graph of the ${peers.length} ${cur!.trade.underlying} trades in this list`} onClick={() => setPicked(all ? [shown[0]] : peers)}>{all ? "Back to one trade" : `All ${peers.length} ${cur!.trade.underlying} together`}</button> : undefined}>
             {pick.bar}
+            {gone.length > 0 && <p className="wa clip1 tog-gone" title={gone.map((x) => `${x.name} ${x.why}`).join("\n")}>Off the graph: {gone.map((x) => `${x.name} ${x.why}`).join(", ")}. <button className="link" onClick={() => setPicked(shown)}>OK</button></p>}
             <FitTable columns={cols} rows={pick.rows} empty={pick.on ? "No trade matches the filter." : undefined} rowKey={(t) => t.id} selected={many ? null : cur?.id ?? null}
               onRowClick={(t) => { setPicked([t.id]); openDrawer({ title: t.trade.name, sub: `${t.trade.account} · ${t.trade.underlying} · ${BASIS[t.trade.basis]}`, body: <><CloseToStage t={t} demo={data?.demo} /><Legs t={t} /></> }); }} />
           </Panel>

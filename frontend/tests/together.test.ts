@@ -1,7 +1,7 @@
 // Several trades on one risk graph (src/tabs/risk/trades/together.ts).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { colourOf, onTicker, shares, still, tick } from "../src/tabs/risk/trades/together.ts";
+import { colourOf, lost, onTicker, shares, still, tick } from "../src/tabs/risk/trades/together.ts";
 
 const R = (id: string, underlying: string, status = "ok") => ({ id, status, trade: { underlying } });
 const rows = [R("a", "SPX"), R("b", "RUT"), R("c", "SPX"), R("d", "SPX", "missing"), R("e", "SPX")];
@@ -30,4 +30,10 @@ test("what each adds: losses left of zero, gains right, the whole bar filled", (
   assert.equal(s.zero, 20); assert.equal(s.total, 60);
   assert.deepEqual(s.parts, [{ id: "b", v: -20, x: 0, w: 20 }, { id: "c", v: 50, x: 20, w: 50 }, { id: "a", v: 30, x: 70, w: 30 }]);
   assert.deepEqual(shares([{ id: "a", v: 0 }]), { zero: 50, total: 0, parts: [] });
+});
+
+test("a ticked trade that closes or loses its price is named; another account's is not", () => {
+  const seen = { a: { name: "A14", account: "MGN" }, d: { name: "F49", account: "MGN" }, z: { name: "TE", account: "MGN" }, s: { name: "BWB", account: "SMSF" } };
+  assert.deepEqual(lost(["a", "d", "z", "s"], rows, seen, "MGN"), [{ name: "F49", why: "has no price now" }, { name: "TE", why: "is no longer open" }]);
+  assert.equal(lost(["s"], rows, seen, "All").length, 1);
 });

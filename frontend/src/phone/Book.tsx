@@ -9,7 +9,7 @@ import { ago, arr, isNum, obj, short, tradeTitle } from "./h";
 import { Hedge } from "./Hedge";
 import { FindHedge, Likely } from "./Outcomes";
 import { LimitsNow, PastDays, Stress } from "./Stress";
-import { groupsFor, TogetherDetail } from "./Together";
+import { groupsFor, noGraph, TogetherDetail } from "./Together";
 import { planOf, TradeDetail } from "./Trade";
 import { Bullet, Card, Chip, CloseNote, Dot, MISSING, Paged, Pills, Sheet, Stat, useSub } from "./ui";
 
@@ -49,6 +49,7 @@ function Trades({ d, wide, onNote, flagged, open }: P) {
       <div className="rowx"><Pills value={acct} on={setAcct} options={accts.map((a) => ({ id: a, label: a }))} />
         <span className="dim tiny">{ts.length > 0 && <>{shown.length} trades · {pnl(shown.reduce((s, t) => s + (t.pnl_now ?? 0), 0))}</>}</span></div>
       {groups.length > 0 && <div className="tg-row"><span className="dim tiny">One graph:</span>{groups.map((g) => <button key={g.id} className={g.id === sel ? "on" : ""} onClick={() => setSel(g.id)}>All {arr(g.ids).length} {g.ticker}</button>)}</div>}
+      {noGraph(d, acct).map((x) => <p key={x} className="am tiny one">{x}</p>)}
       <Paged items={shown} rowH={74} render={(t) => <TradeRow key={t.id} t={t} sel={t.id === sel} flag={flagged.has(t.id)} onClick={() => setSel(t.id)} />} empty={emptyText(d, "risk/trades", "No open trades.")} />
     </div>
   );

@@ -818,6 +818,7 @@ i.in { background: var(--teal); } i.ex { background: var(--amber); }
 .tog-adds { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px 14px; margin-top: 7px; font-size: 12px; }
 .tog-adds span { display: flex; justify-content: space-between; gap: 6px; white-space: nowrap; overflow: hidden; } .tog-adds span i { font-style: normal; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
 .tog-bar { position: relative; height: 9px; margin-top: 3px; background: var(--track); border-radius: 3px; } .tog-bar i { position: absolute; top: 0; bottom: 0; border-right: 2px solid var(--panel); } .tog-bar u { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: var(--text); }
+.tog-gone { font-size: 12.5px; margin: 4px 0; }
 .tog-note { font-size: 12px; margin-top: 6px; display: flex; gap: 9px; align-items: center; } .tog-note p { min-width: 0; } .tog-note .chip { padding: 1px 9px; font-size: 12px; white-space: nowrap; } .tog-note b { font-weight: 600; }
 .tg-n { display: block; min-width: 84px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 1500px) { .tgv .tg-n { max-width: 118px; } .tgv > .panel:first-child :is(th, td) { padding-left: 4px; padding-right: 4px; } .tgv > .panel:first-child :is(th, td):first-child { padding-right: 2px; } }

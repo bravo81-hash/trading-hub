@@ -142,11 +142,12 @@ def together(trades: list[dict], now: datetime, days: float = 0, dv: float = 0.0
     trade makes there. The curves end at the first expiry among them, since past it a guess about the expired options would be needed.
     A trade without a price is left out and named in `left_out`, never counted as zero. `parts`: each trade's share of it, over the same prices.
 
-    All of them are looked at from one price, the first trade's: their marks can be read seconds apart. `dv` is in points of 30-day volatility."""
+    All of them are looked at from one price, that of a trade on live prices if there is one: their marks can be read at different times. `dv` is in points of 30-day volatility."""
     if len({t.get("underlying") for t in trades}) > 1:
         raise ValueError("those trades are on different tickers")
-    spot = next((t["spot"] for t in trades if ok(t.get("spot"))), None)
-    T = [prep({**t, "spot": spot} if ok(t.get("spot")) else t, now) for t in trades]
+    T = [prep(t, now) for t in trades]
+    spot = next((t["spot"] for t in sorted(T, key=lambda t: t["basis"] != "live") if t["priced"]), None)
+    T = [prep({**raw, "spot": spot}, now) if t["priced"] and t["spot"] != spot else t for raw, t in zip(trades, T)]
     left = [{"id": t.get("id"), "name": t.get("name"), "account": t.get("account"), "why": t["unpriced_why"]} for t in T if not t["priced"]]
     T = [t for t in T if t["priced"]]
     key = "together:" + ",".join(str(t.get("id")) for t in T)

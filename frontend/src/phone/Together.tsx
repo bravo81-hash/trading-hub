@@ -18,6 +18,12 @@ export function groupsFor(d: J, acct: string): J[] {
   });
 }
 
+/** Tickers with two or more open trades but no combined graph, since fewer than two have a price. */
+export function noGraph(d: J, acct: string): string[] {
+  return arr(d.together).filter((g) => arr(g.ids).length < 2 && arr(g.left_out).length > 0 && (acct === "All" ? g.for === "ALL" : g.for === acct || (g.for === "ALL" && [...arr(g.parts), ...arr(g.left_out)].every((p) => p.account === acct))))
+    .map((g) => `${g.ticker}: ${arr(g.left_out).length} of ${arr(g.parts).length + arr(g.left_out).length} trades have no price, so no combined graph.`);
+}
+
 export function TogetherDetail({ g, d }: { g: J; d: J }) {
   const [tab, setTab] = useState<"graph" | "trades">("graph"), parts = arr(g.parts), left = arr(g.left_out), later = parts.filter((p) => p.first_exp !== g.first_exp).length;
   const rows = arr(d.trades).map((t) => ({ id: String(t.id), status: "ok", trade: { underlying: t.underlying } })), colour = (id: string) => colourOf(id, rows);
@@ -25,7 +31,7 @@ export function TogetherDetail({ g, d }: { g: J; d: J }) {
     <div className="tdetail">
       <div className="stats4">
         <Stat k="P&L" v={pnl(g.pnl_now)} cls={signClass(g.pnl_now)} sub={pct(g.total_pct, true)} />
-        <Stat k="Margin" v={isNum(g.margin) ? money(g.margin) : null} sub={g.account} />
+        <Stat k="Margins added" v={isNum(g.margin) ? money(g.margin) : null} sub={g.account} />
         <Stat k="Theta / day" v={pnl0(obj(g.greeks).theta)} cls={signClass(obj(g.greeks).theta)} />
         <Stat k="Delta / 1%" v={pnl0(obj(g.greeks).dollar_delta_1pct)} cls={signClass(obj(g.greeks).dollar_delta_1pct)} />
       </div>

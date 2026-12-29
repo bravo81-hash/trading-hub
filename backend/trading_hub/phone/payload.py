@@ -239,7 +239,7 @@ def _drawn(x: dict) -> dict:
     t = x.get("trade") or {}
     idx = thin(x.get("levels") or x.get("xs") or [], x.get("view"), {lg.get("strike") for lg in t.get("legs") or []} - {None}, 41)
     cut = lambda ys: [round(ys[i]) if isinstance(ys[i], (int, float)) else None for i in idx if i < len(ys)]  # noqa: E731
-    return {"legs": [pick(lg, "qty", "strike", "right", "expiry", "mid", "open_price", "price_src", "iv_src") for lg in (t.get("legs") or [])[:40]],
+    return {"legs": [pick(lg, "qty", "strike", "right", "expiry", "mid", "open_price", "price_src", "iv_src") for lg in (t.get("legs") or [])[:200]],
             "greeks": {**pick(x.get("greeks"), "delta", "gamma", "theta", "vega", "dollar_delta_1pct"), **slim(pick(x.get("greeks"), *SECOND, "by_expiry"))},
             "sd": rnd(x.get("sd")), "follow": x.get("follow"), "greek_lines": _greek_lines(x, idx),
             "xs": [rnd(x["xs"][i]) for i in idx], "levels": [rnd((x.get("levels") or [None] * (i + 1))[i]) for i in idx],

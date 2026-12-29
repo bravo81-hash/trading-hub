@@ -102,6 +102,23 @@ def test_marks_read_at_slightly_different_prices_still_meet_todays_profit():
     assert g["spot"] == SPX[0]["spot"] and at(g, "today", g["spot"]) == pytest.approx(g["trade"]["pnl_now"], abs=.02)
 
 
+def test_a_live_price_wins_over_an_old_one():
+    old, new = copy.deepcopy(SPX[0]), {**copy.deepcopy(SPX[1]), "spot": SPX[1]["spot"] + 40}
+    for t, q in ((old, "frozen"), (new, "live")):
+        for lg in t["legs"]:
+            lg["mark"] = {**lg["mark"], "mid": lg["mark"].get("mid") or lg["open_price"], "quote": q}
+    assert graph.together([old, new], NOW)["spot"] == new["spot"] == graph.together([new, old], NOW)["spot"]
+
+
+def test_the_phone_gets_every_option_and_who_has_no_price(book):
+    many = [{**copy.deepcopy(SPX[0]), "id": f"m{i}", "legs": [{**lg, "strike": lg["strike"] - 5 * i} for lg in SPX[0]["legs"]]} for i in range(17)]
+    inputs.set_inputs(book, {**copy.deepcopy(BOOK), "trades": [*many, {**copy.deepcopy(SPX[1]), "spot": None, "id": "x", "underlying": "NVDA"}, {**copy.deepcopy(SPX[1]), "id": "y", "underlying": "NVDA"}]})
+    raw = client.get("/api/risk/together/all").json()
+    nvda, spx = payload.shape({"risk/together/all": raw})["together"]
+    assert len(spx["legs"]) == len(raw["groups"][1]["trade"]["legs"]) > 40
+    assert nvda["ids"] == ["y"] and [x["id"] for x in nvda["left_out"]] == ["x"]
+
+
 def test_the_route(book):
     ids = [t["id"] for t in SPX]
     r = client.get("/api/risk/together", params={"ids": ",".join(ids[:2])}).json()
