@@ -72,7 +72,7 @@ def test_a_cut_or_changed_file_is_refused(old, tmp_path, monkeypatch):
     assert len(raw) > head + 2 * size
     monkeypatch.setenv("TRADING_HUB_ROOT", str(tmp_path / "new"))
     swapped = raw[:head] + raw[head + size:head + 2 * size] + raw[head:head + size] + raw[head + 2 * size:]
-    for bad in (raw[:head + size], raw[:-9], raw[:head + 9] + b"x" + raw[head + 10:], swapped, raw[:head], b"PK" + raw):
+    for bad in (raw[:head + size], raw[:-9], raw[:head + 9] + bytes([raw[head + 9] ^ 1]) + raw[head + 10:], swapped, raw[:head], b"PK" + raw):
         p = tmp_path / "bad"
         p.write_bytes(bad)
         with pytest.raises(move.MoveError):
