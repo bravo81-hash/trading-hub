@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from trading_hub import state
+from trading_hub import kept_readings, state
 from trading_hub.core import clock, security
 from trading_hub.core.tws import answer, nap
 from trading_hub.review import journal
@@ -177,6 +177,7 @@ async def check_now() -> dict:
         st.fresh.failed("ibkr_risk", few)
     else:
         st.fresh.ok("ibkr_risk")
+        await kept_readings.keep(st, "risk", res)       # a thin one never takes the place of the last good one
     await _fills(st, res)
     try:  # C3 views: ONE's trades priced with these marks
         data = await _book(st, res, clock.now_et())

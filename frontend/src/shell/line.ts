@@ -31,6 +31,9 @@ export function dayWord(iso: string, today: string): string {
   return days < 7 ? weekday(iso) : `${Number(iso.slice(8, 10))} ${MON[Number(iso.slice(5, 7)) - 1]}`;
 }
 
+/** When something was read, in New York: "Mon 17:59". */
+export const readAt = (at: string, nowMs: number): string => `${dayWord(etDay(Date.parse(at)), etDay(nowMs))} ${etTime(Date.parse(at))}`;
+
 /** 0 → "just now", 4 → "4 min", 75 → "1 h 15 min". Null stays null: no time is never "just now". */
 export function ageWords(min: number | null | undefined): string | null {
   if (min == null || !Number.isFinite(min)) return null;
@@ -57,7 +60,7 @@ export function rowWord(r: Row, line: Line, nowMs: number): string {
   const min = ageMin(r.at, nowMs);
   const today = etDay(nowMs);
   const when = r.close ? `${dayWord(r.close, today)} close` : min == null || !r.at ? null
-    : line.live && etDay(Date.parse(r.at)) === today ? ageWords(min) : `${dayWord(etDay(Date.parse(r.at)), today)} ${etTime(Date.parse(r.at))}`;
+    : line.live && etDay(Date.parse(r.at)) === today ? ageWords(min) : readAt(r.at, nowMs);
   if (r.state === "failed") return when ? `failed, last ${when}` : "failed";
   return when ?? "time unknown";
 }

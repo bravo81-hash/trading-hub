@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 
 from fastapi import APIRouter, Body, Depends, HTTPException
 
-from trading_hub import state
+from trading_hub import kept_readings, state
 from trading_hub.core import calendar as nyse
 from trading_hub.core import clock, security
 from trading_hub.core.tws import answer, nap
@@ -55,6 +55,7 @@ async def check_now() -> dict:
             st.fresh.failed("ibkr_pnl", str(exc))
             raise HTTPException(502, f"IBKR P&L collection failed: {exc}") from exc
     st.extras["pnl_today"] = res
+    await kept_readings.keep(st, "pnl_today", res)
     st.fresh.ok("ibkr_pnl")
     return res
 
