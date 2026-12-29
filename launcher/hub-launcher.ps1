@@ -22,7 +22,10 @@ if (-not $created) { exit }   # one launcher only
 
 $was = @{}
 $mac = Get-MacHub
-if ($mac) { $url = $mac; $openUrl = "${mac}today"; $settle = @{ tws = 5; ibgateway = 5; TradingView = 5 } }   # nothing to start here
+$here = $url
+$linked = Test-Linked
+if ($linked) { $settle = @{ tws = 5; ibgateway = 5; TradingView = 5 } }
+elseif ($mac) { $url = $mac; $openUrl = "${mac}today"; $settle = @{ tws = 5; ibgateway = 5; TradingView = 5 } }   # nothing to start here
 foreach ($p in $watch) { $was[$p] = $false }
 $lastOpen = [datetime]::MinValue
 $lastLook = [datetime]::MinValue
@@ -34,17 +37,24 @@ while ($true) {
             # timezone (TWS Matcher lesson), so wait before the hub talks to it. TradingView needs no wait:
             # the hub starts at once and connects to TWS whenever TWS is up.
             Start-Sleep -Seconds $settle[$p]
-            if ($mac) { Start-Process $openUrl; $lastOpen = Get-Date }
+            if ($linked) { if (Start-Hub) { Start-Staging }; Start-Process (Get-OpenPage $here $mac); $lastOpen = Get-Date }
+            elseif ($mac) { Start-Process $openUrl; $lastOpen = Get-Date }
             elseif (Start-Hub) { Start-Staging; Start-Process $openUrl; $lastOpen = Get-Date }
         }
         $was[$p] = $running
     }
     # both can stop while TWS stays open (24 Dec 2026: closed overnight, and nothing brought staging back)
-    if ($mac -and ((Get-Date) - $lastLook).TotalSeconds -ge $check) {
+    if ($linked -and ((Get-Date) - $lastLook).TotalSeconds -ge $check) {
+        Watch-Hub      # all day, TWS open or not: while the Mac has the hub, this one keeps the copy and takes over when the Mac goes off
+        if ($mac -and (Get-HubState $here) -ne 'hub') { $null = Send-OneReport $mac }      # with the hub here, it reads ONE's folder itself
+        $lastLook = Get-Date
+    }
+    if ($mac -and -not $linked -and ((Get-Date) - $lastLook).TotalSeconds -ge $check) {
         $null = Send-OneReport $mac
         $lastLook = Get-Date
     }
-    if (-not $mac -and ($was.Values -contains $true) -and ((Get-Date) - $lastLook).TotalSeconds -ge $check) {
+    if (-not $linked) { $linked = Test-Linked; if ($linked) { $url = $here } }      # linked while this was running
+    if (-not $mac -and -not $linked -and ($was.Values -contains $true) -and ((Get-Date) - $lastLook).TotalSeconds -ge $check) {
         Watch-Hub
         $lastLook = Get-Date
     }

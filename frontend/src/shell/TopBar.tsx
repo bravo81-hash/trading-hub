@@ -67,6 +67,7 @@ export function TopBar({ area, shell, account, setAccount, badges, onGo, onSearc
       <span className="spacer" />
       {tickets > 0 && <button className="stage on" onClick={() => onGo("today/stage")} title="Tickets made with Send to Stage that wait for your confirm">▲ {tickets} on Stage</button>}
       {unconfirmed.length > 0 && <TipChip className="chip unconfirmed" label={unconfirmedLabel(unconfirmed)} tip={unconfirmedTitle(unconfirmed)} />}
+      {(shell?.twin?.warn || (shell?.twin?.left && !shell.twin.left.seen)) && <button className="chip warn" onClick={() => onGo("system/computers")} title={shell.twin.warn ?? "The other computer went off before it had sent everything"}>⚠ {shell.twin.warn ? "Copy not sent" : "Check what stayed behind"}</button>}
       {shell && !shell.configured && <span className="chip warn" title="Copy settings.example.yaml to settings.local.yaml and fill in account IDs">Not configured</span>}
       <button className="search" onClick={onSearch} title="Find any screen by name or by what it is for">⌕ Find… <span className="kbd">Ctrl K</span></button>
       <select className="chip acct" value={account} onChange={(e) => setAccount(e.target.value)} title="Account (key a goes to the next one)" aria-label="account">

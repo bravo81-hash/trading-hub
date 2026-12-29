@@ -1,0 +1,105 @@
+"""This computer's own note, `data/twin.json`. It never travels in a copy.
+
+`holding` says whether this computer has the hub. The staging process reads it before every pass, so two of them never send
+orders. `alive` is written by the running hub: after a power cut `holding` is still true on disk, and staging must not start on
+that alone, because the other computer may have taken over meanwhile."""
+from __future__ import annotations
+
+import json
+import os
+import re
+import threading
+import time
+from pathlib import Path
+
+from trading_hub import config
+
+SILENT_S, BLIND_S = 180.0, 1800.0     # how long the hub is silent before the other computer takes it: see `patience`
+ALIVE_S = 120.0      # shorter than the silence the other computer waits for (SILENT_S)
+_LOCK = threading.RLock()
+
+
+def path() -> Path:
+    return config.root() / "data" / "twin.json"
+
+
+def folder() -> Path:
+    d = config.root() / "data" / "twin"
+    d.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(d, 0o700)
+    except OSError:
+        pass
+    return d
+
+
+def load() -> dict | None:
+    """None: this hub runs on one computer only. A note that can't be read raises: guessing could start a second hub."""
+    p = path()
+    for n in range(5):
+        try:
+            d = json.loads(p.read_text(encoding="utf-8"))
+            break
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError):     # being replaced this very moment (Windows)
+            if n == 4:
+                raise
+            time.sleep(0.05)
+    if not isinstance(d, dict) or not d.get("id"):
+        raise ValueError("data/twin.json is damaged")
+    return d
+
+
+def save(**changes) -> dict:
+    with _LOCK:
+        d = {**(load() or {}), **changes}
+        p = path()
+        p.parent.mkdir(parents=True, exist_ok=True)
+        part = p.with_name(p.name + f".{os.getpid()}.part")
+        part.write_text(json.dumps(d, indent=1), encoding="utf-8")
+        for n in range(10):
+            try:
+                os.replace(part, p)
+                break
+            except PermissionError:      # Windows: the staging process is reading it
+                if n == 9:
+                    raise
+                time.sleep(0.05)
+        return d
+
+
+def slug(name: str) -> str:
+    s = re.sub(r"[^a-z0-9]+", "-", (name or "").lower()).strip("-")[:30]
+    if not s:
+        raise ValueError("Give this computer a name, for example Mac")
+    return s
+
+
+def patience(peer: str | None) -> float:
+    """A computer that can ask the other hub itself (`peer`) knows quickly that it is really off. One that can't would take the
+    hub out of his hands whenever his internet drops, in the middle of a session: it waits half an hour, or for his word."""
+    return SILENT_S if peer else BLIND_S
+
+
+def on() -> bool:
+    return path().exists()
+
+
+def holding() -> bool:
+    """This computer has the hub (always, when there is only one). Unreadable counts as no."""
+    try:
+        d = load()
+    except (OSError, ValueError):
+        return False
+    return d is None or bool(d.get("holding"))
+
+
+def may_start_staging(now: float | None = None) -> bool:
+    try:
+        d = load()
+    except (OSError, ValueError):
+        return False
+    if d is None:
+        return True
+    return bool(d.get("holding")) and 0 <= (now or time.time()) - float(d.get("alive") or 0) <= ALIVE_S

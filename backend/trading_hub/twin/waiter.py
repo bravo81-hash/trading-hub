@@ -1,0 +1,273 @@
+"""On the computer that waits: it keeps the newest copy, and decides when the hub is started here.
+
+It takes over by itself only when GitHub answers and says the other computer has been silent for 3 minutes (it says "I'm here"
+once a minute), twice in a row, and the other hub doesn't answer over the private link either. When GitHub can't be asked it
+waits: he can still press "use it here anyway". """
+from __future__ import annotations
+
+import json
+import logging
+import os
+import shutil
+import threading
+import time
+import zlib
+from datetime import UTC, datetime
+from typing import Callable
+
+from . import copies, link, role
+from .store import Store, Taken
+
+log = logging.getLogger(__name__)
+LOOK_S = 15.0
+NET_S = 60.0         # a computer that starts before its network: this long before its own old note is believed
+TELL_S = 300.0
+ASK_S = 120.0       # how long the other computer gets to hand over before the page offers "anyway"
+
+
+class Waiter:
+    def __init__(self, store: Store, alive: Callable[[str], bool] | None = None, sleep: Callable[[float], None] = time.sleep):
+        self.born = time.monotonic()
+        self.store, self.sleep = store, sleep
+        self.alive = alive or hub_answers
+        self.dir = role.folder()
+        self.have = self._load()
+        self.who: dict | None = None
+        self.sha: str | None = None
+        self.theirs: dict = {}
+        self.silent = 0               # looks in a row without a sign of the other one
+        self.first: tuple[int, float] | None = None      # (the owner's number, when it was first seen here)
+        self.told = -1e9
+        self.asked: float | None = None
+        self.anyway = threading.Event()
+        self.wake = threading.Event()
+        self.lock = threading.RLock()
+        self.status: dict = {"error": None, "looked": None, "say": "looking for the other computer", "taking": False, "problem": None}
+
+    # ---- the copy kept here
+    def _load(self) -> dict | None:
+        try:
+            c = json.loads((self.dir / "standby.json").read_text(encoding="utf-8"))
+            return c if (self.dir / "standby.db").exists() and (self.dir / "standby.extras").exists() else None
+        except (OSError, ValueError):
+            return None
+
+    def fetch(self, cid: str, c: dict) -> None:
+        """Bring the copy `c` here, whole and checked, or leave the one that is here."""
+        if self.have and (self.have["n"], self.have["seq"]) == (c["n"], c["seq"]):
+            return
+        base, mark = self.dir / "got-base.db", self.dir / "got-base.txt"
+        want = f"{cid}/{c['base']['file']}"
+        if not (base.exists() and mark.exists() and mark.read_text(encoding="utf-8") == want):
+            mark.unlink(missing_ok=True)
+            base.write_bytes(zlib.decompress(self.store.get(cid, c["base"]["file"])))
+            mark.write_text(want, encoding="utf-8")
+        raw = base.read_bytes()
+        if c["pages"]:
+            raw = copies.add_pages(raw, self.store.get(cid, c["pages"]))
+        if copies.sha(raw) != c["sha"]:
+            mark.unlink(missing_ok=True)      # fetched again next time
+            raise ValueError("the copy came in damaged")
+        extras = None
+        if not self.have or self.have["extras"]["print"] != c["extras"]["print"]:
+            extras = self.store.get(cid, c["extras"]["file"])
+        (self.dir / "standby.json").unlink(missing_ok=True)      # until every part is the new one
+        self.have = None
+        for name, body in (("standby.db", raw), ("standby.extras", extras)):
+            if body is not None:
+                part = self.dir / (name + ".part")
+                part.write_bytes(body)
+                os.replace(part, self.dir / name)
+        (self.dir / "standby.json").write_text(json.dumps(c), encoding="utf-8")
+        self.have = c
+
+    def tidy(self) -> dict | None:
+        """This computer had the hub until now, or never was linked: keep what its database holds that never went out."""
+        me = role.load()
+        if me.get("checked") or me.get("taking"):
+            return me.get("left")
+        left = copies.leave_behind(self.dir / "sent.db")
+        role.save(checked=True, **({"left": left} if left else {}))
+        return left or me.get("left")
+
+    # ---- one look
+    def look(self) -> bool:
+        """True: start the hub here now (everything is in its place)."""
+        with self.lock:
+            return self._look()
+
+    def _look(self) -> bool:
+        me = role.load()
+        if me.get("holding") and not me.get("checked"):      # it had the hub when it stopped. Still so?
+            who, _ = self.store.owner()
+            if who is None or who["id"] == me["id"] or me.get("forced"):
+                role.save(alive=time.time(), **({"n": who["n"]} if who and who["id"] == me["id"] else {}))
+                return True
+            role.save(holding=False)
+        self.tidy()
+        self.who, self.sha = self.store.owner()
+        self.status["looked"] = time.time()
+        if self.who is None:
+            self.status["say"] = "no computer has the hub yet"
+            return self.anyway.is_set() and self.take()
+        who = self.who
+        self.theirs = self.store.note(who["id"]) or {}
+        if self.first is None or self.first[0] != who["n"]:
+            self.first, self.silent = (who["n"], time.monotonic()), 0
+        fresh = self.theirs.get("role") == "hub" and self.theirs.get("n") == who["n"]       # its note is from this time it has the hub
+        mine = who["id"] == me["id"]
+        c = self.theirs.get("copy")
+        if c and not mine:
+            self.fetch(who["id"], c)
+        self.tell()
+        gone = self.store.now() - self.theirs["at"] if fresh else time.monotonic() - self.first[1]
+        self.silent = self.silent + 1 if gone > (role.SILENT_S if mine else role.patience(me.get("peer"))) else 0
+        if self.anyway.is_set():
+            return self.take()
+        if fresh and self.theirs.get("released") and self.theirs.get("to") in (None, me["id"]) and not mine:
+            return self.take()
+        if self.silent >= 2:
+            if not mine and self.alive(me.get("peer") or ""):
+                self.status["say"] = f"{who['name']} has stopped sending copies, but its hub still answers"
+                return False
+            return self.take()
+        if self.asked and time.monotonic() - self.asked > ASK_S:
+            self.status["say"] = f"{who['name']} hasn't handed over yet"
+        else:
+            self.status["say"] = f"asking {who['name']} to finish and hand over" if self.asked else f"the hub runs on {who['name']}"
+        return False
+
+    def tell(self) -> None:
+        """This computer's own note: that it is on, and which copy it has. The hub shows it."""
+        me, t = role.load(), time.monotonic()
+        have = {k: self.have[k] for k in ("n", "seq", "made")} if self.have else None
+        note = {"name": me["name"], "role": "waiting", "have": have, "commit": link.running(), "left": me.get("left"), "problem": self.status["problem"]}
+        mine = self.who and self.who["id"] == me["id"]
+        if t - self.told < TELL_S and note == getattr(self, "_said", None) or mine:
+            return      # while the hub counts as this computer's, its note still names the newest copy
+        old = self.store.note(me["id"]) or {}
+        keep = old.get("copy") if not (self.have and self.have["n"] >= self.who["n"]) else None      # until the new hub has sent its own
+        self.store.set_note(me["id"], {**note, "at": self.store.now(), "copy": keep})
+        if keep is None and old.get("copy"):
+            self.store.keep_only(me["id"], set())
+        self.told, self._said = t, note
+
+    # ---- taking over
+    def ask(self) -> None:
+        """He pressed "use it on this computer": ask the other one to finish and hand over. It looks every 20 seconds."""
+        with self.lock:
+            who, sha = self.store.owner()
+            me = role.load()
+            if who and who["id"] != me["id"]:
+                self.store.set_owner({**who, "want": {"id": me["id"], "name": me["name"]}}, sha)
+            self.asked = time.monotonic()
+        self.wake.set()
+
+    def take(self) -> bool:
+        me = role.load()
+        mine = self.who and self.who["id"] == me["id"]
+        # the hub was here last, and nobody else has started it since: the database in place is the newest there is
+        own = (mine or self.who and self.who.get("prev") == me["id"] and not (self.have and self.have["n"] >= self.who["n"])) and me.get("n") and not me.get("taking")
+        if not own and self.have is None:
+            self.status["say"] = "there is no copy here to start from"
+            self.anyway.clear()
+            return False
+        self.status.update(taking=True, say="starting the hub here")
+        frm = (self.who or {}).get("name")
+        try:
+            n = (self.who["n"] if self.who else 0) + 1
+            self.store.set_owner({"id": me["id"], "name": me["name"], "n": n, "prev": (self.who or {}).get("id")}, self.sha)
+            if not own and not mine:      # one more copy may have come in the meantime
+                last = (self.store.note(self.who["id"]) or {}).get("copy")
+                if last:
+                    try:
+                        self.fetch(self.who["id"], last)
+                    except Exception as e:  # noqa: BLE001 - the one that is here is whole, unless it was just being replaced
+                        log.warning("the very last copy was not fetched: %s", link.why(e))
+                        self.have = self._load()
+                        if self.have is None:
+                            raise
+        except Taken:
+            self.status.update(taking=False, say="the other computer was quicker")
+            return False
+        except Exception:
+            self.status["taking"] = False
+            raise
+        return self._start(n, frm, own)
+
+    def take_anyway(self) -> bool:
+        """GitHub can't be asked and he wants the hub here now. The link is put right as soon as GitHub answers (keeper)."""
+        me = role.load()
+        if self.have is None and not me.get("n"):
+            raise ValueError("There is no copy on this computer to start from")
+        own = not me.get("taking") and (self.have is None or (me.get("n") or 0) >= self.have["n"])
+        return self._start(me.get("n") or (self.have or {}).get("n") or 0, None, own, forced=True)
+
+    def _start(self, n: int, frm: str | None, own: bool, forced: bool = False) -> bool:
+        tickets, lost = 0, []
+        if not own:
+            role.save(taking=True, n=n)      # broken off from here on: the next look does all of it again
+            new = self.dir / "taking.db"
+            shutil.copyfile(self.dir / "standby.db", new)
+            copies.check(new)
+            tickets = copies.ready_tickets(new, frm or "the other computer")
+            lost = copies.put_extras((self.dir / "standby.extras").read_bytes())
+            shutil.copyfile(self.dir / "standby.db", self.dir / "sent.db")      # all this computer has is on GitHub already
+            copies.put_db(new)
+        (self.dir / "sent.json").unlink(missing_ok=True)        # its first copy goes out whole
+        role.save(n=n, holding=True, checked=False, taking=False, forced=forced, alive=time.time(), left=None, tickets=tickets, lost_keys=lost,
+                  **{"from": frm, "took": datetime.now(UTC).isoformat(timespec="seconds"), "made": (self.have or {}).get("made")})
+        log.warning("the hub starts here now, taken over from %s%s", frm or "the other computer", " without asking GitHub" if forced else "")
+        return True
+
+    def step(self) -> bool:
+        try:
+            go = self.look()
+            self.status["error"] = None
+            return go
+        except Exception as e:  # noqa: BLE001
+            self.status.update(error=link.why(e), say="GitHub can't be reached, so it isn't known whether the other computer has the hub")
+            self.silent = 0
+            log.warning("waiting: %s", link.why(e))
+            me = role.load()
+            if me.get("holding") and not me.get("checked") and not me.get("taking") and (me.get("forced") or time.monotonic() - self.born >= NET_S):
+                return True      # it had the hub when it stopped, and nothing says otherwise: a restart without internet
+            if self.anyway.is_set():
+                self.anyway.clear()
+                with self.lock:
+                    return self.take_anyway()
+            return False
+
+    def run(self, over: threading.Event, follow: Callable[[str], str | None] | None = None) -> bool:
+        """Until the hub starts here (True), or this program has to start again with a newer version (False)."""
+        while not over.is_set():
+            if self.step():
+                return True
+            c = (self.have or {}).get("commit")
+            if follow and c and c != link.running():
+                said = follow(c)
+                if said == "updated":
+                    return False
+                self.status["problem"] = said
+            self.wake.wait(LOOK_S)
+            self.wake.clear()
+        return False
+
+    def view(self) -> dict:
+        me = role.load()
+        who = self.who or {}
+        return {"waiting": True, "name": me["name"], "say": self.status["say"], "error": self.status["error"], "taking": self.status["taking"], "problem": self.status["problem"],
+                "hub": who.get("name"), "peer": me.get("peer"), "copy": (self.have or {}).get("made"),
+                "asked": self.asked is not None, "after": round(role.patience(me.get("peer")) / 60) + 1, "slow": bool(self.asked and time.monotonic() - self.asked > ASK_S), "left": me.get("left")}
+
+
+def hub_answers(peer: str) -> bool:
+    """The other hub itself, over the private link (only the PC can ask the Mac)."""
+    if not peer:
+        return False
+    import requests
+    try:
+        d = requests.get(f"{peer.rstrip('/')}/api/health", timeout=8).json()
+    except (requests.RequestException, ValueError):
+        return False
+    return d.get("app") == "trading-hub" and not d.get("waiting")

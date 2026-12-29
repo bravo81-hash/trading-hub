@@ -17,6 +17,7 @@ from typing import Any, Callable
 from trading_hub import config, ticket_claims, tickets
 from trading_hub.core import clock, db
 from trading_hub.core.tws import Place, let_go, places, port_mode, where
+from trading_hub.twin import role
 
 from . import orders
 
@@ -388,7 +389,7 @@ async def tick(ib, con, settings: dict, port: int | None = None, reload: Callabl
                 with contextlib.suppress(Exception):   # half-written file: `run` reports it on the next pass
                     settings = reload()
             tickets.expire(con, settings)
-        if not sure():
+        if not sure() or not role.holding():
             return n
         if not _claim(con, tid):
             continue
@@ -427,6 +428,10 @@ async def run(settings: dict | None = None, con=None, ib_factory: Callable[[], A
     loops, bad_settings, broke = 0, "", ""
     while max_loops is None or loops < max_loops:
         loops += 1
+        if not role.holding():      # N21: the other computer has the hub, and its staging process sends his orders now
+            if ib.isConnected():
+                await let_go(ib)
+            return "the hub moved to the other computer"
         if reload is not None:
             try:
                 settings, bad_settings = reload(), ""

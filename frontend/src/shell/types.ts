@@ -18,6 +18,8 @@ export type Shell = {
   paused?: string[];
   unconfirmed_closes?: { symbol: string; date: string; close: number; prev: number; change_pct: number }[];
   token: string;
+  /** One hub, two computers (30 Dec 2026): `warn` when the other one isn't getting his latest data. */
+  twin?: { on: boolean; name?: string; warn?: string | null; left?: { seen: boolean; on?: string } | null };
   /** 11 Dec 2026: the decision snapshot every tab reads. When its id moves, every panel reloads together. */
   snapshot?: { id: string; built: string; vol?: Record<string, unknown> } | null;
 };

@@ -15,6 +15,20 @@ Start-Process powershell.exe -WindowStyle Hidden -ArgumentList '-NoProfile', '-W
     '-File', "`"$(Join-Path $PSScriptRoot 'hub-launcher.ps1')`""
 
 $mac = Get-MacHub
+if (Test-Linked) {
+    # the hub runs on this PC or on the Mac: open it where it is. This PC's own program runs either way (it keeps the copy).
+    if (-not (Test-Hub)) {
+        if ($mac -and (Get-HubState $mac) -eq 'hub') { $py = Get-HubPython; if ($py) { Start-Module $py 'trading_hub serve' } }
+        elseif (-not (Start-Hub)) {
+            Add-Type -AssemblyName PresentationFramework
+            [System.Windows.MessageBox]::Show("Trading Hub didn't answer on port $Port after 90 s. See $root\data\hub.log.", 'Trading Hub') | Out-Null
+            exit 1
+        }
+    }
+    Start-Staging      # ends by itself while the Mac has the hub
+    Start-Process (Get-OpenPage $url $mac)
+    exit 0
+}
 if ($mac) {
     # the hub lives on the Mac: open it, and only when it doesn't answer offer the one on this PC
     $here = $url

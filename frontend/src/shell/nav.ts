@@ -140,6 +140,7 @@ export const AREAS: Area[] = [
       v("system/sources", "Data sources", "Every source, its date and its last error."),
       v("system/settings", "Settings", "Accounts, limits and what the hub does by itself."),
       v("system/phone", "Phone", "Pair the phone and read its notes."),
+      v("system/computers", "Computers", "Which computer runs the hub, how new the other one's copy is, and moving it over."),
       v("system/alerts", "Phone alerts", "When the hub may write to your phone, and about what."),
       v("system/sharing", "Sharing", "The e-mail report and the offline file."),
       v("system/guide", "Guide", "What each screen is for and the daily routine."),
@@ -195,6 +196,7 @@ export const KEYS: { key: string; at: string; label: string }[] = [
 
 // The names these pages had before 23 Dec 2026: he may still type them.
 const WAS: Record<string, string> = {
+  "system/computers": "mac pc sync twin copy backup switch move holiday away",
   "strategy/how": "playbooks study desk page html app visual lab video", "strategy/compare": "desk compare timing", "strategy/fit": "strategy map router", "strategy/out": "rejected lizard condor 111 112", "model/trade": "what if scenario compare payoff risk profile", "model/find": "optionstrat optimizer target price expect find a trade",
   "today/check": "session check verdict", "today/brief": "session brief desk heads-up", "today/trade": "session manage", "today/new": "session enter", "today/finish": "session wrap",
   "risk/graph": "risk & p&l", "risk/exposure": "beta weighted delta net long short futures spy protect insurance trigger", "stocks/trend": "six fund monthly rotation momentum diversifier etf treasuries gold commodities gemini", "risk/budget": "total risk all strategies together sizing heat", "stocks/falling": "bear short side put spread managed futures dbmf kmlm cta crash", "risk/today": "risk & p&l", "stocks/held": "held & rolls", "risk/manage": "held & rolls roll monitor strike expiry breakeven", "market/spy": "readiness size", "index/detail": "a14 f49 fly", "positions/recon": "positions reconciliation",

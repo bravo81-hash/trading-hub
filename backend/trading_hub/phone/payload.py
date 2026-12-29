@@ -99,7 +99,15 @@ def _hub(raw):
             "account": sh.get("account"), "accounts": sh.get("accounts") or [],
             "tws": "live" if tws.get("connected") and tws.get("mode") == "live" else
                    "paper" if tws.get("connected") else "offline",
-            "snapshot": slim((sh.get("snapshot") or {}).get("vol")), "staging": bool(sh.get("staging_enabled"))}
+            "snapshot": slim((sh.get("snapshot") or {}).get("vol")), "staging": bool(sh.get("staging_enabled")), "computer": _computer(sh.get("twin"))}
+
+
+def _computer(t) -> dict | None:
+    """Which of his two computers sent this (N21). None: he has one."""
+    if not isinstance(t, dict) or not t.get("on") or not t.get("name"):
+        return None
+    o = t.get("other") or {}
+    return {"name": t["name"], "other": o.get("name"), "other_on": o.get("on"), "behind": o.get("behind"), "warn": t.get("warn")}
 
 
 def _freshness(raw):

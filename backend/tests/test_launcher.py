@@ -220,3 +220,42 @@ def test_the_macs_button_says_so_when_the_hub_was_never_set_up(tmp_path):
     r = subprocess.run(["bash", str(LAUNCHER / "mac" / "open-hub.sh")], capture_output=True, text=True,
                        env={**os.environ, "HOME": str(tmp_path), "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"})
     assert r.returncode == 1 and "isn't set up" in (tmp_path / "said").read_text()
+
+
+# One hub, two computers (N21): what each computer answers decides which page opens. `$script:is` = {address: hub | waiting | none}
+TWO = """
+$backend = '%s'; $url = 'http://127.0.0.1:8800/'
+. '%s'
+$here = $url; $mac = 'https://mac.tail1.ts.net/'
+$script:is = @{}
+function Invoke-RestMethod { param($Uri, $TimeoutSec)
+    switch ($script:is[$Uri.Replace('api/health', '')]) { 'hub' { [pscustomobject]@{ ok = $true; app = 'trading-hub' } } 'waiting' { [pscustomobject]@{ ok = $true; app = 'trading-hub'; waiting = $true } }
+        'other' { [pscustomobject]@{ ok = $true; app = 'something else' } } default { throw 'no answer' } } }
+$out = @{ linked = (Test-Linked) }
+foreach ($c in 'hub none', 'waiting hub', 'waiting none', 'none hub', 'waiting waiting', 'none none', 'other hub') {
+    $h, $m = $c.Split(' '); $script:is = @{ $here = $h; $mac = $m }; $out[$c] = Get-OpenPage $here $mac }
+$script:is = @{ $here = 'hub' }; $out.alone = Get-OpenPage $here $null
+$out | ConvertTo-Json -Compress"""
+
+
+@pytest.mark.skipif(PWSH is None, reason="no PowerShell here")
+@pytest.mark.parametrize("linked", [True, False])
+def test_the_button_opens_the_hub_where_it_runs(tmp_path, linked):
+    (tmp_path / "backend").mkdir()
+    (tmp_path / "data").mkdir()
+    if linked:
+        (tmp_path / "data" / "twin.json").write_text("{}")
+    (tmp_path / "t.ps1").write_text(TWO % (tmp_path / "backend", LAUNCHER / "common.ps1"), encoding="utf-8")
+    r = subprocess.run([PWSH, "-NoProfile", "-NonInteractive", "-File", str(tmp_path / "t.ps1")], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0 and not r.stderr, r.stderr
+    here, mac = "http://127.0.0.1:8800/", "https://mac.tail1.ts.net/"
+    assert json.loads(r.stdout.strip().splitlines()[-1]) == {
+        "linked": linked, "hub none": f"{here}today", "waiting hub": f"{mac}today", "none hub": f"{mac}today", "other hub": f"{mac}today",
+        "waiting none": here, "waiting waiting": here, "none none": here, "alone": f"{here}today"}
+
+
+def test_the_linked_pc_keeps_its_own_program_running_and_nothing_else_changes():
+    """Without the link the launcher does what it did: a PC with the hub on the Mac starts nothing here."""
+    text = (LAUNCHER / "hub-launcher.ps1").read_text(encoding="utf-8")
+    assert "if (-not $mac -and -not $linked -and" in text and "if ($mac -and -not $linked -and" in text
+    assert "if ($linked -and ((Get-Date)" in text and "Start-Hub" not in text.split("elseif ($mac) { Start-Process $openUrl")[1].splitlines()[0]

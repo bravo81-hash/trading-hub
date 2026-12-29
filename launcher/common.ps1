@@ -42,6 +42,26 @@ function Test-Hub {
     try { (Invoke-WebRequest -UseBasicParsing "${url}api/health" -TimeoutSec 5).StatusCode -eq 200 } catch { $false }
 }
 
+function Test-Linked {
+    # One hub, two computers (30 Dec 2026): this PC and the Mac each keep a copy, and one of them has the hub.
+    Test-Path (Join-Path $backend '..\data\twin.json')
+}
+
+function Get-HubState([string]$at) {
+    # hub: it runs there. waiting: that computer keeps a copy and the other one has the hub. none: no answer.
+    try {
+        $h = Invoke-RestMethod "${at}api/health" -TimeoutSec 5
+        if ($h.app -ne 'trading-hub') { 'none' } elseif ($h.waiting) { 'waiting' } else { 'hub' }
+    } catch { 'none' }
+}
+
+function Get-OpenPage([string]$here, [string]$mac) {
+    # The page to open when the two are linked: the hub, wherever it runs. Nowhere yet: this PC's page, which says so and opens it by itself.
+    if ((Get-HubState $here) -eq 'hub') { return "${here}today" }
+    if ($mac -and (Get-HubState $mac) -eq 'hub') { return "${mac}today" }
+    return $here
+}
+
 function Get-HubPython {
     $venv = Join-Path $backend '.venv\Scripts\pythonw.exe'
     if (Test-Path $venv) { $venv } else { (Get-Command pythonw -ErrorAction SilentlyContinue).Source }

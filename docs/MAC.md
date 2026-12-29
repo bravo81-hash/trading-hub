@@ -64,6 +64,38 @@ Nothing on the PC changes until step 6.
 
 **Going back:** delete `launcher/mac-hub.txt` on the PC and close its port with `tailscale serve --tcp=17496 off`. On the Mac, `launcher/mac/uninstall.sh` stops the hub, closes its link and says what is still open. `tailscale serve status` must then be empty on both. The PC's own hub is still there, with its data from the day of the move. Two hubs never run on the same TWS: both use client IDs 50 and 77, and TWS refuses the second.
 
+## On either computer (N21)
+
+He asked on 30 Dec 2026 for the hub to work on the PC or the Mac, at home or away, with either one off. One of them runs the hub, the other waits with a copy. Until the two are linked, everything above stays as it is.
+
+**Linking them**, once, with both on, the same version on both and the hub running on the Mac:
+
+1. Mac: System → Computers → "Turn it on" (name: Mac). The first copy goes out within a minute.
+2. PC, in `backend`, hub and staging closed: `.venv\Scripts\python -m trading_hub twin join https://<mac>.<tailnet>.ts.net --name PC`. It fetches the key over the private link.
+3. PC: press the Trading Hub button. It opens the Mac's hub, and the PC's own program waits in the background.
+4. Try it outside market hours: "Move it to the PC", look, and move it back.
+
+What the PC held from before the link is kept in `data/left-behind`.
+
+| | What happens |
+|---|---|
+| Both on | The Mac runs the hub, the PC opens it and keeps a copy: what he typed within about 15 seconds, the rest within 5 minutes |
+| The Mac goes off | The PC takes over by itself after about 4 minutes. "Use it on the PC instead" on its page is faster while the Mac is still on |
+| The PC was off, the Mac goes off, then the PC comes on away from home | The PC fetches the Mac's last copy from GitHub and takes over by itself, within about a minute. It needs internet, not the Mac |
+| The PC has the hub and goes off, or loses its internet | The Mac takes over by itself after about half an hour, so a bad connection on the road does not take the hub away in the middle of a session. "Use it on the Mac instead" is quicker |
+| The Mac comes back | It fetches the newest copy and waits. "Move it to the Mac" gives it the hub |
+| No internet | The running hub keeps running. One that starts without internet tries for a minute first. The waiting one doesn't guess: "Start it here anyway" is his word that the other is off |
+| Staging | Runs beside the hub, on either computer. It ends within seconds when the hub moves, so two never send orders |
+
+**What can't be promised**
+
+- A sudden power cut or a lost connection: what was typed in the last moments may not have gone out. It stays on that computer in `data/left-behind`, and System → Computers names it when that computer is back. It is not merged by itself.
+- TWS removes staged orders that were not transmitted when the hub moves. A ticket on its way is marked failed, never sent again by itself.
+- Ideas need one new scan after a move (its files are 500 MB), and price bars are fetched again.
+- The Mac needs its password after a restart, and ONE's trade details come from the PC.
+
+**Undoing it:** first move the hub to the Mac. Close the PC's waiting program and delete `data/twin.json` there, then delete it on the Mac and run `launcher/mac/restart.sh hub`. The other way round the Mac would start a second hub by itself.
+
 ## Keeping it going
 
 - **The button:** `launcher/mac/button.sh --dock` makes "Trading Hub" in your own Applications folder and puts it in the Dock (`install.sh` makes it too, without the Dock). It opens the hub's page on the Mac, and starts the hub and staging first if they are off. What already runs is left alone, so staged orders stay in TWS. If the hub hangs, it offers to restart the hub alone.

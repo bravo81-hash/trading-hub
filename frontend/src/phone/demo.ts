@@ -93,7 +93,7 @@ function made(): J {
   const ratio = Array.from({ length: 125 }, (_, i) => [iso(new Date(now.getTime() - (125 - i) * 2 * 864e5)), 0.82 + 0.12 * Math.sin(i / 9) + rnd() * 0.04]);
   return {
     schema: 1, built: new Date(now.getTime() - 3 * 3600e3).toISOString(), missing: {},
-    hub: { session: "closed", tws: "live", accounts: names },
+    hub: { session: "closed", tws: "live", accounts: names, computer: { name: "Mac", other: "PC", other_on: true, behind: false, warn: null } },
     pnl: {
       session: days[days.length - 1], names, days: dayRows, weeks, months, calendar,
       accounts: names.map((n, i) => ({ alias: n, currency: "AUD", nav: acc[i], prior_nav: acc[i] - dayRows[dayRows.length - 1][n as "Main"], nav_change: dayRows[dayRows.length - 1][n as "Main"] })),
