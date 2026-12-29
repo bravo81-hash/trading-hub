@@ -66,6 +66,7 @@ Nothing on the PC changes until step 6.
 
 ## Keeping it going
 
+- **The button:** `launcher/mac/button.sh --dock` makes "Trading Hub" in your own Applications folder and puts it in the Dock (`install.sh` makes it too, without the Dock). It opens the hub's page on the Mac, and starts the hub and staging first if they are off. What already runs is left alone, so staged orders stay in TWS. If the hub hangs, it offers to restart the hub alone.
 - `git pull` and `launcher/mac/install.sh` bring it up to date. `launcher/mac/restart.sh hub` restarts the hub alone and leaves staged orders in TWS.
 - The hub starts when the Mac logs in: in System Settings, set the Mac to log in by itself and to start up after a power failure.
 - A device's Tailscale login runs out after some months, and the link then stops until he logs in again: on Tailscale's Machines page, "Disable key expiry" stops that. The price: a stolen computer keeps its place on the network until he removes it on that page. For the Mac, which has to run without him, that is worth it; leave the PC as it is.
