@@ -33,6 +33,7 @@ from trading_hub.api import stocks as stocks_api
 from trading_hub.api import strategies as strategies_api
 from trading_hub.api import story as story_api
 from trading_hub.api import system as system_api
+from trading_hub.api import twin as twin_api
 from trading_hub.core import clock, respcache, security
 from trading_hub.core.single_instance import InstanceLock
 from trading_hub.core.tws import TwsService, note_where, port_mode
@@ -44,12 +45,15 @@ from trading_hub.session import service as session_service
 from trading_hub.session.check import paused
 from trading_hub.stocks import held_closes
 from trading_hub.system import update
+from trading_hub.twin import keeper, role
 
 TABS = ["session", "positions", "risk", "market", "index", "stocks", "review"]
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    if not role.holding():      # N21: started some other way than `trading_hub serve`, which asks first
+        raise RuntimeError("the other computer has the hub: start this one with `python -m trading_hub serve`")
     st = state.get()
     security.allow_private(st.settings)
     lock = InstanceLock(config.root() / "data" / "trading_hub.lock").acquire()  # N4
@@ -75,6 +79,8 @@ async def lifespan(_: FastAPI):
                             on_fail=lambda why: st.fresh.failed("tws", why),
                             on_place=lambda p: note_where(st.con, p))
         st.tws.start()
+    if role.on():
+        keeper.start()      # N21: the copy for the other computer
     loop = asyncio.get_running_loop()
     cycles = [loop.create_task(positions_api.loop()), loop.create_task(risk_api.loop()),
               loop.create_task(live_api.loop()),  # C30: the prices that stream
@@ -92,6 +98,8 @@ async def lifespan(_: FastAPI):
     try:
         yield
     finally:
+        if keeper.current:
+            keeper.current.done.set()
         for task in cycles:
             task.cancel()
         if st.tws:
@@ -124,6 +132,7 @@ app.include_router(session_api.router)  # Session: guided last-hour workflow
 app.include_router(decision_api.router)  # 11 Dec: the one verdict every tab shows (snapshot.py)
 app.include_router(stage_api.router)  # C10 Stage (tickets only; orders are placed by the staging process)
 app.include_router(phone_api.router)  # 19 Dec: phone companion sync
+app.include_router(twin_api.router)  # 30 Dec 2026: one hub, two computers
 # Added first so it sits inside localhost_only: the host check runs before any kept answer is served.
 app.middleware("http")(respcache.middleware)
 
@@ -163,6 +172,8 @@ async def localhost_only(request: Request, call_next):
     """Refuse requests not addressed to localhost, or to the private link by him (DNS rebinding could otherwise read the token)."""
     if not security.request_ok(request):
         return JSONResponse({"detail": "host not allowed"}, status_code=403)
+    if request.method == "POST" and keeper.current and keeper.current.closing:      # it would not go along any more
+        return JSONResponse({"detail": "The hub is moving to the other computer: nothing was saved. Do it there in a moment.", "waiting": True}, status_code=503)
     resp = await call_next(request)
     if request.method == "GET" and request.url.path in DESK_PAGE_GETS and request.headers.get("origin") == "null":
         resp.headers["Access-Control-Allow-Origin"] = "null"
@@ -205,6 +216,7 @@ def shell() -> dict:
         "paused": list(paused(s)),   # strategy families you paused: the pages leave them out of new-trade screens
         "phone_notes": _phone_notes(),  # 19 Dec: open notes written on the phone companion
         "snapshot": _snapshot(st),   # 11 Dec: the decision snapshot's id; the page reloads every panel when it moves
+        "twin": keeper.view(),      # 30 Dec 2026: the other computer, and whether it gets his latest data
         "token": security.TOKEN,
     }
 

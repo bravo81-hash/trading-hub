@@ -1,0 +1,432 @@
+"""One hub, two computers (N21, 30 Dec 2026): a Mac and a PC, each with a folder of its own, and a stand-in for GitHub that
+behaves like the real one where it matters (a write based on an old version is refused, times are the server's)."""
+import base64
+import json
+import re
+import sqlite3
+import time
+from email.utils import formatdate
+
+import pytest
+import yaml
+
+import trading_hub.app  # noqa: F401  every table of the hub
+from trading_hub import config, tickets
+from trading_hub.core import db
+from trading_hub.phone import crypt, github
+from trading_hub.phone.github import GitHubError
+from trading_hub.twin import copies, keeper, link, role, store, waiter
+
+
+class Answer:
+    def __init__(self, code, body=None, raw=b"", at=0.0):
+        self.status_code, self._body, self.content, self.text = code, body, raw, json.dumps(body)
+        self.headers = {"Date": formatdate(at, usegmt=True)}
+
+    def json(self):
+        return self._body
+
+
+class GitHub:
+    """One private repository."""
+
+    def __init__(self):
+        self.t, self.down, self.private, self.n = 1_798_000_000.0, False, True, 0
+        self.file, self.sha, self.rel, self.assets, self.up = None, None, {}, {}, []
+        self.headers = {}
+
+    def id(self):
+        self.n += 1
+        return self.n
+
+    def request(self, method, url, timeout=None, json=None, params=None, data=None, headers=None):      # noqa: A002
+        if self.down:
+            raise ConnectionError("no internet")
+        p = re.sub(r"^https://\w+\.github\.com/repos/me/sync", "", url).split("?")[0]
+        ok = lambda body=None, code=200, raw=b"": Answer(code, body, raw, self.t)      # noqa: E731
+        if p == "":
+            return ok({"private": self.private, "default_branch": "main"})
+        if p.startswith("/git/ref"):
+            return ok({})
+        if p == "/contents/hub-owner.json":
+            if method == "GET":
+                return ok({"content": self.file, "sha": self.sha}) if self.file else ok(code=404)
+            if (json.get("sha") or None) != self.sha:
+                return ok({"message": "does not match"}, 409)
+            self.file, self.sha = json["content"], f"s{self.id()}"
+            return ok({"content": {"sha": self.sha}})
+        if m := re.fullmatch(r"/releases/tags/(.+)", p):
+            r = next((r for r in self.rel.values() if r["tag_name"] == m[1]), None)
+            return ok(r) if r else ok(code=404)
+        if p == "/releases" and method == "POST":
+            r = {"id": self.id(), "tag_name": json["tag_name"], "body": ""}
+            self.rel[r["id"]] = r
+            return ok(r, 201)
+        if p == "/releases":
+            return ok(list(self.rel.values()))
+        if m := re.fullmatch(r"/releases/(\d+)", p):
+            self.rel[int(m[1])]["body"] = json["body"]
+            return ok({})
+        if m := re.fullmatch(r"/releases/(\d+)/assets", p):
+            if method == "POST":
+                assert url.startswith("https://uploads.")
+                assert not any(a["name"] == params["name"] and a["r"] == int(m[1]) for a in self.assets.values())
+                a = {"id": self.id(), "name": params["name"], "r": int(m[1]), "raw": data}
+                self.assets[a["id"]] = a
+                self.up.append((a["name"], len(data)))
+                return ok({}, 201)
+            return ok([{"id": a["id"], "name": a["name"]} for a in self.assets.values() if a["r"] == int(m[1])])
+        if m := re.fullmatch(r"/releases/assets/(\d+)", p):
+            if method == "DELETE":
+                del self.assets[int(m[1])]
+                return ok(code=204)
+            return ok(raw=self.assets[int(m[1])]["raw"])
+        raise AssertionError(f"{method} {p}")
+
+
+class Pair:
+    def __init__(self, tmp, mp):
+        self.tmp, self.mp, self.hub = tmp, mp, GitHub()
+        mp.setattr(store, "Repo", lambda repo, token, session=None: github.Repo("me/sync", "tok", self.hub))
+        mp.setattr(link, "running", lambda: "a" * 40)
+        for n in ("mac", "pc"):
+            (tmp / n / "data").mkdir(parents=True)
+
+    def at(self, who):
+        self.mp.setenv("TRADING_HUB_ROOT", str(self.tmp / who))
+        return self.tmp / who
+
+    def con(self, who):
+        self.at(who)
+        return db.open_db(db.db_path())
+
+    def keeper(self, who):
+        self.at(who)
+        k = keeper.Keeper(link.store(), lambda: None, sleep=lambda s: None)
+        role.save(checked=False)
+        return k
+
+    def waiter(self, who, alive=lambda p: False):
+        self.at(who)
+        return waiter.Waiter(link.store(), alive=alive, sleep=lambda s: None)
+
+    def step(self, x, who, seconds=0):
+        self.at(who)
+        self.hub.t += seconds
+        for a in ("_at",):
+            if hasattr(x, a):
+                x._at = {k: -1e9 for k in x._at}
+        return x.step()
+
+
+@pytest.fixture
+def two(tmp_path, monkeypatch):
+    p = Pair(tmp_path, monkeypatch)
+    mac = p.at("mac")
+    (mac / "settings.local.yaml").write_text(yaml.safe_dump({
+        "phone": {"repo": "me/sync"}, "accounts": {"MGN": "U1", "SMSF": "U2"}, "risk": {"limit": 7},
+        "app": {"port": 8800, "private_names": ["mac.x.ts.net"], "private_users": ["me@x"]},
+        "tws": {"places": [{"name": "Mac", "host": "127.0.0.1", "port": 7496}], "live_lines": 40}, "positions": {"one_dirs": ["/Users/me/Downloads"]}}))
+    (mac / "settings.ui.yaml").write_text(yaml.safe_dump({"index": {"watch_f49": False}}))
+    crypt.secret_set("phone_github", "tok")
+    crypt.secret_set("flex_token", "new-flex")
+    con = p.con("mac")
+    con.execute("CREATE TABLE IF NOT EXISTS big (a TEXT)")
+    con.executemany("INSERT INTO big VALUES (?)", [(f"{i} " * 40,) for i in range(4000)])
+    con.commit()
+    con.close()
+    (mac / "data" / "one-reports").mkdir()
+    (mac / "data" / "one-reports" / "30 Dec ONESummaryReport.csv").write_text("TradeId")
+    (mac / "data" / "stocks" / "cache" / "tws").mkdir(parents=True)
+    (mac / "data" / "stocks" / "cache" / "tws" / "SPY.csv").write_text("bars")
+    (mac / "data" / "stocks" / "last_ideas.pkl").write_bytes(b"x")
+    d = link.turn_on("Mac")
+    key = link.handout()
+    pc = p.at("pc")
+    (pc / "settings.local.yaml").write_text(yaml.safe_dump({"accounts": {"MGN": "U1"}, "app": {"port": 8811}, "tws": {"port": 7496},
+                                                           "positions": {"one_dirs": ["C:\\Users\\me\\Downloads"]}, "old": 1}))
+    crypt.secret_set("flex_token", "dead-flex")
+    crypt.secret_set("phone_github", key["token"])
+    crypt.secret_set("twin_key", key["key"])
+    con = p.con("pc")
+    con.execute("CREATE TABLE before (a)")
+    con.execute("INSERT INTO before VALUES (1)")
+    con.commit()
+    con.close()
+    role.save(id="pc", name="PC", repo="me/sync", n=0, holding=False, checked=False, peer="https://mac.x.ts.net/")
+    assert d["holding"]
+    return p
+
+
+def say(p, who, text):
+    con = p.con(who)
+    con.execute("INSERT OR REPLACE INTO journal_notes VALUES ('t1', ?, 'now')", (text,))
+    con.commit()
+    con.close()
+
+
+def said(p, who):
+    con = p.con(who)
+    r = con.execute("SELECT note FROM journal_notes").fetchone()
+    con.close()
+    return r and r[0]
+
+
+def ticket(p, who, status, tid=None):
+    con = p.con(who)
+    cur = con.execute("INSERT INTO stage_tickets (id, created, source, account, symbol, name, quantity, combos, status, confirmed) VALUES (?, '2026-12-30T15:00:00-05:00',"
+                      " 'index', 'MGN', 'SPX', 'x', 1, '[{\"name\": \"a\", \"legs\": []}]', ?, '2026-12-30T15:01:00-05:00')", (tid, status))
+    con.commit()
+    con.close()
+    return cur.lastrowid
+
+
+def test_the_mac_goes_off_and_the_pc_has_everything(two):
+    k, w = two.keeper("mac"), two.waiter("pc")
+    say(two, "mac", "roll it on Friday")
+    tid = ticket(two, "mac", "confirmed")
+    assert two.step(k, "mac") == "keep"
+    assert not two.step(w, "pc") and w.have["seq"] == 1
+    first = sum(n for _, n in two.hub.up)
+    say(two, "mac", "no, roll it today")
+    two.step(k, "mac", 20)
+    assert [n.split("-")[0] for n, _ in two.hub.up] == ["base", "extras", "pages"]       # only what changed
+    assert two.hub.up[-1][1] < first / 3
+    assert not two.step(w, "pc", 20) and w.have["seq"] == 2
+    # the PC joined with a database of its own: kept, never thrown away
+    assert not (two.at("pc") / "data" / "left-behind" / "looking.db").exists() and len(list((two.at("pc") / "data" / "left-behind").glob("hub-*.db"))) == 1
+    # the Mac is cut off
+    assert not two.step(w, "pc", 150)
+    assert not two.step(w, "pc", 20)      # silent once
+    assert two.step(w, "pc", 20) and role.holding() and role.may_start_staging()
+    assert said(two, "pc") == "no, roll it today"
+    con = two.con("pc")
+    t = tickets.get(con, tid)
+    assert t["status"] == "failed" and "look in TWS" in t["result"]["messages"][0]      # never sent twice
+    con.close()
+    assert ticket(two, "pc", "new") > tid + 100      # an order in TWS is known by this number
+    s = yaml.safe_load((two.at("pc") / "settings.local.yaml").read_text())
+    assert s["risk"] == {"limit": 7} and s["accounts"] == {"MGN": "U1", "SMSF": "U2"} and "old" not in s
+    assert s["app"] == {"port": 8811} and s["tws"] == {"port": 7496, "live_lines": 40} and s["positions"]["one_dirs"] == ["C:\\Users\\me\\Downloads"]
+    assert yaml.safe_load((two.at("pc") / "settings.ui.yaml").read_text()) == {"index": {"watch_f49": False}}
+    assert crypt.secret_get("flex_token") == "new-flex"
+    assert (two.at("pc") / "data" / "one-reports" / "30 Dec ONESummaryReport.csv").exists() and not (two.at("pc") / "data" / "stocks").exists()
+
+
+def off(two):
+    """The PC took over from a Mac that went dark."""
+    k, w = two.keeper("mac"), two.waiter("pc")
+    two.step(k, "mac")
+    two.step(w, "pc")
+    two.step(w, "pc", 200)
+    assert two.step(w, "pc", 20)
+    return k, two.keeper("pc")
+
+
+def test_the_mac_comes_back_and_waits_and_what_it_never_sent_is_kept(two):
+    k, w = two.keeper("mac"), two.waiter("pc")
+    two.step(k, "mac")
+    two.step(w, "pc")
+    say(two, "mac", "typed in the last second")
+    two.step(w, "pc", 200)
+    assert two.step(w, "pc", 20)
+    kp = two.keeper("pc")
+    say(two, "pc", "typed on the PC")
+    two.step(kp, "pc")
+    two.at("mac")
+    role.save(alive=time.time() - 600)
+    assert role.holding() and not role.may_start_staging()      # after the power cut its own note still says so, and staging waits
+    m = two.waiter("mac")
+    assert not two.step(m, "mac") and not role.holding()
+    left = role.load()["left"]
+    assert left["his"] == {"journal": 1}
+    kept = sqlite3.connect(two.at("mac") / "data" / "left-behind" / left["file"])
+    assert kept.execute("SELECT note FROM journal_notes").fetchone()[0] == "typed in the last second"
+    kept.close()
+    two.step(m, "mac", 400)
+    two.step(kp, "pc")
+    two.step(kp, "pc")
+    v = kp.view()
+    assert v["left"]["on"] == "Mac" and v["other"]["on"] and v["other"]["have"] and v["warn"] is None
+    # the PC goes off: the Mac takes it back with what was typed there
+    two.step(m, "mac", 200)
+    assert two.step(m, "mac", 20) and said(two, "mac") == "typed on the PC"
+    s = yaml.safe_load((two.at("mac") / "settings.local.yaml").read_text())
+    assert s["app"]["private_names"] == ["mac.x.ts.net"] and s["app"]["port"] == 8800 and s["tws"]["places"] and s["positions"]["one_dirs"] == ["/Users/me/Downloads"]
+
+
+def test_a_mac_that_only_lost_its_internet_stops_when_it_is_back(two):
+    k, kp = off(two)
+    two.step(kp, "pc")
+    assert two.step(k, "mac") == "lost" and k.closing
+    two.at("mac")
+    assert not role.holding()
+    two.at("pc")
+    assert role.holding()
+
+
+def test_he_moves_it_himself_and_nothing_is_left(two):
+    k, w = two.keeper("mac"), two.waiter("pc")
+    two.step(k, "mac")
+    two.step(w, "pc")
+    say(two, "mac", "just now")
+    two.at("pc")
+    w.ask()
+    assert two.step(k, "mac") == "given" and k.closing and not role.holding()
+    m = two.waiter("mac")
+    assert not two.step(m, "mac")           # started again: it waits
+    assert two.step(w, "pc") and said(two, "pc") == "just now"
+    assert not two.step(m, "mac") and "left" not in role.load()
+
+
+def test_nobody_comes_for_a_hub_that_was_handed_over(two):
+    k, w = two.keeper("mac"), two.waiter("pc")
+    two.step(k, "mac")
+    two.step(w, "pc")
+    w.ask()
+    say(two, "mac", "still here")
+    two.step(k, "mac")
+    m = two.waiter("mac")
+    two.step(m, "mac")
+    two.step(m, "mac", 200)
+    assert two.step(m, "mac", 20) and said(two, "mac") == "still here"
+
+
+def test_the_last_copy_fails_and_the_hub_stays(two):
+    k, w = two.keeper("mac"), two.waiter("pc")
+    two.step(k, "mac")
+    two.step(w, "pc")
+    w.ask()
+    say(two, "mac", "x")
+    two.mp.setattr(k.store, "put", lambda *a: (_ for _ in ()).throw(GitHubError("HTTP 500")))
+    assert two.step(k, "mac") == "keep" and role.holding() and not k.closing and "stays here" in k.status["error"]
+    assert "want" not in k.store.owner()[0]
+
+
+def test_github_away_never_stops_the_hub_and_never_starts_a_second(two):
+    k, w = two.keeper("mac"), two.waiter("pc")
+    two.step(k, "mac")
+    two.step(w, "pc")
+    two.hub.down = True
+    assert two.step(k, "mac") == "keep" and role.holding() and k.status["error"]
+    for _ in range(5):
+        assert not two.step(w, "pc", 500)
+    m = two.waiter("mac")                      # a restart without internet: it had the hub
+    assert two.step(m, "mac")
+    two.at("pc")
+    w.anyway.set()                             # his own word
+    assert two.step(w, "pc") and role.load()["forced"]
+    kp = two.keeper("pc")
+    two.hub.down = False
+    assert two.step(kp, "pc") == "keep" and not role.load()["forced"]
+    assert two.step(k, "mac") == "lost"
+
+
+def test_a_hub_that_still_answers_is_not_taken_over(two):
+    k, w = two.keeper("mac"), two.waiter("pc", alive=lambda p: p == "https://mac.x.ts.net/")
+    two.step(k, "mac")
+    two.step(w, "pc")
+    for _ in range(4):
+        assert not two.step(w, "pc", 300)
+    assert "still answers" in w.status["say"]
+
+
+def test_both_reach_for_it_and_one_gets_it(two):
+    k, w = two.keeper("mac"), two.waiter("pc")
+    two.step(k, "mac")
+    two.step(w, "pc")
+    two.step(w, "pc", 200)
+    who, sha = k.store.owner()
+    real = w.store.set_owner
+
+    def late(d, s):
+        k.store.set_owner({**who, "n": who["n"]}, sha)        # the Mac was first
+        w.store.set_owner = real
+        return real(d, s)
+    w.store.set_owner = late
+    assert not two.step(w, "pc", 20) and not role.holding()
+
+
+def test_broken_off_while_taking_over_it_is_done_again(two, monkeypatch):
+    k, w = two.keeper("mac"), two.waiter("pc")
+    say(two, "mac", "whole")
+    two.step(k, "mac")
+    two.step(w, "pc")
+    two.step(w, "pc", 200)
+    real = copies.put_db
+    monkeypatch.setattr(copies, "put_db", lambda p: (_ for _ in ()).throw(OSError("power")))
+    assert not two.step(w, "pc", 20) and not role.holding() and role.load()["taking"]
+    monkeypatch.setattr(copies, "put_db", real)
+    w = two.waiter("pc")        # it starts again: GitHub says the hub is here, the database isn't yet
+    two.step(w, "pc")
+    w.first = (w.first[0], w.first[1] - 500)
+    two.step(w, "pc")
+    assert two.step(w, "pc") and said(two, "pc") == "whole"
+
+
+def test_a_restart_goes_on_from_the_last_copy(two):
+    k = two.keeper("mac")
+    two.step(k, "mac")
+    n = len(two.hub.up)
+    k = two.keeper("mac")
+    two.step(k, "mac")
+    assert k.copy and len(two.hub.up) == n
+    say(two, "mac", "x")
+    two.step(k, "mac")
+    say(two, "mac", "y")
+    two.step(k, "mac")
+    say(two, "mac", "z")
+    two.step(k, "mac")
+    assert {a["name"].split("-")[0] for a in two.hub.assets.values()} == {"base", "extras", "pages"} and len(two.hub.assets) == 4     # this copy and the one before
+
+
+def test_nothing_on_github_can_be_read_or_swapped(two):
+    k = two.keeper("mac")
+    two.step(k, "mac")
+    everything = b"".join(a["raw"] for a in two.hub.assets.values()) + base64.b64decode(two.hub.file) + b"".join(r["body"].encode() for r in two.hub.rel.values())
+    assert b"new-flex" not in everything and b"SQLite" not in everything and b"Mac" not in base64.b64decode(two.hub.file)
+    names = {a["name"]: a for a in two.hub.assets.values()}
+    base, extras = (next(a for n, a in names.items() if n.startswith(x)) for x in ("base", "extras"))
+    base["raw"] = extras["raw"]
+    w = two.waiter("pc")
+    assert not two.step(w, "pc") and w.have is None and "damaged" in w.status["error"]
+
+
+def test_a_public_repository_is_refused(tmp_path, monkeypatch):
+    p = Pair(tmp_path, monkeypatch)
+    p.hub.private = False
+    p.at("mac")
+    (tmp_path / "mac" / "settings.local.yaml").write_text(yaml.safe_dump({"phone": {"repo": "me/sync"}}))
+    crypt.secret_set("phone_github", "tok")
+    with pytest.raises(GitHubError, match="not private"):
+        link.turn_on("Mac")
+    assert not role.on() and role.holding() and role.may_start_staging()       # one computer, as always
+
+
+def test_every_table_of_his_is_there(two):
+    con = two.con("mac")
+    there = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    for t, skip in copies.HIS.items():
+        assert t in there and set(skip) <= {r[1] for r in con.execute(f"PRAGMA table_info({t})")}, t
+    con.close()
+
+
+@pytest.mark.parametrize("a, b", [(b"", b"x" * 9000), (b"a" * 9000, b"a" * 4096 + b"b" * 5000), (b"a" * 20000, b"a" * 5000), (b"q" * 8192, b"q" * 8192)])
+def test_pages(a, b):
+    assert copies.add_pages(a, copies.pack_pages(b, copies.changed(a, b))) == b
+
+
+def test_the_copy_can_only_write_where_it_belongs(tmp_path, monkeypatch):
+    import io
+    import tarfile
+    import zlib
+    monkeypatch.setenv("TRADING_HUB_ROOT", str(tmp_path))
+    for bad in ("../x", "backend/x.py", "data/twin.json", "data/../launcher/x", "data/trading_hub.db"):
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w") as tar:
+            info = tarfile.TarInfo(bad)
+            info.size = 1
+            tar.addfile(info, io.BytesIO(b"x"))
+        with pytest.raises(ValueError, match="doesn't belong"):
+            copies.put_extras(zlib.compress(buf.getvalue()))
+    assert config.root() == tmp_path and not (tmp_path / "data").exists()

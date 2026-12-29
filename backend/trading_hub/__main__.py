@@ -9,6 +9,7 @@
   check-update [--pull] how far behind upstream; --pull fast-forwards (N8)
   scan [PV flags]       Stocks scan (G11/G14): --mode auto/tws/free, --lists, --ticker, --account, --no-r2000 ...
   move out|in FILE      take the whole hub to another computer in one encrypted file (docs/MAC.md)
+  twin on|join|status   one hub, two computers: who has it, and the copy the other one keeps (docs/MAC.md)
   cutover [--report]    X: compare with TWS Matcher and log it; --report says if a full week matched
   analysis ...          the offline diagnostics (B7, B8): same as python -m trading_hub.analysis
 """
@@ -53,10 +54,16 @@ def main(argv: list[str] | None = None) -> int:
     x.add_argument("--report", action="store_true")
     sub.add_parser("scan", help="Stocks scan; see python -m trading_hub scan --help")
     sub.add_parser("analysis", help="see python -m trading_hub analysis --help")
+    t = sub.add_parser("twin", help="one hub, two computers: on (where the hub runs), join ADDRESS (the other one), status")
+    t.add_argument("what", choices=["on", "join", "status"])
+    t.add_argument("address", nargs="?")
+    t.add_argument("--name", help="what this computer is called on the pages, for example Mac")
     m = sub.add_parser("move", help="take the whole hub to another computer in one encrypted file")
     m.add_argument("way", choices=["out", "in"])
     m.add_argument("file")
     a = ap.parse_args(argv)
+    if a.cmd == "twin":
+        return _twin(a)
     if a.cmd == "move":      # before anything opens the database here
         return _move(a.way, Path(a.file))
 
@@ -72,9 +79,8 @@ def main(argv: list[str] | None = None) -> int:
             log.parent.mkdir(parents=True, exist_ok=True)
             log_file = str(log)
             sys.stdout = sys.stderr = open(log.with_name("hub-console.log"), "w", encoding="utf-8", buffering=1)  # noqa: SIM115
-        uvicorn.run("trading_hub.app:app", host="127.0.0.1", port=int((config.load_settings().get("app") or {}).get("port", 8800)),
-                    log_config=log_config(log_file))
-        return 0
+        from trading_hub.twin import serve
+        return serve.run(int((config.load_settings().get("app") or {}).get("port", 8800)), log_config(log_file))
     st = state.get()
     if a.cmd == "update":
         from trading_hub.system import update
@@ -131,6 +137,24 @@ def main(argv: list[str] | None = None) -> int:
         _print(res)
         return 0 if res.get("ok") else 1
     return 2
+
+
+def _twin(a) -> int:
+    from trading_hub.twin import link, role
+    try:
+        if a.what == "on":
+            d = link.turn_on(a.name)
+        elif a.what == "join":
+            if not a.address:
+                raise ValueError("Give the address of the running hub: twin join https://....ts.net")
+            d = link.join(a.address, a.name)
+        else:
+            d = role.load() or {"linked": False}
+        _print({k: d[k] for k in ("name", "repo", "n", "holding", "linked") if k in d})
+        return 0
+    except Exception as e:  # noqa: BLE001 - one line, not a page of code
+        print(link.why(e), file=sys.stderr)
+        return 2
 
 
 def _move(way: str, path: Path) -> int:

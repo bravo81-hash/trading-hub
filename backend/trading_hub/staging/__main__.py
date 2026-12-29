@@ -12,6 +12,8 @@ from trading_hub import config
 from trading_hub.core import logsetup
 from trading_hub.core.single_instance import AlreadyRunning, InstanceLock
 
+from trading_hub.twin import role
+
 from .runner import run
 
 
@@ -32,6 +34,9 @@ def _log_setup() -> None:
 
 
 def main() -> int:
+    if not role.may_start_staging():      # N21: before the log and the lock, because macOS asks again every minute
+        print("The hub isn't running on this computer, so staging doesn't either.", file=sys.stderr)
+        return 2
     try:
         lock = InstanceLock(config.root() / "data" / "staging.lock").acquire()  # noqa: F841  held until exit
     except AlreadyRunning:
