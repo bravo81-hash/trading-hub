@@ -105,7 +105,7 @@ export function Brief() {
           sub={acctLim && risk ? `${acctLim.label} · ${risk.what} · ${risk.lim != null ? `limit ${pct(risk.lim)}` : "limit not set"}` : undefined}
           meter={risk && risk.val != null && risk.lim ? { fill: Math.min(risk.val / risk.lim, 1), tone: acctLim.over ? "r" : "a", limit: 1 } : undefined}
           onClick={() => go("risk", "limits")} />
-        <Tile label="Today's P&L" info="NAV change since the prior close (Book › P&L); IBKR's own daily figure underneath."
+        <Tile label={today?.old ? `P&L of ${day(today.session)}` : "Today's P&L"} info="NAV change since the prior close (Book › P&L); IBKR's own daily figure underneath."
           value={pnl(pnlNow)} why={W(pnlR, "no NAV capture today yet")} valueClass={signClass(pnlNow)}
           sub={ibkrDay != null ? `NAV change · IBKR ${pnl(ibkrDay)}` : "NAV change"} onClick={() => go("risk", "today")} />
         <Tile label="Market +1% / Θ" info={GREEKS_NOTE}

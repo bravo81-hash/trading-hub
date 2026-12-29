@@ -18,6 +18,7 @@ from trading_hub.core import db
 
 log = logging.getLogger(__name__)
 NAMES = ("positions", "risk", "pnl_today")      # their keys in state.extras
+AHEAD = timedelta(minutes=5)     # a reading further ahead than this is from a wrong clock
 SHAPE = 1       # raise it when one of these results changes shape: an older reading is then left alone, not misread
 
 db.migration("kept_readings:1", """
@@ -40,7 +41,10 @@ def _keep(st, name: str, value: dict) -> None:
     try:
         row = (name, value["captured_at"], SHAPE, _accounts(st), json.dumps(value, default=str))
         with st.lock, st.con:
-            st.con.execute("INSERT OR REPLACE INTO kept_readings(name, at, shape, accounts, body) VALUES (?,?,?,?,?)", row)
+            # an older one never takes the place of a newer one, unless that one can't be used anyway (its clock was wrong, or it was read for other accounts)
+            st.con.execute("INSERT INTO kept_readings(name, at, shape, accounts, body) VALUES (?,?,?,?,?) ON CONFLICT(name) DO UPDATE SET at=excluded.at, shape=excluded.shape, "
+                           "accounts=excluded.accounts, body=excluded.body WHERE excluded.at >= at OR at > ? OR shape != excluded.shape OR accounts != excluded.accounts",
+                           (*row, (datetime.now(UTC) + AHEAD).isoformat()))
     except Exception:  # noqa: BLE001  the reading itself is in use already
         log.exception("the %s reading was not kept", name)
 
@@ -53,7 +57,7 @@ def _load(st, name: str) -> dict | None:
     try:
         with st.lock:
             row = st.con.execute("SELECT at, body FROM kept_readings WHERE name=? AND shape=? AND accounts=?", (name, SHAPE, _accounts(st))).fetchone()
-        if not row or datetime.fromisoformat(row[0]) > datetime.now(UTC) + timedelta(minutes=5):      # from a wrong clock: it would never grow old
+        if not row or datetime.fromisoformat(row[0]) > datetime.now(UTC) + AHEAD:      # from a wrong clock: it would never grow old
             return None
         got: Any = json.loads(row[1])
         return got if isinstance(got, dict) else None

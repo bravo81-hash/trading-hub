@@ -2,7 +2,7 @@
 import asyncio
 import json
 import shutil
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace as NS
 
 import pytest
@@ -11,7 +11,7 @@ import test_risk as tr
 from fastapi.testclient import TestClient
 
 from trading_hub import kept_readings, state
-from trading_hub.api import positions, risk
+from trading_hub.api import positions, risk, risk_trades
 from trading_hub.app import app
 from trading_hub.core import clock
 from trading_hub.phone import alerts
@@ -76,7 +76,7 @@ def read(monkeypatch):
 
 def trades():
     with TestClient(app, base_url="http://localhost:8800") as c:
-        got = {p: c.get(p).json() for p in ("/api/manage", "/api/plan", "/api/exits", "/api/risk/trades", "/api/story/open", "/api/positions", "/api/risk")}
+        got = {p: c.get(p).json() for p in ("/api/manage", "/api/plan", "/api/exits", "/api/risk/trades", "/api/story/open", "/api/positions", "/api/risk", "/api/risk/plans")}
     return got
 
 
@@ -124,7 +124,9 @@ def test_the_first_reading_after_the_start_is_still_due(root, monkeypatch):
     assert update.next_auto(st, AT) > AT
 
 
-def test_a_thin_reading_never_replaces_the_kept_one(root, monkeypatch):
+@pytest.mark.parametrize("gone", ["spot", "mid"])
+def test_a_thin_reading_never_replaces_the_kept_one(root, monkeypatch, gone):
+    """Without the underlyings' prices, and with those but without the options' own (review of PR 196)."""
     st = read(monkeypatch)
     kept = lambda: st.con.execute("SELECT at, body FROM kept_readings WHERE name='risk'").fetchone()[:]  # noqa: E731
     before = kept()
@@ -133,7 +135,7 @@ def test_a_thin_reading_never_replaces_the_kept_one(root, monkeypatch):
         res = json.loads(before[1])
         res["captured_at"] = "2026-08-20T19:00:00+00:00"
         for m in res["_feed"]["marks"]:
-            m["spot"] = None
+            m[gone] = None
         return res
     monkeypatch.setattr(risk.service, "run_cycle", thin)
     monkeypatch.setattr(risk, "_busy", asyncio.Lock())
@@ -184,3 +186,45 @@ def test_the_journal_opens_before_any_index_history_is_stored():
     from trading_hub.review import journal
     got = journal._context({"open": datetime(2026, 8, 18, 5, 43), "close": None, "underlying": "SPX"}, lambda s: pd.Series(dtype=float))
     assert got["vix"] is None
+
+
+def test_an_older_reading_never_replaces_a_newer_one(root):
+    st = state.get()
+    at = lambda: st.con.execute("SELECT at FROM kept_readings WHERE name='risk'").fetchone()[0]  # noqa: E731
+    keep = lambda when, **k: asyncio.run(kept_readings.keep(st, "risk", {"captured_at": when, **k}))  # noqa: E731
+    keep("2026-08-20T18:05:00+00:00")
+    keep("2026-08-20T18:00:00+00:00")
+    assert at() == "2026-08-20T18:05:00+00:00"
+    st.settings["accounts"] = {"OTHER": "U1111111"}       # read for other accounts: the newer one is of no use any more
+    keep("2026-08-20T18:01:00+00:00")
+    assert at() == "2026-08-20T18:01:00+00:00"
+    st.con.execute("UPDATE kept_readings SET at='2999-01-01T00:00:00+00:00'")       # a wrong clock never blocks the next reading
+    keep("2026-08-20T18:02:00+00:00")
+    assert at() == "2026-08-20T18:02:00+00:00"
+
+
+@pytest.mark.parametrize("later, label", [(3, None), (6, "Check P&L"), (40, "Expired")])
+def test_no_target_or_stop_is_called_on_an_old_reading(root, monkeypatch, later, label):
+    """The trades still show, but a book of last week says so instead of telling him to close at a price of then."""
+    read(monkeypatch)
+    state.reset()
+    real = clock.now_et
+    monkeypatch.setattr(clock, "now_et", lambda now=None: real(now or AT + timedelta(days=later)))
+    monkeypatch.setattr(risk_trades, "_now", lambda data=None: AT + timedelta(days=later))
+    got = trades()
+    [t], [p] = got["/api/manage"]["trades"], got["/api/risk/plans"]["plans"]
+    if label is None:
+        assert "price of Thu" not in json.dumps(got) and not t["expired"]
+        return
+    assert t["do"]["label"] == label and p["plan"]["label"] == label
+    assert p["unquoted"] and "price of Thu 20 Aug" in p["unquoted"][0]
+    assert t["expired"] == (label == "Expired")
+
+
+def test_an_earlier_sessions_pnl_is_not_called_todays(root, monkeypatch):
+    from trading_hub.api import pnl
+    t = {"session": "2026-08-20", "in_session": True, "accounts": {}}
+    assert pnl._today(t) == t and pnl._today(None) is None
+    real = clock.now_et
+    monkeypatch.setattr(clock, "now_et", lambda now=None: real(now or AT + timedelta(days=1)))
+    assert pnl._today(t) == {**t, "old": True, "in_session": False}

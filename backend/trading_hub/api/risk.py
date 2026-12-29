@@ -42,6 +42,12 @@ def _few(res: dict) -> str | None:
     return f"TWS sent the price behind only {have} of {n} options" if n and have < 0.5 * n else None
 
 
+def _bare(res: dict) -> bool:
+    """Most options came without a price of their own: the same half as `inputs.sparse`, asked of the reading itself, so it also counts with no ONE report."""
+    marks = ((res or {}).get("_feed") or {}).get("marks") or []
+    return sum(m.get("mid") is None for m in marks) * 2 > len(marks)
+
+
 def _best(old: dict | None, new: dict) -> dict:
     """{share, at} of the fullest reading in use over the last KEEP_MIN minutes: what the next one is held against. Against the last one alone, a feed that
     dies bit by bit (30 prices, 16, 8, 4) passed every time (BUG-190)."""
@@ -177,7 +183,8 @@ async def check_now() -> dict:
         st.fresh.failed("ibkr_risk", few)
     else:
         st.fresh.ok("ibkr_risk")
-        await kept_readings.keep(st, "risk", res)       # a thin one never takes the place of the last good one
+        if not _bare(res):
+            await kept_readings.keep(st, "risk", res)       # a thin one never takes the place of the last good one
     await _fills(st, res)
     try:  # C3 views: ONE's trades priced with these marks
         data = await _book(st, res, clock.now_et())
