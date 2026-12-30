@@ -1,7 +1,10 @@
 // Book → P&L → Calendar: a month of days, green or red by size, and what one day was made of (B11, an idea from Optioneer).
 // The sums are in ui/pnlcal.ts, shared with the phone. Read-only.
 import { ReactNode, useEffect, useMemo, useState } from "react";
-import { Banner, SubTabs, Tile } from "../../ui/components";
+import { Bars } from "../../desk/bookBits";
+import { monthMoved } from "../../desk/logLogic";
+import { Chart } from "../../ui/Chart";
+import { Banner, ITabs, SubTabs, Tile } from "../../ui/components";
 import { day, money, pct, pnl, pnl0, signClass } from "../../ui/fmt";
 import { Cal, Cell, cellOf, fullColour, lastDay, mixed, monthKeys, monthOf, moved, says, strength } from "../../ui/pnlcal";
 
@@ -9,7 +12,7 @@ const MO = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct"
 const name = (k: string) => `${MO[+k.slice(5, 7) - 1]} ${k.slice(0, 4)}`;
 const DASH = "—";
 
-export function PnlCalendar({ c, accounts, bar }: { c: Cal; accounts: string[]; bar: (unit: ReactNode) => ReactNode }) {
+export function PnlCalendar({ c, accounts, bar, nav }: { c: Cal; accounts: string[]; /** Given in the new layout: what the month came from and the account value stand beside the day. */ nav?: Record<string, { d: string; v: number }[]>; bar: (unit: ReactNode) => ReactNode }) {
   const keys = useMemo(() => monthKeys(c), [c]);
   const [key, setKey] = useState(keys[keys.length - 1]);
   const [sel, setSel] = useState<string | null>(null);
@@ -21,6 +24,7 @@ export function PnlCalendar({ c, accounts, bar }: { c: Cal; accounts: string[]; 
   useEffect(() => setSel(null), [key]);
   const at = sel ?? lastDay(m), i = keys.indexOf(key);
   const show = (p: number | null, q: number | null) => (unit === "$" ? pnl0(p) : pct(q, true, 2)) ?? DASH;
+  const [side, setSide] = useState<"day" | "month">("month"), [low, setLow] = useState<"value" | "year">("value"), from = useMemo(() => (nav ? monthMoved(c, accounts, key) : null), [nav, c, accts, key]);   // eslint-disable-line react-hooks/exhaustive-deps
   const units = <SubTabs<"$" | "%"> value={unit} onChange={setUnit} items={[{ id: "$", label: "$" }, { id: "%", label: "% of net value" }]} />;
 
   if (mixed(c, accounts)) return <div className="fit pcal"><div className="panel pc-m">{bar(units)}<Banner tone="n" title="These accounts are in different currencies">They can't be added up. Pick one account at the top of the page.</Banner></div></div>;
@@ -42,7 +46,7 @@ export function PnlCalendar({ c, accounts, bar }: { c: Cal; accounts: string[]; 
         <div className="pc-g" role="grid" aria-label={`Daily P&L, ${name(key)}`} style={{ gridTemplateRows: `auto repeat(${m.weeks.length}, minmax(0, 1fr))` }}>
           {["Mon", "Tue", "Wed", "Thu", "Fri", "Week"].map((x) => <span key={x} className="pc-w">{x}</span>)}
           {m.weeks.map((w, j) => [
-            ...w.cells.map((x) => <DayCell key={x.d} x={x} full={full} text={show(x.p, x.pct)} on={x.d === at} today={x.d === c.today} pick={() => setSel(x.d)} />),
+            ...w.cells.map((x) => <DayCell key={x.d} x={x} full={full} text={show(x.p, x.pct)} on={x.d === at} today={x.d === c.today} pick={() => { setSel(x.d); setSide("day"); }} />),
             <div key={`w${j}`} className="pc-s"><b className={`num ${signClass(w.p)}`}>{w.p == null ? "" : show(w.p, w.pct)}{w.partial && w.p != null ? "*" : ""}</b></div>,
           ])}
         </div>
@@ -54,8 +58,13 @@ export function PnlCalendar({ c, accounts, bar }: { c: Cal; accounts: string[]; 
           <Tile label="Best day" value={pnl0(m.best?.p)} why="no up day" valueClass="up" sub={m.best ? day(m.best.d) : undefined} />
           <Tile label="Worst day" value={pnl0(m.worst?.p)} why="no down day" valueClass="dn" sub={m.worst ? day(m.worst.d) : undefined} />
         </div>
-        <DayPanel c={c} accounts={accounts} d={at} />
-        <Year ms={year} at={key} pick={setKey} />
+        {!nav ? <><DayPanel c={c} accounts={accounts} d={at} /><Year ms={year} at={key} pick={setKey} /></> : <>
+          {side === "day" ? <DayPanel c={c} accounts={accounts} d={at} back={() => setSide("month")} /> : (
+            <div className="panel pc-d"><div className="ph"><h3>Where {name(key).slice(0, 3)} came from</h3>{at && <button className="link" onClick={() => setSide("day")}>One day</button>}</div>
+              <Bars both rowH={25} rows={(from?.rows ?? []).map((r) => ({ id: r.s, name: r.s, v: r.p }))} empty="Which tickers moved it was not kept for this month." />
+              {!!from?.of && from.days < from.of && <p className="warnc">Known for {from.days} of its {from.of} days.</p>}</div>)}
+          <div className="panel pc-v"><ITabs items={[{ id: "value", label: "Account value" }, { id: "year", label: "Month by month" }]} value={low} onChange={setLow} />
+            {low === "year" ? <Year ms={year} at={key} pick={setKey} bare /> : <Worth nav={nav} accounts={accounts} c={c} />}</div></>}
       </div>
     </div>
   );
@@ -75,7 +84,17 @@ function DayCell({ x, full, text, on, today, pick }: { x: Cell; full: number; te
   );
 }
 
-function DayPanel({ c, accounts, d }: { c: Cal; accounts: string[]; d: string | null }) {
+/** Each account's net value over a year, one line each in its own money, and how far it is under its high. Deposits move it. */
+function Worth({ nav, accounts, c }: { nav: Record<string, { d: string; v: number }[]>; accounts: string[]; c: Cal }) {
+  const lines = accounts.map((a) => ({ a, p: (nav[a] ?? []).slice(-252) })).filter((x) => x.p.length > 1);
+  if (!lines.length) return <p className="muted">No net value history yet.</p>;
+  const k = (v: number) => (Math.abs(v) >= 1000 ? `${Math.round(v / 1000)}k` : String(v));
+  return <><Chart style={{ flex: "1 1 0", height: "auto", minHeight: 0 }} option={{ animation: false, grid: { left: 42, right: 10, top: lines.length > 1 ? 20 : 8, bottom: 20 }, legend: { show: lines.length > 1, top: 0, right: 0, itemWidth: 14, itemHeight: 6 }, tooltip: { trigger: "axis", valueFormatter: (v) => money(Number(v)) ?? "" }, xAxis: { type: "time", axisLabel: { hideOverlap: true } }, yAxis: { type: "value", scale: true, splitNumber: 3, axisLabel: { formatter: k } },
+    series: lines.map((x) => ({ name: x.a, type: "line" as const, showSymbol: false, data: x.p.map((p) => [p.d, p.v]) })) }} />
+    <p className="muted">{lines.map((x) => { const top = Math.max(...x.p.map((p) => p.v)), now = x.p[x.p.length - 1].v; return `${lines.length > 1 ? `${x.a} ` : ""}${now >= 0.9995 * top ? "at its high" : `${pct(100 * (1 - now / top), false, 1)} under its high`}${c.currency[x.a] ? `, ${c.currency[x.a]}` : ""}`; }).join(" · ")}. Deposits move it too.</p></>;
+}
+
+function DayPanel({ c, accounts, d, back }: { c: Cal; accounts: string[]; d: string | null; back?: () => void }) {
   if (!d) return <div className="panel pc-d"><span className="muted">No day with a figure this month.</span></div>;
   const byDay = new Map(c.days.map((x) => [x.d, x])), rec = byDay.get(d), x = cellOf(c, accounts, d, byDay);
   const mv = moved(rec, accounts, x.p, 6), top = Math.max(1, ...(mv?.rows ?? []).map((r) => Math.abs(r.p ?? 0)), Math.abs(mv?.rest ?? 0));
@@ -87,7 +106,7 @@ function DayPanel({ c, accounts, d }: { c: Cal; accounts: string[]; d: string | 
   );
   return (
     <div className="panel pc-d">
-      <div className="ph"><h3>{day(d, true)}{d === c.live ? " · so far" : ""}</h3><b className={`num pc-tot ${signClass(x.p)}`}>{pnl(x.p) ?? DASH}{x.pct != null && <small> {pct(x.pct, true, 2)}</small>}</b></div>
+      <div className="ph"><h3>{day(d, true)}{d === c.live ? " · so far" : ""}{back && <button className="link" style={{ fontWeight: 400, marginLeft: 10 }} onClick={back}>Whole month</button>}</h3><b className={`num pc-tot ${signClass(x.p)}`}>{pnl(x.p) ?? DASH}{x.pct != null && <small> {pct(x.pct, true, 2)}</small>}</b></div>
       {x.state !== "day" && <p className="muted">{x.state === "future" ? "Still to come." : `${says(x)}.`}</p>}
       {x.since && <p className="warnc">Covers every session after {day(x.since)}: the ones in between were not captured.</p>}
       {x.two && <p className="warnc">From IBKR's statement to the hub's own reading: the two can differ, so this day is only about right until the statement covers it.</p>}
@@ -101,10 +120,10 @@ function DayPanel({ c, accounts, d }: { c: Cal; accounts: string[]; d: string | 
   );
 }
 
-function Year({ ms, at, pick }: { ms: ReturnType<typeof monthOf>[]; at: string; pick: (k: string) => void }) {
+function Year({ ms, at, pick, bare }: { bare?: boolean; ms: ReturnType<typeof monthOf>[]; at: string; pick: (k: string) => void }) {
   const top = Math.max(1, ...ms.map((m) => Math.abs(m.p ?? 0)));
   return (
-    <div className="panel pc-y"><h4>Month by month</h4><div>
+    <div className={bare ? "pc-y" : "panel pc-y"}>{!bare && <h4>Month by month</h4>}<div>
       {ms.map((m) => (
         <button key={m.key} className={m.key === at ? "on" : ""} onClick={() => pick(m.key)} title={`${name(m.key)}: ${pnl0(m.p) ?? "no figure"}${m.pct != null ? ` (${pct(m.pct, true, 2)})` : ""}`}>
           <i>{m.p != null && <u className={m.p >= 0 ? "g" : "r"} style={{ height: `${(50 * Math.abs(m.p)) / top}%`, [m.p >= 0 ? "bottom" : "top"]: "50%" }} />}</i><span>{MO[+m.key.slice(5, 7) - 1]}</span>

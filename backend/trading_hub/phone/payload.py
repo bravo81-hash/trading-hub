@@ -20,7 +20,7 @@ PATHS = ["shell", "freshness", "pnl", "risk", "risk/trades", "risk/together/all"
          "session/check", "desk/heads", "market/regime", "market/term", "market/smile?symbol=SPX", "market/smile?symbol=RUT", "market/readiness", "market/expected",
          "index/pick", "stocks/held-plans", "stocks/bounce?live=false", "stocks/falling", "stocks/trend-funds", "stocks/ideas", "review/journal", "review/scoreboard", "alerts/tradingview",
          "market/breadth", "market/cross-asset", "market/sectors", "market/watchlist", "market/ohlcv?symbol=AMEX:SPY&count=340", "stocks/macro", "strategies", "review/evidence", "stocks/leaders",
-         "plan", "plan/odds", "story/open", "ahead", "exits", "own-alerts", "risk/stress", "risk/stress/past", "risk/exposure", "risk/outcomes", "risk/outcomes?span=month", "risk/hedges", "story/closing", "risk/limits", "stage/after"]
+         "plan", "plan/odds", "story/open", "ahead", "exits", "own-alerts", "risk/stress", "risk/stress/past", "risk/exposure", "risk/outcomes", "risk/outcomes?span=month", "risk/hedges", "story/closing", "risk/limits", "stage/after", "positions"]
 SLOW = {"review/journal", "review/scoreboard", "stocks/ideas", "market/term", "market/smile?symbol=SPX", "market/smile?symbol=RUT", "market/expected", "market/breadth",
         "market/cross-asset", "market/sectors", "market/watchlist", "market/ohlcv?symbol=AMEX:SPY&count=340", "stocks/macro", "strategies", "review/evidence"}  # rebuilt hourly
 # Views the hub only has while TWS feeds it; service.keep_last holds their last good reading over a restart.
@@ -616,6 +616,28 @@ def _closing(raw):
     return {**pick(x, "status", "why"), "n": len(rows), "trades": [pick(r, "key", "name", "ticker", "account", "strategy", "to", "pnl", "max", "approx", "kept", "days", "used", "stay", "stay_approx", "expired") for r in rows[:150]]}
 
 
+def _log(raw):
+    """What the new layout's Log needs beside the closed trades (C36): the newest 150 with their lessons, the tests that said no, and what ONE and IBKR
+    disagree about. In the hub's own shape, so desk/logLogic.ts makes the same rows on the phone as on the PC."""
+    j, r = ok(raw, "review/journal"), ok(raw, "positions").get("result") or {}
+    jr, recon = j.get("journal") or {}, r.get("recon")
+    closed = sorted((t for t in jr.get("trades") or [] if isinstance(t, dict) and t.get("close")), key=lambda t: str(t["close"]), reverse=True)[:150]
+    have = {t.get("key") for t in closed}
+    book = [b for b in jr.get("book") or [] if have & set(b.get("keys") or [b.get("key")])]
+    dec = {b.get("decision") for b in book}
+    one = None
+    if recon:
+        one = {"accounts": {a: [pick(f, "label", "status", "ibkr_qty", "one_qty", "ibkr_px", "one_px", "actionable", "acknowledged", "expected") for f in fs if f.get("actionable")]
+                            for a, fs in (recon.get("accounts") or {}).items()},
+               "unsettled_trades": [pick(t, "account", "ibkr_account", "trade_id", "trade_name", "pnl_settled") for t in recon.get("unsettled_trades") or []],
+               "ghost_trades": [pick(t, "account", "ibkr_account", "trade_id", "trade_name") for t in recon.get("ghost_trades") or []]}
+    return {"journal": {"trades": [pick(t, "key", "name", "ticker", "close", "exit_us", "dit", "pnl") for t in closed], "book": [pick(b, "key", "keys", "acct", "decision", "followed") for b in book],
+                        "manual": {"journal_reviews": [pick(x, "decision", "lesson", "cause") for x in (jr.get("manual") or {}).get("journal_reviews") or [] if x.get("decision") in dec]}},
+            "due": {"due": [pick(x, "decision", "why") for x in (j.get("due") or {}).get("due") or []]},
+            "not_used": [pick(x, "name", "result", "label", "number", "why", "say") for x in ok(raw, "strategies").get("not_used") or []],
+            "recon": one, "read": r.get("captured_at"), "one_at": (r.get("one") or {}).get("modified_at"), "one_error": r.get("one_error")}
+
+
 def _falling(raw):
     """The falling-market tools (stocks/falling.py), to look at only."""
     x = ok(raw, "stocks/falling")
@@ -655,7 +677,7 @@ def _greeks(raw):
     return {"views": [{**pick(v, "id", "left"), "now": pick(v.get("now"), "delta", "theta", "vega"), "names": v.get("names") or []} for v in x.get("views") or []]} if x.get("status") == "ok" else None
 
 
-SECTIONS = {"greeks": _greeks, "together": _together, "own_alerts": _own_alerts, "outcomes": _outcomes, "hedges": _hedges, "closing": _closing, "stress": _stress, "exposure": _exposure, "limits": _limits, "hub": _hub, "freshness": _freshness, "pnl": _pnl, "risk": _risk, "book": _book, "capital": _capital,
+SECTIONS = {"greeks": _greeks, "together": _together, "own_alerts": _own_alerts, "outcomes": _outcomes, "hedges": _hedges, "closing": _closing, "log": _log, "stress": _stress, "exposure": _exposure, "limits": _limits, "hub": _hub, "freshness": _freshness, "pnl": _pnl, "risk": _risk, "book": _book, "capital": _capital,
             "decision": _decision, "session": _session, "heads": _heads, "market": _market, "wall": _wall, "index": _index,
             "stocks": _stocks, "review": _review, "alerts": _alerts, "breadth": _breadth, "cross": _cross,
             "strategies": _strategies, "leaders": _leaders, "evidence": _evidence, "dips": _dips, "falling": _falling, "fund_trend": _fund_trend}
@@ -663,7 +685,7 @@ SECTIONS = {"greeks": _greeks, "together": _together, "own_alerts": _own_alerts,
 
 def shape(raw: dict, inbox: list[dict] | None = None) -> dict:
     # the last gate, whatever happened before it: a view that says demo goes out as missing, with that reason
-    raw = {k: {"missing": DEMO if k in TWS_FED else DEMO_RUN} if is_demo(v) else v for k, v in raw.items()}
+    raw = {k: {"missing": DEMO if k in TWS_FED or k == "positions" else DEMO_RUN} if is_demo(v) else v for k, v in raw.items()}
     out: dict = {"schema": SCHEMA, "built": datetime.now(UTC).isoformat(timespec="seconds"),
                  "built_et": clock.now_et().isoformat(timespec="minutes"),
                  "missing": {**{k: v["missing"] for k, v in raw.items() if gone(v)}, **(raw.get("_lost") or {})}}

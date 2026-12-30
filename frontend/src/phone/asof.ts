@@ -25,7 +25,7 @@ const VIEW_NAME: Record<string, string> = {
   "risk/book?days=7": "the 7-day what-if", "stocks/held-plans": "held stocks", plan: "whole plans", "plan/odds": "chance of target", "story/open": "trade stories", ahead: "ideas", exits: "orders in TWS", "risk/exposure": "your exposure", "risk/outcomes": "likely results", "risk/hedges": "the hedge finder", "risk/stress": "the stress test", "risk/stress/past": "past market days",
   "risk/limits": "limits", "stage/after": "what the book makes", decision: "the verdict", "session/check": "the checks",
   "desk/heads": "events", "index/pick": "Index candidates", "stocks/ideas": "stock ideas", "stocks/falling": "the falling-market tools", "stocks/trend-funds": "the fund trend", "stocks/bounce?live=false": "the index dips", "market/regime": "the market regime", "market/term": "the VIX curve", "market/smile?symbol=SPX": "SPX volatility by strike", "market/smile?symbol=RUT": "RUT volatility by strike",
-  "market/breadth": "breadth", "market/cross-asset": "bonds and gold", "market/sectors": "the sectors", "market/watchlist": "your watchlist", "market/expected": "expected moves", strategies: "the strategies", "stocks/leaders": "the Leaders list", "review/journal": "the journal",
+  "market/breadth": "breadth", "market/cross-asset": "bonds and gold", "market/sectors": "the sectors", "market/watchlist": "your watchlist", "market/expected": "expected moves", strategies: "the strategies", "stocks/leaders": "the Leaders list", "review/journal": "the journal", positions: "ONE against IBKR",
 };
 
 /** What this page can't show, in words, with the hub's own reason: "Missing: open trades, exit plans (the hub is showing its

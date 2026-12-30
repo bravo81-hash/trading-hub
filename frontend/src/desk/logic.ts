@@ -11,7 +11,7 @@ export const PLACES: { id: Place; label: string; key: string; say: string; at: s
   { id: "book", label: "Book", key: "b", say: "What you hold: risk, limits and what-ifs.", at: "risk/book" },
   { id: "find", label: "Find", key: "i", say: "What you could trade.", at: "ideas" },
   { id: "market", label: "Market", key: "m", say: "The market behind it.", at: "market/spy" },
-  { id: "log", label: "Log", key: "v", say: "What worked: results, lessons, tests and the ONE check.", at: "review" },
+  { id: "log", label: "Log", key: "v", say: "What worked: results, lessons, tests and the ONE check.", at: "risk/history" },
 ];
 
 /** The place an address lights up. Every address of the first layout keeps working: only the frame around it differs. */

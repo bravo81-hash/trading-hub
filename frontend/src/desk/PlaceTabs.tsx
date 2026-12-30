@@ -13,7 +13,7 @@ export function PlaceTabs({ name, pages, at, v, hide, onGo }: { name: string; pa
       <div className="dk-tabs" role="tablist">{pages.map((p) => <button key={p.id} role="tab" aria-selected={p === cur.page} className={p === cur.page ? "on" : ""} title={p.say} onClick={() => onGo(p.at)}>{p.label}</button>)}</div>
       {back && <button className="nav-back" onClick={() => onGo(back.at)} title={`Back to what you were doing: ${back.label}`}>← Back to <b>{back.label}</b></button>}
       <span id={SLOT} className="nav-slot" />
-      <div className="bk-more"><span>{cur.more ? "" : "Details:"}</span>{cur.more && !own && <button onClick={() => onGo(cur.page.at)}>← {cur.page.label}</button>}
+      <div className="bk-more"><span>{cur.more ? "" : "Details:"}</span>{cur.more && !own && <button title={`Back to ${cur.page.label}`} aria-label={`Back to ${cur.page.label}`} onClick={() => onGo(cur.page.at)}>←<i> {cur.page.label}</i></button>}
         {own && <button className={cur.more ? "" : "on"} onClick={() => onGo(cur.page.at)}>Manage</button>}
         {cur.page.more.filter((m) => !hide?.has(m.at)).map((m) => <button key={m.at} className={m.at === cur.more ? "on" : ""} onClick={() => onGo(m.at)}>{m.label}<Badge n={counts[m.at]} /></button>)}</div>
     </nav>
