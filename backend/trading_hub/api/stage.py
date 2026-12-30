@@ -380,6 +380,41 @@ def _impact(st, body: dict, prices: dict) -> dict | None:
         return None
 
 
+@router.get("/after")
+def get_after() -> dict:
+    """C31: the book now and when every order that waits on Stage or in TWS fills, per account: a 5% day, a crash, the money tied up, what 1% and a day are worth."""
+    from trading_hub.api.risk_trades import _betas, _now
+    from trading_hub.risk import after
+    st = state.get()
+    book = inputs.current(st)
+    if not book:
+        return {"status": "missing", "why": "the hub has no prices of your trades yet"}
+    now = _now(book)
+    navs, read, rows = limits.navs_usd(book.get("margins")), (st.extras.get("positions") or {}).get("captured_at"), []
+    for acct in sorted(set(navs) | {t["account"] for t in book["trades"]}):
+        with st.lock:
+            on = [(r, tickets.get(st.con, r["id"])) for r in tickets.others(st.con, st.settings, acct, read)]
+        free = budget.rows(book)[1]
+        for r, t in on:
+            first = t["combos"][0]["legs"][0]
+            share = r["legs"][0]["left"] / abs(first["qty"]) if r["legs"] else 0.0       # lots still to fill
+            row = {"id": t["id"], "name": t["name"], "account": acct, "lots": share, "ticket": None, "usd": None, "why": None}
+            rows.append(row)
+            if t["hedge"]:
+                row["why"] = "futures and shares are not in this sum"
+                continue
+            try:
+                spot = _spot(st, book, t["symbol"])
+                row["ticket"] = badday.of_ticket(t, [q.get("mid") for q in (t.get("prices") or {}).get("legs") or []], spot, now)
+                if not t["closing"] and not t["rolling"]:
+                    m = impact.margin_of(row["ticket"], acct, t["symbol"], spot, free.get((acct, t["symbol"]), 0.0), "open")["usd"]
+                    row["usd"] = None if m is None else m * share
+            except (KeyError, TypeError, ValueError):
+                row["why"] = "its legs can't be read"
+    move = limits.Limits(st.con, st.lock, st.settings).current()["move"]
+    return after.build(inputs.everything(book), book.get("margins"), now, _betas(st, book), book.get("smiles"), move, rows)
+
+
 @router.post("/hedge", dependencies=[Depends(security.require_token)])
 async def post_hedge(body: dict = Body(...)) -> dict:
     """A hedge he picked, made ready for a ticket: {source, symbol, side} for a future or shares, {source, symbol, legs} for options. Reads

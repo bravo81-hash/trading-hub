@@ -307,8 +307,9 @@ def board(t: dict, chain: dict | None, stand: dict, status: str | None, events: 
             "cells": [c for c in cells if c["strike"] in alive], "picks": chosen, "advice": advise(kind, stand, status, chosen)}
 
 
-def graphs(t: dict, chain: dict | None, k: float | None, e: str | None, now: datetime) -> dict:
-    """{before, after}: the trade as it is and after the roll, drawn over the same prices, wide enough for both."""
+def graphs(t: dict, chain: dict | None, k: float | None, e: str | None, now: datetime, days: float = 0, dv: float = 0.0) -> dict:
+    """{before, after}: the trade as it is and after the roll, drawn over the same prices, wide enough for both. `days`, `dv`: the two sliders of the desk
+    (days from now, points of 30-day volatility)."""
     p, new = reprice(t, chain), None
     if chain and k is not None and e:
         kind = kind_of(t)
@@ -318,4 +319,4 @@ def graphs(t: dict, chain: dict | None, k: float | None, e: str | None, now: dat
             new = after({**p, "legs": legs}, *sw, chain)
     both = [x for x in (M.prep(y, now) for y in (p, new) if y) if x["priced"]]
     over = G.frame(both, now) if both else None
-    return {"before": G.trade_graph(p, now, rng=None, over=over, follow=True), "after": G.trade_graph(new, now, rng=None, over=over, follow=True) if new else None}
+    return {"before": G.trade_graph(p, now, days, dv, rng=None, over=over, term=True, follow=True), "after": G.trade_graph(new, now, days, dv, rng=None, over=over, term=True, follow=True) if new else None}

@@ -83,7 +83,8 @@ const BUTTONS = 36;   // pixels of the plot's right end that the zoom buttons co
 export function axes(option: J, w: Win, height: number, room?: Room): J {
   const y = fitY(linesOf(option), w, Math.min(6, Math.max(2, Math.floor((height - 40) / 40))));
   const gap = (w[1] - w[0]) / 8, digits = gap >= 1 ? 0 : gap >= 0.1 ? 1 : 2;      // 100, 101, 102, and once closer 100.0, 100.5
-  const label = (v: number) => v.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const plain = (v: number) => v.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const label = list(option.xAxis)[0].unit === "%" ? (v: number) => `${v > 1e-9 ? "+" : v < -1e-9 ? "−" : ""}${plain(Math.abs(v))}%` : plain;      // along the bottom: how far the market moves, in % (C31)
   const hidden = (v: number, words: string) => room?.home != null && (Math.abs(v - room.home) * room.px) / (w[1] - w[0]) < 3.5 * words.length + 24;
   const top = (x: J, a: number, b: number) => (room && x.position === "top" ? { axisLabel: { formatter: (v: number) => (((b - v) * room.px) / (b - a) < (room.moved ? 3 : 1) * BUTTONS ? "" : x.axisLabel.formatter(v)) } } : {});
   const all = (axis: J, first: J, lo: number, hi: number) => (Array.isArray(axis) ? [first, ...axis.slice(1).map((x) => ({ min: x.conv(lo), max: x.conv(hi), ...top(x, x.conv(lo), x.conv(hi)) }))] : first);

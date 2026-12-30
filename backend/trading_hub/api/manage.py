@@ -187,12 +187,13 @@ def get_one(tid: str, live: bool = False) -> dict:
 
 
 @router.get("/{tid}/graph")
-def get_graph(tid: str, strike: float | None = None, expiry: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"), live: bool = False) -> dict:
-    """{before, after}: five lines from today to expiry each; `after` once a strike and an expiry are picked. `live`: on the prices streaming now (C30)."""
+def get_graph(tid: str, strike: float | None = None, expiry: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"), live: bool = False,
+              days: float = Query(0, ge=0, le=400), dv: float = Query(0, ge=-30, le=60)) -> dict:
+    """{before, after}: five lines from today to expiry each; `after` once a strike and an expiry are picked. `live`: on the prices streaming now (C30). `days`, `dv`: the sliders beside it (C31), in days and points of volatility."""
     st = state.get()
     data = _data(st)
     t = _moving(st, data, tid) if live else _find(data, tid)
-    return SV.jsonable(roll.graphs(t, None if _is_index(t) else _chain(st, t), strike, expiry, _now(data)))
+    return SV.jsonable(roll.graphs(t, None if _is_index(t) else _chain(st, t), strike, expiry, _now(data), days, dv / 100))
 
 
 def _iv(t: dict) -> float:

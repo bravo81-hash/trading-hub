@@ -132,7 +132,7 @@ function Work({ r: book, warn }: { r: J; warn: ReactNode }) {
 }
 
 /** Whether a closing order for this trade already waits in TWS (C17), so it isn't typed twice. */
-function Waiting({ id, tick }: { id: string; tick: number }) {
+export function Waiting({ id, tick }: { id: string; tick: number }) {
   const { tickets } = useToday();
   const g = useGet("/api/exits", tick), d = g.data as Exits | null, t = d?.status === "ok" ? d.trades.find((x) => x.id === id) : null;
   if (!d || !t) return g.err ? <div className="td-wait"><Missing why={g.err} /> Orders in TWS unknown</div> : null;

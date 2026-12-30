@@ -103,13 +103,15 @@ function FlagLink({ id, onNote, flagged }: { id: string; onNote: P["onNote"]; fl
 }
 
 const NONE = new Set<string>();
+/** In the new layout Market is a place of its own, so Find leaves it out. */
+export const FIND = ["index", "stocks", "dips", "leaders", "strategies"] as const;
 export const IDEAS = ["index", "stocks", "dips", "leaders", "market", "strategies"] as const;
 
-export function Ideas(p: P) {
-  const [s, set] = useSub("ideas", IDEAS);
+export function Ideas(p: P & { find?: boolean }) {
+  const [s, set] = useSub("ideas", p.find ? FIND : IDEAS);
   return (
     <div className="screen">
-      <Pills value={s} on={set} options={[{ id: "index", label: "Index" }, { id: "stocks", label: "Stocks", n: obj(p.d.stocks?.idea_counts).Take }, { id: "dips", label: "Dips", n: todo(p.d, NONE).filter((x) => x.kind === "dip").length }, { id: "leaders", label: "Leaders" }, { id: "market", label: "Market" }, { id: "strategies", label: "Strategies" }]} />
+      <Pills value={s} on={set} options={[{ id: "index", label: "Index" }, { id: "stocks", label: "Stocks", n: obj(p.d.stocks?.idea_counts).Take }, { id: "dips", label: "Dips", n: todo(p.d, NONE).filter((x) => x.kind === "dip").length }, { id: "leaders", label: "Leaders" }, { id: "market" as const, label: "Market" }, { id: "strategies", label: "Strategies" }].filter((o) => !p.find || o.id !== "market") as { id: (typeof FIND)[number]; label: string; n?: number }[]} />
       {s === "index" && <Index {...p} />}
       {s === "stocks" && <Stocks {...p} />}
       {s === "dips" && <Dips d={p.d} wide={p.wide} />}
