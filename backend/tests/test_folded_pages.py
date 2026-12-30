@@ -622,3 +622,16 @@ def test_a_trade_graph_carries_the_class_a_close_needs(client, demo_book):
     """A weekly (SPXW) must close as a weekly: Close on Stage sends each leg's own class."""
     rows = client.get("/api/risk/trades").json()["trades"]
     assert rows and all(re.fullmatch(r"SPXW?|RUTW?", lg["root"]) for r in rows for lg in r["trade"]["legs"])
+
+
+def test_a_script_of_an_older_version_is_not_there(client, monkeypatch, tmp_path):
+    """BUG-220: a page left open over an update must not get the main page in place of its script."""
+    from trading_hub import app as A  # noqa: N812
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "index.html").write_text("<p>hub")
+    (tmp_path / "assets" / "Find-new.js").write_text("1")
+    monkeypatch.setattr(A, "DIST", tmp_path)
+    assert client.get("/assets/Find-new.js").status_code == 200
+    gone = client.get("/assets/Find-old.js")
+    assert gone.status_code == 404 and gone.headers["cache-control"] == "no-store"
+    assert client.get("/markets").text == "<p>hub"      # an old address still opens the hub
