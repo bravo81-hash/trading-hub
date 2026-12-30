@@ -1,0 +1,77 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { cashWords, chips, closeRows, fit, groups, interp, near, partOf, placeOf, split, stepName, window, wouldHit } from "../src/desk/logic.ts";
+import { VIEWS } from "../src/shell/nav.ts";
+
+const item = (label: string, x: object = {}) => ({ at: `today/trade?k=${label}`, label, state: "todo", why: "Stop passed. More words.", ...x });
+const sections = (trades: object[], fresh: object[] = [], end: object[] = []) => [
+  { id: "ready", n: 1, title: "", items: [item("Fresh data", { at: "today/data", state: "done", right: { tone: "g", text: "current" } }), item("Go / no-go", { at: "today/check", right: { tone: "g", text: "Go" } }), item("Book and events", { at: "today/brief" })] },
+  { id: "trades", n: 2, title: "", items: trades }, { id: "new", n: 3, title: "", items: fresh }, { id: "finish", n: 4, title: "", items: end }] as never;
+
+test("every address of the first layout has a place in the new one", () => {
+  const at = Object.fromEntries(VIEWS.map((v) => [v.at, placeOf(v.at)]));
+  assert.equal(at["today/check"], "desk"); assert.equal(at["risk/limits"], "book"); assert.equal(at["stocks/held"], "book");
+  assert.equal(at["stocks/macro"], "market"); assert.equal(at["market/vol"], "market"); assert.equal(at["index/board"], "find"); assert.equal(at["strategy/how"], "find");
+  assert.equal(at["risk/history"], "log"); assert.equal(at["positions/recon"], "log"); assert.equal(at["review/quiz"], "log"); assert.equal(at["system/health"], "setup");
+  assert.equal(placeOf("today/trade?k=a/b"), "desk");
+});
+
+test("the clock picks the part of the day", () => {
+  assert.deepEqual(["pre", "open", "closed", "last_hour", "post", undefined].map(partOf), ["before", "before", "before", "last", "after", "before"]);
+});
+
+test("the list is grouped by what he does, and an order on its way is not due any more", () => {
+  const g = groups(sections([
+    item("RUT A14 butterfly", { pill: { tone: "r", text: "Close" }, right: { tone: "r", text: "−$865" } }),
+    item("MSFT put", { pill: { tone: "a", text: "Decide" }, right: { tone: "a", text: "transmit" } }),
+    item("KO call", { pill: { tone: "b", text: "Flag" } }), item("XLF put", { state: "done" })],
+  [item("SPX A14", { at: "today/new?c=1", pill: { tone: "g", text: "Pass" } })]), "last");
+  assert.deepEqual(g.map((x) => [x.id, x.rows.map((r) => r.name)]), [["first", ["OK to trade?"]], ["due", ["RUT"]], ["new", ["SPX"]], ["look", ["KO"]], ["way", ["MSFT"]], ["done", ["XLF"]]]);
+  assert.equal(g[1].rows[0].rest, "A14 butterfly"); assert.equal(g[1].rows[0].why, "Stop passed"); assert.equal(g[2].rows[0].tag?.text, "Open");
+  assert.equal(groups(sections([]), "before")[0].rows[0].name, "Today's plan");
+});
+
+test("a list too long for the window counts what it leaves out and keeps the row he is on", () => {
+  const many = Array.from({ length: 12 }, (_, i) => item(`T${i} x`)), at = "today/trade?k=T11 x";
+  const r = fit(groups(sections(many), "last"), 400, at);
+  assert.ok(r.hidden > 0 && r.groups.flatMap((g) => g.rows).some((x) => x.at === at));
+  assert.equal(r.hidden + r.groups.flatMap((g) => g.rows).length, 13);
+  assert.equal(fit(groups(sections(many), "last"), 4000, at).hidden, 0);
+});
+
+test("a name without a ticker stays whole", () => { assert.deepEqual(split("Nothing due today"), { name: "Nothing due today", rest: "" }); assert.deepEqual(split("BRK.B Put spread"), { name: "BRK.B", rest: "Put spread" }); });
+
+test("a curve is read between its points and never past its ends", () => {
+  assert.equal(interp([90, 100, 110], [0, 10, 30], 105), 20); assert.equal(interp([90, 100], [0, 10], 90), 0); assert.equal(interp([90, 100], [0, 10], 120), null);
+});
+
+test("the order in cash", () => {
+  assert.equal(cashWords([-3.98], 1), "Receive $398"); assert.equal(cashWords([5.27], 2), "Pay $1,054"); assert.equal(cashWords([null], 1), "Set the limit"); assert.equal(cashWords([1, -1], 1), "No cash either way");
+});
+
+test("the strip says what to do first", () => {
+  const t = [{ id: 1, name: "a", status: "staged" }, { id: 2, name: "b", status: "new" }, { id: 3, name: "c", status: "cancelled" }, { id: 4, name: "d", status: "staged" }];
+  const tws = (x: { id: number }) => (x.id === 1 ? { id: "filled", tone: "g" as const, text: "" } : { id: "waiting", tone: "a" as const, text: "" });
+  assert.deepEqual(chips(t, tws).map((c) => [c.id, c.text]), [[4, "In TWS, press Transmit"], [2, "Not sent yet, confirm it"], [1, "Filled, record in ONE"]]);
+  assert.equal(chips([{ id: 9, name: "x", status: "staged" }], () => null)[0].text, "Sent, look in TWS");
+});
+
+test("how near a trade is, and what a move would set off", () => {
+  const r = (name: string, total_pct: number | null, pnl_now: number, plan: object) => ({ id: name, key: name, name, total_pct, pnl_now, plan });
+  const rows = [r("a", 2, 200, { tp: 10, stop: -10, lv: { tp: 1000, stop: -1000 } }), r("b", -12, -1200, { tp: 10, stop: -10, lv: { tp: 1000, stop: -1000 } }), r("c", 8, 800, { tp: 10, stop: -10, lv: { tp: 1000, stop: -1000 } }), r("d", null, 0, { tp: 1 })];
+  assert.deepEqual(near(rows).map((x) => [x.name, x.text]), [["b", "past its stop"], ["c", "$200 to target"], ["a", "$800 to target"]]);
+  const parts = [{ id: "a", today: [-2000, 200, 1500] }, { id: "c", today: [100, 800, 900] }];
+  assert.deepEqual(wouldHit(rows, parts, [-0.1, 0, 0.1], -0.1), { stops: ["a"], targets: [] });
+  assert.deepEqual(wouldHit(rows, parts, [-0.1, 0, 0.1], 0.1), { stops: [], targets: ["a"] });
+});
+
+test("after the close: unknown is not done", () => {
+  const r = closeRows({ record: null, files: 0, review: 1, finished: null, open: 0 });
+  assert.deepEqual(r.map((x) => x.state), ["todo", "todo", "todo"]); assert.equal(r[0].tag?.text, "unknown");
+  assert.equal(closeRows({ record: 0, files: 0, review: 0, finished: "16:20", open: 0 }).every((x) => x.state === "done"), true);
+});
+
+test("small helpers", () => {
+  assert.equal(stepName({ label: "Expiry", days: 30 }), "At expiry"); assert.equal(stepName({ label: "T+0", days: 0 }), "Today"); assert.equal(stepName({ label: "T+1", days: 1 }), "+1 day");
+  assert.deepEqual(window([1, 2, 3, 4, 5, 6, 7], 6, 5), [3, 4, 5, 6, 7]); assert.deepEqual(window([1, 2], 2, 5), [1, 2]);
+});

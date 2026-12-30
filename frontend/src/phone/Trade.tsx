@@ -85,7 +85,7 @@ export function RiskGraph({ t }: { t: J }) {
 export const planOf = (w: J): Plan => ({ ...w, marks: arr(w.marks), exits: arr(w.rules), manage: [], today: et(Date.now()).day, max_gain: null, why_no_prices: null }) as unknown as Plan;
 
 /** The closing order that waits in TWS for this trade, or that there is none. */
-function Waiting({ w }: { w: J | null }) {
+export function Waiting({ w }: { w: J | null }) {
   const [open, setOpen] = useState(false);
   if (!w) return null;
   if (!w.known) return <p className="dim tiny one">Orders in TWS unknown: {w.why ?? "not read yet"}</p>;
@@ -95,7 +95,7 @@ function Waiting({ w }: { w: J | null }) {
 }
 
 /** The plan the PC works by: dates, money, odds, and every rule with where it stands. Tap a rule to read it. */
-function PlanTab({ t, d }: { t: J; d: J }) {
+export function PlanTab({ t, d }: { t: J; d: J }) {
   const w = obj(t.whole), rules: Slim[] = arr(w.rules), o = obj(t.odds);
   const first = Math.max(0, rules.findIndex((r) => r.state === "fired"));
   const [at, setAt] = useState(first);
@@ -141,7 +141,7 @@ type Pt = [string, number, number | null, string];
 const legsText = (xs: Leg[]) => xs.map(legText).join(", ");
 
 /** What happened: price and strikes on top, P&L below, every step on the line, and the steps as a list. */
-function StoryTab({ t, d }: { t: J; d: J }) {
+export function StoryTab({ t, d }: { t: J; d: J }) {
   const s = obj(t.story), pts: Pt[] = arr(s.days), steps: Step[] = arr(s.steps);
   const option = useMemo(() => {
     const at = (x: string) => { let i = 0; pts.forEach((p, j) => { if (p[0] <= x) i = j; }); return i; };
@@ -199,7 +199,7 @@ function BestWorst({ r }: { r: RangeRow }) {
 }
 
 /** The result taken apart, as bars that walk from nothing to the result, and each option's own share. */
-function WhyTab({ t, d }: { t: J; d: J }) {
+export function WhyTab({ t, d }: { t: J; d: J }) {
   const s = obj(t.story), [since, setSince] = useState<"entry" | "close">("entry");
   if (!t.story) return <div className="pempty">{emptyText(d, "story/open", "Not worked out for this trade.")}</div>;
   const sp = (since === "entry" ? s.split : s.today) as Split | null;
@@ -228,7 +228,7 @@ function WhyTab({ t, d }: { t: J; d: J }) {
 
 const most = (v: number | null | undefined, up: boolean) => (v == null ? (up ? "no limit" : "no floor") : pnl0(v));
 /** The changes the PC worked out ahead, each against the trade as it is. */
-function IdeasTab({ t, d }: { t: J; d: J }) {
+export function IdeasTab({ t, d }: { t: J; d: J }) {
   const a = obj(t.ideas), list = arr(a.ideas), [at, setAt] = useState(0), cur = list[Math.min(at, list.length - 1)];
   const now = obj(a.now), then = obj(cur?.after), xs: number[] = arr(a.levels), zoom = useZoom(String(t.id), xs, a.view, isNum(a.spot) ? a.spot : undefined);
   const option = useMemo(() => ({
@@ -267,6 +267,18 @@ function noIdeas(t: J, d: J): string {
   return lost || "The PC works these out once an hour in the US session, for stock trades that need a decision. Flag this one and it joins the next round.";
 }
 
+export function LegsTab({ t }: { t: J }) {
+  return (
+          <table className="legs num">
+            <thead><tr><th>Qty</th><th>Strike</th><th>Expiry</th><th>Open</th><th>Mark</th></tr></thead>
+            <tbody>{arr(t.legs).map((l, i) => (
+              <tr key={i}><td className={signClass(l.qty)}>{num(l.qty, 0, true)}</td><td>{num(l.strike)}{l.right}</td><td>{day(l.expiry)}</td>
+                <td>{num(l.open_price, 2)}</td><td title={l.price_src}>{num(l.mid, 2)}{l.price_src?.includes("model") ? "ᵐ" : ""}</td></tr>))}
+            </tbody>
+          </table>
+  );
+}
+
 type Tab = "alerts" | "plan" | "graph" | "story" | "why" | "ideas" | "legs";
 export function TradeDetail({ t, d, onNote, flagged }: { t: J; d: J; onNote: (ref: string, kind?: "note" | "flag") => void; flagged: Set<string> }) {
   const g = obj(t.greeks), act = obj(t.do?.label ? t.do : { tone: (t.plan?.pri ?? 9) > 2 ? "n" : "r", label: t.plan?.label, why: t.plan?.why });
@@ -289,15 +301,7 @@ export function TradeDetail({ t, d, onNote, flagged }: { t: J; d: J; onNote: (re
         {tab === "story" && <StoryTab t={t} d={d} />}
         {tab === "why" && <WhyTab t={t} d={d} />}
         {tab === "ideas" && <IdeasTab t={t} d={d} />}
-        {tab === "legs" && (
-          <table className="legs num">
-            <thead><tr><th>Qty</th><th>Strike</th><th>Expiry</th><th>Open</th><th>Mark</th></tr></thead>
-            <tbody>{arr(t.legs).map((l, i) => (
-              <tr key={i}><td className={signClass(l.qty)}>{num(l.qty, 0, true)}</td><td>{num(l.strike)}{l.right}</td><td>{day(l.expiry)}</td>
-                <td>{num(l.open_price, 2)}</td><td title={l.price_src}>{num(l.mid, 2)}{l.price_src?.includes("model") ? "ᵐ" : ""}</td></tr>))}
-            </tbody>
-          </table>
-        )}
+        {tab === "legs" && <LegsTab t={t} />}
       </div>
       <div className="tactions">
         {flagged.has(t.id) ? <span className="pbtn on">⚑ Flagged</span>

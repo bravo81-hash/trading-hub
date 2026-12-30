@@ -8,11 +8,13 @@ import { useBackTo } from "./backTo";
 const lastIn = (group: string) => { try { return localStorage.getItem(`hub.group.${group}`); } catch { return null; } };
 const remember = (group: string, at: string) => { try { localStorage.setItem(`hub.group.${group}`, at); } catch { /* private window */ } };
 
-export function NavRow({ at, hide, onGo }: { at: string; hide?: ReadonlySet<string>; onGo: (at: string) => void }) {
+/** `only`: the pages of one place of the new layout, whatever area they had in the first one. */
+export function NavRow({ at, hide, onGo, only }: { at: string; hide?: ReadonlySet<string>; onGo: (at: string) => void; only?: (at: string) => boolean }) {
   const cur = viewOf(at), counts = useCounts(), back = useBackTo();
-  const area = AREAS.find((a) => a.id === (cur?.area.id as AreaId));
-  if (!cur || !area) return null;
-  const shown = (views: (typeof area.groups)[number]["views"]) => views.filter((x) => !hide?.has(x.at));
+  const own = AREAS.find((a) => a.id === (cur?.area.id as AreaId));
+  if (!cur || !own) return null;
+  const shown = (views: (typeof own.groups)[number]["views"]) => views.filter((x) => !hide?.has(x.at) && (!only || only(x.at)));
+  const area = only ? { ...own, groups: AREAS.flatMap((a) => a.groups).filter((g) => shown(g.views).length > 0) } : own;
   const open = (g: (typeof area.groups)[number]) => {
     const views = shown(g.views), last = lastIn(`${area.id}.${g.id}`);
     onGo(views.some((x) => x.at === last) ? last! : views[0].at);

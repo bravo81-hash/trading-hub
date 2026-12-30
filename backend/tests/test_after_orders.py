@@ -1,0 +1,74 @@
+"""C31: the whole book now, and when every order that waits has filled."""
+import copy
+import json
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from trading_hub import state, tickets
+from trading_hub.app import app
+from trading_hub.risk import after, badday, inputs, model
+
+BOOK = json.loads((Path(__file__).parent / "fixtures" / "c3_book.json").read_text(encoding="utf-8"))
+NOW = datetime.fromisoformat(BOOK["as_of"])
+SPX = next(t for t in BOOK["trades"] if t["underlying"] == "SPX")
+client = TestClient(app, base_url="http://localhost:8800")
+
+
+def closing(raw):
+    """The ticket that closes this trade, priced at the model's own mids."""
+    t = model.prep(raw, NOW)
+    legs = [{"qty": -lg["qty"], "strike": lg["strike"], "right": lg["right"], "expiry": lg["expiry"], "tradingClass": lg.get("root")} for lg in t["legs"]]
+    mids = [model.value(t, t["spot"], NOW, legs=[{**lg, "qty": 1}]) / 100 for lg in t["legs"]]
+    return legs, mids
+
+
+def wait(ticket, account="MGN", lots=1, usd=None, **k):
+    return {"id": 1, "name": "x", "account": account, "lots": lots, "ticket": ticket, "usd": usd, "why": None, **k}
+
+
+def test_now_is_the_limits_own_figure_and_nothing_waiting_changes_nothing():
+    r = after.build(BOOK["trades"], BOOK.get("margins"), NOW, {}, BOOK.get("smiles"), 5.0, [])
+    each = badday.rows(BOOK["trades"], NOW, BOOK.get("smiles"), 5.0, 28)
+    whole = [sum(x["moves"]["day"][i] for x in each if x["moves"]) for i in (0, 1)]
+    a = r["views"][0]
+    assert a["id"] == "All" and a["now"] == a["after"] and a["now"]["day"] == pytest.approx(min(*whole, 0), abs=1)
+    assert {v["id"] for v in r["views"][1:]} == {t["account"] for t in BOOK["trades"]}
+
+
+def test_a_second_lot_of_a_trade_adds_it_again_and_the_opposite_legs_take_it_out():
+    t = model.prep(SPX, NOW)
+    alone = after.build([SPX], None, NOW, {}, {}, 5.0, [])["views"][0]["now"]
+    twice = after.build([SPX], None, NOW, {}, {}, 5.0, [wait(t, SPX["account"], usd=500)])["views"][0]
+    assert twice["after"]["delta"] == pytest.approx(2 * alone["delta"], abs=2) and twice["after"]["day"] == pytest.approx(2 * alone["day"], abs=2)
+    shut = {**t, "legs": [{**lg, "qty": -lg["qty"]} for lg in t["legs"]], "model0": -t["model0"]}
+    gone = after.build([SPX], None, NOW, {}, {}, 5.0, [wait(shut, SPX["account"])])["views"][0]
+    assert abs(gone["after"]["delta"]) <= 1 and abs(gone["after"]["day"]) <= 2 and abs(gone["after"]["theta"]) < .2
+
+
+def test_what_cannot_be_priced_is_named_and_money_is_only_known_when_all_of_it_is():
+    m = {"MGN": {"nav": 100_000, "excess": 60_000, "rate": 1.0}}
+    v = after.build([SPX], m, NOW, {}, {}, 5.0, [wait(None, "MGN", why="no price")])["views"]
+    assert v[0]["out"][0]["why"] == "no price" and v[0]["tied"] is None or v[0]["tied"] == 40_000
+    own = next(x for x in v if x["id"] == "MGN")
+    assert own["tied"] == 40_000 and own["tied_after"] is None
+    t = model.prep(SPX, NOW)
+    own = next(x for x in after.build([SPX], m, NOW, {}, {}, 5.0, [wait(t, "MGN", usd=1500)])["views"] if x["id"] == "MGN")
+    assert own["tied_after"] == 41_500
+
+
+def test_the_route_reads_the_orders_on_their_way(hub_root, monkeypatch):
+    st = state.get()
+    inputs.set_inputs(st, {**copy.deepcopy(BOOK), "demo": True})
+    r = client.get("/api/stage/after").json()
+    assert r["status"] == "ok" and all(v["n"] == 0 for v in r["views"])
+    legs, mids = closing(SPX)
+    t = {"id": 7, "name": "Close it", "account": SPX["account"], "symbol": "SPX", "strategy": "A14", "closing": True, "rolling": False, "hedge": False,
+         "combos": [{"name": "Close", "legs": legs}], "prices": {"legs": [{"mid": m} for m in mids]}}
+    monkeypatch.setattr(tickets, "others", lambda con, s, a, read=None: [{"id": 7, "legs": [{**legs[0], "left": abs(legs[0]["qty"])}]}] if a == SPX["account"] else [])
+    monkeypatch.setattr(tickets, "get", lambda con, i: t)
+    v = client.get("/api/stage/after").json()["views"][0]
+    alone = after.build([SPX], None, NOW, {}, BOOK.get("smiles"), 5.0, [])["views"][0]["now"]
+    assert v["n"] == 1 and not v["out"] and v["after"]["delta"] == pytest.approx(v["now"]["delta"] - alone["delta"], abs=0.03 * abs(alone["delta"]) + 3)

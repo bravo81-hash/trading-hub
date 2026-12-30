@@ -9,7 +9,11 @@ import { withPlans } from "./demoPlan";
 import { FreshSheet, SyncBar } from "./Fresh";
 import { lostLine } from "./asof";
 import { arr } from "./h";
-import { Ideas, IDEAS } from "./Ideas";
+import { ICON } from "../desk/icons";
+import { Desk, Head, type Sub } from "./desk/Desk";
+import { LAYOUT, layoutOf } from "./desk/logic";
+import { FIND, Ideas, IDEAS } from "./Ideas";
+import { Market } from "./Market";
 import { flip, look, onPhoneLook, paint } from "./look";
 import { Compose, Draft, NoteList } from "./Notes";
 import { Review } from "./Review";
@@ -25,11 +29,22 @@ const SCREENS = [
   { id: "ideas", label: "Ideas", icon: "◎" },
   { id: "review", label: "Review", icon: "▦" },
 ] as const;
-type Screen = (typeof SCREENS)[number]["id"];
+// The new layout (C32): the same pages in the PC's five places. He switches between the two in the menu on top.
+const PLACES = [
+  { id: "today", label: "Desk", icon: ICON.desk },
+  { id: "book", label: "Book", icon: ICON.book },
+  { id: "ideas", label: "Find", icon: ICON.find },
+  { id: "market", label: "Market", icon: ICON.market },
+  { id: "review", label: "Log", icon: ICON.log },
+] as const;
+type Screen = (typeof PLACES)[number]["id"];
+const isNew = () => layoutOf(localStorage.getItem(LAYOUT)) === "new";
 
 /** The screen to open: the one he left, also when it was one of the six screens of before. */
 function lastScreen(): Screen {
-  const s = localStorage.getItem("hubPhone.screen") ?? "today", was: Record<string, string> = { market: "market", plan: "index", desk: "strategies" };
+  const s = localStorage.getItem("hubPhone.screen") ?? "today";
+  if (isNew()) return PLACES.some((x) => x.id === s) ? (s as Screen) : "today";
+  const was: Record<string, string> = { market: "market", plan: "index", desk: "strategies" };
   if (was[s]) { localStorage.setItem("hubPhone.sub.ideas", was[s]); localStorage.setItem("hubPhone.screen", "ideas"); return "ideas"; }
   return SCREENS.some((x) => x.id === s) ? (s as Screen) : "today";
 }
@@ -39,7 +54,7 @@ function takeTrade(): string | null {
   const m = location.hash.match(/trade=([^&]+)/);
   if (!m) return null;
   history.replaceState(null, "", location.pathname + location.search);
-  localStorage.setItem("hubPhone.sub.book", "trades"); localStorage.setItem("hubPhone.screen", "book");
+  localStorage.setItem("hubPhone.sub.book", "trades"); localStorage.setItem("hubPhone.screen", isNew() ? "today" : "book");
   try { return decodeURIComponent(m[1]); } catch { return null; }
 }
 
@@ -62,7 +77,7 @@ export function App() {
   const [busy, setBusy] = useState(false);
   const [trade, setTrade] = useState<string | null>(takeTrade);
   const [screen, setScreen] = useState<Screen>(lastScreen);
-  const [nonce, setNonce] = useState(0);
+  const [nonce, setNonce] = useState(0), [neu, setNeu] = useState(isNew), [sub, setSub] = useState<Sub | null>(null), [more, setMore] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [notes, setNotes] = useState(false);
   const [q, setQ] = useState<Note[]>(queued);
@@ -72,12 +87,12 @@ export function App() {
   const [day, setDay] = useState(look);
   useEffect(() => onPhoneLook(() => setDay(paint())), []);
   const busyHere = useRef(false);
-  busyHere.current = !!draft || notes || bell || fresh;   // something is open that a new version must not close
+  busyHere.current = !!draft || notes || bell || fresh || more;   // something is open that a new version must not close
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t); }, []);
   const [, setTurn] = useState(0);
   useEffect(() => { const f = () => setTurn((n) => n + 1); window.addEventListener("hubphone:sub", f); return () => window.removeEventListener("hubphone:sub", f); }, []);
-  const page = `${screen}/${screen === "today" ? subOf("today", TODAY) : screen === "book" ? subOf("book", BOOK) : screen === "ideas" ? subOf("ideas", IDEAS) : ""}`;
+  const page = neu && screen === "today" ? `today/${sub === "check" || sub === "events" ? sub : "do"}` : neu && screen === "market" ? "ideas/market" : `${screen}/${screen === "today" ? subOf("today", TODAY) : screen === "book" ? subOf("book", BOOK) : screen === "ideas" ? subOf("ideas", neu ? FIND : IDEAS) : ""}`;
 
   const load = useCallback(async () => {
     if (!pair) { setData(withPlans(demo())); setFrom("demo"); return; }
@@ -105,12 +120,14 @@ export function App() {
   }, [load]);
 
   const go = (s: string, sub?: string) => {
-    setTrade(null);
+    setTrade(null); setSub(null);
+    if (neu && s === "ideas" && sub === "market") { s = "market"; sub = undefined; }
+    if (neu && s === "today") { if (sub === "check" || sub === "events") setSub(sub); sub = undefined; }
     if (sub) localStorage.setItem(`hubPhone.sub.${s}`, sub);
     localStorage.setItem("hubPhone.screen", s);
     setScreen(s as Screen); setNonce((n) => n + 1);
   };
-  const openTrade = (id: string) => { setBell(false); setNotes(false); setFresh(false); setDraft(null); go("book", "trades"); setTrade(id); };
+  const openTrade = (id: string) => { setBell(false); setNotes(false); setFresh(false); setDraft(null); if (neu) go("today"); else go("book", "trades"); setTrade(id); };
   useEffect(() => {
     const on = (e: MessageEvent) => { if (e.data?.trade) { openTrade(String(e.data.trade)); load(); } };
     navigator.serviceWorker?.addEventListener("message", on);
@@ -126,6 +143,16 @@ export function App() {
     setQ(queued());
   };
 
+  /** The other layout, on the page he is on: Market is a page of Ideas in the first one. */
+  const flipLayout = () => {
+    localStorage.setItem(LAYOUT, neu ? "old" : "new");
+    let s: Screen = screen;
+    if (neu && s === "market") { s = "ideas"; localStorage.setItem("hubPhone.sub.ideas", "market"); }
+    else if (!neu && s === "ideas" && subOf("ideas", IDEAS) === "market") s = "market";
+    localStorage.setItem("hubPhone.screen", s);
+    setScreen(s); setSub(null); setTrade(null); setMore(false); setNotes(false); setFresh(false); setNeu(!neu); setNonce((n) => n + 1);
+  };
+
   const [tried, setTried] = useState<Set<string>>(new Set());   // flags tried on the demo data: they go nowhere
   const flagged = useMemo(() => new Set([...flags(data, q, sentLocal()), ...tried]), [data, q, tried]);
   const waiting = q.filter((n) => n.kind !== "alerts").length + arr(data?.inbox).filter((n) => !n.done_at).length;
@@ -134,15 +161,27 @@ export function App() {
 
   if (!data) return <div className="pboot">Opening…</div>;
   const props = { d: data, wide, onNote, flagged }, lost = from === "demo" ? null : lostLine(data, page);
-  const body = (
+  const onOwn = () => { setBellTab("own"); setBell(true); }, onAlerts = () => { setBellTab(ownOf(data).length ? "own" : "set"); setBell(true); };
+  const body = neu ? (
+    <main key={`${screen}-${nonce}-${day}`} className={`pmain${screen === "today" ? " pd-main" : ""}`}>
+      {screen === "today" && <Desk {...props} go={go} onOwn={onOwn} trade={trade} sub={sub} onSub={setSub} onBack={() => setTrade(null)} />}
+      {screen === "book" && <Book {...props} open={trade} />}
+      {screen === "ideas" && <Ideas {...props} find />}
+      {screen === "market" && <Market {...props} />}
+      {screen === "review" && <Review d={data} wide={wide} />}
+    </main>
+  ) : (
     <main key={`${screen}-${nonce}-${day}`} className="pmain">
-      {screen === "today" && <Today {...props} go={go} onOwn={() => { setBellTab("own"); setBell(true); }} />}
+      {screen === "today" && <Today {...props} go={go} onOwn={onOwn} />}
       {screen === "book" && <Book {...props} open={trade} />}
       {screen === "ideas" && <Ideas {...props} />}
       {screen === "review" && <Review d={data} wide={wide} />}
     </main>
   );
-  const nav = (
+  const nav = neu ? (
+    <nav className="pnav pd-nav">{PLACES.map((s) => (
+      <button key={s.id} className={s.id === screen ? "on" : ""} onClick={() => go(s.id)}><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={s.icon} /></svg><span>{s.label}</span></button>))}</nav>
+  ) : (
     <nav className={wide ? "prail" : "pnav"}>
       {SCREENS.map((s) => (
         <button key={s.id} className={s.id === screen ? "on" : ""} onClick={() => go(s.id)}><i>{s.icon}</i><span>{s.label}</span></button>
@@ -150,16 +189,26 @@ export function App() {
     </nav>
   );
   return (
-    <div className={`papp ${wide ? "wide" : "narrow"}`}>
-      {wide && nav}
+    <div className={`papp ${wide ? "wide" : "narrow"}${neu ? " neu" : ""}`}>
+      {wide && !neu && nav}
       <div className="pcol">
-        <SyncBar d={data} page={page} from={from} err={err} now={now} busy={busy} notes={waiting} onOpen={() => setFresh(true)} onNotes={() => setNotes(true)} onRefresh={load} day={day === "light"} onDay={() => setDay(flip())} onAlerts={() => { setBellTab(ownOf(data).length ? "own" : "set"); setBell(true); }} bell={alertsOn} />
+        {neu ? <Head d={data} page={page} from={from} err={err} now={now} busy={busy} notes={waiting} onCheck={() => go("today", "check")} onFresh={() => setFresh(true)} onMore={() => setMore(true)} />
+          : <SyncBar d={data} page={page} from={from} err={err} now={now} busy={busy} notes={waiting} onOpen={() => setFresh(true)} onNotes={() => setNotes(true)} onRefresh={load} day={day === "light"} onDay={() => setDay(flip())} onAlerts={onAlerts} bell={alertsOn} />}
         {lost && <button className="plost" onClick={() => setFresh(true)}>{lost}</button>}
         {body}
       </div>
-      {!wide && nav}
+      {(neu || !wide) && nav}
+      <Sheet open={more} onClose={() => setMore(false)} title="Menu">
+        <div className="pd-more">
+          <button onClick={() => { setMore(false); setNotes(true); }}><b>Notes for the hub</b><span>{waiting ? `${waiting} waiting` : "Leave one, or see what became of them"}</span></button>
+          <button onClick={() => { setMore(false); onAlerts(); }}><b>Alerts</b><span>{alertsOn ? "On, on this phone" : "Off on this phone"}</span></button>
+          <button onClick={() => { setMore(false); load(); }}><b>Get the newest copy</b><span>The hub sends one every few minutes</span></button>
+          <button onClick={() => setDay(flip())}><b>{day === "light" ? "Night colours" : "Day colours"}</b><span>Now {day === "light" ? "day" : "night"}</span></button>
+          <button onClick={flipLayout}><b>Back to the old look</b><span>Same page, nothing is lost</span></button>
+        </div>
+      </Sheet>
       <Sheet open={!!draft} onClose={() => setDraft(null)} title={draft?.kind === "flag" ? "Flag for the last hour" : "New note for the PC"}>{draft && <Compose draft={draft} onSend={send} demo={!pair} />}</Sheet>
-      <FreshSheet open={fresh} onClose={() => setFresh(false)} d={data} from={from} err={err} now={now} onRefresh={load} />
+      <FreshSheet onNew={neu ? undefined : flipLayout} open={fresh} onClose={() => setFresh(false)} d={data} from={from} err={err} now={now} onRefresh={load} />
       <Sheet open={bell} onClose={() => setBell(false)} title="Alerts">
         <Pills small value={bellTab} on={setBellTab} options={[{ id: "own", label: "Your own", n: cameTrue(data) }, { id: "set", label: "On this phone" }]} />
         {bellTab === "own" ? <OwnAlerts d={data} onTrade={openTrade} /> : <Alerts d={data} paired={!!pair} onTrade={openTrade} onSent={async () => { await flush(pair); setQ(queued()); }} />}</Sheet>

@@ -168,6 +168,34 @@ def together(trades: list[dict], now: datetime, days: float = 0, dv: float = 0.0
     return {**g, "ids": [str(t.get("id")) for t in T], "parts": parts, "left_out": left}
 
 
+def mixed(trades: list[dict], now: datetime, days: float = 0, dv: float = 0.0, betas: dict | None = None, follow: bool = False, rng: float = 0.1) -> dict:
+    """C31: open trades on any tickers as one graph. They share no price, so the axis is the S&P's move: each ticker moves `beta` times as far (`betas`, over the
+    last year; RUT falls back to the usual figure, another one without a year of prices goes one for one and is named in `guessed`). The curves end at the first expiry among them. A trade without a price
+    is left out and named, never counted as zero. `parts`: what each trade makes at every move today, so its share of a fall can be read off. `dv`: points of 30-day volatility."""
+    T = [prep(t, now) for t in trades]
+    left = [{"id": t.get("id"), "name": t.get("name"), "account": t.get("account"), "why": t["unpriced_why"]} for t in T if not t["priced"]]
+    T = [t for t in T if t["priced"]]
+    if not T:
+        return {"status": "missing", "why": "none of these trades has a price", "left_out": left, "parts": []}
+    known, xs, end = betas or {}, xs_pct(rng, 81), min(t["first_exp"] for t in T)
+    beta = lambda t: 1.0 if t["underlying"] in ("SPX", "SPY", "XSP") else known.get(t["underlying"], t["beta"])  # noqa: E731
+    U = [{**t, "legs": shifted(follow_(t["legs"], t["underlying"], t["spot"]) if follow and t["underlying"] in volmove.MEASURED else t["legs"], dv, now)} for t in T]  # noqa: N806
+    ys = lambda t, at: [round(pnl_at(t, max(t["spot"] * (1 + x * beta(t)), 0.01), at), 2) for x in xs]  # noqa: E731
+    total = lambda at: [round(sum(v), 2) for v in zip(*(ys(t, at) for t in U))]  # noqa: E731
+    left_days = max((end - now).total_seconds() / 86400, 0.0)
+    marks = sorted({round(left_days * i / 4) for i in range(4)}) + [None]
+    parts = []
+    for t, u in zip(T, U):
+        g = greeks({**t, "legs": shifted(t["legs"], dv, now)}, now)
+        parts.append({"id": t.get("id"), "name": t.get("name"), "account": t.get("account"), "underlying": t["underlying"], "pnl_now": t["pnl_now"], "beta": beta(t),
+                      "delta_1pct": g["dollar_delta_1pct"] * beta(t), "theta": g["theta"], "wvega": g["wvega"], "today": ys(u, now)})
+    add = lambda k: sum(p[k] for p in parts)  # noqa: E731
+    return {"status": "ok", "model": True, "xs": [round(x, 6) for x in xs], "first_exp": end.isoformat(), "days_left": round(left_days, 1),
+            "steps": [{"label": "Expiry" if d is None else f"T+{d}", "days": round(left_days, 1) if d is None else d, "ys": total(end if d is None else min(now + timedelta(days=d), end))} for d in marks],
+            "dated": total(min(now + timedelta(days=days), end)), "pnl_now": add("pnl_now"), "delta_1pct": add("delta_1pct"), "theta": add("theta"), "wvega": add("wvega"),
+            "parts": parts, "left_out": left, "guessed": sorted({t["underlying"] for t in T if t["underlying"] not in known and t["underlying"] not in ("SPX", "SPY", "XSP", "RUT")})}
+
+
 def _one(T: list[dict], key: str) -> dict:  # noqa: N803
     """Prepped trades on one ticker at one price as a single one. What isn't known for every one of them isn't known for the sum."""
     add = lambda k: sum(t[k] for t in T) if all(ok(t.get(k)) for t in T) else None  # noqa: E731

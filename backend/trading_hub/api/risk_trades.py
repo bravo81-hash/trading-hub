@@ -90,6 +90,23 @@ def get_together(ids: str = Query(min_length=1, max_length=4000), days: float = 
     return {**got, "left_out": [*got["left_out"], *gone], **_meta(st, data), **stamp, "status": got["status"]}
 
 
+@router.get("/mixed")
+def get_mixed(ids: str = Query(min_length=1, max_length=4000), days: float = Query(0, ge=0, le=400), dv: float = Query(0, ge=-30, le=60), follow: bool = True, live: bool = False) -> dict:
+    """C31: the open trades with these ids (a comma between them, any tickers) as one graph over the market's move, and what each adds."""
+    st, data = _inputs()
+    if not data:
+        return _missing(st)
+    want = list(dict.fromkeys(x for x in ids.split(",") if x))
+    now, trades, stamp = _live(st, data, want if live else [])
+    have = {str(t.get("id")): t for t in trades}
+    rows = [have[i] for i in want if i in have]
+    if not rows:
+        raise HTTPException(404, "none of those trades is open")
+    got = graph.mixed(rows, now, days, dv / 100, _betas(st, data), follow)
+    gone = [{"id": i, "name": None, "account": None, "why": "it is no longer open"} for i in want if i not in have]
+    return {**got, "left_out": [*got["left_out"], *gone], **_meta(st, data), **stamp, "status": got["status"]}
+
+
 @router.get("/together/all")
 def get_together_all() -> dict:
     """C29 for the phone, which only looks: every ticker with two or more open trades as one graph, over all accounts and in each account that holds two or more of them."""

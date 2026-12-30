@@ -24,7 +24,7 @@ export function SyncBar({ d, page, from, err, now, busy, notes, onOpen, onNotes,
 
 const ROWS: [string, string][] = [["pnl", "P&L and net value"], ["risk", "Greeks and margin"], ["risk/trades", "Open trades"], ["risk/plans", "Exit plans"], ["risk/book", "What-if"], ["stocks/held-plans", "Stocks held"]];
 
-export function FreshSheet({ open, onClose, d, from, err, now, onRefresh }: { open: boolean; onClose: () => void; d: J; from: string; err?: string; now: number; onRefresh: () => void }) {
+export function FreshSheet({ onNew, open, onClose, d, from, err, now, onRefresh }: { open: boolean; onClose: () => void; d: J; from: string; err?: string; now: number; onRefresh: () => void; /** to the new layout; not there when he is in it */ onNew?: () => void }) {
   const one = (v: string) => ({ at: d?.read_at?.[v] ?? ((d?.kept?.views ?? []).includes(v) ? d.kept.at : null), why: d?.missing?.[v] ?? d?.kept?.why?.[v] ?? null });
   const line = (label: string, at: string | null | undefined, why?: string | null) => {
     const p: Part = at && !Number.isNaN(Date.parse(at)) ? reading(at, d, now) : { text: "not read", tone: "warn" };
@@ -46,6 +46,7 @@ export function FreshSheet({ open, onClose, d, from, err, now, onRefresh }: { op
       <span className="spacer" />
       {BUILD && <p className="dim tiny">This app was made {when(BUILD.at)} ({BUILD.sha}). It moves to a newer version by itself when you open it.</p>}
       <button className="pbtn primary grow0" onClick={() => { onRefresh(); onClose(); }}>Get the newest copy</button>
+      {onNew && <button className="pbtn grow0" onClick={onNew}>Try the new look</button>}
     </Sheet>
   );
 }

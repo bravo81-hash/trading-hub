@@ -15,7 +15,7 @@ import { Events } from "./Market";
 import { todo, Todo } from "./todo";
 import { Card, Chip, Dot, Limit, MISSING, Paged, Pills, Sheet, Stat, useSub } from "./ui";
 
-type P = { d: J; wide: boolean; go: (s: string, sub?: string) => void; flagged: Set<string>; onNote: (ref: string, kind?: "note" | "flag") => void; onOwn: () => void };
+export type P = { d: J; wide: boolean; go: (s: string, sub?: string) => void; flagged: Set<string>; onNote: (ref: string, kind?: "note" | "flag") => void; onOwn: () => void };
 
 export function dailyTotals(d: J): { d: string; v: number | null }[] {
   const names: string[] = arr(d.pnl?.names);
@@ -24,20 +24,22 @@ export function dailyTotals(d: J): { d: string; v: number | null }[] {
 
 const titleOf = (x: Todo) => (x.kind === "trade" ? tradeTitle(x.ref) : x.kind === "dip" ? `${x.id} dip` : x.id);
 
-function Do({ d, wide, go, flagged, onNote, onOwn }: P) {
+/** What is coming, the next one first. */
+export function nextEvents(d: J): { at: string; what: string; imp: number; kind: string }[] {
+  return [
+    ...arr(d.heads?.macro).map((m) => ({ at: m.date, what: m.title, imp: m.importance, kind: "macro" })),
+    ...arr(d.heads?.earnings).map((e) => ({ at: e.when, what: `${e.sym} earnings (${e.session ?? ""})`, imp: e.top ? 2 : 1, kind: "earn" })),
+  ].filter((e) => e.at && new Date(e.at).getTime() > Date.now() - 3600e3).sort((a, b) => String(a.at).localeCompare(String(b.at)));
+}
+
+/** The cards about money: net value and its days, the book in four figures, and the year. */
+export function moneyCards(d: J, wide: boolean, go: P["go"]) {
   const accts = arr(d.pnl?.accounts);
   const nav = sum(accts.map((a) => a.nav)), chg = sum(accts.map((a) => a.nav_change));
   const prior = sum(accts.map((a) => a.prior_nav));
   const cur = [...new Set(accts.map((a) => a.currency).filter(Boolean))];
   const days = dailyTotals(d).slice(-30);
   const weeks = arr(d.pnl?.weeks).map((w) => ({ k: w.key, v: sum(Object.values(obj(w.acct)).map((a: J) => a.end_nav)) }));
-  const v = obj(d.decision?.verdict), vol = obj(d.decision?.vol), lim = obj(d.decision?.gates?.limits);
-  const list = todo(d, flagged);
-  const [sel, setSel] = useState<Todo | null>(null);
-  const events = [
-    ...arr(d.heads?.macro).map((m) => ({ at: m.date, what: m.title, imp: m.importance, kind: "macro" })),
-    ...arr(d.heads?.earnings).map((e) => ({ at: e.when, what: `${e.sym} earnings (${e.session ?? ""})`, imp: e.top ? 2 : 1, kind: "earn" })),
-  ].filter((e) => e.at && new Date(e.at).getTime() > Date.now() - 3600e3).sort((a, b) => String(a.at).localeCompare(String(b.at)));
 
   const hero = (
     <Card className="hero" title={`Net liquidation${cur.length === 1 ? ` · ${cur[0]}` : ""}`} right={<span className="dim">session {day(d.pnl?.session) ?? MISSING}</span>}>
@@ -64,6 +66,37 @@ function Do({ d, wide, go, flagged, onNote, onOwn }: P) {
       </div>
     </Card>
   );
+
+  const curve = (
+    <Card title={wide ? "Book NAV, 52 weeks" : "Book NAV, 52 wk"} grow right={<span className="dim">{weeks.length ? `${day(weeks[0].k)} → now` : ""}</span>}>
+      <Chart option={{
+        grid: { left: 46, right: 8, top: 8, bottom: 20 }, tooltip: { trigger: "axis", valueFormatter: (x: number) => money(x) ?? "" },
+        xAxis: { type: "category", data: weeks.map((w) => w.k), axisLabel: { formatter: (s: string) => day(s)?.slice(4) ?? s } },
+        yAxis: { type: "value", scale: true, axisLabel: { formatter: (x: number) => `${Math.round(x / 1000)}k` } },
+        series: [{ type: "line", data: weeks.map((w) => w.v), smooth: true, areaStyle: { opacity: 0.12 }, lineStyle: { color: css("--blue") }, itemStyle: { color: css("--blue") } }],
+      }} />
+    </Card>
+  );
+
+  const risk = obj(d.risk), cap = obj(d.capital), tot = obj(risk.totals);  // Greeks from IBKR, as on the Greeks tab
+  const tiles = (
+    <Card title="Book" onClick={() => go("book", "greeks")}>
+      <div className="stats4">
+        <Stat k="Theta / day" v={pnl(tot.theta)} cls={signClass(tot.theta)} sub="IBKR" />
+        <Stat k="Market +1%" v={pnl(tot.move_up_1pct)} cls={signClass(tot.move_up_1pct)} sub={isNum(tot.move_down_1pct) ? `−1%: ${pnl(tot.move_down_1pct)}` : undefined} />
+        <Stat k="Margin used" v={money(cap.margin)} />
+        <Stat k="Worst headroom" v={pct(risk.worst_headroom_pct)} cls={(risk.worst_headroom_pct ?? 100) < 25 ? "dn" : ""} />
+      </div>
+    </Card>
+  );
+  return { hero, tiles, curve };
+}
+
+function Do({ d, wide, go, flagged, onNote, onOwn }: P) {
+  const v = obj(d.decision?.verdict), vol = obj(d.decision?.vol), lim = obj(d.decision?.gates?.limits);
+  const list = todo(d, flagged);
+  const [sel, setSel] = useState<Todo | null>(null);
+  const events = nextEvents(d), { hero, tiles, curve } = moneyCards(d, wide, go);
 
   const verdict = (
     <Card title="Go / no-go" right={<button className="plink">Checks ›</button>} className={`verdict t-${v.tone ?? "n"}`} onClick={() => go("today", "check")}>
@@ -98,29 +131,6 @@ function Do({ d, wide, go, flagged, onNote, onOwn }: P) {
     <Card className="nextev" onClick={() => go("today", "events")}>
       {events[0] ? <><Dot t={events[0].imp >= 2 ? "act" : "warn"} /><b>{events[0].what}</b><span className="dim tiny">{when(events[0].at).split(" · ").slice(0, 2).join(" · ")}</span></> : <span className="dim">No events in the PC's feed.</span>}
       <span className="spacer" /><button className="plink">Events ›</button>
-    </Card>
-  );
-
-  const curve = (
-    <Card title={wide ? "Book NAV, 52 weeks" : "Book NAV, 52 wk"} grow right={<span className="dim">{weeks.length ? `${day(weeks[0].k)} → now` : ""}</span>}>
-      <Chart option={{
-        grid: { left: 46, right: 8, top: 8, bottom: 20 }, tooltip: { trigger: "axis", valueFormatter: (x: number) => money(x) ?? "" },
-        xAxis: { type: "category", data: weeks.map((w) => w.k), axisLabel: { formatter: (s: string) => day(s)?.slice(4) ?? s } },
-        yAxis: { type: "value", scale: true, axisLabel: { formatter: (x: number) => `${Math.round(x / 1000)}k` } },
-        series: [{ type: "line", data: weeks.map((w) => w.v), smooth: true, areaStyle: { opacity: 0.12 }, lineStyle: { color: css("--blue") }, itemStyle: { color: css("--blue") } }],
-      }} />
-    </Card>
-  );
-
-  const risk = obj(d.risk), cap = obj(d.capital), tot = obj(risk.totals);  // Greeks from IBKR, as on the Greeks tab
-  const tiles = (
-    <Card title="Book" onClick={() => go("book", "greeks")}>
-      <div className="stats4">
-        <Stat k="Theta / day" v={pnl(tot.theta)} cls={signClass(tot.theta)} sub="IBKR" />
-        <Stat k="Market +1%" v={pnl(tot.move_up_1pct)} cls={signClass(tot.move_up_1pct)} sub={isNum(tot.move_down_1pct) ? `−1%: ${pnl(tot.move_down_1pct)}` : undefined} />
-        <Stat k="Margin used" v={money(cap.margin)} />
-        <Stat k="Worst headroom" v={pct(risk.worst_headroom_pct)} cls={(risk.worst_headroom_pct ?? 100) < 25 ? "dn" : ""} />
-      </div>
     </Card>
   );
 

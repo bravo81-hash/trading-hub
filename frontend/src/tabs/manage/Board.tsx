@@ -26,7 +26,7 @@ const RECHECK_MS = 60_000;
 const url = (id: string, more = "") => `/api/manage/${encodeURIComponent(id)}${more}`;
 
 /** The board of one trade: read once when opened, again when the prices are old, and on demand. */
-function useBoard(id: string, moves: boolean) {
+export function useBoard(id: string, moves: boolean) {
   const { refreshTick } = useHub();
   const [b, setB] = useState<Board | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -186,7 +186,7 @@ function Heat({ b, sel, onPick, mine, suggested }: { b: Board; sel: { k: number;
   );
 }
 
-const tipOf = (q: Cell) => `${q.net >= 0 ? "Pays" : "Costs"} ${num(Math.abs(q.net), 2)} at the mid, ${q.natural >= 0 ? "pays" : "costs"} ${num(Math.abs(q.natural), 2)} right now · delta ${num(q.delta, 2) ?? "?"} · ${num(q.tv_day, 2)} time value a day${q.pct_month != null ? ` · ${num(q.pct_month, 1)}% a month` : ""}`;
+export const tipOf = (q: Cell) => `${q.net >= 0 ? "Pays" : "Costs"} ${num(Math.abs(q.net), 2)} at the mid, ${q.natural >= 0 ? "pays" : "costs"} ${num(Math.abs(q.natural), 2)} right now · delta ${num(q.delta, 2) ?? "?"} · ${num(q.tv_day, 2)} time value a day${q.pct_month != null ? ` · ${num(q.pct_month, 1)}% a month` : ""}`;
 
 type Line = { label: string; tip: string; hold: React.ReactNode; roll: React.ReactNode; close: React.ReactNode };
 const usd = (x: number | null | undefined, why: string) => { const s = pnl0(x); return s ? <span className={signClass(x)}>{s}</span> : <Missing why={why} />; };

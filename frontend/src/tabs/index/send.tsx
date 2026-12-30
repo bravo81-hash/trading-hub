@@ -52,8 +52,12 @@ function CheckList({ lines, keep }: { lines: CheckLine[]; keep?: string }) {
   );
 }
 
-export function SendToStage({ combos, symbol, account, strategy, name, source = "index", bare, closing, rolling, standing, onLimit, lots0 = 1, most: cap = 50, note, maxLoss, own0 }: { combos: Combo[]; symbol: string; account: string; strategy: string; name: string; source?: "index" | "stocks" | "hedge"; bare?: boolean; closing?: boolean; /** one order that closes held legs and opens their replacement */ rolling?: boolean; /** a close at his target that waits in TWS until it fills or he cancels it */ standing?: Standing; onLimit?: (limit: number | null) => void; /** the lots he holds: a roll starts there and never goes above */ lots0?: number; /** the largest size of one ticket */ most?: number; note?: string; maxLoss?: number | null; /** his own target, stop and date from the Modeler */ own0?: Own }) {
-  const { refreshTick, closeDrawer } = useHub();
+export type SendProps = { combos: Combo[]; symbol: string; account: string; strategy: string; name: string; source?: "index" | "stocks" | "hedge"; closing?: boolean; /** one order that closes held legs and opens their replacement */ rolling?: boolean; /** a close at his target that waits in TWS until it fills or he cancels it */ standing?: Standing; onLimit?: (limit: number | null) => void; /** the lots he holds: a roll starts there and never goes above */ lots0?: number; /** the largest size of one ticket */ most?: number; note?: string; maxLoss?: number | null; /** his own target, stop and date from the Modeler */ own0?: Own };
+
+/** Everything about one ticket before it is made: lots, limits, the hub's checks, what he has to have read, and why it can't go yet. One rule for
+ *  the drawer below and for the action column of the new layout. */
+export function useSend({ combos, symbol, account, strategy, name, source = "index", closing, rolling, standing, onLimit, lots0 = 1, most: cap = 50, maxLoss, own0 }: SendProps) {
+  const { refreshTick } = useHub();
   const [lots, setLots] = useState(lots0), most = rolling ? lots0 : cap;
   const hedge = strategy === "hedge", one = plain(combos[0]?.legs ?? []), unit = !one ? "Lots" : combos[0].legs[0].sec === "FUT" ? "Contracts" : "Shares";   // a hedge has no trade plan; shares and futures no debit or credit
   const [typed, setTyped] = useState<Record<number, string>>({});   // only what he typed: the rest follows the hub's quotes
@@ -63,7 +67,7 @@ export function SendToStage({ combos, symbol, account, strategy, name, source = 
   const [msg, setMsg] = useState<{ tone: "g" | "r"; text: string; id?: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [plan, setPlan] = useState<{ own: Own; why: string }>({ own: own0 ?? {}, why: "" });   // the trade plan that is saved with a new trade's ticket
-  const [planOpen, setPlanOpen] = useState(false), [bookOpen, setBookOpen] = useState(false), checks = !planOpen && !bookOpen;
+  const [nudge, setNudge] = useState(0);
   const inFlight = useRef(false);   // state alone lets a fast double click through before the re-render
   const key = `${name}|${account}|${symbol}|${combos.map((c) => `${c.name}:${c.legs.map((l) => `${l.qty}${l.strike}${l.right}${l.expiry}`).join(",")}`).join("|")}`;
   const body = { source, symbol, account, strategy, name, closing, rolling, standing: !!standing, quantity: closing ? 1 : lots, combos: combos.map((c) => ({ name: c.name, legs: c.legs })) };
@@ -76,7 +80,7 @@ export function SendToStage({ combos, symbol, account, strategy, name, source = 
     ask();
     const id = window.setInterval(() => { if (!document.hidden) ask(); }, RECHECK_MS);
     return () => { live = false; window.clearInterval(id); };
-  }, [key, lots, refreshTick]);
+  }, [key, lots, refreshTick, nudge]);
   const start = standing ? [standing.limit.toFixed(2)] : startLimits(combos, check);
   const limits = combos.map((_, i) => typed[i] ?? (one ? start[i].replace(/^-/, "") : start[i])), sent = combos.map((c, i) => signedLimit(limits[i], c.legs));
   const lines = check ? [...check.lines, standing ? standLine(standing, combos[0], limits[0], check) : limitLine(combos, sent, check), ...(closing || rolling ? [] : [source === "hedge" ? null : sizeLine(maxLoss, lots, check.nav, check.room, check.worst), fitLine(check.fits, lots), marginLine(check.impact, lots)].filter((l): l is CheckLine => !!l))] : [];
@@ -86,15 +90,26 @@ export function SendToStage({ combos, symbol, account, strategy, name, source = 
   const first = parseLimit(limits[0]);
   useEffect(() => onLimit?.(first), [first]);   // eslint-disable-line react-hooks/exhaustive-deps
   const why = sendBlock({ account, check, error: err, limits, seen, lines });
+  /** Makes the ticket. A second one with the same legs comes back as the first (`duplicate`). */
+  const make = () => postJSON<J>("/api/stage/tickets", { ...body, combos: combos.map((c, i) => ({ name: c.name, legs: c.legs, limit: parseLimit(sent[i]) })), max_loss: maxLoss ?? null, ...(!closing && !rolling && !hedge && { plan }) })
+    .then((t) => { window.dispatchEvent(new Event("hub:badges")); return t; });
   const send = () => {
     if (why || inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
-    postJSON<J>("/api/stage/tickets", { ...body, combos: combos.map((c, i) => ({ name: c.name, legs: c.legs, limit: parseLimit(sent[i]) })), max_loss: maxLoss ?? null, ...(!closing && !rolling && !hedge && { plan }) })
-      .then((t) => { window.dispatchEvent(new Event("hub:badges")); setMsg({ tone: "g", id: t.id, text: t.duplicate ? `Already on Stage as ticket #${t.id}: no second ticket was made.` : `Ticket #${t.id} is on Stage. It waits for your confirm.` }); })
+    make().then((t) => setMsg({ tone: "g", id: t.id, text: t.duplicate ? `Already on Stage as ticket #${t.id}: no second ticket was made.` : `Ticket #${t.id} is on Stage. It waits for your confirm.` }))
       .catch((e) => setMsg({ tone: "r", text: e.message }))
       .finally(() => { inFlight.current = false; setBusy(false); });
   };
+  const again = () => { setCheck(null); setNudge((n) => n + 1); };
+  return { key, lots, setLots, most, hedge, one, unit, start, limits, setLimit: (i: number, v: string) => setTyped((t) => ({ ...t, [i]: v })), sent, lines, ask, asked, seen, setSeen, check, err, why, send, make, busy, msg, plan, setPlan, again };
+}
+
+export function SendToStage({ bare, ...p }: SendProps & { bare?: boolean }) {
+  const { combos, symbol, account, strategy, source = "index", closing, rolling, standing, lots0 = 1, note, maxLoss } = p;
+  const { closeDrawer } = useHub();
+  const [planOpen, setPlanOpen] = useState(false), [bookOpen, setBookOpen] = useState(false), checks = !planOpen && !bookOpen;
+  const { lots, setLots, most, hedge, one, unit, start, limits, setLimit, lines, ask, asked, seen, setSeen, check, err, why, send, busy, msg, plan, setPlan } = useSend(p);
   return (
     <div className="stage-send" style={{ marginTop: bare ? 0 : 12, padding: 8, border: "1px solid var(--amber)", borderRadius: 6 }}>
       {!bare && <h3>{standing ? "Target order on Stage" : closing ? "Close on Stage" : rolling ? "Roll on Stage" : "Send to Stage"} <Tag kind="read-only" /></h3>}
@@ -103,7 +118,7 @@ export function SendToStage({ combos, symbol, account, strategy, name, source = 
       {combos.map((c, i) => (
         <div key={`${i}${c.name}`} style={{ display: "flex", gap: 8, alignItems: "center" }}>
           <span>{c.name}</span>
-          <label className="muted">{one ? (c.legs[0].qty > 0 ? "buy at" : "sell at") : "limit"} <input value={limits[i]} onChange={(e) => setTyped((t) => ({ ...t, [i]: e.target.value }))} placeholder={one ? "price" : "+ debit / − credit"} style={{ width: 90 }} /></label>
+          <label className="muted">{one ? (c.legs[0].qty > 0 ? "buy at" : "sell at") : "limit"} <input value={limits[i]} onChange={(e) => setLimit(i, e.target.value)} placeholder={one ? "price" : "+ debit / − credit"} style={{ width: 90 }} /></label>
           {check && start[i] === "" && <span className="muted" style={{ fontSize: 11.5 }}>no price on every leg: set it</span>}
         </div>
       ))}
