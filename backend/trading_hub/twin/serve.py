@@ -38,7 +38,7 @@ def wait(port: int, log_config: dict) -> bool:
 
     from trading_hub.system import updater
 
-    from . import waiting
+    from . import imports, waiting
     from .waiter import Waiter
     w = Waiter(link.store())
     if w.step():       # it had the hub and still has it: nothing to wait for
@@ -54,6 +54,7 @@ def wait(port: int, log_config: dict) -> bool:
         server.should_exit = True
     t = threading.Thread(target=look, name="twin-wait", daemon=True)
     t.start()
+    threading.Thread(target=imports.loop, args=(over,), name="twin-imports", daemon=True).start()
     for _ in range(20):        # the hub that just stopped here may still hold the port for a moment
         try:
             server.run()

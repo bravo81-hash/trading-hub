@@ -198,3 +198,64 @@ def test_the_folder_shows_as_he_knows_it(run, folder, monkeypatch):
     assert client.get("/api/positions").json()["saved_imports"]["folder"] == "~/ONE imports"
     monkeypatch.setattr(positions.os.path, "expanduser", lambda p: "/home/someone" if p == "~" else p)
     assert client.get("/api/positions").json()["saved_imports"]["folder"] == "ONE imports"
+
+
+def test_the_waiting_pc_gets_the_files_the_mac_saved(tmp_path):
+    """BUG-210: ONE runs on the PC, and since the hub moved to the Mac nothing new came into its folder."""
+    from trading_hub.twin import imports
+    day = datetime.now(timezone.utc).strftime("%Y%m%d")
+    mac, pc, asked = tmp_path / "mac", tmp_path / "pc", []
+    mac.mkdir()
+    pc.mkdir()
+    (mac / f"ONE_import_MGN_{day}_POSSIBLY_INCOMPLETE.csv").write_text("a\r\n1\r\n", newline="")
+    (pc / "ONE_import_SMSF_20200101.csv").write_text("old")
+    (pc / "his own.csv").write_text("x")
+    (pc / f"ONE_import_Borg_{day}.csv").write_text("made here")
+    waiting = [False]
+
+    class R:
+        def __init__(self, body):
+            self.body, self.content = body, body.encode() if isinstance(body, str) else b""
+
+        def json(self):
+            return self.body
+
+        def raise_for_status(self):
+            pass
+
+    def get(url, headers, timeout):
+        path = url.removeprefix("https://mac.x.ts.net/api/")
+        asked.append(path)
+        if path == "health":
+            return R({"waiting": waiting[0]})
+        if path == "shell":
+            return R({"token": "t"})
+        if path == "positions/saved":
+            return R({"files": import_store.listing(str(mac))})
+        assert headers == {"X-Hub-Token": "t"}
+        return R(import_store.read(str(mac), path.rsplit("/", 1)[1]))
+    bring = lambda: imports.bring("https://mac.x.ts.net/", str(pc), mine, get)  # noqa: E731
+    names = lambda: sorted(p.name for p in pc.iterdir())  # noqa: E731
+    mine: set[str] = set()
+    assert bring() == 1 and (pc / f"ONE_import_MGN_{day}_POSSIBLY_INCOMPLETE.csv").read_bytes() == b"a\r\n1\r\n"
+    assert names() == [f"ONE_import_Borg_{day}.csv", f"ONE_import_MGN_{day}_POSSIBLY_INCOMPLETE.csv", "his own.csv"]      # a week old goes, his own stays
+    asked.clear()
+    assert bring() == 0 and asked == ["health", "positions/saved"]       # nothing new: nothing fetched again
+    (mac / f"ONE_import_MGN_{day}_POSSIBLY_INCOMPLETE.csv").unlink()
+    (mac / f"ONE_import_MGN_{day}.csv").write_text("a\r\n1\r\n2\r\n", newline="")
+    assert bring() == 1 and names() == [f"ONE_import_Borg_{day}.csv", f"ONE_import_MGN_{day}.csv", "his own.csv"]        # one name for one day
+    (mac / f"ONE_import_MGN_{day}.csv").unlink()                          # every fill was busted: the hub took it back
+    assert bring() == 0 and names() == [f"ONE_import_Borg_{day}.csv", "his own.csv"]
+    waiting[0] = True
+    assert bring() == 0 and imports.bring("", str(pc), mine, get) == 0 and imports.bring("https://mac.x.ts.net/", None, mine, get) == 0
+    for bad in ("../x.csv", "ONE_import_a/../../b_20261230.csv", "ONE_import_MGN_20269999.csv", "C:x.csv"):
+        assert not import_store.put(pc, bad, "x", 1.0)
+
+
+def test_the_list_says_on_which_computer_the_folder_is(tmp_path, monkeypatch):
+    from trading_hub.twin import keeper, role
+    assert client.get("/api/positions/saved").json()["on"] is None
+    role.save(id="m", name="Mac", holding=True)
+    monkeypatch.setattr(keeper, "current", type("K", (), {"other": {"name": "PC"}})())
+    got = client.get("/api/positions/saved").json()
+    assert (got["on"], got["also"]) == ("Mac", "PC")
