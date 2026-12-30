@@ -9,10 +9,17 @@ export type Place = "desk" | "book" | "find" | "market" | "log" | "setup";
 export const PLACES: { id: Place; label: string; key: string; say: string; at: string }[] = [
   { id: "desk", label: "Desk", key: "t", say: "What needs you now, and every open trade.", at: "today" },
   { id: "book", label: "Book", key: "b", say: "What you hold: risk, limits and what-ifs.", at: "risk/book" },
-  { id: "find", label: "Find", key: "i", say: "What you could trade.", at: "ideas" },
+  { id: "find", label: "Find", key: "i", say: "What you could trade.", at: "stocks/ideas" },
   { id: "market", label: "Market", key: "m", say: "The market behind it.", at: "market/spy" },
   { id: "log", label: "Log", key: "v", say: "What worked: results, lessons, tests and the ONE check.", at: "risk/history" },
 ];
+
+/** An area of the first layout by its bare name ("#ideas", g then i) is a place here, with its own first page (BUG-216). The first layout opens the
+ *  page he left the area on; its Ideas holds the market pages too, so in this one Find would open Market. */
+export function homeOf(at: string): string {
+  const id = ({ book: "book", ideas: "find", review: "log" } as Record<string, Place>)[at.replace(/^#/, "").split("?")[0].replace(/\/+$/, "")];
+  return PLACES.find((p) => p.id === id)?.at ?? at;
+}
 
 /** The place an address lights up. Every address of the first layout keeps working: only the frame around it differs. */
 export function placeOf(at: string): Place {
