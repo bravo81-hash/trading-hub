@@ -20,12 +20,12 @@ PATHS = ["shell", "freshness", "pnl", "risk", "risk/trades", "risk/together/all"
          "session/check", "desk/heads", "market/regime", "market/term", "market/smile?symbol=SPX", "market/smile?symbol=RUT", "market/readiness", "market/expected",
          "index/pick", "stocks/held-plans", "stocks/bounce?live=false", "stocks/falling", "stocks/trend-funds", "stocks/ideas", "review/journal", "review/scoreboard", "alerts/tradingview",
          "market/breadth", "market/cross-asset", "strategies", "review/evidence", "stocks/leaders",
-         "plan", "plan/odds", "story/open", "ahead", "exits", "own-alerts", "risk/stress", "risk/stress/past", "risk/exposure", "risk/outcomes", "risk/outcomes?span=month", "risk/hedges", "story/closing", "risk/limits"]
+         "plan", "plan/odds", "story/open", "ahead", "exits", "own-alerts", "risk/stress", "risk/stress/past", "risk/exposure", "risk/outcomes", "risk/outcomes?span=month", "risk/hedges", "story/closing", "risk/limits", "stage/after"]
 SLOW = {"review/journal", "review/scoreboard", "stocks/ideas", "market/term", "market/smile?symbol=SPX", "market/smile?symbol=RUT", "market/expected", "market/breadth",
         "market/cross-asset", "strategies", "review/evidence"}  # rebuilt hourly
 # Views the hub only has while TWS feeds it; service.keep_last holds their last good reading over a restart.
 TWS_FED = ["risk", "risk/trades", "risk/together/all", "risk/plans", "risk/book", "risk/book?days=7", "risk/capital", "stocks/held-plans", "pnl",
-           "plan", "plan/odds", "story/open", "ahead", "exits", "risk/stress", "risk/stress/past", "risk/exposure", "risk/outcomes", "risk/outcomes?span=month", "risk/hedges", "risk/limits"]
+           "plan", "plan/odds", "story/open", "ahead", "exits", "risk/stress", "risk/stress/past", "risk/exposure", "risk/outcomes", "risk/outcomes?span=month", "risk/hedges", "risk/limits", "stage/after"]
 
 # ------------------------------------------------------------------ helpers
 def rnd(x: Any) -> Any:
@@ -427,10 +427,12 @@ def _stocks(raw):
         ideas.append({**pick(r, "ticker", "state", "tier", "close", "close_kind", "date", "chart_score", "signal", "iv", "held", "verdict",
                              "verdict_why", "skip_why", "ma20", "ma50", "ma200", "rsi14", "support"),
                       "reasons": (r.get("reasons") or [])[:3] if isinstance(r.get("reasons"), list) else r.get("reasons"),
-                      "best": pick(best, "name", "label", "structure", "expiry", "dte", "credit", "debit", "max_risk", "pop", "score")})
+                      "best": pick(best, "name", "summary", "kind", "expiry", "dte", "net_mid", "max_loss", "max_profit", "rr", "liquidity")})
     return {"held": held, "held_counts": slim(hp.get("counts")), "held_basis": hp.get("basis"), "held_at": hp.get("saved_at"),
             "trades_why": hp.get("trades_why"), "marks_at": hp.get("marks_at"),
             "ideas": ideas, "idea_counts": slim(ide.get("counts")), "ideas_at": ide.get("at"),
+            # why a "Take" may be too old to count (builtWords in built.ts says it in words, as on the PC)
+            "ideas_run": pick(ide, "built_at", "stale", "restored", "today_missing", "last_bar", "sessions_behind", "last_session"),
             "regime": pick(ide.get("regime"), "label", "tone", "lean", "points")}
 
 
@@ -630,7 +632,13 @@ def _limits(raw):
             "waiting": [pick(e, "id", "account", "usd") for e in x.get("waiting") or []], "left_out": [pick(e, "name", "account", "why") for e in x.get("left_out") or []]}
 
 
-SECTIONS = {"together": _together, "own_alerts": _own_alerts, "outcomes": _outcomes, "hedges": _hedges, "closing": _closing, "stress": _stress, "exposure": _exposure, "limits": _limits, "hub": _hub, "freshness": _freshness, "pnl": _pnl, "risk": _risk, "book": _book, "capital": _capital,
+def _greeks(raw):
+    """What the book makes when the S&P rises 1%, in a day and per point of volatility, per account and per name: the PC's own figures on Book, Now (BUG-208)."""
+    x = ok(raw, "stage/after")
+    return {"views": [{**pick(v, "id", "left"), "now": pick(v.get("now"), "delta", "theta", "vega"), "names": v.get("names") or []} for v in x.get("views") or []]} if x.get("status") == "ok" else None
+
+
+SECTIONS = {"greeks": _greeks, "together": _together, "own_alerts": _own_alerts, "outcomes": _outcomes, "hedges": _hedges, "closing": _closing, "stress": _stress, "exposure": _exposure, "limits": _limits, "hub": _hub, "freshness": _freshness, "pnl": _pnl, "risk": _risk, "book": _book, "capital": _capital,
             "decision": _decision, "session": _session, "heads": _heads, "market": _market, "index": _index,
             "stocks": _stocks, "review": _review, "alerts": _alerts, "breadth": _breadth, "cross": _cross,
             "strategies": _strategies, "leaders": _leaders, "evidence": _evidence, "dips": _dips, "falling": _falling, "fund_trend": _fund_trend}

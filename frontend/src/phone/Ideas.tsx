@@ -9,10 +9,12 @@ import { useState } from "react";
 import { Leaders } from "./Leaders";
 import { Market } from "./Market";
 import { Strategies } from "./Strategies";
+import { scanOld } from "./desk/finds";
 import { todo } from "./todo";
 import { Card, Chip, CloseNote, Dot, MISSING, Paged, Pills, Sheet, useSub } from "./ui";
 
-type P = { d: J; wide: boolean; flagged: Set<string>; onNote: (ref: string, kind?: "note" | "flag" | "watch") => void };
+type P = IdeasProps;
+export type IdeasProps = { d: J; wide: boolean; flagged: Set<string>; onNote: (ref: string, kind?: "note" | "flag" | "watch") => void };
 
 /** Today › Go / no-go: the day's verdict, the checks behind it and the size each strategy is allowed. */
 export function GoNoGo({ d, wide }: { d: J; wide: boolean }) {
@@ -50,10 +52,9 @@ export function GoNoGo({ d, wide }: { d: J; wide: boolean }) {
   return wide ? <div className="grid2"><div className="col fill">{head}{ck}</div><div className="col fill">{fam}</div></div> : <div className="col fill">{head}{ck}{fam}</div>;
 }
 
-function Index({ d, wide, onNote, flagged }: P) {
-  const cards = arr(d.decision?.cards), cells = arr(d.index?.cells);
+export function IndexChart({ d }: { d: J }) {
   const ch = obj(d.session?.charts), spx = arr(ch.spx), band = obj(ch.band);
-  const chart = (
+  return (
     <Card title="SPX, 60 sessions, ±1 SD week" right={<span className="dim">VIX {num(band.vix, 1)}</span>} grow>
       <Chart option={{
         grid: { left: 44, right: 8, top: 8, bottom: 20 }, tooltip: { trigger: "axis" },
@@ -64,6 +65,11 @@ function Index({ d, wide, onNote, flagged }: P) {
       }} />
     </Card>
   );
+}
+
+function Index({ d, wide, onNote, flagged }: P) {
+  const cards = arr(d.decision?.cards), cells = arr(d.index?.cells);
+  const chart = <IndexChart d={d} />;
   const list = (
     <Card title="Index candidates" right={<span className="dim">{d.index?.model ? "model prices" : "live chain"}</span>} grow>
       <Paged items={cards.length ? cards : cells} rowH={wide ? 92 : 84} render={(c, i) => (
@@ -78,18 +84,18 @@ function Index({ d, wide, onNote, flagged }: P) {
 
 function Stocks({ d, wide, onNote, flagged }: P) {
   const rows = arr(d.stocks?.ideas);
-  const counts = obj(d.stocks?.idea_counts), rg = obj(d.stocks?.regime);
+  const counts = obj(d.stocks?.idea_counts), rg = obj(d.stocks?.regime), old = scanOld(d);
   return (
     <div className="col fill">
       <div className="rowx">{Object.entries(counts).map(([k, v]) => <Chip key={k} t={k === "Take" ? "ok" : k === "Watch" ? "warn" : "n"}>{k} {String(v)}</Chip>)}
-        <span className="dim tiny">{rg.label ? `${rg.label} · ` : ""}{d.stocks?.ideas_at ?? ""}</span></div>
+        <span className="dim tiny">{rg.label ? `${rg.label} · ` : ""}{d.stocks?.ideas_at ?? ""}</span>{old && <span className="am tiny">The scan is too old: {old}</span>}</div>
       <Paged items={rows} rowH={92} cols={wide ? 2 : 1} render={(r) => {
         const sg = obj(r.signal);
         return (
           <div key={r.ticker} className="idea">
-            <div className="tr-top"><b>{r.ticker}</b><Chip t={r.verdict === "Take" ? "ok" : r.verdict === "Watch" ? "warn" : "n"}>{r.verdict ?? r.state}</Chip><span className="num">{num(r.close, 2)}<CloseNote kind={r.close_kind} /></span></div>
+            <div className="tr-top"><b>{r.ticker}</b><Chip t={r.verdict === "Take" ? (old ? "warn" : "ok") : r.verdict === "Watch" ? "warn" : "n"}>{r.verdict ?? r.state}</Chip><span className="num">{num(r.close, 2)}<CloseNote kind={r.close_kind} /></span></div>
             <div className="idea-mid"><Spark ys={arr(sg.spark)} w={96} h={28} /><div className="tiny"><b>{sg.setup ?? r.state}</b><br /><span className="dim">{sg.one_line ?? ""}</span></div></div>
-            <div className="tr-bot"><span className="dim tiny">{r.best?.label ?? r.best?.name ?? r.verdict_why ?? ""}</span>
+            <div className="tr-bot"><span className="dim tiny">{r.best?.name ?? [r.skip_why ?? r.verdict_why ?? []].flat().join("; ")}</span>
               <button className="plink" onClick={() => onNote(r.ticker, "watch")}>+ watch</button><FlagLink id={r.ticker} {...{ onNote, flagged }} /></div>
           </div>
         );
@@ -98,26 +104,25 @@ function Stocks({ d, wide, onNote, flagged }: P) {
   );
 }
 
-function FlagLink({ id, onNote, flagged }: { id: string; onNote: P["onNote"]; flagged: Set<string> }) {
+export function FlagLink({ id, onNote, flagged }: { id: string; onNote: P["onNote"]; flagged: Set<string> }) {
   return flagged.has(id) ? <span className="flagged tiny">⚑ flagged</span> : <button className="plink" onClick={() => onNote(id, "flag")}>⚑ flag</button>;
 }
 
 const NONE = new Set<string>();
-/** In the new layout Market is a place of its own, so Find leaves it out. */
-export const FIND = ["index", "stocks", "dips", "leaders", "strategies"] as const;
 export const IDEAS = ["index", "stocks", "dips", "leaders", "market", "strategies"] as const;
 
-export function Ideas(p: P & { find?: boolean }) {
-  const [s, set] = useSub("ideas", p.find ? FIND : IDEAS);
+/** One of these pages, by the address it is remembered under. */
+export function IdeasPage({ at, ...p }: P & { at: string }) {
+  return at === "index" ? <Index {...p} /> : at === "stocks" ? <Stocks {...p} /> : at === "dips" ? <Dips d={p.d} wide={p.wide} /> : at === "leaders" ? <Leaders d={p.d} wide={p.wide} onWatch={(t) => p.onNote(t, "watch")} />
+    : at === "market" ? <Market {...p} /> : <Strategies d={p.d} wide={p.wide} />;
+}
+
+export function Ideas(p: P) {
+  const [s, set] = useSub("ideas", IDEAS);
   return (
     <div className="screen">
-      <Pills value={s} on={set} options={[{ id: "index", label: "Index" }, { id: "stocks", label: "Stocks", n: obj(p.d.stocks?.idea_counts).Take }, { id: "dips", label: "Dips", n: todo(p.d, NONE).filter((x) => x.kind === "dip").length }, { id: "leaders", label: "Leaders" }, { id: "market" as const, label: "Market" }, { id: "strategies", label: "Strategies" }].filter((o) => !p.find || o.id !== "market") as { id: (typeof FIND)[number]; label: string; n?: number }[]} />
-      {s === "index" && <Index {...p} />}
-      {s === "stocks" && <Stocks {...p} />}
-      {s === "dips" && <Dips d={p.d} wide={p.wide} />}
-      {s === "leaders" && <Leaders d={p.d} wide={p.wide} onWatch={(t) => p.onNote(t, "watch")} />}
-      {s === "market" && <Market {...p} />}
-      {s === "strategies" && <Strategies d={p.d} wide={p.wide} />}
+      <Pills value={s} on={set} options={[{ id: "index", label: "Index" }, { id: "stocks", label: "Stocks", n: obj(p.d.stocks?.idea_counts).Take }, { id: "dips", label: "Dips", n: todo(p.d, NONE).filter((x) => x.kind === "dip").length }, { id: "leaders", label: "Leaders" }, { id: "market", label: "Market" }, { id: "strategies", label: "Strategies" }]} />
+      <IdeasPage at={s} {...p} />
     </div>
   );
 }

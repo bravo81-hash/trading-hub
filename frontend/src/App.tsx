@@ -6,8 +6,10 @@ import { useRoute } from "./ui/route";
 import { CommandPalette, KEY_HELP } from "./shell/CommandPalette";
 import { Hub } from "./shell/context";
 import { DataLine } from "./shell/DataLine";
-import Book, { BookTabs } from "./desk/Book";
-import { isNewPage } from "./desk/bookLogic";
+import Book from "./desk/Book";
+import { BOOK, isNewPage } from "./desk/bookLogic";
+import { FIND, isFindPage } from "./desk/findLogic";
+import { PlaceTabs } from "./desk/PlaceTabs";
 import { Bar, needsOf, Rail, Strip } from "./desk/Frame";
 import "./desk/look.css";
 import { OLD_PLACE, useLayout } from "./desk/layout";
@@ -18,7 +20,7 @@ import { TopBar } from "./shell/TopBar";
 import type { Shell } from "./shell/types";
 import { useKeys } from "./shell/useKeys";
 
-const Desk = lazy(() => import("./desk/Desk"));
+const Desk = lazy(() => import("./desk/Desk")), Find = lazy(() => import("./desk/Find"));
 const PAGES: Record<string, React.LazyExoticComponent<() => JSX.Element>> = {
   today: lazy(() => import("./tabs/today")),
   positions: lazy(() => import("./tabs/positions")),
@@ -147,7 +149,7 @@ export default function App() {
     openDrawer: setDrawer, closeDrawer: () => setDrawer(null),
   }), [shell, account, tick]);
 
-  const Page = fresh && tab === "today" ? Desk : fresh && isNewPage(at, route.params.v) ? Book : PAGES[tab] ?? PAGES.today, place = placeOf(at);
+  const Page = fresh && tab === "today" ? Desk : fresh && isNewPage(at, route.params.v) ? Book : fresh && isFindPage(path, route.params.v) ? Find : PAGES[tab] ?? PAGES.today, place = placeOf(at);
   const closeDrawer = useCallback(() => setDrawer(null), []);
   return (
     <Hub.Provider value={ctx}>
@@ -155,7 +157,7 @@ export default function App() {
         {fresh ? <>
           <Rail place={place} badges={badges} onGo={goTo} onTheme={toggleTheme} onOld={() => setLayout("old")} />
           <ErrorBoundary where="top bar"><Bar shell={shell} account={ctx.account} setAccount={setAccount} needs={view ? needsOf(view.at) : []} also={view?.also} onSearch={() => setPalette(true)} /></ErrorBoundary>
-          {place === "book" ? <BookTabs at={at} v={route.params.v} onGo={goTo} /> : place !== "desk" && tab !== "kit" && <NavRow at={at} hide={hide} onGo={goTo} only={(x) => placeOf(x) === place} />}
+          {place === "book" ? <PlaceTabs name="Book" pages={BOOK} at={at} v={route.params.v} onGo={goTo} /> : place === "find" ? <PlaceTabs name="Find" pages={FIND} at={at} v={route.params.v} hide={hide} onGo={goTo} /> : place !== "desk" && tab !== "kit" && <NavRow at={at} hide={hide} onGo={goTo} only={(x) => placeOf(x) === place} />}
         </> : <>
           <TopBar area={area} shell={shell} account={ctx.account} setAccount={setAccount} badges={badges} onGo={goTo} onSearch={() => setPalette(true)} onTheme={toggleTheme} onNew={() => setLayout("new")} />
           {tab !== "kit" && <ErrorBoundary where="data line"><DataLine shell={shell} account={ctx.account} needs={view?.needs ?? []} also={view?.also} /></ErrorBoundary>}

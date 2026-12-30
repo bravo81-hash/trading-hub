@@ -121,15 +121,24 @@ export function moreLike(key: string, u: Use, p: Part, limit: Num): Num {
 }
 
 /** The changed cells in reading order, each with when it would apply (the hub decides; this is the same rule). */
-export function changes(values: Record<string, Value>, draft: Draft, accts: string[]): { key: string; label: string; acct: string | null; from: Num; to: Num; now: boolean }[] {
-  return ROWS.flatMap((r) => (r.per ? accts : [""]).flatMap((a) => {
+export function changes(values: Record<string, Value>, draft: Draft, accts: string[]): Change[] {
+  // "Keep" sends everything he tried, so an account without a trade on this page is listed too (BUG-209)
+  const all = [...new Set([...accts, ...Object.keys(draft).flatMap((k) => (k.includes("@") ? [k.slice(k.indexOf("@") + 1)] : []))])];
+  return ROWS.flatMap((r) => (r.per ? all : [""]).flatMap((a) => {
     const k = cellKey(r, a);
     if (!(k in draft)) return [];
     const from = valueOf(values, r.key, a), to = draft[k];
+    if (from === to) return [];
     const now = r.key === "bad:A14" ? (to ?? 0) > (from ?? 0) : to != null && (from == null || to < from);
     return [{ key: k, label: r.label, acct: r.per ? a : null, from, to, now }];
   }));
 }
+
+export type Change = { key: string; label: string; acct: string | null; from: Num; to: Num; now: boolean };
+/** The number of A14 trades has 4 of its own when it is empty, and the share of a bad A14 28%: empty is the usual one there, not off. */
+export const isOff = (c: Change) => c.to == null && !/^(ids|bad):/.test(c.key);
+export const keepWords = (ch: Change[], one = "limit") => { const off = ch.filter(isOff).length, n = ch.length; return !n ? "Nothing to keep yet" : off === n ? (n === 1 ? `Switch this ${one} off` : `Switch these ${n} ${one}s off`) : `Keep ${n === 1 ? `this ${one}` : `these ${n} ${one}s`}${off ? `, ${off} switch${off === 1 ? "es" : ""} off` : ""}`; };
+export const without = (d: Draft, key: string): Draft => Object.fromEntries(Object.entries(d).filter(([k]) => k !== key));
 
 /** The main limits set to one preset in every account. */
 export const preset = (values: Record<string, Value>, draft: Draft, accts: string[], v: readonly number[]): Draft =>

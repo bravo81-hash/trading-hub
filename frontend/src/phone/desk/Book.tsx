@@ -8,16 +8,16 @@ import type { J } from "../data";
 import { arr, obj } from "../h";
 import { limitRows, Who } from "../Stress";
 import { Card, MISSING, Paged, Pills } from "../ui";
-import { addressOf, carries, endsWhen, madeNow, PAGES, pageOf } from "./pages";
+import { addressOf, bookView, carries, endsWhen, madeNow, PAGES, pageOf } from "./pages";
 
 function Accounts({ d }: { d: J }) {
-  const as = arr(d.pnl?.accounts), t = obj(d.risk?.totals), no = arr(t.missing_greeks);
+  const as = arr(d.pnl?.accounts), v = bookView(d), t = obj(v?.now), no = arr(v?.left);
   return (
     <Card title="Accounts" right={<span className="dim">{d.pnl?.session ? `session ${day(d.pnl.session)}` : ""}</span>}>
       {!as.length ? <div className="pempty">{emptyText(d, "pnl", "No account in this copy.")}</div> :
         <table className="pb-ac num"><thead><tr><th /><th>Net value</th><th>Today</th><th /></tr></thead><tbody>{as.map((a) => <tr key={a.alias}><th>{a.alias}</th><td>{money(a.nav) ?? MISSING}</td><td className={signClass(a.nav_change)}>{pnl0(a.nav_change) ?? MISSING}</td><td className="dim">{(a.prior_nav && a.nav_change != null ? pct((100 * a.nav_change) / a.prior_nav, true) : null) ?? MISSING}</td></tr>)}</tbody></table>}
-      <div className="pb-all num">{([["1% up", t.move_up_1pct], ["A day", t.theta], ["Volatility +1", t.vega]] as const).map(([k, v]) => <div key={k}><span>{k}</span><b className={signClass(v)}>{pnl0(v) ?? MISSING}</b></div>)}</div>
-      {no.length > 0 && <div className="am tiny one">No Greeks from IBKR for {no.join(", ")}</div>}
+      <div className="pb-all num">{([["S&P up 1%", t.delta], ["A day", t.theta], ["Volatility +1", t.vega]] as const).map(([k, v]) => <div key={k}><span>{k}</span><b className={signClass(v)}>{pnl0(v) ?? MISSING}</b></div>)}</div>
+      {no.length > 0 && <div className="am tiny one">Left out, no price: {no.join(", ")}</div>}
     </Card>);
 }
 
@@ -41,8 +41,8 @@ function Lists({ d, first, onTrade }: { d: J; first: Low[]; onTrade: (id: string
   const [low, setLow] = useState<Low>(first[0]), risk = carries(d), made = madeNow(d), ends = endsWhen(d);
   const LABEL: Record<Low, string> = { risk: "Carries the risk", today: "Made today", ends: "Ends when" }, miss = low === "risk" ? risk.missing : low === "today" ? made.missing : [];
   return (
-    <Card grow title={first.length > 1 ? <Pills small value={low} on={setLow} options={first.map((id) => ({ id, label: id === "risk" ? "Per 1% up" : LABEL[id] }))} /> : LABEL[low]} right={low === "risk" && first.length === 1 ? <span className="dim">if it rises 1%</span> : undefined}>
-      {low === "risk" ? <Who rows={risk.rows} empty={risk.missing.length ? "No name has Greeks in this copy." : emptyText(d, "risk", "No open options.")} />
+    <Card grow title={first.length > 1 ? <Pills small value={low} on={setLow} options={first.map((id) => ({ id, label: id === "risk" ? "S&P up 1%" : LABEL[id] }))} /> : LABEL[low]} right={low === "risk" && first.length === 1 ? <span className="dim">if the S&P rises 1%</span> : undefined}>
+      {low === "risk" ? <Who rows={risk.rows} empty={bookView(d) ? "Nothing open." : emptyText(d, "stage/after", "Not in the PC's copy yet.")} />
         : low === "today" ? <Who rows={made.rows} empty={emptyText(d, "pnl", "Nothing moved.")} />
         : <Paged items={ends} rowH={32} gap={2} empty={emptyText(d, "risk/trades", "No open trade with an expiry.")} render={(e, i) => (
           <button key={e.id} className="pb-end num" onClick={() => onTrade(e.id)}><span className="when">{e.date !== ends[i - 1]?.date ? <><b>{day(e.date)?.replace(/^\w{3}\s/, "")}</b> <em>{e.dte != null ? `${e.dte} d` : ""}</em></> : null}</span><span className="one"><b>{e.name}</b> {e.rest}</span><span className={`tg ${e.tone}`}>{e.say}</span></button>)} />}

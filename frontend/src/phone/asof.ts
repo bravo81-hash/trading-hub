@@ -8,7 +8,7 @@ import { dayWord } from "../shell/line.ts";   // the extension lets `npm test` r
 export const PAGE_VIEWS: Record<string, string[]> = {
   "today/do": ["pnl", "risk", "risk/trades", "risk/plans", "risk/capital", "stocks/held-plans"],
   "today/check": ["risk", "risk/book"],
-  "book/now": ["pnl", "risk", "risk/limits", "risk/trades"],
+  "book/now": ["pnl", "stage/after", "risk/limits", "risk/trades"],
   "book/trades": ["risk/trades", "risk/together/all", "risk/plans", "plan", "plan/odds", "story/open", "exits"],
   "book/greeks": ["risk"],
   "book/whatif": ["risk/book", "risk/book?days=7", "risk/stress", "risk/stress/past", "risk/exposure", "risk/outcomes", "risk/hedges"],
@@ -17,13 +17,13 @@ export const PAGE_VIEWS: Record<string, string[]> = {
 };
 /** The other views a page is made of: nothing read from an account, but an empty list still has to say why. */
 const OTHER_VIEWS: Record<string, string[]> = {
-  "today/do": ["stocks/bounce?live=false"], "today/check": ["decision", "session/check"], "ideas/dips": ["stocks/bounce?live=false"], "today/events": ["desk/heads"], "ideas/index": ["index/pick"], "ideas/stocks": ["stocks/ideas"],
+  "today/do": ["stocks/bounce?live=false"], "today/check": ["decision", "session/check"], "ideas/dips": ["stocks/bounce?live=false"], "today/events": ["desk/heads"], "ideas/index": ["index/pick"], "ideas/stocks": ["stocks/ideas"], "ideas/ranked": ["decision", "stocks/ideas", "stocks/bounce?live=false"],
   "ideas/market": ["market/regime", "market/term", "market/smile?symbol=SPX", "market/smile?symbol=RUT"], "ideas/strategies": ["strategies"], "ideas/leaders": ["stocks/leaders"], "review/": ["review/journal"],
 };
 const VIEW_NAME: Record<string, string> = {
   pnl: "today's P&L", risk: "Greeks and margin", "risk/trades": "open trades", "risk/together/all": "trades on one graph", "risk/plans": "exit plans", "risk/capital": "capital use", "risk/book": "the what-if",
   "risk/book?days=7": "the 7-day what-if", "stocks/held-plans": "held stocks", plan: "whole plans", "plan/odds": "chance of target", "story/open": "trade stories", ahead: "ideas", exits: "orders in TWS", "risk/exposure": "your exposure", "risk/outcomes": "likely results", "risk/hedges": "the hedge finder", "risk/stress": "the stress test", "risk/stress/past": "past market days",
-  "risk/limits": "limits", decision: "the verdict", "session/check": "the checks",
+  "risk/limits": "limits", "stage/after": "what the book makes", decision: "the verdict", "session/check": "the checks",
   "desk/heads": "events", "index/pick": "Index candidates", "stocks/ideas": "stock ideas", "stocks/falling": "the falling-market tools", "stocks/trend-funds": "the fund trend", "stocks/bounce?live=false": "the index dips", "market/regime": "the market regime", "market/term": "the VIX curve", "market/smile?symbol=SPX": "SPX volatility by strike", "market/smile?symbol=RUT": "RUT volatility by strike",
   strategies: "the strategies", "stocks/leaders": "the Leaders list", "review/journal": "the journal",
 };
@@ -146,7 +146,7 @@ export function freshness(d: J, page: string, from: string, err: string | undefi
     const r = reading(a.at, d, now);
     return { pc, read: a.lost.length ? { text: r.text, tone: "warn" } : r };
   }
-  if (page === "ideas/index") return { pc, read: d?.index?.chain_ts ? { ...reading(d.index.chain_ts, d, now) } : { text: "No quotes read", tone: "warn" } };
+  if (page === "ideas/index" || page === "ideas/ranked") return { pc, read: d?.index?.chain_ts ? { ...reading(d.index.chain_ts, d, now) } : { text: "No quotes read", tone: "warn" } };
   if (page === "ideas/stocks") return { pc, read: d?.stocks?.ideas_at && !Number.isNaN(Date.parse(d.stocks.ideas_at)) ? reading(d.stocks.ideas_at, d, now) : null };
   if (page === "ideas/market" && d?.market?.term?.date) return { pc, read: { text: `Closes of ${closeDay(d.market.term.date, now)}`, tone: "n" } };
   if (page === "ideas/leaders" && d?.leaders?.bars_to) return { pc, read: { text: `Closes of ${closeDay(d.leaders.bars_to, now)}`, tone: d.leaders.due ? "warn" : "n" } };

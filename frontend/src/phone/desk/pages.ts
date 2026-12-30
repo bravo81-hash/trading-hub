@@ -21,11 +21,10 @@ export const addressOf = (book: string | null, whatif: string | null): string =>
 };
 
 const big = (xs: Made[]) => xs.sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
-/** What each name makes when it rises 1%. A name with a leg without Greeks is named apart, never counted as nothing. */
-export function carries(d: J): { rows: Made[]; missing: string[] } {
-  const by = arr(d.risk?.by_ticker).filter((x) => x.t), ok = by.filter((x) => isNum(x.delta_dollars));
-  return { rows: big(ok.map((x) => ({ id: x.t, name: x.t, v: x.delta_dollars / 100 }))), missing: by.filter((x) => !isNum(x.delta_dollars)).map((x) => x.t) };
-}
+/** Every account together at the hub's own model, as on the PC (BUG-208). An older copy hasn't got it. */
+export const bookView = (d: J): J | null => arr(d.greeks?.views).find((v) => v.id === "All") ?? null;
+/** What each name makes when the S&P 500 rises 1%, and the trades without a price, which are left out and named. */
+export const carries = (d: J): { rows: Made[]; missing: string[] } => { const v = bookView(d); return { rows: big(arr(v?.names).filter((x) => isNum(x.delta) && x.delta !== 0).map((x) => ({ id: x.name, name: x.name, v: x.delta }))), missing: arr(v?.left) }; };
 /** Made and lost today, a row per account: their currencies can differ. */
 export function madeNow(d: J): { rows: Made[]; missing: string[] } {
   const as = arr(d.pnl?.accounts), all = as.flatMap((a) => arr(a.by_ticker).map((x) => ({ id: `${a.alias}|${x.t}`, name: as.length > 1 ? `${x.t} ${a.alias}` : x.t, v: x.pnl })));

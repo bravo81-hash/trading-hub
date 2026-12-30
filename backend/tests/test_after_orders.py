@@ -86,3 +86,14 @@ def test_an_open_trade_without_a_price_is_named_and_breaks_nothing(hub_root):
     assert client.get("/api/stage/after").status_code == 200
     r = client.get("/api/risk/mixed", params={"ids": f"{SPX['id']},MGN:bare"})
     assert r.status_code == 200 and "SPX bare" in r.text
+
+
+def test_a_day_up_counts_his_shares_and_each_name_adds_up_to_the_account():
+    """BUG-208: "per 1%" left his shares out, so the strip said +$19 beside IBKR's +$242."""
+    acct, flat = SPX["account"], [{"id": "h", "name": "+100 KO shares", "account": SPX["account"], "underlying": "KO", "kind": "STK", "qty": 100, "px": 70.0, "usd": 7000.0},
+                                  {"id": "s", "name": "+100 SH shares", "account": SPX["account"], "underlying": "SH", "kind": "STK", "qty": 100, "px": 40.0, "usd": 4000.0}]
+    alone = after.build([SPX], None, NOW, {}, {}, 5.0, [])["views"][0]
+    v = next(x for x in after.build([SPX], None, NOW, {"KO": 0.5}, {}, 5.0, [], flat, [{"name": "+5 ZZZ shares", "account": acct, "why": "no price", "size": True}, {"name": "+1 X bonds", "account": acct, "why": "", "size": False}])["views"] if x["id"] == acct)
+    assert v["now"]["delta"] == pytest.approx(alone["now"]["delta"] + 35 - 40, abs=1) and v["now"]["day"] == alone["now"]["day"]
+    assert {n["name"]: n["delta"] for n in v["names"]} == {"SPX": alone["now"]["delta"], "KO": 35, "SH": -40} and v["left"] == ["+5 ZZZ shares"]
+    assert alone["now"]["vega"] == pytest.approx(model.greeks(model.prep(SPX, NOW), NOW)["wvega"], abs=1)

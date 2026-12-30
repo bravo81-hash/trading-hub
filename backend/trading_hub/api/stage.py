@@ -383,7 +383,7 @@ def _impact(st, body: dict, prices: dict) -> dict | None:
 @router.get("/after")
 def get_after() -> dict:
     """C31: the book now and when every order that waits on Stage or in TWS fills, per account: a 5% day, a crash, the money tied up, what 1% and a day are worth."""
-    from trading_hub.api.risk_trades import _betas, _now
+    from trading_hub.api.risk_trades import _betas, _meta, _now
     from trading_hub.risk import after
     st = state.get()
     book = inputs.current(st)
@@ -412,7 +412,7 @@ def get_after() -> dict:
             except (KeyError, TypeError, ValueError):
                 row["why"] = "its legs can't be read"
     move = limits.Limits(st.con, st.lock, st.settings).current()["move"]
-    return after.build(inputs.everything(book), book.get("margins"), now, _betas(st, book), book.get("smiles"), move, rows)
+    return {**after.build(inputs.everything(book), book.get("margins"), now, _betas(st, book), book.get("smiles"), move, rows, book.get("held"), book.get("held_out")), **_meta(st, book)}
 
 
 @router.post("/hedge", dependencies=[Depends(security.require_token)])

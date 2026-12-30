@@ -54,6 +54,18 @@ def as_held(raw: dict) -> dict:
     return {**raw, "realized_missing": False, "legs": [lg if lg.get("open_price") is not None else {**lg, "open_price": 0.0} for lg in raw["legs"] if not lg.get("gone")]}
 
 
+def beta_for(u: str, betas: dict[str, float] | None) -> float | None:
+    """How far a name moves for each 1% of the S&P 500; None when the hub has no year of prices for it."""
+    if u in ("SPX", "SPY", "XSP"):
+        return 1.0
+    if u == "RUT":
+        return RUT_BETA
+    if u == "SH":                 # made to move against the S&P, as SPY is made to move with it. Without a year of prices it counted as one for one WITH it (BUG-164)
+        return -1.0
+    b = (betas or {}).get(u)
+    return float(b) if ok(b) else None
+
+
 class Book:
     """The priced trades as arrays, so thousands of days cost one pass."""
 
@@ -80,18 +92,10 @@ class Book:
         self.reach = np.array([reach(s) for s in self.secs], float)
         self.beta, self.guessed = [], []
         for t in self.trades:
-            u = t["underlying"]
-            if u in ("SPX", "SPY", "XSP"):
-                self.beta.append(1.0)
-            elif u == "RUT":
-                self.beta.append(RUT_BETA)
-            elif u == "SH":                 # made to move against the S&P, as SPY is made to move with it. Without a year of prices it counted as one for one WITH it (BUG-164)
-                self.beta.append(-1.0)
-            elif ok((betas or {}).get(u)):
-                self.beta.append(float(betas[u]))
-            else:
-                self.beta.append(1.0)
-                self.guessed.append(u)
+            b = beta_for(t["underlying"], betas)
+            self.beta.append(1.0 if b is None else b)
+            if b is None:
+                self.guessed.append(t["underlying"])
         self.legbeta = np.array([self.beta[i] for i in self.owner], float)
         self.base = self._value(self.s0[None, :], self.vol[None, :], 0.0)[0]
 

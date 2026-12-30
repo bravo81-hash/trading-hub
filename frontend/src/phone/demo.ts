@@ -112,7 +112,7 @@ function made(): J {
       ],
       cards: [
         { id: "a14-SPX", label: "A14 put BWB · SPX", state: "wait", why: "Market closed · plan only", size: "Quarter size", what: "SPX 7125 / 7000 / 6800 · 29 Jan 27", score: 42 },
-        { id: "put_bwb", label: "Put BWB", state: "ok", why: "Gate passes", size: "Full size", what: "SPX 7150 / 7050 / 6850 · 26 Feb 27", score: 61 },
+        { id: "put_bwb", label: "Put BWB · SPX", state: "pass", why: "Every rule passes", size: "Full size", what: "SPX 7150 / 7050 / 6850 · 26 Feb 27", score: 61 },
         { id: "fly-RUT", label: "Fly + call diagonal · RUT", state: "fail", why: "RUT trend down", size: "Stand aside", what: "—", score: 18 },
       ],
     },
@@ -131,6 +131,7 @@ function made(): J {
       trade("Main:252", "HV7", "SPX", "Main", spx, 1.2, "Hold", "hold", "bwb"),
     ],
     unpriced: [],
+    greeks: { views: [{ id: "All", now: { delta: 412, theta: 279, vega: -147 }, names: [["RUT", 268], ["SPX", -190], ["NVDA", 176], ["GOOGL", 121], ["PANW", 74], ["GLD", -46], ["INTC", 9]].map(([name, delta]) => ({ name, delta })), left: [] }] },
     risk: {
       worst_headroom_pct: 54, nav: 410000, totals: { daily_pnl: 663, unrealized_pnl: 1134, theta: 279, vega: 475, move_up_1pct: -150, move_down_1pct: 90, missing_greeks: [] },
       by_ticker: ["SPX", "RUT", "NVDA", "GLD", "PANW", "NFLX", "INTC", "GOOGL"].map((t) => ({ t, delta: (rnd() - 0.5) * 60, theta: rnd() * 90, vega: (rnd() - 0.5) * 120, daily_pnl: (rnd() - 0.5) * 2400, delta_dollars: (rnd() - 0.5) * 90000 })),
@@ -169,9 +170,11 @@ function made(): J {
       held: [["GLD", "act", "Exit: below 50 & 200", 334.9, 336.9, 355.7, 393.5], ["NVDA", "hold", "Hold: above the 50-day", 140, 136, 131, 120], ["NKE", "review", "Review: near the 20-day low", 32.3, 33.1, 34.8, 39.2], ["GOOGL", "hold", "Hold", 283, 276, 262, 230], ["SLV", "act", "Exit: lost the 50-day", 38.7, 39.5, 40.2, 35.1], ["JNJ", "hold", "Hold", 255, 250, 244, 236]]
         .map(([ticker, status, label, close, ma20, ma50, ma200]) => ({ ticker, status, label, close, ma20, ma50, ma200, line: ma50, structures: ["ZEBRA (Super)"], why: `${label}.`, ...standDemo(ticker as string, close as number) })),
       idea_counts: { Take: 1, Watch: 5, Skip: 2 },
-      ideas: ["PEP", "MRK", "CAT", "AMD", "LLY", "XOM"].map((ticker, i) => ({ ticker, verdict: i === 0 ? "Take" : i < 4 ? "Watch" : "Skip", close: 50 + rnd() * 300,
+      ideas: ["PEP", "MRK", "CAT", "AMD", "LLY", "XOM"].map((ticker, i) => ({ ticker, verdict: i === 0 ? "Take" : i < 4 ? "Watch" : "Skip", close: 128 + i * 3, ma20: 104 + i, ma50: 101, support: 99, verdict_why: i && i < 4 ? ["Earnings are 16 days away"] : [], skip_why: i > 3 ? "No structure passed: the bid and ask are too far apart" : null,
+        reasons: ["Over a rising 50-day average", "Relative strength in the top fifth of the scan"],
         signal: { setup: i % 2 ? "Pullback to the 20-day" : "Heavy-volume reclaim of the 50-day", one_line: "1.8x volume, holding", spark: Array.from({ length: 30 }, (_, j) => 100 + j * 0.4 + (rnd() - 0.5) * 4) },
-        best: { label: i % 2 ? "Bull call spread 45 DTE" : "ZEBRA 60 DTE" } })),
+        best: i > 3 ? null : { name: i % 2 ? "Bull call spread" : "ZEBRA", summary: i % 2 ? "+1 130C / -1 145C" : "+2 120C / -1 130C", kind: "debit", expiry: iso(new Date(now.getTime() + 45 * 864e5)), dte: 45, net_mid: 5.2, max_loss: 5.2, max_profit: i % 2 ? 9.8 : null, rr: i % 2 ? 1.9 : null } })),
+      ideas_run: { built_at: now.toISOString(), stale: false },
     },
     dips: dipsDemo(days), falling: fallingDemo(days), fund_trend: fundTrendDemo(),
     review: {
