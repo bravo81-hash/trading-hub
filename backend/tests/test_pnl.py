@@ -395,3 +395,56 @@ def test_ticker_result_is_not_kept_against_an_older_close(st):
     seed_close(st, "2026-08-18")
     asyncio.run(today.collect(book(), st, alias, THU_2PM))
     assert st.q("SELECT * FROM ticker_daily") == []
+
+
+# ------------------------------------------------------------------ BUG-211: orders for both accounts, reported under the advisor's own
+def put(con_id, strike):
+    return NS(conId=con_id, secType="OPT", symbol="SPX", tradingClass="SPX", lastTradeDateOrContractMonth="20260918", strike=strike, right="P", currency="USD",
+              multiplier="100", localSymbol="x", exchange="CBOE", primaryExchange="")
+
+
+def advisor(st, legs, before, values, day="2026-08-20", copies=()):
+    """`legs`: {conId: (strike, side, shares of the whole order, price, commission)}; `before`: {(account, conId): qty}; `values`: {(account, conId): value now}."""
+    from trading_hub.positions import flex_export
+    contracts = {i: put(i, x[0]) for i, x in legs.items()}
+    key = lambda a, i: flex_export._key_text((a, "SPX", "20260918", float(legs[i][0]), "P"))  # noqa: E731
+    st.w("INSERT OR REPLACE INTO positions_kv(key, value, updated_at) VALUES ('flex_journal', ?, 'x')",
+         (json.dumps({"trade_date": day, "baseline_positions": {key(a, i): q for (a, i), q in before.items() if q}}),))
+    when = datetime(2026, 8, 20, 15, 0, tzinfo=UTC)
+    f = [NS(contract=contracts[i], execution=NS(acctNumber=acct, time=when, side=side, shares=n, price=px, execId=f"0001.{i}.{acct}.01", orderId=1, permId=2),
+            commissionReport=NS(execId="r", commission=comm, currency="USD"))
+         for i, (_k, side, total, px, c) in legs.items() for acct, n, comm in [("F1", total, c), *((a, total / 2, c / 2) for a in copies)]]
+    f.append(NS(contract=NS(conId=99, secType="BAG", symbol="SPX", currency="USD", multiplier="100"), execution=NS(acctNumber="F1", time=when, side="BOT", shares=2.0, price=-1.0),
+                commissionReport=None))
+    sign = lambda i: 1 if legs[i][1] == "BOT" else -1  # noqa: E731
+    pos = [NS(account=a, contract=contracts[i], position=q, avgCost=0.0) for a in ACCTS.values() for i in legs if (q := before.get((a, i), 0) + sign(i) * legs[i][2] / 2)]
+    ib = StubIB(pos, [x for a in ACCTS.values() for x in (av(a, "NetLiquidation", 1000, "USD"), av(a, "ExchangeRate", 1.0, "USD"))],
+                {k: NS(value=v, dailyPnL=0.0) for k, v in values.items()}, f)
+    ib.managedAccounts = lambda: ["F1", *ACCTS.values()]
+    res = asyncio.run(today.collect(ib, st, alias, THU_2PM))
+    return {n: res["accounts"][n]["by_ticker"].get("SPX") for n in ACCTS}
+
+
+OPENED = {11: (5000, "BOT", 2, 50.0, 2.0), 12: (4900, "SLD", 4, 40.0, 4.0), 13: (4800, "BOT", 2, 30.0, 2.0)}      # made-up figures
+WORTH = {(a, i): v for a in ACCTS.values() for i, v in ((11, 5010.0), (12, -8020.0), (13, 2990.0))}
+
+
+@pytest.mark.parametrize("copies", [(), ("U1111111", "U2222222")])
+def test_a_trade_opened_for_both_accounts_counts_once_in_each(st, copies):
+    seed_close(st)
+    got = advisor(st, OPENED, {}, WORTH, copies=copies)
+    assert got["SMSF"]["missing"] == 0 and got["SMSF"]["daily"] == pytest.approx(-24)      # -20 in value now, -4 in cash
+    assert got["MGN"]["daily"] == pytest.approx(-24 + 5000 + 200)      # with the two that were gone (`seed_close`)
+
+
+def test_a_trade_closed_for_both_accounts_counts_its_cash(st):
+    st.w("INSERT INTO contract_values VALUES (?,?,?,?,?,?,?)", [("2026-08-19", a, 11, "SPX", 5200.0, "USD", "x") for a in ACCTS.values()], many=True)
+    legs = {11: (5000, "SLD", 2, 53.0, 2.0)}
+    got = advisor(st, legs, {(a, 11): 1 for a in ACCTS.values()}, {})
+    assert got["MGN"]["daily"] == got["SMSF"]["daily"] == pytest.approx(5300 - 1 - 5200)      # it said -5,200 before
+
+
+def test_a_split_that_is_not_certain_is_missing(st):
+    st.w("INSERT INTO contract_values VALUES (?,?,?,?,?,?,?)", [("2026-08-19", a, 11, "SPX", 5200.0, "USD", "x") for a in ACCTS.values()], many=True)
+    got = advisor(st, {11: (5000, "SLD", 2, 53.0, 2.0)}, {(a, 11): 1 for a in ACCTS.values()}, {}, day="2026-08-19")      # no list of what was held before
+    assert got["MGN"]["daily"] is None and got["SMSF"]["daily"] is None and got["MGN"]["missing"] == 1
