@@ -46,8 +46,8 @@ export default function StageTab() {
       {d?.port_mismatch && d.place && <Banner tone="a" title={`Staging is moving from TWS on ${d.place} to the one the hub uses now`}>It takes a few seconds. Wait for it before you send an order.</Banner>}
       {d?.port_mismatch && !d.place && <Banner tone="a" title={`The staging process is still on port ${d.port}, not the port in settings`}>Restart it to use the new one. The live/paper label here is the port it is really on.</Banner>}
       {d?.waits_for_github && <Banner tone="a" title="New orders wait: GitHub can't be asked whether this computer still has the hub">
-        The other computer may have started its hub meanwhile, and an order must never go out from both. It goes on by itself once GitHub answers. Orders already in TWS stay there.{" "}
-        <button className="btn" onClick={() => { if (confirm("Send orders from this computer without asking GitHub? Only do this when the hub isn't running on the other computer.")) postJSON("/api/twin/send-here").then(() => { setErr(null); refresh(); }).catch((e) => setErr(e.message)); }}>The other one is off: send from here</button>{err && <> {err}</>}</Banner>}
+        The other computer may have started its hub meanwhile, and an order must never go out from both. It goes on by itself once GitHub answers. Orders already in TWS stay there.
+        <button className="btn" style={{ display: "block", marginTop: 6 }} onClick={() => { if (confirm("Send orders from this computer without asking GitHub? Only do this when the hub isn't running on the other computer.")) postJSON("/api/twin/send-here").then(() => { setErr(null); refresh(); }).catch((e) => setErr(e.message)); }}>The other one is off: send from here</button>{err}</Banner>}
       {d?.settings_problem && <Banner tone="a" title={d.settings_problem} />}
       <div className="tiles">
         <Tile label="TWS" value={d?.mode ?? null} why="not loaded" sub={<>{d?.place && <>{d.place} · </>}{mode} · client {d?.client_id ?? 77}</>} />
