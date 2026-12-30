@@ -11,10 +11,10 @@ import { startSize, type HedgeAsk } from "./hedgeStage";
 
 type Found = { legs: Leg[]; moved: string[]; most: number };
 
-export function HedgeButton({ ask, account, off }: { ask: HedgeAsk | null; account: string; off?: string | null }) {
+export function HedgeButton({ ask, account, off, label = "Send to Stage" }: { ask: HedgeAsk | null; account: string; off?: string | null; label?: string }) {
   const { openDrawer } = useHub();
   return <button className="go grn" disabled={!ask || !!off} title={off ?? "Look up the live prices, check it, then make a ticket. Stage asks you to confirm it; nothing transmits."}
-    onClick={() => ask && openDrawer({ title: ask.name, sub: `${account} · ${ask.symbol}`, body: <HedgeToStage ask={ask} account={account} /> })}>Send to Stage</button>;
+    onClick={() => ask && openDrawer({ title: ask.name, sub: `${account} · ${ask.symbol}`, body: <HedgeToStage ask={ask} account={account} /> })}>{label}</button>;
 }
 
 function HedgeToStage({ ask, account }: { ask: HedgeAsk; account: string }) {

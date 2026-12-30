@@ -176,19 +176,20 @@ def link_of(stock, spx) -> tuple[float, float] | None:
     return float(min(max(np.cov(a, b)[0, 1] / b.var(ddof=1), BETA_RANGE[0]), BETA_RANGE[1])), float(np.corrcoef(a, b)[0, 1])
 
 
-def grid(trades: list[dict], now: datetime, betas: dict | None = None, margins: dict | None = None, held: list[dict] | None = None, out: list[dict] | None = None) -> dict:
-    """`out`: what IBKR holds that has no price here (feed.holdings), named with the trades left out. Every trade's result in every cell, so the page can add up any account and say which trades make a cell."""
+def grid(trades: list[dict], now: datetime, betas: dict | None = None, margins: dict | None = None, held: list[dict] | None = None, out: list[dict] | None = None,
+         days: int = 0) -> dict:
+    """`days`: how many calendar days pass before the move, so time is in it. `out`: what IBKR holds that has no price here (feed.holdings), named with the trades left out. Every trade's result in every cell, so the page can add up any account and say which trades make a cell."""
     b = Book(trades, now, betas, held=held)
     b.skipped += out or []
     if not b.trades:
         return {"status": "missing", "why": f"none of the {len(trades)} open trades has a price" if trades else "no open trades", "skipped": b.skipped}
     mv, iv = np.meshgrid(np.array(MOVES) / 100, np.array(IVS) / 100)      # rows: volatility, columns: the move
-    res = b.change(mv.ravel(), dv=iv.ravel()).reshape(len(IVS), len(MOVES), len(b.trades))
+    res = b.change(mv.ravel(), dv=iv.ravel(), days=days).reshape(len(IVS), len(MOVES), len(b.trades))
     m = np.array(MOVES) / 100
-    res = np.concatenate([b.usual(m)[None], b.crash(m)[None], res])
+    res = np.concatenate([b.usual(m, days)[None], b.crash(m, days)[None], res])
     pts = lambda f: np.round(100 * f(m), 1).tolist()  # noqa: E731
     rows = [{"key": "usual", "pts": pts(volmove.usual)}, {"key": "crash", "pts": pts(volmove.crash)}, *({"key": "iv", "iv": v} for v in IVS)]
-    return {"status": "ok", "model": True, "moves": list(MOVES), "rows": rows, "measured_to": volmove.MEASURED_TO, "navs": navs_usd(margins),
+    return {"status": "ok", "model": True, "days": days, "moves": list(MOVES), "rows": rows, "measured_to": volmove.MEASURED_TO, "navs": navs_usd(margins),
             "trades": [{**a, "cells": np.round(res[:, :, i], 0).tolist()} for i, a in enumerate(b.about())], "skipped": b.skipped, "beta_guessed": sorted(set(b.guessed))}
 
 

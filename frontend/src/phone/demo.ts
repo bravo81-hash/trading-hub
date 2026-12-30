@@ -96,7 +96,8 @@ function made(): J {
     hub: { session: "closed", tws: "live", accounts: names, computer: { name: "Mac", other: "PC", other_on: true, behind: false, warn: null } },
     pnl: {
       session: days[days.length - 1], names, days: dayRows, weeks, months, calendar,
-      accounts: names.map((n, i) => ({ alias: n, currency: "AUD", nav: acc[i], prior_nav: acc[i] - dayRows[dayRows.length - 1][n as "Main"], nav_change: dayRows[dayRows.length - 1][n as "Main"] })),
+      accounts: names.map((n, i) => ({ alias: n, currency: "AUD", nav: acc[i], prior_nav: acc[i] - dayRows[dayRows.length - 1][n as "Main"], nav_change: dayRows[dayRows.length - 1][n as "Main"],
+        by_ticker: [[["SPX", 0.7], ["RUT", 0.45], ["GLD", -0.15]], [["PANW", 0.8], ["NVDA", 0.3], ["NFLX", -0.1]], [["INTC", 1]]][i].map(([t, k]) => ({ t, pnl: Math.round((dayRows[dayRows.length - 1][n as "Main"] as number) * (k as number)) })) })),
     },
     decision: {
       verdict: { state: "closed", tone: "a", label: "Market closed · plan only", why: "On the last session's readings: A14 put BWB at quarter size; put BWB passes its gate; RUT stands aside.", size: "Quarter size" },
@@ -132,7 +133,7 @@ function made(): J {
     unpriced: [],
     risk: {
       worst_headroom_pct: 54, nav: 410000, totals: { daily_pnl: 663, unrealized_pnl: 1134, theta: 279, vega: 475, move_up_1pct: -150, move_down_1pct: 90, missing_greeks: [] },
-      by_ticker: ["SPX", "RUT", "NVDA", "GLD", "PANW", "NFLX", "INTC", "GOOGL"].map((t) => ({ t, delta: (rnd() - 0.5) * 60, theta: rnd() * 90, vega: (rnd() - 0.5) * 120, daily_pnl: (rnd() - 0.5) * 2400 })),
+      by_ticker: ["SPX", "RUT", "NVDA", "GLD", "PANW", "NFLX", "INTC", "GOOGL"].map((t) => ({ t, delta: (rnd() - 0.5) * 60, theta: rnd() * 90, vega: (rnd() - 0.5) * 120, daily_pnl: (rnd() - 0.5) * 2400, delta_dollars: (rnd() - 0.5) * 90000 })),
       expiring: [{ account: "Super", underlying: "PANW", strike: 487.5, right: "C", qty: -1, dte: 5, delta: 0.51 }],
     },
     capital: { theta_day: 279, margin: 268900 },

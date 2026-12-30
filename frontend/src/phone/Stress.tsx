@@ -13,10 +13,10 @@ import { arr, isNum, obj, short } from "./h";
 import { Card, Chip, MISSING, Paged, Pills, Stat } from "./ui";
 
 const k = (v: number) => (Math.abs(v) < 0.5 ? "0" : `${v > 0 ? "+" : "−"}${Math.abs(v) >= 1000 ? `${(Math.abs(v) / 1000).toFixed(Math.abs(v) >= 9950 ? 0 : 1)}k` : Math.round(Math.abs(v))}`);
-type Made = { id: string; name: string; v: number };
+export type Made = { id: string; name: string; v: number };
 
 /** Bars from the middle: which trades make a result. */
-function Who({ rows, empty = "No trade changes by a dollar here." }: { rows: Made[]; empty?: string }) {
+export function Who({ rows, empty = "No trade changes by a dollar here." }: { rows: Made[]; empty?: string }) {
   const top = Math.max(1, ...rows.map((r) => Math.abs(r.v)));
   return <Paged items={rows} rowH={25} gap={3} empty={empty} render={(r) => (
     <div key={r.id} className="walkr num"><span>{r.name}</span>
@@ -73,16 +73,21 @@ export function PastDays({ d, wide }: { d: J; wide: boolean }) {
 const TONE: Record<State, string> = { off: "n", ok: "ok", near: "warn", over: "act", unknown: "warn" };
 const SAY: Record<State, string> = { off: "no limit", ok: "inside", near: "close", over: "over", unknown: "not sure" };
 
-export function LimitsNow({ d, wide }: { d: J; wide: boolean }) {
-  const l = obj(d.limits), accts = arr(l.accounts), each: Each[] = arr(l.each), values = obj(l.values), draft = obj(l.trial);
-  const [a0, setAcct] = useState<string | null>(null), [key, setKey] = useState("stress");
-  const acct = accts.find((a) => a.label === a0) ?? accts[0];
-  if (!acct) return <Card title="Limits" grow><div className="pempty">{emptyText(d, "risk/limits", d.limits ? "No account was checked." : "Not in the PC's copy yet.")}</div></Card>;
-  const share = trying(values, draft, OLD.find((r) => r.key === "bad:A14")!, "") ?? 28;
-  const rows = [...MAIN, ...OLD.filter((r) => r.key !== "bad:A14")].map((r) => {
+/** Every limit of one account: what it uses, the value in force or being tried, and where that stands. */
+export function limitRows(l: J, acct: J) {
+  const each: Each[] = arr(l.each), values = obj(l.values), draft = obj(l.trial), share = trying(values, draft, OLD.find((r) => r.key === "bad:A14")!, "") ?? 28;
+  return [...MAIN, ...OLD.filter((r) => r.key !== "bad:A14")].map((r) => {
     const kept = valueOf(values, r.key, r.per ? acct.label : ""), v = trying(values, draft, r, r.per ? acct.label : ""), lim = v ?? (r.key === "ids:A14" ? 4 : null), u = using(r.key, each, acct.label, acct.nav_usd ?? null, share, arr(l.budget));
     return { r, u, lim, trial: v !== kept, state: stands(u, lim) };
   }).filter((x) => x.r.per && MAIN.includes(x.r) ? true : x.lim != null);
+}
+
+export function LimitsNow({ d, wide }: { d: J; wide: boolean }) {
+  const l = obj(d.limits), accts = arr(l.accounts), draft = obj(l.trial);
+  const [a0, setAcct] = useState<string | null>(null), [key, setKey] = useState("stress");
+  const acct = accts.find((a) => a.label === a0) ?? accts[0];
+  if (!acct) return <Card title="Limits" grow><div className="pempty">{emptyText(d, "risk/limits", d.limits ? "No account was checked." : "Not in the PC's copy yet.")}</div></Card>;
+  const rows = limitRows(l, acct);
   const cur = rows.find((x) => x.r.key === key) ?? rows[0], name = (r: Row) => (r.key === "stress" ? `A bad day: ${num(l.move ?? 5)}% either way` : r.label);
   const said = (r: Row, v: number | null) => (v == null ? MISSING : r.unit === "ids" ? num(v) : `${num(v, Number.isInteger(v) ? 0 : 1)}%`);
   const next = cur.r.key === "budget" ? withWaiting(arr(l.waiting), acct.label, cur.u.pct, acct.nav_usd ?? null, cur.lim) : null, out = cur.r.key === "budget" ? arr(l.left_out).filter((x) => x.account === acct.label).length : 0;

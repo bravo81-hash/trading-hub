@@ -8,6 +8,7 @@ import { dayWord } from "../shell/line.ts";   // the extension lets `npm test` r
 export const PAGE_VIEWS: Record<string, string[]> = {
   "today/do": ["pnl", "risk", "risk/trades", "risk/plans", "risk/capital", "stocks/held-plans"],
   "today/check": ["risk", "risk/book"],
+  "book/now": ["pnl", "risk", "risk/limits", "risk/trades"],
   "book/trades": ["risk/trades", "risk/together/all", "risk/plans", "plan", "plan/odds", "story/open", "exits"],
   "book/greeks": ["risk"],
   "book/whatif": ["risk/book", "risk/book?days=7", "risk/stress", "risk/stress/past", "risk/exposure", "risk/outcomes", "risk/hedges"],

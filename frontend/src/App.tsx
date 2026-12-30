@@ -6,6 +6,8 @@ import { useRoute } from "./ui/route";
 import { CommandPalette, KEY_HELP } from "./shell/CommandPalette";
 import { Hub } from "./shell/context";
 import { DataLine } from "./shell/DataLine";
+import Book, { BookTabs } from "./desk/Book";
+import { isNewPage } from "./desk/bookLogic";
 import { Bar, needsOf, Rail, Strip } from "./desk/Frame";
 import "./desk/look.css";
 import { OLD_PLACE, useLayout } from "./desk/layout";
@@ -145,7 +147,7 @@ export default function App() {
     openDrawer: setDrawer, closeDrawer: () => setDrawer(null),
   }), [shell, account, tick]);
 
-  const Page = fresh && tab === "today" ? Desk : PAGES[tab] ?? PAGES.today, place = placeOf(at);
+  const Page = fresh && tab === "today" ? Desk : fresh && isNewPage(at, route.params.v) ? Book : PAGES[tab] ?? PAGES.today, place = placeOf(at);
   const closeDrawer = useCallback(() => setDrawer(null), []);
   return (
     <Hub.Provider value={ctx}>
@@ -153,7 +155,7 @@ export default function App() {
         {fresh ? <>
           <Rail place={place} badges={badges} onGo={goTo} onTheme={toggleTheme} onOld={() => setLayout("old")} />
           <ErrorBoundary where="top bar"><Bar shell={shell} account={ctx.account} setAccount={setAccount} needs={view ? needsOf(view.at) : []} also={view?.also} onSearch={() => setPalette(true)} /></ErrorBoundary>
-          {place !== "desk" && tab !== "kit" && <NavRow at={at} hide={hide} onGo={goTo} only={(x) => placeOf(x) === place} />}
+          {place === "book" ? <BookTabs at={at} v={route.params.v} onGo={goTo} /> : place !== "desk" && tab !== "kit" && <NavRow at={at} hide={hide} onGo={goTo} only={(x) => placeOf(x) === place} />}
         </> : <>
           <TopBar area={area} shell={shell} account={ctx.account} setAccount={setAccount} badges={badges} onGo={goTo} onSearch={() => setPalette(true)} onTheme={toggleTheme} onNew={() => setLayout("new")} />
           {tab !== "kit" && <ErrorBoundary where="data line"><DataLine shell={shell} account={ctx.account} needs={view?.needs ?? []} also={view?.also} /></ErrorBoundary>}
@@ -161,7 +163,7 @@ export default function App() {
         </>}
         <div className={drawer ? `wrap with-drawer${drawer.wide ? " wide" : ""}` : "wrap"}>
           <main className="page">
-            <ErrorBoundary resetKey={at} where={view ? `${view.area.label} › ${view.label}` : at}>
+            <ErrorBoundary resetKey={`${at}${route.params.v ?? ""}`} where={view ? `${view.area.label} › ${view.label}` : at}>
               <Suspense fallback={<span className="muted">Loading…</span>}><Page /></Suspense>
             </ErrorBoundary>
           </main>

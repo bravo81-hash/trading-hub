@@ -8,7 +8,7 @@ type J = any;
 export type Place = "desk" | "book" | "find" | "market" | "log" | "setup";
 export const PLACES: { id: Place; label: string; key: string; say: string; at: string }[] = [
   { id: "desk", label: "Desk", key: "t", say: "What needs you now, and every open trade.", at: "today" },
-  { id: "book", label: "Book", key: "b", say: "What you hold: risk, limits and what-ifs.", at: "book" },
+  { id: "book", label: "Book", key: "b", say: "What you hold: risk, limits and what-ifs.", at: "risk/book" },
   { id: "find", label: "Find", key: "i", say: "What you could trade.", at: "ideas" },
   { id: "market", label: "Market", key: "m", say: "The market behind it.", at: "market/spy" },
   { id: "log", label: "Log", key: "v", say: "What worked: results, lessons, tests and the ONE check.", at: "review" },
