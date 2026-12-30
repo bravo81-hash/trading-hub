@@ -31,6 +31,8 @@ CAP = 40            # prices the feed keeps open at most (settings tws.live_line
 TOTAL = 60          # and the whole hub, so that TWS's own windows keep the other 40 or so
 FLOOR = 6
 ROUND = 12          # of the feed's own, kept for the rounds
+RATE = 12.0         # messages a second the rounds may send on average. IBKR allows 50 for everything, and ib_async lets the rest of the hub wait behind them
+OPENS = 8           # and never more new prices than this in one look, half a second
 TURN_S = 6.0        # a trade that hasn't answered by then has to wait for its next turn
 PART_S = 2.5        # how long to wait for the rest of an answer
 WATCH_S = 8.0       # a trade counts as on screen this long after the page last asked for it
@@ -62,6 +64,7 @@ class Feed:
         self.options: dict[tuple, dict] = {}     # {contract: its last reading, with "at"}
         self.quotes: dict[str, dict] = {}        # {ticker: {px, chg_pct, at}}
         self.watched: dict[str, float] = {}
+        self.trades: dict[str, list[tuple]] = {}
         self.refused = 0                         # how often IBKR had no room, this connection
         self._down: dict[str, str] = {}
         self._ib: Any = None
@@ -217,10 +220,14 @@ class Feed:
         now = self._clock()
         held = {i: [k for k in dict.fromkeys(ks) if k in self._held] for i, ks in trades.items()}
         watched = [i for i in self.on_screen() if i in held]
+        every, first = {("opt", k) for ks in held.values() for k in ks}, True
         for i in watched:
             new = {("opt", k): self._held[k] for k in held[i] if ("opt", k) not in out}
-            if len(out) + len(new) <= room:      # all of a trade or none of it: half a trade has no P&L
+            # all of a trade or none of it: half a trade has no P&L. After the first the rounds keep their share, or the trades that don't fit are never read whole
+            left = room if first or every <= out.keys() | new.keys() else room - ROUND
+            if new and len(out) + len(new) <= left:
                 out |= new
+                first = False
         rest = {i: ks for i, ks in held.items() if any(("opt", k) not in out for k in ks)}
         spare = [(("px", s), self._contracts[s]) for s in names if s in self._contracts and ("px", s) not in out]
         keep = min(ROUND, max(room - len(out), 0)) if rest else 0
@@ -229,7 +236,8 @@ class Feed:
         # the rounds
         self._turn = [k for k in self._turn if k in self._held and ("opt", k) not in out]
         settled = all((o := self._open.get(("opt", k))) and _ready(o[2], now - o[3]) for k in self._turn)
-        if self._turn and (settled or now - self._turn_at >= TURN_S or len(self._turn) > space):
+        paced = now - self._turn_at >= 2 * len(self._turn) / RATE        # each of them was opened and will be closed
+        if self._turn and (settled and paced or now - self._turn_at >= TURN_S or len(self._turn) > space):
             for k in self._turn if len(self._turn) <= space else ():
                 self.read_at[k] = now
             self._turn = []
@@ -254,6 +262,7 @@ class Feed:
             return
         now = self._clock()
         self.hold(positions)
+        self.trades = trades
         self.collect()
         if self.cap < self.max and now - self._cut_at > GROW_S:
             self.cap, self._cut_at = min(self.max, self.cap + 4), now
@@ -263,12 +272,13 @@ class Feed:
         names = dict(want)
         for k in [k for k in self._open if k not in names]:
             self._close(k)
-        kept, self._open = self._open, {}
+        kept, self._open, new = self._open, {}, 0
         try:
             for k, c in want:
                 if k in kept:
                     self._open[k] = kept.pop(k)
-                elif now >= self._rest_until:
+                elif now >= self._rest_until and new < OPENS:       # the others at the next look, the most wanted first
+                    new += 1
                     line = Lines(self._ib)
                     line.asks = False
                     self._open[k] = (line, c, line.stream(c), now)
@@ -286,6 +296,11 @@ class Feed:
                     self.options[k] = {**metrics.reading(c, t), "at": at}
             elif (q := _price(c, t)) is not None:
                 self.quotes[k] = {**q, "at": at}
+
+    def streaming(self) -> tuple[int, int]:
+        """(trades on screen that stream whole, trades on screen)."""
+        ids = [i for i in self.on_screen() if self.trades.get(i)]
+        return sum(all(("opt", k) in self._open for k in self.trades[i]) for i in ids), len(ids)
 
     def lines(self) -> int:
         return len(self._open)

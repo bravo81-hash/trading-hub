@@ -88,6 +88,8 @@ def trades(data: dict, feed: Feed | None, ids, now: datetime) -> tuple[list[dict
     """(the book's trades with the ones in `ids` on live prices, {live, at} of those): `at` is the oldest price among them."""
     if feed is None or data.get("demo"):
         return data["trades"], {}
+    if feed.why():      # nothing streams: the tables show the book then, and the graph must say the same
+        return data["trades"], {"live": False, "live_at": data.get("as_of")}
     want, out, ats = set(ids), [], []
     for t in data["trades"]:
         if str(t.get("id")) in want:
@@ -97,32 +99,3 @@ def trades(data: dict, feed: Feed | None, ids, now: datetime) -> tuple[list[dict
     if not ats or any(at is None for at in ats):
         return out, {"live": False, "live_at": data.get("as_of")}
     return out, {"live": is_live(min(ats), now), "live_at": min(ats).isoformat()}
-
-
-def marks(data: dict, old: list[dict], feed: Feed, now: datetime) -> tuple[list[dict], datetime | None]:
-    """IBKR's marks of the last whole read, with the options of every trade the feed has read since brought up to date. The time is that of the oldest
-    price among them, None when some are still from the whole read. An option in a trade that can't be renewed as a whole keeps its old mark."""
-    from trading_hub.risk import inputs
-    as_of = datetime.fromisoformat(data["as_of"]) if data.get("as_of") else None
-    new: dict[tuple, dict] = {}
-    held_back: set[tuple] = set()
-    for t in inputs.everything(data):
-        keys = [option_key(lg.get("root") or t["underlying"], lg["right"], lg["strike"], lg["expiry"]) for lg in t["legs"]]
-        got = _legs(t, feed.options, now)
-        if got is None or (as_of and min(g["at"] for g in got) < as_of):
-            held_back |= set(keys)
-        else:
-            new |= dict(zip(keys, got))
-    out, ats = [], []
-    for m in old:
-        k = option_key(m["tradingClass"], m["right"], m["strike"], m["expiry"])
-        g = new.get(k) if k not in held_back else None
-        mk = _mark(g, m) if g else None
-        if not mk or mk["mid"] is None:
-            out.append(m)
-            continue
-        und = g.get("und_price")
-        ats.append(g["at"])
-        out.append({**m, "mid": mk["mid"], "iv": mk["iv"], "quote": mk["quote"], "price_src": mk["src"], "spot": und if M.ok(und) and und > 0 else m["spot"]})
-    return out, (min(ats) if ats and len(ats) == len(old) else None)
-

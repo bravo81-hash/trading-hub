@@ -55,6 +55,16 @@ def test_a_hole_is_filled_by_the_other_expiries():
         assert len(err) > 100 and np.quantile(err, .95) < 0.0022
 
 
+def test_two_recordings_never_share_their_shapes():
+    """SPX and RUT take turns, and pages are worked out side by side: each recording keeps its own."""
+    (d1, a), (d2, b) = DAYS.items()
+    today, alone = date.fromisoformat(d1), [gap._curve(x["smiles"], 60, 7400.0, date.fromisoformat(d1))[0] for x in (a, b)]
+    for _ in range(3):
+        for x, want in zip((a, b), alone):
+            assert np.array_equal(gap.curve(x["smiles"], 60, 7400.0, today)[0], want)
+    assert [s is x["smiles"] for (s, _), x in zip(gap._smooth, (b, a))] == [True, True]
+
+
 def test_losing_an_expirys_strikes_changes_little():
     d, now = "2026-12-29", AT["2026-12-29"]
     t = model.prep(trade("diagonal 7875", 7400.0), now)

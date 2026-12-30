@@ -61,6 +61,7 @@ export function Computers() {
   return (
     <>
       {d.warn && <Banner tone="r" title={d.warn}>The hub here keeps working. {o ? The(o.name) : "The other computer"} would start with the last copy that went out.</Banner>}
+      {d.sending === false && <Banner tone="a" title="New orders wait until GitHub says that this computer still has the hub">The other computer may have started its hub meanwhile. Orders already in TWS stay there. If the other one is off, Stage has a button to send from here.</Banner>}
       {left && <Banner tone="a" title={`${left.on ? The(left.on) : "The other computer"} went off before it had sent everything`}>
         {Object.entries(left.his as Record<string, number>).map(([k, n]) => `${k} (${n})`).join(", ")}. That is kept there in data/left-behind/{left.file}. Check here whether something is missing and type it again.{" "}
         <button className="btn" onClick={() => run("/api/twin/left-seen", { at: left.at })}>I've checked</button></Banner>}

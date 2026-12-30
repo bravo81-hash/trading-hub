@@ -18,7 +18,7 @@ export function LiveQuotes({ open }: { open: boolean }) {
   if (!d) return null;
   if (!d.on) return open && d.why ? <span className="lq-no" title={`Prices are read every few minutes instead.\n${d.why}`}>Not live: {d.why}</span> : null;
   return (
-    <span className={`lq num ${d.limited ? "few" : ""}`} title={`${d.lines} prices stream from TWS now.${d.limited ? `\n${d.limited}` : ""}`}>
+    <span className={`lq num ${d.limited ? "few" : ""}`} title={`${d.lines} prices stream from TWS now.${d.on_screen && d.on_screen[0] < d.on_screen[1] ? `\n${d.on_screen[0]} of the ${d.on_screen[1]} trades on this screen stream; the others are read in turns, each with its age.` : ""}${d.limited ? `\n${d.limited}` : ""}`}>
       {ALWAYS.map((s) => { const q = d.quotes[s]; return q ? <span key={s} className={q.live ? "" : "off"} title={q.live ? undefined : `Read ${liveWord(q, d.now)} ago`}><i>{s}</i> <b>{num(q.px, 2)}</b>{q.chg_pct != null && <em className={s === "VIX" ? "" : signClass(q.chg_pct)}>{pct(q.chg_pct, true, 2)}</em>}</span> : null; })}
       {d.limited && <span className="wa">fewer live</span>}
     </span>

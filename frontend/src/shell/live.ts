@@ -2,7 +2,7 @@
 // No React here, so `npm test` runs it.
 export type LiveRow = { pnl: number | null; pct: number | null; spot: number | null; delta?: number | null; gamma?: number | null; theta?: number | null; vega?: number | null; dollar_delta_1pct?: number | null; /** When the oldest price in it was read. */ at: string | null; live: boolean };
 export type LiveQuote = { px: number; chg_pct: number | null; at: string; live: boolean };
-export type Live = { on: boolean; why: string | null; now: string; quotes: Record<string, LiveQuote>; trades: Record<string, LiveRow>; lines: number; /** IBKR had no room for all of them. */ limited: string | null };
+export type Live = { on: boolean; why: string | null; now: string; quotes: Record<string, LiveQuote>; trades: Record<string, LiveRow>; lines: number; /** IBKR had no room for all of them. */ limited: string | null; /** Trades on screen that stream whole, and how many there are. */ on_screen?: [number, number] };
 
 /** "live", "40 s", "4 min", "2 h": counted from the hub's own clock. Null without a time: no time is never "live". */
 export function liveWord(r: { at: string | null; live: boolean } | null | undefined, now: string): string | null {
