@@ -74,6 +74,17 @@ def price_kind(scan_box: dict | None, st_out: dict, r: dict, now: datetime | Non
     return D.bar_kind(cs["date"], at, now)
 
 
+def spot_of(r: dict) -> dict:
+    """The one price a row shows (BUG-213): the stock when its options were read, with that time, or the chart's last close when no options were.
+    `chart_to`: the chart's last day, when the chart is older than that price."""
+    from trading_hub.core import clock
+    cs, ch = r.get("cs") or {}, r.get("chain") or {}
+    if not ch.get("spot") or not ch.get("fetched_at"):
+        return {"spot": ch.get("spot") or cs.get("close"), "spot_at": None, "chart_to": None}
+    day = clock.latest_bar_date(datetime.fromisoformat(ch["fetched_at"]))[0].isoformat()
+    return {"spot": ch["spot"], "spot_at": ch["fetched_at"], "chart_to": str(cs["date"])[:10] if cs.get("date") and str(cs["date"])[:10] < day else None}
+
+
 def build(scan_box: dict | None, st_out: dict | None, scan_view: dict | None = None, tws_iv=None, now: datetime | None = None) -> dict:
     """tws_iv(ticker) -> {iv_percentile, iv_rank, samples} from IBKR's 1-year IV bars (Risk's iv_daily), or None."""
     if not st_out:
@@ -111,7 +122,7 @@ def build(scan_box: dict | None, st_out: dict | None, scan_view: dict | None = N
             "held": held, "held_public": r.get("held_public"),
             "best": _card_public(best) if best else None, "alts": [_card_public(c) for c in (cards[1:] if best else cards)],
             "verdict": verdict, "verdict_why": why, "skip_why": skip_why,
-            "spot": (r.get("chain") or {}).get("spot") or cs.get("close"), "chain_source": (r.get("chain") or {}).get("source"),
+            **spot_of(r), "chain_source": (r.get("chain") or {}).get("source"),
         })
     rows.sort(key=lambda x: (ORDER[x["verdict"]], -(x["chart_score"] or -1e9)))
     counts = {v: sum(1 for x in rows if x["verdict"] == v) for v in ORDER}

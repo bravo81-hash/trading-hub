@@ -20,8 +20,8 @@ const SLOW = new Set(["find", "held_chains", "expected"]);   // minutes, not sec
 const ET = "America/New_York";
 const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-const etDay = (ms: number) => new Intl.DateTimeFormat("en-CA", { timeZone: ET, year: "numeric", month: "2-digit", day: "2-digit" }).format(ms);
-const etTime = (ms: number) => new Intl.DateTimeFormat("en-GB", { timeZone: ET, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(ms);
+export const etDay = (ms: number) => new Intl.DateTimeFormat("en-CA", { timeZone: ET, year: "numeric", month: "2-digit", day: "2-digit" }).format(ms);
+export const etTime = (ms: number) => new Intl.DateTimeFormat("en-GB", { timeZone: ET, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(ms);
 const weekday = (iso: string) => WD[new Date(`${iso}T12:00:00Z`).getUTCDay()];
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** A US day as he should read it today: "Mon" within the last week, "5 Oct" before that, because by then "Mon" would be

@@ -1,7 +1,7 @@
 // The frame of the new layout (C32): the rail with the five places, the bar that answers "can I trust this screen", and the strip that
 // always shows his orders. The page itself is drawn by App.tsx, the same pages for both layouts.
 import { useEffect, useMemo, useState } from "react";
-import { liveWord } from "../shell/live";
+import { indexPrices, sameTime } from "../shell/live";
 import { summary, type RowId } from "../shell/line";
 import { VIEWS } from "../shell/nav";
 import { RefreshHere, startRefresh } from "../shell/Refresh";
@@ -49,13 +49,11 @@ function Clock({ shell }: { shell: Shell | null }) {
   return <span className={`nx-clock ${s === "last_hour" ? "last" : ""}`} title={w?.close ? `The close is ${w.close} in New York, ${w.close_mel} in Melbourne` : "No session today"}><b className="num">{head}</b><span className="num">{shell.et} New York · {shell.melbourne} Melbourne</span></span>;
 }
 
-const LAST = { SPX: "INDEX:SPX", RUT: "INDEX:RUT", VIX: "INDEX:VIX" } as const;
-/** One index: as it streams, else the last daily close, and the tooltip says which. */
-function Quote({ s, open }: { s: keyof typeof LAST; open: boolean }) {
-  const d = useLive(), q = d?.on ? d.quotes[s] : undefined, c = useGet(q ? null : `/api/market/ohlcv?symbol=${LAST[s]}&count=3`).data?.bars;
-  const n = c?.c?.length ?? 0, px = q?.px ?? (n ? c.c[n - 1] : null), chg = q ? q.chg_pct : n > 1 ? 100 * (c.c[n - 1] / c.c[n - 2] - 1) : null;
-  const tip = q ? (q.live ? "Live from TWS" : `Read ${liveWord(q, d!.now)} ago`) : n ? `The last daily close the hub has (${String(c.d?.[n - 1] ?? c.t?.[n - 1] ?? "").slice(0, 10)}): prices don't stream now` : "";
-  return <span className={`nx-q ${q?.live || (!open && !q) ? "" : "old"}`} title={tip}>{s} {px == null ? <Missing why="no price yet" /> : <b className="num">{num(px, s === "VIX" ? 1 : 0)}</b>}{chg != null && <em className={`num ${s === "VIX" ? "muted" : signClass(chg)}`}>{pct(chg, true)}</em>}</span>;
+/** SPX, RUT and VIX: live, else the newest price the hub has and when it is from. */
+function Quotes() {
+  const d = useLive(), xs = indexPrices(d, ["SPX", "RUT", "VIX"]), one = sameTime(xs);
+  return <span className="nx-qs">{xs.map((x) => (
+    <span key={x.s} className={`nx-q ${x.live || x.px == null ? "" : "old"}`} title={x.tip}>{x.s} {x.px == null ? <Missing why={x.tip} /> : <b className="num">{num(x.px, x.s === "VIX" ? 1 : 0)}</b>}{x.chg != null && <em className={`num ${x.s === "VIX" ? "muted" : signClass(x.chg)}`}>{pct(x.chg, true)}</em>}{x.when && !one && <i>{x.when}</i>}</span>))}{one && <i title={xs[0].tip}>{one}</i>}</span>;
 }
 
 export function Bar({ shell, account, setAccount, needs, also, onSearch }: { shell: Shell | null; account: string; setAccount: (a: string) => void; needs: readonly RowId[]; also?: readonly string[]; onSearch: () => void }) {
@@ -67,7 +65,7 @@ export function Bar({ shell, account, setAccount, needs, also, onSearch }: { she
   return (
     <header className="nx-bar">
       <button className="nx-ok" onClick={() => go("today/check")} title={v ? `${v.label}: ${v.why}` : chk.err ?? ""}><Dot tone={ok.t} /><b className="clip1">{ok.s}</b></button>
-      <span className="nx-qs"><Quote s="SPX" open={open} /><Quote s="RUT" open={open} /><Quote s="VIX" open={open} /></span>
+      <Quotes />
       <Warnings shell={shell} onGo={go} />
       <span className="spacer" />
       <button className={`nx-fresh ${fresh.t === "a" || fresh.t === "r" ? (fresh.t === "a" ? "wa" : "dn") : ""}`} onClick={() => go("today/data")} title={`${sum.text}${sum.detail ? `\n${sum.detail}` : ""}${away ? `\nTWS: ${tws?.last_error ?? "not connected"}` : ""}\n\nClick for every reading and its age.`}><Dot tone={fresh.t} /><span className="clip1">{fresh.s}</span></button>

@@ -266,6 +266,20 @@ def test_a_bar_nobody_can_date_never_beats_a_finished_one():
     assert len(D.newest_bars([known, short], _at(20, 0, 22))) == 80      # five newer bars can't be judged
 
 
+def test_an_idea_shows_one_price_with_its_time():
+    """BUG-213: XLE stood at 60.66, the chart's bar of 21 Dec, beside a picture drawn at 62.65."""
+    from trading_hub.phone import payload
+    from trading_hub.stocks import ideas
+    row = lambda t, day, **ch: {"cs": {"ticker": t, "close": 60.66, "date": day}, "iv": {}, "chain": ch, "top": []}  # noqa: E731
+    out = ideas.build(None, {"rows": [row("XLE", "2026-12-21", spot=62.65, fetched_at="2026-12-30T15:31:00-05:00"), row("NEW", "2026-12-30", spot=62.65, fetched_at="2026-12-30T15:31:00-05:00"),
+                                      row("PRE", "2026-12-29", spot=62.65, fetched_at="2026-12-30T08:00:00-05:00"), row("NOCHAIN", "2026-12-21")]})
+    got = {r["ticker"]: (r["spot"], r["spot_at"], r["chart_to"]) for r in out["rows"]}
+    at = "2026-12-30T15:31:00-05:00"
+    assert got == {"XLE": (62.65, at, "2026-12-21"), "NEW": (62.65, at, None), "PRE": (62.65, "2026-12-30T08:00:00-05:00", None), "NOCHAIN": (60.66, None, None)}
+    sent = {r["ticker"]: r for r in payload.shape({"stocks/ideas": {**out, "at": "x"}})["stocks"]["ideas"]}
+    assert sent["XLE"]["spot"] == 62.65 and sent["XLE"]["chart_to"] == "2026-12-21"
+
+
 def test_an_idea_says_when_its_price_is_not_the_close():
     """BUG-57 (Meta Muse): Find ideas at 15:50 kept today's price, and after the bell the list and the phone called it the close."""
     from trading_hub.phone import payload

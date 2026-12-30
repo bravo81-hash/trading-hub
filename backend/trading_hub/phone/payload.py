@@ -441,7 +441,7 @@ def _stocks(raw):
     ideas = []
     for r in rows[:20]:
         best = r.get("best") if isinstance(r.get("best"), dict) else {}
-        ideas.append({**pick(r, "ticker", "state", "tier", "close", "close_kind", "date", "chart_score", "signal", "iv", "held", "verdict",
+        ideas.append({**pick(r, "ticker", "state", "tier", "close", "close_kind", "spot", "spot_at", "chart_to", "date", "chart_score", "signal", "iv", "held", "verdict",
                              "verdict_why", "skip_why", "ma20", "ma50", "ma200", "rsi14", "support"),
                       "reasons": (r.get("reasons") or [])[:3] if isinstance(r.get("reasons"), list) else r.get("reasons"),
                       "best": pick(best, "name", "summary", "kind", "expiry", "dte", "net_mid", "max_loss", "max_profit", "rr", "liquidity")})

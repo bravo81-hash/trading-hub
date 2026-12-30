@@ -3,7 +3,8 @@
 // detail uses tabs. Nothing here places an order: the Stage sub-tab (16 Dec 2026) only makes a Stage ticket.
 import { useEffect, useMemo, useState } from "react";
 import { Banner, Missing, Pill, SubTabs, Tag, Tile, type Tone } from "../../ui/components";
-import { closeNote, num, pct } from "../../ui/fmt";
+import { IdeaPx } from "./IdeaPx";
+import { num, pct } from "../../ui/fmt";
 import { Graph } from "../risk/trades/TradeGraph";
 import type { TradeGraph as TG } from "../risk/trades/data";
 import { ReplayChart } from "./Detail";
@@ -196,7 +197,7 @@ function IdeaDetail({ r, account, onOpen }: { r: J; account: string; onOpen?: ()
     <>
       <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
         <h2 style={{ fontSize: 16, margin: 0 }}>{r.ticker}</h2>
-        <span className="muted" style={{ fontSize: 12 }}>{num(r.close, 2)}{closeNote(r.close_kind) && <span className={r.close_kind === "forming" ? undefined : "wa"}> {closeNote(r.close_kind)}</span>} · {r.state}{r.signal?.setup ? ` · ${r.signal.setup}` : ""}</span>
+        <span className="muted" style={{ fontSize: 12 }}><IdeaPx r={r} /> · {r.state}{r.signal?.setup ? ` · ${r.signal.setup}` : ""}</span>
         <span style={{ marginLeft: "auto", display: "flex", gap: 8, alignItems: "center" }}>
           {onOpen && <button className="btn" onClick={onOpen} title="Chart with replay, the call, and every structure built for this ticker">Open ticker ⤢</button>}
           <Pill tone={VTONE[r.verdict]}>{r.verdict === "Skip" ? "No trade" : r.verdict}</Pill></span>

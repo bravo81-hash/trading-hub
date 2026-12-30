@@ -11,7 +11,7 @@ import { Market } from "./Market";
 import { Strategies } from "./Strategies";
 import { scanOld } from "./desk/finds";
 import { todo } from "./todo";
-import { Card, Chip, CloseNote, Dot, MISSING, Paged, Pills, Sheet, useSub } from "./ui";
+import { Card, Chip, Dot, IdeaPrice, MISSING, Paged, Pills, Sheet, useSub } from "./ui";
 
 type P = IdeasProps;
 export type IdeasProps = { d: J; wide: boolean; flagged: Set<string>; onNote: (ref: string, kind?: "note" | "flag" | "watch") => void };
@@ -93,7 +93,7 @@ function Stocks({ d, wide, onNote, flagged }: P) {
         const sg = obj(r.signal);
         return (
           <div key={r.ticker} className="idea">
-            <div className="tr-top"><b>{r.ticker}</b><Chip t={r.verdict === "Take" ? (old ? "warn" : "ok") : r.verdict === "Watch" ? "warn" : "n"}>{r.verdict ?? r.state}</Chip><span className="num">{num(r.close, 2)}<CloseNote kind={r.close_kind} /></span></div>
+            <div className="tr-top"><b>{r.ticker}</b><Chip t={r.verdict === "Take" ? (old ? "warn" : "ok") : r.verdict === "Watch" ? "warn" : "n"}>{r.verdict ?? r.state}</Chip><span className="num"><IdeaPrice r={r} /></span></div>
             <div className="idea-mid"><Spark ys={arr(sg.spark)} w={96} h={28} /><div className="tiny"><b>{sg.setup ?? r.state}</b><br /><span className="dim">{sg.one_line ?? ""}</span></div></div>
             <div className="tr-bot"><span className="dim tiny">{r.best?.name ?? [r.skip_why ?? r.verdict_why ?? []].flat().join("; ")}</span>
               <button className="plink" onClick={() => onNote(r.ticker, "watch")}>+ watch</button><FlagLink id={r.ticker} {...{ onNote, flagged }} /></div>

@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import { useHub } from "../shell/context";
 import { FillLine } from "../ui/fill";
-import { closeNote, day, num, pct, pnl0, signClass } from "../ui/fmt";
+import { day, num, pct, pnl0, signClass } from "../ui/fmt";
 import { Missing, Pill, Tag } from "../ui/components";
 import { useSend } from "../tabs/index/send";
 import type { CheckLine } from "../tabs/index/stage";
@@ -10,6 +10,7 @@ import { useGet, type J } from "../tabs/market/data";
 import { TicketPlan } from "../tabs/plan/Draft";
 import type { TradeGraph } from "../tabs/risk/trades/data";
 import { useToday } from "../tabs/today/ctx";
+import { IdeaPx } from "../tabs/stocks/IdeaPx";
 import { onStage, ticketAt } from "../tabs/today/list";
 import { Head, LegTable, Prices, short, Tabs } from "./bits";
 import { interp } from "./logic";
@@ -32,7 +33,7 @@ export function StockIdea({ r, demo, old }: { r: J | undefined; demo: boolean; /
   return <One key={i} r={r} c={c} i={i} cards={cards} pick={setI} demo={demo} old={old} />;
 }
 
-const Sub = ({ r }: { r: J }) => <>{num(r.close, 2)}{closeNote(r.close_kind) && <span className={r.close_kind === "forming" ? undefined : "wa"}> {closeNote(r.close_kind)}</span>} · {r.state ?? "no chart state"}{r.signal?.setup && r.signal.setup !== "No setup" ? ` · ${r.signal.setup}` : ""}</>;
+const Sub = ({ r }: { r: J }) => <><IdeaPx r={r} /> · {r.state ?? "no chart state"}{r.signal?.setup && r.signal.setup !== "No setup" ? ` · ${r.signal.setup}` : ""}</>;
 const Reasons = ({ r }: { r: J }) => <div className="dk-rules fd-why">{(r.reasons ?? []).map((x: string) => <div key={x}><b className="muted">•</b><span>{x}</span></div>)}</div>;
 const Foot = ({ t, card }: { t: string; card?: string }) => <div className="dk-foot"><a className="dk-a note" href={`#stocks/ticker?t=${encodeURIComponent(t)}${card ? `&s=${encodeURIComponent(card)}` : ""}`}>Everything on {t}, and every structure built</a></div>;
 
@@ -55,7 +56,7 @@ function One({ r, c, i, cards, pick, demo, old }: { r: J; c: J; i: number; cards
         <Head label={`${t} ${c.name}`} sub={<Sub r={r} />} right={<div className="r"><b className="num">{c.rr != null ? `${num(c.rr, 1)} to 1` : "—"}</b><span className="muted">most won for most lost</span></div>} />
         <Tabs value={tab} onChange={setTab} items={[{ id: "pic", label: "Picture" }, { id: "why", label: "Why" }, { id: "chart", label: "Price chart" }, { id: "plan", label: "Plan" }, { id: "legs", label: "Legs" }]} />
         {tab === "pic" && (ready ? <Payoff id={`${t}${i}`} levels={g!.levels} spot={g!.spot} steps={g!.steps!} view={g!.view} now={null} /> : <p className={`dk-fill ${q.err ? "wa" : "muted"}`}>{q.err ?? (g ? g.why : "Drawing the trade…")}</p>)}
-        {tab === "pic" && <div className="dk-four">{tile("Breaks even at", c.breakevens?.length ? c.breakevens.map((x: number) => num(x, 2)).join(" and ") : null, "not known", "At its first expiry")}{tile("A day passing", pnl0(c.greeks?.theta), "not priced", "Theta for one lot", signClass(c.greeks?.theta))}{tile("Per 1% up", c.greeks?.delta != null && r.close ? pnl0((c.greeks.delta * r.close) / 100) : null, "not priced", "What one lot gains when the stock rises 1%", signClass(c.greeks?.delta))}{tile("Volatility", r.iv?.pctile != null ? `${num(r.iv.pctile, 0)} of 100` : r.iv?.ratio != null ? `${num(r.iv.ratio, 2)}× usual` : null, r.iv?.pct_why ?? "no option volatility", r.iv?.pctile != null ? "Where it stands in the past year: 0 is cheapest" : "Option volatility against how much the stock really moved. Its place in the past year isn't known yet")}</div>}
+        {tab === "pic" && <div className="dk-four">{tile("Breaks even at", c.breakevens?.length ? c.breakevens.map((x: number) => num(x, 2)).join(" and ") : null, "not known", "At its first expiry")}{tile("A day passing", pnl0(c.greeks?.theta), "not priced", "Theta for one lot", signClass(c.greeks?.theta))}{tile("Per 1% up", c.greeks?.delta != null && (r.spot ?? r.close) ? pnl0((c.greeks.delta * (r.spot ?? r.close)) / 100) : null, "not priced", "What one lot gains when the stock rises 1%", signClass(c.greeks?.delta))}{tile("Volatility", r.iv?.pctile != null ? `${num(r.iv.pctile, 0)} of 100` : r.iv?.ratio != null ? `${num(r.iv.ratio, 2)}× usual` : null, r.iv?.pct_why ?? "no option volatility", r.iv?.pctile != null ? "Where it stands in the past year: 0 is cheapest" : "Option volatility against how much the stock really moved. Its place in the past year isn't known yet")}</div>}
         {tab === "why" && <div className="dk-fill dk-page"><Reasons r={r} />{(c.rules ?? []).length > 0 && <div className="dk-rules"><h3>Getting out</h3>{c.rules.map((x: string) => <div key={x}><b className="muted">•</b><span>{x}</span></div>)}</div>}{(c.notes ?? []).length > 0 && <div className="dk-rules muted"><h3>Notes</h3>{c.notes.map((x: string) => <div key={x}><b>•</b><span>{x}</span></div>)}</div>}<p className="note">Chart states and verdicts are rules of thumb <Tag kind="heuristic" /></p></div>}
         {tab === "chart" && <Prices symbol={t} />}
         {tab === "plan" && <div className="dk-fill dk-page"><TicketPlan body={{ source: "stocks", symbol: t, account: account ?? first, strategy, quantity: lots, max_loss: max, combos }} own={s.plan.own} why={s.plan.why} put={(own, y) => s.setPlan({ own, why: y })} open setOpen={(o) => { if (!o) setTab("pic"); }} /></div>}
