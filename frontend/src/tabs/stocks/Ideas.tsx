@@ -2,7 +2,6 @@
 // eligible ticker arrives with its best structure already built and priced. Fits one screen: the list pages, the
 // detail uses tabs. Nothing here places an order: the Stage sub-tab (16 Dec 2026) only makes a Stage ticket.
 import { useEffect, useMemo, useState } from "react";
-import { getJSON, postJSON } from "../../ui/api";
 import { Banner, Missing, Pill, SubTabs, Tag, Tile, type Tone } from "../../ui/components";
 import { closeNote, num, pct } from "../../ui/fmt";
 import { Graph } from "../risk/trades/TradeGraph";
@@ -12,6 +11,8 @@ import { ExitPlan } from "./Exits";
 import { useGet } from "./data";
 import { Spark } from "./parts";
 import { StageCard } from "./StageCard";
+import { builtWords } from "./built";
+import { mmss, useFind } from "./useFind";
 import { FillLine } from "../../ui/fill";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -24,7 +25,6 @@ type F = (typeof FILTERS)[number]["id"];
 const VTONE: Record<string, Tone> = { Take: "g", Watch: "a", Held: "b", Skip: "n" };
 const perPage = () => Math.max(6, Math.min(20, Math.floor((window.innerHeight - 440) / 44)));
 const usd = (x: number | null | undefined) => (x == null || !Number.isFinite(x) ? "—" : `${x < 0 ? "−" : ""}$${num(Math.abs(x), 0)}`);
-const errText = (e: unknown) => String((e as Error)?.message ?? e);
 
 export function IdeasView({ account, onOpenTicker }: { account: string; onOpenTicker?: (t: string, prefer?: string | null) => void }) {
   const [bump, setBump] = useState(0);
@@ -44,31 +44,7 @@ export function IdeasView({ account, onOpenTicker }: { account: string; onOpenTi
   const pages = Math.max(1, Math.ceil(rows.length / per));
   const shown = rows.slice(page * per, (page + 1) * per);
 
-  // 5 Dec: Find ideas is one job on the hub (scan, then structures). The page only polls it, so a reload or a second
-  // press joins the running job instead of starting over, and the line says how far it has got.
-  const [job, setJob] = useState<J | null>(null);
-  const busy = job?.state === "running";
-  useEffect(() => {
-    let live = true;
-    let t: ReturnType<typeof setTimeout> | undefined;
-    const poll = async () => {
-      try {
-        const j = await getJSON<J>("/api/stocks/job");
-        if (!live) return;
-        setJob(j);
-        if (j.state === "running") t = setTimeout(poll, 1500);
-        else if (j.state === "done") setBump((b) => b + 1);
-        else if (j.state === "error") setErr(j.error);
-      } catch (e) { if (live) setErr(errText(e)); }
-    };
-    if (busy || job == null) poll();
-    return () => { live = false; if (t) clearTimeout(t); };
-  }, [busy]);
-  const find = async () => {
-    setErr(null);
-    try { setJob(await postJSON<J>("/api/stocks/find", { account, demo })); } catch (e) { setErr(errText(e)); }
-  };
-  const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s) % 60).padStart(2, "0")}`;
+  const { job, busy, find } = useFind(account, demo, () => setBump((b) => b + 1), setErr);
   const head = (
     <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
       <button className="btn primary" onClick={find} disabled={!!busy}
@@ -76,7 +52,7 @@ export function IdeasView({ account, onOpenTicker }: { account: string; onOpenTi
         {busy ? "Working…" : "Find ideas"}</button>
       <label className="muted" style={{ fontSize: 12 }}><input type="checkbox" checked={demo} onChange={(e) => setDemo(e.target.checked)} /> demo data</label>
       {onOpenTicker && <OpenAny onOpen={(t) => onOpenTicker(t, null)} />}
-      {busy && <FindProgress job={job} mmss={mmss} />}
+      {busy && <FindProgress job={job} />}
       {d?.status === "ok" && <BuiltAt d={d} />}
     </div>
   );
@@ -137,7 +113,7 @@ function OpenAny({ onOpen }: { onOpen: (t: string) => void }) {
 const STAGES = [{ id: "scan", label: "Scan prices & volume" }, { id: "structures", label: "Build structures" }];
 
 /** 8 Dec: stage, percent and ETA for the Find ideas job (ETA from the last real run's stage times on this PC). */
-function FindProgress({ job, mmss }: { job: J; mmss: (s: number) => string }) {
+export function FindProgress({ job }: { job: J }) {
   const i = Math.max(0, STAGES.findIndex((x) => x.id === job.stage));
   const frac = job.stage === "queued" ? 0 : (i + Math.max(0, Math.min(1, job.pct ?? 0))) / STAGES.length;
   const label = job.stage === "queued" ? "Waiting for the last run to finish" : `${i + 1}/2 · ${STAGES[i]?.label ?? job.stage}`;
@@ -151,15 +127,8 @@ function FindProgress({ job, mmss }: { job: J; mmss: (s: number) => string }) {
 }
 
 /** "built Tue 8 Dec 15:42 ET", amber with the reason when it predates the last finished session. */
-function BuiltAt({ d }: { d: J }) {
-  const t = d.built_at ? new Date(d.built_at) : null;
-  const when = t ? t.toLocaleString("en-US", { timeZone: "America/New_York", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false }) + " ET" : null;
-  // 11 Dec: in market hours the ideas must hold today's forming bar; say which bar the list is built on.
-  const bar = d.last_bar ? String(d.last_bar).slice(5, 10) : null;
-  const why = d.stale ? (d.restored ? "kept from before the hub restart"
-    : d.today_missing ? `no bar for today: newest candle ${bar}. The hub re-runs Find ideas in the session`
-    : d.sessions_behind ? `newest candle ${bar}, ${d.sessions_behind} session${d.sessions_behind === 1 ? "" : "s"} behind`
-    : `older than the last session (${d.last_session})`) : null;
+export function BuiltAt({ d }: { d: J }) {
+  const { when, why } = builtWords(d);
   return (
     <span className={`built-at ${d.stale ? "stale" : ""}`} title={`${d.at ?? ""}${why ? `\nStale: ${why}. Press Find ideas for today's.` : ""}`}>
       {d.stale && "⚠ "}built {when ?? <Missing why="this build has no time on it" />}{why && <> · {why}</>}

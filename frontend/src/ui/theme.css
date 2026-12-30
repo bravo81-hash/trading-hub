@@ -635,7 +635,7 @@ i.in { background: var(--teal); } i.ex { background: var(--amber); }
 .lm-parts .track { position: relative; height: 12px; border-radius: 3px; background: var(--track); } .lm-parts .track i { display: block; height: 100%; border-radius: 3px; background: var(--blue); } .lm-parts .track i.off { background: var(--green); } .lm-parts .track i.over { background: var(--red); }
 .lm-foot { display: flex; flex-wrap: wrap; gap: 3px 14px; align-items: center; margin-top: 6px; font-size: 12px; }
 @container (max-width: 1040px) { .lm-t .muted { font-size: 11.5px; } .lm-bar .chip { padding: 2px 6px; font-size: 11.5px; } }
-.wrap.with-drawer .lm { grid-template-columns: minmax(0, 1fr); } .wrap.with-drawer .lm-made { display: none; }
+.wrap.with-drawer .lm { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; } .wrap.with-drawer .lm-made { display: none; }
 
 /* Modeler (Ideas › Modeler) */
 .md { display: grid; grid-template: auto auto minmax(0, 1fr) / 326px minmax(0, 1fr) minmax(280px, 344px); gap: 8px; min-width: 0; }
@@ -1025,3 +1025,4 @@ i.in { background: var(--teal); } i.ex { background: var(--amber); }
 .twin-list { padding-left: 18px; display: grid; gap: 4px; }
 .twin-line.ok { border-top: 2px solid var(--green); } .twin-line.bad { border-top-color: var(--red); color: var(--red); }
 @media (max-width: 760px) { .twin { grid-template-columns: 1fr; gap: 12px; } .twin-line { padding-bottom: 10px; } }
+.lm-ch { display: grid; gap: 3px; padding: 6px 0; font-size: 12.5px; } .lm-ch > div { display: grid; grid-template-columns: minmax(0, 1fr) auto auto 18px; gap: 8px; align-items: center; } .lm-ch > div > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .lm-ch em { font-style: normal; } .lm-ch .off em > b { color: var(--red); } .lm-side { display: flex; flex-direction: column; gap: 10px; min-height: 0; min-width: 0; } .lm-side .lm-new { flex: none; } .lm-side .lm-made { flex: 1; min-height: 0; } .wrap.with-drawer .lm-side { flex: none; }

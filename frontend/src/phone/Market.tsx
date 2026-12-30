@@ -201,18 +201,18 @@ export function Events({ d, wide }: P) {
   );
 }
 
+export const MARKETS = ["vol", "skew", "regime", "breadth", "moves", "falling", "funds"] as const;
+export type MarketSub = (typeof MARKETS)[number];
+/** One of these pages, by the name it is remembered under. */
+export function MarketPage({ at, ...p }: P & { at: MarketSub }) {
+  return at === "vol" ? <Vol {...p} /> : at === "skew" ? <Skew {...p} /> : at === "falling" ? <Falling {...p} /> : at === "funds" ? <FundTrend {...p} /> : at === "regime" ? <Regime {...p} /> : at === "breadth" ? <Breadth {...p} /> : <Moves {...p} />;
+}
 export function Market(p: P) {
-  const [s, set] = useSub("market", ["vol", "skew", "regime", "breadth", "moves", "falling", "funds"] as const);
+  const [s, set] = useSub("market", MARKETS);
   return (
     <div className="screen inner">
       <Pills small value={s} on={set} options={[{ id: "vol", label: "Vol" }, { id: "skew", label: "Skew" }, { id: "regime", label: "Regime" }, { id: "breadth", label: "Breadth" }, { id: "moves", label: "Moves" }, { id: "falling", label: "Falling" }, { id: "funds", label: "Funds" }]} />
-      {s === "vol" && <Vol {...p} />}
-      {s === "skew" && <Skew {...p} />}
-      {s === "falling" && <Falling {...p} />}
-      {s === "funds" && <FundTrend {...p} />}
-      {s === "regime" && <Regime {...p} />}
-      {s === "breadth" && <Breadth {...p} />}
-      {s === "moves" && <Moves {...p} />}
+      <MarketPage at={s} {...p} />
     </div>
   );
 }

@@ -77,7 +77,7 @@ export const ticketLogged = (t: J, entries: J[]) => entries.some((e) => e.status
   || (heldStock(t) && e.kind === "manage" && e.key === stockKey(t.symbol) && String(e.ts) > String(t.created))   // the stock rows carry no account
   || (e.account === t.account && String(e.ts) > String(t.created) && (t.closing || t.rolling ? e.kind === "manage" && /^(Close|Roll) /.test(t.name) && String(e.label).endsWith(` ${t.name.replace(/^(Close|Roll) /, "")}`) : e.kind === "entry" && e.data?.ticket === t.name))));
 const heldStock = (t: J) => t.source === "stocks" && (t.closing || t.rolling);
-const onStage = (t: J) => LIVE.has(t.status) && !dead(t);
+export const onStage = (t: J) => LIVE.has(t.status) && !dead(t);
 const where = (t: J): { tone: Tone; text: string } => { const w = inTws(t); return w ? { tone: w.tone, text: w.short } : { tone: "a", text: "on Stage" }; };
 
 /** The ticket of a trade's target order, from the day he sends it until it filled or is gone. */

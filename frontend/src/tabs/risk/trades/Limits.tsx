@@ -7,7 +7,8 @@ import { withWaiting, type BRow, type LeftOut, type Waiting } from "./budgetSum"
 import { useHub } from "../../../shell/context";
 import { Head, ITabs, State, grid, usePaged } from "./common";
 import { Cap, LimitAcct, LimitChange, LimitsConfig, LimitsResp, useRisk } from "./data";
-import { MAIN, OLD, PRESETS, ROWS, cellKey, moreLike, oldOff, oldOn, preset, readCell, sayKey, stands, trying, typed, using, valueOf, type Draft, type Each, type Row, type State as Stand, type Use } from "./limitRules";
+import { MAIN, OLD, PRESETS, ROWS, cellKey, keepWords, moreLike, oldOff, oldOn, preset, readCell, sayKey, stands, trying, typed, using, valueOf, type Draft, type Each, type Row, type State as Stand, type Use } from "./limitRules";
+import { KeepList } from "./KeepList";
 import { useTry } from "./useTry";
 
 const TONE: Record<Stand, Tone> = { off: "n", ok: "g", near: "a", over: "r", unknown: "a" };
@@ -73,14 +74,17 @@ function Try({ cfg, accts, each, held, waiting, out, move, onKept }: { cfg: Limi
         </table>
         <div className="lm-keep">
           {ch.length ? <>
-            <button className="btn primary" disabled={busy} onClick={keep}>{busy ? "Keeping…" : `Keep ${ch.length === 1 ? "this value" : `these ${ch.length} values`}`}</button>
+            <button className="btn primary" disabled={busy} onClick={keep}>{busy ? "Keeping…" : keepWords(ch, "value")}</button>
             <button className="btn" disabled={busy} onClick={() => edit({})}>Back to what is in force</button>
-            <span className="muted" title={ch.map((c) => `${c.label}${c.acct ? ` · ${c.acct}` : ""}: ${c.from ?? "off"} → ${c.to ?? "off"}, ${c.now ? "now" : "next US session"}`).join("\n")}>Only a trial until you keep {ch.length === 1 ? "it" : "them"}.{later.length > 0 && ` ${later.length === ch.length ? (ch.length === 1 ? "It is" : "All are") : `${later.length} ${later.length > 1 ? "are" : "is"}`} looser, so from the next US session.`}</span>
+            <span className="muted">Only a trial until you keep {ch.length === 1 ? "it" : "them"}.{later.length > 0 && ` ${later.length === ch.length ? (ch.length === 1 ? "It is" : "All are") : `${later.length} ${later.length > 1 ? "are" : "is"}`} looser, so from the next US session.`}</span>
           </> : <span className="muted">{msg ? "" : "These are the limits in force. Type over any of them to try another value."}</span>}
           {msg && <span className={msg.tone === "r" ? "dn" : "up"} role="status">{msg.text}</span>}
         </div>
       </Panel>
-      <Made r={at.row} acct={at.acct} accts={labels} pickAcct={(a) => setAt({ row: at.row, acct: a })} u={use(at.row, at.acct)} limit={trying(cfg.values, draft, at.row, at.acct)} kept={valueOf(cfg.values, at.row.key, at.acct)} nav={nav[at.acct]} waiting={waiting} out={out.filter((x) => x.account === at.acct)} move={move} share={share} />
+      <div className="lm-side">
+        {ch.length > 0 && <Panel title="What would change" className="lm-new"><KeepList ch={ch} draft={draft} edit={edit} move={move} /></Panel>}
+        <Made r={at.row} acct={at.acct} accts={labels} pickAcct={(a) => setAt({ row: at.row, acct: a })} u={use(at.row, at.acct)} limit={trying(cfg.values, draft, at.row, at.acct)} kept={valueOf(cfg.values, at.row.key, at.acct)} nav={nav[at.acct]} waiting={waiting} out={out.filter((x) => x.account === at.acct)} move={move} share={share} />
+      </div>
     </div>
   );
 }

@@ -112,7 +112,7 @@ function made(): J {
       ],
       cards: [
         { id: "a14-SPX", label: "A14 put BWB · SPX", state: "wait", why: "Market closed · plan only", size: "Quarter size", what: "SPX 7125 / 7000 / 6800 · 29 Jan 27", score: 42 },
-        { id: "put_bwb", label: "Put BWB", state: "ok", why: "Gate passes", size: "Full size", what: "SPX 7150 / 7050 / 6850 · 26 Feb 27", score: 61 },
+        { id: "put_bwb", label: "Put BWB · SPX", state: "pass", why: "Every rule passes", size: "Full size", what: "SPX 7150 / 7050 / 6850 · 26 Feb 27", score: 61 },
         { id: "fly-RUT", label: "Fly + call diagonal · RUT", state: "fail", why: "RUT trend down", size: "Stand aside", what: "—", score: 18 },
       ],
     },
@@ -131,6 +131,7 @@ function made(): J {
       trade("Main:252", "HV7", "SPX", "Main", spx, 1.2, "Hold", "hold", "bwb"),
     ],
     unpriced: [],
+    greeks: { views: [{ id: "All", now: { delta: 412, theta: 279, vega: -147 }, names: [["RUT", 268], ["SPX", -190], ["NVDA", 176], ["GOOGL", 121], ["PANW", 74], ["GLD", -46], ["INTC", 9]].map(([name, delta]) => ({ name, delta })), left: [] }] },
     risk: {
       worst_headroom_pct: 54, nav: 410000, totals: { daily_pnl: 663, unrealized_pnl: 1134, theta: 279, vega: 475, move_up_1pct: -150, move_down_1pct: 90, missing_greeks: [] },
       by_ticker: ["SPX", "RUT", "NVDA", "GLD", "PANW", "NFLX", "INTC", "GOOGL"].map((t) => ({ t, delta: (rnd() - 0.5) * 60, theta: rnd() * 90, vega: (rnd() - 0.5) * 120, daily_pnl: (rnd() - 0.5) * 2400, delta_dollars: (rnd() - 0.5) * 90000 })),
@@ -147,7 +148,7 @@ function made(): J {
     },
     heads: {
       score: { level: "green", why: ["No top-tier release or heavy earnings in the next 24 hours."] },
-      macro: [["Initial Jobless Claims", 1, 20], ["GDP (QoQ) final", 2, 44], ["PCE Price Index", 2, 68], ["Consumer Confidence", 1, 92]].map(([title, importance, h]) => ({ date: soon(h as number), title, importance })),
+      macro: [["Initial Jobless Claims", 1, 20], ["GDP (QoQ) final", 2, 44], ["PCE Price Index", 2, 68], ["Consumer Confidence", 1, 92]].map(([title, importance, h]) => ({ date: soon(h as number), title, importance, zones: ["Thu 08:30 ET · Fri 00:30 Melbourne", "Fri 08:30 ET · Sat 00:30 Melbourne", "Mon 10:00 ET · Tue 02:00 Melbourne", "Tue 10:00 ET · Wed 02:00 Melbourne"][Math.round((h as number) / 24) - 1] })),
       earnings: [{ sym: "MU", name: "Micron", when: soon(30), session: "after close", weight: 0.2 }],
       futures: [["ES", "SPX", -0.03], ["NQ", "NDX", 0.12], ["RTY", "RUT", -0.21]].map(([sym, index, chg]) => ({ sym, index, chg, implied: 7290, spark: Array.from({ length: 12 }, () => (rnd() - 0.5) * 0.2), at: soon(-2) })),
       stress: { n: 2, of: 11, level: "calm", signals: ["VIX9D/VIX3M rising", "Credit spreads", "USD jump", "Breadth thrust down", "Leaders breaking", "VX curve flat"].map((name, i) => ({ id: String(i), name, on: i < 2 })), hist: Array.from({ length: 30 }, () => ({ n: Math.floor(rnd() * 4) })) },
@@ -155,13 +156,19 @@ function made(): J {
     market: {
       smile: { SPX: smile("SPX", spx, 16.4, days), RUT: smile("RUT", 2690, 21.2, days) },
       regime: { label: "Risk-off", tone: "red", lean: "Headwind for longs: be picky with fresh entries.", points: -6, validated: false,
-        indexes: { SPY: { close: 727.4, chg_pct: 1.1, vs200: -1.2 }, QQQ: { close: 676.7, chg_pct: 1.4, vs200: -1.5 }, IWM: { close: 268.1, chg_pct: 0.4, vs200: -3.1 } },
+        indexes: { SPY: { close: 727.4, chg_pct: 1.1, vs200: -1.2, vs50: -1.5 }, QQQ: { close: 676.7, chg_pct: 1.4, vs200: -1.5 }, IWM: { close: 268.1, chg_pct: 0.4, vs200: -3.1 } },
         sectors: { XLP: 14.8, XLU: 11.6, XLV: 6.2, XLY: -4.1, XLRE: 2.2, XLC: -1.5, XHB: -8.3, XLB: 0.4, XLF: 3.3, XLI: -2.2, XLE: 5.1, XLK: -6.6, SMH: -9.2 } },
       big_move: { n_on: 2, base_rate_pct: 5.2, banners: [{ level: "warn", text: "Elevated big-move conditions: 2 independent validated signals are on." }],
         signals: [["Move over 3% in 5 sessions and VIX > 20", true, 31], ["10-day realised vol > 25%", true, 24], ["SPX > 10% below its 200-day", false, 47], ["VIX/VIX3M above 1", false, 38]].map(([label, on, p], i) => ({ id: String(i), label, on, precision_pct: p, lift: (p as number) / 5, value: on ? "on" : "off", validated: true })) },
       term: { date: days[days.length - 1], curves: [["Today", [19.5, 20.4, 22.0, 23.3, 23.9]], ["1 week ago", [28.3, 26.2, 25.8, 25.8, 25.6]]].map(([label, v]) => ({ label, points: ["VIX9D", "VIX", "VIX3M", "VIX6M", "VIX1Y"].map((name, i) => ({ name, v: (v as number[])[i] })) })),
-        ratio: { now: 0.85, pct: 41, hist: ratio }, extra: { VVIX: { now: 93, pct: 39 }, SKEW: { now: 141, pct: 24 }, RVX: { now: 21.4, pct: 36 } } },
-      expected: Object.fromEntries([["SPX", 7300, 234], ["RUT", 2690, 98], ["NVDA", 140, 9.1], ["GLD", 335, 8.4], ["PANW", 487, 26], ["GOOGL", 283, 9.6]].map(([s, spot, sd]) => [s, { spot, day_sd: (sd as number) / 4.5, expiries: [{ dte: 20, sd, iv: 0.14 + rnd() * 0.3 }] }])),
+        hist: { VIX: days.slice(-120).map((d, i) => [d, i === 119 ? 17.2 : 18 + 3 * Math.sin(i / 14) + rnd() * 1.5]), VIX3M: days.slice(-120).map((d, i) => [d, i === 119 ? 20.2 : 20.4 + 2 * Math.sin(i / 14) + rnd()]) }, ratio: { now: 0.85, pct: 41, hist: ratio }, extra: { VVIX: { now: 93, pct: 39 }, SKEW: { now: 141, pct: 24 }, RVX: { now: 21.4, pct: 36 } } },
+      expected: Object.fromEntries([["SPX", 7300, 234], ["RUT", 2690, 98], ["NVDA", 140, 9.1], ["GLD", 335, 8.4], ["PANW", 487, 26], ["GOOGL", 283, 9.6]].map(([s, spot, sd]) => [s, { spot, day_sd: (sd as number) / 4.5, expiries: [[2, 0.36], [9, 0.68], [20, 1], [48, 1.52]].map(([dte, k]) => ({ dte, sd: (sd as number) * k, iv: 0.14 + rnd() * 0.3 })) }])),
+    },
+    wall: {
+      spy: days.slice(-65).map((d, i) => [d, i === 64 ? 727.4 : 752 - i * 0.42 + 9 * Math.sin(i / 6) + rnd() * 3, 751 - i * 0.2, 733 + i * 0.05]),
+      sectors: { risk_on: false, beat: 6, live: 13, above50: 7, rut_sectors_rs: 1.1, date: days[days.length - 1], rows: [["XLP", "Staples", 4.8], ["XLU", "Utilities", 3.6], ["XLE", "Energy", 2.1], ["XLF", "Financials", 1.3], ["XLRE", "Real estate", 0.2], ["XLI", "Industrials", -1.2], ["XLK", "Technology", -2.6], ["SMH", "Semis", -4.2]].map(([sym, name, rs], i) => ({ sym, name, rs, rsRank: i + 1, rsThenRank: (i * 3) % 8 + 1 })) },
+      watch: [["XLF", true, false], ["HD", false, true], ["NVDA", false, false], ["COST", false, false]].map(([sym, near, breaking]) => ({ sym: `AMEX:${sym}`, close: 100, rs: (rnd() - 0.4) * 6, stfs: { active: near || breaking, near, breaking, kind_label: "Long continuation" } })),
+      macro: ["GLD", "DBMF"].map((ticker) => ({ ticker, status: "trend" })),
     },
     index: { model: true, cells: [] },
     stocks: {
@@ -169,9 +176,11 @@ function made(): J {
       held: [["GLD", "act", "Exit: below 50 & 200", 334.9, 336.9, 355.7, 393.5], ["NVDA", "hold", "Hold: above the 50-day", 140, 136, 131, 120], ["NKE", "review", "Review: near the 20-day low", 32.3, 33.1, 34.8, 39.2], ["GOOGL", "hold", "Hold", 283, 276, 262, 230], ["SLV", "act", "Exit: lost the 50-day", 38.7, 39.5, 40.2, 35.1], ["JNJ", "hold", "Hold", 255, 250, 244, 236]]
         .map(([ticker, status, label, close, ma20, ma50, ma200]) => ({ ticker, status, label, close, ma20, ma50, ma200, line: ma50, structures: ["ZEBRA (Super)"], why: `${label}.`, ...standDemo(ticker as string, close as number) })),
       idea_counts: { Take: 1, Watch: 5, Skip: 2 },
-      ideas: ["PEP", "MRK", "CAT", "AMD", "LLY", "XOM"].map((ticker, i) => ({ ticker, verdict: i === 0 ? "Take" : i < 4 ? "Watch" : "Skip", close: 50 + rnd() * 300,
+      ideas: ["PEP", "MRK", "CAT", "AMD", "LLY", "XOM"].map((ticker, i) => ({ ticker, verdict: i === 0 ? "Take" : i < 4 ? "Watch" : "Skip", close: 128 + i * 3, ma20: 104 + i, ma50: 101, support: 99, verdict_why: i && i < 4 ? ["Earnings are 16 days away"] : [], skip_why: i > 3 ? "No structure passed: the bid and ask are too far apart" : null,
+        reasons: ["Over a rising 50-day average", "Relative strength in the top fifth of the scan"],
         signal: { setup: i % 2 ? "Pullback to the 20-day" : "Heavy-volume reclaim of the 50-day", one_line: "1.8x volume, holding", spark: Array.from({ length: 30 }, (_, j) => 100 + j * 0.4 + (rnd() - 0.5) * 4) },
-        best: { label: i % 2 ? "Bull call spread 45 DTE" : "ZEBRA 60 DTE" } })),
+        best: i > 3 ? null : { name: i % 2 ? "Bull call spread" : "ZEBRA", summary: i % 2 ? "+1 130C / -1 145C" : "+2 120C / -1 130C", kind: "debit", expiry: iso(new Date(now.getTime() + 45 * 864e5)), dte: 45, net_mid: 5.2, max_loss: 5.2, max_profit: i % 2 ? 9.8 : null, rr: i % 2 ? 1.9 : null } })),
+      ideas_run: { built_at: now.toISOString(), stale: false },
     },
     dips: dipsDemo(days), falling: fallingDemo(days), fund_trend: fundTrendDemo(),
     review: {
@@ -192,7 +201,7 @@ function made(): J {
     cross: {
       canary: { state: "50% risk on, 50% protection", sleeve: "IEF (momentum positive)", EEM: -0.86, AGG: 0.04 },
       pairs: [["HYG/TLT", "credit vs Treasuries", true], ["XLY/XLP", "discretionary vs staples", false], ["SPHB/SPLV", "high beta vs low vol", true], ["IWM/SPY", "small vs large", false], ["CPER/GLD", "copper vs gold", true]]
-        .map(([pair, desc, above]) => ({ pair, desc, above, v: Array.from({ length: 45 }, (_, i) => 1 + (above ? 1 : -1) * i * 0.002 + (rnd() - 0.5) * 0.02) })),
+        .map(([pair, desc, above]) => ({ pair, desc, above, now: above ? 1.02 : 0.985, sma20: 1, d: [days[days.length - 1]], v: Array.from({ length: 45 }, (_, i) => 1 + (above ? 1 : -1) * i * 0.002 + (rnd() - 0.5) * 0.02) })),
     },
     strategies: [["A14 put BWB", "index", "Two puts sold below the price, one bought above them and one further below.", "Keep trading it", "g", [-24, -24, 65, 0, 0, 0]], ["ZEBRA", "stocks", "Two deep calls bought, one at-the-money call sold.", "Only on tight quotes", "a", [-13, -13, -13, 0, 10, 20]],
       ["Bull put spread", "stocks", "A put sold below the price and one bought further down.", "Keep it small", "g", [-6, -6, 1, 1, 1, 1]]]

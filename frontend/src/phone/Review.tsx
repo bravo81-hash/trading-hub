@@ -31,7 +31,7 @@ function DayGrid({ d }: { d: J }) {
   }} />;
 }
 
-function PnL({ d, wide }: P) {
+export function PnL({ d, wide }: P) {
   const names: string[] = arr(d.pnl?.names);
   const months = arr(d.pnl?.months).slice(-12);
   const weeks = arr(d.pnl?.weeks).slice(-16);
@@ -52,7 +52,7 @@ function PnL({ d, wide }: P) {
   return wide ? <div className="grid2"><div className="col fill">{cal}{ddc}</div><div className="col fill">{mo}{wk}</div></div> : <div className="col fill">{cal}{mo}</div>;
 }
 
-function Edge({ d, wide }: P) {
+export function Edge({ d, wide }: P) {
   const r = obj(d.review), ov = obj(r.overview), dis = obj(r.discipline);
   const edge = arr(r.edge).filter((e) => e.strategy);
   const bars = (
@@ -88,7 +88,7 @@ function Edge({ d, wide }: P) {
   return wide ? <div className="grid2"><div className="col fill">{tiles}{bars}</div><div className="col fill">{cc}</div></div> : <div className="col fill">{tiles}{bars}</div>;
 }
 
-function Journal({ d, wide }: P) {
+export function Journal({ d, wide }: P) {
   const r = obj(d.review);
   const [s, set] = useSub("journal", ["recent", "due"] as const);
   return (
@@ -109,7 +109,7 @@ function Journal({ d, wide }: P) {
   );
 }
 
-function Evidence({ d, wide }: P) {
+export function Evidence({ d, wide }: P) {
   const e = obj(d.evidence), feats = arr(e.features), trades = arr(e.trades);
   const [k, setK] = useState<string | null>(null);
   const f = feats.find((x) => x.key === k) ?? feats[0];

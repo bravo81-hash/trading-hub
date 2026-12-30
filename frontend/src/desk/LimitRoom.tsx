@@ -8,7 +8,8 @@ import { useGet, type J } from "../tabs/market/data";
 import { slices, type Budget } from "../tabs/risk/trades/budgetSum";
 import { State } from "../tabs/risk/trades/common";
 import { acctParam, useRisk, type CapitalResp, type LimitsResp, type Meta } from "../tabs/risk/trades/data";
-import { cellKey, MAIN, moreLike, OLD, preset, PRESETS, readCell, ROWS, stands, trying, typed, using, valueOf, type Row, type Use } from "../tabs/risk/trades/limitRules";
+import { cellKey, isOff, keepWords, MAIN, moreLike, OLD, preset, PRESETS, readCell, ROWS, stands, trying, typed, using, valueOf, type Row, type Use } from "../tabs/risk/trades/limitRules";
+import { KeepList } from "../tabs/risk/trades/KeepList";
 import { useTry } from "../tabs/risk/trades/useTry";
 import { Seg } from "./bits";
 import { Bars, go, openTrade } from "./bookBits";
@@ -52,14 +53,15 @@ function Limits({ d, reload }: { d: LimitsResp; reload: () => void }) {
         <h3>Try a number, then keep it</h3>
         <p className="muted">Type in a box and the line moves at once. Nothing changes until you keep it. A looser limit starts the next session.</p>
         <div className="row">{PRESETS.map((p) => <button key={p.label} className="btn" title={`One bad trade ${p.v[0]}%, a bad day ${p.v[1]}%, a crash ${p.v[2]}%, every bad result at once ${p.v[3]}%, in ${a}`} onClick={() => t.edit(preset(cfg.values, t.draft, [a], p.v))}>{p.label}</button>)}</div>
-        <button className="go wide" disabled={!t.ch.length || t.busy} onClick={t.keep} title={t.ch.map((c) => `${c.label}${c.acct ? ` · ${c.acct}` : ""}: ${c.from ?? "off"} → ${c.to ?? "off"}, ${c.now ? "now" : "next US session"}`).join("\n")}>{t.busy ? "Keeping…" : t.ch.length ? `Keep ${t.ch.length === 1 ? "this limit" : `these ${t.ch.length} limits`}` : "Nothing to keep yet"}</button>
+        {t.ch.length > 0 && <KeepList ch={t.ch} draft={t.draft} edit={t.edit} move={cfg.move} show={row ? 5 : 8} />}
+        <button className={`go wide${t.ch.some(isOff) ? " red" : ""}`} disabled={!t.ch.length || t.busy} onClick={t.keep}>{t.busy ? "Keeping…" : keepWords(t.ch)}</button>
         {t.ch.length > 0 && <p className="note muted">{later ? `${later} looser, from the next session. ` : ""}<button className="link" onClick={() => t.edit({})}>Back to what is in force</button></p>}
         {t.msg && <p className={`note ${t.msg.tone === "r" ? "dn" : "up"}`} role="status">{t.msg.text}</p>}
         {row && u ? <>
           <div className="bk-sub"><h3>What makes it: {row.label.toLowerCase()}</h3><button className="link" onClick={() => setPick(null)}>Close</button></div>
           <Bars plain rows={u.parts.map((p) => ({ id: p.id, name: p.name, v: p.pct, tip: p.how ? `Counted as ${p.how}` : p.name }))} show={(v) => (row.unit === "ids" ? num(v, 0) : pct(v))} pick={row.unit === "ids" ? undefined : (r) => openTrade(r.id)} empty="No open trade counts towards this one." />
           <p className="note muted">{u.none ? "One of them has no ceiling, so it is over any limit. " : ""}{u.short > 0 ? `${u.short} left out: no figure. ` : ""}{(u.guessed ?? 0) > 0 ? "Some volatilities are stand-ins, so this is an estimate. " : ""}{more != null ? (more > 0 ? `Room for ${more} more like ${u.parts[0].name}.` : `No room for another like ${u.parts[0].name}.`) : ""}</p>
-        </> : <>
+        </> : t.ch.length < 4 && <>
           <div className="bk-sub"><h3>If every strategy went bad at once</h3><button className="link" onClick={() => go("risk/budget")}>Each trade</button></div>
           {parts ? <div className="dk-list">{parts.map((s) => <div key={s.key} title={s.unknown ? `${s.unknown} without a figure` : undefined}><span>{s.label}{s.unknown > 0 && <em className="wa">{s.unknown} unknown</em>}</span><b className="num">{s.usd > 0 ? "−" : s.usd < 0 ? "+" : ""}${num(Math.abs(s.usd))}</b></div>)}
             <div><span>Together</span><b className={`num ${ba!.limit != null && ba!.nav && (100 * ba!.usd) / ba!.nav > ba!.limit ? "dn" : ""}`}>{ba!.nav ? `${ba!.unknown ? "at least " : ""}${pct((100 * ba!.usd) / ba!.nav)} of net value` : <Missing why="net value not known" />}</b></div></div> : <p className="muted"><Missing why="not worked out" /> {bud?.why ?? "Adding it up…"}</p>}

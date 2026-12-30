@@ -4,18 +4,21 @@ import { cameTrue, OwnAlerts, ownOf } from "./OwnAlerts";
 import { asked, can, repair, standing } from "./alerts";
 import { Book, BOOK } from "./Book";
 import { Book as NewBook } from "./desk/Book";
+import { Find } from "./desk/Find";
+import { findAddress } from "./desk/finds";
 import { addressOf } from "./desk/pages";
 import { enqueue, fetchSnapshot, flush, J, newNote, Note, Pair, queued, sentLocal, takePairing, unpair } from "./data";
 import { demo } from "./demo";
 import { withPlans } from "./demoPlan";
 import { FreshSheet, SyncBar } from "./Fresh";
-import { lostLine } from "./asof";
+import { freshness, lostLine } from "./asof";
 import { arr } from "./h";
 import { ICON } from "../desk/icons";
 import { Desk, Head, type Sub } from "./desk/Desk";
 import { LAYOUT, layoutOf } from "./desk/logic";
-import { FIND, Ideas, IDEAS } from "./Ideas";
-import { Market } from "./Market";
+import { Ideas, IDEAS } from "./Ideas";
+import { Market as Wall } from "./desk/Market";
+import { Log } from "./desk/Log";
 import { flip, look, onPhoneLook, paint } from "./look";
 import { Compose, Draft, NoteList } from "./Notes";
 import { Review } from "./Review";
@@ -94,7 +97,7 @@ export function App() {
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t); }, []);
   const [, setTurn] = useState(0);
   useEffect(() => { const f = () => setTurn((n) => n + 1); window.addEventListener("hubphone:sub", f); return () => window.removeEventListener("hubphone:sub", f); }, []);
-  const page = neu && screen === "today" ? `today/${sub === "check" || sub === "events" ? sub : "do"}` : neu && screen === "market" ? "ideas/market" : `${screen}/${screen === "today" ? subOf("today", TODAY) : screen === "book" ? (neu ? addressOf(localStorage.getItem("hubPhone.sub.book"), localStorage.getItem("hubPhone.sub.whatif")).split("/")[0] : subOf("book", BOOK)) : screen === "ideas" ? subOf("ideas", neu ? FIND : IDEAS) : ""}`;
+  const page = neu && screen === "today" ? `today/${sub === "check" || sub === "events" ? sub : "do"}` : neu && screen === "market" ? "ideas/market" : `${screen}/${screen === "today" ? subOf("today", TODAY) : screen === "book" ? (neu ? addressOf(localStorage.getItem("hubPhone.sub.book"), localStorage.getItem("hubPhone.sub.whatif")).split("/")[0] : subOf("book", BOOK)) : screen === "ideas" ? (neu ? findAddress(localStorage.getItem("hubPhone.sub.ideas")) : subOf("ideas", IDEAS)) : ""}`;
 
   const load = useCallback(async () => {
     if (!pair) { setData(withPlans(demo())); setFrom("demo"); return; }
@@ -165,12 +168,12 @@ export function App() {
   const props = { d: data, wide, onNote, flagged }, lost = from === "demo" ? null : lostLine(data, page);
   const onOwn = () => { setBellTab("own"); setBell(true); }, onAlerts = () => { setBellTab(ownOf(data).length ? "own" : "set"); setBell(true); };
   const body = neu ? (
-    <main key={`${screen}-${nonce}-${day}`} className={`pmain${screen === "today" ? " pd-main" : screen === "book" ? " pb-main" : ""}`}>
+    <main key={`${screen}-${nonce}-${day}`} className={`pmain${screen === "today" ? " pd-main" : screen === "book" || screen === "ideas" || screen === "market" || screen === "review" ? " pb-main" : ""}`}>
       {screen === "today" && <Desk {...props} go={go} onOwn={onOwn} trade={trade} sub={sub} onSub={setSub} onBack={() => setTrade(null)} />}
       {screen === "book" && <NewBook {...props} onTrade={openTrade} />}
-      {screen === "ideas" && <Ideas {...props} find />}
-      {screen === "market" && <Market {...props} />}
-      {screen === "review" && <Review d={data} wide={wide} />}
+      {screen === "ideas" && <Find {...props} now={now} old={freshness(data, page, from, err, now).pc.tone === "warn"} />}
+      {screen === "market" && <Wall {...props} now={now} go={go} />}
+      {screen === "review" && <Log d={data} wide={wide} />}
     </main>
   ) : (
     <main key={`${screen}-${nonce}-${day}`} className="pmain">

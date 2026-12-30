@@ -30,7 +30,7 @@ export function DipsView({ d: raw, toggle, msg, busy, refresh }: { d: Dips | und
         <Tile label="Since 2018" info={d.evidence} value="73% won" sub="+0.45% a trade, 21 a year" />
       </div>
       {msg && <div className="muted" style={{ fontSize: 12 }}>{msg}</div>}
-      <div style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10 }}>{d.rows.map((r) => <Card key={r.ticker} r={r} />)}</div>
+      <div style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10 }}>{d.rows.map((r) => <DipCard key={r.ticker} r={r} />)}</div>
       <div style={{ display: "flex", gap: 10, alignItems: "baseline" }}>{toggle}
         <span className="muted" style={{ fontSize: 12 }}>On a strict signal take the double-size shares or the call spread, never both.</span>
         <button className="chip" style={{ marginLeft: "auto" }} disabled={busy} onClick={refresh}>{busy ? "Refreshing…" : "Refresh data"}</button></div>
@@ -38,7 +38,7 @@ export function DipsView({ d: raw, toggle, msg, busy, refresh }: { d: Dips | und
   );
 }
 
-function Card({ r }: { r: DipRow }) {
+export function DipCard({ r }: { r: DipRow }) {
   const { account } = useHub();
   const [part, setPart] = useState<"chart" | "trades">("chart");
   const opt = useMemo(() => {

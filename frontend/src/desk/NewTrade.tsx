@@ -14,10 +14,11 @@ import { TicketPlan } from "../tabs/plan/Draft";
 import type { TradeGraph } from "../tabs/risk/trades/data";
 import { useToday, type Q } from "../tabs/today/ctx";
 import { orderText } from "../tabs/today/New";
-import { inTws, openingTicket, ticketAt } from "../tabs/today/list";
+import { openingTicket, ticketAt } from "../tabs/today/list";
 import { Head, LegTable, Prices, short, Skip, Tabs } from "./bits";
+import { cardName } from "./findLogic";
 import { interp } from "./logic";
-import { Checks, OrderBox, Send } from "./Order";
+import { Checks, Made, OrderBox, PickAccount, Send } from "./Order";
 import { Payoff } from "./Payoff";
 
 type Tab = "pic" | "rules" | "chart" | "plan" | "legs";
@@ -33,7 +34,7 @@ export function NewTrade({ q, id, entries }: { q: Q; id: string; entries: J[] })
 }
 
 function One({ c, account, first, logged }: { c: J; account: string | null; first: string; logged?: J }) {
-  const r = c.row, { changed, goNext, next, tickets, go } = useToday(), { shell, setAccount } = useHub(), [tab, setTab] = useState<Tab>("pic"), [skip, setSkip] = useState(false), [err, setErr] = useState<string | null>(null), [sending, setSending] = useState(false), [planOpen, setPlanOpen] = useState(true);
+  const r = c.row, { changed, goNext, next, tickets, go } = useToday(), { shell } = useHub(), [tab, setTab] = useState<Tab>("pic"), [skip, setSkip] = useState(false), [err, setErr] = useState<string | null>(null), [sending, setSending] = useState(false), [planOpen, setPlanOpen] = useState(true);
   const t = useGet(`/api/index/board/graph?id=${encodeURIComponent(r.id)}`), g = t.data as TradeGraph | null, ready = g?.status === "ok" && !!g.steps?.length;
   const combos = useMemo(() => combosFor(r.family, r.kind, r.legs), [r.id, r.legs]);   // eslint-disable-line react-hooks/exhaustive-deps
   const name = `${r.kind} ${r.sym} ${r.strikes}`, s = useSend({ combos, symbol: r.sym, account: account ?? "All", strategy: r.family, name, maxLoss: r.max_loss });
@@ -42,11 +43,11 @@ function One({ c, account, first, logged }: { c: J; account: string | null; firs
   const log = (note: string) => postJSON("/api/session/log", { kind: "entry", key: r.id, label: `${c.label.includes(r.sym) ? c.label : `${c.label} · ${r.sym}`} ${r.expiry} ${r.strikes}`, status: "passed", note, account, data: { text: orderText(r, account ?? first), ticket: name, cost: r.cost, max_loss: r.max_loss, pop: r.pop, score: r.score, state: c.state, why: c.why } })
     .then(() => { setErr(null); setSkip(false); changed(); goNext(); }).catch((e) => setErr(e.message));
   const tile = (l: string, v: string | null, why: string, tip: string, cls = "") => <div title={tip}><span>{l}</span><b className={`num ${cls}`}>{v ?? <Missing why={why} />}</b></div>;
-  const lots = s.lots, wt = tk && inTws(tk);
+  const lots = s.lots;
   return (
     <>
       <section className="panel dk-pic" aria-label={c.label}>
-        <Head label={`${r.sym} ${c.label.replace(new RegExp(`\\b${r.sym}\\b\\s*(·\\s*)?`), "").trim()}`} sub={<>{exp(r.expiry)} · {r.dte} days · {r.strikes} · {old ? <span className="wa" title={r.stale_why ?? ""}>{r.price_source === "STALE" ? "old quotes" : r.price_source === "LIVE" ? r.stale_short ?? "old quotes" : "model prices"}</span> : "live quotes"}</>}
+        <Head label={`${r.sym} ${cardName(c)}`} sub={<>{exp(r.expiry)} · {r.dte} days · {r.strikes} · {old ? <span className="wa" title={r.stale_why ?? ""}>{r.price_source === "STALE" ? "old quotes" : r.price_source === "LIVE" ? r.stale_short ?? "old quotes" : "model prices"}</span> : "live quotes"}</>}
           right={<div className="r"><b className="num">{r.stale ? "—" : r.score}</b><span className="muted">score <Tag kind="heuristic" /></span></div>} />
         <Tabs value={tab} onChange={setTab} items={[{ id: "pic", label: "Picture" }, { id: "rules", label: `Rules ${passed} of ${asked.length}` }, { id: "chart", label: "Price chart" }, { id: "plan", label: "Plan" }, { id: "legs", label: "Legs" }]} />
         {tab === "pic" && (ready ? <Payoff id={r.id} levels={g!.levels} spot={g!.spot} steps={g!.steps!} view={g!.view} now={null} /> : <p className={`dk-fill ${t.err ? "wa" : "muted"}`}>{t.err ?? (g ? g.why : "Drawing the trade…")}</p>)}
@@ -60,9 +61,8 @@ function One({ c, account, first, logged }: { c: J; account: string | null; firs
         <div className="dk-why"><Pill tone={w.tone}>{w.word}</Pill><b>{c.state === "pass" ? `${c.size ?? "Open"} today` : c.label}</b></div>
         <p className={`dk-say ${c.state === "pass" ? "muted" : "wa"}`} title={c.why}>{c.why}</p>
         {c.warn && <p className="wa dk-flag" title={c.warn}>Wait after a scare? {c.warn}</p>}
-        <div className="dk-four two">{tile("Best", best != null ? pnl0(best * lots) : null, "not priced", "The most it makes at its first expiry", "up")}{tile("If it falls 7%", falls != null ? pnl0(falls * lots) : null, "not priced", "Its result at expiry with the index 7% lower", signClass(falls))}{tile("Ties up", r.max_loss != null ? `$${num(Math.abs(r.max_loss) * lots)}` : null, "no worst case", "The most it can lose, about what it holds back")}{tile("Ends", exp(r.expiry), "", "Its first expiry. The Plan tab says when to be out")}</div>
-        {!account ? <div className="dk-mid"><b>Which account?</b><div className="dk-pickacct">{(shell?.accounts ?? []).filter((a) => a !== "All").map((a) => <button key={a} className="btn" onClick={() => setAccount(a)}>{a}</button>)}</div></div>
-          : tk && !sending ? <div className="dk-mid"><div className="dk-box"><div className="h"><b>{tk.status === "new" ? "Made, not sent yet" : tk.status !== "staged" ? "Going to TWS…" : wt?.id === "filled" ? "Filled" : wt?.id === "working" ? "Working in TWS" : "In TWS: press Transmit there"}</b></div><p className="muted">Ticket #{tk.id}, {account}.</p></div><button className={tk.status === "new" ? "go wide" : "btn wide"} onClick={() => go(ticketAt(tk.id))}>Open this order</button></div>
+        <div className="dk-four two">{tile("Best", best != null ? pnl0(best * lots) : null, "not priced", "The most it makes at its first expiry", "up")}{tile("Falls 7%", falls != null ? pnl0(falls * lots) : null, "not priced", "Its result at expiry with the index 7% lower", signClass(falls))}{tile("Ties up", r.max_loss != null ? `$${num(Math.abs(r.max_loss) * lots)}` : null, "no worst case", "The most it can lose, about what it holds back")}{tile("Ends", exp(r.expiry), "", "Its first expiry. The Plan tab says when to be out")}</div>
+        {!account ? <PickAccount /> : tk && !sending ? <Made t={tk} account={account} open={() => go(ticketAt(tk.id))} />
             : <><OrderBox s={s} combos={combos} sizes /><Checks s={s} />
               <Send s={s} symbol={r.sym} against={c.state === "pass" ? null : c.why ?? w.word} demo={r.demo} onBusy={setSending} onSent={changed} refresh={() => void startRefresh({ steps: ["index_chain", ...(["fly", "put_bwb"].includes(r.family) ? ["fly_chains"] : [])], account })} /></>}
         <div className="dk-foot">
@@ -82,6 +82,6 @@ export function NewList({ q }: { q: Q }) {
     <section className="panel dk-pic wide"><div className="dk-head"><div><h2><b>New trades</b></h2><span className="muted">{q.data?.verdict?.why ?? q.err ?? "Scoring every structure…"}</span></div></div>
       <div className="dk-cards">{[...cards].sort((a, b) => rank(a) - rank(b)).slice(0, 12).map((c) => { const w = STATE[c.state] ?? STATE.none, r = c.row; return (
         <button key={c.id} disabled={!r} onClick={() => go(`today/new?c=${encodeURIComponent(c.id)}`)}><span className="h"><b>{c.label}</b><Pill tone={w.tone}>{w.word}</Pill></span><span className="muted clip1">{r ? `${exp(r.expiry)} · ${r.strikes}` : "no candidate"}</span><span className={`w ${c.state === "fail" ? "dn" : c.state === "wait" ? "wa" : "muted"}`} title={c.why}>{c.why}</span></button>); })}</div>
-      <p className="note"><a className="dk-a" href="#index/board">Every structure, with its score</a></p></section>
+      <p className="note"><a className="dk-a" href="#index/board?v=full">Every structure, with its score</a></p></section>
   );
 }

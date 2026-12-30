@@ -6,6 +6,8 @@ import { day, num, signClass } from "../ui/fmt";
 import { useGet, type J } from "../tabs/market/data";
 import type { useSend } from "../tabs/index/send";
 import { parseLimit, type CheckLine, type Combo } from "../tabs/index/stage";
+import { useHub } from "../shell/context";
+import { inTws } from "../tabs/today/list";
 import { cashWords, notReady } from "./logic";
 
 const MARK: Record<CheckLine["state"], [string, string]> = { ok: ["✓", "up"], warn: ["!", "wa"], stop: ["✕", "dn"], missing: ["?", "wa"], info: ["•", "muted"] };
@@ -80,4 +82,16 @@ export function Send({ s, symbol, against, demo, onBusy, onSent, main = "Put it 
       {err ? <p className="dn">{err}</p> : why && s.check ? <p className={right ? "wa" : "muted"}>{why}</p> : <p className="muted">Check the legs, the lots and the limit first.</p>}
     </div>
   );
+}
+
+/** With every account in view a new trade first needs one. */
+export function PickAccount() {
+  const { shell, setAccount } = useHub();
+  return <div className="dk-mid"><b>Which account?</b><div className="dk-pickacct">{(shell?.accounts ?? []).filter((a) => a !== "All").map((a) => <button key={a} className="btn" onClick={() => setAccount(a)}>{a}</button>)}</div></div>;
+}
+
+/** The order he already made for this trade, instead of a second form. */
+export function Made({ t, account, open }: { t: J; account: string; open: () => void }) {
+  const w = inTws(t);
+  return <div className="dk-mid"><div className="dk-box"><div className="h"><b>{t.status === "new" ? "Made, not sent yet" : t.status !== "staged" ? "Going to TWS…" : w?.id === "filled" ? "Filled" : w?.id === "working" ? "Working in TWS" : "In TWS: press Transmit there"}</b></div><p className="muted">Ticket #{t.id}, {account}.</p></div><button className={t.status === "new" ? "go wide" : "btn wide"} onClick={open}>Open this order</button></div>;
 }

@@ -19,13 +19,13 @@ PATHS = ["shell", "freshness", "pnl", "risk", "risk/trades", "risk/together/all"
          "decision",
          "session/check", "desk/heads", "market/regime", "market/term", "market/smile?symbol=SPX", "market/smile?symbol=RUT", "market/readiness", "market/expected",
          "index/pick", "stocks/held-plans", "stocks/bounce?live=false", "stocks/falling", "stocks/trend-funds", "stocks/ideas", "review/journal", "review/scoreboard", "alerts/tradingview",
-         "market/breadth", "market/cross-asset", "strategies", "review/evidence", "stocks/leaders",
-         "plan", "plan/odds", "story/open", "ahead", "exits", "own-alerts", "risk/stress", "risk/stress/past", "risk/exposure", "risk/outcomes", "risk/outcomes?span=month", "risk/hedges", "story/closing", "risk/limits"]
+         "market/breadth", "market/cross-asset", "market/sectors", "market/watchlist", "market/ohlcv?symbol=AMEX:SPY&count=340", "stocks/macro", "strategies", "review/evidence", "stocks/leaders",
+         "plan", "plan/odds", "story/open", "ahead", "exits", "own-alerts", "risk/stress", "risk/stress/past", "risk/exposure", "risk/outcomes", "risk/outcomes?span=month", "risk/hedges", "story/closing", "risk/limits", "stage/after", "positions"]
 SLOW = {"review/journal", "review/scoreboard", "stocks/ideas", "market/term", "market/smile?symbol=SPX", "market/smile?symbol=RUT", "market/expected", "market/breadth",
-        "market/cross-asset", "strategies", "review/evidence"}  # rebuilt hourly
+        "market/cross-asset", "market/sectors", "market/watchlist", "market/ohlcv?symbol=AMEX:SPY&count=340", "stocks/macro", "strategies", "review/evidence"}  # rebuilt hourly
 # Views the hub only has while TWS feeds it; service.keep_last holds their last good reading over a restart.
 TWS_FED = ["risk", "risk/trades", "risk/together/all", "risk/plans", "risk/book", "risk/book?days=7", "risk/capital", "stocks/held-plans", "pnl",
-           "plan", "plan/odds", "story/open", "ahead", "exits", "risk/stress", "risk/stress/past", "risk/exposure", "risk/outcomes", "risk/outcomes?span=month", "risk/hedges", "risk/limits"]
+           "plan", "plan/odds", "story/open", "ahead", "exits", "risk/stress", "risk/stress/past", "risk/exposure", "risk/outcomes", "risk/outcomes?span=month", "risk/hedges", "risk/limits", "stage/after"]
 
 # ------------------------------------------------------------------ helpers
 def rnd(x: Any) -> Any:
@@ -356,7 +356,7 @@ def _heads(raw):
     macro = [m for m in macro if (m.get("importance") or 0) >= 1][:30] or macro[:20]
     ov = h.get("overnight") or {}
     st = h.get("stress") or {}
-    return {"score": pick(h.get("score"), "level", "why", "pct24", "pct48"), "macro": macro,
+    return {"score": pick(h.get("score"), "level", "why", "pct24", "pct48", "feeds_down"), "macro": macro,
             "earnings": [pick(e, "sym", "name", "when", "zones", "session", "weight", "top") for e in (h.get("earnings") or [])[:20]],
             "futures": [pick(f, "sym", "index", "last", "chg", "spark", "implied", "cash", "alert", "at") for f in ov.get("futures") or []],
             "vx": slim(ov.get("vx")), "movers": [pick(m, "sym", "weight", "move", "alert") for m in (ov.get("movers") or [])[:10]],
@@ -400,6 +400,23 @@ def _market(raw):
     }
 
 
+def _wall(raw):
+    """What Market's eight tiles need besides the sections above (C35): SPY with its two averages, the sectors, his watchlist, the macro ETFs' trend."""
+    b = ok(raw, "market/ohlcv?symbol=AMEX:SPY&count=340").get("bars") or {}
+    d, c = b.get("d") or [], b.get("c") or []
+
+    def mean(i, n):
+        w = c[i - n + 1:i + 1] if i >= n - 1 else []
+        return rnd(sum(w) / n) if len(w) == n and all(isinstance(x, (int, float)) for x in w) else None
+    days = every(list(range(max(0, len(d) - 130), len(d))), 65)
+    sec = ok(raw, "market/sectors")
+    return {"spy": [[d[i], rnd(c[i]), mean(i, 50), mean(i, 200)] for i in days],
+            "sectors": {**pick(sec, "risk_on", "beat", "live", "above50", "rut_sectors_rs"), "date": ((sec.get("ratio") or {}).get("dates") or [None])[-1],
+                        "rows": [pick(r, "sym", "name", "rs", "rsRank", "rsThenRank", "na") for r in sec.get("rows") or []]},
+            "watch": [{**pick(r, "sym", "close", "bb", "rs"), "stfs": pick(r.get("stfs"), "active", "near", "breaking", "kind_label")} for r in ok(raw, "market/watchlist").get("watch") or []],
+            "macro": [pick(r, "ticker", "status") for r in ok(raw, "stocks/macro").get("rows") or []]}
+
+
 def _index(raw):
     p = ok(raw, "index/pick")
     cells = []
@@ -427,10 +444,12 @@ def _stocks(raw):
         ideas.append({**pick(r, "ticker", "state", "tier", "close", "close_kind", "date", "chart_score", "signal", "iv", "held", "verdict",
                              "verdict_why", "skip_why", "ma20", "ma50", "ma200", "rsi14", "support"),
                       "reasons": (r.get("reasons") or [])[:3] if isinstance(r.get("reasons"), list) else r.get("reasons"),
-                      "best": pick(best, "name", "label", "structure", "expiry", "dte", "credit", "debit", "max_risk", "pop", "score")})
+                      "best": pick(best, "name", "summary", "kind", "expiry", "dte", "net_mid", "max_loss", "max_profit", "rr", "liquidity")})
     return {"held": held, "held_counts": slim(hp.get("counts")), "held_basis": hp.get("basis"), "held_at": hp.get("saved_at"),
             "trades_why": hp.get("trades_why"), "marks_at": hp.get("marks_at"),
             "ideas": ideas, "idea_counts": slim(ide.get("counts")), "ideas_at": ide.get("at"),
+            # why a "Take" may be too old to count (builtWords in built.ts says it in words, as on the PC)
+            "ideas_run": pick(ide, "built_at", "stale", "restored", "today_missing", "last_bar", "sessions_behind", "last_session"),
             "regime": pick(ide.get("regime"), "label", "tone", "lean", "points")}
 
 
@@ -597,6 +616,28 @@ def _closing(raw):
     return {**pick(x, "status", "why"), "n": len(rows), "trades": [pick(r, "key", "name", "ticker", "account", "strategy", "to", "pnl", "max", "approx", "kept", "days", "used", "stay", "stay_approx", "expired") for r in rows[:150]]}
 
 
+def _log(raw):
+    """What the new layout's Log needs beside the closed trades (C36): the newest 150 with their lessons, the tests that said no, and what ONE and IBKR
+    disagree about. In the hub's own shape, so desk/logLogic.ts makes the same rows on the phone as on the PC."""
+    j, r = ok(raw, "review/journal"), ok(raw, "positions").get("result") or {}
+    jr, recon = j.get("journal") or {}, r.get("recon")
+    closed = sorted((t for t in jr.get("trades") or [] if isinstance(t, dict) and t.get("close")), key=lambda t: str(t["close"]), reverse=True)[:150]
+    have = {t.get("key") for t in closed}
+    book = [b for b in jr.get("book") or [] if have & set(b.get("keys") or [b.get("key")])]
+    dec = {b.get("decision") for b in book}
+    one = None
+    if recon:
+        one = {"accounts": {a: [pick(f, "label", "status", "ibkr_qty", "one_qty", "ibkr_px", "one_px", "actionable", "acknowledged", "expected") for f in fs if f.get("actionable")]
+                            for a, fs in (recon.get("accounts") or {}).items()},
+               "unsettled_trades": [pick(t, "account", "ibkr_account", "trade_id", "trade_name", "pnl_settled") for t in recon.get("unsettled_trades") or []],
+               "ghost_trades": [pick(t, "account", "ibkr_account", "trade_id", "trade_name") for t in recon.get("ghost_trades") or []]}
+    return {"journal": {"trades": [pick(t, "key", "name", "ticker", "close", "exit_us", "dit", "pnl") for t in closed], "book": [pick(b, "key", "keys", "acct", "decision", "followed") for b in book],
+                        "manual": {"journal_reviews": [pick(x, "decision", "lesson", "cause") for x in (jr.get("manual") or {}).get("journal_reviews") or [] if x.get("decision") in dec]}},
+            "due": {"due": [pick(x, "decision", "why") for x in (j.get("due") or {}).get("due") or []]},
+            "not_used": [pick(x, "name", "result", "label", "number", "why", "say") for x in ok(raw, "strategies").get("not_used") or []],
+            "recon": one, "read": r.get("captured_at"), "one_at": (r.get("one") or {}).get("modified_at"), "one_error": r.get("one_error")}
+
+
 def _falling(raw):
     """The falling-market tools (stocks/falling.py), to look at only."""
     x = ok(raw, "stocks/falling")
@@ -630,15 +671,21 @@ def _limits(raw):
             "waiting": [pick(e, "id", "account", "usd") for e in x.get("waiting") or []], "left_out": [pick(e, "name", "account", "why") for e in x.get("left_out") or []]}
 
 
-SECTIONS = {"together": _together, "own_alerts": _own_alerts, "outcomes": _outcomes, "hedges": _hedges, "closing": _closing, "stress": _stress, "exposure": _exposure, "limits": _limits, "hub": _hub, "freshness": _freshness, "pnl": _pnl, "risk": _risk, "book": _book, "capital": _capital,
-            "decision": _decision, "session": _session, "heads": _heads, "market": _market, "index": _index,
+def _greeks(raw):
+    """What the book makes when the S&P rises 1%, in a day and per point of volatility, per account and per name: the PC's own figures on Book, Now (BUG-208)."""
+    x = ok(raw, "stage/after")
+    return {"views": [{**pick(v, "id", "left"), "now": pick(v.get("now"), "delta", "theta", "vega"), "names": v.get("names") or []} for v in x.get("views") or []]} if x.get("status") == "ok" else None
+
+
+SECTIONS = {"greeks": _greeks, "together": _together, "own_alerts": _own_alerts, "outcomes": _outcomes, "hedges": _hedges, "closing": _closing, "log": _log, "stress": _stress, "exposure": _exposure, "limits": _limits, "hub": _hub, "freshness": _freshness, "pnl": _pnl, "risk": _risk, "book": _book, "capital": _capital,
+            "decision": _decision, "session": _session, "heads": _heads, "market": _market, "wall": _wall, "index": _index,
             "stocks": _stocks, "review": _review, "alerts": _alerts, "breadth": _breadth, "cross": _cross,
             "strategies": _strategies, "leaders": _leaders, "evidence": _evidence, "dips": _dips, "falling": _falling, "fund_trend": _fund_trend}
 
 
 def shape(raw: dict, inbox: list[dict] | None = None) -> dict:
     # the last gate, whatever happened before it: a view that says demo goes out as missing, with that reason
-    raw = {k: {"missing": DEMO if k in TWS_FED else DEMO_RUN} if is_demo(v) else v for k, v in raw.items()}
+    raw = {k: {"missing": DEMO if k in TWS_FED or k == "positions" else DEMO_RUN} if is_demo(v) else v for k, v in raw.items()}
     out: dict = {"schema": SCHEMA, "built": datetime.now(UTC).isoformat(timespec="seconds"),
                  "built_et": clock.now_et().isoformat(timespec="minutes"),
                  "missing": {**{k: v["missing"] for k, v in raw.items() if gone(v)}, **(raw.get("_lost") or {})}}

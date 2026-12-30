@@ -8,7 +8,7 @@ type J = any;
 export type BookId = "now" | "if" | "limits" | "hedge" | "trades";
 export type More = { at: string; label: string };
 /** `at`: the page itself. `more`: what it is made of, each still a page with everything on it. */
-export const BOOK: { id: BookId; label: string; say: string; at: string; more: More[] }[] = [
+export const BOOK: PageOf<BookId>[] = [
   { id: "now", label: "Now", say: "What you hold, by account and by name, what today did to it, what ends when and how near each limit is.", at: "risk/book",
     more: [{ at: "risk/greeks", label: "By ticker" }, { at: "risk/expiry", label: "Expiries" }, { at: "risk/margin", label: "Margin" }, { at: "risk/today", label: "P&L today" }, { at: "risk/book?v=full", label: "All totals" }] },
   { id: "if", label: "What if", say: "What the whole book makes or loses if the market moves.", at: "risk/stress",
@@ -21,10 +21,11 @@ export const BOOK: { id: BookId; label: string; say: string; at: string; more: M
     more: VIEWS.filter((v) => ["risk/calendar", "risk/graph", "risk/plans", "risk/exits", "risk/alerts", "risk/range", "risk/spreads", "stocks/held"].includes(v.at)).map((v) => ({ at: v.at, label: v.at === "stocks/held" ? "Stock exits" : v.label })) },
 ];
 
+export type PageOf<T extends string> = { id: T; label: string; say: string; at: string; more: More[] };
 /** The page an address belongs to, and which of its details is open (null: the page itself). `v` is the address's own ?v=. */
-export function bookAt(at: string, v?: string): { page: (typeof BOOK)[number]; more: string | null } | null {
+export function pageAt<T extends string>(pages: PageOf<T>[], at: string, v?: string): { page: PageOf<T>; more: string | null } | null {
   const full = v ? `${at}?v=${v}` : at;
-  for (const page of BOOK) {
+  for (const page of pages) {
     const m = page.more.find((x) => x.at === full) ?? page.more.find((x) => x.at === at);
     if (page.at === at && !v) return { page, more: null };
     if (m) return { page, more: m.at };
@@ -32,6 +33,7 @@ export function bookAt(at: string, v?: string): { page: (typeof BOOK)[number]; m
   }
   return null;
 }
+export const bookAt = (at: string, v?: string) => pageAt(BOOK, at, v);
 /** Drawn by the new layout itself; everything else in Book is the page it always was. */
 export const isNewPage = (at: string, v?: string): boolean => { const b = bookAt(at, v); return !!b && b.more == null && b.page.id !== "trades"; };
 
@@ -39,10 +41,9 @@ export type Bar = { id: string; name: string; sub?: string; v: number; tip?: str
 /** Biggest first, whichever way it goes. */
 export const bySize = (xs: Bar[]): Bar[] => [...xs].sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
 
-/** Which names carry the risk: what each makes when it rises 1%. A name with a leg without Greeks is named, never counted as nothing. */
-export function names(rows: { underlying: string; delta_dollars: number | null; theta?: number | null; vega?: number | null }[]): { bars: Bar[]; missing: string[] } {
-  return { bars: bySize(rows.flatMap((r) => (r.delta_dollars == null ? [] : [{ id: r.underlying, name: r.underlying, v: r.delta_dollars / 100 }]))), missing: rows.filter((r) => r.delta_dollars == null).map((r) => r.underlying) };
-}
+export type View = { id: string; now: { delta: number; theta: number; vega: number }; names: { name: string; delta: number }[]; left: string[] };
+/** Which names carry the risk: what each makes when the S&P 500 rises 1%. They add up to the account's own figure and to the one in the bottom strip (BUG-208). */
+export const names = (v: View): Bar[] => bySize(v.names.filter((x) => x.delta !== 0).map((x) => ({ id: x.name, name: x.name, v: x.delta })));
 
 /** What each ticker made or lost today, one row per account: accounts can have different currencies, so nothing is added across them. */
 export function madeToday(accounts: Record<string, J> | undefined, accts: string[]): { bars: (Bar & { ccy: string | null })[]; missing: string[] } {

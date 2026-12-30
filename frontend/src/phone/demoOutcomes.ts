@@ -41,5 +41,19 @@ function closing(trades: J[]): J {
 
 export function outcomesDemo(trades: J[], navs: J): J {
   const accts = Object.keys(navs), of = (span: string, k: number) => ({ status: "ok", span, n: span === "week" ? 9307 : 9291, from: "1990-01-09", to: iso(-1), vix: 17.5, beta_guessed: [], views: Object.fromEntries(["All", ...accts].map((a) => [a, view(trades.filter((t) => a === "All" || t.account === a), k)])) });
-  return { outcomes: { week: of("week", 1), month: of("month", 1.7), navs, items: trades.map((t) => ({ id: t.id, name: t.name, account: t.account, underlying: t.underlying, strategy: t.strategy ?? null, soft: null })), skipped: [] }, hedges: hedges(trades, navs), closing: closing(trades) };
+  return { outcomes: { week: of("week", 1), month: of("month", 1.7), navs, items: trades.map((t) => ({ id: t.id, name: t.name, account: t.account, underlying: t.underlying, strategy: t.strategy ?? null, soft: null })), skipped: [] }, hedges: hedges(trades, navs), closing: closing(trades), log: logDemo(closing(trades), accts) };
+}
+
+/** What Log adds to the closed trades: their lessons, a rule broken, the tests that said no, and four differences with ONE. */
+export function logDemo(closing: J, accts: string[]): J {
+  const said: Record<number, string> = { 1: "Demo: held to the target, no fiddling", 3: "Demo: out the day it broke the lower strike", 6: "Demo: too big for a week with the Fed in it" }, ts = closing.trades as J[], bad = ts.findIndex((t) => t.pnl < 0);
+  const f = (label: string, status: string, ibkr_qty: number, one_qty: number, ibkr_px: number | null, one_px: number | null) => ({ label, status, ibkr_qty, one_qty, ibkr_px, one_px, actionable: true });
+  return {
+    journal: { trades: ts.map((t) => ({ key: t.key, name: t.name, ticker: t.ticker, close: t.to, exit_us: t.to, dit: t.days, pnl: t.pnl })), book: ts.map((t, i) => ({ key: t.key, keys: [t.key], acct: t.account, decision: `d${i}`, followed: t.pnl >= 0 || i % 2 === 0 ? i !== bad : false })),
+      manual: { journal_reviews: Object.entries(said).map(([i, lesson]) => ({ decision: `d${i}`, lesson })) } },
+    due: { due: [{ decision: `d${bad}`, why: ["stop"] }] },
+    not_used: [["Iron condor", "lost", "Tested, not worth it", "−2.1% a trade"], ["Jade lizard", "lost", "Tested, not worth it", "−3.8% a trade"], ["0DTE spreads", "none", "Not tested", ""]].map(([name, result, label, number]) => ({ name, result, label, number, say: "Demo: what the trade is.", why: "Demo: why it was left out." })),
+    recon: { accounts: { [accts[0]]: [f("SPX 19Feb 6020P", "QTY_MISMATCH", -2, -1, 39.1, 39.1), f("HD 19Feb 355P", "PRICE_DRIFT", -1, -1, 4.35, 4.1)], [accts[1] ?? accts[0]]: [f("PG 29Jan 155P", "ONE_ONLY", 0, -1, null, 2.1)] }, unsettled_trades: [{ account: accts[0], ibkr_account: accts[0], trade_id: 1, trade_name: "IWM CSP 225", pnl_settled: 86 }], ghost_trades: [] },
+    read: new Date(Date.now() - 12 * 6e4).toISOString(), one_at: new Date(Date.now() - 20 * 36e5).toISOString(), one_error: null,
+  };
 }

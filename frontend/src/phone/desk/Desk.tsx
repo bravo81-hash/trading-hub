@@ -31,7 +31,7 @@ export function Head({ d, page, from, err, now, busy, notes, onCheck, onFresh, o
   );
 }
 
-function List({ gs, sel, onPick, empty }: { gs: Group[]; sel: string | null; onPick: (l: Line) => void; empty: string }) {
+export function List({ gs, sel, onPick, empty }: { gs: Group[]; sel: string | null; onPick: (l: Line) => void; empty: string }) {
   const box = useRef<HTMLDivElement>(null), [h, setH] = useState(400), [at, setAt] = useState(0), x0 = useRef<number | null>(null);
   useLayoutEffect(() => { const el = box.current; if (!el) return; const ro = new ResizeObserver(() => setH(el.clientHeight)); ro.observe(el); return () => ro.disconnect(); }, []);
   const one = pages(gs, h), ps = one.length > 1 ? pages(gs, h - 34) : one, i = Math.min(at, ps.length - 1), n = gs.reduce((s, g) => s + g.rows.length, 0);

@@ -229,6 +229,41 @@ def test_breadth_and_strategies_reach_the_phone():
     assert payload.shape({"strategies": {"missing": "x"}})["strategies"] == []
 
 
+def test_the_wall_reaches_the_phone():
+    from trading_hub.phone import payload
+    n = 260
+    raw = {"market/ohlcv?symbol=AMEX:SPY&count=340": {"bars": {"d": [f"d{i}" for i in range(n)], "c": [100.0 + i for i in range(n)]}},
+           "market/sectors": {"risk_on": False, "beat": 1, "live": 2, "ratio": {"dates": ["2026-12-28", "2026-12-29"]}, "rows": [{"sym": "XLP", "name": "Staples", "rs": 4.8, "secret": 1}]},
+           "market/watchlist": {"watch": [{"sym": "NYSE:HD", "close": None, "stfs": None}]}, "stocks/macro": {"rows": [{"ticker": "GLD", "status": "trend"}]}}
+    w = payload.shape(raw)["wall"]
+    assert len(w["spy"]) == 65 and w["spy"][-1] == ["d259", 359.0, 334.5, 259.5]     # the averages of the last 50 and 200 closes
+    assert w["sectors"]["date"] == "2026-12-29" and w["sectors"]["rows"] == [{"sym": "XLP", "name": "Staples", "rs": 4.8}]
+    assert w["watch"][0]["sym"] == "NYSE:HD" and w["macro"] == [{"ticker": "GLD", "status": "trend"}]
+    raw["market/ohlcv?symbol=AMEX:SPY&count=340"]["bars"] = {"d": ["a", "b"], "c": [1.0, 2.0]}
+    assert payload.shape(raw)["wall"]["spy"][-1] == ["b", 2.0, None, None]              # too few closes: no average, never a guess
+    empty = payload.shape({k: {"missing": "x"} for k in raw})
+    assert empty["wall"]["spy"] == [] and empty["wall"]["sectors"]["rows"] == [] and empty["missing"]["market/sectors"] == "x"
+
+
+def test_the_log_reaches_the_phone():
+    from trading_hub.phone import payload
+    leg = {"label": "SPX 19Feb 6020P", "status": "QTY_MISMATCH", "ibkr_qty": -2, "one_qty": -1, "actionable": True, "secret": 1}
+    raw = {"review/journal": {"journal": {"trades": [{"key": "G#1", "name": "SPX A14", "ticker": "SPX", "close": "2026-11-13T10:00", "exit_us": "2026-11-12", "pnl": -396.0, "legs": []}, {"key": "G#2", "close": None}],
+                                          "book": [{"key": "G#1", "keys": ["G#1"], "decision": "a", "followed": False}, {"key": "G#2", "decision": "b"}],
+                                          "manual": {"journal_reviews": [{"decision": "a", "lesson": "Out on the day"}, {"decision": "b", "lesson": "x"}]}}, "due": {"due": [{"decision": "a", "why": ["stop"]}]}},
+           "strategies": {"not_used": [{"name": "Jade lizard", "result": "lost"}]},
+           "positions": {"status": "ok", "result": {"captured_at": "2026-12-30T15:00:00Z", "recon": {"accounts": {"MGN": [leg, {**leg, "actionable": False}]}, "unsettled_trades": [], "ghost_trades": []}}}}
+    x = payload.shape(raw)["log"]
+    assert [t["key"] for t in x["journal"]["trades"]] == ["G#1"] and "legs" not in x["journal"]["trades"][0]
+    assert [b["decision"] for b in x["journal"]["book"]] == ["a"] and x["journal"]["manual"]["journal_reviews"] == [{"decision": "a", "lesson": "Out on the day"}]
+    assert x["due"]["due"] == [{"decision": "a", "why": ["stop"]}] and x["not_used"][0]["name"] == "Jade lizard"
+    assert len(x["recon"]["accounts"]["MGN"]) == 1 and "secret" not in x["recon"]["accounts"]["MGN"][0]
+    raw["positions"] = {"status": "missing", "result": None}
+    assert payload.shape(raw)["log"]["recon"] is None                                   # not compared: never an empty list, which reads as all matched
+    out = payload.shape({**raw, "positions": {"result": {"demo": True, "recon": {"accounts": {}}}}})
+    assert out["log"]["recon"] is None and out["missing"]["positions"] == payload.DEMO   # his ONE is never compared with the demo book
+
+
 def test_collect_retries_missing_hourly_views(monkeypatch):
     calls = []
 

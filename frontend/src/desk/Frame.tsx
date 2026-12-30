@@ -106,8 +106,8 @@ export function Strip({ at, account }: { at: string; account: string }) {
           {o.list.length > 4 && <button onClick={() => setOpen(true)}>+{o.list.length - 4} more</button>}
           {!o.list.length && <span className="muted">{o.data ? "No order today." : "Asking for your orders…"}</span>}
           {stuck && <span className="wa clip1" title={stuck}>{stuck}</span>}</span>
-        <span className="nx-tot num" title={`${account === "All" ? "Every account" : account}, open trades at the hub's own model (heuristic), in US$. The bad day is the one your limits use.`}>
-          {now ? <><span>{after.data.move}% day <b className={bad != null ? "dn" : ""}>{bad != null ? pct(bad) : pnl0(now.day)}</b></span><span><b>{pnl0(now.delta)}</b> per 1%</span><span><b>{pnl0(now.theta)}</b> a day</span>{view.left.length > 0 && <span className="wa" title={`Not in these sums, no price: ${view.left.join(", ")}`}>{view.left.length} left out</span>}</> : <Missing why={why} />}</span>
+        <span className="nx-tot num" title={`${account === "All" ? "Every account" : account}, open trades at the hub's own model (heuristic), in US$. The bad day is the one your limits use. S&P +1%: each name by its own beta, shares too.`}>
+          {now ? <><span>{after.data.move}% day <b className={bad != null ? "dn" : ""}>{bad != null ? pct(bad) : pnl0(now.day)}</b></span><span><b>{pnl0(now.delta)}</b> S&P +1%</span><span><b>{pnl0(now.theta)}</b> a day</span>{view.left.length > 0 && <span className="wa" title={`Not in these sums, no price: ${view.left.join(", ")}`}>{view.left.length} left out</span>}</> : <Missing why={why} />}</span>
       </footer>
     </>
   );
@@ -120,7 +120,7 @@ function OrdersPanel({ o, pick, setPick, close, view, why, move, crash, stuck }:
   const [err, setErr] = useState<string | null>(null);
   const rows: [string, string, number | null | undefined, number | null | undefined, "pct" | "usd"][] = view ? [
     [`${move}% down day`, "What your limits measure", view.now.day, view.after.day, "pct"], [`${crash}% crash`, "Every trade at once", view.now.crash, view.after.crash, "pct"],
-    ["Money tied up", "Margin and cash behind your trades", view.tied, view.tied_after, "pct"], ["Moves with the market", "US$ for each 1%", view.now.delta, view.after.delta, "usd"], ["Time pays", "US$ a day", view.now.theta, view.after.theta, "usd"]] : [];
+    ["Money tied up", "Margin and cash behind your trades", view.tied, view.tied_after, "pct"], ["Moves with the market", "US$ if the S&P rises 1%", view.now.delta, view.after.delta, "usd"], ["Time pays", "US$ a day", view.now.theta, view.after.theta, "usd"]] : [];
   const show = (v: number | null | undefined, k: "pct" | "usd") => (v == null ? <Missing why="not known: a price or an account value is missing" /> : k === "pct" && view.nav ? pct((100 * v) / view.nav) : pnl0(v));
   return (
     <section className="nx-op" aria-label="Orders">

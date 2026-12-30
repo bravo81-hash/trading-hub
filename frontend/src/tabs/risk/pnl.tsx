@@ -28,7 +28,7 @@ type PnlResponse = { freshness: Record<string, FreshState>; today: Today | null;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const monthLabel = (k: string) => `${MONTHS[Number(k.slice(5, 7)) - 1]} ${k.slice(0, 4)}`;
 
-export function PnlView({ sub }: { sub: "today" | "history" }) {
+export function PnlView({ sub, fresh }: { sub: "today" | "history"; /** The new layout's Log: the calendar with the month's sources and the account value beside it. */ fresh?: boolean }) {
   const { account, refreshTick } = useHub();
   const [data, setData] = useState<PnlResponse | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -59,7 +59,7 @@ export function PnlView({ sub }: { sub: "today" | "history" }) {
     <>
       {err && <Banner tone="r" title="Couldn't load P&L">{err}</Banner>}
       {data && sub === "today" && <TodayView t={data.today} accounts={accounts} right={right} />}
-      {data && sub === "history" && <HistoryView h={data.history} cal={data.calendar} flex={data.flex} accounts={accounts} right={right} />}
+      {data && sub === "history" && <HistoryView h={data.history} cal={data.calendar} flex={data.flex} accounts={accounts} right={right} fresh={fresh} />}
     </>
   );
 }
@@ -126,7 +126,7 @@ function FlexToken({ error, where }: { error: string; where?: string | null }) {
   );
 }
 
-function HistoryView({ h, cal, flex, accounts, right }: { h: History; cal?: Cal; flex: FlexInfo; accounts: string[]; right: React.ReactNode }) {
+function HistoryView({ h, cal, flex, accounts, right, fresh }: { fresh?: boolean; h: History; cal?: Cal; flex: FlexInfo; accounts: string[]; right: React.ReactNode }) {
   const [unit, setUnit] = useState<"$" | "%">("$");
   const [period, setPeriod] = useState<"cal" | "weeks" | "months" | "curve">("cal");
   const shown = accounts.filter((a) => h.accounts.includes(a));
@@ -155,10 +155,10 @@ function HistoryView({ h, cal, flex, accounts, right }: { h: History; cal?: Cal;
   if (period === "cal" && cal?.days.length && shown.length) return (
     <>
       {notes}
-      <PnlCalendar c={cal} accounts={shown} bar={(unit) => (
+      <PnlCalendar c={cal} accounts={shown} nav={fresh ? h.nav : undefined} bar={(unit) => (
         <>
           <div className="ph" style={{ margin: 0 }}><h3>P&L calendar <Info text="A day's P&L is the change in net liquidation since the session before, less deposits and transfers. The stronger the colour, the bigger the day against your own last year. US trading dates." /></h3>{right}</div>
-          <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>{tabs}{unit}{since}</div>
+          <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>{!fresh && tabs}{unit}{since}</div>
         </>)} />
     </>
   );
