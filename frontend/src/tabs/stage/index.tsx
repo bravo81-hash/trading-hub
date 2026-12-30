@@ -23,6 +23,7 @@ const old = (t: J) => !t.standing && t.status === "staged" && String(t.created).
 export default function StageTab() {
   const { go } = useToday();
   const [gen, setGen] = useState(0);
+  const [err, setErr] = useState<string | null>(null);
   const r = useGet("/api/stage/tickets", gen);
   const d = r.data;
   const refresh = () => setGen((g) => g + 1);
@@ -44,6 +45,9 @@ export default function StageTab() {
       {!d?.enabled && <Banner tone="n" title="Staging is switched off (staging.enabled: false)">Tickets can still be made; nothing is staged until it is switched on.</Banner>}
       {d?.port_mismatch && d.place && <Banner tone="a" title={`Staging is moving from TWS on ${d.place} to the one the hub uses now`}>It takes a few seconds. Wait for it before you send an order.</Banner>}
       {d?.port_mismatch && !d.place && <Banner tone="a" title={`The staging process is still on port ${d.port}, not the port in settings`}>Restart it to use the new one. The live/paper label here is the port it is really on.</Banner>}
+      {d?.waits_for_github && <Banner tone="a" title="New orders wait: GitHub can't be asked whether this computer still has the hub">
+        The other computer may have started its hub meanwhile, and an order must never go out from both. It goes on by itself once GitHub answers. Orders already in TWS stay there.{" "}
+        <button className="btn" onClick={() => { if (confirm("Send orders from this computer without asking GitHub? Only do this when the hub isn't running on the other computer.")) postJSON("/api/twin/send-here").then(() => { setErr(null); refresh(); }).catch((e) => setErr(e.message)); }}>The other one is off: send from here</button>{err && <> {err}</>}</Banner>}
       {d?.settings_problem && <Banner tone="a" title={d.settings_problem} />}
       <div className="tiles">
         <Tile label="TWS" value={d?.mode ?? null} why="not loaded" sub={<>{d?.place && <>{d.place} · </>}{mode} · client {d?.client_id ?? 77}</>} />
@@ -117,7 +121,7 @@ export function Ticket({ first, done }: { first: J; done: () => void }) {
         </div>
       )}
       {t.status === "staging" && <p className="muted">Being placed in TWS now (not transmitted).</p>}
-      {t.status === "confirmed" && <><p className="muted">Waiting for the staging process to pick it up.</p><button className="btn" onClick={() => act("cancel")}>Cancel ticket</button></>}
+      {t.status === "confirmed" && <><p className="muted">{live?.waits_for_github ? "It waits: GitHub can't be asked whether this computer still has the hub. Close this to see what you can do." : "Waiting for the staging process to pick it up."}</p><button className="btn" onClick={() => act("cancel")}>Cancel ticket</button></>}
       {canRetry && <button className="btn" disabled={busy} onClick={() => act("retry")} title="A new ticket with only the combos that never reached TWS. It needs its own confirm.">Send the rest again ({t.combos.length - t.result.staged} of {t.combos.length})</button>}
       {!old(t) && (t.result?.orders ?? []).some((o: string | null) => o == null || o === "sent_unseen") && <button className="btn" disabled={busy} onClick={() => act("not-in-tws")}
         title="Press this after you looked and the order isn't there, for example because you deleted it. The hub then stops counting it, so you can send the trade again. It changes nothing in TWS.">It isn't in TWS</button>}

@@ -389,7 +389,7 @@ async def tick(ib, con, settings: dict, port: int | None = None, reload: Callabl
                 with contextlib.suppress(Exception):   # half-written file: `run` reports it on the next pass
                     settings = reload()
             tickets.expire(con, settings)
-        if not sure() or not role.holding():
+        if not sure() or not role.may_send():      # the tickets wait, and nothing standing in TWS is touched (BUG-200)
             return n
         if not _claim(con, tid):
             continue
@@ -490,6 +490,7 @@ async def _pass(ib, con, settings, place: Place | None, many: bool, cid, tws, ba
             return
     heartbeat(con, True, port, (f"client {cid}{on}" if tickets.enabled(settings) else
               f"client {cid}{on} · staging switched off: new tickets are refused, staged orders stay in TWS") + ("" if sure() else " · nothing new is sent until the hub sees this TWS logged in")
+              + ("" if role.may_send() else " · nothing new is sent until GitHub says that this computer still has the hub")
               + bad_settings, name)
     await tick(ib, con, settings, port, reload, place.mode, sure)
     await _look(ib, con)

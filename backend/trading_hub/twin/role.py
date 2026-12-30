@@ -2,7 +2,11 @@
 
 `holding` says whether this computer has the hub. The staging process reads it before every pass, so two of them never send
 orders. `alive` is written by the running hub: after a power cut `holding` is still true on disk, and staging must not start on
-that alone, because the other computer may have taken over meanwhile."""
+that alone, because the other computer may have taken over meanwhile.
+
+`seen` is the last moment GitHub took this computer's "I'm here" and still named it as the one with the hub. The other computer
+counts its silence from there, so once that is nearly as old as the other's patience, nothing new is sent to TWS from here
+(`may_send`): with its internet gone, this computer can't know that the other one has started."""
 from __future__ import annotations
 
 import json
@@ -80,6 +84,26 @@ def patience(peer: str | None) -> float:
     """A computer that can ask the other hub itself (`peer`) knows quickly that it is really off. One that can't would take the
     hub out of his hands whenever his internet drops, in the middle of a session: it waits half an hour, or for his word."""
     return SILENT_S if peer else BLIND_S
+
+
+def lease(d: dict) -> float:
+    """How long after `seen` the other computer can't have started its hub yet: its patience, less a margin."""
+    p = patience(None if d.get("peer") else "x")      # the one this computer can ask is the one that can't ask back
+    return p - max(30.0, p / 6)
+
+
+def sure(d: dict, now: float | None = None) -> bool:
+    return 0 <= (now or time.time()) - float(d.get("seen") or 0) <= lease(d)
+
+
+def may_send(now: float | None = None) -> bool:
+    """A new order may go to TWS from here: this computer has the hub, and the other one can't have started it meanwhile, or he
+    said that it is off (`here` on the Stage page, `forced` on the waiting page). Both end when GitHub answers again."""
+    try:
+        d = load()
+    except (OSError, ValueError):
+        return False
+    return d is None or bool(d.get("holding")) and bool(d.get("here") or d.get("forced") or sure(d, now))
 
 
 def on() -> bool:

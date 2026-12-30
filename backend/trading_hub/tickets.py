@@ -23,6 +23,7 @@ from trading_hub.core.tws import places, port_mode, where
 from trading_hub.index import conflicts as clash
 from trading_hub.risk import limits
 from trading_hub.stocks import cash
+from trading_hub.twin import role
 
 db.migration("stage:1", """
 CREATE TABLE IF NOT EXISTS stage_tickets (
@@ -934,6 +935,7 @@ def status(con, settings: dict, now: datetime | None = None) -> dict:
     else:
         at, mode, off = None, port_mode(port), bool(alive and hb["port"] and tws.get("port") and int(hb["port"]) != int(tws["port"]))
     return {"enabled": enabled(settings), "port": port, "mode": mode, "place": at.name if at else None, "port_mismatch": off,
-            "client_id": tws.get("staging_client_id", 77), "settings_problem": ttl_min(settings)[2] or None, "process": {
+            "client_id": tws.get("staging_client_id", 77), "settings_problem": ttl_min(settings)[2] or None,
+            "waits_for_github": role.holding() and not role.may_send(), "process": {
                 "alive": alive, "connected": bool(hb["connected"]) if hb is not None and alive else False,
                 "last_seen": hb["ts"] if hb is not None else None, "detail": hb["detail"] if hb is not None else None}}

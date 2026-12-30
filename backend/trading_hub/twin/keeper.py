@@ -33,6 +33,9 @@ LATE_S = 600.0        # no copy went out for this long: say so on every page
 class Keeper:
     def __init__(self, store: Store, stop: Callable[[], None], sleep: Callable[[float], None] = time.sleep):
         self.store, self.stop, self.sleep = store, stop, sleep
+        self.beating = False          # "I'm here" has a thread of its own: a large copy on a slow line may take minutes
+        self.odd: tuple | None = None
+        self.says = threading.Lock()
         self.closing = False          # the hub is being given away: nothing he does here would go along any more
         self.done = threading.Event()
         self.lock = threading.Lock()
@@ -57,10 +60,40 @@ class Keeper:
     def _me(self) -> dict:
         return role.load() or {}
 
-    def note(self, **more) -> None:
+    def note(self, store: Store | None = None, **more) -> None:
+        s = store or self.store
+        with self.says:
+            if self.closing and not more:      # nothing may overwrite "handed over"
+                return
+            me = self._me()
+            # before its first copy is out, the note goes on naming the one that is there
+            copy = self.copy or ((s.note(me["id"]) or {}).get("copy") if not more else None)
+            s.set_note(me["id"], {"name": me["name"], "role": "hub", "n": me["n"], "at": s.now(), "copy": copy, "left_seen": me.get("left_seen"), **more})
+
+    def beat(self, store: Store | None = None) -> None:
+        """"I'm here", and then: does GitHub still name this computer? Only both together say that the other one hasn't started
+        (`role.may_send`). The time counts from before the first question, by the clock that goes on while a computer sleeps."""
+        s, t = store or self.store, time.time()
+        who, _ = s.owner()          # first, so that the note's time is GitHub's of this moment
         me = self._me()
-        self.store.set_note(me["id"], {"name": me["name"], "role": "hub", "n": me["n"], "at": self.store.now(), "copy": self.copy, **more})
+        if who and who["id"] == me["id"] and not self.closing:
+            self.note(s)
+            who, _ = s.owner()
+        if who and who["id"] == me["id"]:
+            role.save(seen=t, here=False)
+        elif who and not me.get("forced"):
+            role.save(seen=0.0)     # `look_owner` ends the hub; nothing is sent until then
+            self._at["owner"] = -1e9
         self._at["beat"] = time.monotonic()
+
+    def _beats(self, store: Store) -> None:
+        while not self.done.wait(LOOK_S) and not self.closing:
+            role.save(alive=time.time())
+            if time.monotonic() - self._at["beat"] >= BEAT_S:
+                try:
+                    self.beat(store)
+                except Exception as e:  # noqa: BLE001 - `step` shows what GitHub says
+                    log.info("\"I'm here\" did not go out: %s", link.why(e))
 
     def send(self, last: bool = False, to: str | None = None) -> bool:
         """A new copy, if anything changed. The files go first and the note that names them after, so a copy is there whole or
@@ -95,6 +128,7 @@ class Keeper:
                 return f"{kind}-{tag}"
             if whole:
                 import zlib
+                self.store.ready()        # once a day: is the repository still private?
                 c = {"base": {"file": put("base", zlib.compress(raw, 6)), "at": time.time()}, "pages": None}
             else:
                 c = {"base": sent["base"], "pages": put("pages", copies.pack_pages(raw, pages))}
@@ -140,14 +174,19 @@ class Keeper:
         elif me.get("forced"):       # he said "use it here anyway" while GitHub couldn't be asked: his word counts
             self.store.set_owner({**mine, "n": who["n"] + 1, "prev": who["id"]}, sha)
             role.save(n=who["n"] + 1)
-            self.copy = None
-        elif who["n"] > me["n"]:
+            self.copy, self._at["beat"] = None, -1e9
+        elif who["n"] <= me["n"] and self.odd != (who["id"], who["n"]):
+            # GitHub names the other computer with a number that isn't newer: an old answer, or a file put back. Asked once more
+            self.odd = (who["id"], who["n"])
+            return "keep"
+        else:
             log.warning("%s has the hub now: this one stops", who.get("name"))
             self.closing = True
             role.save(holding=False)
             self.sleep(STAGING_S)
             self.owner = who
             return "lost"
+        self.odd = None
         if me.get("forced"):
             role.save(forced=False)
         self.owner = {**mine, "n": self._me()["n"]}
@@ -182,14 +221,14 @@ class Keeper:
             if t - self._at["owner"] >= OWNER_S:
                 if (r := self.look_owner()) != "keep":
                     return r
+            if not self.beating and t - self._at["beat"] >= BEAT_S:
+                self.beat()
             with closing(sqlite3.connect(f"{db.db_path().resolve().as_uri()}?mode=ro", uri=True, timeout=30)) as con:
                 his = copies.fingerprint(con) != self._print
             since = t - self._at["copy"]
             if self.copy is None or since >= REST_S or his and since >= SOON_S:
                 self._at["copy"] = t      # a failed one waits its turn too
                 self.send()
-            elif t - self._at["beat"] >= BEAT_S:
-                self.note()
             if t - self._at["other"] >= BEAT_S:
                 self._at["other"] = t
                 self.look_other()
@@ -215,8 +254,15 @@ class Keeper:
         got = self.store._req("GET", "/releases?per_page=30").json()
         return [t[len(TAG):] for r in got if (t := str(r.get("tag_name") or "")).startswith(TAG) and t[len(TAG):] != self._me()["id"]][:1]
 
-    def run(self) -> None:
-        role.save(checked=False)
+    def run(self, beats: Store | None = None) -> None:
+        role.save(checked=False, here=False)
+        if beats:
+            self.beating = True
+            try:
+                self.beat(beats)
+            except Exception as e:  # noqa: BLE001 - tried again in a few seconds
+                log.info("\"I'm here\" did not go out: %s", link.why(e))
+            threading.Thread(target=self._beats, args=(beats,), name="twin-beat", daemon=True).start()
         while not self.done.is_set():
             if self.step() != "keep":
                 self.stop()
@@ -229,7 +275,9 @@ class Keeper:
         o = self.other or {}
         now = time.time()
         late = now - (self.status["sent"] or self.status["since"])
-        left = o.get("left") if (o.get("left") or {}).get("his") else None
+        # what never went out: of the other computer, or of this one before the hub came back to it
+        lefts = [{**x, "on": n, "seen": me.get("left_seen") == x["at"]} for x, n in ((o.get("left"), o.get("name")), (me.get("left"), me.get("name"))) if (x or {}).get("his")]
+        left = next((x for x in lefts if not x["seen"]), lefts[0] if lefts else None)
         try:
             ago = round(self.store.now() - o["at"]) if o.get("at") else None
         except Exception:  # noqa: BLE001 - GitHub has not answered yet
@@ -240,7 +288,7 @@ class Keeper:
                 "from": me.get("from"), "took": me.get("took"), "tickets": me.get("tickets"), "lost_keys": me.get("lost_keys"),
                 "other": {"name": o["name"], "seen_s": ago, "on": ago is not None and ago < 600, "have": have.get("made"), "behind": behind, "problem": o.get("problem"),
                           "same_version": o.get("commit") == link.running()} if o.get("name") else None,
-                "left": {**left, "on": o.get("name"), "seen": me.get("left_seen") == left["at"]} if left else None,
+                "left": left, "sending": role.may_send(),
                 "warn": "The other computer isn't getting your latest data" + (f" ({self.status['error']})" if self.status["error"] else "") if late > LATE_S else None}
 
 
@@ -258,5 +306,5 @@ def start() -> Keeper:
     global current
     link.running()
     current = Keeper(link.store(), lambda: stop_hub())
-    threading.Thread(target=current.run, name="twin", daemon=True).start()
+    threading.Thread(target=current.run, args=(link.store(),), name="twin", daemon=True).start()
     return current
