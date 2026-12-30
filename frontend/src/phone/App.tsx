@@ -17,7 +17,7 @@ import { ICON } from "../desk/icons";
 import { Desk, Head, type Sub } from "./desk/Desk";
 import { LAYOUT, layoutOf } from "./desk/logic";
 import { Ideas, IDEAS } from "./Ideas";
-import { Market } from "./Market";
+import { Market as Wall } from "./desk/Market";
 import { flip, look, onPhoneLook, paint } from "./look";
 import { Compose, Draft, NoteList } from "./Notes";
 import { Review } from "./Review";
@@ -167,11 +167,11 @@ export function App() {
   const props = { d: data, wide, onNote, flagged }, lost = from === "demo" ? null : lostLine(data, page);
   const onOwn = () => { setBellTab("own"); setBell(true); }, onAlerts = () => { setBellTab(ownOf(data).length ? "own" : "set"); setBell(true); };
   const body = neu ? (
-    <main key={`${screen}-${nonce}-${day}`} className={`pmain${screen === "today" ? " pd-main" : screen === "book" || screen === "ideas" ? " pb-main" : ""}`}>
+    <main key={`${screen}-${nonce}-${day}`} className={`pmain${screen === "today" ? " pd-main" : screen === "book" || screen === "ideas" || screen === "market" ? " pb-main" : ""}`}>
       {screen === "today" && <Desk {...props} go={go} onOwn={onOwn} trade={trade} sub={sub} onSub={setSub} onBack={() => setTrade(null)} />}
       {screen === "book" && <NewBook {...props} onTrade={openTrade} />}
       {screen === "ideas" && <Find {...props} now={now} old={freshness(data, page, from, err, now).pc.tone === "warn"} />}
-      {screen === "market" && <Market {...props} />}
+      {screen === "market" && <Wall {...props} now={now} go={go} />}
       {screen === "review" && <Review d={data} wide={wide} />}
     </main>
   ) : (

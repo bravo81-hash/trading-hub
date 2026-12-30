@@ -18,14 +18,14 @@ export const PAGE_VIEWS: Record<string, string[]> = {
 /** The other views a page is made of: nothing read from an account, but an empty list still has to say why. */
 const OTHER_VIEWS: Record<string, string[]> = {
   "today/do": ["stocks/bounce?live=false"], "today/check": ["decision", "session/check"], "ideas/dips": ["stocks/bounce?live=false"], "today/events": ["desk/heads"], "ideas/index": ["index/pick"], "ideas/stocks": ["stocks/ideas"], "ideas/ranked": ["decision", "stocks/ideas", "stocks/bounce?live=false"],
-  "ideas/market": ["market/regime", "market/term", "market/smile?symbol=SPX", "market/smile?symbol=RUT"], "ideas/strategies": ["strategies"], "ideas/leaders": ["stocks/leaders"], "review/": ["review/journal"],
+  "ideas/market": ["market/breadth", "market/cross-asset", "market/sectors", "market/watchlist", "desk/heads", "market/expected", "market/regime", "market/term", "market/smile?symbol=SPX", "market/smile?symbol=RUT"], "ideas/strategies": ["strategies"], "ideas/leaders": ["stocks/leaders"], "review/": ["review/journal"],
 };
 const VIEW_NAME: Record<string, string> = {
   pnl: "today's P&L", risk: "Greeks and margin", "risk/trades": "open trades", "risk/together/all": "trades on one graph", "risk/plans": "exit plans", "risk/capital": "capital use", "risk/book": "the what-if",
   "risk/book?days=7": "the 7-day what-if", "stocks/held-plans": "held stocks", plan: "whole plans", "plan/odds": "chance of target", "story/open": "trade stories", ahead: "ideas", exits: "orders in TWS", "risk/exposure": "your exposure", "risk/outcomes": "likely results", "risk/hedges": "the hedge finder", "risk/stress": "the stress test", "risk/stress/past": "past market days",
   "risk/limits": "limits", "stage/after": "what the book makes", decision: "the verdict", "session/check": "the checks",
   "desk/heads": "events", "index/pick": "Index candidates", "stocks/ideas": "stock ideas", "stocks/falling": "the falling-market tools", "stocks/trend-funds": "the fund trend", "stocks/bounce?live=false": "the index dips", "market/regime": "the market regime", "market/term": "the VIX curve", "market/smile?symbol=SPX": "SPX volatility by strike", "market/smile?symbol=RUT": "RUT volatility by strike",
-  strategies: "the strategies", "stocks/leaders": "the Leaders list", "review/journal": "the journal",
+  "market/breadth": "breadth", "market/cross-asset": "bonds and gold", "market/sectors": "the sectors", "market/watchlist": "your watchlist", "market/expected": "expected moves", strategies: "the strategies", "stocks/leaders": "the Leaders list", "review/journal": "the journal",
 };
 
 /** What this page can't show, in words, with the hub's own reason: "Missing: open trades, exit plans (the hub is showing its

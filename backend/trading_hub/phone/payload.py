@@ -19,10 +19,10 @@ PATHS = ["shell", "freshness", "pnl", "risk", "risk/trades", "risk/together/all"
          "decision",
          "session/check", "desk/heads", "market/regime", "market/term", "market/smile?symbol=SPX", "market/smile?symbol=RUT", "market/readiness", "market/expected",
          "index/pick", "stocks/held-plans", "stocks/bounce?live=false", "stocks/falling", "stocks/trend-funds", "stocks/ideas", "review/journal", "review/scoreboard", "alerts/tradingview",
-         "market/breadth", "market/cross-asset", "strategies", "review/evidence", "stocks/leaders",
+         "market/breadth", "market/cross-asset", "market/sectors", "market/watchlist", "market/ohlcv?symbol=AMEX:SPY&count=340", "stocks/macro", "strategies", "review/evidence", "stocks/leaders",
          "plan", "plan/odds", "story/open", "ahead", "exits", "own-alerts", "risk/stress", "risk/stress/past", "risk/exposure", "risk/outcomes", "risk/outcomes?span=month", "risk/hedges", "story/closing", "risk/limits", "stage/after"]
 SLOW = {"review/journal", "review/scoreboard", "stocks/ideas", "market/term", "market/smile?symbol=SPX", "market/smile?symbol=RUT", "market/expected", "market/breadth",
-        "market/cross-asset", "strategies", "review/evidence"}  # rebuilt hourly
+        "market/cross-asset", "market/sectors", "market/watchlist", "market/ohlcv?symbol=AMEX:SPY&count=340", "stocks/macro", "strategies", "review/evidence"}  # rebuilt hourly
 # Views the hub only has while TWS feeds it; service.keep_last holds their last good reading over a restart.
 TWS_FED = ["risk", "risk/trades", "risk/together/all", "risk/plans", "risk/book", "risk/book?days=7", "risk/capital", "stocks/held-plans", "pnl",
            "plan", "plan/odds", "story/open", "ahead", "exits", "risk/stress", "risk/stress/past", "risk/exposure", "risk/outcomes", "risk/outcomes?span=month", "risk/hedges", "risk/limits", "stage/after"]
@@ -356,7 +356,7 @@ def _heads(raw):
     macro = [m for m in macro if (m.get("importance") or 0) >= 1][:30] or macro[:20]
     ov = h.get("overnight") or {}
     st = h.get("stress") or {}
-    return {"score": pick(h.get("score"), "level", "why", "pct24", "pct48"), "macro": macro,
+    return {"score": pick(h.get("score"), "level", "why", "pct24", "pct48", "feeds_down"), "macro": macro,
             "earnings": [pick(e, "sym", "name", "when", "zones", "session", "weight", "top") for e in (h.get("earnings") or [])[:20]],
             "futures": [pick(f, "sym", "index", "last", "chg", "spark", "implied", "cash", "alert", "at") for f in ov.get("futures") or []],
             "vx": slim(ov.get("vx")), "movers": [pick(m, "sym", "weight", "move", "alert") for m in (ov.get("movers") or [])[:10]],
@@ -398,6 +398,23 @@ def _market(raw):
                      for s, v in (ex.get("symbols") or {}).items() if isinstance(v, dict)},
         "expected_ts": ex.get("ts"),
     }
+
+
+def _wall(raw):
+    """What Market's eight tiles need besides the sections above (C35): SPY with its two averages, the sectors, his watchlist, the macro ETFs' trend."""
+    b = ok(raw, "market/ohlcv?symbol=AMEX:SPY&count=340").get("bars") or {}
+    d, c = b.get("d") or [], b.get("c") or []
+
+    def mean(i, n):
+        w = c[i - n + 1:i + 1] if i >= n - 1 else []
+        return rnd(sum(w) / n) if len(w) == n and all(isinstance(x, (int, float)) for x in w) else None
+    days = every(list(range(max(0, len(d) - 130), len(d))), 65)
+    sec = ok(raw, "market/sectors")
+    return {"spy": [[d[i], rnd(c[i]), mean(i, 50), mean(i, 200)] for i in days],
+            "sectors": {**pick(sec, "risk_on", "beat", "live", "above50", "rut_sectors_rs"), "date": ((sec.get("ratio") or {}).get("dates") or [None])[-1],
+                        "rows": [pick(r, "sym", "name", "rs", "rsRank", "rsThenRank", "na") for r in sec.get("rows") or []]},
+            "watch": [{**pick(r, "sym", "close", "bb", "rs"), "stfs": pick(r.get("stfs"), "active", "near", "breaking", "kind_label")} for r in ok(raw, "market/watchlist").get("watch") or []],
+            "macro": [pick(r, "ticker", "status") for r in ok(raw, "stocks/macro").get("rows") or []]}
 
 
 def _index(raw):
@@ -639,7 +656,7 @@ def _greeks(raw):
 
 
 SECTIONS = {"greeks": _greeks, "together": _together, "own_alerts": _own_alerts, "outcomes": _outcomes, "hedges": _hedges, "closing": _closing, "stress": _stress, "exposure": _exposure, "limits": _limits, "hub": _hub, "freshness": _freshness, "pnl": _pnl, "risk": _risk, "book": _book, "capital": _capital,
-            "decision": _decision, "session": _session, "heads": _heads, "market": _market, "index": _index,
+            "decision": _decision, "session": _session, "heads": _heads, "market": _market, "wall": _wall, "index": _index,
             "stocks": _stocks, "review": _review, "alerts": _alerts, "breadth": _breadth, "cross": _cross,
             "strategies": _strategies, "leaders": _leaders, "evidence": _evidence, "dips": _dips, "falling": _falling, "fund_trend": _fund_trend}
 
