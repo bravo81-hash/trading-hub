@@ -137,8 +137,17 @@ def _saved_imports(st) -> dict:
     home = os.path.expanduser("~")
     # where he finds them: "~/Downloads/..." under his home folder, only the folder's own name when it is anywhere else
     shown = folder and (folder.replace(home, "~", 1) if folder.startswith(home) else os.path.basename(folder.rstrip("/\\")))
-    return {"folder": shown or None, "keep_days": import_store.KEEP_DAYS,
+    from trading_hub.twin import keeper, role
+    me, k = role.load() if role.on() else None, keeper.current
+    return {"on": me["name"] if me else None, "also": ((k and k.other) or {}).get("name") if me and not me.get("peer") else None,      # only the PC can fetch them
+            "folder": shown or None, "keep_days": import_store.KEEP_DAYS,
             "error": st.extras.get("one_import_error"), "files": import_store.listing(folder)}
+
+
+@router.get("/saved")
+def get_saved() -> dict:
+    """The list alone: the computer that waits asks for it once a minute (twin/imports.py)."""
+    return _saved_imports(state.get())
 
 
 @router.get("/saved/{name}", response_class=PlainTextResponse, dependencies=[Depends(security.reading_token)])

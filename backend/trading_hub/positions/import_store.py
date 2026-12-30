@@ -219,3 +219,36 @@ def listing(folder: str | None) -> list[dict]:
 def read(folder: str | None, name: str) -> str | None:
     """One saved file's text. Only names this module writes are served."""
     return _read(Path(folder) / name) if folder and _NAME.fullmatch(name) and "/" not in name and "\\" not in name else None
+
+
+# ------------------------------------------------------------------ on the other computer (twin/imports.py)
+def _ours(name: str) -> re.Match | None:
+    m = _NAME.fullmatch(name)
+    return m if m and _date(m) and re.fullmatch(r"[A-Za-z0-9_~-]+", m["acct"]) else None
+
+
+def same(folder: Path, name: str, at: float) -> bool:
+    """Is this very version of the file here already?"""
+    try:
+        return bool(_ours(name)) and not (folder / name).is_symlink() and abs((folder / name).stat().st_mtime - at) < 1
+    except OSError:
+        return False
+
+
+def put(folder: Path, name: str, text: str, at: float) -> bool:
+    """A file the hub on the other computer saved, with its time. It takes the place of the same day under another status."""
+    m = _ours(name)
+    if not m:
+        return False
+    _write(folder, m["acct"], _date(m), m["status"] or flex_export.COMPLETE, text)
+    os.utime(folder / name, (at, at))
+    return True
+
+
+def take_back(folder: Path, name: str) -> None:
+    if _ours(name) and not (folder / name).is_symlink():
+        (folder / name).unlink(missing_ok=True)
+
+
+def prune(folder: str, today: str) -> None:
+    _prune(Path(folder), today)

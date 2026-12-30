@@ -230,7 +230,7 @@ function SavedView({ saved, account }: { saved: SavedImports; account: string })
           { key: "n", label: "Fills", align: "r", render: (f) => <span className="num">{f.rows}</span> },
           { key: "d", label: "", render: (f) => <Download url={`/api/positions/saved/${encodeURIComponent(f.name)}`} name={f.name} /> },
         ]} rows={saved.files.filter((f) => inAccount(f.account, account))} rowKey={(f) => f.name} empty="No files saved in the last week." />
-        <p className="note" style={{ marginTop: 6 }}>Folder: <span className="mono">{saved.folder}</span>. A file keeps changing until an hour after the close, so import it after that, and only once.</p>
+        <p className="note" style={{ marginTop: 6 }}>Folder: <span className="mono">{saved.folder}</span>{saved.on ? ` on the ${saved.on}` : ""}.{saved.also ? ` The ${saved.also} gets the same files in its own Downloads folder within a minute or two, while it is on.` : ""} A file keeps changing until an hour after the close, so import it after that, and only once.</p>
       </>}
     </Panel>
   );
