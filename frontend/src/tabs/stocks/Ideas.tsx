@@ -12,7 +12,7 @@ import { ExitPlan } from "./Exits";
 import { useGet } from "./data";
 import { Spark } from "./parts";
 import { StageCard } from "./StageCard";
-import { builtWords } from "./built";
+import { builtWords, chartsOld } from "./built";
 import { mmss, useFind } from "./useFind";
 import { FillLine } from "../../ui/fill";
 
@@ -135,6 +135,7 @@ export function BuiltAt({ d }: { d: J }) {
       {d.stale && "⚠ "}built {when ?? <Missing why="this build has no time on it" />}{why && <> · {why}</>}
       {!d.stale && d.intraday && <> · <span className="wa" title="Today's candle is still forming: high, low, close and volume move until 16:00 ET">intraday · forming bar</span></>}
       {d.not_closes > 0 && <> · <span className="wa" title="Built before that session closed, or from saved bars with no time on them. Find ideas reads them again.">{d.not_closes === d.rows.length ? "" : `${d.not_closes} of ${d.rows.length} `}prices not the day's close</span></>}
+      {!d.stale && chartsOld(d) && <> · <span className="wa" title={`${d.charts_old.why}\nThose names can't pass. Find ideas reads them again.`}>{chartsOld(d)}</span></>}
       <span className="muted"> · {d.data_source ?? ""} · {d.account}{d.demo && <> · <Tag kind="model" /> demo</>}</span>
     </span>
   );

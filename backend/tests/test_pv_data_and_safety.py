@@ -236,3 +236,91 @@ def test_stocks_package_never_opens_its_own_tws_connection():
                 assert node.attr not in ("connect", "connectAsync", "disconnect"), f"{p.name}:{node.lineno}"
             if isinstance(node, _ast.Call) and isinstance(node.func, _ast.Name):
                 assert node.func.id != "IB", f"{p.name}:{node.lineno}: IB()"
+
+
+def _decimal_ib(days, closes):
+    from decimal import Decimal
+    from types import SimpleNamespace as NS
+
+    class IB:
+        async def qualifyContractsAsync(self, c):
+            return [c]
+
+        async def reqHistoricalDataAsync(self, c, **kw):
+            return [NS(date=d.date(), open=Decimal(str(x)), high=Decimal(str(x + 1)), low=Decimal(str(x - 1)), close=Decimal(str(x)), volume=Decimal("100")) for d, x in zip(days, closes)]
+    return IB()
+
+
+def test_tws_bars_in_decimals_are_glued_onto_the_saved_ones(settings):
+    """BUG-217: ib_async 3.1 sends a bar's prices as Decimal. Compared with the saved floats that raised, and every TWS name fell back to old files."""
+    import asyncio
+
+    import numpy as np
+    old = synth.frame([100 + i for i in range(80)], [1] * 80)
+    D.write_cache(settings, "tws", "AAA", old)
+    days = [*old.index[-5:], old.index[-1] + pd.Timedelta(days=3)]
+    ib = _decimal_ib(days, [*old["Close"].iloc[-5:], 181.5])
+
+    class Tws:
+        def __init__(self):
+            self.ib = ib
+
+        def run(self, coro, budget):
+            return asyncio.run(coro)
+
+    class C:
+        def __init__(self, *a):
+            pass
+    frames, errs = D.fetch_tws(settings, Tws(), ["AAA"], classes=(C, C))
+    assert not errs and frames["AAA"].index[-1] == days[-1] and frames["AAA"]["Close"].iloc[-1] == 181.5
+    assert len(frames["AAA"]) == 81 and all(frames["AAA"][c].dtype == np.float64 for c in ("Open", "High", "Low", "Close"))
+
+
+def test_the_other_readers_of_tws_bars_take_decimals():
+    from decimal import Decimal
+    from types import SimpleNamespace as NS
+
+    from trading_hub.positions import settlement
+    from trading_hub.risk import metrics
+    days = pd.bdate_range(end="2026-12-14", periods=60)
+    bars = [NS(date=d.date(), open=Decimal("0.2"), high=Decimal("0.4"), low=Decimal("0.1"), close=Decimal("0.2") + Decimal(i) / 1000) for i, d in enumerate(days)]
+    rec = metrics.iv_record(bars, None)
+    assert "error" not in rec and isinstance(rec["iv"], float)
+    got = settlement.pick_print(bars, {"20261211"}, "20261214")
+    assert got
+    assert all(isinstance(x[k], float) for x in got.values() for k in ("open", "high", "low", "close"))
+
+
+def test_saved_bars_come_from_the_source_with_the_newest(settings):
+    """BUG-217: a TWS file of last week won over today's Yahoo file, because TWS stood first."""
+    df = synth.frame([100 + i for i in range(80)], [1] * 80)
+    D.write_cache(settings, "tws", "AAA", df.iloc[:-6])
+    D.write_cache(settings, "yfinance", "AAA", df)
+    res = D.load_universe(settings, ["AAA"], mode="free", fetchers={"yfinance": lambda s, t, force, prog: ({}, {x: "down" for x in t})})
+    assert res.source_by_ticker == {"AAA": "Yahoo cache"} and res.frames["AAA"].index[-1] == df.index[-1]
+
+
+def test_a_lost_yahoo_batch_is_asked_for_once_more(settings):
+    asked = []
+
+    def dl(chunk, period):
+        asked.append(list(chunk))
+        if len(asked) == 2:
+            raise OSError("unable to open database file")
+        return {t: synth.frame([1, 2, 3], [1, 1, 1]) for t in chunk if t != "T79"}
+    frames, errs = D.fetch_yfinance(settings, [f"T{i}" for i in range(80)], downloader=dl)
+    assert [len(x) for x in asked] == [40, 40, 20, 20] and set(errs) == {"T79"} and len(frames) == 79      # the second batch again, in two; never a third time
+    asked.clear()
+    down = D.fetch_yfinance(settings, ["AAA", "BBB"], downloader=lambda c, p: asked.append(c) or {})
+    assert len(asked) == 1 and set(down[1]) == {"AAA", "BBB"}      # Yahoo gave nothing at all: not worth asking again
+
+
+def test_a_scan_says_how_many_charts_are_old():
+    from types import SimpleNamespace as NS
+
+    from trading_hub.stocks import service
+    df = synth.frame([1, 2, 3], [1, 1, 1])
+    b = {"last_bar": df.index[-1], "res": NS(frames={"AAA": df, "BBB": df.iloc[:-1], "^VIX": df.iloc[:-2]}, notes=["TWS bars failed (x); using free data."])}
+    assert service.old_charts(b) == {"n": 1, "of": 2, "why": "TWS bars failed (x); using free data."}
+    assert service.old_charts({**b, "demo": True}) is None and service.old_charts(None) is None
+    assert service.old_charts({**b, "res": NS(frames={"AAA": df}, notes=[])}) is None

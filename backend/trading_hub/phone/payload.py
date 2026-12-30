@@ -449,7 +449,7 @@ def _stocks(raw):
             "trades_why": hp.get("trades_why"), "marks_at": hp.get("marks_at"),
             "ideas": ideas, "idea_counts": slim(ide.get("counts")), "ideas_at": ide.get("at"),
             # why a "Take" may be too old to count (builtWords in built.ts says it in words, as on the PC)
-            "ideas_run": pick(ide, "built_at", "stale", "restored", "today_missing", "last_bar", "sessions_behind", "last_session"),
+            "ideas_run": pick(ide, "built_at", "stale", "restored", "today_missing", "last_bar", "sessions_behind", "last_session", "charts_old"),
             "regime": pick(ide.get("regime"), "label", "tone", "lean", "points")}
 
 

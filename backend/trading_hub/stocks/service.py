@@ -132,6 +132,16 @@ def _spark(entry, n: int = 60) -> list[float]:
         return []
 
 
+def old_charts(b: dict | None) -> dict | None:
+    """How many names of a scan stand on a chart older than its newest one, and what went wrong with the download (BUG-214). The scan's own age says nothing of them."""
+    last, frames = (b or {}).get("last_bar"), getattr((b or {}).get("res"), "frames", None) or {}
+    if last is None or b.get("demo") or str(last) == "NaT":
+        return None
+    days = [df.index[-1] for t, df in frames.items() if len(df) and not t.startswith("^")]
+    n = sum(1 for d in days if d < last)
+    return {"n": n, "of": len(days), "why": " ".join(b["res"].notes or [])} if n else None
+
+
 def scan_summary(b: dict | None, pos: dict | None = None) -> dict:
     if not b:
         return {"status": "missing", "note": "No scan yet: press Find ideas on Ideas → Stocks."}

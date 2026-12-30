@@ -6,7 +6,7 @@ import { Pill, Tag } from "../ui/components";
 import { useRoute } from "../ui/route";
 import { useGet, type J } from "../tabs/market/data";
 import { FindProgress } from "../tabs/stocks/Ideas";
-import { builtWords } from "../tabs/stocks/built";
+import { builtWords, chartsOld } from "../tabs/stocks/built";
 import { mmss, useFind } from "../tabs/stocks/useFind";
 import { TodayCtx, type Today } from "../tabs/today/ctx";
 import { acctQ, useStepKeys } from "../tabs/today/keys";
@@ -47,7 +47,7 @@ export default function Ranked() {
   useStepKeys({ j: () => move(1), k: () => move(-1), Enter: () => { if (document.querySelector(".dk-send .input")) window.dispatchEvent(new Event("desk:act")); else goNext(); } }, [rows, idx, next?.id]);
   const ctx: Today = { next: next && { at: ideaAt(next.id), label: `${next.name} ${next.rest}`.trim(), why: next.why, state: "todo" }, goNext, go, changed: () => { wrap.reload(); setTick((x) => x + 1); }, notes: [], clearFlags: () => undefined, tickets, log: wrap.data?.entries ?? [] };
   const entries: J[] = ((wrap.data?.entries ?? []) as J[]).filter((e) => e.kind === "entry"), what = on?.id.slice(2) ?? "";
-  const built = d?.status === "ok" ? builtWords(d) : null, bad = [ent.err && `Index trades: ${ent.err}`, (ideas.err || (d && d.status !== "ok")) && `Stocks: ${ideas.err ?? d?.why ?? d?.note}`, dips.err && `Dips: ${dips.err}`, err].filter(Boolean) as string[], reading = (!ent.data && !ent.err) || (!d && !ideas.err);
+  const built = d?.status === "ok" ? builtWords(d) : null, part = built && !built.why ? chartsOld(d) : null, bad = [ent.err && `Index trades: ${ent.err}`, (ideas.err || (d && d.status !== "ok")) && `Stocks: ${ideas.err ?? d?.why ?? d?.note}`, dips.err && `Dips: ${dips.err}`, err].filter(Boolean) as string[], reading = (!ent.data && !ent.err) || (!d && !ideas.err);
   const n = (x: Src | "All") => shelves(all, x).find((s) => s.id === "ok")?.rows.length ?? 0;
   return (
     <TodayCtx.Provider value={ctx}>
@@ -62,7 +62,7 @@ export default function Ranked() {
           {no && others.length > 0 && on?.stand !== "no" && <button className="link" onClick={() => setMore(!more)}>{more ? "Hide what doesn't pass" : `${no.rows.length} more not today, and why`}</button>}
           {bad.map((x) => <p key={x} className="wa fd-note" title={x}>{x}</p>)}
           <div className="fd-scan">
-            {busy ? <FindProgress job={job} /> : <span className={built?.why ? "wa" : "muted"} title={built?.why ?? "When the stocks were last scanned"}>{built ? <>Stocks scanned {built.when ?? "at an unknown time"}{built.why ? ", too old" : ""}</> : d ? "Stocks not scanned yet" : ""}{d?.demo && <> <Tag kind="model" /> demo</>}</span>}
+            {busy ? <FindProgress job={job} /> : <span className={built?.why ? "wa" : "muted"} title={built?.why ?? "When the stocks were last scanned"}>{built ? <>Stocks scanned {built.when ?? "at an unknown time"}{built.why ? ", too old" : ""}{part && <span className="wa" title={`${d?.charts_old?.why ?? ""}\nThose names can't pass. Scan again reads them again.`}>, {part}</span>}</> : d ? "Stocks not scanned yet" : ""}{d?.demo && <> <Tag kind="model" /> demo</>}</span>}
             <button className="btn" disabled={!!busy} onClick={find} title={`Reads about 500 stocks and builds the option trades, about ${mmss(job?.typical_s ?? 1050)}. It runs on the hub, so you can leave this page.`}>{busy ? "Working…" : "Scan again"}</button>
           </div>
         </aside>

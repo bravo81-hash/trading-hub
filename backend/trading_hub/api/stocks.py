@@ -476,6 +476,7 @@ def get_ideas() -> dict:
     if isinstance(out, dict) and out.get("status") == "ok":
         out.update(built_freshness((box.get("structurer") or {}).get("at_iso"), bool(box.get("restored")),
                                    last_bar=(box.get("scan") or {}).get("last_bar")))
+        out["charts_old"] = SV.old_charts(box.get("scan"))
     return out
 
 

@@ -455,6 +455,14 @@ def _ideas(**card):
     return {"at_iso": T0.isoformat(), "account": "MGN", "rows": [{"cs": {"ticker": "XYZ", "state": "Pullback", "support": 95.0}, "chain": {"fetched_at": T0.isoformat()}, "top": [c]}]}
 
 
+def test_a_stock_idea_on_an_old_chart_is_logged_as_a_watch_and_not_followed(d):
+    run = _ideas()
+    run["rows"][0]["cs"]["date"] = "2026-01-05"
+    assert SG.log_stocks(d, run, T0) == 1
+    s = SG.view(d)["signals"][0]
+    assert (s["state"], s["track"]) == ("watch", False) and "its chart stops at 5 Jan" in s["inputs"]["why"][0]
+
+
 def test_stock_takes_are_followed_and_watches_only_logged(d):
     assert SG.log_stocks(d, _ideas(), T0) == 1
     assert SG.log_stocks(d, _ideas(liquidity="CHECK"), T0) == 1

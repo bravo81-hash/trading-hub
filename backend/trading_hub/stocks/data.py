@@ -104,6 +104,7 @@ def cache_age_days(settings: dict, source: str, ticker: str) -> float | None:
 # right date and the wrong close, so its date alone can't say it is up to date.
 BAR_SETTLE = bars.SETTLE
 SOURCES = ("tws", "yfinance", "stooq")   # the bar caches, the trusted one first
+SAVED = {"tws": "TWS", "yfinance": "Yahoo", "stooq": "Stooq"}
 MIN_BARS = 60            # fewer than this can't be classified or given exit levels, so they never win over a longer series
 _MARKS_LOCK = threading.Lock()
 
@@ -360,6 +361,11 @@ def _tws_duration(old: pd.DataFrame | None, initial: str, force: bool = False) -
 
 
 # from: pv scanner/data.py:174
+def _float(x) -> float:
+    """ib_async 3.1 gives a bar's prices as Decimal, or None for one that wasn't sent (BUG-217)."""
+    return np.nan if x is None else float(x)
+
+
 async def _tws_fetch_async(settings, ib, tickers, olds, progress, classes=None, force=False):
     """Daily bars over the shared, already-connected read-only `ib` (never connects or disconnects it)."""
     if classes is None:
@@ -406,8 +412,9 @@ async def _tws_fetch_async(settings, ib, tickers, olds, progress, classes=None, 
                 if not bars:
                     raise RuntimeError("no bars returned")
                 df = pd.DataFrame([{
-                    "Date": pd.Timestamp(b.date), "Open": b.open, "High": b.high,
-                    "Low": b.low, "Close": b.close, "Volume": (float(b.volume) if b.volume is not None and float(b.volume) >= 0 else np.nan),   # IB sends -1 for "no volume"
+                    "Date": pd.Timestamp(b.date), "Open": _float(b.open), "High": _float(b.high),
+                    "Low": _float(b.low), "Close": _float(b.close),
+                    "Volume": (float(b.volume) if b.volume is not None and float(b.volume) >= 0 else np.nan),   # IB sends -1 for "no volume"
                 } for b in bars]).set_index("Date")
                 out[t] = df
             except Exception as exc:  # per-ticker failure -> free-data fallback
@@ -453,7 +460,14 @@ def fetch_tws(settings: dict, tws: TwsReader, tickers: list[str], progress=None,
     budget = 30 + len(tickers) * float(settings.get("tws", {}).get("history_timeout", 30)) / max(
         1, int(settings.get("tws", {}).get("concurrency", 6)))
     new, errs = tws.run(_tws_fetch_async(settings, tws.ib, tickers, olds, progress, classes, force), budget)
-    split = [] if force else [t for t, df in new.items() if rescaled(olds.get(t), df)]
+    split = []
+    for t, df in ({} if force else dict(new)).items():
+        try:
+            if rescaled(olds.get(t), df):
+                split.append(t)
+        except Exception as exc:  # noqa: BLE001  one name's odd bars go to the free source; they never stop the other 500 (BUG-217)
+            new.pop(t)
+            errs[t] = str(exc) or type(exc).__name__
     if split:      # whole history again for these; one that fails is left to the free source
         for t in split:
             new.pop(t)
@@ -519,7 +533,7 @@ def fetch_yfinance(settings: dict, tickers: list[str], force: bool = False, prog
     marks, kept = fetch_marks(settings, "yfinance"), {}
     chunks = [(full[i:i + 40], f"{yrs}y") for i in range(0, len(full), 40)]
     chunks += [(tail[i:i + 80], "1mo") for i in range(0, len(tail), 80)]
-    n = 0
+    n, again = 0, []
     while n < len(chunks):
         chunk, period = chunks[n]
         n += 1
@@ -550,10 +564,15 @@ def fetch_yfinance(settings: dict, tickers: list[str], force: bool = False, prog
                     if mtime:
                         os.utime(p, (mtime, mtime))
                 frames[t] = df
+                errs.pop(t, None)
             elif t not in errs:
                 errs[t] = "no data returned"
         if progress:
             progress(n / max(1, len(chunks)), f"Yahoo batch {n}/{len(chunks)}")
+        if n == len(chunks) and frames and not again:      # one lost batch is asked for once more, in small ones; not when Yahoo gave nothing at all
+            again = [t for t in tickers if t in errs]
+            chunks += [([t for t in again[i:i + 20] if (t in olds) == (p == "1mo")], p) for i in range(0, len(again), 20) for p in ("1mo", f"{yrs}y")]
+            chunks = [c for c in chunks if c[0]]
     mark_fetched(settings, "yfinance", [t for t in frames if t not in kept], t0, kept)
     return frames, errs
 
@@ -661,16 +680,16 @@ def load_universe(
             res.notes.append(f"{label}: no data for {len(errs)} ticker(s); trying the next source.")
         todo = [t for t in todo if t not in res.frames]
 
-    # 3) stale cache, any source
+    # 3) saved bars, whichever source has the newest (BUG-217: it was the first source that had any, so a week-old TWS file beat today's Yahoo one)
+    marks = {src: fetch_marks(settings, src) for src in SOURCES} if todo else {}
     for t in list(todo):
-        for src, label in (("tws", "TWS cache"), ("yfinance", "Yahoo cache"), ("stooq", "Stooq cache")):
-            df = read_cache(settings, src, t)
-            if df is not None and not df.empty:
-                res.frames[t] = df
-                res.source_by_ticker[t] = label
-                if res.primary == "none":
-                    res.primary = label
-                break
+        kept = {src: df for src in SOURCES if (df := read_cache(settings, src, t)) is not None and not df.empty}
+        if kept:
+            src = max(kept, key=lambda x: (len(kept[x]) >= MIN_BARS, kept[x].index[-1], fetched_at(settings, x, t, marks[x]) or 0))
+            res.frames[t] = kept[src]
+            res.source_by_ticker[t] = f"{SAVED[src]} cache"
+            if res.primary == "none":
+                res.primary = res.source_by_ticker[t]
     todo = [t for t in todo if t not in res.frames]
     if any(s.endswith("cache") for s in res.source_by_ticker.values()):
         res.notes.append("Some tickers use cached bars because every live source failed; they may be stale.")
