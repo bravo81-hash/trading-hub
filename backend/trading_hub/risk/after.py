@@ -37,7 +37,7 @@ def _shown(s: dict) -> dict:
 def build(trades: list[dict], margins: dict | None, now: datetime, betas: dict, smiles: dict | None, day: float, waiting: list[dict]) -> dict:
     """`waiting`: [{id, name, account, lots, ticket: one lot prepped or None, usd: margin of all of it or None, why}]."""
     navs = navs_usd(margins)
-    beta = lambda t: betas.get(t["underlying"], t["beta"])  # noqa: E731
+    beta = lambda t: betas.get(t["underlying"], t.get("beta", 1.0))  # noqa: E731
     held, blind = [], []
     for raw in trades:
         t = prep(raw, now)

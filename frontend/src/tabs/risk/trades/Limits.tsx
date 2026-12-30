@@ -1,16 +1,15 @@
 // C10: the Limits page. Try values: type your own, see at once what each would do, keep them when happy (24 Dec 2026).
 // By account: every account against the limits in force. History: what was changed, when.
-import { useEffect, useRef, useState } from "react";
-import { postJSON } from "../../../ui/api";
+import { useEffect, useState } from "react";
 import { Banner, Column, Info, Panel, Pill, RuleId, Table, Tile, Tone, V } from "../../../ui/components";
 import { day, money, num, pct, pnl, signClass, timeET } from "../../../ui/fmt";
 import { withWaiting, type BRow, type LeftOut, type Waiting } from "./budgetSum";
 import { useHub } from "../../../shell/context";
 import { Head, ITabs, State, grid, usePaged } from "./common";
 import { Cap, LimitAcct, LimitChange, LimitsConfig, LimitsResp, useRisk } from "./data";
-import { MAIN, OLD, PRESETS, ROWS, cellKey, changes, moreLike, oldOff, oldOn, preset, readCell, sayKey, stands, trying, typed, using, valueOf, type Draft, type Each, type Row, type State as Stand, type Use } from "./limitRules";
+import { MAIN, OLD, PRESETS, ROWS, cellKey, moreLike, oldOff, oldOn, preset, readCell, sayKey, stands, trying, typed, using, valueOf, type Draft, type Each, type Row, type State as Stand, type Use } from "./limitRules";
+import { useTry } from "./useTry";
 
-const SAVE_MS = 700;
 const TONE: Record<Stand, Tone> = { off: "n", ok: "g", near: "a", over: "r", unknown: "a" };
 
 export default function LimitsView() {
@@ -49,28 +48,11 @@ const name = (r: Row, move: number) => (r.key === "stress" ? `A bad day: ${num(m
 /** The table he types in, and what the picked limit is made of. Values being tried are saved as he goes and judge nothing. */
 function Try({ cfg, accts, each, held, waiting, out, move, onKept }: { cfg: LimitsConfig; accts: LimitAcct[]; each: Each[]; held: BRow[]; waiting: Waiting[]; out: LeftOut[]; move: number; onKept: () => void }) {
   const labels = accts.map((a) => a.label), nav = Object.fromEntries(accts.map((a) => [a.label, a.nav_usd]));
-  const [draft, setDraft] = useState<Draft>(cfg.trial?.values ?? {});
+  const { draft, edit, msg, busy, ch, keep } = useTry(cfg, labels, onKept);
   const [at, setAt] = useState<{ row: Row; acct: string }>({ row: MAIN[0], acct: labels[0] });
-  const [msg, setMsg] = useState<{ tone: Tone; text: string } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const timer = useRef<number>();
-  const edit = (d: Draft) => {
-    setDraft(d); setMsg(null);
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => { postJSON("/api/risk/limits/trial", { values: d }).catch((e) => setMsg({ tone: "r", text: `Not saved for later: ${e.message}` })); }, SAVE_MS);
-  };
-  useEffect(() => () => window.clearTimeout(timer.current), []);
   const share = trying(cfg.values, draft, ROWS.find((r) => r.key === "bad:A14")!, "") ?? 28;
   const use = (r: Row, a: string) => using(r.key, each, a, nav[a], share, held);
-  const ch = changes(cfg.values, draft, labels), later = ch.filter((c) => !c.now);
-  const keep = () => {
-    window.clearTimeout(timer.current); setBusy(true);
-    postJSON<{ config: LimitsConfig }>("/api/risk/limits/keep", { values: draft }).then((r) => {
-      const w = r.config.pending;
-      setDraft({}); onKept();
-      setMsg({ tone: "g", text: w.length ? `Kept. ${w.length} looser value${w.length > 1 ? "s apply" : " applies"} from ${day(w[0].effective)}, the next US session; the rest now.` : "Kept, and in force now." });
-    }).catch((e) => setMsg({ tone: "r", text: `Not kept: ${e.message}` })).finally(() => setBusy(false));
-  };
+  const later = ch.filter((c) => !c.now);
   const row = (r: Row) => (
     <tr key={r.key} className={at.row.key === r.key ? "on" : ""}>
       <th onClick={() => setAt({ row: r, acct: at.acct })}><span title={r.tip}>{name(r, move)}</span></th>

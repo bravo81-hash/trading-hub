@@ -13,7 +13,8 @@ import { groupsFor, noGraph, TogetherDetail } from "./Together";
 import { planOf, TradeDetail } from "./Trade";
 import { Bullet, Card, Chip, CloseNote, Dot, MISSING, Paged, Pills, Sheet, Stat, useSub } from "./ui";
 
-type P = { d: J; wide: boolean; flagged: Set<string>; open?: string | null; onNote: (ref: string, kind?: "note" | "flag") => void };
+type P = BookProps;
+export type BookProps = { d: J; wide: boolean; flagged: Set<string>; open?: string | null; onNote: (ref: string, kind?: "note" | "flag") => void };
 
 function TradeRow({ t, sel, flag, onClick }: { t: J; sel: boolean; flag: boolean; onClick: () => void }) {
   const p = obj(t.plan), w = t.whole && isNum(t.margin) && t.margin > 0 ? moneyLine(planOf(t.whole), t.pnl_now ?? null) : null;
@@ -263,4 +264,11 @@ export function Book(p: P) {
       {s === "stocks" && <Stocks {...p} />}
     </div>
   );
+}
+
+/** One page of the above by its address ("greeks", "whatif/past"), for the new layout, which has its own tabs. */
+export function OldBook({ at, ...p }: P & { at: string }) {
+  const q = { d: p.d, wide: p.wide };
+  return at === "greeks" ? <Greeks {...p} /> : at === "stocks" ? <Stocks {...p} /> : at === "trades" ? <Trades {...p} /> : at === "limits" ? <LimitsNow {...q} /> : at === "whatif/move" ? <WhatIf {...p} />
+    : at === "whatif/likely" ? <Likely {...q} /> : at === "whatif/past" ? <PastDays {...q} /> : at === "whatif/find" ? <FindHedge {...q} /> : at === "whatif/hedge" ? <Hedge {...q} /> : <Stress {...q} />;
 }

@@ -69,7 +69,7 @@ export default function HedgesView() {
       series: [{ ...line("Book now", a.curve, "--blue", 0.07), markLine: { symbol: "none", silent: true, animation: false, data: [{ yAxis: 0, ...zeroLine() }] } }, ...(cur?.t.curve ? [line("With the hedge", a.curve.map((v, i) => v + cur.n * cur.t.curve![i]), "--green", 0.1)] : [])] };
   }, [d, a, cur]);
   if (err || data?.status === "missing") return <Banner tone={err ? "r" : "n"} title={err ? "Couldn't try the hedges" : "Nothing to work from yet"}>{err ?? data?.why}</Banner>;
-  const pick = <ITabs items={(["day", "week", "month"] as Span[]).map((s) => ({ id: s, label: SPAN[s].label }))} value={span} onChange={(s) => goWith("risk", "hedges", { s: s === "month" ? undefined : s })} />;
+  const pick = <ITabs items={(["day", "week", "month"] as Span[]).map((s) => ({ id: s, label: SPAN[s].label }))} value={span} onChange={(s) => goWith("risk", "hedges", { v: params.v, s: s === "month" ? undefined : s })} />;
   if (!d) return <Panel title={pick}><span className="muted">Trying each hedge on every past {SPAN[span].one}…</span></Panel>;
   if (!a) return <Banner tone="n" title={`Nothing with a price in ${account}`}>Pick another account in the top bar.</Banner>;
 

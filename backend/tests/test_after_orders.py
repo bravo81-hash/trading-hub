@@ -72,3 +72,17 @@ def test_the_route_reads_the_orders_on_their_way(hub_root, monkeypatch):
     v = client.get("/api/stage/after").json()["views"][0]
     alone = after.build([SPX], None, NOW, {}, BOOK.get("smiles"), 5.0, [])["views"][0]["now"]
     assert v["n"] == 1 and not v["out"] and v["after"]["delta"] == pytest.approx(v["now"]["delta"] - alone["delta"], abs=0.03 * abs(alone["delta"]) + 3)
+
+
+def test_an_open_trade_without_a_price_is_named_and_breaks_nothing(hub_root):
+    """BUG-206: a trade IBKR gave no price for has no beta of its own, and the whole page answered with an error."""
+    bare = {**copy.deepcopy(SPX), "id": "MGN:bare", "name": "SPX bare", "underlying": "ZZZ", "spot": None}
+    bare.pop("beta", None)
+    v = after.build([SPX, bare], None, NOW, {}, {}, 5.0, [])["views"][0]
+    alone = after.build([SPX], None, NOW, {}, {}, 5.0, [])["views"][0]
+    assert v["now"]["delta"] == alone["now"]["delta"] and v["left"] == ["SPX bare"] and not alone["left"]
+    st = state.get()
+    inputs.set_inputs(st, {**copy.deepcopy(BOOK), "trades": [copy.deepcopy(SPX), bare], "demo": True})
+    assert client.get("/api/stage/after").status_code == 200
+    r = client.get("/api/risk/mixed", params={"ids": f"{SPX['id']},MGN:bare"})
+    assert r.status_code == 200 and "SPX bare" in r.text

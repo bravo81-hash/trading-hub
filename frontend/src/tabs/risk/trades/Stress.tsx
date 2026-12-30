@@ -24,7 +24,7 @@ export default function StressView() {
   const past = params.v === "past";
   const { data, err } = useRisk<StressResp & Meta>("/api/risk/stress", {}, refreshTick);
   const ok = data?.status === "ok" ? data : null;
-  const tabs = <ITabs items={[{ id: "grid", label: "Market move × volatility" }, { id: "past", label: "Past market days" }]} value={past ? "past" : "grid"} onChange={(v) => goWith("risk", "stress", { v: v === "past" ? v : undefined })} />;
+  const tabs = <ITabs items={[{ id: "grid", label: "Market move × volatility" }, { id: "past", label: "Past market days" }]} value={past ? "past" : "grid"} onChange={(v) => goWith("risk", "stress", { v: v === "past" ? v : params.v ? "full" : undefined })} />;
   if (!ok) return <State m={data} err={err} />;
   return past ? <Past tabs={tabs} m={ok} account={account} tick={refreshTick} /> : <Grid d={ok} tabs={tabs} account={account} />;
 }

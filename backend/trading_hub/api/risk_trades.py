@@ -213,13 +213,13 @@ def _betas(st, data: dict) -> dict[str, float]:
 
 
 @router.get("/stress")
-def get_stress() -> dict:
-    """C13: every open trade at each market move and volatility change, so the page can add up any account."""
+def get_stress(days: int = Query(0, ge=0, le=60)) -> dict:
+    """C13: every open trade at each market move and volatility change, `days` from now, so the page can add up any account."""
     st, data = _inputs()
     if not data:
         return _missing(st)
     trades, held = stress.whole(data)
-    return {**stress.grid(trades, _now(data), _betas(st, data), data.get("margins"), held, data.get("held_out")), **_meta(st, data)}
+    return {**stress.grid(trades, _now(data), _betas(st, data), data.get("margins"), held, data.get("held_out"), days), **_meta(st, data)}
 
 
 @router.get("/exposure")

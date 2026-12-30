@@ -47,6 +47,7 @@ export function OpenList({ o, filter, setFilter, ticks, setTicks, on, open }: { 
   );
 }
 
+const OWN = "This includes what the trades made or lost so far; the bad day in the bottom strip and on Limits is counted from now. That one also guesses volatility another way: every option gains the same 1.5 points for each 1% of a fall, while here one with a long time left gains less. So trades with long far-dated options lose more here.";
 const MOVES = [-0.07, -0.05, -0.03, 0, 0.03];
 export function AllOpen({ o, filter, ticks }: { o: ReturnType<typeof useOpen>; filter: Filter; ticks: string[] }) {
   const { refreshTick } = useHub(), rows = o.rows ?? [], seen = rows.filter((r) => (ticks.length ? ticks.includes(r.id) : filter === "All" || kind(r.underlying) === filter) && !r.expired), ids = ticks.length ? ticks.filter((x) => seen.some((r) => r.id === x)) : seen.map((r) => r.id as string);
@@ -65,10 +66,10 @@ export function AllOpen({ o, filter, ticks }: { o: ReturnType<typeof useOpen>; f
   return (
     <>
       <section className="panel dk-pic" aria-label="Your trades as one">
-        <div className="dk-head"><div><h2><b>{!o.rows ? "All open trades as one" : ticks.length ? (ids.length === 1 ? "One trade" : `${word} as one`) : filter === "All" ? `All ${word} as one` : `${word} on ${filter === "Stocks" ? "stocks" : filter} as one`}</b></h2><span className="muted">Each trade moves with the market by its own beta <Tag kind="heuristic" /></span></div><span className="muted">Along the bottom: how far the market moves</span></div>
+        <div className="dk-head"><div><h2><b>{!o.rows ? "All open trades as one" : ticks.length ? (ids.length === 1 ? "One trade" : `${word} as one`) : filter === "All" ? `All ${word} as one` : `${word} on ${filter === "Stocks" ? "stocks" : filter} as one`}</b></h2><span className="muted">Each trade moves with the market by its own beta <Tag kind="heuristic" /></span></div><span className="muted" title={OWN}>What they made so far is in it. Along the bottom: how far the market moves</span></div>
         <Sliders days={days} setDays={setDays} most={ok ? ok.steps[ok.steps.length - 1].days : 30} dv={dv} setDv={setDv} here={at(0)} label="market unchanged" />
         {ok ? <Payoff id={`mixed|${key}`} levels={pcts!} spot={0} steps={ok.steps} now={at(0)} main={main} mainLabel={days ? stepName({ label: "", days }) : "Today, volatility moved"} share /> : <p className={`dk-fill ${err || (g && g.status !== "ok") ? "wa" : "muted"}`}>{err ?? g?.why ?? (ids.length ? "Adding them up…" : o.rows ? "No open trade to draw." : o.why)}</p>}
-        <div className="dk-four five">{MOVES.map((m) => <div key={m}><span>Market {m ? `${m > 0 ? "+" : "−"}${Math.round(Math.abs(100 * m))}%` : "0%"}</span><b className={`num ${signClass(at(m))}`}>{pnl0(at(m)) ?? <Missing why="not priced" />}</b></div>)}</div>
+        <div className="dk-four five">{MOVES.map((m) => <div key={m} title={at(m) != null && at(0) != null && m ? `${pnl0(at(m)! - at(0)!)} from ${then}. ${OWN}` : undefined}><span>Market {m ? `${m > 0 ? "+" : "−"}${Math.round(Math.abs(100 * m))}%` : "0%"}</span><b className={`num ${signClass(at(m))}`}>{pnl0(at(m)) ?? <Missing why="not priced" />}</b></div>)}</div>
       </section>
       <section className="panel dk-act" aria-label="Together">
         <h3>Together</h3>

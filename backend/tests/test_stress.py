@@ -176,3 +176,11 @@ def test_the_routes(monkeypatch):
     assert (r["odds"] is None) == bool(r["why"]) and set(r["target"]) == {"usd", "at"}
     monkeypatch.setattr(inputs, "current", lambda _: None)
     assert client.get("/api/risk/stress").json()["status"] == "missing" and client.get("/api/plan/odds").json()["status"] == "missing"
+
+
+def test_later_the_same_move_has_time_in_it(monkeypatch):
+    b = book(trade("A", [leg(-1, 90, "P")]))
+    now, late = stress.grid(b, NOW), stress.grid(b, NOW, days=21)
+    assert now["days"] == 0 and late["days"] == 21
+    assert cell(now, 0, 0) == 0 < cell(late, 0, 0)          # a sold put earns while nothing moves
+    assert cell(late, -20, 0) < 0
