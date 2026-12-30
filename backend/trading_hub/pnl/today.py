@@ -16,12 +16,14 @@ a Sunday), and summed over days it overstated growth about threefold.
 from __future__ import annotations
 
 import asyncio
+import json
 from datetime import UTC, datetime, time
 from typing import Any
 
 from trading_hub.core import calendar as nyse
 from trading_hub.core import clock
 from trading_hub.core.tws import answer
+from trading_hub.positions import canonical, flex_export
 from trading_hub.positions.settlement import _num
 
 from .history import FLEX, Store
@@ -62,6 +64,26 @@ def balances(values, accounts) -> tuple[dict, dict, dict]:
     return nav, cur, usd
 
 
+def masters_fills(fills: list, positions: list, store: Store, sdate: str) -> tuple[list[dict], set[int]]:
+    """An order for both accounts is reported under the advisor's own account, often without the clients' copies (BUG-211). Returns the rows that
+    belong to the clients, split as ONE's import files split them, and the contracts whose split isn't certain: those have no P&L for the day."""
+    rows = canonical.apply_execution_corrections(canonical.fills_to_dicts(fills))[0]
+    if not any(flex_export.is_advisor_master(r["account"]) for r in rows):
+        return [], set()
+    journal = json.loads((store.q("SELECT value FROM positions_kv WHERE key='flex_journal'") or [{}])[0].get("value") or "{}")
+    before = journal.get("baseline_positions") or {} if journal.get("trade_date") == sdate else {}      # another day's says nothing
+    now = flex_export._position_map([canonical.normalize_position(p) for p in positions])
+    got = flex_export.allocate_advisor_fills(rows, before, now)
+    loose = set()
+    for r in got:
+        if flex_export.is_advisor_master(r["account"]):
+            same = [x for x in rows if x["conId"] == r["conId"] and x["side"] == r["side"]]
+            total = lambda own: sum(x["shares"] for x in same if flex_export.is_advisor_master(x["account"]) == own)  # noqa: E731
+            if flex_export.is_option_leg(r) or total(False) < total(True) - 1e-9:      # shares: only the clients' own copies can say
+                loose.add(r["conId"])
+    return [r for r in got if r.get("allocated_from")], loose
+
+
 async def collect(ib: Any, store: Store, alias, now: datetime | None = None) -> dict:
     now = now or datetime.now(UTC)
     sdate = session_date(now)
@@ -89,12 +111,19 @@ async def collect(ib: Any, store: Store, alias, now: datetime | None = None) -> 
             con[(p.account, c.conId)] = {"symbol": c.symbol, "open": True, "qty": float(p.position), "cur": c.currency}
     cash: dict[tuple, float] = {}
     fill_qty: dict[tuple, float] = {}
+    # a combo's own row repeats its legs
+    fills = [f for f in fills if f.contract.secType != "BAG" and f.execution.time
+             and session_date(f.execution.time if f.execution.time.tzinfo else f.execution.time.replace(tzinfo=UTC)) == sdate]
+    split, loose = masters_fills(fills, positions, store, sdate) if any(flex_export.is_advisor_master(f.execution.acctNumber) for f in fills) else ([], set())
+    for r in split:
+        k, sign = (r["account"], r["conId"]), -1.0 if r["side"] == "BOT" else 1.0
+        con.setdefault(k, {"symbol": r["underlying"], "open": False, "qty": 0.0, "cur": r["currency"]})
+        cash[k] = cash.get(k, 0.0) + sign * r["shares"] * r["price"] * r["multiplier"] - float(r["commission"] or 0.0)
+        fill_qty[k] = fill_qty.get(k, 0.0) - sign * r["shares"]
     for f in fills:
         e, c = f.execution, f.contract
         k = (e.acctNumber, c.conId)
-        if k[0] not in accounts or c.secType == "BAG" or not e.time:  # a combo's own row repeats its legs
-            continue
-        if session_date(e.time if e.time.tzinfo else e.time.replace(tzinfo=UTC)) != sdate:
+        if k[0] not in accounts:
             continue
         con.setdefault(k, {"symbol": c.symbol, "open": False, "qty": 0.0, "cur": c.currency})
         mult = _num(c.multiplier) or 1.0
@@ -157,8 +186,8 @@ async def collect(ib: Any, store: Store, alias, now: datetime | None = None) -> 
             t["ibkr"] += ibkr_con[k]
         v = values.get(k)
         opened_today = k in fill_qty and abs(fill_qty[k] - info["qty"]) < 1e-9
-        if v is None or (prev_date is not None and k not in prev and not opened_today):
-            # no value now, or no value at the last close and not opened today:
+        if v is None or k[1] in loose or (prev_date is not None and k not in prev and not opened_today):
+            # no value now, a fill nobody can give to an account, or no value at the last close and not opened today:
             # comparing with nothing would book its whole value as profit
             t["missing"] += 1
         elif prev_date is not None:
