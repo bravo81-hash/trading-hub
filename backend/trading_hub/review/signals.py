@@ -34,7 +34,7 @@ from trading_hub.core import calendar, clock, db, freshness, quotes
 from trading_hub.index import conflicts
 from trading_hub.risk import plans
 
-VERSION = "7"          # of the logging and exit rules below: raise it when either changes, old rows keep theirs
+VERSION = "8"          # of the logging and exit rules below: raise it when either changes, old rows keep theirs
 SOURCE = "signal_log"  # freshness source
 MULT = quotes.MULT
 COMM = plans.COMM_SIDE  # US$ per contract and side
@@ -333,7 +333,7 @@ def log_stocks(d, out: dict, now: datetime) -> int:
 def _log_card(d, r: dict, c: dict, live: bool, since: str, account: str | None, now: datetime) -> int:
     from trading_hub.stocks import ideas
     cs, chain = r.get("cs") or {}, r.get("chain") or {}
-    verdict, why = ideas._verdict(c, bool(r.get("held")))
+    verdict, why = ideas.verdict(r, c)
     if verdict not in ("Take", "Watch") or not c.get("legs"):
         return 0
     age = quote_age(chain.get("fetched_at"), now)

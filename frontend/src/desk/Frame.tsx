@@ -72,7 +72,7 @@ export function Bar({ shell, account, setAccount, needs, also, onSearch }: { she
       <RefreshHere account={account} needs={needs} also={also} />
       <span className="nx-seg" role="group" aria-label="Account">{(shell?.accounts?.length ? ["All", ...shell.accounts] : [account]).map((a) => <button key={a} className={a === account ? "on" : ""} aria-pressed={a === account} onClick={() => setAccount(a)} title={a === "All" ? "Every account (key a: the next one)" : a}>{a}</button>)}</span>
       <Clock shell={shell} />
-      <button className="nx-find" onClick={onSearch} title="Any page, by its name or by what it is for">Find <span>Ctrl K</span></button>
+      <button className="nx-find" onClick={onSearch} title="Any page, by its name or by what it is for">Search <span>Ctrl K</span></button>
     </header>
   );
 }

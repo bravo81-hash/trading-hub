@@ -12,6 +12,8 @@ export function builtWords(d: J): { when: string | null; why: string | null } {
       : d.sessions_behind ? `newest candle ${bar}, ${d.sessions_behind} session${d.sessions_behind === 1 ? "" : "s"} behind` : `older than the last session (${d.last_session})`,
   };
 }
+/** "121 of 502 charts are old", or null. The scan's own age is its newest candle's, so names whose download failed don't show in it (BUG-214). */
+export const chartsOld = (d: J): string | null => (d?.charts_old?.n ? `${d.charts_old.n} of ${d.charts_old.of} charts are old` : null);
 /** The one price of a stock idea and when it is from (BUG-213): the stock as its options were read, else the chart's last close. `wa`: worth a second look. */
 export function ideaPrice(r: J, now: number): { px: string | null; when: string; wa: boolean; chart: string | null } {
   const today = etDay(now);

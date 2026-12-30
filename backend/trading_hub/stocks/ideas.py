@@ -3,14 +3,15 @@
 One row per ticker the structurer screened, carrying what the scan said (signal, setup, spark), the structurer's chart
 state and IV read, the best structure it built (already priced from the chain) and the others, and a verdict:
 - Take: a structure was built, its liquidity passes, no earnings inside it, the account may hold it;
-- Watch: a structure was built but one of those checks fails;
+- Watch: a structure was built but one of those checks fails, or the chart behind it is old (BUG-214);
 - Skip: no structure (the structurer's own reason).
 Ranked by verdict, then the structurer's chart score. Nothing here builds or places orders.
 """
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 
+from trading_hub.core import calendar as nyse
 from trading_hub.core import clock
 from trading_hub.index import board
 from trading_hub.risk import graph as G
@@ -45,10 +46,26 @@ def _iv(own: dict, tws: dict | None) -> dict:
     return out
 
 
-def _verdict(card: dict | None, held: bool) -> tuple[str, list[str]]:
+def chart_old(r: dict) -> str | None:
+    """Why a row's chart is too old to pass on, or None (BUG-214): it stops before the day its options were read. The scan's own age is judged by its
+    newest candle (built_freshness), so one stock whose bars stopped a week ago hid behind the others."""
+    to = chart_to(r)
+    if not to:
+        return None
+    d = date.fromisoformat(to)
+    n = nyse.trading_days_between(d, clock.latest_bar_date(datetime.fromisoformat(r["chain"]["fetched_at"]))[0])
+    return f"its chart stops at {d.day} {d:%b}, {n} session{'' if n == 1 else 's'} before its option prices: the setup may be gone"
+
+
+def verdict(r: dict, card: dict | None, demo: bool = False) -> tuple[str, list[str]]:
+    """The answer for one structurer row and structure. The one place both the list and the signal log ask."""
+    return _verdict(card, bool(r.get("held")), None if demo else chart_old(r))
+
+
+def _verdict(card: dict | None, held: bool, old: str | None = None) -> tuple[str, list[str]]:
     if card is None:
         return ("Held" if held else "Skip"), []
-    why = []
+    why = [old] if old else []
     if card.get("liquidity") not in (None, "PASS"):
         why.append(f"liquidity {str(card.get('liquidity')).lower()}")
     if card.get("earnings_span") or card.get("earnings_short"):
@@ -74,15 +91,18 @@ def price_kind(scan_box: dict | None, st_out: dict, r: dict, now: datetime | Non
     return D.bar_kind(cs["date"], at, now)
 
 
+def chart_to(r: dict) -> str | None:
+    """The chart's last day when it is before the day the options were read, else None."""
+    day, at = str((r.get("cs") or {}).get("date") or "")[:10], (r.get("chain") or {}).get("fetched_at")
+    return day if day and at and day < clock.latest_bar_date(datetime.fromisoformat(at))[0].isoformat() else None
+
+
 def spot_of(r: dict) -> dict:
-    """The one price a row shows (BUG-213): the stock when its options were read, with that time, or the chart's last close when no options were.
-    `chart_to`: the chart's last day, when the chart is older than that price."""
-    from trading_hub.core import clock
+    """The one price a row shows (BUG-213): the stock when its options were read, with that time, or the chart's last close when no options were."""
     cs, ch = r.get("cs") or {}, r.get("chain") or {}
     if not ch.get("spot") or not ch.get("fetched_at"):
-        return {"spot": ch.get("spot") or cs.get("close"), "spot_at": None, "chart_to": None}
-    day = clock.latest_bar_date(datetime.fromisoformat(ch["fetched_at"]))[0].isoformat()
-    return {"spot": ch["spot"], "spot_at": ch["fetched_at"], "chart_to": str(cs["date"])[:10] if cs.get("date") and str(cs["date"])[:10] < day else None}
+        return {"spot": ch.get("spot") or cs.get("close"), "spot_at": None, "chart_to": chart_to(r)}
+    return {"spot": ch["spot"], "spot_at": ch["fetched_at"], "chart_to": chart_to(r)}
 
 
 def build(scan_box: dict | None, st_out: dict | None, scan_view: dict | None = None, tws_iv=None, now: datetime | None = None) -> dict:
@@ -97,7 +117,7 @@ def build(scan_box: dict | None, st_out: dict | None, scan_view: dict | None = N
         cards = [c for c in (r.get("top") or []) if c]
         best = cards[0] if cards and cards[0].get("key") not in EXTRA_ONLY else None
         held = bool(r.get("held"))
-        verdict, why = _verdict(best, held)
+        says, why = verdict(r, best, bool(st_out.get("demo")))
         p = picks.get(t) or {}
         skip_why = None
         if not best:
@@ -121,7 +141,7 @@ def build(scan_box: dict | None, st_out: dict | None, scan_view: dict | None = N
             "iv": _iv(r.get("iv") or {}, tws_iv(t) if tws_iv else None),
             "held": held, "held_public": r.get("held_public"),
             "best": _card_public(best) if best else None, "alts": [_card_public(c) for c in (cards[1:] if best else cards)],
-            "verdict": verdict, "verdict_why": why, "skip_why": skip_why,
+            "verdict": says, "verdict_why": why, "skip_why": skip_why,
             **spot_of(r), "chain_source": (r.get("chain") or {}).get("source"),
         })
     rows.sort(key=lambda x: (ORDER[x["verdict"]], -(x["chart_score"] or -1e9)))
@@ -131,7 +151,7 @@ def build(scan_box: dict | None, st_out: dict | None, scan_view: dict | None = N
             "demo": bool(st_out.get("demo")), "data_source": st_out.get("data_source"),
             "scan_at": (scan_view or {}).get("at"), "regime": (scan_view or {}).get("regime"),
             "n_scanned": (scan_view or {}).get("n_tickers"), "basis": "Verdicts are rules on the built structure "
-            "(liquidity, earnings, account); the chart states and setups are heuristic unless marked validated."}
+            "(liquidity, earnings, account) and on the age of its chart; the chart states and setups are heuristic unless marked validated."}
 
 
 def graph(st_out: dict | None, ticker: str, i: int = 0, now: datetime | None = None) -> dict:

@@ -10,6 +10,7 @@ import { Leaders } from "./Leaders";
 import { Market } from "./Market";
 import { Strategies } from "./Strategies";
 import { scanOld } from "./desk/finds";
+import { chartsOld } from "../tabs/stocks/built";
 import { todo } from "./todo";
 import { Card, Chip, Dot, IdeaPrice, MISSING, Paged, Pills, Sheet, useSub } from "./ui";
 
@@ -84,11 +85,11 @@ function Index({ d, wide, onNote, flagged }: P) {
 
 function Stocks({ d, wide, onNote, flagged }: P) {
   const rows = arr(d.stocks?.ideas);
-  const counts = obj(d.stocks?.idea_counts), rg = obj(d.stocks?.regime), old = scanOld(d);
+  const counts = obj(d.stocks?.idea_counts), rg = obj(d.stocks?.regime), old = scanOld(d), part = old ? null : chartsOld(d.stocks?.ideas_run);
   return (
     <div className="col fill">
       <div className="rowx">{Object.entries(counts).map(([k, v]) => <Chip key={k} t={k === "Take" ? "ok" : k === "Watch" ? "warn" : "n"}>{k} {String(v)}</Chip>)}
-        <span className="dim tiny">{rg.label ? `${rg.label} · ` : ""}{d.stocks?.ideas_at ?? ""}</span>{old && <span className="am tiny">The scan is too old: {old}</span>}</div>
+        <span className="dim tiny">{rg.label ? `${rg.label} · ` : ""}{d.stocks?.ideas_at ?? ""}</span>{old && <span className="am tiny">The scan is too old: {old}</span>}{part && <span className="am tiny">{part}</span>}</div>
       <Paged items={rows} rowH={92} cols={wide ? 2 : 1} render={(r) => {
         const sg = obj(r.signal);
         return (

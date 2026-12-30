@@ -43,3 +43,17 @@ def test_verdict_rules():
     assert ideas._verdict({"liquidity": "PASS"}, False)[0] == "Take"
     v, why = ideas._verdict({"liquidity": "PASS", "earnings_span": True}, False)
     assert v == "Watch" and "earnings" in why[0]
+
+
+def test_a_stock_with_an_old_chart_never_passes():
+    """BUG-214: XLE read "Passes every rule" on a chart that stopped a week before its option prices; the rest of the scan was current."""
+    card = {"key": "bull_call", "liquidity": "PASS", "legs": []}
+    row = lambda day, held=False: {"cs": {"ticker": "XLE", "date": day}, "held": held, "top": [card], "chain": {"spot": 62.65, "fetched_at": "2026-12-30T15:18:00-05:00"}}  # noqa: E731
+    says, why = ideas.verdict(row("2026-12-21"), card)
+    assert says == "Watch" and why == ["its chart stops at 21 Dec, 6 sessions before its option prices: the setup may be gone"]
+    assert ideas.verdict(row("2026-12-30"), card) == ("Take", [])
+    assert ideas.verdict(row("2026-12-29"), card)[1][0].startswith("its chart stops at 29 Dec, 1 session before")
+    assert ideas.verdict(row("2026-12-21", held=True), card)[0] == "Held"
+    out = ideas.build(None, {"rows": [row("2026-12-21")]})
+    assert out["rows"][0]["verdict"] == "Watch" and out["counts"]["Take"] == 0
+    assert ideas.build(None, {"rows": [row("2026-12-21")], "demo": True})["rows"][0]["verdict"] == "Take"      # made-up charts have made-up days

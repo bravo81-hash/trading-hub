@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ideaPrice } from "../src/tabs/stocks/built.ts";
+import { chartsOld, ideaPrice } from "../src/tabs/stocks/built.ts";
 
 const NOW = Date.parse("2026-12-30T22:17:00Z");
 test("a stock idea has one price, with its time (BUG-213)", () => {
@@ -12,4 +12,10 @@ test("a stock idea has one price, with its time (BUG-213)", () => {
   assert.equal(ideaPrice({ close: 80, date: "2026-12-30", close_kind: "early" }, NOW).when, "Wed, before the close");
   assert.equal(ideaPrice({ close: 80, date: "2026-12-30", close_kind: "forming" }, NOW).when, "today, still open");
   assert.deepEqual(ideaPrice({}, NOW), { px: null, when: "day not known", wa: false, chart: null });
+});
+
+test("a scan says how many of its charts are old (BUG-214)", () => {
+  assert.equal(chartsOld({ charts_old: { n: 121, of: 502, why: "" } }), "121 of 502 charts are old");
+  assert.equal(chartsOld({ charts_old: null }), null);
+  assert.equal(chartsOld(undefined), null);
 });
