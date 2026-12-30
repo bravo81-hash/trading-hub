@@ -87,7 +87,7 @@ function AccountToday({ alias, x, t, right }: { alias: string; x: AcctToday | un
   const rows: Row[] = Object.entries(x.by_ticker).map(([sym, r]) => ({ ...r, sym }));
   const cols: Column<Row>[] = [
     { key: "s", label: "Ticker", render: (r) => <b>{r.sym}</b> },
-    { key: "d", label: `${When} (${x.currency ?? "base"})`, align: "r", title: "Value now − value at the last close + cash from today's fills, converted with IBKR's exchange rate", render: (r) => <V v={pnl(r.daily)} why={r.missing ? `${r.missing} contract(s) had no value now or at the last close` : "no earlier close"} className={signClass(r.daily)} /> },
+    { key: "d", label: `${When} (${x.currency ?? "base"})`, align: "r", title: "Value now − value at the last close + cash from today's fills, converted with IBKR's exchange rate", render: (r) => <V v={pnl(r.daily)} why={r.missing ? `${r.missing} contract(s) had no value now or at the last close, or a fill that can't be given to one account for sure` : "no earlier close"} className={signClass(r.daily)} /> },
     { key: "i", label: "IBKR daily (check)", align: "r", title: "Sum of IBKR's per-contract daily P&L, in contract currency", render: (r) => <V v={pnl(r.ibkr)} why="IBKR sent no daily P&L for a contract" className={signClass(r.ibkr)} /> },
     { key: "o", label: "Open", align: "r", render: (r) => num(r.open) },
     { key: "c", label: `Closed/expired ${when}`, align: "r", render: (r) => num(r.closed) },
