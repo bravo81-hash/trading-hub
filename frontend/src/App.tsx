@@ -15,7 +15,7 @@ import { PlaceTabs } from "./desk/PlaceTabs";
 import { Bar, needsOf, Rail, Strip } from "./desk/Frame";
 import "./desk/look.css";
 import { OLD_PLACE, useLayout } from "./desk/layout";
-import { placeOf } from "./desk/logic";
+import { homeOf, placeOf } from "./desk/logic";
 import { resolve, viewOf, type AreaId } from "./shell/nav";
 import { NavRow } from "./shell/NavRow";
 import { TopBar } from "./shell/TopBar";
@@ -109,8 +109,8 @@ export default function App() {
   }, [tick]);
 
   // Old addresses (#session/enter, #stage, #desk) and an area's bare name land on the page that has the same thing now.
-  const path = pathOf(location.hash), at = path === "kit" ? "kit" : resolve(path, lastPlaces()) ?? "today";
-  useEffect(() => { if (at !== path) open(location.hash.replace(/^#/, "") || "today", true); else if (!fresh && OLD_PLACE[at]) open(OLD_PLACE[at], true); }, [route, at, path, fresh]);
+  const path = fresh ? homeOf(pathOf(location.hash)) : pathOf(location.hash), at = path === "kit" ? "kit" : resolve(path, lastPlaces()) ?? "today";
+  useEffect(() => { if (at !== pathOf(location.hash)) open(at === path ? path : location.hash.replace(/^#/, "") || "today", true); else if (!fresh && OLD_PLACE[at]) open(OLD_PLACE[at], true); }, [route, at, path, fresh]);
   const tab = at.split("/")[0], view = viewOf(at), area = view?.area.id ?? null;
   useEffect(() => {
     if (area && area !== "today" && view) try { localStorage.setItem("hub.area", JSON.stringify({ ...lastPlaces(), [area]: view.at })); } catch { /* private window */ }
@@ -136,7 +136,7 @@ export default function App() {
     return () => window.removeEventListener("hashchange", f);
   }, []);
 
-  const goTo = useCallback((to: string) => { setDrawer(null); open(to); }, []);
+  const goTo = useCallback((to: string) => { setDrawer(null); open(fresh ? homeOf(to) : to); }, [fresh]);
   const keys = useMemo(() => ({
     palette: () => setPalette(true),
     tab: goTo,

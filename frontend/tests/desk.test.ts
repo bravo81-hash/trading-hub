@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cashWords, chips, closeRows, fit, groups, interp, near, partOf, placeOf, split, stepName, window, wouldHit } from "../src/desk/logic.ts";
-import { VIEWS } from "../src/shell/nav.ts";
+import { cashWords, chips, closeRows, fit, groups, homeOf, interp, near, partOf, placeOf, PLACES, split, stepName, window, wouldHit } from "../src/desk/logic.ts";
+import { AREAS, resolve, VIEWS } from "../src/shell/nav.ts";
 
 const item = (label: string, x: object = {}) => ({ at: `today/trade?k=${label}`, label, state: "todo", why: "Stop passed. More words.", ...x });
 const sections = (trades: object[], fresh: object[] = [], end: object[] = []) => [
@@ -74,4 +74,13 @@ test("after the close: unknown is not done", () => {
 test("small helpers", () => {
   assert.equal(stepName({ label: "Expiry", days: 30 }), "At expiry"); assert.equal(stepName({ label: "T+0", days: 0 }), "Today"); assert.equal(stepName({ label: "T+1", days: 1 }), "+1 day");
   assert.deepEqual(window([1, 2, 3, 4, 5, 6, 7], 6, 5), [3, 4, 5, 6, 7]); assert.deepEqual(window([1, 2], 2, 5), [1, 2]);
+});
+
+test("every place button opens its own place, whatever page was open last (BUG-216)", () => {
+  for (const v of VIEWS) {
+    const last = { [v.area.id]: v.at };      // what the first layout remembers for that area: Ideas > Market kept Find on Market
+    for (const p of PLACES) assert.equal(placeOf(resolve(homeOf(p.at), last)!), p.id, `${p.label} after ${v.at}`);
+    for (const a of AREAS) assert.equal(placeOf(resolve(homeOf(a.id), last)!), { today: "desk", book: "book", ideas: "find", review: "log", system: "setup" }[a.id], `g ${a.key} after ${v.at}`);
+  }
+  assert.equal(homeOf("stocks/ideas?one=s:LLY"), "stocks/ideas?one=s:LLY");
 });
