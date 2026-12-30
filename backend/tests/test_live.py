@@ -121,8 +121,9 @@ def test_a_trade_is_read_whole_or_not_at_all_in_a_round(up):
     pos, trades = book_of(7, legs=5)      # two of five fit the 12 kept for the rounds
     for _ in range(12):
         go(f, clock, pos, trades)
-        got = {k for n, k in names(f) if n == "opt"}
+        got = set(f._turn)
         assert got and all(set(ks) <= got or not set(ks) & got for ks in trades.values())
+    assert {k for ks in list(trades.values())[:4] for k in ks} <= set(f.options)
 
 
 def test_a_trade_larger_than_the_room_is_read_in_parts(up):
@@ -140,6 +141,43 @@ def test_an_option_that_never_answers_does_not_stop_the_round(up):
     assert set(f.options) == {k for ks in trades.values() for k in ks} - {key(pos[0])}
 
 
+@pytest.mark.parametrize("late", [0.0, 1.0, 3.0])
+def test_the_rounds_never_crowd_out_the_rest_of_the_hub(up, late):
+    """BUG-203: with his 29 trades and quick answers the rounds sent 144 messages a second. IBKR takes 50, and ib_async makes everything else wait."""
+    ib, clock, f = up
+    pos, trades = book_of(29)
+    ib.mute, sent, born, kept = {p.contract.conId for p in pos}, [], {}, (ib.reqMktData, ib.cancelMktData)
+
+    def ask(c, *a, **k):
+        if c.conId not in ib.open:
+            sent.append(clock.now)
+            born[c.conId] = (clock.now, c)
+        return kept[0](c, *a, **k)
+
+    def stop(c):
+        sent.append(clock.now)
+        kept[1](c)
+    ib.reqMktData, ib.cancelMktData = ask, stop
+    for _ in range(240):
+        for i, t in ib.open.items():
+            if t.marketDataType is None and clock.now - born[i][0] >= late:
+                ib.answer(born[i][1], t)
+        go(f, clock, pos, trades)
+    assert len(sent) / 120 < F.RATE + 1
+    assert all(clock.now - f.read_at.get(key(p), 0) < 40 for p in pos if ("opt", key(p)) not in f._open)      # and every trade still has its turn
+
+
+def test_all_trades_on_screen_leave_room_for_the_ones_that_do_not_fit(up):
+    ib, clock, f = up
+    pos, trades = book_of(29)
+    for _ in range(100):
+        f.watch(trades)
+        go(f, clock, pos, trades)
+    whole, shown = f.streaming()
+    assert shown == 29 and 5 <= whole <= 9
+    assert all(clock.now - f.read_at.get(key(p), 0) < 40 for p in pos if ("opt", key(p)) not in f._open)
+
+
 def test_the_trade_is_let_go_when_the_page_stops_asking(up):
     ib, clock, f = up
     pos, trades = book_of(2, legs=2)
@@ -154,7 +192,7 @@ def test_the_live_prices_give_way_to_another_reader_and_the_least_wanted_go_firs
     ib, clock, f = up
     pos, trades = book_of(12)
     f.watch(["MGN:3", "MGN:4"])
-    go(f, clock, pos, trades)
+    go(f, clock, pos, trades, times=4)
     had = len(ib.open)
     with Lines(ib) as lines:         # the chain reader's batch
         for i in range(45):
@@ -167,7 +205,7 @@ def test_the_live_prices_give_way_to_another_reader_and_the_least_wanted_go_firs
             go(f, clock, pos, trades)
             assert len(ib.open) <= F.TOTAL
     f.watch(["MGN:3"])
-    go(f, clock, pos, trades)
+    go(f, clock, pos, trades, times=4)
     assert len(ib.open) == len(f._open) > 15
 
 
@@ -187,7 +225,7 @@ def test_no_room_at_ibkr_makes_the_feed_smaller_and_it_grows_back(up):
     ib, clock, f = up
     pos, trades = book_of(10)
     f.watch([f"MGN:{i}" for i in range(6)])
-    go(f, clock, pos, trades)
+    go(f, clock, pos, trades, times=5)
     n = len(ib.open)
     for _ in range(3):         # TWS refuses several at once
         ib.errorEvent[0](7, 101, "Max number of tickers has been reached", None)
@@ -342,20 +380,6 @@ def test_a_ticker_price_far_from_the_one_behind_the_options_is_not_used():
     assert t["spot"] == 6000
 
 
-def test_the_book_takes_whole_trades_and_dates_itself_by_its_oldest_price():
-    mark = {"account": "MGN", "tradingClass": "SPXW", "underlying": "SPX", "expiry": EXP, "right": "P", "qty": 1.0, "mid": 5.0, "quote": "live", "price_src": "bid/ask mid", "iv": 0.3, "spot": 5900.0}
-    old = [{**mark, "strike": 5000.0}, {**mark, "strike": 5005.0}]
-    data = {"as_of": AS_OF, "trades": [trade()], "extra": []}
-    new, at = book.marks(data, old, with_(said(20), said(5)), NOW)
-    assert [m["mid"] for m in new] == [11, 11] and new[0]["spot"] == 6000 and at == NOW - timedelta(seconds=20) and old[0]["mid"] == 5
-    more = [*old, {**mark, "strike": 4000.0}]
-    assert book.marks(data, more, with_(said(20), said(5)), NOW)[1] is None      # one the feed never read: the book keeps its older time
-    same, at = book.marks(data, old, with_(said(20), None), NOW)
-    assert same == old and at is None
-    two = {**data, "trades": [trade(), {**trade("MGN:1"), "legs": [trade()["legs"][0], {**trade()["legs"][1], "strike": 5100.0}]}]}
-    assert book.marks(two, old, with_(said(20), said(5)), NOW)[0] == [old[0], {**old[1], "mid": 11, "iv": 0.2, "spot": 6000.0}]      # an option two trades share stays old while one of them does
-
-
 # ---------------------------------------------------------------- the routes
 @pytest.fixture
 def page(tmp_path, monkeypatch):
@@ -393,6 +417,11 @@ def test_the_page_gets_live_figures_and_the_graph_the_same_ones(page):
     assert page.web.get("/api/risk/trades/MGN:0").json()["trade"]["pnl_now"] != row["pnl"]       # the book's own, untouched
     both = page.web.get("/api/risk/together", params={"ids": "MGN:0", "live": True}).json()
     assert both["live"] and both["trade"]["pnl_now"] == row["pnl"]
+    f._down["ibkr"] = "TWS lost its connection to IBKR"        # the tables show the book now, and so does the graph
+    assert page.web.get("/api/live", params={"ids": "MGN:0"}).json()["trades"] == {}
+    down = page.web.get("/api/risk/trades/MGN:0", params={"live": True}).json()
+    assert not down["live"] and down["trade"]["pnl_now"] == page.web.get("/api/risk/trades/MGN:0").json()["trade"]["pnl_now"]
+    f._down.clear()
     board = page.web.get("/api/manage/MGN:0", params={"live": True}).json()
     assert board["pnl"] == row["pnl"] and page.web.get("/api/manage/MGN:0").json()["pnl"] != row["pnl"]
     before = page.web.get("/api/manage/MGN:0/graph", params={"live": True}).json()["before"]
@@ -430,27 +459,21 @@ def test_the_loop_streams_in_the_session_and_lets_go_after_it(page, monkeypatch)
     assert asyncio.run(run()) == (5, 0)
 
 
-def test_the_book_is_brought_up_to_date_between_two_whole_reads(page, monkeypatch):
-    from trading_hub.api import risk
-    mark = {"account": "MGN", "tradingClass": "SPXW", "underlying": "SPX", "expiry": EXP, "right": "P", "mid": 5.0, "quote": "live", "price_src": "bid/ask mid", "iv": 0.3, "spot": 5900.0}
-    marks = [{**mark, "strike": 5000.0, "qty": 1.0}, {**mark, "strike": 5005.0, "qty": -1.0}]
-    res = {"captured_at": page.as_of, "_feed": {"marks": marks, "balances": {}}}
-    legs = [{k: m[k] for k in ("account", "tradingClass", "right", "strike", "expiry", "qty")} for m in marks]
-    page.st.extras |= {"risk": res, "positions": {"legs": legs, "captured_at": page.as_of}}
-    got = []
+def test_a_verdict_waits_for_the_whole_reading(page, monkeypatch):
+    """His choice, 30 Dec 2026: live prices move the profit on the page, never the book that Hold, Close and Roll, limits and the phone work from."""
+    page.ib.positions = lambda: [opt(1000, 5000.0), opt(1001, 5005.0, qty=-1.0)]
+    page.ib.says = {1000: {"bid": 90.0, "ask": 92.0}}
+    monkeypatch.setattr(page.api, "STEP_S", 0.01)
+    data, before = page.st.extras["risk_inputs"], page.web.get("/api/manage").json()
 
-    def built(st, cycle, at):
-        got.append((cycle["_feed"]["marks"], at))
-        return {"trades": [trade()], "as_of": at.isoformat(), "source": "x"}
-    monkeypatch.setattr(risk.feed, "feed", built)
-    live = with_(said(), said())
-    now = datetime.now(UTC)
-    for r in live.options.values():
-        r["at"] = now - timedelta(seconds=9)
-    assert asyncio.run(risk.freshen(page.st, live))
-    assert [m["mid"] for m in got[0][0]] == [11, 11] and got[0][1] == now - timedelta(seconds=9)
-    assert page.st.extras["risk"] is res and marks[0]["mid"] == 5         # the whole read itself is not touched
-    legs[0]["qty"] = 2.0
-    assert not asyncio.run(risk.freshen(page.st, live)) and len(got) == 1      # he traded: the whole read comes first
-    legs[0]["qty"] = 1.0
-    assert not asyncio.run(risk.freshen(page.st, F.Feed())) and len(got) == 1
+    async def run():
+        task = asyncio.create_task(page.api.loop())
+        await asyncio.sleep(0.2)
+        row = page.api.get_live("MGN:0")["trades"]["MGN:0"]
+        after = page.web.get("/api/manage").json()
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        return row, after
+    row, after = asyncio.run(run())
+    assert row["live"] and row["pnl"] > 5000
+    assert after == before and page.st.extras["risk_inputs"] is data

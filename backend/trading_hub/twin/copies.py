@@ -256,6 +256,16 @@ def check(path: Path) -> None:
             raise ValueError("the copy of the database failed its check")
 
 
+def check_extras(packed: bytes) -> None:
+    """Settings, keys and files: can every one be read? Before the hub is taken, not after."""
+    try:
+        with tarfile.open(fileobj=io.BytesIO(zlib.decompress(packed)), mode="r") as tar:
+            for m in tar.getmembers():
+                tar.extractfile(m).read()
+    except (zlib.error, tarfile.TarError, AttributeError, OSError) as e:
+        raise ValueError(f"the copy of the settings and files failed its check ({type(e).__name__})") from e
+
+
 def leave_behind(sent: Path | None) -> dict | None:
     """Before a newer copy takes the place of this computer's database: whatever it holds that never went out is kept in
     data/left-behind, and counted. None: everything had been sent."""

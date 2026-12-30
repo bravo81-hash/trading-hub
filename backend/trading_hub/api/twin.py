@@ -62,11 +62,25 @@ def post_move() -> dict:
         raise HTTPException(409, f"{o['name']} isn't on, so nothing was moved")
     try:
         who, sha = k.store.owner()
+        if who is None or who["id"] != role.load()["id"]:
+            raise HTTPException(409, "GitHub doesn't name this computer as the one with the hub yet: try again in half a minute")
         k.store.set_owner({**who, "want": {"id": role.load()["other"], "name": o["name"]}}, sha)
+    except HTTPException:
+        raise
     except Exception as e:  # noqa: BLE001
         raise HTTPException(502, link.why(e)) from e
     k._at["owner"] = -1e9
     return {**k.view(), "moving": True, "asked": time.time()}
+
+
+@router.post("/send-here", dependencies=TOKEN)
+def post_send_here() -> dict:
+    """GitHub can't be asked, and he says that the other computer is off: tickets go to TWS from here. Ends when GitHub answers."""
+    if keeper.current is None or not role.holding():
+        raise HTTPException(409, "The hub isn't on this computer")
+    if not role.may_send():
+        role.save(here=True)
+    return keeper.view()
 
 
 @router.post("/left-seen", dependencies=TOKEN)

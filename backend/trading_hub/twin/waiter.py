@@ -54,8 +54,8 @@ class Waiter:
 
     def fetch(self, cid: str, c: dict) -> None:
         """Bring the copy `c` here, whole and checked, or leave the one that is here."""
-        if self.have and (self.have["n"], self.have["seq"]) == (c["n"], c["seq"]):
-            return
+        if self.have and ((self.have["n"], self.have["seq"]) == (c["n"], c["seq"]) or c["n"] < self.have["n"]):
+            return      # the one here, or one of an earlier time (a hub that has just moved names its old copy until the new one is out)
         base, mark = self.dir / "got-base.db", self.dir / "got-base.txt"
         want = f"{cid}/{c['base']['file']}"
         if not (base.exists() and mark.exists() and mark.read_text(encoding="utf-8") == want):
@@ -65,19 +65,26 @@ class Waiter:
         raw = base.read_bytes()
         if c["pages"]:
             raw = copies.add_pages(raw, self.store.get(cid, c["pages"]))
-        if copies.sha(raw) != c["sha"]:
+        new = self.dir / "standby.db.part"
+        try:
+            if copies.sha(raw) != c["sha"]:
+                raise ValueError("the copy came in damaged")
+            new.write_bytes(raw)
+            copies.check(new)
+        except ValueError:
             mark.unlink(missing_ok=True)      # fetched again next time
-            raise ValueError("the copy came in damaged")
+            raise
         extras = None
         if not self.have or self.have["extras"]["print"] != c["extras"]["print"]:
             extras = self.store.get(cid, c["extras"]["file"])
+            copies.check_extras(extras)
         (self.dir / "standby.json").unlink(missing_ok=True)      # until every part is the new one
         self.have = None
-        for name, body in (("standby.db", raw), ("standby.extras", extras)):
-            if body is not None:
-                part = self.dir / (name + ".part")
-                part.write_bytes(body)
-                os.replace(part, self.dir / name)
+        os.replace(new, self.dir / "standby.db")
+        if extras is not None:
+            part = self.dir / "standby.extras.part"
+            part.write_bytes(extras)
+            os.replace(part, self.dir / "standby.extras")
         (self.dir / "standby.json").write_text(json.dumps(c), encoding="utf-8")
         self.have = c
 
@@ -116,6 +123,8 @@ class Waiter:
             self.first, self.silent = (who["n"], time.monotonic()), 0
         fresh = self.theirs.get("role") == "hub" and self.theirs.get("n") == who["n"]       # its note is from this time it has the hub
         mine = who["id"] == me["id"]
+        if me.get("left") and self.theirs.get("left_seen") == me["left"]["at"]:
+            role.save(left=None)      # he looked at it, on the other computer
         c = self.theirs.get("copy")
         if c and not mine:
             self.fetch(who["id"], c)
@@ -175,7 +184,7 @@ class Waiter:
         self.status.update(taking=True, say="starting the hub here")
         frm = (self.who or {}).get("name")
         try:
-            n = (self.who["n"] if self.who else 0) + 1
+            n, t = (self.who["n"] if self.who else 0) + 1, time.time()
             self.store.set_owner({"id": me["id"], "name": me["name"], "n": n, "prev": (self.who or {}).get("id")}, self.sha)
             if not own and not mine:      # one more copy may have come in the meantime
                 last = (self.store.note(self.who["id"]) or {}).get("copy")
@@ -193,7 +202,7 @@ class Waiter:
         except Exception:
             self.status["taking"] = False
             raise
-        return self._start(n, frm, own)
+        return self._start(n, frm, own, seen=t)
 
     def take_anyway(self) -> bool:
         """GitHub can't be asked and he wants the hub here now. The link is put right as soon as GitHub answers (keeper)."""
@@ -201,9 +210,11 @@ class Waiter:
         if self.have is None and not me.get("n"):
             raise ValueError("There is no copy on this computer to start from")
         own = not me.get("taking") and (self.have is None or (me.get("n") or 0) >= self.have["n"])
+        if not own:
+            self.tidy()      # what this computer never sent is kept before the copy takes its place
         return self._start(me.get("n") or (self.have or {}).get("n") or 0, None, own, forced=True)
 
-    def _start(self, n: int, frm: str | None, own: bool, forced: bool = False) -> bool:
+    def _start(self, n: int, frm: str | None, own: bool, forced: bool = False, seen: float = 0.0) -> bool:
         tickets, lost = 0, []
         if not own:
             role.save(taking=True, n=n)      # broken off from here on: the next look does all of it again
@@ -215,7 +226,7 @@ class Waiter:
             shutil.copyfile(self.dir / "standby.db", self.dir / "sent.db")      # all this computer has is on GitHub already
             copies.put_db(new)
         (self.dir / "sent.json").unlink(missing_ok=True)        # its first copy goes out whole
-        role.save(n=n, holding=True, checked=False, taking=False, forced=forced, alive=time.time(), left=None, tickets=tickets, lost_keys=lost,
+        role.save(n=n, holding=True, checked=False, taking=False, forced=forced, here=False, alive=time.time(), seen=seen, tickets=tickets, lost_keys=lost,
                   **{"from": frm, "took": datetime.now(UTC).isoformat(timespec="seconds"), "made": (self.have or {}).get("made")})
         log.warning("the hub starts here now, taken over from %s%s", frm or "the other computer", " without asking GitHub" if forced else "")
         return True
@@ -230,12 +241,18 @@ class Waiter:
             self.silent = 0
             log.warning("waiting: %s", link.why(e))
             me = role.load()
-            if me.get("holding") and not me.get("checked") and not me.get("taking") and (me.get("forced") or time.monotonic() - self.born >= NET_S):
-                return True      # it had the hub when it stopped, and nothing says otherwise: a restart without internet
+            # it had the hub when it stopped: a restart without internet. By itself only while the other one can't have started
+            # yet; after that it is his to say (BUG-201)
+            if me.get("holding") and not me.get("checked") and not me.get("taking") and (me.get("forced") or time.monotonic() - self.born >= NET_S and role.sure(me)):
+                return True
             if self.anyway.is_set():
                 self.anyway.clear()
-                with self.lock:
-                    return self.take_anyway()
+                try:
+                    with self.lock:
+                        return self.take_anyway()
+                except Exception as x:  # noqa: BLE001 - shown on the page, which has to stay
+                    log.exception("could not start here")
+                    self.status.update(error=link.why(x), taking=False)
             return False
 
     def run(self, over: threading.Event, follow: Callable[[str], str | None] | None = None) -> bool:
@@ -257,6 +274,7 @@ class Waiter:
         me = role.load()
         who = self.who or {}
         return {"waiting": True, "name": me["name"], "say": self.status["say"], "error": self.status["error"], "taking": self.status["taking"], "problem": self.status["problem"],
+                "can": bool(self.have or me.get("n")), "had": bool(not who and me.get("holding")),
                 "hub": who.get("name"), "peer": me.get("peer"), "copy": (self.have or {}).get("made"),
                 "asked": self.asked is not None, "after": round(role.patience(me.get("peer")) / 60) + 1, "slow": bool(self.asked and time.monotonic() - self.asked > ASK_S), "left": me.get("left")}
 

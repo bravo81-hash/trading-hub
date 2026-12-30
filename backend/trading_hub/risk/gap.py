@@ -55,7 +55,7 @@ HOLE = 0.8         # two recorded strikes further apart than this say nothing ab
 NEAR_SD, NEAR_LOG = 0.2, 0.2    # how fast a recorded slope loses its say: with distance along the strikes, and with the log of days to expiry
 REACH = 0.5        # this far past what was recorded the last slope goes on, then the smile is flat
 _GRID = np.arange(-5.0, 4.01, 0.05)
-_smooth: tuple = (None, {})     # (the smiles they were made from, {(day, index, days to expiry): what `_curve` gave})
+_smooth: list[tuple] = []      # [(the smiles of one index, {(day, index, days to expiry): what `_curve` gave})], the last few used
 
 
 def _curve(sm: dict, days: int, s0: float, today: date) -> tuple[np.ndarray, np.ndarray]:
@@ -94,9 +94,10 @@ def _curve(sm: dict, days: int, s0: float, today: date) -> tuple[np.ndarray, np.
 def curve(sm: dict, days: int, s0: float, today: date) -> tuple[np.ndarray, np.ndarray]:
     """`_curve`, remembered for as long as the same recording is read: every trade and every move asks for the same few."""
     global _smooth
-    if _smooth[0] is not sm:
-        _smooth = (sm, {})
-    kept = _smooth[1]
+    kept = next((k for s, k in _smooth if s is sm), None)
+    if kept is None:       # each recording its own: SPX and RUT take turns, and two threads must never write into each other's
+        kept = {}
+        _smooth = [(sm, kept), *_smooth[:3]]
     if (key := (today, s0, days)) not in kept:
         if len(kept) > 500:
             kept.clear()

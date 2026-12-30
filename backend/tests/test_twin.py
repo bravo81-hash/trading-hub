@@ -3,6 +3,7 @@ behaves like the real one where it matters (a write based on an old version is r
 import base64
 import json
 import re
+import shutil
 import sqlite3
 import time
 from email.utils import formatdate
@@ -346,6 +347,210 @@ def test_a_hub_that_still_answers_is_not_taken_over(two):
     for _ in range(4):
         assert not two.step(w, "pc", 300)
     assert "still answers" in w.status["say"]
+
+
+def ages(seconds, **more):
+    """This computer's last sure sign from GitHub is that old."""
+    role.save(seen=time.time() - seconds, **more)
+
+
+def test_two_hubs_never_both_send_orders(two):
+    """BUG-200: the Mac loses its internet and runs on, the PC takes over after its three minutes. By then the Mac sends nothing."""
+    k, w = two.keeper("mac"), two.waiter("pc")
+    two.step(k, "mac")
+    assert role.may_send() and role.lease(role.load()) == 150 < role.SILENT_S
+    two.step(w, "pc")
+    two.at("mac")
+    two.hub.down = True
+    for passed, may in ((100, True), (149, True), (151, False), (4000, False)):
+        ages(passed)
+        two.step(k, "mac")
+        assert role.holding() and role.may_send() is may, passed       # the hub itself runs on
+    two.hub.down = False
+    two.step(w, "pc", 200)
+    assert two.step(w, "pc", 20) and role.may_send()
+    two.at("mac")
+    assert not role.may_send()
+    k.beat()                                     # GitHub is back, and names the PC
+    assert role.load()["seen"] == 0 and not role.may_send()
+    assert two.step(k, "mac") == "lost" and not role.may_send()
+
+
+def test_the_computer_on_the_road_has_longer(two):
+    off(two)
+    two.at("pc")
+    assert role.lease(role.load()) == 1500 < role.BLIND_S      # the Mac waits half an hour for it
+    ages(1400)
+    assert role.may_send()
+    ages(1501)
+    assert not role.may_send()
+    ages(-30)                                    # a clock that was put back proves nothing
+    assert not role.may_send()
+
+
+def test_his_word_that_the_other_one_is_off_ends_when_github_answers(two, monkeypatch):
+    from fastapi import HTTPException
+
+    from trading_hub.api import twin as api
+    k = two.keeper("mac")
+    two.step(k, "mac")
+    monkeypatch.setattr(keeper, "current", k)
+    ages(600)
+    assert not k.view()["sending"]
+    assert api.post_send_here()["sending"] and role.load()["here"]
+    two.step(k, "mac")
+    assert role.may_send() and not role.load()["here"]
+    role.save(holding=False)
+    with pytest.raises(HTTPException):
+        api.post_send_here()
+
+
+def test_a_confirmed_ticket_waits_and_is_not_failed(two):
+    import asyncio
+
+    from trading_hub.staging import runner
+    k = two.keeper("mac")
+    two.step(k, "mac")
+    tid = ticket(two, "mac", "confirmed")
+    con = two.con("mac")
+    con.execute("UPDATE stage_tickets SET confirmed=?", (runner.clock.now_et().isoformat(timespec="seconds"),))
+    con.commit()
+    ages(600)
+    s = {"staging": {"enabled": True}}
+    assert asyncio.run(runner.tick(None, con, s)) == 0
+    assert con.execute("SELECT status FROM stage_tickets WHERE id=?", (tid,)).fetchone()[0] == "confirmed"
+    assert tickets.status(con, s)["waits_for_github"]
+    two.step(k, "mac")
+    assert not tickets.status(con, s)["waits_for_github"]
+    con.close()
+
+
+def test_a_sign_of_life_does_not_wait_for_a_large_copy(two):
+    k = two.keeper("mac")
+    two.step(k, "mac")
+    first = k.copy
+    ages(100)
+    say(two, "mac", "x")
+    real = k.store.put
+
+    def slow(cid, name, raw):
+        k.beat()                                 # its own thread does this while the file goes up
+        return real(cid, name, raw)
+    k.store.put = slow
+    two.step(k, "mac")
+    assert k.copy["seq"] == first["seq"] + 1 and k.store.note("mac")["copy"] == k.copy
+    assert time.time() - role.load()["seen"] < 5
+
+
+def test_nothing_overwrites_handed_over(two):
+    k, w = two.keeper("mac"), two.waiter("pc")
+    two.step(k, "mac")
+    two.step(w, "pc")
+    w.ask()
+    assert two.step(k, "mac") == "given"
+    k.note()
+    assert k.store.note("mac")["released"]
+
+
+def test_a_new_hub_names_the_copy_that_is_there_until_its_first_is_out(two):
+    """Its first whole copy can take minutes. If it goes off meanwhile, a computer that was off all along still finds one."""
+    k = two.keeper("mac")
+    two.step(k, "mac")
+    before = k.copy
+    k.copy = None
+    k.beat()
+    assert k.store.note("mac")["copy"] == before
+
+
+def test_the_owner_file_decides_at_any_number(two):
+    k = two.keeper("mac")
+    two.step(k, "mac")
+    who, sha = k.store.owner()
+    k.store.set_owner({"id": "pc", "name": "PC", "n": who["n"]}, sha)
+    assert two.step(k, "mac") == "keep" and not role.may_send()        # asked once more before the hub is ended
+    assert two.step(k, "mac") == "lost" and not role.holding()
+
+
+def test_offline_only_a_hub_nobody_can_have_taken_starts_by_itself(two):
+    """BUG-201: the Mac comes back after a day without internet. Its own note says it has the hub; the PC may have had it for hours."""
+    k = two.keeper("mac")
+    two.step(k, "mac")
+    ages(86_400)
+    two.hub.down = True
+    m = two.waiter("mac")
+    m.born -= 3600
+    assert not two.step(m, "mac")
+    v = m.view()
+    assert v["error"] and v["can"] and v["had"]
+    m.anyway.set()
+    assert two.step(m, "mac") and role.load()["forced"] and role.may_send()     # his own word
+
+
+def test_starting_anyway_keeps_what_never_went_out(two):
+    """BUG-202: without GitHub the copy took the place of this computer's database before anyone looked at what was only there."""
+    k, w = two.keeper("mac"), two.waiter("pc")
+    say(two, "mac", "from the Mac")
+    two.step(k, "mac")
+    two.step(w, "pc")
+    say(two, "pc", "only on the PC")
+    two.at("pc")
+    shutil.copyfile(w.dir / "standby.db", w.dir / "sent.db")
+    role.save(checked=False, left=None)
+    two.hub.down = True
+    w.anyway.set()
+    assert two.step(w, "pc") and said(two, "pc") == "from the Mac"
+    left = role.load()["left"]
+    kept = sqlite3.connect(two.tmp / "pc" / "data" / "left-behind" / left["file"])
+    assert kept.execute("SELECT note FROM journal_notes").fetchone()[0] == "only on the PC"
+    kept.close()
+    v = two.keeper("pc").view()["left"]
+    assert v["on"] == "PC" and v["seen"] is False
+
+
+def test_a_bad_copy_is_found_before_the_hub_is_taken(two, monkeypatch):
+    k, w = two.keeper("mac"), two.waiter("pc")
+    two.step(k, "mac")
+    two.step(w, "pc")
+    good = w.have
+    say(two, "mac", "x")
+    two.step(k, "mac")
+    monkeypatch.setattr(copies, "check", lambda p: (_ for _ in ()).throw(ValueError("the copy of the database failed its check")))
+    assert not two.step(w, "pc") and "failed its check" in w.status["error"]
+    assert w.have == good and w._load() == good
+    with pytest.raises(ValueError, match="settings and files"):
+        copies.check_extras(b"nothing")
+
+
+def test_linking_again_never_takes_a_running_hub(two):
+    k = two.keeper("mac")
+    two.step(k, "mac")
+    pc = two.at("pc")
+    s = yaml.safe_load((pc / "settings.local.yaml").read_text())
+    (pc / "settings.local.yaml").write_text(yaml.safe_dump({**s, "phone": {"repo": "me/sync"}}))
+    role.path().unlink()
+    with pytest.raises(ValueError, match="The hub runs on Mac"):
+        link.turn_on("PC")
+    assert k.store.owner()[0]["id"] == "mac" and not role.on()
+    two.hub.t += 4000                            # the Mac has been dead for over an hour
+    assert link.turn_on("PC")["n"] == 2
+    role.path().unlink()
+    assert link.turn_on("PC")["n"] == 3          # its own note lost: it still has the hub
+
+
+def test_moving_it_before_github_knows_this_hub(two, monkeypatch):
+    from fastapi import HTTPException
+
+    from trading_hub.api import twin as api
+    k, w = two.keeper("mac"), two.waiter("pc")
+    two.step(k, "mac")
+    two.step(w, "pc")
+    two.step(k, "mac")
+    monkeypatch.setattr(keeper, "current", k)
+    monkeypatch.setattr(k.store, "owner", lambda: (None, None))
+    with pytest.raises(HTTPException) as e:
+        two.at("mac")
+        api.post_move()
+    assert e.value.status_code == 409 and "half a minute" in e.value.detail
 
 
 def test_both_reach_for_it_and_one_gets_it(two):

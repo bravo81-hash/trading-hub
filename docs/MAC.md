@@ -84,8 +84,8 @@ What the PC held from before the link is kept in `data/left-behind`.
 | The PC was off, the Mac goes off, then the PC comes on away from home | The PC fetches the Mac's last copy from GitHub and takes over by itself, within about a minute. It needs internet, not the Mac |
 | The PC has the hub and goes off, or loses its internet | The Mac takes over by itself after about half an hour, so a bad connection on the road does not take the hub away in the middle of a session. "Use it on the Mac instead" is quicker |
 | The Mac comes back | It fetches the newest copy and waits. "Move it to the Mac" gives it the hub |
-| No internet | The running hub keeps running. One that starts without internet tries for a minute first. The waiting one doesn't guess: "Start it here anyway" is his word that the other is off |
-| Staging | Runs beside the hub, on either computer. It ends within seconds when the hub moves, so two never send orders |
+| No internet | The running hub keeps running, but sends no new orders once the other one may have started: after 2.5 minutes on the Mac, 25 on the PC. Stage says so and has a button for when the other one is off. One that starts without internet tries for a minute, and starts by itself only if it had the hub until just before. The waiting one doesn't guess: "Start it here anyway" is his word that the other is off |
+| Staging | Runs beside the hub, on either computer. It ends within seconds when the hub moves, so two never send orders. A computer that can't ask GitHub stops sending before the other one starts |
 
 **What can't be promised**
 

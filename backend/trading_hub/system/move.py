@@ -139,7 +139,9 @@ def pack(path: Path, passphrase: str) -> dict:
             os.replace(part, path)
         finally:
             part.unlink(missing_ok=True)
-    return {"file": str(path), "mb": round(path.stat().st_size / 1e6, 1), "files": len(files), "one_reports": len(reports), "secrets": sorted(kept),
+    other = ((settings.get("pnl") or {}).get("flex") or {}).get("key_file")
+    lost = ["the key of IBKR's statements (its file can't be read here): enter it again under System"] if other and "flex_token" not in kept and not ((settings.get("pnl") or {}).get("flex") or {}).get("token") else []
+    return {"file": str(path), **({"not_packed": lost} if lost else {}), "mb": round(path.stat().st_size / 1e6, 1), "files": len(files), "one_reports": len(reports), "secrets": sorted(kept),
             "settings": [n for n in SETTINGS if (root / n).exists()]}
 
 
@@ -162,8 +164,10 @@ def _keep_query(root: Path, query_id: str) -> None:
     p = root / config.UI_FILE
     ui = (yaml.safe_load(p.read_text(encoding="utf-8")) or {}) if p.exists() else {}
     ui.setdefault("pnl", {}).setdefault("flex", {}).update(query_id=str(query_id), key_file="")
-    p.write_text(yaml.safe_dump(ui, sort_keys=True), encoding="utf-8")
-    os.chmod(p, 0o600)
+    part = p.with_name(p.name + ".part")       # broken off half way, the settings he had are still there
+    part.write_text(yaml.safe_dump(ui, sort_keys=True), encoding="utf-8")
+    os.chmod(part, 0o600)
+    os.replace(part, p)
 
 
 def _check(path: Path) -> None:

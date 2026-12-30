@@ -38,13 +38,13 @@ const post=(anyway)=>{went=true;$("take").disabled=$("anyway").disabled=true;fet
 $("take").onclick=()=>{if(confirm("Move the hub to this computer? Orders you staged but have not transmitted are removed by TWS: transmit or cancel them first."))post(false)};
 $("anyway").onclick=()=>{if(confirm("Start the hub here without waiting for the other computer? Only do this when that one is really off. What you did there after this copy was made is not in it."))post(true)};
 function draw(d){last=d;const hub=d.hub?the(d.hub):"the other computer",me=the(d.name);
- $("hub").textContent=d.hub||"The other computer";$("me").textContent=d.name;$("copy").textContent=d.copy?"has a copy of "+when(d.copy):"has no copy yet";
+ $("hub").textContent=d.hub||"The other computer";$("me").textContent=d.name;$("copy").textContent=d.had?"had the hub last":d.copy?"has a copy of "+when(d.copy):"has no copy yet";
  $("head").textContent=d.taking?"Starting the hub on "+me:d.error?"Can't ask where the hub runs":"The hub runs on "+hub;
  $("say").textContent=d.taking?"This page opens it by itself.":d.error?"GitHub doesn't answer, so this computer waits. It takes over by itself once it knows "+hub+" is off.":d.asked?d.say[0].toUpperCase()+d.say.slice(1)+". This page opens the hub by itself.":"This computer keeps a copy and takes over by itself about "+d.after+" minutes after "+hub+" goes off.";
  const e=d.error||d.problem;show($("err"),!!e);if(e)$("err").textContent=e;
  const o=$("open");show(o,!!d.peer&&!d.taking);if(d.peer){o.href=d.peer+"today";o.textContent="Open it on "+hub}
  const t=$("take"),a=$("anyway");t.textContent="Use it on "+me+" instead";t.disabled=d.taking||d.asked||went||!d.copy;show(t,!d.error&&!d.taking);
- a.textContent="Start it here anyway";a.disabled=went&&!d.slow&&!d.error;show(a,!d.taking&&(d.slow||!!d.error)&&!!d.copy);
+ a.textContent="Start it here anyway";a.disabled=went&&!d.slow&&!d.error;show(a,!d.taking&&(d.slow||!!d.error)&&d.can);
  $("note").textContent=d.taking?"":"The hub runs on one computer at a time, so your orders and plans can never be in two places."}
 function look(){fetch("/api/twin").then(async(r)=>{const d=await r.json();if(d.waiting)draw(d);else location.href="/today"}).catch(()=>{if(last)$("say").textContent="One moment, the hub is starting. This page opens it by itself."})}
 look();setInterval(look,3000);

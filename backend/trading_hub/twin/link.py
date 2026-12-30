@@ -6,6 +6,7 @@ import os
 import socket
 import subprocess
 import sys
+import time
 
 from trading_hub import config
 from trading_hub.phone import crypt
@@ -79,9 +80,13 @@ def turn_on(name: str | None = None) -> dict:
     s = Store(c["repo"], crypt.secret_get("phone_github"), crypt.secret_get("twin_key"))
     s.ready()
     who, sha = s.owner()
-    n = (who["n"] if who else 0) + 1
+    if who and who["id"] != cid:        # linking again after `data/twin.json` was removed here: never take a hub that is running
+        note = s.note(who["id"]) or {}
+        if s.now() - float(note.get("at") or 0) < role.BLIND_S:
+            raise ValueError(f"The hub runs on {who['name']}. Link this computer to it instead, with the command for the other computer")
+    n, t = (who["n"] if who else 0) + 1, time.time()
     s.set_owner({"id": cid, "name": name, "n": n}, sha)
-    return role.save(id=cid, name=name, repo=c["repo"], n=n, holding=True, checked=False)
+    return role.save(id=cid, name=name, repo=c["repo"], n=n, holding=True, checked=False, seen=t)
 
 
 def handout() -> dict:

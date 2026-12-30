@@ -1,7 +1,10 @@
 """Live prices for the page on screen (C30, 30 Dec 2026). Read-only.
 
 The page asks once a second and says which trades it shows; that is also what keeps their options streaming (`live/feed.py`). When it stops
-asking (another screen, a hidden window) they are let go within seconds."""
+asking (another screen, a hidden window) they are let go within seconds.
+
+These figures are for the page only. The book that verdicts, limits, alerts and the phone work from changes with the whole reading, every five
+minutes (his choice, 30 Dec 2026)."""
 from __future__ import annotations
 
 import asyncio
@@ -20,7 +23,6 @@ log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/live", tags=["live"])
 STEP_S = 0.5
 IDLE_S = 5.0
-BOOK_S = 60.0       # how often the book everything else works from is brought up to date with the live prices
 OPEN = ("open", "last_hour")
 
 
@@ -46,15 +48,13 @@ async def loop() -> None:
     if not _cap(st):
         return
     feed = st.extras["live"] = F.Feed(_cap(st))
-    time_ = asyncio.get_running_loop().time
-    looking = renewing = None
-    renewed, had, groups = time_(), None, {}
+    looking, had, groups = None, None, {}
     try:
         while True:
             wait = IDLE_S
             try:
                 ib = _ib(st)
-                if ib is None or clock.session_phase() not in OPEN:
+                if ib is None or clock.session_phase() not in OPEN or (st.extras.get("risk_inputs") or {}).get("demo"):
                     feed.detach()
                 else:
                     wait = STEP_S
@@ -66,25 +66,14 @@ async def loop() -> None:
                     if (looking is None or looking.done()) and feed.unknown(names):
                         looking = asyncio.create_task(_learn(feed, names))
                     feed.step(held, groups)
-                    if (renewing is None or renewing.done()) and time_() - renewed >= BOOK_S:
-                        renewed, renewing = time_(), asyncio.create_task(_renew(st, feed))
             except Exception:
                 log.exception("live prices: one look failed")
                 wait = IDLE_S
             await asyncio.sleep(wait)
     finally:
-        for t in (looking, renewing):
-            if t:
-                t.cancel()
+        if looking:
+            looking.cancel()
         feed.detach()
-
-
-async def _renew(st, feed: F.Feed) -> None:
-    from trading_hub.api import risk
-    try:
-        await risk.freshen(st, feed)
-    except Exception:  # noqa: BLE001  the book as it was stands, with its own time
-        log.exception("the book was not brought up to date with the live prices")
 
 
 def _off(st, data: dict | None, feed: F.Feed | None) -> str | None:
@@ -110,5 +99,5 @@ def get_live(ids: str = Query("", max_length=4000)) -> dict:
     feed.watch(i for i in ids.split(",") if i)
     quotes = {s: {**q, "at": q["at"].isoformat(), "live": why is None and book.is_live(q["at"], now)} for s, q in list(feed.quotes.items())}
     limited = f"IBKR has no room for more live prices now: {feed.cap} instead of {feed.max}. Closing quote windows in TWS frees some." if feed.cap < feed.max else None
-    return {"on": why is None, "why": why, "now": now.isoformat(), "quotes": quotes, "lines": feed.lines(), "limited": limited,
+    return {"on": why is None, "why": why, "now": now.isoformat(), "quotes": quotes, "lines": feed.lines(), "limited": limited, "on_screen": feed.streaming(),
             "trades": book.rows(data, feed, now) if data and why is None else {}}

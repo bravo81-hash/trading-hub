@@ -77,7 +77,12 @@ def test_one_report_and_the_statement_key_come_along(old, tmp_path, monkeypatch)
     (root / "settings.local.yaml").write_text(json.dumps({"positions": {"one_export_dirs": [str(down)]},
                                                           "pnl": {"flex": {"key_file": str(tmp_path / "flex.json")}}}))
     (root / "settings.ui.yaml").write_text("pnl: {flex: {hour: 9}}\n")
+    (tmp_path / "flex.json").rename(tmp_path / "gone.json")
+    kept.pop("flex_token", None)
+    assert "statements" in move.pack(tmp_path / "without.move", PW)["not_packed"][0]
+    (tmp_path / "gone.json").rename(tmp_path / "flex.json")
     r = move.pack(tmp_path / "hub.move", PW)
+    assert "not_packed" not in r
     assert r["one_reports"] == 2 and "t-secret" not in str(r) and "123456" not in str(r)
     new = tmp_path / "new"
     new.mkdir()
