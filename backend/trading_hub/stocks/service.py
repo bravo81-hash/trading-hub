@@ -292,7 +292,7 @@ def structurer_view(out: dict | None, S: dict | None = None, scan: dict | None =
                 except Exception:  # noqa: BLE001
                     st = {**st, "payoff": None}
                 top.append(st)
-            rows.append({**r, "top": top, "close_kind": ideas.price_kind(scan, out, r)})
+            rows.append({**r, "top": top, "close_kind": ideas.price_kind(scan, out, r), **ideas.spot_of(r)})
         keep["rows"] = rows
     keep["positions_source"] = (out.get("positions") or {}).get("source")
     return {"status": "ok", **jsonable(keep)}

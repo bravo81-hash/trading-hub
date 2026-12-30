@@ -1,6 +1,8 @@
 // Small phone kit: cards, segmented pills, paged lists (no scrolling: lists page by swipe), bullet and limit bars.
 import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { closeNote } from "../ui/fmt";
+import type { J } from "./data";
+import { ideaPrice } from "../tabs/stocks/built";
 
 export const MISSING = "—";
 export const tone = (s?: string | null) =>
@@ -15,6 +17,11 @@ export function Chip({ t, children, onClick }: { t?: string | null; children: Re
 }
 
 /** Says so beside a stock price that isn't the day's close. */
+/** A stock idea's one price and when it is from, as on the PC. `bare`: the time only, the price stands beside it. */
+export function IdeaPrice({ r, bare }: { r: J; bare?: boolean }) {
+  const p = ideaPrice(r, Date.now());
+  return <>{!bare && <>{p.px ?? MISSING} </>}<span className={`tiny ${p.wa ? "am" : "dim"}`}>{p.when}</span>{p.chart && <span className="tiny am">, {p.chart}</span>}</>;
+}
 export function CloseNote({ kind }: { kind?: string | null }) {
   const s = closeNote(kind);
   return s ? <span className={`tiny ${kind === "forming" ? "dim" : "am"}`}> {s}</span> : null;

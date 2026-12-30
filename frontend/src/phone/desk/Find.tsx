@@ -8,7 +8,8 @@ import type { J } from "../data";
 import { DipDetail } from "../Dips";
 import { arr, isNum } from "../h";
 import { FlagLink, IdeasPage, IndexChart, type IdeasProps } from "../Ideas";
-import { Card, CloseNote, MISSING, Stat } from "../ui";
+import { ideaPrice } from "../../tabs/stocks/built";
+import { Card, IdeaPrice, MISSING, Stat } from "../ui";
 import { List } from "./Desk";
 import { findAddress, findGroups, findOf, FINDS, phoneIdeas, scanOld } from "./finds";
 import type { Idea } from "../../desk/findLogic";
@@ -34,9 +35,10 @@ function StockPage({ x, r, p }: { x: Idea; r: J; p: IdeasProps }) {
   const marks = ([["20-day", r.ma20, "--teal"], ["50-day", r.ma50, "--violet"], ["200-day", r.ma200, "--amber"], ["Support", r.support, "--green"]] as [string, unknown, string][]).filter(([, v]) => isNum(v) && (v as number) > lo - pad && (v as number) < hi + pad) as [string, number, string][];
   const why = r.verdict === "Skip" ? list(r.skip_why) : list(r.verdict_why);
   return (
-    <div className="pd-trade"><Top x={x} right={num(r.close, 2)} />
+    <div className="pd-trade"><Top x={x} right={ideaPrice(r, Date.now()).px} />
       {old && <p className="pf-why am">The scan is too old: {old}</p>}
-      <p className="pf-why">{why.length ? why.join("; ") : r.signal?.setup ?? r.state ?? ""}<CloseNote kind={r.close_kind} /></p>
+      <p className="pf-why">{why.length ? why.join("; ") : r.signal?.setup ?? r.state ?? ""}</p>
+      <p className="pf-legs">Price <IdeaPrice r={r} bare /></p>
       {ys.length > 1 ? <div className="pd-pic"><Chart option={{
         animation: false, grid: { left: 44, right: 62, top: 10, bottom: 10 }, tooltip: { show: false }, xAxis: { type: "category", data: ys.map((_, i) => i), axisLabel: { show: false }, axisTick: { show: false } },
         yAxis: { type: "value", scale: true, min: Math.min(lo, ...marks.map((m) => m[1])), max: Math.max(hi, ...marks.map((m) => m[1])), axisLabel: { formatter: (v: number) => num(v, v < 100 ? 1 : 0) } },

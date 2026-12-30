@@ -477,3 +477,50 @@ def test_a_verdict_waits_for_the_whole_reading(page, monkeypatch):
     row, after = asyncio.run(run())
     assert row["live"] and row["pnl"] > 5000
     assert after == before and page.st.extras["risk_inputs"] is data
+
+
+# ---------------------------------------------------------------- the newest price when nothing streams (BUG-212)
+def et(d, h, m=0):
+    from trading_hub.core import clock
+    return datetime(2026, 12, d, h, m, tzinfo=clock.ET)
+
+
+def test_the_top_line_shows_the_newest_price_and_when_it_is_from():
+    import pandas as pd
+
+    from trading_hub.live.last import newest
+    days = pd.Series([7415.0, 7393.0], index=["2026-12-28", "2026-12-29"])
+    seen = {"SPX": {"px": 7331.5, "chg_pct": None, "at": et(30, 15, 59)}}
+    book = lambda px, at: {"as_of": at.isoformat(), "trades": [{"underlying": "SPX", "spot": px}]}  # noqa: E731
+    # Wednesday 17:17: the daily series still ends on Tuesday, TWS was read after the bell
+    x = newest("SPX", days, seen, None, book(7331.0, et(30, 16, 5)), et(30, 17, 17))
+    assert (x["px"], x["close"], round(x["chg_pct"], 2), x["source"]) == (7331.0, "2026-12-30", -0.84, "your options' own prices")
+    # only a price from just before the bell: its time, not "close"
+    x = newest("SPX", days, seen, None, None, et(30, 17, 17))
+    assert x["px"] == 7331.5 and x["close"] is None and x["at"].startswith("2026-12-30T15:59")
+    # the day's own close is the better one for that moment
+    full = pd.Series([7415.0, 7393.0, 7331.6], index=["2026-12-28", "2026-12-29", "2026-12-30"])
+    x = newest("SPX", full, seen, None, book(7331.0, et(30, 16, 5)), et(31, 8))
+    assert x["px"] == 7331.6 and x["close"] == "2026-12-30" and x["source"] == "daily close"
+    # nothing newer: Tuesday's close, and it says Tuesday
+    assert newest("SPX", days, {}, None, None, et(30, 17))["close"] == "2026-12-29"
+    # the day before is missing from the series: no change rather than one over two days
+    assert newest("SPX", days[:1], seen, None, None, et(30, 17))["chg_pct"] is None
+    # made-up books and prices without a time never count
+    assert newest("SPX", days[:0], {}, None, {**book(1.0, et(30, 16)), "demo": True}, et(30, 17)) is None
+    assert newest("RUT", days[:0], {}, {"symbols": {"RUT": {"spot": 2500.0}}}, None, et(30, 17)) is None
+
+
+def test_a_vix_that_is_yesterdays_does_not_pass_for_todays():
+    import pandas as pd
+
+    from trading_hub.live.last import newest
+    days, ts = pd.Series([15.0], index=["2026-12-29"]), et(30, 15).isoformat()
+    assert newest("VIX", days, {}, {"ts": ts, "vol": {"VIX": 15.0}, "vol_kind": {"VIX": "close"}}, None, et(30, 17))["close"] == "2026-12-29"
+    assert newest("VIX", days, {}, {"ts": ts, "vol": {"VIX": 16.5}, "vol_kind": {"VIX": "live"}}, None, et(30, 17))["px"] == 16.5
+
+
+def test_the_page_gets_the_last_prices_also_when_nothing_streams(page):
+    d = page.web.get("/api/live").json()
+    assert not d["on"] and set(d["last"]) == {"SPX", "RUT", "VIX"} and d["last"]["VIX"] is None       # nothing read yet: missing, not nought
+    assert d["last"]["SPX"]["px"] == page.st.extras["risk_inputs"]["trades"][0]["spot"]
