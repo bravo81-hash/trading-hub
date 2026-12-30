@@ -687,3 +687,13 @@ def test_the_other_computers_signs_of_life_do_not_come_along(two):
     con = two.con("pc")
     assert not tickets.status(con, {"staging": {"enabled": True}})["process"]["alive"]
     con.close()
+
+
+def test_the_hub_may_open_more_than_256_files():
+    """BUG-215: in a program of its own, so the limit of the test run stays as it is."""
+    import subprocess
+    import sys
+    pytest.importorskip("resource")
+    code = ("import resource as r; h = r.getrlimit(r.RLIMIT_NOFILE)[1]; r.setrlimit(r.RLIMIT_NOFILE, (256, h));"
+            "from trading_hub.twin import serve; n = serve.more_files(); assert n == r.getrlimit(r.RLIMIT_NOFILE)[0]; assert n > 256 or n == h; assert serve.more_files() == n")
+    subprocess.run([sys.executable, "-c", code], check=True, timeout=60)

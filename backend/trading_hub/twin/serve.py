@@ -11,8 +11,31 @@ from . import keeper, link, role
 log = logging.getLogger(__name__)
 
 
+FILES = 4096
+
+
+def more_files() -> int | None:
+    """macOS gives a program it starts by itself 256 open files. The hub holds over half of them, so a download of many tickers at once ran out:
+    no names looked up, no database opened (BUG-215). Returns the limit from now on; None where there is none to set (Windows)."""
+    try:
+        import resource
+    except ImportError:
+        return None
+    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    top = FILES if hard == resource.RLIM_INFINITY else min(FILES, hard)
+    if soft == resource.RLIM_INFINITY or soft >= top:
+        return soft
+    try:
+        resource.setrlimit(resource.RLIMIT_NOFILE, (top, hard))
+    except (OSError, ValueError):
+        log.warning("open files stay limited to %s", soft)
+        return soft
+    return top
+
+
 def run(port: int, log_config: dict) -> int:
     import uvicorn
+    more_files()
     if role.on():
         logging.config.dictConfig(log_config)
         link.running()

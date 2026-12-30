@@ -152,6 +152,8 @@ async def page(request: Request, call_next):
         f = (DIST / path.lstrip("/")).resolve()
         if path.rstrip("/") == "/desk":   # an old bookmark: that page's content is Ideas > Strategies and the Modeler since 24 Dec 2026
             return RedirectResponse("/#strategy/how")
+        if path.startswith("/assets/") and not f.is_file():     # a script of the version before an update: never the main page in its place (BUG-220)
+            return JSONResponse({"detail": "not in this version"}, status_code=404, headers={"Cache-Control": "no-store"})
         if not f.is_file() or DIST.resolve() not in f.parents:
             f = DIST / "index.html"
         if f.name == "index.html":   # 19 Dec: always revalidate the HTML so a deploy shows on a normal refresh
