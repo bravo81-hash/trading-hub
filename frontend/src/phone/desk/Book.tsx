@@ -41,7 +41,7 @@ function Lists({ d, first, onTrade }: { d: J; first: Low[]; onTrade: (id: string
   const [low, setLow] = useState<Low>(first[0]), risk = carries(d), made = madeNow(d), ends = endsWhen(d);
   const LABEL: Record<Low, string> = { risk: "Carries the risk", today: "Made today", ends: "Ends when" }, miss = low === "risk" ? risk.missing : low === "today" ? made.missing : [];
   return (
-    <Card grow title={first.length > 1 ? <Pills small value={low} on={setLow} options={first.map((id) => ({ id, label: LABEL[id] }))} /> : LABEL[low]} right={low === "risk" ? <span className="dim">if it rises 1%</span> : undefined}>
+    <Card grow title={first.length > 1 ? <Pills small value={low} on={setLow} options={first.map((id) => ({ id, label: id === "risk" ? "Per 1% up" : LABEL[id] }))} /> : LABEL[low]} right={low === "risk" && first.length === 1 ? <span className="dim">if it rises 1%</span> : undefined}>
       {low === "risk" ? <Who rows={risk.rows} empty={risk.missing.length ? "No name has Greeks in this copy." : emptyText(d, "risk", "No open options.")} />
         : low === "today" ? <Who rows={made.rows} empty={emptyText(d, "pnl", "Nothing moved.")} />
         : <Paged items={ends} rowH={32} gap={2} empty={emptyText(d, "risk/trades", "No open trade with an expiry.")} render={(e, i) => (
