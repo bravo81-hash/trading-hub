@@ -43,10 +43,34 @@ def _default_download(symbols, period):
         return yf.download(symbols, period=period, auto_adjust=False, progress=False, threads=True, group_by="ticker")
 
 
-# from: OD desk/market.py:73 (fetch_yf, row building)
+def _behind(symbols: list[str], out: list[tuple]) -> list[str]:
+    """Names without bars, or whose last one is older than most of the others'."""
+    last: dict[str, str] = {}
+    for r in out:
+        if not r[0].endswith("|adj"):
+            last[r[0]] = max(r[1], last.get(r[0], ""))
+    usual = max(set(last.values()), key=lambda d: (list(last.values()).count(d), d)) if last else ""
+    return [s for s in symbols if last.get(s, "") < usual or s not in last]
+
+
 def fetch_bars(symbols: list[str], period: str = "2y", download=None, missing: list | None = None) -> list[tuple]:
-    """Rows for bars_daily: raw OHLCV plus a `SYM|adj` copy scaled by Adj Close / Close.
-    Tickers that came back absent or empty are appended to `missing` (when given)."""
+    """Rows for bars_daily: raw OHLCV plus a `SYM|adj` copy scaled by Adj Close / Close. In a long list Yahoo now and then leaves names out, or
+    their newest day: those are asked for once more by themselves (BUG-234). What is still absent or behind is appended to `missing` (when given)."""
+    out = _fetch(symbols, period, download)
+    late = _behind(symbols, out)
+    if late and len(late) < len(symbols):
+        try:
+            out += _fetch(late, period, download)       # later rows of the same day replace the earlier ones
+        except SourceError:
+            pass
+        late = _behind(symbols, out)
+    if missing is not None:
+        missing += late
+    return out
+
+
+# from: OD desk/market.py:73 (fetch_yf, row building)
+def _fetch(symbols: list[str], period: str, download) -> list[tuple]:
     if not symbols:
         return []
     try:
@@ -65,8 +89,6 @@ def fetch_bars(symbols: list[str], period: str = "2y", download=None, missing: l
         except KeyError:
             sub = None
         if sub is None or not len(sub):
-            if missing is not None:
-                missing.append(s)
             continue
         for d, r in sub.iterrows():
             v = float(r["Volume"]) if pd.notna(r.get("Volume")) else 0.0

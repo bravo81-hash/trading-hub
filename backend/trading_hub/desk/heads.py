@@ -188,7 +188,8 @@ def _yf_5m(symbols):
 
     from trading_hub.sources.yfinance_src import YF_LOCK
     with YF_LOCK:
-        return yf.download(symbols, period="5d", interval="5m", prepost=True, auto_adjust=False, progress=False,
+        # since the last week of 2026 Yahoo answers "5d" and dated requests for futures without a single bar, and "1mo" with all of them (BUG-233)
+        return yf.download(symbols, period="1mo", interval="5m", prepost=True, auto_adjust=False, progress=False,
                            group_by="ticker", threads=False)
 
 

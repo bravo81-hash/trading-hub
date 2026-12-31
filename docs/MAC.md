@@ -92,7 +92,7 @@ What the PC held from before the link is kept in `data/left-behind`.
 
 - A sudden power cut or a lost connection: what was typed in the last moments may not have gone out. It stays on that computer in `data/left-behind`, and System → Computers names it when that computer is back. It is not merged by itself.
 - TWS removes staged orders that were not transmitted when the hub moves. A ticket on its way is marked failed, never sent again by itself.
-- The last stock scan and its price bars go along since 31 Dec 2026 (N22), a minute or so after the scan. A move in that minute, or a line too slow for 20 MB, leaves it behind: the ideas then show their older time, and Find ideas makes them again.
+- The last stock scan and its price bars go along since 31 Dec 2026 (N22), about three minutes after the scan (53 MB). A move in those minutes, or a slow line, leaves it behind: the ideas then show their older time, and Find ideas makes them again. System > Computers says which scan the other computer has.
 - The Mac needs its password after a restart, and ONE's trade details come from the PC.
 
 **Undoing it:** first move the hub to the Mac. Close the PC's waiting program and delete `data/twin.json` there, then delete it on the Mac and run `launcher/mac/restart.sh hub`. The other way round the Mac would start a second hub by itself.

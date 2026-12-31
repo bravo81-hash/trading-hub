@@ -6,7 +6,7 @@ last, because those count as current for 30 minutes only. Times go by the New Yo
 daylight saving moves it.
 
 What was read is known from each step's own record in the database, which goes along when the hub moves to the other computer: the hub there sees that
-all is done and starts nothing. A step that failed, or found TWS logged out, is tried again until half an hour before the close."""
+all is done and starts nothing. A step that failed, or found TWS logged out, is tried again until half an hour before the close; one that got only part of it once more, if there is time, and the pages name what it lacks."""
 from __future__ import annotations
 
 import json
@@ -101,6 +101,12 @@ def _read(st, key: str, w: dict) -> tuple[datetime | None, str | None]:
     return None, "TWS was not connected" if got.get("state") == "skipped" else why[:120] or "it failed"
 
 
+def _gap(key: str) -> str | None:
+    """What a step that was read lacks. None: nothing."""
+    got = _last(key) if key != "find" else {}
+    return (str(got.get("detail") or "")[:160] or "part of it") if got.get("state") == "partial" else None
+
+
 def _job() -> dict:
     from trading_hub.api import stocks
     return stocks.job_view()
@@ -140,6 +146,13 @@ def plan(st, now: datetime | None = None) -> tuple[str, list[str]] | None:
             return "before-close", keys
         if g == ("find",) and not late and not _read(st, "find", w)[0] and up and _mem["tries"].get("find", (0, None))[0] < TRIES["find"]:
             return None         # a failed scan waits for its second try; the option chains come after it
+    # Read in part: once more, when it can't hold up the quotes or run past the hour
+    until = w["ready"] if late else w["quotes"]
+    for k in () if finding else (*WEB, *SLOW, *(QUOTES if late else ())):
+        at, _ = _read(st, k, w)
+        if at and _gap(k) and "gap:" + k not in _mem["tries"] and now - at >= RETRY and now + timedelta(seconds=_secs(k)) <= until and (up or k not in update._TWS_KEYS):
+            _mem["tries"]["gap:" + k] = (1, now)
+            return "before-close", [k]
     # He isn't here yet: the option quotes would be old by the time he is. Not once TWS is open somewhere else, or after half an hour
     if up and not finding and _mem.get("quotes") and _mem["place"] == st.tws.status.place and w["ready"] <= now < min(w["ready"] + TOP_UP, w["end"]):
         for k, age in TOP_AGE.items():
@@ -177,6 +190,9 @@ def status(st, now: datetime | None = None) -> dict:
     base = {"ready_by": w["ready"].isoformat(), "missing": [{"key": k, "label": NAMES[k], "why": got[k][1]} for k in left]}
     if not left:
         at = max(at for at, _ in got.values())
+        gaps = [{"key": k, "label": NAMES[k], "why": g} for k in got if (g := _gap(k))]
+        if gaps:
+            return {**base, "gaps": gaps, "phase": "ready", "tone": "a", "text": f"Read by {_clock(at)}, Melbourne time, with gaps. " + " ".join(f"{g['label'][0].upper() + g['label'][1:]}: {g['why']}." for g in gaps)}
         return {**base, "phase": "ready", "tone": "g", "text": f"Everything was read by {_clock(at)}, Melbourne time."}
     from trading_hub.system import update
     why = [x for x in dict.fromkeys(got[k][1] for k in left) if x]

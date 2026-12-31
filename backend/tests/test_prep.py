@@ -160,7 +160,12 @@ def test_the_scan_is_the_same_on_the_other_computer(two):  # noqa: F811
     w = two.waiter("pc")
     two.step(w, "pc", 5)
     w.bring_ideas("mac", w.theirs["copy"])
+    k.look_other()
+    assert k.view()["other"]["ideas"] is None and k.view()["other"]["ideas_behind"]
+    two.step(w, "pc", 5)                                # its next note says that the scan is there
     two.at("mac")
+    k.look_other()
+    assert k.view()["other"]["ideas"] == k.copy["ideas"]["at"] and not k.view()["other"]["ideas_behind"]
     assert k.give("pc", "PC")
     assert two.step(w, "pc", 20)                        # the hub starts on the PC
     got = {}
@@ -222,3 +227,47 @@ def test_old_scans_leave_github(two):  # noqa: F811
         k.send()
     names = [a["name"] for a in two.hub.assets.values() if a["name"].startswith("ideas")]
     assert k.copy["ideas"]["file"] in names and len(names) == 1
+
+
+def test_a_step_read_in_part_is_read_once_more_and_the_gap_is_named(hub):
+    """BUG-234: the first early read said "ready" while GLD and QQQ had no price of that day."""
+    ran, now = [], at(12)
+    while now < at(15):
+        if (p := prep.plan(hub.st, now)):
+            ran.append((now, p[1]))
+            for k in p[1]:
+                scanned(hub.st, now) if k == "find" else done(k, now, *(("partial", "no new bars for GLD, QQQ") if k == "market" else ()))
+        now += timedelta(minutes=1)
+    assert [ks for _, ks in ran].count(["market"]) == 1 and sum("market" in ks for _, ks in ran) == 2
+    s = prep.status(hub.st, at(15))
+    assert s["phase"] == "ready" and s["tone"] == "a" and "with gaps. Market data: no new bars for GLD, QQQ." in s["text"] and [g["key"] for g in s["gaps"]] == ["market"]
+
+
+def _yahoo(last: dict):
+    """yf.download: `last` = {symbol: its newest day or None} for each call in turn."""
+    calls = []
+
+    def dl(symbols, period):
+        ends = last[len(calls)]
+        calls.append(list(symbols))
+        fr = {}
+        for s in symbols:
+            idx = pd.date_range("2026-12-28", ends[s]) if ends[s] else pd.DatetimeIndex([])
+            fr[s] = pd.DataFrame({c: [10.0] * len(idx) for c in ("Open", "High", "Low", "Close", "Adj Close", "Volume")}, index=idx)
+        return pd.concat(fr, axis=1) if len(fr) > 1 else fr[symbols[0]]
+    return dl, calls
+
+
+def test_names_yahoo_leaves_out_are_asked_for_again():
+    from trading_hub.sources import yfinance_src as Y
+    new, old = "2026-12-31", "2026-12-30"
+    dl, calls = _yahoo([{"SPY": new, "IWM": new, "TLT": new, "GLD": None, "QQQ": old}, {"GLD": new, "QQQ": old}])
+    gone: list = []
+    rows = Y.fetch_bars(["SPY", "IWM", "TLT", "GLD", "QQQ"], "2y", dl, gone)
+    assert calls[1:] == [["GLD", "QQQ"]] and gone == ["QQQ"]
+    assert max(r[1] for r in rows if r[0] == "GLD") == new and max(r[1] for r in rows if r[0] == "QQQ") == old
+
+
+def test_the_market_step_names_what_is_missing():
+    r = {"yahoo": {"missing": ["GLD", "QQQ"], "error": "x"}, "history": {"missing": ["QQQ"], "error": "x"}, "cboe": {"error": "down"}}
+    assert update._market_gaps(r, ["cboe", "history", "yahoo"]) == "no new bars for QQQ, GLD; not refreshed: cboe"

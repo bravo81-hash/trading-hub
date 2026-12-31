@@ -102,6 +102,14 @@ def _tws_up(st) -> bool:
     return bool(st.tws and st.tws.status.connected and st.tws.ib is not None)
 
 
+def _market_gaps(r: dict, bad: list[str]) -> str:
+    """Which names have no new bars, by name; a source that failed as a whole, by its own."""
+    names = list(dict.fromkeys(t for k in bad for t in r[k].get("missing") or []))
+    whole = [k for k in bad if not r[k].get("missing")]
+    say = [f"no new bars for {', '.join(names[:8])}" + (f" and {len(names) - 8} more" if len(names) > 8 else "")] if names else []
+    return "; ".join(say + ([f"not refreshed: {', '.join(whole)}"] if whole else []))
+
+
 async def _run_step(key: str) -> dict:
     """One step. Returns {detail} or raises; HTTPException carries the plain reason."""
     from trading_hub.api import desk, market, pnl, positions, risk
@@ -126,7 +134,7 @@ async def _run_step(key: str) -> dict:
         bad = sorted(k for k, v in (r or {}).items() if isinstance(v, dict) and v.get("error"))
         good = [k for k, v in (r or {}).items() if isinstance(v, dict) and not v.get("error")]
         if bad:
-            return {"failed" if not good else "partial": f"not refreshed: {', '.join(bad)}"}
+            return {"failed" if not good else "partial": _market_gaps(r, bad)}
         return {}
     if key == "heads":
         r = await asyncio.to_thread(heads.refresh, desk.store(), None, True)
