@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from tests.test_twin import two  # noqa: F401  the Mac and the PC
+from test_twin import two  # noqa: F401  the Mac and the PC
 from trading_hub import state
 from trading_hub.core.clock import ET
 from trading_hub.system import prep, update
