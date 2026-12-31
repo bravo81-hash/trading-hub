@@ -14,7 +14,7 @@ import { TicketPlan } from "../tabs/plan/Draft";
 import type { TradeGraph } from "../tabs/risk/trades/data";
 import { useToday, type Q } from "../tabs/today/ctx";
 import { orderText } from "../tabs/today/New";
-import { openingTicket, ticketAt } from "../tabs/today/list";
+import { entryKey, entryLog, openingTicket, ticketAt } from "../tabs/today/list";
 import { Head, LegTable, Prices, short, Skip, Tabs } from "./bits";
 import { cardName } from "./findLogic";
 import { interp } from "./logic";
@@ -30,7 +30,7 @@ export function NewTrade({ q, id, entries }: { q: Q; id: string; entries: J[] })
   const { account, shell } = useHub(), c: J = ((q.data?.cards ?? []) as J[]).find((x) => x.id === id);
   if (!q.data || !c?.row) return <><section className="panel dk-pic"><p className="muted"><Missing why={q.err ?? c?.why ?? "loading"} /> {!q.data ? q.err ?? "Scoring every structure…" : c ? `${c.label}: ${c.why}` : "This strategy has no trade today."}</p></section><section className="panel dk-act" /></>;
   const first = (shell?.accounts ?? []).find((a) => a !== "All") ?? "";
-  return <One key={`${c.id}${c.row.id}`} c={c} account={account === "All" ? null : account} first={first} logged={entries.find((e) => e.key === c.row.id)} />;
+  return <One key={`${c.id}${c.row.id}`} c={c} account={account === "All" ? null : account} first={first} logged={entryLog(entries, c.row.id, account)} />;
 }
 
 function One({ c, account, first, logged }: { c: J; account: string | null; first: string; logged?: J }) {
@@ -40,7 +40,7 @@ function One({ c, account, first, logged }: { c: J; account: string | null; firs
   const name = `${r.kind} ${r.sym} ${r.strikes}`, s = useSend({ combos, symbol: r.sym, account: account ?? "All", strategy: r.family, name, maxLoss: r.max_loss });
   const w = STATE[c.state] ?? STATE.none, gates: J[] = r.gates ?? [], asked = gates.filter((x) => !x.only_warns), passed = asked.filter((x) => x.ok === true).length, tk: J | null = account ? openingTicket(tickets, r, account) : null;
   const best = ready ? Math.max(...g!.expiry) : null, falls = ready ? interp(g!.levels, g!.expiry, g!.spot * 0.93) : null, old = r.stale || r.price_source !== "LIVE";
-  const log = (note: string) => postJSON("/api/session/log", { kind: "entry", key: r.id, label: `${c.label.includes(r.sym) ? c.label : `${c.label} · ${r.sym}`} ${r.expiry} ${r.strikes}`, status: "passed", note, account, data: { text: orderText(r, account ?? first), ticket: name, cost: r.cost, max_loss: r.max_loss, pop: r.pop, score: r.score, state: c.state, why: c.why } })
+  const log = (note: string) => postJSON("/api/session/log", { kind: "entry", key: entryKey(r.id, account), label: `${c.label.includes(r.sym) ? c.label : `${c.label} · ${r.sym}`} ${r.expiry} ${r.strikes}`, status: "passed", note, account, data: { text: orderText(r, account ?? first), ticket: name, cost: r.cost, max_loss: r.max_loss, pop: r.pop, score: r.score, state: c.state, why: c.why } })
     .then(() => { setErr(null); setSkip(false); changed(); goNext(); }).catch((e) => setErr(e.message));
   const tile = (l: string, v: string | null, why: string, tip: string, cls = "") => <div title={tip}><span>{l}</span><b className={`num ${cls}`}>{v ?? <Missing why={why} />}</b></div>;
   const lots = s.lots;

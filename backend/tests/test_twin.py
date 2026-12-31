@@ -6,6 +6,7 @@ import re
 import shutil
 import sqlite3
 import time
+from contextlib import closing
 from email.utils import formatdate
 
 import pytest
@@ -785,3 +786,69 @@ def test_a_copy_that_went_bad_here_is_found_before_the_hub_is_taken(two):
         if not role.holding():
             two.step(w, "pc", 200)
     assert role.holding() and all(seen)
+
+
+@pytest.mark.parametrize("off", [5, 100, 300])
+def test_a_quick_restart_with_an_old_word_starts_nothing_beside_a_running_hub(two, off):
+    """BUG-228: right after a restart "has the other one run since I was last on?" asked about no time at all, and the answer was always no."""
+    k = forced_pc(two)
+    two.step(k, "mac")                              # the Mac runs the hub now
+    two.at("pc")
+    role.save(alive=time.time() - off)
+    w = two.waiter("pc")
+    assert not two.step(w, "pc", 10) and not role.holding() and two.step(k, "mac") == "keep"
+
+
+def test_send_from_here_does_not_bring_an_old_start_here_back(two):
+    """BUG-228: a fresh press on "send from here" made an old "start it here anyway" count again, which took the hub from the running one."""
+    k = forced_pc(two)
+    kp = two.keeper("pc")
+    role.save(alive=time.time(), here=time.time())
+    assert role.may_send() and not role.may_claim(role.load())
+    two.step(k, "mac")
+    two.at("pc")
+    kp.beat()                                       # GitHub answers, and names the Mac: nothing more goes out on that press
+    assert not role.may_send() and not role.load()["here"]
+    role.save(here=time.time())
+    two.step(kp, "pc")
+    assert two.step(kp, "pc") == "lost" and kp.store.owner()[0]["id"] == "mac"
+    role.save(holding=True, checked=False, forced=1, here=time.time(), alive=time.time())
+    assert not two.step(two.waiter("pc"), "pc", 10) and not role.holding()
+
+
+def test_a_copy_that_can_not_be_put_in_place_is_refused_when_it_comes_in(two):
+    """BUG-230: only whether the bytes could be read was asked, and the settings were first opened after the hub was taken."""
+    import io
+    import tarfile
+    import zlib as Z
+
+    def packed(name, raw):
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w") as tar:
+            info = tarfile.TarInfo(name)
+            info.size = len(raw)
+            tar.addfile(info, io.BytesIO(raw))
+        return Z.compress(buf.getvalue())
+    copies.check_extras(packed("settings.local.yaml", b"app: {port: 1}"))
+    copies.check_extras(packed("data/one.txt", b"x"))
+    for name, raw in (("settings.local.yaml", b"a: [1"), ("settings.local.yaml", b"- a"), ("secrets.json", b"{"), ("../out.txt", b"x"), ("data/twin.json", b"{}")):
+        with pytest.raises(ValueError):
+            copies.check_extras(packed(name, raw))
+
+
+@pytest.mark.parametrize("down", [False, True])
+def test_a_database_that_is_not_the_one_that_came_in_is_not_started(two, down):
+    """BUG-230: a changed file can still be a whole database. Also when he starts it here without GitHub."""
+    k, w = two.keeper("mac"), two.waiter("pc")
+    two.step(k, "mac")
+    two.step(w, "pc")
+    with closing(sqlite3.connect(w.dir / "standby.db")) as con:
+        con.execute("CREATE TABLE odd (a)")
+        con.commit()
+    two.hub.down = down
+    w.anyway.set()
+    assert not two.step(w, "pc") and not role.holding() and w.have is None and "fetched again" in w.status["error"]
+    two.hub.down = False
+    assert w.store.owner()[0]["id"] == "mac"
+    two.step(w, "pc")
+    assert w.have

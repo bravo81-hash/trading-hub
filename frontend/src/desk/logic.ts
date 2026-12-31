@@ -35,13 +35,18 @@ export function placeOf(at: string): Place {
 }
 
 const all = (...at: string[]): RowId[] => [...new Set(at.flatMap((a) => VIEWS.find((v) => v.at === a)?.needs ?? []))];
-/** What the page on screen is built from (BUG-222). The first layout's entry names one page; a page of this one holds several: the Desk always shows the
- *  verdict, the open trades and the new ones, so it is only "All fresh" when all of those are. `own`: Book, Find, Market and Log drawn anew, not an older page. */
-export function needsOf(at: string, own: boolean): RowId[] {
-  if (at === "today" || at.startsWith("today/")) return all("today/data");
-  if (own && at === "risk/book") return all("risk/book", "risk/plans", "risk/today");
-  if (own && at === "stocks/ideas") return all("stocks/ideas", "index/board", "stocks/bounce");
-  return all(at);
+/** The pages of this layout that hold more than one of the first one's, and which: what they stand on is all of those together (BUG-222, BUG-228). */
+const HOLDS: Record<string, string[]> = {
+  "risk/book": ["risk/book", "risk/plans", "risk/today", "risk/limits"], "risk/stress": ["risk/stress", "risk/outcomes"], "risk/limits": ["risk/limits", "risk/budget", "risk/capital"], "risk/hedges": ["risk/hedges", "risk/exposure"],
+  "stocks/ideas": ["stocks/ideas", "index/board", "stocks/bounce"], "risk/history": ["risk/history", "risk/today"],
+};
+/** What the page on screen is built from. The Desk always shows the verdict, the open trades and the new ones, and beside them the day's P&L and the
+ *  limits, so it is only "All fresh" when all of those are; the page of a stock adds the options of what he holds. `own`: Book, Find, Market and Log drawn
+ *  anew, not an older page. `path`: the address itself, where it is not a menu entry of its own (today/stock). */
+export function needsOf(at: string, own: boolean, path = at): RowId[] {
+  if (at === "today" || at.startsWith("today/")) return all("today/data", "today/brief", "risk/limits", ...(path.startsWith("today/stock") ? ["stocks/held"] : []));
+  if (own && at.startsWith("market/")) return all(...VIEWS.filter((v) => v.at.startsWith("market/")).map((v) => v.at));      // the wall and its list show every tile
+  return all(...(own ? HOLDS[at] ?? [at] : [at]));
 }
 
 export type Part = "before" | "last" | "after";

@@ -214,9 +214,7 @@ def put_extras(packed: bytes) -> list[str]:
             if m.name in move.SETTINGS:
                 _put_settings(m.name, raw)
                 continue
-            to = (root / m.name).resolve()
-            if root / "data" not in to.parents or OWN.search(m.name) or move.SKIP.search(to.name):
-                raise ValueError(f"the copy holds a file that doesn't belong there: {m.name}")
+            to = _place(root, m.name)
             if to.exists() and (to.stat().st_mtime > m.mtime + 2 and "one-reports" in m.name or to.read_bytes() == raw):
                 continue
             to.parent.mkdir(parents=True, exist_ok=True)
@@ -256,13 +254,28 @@ def check(path: Path) -> None:
             raise ValueError("the copy of the database failed its check")
 
 
+def _place(root: Path, name: str) -> Path:
+    """Where a file of the copy goes. One that would land outside data/, or on what is this computer's own, is refused."""
+    to = (root / name).resolve()
+    if root / "data" not in to.parents or OWN.search(name) or move.SKIP.search(to.name):
+        raise ValueError(f"the copy holds a file that doesn't belong there: {name}")
+    return to
+
+
 def check_extras(packed: bytes) -> None:
-    """Settings, keys and files: can every one be read? Before the hub is taken, not after."""
+    """Settings, keys and files: can every one be read and put in its place? Before the hub is taken, not after (BUG-230: only that the bytes could be read)."""
+    root = config.root().resolve()
     try:
         with tarfile.open(fileobj=io.BytesIO(zlib.decompress(packed)), mode="r") as tar:
             for m in tar.getmembers():
-                tar.extractfile(m).read()
-    except (zlib.error, tarfile.TarError, AttributeError, OSError) as e:
+                raw = tar.extractfile(m).read()
+                if m.name == "secrets.json" or m.name in move.SETTINGS:
+                    said = json.loads(raw) if m.name == "secrets.json" else yaml.safe_load(raw.decode("utf-8")) or {}
+                    if not isinstance(said, dict):
+                        raise ValueError(f"{m.name} can't be read")
+                else:
+                    _place(root, m.name)
+    except (zlib.error, tarfile.TarError, AttributeError, OSError, yaml.YAMLError, json.JSONDecodeError, UnicodeDecodeError) as e:
         raise ValueError(f"the copy of the settings and files failed its check ({type(e).__name__})") from e
 
 

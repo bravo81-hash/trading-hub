@@ -110,7 +110,7 @@ def test_a_close_frees_the_money_its_trade_ties_up(hub_root, monkeypatch):
     assert why is None and freed < 0
     back = badday.of_ticket({**body, "combos": [{"name": "Open", "legs": [{**x, "qty": -x["qty"]} for x in legs]}]}, mids, t["spot"], NOW)
     assert -freed == pytest.approx(impact.margin_of(back, SPX["account"], "SPX", t["spot"], 0.0, "open")["usd"], rel=.05, abs=60)
-    assert impact.change_of(None, shut, 1.0, 0.0, NOW) == (None, "its trade isn't in the hub's book") and impact.change_of(SPX, None, 1.0, 0.0, NOW)[1] == "a leg has no price"
+    assert impact.change_of(None, shut, 1.0, 0.0, NOW) == (None, "its trade isn't in the hub's book, or two trades have its name") and impact.change_of(SPX, None, 1.0, 0.0, NOW)[1] == "a leg has no price"
     # a second lot of the same trade costs what the first one frees
     more, _ = impact.change_of(SPX, back, 1.0, 0.0, NOW)
     assert more == pytest.approx(-freed, rel=.1)      # his marks and the model's own mids are not to the cent the same
@@ -125,6 +125,11 @@ def test_a_close_frees_the_money_its_trade_ties_up(hub_root, monkeypatch):
     monkeypatch.setattr(tickets, "get", lambda con, i: tk)
     v = client.get("/api/stage/after").json()["views"][0]
     assert v["tied"] is not None and v["tied_after"] == pytest.approx(v["tied"] + freed, abs=3) and v["tied_why"] is None
+    for w in ("Close part of", "Target", "Roll"):       # BUG-229: a partial close from the Modeler has a longer name
+        tk["name"] = f"{w} {SPX['name']}"
+        assert client.get("/api/stage/after").json()["views"][0]["tied_after"] is not None, w
+    twin = {**copy.deepcopy(SPX), "id": "twin", "trade_id": "twin"}
+    assert impact.trade_of([SPX], tk["name"]) is SPX and impact.trade_of([SPX, twin], tk["name"]) is None      # which one is meant isn't known
     tk["name"] = "Close something else"
     v = client.get("/api/stage/after").json()["views"][0]
     assert v["tied_after"] is None and "isn't in the hub's book" in v["tied_why"]
@@ -140,3 +145,21 @@ def test_a_roll_of_one_leg_keeps_the_rest_of_the_trade():
     t = badday.of_ticket({"account": SPX["account"], "symbol": "SPX", "combos": [{"name": "Roll", "legs": move}]}, [40.0, 45.0], s, NOW)
     usd, why = impact.change_of(raw, t, 1.0, 0.0, NOW)
     assert why is None and usd == pytest.approx(2000 - 500, abs=1)        # 20 points wider, 5 more taken in
+
+
+def test_the_same_shares_cover_one_call_only(hub_root, monkeypatch):
+    """BUG-229: two covered calls on 100 shares: closing one freed nothing, because both leaned on the same shares."""
+    from trading_hub.risk import impact
+    st, seen = state.get(), []
+    exp = SPX["legs"][0]["expiry"]
+    call = lambda i: {**copy.deepcopy(SPX), "id": f"cc{i}", "trade_id": f"cc{i}", "name": f"KO CC {i}", "account": "MGN", "underlying": "KO", "spot": 80.0,  # noqa: E731
+                      "legs": [{"qty": -1, "strike": 85.0 + i, "right": "C", "expiry": exp, "open_price": 1.0, "mark": {"mid": 1.0, "iv": .2, "src": "bid/ask mid"}}]}
+    share = {"id": "s", "name": "KO shares", "account": "MGN", "underlying": "KO", "kind": "STK", "qty": 100, "px": 80.0, "usd": 8000.0}
+    monkeypatch.setattr(impact, "change_of", lambda raw, ticket, lots, shares, now: (seen.append((raw and raw["id"], shares)), (0.0, None))[1])
+    monkeypatch.setattr(tickets, "others", lambda con, s, a, read=None: [{"id": 7, "legs": [{"left": 1}]}] if a == "MGN" else [])
+    monkeypatch.setattr(tickets, "get", lambda con, i: {"id": 7, "name": "Close KO CC 1", "account": "MGN", "symbol": "KO", "strategy": "cc", "closing": True, "rolling": False, "hedge": False,
+                                                        "combos": [{"name": "Close", "legs": [{"qty": 1, "strike": 86.0, "right": "C", "expiry": exp}]}], "prices": {"legs": [{"mid": 1.0}]}})
+    for calls, left in (([call(1), call(2)], 0.0), ([call(1)], 100.0)):
+        inputs.set_inputs(st, {**copy.deepcopy(BOOK), "trades": calls, "held": [share], "margins": {"MGN": {"nav": 200_000, "excess": 120_000, "rate": 1.0}}, "demo": True})
+        assert client.get("/api/stage/after").status_code == 200
+        assert seen.pop() == ("cc1", left)

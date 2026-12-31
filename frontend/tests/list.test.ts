@@ -1,7 +1,7 @@
 // Today's list (src/tabs/today/list.ts): nothing he must act on is left out, "Next" always goes to what is still open.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { allItems, buildList, closingTicket, fitList, inTws, leftOf, newAt, nextOf, rowOf, targetName, targetTicket, ticketLogged, tradeAt, type Inputs } from "../src/tabs/today/list.ts";
+import { allItems, buildList, closingTicket, entryKey, entryLog, fitList, inTws, leftOf, newAt, nextOf, rowOf, targetName, targetTicket, ticketLogged, tradeAt, type Inputs } from "../src/tabs/today/list.ts";
 
 const trade = (id: number, act: string, over: object = {}) => ({ key: `MGN#${id}`, id: `MGN#${id}`, name: `Trade ${id}`, account: "MGN", pnl_now: 100 * id, plan: { act, label: act, why: `why ${id}` }, log: null, ...over });
 const card = (id: string, state: string, over: object = {}) => ({ id, label: id.toUpperCase(), state, why: "gate", size: "Half size", row: { id: `${id}-1`, sym: "SPX", kind: "BWB", expiry: "22 Jan 27", strikes: "1 / 2 / 3", score: 70 }, ...over });
@@ -74,6 +74,27 @@ test("an order he said he would place by hand stays until it is placed, and goes
   assert.equal(buildList(base({ wrap }))[3].items[0].label, "1 order to place");
   const tickets = { tickets: [{ id: 7, status: "staged", account: "MGN", symbol: "SPX", name: "BWB SPX 1 / 2 / 3", created: "2026-12-22T15:10:00-05:00" }] };
   assert.equal(buildList(base({ wrap, tickets }))[3].items[0].label, "Stage");
+});
+
+test("an order by hand is asked for once: a ticket of another account counts, and so does one that may have filled (BUG-229)", () => {
+  const order = (account: string) => ({ kind: "entry", key: `a14-1@${account}`, label: "A14 · SPX", status: "to_place", account, data: { ticket: "BWB SPX 1 / 2 / 3" } });
+  const tk = (over: object) => ({ id: 7, status: "staged", account: "SMSF", symbol: "SPX", name: "BWB SPX 1 / 2 / 3", created: "2026-12-22T15:10:00-05:00", ...over });
+  const first = (t: object[], entries = [order("SMSF")]) => { const i = buildList(base({ account: "MGN", wrap: { today: "2026-12-22", entries, ends: [], day: null }, tickets: { tickets: t } }))[3].items.find((x) => x.pill?.text === "Place"); return i && [i.label, i.why]; };
+  assert.deepEqual(first([]), ["1 order to place", "A14 · SPX, SMSF"]);
+  assert.equal(first([tk({})]), undefined);
+  for (const o of ["ended", "part_off", "filled", "sent_unseen"]) assert.equal(first([tk({ result: { orders: [o] } })]), undefined, o);
+  for (const o of ["cancelled", "dropped"]) assert.ok(first([tk({ result: { orders: [o] } })]), o);
+  assert.equal(first([tk({ status: "failed", result: { orders: [null] } })]), undefined);       // it has a line of its own until he has dealt with it
+  assert.ok(first([tk({ status: "failed" })], [order("SMSF"), { kind: "manage", key: "ticket:7", label: "Ticket #7", status: "done", account: "SMSF", data: { ticket: "" } }]));
+  assert.ok(first([tk({ account: "MGN" })]));       // the same trade in the other account is not this order
+});
+
+test("what he decided about a new trade is kept for each account (BUG-229)", () => {
+  const e = (key: string, account: string | null, status: string, ts: string) => ({ kind: "entry", key, account, status, ts });
+  const all = [e(entryKey("a14-SPX-0", "MGN"), "MGN", "passed", "1"), e(entryKey("a14-SPX-0", "SMSF"), "SMSF", "to_place", "2")];
+  assert.notEqual(all[0].key, all[1].key); assert.equal(entryKey("x", "All"), "x"); assert.equal(entryKey("x", null), "x");
+  assert.equal(entryLog(all, "a14-SPX-0", "MGN")!.status, "passed"); assert.equal(entryLog(all, "a14-SPX-0", "SMSF")!.status, "to_place"); assert.equal(entryLog(all, "a14-SPX-0", "All")!.status, "to_place");
+  assert.equal(entryLog(all, "a14-SPX-0", "Borg"), undefined); assert.equal(entryLog([e("a14-SPX-0", "MGN", "passed", "1")], "a14-SPX-0", "MGN")!.status, "passed");      // kept before this change
 });
 
 test("next goes forward, wraps to what was skipped, and is null only when nothing is left", () => {

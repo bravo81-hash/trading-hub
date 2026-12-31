@@ -2,15 +2,15 @@
 // checked, and the room left under his limits. It took the place of Fresh data and Go / no-go; the words and numbers are theirs.
 import { useHub } from "../shell/context";
 import { isBusy, refreshSteps, rowTone, rowWord, summary } from "../shell/line";
-import { VIEWS } from "../shell/nav";
 import { startRefresh, useRefresh } from "../shell/Refresh";
 import { useLine } from "../shell/useLine";
 import { Dot, Missing, Tag, type Tone } from "../ui/components";
 import { pct, pnl0, signClass } from "../ui/fmt";
 import { useGet, type J } from "../tabs/market/data";
 import { useToday, type Q } from "../tabs/today/ctx";
+import { needsOf } from "./logic";
 
-const NEEDS = VIEWS.find((v) => v.at === "today/data")!.needs;
+const NEEDS = needsOf("today/check", true);      // the same readings as the bar on top
 const MARK: Record<string, [string, string]> = { ok: ["✓", "up"], warn: ["!", "wa"], fail: ["✕", "dn"], missing: ["?", "muted"] };
 const tone = (s: string | null | undefined): Tone => (!s || s === "Watch only" || s.startsWith("Unknown") ? "n" : s === "Full size" ? "g" : s === "Stand aside" ? "r" : "a");
 
@@ -43,7 +43,7 @@ export function Ok({ q, first }: { q: Q; first: { label: string; go: () => void 
         <div className="dk-pair">
           <section className="panel dk-rows"><div className="ph"><h3>Is it fresh?</h3><button className={fixes ? "btn amb" : "link"} disabled={!!run?.running || !steps.length} onClick={() => void startRefresh({ steps, account })}>{run?.running ? "Reading…" : fixes ? "Refresh what's old" : "Read again"}</button></div>
             <div className="dk-list">{rows.map((r) => { const b = isBusy(r, line!, reading), tn = b ? "b" : rowTone(r); return <div key={r.id} title={[r.why, r.steps.length ? "Click to read it again" : null].filter(Boolean).join("\n")}><span><Dot tone={tn} /> {r.steps.length ? <button className="plain" disabled={!!run?.running} onClick={() => void startRefresh({ steps: r.steps, account })}>{r.label}</button> : r.label}</span><b className={`num ${{ g: "muted", a: "wa", r: "dn", b: "bl", n: "muted" }[tn]}`}>{b ? "reading…" : rowWord(r, line!, now)}</b></div>; })}{!line && <p className="muted">Asking the hub…</p>}</div>
-            {sum.bad.length > 0 && <p className="note">New trades wait for these; closing one never does.</p>}</section>
+            {sum.bad.some((r) => r.id !== "pnl") && <p className="note">New trades wait for these; closing one never does.</p>}</section>
           <section className="panel dk-rows"><div className="ph"><h3>What was checked</h3><Tag kind="heuristic" /></div>
             <div className="dk-list">{checks.filter((c) => c.id !== "conn").map((c) => <div key={c.id} title={[c.sub, c.asof ? `As of ${c.asof}` : null, "Click for the page behind it"].filter(Boolean).join("\n")}><span><b className={MARK[c.state]?.[1]}>{MARK[c.state]?.[0]}</b> <button className="plain" onClick={() => c.link && go(c.link)}>{c.label}</button></span><b className={`num clip1 ${c.state === "ok" ? "muted" : MARK[c.state]?.[1]}`}>{c.value ?? <Missing why={c.sub ?? "no data"} />}</b></div>)}{!d && <p className="muted">{q.err ?? "Running the checks…"}</p>}</div></section>
         </div>

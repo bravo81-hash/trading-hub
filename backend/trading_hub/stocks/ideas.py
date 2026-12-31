@@ -49,11 +49,12 @@ def _iv(own: dict, tws: dict | None) -> dict:
 def chart_old(r: dict) -> str | None:
     """Why a row's chart is too old to pass on, or None (BUG-214): it stops before the day its options were read. The scan's own age is judged by its
     newest candle (built_freshness), so one stock whose bars stopped a week ago hid behind the others."""
-    to = chart_to(r)
-    if not to:
-        return "the day its chart stops isn't known" if _read_day(r) and not (r.get("cs") or {}).get("date") else None
-    d = date.fromisoformat(to)
-    n = nyse.trading_days_between(d, _read_day(r))
+    d, read = _chart_day(r), _read_day(r)
+    if not d or not read:      # not known is never a pass (BUG-231)
+        return "the day its chart stops isn't known" if not d else "when its option prices were read isn't known"
+    if d >= read:
+        return None
+    n = nyse.trading_days_between(d, read)
     return f"its chart stops at {d.day} {d:%b}, {n} session{'' if n == 1 else 's'} before its option prices: the setup may be gone"
 
 
@@ -99,10 +100,18 @@ def _read_day(r: dict) -> date | None:
         return None
 
 
+def _chart_day(r: dict) -> date | None:
+    """The chart's last day; None without one that can be read."""
+    try:
+        return date.fromisoformat(str((r.get("cs") or {}).get("date") or "")[:10])
+    except ValueError:
+        return None
+
+
 def chart_to(r: dict) -> str | None:
     """The chart's last day when it is before the day the options were read, else None."""
-    day, read = str((r.get("cs") or {}).get("date") or "")[:10], _read_day(r)
-    return day if day and read and day < read.isoformat() else None
+    d, read = _chart_day(r), _read_day(r)
+    return d.isoformat() if d and read and d < read else None
 
 
 def spot_of(r: dict) -> dict:

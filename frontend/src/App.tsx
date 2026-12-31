@@ -158,7 +158,7 @@ export default function App() {
       <div className={fresh ? "shell nx" : "shell"}>
         {fresh ? <>
           <Rail place={place} badges={badges} onGo={goTo} onTheme={toggleTheme} onOld={() => setLayout("old")} />
-          <ErrorBoundary where="top bar"><Bar shell={shell} account={ctx.account} setAccount={setAccount} needs={view ? needsOf(view.at, Page !== PAGES[tab]) : []} page={view?.needs ?? []} also={view?.also} onSearch={() => setPalette(true)} /></ErrorBoundary>
+          <ErrorBoundary where="top bar"><Bar shell={shell} account={ctx.account} setAccount={setAccount} needs={view ? needsOf(view.at, Page !== PAGES[tab], at) : []} page={view?.needs ?? []} also={view?.also} onSearch={() => setPalette(true)} /></ErrorBoundary>
           {place === "book" ? <PlaceTabs name="Book" pages={BOOK} at={at} v={route.params.v} onGo={goTo} /> : place === "find" ? <PlaceTabs name="Find" pages={FIND} at={at} v={route.params.v} hide={hide} onGo={goTo} /> : place === "market" ? <PlaceTabs name="Market" pages={MARKET} at={isWall(path, route.params.v) ? "market/spy" : at} v={isWall(path, route.params.v) ? undefined : route.params.v} hide={hide} onGo={goTo} /> : place === "log" ? <PlaceTabs name="Log" pages={LOG} at={at} v={route.params.v} hide={hide} onGo={goTo} /> : place !== "desk" && tab !== "kit" && <NavRow at={at} hide={hide} onGo={goTo} only={(x) => placeOf(x) === place} />}
         </> : <>
           <TopBar area={area} shell={shell} account={ctx.account} setAccount={setAccount} badges={badges} onGo={goTo} onSearch={() => setPalette(true)} onTheme={toggleTheme} onNew={() => setLayout("new")} />

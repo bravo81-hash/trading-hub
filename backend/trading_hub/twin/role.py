@@ -97,11 +97,17 @@ def sure(d: dict, now: float | None = None) -> bool:
     return 0 <= (now or time.time()) - float(d.get("seen") or 0) <= lease(d)
 
 
-def word(d: dict, now: float | None = None) -> bool:
+def word(d: dict, now: float | None = None, *, of: tuple[str, ...] = ("here", "forced")) -> bool:
     """He said that the other computer is off (`here` on the Stage page, `forced` on the waiting page, each the time of his press), and not long ago
     (BUG-221: it had no end, so what was true one evening still sent orders weeks later). A note of before 31 Dec 2026 says only "true": that is over."""
     now = now or time.time()
-    return any(0 <= now - float(d.get(k) or 0) <= WORD_S for k in ("here", "forced"))
+    return any(0 <= now - float(d.get(k) or 0) <= WORD_S for k in of)
+
+
+def may_claim(d: dict, now: float | None = None) -> bool:
+    """He pressed "start it here anyway" not long ago, so the hub may be taken from the computer GitHub names. A press on "send from here" says less: it
+    lets orders go out, and must not bring an old "start it here" back to life (BUG-228)."""
+    return word(d, now, of=("forced",))
 
 
 def may_send(now: float | None = None) -> bool:

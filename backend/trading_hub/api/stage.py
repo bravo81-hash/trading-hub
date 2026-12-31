@@ -395,7 +395,7 @@ def get_after() -> dict:
         with st.lock:
             on = [(r, tickets.get(st.con, r["id"])) for r in tickets.others(st.con, st.settings, acct, read)]
         free = budget.rows(book)[1]
-        mine = {str(x.get("name")): x for x in inputs.everything(book) if x["account"] == acct}
+        mine = [x for x in inputs.everything(book) if x["account"] == acct]
         for r, t in on:
             first = t["combos"][0]["legs"][0]
             share = r["legs"][0]["left"] / abs(first["qty"]) if r["legs"] else 0.0       # lots still to fill
@@ -412,7 +412,9 @@ def get_after() -> dict:
                     row["usd"], row["usd_why"] = None if m["usd"] is None else m["usd"] * share, m["why"]
                 else:       # BUG-224: one close or roll that waits left "money tied up" blank for the whole account
                     shares = sum(h["qty"] for h in book.get("held") or [] if h["kind"] == "STK" and (h["account"], h["underlying"]) == (acct, t["symbol"]))
-                    row["usd"], row["usd_why"] = impact.change_of(mine.get(t["name"].split(" ", 1)[-1]), row["ticket"], share, max(shares, 0.0), now)
+                    raw = impact.trade_of(mine, t["name"])
+                    shares -= sum(100 * budget.short_calls(x["legs"]) for x in mine if x is not raw and x["underlying"] == t["symbol"])       # the same shares stand behind one call only (BUG-229)
+                    row["usd"], row["usd_why"] = impact.change_of(raw, row["ticket"], share, max(shares, 0.0), now)
             except (KeyError, TypeError, ValueError):
                 row["why"] = row["usd_why"] = "its legs can't be read"
     move = limits.Limits(st.con, st.lock, st.settings).current()["move"]

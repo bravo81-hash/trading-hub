@@ -85,11 +85,19 @@ def _tied(legs: list[dict], acct: str, underlying: str, spot: float, shares: flo
     return usd, how
 
 
+def trade_of(trades: list[dict], ticket: str) -> dict | None:
+    """The held trade a closing or rolling ticket is about, by the names the pages give it: "Close SPX A14 6900", "Close part of …" from the Modeler,
+    "Roll …" and "Target …". None when no trade has that name, or two do: which one is meant isn't known (BUG-229)."""
+    name = next((ticket[len(w):] for w in ("Close part of ", "Close ", "Roll ", "Target ") if ticket.startswith(w)), ticket)
+    got = [x for x in trades if str(x.get("name")) == name]
+    return got[0] if len(got) == 1 else None
+
+
 def change_of(raw: dict | None, ticket: dict | None, lots: float, shares: float, now: datetime) -> tuple[float | None, str | None]:
     """(US$ of margin a close or a roll adds, below zero when it frees some; why not known). The held trade `raw` with and without the ticket's legs
     (badday.of_ticket, `lots` times), by the estimate of `margin_of`, so a new trade and its close cancel out. `shares`: what he holds of the ticker."""
     if raw is None:
-        return None, "its trade isn't in the hub's book"
+        return None, "its trade isn't in the hub's book, or two trades have its name"
     if ticket is None:
         return None, "a leg has no price"
     t = prep(stress.as_held(raw), now)

@@ -87,9 +87,16 @@ test("every place button opens its own place, whatever page was open last (BUG-2
 
 test("the bar is only fresh when everything on screen is (BUG-222)", () => {
   for (const at of ["today", "today/trade", "today/all", "today/stock", "today/ticket", "today/new", "today/check"])
-    for (const id of ["verdict", "marks", "positions", "spx", "vix", "fly", "closes", "greeks"] as const) assert.ok(needsOf(at, true).includes(id), `${at} needs ${id}`);
+    for (const id of ["verdict", "marks", "positions", "spx", "vix", "fly", "closes", "greeks", "pnl"] as const) assert.ok(needsOf(at, true).includes(id), `${at} needs ${id}`);
   for (const id of ["marks", "greeks", "pnl", "positions"] as const) assert.ok(needsOf("risk/book", true).includes(id), `Book needs ${id}`);
   for (const id of ["ideas", "verdict", "closes", "spx"] as const) assert.ok(needsOf("stocks/ideas", true).includes(id), `Find needs ${id}`);
+  // the exact sets, so nothing falls out unseen (BUG-228)
+  const set = (...x: Parameters<typeof needsOf>) => [...needsOf(...x)].sort().join(" "), desk = "closes fly greeks marks one pnl positions rut spx verdict vix";
+  assert.equal(set("today", true), desk); assert.equal(set("today/trade", true, "today/trade"), desk); assert.equal(set("today/trade", true, "today/stock"), desk.replace("greeks", "greeks held"));
+  assert.equal(set("risk/book", true), "greeks marks one pnl positions rut spx"); assert.equal(set("risk/stress", true), "marks positions rut spx"); assert.equal(set("risk/limits", true), "greeks marks one positions"); assert.equal(set("risk/hedges", true), "marks positions rut spx");
+  assert.equal(set("stocks/ideas", true), "closes fly ideas positions rut spx verdict vix"); assert.equal(set("index/board", true), "closes fly rut spx verdict vix");
+  for (const at of ["market/spy", "market/breadth", "market/watch"]) assert.equal(set(at, true), "closes vix");
+  assert.equal(set("market/breadth", false), "closes"); assert.equal(set("risk/history", true), "marks pnl"); assert.equal(set("positions/recon", true), "one positions"); assert.equal(set("review/journal", true), "");
   assert.deepEqual(needsOf("risk/book", false), ["positions", "greeks"]); assert.deepEqual(needsOf("review/quiz", true), []);
 });
 
