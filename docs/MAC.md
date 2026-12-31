@@ -44,7 +44,7 @@ Check it from the devices too, in PowerShell on the PC: `Test-NetConnection <mac
 Nothing on the PC changes until step 6.
 
 1. **Both computers:** install [Tailscale](https://tailscale.com/download) and log in with the same account. In its admin page under DNS, switch on MagicDNS and HTTPS certificates. Under Access controls, set the rule above and save it: the steps below open the links it guards.
-2. **Mac:** install TWS, Python 3.12 and Node.js (LTS). In TWS: API → Settings → Enable ActiveX and Socket Clients, port 7496, "Allow connections from localhost only" on, "Read-Only API" off if you stage from it.
+2. **Mac:** install TWS, Python 3.12 and Node.js (LTS). In TWS: API → Settings → Enable ActiveX and Socket Clients, port 7496, "Allow connections from localhost only" on, "Read-Only API" off if you stage from it. If ONE runs in a Windows machine on this Mac, "localhost only" must be off: put 127.0.0.1 and that machine's address under Trusted IPs instead, and nothing else.
 3. **Mac:** `git clone https://github.com/bravo81-hash/trading-hub ~/trading-hub`. Not in Downloads, Documents or Desktop: macOS keeps background programs out of those.
 4. **PC:** `python -m trading_hub move out hub.move` (press Enter at the passphrase for a made-up one, and note it), and carry the file to the Mac. **Mac:** after `launcher/mac/install.sh --no-start`, in `backend`: `.venv/bin/python -m trading_hub move in <file>`. Delete the file on both. ONE's newest reports go along. It lists settings that still name a Windows folder: `pnl.seed_od_db` and `pnl.seed_tm_nav_history` can go, both were read once and are in the database.
 5. **Mac:** add to `settings.local.yaml`, then run `launcher/mac/install.sh`:
