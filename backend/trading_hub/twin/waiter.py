@@ -23,6 +23,7 @@ log = logging.getLogger(__name__)
 LOOK_S = 15.0
 NET_S = 60.0         # a computer that starts before its network: this long before its own old note is believed
 TELL_S = 300.0
+IDEAS_RETRY_S = 60.0
 ASK_S = 120.0       # how long the other computer gets to hand over before the page offers "anyway"
 
 
@@ -40,6 +41,7 @@ class Waiter:
         self.first: tuple[int, float] | None = None      # (the owner's number, when it was first seen here)
         self.told = -1e9
         self.asked: float | None = None
+        self.ideas_after = -1e9
         self.anyway = threading.Event()
         self.wake = threading.Event()
         self.lock = threading.RLock()
@@ -88,6 +90,41 @@ class Waiter:
             os.replace(part, self.dir / "standby.extras")
         (self.dir / "standby.json").write_text(json.dumps(c), encoding="utf-8")
         self.have = c
+
+    def bring_ideas(self, cid: str, c: dict | None) -> None:
+        """The other computer's last stock scan (N22). It is large and can be made again, so it never holds up the rest."""
+        i, mark = (c or {}).get("ideas"), self.dir / "standby.ideas.json"
+        if not i or time.monotonic() < self.ideas_after:
+            return
+        try:
+            if mark.exists() and json.loads(mark.read_text(encoding="utf-8")) == i:
+                return
+            raw = self.store.get(cid, i["file"])
+            mark.unlink(missing_ok=True)
+            part = self.dir / "standby.ideas.part"
+            part.write_bytes(raw)
+            os.replace(part, self.dir / "standby.ideas")
+            mark.write_text(json.dumps(i), encoding="utf-8")
+        except Exception as e:  # noqa: BLE001
+            self.ideas_after = time.monotonic() + IDEAS_RETRY_S
+            log.warning("the stock scan was not fetched: %s", link.why(e))
+
+    def _put_ideas(self) -> None:
+        """Into its place, when it is newer than the scan this computer made itself."""
+        try:
+            at = json.loads((self.dir / "standby.ideas.json").read_text(encoding="utf-8"))["at"]
+            own, to = copies.ideas("pkl"), copies.ideas("in")
+            if own.exists() and own.stat().st_mtime >= at:
+                return
+            to.parent.mkdir(parents=True, exist_ok=True)
+            part = to.with_name(to.name + ".part")
+            shutil.copyfile(self.dir / "standby.ideas", part)
+            os.utime(part, (at, at))
+            os.replace(part, to)
+        except FileNotFoundError:
+            pass
+        except Exception as e:  # noqa: BLE001 - the hub starts without it, and says the ideas are old
+            log.warning("the stock scan was not put in place: %s", link.why(e))
 
     def tidy(self) -> dict | None:
         """This computer had the hub until now, or never was linked: keep what its database holds that never went out."""
@@ -212,6 +249,7 @@ class Waiter:
                         self.have = self._load()
                         if self.have is None:
                             raise
+                    self.bring_ideas(self.who["id"], last)
         except Taken:
             self.status.update(taking=False, say="the other computer was quicker")
             return False
@@ -242,6 +280,7 @@ class Waiter:
             lost = copies.put_extras((self.dir / "standby.extras").read_bytes())
             shutil.copyfile(self.dir / "standby.db", self.dir / "sent.db")      # all this computer has is on GitHub already
             copies.put_db(new)
+            self._put_ideas()
         (self.dir / "sent.json").unlink(missing_ok=True)        # its first copy goes out whole
         role.save(n=n, holding=True, checked=False, taking=False, forced=time.time() if forced else 0, here=0, alive=time.time(), seen=seen, tickets=tickets, lost_keys=lost,
                   **{"from": frm, "took": datetime.now(UTC).isoformat(timespec="seconds"), "made": (self.have or {}).get("made")})
@@ -277,6 +316,8 @@ class Waiter:
         while not over.is_set():
             if self.step():
                 return True
+            if self.who and self.who["id"] != (role.load() or {}).get("id"):
+                self.bring_ideas(self.who["id"], self.theirs.get("copy"))       # after the look, so a button he presses isn't held up
             c = (self.have or {}).get("commit")
             if follow and c and c != link.running():
                 said = follow(c)

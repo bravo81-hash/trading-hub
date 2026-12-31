@@ -27,6 +27,8 @@ REST_S = 300.0        # everything the hub records by itself
 WHOLE_S = 86_400.0    # the whole database again
 WHOLE_SHARE = 0.3     # or when this much of it changed
 STAGING_S = 6.0       # the staging process looks every 2 s whether it still may
+IDEAS_RETRY_S = 300.0
+IDEAS_WAIT_S = 45.0    # a hub that is being moved waits this long for a scan on its way out
 LATE_S = 600.0        # no copy went out for this long: say so on every page
 
 
@@ -35,6 +37,8 @@ class Keeper:
         self.store, self.stop, self.sleep = store, stop, sleep
         self.beating = False          # "I'm here" has a thread of its own: a large copy on a slow line may take minutes
         self.odd: tuple | None = None
+        self.carrying = False         # the scan (20 MB) has a thread of its own too
+        self.carry: str | None = None      # its file on GitHub until the note names it
         self.says = threading.Lock()
         self.closing = False          # the hub is being given away: nothing he does here would go along any more
         self.done = threading.Event()
@@ -95,6 +99,51 @@ class Keeper:
                 except Exception as e:  # noqa: BLE001 - `step` shows what GitHub says
                     log.info("\"I'm here\" did not go out: %s", link.why(e))
 
+    # ---- the last stock scan (N22): beside the copy, never in its way
+    def _ideas_at(self) -> float | None:
+        """The scan that has not gone out yet, by its file's time. None: nothing to send."""
+        try:
+            at = copies.ideas("z").stat().st_mtime
+        except OSError:
+            return None
+        return at if self.copy and (self.copy.get("ideas") or {}).get("at") != at else None
+
+    def send_ideas(self, store: Store | None = None) -> bool:
+        s, at, n = store or self.store, self._ideas_at(), self._me()["n"]
+        if at is None:
+            return False
+        raw = copies.ideas("z").read_bytes()
+        self.carry = f"ideas-{n}-{int(time.time() * 1000)}"
+        try:
+            s.put(self._me()["id"], self.carry, raw)
+            who, _ = s.owner()
+            if not who or who["id"] != self._me()["id"]:       # the other computer has the hub since: as in `beat`
+                return False
+            with self.lock:
+                if self.copy is None or self.copy["n"] != n:
+                    return False
+                self.copy = {**self.copy, "ideas": {"file": self.carry, "at": at}}
+                self._keep_copy()
+                self.note(s)
+        finally:
+            self.carry = None
+        return True
+
+    def _ideas(self, store: Store) -> None:
+        after = 0.0
+        while not self.done.wait(LOOK_S):
+            if time.monotonic() >= after:
+                try:
+                    self.send_ideas(store)
+                except Exception as e:  # noqa: BLE001 - his own data goes its own way
+                    after = time.monotonic() + IDEAS_RETRY_S
+                    log.warning("the stock scan did not go out to the other computer: %s", link.why(e))
+
+    def _keep_copy(self) -> None:
+        part = self.dir / "sent.json.part"
+        part.write_text(json.dumps(self.copy), encoding="utf-8")
+        os.replace(part, self.dir / "sent.json")
+
     def send(self, last: bool = False, to: str | None = None) -> bool:
         """A new copy, if anything changed. The files go first and the note that names them after, so a copy is there whole or
         not at all. Returns whether one went out."""
@@ -134,7 +183,7 @@ class Keeper:
                 c = {"base": sent["base"], "pages": put("pages", copies.pack_pages(raw, pages))}
             same = sent and sent["extras"]["print"] == extra
             c |= {"extras": sent["extras"] if same else {"file": put("extras", packed), "print": extra}, "n": me["n"], "seq": seq, "size": len(raw),
-                  "sha": copies.sha(raw), "made": datetime.now(UTC).isoformat(timespec="seconds"), "commit": link.running()}
+                  "sha": copies.sha(raw), "made": datetime.now(UTC).isoformat(timespec="seconds"), "commit": link.running(), "ideas": (sent or {}).get("ideas")}
             before, self.copy = self.copy, c
             try:
                 self.note(**({"released": True, "to": to} if last else {}))
@@ -145,14 +194,12 @@ class Keeper:
             if whole:
                 shutil.copyfile(now, self.dir / "base.db")
             os.replace(now, self.dir / "sent.db")
-            part = self.dir / "sent.json.part"
-            part.write_text(json.dumps(c), encoding="utf-8")
-            os.replace(part, self.dir / "sent.json")
+            self._keep_copy()
             self.last = before
             self._print, self._at["copy"] = mark, time.monotonic()
             self.status.update(sent=time.time(), error=None, bytes=size)
         try:   # the copy before this one stays: the other computer may be fetching it
-            self.store.keep_only(me["id"], {f for x in (c, before) if x for f in (x["base"]["file"], x["pages"], x["extras"]["file"]) if f})
+            self.store.keep_only(me["id"], {f for x in (c, before) if x for f in (x["base"]["file"], x["pages"], x["extras"]["file"], (x.get("ideas") or {}).get("file")) if f} | {f for f in (self.carry, ((self.copy or {}).get("ideas") or {}).get("file")) if f})
         except Exception as e:  # noqa: BLE001 - only tidying
             log.info("old copies not removed: %s", link.why(e))
         return True
@@ -197,6 +244,9 @@ class Keeper:
         """Hand over cleanly: staging ends, one last copy, and only then may the other one start. If the copy can't be sent
         the hub stays here."""
         log.warning("handing the hub to %s", name)
+        until = time.monotonic() + IDEAS_WAIT_S
+        while self.carrying and self._ideas_at() and time.monotonic() < until:      # a scan that has just finished goes along
+            self.sleep(1.0)
         self.closing = True
         role.save(holding=False)
         self.sleep(STAGING_S)       # staging ends, and what he was just saving lands in the database
@@ -255,7 +305,7 @@ class Keeper:
         got = self.store._req("GET", "/releases?per_page=30").json()
         return [t[len(TAG):] for r in got if (t := str(r.get("tag_name") or "")).startswith(TAG) and t[len(TAG):] != self._me()["id"]][:1]
 
-    def run(self, beats: Store | None = None) -> None:
+    def run(self, beats: Store | None = None, ideas: Store | None = None) -> None:
         role.save(checked=False, here=0)
         if beats:
             self.beating = True
@@ -264,6 +314,9 @@ class Keeper:
             except Exception as e:  # noqa: BLE001 - tried again in a few seconds
                 log.info("\"I'm here\" did not go out: %s", link.why(e))
             threading.Thread(target=self._beats, args=(beats,), name="twin-beat", daemon=True).start()
+        if ideas:
+            self.carrying = True
+            threading.Thread(target=self._ideas, args=(ideas,), name="twin-ideas", daemon=True).start()
         while not self.done.is_set():
             if self.step() != "keep":
                 self.stop()
@@ -307,5 +360,5 @@ def start() -> Keeper:
     global current
     link.running()
     current = Keeper(link.store(), lambda: stop_hub())
-    threading.Thread(target=current.run, args=(link.store(),), name="twin", daemon=True).start()
+    threading.Thread(target=current.run, args=(link.store(), link.store()), name="twin", daemon=True).start()
     return current

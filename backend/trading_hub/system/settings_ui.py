@@ -15,6 +15,9 @@ FIELDS: list[dict] = [
      "why": "Update all runs by itself on the clock below (web sources; TWS views also refresh on their own in market hours)."},
     {"key": "scheduler.open_min", "label": "Every N minutes, US session open", "type": "int", "min": 5, "max": 120, "group": "Updates"},
     {"key": "scheduler.closed_min", "label": "Every N minutes, US session closed", "type": "int", "min": 15, "max": 720, "group": "Updates"},
+    {"key": "prep.on", "label": "Read everything before the last hour", "type": "bool", "group": "Updates",
+     "why": "On every trading day the hub reads all of it by itself, the stock scan included, on the computer that runs the hub. TWS has to be logged in there."},
+    {"key": "prep.ready_min", "label": "Ready this many minutes before the close", "type": "int", "min": 30, "max": 180, "group": "Updates"},
     {"key": "app.default_account", "label": "Account shown on open", "type": "account", "group": "App"},
     {"key": "tws.port", "label": "TWS API port", "type": "choice", "choices": [7496, 7497, 4001, 4002], "group": "TWS",
      "why": "7496 TWS live, 7497 TWS paper, 4001/4002 Gateway. Takes effect on restart."},
@@ -62,7 +65,7 @@ FIELDS: list[dict] = [
     {"key": "stocks.iv_sweep.include_pv_longs", "label": "IV sweep includes PV longs", "type": "bool", "group": "Stocks"},
 ]
 BY_KEY = {f["key"]: f for f in FIELDS}
-DEFAULTS = {"index.pause_calendars": True, "index.watch_f49": True, "index.auto.last_hour": True, "phone.enabled": False, "phone.every_min": 10, "phone.repo": "", "scheduler.enabled": True, "scheduler.open_min": 15, "scheduler.closed_min": 60, "tws.live_lines": 40}
+DEFAULTS = {"index.pause_calendars": True, "index.watch_f49": True, "index.auto.last_hour": True, "phone.enabled": False, "phone.every_min": 10, "phone.repo": "", "scheduler.enabled": True, "scheduler.open_min": 15, "scheduler.closed_min": 60, "prep.on": True, "prep.ready_min": 60, "tws.live_lines": 40}
 
 
 def _get(d: dict, path: str) -> Any:

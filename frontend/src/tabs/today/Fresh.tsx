@@ -45,7 +45,7 @@ export function Fresh() {
               </tr>);
           })}</tbody>
         </table>
-        <p className="note" style={{ marginTop: 8 }}>Option quotes count as current for {line.quote_max_min} minutes. {line.auto?.text ?? ""}</p>
+        <p className="note" style={{ marginTop: 8 }}>Option quotes count as current for {line.quote_max_min} minutes. {line.prep && <span className={line.prep.tone === "a" ? "wa" : ""}>{line.prep.text} </span>}{line.auto?.text ?? ""}</p>
       </div>
       <Foot>
         <button className={fixes ? "go grn" : "btn"} disabled={!!run?.running || !steps.length} onClick={() => startRefresh({ steps, account })}>⟳ {run?.running ? "Reading…" : fixes ? "Refresh what's old" : "Read everything again"} <span className="k">R</span></button>
