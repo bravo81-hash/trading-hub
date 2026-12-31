@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import shutil
 import sqlite3
 import threading
@@ -40,6 +41,7 @@ class Keeper:
         self.carrying = False         # the scan (20 MB) has a thread of its own too
         self.carry: str | None = None      # its file on GitHub until the note names it
         self.says = threading.Lock()
+        self.half: bool | None = None      # a copy was begun and hasn't gone out. None: this program doesn't know yet (BUG-232)
         self.closing = False          # the hub is being given away: nothing he does here would go along any more
         self.done = threading.Event()
         self.lock = threading.Lock()
@@ -63,6 +65,15 @@ class Keeper:
 
     def _me(self) -> dict:
         return role.load() or {}
+
+    def _number(self, n: int, sent: dict | None) -> int:
+        """The next copy's number. GitHub refuses a second file of the same name, so a number that was used for a copy that failed half-way is never
+        used again (BUG-232: every later try got the same number, and the other computer no new data)."""
+        used = [sent["seq"] if sent else 0]
+        if self.half is not False:
+            used += [int(m[1]) for f in self.store.files(self._me()["id"]) if (m := re.fullmatch(rf"(?:base|pages|extras)-{n}-(\d+)", f))]
+        self.half = True
+        return max(used) + 1
 
     def note(self, store: Store | None = None, **more) -> None:
         s = store or self.store
@@ -162,7 +173,7 @@ class Keeper:
                 self.note(**({"released": True, "to": to} if last else {}))
                 self.status.update(sent=time.time(), error=None)
                 return False
-            seq = (sent["seq"] if sent else 0) + 1
+            seq = self._number(me["n"], sent)
             tag, size = f"{me['n']}-{seq}", 0
             pages: list[int] = []
             if not whole:
@@ -198,6 +209,7 @@ class Keeper:
             self.last = before
             self._print, self._at["copy"] = mark, time.monotonic()
             self.status.update(sent=time.time(), error=None, bytes=size)
+            self.half = False
         try:   # the copy before this one stays: the other computer may be fetching it
             self.store.keep_only(me["id"], {f for x in (c, before) if x for f in (x["base"]["file"], x["pages"], x["extras"]["file"], (x.get("ideas") or {}).get("file")) if f} | {f for f in (self.carry, ((self.copy or {}).get("ideas") or {}).get("file")) if f})
         except Exception as e:  # noqa: BLE001 - only tidying
@@ -283,7 +295,7 @@ class Keeper:
             if t - self._at["other"] >= BEAT_S:
                 self._at["other"] = t
                 self.look_other()
-            if self.status["error"]:
+            if self.status["error"] and not self.half:       # why a copy didn't go out stays until one does
                 self.status["error"] = None
         except Taken:
             self._at["owner"] = -1e9
@@ -337,7 +349,7 @@ class Keeper:
         except Exception:  # noqa: BLE001 - GitHub has not answered yet
             ago = None
         have = o.get("have") or {}
-        behind = bool(self.copy) and (have.get("n"), have.get("seq")) != (self.copy["n"], self.copy["seq"])
+        behind = bool(self.half and self.status["error"]) or bool(self.copy) and (have.get("n"), have.get("seq")) != (self.copy["n"], self.copy["seq"])
         return {"on": True, "after": round(role.patience(None if me.get("peer") else "x") / 60) + 1, "name": me.get("name"), "n": me.get("n"), "closing": self.closing, "sent": self.status["sent"], "error": self.status["error"], "bytes": self.status["bytes"],
                 "from": me.get("from"), "took": me.get("took"), "tickets": me.get("tickets"), "lost_keys": me.get("lost_keys"),
                 "other": {"name": o["name"], "seen_s": ago, "on": ago is not None and ago < 600, "have": have.get("made"), "behind": behind, "problem": o.get("problem"),

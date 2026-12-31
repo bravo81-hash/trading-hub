@@ -35,7 +35,7 @@ class GitHub:
     def __init__(self):
         self.t, self.down, self.private, self.n = 1_798_000_000.0, False, True, 0
         self.file, self.sha, self.rel, self.assets, self.up = None, None, {}, {}, []
-        self.headers = {}
+        self.headers, self.bad_notes = {}, 0
 
     def id(self):
         self.n += 1
@@ -67,12 +67,16 @@ class GitHub:
         if p == "/releases":
             return ok(list(self.rel.values()))
         if m := re.fullmatch(r"/releases/(\d+)", p):
+            if self.bad_notes:
+                self.bad_notes -= 1
+                return ok({"message": "server error"}, 500)
             self.rel[int(m[1])]["body"] = json["body"]
             return ok({})
         if m := re.fullmatch(r"/releases/(\d+)/assets", p):
             if method == "POST":
                 assert url.startswith("https://uploads.")
-                assert not any(a["name"] == params["name"] and a["r"] == int(m[1]) for a in self.assets.values())
+                if any(a["name"] == params["name"] and a["r"] == int(m[1]) for a in self.assets.values()):
+                    return ok({"message": "already_exists"}, 422)
                 a = {"id": self.id(), "name": params["name"], "r": int(m[1]), "raw": data}
                 self.assets[a["id"]] = a
                 self.up.append((a["name"], len(data)))
@@ -688,6 +692,46 @@ def test_the_other_computers_signs_of_life_do_not_come_along(two):
     con = two.con("pc")
     assert not tickets.status(con, {"staging": {"enabled": True}})["process"]["alive"]
     con.close()
+
+
+@pytest.mark.parametrize("restart", [False, True])
+def test_a_copy_that_failed_half_way_is_followed_by_a_good_one(two, restart):
+    """BUG-232, live on 31 Dec 2026: the file went up, GitHub answered 500 to the note, and every later try used the same name."""
+    k = two.keeper("mac")
+    two.step(k, "mac")
+    say(two, "mac", "new")
+    two.at("mac")
+    two.hub.bad_notes = 1
+    with pytest.raises(GitHubError):
+        k.send()
+    if restart:
+        k = two.keeper("mac")
+    assert two.step(k, "mac") == "keep" and k.status["error"] is None
+    n, seq = k.copy["n"], k.copy["seq"]
+    assert seq == 3 and k.copy["pages"] == f"pages-{n}-{seq}" and [a["name"] for a in two.hub.assets.values()].count(k.copy["pages"]) == 1
+    assert f"pages-{n}-{seq - 1}" not in {a["name"] for a in two.hub.assets.values()}      # the one that no note names is gone
+    w = two.waiter("pc")
+    two.step(w, "pc")
+    assert w.have["seq"] == seq
+
+
+def test_a_failed_copy_is_said_until_one_goes_out(two):
+    """BUG-232: the next look, with nothing to send, cleared the reason and the page said that the other computer wasn't behind."""
+    k = two.keeper("mac")
+    two.step(k, "mac")
+    w = two.waiter("pc")
+    two.step(w, "pc")
+    two.step(k, "mac")
+    assert k.view()["other"]["behind"] is False
+    say(two, "mac", "new")
+    two.at("mac")
+    two.hub.bad_notes = 1
+    k._at |= {"copy": -1e9, "beat": time.monotonic()}
+    assert k.step() == "keep" and "500" in k.status["error"]
+    k._at = dict.fromkeys(k._at, time.monotonic())       # a look at which nothing is due
+    assert k.step() == "keep" and "500" in k.status["error"] and k.view()["other"]["behind"] is True
+    two.step(k, "mac")
+    assert k.status["error"] is None
 
 
 def test_the_hub_may_open_more_than_256_files():
