@@ -1,6 +1,8 @@
 // The plain rules of the new layout (C32, 30 Dec 2026, Bhavik: "build it"): which of the five places an address belongs to,
 // how Today's list is grouped, what an order costs in words, and what hold, roll and close compare. No React here, so
 // `npm test` runs it (tests/desk.test.ts). The jobs themselves come from tabs/today/list.ts: one list, two layouts.
+import type { RowId } from "../shell/line";
+import { VIEWS } from "../shell/nav.ts";      // the extension lets `npm test` run this file as it is
 import type { Item, Section, Tone } from "../tabs/today/list";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -32,6 +34,16 @@ export function placeOf(at: string): Place {
   return "find";
 }
 
+const all = (...at: string[]): RowId[] => [...new Set(at.flatMap((a) => VIEWS.find((v) => v.at === a)?.needs ?? []))];
+/** What the page on screen is built from (BUG-222). The first layout's entry names one page; a page of this one holds several: the Desk always shows the
+ *  verdict, the open trades and the new ones, so it is only "All fresh" when all of those are. `own`: Book, Find, Market and Log drawn anew, not an older page. */
+export function needsOf(at: string, own: boolean): RowId[] {
+  if (at === "today" || at.startsWith("today/")) return all("today/data");
+  if (own && at === "risk/book") return all("risk/book", "risk/plans", "risk/today");
+  if (own && at === "stocks/ideas") return all("stocks/ideas", "index/board", "stocks/bounce");
+  return all(at);
+}
+
 export type Part = "before" | "last" | "after";
 /** The part of his day it is. */
 export const partOf = (session: string | undefined): Part => (session === "last_hour" ? "last" : session === "post" ? "after" : "before");
@@ -59,15 +71,15 @@ export function groups(sections: Section[], part: Part): Group[] {
   if (ok) out.push({ id: "first", title: "First", rows: [ok] });
   const orders = new Set(["on Stage", "transmit", "working", "part filled", "filled"]);
   const sent = (i: Item) => !!i.right && orders.has(i.right.text);
-  const look = (i: Item) => ["Flag", "Note", "Alert"].includes(i.pill?.text ?? "");
+  const look = (i: Item) => ["Flag", "Note"].includes(i.pill?.text ?? "");
   const all = trades.items, due = all.filter((i) => i.state === "todo" && !sent(i) && !look(i)), looks = all.filter((i) => i.state === "todo" && !sent(i) && look(i));
-  const calm = all.filter((i) => i.state === "info");
-  out.push({ id: "due", title: part === "before" ? "Likely to act today" : "Close, roll or decide, urgent first", rows: due.length || looks.length ? due.map(row) : calm.map((i) => ({ ...row(i), name: i.label, rest: "" })) });
+  const calm = all.filter((i) => i.state === "info"), isAlert = (i: Item) => i.pill?.text === "Alert";      // his own condition came true: his to decide, never "only a look" (BUG-222)
+  out.push({ id: "due", title: part === "before" ? "Likely to act today" : "Close, roll or decide, urgent first", rows: due.length || looks.length ? due.map((i) => (isAlert(i) ? { ...row(i), name: i.label, rest: "" } : row(i))) : calm.map((i) => ({ ...row(i), name: i.label, rest: "" })) });
   const news = fresh.items.filter((i) => i.state !== "done");
   out.push({ id: "new", title: "New trades that pass", rows: news.map((i) => ({ ...row(i), ...(i.state === "info" ? { name: i.label, rest: "" } : {}), tag: i.pill?.text === "Pass" ? { tone: "b" as Tone, text: "Open" } : i.pill })) });
-  if (looks.length) out.push({ id: "look", title: "Only a look", rows: looks.map((i) => ({ ...row(i), tag: { tone: "n" as Tone, text: "Look" }, ...(i.pill?.text === "Note" || i.pill?.text === "Alert" ? { name: i.label, rest: "" } : {}) })) });
-  const way = [...all, ...fresh.items].filter(sent), stuck = end.items.filter((i) => i.at.startsWith("today/ticket") && i.state === "todo");
-  if (way.length || stuck.length) out.push({ id: "way", title: "Orders on their way", rows: [...stuck, ...way].map(row) });
+  if (looks.length) out.push({ id: "look", title: "Only a look", rows: looks.map((i) => ({ ...row(i), tag: { tone: "n" as Tone, text: "Look" }, ...(i.pill?.text === "Note" ? { name: i.label, rest: "" } : {}) })) });
+  const way = [...all, ...fresh.items].filter(sent), stuck = end.items.filter((i) => i.state === "todo" && (i.at.startsWith("today/ticket") || i.pill?.text === "Place"));      // "Place": orders he wrote down to put in TWS by hand
+  if (way.length || stuck.length) out.push({ id: "way", title: "Orders on their way", rows: [...stuck, ...way].map((i) => (i.pill?.text === "Place" ? { ...row(i), name: i.label, rest: "" } : row(i))) });
   const done = [...all, ...fresh.items].filter((i) => i.state === "done" && !sent(i));
   if (done.length) out.push({ id: "done", title: "Done today", rows: done.map(row) });
   return out.filter((g) => g.rows.length).map((g) => ({ ...g, rows: g.rows.map((r) => ({ ...r, why: first(r.why) })) }));

@@ -72,9 +72,10 @@ def build(trades: list[dict], margins: dict | None, now: datetime, betas: dict, 
         nav = [navs.get(x) for x in some]
         spare = [(margins or {}).get(x) or {} for x in some]
         tied = sum(n - m["excess"] / m["rate"] for n, m in zip(nav, spare)) if some and all(ok(n) for n in nav) and all(ok(m.get("excess")) and m.get("rate") for m in spare) else None
-        more = [w["usd"] for w in mine]
+        more, dark = [w["usd"] for w in mine], next((w for w in mine if w["usd"] is None), None)
         return {"id": name, "nav": sum(nav) if some and all(ok(n) for n in nav) else None, "now": _shown(_sum(b)), "after": _shown(_sum(b + a)), "n": len(mine), "names": _names([(u, r) for x, u, r in held if x in some]),
                 "tied": round(tied) if tied is not None else None, "tied_after": round(tied + sum(more)) if tied is not None and None not in more else None,
+                "tied_why": "the account's own margin isn't read yet" if tied is None else dark and f"{dark['name']}: {dark.get('usd_why') or dark.get('why') or 'a leg has no price'}",
                 "left": [x["name"] for x in blind if x["account"] in some], "out": [x for x in out if x["account"] in some]}
     views = [view("All", accounts)] + [view(x, [x]) for x in accounts]
     return {"status": "ok", "model": True, "move": day, "crash": badday.CRASH, "views": views}

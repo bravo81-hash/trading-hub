@@ -60,3 +60,10 @@ def test_the_route_takes_any_tickers_and_says_what_is_gone(book):
     r = client.get("/api/risk/mixed", params={"ids": ",".join(ids)}).json()
     assert r["status"] == "ok" and [p["id"] for p in r["parts"]] == ids[:2] and [x["id"] for x in r["left_out"]] == ["nope"]
     assert client.get("/api/risk/mixed", params={"ids": "nope"}).status_code == 404
+
+
+def test_sh_goes_down_when_the_market_goes_up():
+    """BUG-223: SH is made to move against the S&P. Without a year of prices it went one for one with it here, and was called a guess."""
+    g = graph.mixed([{**copy.deepcopy(ALL[0]), "id": "sh", "underlying": "SH"}], NOW)
+    assert g["parts"][0]["beta"] == -1.0 and g["guessed"] == []
+    assert graph.mixed([ALL[0]], NOW)["parts"][0]["beta"] == 1.0

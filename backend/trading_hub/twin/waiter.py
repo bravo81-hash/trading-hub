@@ -9,6 +9,7 @@ import json
 import logging
 import os
 import shutil
+import sqlite3
 import threading
 import time
 import zlib
@@ -107,10 +108,10 @@ class Waiter:
         me = role.load()
         if me.get("holding") and not me.get("checked"):      # it had the hub when it stopped. Still so?
             who, _ = self.store.owner()
-            if who is None or who["id"] == me["id"] or me.get("forced"):
+            if who is None or who["id"] == me["id"] or me.get("forced") and (role.word(me) or not link.has_run(self.store, who, time.time() - float(me.get("alive") or 0) - 60)):
                 role.save(alive=time.time(), **({"n": who["n"]} if who and who["id"] == me["id"] else {}))
                 return True
-            role.save(holding=False)
+            role.save(holding=False, forced=0)      # an old word, and the other one has had the hub since: its data is the newest (BUG-221)
         self.tidy()
         self.who, self.sha = self.store.owner()
         self.status["looked"] = time.time()
@@ -181,6 +182,15 @@ class Waiter:
             self.status["say"] = "there is no copy here to start from"
             self.anyway.clear()
             return False
+        if not own:
+            try:      # before GitHub names this computer, not after: a file that went bad on this disk is fetched again
+                copies.check(self.dir / "standby.db")
+                copies.check_extras((self.dir / "standby.extras").read_bytes())
+            except (ValueError, OSError, sqlite3.Error) as e:
+                (self.dir / "standby.json").unlink(missing_ok=True)
+                self.have = None
+                self.anyway.clear()
+                raise ValueError("the copy on this computer can't be read any more: it is fetched again") from e
         self.status.update(taking=True, say="starting the hub here")
         frm = (self.who or {}).get("name")
         try:
@@ -226,7 +236,7 @@ class Waiter:
             shutil.copyfile(self.dir / "standby.db", self.dir / "sent.db")      # all this computer has is on GitHub already
             copies.put_db(new)
         (self.dir / "sent.json").unlink(missing_ok=True)        # its first copy goes out whole
-        role.save(n=n, holding=True, checked=False, taking=False, forced=forced, here=False, alive=time.time(), seen=seen, tickets=tickets, lost_keys=lost,
+        role.save(n=n, holding=True, checked=False, taking=False, forced=time.time() if forced else 0, here=0, alive=time.time(), seen=seen, tickets=tickets, lost_keys=lost,
                   **{"from": frm, "took": datetime.now(UTC).isoformat(timespec="seconds"), "made": (self.have or {}).get("made")})
         log.warning("the hub starts here now, taken over from %s%s", frm or "the other computer", " without asking GitHub" if forced else "")
         return True
@@ -243,7 +253,7 @@ class Waiter:
             me = role.load()
             # it had the hub when it stopped: a restart without internet. By itself only while the other one can't have started
             # yet; after that it is his to say (BUG-201)
-            if me.get("holding") and not me.get("checked") and not me.get("taking") and (me.get("forced") or time.monotonic() - self.born >= NET_S and role.sure(me)):
+            if me.get("holding") and not me.get("checked") and not me.get("taking") and (role.word(me) or time.monotonic() - self.born >= NET_S and role.sure(me)):
                 return True
             if self.anyway.is_set():
                 self.anyway.clear()

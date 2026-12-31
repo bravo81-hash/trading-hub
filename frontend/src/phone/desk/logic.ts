@@ -44,7 +44,7 @@ export function needs(d: J, list: Todo[], alertsMet: number): Group[] {
   }
   for (const c of arr(d?.decision?.cards)) if (PASS.has(String(c.state)))
     fresh.push({ id: String(c.id), kind: "card", ...cardName(c), why: [c.size, first(c.why)].filter(Boolean).join(", "), tag: { tone: "b", text: "Open" }, ref: c });
-  if (alertsMet) look.unshift({ id: "alerts", kind: "alerts", name: alertsMet > 1 ? `${alertsMet} of your alerts` : "One of your alerts", rest: "", why: "Came true, as the hub saw it", tag: { tone: "a", text: "Look" } });
+  if (alertsMet) act.unshift({ id: "alerts", kind: "alerts", name: alertsMet > 1 ? `${alertsMet} of your alerts` : "One of your alerts", rest: "", why: "Came true, as the hub saw it", tag: { tone: "a", text: "Alert" } });
   const soon = arr(d?.risk?.expiring).length;
   if (soon) look.push({ id: "expiring", kind: "expiring", name: `${soon} option${soon > 1 ? "s" : ""}`, rest: `expire${soon > 1 ? "" : "s"} within 7 days`, why: arr(d.risk.expiring).slice(0, 3).map((x) => `${x.underlying} ${x.strike}${x.right}`).join(", "), tag: { tone: "a", text: "Look" } });
   return [{ id: "due", title: "Close, roll or decide", rows: act }, { id: "new", title: "New trades that pass", rows: fresh }, { id: "look", title: "Only a look", rows: look }].filter((g) => g.rows.length);

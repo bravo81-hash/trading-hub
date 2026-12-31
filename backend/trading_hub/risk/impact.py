@@ -17,7 +17,7 @@ from trading_hub.core import smsf
 
 from . import budget, exposure, stress
 from .limits import navs_usd, uncapped, worst
-from .model import AM_ROOTS, MULT, ok
+from .model import AM_ROOTS, MULT, ok, prep
 
 EST = "estimate: TWS's preview has the real one"
 
@@ -70,6 +70,34 @@ def of_waiting(orders: list[tuple[list[dict], float]], acct: str, underlying: st
         usd, _how, shares = _order([{**x, "strike": float(x["strike"]), "qty": x["left"] if x["qty"] > 0 else -x["left"]} for x in legs], -cost, acct, underlying, spot, free - used)
         total, used, known = total + (usd or 0.0), used + shares, known and usd is not None
     return total if known else None, used
+
+
+def _tied(legs: list[dict], acct: str, underlying: str, spot: float, shares: float) -> tuple[float | None, str]:
+    """(US$, how) held back for these legs at their prices now, the same contract netted. `mid`: US$ a share."""
+    net: dict = {}
+    for x in legs:
+        k = (x["exp_at"], x["strike"], x["right"])
+        net[k] = {**x, "qty": net[k]["qty"] + x["qty"]} if k in net else dict(x)
+    left = [x for x in net.values() if abs(x["qty"]) > 1e-9]
+    if not left:
+        return 0.0, "nothing is left"
+    usd, how, _used = _order(left, -sum(x["qty"] * MULT * x["mid"] for x in left), acct, underlying, spot, shares)
+    return usd, how
+
+
+def change_of(raw: dict | None, ticket: dict | None, lots: float, shares: float, now: datetime) -> tuple[float | None, str | None]:
+    """(US$ of margin a close or a roll adds, below zero when it frees some; why not known). The held trade `raw` with and without the ticket's legs
+    (badday.of_ticket, `lots` times), by the estimate of `margin_of`, so a new trade and its close cancel out. `shares`: what he holds of the ticker."""
+    if raw is None:
+        return None, "its trade isn't in the hub's book"
+    if ticket is None:
+        return None, "a leg has no price"
+    t = prep(stress.as_held(raw), now)
+    if not ok(t.get("spot")) or any(not ok(x["mid"]) for x in t["legs"]):
+        return None, "a leg you hold has no price"
+    more = [{**x, "qty": x["qty"] * lots, "mid": x["open_price"]} for o in ticket.get("orders") or [ticket] for x in o["legs"]]
+    (was, how), (then, how2) = (_tied(x, t["account"], t["underlying"], t["spot"], shares) for x in (t["legs"], [*t["legs"], *more]))
+    return (None, how if was is None else how2) if was is None or then is None else (then - was, None)
 
 
 def build(data: dict, now: datetime, links: dict, ticket: dict | None, acct: str, margin: dict, waiting: list[tuple[int, float | None]], unit: dict | None = None) -> dict:

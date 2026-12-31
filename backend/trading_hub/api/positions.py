@@ -141,7 +141,8 @@ def _saved_imports(st) -> dict:
     me, k = role.load() if role.on() else None, keeper.current
     return {"on": me["name"] if me else None, "also": ((k and k.other) or {}).get("name") if me and not me.get("peer") else None,      # only the PC can fetch them
             "folder": shown or None, "keep_days": import_store.KEEP_DAYS,
-            "error": st.extras.get("one_import_error"), "files": import_store.listing(folder)}
+            "error": st.extras.get("one_import_error"), "files": import_store.listing(folder),
+            "read": bool(folder) and os.path.isdir(folder)}
 
 
 @router.get("/saved")

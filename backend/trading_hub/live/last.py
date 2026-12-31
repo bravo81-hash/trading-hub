@@ -12,9 +12,12 @@ from trading_hub.core import clock
 SYMS = ("SPX", "RUT", "VIX")
 
 
-def _day(at: datetime) -> tuple[datetime, bool]:
-    """(the market moment a reading shows, whether that is a session's close): out of hours a price is the last session's."""
+def _day(at: datetime, sym: str) -> tuple[datetime, bool]:
+    """(the market moment a reading shows, whether that is a session's close): out of hours a price is the last session's. Not so the VIX before the
+    open: Cboe works it out from 3:15 AM New York, so that one keeps its own time (BUG-227)."""
     t = clock.now_et(at)
+    if sym == "VIX" and nyse.is_trading_day(t.date()) and "03:15" <= f"{t:%H:%M}" < "09:30":
+        return t, False
     return (t, False) if nyse.is_rth(t) else (nyse.session_close(nyse.last_completed_session(t)), True)
 
 
@@ -52,7 +55,7 @@ def newest(sym: str, series, quotes: dict, blob: dict | None, data: dict | None,
     for px, at, src in readings(sym, series, quotes, blob, data):
         if clock.now_et(at) > now:       # a time ahead of the clock is no time
             continue
-        moment, shut = _day(at)
+        moment, shut = _day(at, sym)
         if best is None or moment > best[1]:
             best = (px, moment, shut, src)
     if best is None:

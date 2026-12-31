@@ -10,6 +10,7 @@ from datetime import datetime, timedelta
 
 from . import volmove
 from .model import DAY, YEAR_S, follow as follow_, greeks, ok, pnl_at, prep, shift_by_expiry, shifted, spread, value
+from .stress import beta_for
 
 N_POINTS = 81  # from: od web/risk.js:530
 IN_VIEW, OUTSIDE = 141, 18          # points of a graph he can zoom: inside its opening view, and on each side of it
@@ -178,7 +179,8 @@ def mixed(trades: list[dict], now: datetime, days: float = 0, dv: float = 0.0, b
     if not T:
         return {"status": "missing", "why": "none of these trades has a price", "left_out": left, "parts": []}
     known, xs, end = betas or {}, xs_pct(rng, 81), min(t["first_exp"] for t in T)
-    beta = lambda t: 1.0 if t["underlying"] in ("SPX", "SPY", "XSP") else known.get(t["underlying"], t["beta"])  # noqa: E731
+    set_ = lambda t: beta_for(t["underlying"], known)  # noqa: E731   the one rule of the hub (BUG-223: SH went up with the market here)
+    beta = lambda t: known.get("RUT", t["beta"]) if t["underlying"] == "RUT" else b if (b := set_(t)) is not None else t["beta"]  # noqa: E731
     U = [{**t, "legs": shifted(follow_(t["legs"], t["underlying"], t["spot"]) if follow and t["underlying"] in volmove.MEASURED else t["legs"], dv, now)} for t in T]  # noqa: N806
     ys = lambda t, at: [round(pnl_at(t, max(t["spot"] * (1 + x * beta(t)), 0.01), at), 2) for x in xs]  # noqa: E731
     total = lambda at: [round(sum(v), 2) for v in zip(*(ys(t, at) for t in U))]  # noqa: E731
@@ -193,7 +195,7 @@ def mixed(trades: list[dict], now: datetime, days: float = 0, dv: float = 0.0, b
     return {"status": "ok", "model": True, "xs": [round(x, 6) for x in xs], "first_exp": end.isoformat(), "days_left": round(left_days, 1),
             "steps": [{"label": "Expiry" if d is None else f"T+{d}", "days": round(left_days, 1) if d is None else d, "ys": total(end if d is None else min(now + timedelta(days=d), end))} for d in marks],
             "dated": total(min(now + timedelta(days=days), end)), "pnl_now": add("pnl_now"), "delta_1pct": add("delta_1pct"), "theta": add("theta"), "wvega": add("wvega"),
-            "parts": parts, "left_out": left, "guessed": sorted({t["underlying"] for t in T if t["underlying"] not in known and t["underlying"] not in ("SPX", "SPY", "XSP", "RUT")})}
+            "parts": parts, "left_out": left, "guessed": sorted({t["underlying"] for t in T if set_(t) is None})}
 
 
 def _one(T: list[dict], key: str) -> dict:  # noqa: N803

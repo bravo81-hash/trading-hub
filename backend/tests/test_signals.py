@@ -452,7 +452,7 @@ def test_the_real_board_is_logged_with_two_sided_quotes():
 def _ideas(**card):
     c = {"key": "bull_call", "name": "Bull call spread", "legs": SPREAD, "max_loss": 1.2, "max_profit": 8.8, "liquidity": "PASS", "ok": True, "spot": 100.0,
          "nat": {"max_loss": 160.0}, **card}
-    return {"at_iso": T0.isoformat(), "account": "MGN", "rows": [{"cs": {"ticker": "XYZ", "state": "Pullback", "support": 95.0}, "chain": {"fetched_at": T0.isoformat()}, "top": [c]}]}
+    return {"at_iso": T0.isoformat(), "account": "MGN", "rows": [{"cs": {"ticker": "XYZ", "state": "Pullback", "support": 95.0, "date": "2026-12-14"}, "chain": {"fetched_at": T0.isoformat()}, "top": [c]}]}
 
 
 def test_a_stock_idea_on_an_old_chart_is_logged_as_a_watch_and_not_followed(d):

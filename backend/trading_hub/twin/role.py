@@ -19,6 +19,7 @@ from pathlib import Path
 from trading_hub import config
 
 SILENT_S, BLIND_S = 180.0, 1800.0     # how long the hub is silent before the other computer takes it: see `patience`
+WORD_S = 7200.0      # how long "the other one is off" counts (heuristic: his last hour and some room): then he is asked again
 ALIVE_S = 120.0      # shorter than the silence the other computer waits for (SILENT_S)
 _LOCK = threading.RLock()
 
@@ -96,14 +97,21 @@ def sure(d: dict, now: float | None = None) -> bool:
     return 0 <= (now or time.time()) - float(d.get("seen") or 0) <= lease(d)
 
 
+def word(d: dict, now: float | None = None) -> bool:
+    """He said that the other computer is off (`here` on the Stage page, `forced` on the waiting page, each the time of his press), and not long ago
+    (BUG-221: it had no end, so what was true one evening still sent orders weeks later). A note of before 31 Dec 2026 says only "true": that is over."""
+    now = now or time.time()
+    return any(0 <= now - float(d.get(k) or 0) <= WORD_S for k in ("here", "forced"))
+
+
 def may_send(now: float | None = None) -> bool:
     """A new order may go to TWS from here: this computer has the hub, and the other one can't have started it meanwhile, or he
-    said that it is off (`here` on the Stage page, `forced` on the waiting page). Both end when GitHub answers again."""
+    said that it is off (`word`), which ends when GitHub answers again and after two hours."""
     try:
         d = load()
     except (OSError, ValueError):
         return False
-    return d is None or bool(d.get("holding")) and bool(d.get("here") or d.get("forced") or sure(d, now))
+    return d is None or bool(d.get("holding")) and (word(d, now) or sure(d, now))
 
 
 def on() -> bool:

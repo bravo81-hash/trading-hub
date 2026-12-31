@@ -20,7 +20,7 @@ export function OrderBox({ s, combos, sizes }: { s: S; combos: Combo[]; /** He m
   const lim = s.limits.map((l, i) => (combos[i] ? parseLimit(s.sent[i]) : null)), old = s.check?.prices, held = s.lots;
   return (
     <div className="dk-box">
-      <div className="h"><b>{cashWords(lim, held)}</b>
+      <div className="h"><b>{cashWords(lim, held)}</b><span className="acct" title="The account this order is for">{s.account}</span>
         {sizes && <span className="lots"><button onClick={() => s.setLots(Math.max(1, held - 1))} disabled={held <= 1} aria-label="One lot less">−</button>{held} {s.unit === "Lots" ? (held > 1 ? "lots" : "lot") : s.unit.toLowerCase()}<button onClick={() => s.setLots(Math.min(s.most, held + 1))} disabled={held >= s.most} aria-label="One lot more">+</button></span>}</div>
       {combos.map((c, i) => { const one = new Set(c.legs.map((l) => l.expiry)).size === 1; return <div key={`${i}${c.name}`} className="l">
         <label title="Per share: + is a debit you pay, − is a credit you get. It starts at the middle of bid and ask.">{combos.length > 1 ? c.name : "limit"} <input className="num" value={s.limits[i]} onChange={(e) => s.setLimit(i, e.target.value)} placeholder={s.one ? "price" : "+ pay / − get"} aria-label={`Limit ${c.name}`} />{one && <em>{shortDay(c.legs[0].expiry)}</em>}</label>
@@ -77,7 +77,7 @@ export function Send({ s, symbol, against, demo, onBusy, onSent, main = "Put it 
       {old && <button className="go" onClick={refresh!}>Refresh these prices</button>}
       <div className="row">
         <input ref={box} className="input num" value={typed} placeholder={symbol} aria-label={`Type ${symbol} to confirm`} onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void press(); if (e.key === "Escape") e.currentTarget.blur(); }} />
-        <button className={right && !why ? "go grn" : "go"} disabled={!right || !!why || busy} onClick={press} title={why ?? undefined}>{busy ? "Sending…" : right ? main : `Type ${symbol} to confirm`}</button>
+        <button className={right && !why ? "go grn" : "go"} disabled={!right || !!why || busy} onClick={press} title={why ?? undefined}>{busy ? "Sending…" : right ? `${main}, ${s.account}` : `Type ${symbol} to confirm`}</button>
       </div>
       {err ? <p className="dn">{err}</p> : why && s.check ? <p className={right ? "wa" : "muted"}>{why}</p> : <p className="muted">Check the legs, the lots and the limit first.</p>}
     </div>

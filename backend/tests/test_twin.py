@@ -697,3 +697,91 @@ def test_the_hub_may_open_more_than_256_files():
     code = ("import resource as r; h = r.getrlimit(r.RLIMIT_NOFILE)[1]; r.setrlimit(r.RLIMIT_NOFILE, (256, h));"
             "from trading_hub.twin import serve; n = serve.more_files(); assert n == r.getrlimit(r.RLIMIT_NOFILE)[0]; assert n > 256 or n == h; assert serve.more_files() == n")
     subprocess.run([sys.executable, "-c", code], check=True, timeout=60)
+
+
+def test_his_word_runs_out(two):
+    """BUG-221: "the other one is off" had no end. What was true one evening still sent orders weeks later."""
+    k = two.keeper("mac")
+    two.step(k, "mac")
+    for key in ("here", "forced"):
+        ages(4000, here=0, forced=0)
+        assert not role.may_send()
+        role.save(**{key: time.time() - role.WORD_S + 60})
+        assert role.may_send()
+        role.save(**{key: time.time() - role.WORD_S - 1})
+        assert not role.may_send()
+        role.save(**{key: True})                    # as it was written before 31 Dec 2026
+        assert not role.may_send()
+    role.save(forced=0, here=time.time())
+    who, sha = k.store.owner()
+    k.store.set_owner({"id": "pc", "name": "PC", "n": who["n"] + 1}, sha)
+    k.beat()                                        # GitHub names the other one: his word is over at once
+    assert not role.load()["here"] and not role.may_send()
+
+
+def forced_pc(two):
+    """The PC started without GitHub on his word, and went off before GitHub ever answered."""
+    k, w = two.keeper("mac"), two.waiter("pc")
+    two.step(k, "mac")
+    two.step(w, "pc")
+    two.hub.down = True
+    w.anyway.set()
+    assert two.step(w, "pc") and role.word(role.load())
+    two.hub.down = False
+    old = time.time() - 14 * 86_400
+    role.save(forced=old, alive=old)
+    return k
+
+
+def test_a_word_of_weeks_ago_does_not_take_the_hub_back(two):
+    k = forced_pc(two)
+    two.step(k, "mac")                              # the Mac has run the hub all along
+    w = two.waiter("pc")
+    assert not two.step(w, "pc", 20) and not role.holding() and not role.load()["forced"]
+    assert two.step(k, "mac") == "keep"
+
+
+def test_a_word_of_weeks_ago_still_counts_when_nobody_else_ran_the_hub(two, monkeypatch):
+    """The other one was off the whole time: what is here is the newest there is."""
+    forced_pc(two)
+    two.hub.t += 14 * 86_400
+    monkeypatch.setattr(two.hub, "t", two.hub.t)
+    w = two.waiter("pc")
+    assert two.step(w, "pc") and role.holding()
+    kp = two.keeper("pc")
+    assert two.step(kp, "pc") == "keep" and not role.load()["forced"] and kp.store.owner()[0]["id"] == "pc"
+
+
+def test_offline_an_old_word_starts_nothing(two):
+    forced_pc(two)
+    two.hub.down = True
+    w = two.waiter("pc")
+    w.born -= 3600
+    assert not two.step(w, "pc")
+
+
+def test_a_running_hub_gives_way_when_the_other_one_is_on_after_all(two):
+    k = forced_pc(two)
+    two.step(k, "mac")
+    kp = two.keeper("pc")
+    role.save(alive=time.time())
+    assert two.step(kp, "pc") == "keep" and not role.may_send()          # the same number: asked once more
+    assert two.step(kp, "pc") == "lost" and not role.holding() and not role.load()["forced"]
+
+
+def test_a_copy_that_went_bad_here_is_found_before_the_hub_is_taken(two):
+    """BUG-225: GitHub named this computer first, and only then was the copy looked at."""
+    k, w = two.keeper("mac"), two.waiter("pc")
+    two.step(k, "mac")
+    two.step(w, "pc")
+    (w.dir / "standby.extras").write_bytes(b"rot")
+    for _ in range(3):
+        two.step(w, "pc", 200)
+    assert w.store.owner()[0]["id"] == "mac" or role.holding()
+    seen = []
+    real = w.store.set_owner
+    w.store.set_owner = lambda *a: (seen.append((w.dir / "standby.extras").read_bytes() != b"rot"), real(*a))[1]
+    for _ in range(3):
+        if not role.holding():
+            two.step(w, "pc", 200)
+    assert role.holding() and all(seen)

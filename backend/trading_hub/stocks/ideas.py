@@ -51,9 +51,9 @@ def chart_old(r: dict) -> str | None:
     newest candle (built_freshness), so one stock whose bars stopped a week ago hid behind the others."""
     to = chart_to(r)
     if not to:
-        return None
+        return "the day its chart stops isn't known" if _read_day(r) and not (r.get("cs") or {}).get("date") else None
     d = date.fromisoformat(to)
-    n = nyse.trading_days_between(d, clock.latest_bar_date(datetime.fromisoformat(r["chain"]["fetched_at"]))[0])
+    n = nyse.trading_days_between(d, _read_day(r))
     return f"its chart stops at {d.day} {d:%b}, {n} session{'' if n == 1 else 's'} before its option prices: the setup may be gone"
 
 
@@ -91,10 +91,18 @@ def price_kind(scan_box: dict | None, st_out: dict, r: dict, now: datetime | Non
     return D.bar_kind(cs["date"], at, now)
 
 
+def _read_day(r: dict) -> date | None:
+    """The session the options were read in; None without a time that can be read."""
+    try:
+        return clock.latest_bar_date(datetime.fromisoformat((r.get("chain") or {}).get("fetched_at")))[0]
+    except (TypeError, ValueError):
+        return None
+
+
 def chart_to(r: dict) -> str | None:
     """The chart's last day when it is before the day the options were read, else None."""
-    day, at = str((r.get("cs") or {}).get("date") or "")[:10], (r.get("chain") or {}).get("fetched_at")
-    return day if day and at and day < clock.latest_bar_date(datetime.fromisoformat(at))[0].isoformat() else None
+    day, read = str((r.get("cs") or {}).get("date") or "")[:10], _read_day(r)
+    return day if day and read and day < read.isoformat() else None
 
 
 def spot_of(r: dict) -> dict:

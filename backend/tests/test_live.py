@@ -520,6 +520,18 @@ def test_a_vix_that_is_yesterdays_does_not_pass_for_todays():
     assert newest("VIX", days, {}, {"ts": ts, "vol": {"VIX": 16.5}, "vol_kind": {"VIX": "live"}}, None, et(30, 17))["px"] == 16.5
 
 
+def test_a_vix_read_before_the_open_keeps_its_time():
+    """BUG-227: Cboe works the VIX out from 3:15 AM, so a reading of 8 AM is not last night's close."""
+    import pandas as pd
+
+    from trading_hub.live.last import newest
+    days, read = pd.Series([15.0, 16.0], index=["2026-12-29", "2026-12-30"]), {"VIX": {"px": 19.0, "chg_pct": None, "at": et(31, 8)}}
+    x = newest("VIX", days, read, None, None, et(31, 8, 5))
+    assert x["px"] == 19.0 and x["close"] is None and round(x["chg_pct"], 2) == 18.75
+    assert newest("VIX", days, {"VIX": {**read["VIX"], "at": et(31, 2)}}, None, None, et(31, 2, 5))["source"] == "daily close"
+    assert newest("SPX", days, {"SPX": read["VIX"]}, None, None, et(31, 8, 5))["close"] == "2026-12-30"        # the S&P itself is not worked out then
+
+
 def test_the_page_gets_the_last_prices_also_when_nothing_streams(page):
     d = page.web.get("/api/live").json()
     assert not d["on"] and set(d["last"]) == {"SPX", "RUT", "VIX"} and d["last"]["VIX"] is None       # nothing read yet: missing, not nought

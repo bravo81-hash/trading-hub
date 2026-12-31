@@ -443,7 +443,7 @@ async def tws_recent_daily(ib, ticker: str, classes=None, timeout: float = 15.0,
     bars = await asyncio.wait_for(ib.reqHistoricalDataAsync(q[0], endDateTime="", durationStr=f"{days} D", barSizeSetting="1 day",
                                                              whatToShow=what, useRTH=True, formatDate=1), timeout)
     return [{"date": str(pd.Timestamp(b.date).date()), "open": float(b.open), "high": float(b.high), "low": float(b.low), "close": float(b.close),
-             "volume": float(b.volume) if b.volume is not None and float(b.volume) >= 0 else None} for b in bars or []]
+             "volume": float(b.volume) if b.volume is not None and float(b.volume) >= 0 else None} for b in bars or [] if None not in (b.open, b.high, b.low, b.close)]
 
 
 async def tws_latest_daily(ib, ticker: str, classes=None, timeout: float = 15.0) -> dict | None:
