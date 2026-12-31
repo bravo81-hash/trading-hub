@@ -72,6 +72,7 @@ export function Computers() {
           <Box name={d.name} hub tone="g" word="runs the hub" rows={[["Copy sent", sent ? timeET(sent, true) : null, d.error ?? "the first copy is on its way"], ["Here since", d.took ? timeET(d.took, true) : "the two were linked"], ["Came from", d.from ?? "nowhere, it started here"]]} />
           <div className={`twin-line ${d.warn || d.error ? "bad" : o?.on ? "ok" : ""}`} aria-hidden="true"><span>{d.error ? "copy not sent" : !o ? "no copy there yet" : o.on ? "copy" : "copy waits on GitHub"}</span></div>
           <Box name={o?.name ?? "The other computer"} tone={st.tone} word={st.word} rows={[["Seen", o ? ago(o.seen_s) : null, "run the join command there (docs/MAC.md)"], ["Has the copy of", o?.have ? timeET(o.have, true) : null, "no copy yet"],
+            ["Has the stock scan of", o?.ideas ? `${timeET(iso(o.ideas)!, true)}${o.ideas_behind ? ", a newer one is on its way" : ""}` : null, o?.ideas_behind ? "on its way" : "no scan has gone there yet"],
             ["Version", o ? (o.same_version ? "the same as here" : "another one, it follows by itself") : null, "not linked yet"]]} />
         </div>
         {o?.problem && <p className="note">{The(o.name)} says: {o.problem}</p>}
@@ -85,7 +86,7 @@ export function Computers() {
         </Panel>
         <Panel title="After a move" right={<button className="btn" disabled={busy} onClick={() => run("/api/twin/send", undefined, "Sent.")}>Send a copy now</button>}>
           <ul className="note twin-list"><li>TWS removes orders that were staged but not transmitted. A ticket that was on its way is marked failed: look in TWS before you send it again.</li>
-            <li>The ideas scan has to run once, because its files are too big for the copy.</li></ul>
+            <li>The last stock scan goes along when it is there already (see above). If not, Find ideas has to run once.</li></ul>
         </Panel>
       </div>
     </>

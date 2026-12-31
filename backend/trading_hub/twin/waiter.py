@@ -109,6 +109,13 @@ class Waiter:
             self.ideas_after = time.monotonic() + IDEAS_RETRY_S
             log.warning("the stock scan was not fetched: %s", link.why(e))
 
+    def _ideas_here(self) -> float | None:
+        """The time of the scan that is kept here, for the page on the other computer."""
+        try:
+            return json.loads((self.dir / "standby.ideas.json").read_text(encoding="utf-8"))["at"]
+        except (OSError, ValueError, KeyError):
+            return None
+
     def _put_ideas(self) -> None:
         """Into its place, when it is newer than the scan this computer made itself."""
         try:
@@ -188,7 +195,7 @@ class Waiter:
         """This computer's own note: that it is on, and which copy it has. The hub shows it."""
         me, t = role.load(), time.monotonic()
         have = {k: self.have[k] for k in ("n", "seq", "made")} if self.have else None
-        note = {"name": me["name"], "role": "waiting", "have": have, "commit": link.running(), "left": me.get("left"), "problem": self.status["problem"]}
+        note = {"name": me["name"], "role": "waiting", "have": have, "commit": link.running(), "left": me.get("left"), "problem": self.status["problem"], "ideas": self._ideas_here()}
         mine = self.who and self.who["id"] == me["id"]
         if t - self.told < TELL_S and note == getattr(self, "_said", None) or mine:
             return      # while the hub counts as this computer's, its note still names the newest copy

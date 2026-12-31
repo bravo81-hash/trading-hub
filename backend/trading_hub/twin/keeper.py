@@ -38,7 +38,7 @@ class Keeper:
         self.store, self.stop, self.sleep = store, stop, sleep
         self.beating = False          # "I'm here" has a thread of its own: a large copy on a slow line may take minutes
         self.odd: tuple | None = None
-        self.carrying = False         # the scan (20 MB) has a thread of its own too
+        self.carrying = False         # the scan (about 50 MB) has a thread of its own too
         self.carry: str | None = None      # its file on GitHub until the note names it
         self.says = threading.Lock()
         self.half: bool | None = None      # a copy was begun and hasn't gone out. None: this program doesn't know yet (BUG-232)
@@ -353,6 +353,7 @@ class Keeper:
         return {"on": True, "after": round(role.patience(None if me.get("peer") else "x") / 60) + 1, "name": me.get("name"), "n": me.get("n"), "closing": self.closing, "sent": self.status["sent"], "error": self.status["error"], "bytes": self.status["bytes"],
                 "from": me.get("from"), "took": me.get("took"), "tickets": me.get("tickets"), "lost_keys": me.get("lost_keys"),
                 "other": {"name": o["name"], "seen_s": ago, "on": ago is not None and ago < 600, "have": have.get("made"), "behind": behind, "problem": o.get("problem"),
+                          "ideas": o.get("ideas"), "ideas_behind": bool(at := ((self.copy or {}).get("ideas") or {}).get("at")) and o.get("ideas") != at,
                           "same_version": o.get("commit") == link.running()} if o.get("name") else None,
                 "left": left, "sending": role.may_send(),
                 "warn": "The other computer isn't getting your latest data" + (f" ({self.status['error']})" if self.status["error"] else "") if late > LATE_S else None}

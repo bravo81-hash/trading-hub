@@ -1,7 +1,7 @@
 """The last stock scan, small enough to go along to the other computer (N22, 31 Dec 2026).
 
 On disk the scan is about 500 MB, nearly all of it worked out from the daily bars. This keeps the bars, the picks and the option structures (about
-20 MB for 500 names) and works the rest out again there, with the same code, settings and volume scale, so the numbers are the same. The bars also go
+53 MB for 500 names, seen 1 Jan 2027) and works the rest out again there, with the same code, settings and volume scale, so the numbers are the same. The bars also go
 into the other computer's price files, and with them the ones downloaded for the fund pages, so nothing there has to be fetched again.
 
 The file is a pickle: it is only ever read after it came encrypted with the key that his two computers hold (twin/store.py)."""
