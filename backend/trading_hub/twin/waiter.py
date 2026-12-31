@@ -108,7 +108,7 @@ class Waiter:
         me = role.load()
         if me.get("holding") and not me.get("checked"):      # it had the hub when it stopped. Still so?
             who, _ = self.store.owner()
-            if who is None or who["id"] == me["id"] or me.get("forced") and (role.word(me) or not link.has_run(self.store, who, time.time() - float(me.get("alive") or 0) - 60)):
+            if who is None or who["id"] == me["id"] or me.get("forced") and (role.may_claim(me) or not link.has_run(self.store, who, max(role.SILENT_S, time.time() - float(me.get("alive") or 0) - 60))):      # never less than its silence: right after a restart it would ask about no time at all (BUG-228)
                 role.save(alive=time.time(), **({"n": who["n"]} if who and who["id"] == me["id"] else {}))
                 return True
             role.save(holding=False, forced=0)      # an old word, and the other one has had the hub since: its data is the newest (BUG-221)
@@ -173,6 +173,19 @@ class Waiter:
             self.asked = time.monotonic()
         self.wake.set()
 
+    def _whole(self) -> None:
+        """The copy kept here is still the one that came in, and every part of it can be put in place. A file that went bad on this disk is fetched again."""
+        try:
+            if copies.sha((self.dir / "standby.db").read_bytes()) != self.have["sha"]:
+                raise ValueError("the database isn't the one that came in")
+            copies.check(self.dir / "standby.db")
+            copies.check_extras((self.dir / "standby.extras").read_bytes())
+        except (ValueError, OSError, sqlite3.Error) as e:
+            (self.dir / "standby.json").unlink(missing_ok=True)
+            self.have = None
+            self.anyway.clear()
+            raise ValueError("the copy on this computer can't be read any more: it is fetched again when GitHub answers") from e
+
     def take(self) -> bool:
         me = role.load()
         mine = self.who and self.who["id"] == me["id"]
@@ -183,14 +196,7 @@ class Waiter:
             self.anyway.clear()
             return False
         if not own:
-            try:      # before GitHub names this computer, not after: a file that went bad on this disk is fetched again
-                copies.check(self.dir / "standby.db")
-                copies.check_extras((self.dir / "standby.extras").read_bytes())
-            except (ValueError, OSError, sqlite3.Error) as e:
-                (self.dir / "standby.json").unlink(missing_ok=True)
-                self.have = None
-                self.anyway.clear()
-                raise ValueError("the copy on this computer can't be read any more: it is fetched again") from e
+            self._whole()      # before GitHub names this computer, not after
         self.status.update(taking=True, say="starting the hub here")
         frm = (self.who or {}).get("name")
         try:
@@ -221,6 +227,7 @@ class Waiter:
             raise ValueError("There is no copy on this computer to start from")
         own = not me.get("taking") and (self.have is None or (me.get("n") or 0) >= self.have["n"])
         if not own:
+            self._whole()
             self.tidy()      # what this computer never sent is kept before the copy takes its place
         return self._start(me.get("n") or (self.have or {}).get("n") or 0, None, own, forced=True)
 

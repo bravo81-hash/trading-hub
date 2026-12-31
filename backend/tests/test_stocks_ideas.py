@@ -66,4 +66,9 @@ def test_a_chart_without_a_day_does_not_pass_and_an_odd_time_breaks_nothing():
     assert ideas.verdict({"cs": {"date": "2026-12-30"}, "chain": at}, card)[0] == "Take"
     assert ideas.verdict({"cs": {}, "chain": at}, card) == ("Watch", ["the day its chart stops isn't known"])
     assert ideas.verdict({"cs": {}, "chain": at}, card, demo=True)[0] == "Take"
+    # BUG-231: a day that can't be read, or options read at an unknown time, is not known either
+    for day in ("soon", "2026-13-40", "2026-1-2"):
+        assert ideas.verdict({"cs": {"date": day}, "chain": at}, card) == ("Watch", ["the day its chart stops isn't known"]), day
+    for chain in (None, {}, {"fetched_at": "yesterday"}):
+        assert ideas.verdict({"cs": {"date": "2026-12-30"}, "chain": chain}, card) == ("Watch", ["when its option prices were read isn't known"]), chain
     assert ideas.chart_to({"cs": {"date": "2026-12-01"}, "chain": {"fetched_at": "yesterday"}}) is None

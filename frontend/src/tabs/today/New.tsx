@@ -17,7 +17,7 @@ import { combosFor } from "../index/stage";
 import { ageMin, ageWords, rowWord } from "../../shell/line";
 import { useLine } from "../../shell/useLine";
 import { Foot, useToday, type Q } from "./ctx";
-import { inTws, newAt, openingTicket, ticketAt } from "./list";
+import { entryKey, entryLog, inTws, newAt, openingTicket, ticketAt } from "./list";
 
 const STATE: Record<string, { tone: Tone; label: string }> = {
   pass: { tone: "g", label: "PASS" }, wait: { tone: "a", label: "WAIT" }, fail: { tone: "r", label: "FAIL" }, none: { tone: "n", label: "NONE" }, watch: { tone: "n", label: "WATCH ONLY" } };
@@ -50,11 +50,10 @@ const Wait = ({ q }: { q: Q }) => <div className="td-body" style={{ gridTemplate
 
 /** The overview: every strategy's best structure today, the ones that pass first. */
 export function New({ q, entries }: { q: Q; entries: J[] }) {
-  const { go: open } = useToday();
+  const { go: open } = useToday(), { account } = useHub();
   const d: J = q.data;
   const cards: J[] = useMemo(() => [...(d?.cards ?? [])].sort((a, b) => ORDER[a.state] - ORDER[b.state]), [d]);
   if (!d) return <Wait q={q} />;
-  const logged = Object.fromEntries(entries.map((e: J) => [e.key, e]));
   const v = d.verdict, cols = cards.length > 4 ? 3 : 2;
   return (
     <div className="td-body" style={{ gridTemplateRows: "auto minmax(0, 1fr) auto" }}>
@@ -65,7 +64,7 @@ export function New({ q, entries }: { q: Q; entries: J[] }) {
       </div>
       {d.status !== "ok" ? <div className="panel"><Missing why={d.why} /> {d.why}</div>
         : <div className="new-grid" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${Math.max(2, Math.ceil(cards.length / cols))}, minmax(0, 1fr))` }}>
-          {cards.map((c) => <Card key={c.id} c={c} sel={false} onClick={() => open(newAt(c.id))} logged={c.row ? logged[c.row.id] : undefined} />)}
+          {cards.map((c) => <Card key={c.id} c={c} sel={false} onClick={() => open(newAt(c.id))} logged={c.row ? entryLog(entries, c.row.id, account) : undefined} />)}
         </div>}
       <Foot />
     </div>
@@ -79,7 +78,7 @@ export function Entry({ q, id, entries }: { q: Q; id: string; entries: J[] }) {
   if (!q.data) return <Wait q={q} />;
   const c = ((q.data.cards ?? []) as J[]).find((x) => x.id === id);
   if (!c?.row) return <div className="td-body" style={{ gridTemplateRows: "minmax(0, 1fr) auto" }}><div className="panel"><Missing why={c?.why ?? "no candidate"} /> {c ? `${c.label}: ${c.why}` : "This strategy has no structure today."} <a onClick={() => open("today/new")}>All new trades →</a></div><Foot /></div>;
-  return <Detail key={c.id} c={c} account={account} staging={!!shell?.staging_enabled} logged={entries.find((e) => e.key === c.row.id)} />;
+  return <Detail key={c.id} c={c} account={account} staging={!!shell?.staging_enabled} logged={entryLog(entries, c.row.id, account)} />;
 }
 
 function Card({ c, sel, onClick, logged }: { c: J; sel: boolean; onClick: () => void; logged: J | undefined }) {
@@ -137,7 +136,7 @@ function Detail({ c, account, staging, logged }: { c: J; account: string; stagin
   const tk = one ? openingTicket(tickets, r, one) : null, ticketName = `${r.kind} ${r.sym} ${r.strikes}`;
   const inOrders = logged && logged.status !== "passed" && logged.status !== "dropped";
   const why = !one ? "Pick one account in the top bar" : c.state !== "pass" ? c.why : undefined;
-  const log = (status: "to_place" | "passed" | "dropped") => postJSON("/api/session/log", { kind: "entry", key: r.id, label: `${c.label.includes(r.sym) ? c.label : `${c.label} · ${r.sym}`} ${r.expiry} ${r.strikes}`, status, account: one,
+  const log = (status: "to_place" | "passed" | "dropped") => postJSON("/api/session/log", { kind: "entry", key: entryKey(r.id, one), label: `${c.label.includes(r.sym) ? c.label : `${c.label} · ${r.sym}`} ${r.expiry} ${r.strikes}`, status, account: one,
     data: { text: orderText(r, one ?? "pick an account"), ticket: ticketName, cost: r.cost, max_loss: r.max_loss, pop: r.pop, score: r.score, state: c.state, why: c.why } })
     .then(() => { setMsg(null); changed(); if (status !== "dropped") goNext(); }).catch((e) => setMsg(e.message));
   const send = () => openDrawer({ title: "Send to Stage", sub: `${c.label} · ${one}`, body:

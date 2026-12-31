@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import threading
 from datetime import datetime
 from pathlib import Path
@@ -73,6 +74,8 @@ def loop(over: threading.Event) -> None:
             over.wait(EVERY_S)
         if mine != was:
             try:
-                note.write_text(json.dumps(sorted(mine)), encoding="utf-8")
+                part = note.with_name(note.name + ".part")
+                part.write_text(json.dumps(sorted(mine)), encoding="utf-8")
+                os.replace(part, note)      # whole or not at all
             except OSError as e:
                 log.info("the list of files brought was not saved: %s", type(e).__name__)

@@ -67,6 +67,8 @@ export function inTws(t: J): InTws | null {
 const ordersOf = (t: J): (string | null)[] => (t.status === "staged" ? t.result?.orders ?? [] : []);
 /** Nothing of this ticket will still trade: it no longer stands for the trade, so he can send the rest again. */
 const dead = (t: J) => { const os = ordersOf(t); return os.length > 0 && os.every((o) => o === "cancelled" || o === "dropped" || o === "part_off" || o === "ended"); };
+/** Something of this ticket may be in TWS or in his account: it went out, and not every order of it is known to have come to nothing; one that failed counts until he has dealt with it. */
+const maySit = (t: J, entries: J[]) => { const os = ordersOf(t); return t.status === "failed" ? !t.result?.retried_as && !ticketLogged(t, entries) : LIVE.has(t.status) && !(os.length > 0 && os.every((o) => o === "cancelled" || o === "dropped")); };
 /** TWS has said nothing about an order of this ticket: only he can see whether it is there. */
 export const unseen = (t: J) => ordersOf(t).includes("sent_unseen");
 export const partOff = (t: J) => ordersOf(t).includes("part_off");
@@ -94,6 +96,10 @@ export const openingTicket = (tickets: J[], row: J, account: string): J | null =
 /** Tickets made in this session: yesterday's staged orders are gone from TWS and are not today's work. */
 export const todays = (tickets: J | null, day: string | null): J[] => ((tickets?.tickets ?? []) as J[]).filter((t) => t.status === "new" || t.status === "confirmed" || t.status === "staging" || (day != null && String(t.created).slice(0, 10) === day));
 
+/** What he decided about a new trade, kept per account: the same trade can be noted for MGN and SMSF on one day, and one must not take the other's place (BUG-229). */
+export const entryKey = (id: string, account: string | null) => (account && account !== "All" ? `${id}@${account}` : id);
+export const entryLog = (entries: J[], id: string, account: string): J | undefined =>
+  entries.filter((e) => e.kind === "entry" && String(e.key).split("@")[0] === id && (account === "All" || !e.account || e.account === account)).sort((a, b) => String(b.ts ?? "").localeCompare(String(a.ts ?? "")))[0];
 const logState = (log: J | null | undefined): ItemState => (log && log.status !== "open" ? "done" : "todo");
 const flagsFor = (notes: J[], key: string) => notes.filter((n) => n.kind === "flag" && n.ref === key);
 
@@ -151,12 +157,12 @@ function trades(x: Inputs, tk: J[]): Section {
 
 function fresh(x: Inputs, tk: J[]): Section {
   const items: Item[] = [], d = x.enter;
-  const logs = Object.fromEntries(((x.wrap?.entries ?? []) as J[]).filter((e) => e.kind === "entry").map((e) => [e.key, e]));
+  const logOf = (id: string) => entryLog((x.wrap?.entries ?? []) as J[], id, x.account);
   const cards: J[] = d?.cards ?? [];
   // a card he already put in orders or passed stays, whatever its state is now
-  const mine = cards.filter((c) => c.state === "pass" || (c.row && logs[c.row.id]) || (c.row && openingTicket(tk, c.row, x.account)));
+  const mine = cards.filter((c) => c.state === "pass" || (c.row && logOf(c.row.id)) || (c.row && openingTicket(tk, c.row, x.account)));
   for (const c of mine) {
-    const log = c.row ? logs[c.row.id] : null, t = c.row ? openingTicket(tk, c.row, x.account) : null, passed = log?.status === "passed" || log?.status === "dropped";
+    const log = c.row ? logOf(c.row.id) : null, t = c.row ? openingTicket(tk, c.row, x.account) : null, passed = log?.status === "passed" || log?.status === "dropped";
     items.push({ at: newAt(c.id), label: c.label, state: log || t ? "done" : "todo", why: c.row ? `${c.row.sym} ${c.row.expiry} ${c.row.strikes}${c.size ? ` · ${c.size}` : ""}` : c.why,
       pill: { tone: c.state === "pass" ? "g" : c.state === "wait" ? "a" : "r", text: c.state === "pass" ? "Pass" : c.state === "wait" ? "Wait" : "Fail" },
       right: t ? where(t) : passed ? { tone: "n", text: "not today" } : log ? { tone: "n", text: log.status === "placed" ? "placed" : "in orders" } : c.row && !c.row.stale ? { tone: "g", text: `score ${c.row.score}` } : undefined });
@@ -185,8 +191,9 @@ function finish(x: Inputs, tk: J[]): Section {
         : part ? "Part of it filled and the rest was cancelled: check what you hold now." : "TWS did not confirm every order: look there first.", right: { tone: "n", text: `#${t.id}` } });
   }
   const orders = ((x.wrap?.entries ?? []) as J[]).filter((e) => e.kind === "entry" && e.status === "to_place");
-  const byHand = orders.filter((e) => !tk.some((t) => !t.closing && !t.rolling && onStage(t) && t.account === e.account && t.name === e.data?.ticket));   // sent to Stage after all
-  if (byHand.length) items.push({ at: "today/finish", label: plural(byHand.length, "order") + " to place", state: "todo", why: byHand.map((e) => e.label).join(" · "), pill: { tone: "a", text: "Place" } });
+  // sent to TWS after all: by the tickets of every account, because these orders are of every account too, or he is asked to place one twice (BUG-229)
+  const all = todays(x.tickets, x.wrap?.today ?? null), byHand = orders.filter((e) => !all.some((t) => !t.closing && !t.rolling && t.account === e.account && t.name === e.data?.ticket && maySit(t, said)));
+  if (byHand.length) items.push({ at: "today/finish", label: plural(byHand.length, "order") + " to place", state: "todo", why: byHand.map((e) => (x.account === "All" || e.account !== x.account ? `${e.label}, ${e.account}` : e.label)).join(" · "), pill: { tone: "a", text: "Place" } });
   const waits = tk.filter((t) => t.status === "new").length, staged = tk.filter((t) => t.status === "staged"), going = tk.filter((t) => t.status === "confirmed" || t.status === "staging").length;
   const press = staged.filter((t) => ordersOf(t).some((o) => o === "waiting" || o === "sent_unseen")).length;
   items.push({ at: "today/stage", label: "Stage", state: "info", why: x.staging && x.tickets?.process?.alive === false ? "The staging process has stopped, so nothing can be confirmed. Click the Trading Hub button on your desktop." : x.staging ? "Every ticket and what TWS did with it. You press Transmit in TWS." : "Staging is switched off: copy each order into TWS.",
