@@ -27,7 +27,7 @@ export function HowItWorks({ rows, id }: { rows: Strategy[]; id: string | null }
       <section className="panel st-main">
         <header className="st-head">
           <div><h3>{s.name} <Pill tone={s.tone}>{s.status_label}</Pill> <Wants w={s.wants} /></h3><p>{s.say}</p></div>
-          {s.start && <TryIt key={s.id} s={s} />}
+          <div className="st-acts"><button className="btn" onClick={() => goWith("strategy", "plans", { id: s.id })}>Trade plan in dot points</button>{s.start && <TryIt key={s.id} s={s} />}</div>
         </header>
         <ITabs items={[{ id: "trade", label: "The trade" }, { id: "plan", label: "Its plan" }, { id: "test", label: s.playbook && s.playbook.verdict !== "own" ? "Test and video" : "Test" }]} value={tab} onChange={setTab} />
         {tab === "trade" ? <Trade s={s} /> : tab === "plan" ? <div className="st-plan"><PlanView p={s.example.plan} /></div> : <Test s={s} rows={rows.filter((r) => r.group === s.group)} />}

@@ -229,6 +229,20 @@ def test_breadth_and_strategies_reach_the_phone():
     assert payload.shape({"strategies": {"missing": "x"}})["strategies"] == []
 
 
+def test_trade_plans_reach_the_phone():
+    from fastapi.testclient import TestClient
+
+    from trading_hub.app import app
+    from trading_hub.phone import payload
+    raw = TestClient(app, base_url="http://localhost:8800").get("/api/strategies").json()
+    out = payload.shape({"strategies": raw})
+    plans, drawn = out["trade_plans"], {r["id"]: r for r in out["strategies"]}
+    assert [r["id"] for r in plans["rows"]] == [r["id"] for r in raw["plans"]["rows"]] and len(plans["rows"]) >= 20
+    assert all(r["sketch"] or r["shape"] or r["id"] in drawn for r in plans["rows"])      # each one has something to draw on the phone
+    assert len(json.dumps(plans)) < 45_000
+    assert not payload.shape({"strategies": {"missing": "x"}})["trade_plans"]["rows"]
+
+
 def test_the_wall_reaches_the_phone():
     from trading_hub.phone import payload
     n = 260

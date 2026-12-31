@@ -158,3 +158,4 @@ Update the row when he decides; don't add a second one.
 | When TWS was logged out all night, the reading starts when he logs in, prices first and the stock scan last; nothing new starts in the last half hour | 31 Dec 2026 | Pending | The scan starts no later than 45 minutes before the close |
 | FLY and held-stock quotes are read again for half an hour after that time while he has not logged in on another computer | 31 Dec 2026 | Pending | FLY quotes count as current for 30 minutes only |
 | One phone alert when something is not ready, inside his alert hours | 31 Dec 2026 | Pending | Only when phone alerts are on |
+| Trade plans show every strategy the hub offers, also the watched (F49) and paused (calendars) ones with a note; which cards he knows is kept per device | 31 Dec 2026 | Pending | The point wording is Claude's, the numbers are the hub's own rules |

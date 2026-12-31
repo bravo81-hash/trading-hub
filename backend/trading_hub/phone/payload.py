@@ -522,8 +522,14 @@ def _strategies(raw):
         out.append({**pick(r, "id", "group", "name", "say", "wants", "status_label", "tone", "good", "bad", "wrong", "fix"), "edge": pick(r.get("edge"), "value", "lo", "hi", "label", "how"),
                     "xs": [rnd(levels[i]) for i in keep], "ys": [rnd(at_expiry[i]) for i in keep], "on": ex.get("ticker"),
                     "legs": [pick(x, "qty", "strike", "right", "dte") for x in ex.get("legs") or []], **pick(f, "dte", "max_loss", "max_gain", "estimated"),
-                    "exits": [x.get("title") for x in p.get("exits") or []]})
+                    "exits": [x.get("title") for x in p.get("exits") or []], "spot": p.get("spot")})
     return out
+
+
+def _trade_plans(raw):
+    """Every trade plan in dot points, and the flashcards made from them (strategies/plans.py). Text of the hub's own, nothing of his."""
+    x = ok(raw, "strategies").get("plans") or {}
+    return {"groups": x.get("groups") or [], "rows": [{k: v for k, v in r.items() if k != "open"} for r in x.get("rows") or []]}
 
 
 def _leaders(raw):
@@ -681,7 +687,7 @@ def _greeks(raw):
 SECTIONS = {"greeks": _greeks, "together": _together, "own_alerts": _own_alerts, "outcomes": _outcomes, "hedges": _hedges, "closing": _closing, "log": _log, "stress": _stress, "exposure": _exposure, "limits": _limits, "hub": _hub, "freshness": _freshness, "pnl": _pnl, "risk": _risk, "book": _book, "capital": _capital,
             "decision": _decision, "session": _session, "heads": _heads, "market": _market, "wall": _wall, "index": _index,
             "stocks": _stocks, "review": _review, "alerts": _alerts, "breadth": _breadth, "cross": _cross,
-            "strategies": _strategies, "leaders": _leaders, "evidence": _evidence, "dips": _dips, "falling": _falling, "fund_trend": _fund_trend}
+            "strategies": _strategies, "trade_plans": _trade_plans, "leaders": _leaders, "evidence": _evidence, "dips": _dips, "falling": _falling, "fund_trend": _fund_trend}
 
 
 def shape(raw: dict, inbox: list[dict] | None = None) -> dict:

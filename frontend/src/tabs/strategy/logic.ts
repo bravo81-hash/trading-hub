@@ -2,6 +2,7 @@
 import type { TradeGraph } from "../risk/trades/data";
 import type { Plan, Rule } from "../plan/logic";
 import type { Playbook } from "./Playbook";
+import type { Plans } from "./plans";
 
 export type Want = "up" | "flat" | "down";
 export type Line = { text: string; video: boolean };
@@ -13,7 +14,7 @@ export type Strategy = {
     figures: { max_gain: number | null; max_loss: number | null; breakevens: number[]; estimated: boolean; pop: number; em: number; dte: number; capital: number | null; capital_how: string; fill: { mid: number }; greeks: { theta: number } } };
 };
 export type NotUsed = { name: string; result: "lost" | "untested"; label: string; number: string; say: string; why: string; shape: string };
-export type Library = { status: "ok"; rows: Strategy[]; not_used: NotUsed[] };
+export type Library = { status: "ok"; rows: Strategy[]; not_used: NotUsed[]; plans: Plans };
 
 /** The payoff at expiry as two outlines for a `w` × `h` drawing: the part above zero and the part below it, and where zero is. */
 export function spark(xs0: number[], ys0: number[], w: number, h: number): { up: string; down: string; line: string; zero: number } {

@@ -13,7 +13,7 @@ export const FIND: PageOf<FindId>[] = [
     more: [{ at: "index/board?v=full", label: "Every structure" }, { at: "index/cal", label: "Calendars" }, { at: "index/detail", label: "Rule cards" }] },
   { id: "build", label: "Build", say: "Say where you expect a price and by when, or build any trade yourself.", at: "model/find", more: [{ at: "model/trade", label: "Modeler" }] },
   { id: "play", label: "Playbook", say: "How each strategy works, when to use it and what its test said.", at: "strategy/how",
-    more: [{ at: "strategy/compare", label: "Side by side" }, { at: "strategy/fit", label: "What fits today" }, { at: "strategy/out", label: "Looked at, not used" }] },
+    more: [{ at: "strategy/plans", label: "Trade plans" }, { at: "strategy/cards", label: "Flashcards" }, { at: "strategy/compare", label: "Side by side" }, { at: "strategy/fit", label: "What fits today" }, { at: "strategy/out", label: "Looked at, not used" }] },
 ];
 export const findAt = (at: string, v?: string) => pageAt(FIND, at, v);
 /** Drawn by the new layout itself; Build and Playbook are the pages they always were. */

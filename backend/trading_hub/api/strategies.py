@@ -7,11 +7,13 @@ from trading_hub import state
 from trading_hub.core import clock
 from trading_hub.session.check import paused, watched
 from trading_hub.stocks import service as SV  # noqa: N812
-from trading_hub.strategies import library
+from trading_hub.strategies import library, plans
 
 router = APIRouter(prefix="/api/strategies", tags=["strategies"])
 
 
 @router.get("")
 def get_strategies() -> dict:
-    return SV.jsonable(library.build(clock.now_et(), tuple(paused(state.get().settings)), tuple(watched(state.get().settings))))
+    st = state.get().settings
+    out = library.build(clock.now_et(), tuple(paused(st)), tuple(watched(st)))
+    return SV.jsonable({**out, "plans": plans.build(out["rows"], SV.settings_for(st))})

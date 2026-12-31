@@ -84,6 +84,8 @@ export const AREAS: Area[] = [
     ] },
     { id: "strategies", label: "Strategies", views: [
       v("strategy/how", "How each works", "One strategy at a time: its picture, when to use it, how it goes wrong, its plan and its test."),
+      v("strategy/plans", "Trade plans", "Every index and stock strategy in dot points: when, when not, entry, setup, managing it and the exit."),
+      v("strategy/cards", "Flashcards", "The trade plans as cards to learn. What you missed comes back."),
       v("strategy/compare", "Side by side", "All of them in one table: what each can lose, how it ends and what the test said."),
       v("strategy/fit", "What fits today", "Which strategy fits which market, and where today and each stock sit.", QUOTES),
       v("strategy/out", "Looked at, not used", "Strategies the hub doesn't trade, with the reason and the test."),
@@ -198,7 +200,7 @@ export const KEYS: { key: string; at: string; label: string }[] = [
 // The names these pages had before 23 Dec 2026: he may still type them.
 const WAS: Record<string, string> = {
   "system/computers": "mac pc sync twin copy backup switch move holiday away",
-  "strategy/how": "playbooks study desk page html app visual lab video", "strategy/compare": "desk compare timing", "strategy/fit": "strategy map router", "strategy/out": "rejected lizard condor 111 112", "model/trade": "what if scenario compare payoff risk profile", "model/find": "optionstrat optimizer target price expect find a trade",
+  "strategy/how": "playbooks study desk page html app visual lab video", "strategy/plans": "trade plan rules checklist entry criteria exit management cheat sheet", "strategy/cards": "flash cards learn revise quiz study memory", "strategy/compare": "desk compare timing", "strategy/fit": "strategy map router", "strategy/out": "rejected lizard condor 111 112", "model/trade": "what if scenario compare payoff risk profile", "model/find": "optionstrat optimizer target price expect find a trade",
   "today/check": "session check verdict", "today/brief": "session brief desk heads-up", "today/trade": "session manage", "today/new": "session enter", "today/finish": "session wrap",
   "risk/graph": "risk & p&l", "risk/exposure": "beta weighted delta net long short futures spy protect insurance trigger", "stocks/trend": "six fund monthly rotation momentum diversifier etf treasuries gold commodities gemini", "risk/budget": "total risk all strategies together sizing heat", "stocks/falling": "bear short side put spread managed futures dbmf kmlm cta crash", "risk/today": "risk & p&l", "stocks/held": "held & rolls", "risk/manage": "held & rolls roll monitor strike expiry breakeven", "market/spy": "readiness size", "index/detail": "a14 f49 fly", "positions/recon": "positions reconciliation",
 };
