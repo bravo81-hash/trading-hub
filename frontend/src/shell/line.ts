@@ -9,7 +9,9 @@ export type Row = { id: RowId; label: string; state: RowState; at: string | null
 export type Line = {
   now: string; phase: "closed" | "pre" | "open" | "last_hour" | "post"; live: boolean; session: string; rows: Row[]; quote_max_min: number;
   /** The rows whose quotes are being read right now. */ reading: string[] | null; auto: { timer: boolean; text: string } | null;
+  /** Whether everything was read ahead of the last hour (N22). */ prep?: Prep | null;
 };
+export type Prep = { phase: "off" | "waiting" | "reading" | "ready" | "part"; tone: "g" | "a" | "n"; text: string; ready_by?: string; missing: { key: string; label: string; why: string | null }[] };
 export type Tone = "g" | "a" | "r" | "b" | "n";
 
 /** Read from TWS: with TWS away these can't be refreshed, so its own row counts as a problem on their screens. */

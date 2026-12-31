@@ -15,7 +15,7 @@ from trading_hub.risk.greeklines import SECOND
 log = logging.getLogger(__name__)
 SCHEMA = 1
 
-PATHS = ["shell", "freshness", "pnl", "risk", "risk/trades", "risk/together/all", "risk/plans", "risk/book", "risk/book?days=7", "risk/capital",
+PATHS = ["shell", "system/line", "freshness", "pnl", "risk", "risk/trades", "risk/together/all", "risk/plans", "risk/book", "risk/book?days=7", "risk/capital",
          "decision",
          "session/check", "desk/heads", "market/regime", "market/term", "market/smile?symbol=SPX", "market/smile?symbol=RUT", "market/readiness", "market/expected",
          "index/pick", "stocks/held-plans", "stocks/bounce?live=false", "stocks/falling", "stocks/trend-funds", "stocks/ideas", "review/journal", "review/scoreboard", "alerts/tradingview",
@@ -99,7 +99,8 @@ def _hub(raw):
             "account": sh.get("account"), "accounts": sh.get("accounts") or [],
             "tws": "live" if tws.get("connected") and tws.get("mode") == "live" else
                    "paper" if tws.get("connected") else "offline",
-            "snapshot": slim((sh.get("snapshot") or {}).get("vol")), "staging": bool(sh.get("staging_enabled")), "computer": _computer(sh.get("twin"))}
+            "snapshot": slim((sh.get("snapshot") or {}).get("vol")), "staging": bool(sh.get("staging_enabled")), "computer": _computer(sh.get("twin")),
+            "prep": pick(ok(raw, "system/line").get("prep"), "phase", "tone", "text")}
 
 
 def _computer(t) -> dict | None:

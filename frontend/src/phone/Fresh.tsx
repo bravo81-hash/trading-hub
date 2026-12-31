@@ -39,6 +39,7 @@ export function FreshSheet({ onNew, open, onClose, d, from, err, now, onRefresh 
         <ul className="freshl">
           <li><Dot t={f.pc.tone} /><div><b>Copy from the {c?.name ?? "PC"}</b><span>{f.pc.text}</span><span className="dim tiny">{when(d?.built)} · TWS was {d?.hub?.tws ?? "unknown"}</span></div></li>
           {c?.other && <li><Dot t={c.warn ? "warn" : "n"} /><div><b>Your other computer: {c.other}</b><span>{c.warn ?? (c.other_on ? (c.behind ? "on, getting the newest copy" : "on, ready to take over") : "off, it catches up when it starts")}</span></div></li>}
+          {d?.hub?.prep && d.hub.prep.phase !== "off" && f.pc.tone !== "warn" && <li><Dot t={d.hub.prep.tone === "a" ? "warn" : d.hub.prep.tone === "g" ? "ok" : "n"} /><div><b>Ready for your last hour</b><span>{d.hub.prep.text}</span></div></li>}
           {ROWS.map(([v, l]) => { const x = one(v); return line(l, x.at, x.why); })}
           {line("SPX and RUT option quotes", d?.index?.chain_ts)}
           <li><Dot t="n" /><div><b>Daily closes</b><span>{d?.market?.term?.date ? freshness(d, "ideas/market", "network", undefined, now).read?.text : "not read"}</span></div></li>

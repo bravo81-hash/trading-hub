@@ -38,6 +38,12 @@ HERE = ("app.port", "app.private_names", "app.private_users", "tws.host", "tws.p
 FOLDER = re.compile(r"^([A-Za-z]:[\\/]|\\\\|/Users/|/home/|/Volumes/|~)")
 LEFT_KEEP = 5
 
+
+def ideas(which: str) -> Path:
+    """The last stock scan (stocks/carry.py): "z" goes out, "in" came in, "pkl" is the one this computer keeps for itself."""
+    return config.root() / "data" / "stocks" / f"last_ideas.{which}"
+
+
 # What he typed or decided, and the tickets: a change here is sent within seconds, everything else within minutes.
 # {table: columns the hub itself keeps changing}
 HIS = {"stage_tickets": (), "trade_plans": (), "risk_trade_plans": (), "own_alerts": ("since", "seen"), "phone_alert_cfg": (), "phone_push": ("last_ok", "last_error"),

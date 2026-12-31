@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { Badge } from "../ui/components";
 import { num, pct } from "../ui/fmt";
 import { AREAS, type AreaId } from "./nav";
+import { useLine } from "./useLine";
 import type { Shell } from "./types";
 
 type Unconfirmed = NonNullable<Shell["unconfirmed_closes"]>[number];
@@ -53,10 +54,11 @@ function Clock({ shell }: { shell: Shell | null }) {
 
 /** What is wrong with the hub itself, on the bar of both layouts. */
 export function Warnings({ shell, onGo }: { shell: Shell | null; onGo: (at: string) => void }) {
-  const unconfirmed = shell?.unconfirmed_closes ?? [];
+  const unconfirmed = shell?.unconfirmed_closes ?? [], prep = useLine().line?.prep;
   return (
     <>
       {unconfirmed.length > 0 && <TipChip className="chip unconfirmed" label={unconfirmedLabel(unconfirmed)} tip={unconfirmedTitle(unconfirmed)} />}
+      {prep?.phase === "part" && <button className="chip warn" onClick={() => onGo("today/data")} title={prep.text}>⚠ Not all ready</button>}
       {(shell?.twin?.warn || (shell?.twin?.left && !shell.twin.left.seen)) && <button className="chip warn" onClick={() => onGo("system/computers")} title={shell.twin.warn ?? "The other computer went off before it had sent everything"}>⚠ {shell.twin.warn ? "Copy not sent" : "Check what stayed behind"}</button>}
       {shell && !shell.configured && <span className="chip warn" title="Copy settings.example.yaml to settings.local.yaml and fill in account IDs">Not configured</span>}
     </>

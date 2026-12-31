@@ -22,7 +22,7 @@ from trading_hub.review import pv_journal as PJ
 from trading_hub.review import signals_loop
 from trading_hub.review import store as review_store
 from trading_hub.risk import inputs as risk_inputs
-from trading_hub.stocks import cash
+from trading_hub.stocks import carry, cash
 from trading_hub.stocks import data as D
 from trading_hub.stocks import iv_auto as IVA
 from trading_hub.stocks import russell
@@ -211,6 +211,7 @@ async def _run_find(body: FindIn) -> None:
         box["structurer"] = out
         box.pop("restored", None)
         await asyncio.to_thread(SV.save_last, box)
+        await asyncio.to_thread(carry.save, box, S)       # for the other computer
         _job.update(state="done", stage="done", pct=1.0, msg="", ended=time.time())
         if not body.demo:
             _save_stage_secs({"scan": t_st - t_scan, "structures": time.time() - t_st})
@@ -244,6 +245,7 @@ async def refresh_held_chains(account: str = "MGN") -> dict:
     tws = D.reader_from_state(st, asyncio.get_running_loop())
     async with _busy:
         r = await asyncio.to_thread(SV.refresh_held, box, S, pos, account, tws, st.fresh)
+        await asyncio.to_thread(carry.save, box, S)
     respcache.bump()
     return r
 
@@ -435,8 +437,8 @@ async def iv_loop() -> None:
     when it is due (inside the ET window, nothing running, cool-down over); outside the window nothing starts.
     First (5 Dec) it restores the last ideas from disk, so a hub restart does not empty the Ideas tab."""
     try:
-        box = state.get().extras.setdefault("stocks", {})
-        if await asyncio.to_thread(SV.load_last, box):
+        _st, S, _pos, box = _ctx()
+        if await asyncio.to_thread(SV.load_last, box, None, S):
             respcache.bump()
     except Exception:  # noqa: BLE001 - logged; the tab then waits for Find ideas as before
         log.exception("restoring the last ideas failed")

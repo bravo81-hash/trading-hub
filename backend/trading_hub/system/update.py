@@ -19,6 +19,8 @@ from trading_hub import state
 from trading_hub.core import clock
 from trading_hub.market import store as _market_store  # noqa: F401  registers market_meta, where the last run is kept
 
+from . import prep
+
 log = logging.getLogger(__name__)
 META = "system:update_last"
 
@@ -470,13 +472,16 @@ async def loop() -> None:
             else:
                 # Option A (18 Dec 2026): slow chain steps stay off, but the fast read-only positions cycle runs once
                 # on startup and again each time TWS (re)connects, so positions, risk and clash checks are live.
-                plan = (positions_only_plan(st) or leaders_plan()) if not _lock.locked() else None
+                # N22 (31 Dec 2026): and once a session everything is read before the last hour, so he never waits for it there.
+                plan = (positions_only_plan(st) or prep.plan(st) or leaders_plan()) if not _lock.locked() else None
             if plan:
                 src, keys = plan
                 if keys is None:
                     await run(src)
                 else:
                     await run(src, only=keys, scope=src)
+            if message := prep.message(st):
+                await asyncio.to_thread(prep.send, message)
         except Exception:  # noqa: BLE001 - logged; the next minute tries again
             log.exception("scheduler tick failed")
         await asyncio.sleep(15 if not _auto["boot_done"] else 60)
@@ -490,7 +495,7 @@ def auto_words(st) -> dict:
         return {"timer": True, "text": "Everything updates on the timer, and when you press Refresh."}
     last = index.auto_cfg(st.settings)["last_hour"]
     return {"timer": False, "text": "Positions, risk and P&L update by themselves while TWS is connected."
-            + (" So do SPX, RUT and VIX quotes in the last hour." if last else "") + " Leaders ranks itself once a week. Everything else waits for Refresh."}
+            + (" So do SPX, RUT and VIX quotes in the last hour." if last else "") + (" Everything else is read once a session, to be ready ahead of time, and when you press Refresh." if prep.cfg(st.settings)["on"] else " Everything else waits for Refresh.") + " Leaders ranks itself once a week."}
 
 
 def payload(st) -> dict:

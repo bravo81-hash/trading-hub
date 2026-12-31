@@ -8,11 +8,13 @@ State: ok · old · failed · missing (never read) · updating. A row is never "
 """
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timedelta
 
 from trading_hub.core import calendar as nyse
 from trading_hub.core import clock
 
+log = logging.getLogger(__name__)
 OK, OLD, FAILED, MISSING, UPDATING = "ok", "old", "failed", "missing", "updating"
 FRESH_ROWS = [  # id, label, freshness source, update steps that read it again
     ("positions", "Positions", "ibkr_positions", ["positions"]),
@@ -152,6 +154,15 @@ def _tws(st) -> dict:
     return _row("tws", "TWS", OK if up else FAILED, None, None if up else str(getattr(s, "last_error", None) or "not connected"))
 
 
+def _prep(st, now: datetime) -> dict | None:
+    from trading_hub.system import prep
+    try:
+        return prep.status(st, now)
+    except Exception:  # noqa: BLE001 - the rows say what is old anyway
+        log.exception("whether everything was read ahead is not known")
+        return None
+
+
 def payload(st, now: datetime | None = None) -> dict:
     from trading_hub.api import index as index_api
     from trading_hub.index import a14
@@ -175,4 +186,4 @@ def payload(st, now: datetime | None = None) -> dict:
     return {"now": now.isoformat(timespec="seconds"), "phase": phase, "live": live,
             "session": (clock.us_date(now) if live or phase == "post" else nyse.last_completed_session(now)).isoformat(),
             "rows": rows, "quote_max_min": clock.QUOTE_MAX_MIN, "reading": index_api.reading() or None,
-            "auto": update.auto_words(st)}
+            "auto": update.auto_words(st), "prep": _prep(st, now)}

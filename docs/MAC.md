@@ -92,7 +92,7 @@ What the PC held from before the link is kept in `data/left-behind`.
 
 - A sudden power cut or a lost connection: what was typed in the last moments may not have gone out. It stays on that computer in `data/left-behind`, and System → Computers names it when that computer is back. It is not merged by itself.
 - TWS removes staged orders that were not transmitted when the hub moves. A ticket on its way is marked failed, never sent again by itself.
-- Ideas need one new scan after a move (its files are 500 MB), and price bars are fetched again.
+- The last stock scan and its price bars go along since 31 Dec 2026 (N22), a minute or so after the scan. A move in that minute, or a line too slow for 20 MB, leaves it behind: the ideas then show their older time, and Find ideas makes them again.
 - The Mac needs its password after a restart, and ONE's trade details come from the PC.
 
 **Undoing it:** first move the hub to the Mac. Close the PC's waiting program and delete `data/twin.json` there, then delete it on the Mac and run `launcher/mac/restart.sh hub`. The other way round the Mac would start a second hub by itself.
@@ -104,6 +104,7 @@ What the PC held from before the link is kept in `data/left-behind`.
 - The hub starts when the Mac logs in: in System Settings, set the Mac to log in by itself and to start up after a power failure.
 - A device's Tailscale login runs out after some months, and the link then stops until he logs in again: on Tailscale's Machines page, "Disable key expiry" stops that. The price: a stolen computer keeps its place on the network until he removes it on that page. For the Mac, which has to run without him, that is worth it; leave the PC as it is.
 - TWS restarts itself every day and asks for a login about once a week.
+- The hub reads everything by itself before his last hour (N22), ready by an hour before the close. For that TWS has to be logged in on the Mac while he sleeps. If it wasn't, the hub and the phone say so, and it starts as soon as TWS is there.
 - Logs: `data/hub.log`, `data/staging.log`.
 
 ## Checked and not checked

@@ -434,13 +434,22 @@ def _drop_old_shapes(out: dict | None) -> dict | None:
     return out
 
 
-def load_last(box: dict, path=None) -> bool:
-    """Fill an empty box from the copy saved by save_last (our own file in data/stocks). False when there is none."""
+def load_last(box: dict, path=None, S: dict | None = None) -> bool:
+    """Fill an empty box from the copy saved by save_last (our own file in data/stocks), or, with `S`, from the scan that came along from the other
+    computer when that is newer (N22). False when there is none."""
     import pickle
+
+    from . import carry
 
     if box.get("scan") or box.get("structurer"):
         return False
-    p = path or last_path()
+    p, came = path or last_path(), {}
+    if S is not None and carry.load(came, S, p):
+        if box.get("scan") or box.get("structurer"):        # he started a new scan meanwhile
+            return False
+        box.update(scan=came["scan"], structurer=_drop_old_shapes(came["structurer"]), restored=True)
+        save_last(box, p)       # so the next start is quick
+        return True
     if not p.exists():
         return False
     try:
