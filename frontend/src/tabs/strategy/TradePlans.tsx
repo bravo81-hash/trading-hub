@@ -1,6 +1,6 @@
 // Ideas › Strategies › Trade plans (G34, 1 Jan 2027, Bhavik: "all the trade plans in dot points ... make it visually rich ... don't give me text dump").
 // One strategy on one screen: its picture and six boxes of dot points. The words come from strategies/plans.yaml, the numbers from the rules themselves.
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { Pill } from "../../ui/components";
 import { goWith } from "../../ui/route";
 import { Wants } from "./draw";
@@ -30,8 +30,11 @@ export function Picker({ lib, cur, on, sub }: { lib: Library; cur: TradePlan; on
   );
 }
 
+const NARROW = "(max-width: 1240px)", onWidth = (f: () => void) => { const q = window.matchMedia(NARROW); q.addEventListener("change", f); return () => q.removeEventListener("change", f); };
+
 export function TradePlans({ lib, id }: { lib: Library; id: string | null }) {
   const { rows } = lib.plans, p = rows.find((r) => r.id === id) ?? rows[0], pic = picsOf(lib)[p.id] ?? null, at = rows.indexOf(p), go = (x: string) => goWith("strategy", "plans", { id: x });
+  const slim = useSyncExternalStore(onWidth, () => window.matchMedia(NARROW).matches);   // the strike names need more of a small picture
   const step = (n: number) => go(rows[(at + n + rows.length) % rows.length].id);
   useEffect(() => {
     const f = (e: KeyboardEvent) => { if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest("input,select,textarea,[role=dialog]")) return; if (e.key === "ArrowRight") step(1); else if (e.key === "ArrowLeft") step(-1); };
@@ -49,7 +52,7 @@ export function TradePlans({ lib, id }: { lib: Library; id: string | null }) {
         <div className={`tp-body ${p.sketch ? "sk" : ""}`}>
           <div className="tp-left">
             {p.note && <div className="tp-note">{p.note}</div>}
-            <div className="tp-pic"><Picture p={p} pic={pic} tall={1.3} /></div>
+            <div className="tp-pic"><Picture p={p} pic={pic} tall={1.3} tags={slim ? 54 : true} /></div>
             <Gauge p={p} />
             <div className="tp-test"><span><i>The test</i><b>{p.test}</b></span><span><i>Entry rules</i><b>{p.proof[0]}</b></span><span><i>Exit rules</i><b>{p.proof[1]}</b></span></div>
           </div>

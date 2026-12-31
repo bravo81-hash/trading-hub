@@ -23,16 +23,16 @@ export function PartBox({ p, part, bare }: { p: TradePlan; part: Part; bare?: bo
 
 /** The result at the first expiry, with every strike named. */
 function Payoff({ pic: all, tags }: { pic: Pic; tags: boolean | number }) {
-  const pic = near(all);
+  const pic = near(all), half = (typeof tags === "number" ? tags : 24) / 2;   // a tag near an edge slides in, so it stays on the picture
   const W = 400, H = 150, s = spark(pic.xs, pic.ys, W, H), t = tags ? strikeTags(pic, tags === true ? undefined : tags) : [], rows = Math.max(0, ...t.map((x) => x.row + 1)), lo = pic.xs[0], hi = pic.xs[pic.xs.length - 1];
   return (
     <div className="tp-pay" style={{ "--rows": rows } as React.CSSProperties}>
       <div className="plot">
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true"><polygon points={s.up} className="u" /><polygon points={s.down} className="d" /><path d={`M0,${s.zero} H${W}`} vectorEffect="non-scaling-stroke" /><polyline points={s.line} vectorEffect="non-scaling-stroke" /></svg>
-        {pic.spot != null && <i className="now" style={{ left: `${(100 * (pic.spot - lo)) / (hi - lo)}%` }}><b>price now</b></i>}
+        {pic.spot != null && <i className="now" style={{ left: `${(100 * (pic.spot - lo)) / (hi - lo)}%` }}><b style={(pic.spot - lo) / (hi - lo) > 0.7 ? { left: "auto", right: 4 } : undefined}>price now</b></i>}
         {t.map((x) => <i key={x.text} className={x.buy ? "k b" : "k s"} style={{ left: `${x.x}%` }} />)}
       </div>
-      {t.map((x) => <span key={x.text} className={`num tag ${x.buy ? "b" : "s"}`} style={{ left: `${x.x}%`, top: `calc(100% - ${(rows - x.row) * 21}px)`, transform: `translateX(-${Math.min(100, Math.max(0, x.x < 15 ? x.x * 3.3 : x.x > 85 ? 100 - (100 - x.x) * 3.3 : 50))}%)` }}>{x.text}</span>)}
+      {t.map((x) => <span key={x.text} className={`num tag ${x.buy ? "b" : "s"}`} style={{ left: `${x.x}%`, top: `calc(100% - ${(rows - x.row) * 21}px)`, transform: `translateX(-${x.x < half ? (50 * x.x) / half : x.x > 100 - half ? 100 - (50 * (100 - x.x)) / half : 50}%)` }}>{x.text}</span>)}
     </div>
   );
 }
