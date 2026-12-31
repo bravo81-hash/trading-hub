@@ -1,4 +1,5 @@
 // Made-up data for trying the app before it is paired (and for screenshots). Not anyone's real book.
+import { strategiesDemo } from "./demoStrategies.ts";
 import type { Smile } from "../ui/smile.ts";
 import type { J } from "./data";
 
@@ -203,10 +204,7 @@ function made(): J {
       pairs: [["HYG/TLT", "credit vs Treasuries", true], ["XLY/XLP", "discretionary vs staples", false], ["SPHB/SPLV", "high beta vs low vol", true], ["IWM/SPY", "small vs large", false], ["CPER/GLD", "copper vs gold", true]]
         .map(([pair, desc, above]) => ({ pair, desc, above, now: above ? 1.02 : 0.985, sma20: 1, d: [days[days.length - 1]], v: Array.from({ length: 45 }, (_, i) => 1 + (above ? 1 : -1) * i * 0.002 + (rnd() - 0.5) * 0.02) })),
     },
-    strategies: [["A14 put BWB", "index", "Two puts sold below the price, one bought above them and one further below.", "Keep trading it", "g", [-24, -24, 65, 0, 0, 0]], ["ZEBRA", "stocks", "Two deep calls bought, one at-the-money call sold.", "Only on tight quotes", "a", [-13, -13, -13, 0, 10, 20]],
-      ["Bull put spread", "stocks", "A put sold below the price and one bought further down.", "Keep it small", "g", [-6, -6, 1, 1, 1, 1]]]
-      .map(([name, group, say, status_label, tone, ys], i) => ({ id: `s${i}`, name, group, say, status_label, tone, wants: ["up", "flat"], xs: [80, 90, 95, 100, 110, 120], ys: (ys as number[]).map((y) => y * 100), on: "a $100 stock", legs: [{ qty: 1, strike: 100, right: "C", dte: 45 }],
-        edge: { value: 0.9, label: "+0.9% a trade", how: "Demo text." }, good: [{ text: "Demo: when it fits", video: false }], bad: [{ text: "Demo: when it doesn't", video: true }], wrong: "Demo: how it loses.", fix: "Demo: what to do.", dte: 45, max_loss: -600, max_gain: 100, exits: ["Take profit at 50%", "Time is up at 7 days to expiry"] })),
+    ...strategiesDemo(),
     leaders: {
       pick_day: days[days.length - 12], next_pick: soon(400).slice(0, 10), bars_to: days[days.length - 1], due: false, note: null, got: 1185, asked: 1186, at: Date.now() / 1000 - 7200, came: ["NVDA"], left: ["PEP"], keep: 40,
       rows: ["NVDA", "LLY", "AVGO", "GE", "CAT", "MRK", "XOM", "ANET", "PANW", "KLAC", "AXP", "WMT", "COST", "TJX", "HWM", "ORLY", "TT", "PH", "MCK", "RCL"].map((t, i) => ({ t, name: `${t} (demo)`, sector: "Demo", rank: i + 1, rank_now: i * 3 + 1, gain: 1.4 - i * 0.05,

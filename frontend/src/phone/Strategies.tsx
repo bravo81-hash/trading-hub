@@ -4,7 +4,8 @@ import { num } from "../ui/fmt";
 import { spark } from "../tabs/strategy/logic";
 import type { J } from "./data";
 import { arr, isNum } from "./h";
-import { Chip, Dot, MISSING, Paged, Sheet } from "./ui";
+import { PhoneCards, PlanList } from "./Plans";
+import { Chip, Dot, MISSING, Paged, Pills, Sheet, useSub } from "./ui";
 
 const TONE: Record<string, string> = { g: "ok", a: "warn", n: "n" };
 
@@ -14,7 +15,15 @@ function Payoff({ s, w, h, wide }: { s: J; w: number; h: number; wide?: boolean 
   return <svg className="spay" viewBox={`0 0 ${w} ${h}`} style={wide ? { width: "100%" } : { width: w, height: h }} aria-hidden="true"><polygon points={p.up} className="u" /><polygon points={p.down} className="d" /><path d={`M0,${p.zero} H${w}`} /><polyline points={p.line} /></svg>;
 }
 
+const VIEWS = ["plans", "cards"] as const;
+/** The trade plans and the flashcards. A copy made before 1 Jan 2027 has neither: then the strategies as they were. */
 export function Strategies({ d, wide }: { d: J; wide: boolean }) {
+  const [v, set] = useSub("strategies", VIEWS);
+  if (!arr(d.trade_plans?.rows).length) return <Old d={d} wide={wide} />;
+  return <div className="col fill"><Pills value={v} on={set} options={[{ id: "plans", label: "Trade plans" }, { id: "cards", label: "Flashcards" }]} />{v === "cards" ? <PhoneCards d={d} wide={wide} /> : <PlanList d={d} wide={wide} />}</div>;
+}
+
+function Old({ d, wide }: { d: J; wide: boolean }) {
   const rows = arr(d.strategies), [open, setOpen] = useState<J | null>(null), o = open;
   const list = (title: string, xs: J[], cls: string) => <div className="cmp"><b className={`tiny ${cls}`}>{title}</b>{xs.map((x) => <p key={x.text}>{x.text}{x.video && <span className="dim tiny"> (video, not tested)</span>}</p>)}</div>;
   return (
