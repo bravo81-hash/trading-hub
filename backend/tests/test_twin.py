@@ -703,12 +703,11 @@ def test_a_copy_that_failed_half_way_is_followed_by_a_good_one(two, restart):
     two.hub.bad_notes = 1
     with pytest.raises(GitHubError):
         k.send()
-    assert k.failed and k.view()["other"] is None
     if restart:
         k = two.keeper("mac")
-    assert two.step(k, "mac") == "keep" and k.status["error"] is None and k.failed is None
+    assert two.step(k, "mac") == "keep" and k.status["error"] is None
     n, seq = k.copy["n"], k.copy["seq"]
-    assert k.copy["pages"] == f"pages-{n}-{seq}" and [a["name"] for a in two.hub.assets.values()].count(k.copy["pages"]) == 1
+    assert seq == 3 and k.copy["pages"] == f"pages-{n}-{seq}" and [a["name"] for a in two.hub.assets.values()].count(k.copy["pages"]) == 1
     assert f"pages-{n}-{seq - 1}" not in {a["name"] for a in two.hub.assets.values()}      # the one that no note names is gone
     w = two.waiter("pc")
     two.step(w, "pc")
@@ -726,8 +725,8 @@ def test_a_failed_copy_is_said_until_one_goes_out(two):
     say(two, "mac", "new")
     two.at("mac")
     two.hub.bad_notes = 1
-    with pytest.raises(GitHubError):
-        k.send()
+    k._at |= {"copy": -1e9, "beat": time.monotonic()}
+    assert k.step() == "keep" and "500" in k.status["error"]
     k._at = dict.fromkeys(k._at, time.monotonic())       # a look at which nothing is due
     assert k.step() == "keep" and "500" in k.status["error"] and k.view()["other"]["behind"] is True
     two.step(k, "mac")

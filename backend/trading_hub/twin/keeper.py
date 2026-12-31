@@ -37,8 +37,7 @@ class Keeper:
         self.beating = False          # "I'm here" has a thread of its own: a large copy on a slow line may take minutes
         self.odd: tuple | None = None
         self.says = threading.Lock()
-        self.unsure = True            # files may lie on GitHub that no note names: after a start, and after a copy that failed half-way (BUG-232)
-        self.failed: str | None = None     # why the last copy didn't go out; stays until one does
+        self.half: bool | None = None      # a copy was begun and hasn't gone out. None: this program doesn't know yet (BUG-232)
         self.closing = False          # the hub is being given away: nothing he does here would go along any more
         self.done = threading.Event()
         self.lock = threading.Lock()
@@ -62,6 +61,15 @@ class Keeper:
 
     def _me(self) -> dict:
         return role.load() or {}
+
+    def _number(self, n: int, sent: dict | None) -> int:
+        """The next copy's number. GitHub refuses a second file of the same name, so a number that was used for a copy that failed half-way is never
+        used again (BUG-232: every later try got the same number, and the other computer no new data)."""
+        used = [sent["seq"] if sent else 0]
+        if self.half is not False:
+            used += [int(m[1]) for f in self.store.files(self._me()["id"]) if (m := re.fullmatch(rf"(?:base|pages|extras)-{n}-(\d+)", f))]
+        self.half = True
+        return max(used) + 1
 
     def note(self, store: Store | None = None, **more) -> None:
         s = store or self.store
@@ -98,25 +106,7 @@ class Keeper:
                 except Exception as e:  # noqa: BLE001 - `step` shows what GitHub says
                     log.info("\"I'm here\" did not go out: %s", link.why(e))
 
-    def _number(self, n: int, sent: dict | None) -> int:
-        """The next copy's number. GitHub refuses a second file of the same name, so a number that was used for a copy that failed half-way is never
-        used again (BUG-232: every later try got the same number, and the other computer no new data for a day)."""
-        used = [sent["seq"] if sent else 0]
-        if self.unsure:
-            used += [int(m[1]) for f in self.store.files(self._me()["id"]) if (m := re.fullmatch(rf"[a-z]+-{n}-(\d+)", f))]
-        return max(used) + 1
-
     def send(self, last: bool = False, to: str | None = None) -> bool:
-        """See `_send`. A failure is kept until a copy goes out: a look without anything to send doesn't clear it."""
-        try:
-            out = self._send(last, to)
-        except Exception as e:
-            self.unsure, self.failed = True, link.why(e)
-            raise
-        self.unsure, self.failed = False, None
-        return out
-
-    def _send(self, last: bool, to: str | None) -> bool:
         """A new copy, if anything changed. The files go first and the note that names them after, so a copy is there whole or
         not at all. Returns whether one went out."""
         with self.lock:
@@ -169,7 +159,7 @@ class Keeper:
             part = self.dir / "sent.json.part"
             part.write_text(json.dumps(c), encoding="utf-8")
             os.replace(part, self.dir / "sent.json")
-            self.last = before
+            self.last, self.half = before, False
             self._print, self._at["copy"] = mark, time.monotonic()
             self.status.update(sent=time.time(), error=None, bytes=size)
         try:   # the copy before this one stays: the other computer may be fetching it
@@ -254,7 +244,8 @@ class Keeper:
             if t - self._at["other"] >= BEAT_S:
                 self._at["other"] = t
                 self.look_other()
-            self.status["error"] = self.failed
+            if self.status["error"] and not self.half:       # why a copy didn't go out stays until one does
+                self.status["error"] = None
         except Taken:
             self._at["owner"] = -1e9
         except Exception as e:  # noqa: BLE001
@@ -304,7 +295,7 @@ class Keeper:
         except Exception:  # noqa: BLE001 - GitHub has not answered yet
             ago = None
         have = o.get("have") or {}
-        behind = bool(self.failed) or bool(self.copy) and (have.get("n"), have.get("seq")) != (self.copy["n"], self.copy["seq"])
+        behind = bool(self.half and self.status["error"]) or bool(self.copy) and (have.get("n"), have.get("seq")) != (self.copy["n"], self.copy["seq"])
         return {"on": True, "after": round(role.patience(None if me.get("peer") else "x") / 60) + 1, "name": me.get("name"), "n": me.get("n"), "closing": self.closing, "sent": self.status["sent"], "error": self.status["error"], "bytes": self.status["bytes"],
                 "from": me.get("from"), "took": me.get("took"), "tickets": me.get("tickets"), "lost_keys": me.get("lost_keys"),
                 "other": {"name": o["name"], "seen_s": ago, "on": ago is not None and ago < 600, "have": have.get("made"), "behind": behind, "problem": o.get("problem"),
