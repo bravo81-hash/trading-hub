@@ -159,9 +159,10 @@ class Keeper:
             part = self.dir / "sent.json.part"
             part.write_text(json.dumps(c), encoding="utf-8")
             os.replace(part, self.dir / "sent.json")
-            self.last, self.half = before, False
+            self.last = before
             self._print, self._at["copy"] = mark, time.monotonic()
             self.status.update(sent=time.time(), error=None, bytes=size)
+            self.half = False
         try:   # the copy before this one stays: the other computer may be fetching it
             self.store.keep_only(me["id"], {f for x in (c, before) if x for f in (x["base"]["file"], x["pages"], x["extras"]["file"]) if f})
         except Exception as e:  # noqa: BLE001 - only tidying
