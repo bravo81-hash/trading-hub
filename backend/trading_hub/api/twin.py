@@ -75,11 +75,11 @@ def post_move() -> dict:
 
 @router.post("/send-here", dependencies=TOKEN)
 def post_send_here() -> dict:
-    """GitHub can't be asked, and he says that the other computer is off: tickets go to TWS from here. Ends when GitHub answers."""
+    """GitHub can't be asked, and he says that the other computer is off: tickets go to TWS from here. Ends when GitHub answers, or after two hours: then he is asked again."""
     if keeper.current is None or not role.holding():
         raise HTTPException(409, "The hub isn't on this computer")
     if not role.may_send():
-        role.save(here=True)
+        role.save(here=time.time())
     return keeper.view()
 
 

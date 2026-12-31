@@ -102,7 +102,7 @@ export function useSend({ combos, symbol, account, strategy, name, source = "ind
       .finally(() => { inFlight.current = false; setBusy(false); });
   };
   const again = () => { setCheck(null); setNudge((n) => n + 1); };
-  return { key, lots, setLots, most, hedge, one, unit, start, limits, setLimit: (i: number, v: string) => setTyped((t) => ({ ...t, [i]: v })), sent, lines, ask, asked, seen, setSeen, check, err, why, send, make, busy, msg, plan, setPlan, again };
+  return { key, account, lots, setLots, most, hedge, one, unit, start, limits, setLimit: (i: number, v: string) => setTyped((t) => ({ ...t, [i]: v })), sent, lines, ask, asked, seen, setSeen, check, err, why, send, make, busy, msg, plan, setPlan, again };
 }
 
 export function SendToStage({ bare, ...p }: SendProps & { bare?: boolean }) {

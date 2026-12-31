@@ -211,7 +211,7 @@ def test_the_waiting_pc_gets_the_files_the_mac_saved(tmp_path):
     (pc / "ONE_import_SMSF_20200101.csv").write_text("old")
     (pc / "his own.csv").write_text("x")
     (pc / f"ONE_import_Borg_{day}.csv").write_text("made here")
-    waiting = [False]
+    waiting, readable = [False], [True]
 
     class R:
         def __init__(self, body):
@@ -231,7 +231,7 @@ def test_the_waiting_pc_gets_the_files_the_mac_saved(tmp_path):
         if path == "shell":
             return R({"token": "t"})
         if path == "positions/saved":
-            return R({"files": import_store.listing(str(mac))})
+            return R({"files": import_store.listing(str(mac)), "read": readable[0]})
         assert headers == {"X-Hub-Token": "t"}
         return R(import_store.read(str(mac), path.rsplit("/", 1)[1]))
     bring = lambda: imports.bring("https://mac.x.ts.net/", str(pc), mine, get)  # noqa: E731
@@ -245,6 +245,9 @@ def test_the_waiting_pc_gets_the_files_the_mac_saved(tmp_path):
     (mac / f"ONE_import_MGN_{day}.csv").write_text("a\r\n1\r\n2\r\n", newline="")
     assert bring() == 1 and names() == [f"ONE_import_Borg_{day}.csv", f"ONE_import_MGN_{day}.csv", "his own.csv"]        # one name for one day
     (mac / f"ONE_import_MGN_{day}.csv").unlink()                          # every fill was busted: the hub took it back
+    readable[0] = False                                                   # a folder the hub can't read lists nothing either (BUG-226)
+    assert bring() == 0 and f"ONE_import_MGN_{day}.csv" in names()
+    readable[0] = True
     assert bring() == 0 and names() == [f"ONE_import_Borg_{day}.csv", "his own.csv"]
     waiting[0] = True
     assert bring() == 0 and imports.bring("", str(pc), mine, get) == 0 and imports.bring("https://mac.x.ts.net/", None, mine, get) == 0
@@ -259,3 +262,24 @@ def test_the_list_says_on_which_computer_the_folder_is(tmp_path, monkeypatch):
     monkeypatch.setattr(keeper, "current", type("K", (), {"other": {"name": "PC"}})())
     got = client.get("/api/positions/saved").json()
     assert (got["on"], got["also"]) == ("Mac", "PC")
+
+
+def test_the_names_brought_outlive_a_restart(tmp_path, monkeypatch):
+    """BUG-226: a file the hub took back while the waiting program was off stayed on the PC."""
+    import threading
+
+    from trading_hub.twin import imports, role
+    monkeypatch.setenv("TRADING_HUB_ROOT", str(tmp_path))
+    seen, over = [], threading.Event()
+
+    def once(peer, folder, mine):
+        seen.append(set(mine))
+        mine.add("ONE_import_MGN_20261231.csv")
+        over.set()
+        return 0
+    monkeypatch.setattr(imports, "bring", once)
+    monkeypatch.setattr(over, "wait", lambda s: over.is_set())
+    imports.loop(over)
+    over.clear()
+    imports.loop(over)
+    assert seen == [set(), {"ONE_import_MGN_20261231.csv"}] and (role.folder() / "brought.json").exists()

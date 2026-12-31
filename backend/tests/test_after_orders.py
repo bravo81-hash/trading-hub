@@ -97,3 +97,46 @@ def test_a_day_up_counts_his_shares_and_each_name_adds_up_to_the_account():
     assert v["now"]["delta"] == pytest.approx(alone["now"]["delta"] + 35 - 40, abs=1) and v["now"]["day"] == alone["now"]["day"]
     assert {n["name"]: n["delta"] for n in v["names"]} == {"SPX": alone["now"]["delta"], "KO": 35, "SH": -40} and v["left"] == ["+5 ZZZ shares"]
     assert alone["now"]["vega"] == pytest.approx(model.greeks(model.prep(SPX, NOW), NOW)["wvega"], abs=1)
+
+
+def test_a_close_frees_the_money_its_trade_ties_up(hub_root, monkeypatch):
+    """BUG-224: one close or roll that waits left "money tied up" blank for its account and for all of them together."""
+    from trading_hub.risk import impact
+    t = model.prep(SPX, NOW)
+    legs, mids = closing(SPX)
+    body = {"account": SPX["account"], "symbol": "SPX", "strategy": "A14", "combos": [{"name": "Close", "legs": legs}]}
+    shut = badday.of_ticket(body, mids, t["spot"], NOW)
+    freed, why = impact.change_of(SPX, shut, 1.0, 0.0, NOW)
+    assert why is None and freed < 0
+    back = badday.of_ticket({**body, "combos": [{"name": "Open", "legs": [{**x, "qty": -x["qty"]} for x in legs]}]}, mids, t["spot"], NOW)
+    assert -freed == pytest.approx(impact.margin_of(back, SPX["account"], "SPX", t["spot"], 0.0, "open")["usd"], rel=.05, abs=60)
+    assert impact.change_of(None, shut, 1.0, 0.0, NOW) == (None, "its trade isn't in the hub's book") and impact.change_of(SPX, None, 1.0, 0.0, NOW)[1] == "a leg has no price"
+    # a second lot of the same trade costs what the first one frees
+    more, _ = impact.change_of(SPX, back, 1.0, 0.0, NOW)
+    assert more == pytest.approx(-freed, rel=.1)      # his marks and the model's own mids are not to the cent the same
+    # the route finds the trade by the ticket's name
+    st = state.get()
+    book = copy.deepcopy(BOOK)
+    book["margins"] = {a: {"nav": 200_000, "excess": 120_000, "rate": 1.0} for a in {x["account"] for x in book["trades"]}}
+    inputs.set_inputs(st, {**book, "demo": True})
+    tk = {"id": 7, "name": f"Close {SPX['name']}", "account": SPX["account"], "symbol": "SPX", "strategy": "A14", "closing": True, "rolling": False, "hedge": False,
+          "combos": [{"name": "Close", "legs": legs}], "prices": {"legs": [{"mid": m} for m in mids]}}
+    monkeypatch.setattr(tickets, "others", lambda con, s, a, read=None: [{"id": 7, "legs": [{**legs[0], "left": abs(legs[0]["qty"])}]}] if a == SPX["account"] else [])
+    monkeypatch.setattr(tickets, "get", lambda con, i: tk)
+    v = client.get("/api/stage/after").json()["views"][0]
+    assert v["tied"] is not None and v["tied_after"] == pytest.approx(v["tied"] + freed, abs=3) and v["tied_why"] is None
+    tk["name"] = "Close something else"
+    v = client.get("/api/stage/after").json()["views"][0]
+    assert v["tied_after"] is None and "isn't in the hub's book" in v["tied_why"]
+
+
+def test_a_roll_of_one_leg_keeps_the_rest_of_the_trade():
+    from trading_hub.risk import impact
+    exp = max(lg["expiry"] for lg in SPX["legs"])
+    leg = lambda k, q, px: {"qty": q, "strike": k, "right": "P", "expiry": exp, "open_price": px, "mark": {"mid": px, "iv": .2, "src": "bid/ask mid"}}  # noqa: E731
+    s = SPX["spot"]
+    raw = {**copy.deepcopy(SPX), "name": "PCS", "legs": [leg(round(s * .95), -1, 40.0), leg(round(s * .95) - 50, 1, 34.0)]}
+    move = [{"qty": 1, "strike": round(s * .95), "right": "P", "expiry": exp}, {"qty": -1, "strike": round(s * .95) + 20, "right": "P", "expiry": exp}]
+    t = badday.of_ticket({"account": SPX["account"], "symbol": "SPX", "combos": [{"name": "Roll", "legs": move}]}, [40.0, 45.0], s, NOW)
+    usd, why = impact.change_of(raw, t, 1.0, 0.0, NOW)
+    assert why is None and usd == pytest.approx(2000 - 500, abs=1)        # 20 points wider, 5 more taken in

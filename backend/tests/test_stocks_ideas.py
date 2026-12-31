@@ -57,3 +57,13 @@ def test_a_stock_with_an_old_chart_never_passes():
     out = ideas.build(None, {"rows": [row("2026-12-21")]})
     assert out["rows"][0]["verdict"] == "Watch" and out["counts"]["Take"] == 0
     assert ideas.build(None, {"rows": [row("2026-12-21")], "demo": True})["rows"][0]["verdict"] == "Take"      # made-up charts have made-up days
+
+
+def test_a_chart_without_a_day_does_not_pass_and_an_odd_time_breaks_nothing():
+    """BUG-227: with no day on the chart nobody can say it is new enough."""
+    from trading_hub.stocks import ideas
+    card, at = {"liquidity": "PASS"}, {"fetched_at": "2026-12-30T15:00:00-05:00"}
+    assert ideas.verdict({"cs": {"date": "2026-12-30"}, "chain": at}, card)[0] == "Take"
+    assert ideas.verdict({"cs": {}, "chain": at}, card) == ("Watch", ["the day its chart stops isn't known"])
+    assert ideas.verdict({"cs": {}, "chain": at}, card, demo=True)[0] == "Take"
+    assert ideas.chart_to({"cs": {"date": "2026-12-01"}, "chain": {"fetched_at": "yesterday"}}) is None

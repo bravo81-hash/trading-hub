@@ -80,9 +80,9 @@ class Keeper:
             self.note(s)
             who, _ = s.owner()
         if who and who["id"] == me["id"]:
-            role.save(seen=t, here=False)
+            role.save(seen=t, here=0)
         elif who and not me.get("forced"):
-            role.save(seen=0.0)     # `look_owner` ends the hub; nothing is sent until then
+            role.save(seen=0.0, here=0)     # `look_owner` ends the hub; nothing is sent until then
             self._at["owner"] = -1e9
         self._at["beat"] = time.monotonic()
 
@@ -171,7 +171,8 @@ class Keeper:
                 me = role.save(n=who["n"])
             if (want := who.get("want")) and want["id"] != me["id"]:
                 return "given" if self.give(want["id"], want.get("name") or want["id"]) else "keep"
-        elif me.get("forced"):       # he said "use it here anyway" while GitHub couldn't be asked: his word counts
+        elif me.get("forced") and (role.word(me) or not link.has_run(self.store, who, role.SILENT_S)):
+            # he said "use it here anyway" while GitHub couldn't be asked: his word counts, an old one only while the other one is really off
             self.store.set_owner({**mine, "n": who["n"] + 1, "prev": who["id"]}, sha)
             role.save(n=who["n"] + 1)
             self.copy, self._at["beat"] = None, -1e9
@@ -182,13 +183,13 @@ class Keeper:
         else:
             log.warning("%s has the hub now: this one stops", who.get("name"))
             self.closing = True
-            role.save(holding=False)
+            role.save(holding=False, forced=0)
             self.sleep(STAGING_S)
             self.owner = who
             return "lost"
         self.odd = None
         if me.get("forced"):
-            role.save(forced=False)
+            role.save(forced=0)
         self.owner = {**mine, "n": self._me()["n"]}
         return "keep"
 
@@ -255,7 +256,7 @@ class Keeper:
         return [t[len(TAG):] for r in got if (t := str(r.get("tag_name") or "")).startswith(TAG) and t[len(TAG):] != self._me()["id"]][:1]
 
     def run(self, beats: Store | None = None) -> None:
-        role.save(checked=False, here=False)
+        role.save(checked=False, here=0)
         if beats:
             self.beating = True
             try:

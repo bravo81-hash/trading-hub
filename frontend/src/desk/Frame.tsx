@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { indexPrices, sameTime } from "../shell/live";
 import { summary, type RowId } from "../shell/line";
-import { VIEWS } from "../shell/nav";
 import { RefreshHere, startRefresh } from "../shell/Refresh";
 import { Warnings } from "../shell/TopBar";
 import type { Shell } from "../shell/types";
@@ -56,7 +55,7 @@ function Quotes() {
     <span key={x.s} className={`nx-q ${x.live || x.px == null ? "" : "old"}`} title={x.tip}>{x.s} {x.px == null ? <Missing why={x.tip} /> : <b className="num">{num(x.px, x.s === "VIX" ? 1 : 0)}</b>}{x.chg != null && <em className={`num ${x.s === "VIX" ? "muted" : signClass(x.chg)}`}>{pct(x.chg, true)}</em>}{x.when && !one && <i>{x.when}</i>}</span>))}{one && <i title={xs[0].tip}>{one}</i>}</span>;
 }
 
-export function Bar({ shell, account, setAccount, needs, also, onSearch }: { shell: Shell | null; account: string; setAccount: (a: string) => void; needs: readonly RowId[]; also?: readonly string[]; onSearch: () => void }) {
+export function Bar({ shell, account, setAccount, needs, page, also, onSearch }: { shell: Shell | null; account: string; setAccount: (a: string) => void; /** All that is on screen. */ needs: readonly RowId[]; /** What the open page itself stands on: read again when nothing is old. */ page: readonly RowId[]; also?: readonly string[]; onSearch: () => void }) {
   const { line, now, asked } = useLine(), chk = useGet(`/api/session/check${acctQ(account)}`), v = chk.data?.verdict, sum = summary(line, needs, now);
   const open = shell?.session === "open" || shell?.session === "last_hour", tws = shell?.tws, away = open && tws && !tws.connected;
   const ok = !v ? { t: "n" as Tone, s: chk.err ? "Not checked" : "Checking…" } : v.state === "closed" ? { t: "n" as Tone, s: "Market closed" } : v.state === "go" ? { t: (v.tone ?? "g") as Tone, s: v.tone === "a" ? `OK to trade: ${String(v.label).toLowerCase()}` : "OK to trade" } : { t: (v.tone ?? "r") as Tone, s: /^Manage only/.test(v.label) ? "Nothing new today" : v.label };
@@ -69,7 +68,7 @@ export function Bar({ shell, account, setAccount, needs, also, onSearch }: { she
       <Warnings shell={shell} onGo={go} />
       <span className="spacer" />
       <button className={`nx-fresh ${fresh.t === "a" || fresh.t === "r" ? (fresh.t === "a" ? "wa" : "dn") : ""}`} onClick={() => go("today/data")} title={`${sum.text}${sum.detail ? `\n${sum.detail}` : ""}${away ? `\nTWS: ${tws?.last_error ?? "not connected"}` : ""}\n\nClick for every reading and its age.`}><Dot tone={fresh.t} /><span className="clip1">{fresh.s}</span></button>
-      <RefreshHere account={account} needs={needs} also={also} />
+      <RefreshHere account={account} needs={sum.bad.length ? needs : page} also={also} />
       <span className="nx-seg" role="group" aria-label="Account">{(shell?.accounts?.length ? ["All", ...shell.accounts] : [account]).map((a) => <button key={a} className={a === account ? "on" : ""} aria-pressed={a === account} onClick={() => setAccount(a)} title={a === "All" ? "Every account (key a: the next one)" : a}>{a}</button>)}</span>
       <Clock shell={shell} />
       <button className="nx-find" onClick={onSearch} title="Any page, by its name or by what it is for">Search <span>Ctrl K</span></button>
@@ -116,10 +115,10 @@ function OrdersPanel({ o, pick, setPick, close, view, why, move, crash, stuck }:
   const wrap = useGet("/api/session/wrap"), { account } = useHub(), t = o.rows.find((x) => x.id === pick) ?? o.rows.find((x) => x.id === o.list[0]?.id) ?? null;
   const ctx = useMemo<Today>(() => ({ next: null, goNext: () => undefined, go, changed: wrap.reload, notes: [], clearFlags: () => undefined, tickets: o.rows, log: wrap.data?.entries ?? [] }), [wrap.data, wrap.reload, o.rows]);
   const [err, setErr] = useState<string | null>(null);
-  const rows: [string, string, number | null | undefined, number | null | undefined, "pct" | "usd"][] = view ? [
+  const rows: [string, string, number | null | undefined, number | null | undefined, "pct" | "usd", string?][] = view ? [
     [`${move}% down day`, "What your limits measure", view.now.day, view.after.day, "pct"], [`${crash}% crash`, "Every trade at once", view.now.crash, view.after.crash, "pct"],
-    ["Money tied up", "Margin and cash behind your trades", view.tied, view.tied_after, "pct"], ["Moves with the market", "US$ if the S&P rises 1%", view.now.delta, view.after.delta, "usd"], ["Time pays", "US$ a day", view.now.theta, view.after.theta, "usd"]] : [];
-  const show = (v: number | null | undefined, k: "pct" | "usd") => (v == null ? <Missing why="not known: a price or an account value is missing" /> : k === "pct" && view.nav ? pct((100 * v) / view.nav) : pnl0(v));
+    ["Money tied up", "Margin and cash behind your trades", view.tied, view.tied_after, "pct", view.tied_why], ["Moves with the market", "US$ if the S&P rises 1%", view.now.delta, view.after.delta, "usd"], ["Time pays", "US$ a day", view.now.theta, view.after.theta, "usd"]] : [];
+  const show = (v: number | null | undefined, k: "pct" | "usd", why?: string) => (v == null ? <Missing why={why ? `not known: ${why}` : "not known: a price or an account value is missing"} /> : k === "pct" && view.nav ? pct((100 * v) / view.nav) : pnl0(v));
   return (
     <section className="nx-op" aria-label="Orders">
       <div className="nx-op-l">
@@ -127,14 +126,15 @@ function OrdersPanel({ o, pick, setPick, close, view, why, move, crash, stuck }:
         {o.list.map((c: Chip) => { const x = o.rows.find((r) => r.id === c.id)!; return (
           <button key={c.id} className={x === t ? "on" : ""} onClick={() => { setPick(c.id); if (window.location.hash.includes("today/ticket")) go(ticketAt(c.id)); }}><b className="clip1">{c.name}</b><Pill tone={c.tone}>{what(x)}</Pill><span className="muted">{x.account}</span><em className={TXT[c.tone]}>{c.text}</em></button>); })}
         {!o.list.length && <p className="muted">Nothing sent today. A close, a roll or a new trade you put in TWS shows here until it has filled.</p>}
-        {stuck && <p className="wa">{stuck}{o.data?.waits_for_github && <button className="btn" onClick={() => { if (confirm("Send orders from this computer without asking GitHub? Only do this when the hub isn't running on the other computer.")) postJSON("/api/twin/send-here").then(() => { setErr(null); o.reload(); }).catch((e) => setErr(e.message)); }}>The other one is off: send from here</button>}{err}</p>}
+        {stuck && <p className="wa">{stuck}{o.data?.waits_for_github && <button className="btn" onClick={() => { if (confirm("Send orders from this computer for the next two hours without asking GitHub? Only do this when the hub isn't running on the other computer.")) postJSON("/api/twin/send-here").then(() => { setErr(null); o.reload(); }).catch((e) => setErr(e.message)); }}>The other one is off: send from here</button>}{err}</p>}
       </div>
       <div className="nx-op-m">{t ? <TodayCtx.Provider value={ctx}><h3>{t.name}</h3><div className="td-ticket"><Ticket key={t.id} first={t} done={() => { o.reload(); window.dispatchEvent(new Event("hub:badges")); }} /></div></TodayCtx.Provider> : null}</div>
       <div className="nx-op-r">
         <div className="nx-h"><h3>Your book when they all fill</h3><Tag kind="heuristic" /><button className="x" onClick={close} aria-label="Close" title="Close (Esc)">✕</button></div>
         {view ? <><table className="nx-ba num"><thead><tr><th>{account === "All" ? "All accounts" : account}</th><th className="r">Now</th><th className="r">After</th></tr></thead>
-          <tbody>{rows.map(([l, tip, a, b, k]) => <tr key={l}><td title={tip}>{l}</td><td className="r">{show(a, k)}</td><td className="r"><b>{show(b, k)}</b></td></tr>)}</tbody></table>
+          <tbody>{rows.map(([l, tip, a, b, k, no]) => <tr key={l}><td title={tip}>{l}</td><td className="r">{show(a, k)}</td><td className="r"><b>{show(b, k, no)}</b></td></tr>)}</tbody></table>
           {!view.n && <p className="muted">No order waits, so both are the same.</p>}
+          {view.tied != null && view.tied_after == null && !view.out.length && <p className="wa">Money tied up after isn't known: {view.tied_why}</p>}
           {view.out.length > 0 && <p className="wa">Not counted: {view.out.map((x: J) => `${x.name} (${x.why})`).join(", ")}</p>}</> : <p className="muted"><Missing why={why} /> {why}</p>}
         <p className="note">You press Transmit in TWS. The hub never does.</p>
       </div>
@@ -142,6 +142,4 @@ function OrdersPanel({ o, pick, setPick, close, view, why, move, crash, stuck }:
   );
 }
 
-/** What a place's pages need to be current, for the bar. The All open page stands on the same readings as the open trades. */
-export const needsOf = (at: string): RowId[] => VIEWS.find((v) => v.at === (at === "today/all" ? "today/trade" : at))?.needs ?? [];
 export const refreshOld = (account: string, steps: string[]) => startRefresh({ steps, account });

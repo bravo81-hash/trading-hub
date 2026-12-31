@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cashWords, chips, closeRows, fit, groups, homeOf, interp, near, partOf, placeOf, PLACES, split, stepName, window, wouldHit } from "../src/desk/logic.ts";
+import { cashWords, chips, closeRows, fit, groups, homeOf, interp, near, needsOf, partOf, placeOf, PLACES, split, stepName, window, wouldHit } from "../src/desk/logic.ts";
 import { AREAS, resolve, VIEWS } from "../src/shell/nav.ts";
 
 const item = (label: string, x: object = {}) => ({ at: `today/trade?k=${label}`, label, state: "todo", why: "Stop passed. More words.", ...x });
@@ -83,4 +83,19 @@ test("every place button opens its own place, whatever page was open last (BUG-2
     for (const a of AREAS) assert.equal(placeOf(resolve(homeOf(a.id), last)!), { today: "desk", book: "book", ideas: "find", review: "log", system: "setup" }[a.id], `g ${a.key} after ${v.at}`);
   }
   assert.equal(homeOf("stocks/ideas?one=s:LLY"), "stocks/ideas?one=s:LLY");
+});
+
+test("the bar is only fresh when everything on screen is (BUG-222)", () => {
+  for (const at of ["today", "today/trade", "today/all", "today/stock", "today/ticket", "today/new", "today/check"])
+    for (const id of ["verdict", "marks", "positions", "spx", "vix", "fly", "closes", "greeks"] as const) assert.ok(needsOf(at, true).includes(id), `${at} needs ${id}`);
+  for (const id of ["marks", "greeks", "pnl", "positions"] as const) assert.ok(needsOf("risk/book", true).includes(id), `Book needs ${id}`);
+  for (const id of ["ideas", "verdict", "closes", "spx"] as const) assert.ok(needsOf("stocks/ideas", true).includes(id), `Find needs ${id}`);
+  assert.deepEqual(needsOf("risk/book", false), ["positions", "greeks"]); assert.deepEqual(needsOf("review/quiz", true), []);
+});
+
+test("an alert that came true and an order to place by hand are his to do (BUG-222)", () => {
+  const g = groups(sections([item("SPX below 6800", { at: "today/alert?id=1", pill: { tone: "r", text: "Alert" } }), item("RUT A14", { pill: { tone: "a", text: "Decide" } }), item("KO call", { pill: { tone: "b", text: "Flag" } })],
+    [], [item("2 orders to place", { at: "today/finish", pill: { tone: "a", text: "Place" } }), item("Finish the day", { at: "today/finish" })]), "last");
+  assert.deepEqual(g.map((x) => [x.id, x.rows.map((r) => r.name)]), [["first", ["OK to trade?"]], ["due", ["SPX below 6800", "RUT"]], ["look", ["KO"]], ["way", ["2 orders to place"]]]);
+  assert.equal(g[1].rows[0].tag?.text, "Alert");
 });

@@ -26,6 +26,12 @@ def store() -> Store:
     return Store(d["repo"], token, key)
 
 
+def has_run(s: Store, who: dict, ago: float) -> bool:
+    """Has the computer that GitHub names run its hub in the last `ago` seconds? By its own note, on GitHub's clock."""
+    note = s.note(who["id"]) or {}
+    return note.get("role") == "hub" and note.get("n") == who["n"] and bool(note.get("at")) and s.now() - float(note["at"]) < ago
+
+
 def commit() -> str | None:
     rc, out = updater._git("rev-parse", "HEAD")
     return out if rc == 0 else None

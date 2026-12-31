@@ -395,22 +395,26 @@ def get_after() -> dict:
         with st.lock:
             on = [(r, tickets.get(st.con, r["id"])) for r in tickets.others(st.con, st.settings, acct, read)]
         free = budget.rows(book)[1]
+        mine = {str(x.get("name")): x for x in inputs.everything(book) if x["account"] == acct}
         for r, t in on:
             first = t["combos"][0]["legs"][0]
             share = r["legs"][0]["left"] / abs(first["qty"]) if r["legs"] else 0.0       # lots still to fill
-            row = {"id": t["id"], "name": t["name"], "account": acct, "lots": share, "ticket": None, "usd": None, "why": None}
+            row = {"id": t["id"], "name": t["name"], "account": acct, "lots": share, "ticket": None, "usd": None, "why": None, "usd_why": None}
             rows.append(row)
             if t["hedge"]:
-                row["why"] = "futures and shares are not in this sum"
+                row["why"] = row["usd_why"] = "futures and shares are not in this sum"
                 continue
             try:
                 spot = _spot(st, book, t["symbol"])
                 row["ticket"] = badday.of_ticket(t, [q.get("mid") for q in (t.get("prices") or {}).get("legs") or []], spot, now)
                 if not t["closing"] and not t["rolling"]:
-                    m = impact.margin_of(row["ticket"], acct, t["symbol"], spot, free.get((acct, t["symbol"]), 0.0), "open")["usd"]
-                    row["usd"] = None if m is None else m * share
+                    m = impact.margin_of(row["ticket"], acct, t["symbol"], spot, free.get((acct, t["symbol"]), 0.0), "open")
+                    row["usd"], row["usd_why"] = None if m["usd"] is None else m["usd"] * share, m["why"]
+                else:       # BUG-224: one close or roll that waits left "money tied up" blank for the whole account
+                    shares = sum(h["qty"] for h in book.get("held") or [] if h["kind"] == "STK" and (h["account"], h["underlying"]) == (acct, t["symbol"]))
+                    row["usd"], row["usd_why"] = impact.change_of(mine.get(t["name"].split(" ", 1)[-1]), row["ticket"], share, max(shares, 0.0), now)
             except (KeyError, TypeError, ValueError):
-                row["why"] = "its legs can't be read"
+                row["why"] = row["usd_why"] = "its legs can't be read"
     move = limits.Limits(st.con, st.lock, st.settings).current()["move"]
     return {**after.build(inputs.everything(book), book.get("margins"), now, _betas(st, book), book.get("smiles"), move, rows, book.get("held"), book.get("held_out")), **_meta(st, book)}
 

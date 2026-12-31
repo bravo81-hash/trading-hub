@@ -18,7 +18,7 @@ test("what needs him, in the PC's groups, and nothing twice or lost", () => {
   assert.equal(new Set(ids).size, ids.length);
   for (const x of list) assert.ok(gs.some((g) => g.rows.some((r) => r.id === x.id)), `${x.id} is listed`);
   assert.ok(gs.find((g) => g.id === "look")!.rows.some((r) => r.id === "Main:240" && r.tag.text === "Flagged"));
-  assert.ok(gs.find((g) => g.id === "look")!.rows.some((r) => r.kind === "alerts"));
+  assert.equal(gs.find((g) => g.id === "due")!.rows[0].kind, "alerts");       // his own condition came true: first, as on the PC (BUG-222)
   assert.deepEqual(gs.flatMap((g) => g.rows).filter((r) => r.kind === "expiring").map((r) => r.why), ["PANW 487.5C"]);
   const cards = gs.find((g) => g.id === "new")!.rows.filter((r) => r.kind === "card");
   assert.deepEqual(cards.map((c) => c.id), ["put_bwb"]);       // a card that waits or fails is no new trade
