@@ -1,6 +1,6 @@
 // The one way an order leaves the new Desk (C32): the order in cash and legs, what the hub checked, and the typed ticker. One press makes the
 // ticket and confirms it, the same two steps as Stage; the staging program then puts it in TWS with transmit off. He presses Transmit there.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { getJSON, postJSON } from "../ui/api";
 import { day, num, signClass } from "../ui/fmt";
 import { useGet, type J } from "../tabs/market/data";
@@ -31,11 +31,22 @@ export function OrderBox({ s, combos, sizes }: { s: S; combos: Combo[]; /** He m
   );
 }
 
-/** What was checked, what stops it first. A line he has to weigh is written out; a fine one is one line with the rest in its tooltip. */
+/** What was checked, what stops it first. A line he has to weigh is written out; a fine one is one line with the rest in its tooltip. None may
+ *  be out of sight (BUG-245): where they don't all fit, the fine ones share a line by name, then the others keep to one line each and a click writes one out. */
 export function Checks({ s, more = [] }: { s: S; more?: CheckLine[] }) {
-  const lines = [...more, ...s.lines].sort((a, b) => RANK[a.state] - RANK[b.state]);
+  const lines = [...more, ...s.lines].sort((a, b) => RANK[a.state] - RANK[b.state]), box = useRef<HTMLDivElement>(null), said = lines.map((x) => x.state + x.label + x.text).join("\n"), [full, setFull] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    const el = box.current, panel = el?.parentElement;
+    if (!el || !panel) return;
+    const fit = () => { for (const t of ["", "1", "2"]) { el.dataset.tight = t; if (el.scrollHeight <= el.clientHeight + 1) break; } };
+    fit();
+    // the panel's other parts take or give room too: the tick, a message under the button, the height of the window
+    const ro = new ResizeObserver(fit);
+    for (const c of [panel, ...panel.children]) if (c !== el) ro.observe(c);
+    return () => ro.disconnect();
+  }, [said, !!s.check]);
   if (!s.check) return <p className="muted dk-cks">{s.err ? `Not checked: ${s.err}` : "Checking prices, limits and what you hold…"}</p>;
-  return <div className="dk-cks">{lines.map((x) => <div key={x.id} className={`s-${x.state}`} title={`${x.label}: ${x.text}`}><b className={MARK[x.state][1]}>{MARK[x.state][0]}</b><span>{x.label}</span><em>{x.text}</em></div>)}</div>;
+  return <div className="dk-cks" ref={box}>{lines.map((x) => <div key={x.id} className={`s-${x.state}${full === x.id ? " full" : ""}`} title={`${x.label}: ${x.text}`} onClick={() => setFull(full === x.id ? null : x.id)}><b className={MARK[x.state][1]}>{MARK[x.state][0]}</b><span>{x.label}</span><em>{x.text}</em></div>)}</div>;
 }
 
 /** The typed ticker and the one button. `against`: a rule the trade fails; it is said, never refused. */

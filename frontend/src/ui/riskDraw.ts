@@ -66,6 +66,15 @@ export function gap(marks: number[], need: number, end: number): number | null {
   return null;
 }
 
+/** The lowest point of a line while the market moves up to 10% either way (`xs`: its moves, as fractions), as the backend's `worst` does. Not the edge of the graph: that moves with the days left
+ *  and the volatility, so the same trade read a little different each time (BUG-245). `on`: it goes lower past those 10%. */
+export function worstNear(xs: number[], ys: number[], within = 0.1): { pnl: number; i: number; on: boolean } | null {
+  const ks = xs.flatMap((x, k) => (Math.abs(x) <= within + 1e-9 ? [k] : []));
+  if (!ks.length) return null;
+  const i = ks.reduce((b, k) => (ys[k] < ys[b] ? k : b), ks[0]), past = i === ks[0] ? ys[i - 1] : i === ks[ks.length - 1] ? ys[i + 1] : undefined;
+  return { pnl: ys[i], i, on: past != null && past < ys[i] - 1e-6 };
+}
+
 /** The chance the price ends below `x` at expiry, on the graph's own volatility and no drift. `sd`: one standard deviation in points. */
 export function below(x: number, spot: number, sd: number | null | undefined): number | null {
   if (!sd || !(x > 0) || !(spot > 0)) return null;
@@ -134,10 +143,10 @@ export function around(a: Around): J[] {
   const name = (x: number) => a.say?.(x) ?? priceText(x), shown = be.filter(seen);
   const put = a.room ? sides(shown.map((x) => (x - a.room!.win[0]) * per), shown.map((x) => (fs * 0.62) * name(x).length), low ? "bottom" : "top") : [];
   const side = (x: number, i: number) => (a.room ? put[shown.indexOf(x)] ?? null : low || (i && x - be[i - 1] < CLOSE * wide) ? "bottom" : "top");
-  const plate = { backgroundColor: fade(tok("--panel"), 0.78), borderRadius: 3, padding: [1, 3] };      // a line may run behind the words
+  const plate = { backgroundColor: fade(tok("--panel"), 0.9), borderRadius: 3, padding: [1, 3] };      // a line may run behind the words
   const dots: J[] = [
     ...be.map((x, i) => ({ coord: [x, 0], symbol: "diamond", symbolSize: rich ? 11 : 9, itemStyle: { color: tok("--panel"), borderColor: tok("--text"), borderWidth: 1.8 },
-      label: { show: side(x, i) != null, position: side(x, i) ?? "top", distance: 4, formatter: name(x), color: tok("--text"), fontSize: fs, fontWeight: 600, textBorderColor: tok("--panel"), textBorderWidth: 3 } })),
+      label: { show: side(x, i) != null, position: side(x, i) ?? "top", distance: 4, formatter: name(x), color: tok("--text"), fontSize: fs, fontWeight: 600, ...plate, textBorderColor: tok("--panel"), textBorderWidth: 3 } })),
     ...(a.best && !a.best.on && a.ys ? [{ coord: [a.best.x, a.best.pnl], symbol: "circle", symbolSize: rich ? 11 : 8, itemStyle: { color: "transparent", borderColor: tok("--green"), borderWidth: 2 }, label: { show: rich, position: !a.room || (a.room.win[1] - a.best.x) * per > 110 ? "right" : (a.room.win[1] - a.best.x) * per > 50 ? "bottom" : "left", distance: 6, textBorderColor: tok("--panel"), textBorderWidth: 3, formatter: `best ${pnl0(a.best.pnl)}`, ...plate, color: tok("--green"), fontSize: fs, fontWeight: 600 } }] : []),
     ...(rich && loss != null && at != null ? [{ coord: [a.room!.win[0] + at / per, loss], symbol: "circle", symbolSize: 1, itemStyle: { color: "transparent" }, label: { show: true, position: "top", distance: 3, formatter: `worst ${pnl0(loss)}`, ...plate, color: tok("--red"), fontSize: fs, textBorderColor: tok("--panel"), textBorderWidth: 3 } }] : []),
     ...(a.now != null ? [{ coord: [spot, a.now], symbol: "circle", symbolSize: 9, itemStyle: { color: tok("--amber"), borderColor: tok("--panel"), borderWidth: 1.5 }, label: { show: false } }] : []),

@@ -4,7 +4,7 @@ import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Chart } from "../../../ui/Chart";
 import { Column, Panel, Pill, SubTabs, Table, Tile, V } from "../../../ui/components";
 import { FitChart, FitTable } from "../../../ui/fit";
-import { around, crossings as breakevens, fitted, marginAxis, priceText, tipHtml, topAxis, type Around } from "../../../ui/riskDraw";
+import { around, crossings as breakevens, fitted, marginAxis, priceText, worstNear, tipHtml, topAxis, type Around } from "../../../ui/riskDraw";
 import type { Zoom } from "../../../ui/zoom";
 import { useZoom } from "../../../ui/ZoomBits";
 import { usePick } from "../../../ui/pickbar";
@@ -213,8 +213,8 @@ export function Graph({ t, days = 0, size0 = "M", compact = false, fill = false,
         sub={be.length ? be.map((b) => pct((100 * (b - t.spot)) / t.spot, true, 1)).join(" · ") : undefined} />
       <Tile label="Best at expiry" value={pnl(best.pnl)} valueClass={signClass(best.pnl)} sub={where(best, "more")} />
       <Tile label="Worst at expiry" value={pnl(worst.pnl)} valueClass={signClass(worst.pnl)} sub={where(worst, "worse")} />
-      {(() => { const m = lines[Math.floor((lines.length - 1) / 2)] ?? { label: `T+${days}`, ys: t.dated }, w = extremes(t, m.ys).worst;
-        return <Tile label={`Worst at ${m.label}`} value={pnl(w.pnl)} valueClass={signClass(w.pnl)} sub={where(w, "worse")} />; })()}
+      {(() => { const m = lines[Math.floor((lines.length - 1) / 2)] ?? { label: `T+${days}`, ys: t.dated }, w = worstNear(t.xs, m.ys);
+        return <Tile label={`Worst at ${m.label}, market ±10%`} value={w && pnl(w.pnl)} why="not priced" valueClass={signClass(w?.pnl)} sub={w ? where({ pnl: w.pnl, move: t.levels[w.i] / t.spot - 1, on: w.on }, "worse") : undefined} />; })()}
     </div>
   );
   const head = <span className="muted">{t.trade.underlying} {num(t.spot, 2)} · first expiry {day(t.trade.first_exp)}</span>;

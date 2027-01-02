@@ -27,13 +27,15 @@ export function TradePic({ g, id, name, days = 0, moved = false, now, ghost }: {
 
 export type Curve = { label: string; days: number; ys: number[] };
 const LEFT = 56, RIGHT = 14;
+/** The best (1) or worst (-1) of a line; `on`: it is at the edge, so it goes on past it. */
+const furthest = (levels: number[], ys: number[], sign: 1 | -1) => { const i = ys.reduce((b, y, k) => (sign * y > sign * ys[b] ? k : b), 0); return { pnl: ys[i], x: levels[i], on: i === 0 || i === ys.length - 1 }; };
 /** Trades on any tickers as one: along the bottom the market's move in %. `greeks`: each date's Greeks at each move, delta in $ for 1% of the market. */
 export function MixedPic({ id, title, levels, steps, now, greeks }: { id: string; title: string; levels: number[]; /** Today (or the day on the slider) first, expiry last. */ steps: Curve[]; now: number | null; greeks: GreekLine[] | null }) {
   const [off, setOff] = useState<ReadonlySet<number>>(new Set()), zoom = useZoom(id, levels, null, 0), last = steps.length - 1;
   const [view, setView] = useGreekChoice(), [one] = useOneLook(), [at, setAt] = useState(0), when = Math.min(at, last - 1);
   const option = useMemo<echarts.EChartsOption>(() => {
-    const ys = steps[last].ys, n = ys.length - 1, end = (sign: 1 | -1) => { const i = ys.reduce((b, y, k) => (sign * y > sign * ys[b] ? k : b), 0); return { pnl: ys[i], x: levels[i], on: i === 0 || i === n }; };
-    const ring: Around = { levels, ys: off.has(last) ? null : ys, spot: 0, say: share, tok, now, best: end(1), worst: end(-1), rich: true };
+    const ys = steps[last].ys, end = (sign: 1 | -1) => furthest(levels, ys, sign);
+    const ring: Around = { levels, ys: off.has(last) ? null : ys, spot: 0, say: share, tok, now, best: end(1), worst: end(-1), rich: false };
     return {
       animation: false, fit: fitted(ring), grid: { left: LEFT, right: RIGHT, top: 14, bottom: 28 },
       tooltip: { trigger: "axis", formatter: (ps: unknown) => tipHtml(ps, { spot: 0, say: (x) => `Market ${share(x)}`, money: pnl0 }) },
@@ -58,7 +60,7 @@ export function MixedPic({ id, title, levels, steps, now, greeks }: { id: string
       <div className="hd-box"><Chart option={option} zoom={zoom} style={{ flex: 1, height: "auto", minHeight: 90 }} /></div>
       {on && (one ? <div className="gk one"><GreekTable rows={rowsOf(view.show, view.weighted, { levels, ys: steps[when].ys }, got?.lines[when] ? { levels, line: got.lines[when] } : null)} say={share} spot={0} margin={null} zoom={zoom} left={LEFT} right={RIGHT} weighted={view.weighted} date={names[when].label} err={got ? null : "No Greeks for these trades."} next={last > 1 ? () => setAt((when + 1) % last) : undefined} /></div>
         : <GreekLines spot={0} say={share} view={view} got={got} err={got ? null : "No Greeks for these trades."} zoom={zoom} names={names} />)}
-      <div className="dk-under num"><span title="Where the trades together end at zero, at the first expiry"><i>Breaks even at</i> {be.length ? be.map((x) => share(x)).join(" and ") : "no move shown"}</span><span><i>Delta here is $ for each 1% the market moves</i></span></div>
+      <div className="dk-under num"><span title="Where the trades together end at zero, at the first expiry"><i>Breaks even at</i> {be.length ? be.map((x) => share(x)).join(" and ") : "no move shown"}</span>{([["Best", 1, "↑"], ["Worst", -1, "↓"]] as const).map(([w, sign, more]) => { const e = furthest(levels, steps[last].ys, sign); return <span key={w} title={`At the first expiry, with the market at ${share(e.x)}${e.on ? ", and it goes on past the graph" : ""}`}><i>{w}</i> <b className={signClass(e.pnl)}>{pnl0(e.pnl)}{e.on ? ` ${more}` : ""}</b></span>; })}<span className="clip1"><i>Delta: $ for each 1% of the market</i></span></div>
     </div></div>
   );
   if (!big) return body;

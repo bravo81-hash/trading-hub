@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { atPrice, idsOf, lineKey, showOf } from "../src/tabs/risk/trades/greeks.ts";
-import { around, below, crossings, fade, feet, fitted, gap, halves, marginAxis, QUIET, sides, strikes, tipHtml, topAxis } from "../src/ui/riskDraw.ts";
+import { around, below, crossings, fade, feet, fitted, gap, halves, marginAxis, QUIET, sides, strikes, tipHtml, topAxis, worstNear } from "../src/ui/riskDraw.ts";
 import { pnl0 } from "../src/ui/fmt.ts";
 import { axes, framed } from "../src/ui/zoom.ts";
 
@@ -100,4 +100,11 @@ test("the words for the worst go in the first space between the strikes' marks, 
   assert.equal(gap([], 80, 400), 40);
   assert.equal(gap([50, 100, 250], 80, 400), 152);
   assert.equal(gap([50, 100, 200, 250], 80, 340), null);
+});
+
+test("the worst on the way is read within 10% of now, not at the edge of the graph", () => {
+  const ys = [-900, -500, -100, 0, 50, 20, -30];
+  assert.deepEqual(worstNear([-0.3, -0.1, -0.05, 0, 0.05, 0.1, 0.3], ys), { pnl: -500, i: 1, on: true });
+  assert.deepEqual(worstNear([-0.1, -0.08, -0.05, 0, 0.05, 0.08, 0.1], [0, -5, -9, 0, 1, 2, 3]), { pnl: -9, i: 2, on: false });
+  assert.equal(worstNear([0.2, 0.3], [1, 2]), null);
 });
