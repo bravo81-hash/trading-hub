@@ -169,13 +169,17 @@ QUOTE_MAX_MIN = 30.0   # SPX / RUT / FLY option quotes older than this in the se
 def quote_age(ts: str | None, now: datetime, max_min: float = QUOTE_MAX_MIN) -> dict:
     """THE age rule for the option quotes a new index trade is priced on (23 Dec 2026). Before it, Check stopped entries
     after 30 minutes, Index called the same quotes LIVE all session and Stage took them for 60. Same shape as `chain_age`:
-    old when read before the session, or, while index options trade (to 16:15), more than `max_min` minutes ago. The text
+    old when read before the session or while the market was closed, or, while index options trade (to 16:15), more than `max_min` minutes ago. The text
     gives the time, not the age, because it is kept with the decision snapshot."""
     out = chain_age(ts, now)
-    if out["stale"] or not nyse.is_rth(now, index_options=True):
+    if out["stale"]:
         return out
     t = datetime.fromisoformat(ts)
     t = t if t.tzinfo else t.replace(tzinfo=ET)
+    if not nyse.is_rth(t, index_options=True):      # BUG-241: a Saturday reading passed as Thursday's session
+        return {"stale": True, "why": f"quotes read on {t.astimezone(ET):%a} at {t.astimezone(ET):%H:%M} ET, with the market closed: too wide to price a trade on. Refresh once it is open", "short": "quotes read with the market closed"}
+    if not nyse.is_rth(now, index_options=True):
+        return out
     if now_et(now) - t <= timedelta(minutes=max_min):
         return out
     at = f"{t.astimezone(ET):%H:%M} ET"
