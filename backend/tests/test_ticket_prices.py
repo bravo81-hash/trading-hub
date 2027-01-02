@@ -151,3 +151,14 @@ def test_every_send_goes_through_the_lookup():
     """The rule is only as good as the route that applies it."""
     src = (Path(ticket_prices.__file__).parent / "api" / "stage.py").read_text(encoding="utf-8")
     assert "prices=_look_up(st, body)" in src and tickets.LIVE_SOURCES == ("tws", "yahoo")
+
+
+def test_a_chain_read_on_a_saturday_is_never_the_last_quotes_before_the_close(monkeypatch):
+    sat = datetime(2026, 12, 5, 7, 12, tzinfo=clock.ET)      # BUG-243: the page said "old quotes", the check beside the order ticked them
+    for now, at, tone in ((sat, sat, "warn"), (sat, datetime(2026, 12, 4, 15, 46, tzinfo=clock.ET), "ok")):
+        monkeypatch.setattr(clock, "now_et", lambda t=None, now=now: t.astimezone(clock.ET) if t else now)
+        blob = _chains(spx=at, rut=at)
+        got = _post(_body(blob), "check").json()
+        line = next(x for x in got["lines"] if x["id"] == "prices")
+        assert got["block"] is None and line["state"] == tone, line
+        assert ("with the market closed" in line["text"]) is (tone == "warn") and "before the close" not in line["text"]
