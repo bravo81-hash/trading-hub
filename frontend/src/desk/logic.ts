@@ -127,6 +127,20 @@ export function interp(levels: number[], ys: number[], x: number): number | null
 }
 
 /** The five lines in his words: today, "+17 days", "At expiry". */
+/** "+3%", "−1.5%", "0%": how far the market moves. */
+export const share = (v: number): string => `${v > 0.049 ? "+" : v < -0.049 ? "−" : ""}${+Math.abs(v).toFixed(1)}%`;
+type Day = { label: string; days: number; ys: number[] };
+/** The dates in plain words, with the day on the slider in place of today. A date on the way that says the same is left out: every line needs a name of its own. */
+export function datesOf<T extends Day>(steps: T[], first: { days: number; ys: number[] } | null): T[] {
+  const own = first ? stepName({ label: "", days: first.days }) : null;
+  return steps.map((s, i): T => (i || !first ? { ...s, label: stepName(s) } : { ...s, ...first, label: own! })).filter((s, i) => !i || s.label !== own);
+}
+type Graphed = { id: string; spot: number; levels: number[]; today: number[]; dated: number[]; steps?: Day[]; trade: { pnl_now?: number | null } };
+/** A trade's graph as the new layout draws it: its P&L now from the live price, or what it makes on the day of the sliders. */
+export function onDay<T extends Graphed>(g: T, o: { id?: string; days: number; moved: boolean; now?: number | null }): T {
+  const ys = o.moved ? g.dated : g.today, pnl = o.moved ? interp(g.levels, g.dated, g.spot) : o.now === undefined ? g.trade.pnl_now : o.now;
+  return { ...g, id: o.id ?? g.id, today: ys, trade: { ...g.trade, pnl_now: pnl }, ...(g.steps && { steps: datesOf(g.steps, o.moved ? { days: o.days, ys } : null) }) };
+}
 export const stepName = (s: { label: string; days: number }): string => (s.label === "Expiry" ? "At expiry" : s.days === 0 ? "Today" : `+${s.days} day${s.days === 1 ? "" : "s"}`);
 
 const usd = (x: number) => `$${Math.abs(Math.round(x)).toLocaleString("en-US")}`;

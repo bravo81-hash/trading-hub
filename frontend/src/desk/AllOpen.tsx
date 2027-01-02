@@ -8,9 +8,10 @@ import { Missing, Pill, Tag } from "../ui/components";
 import { num, pnl0, signClass } from "../ui/fmt";
 import { Pager, useRows } from "../ui/pagelist";
 import { useGet, type J } from "../tabs/market/data";
-import { interp, split, stepName } from "./logic";
+import { datesOf, interp, split } from "./logic";
 import { short } from "./bits";
-import { Payoff, Sliders } from "./Payoff";
+import type { TradeGraph } from "../tabs/risk/trades/data";
+import { MixedPic, Sliders, TradePic, type Curve } from "./Payoff";
 
 export type Filter = "SPX" | "RUT" | "Stocks" | "All";
 export const FILTERS: Filter[] = ["All", "SPX", "RUT", "Stocks"];
@@ -59,16 +60,27 @@ export function AllOpen({ o, filter, ticks }: { o: ReturnType<typeof useOpen>; f
     const wait = window.setTimeout(load, 120), t = streams ? window.setInterval(load, 15_000) : 0;
     return () => { live = false; window.clearTimeout(wait); window.clearInterval(t); };
   }, [key, days, dv, refreshTick, streams]);
+  // all on one ticker: they share a price, so the graph can show strikes, breakevens and the usual range as for one trade (C29)
+  const same = ids.length > 0 && new Set(seen.filter((r) => ids.includes(r.id)).map((r) => r.underlying)).size === 1, [one, setOne] = useState<{ key: string; g: TradeGraph } | null>(null);
+  useEffect(() => {
+    if (!same) { setOne(null); return; }
+    let live = true, busy = false;
+    const load = () => { if (busy || document.hidden) return; busy = true; getJSON<TradeGraph>(`/api/risk/together?ids=${encodeURIComponent(key)}&days=${days}&dv=${dv}&live=true`).then((x) => { if (live) setOne({ key, g: x }); }).catch(() => { if (live) setOne(null); }).finally(() => { busy = false; }); };      // it failed: the graph over the market's move stays
+    const wait = window.setTimeout(load, 120), t = streams ? window.setInterval(load, 15_000) : 0;
+    return () => { live = false; window.clearTimeout(wait); window.clearInterval(t); };
+  }, [same, key, days, dv, refreshTick, streams]);
+  const priced = same && one?.key === key && one.g.status === "ok" ? one.g : null;
   const ok = g?.status === "ok" && g.steps?.length ? g : null, main = ok && (days || dv) ? ok.dated : null, now = ok ? (main ?? ok.steps[0].ys) : null, at = (m: number) => (ok && now ? interp(ok.xs, now, m) : null);
-  const pcts = useMemo(() => ok?.xs.map((v: number) => 100 * v) as number[] | undefined, [ok]), half = seen.filter((r) => r.pnl == null).map((r) => r.name as string), word = `${ids.length} trade${ids.length === 1 ? "" : "s"}`, then = days || dv ? "then" : "now";
+  const pcts = useMemo(() => ok?.xs.map((v: number) => 100 * v) as number[] | undefined, [ok]), curves = useMemo<Curve[] | null>(() => (ok ? datesOf(ok.steps as Curve[], days || dv ? { days, ys: ok.dated } : null) : null), [ok]),   // eslint-disable-line react-hooks/exhaustive-deps
+    half = seen.filter((r) => r.pnl == null).map((r) => r.name as string), word = `${ids.length} trade${ids.length === 1 ? "" : "s"}`, then = days || dv ? "then" : "now";
   const adds: { id: string; name: string; v: number }[] = ok ? (ok.parts as J[]).map((p) => ({ id: p.id, name: p.name, v: (interp(ok.xs, p.today, -0.05) ?? 0) - (interp(ok.xs, p.today, 0) ?? 0) })).sort((a, b) => a.v - b.v) : [], big = Math.max(1, ...adds.map((a) => Math.abs(a.v)));
   const line = (l: string, v: number | null | undefined, unit: string, tip: string) => <div title={tip}><span>{l}</span><b className={`num ${signClass(v)}`}>{v == null ? <Missing why="not priced" /> : `${pnl0(v)}${unit}`}</b></div>;
   return (
     <>
       <section className="panel dk-pic" aria-label="Your trades as one">
-        <div className="dk-head"><div><h2><b>{!o.rows ? "All open trades as one" : ticks.length ? (ids.length === 1 ? "One trade" : `${word} as one`) : filter === "All" ? `All ${word} as one` : `${word} on ${filter === "Stocks" ? "stocks" : filter} as one`}</b></h2><span className="muted">Each trade moves with the market by its own beta <Tag kind="heuristic" /></span></div><span className="muted" title={OWN}>What they made so far is in it. Along the bottom: how far the market moves</span></div>
-        <Sliders days={days} setDays={setDays} most={ok ? ok.steps[ok.steps.length - 1].days : 30} dv={dv} setDv={setDv} here={at(0)} label="market unchanged" />
-        {ok ? <Payoff id={`mixed|${key}`} levels={pcts!} spot={0} steps={ok.steps} now={at(0)} main={main} mainLabel={days ? stepName({ label: "", days }) : "Today, volatility moved"} share /> : <p className={`dk-fill ${err || (g && g.status !== "ok") ? "wa" : "muted"}`}>{err ?? g?.why ?? (ids.length ? "Adding them up…" : o.rows ? "No open trade to draw." : o.why)}</p>}
+        <div className="dk-head"><div><h2><b>{!o.rows ? "All open trades as one" : ticks.length ? (ids.length === 1 ? "One trade" : `${word} as one`) : filter === "All" ? `All ${word} as one` : `${word} on ${filter === "Stocks" ? "stocks" : filter} as one`}</b></h2><span className="muted">{priced ? "What they make together at every price" : "Each trade moves with the market by its own beta"} <Tag kind="heuristic" /></span></div><span className="muted" title={OWN}>What they made so far is in it. {priced ? "Along the bottom: its price" : "Along the bottom: how far the market moves"}</span></div>
+        <Sliders days={days} setDays={setDays} most={ok ? ok.steps[ok.steps.length - 1].days : 30} dv={dv} setDv={setDv} here={at(0)} label={priced ? "at this price" : "market unchanged"} />
+        {priced ? <TradePic g={priced} id={`mixed|${key}`} days={days} moved={!!(days || dv)} /> : ok ? <MixedPic id={`mixed|${key}`} levels={pcts!} steps={curves!} now={at(0)} greeks={ok.greek_lines ?? null} /> : <p className={`dk-fill ${err || (g && g.status !== "ok") ? "wa" : "muted"}`}>{err ?? g?.why ?? (ids.length ? "Adding them up…" : o.rows ? "No open trade to draw." : o.why)}</p>}
         <div className="dk-four five">{MOVES.map((m) => <div key={m} title={at(m) != null && at(0) != null && m ? `${pnl0(at(m)! - at(0)!)} from ${then}. ${OWN}` : undefined}><span>Market {m ? `${m > 0 ? "+" : "−"}${Math.round(Math.abs(100 * m))}%` : "0%"}</span><b className={`num ${signClass(at(m))}`}>{pnl0(at(m)) ?? <Missing why="not priced" />}</b></div>)}</div>
       </section>
       <section className="panel dk-act" aria-label="Together">

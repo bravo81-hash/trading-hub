@@ -19,7 +19,7 @@ import { Head, LegTable, Prices, short, Skip, Tabs } from "./bits";
 import { cardName } from "./findLogic";
 import { interp } from "./logic";
 import { Checks, Made, OrderBox, PickAccount, Send } from "./Order";
-import { Payoff } from "./Payoff";
+import { TradePic } from "./Payoff";
 
 type Tab = "pic" | "rules" | "chart" | "plan" | "legs";
 const STATE: Record<string, { tone: "g" | "a" | "r" | "n"; word: string }> = { pass: { tone: "g", word: "Passes" }, wait: { tone: "a", word: "Wait" }, fail: { tone: "r", word: "Fails a rule" }, watch: { tone: "n", word: "Watch only" }, none: { tone: "n", word: "None today" } };
@@ -50,7 +50,7 @@ function One({ c, account, first, logged }: { c: J; account: string | null; firs
         <Head label={`${r.sym} ${cardName(c)}`} sub={<>{exp(r.expiry)} · {r.dte} days · {r.strikes} · {old ? <span className="wa" title={r.stale_why ?? ""}>{r.price_source === "STALE" ? "old quotes" : r.price_source === "LIVE" ? r.stale_short ?? "old quotes" : "model prices"}</span> : "live quotes"}</>}
           right={<div className="r"><b className="num">{r.stale ? "—" : r.score}</b><span className="muted">score <Tag kind="heuristic" /></span></div>} />
         <Tabs value={tab} onChange={setTab} items={[{ id: "pic", label: "Picture" }, { id: "rules", label: `Rules ${passed} of ${asked.length}` }, { id: "chart", label: "Price chart" }, { id: "plan", label: "Plan" }, { id: "legs", label: "Legs" }]} />
-        {tab === "pic" && (ready ? <Payoff id={r.id} levels={g!.levels} spot={g!.spot} steps={g!.steps!} view={g!.view} now={null} /> : <p className={`dk-fill ${t.err ? "wa" : "muted"}`}>{t.err ?? (g ? g.why : "Drawing the trade…")}</p>)}
+        {tab === "pic" && (ready ? <><TradePic g={g!} name={`${r.sym} ${cardName(c)}`} /><FillLine f={r.nat} midMaxLoss={r.max_loss} /></> : <p className={`dk-fill ${t.err ? "wa" : "muted"}`}>{t.err ?? (g ? g.why : "Drawing the trade…")}</p>)}
         {tab === "pic" && <div className="dk-four">{tile("Chance it ends in profit", r.pop != null ? pct(100 * r.pop, false, 0) : null, "no volatility", "From the model's own spread of prices at expiry")}{tile("A day passing", pnl0(r.theta), "not priced", "Theta for one lot", signClass(r.theta))}{tile(r.cost < 0 ? "You get" : "You pay", r.cost == null ? null : `$${num(Math.abs(r.cost))}`, "a leg has no price", "For one lot, at the middle of bid and ask")}{tile("Rules passed", `${passed} of ${asked.length}`, "", c.why ?? "", passed === asked.length ? "up" : "wa")}</div>}
         {tab === "rules" && <div className="dk-fill dk-gates">{gates.map((x, i) => <div key={i}><b className={x.ok === true ? "up" : x.ok === false || (x.warn && x.red) ? "dn" : x.warn ? "wa" : "muted"}>{x.ok === true ? "✓" : x.ok === false ? "✕" : x.warn ? "!" : "?"}</b><span><b>{x.name}</b> <span className="muted">{x.rule}</span></span><em className="num">{typeof x.value === "number" ? num(x.value, 2) : x.ok == null && !x.warn ? "no data" : ""}</em></div>)}{!gates.length && <p className="muted">No rule applies to this structure.</p>}<p className="note">The rules are backtested; the score is a rule of thumb.</p></div>}
         {tab === "chart" && <Prices symbol={r.sym} />}

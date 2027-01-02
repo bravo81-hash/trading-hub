@@ -22,7 +22,7 @@ export function OneButton({ on, set, className = "chip gk-w" }: { on: boolean; s
 const HEAD = 15, FOOT = 14, TALLEST = 52, NEAR = 44;   // NEAR: pixels between two figures that do not touch
 /** `dates`: the days it can stand on; a click on the date goes to the next one. `margin`: for the % under the P&L.
  *  `late`: the Greeks are still those of a moment ago, for another volatility or strike. `guessed`: options without a volatility from TWS. */
-export function GreekTable({ rows, spot, margin, zoom, left, right, col = COL, date, next, err, weighted, late = false, guessed = 0, follow = false }: { rows: OneRow[]; spot: number; margin: number | null; zoom: Zoom; left: number; right: number; col?: number; date: string; next?: () => void; err?: string | null; weighted: boolean; late?: boolean; guessed?: number; follow?: boolean }) {
+export function GreekTable({ rows, spot, margin, zoom, left, right, col = COL, date, next, err, weighted, late = false, guessed = 0, follow = false, say }: { /** How a price is said, when the bottom is not a price. */ say?: (x: number) => string; rows: OneRow[]; spot: number; margin: number | null; zoom: Zoom; left: number; right: number; col?: number; date: string; next?: () => void; err?: string | null; weighted: boolean; late?: boolean; guessed?: number; follow?: boolean }) {
   const cut = `g1${useId().replace(/\W/g, "")}`, el = useRef<HTMLDivElement>(null), z = useRef(zoom), [[W, tallAll], setSize] = useState([0, 0]), [x, setX] = useState<number | null>(null), bus = zoom.bus;
   z.current = zoom;
   useLayoutEffect(() => {
@@ -46,7 +46,7 @@ export function GreekTable({ rows, spot, margin, zoom, left, right, col = COL, d
     <div className="g1" ref={el} role="img" aria-label="P&L and Greeks at each price">
       {W > 0 && unit > 14 && w[1] > w[0] && <svg width={W} height={H}>
         <clipPath id={cut}><rect x={left} y={0} width={plot} height={H} /></clipPath>
-        {at.map((c) => { const cx = px(c); return cx < left + 20 || cx > left + plot - 16 || under(cx) ? null : <text key={c} className="g1-p" x={cx} y={11} textAnchor="middle">{num(c, step >= 1 ? 0 : step >= 0.1 ? 1 : 2)}</text>; })}
+        {at.map((c) => { const cx = px(c); return cx < left + 20 || cx > left + plot - 16 || under(cx) ? null : <text key={c} className="g1-p" x={cx} y={11} textAnchor="middle">{say?.(c) ?? num(c, step >= 1 ? 0 : step >= 0.1 ? 1 : 2)}</text>; })}
         {rows.map((r) => {
           const h = unit * tall(r), y0 = y, two = r.id === "pnl" && !!margin, zero = y0 + h / 2, bar = Math.max(3, h / 2 - 2), { vs, top } = cells(r, at);
           y += h;
@@ -64,7 +64,7 @@ export function GreekTable({ rows, spot, margin, zoom, left, right, col = COL, d
         {p != null && (() => { let by = HEAD; return (
           <g className={`g1-b ${here ? "here" : ""}`}>
             <line x1={px(p)} x2={px(p)} y1={0} y2={H} /><rect x={bx} y={0.5} width={BOX - 1} height={H - 1} rx={4} />
-            <text className="p" x={mid} y={12} textAnchor="middle">{num(p, p < 1000 ? 2 : 0)}</text>
+            <text className="p" x={mid} y={12} textAnchor="middle">{say?.(p) ?? num(p, p < 1000 ? 2 : 0)}</text>
             {rows.map((r) => { const h = unit * tall(r), zero = by + h / 2, v = atPrice(r.levels, r.ys, p); by += h;
               return <g key={r.id} className={`${v == null ? "" : tone(r.id, v)} ${late && r.id !== "pnl" ? "late" : ""}`}>{v == null ? <text x={mid} y={zero + 4} textAnchor="middle">—</text> : said(r, v, mid, zero, r.id === "pnl" && !!margin)}</g>; })}
           </g>); })()}

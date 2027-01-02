@@ -86,6 +86,7 @@ export type Around = {
   levels: number[]; /** At expiry; null when he has hidden that line. */ ys: number[] | null; spot: number; tok: (name: string) => string;
   /** One standard deviation by the first expiry, in points. */ sd?: number | null; legs?: { qty: number; strike: number }[]; now?: number | null; best?: End | null; worst?: End | null;
   /** The target and the stop, in dollars. */ goals?: { usd: number; label: string; tone: string }[];
+  /** How a price is said; on a graph over the market's move, in %. */ say?: (x: number) => string;
   /** With words on it: there is room for them. */ rich: boolean;
   /** The prices on screen and the pixels they have: what tells whether words would sit on each other. Without it nothing is moved. */ room?: { win: [number, number]; px: number };
 };
@@ -116,7 +117,7 @@ export function around(a: Around): J[] {
   const end = (a.room?.px ?? 0) - ((a.goals ?? []).some((g) => Math.abs(g.usd - (loss ?? 0)) < 0.3 * tall) ? 95 : 0), at = a.room && gap(marksAt.map((f) => (f.x - a.room!.win[0]) * per), need, end);
   const lines: J[] = [
     { yAxis: 0, lineStyle: { color: tok("--muted"), type: "solid", width: 1.2 }, label: { show: false } },
-    { xAxis: spot, lineStyle: { color: tok("--amber"), type: "dotted", width: 1.4 }, label: { position: "start", distance: 3, formatter: num(spot, spot < 1000 ? 2 : 0), ...pill(tok("--amber")) } },
+    { xAxis: spot, lineStyle: { color: tok("--amber"), type: "dotted", width: 1.4 }, label: { position: "start", distance: 3, formatter: a.say?.(spot) ?? num(spot, spot < 1000 ? 2 : 0), ...pill(tok("--amber")) } },
     ...(a.goals ?? []).map((g) => ({ yAxis: g.usd, lineStyle: { color: fade(tok(g.tone), 0.75), type: "dashed", width: 1.2 }, label: { position: a.goals!.some((o) => o.usd > g.usd && o.usd - g.usd < CLOSE * 3 * tall) ? (rich ? "insideEndBottom" : "insideStartBottom") : rich ? "insideEndTop" : "insideStartTop", formatter: `${g.label} ${pnl0(g.usd)}`, color: tok(g.tone), fontSize: fs } })),
     ...(a.worst && !a.worst.on && a.ys ? [{ yAxis: a.worst.pnl, lineStyle: { color: fade(tok("--red"), 0.6), type: "dotted", width: 1 }, label: { show: rich && !a.room, position: "insideStartTop", formatter: `worst ${pnl0(a.worst.pnl)}`, color: tok("--red"), fontSize: fs } }] : []),
     ...(a.now != null ? [{ yAxis: a.now, lineStyle: { color: fade(tok("--text"), 0.4), type: "dotted", width: 1 }, label: { position: "start", distance: 2, formatter: short(a.now), ...pill(tok(a.now < 0 ? "--red" : "--green")) } }] : []),
@@ -127,7 +128,7 @@ export function around(a: Around): J[] {
   ];
   out.push({ name: QUIET + "marks", type: "line", data: [], silent: true, z: 1, ...(areas.length ? { markArea: { silent: true, animation: false, data: areas } } : {}), markLine: { symbol: "none", silent: true, animation: false, data: lines } });
   const be = a.ys ? crossings(a.levels, a.ys) : [], wide = a.levels[a.levels.length - 1] - a.levels[0];
-  const name = (x: number) => num(x, x < 100 ? 2 : 0) ?? "", shown = be.filter(seen);
+  const name = (x: number) => a.say?.(x) ?? num(x, x < 100 ? 2 : 0) ?? "", shown = be.filter(seen);
   const put = a.room ? sides(shown.map((x) => (x - a.room!.win[0]) * per), shown.map((x) => (fs * 0.62) * name(x).length), low ? "bottom" : "top") : [];
   const side = (x: number, i: number) => (a.room ? put[shown.indexOf(x)] ?? null : low || (i && x - be[i - 1] < CLOSE * wide) ? "bottom" : "top");
   const dots: J[] = [
@@ -149,12 +150,12 @@ export const topAxis = (spot: number): J => ({ type: "value", position: "top", c
 export const marginAxis = (margin: number): J => ({ type: "value", position: "right", conv: (y: number) => (100 * y) / margin, axisLabel: { formatter: pc }, splitLine: { show: false } });
 
 /** What pops up at a price. `more`: rows of a name and a figure under the curves. */
-export function tipHtml(ps: unknown, o: { spot: number; sd?: number | null; margin?: number | null; more?: (x: number) => [string, string][]; money: (v: number | null) => string | null }): string {
+export function tipHtml(ps: unknown, o: { spot: number; say?: (x: number) => string; sd?: number | null; margin?: number | null; more?: (x: number) => [string, string][]; money: (v: number | null) => string | null }): string {
   const all = (Array.isArray(ps) ? ps : [ps]) as { value: [number, number | null]; marker: string; seriesName: string }[], rows = all.filter((p) => !p.seriesName.startsWith(QUIET) && p.value?.[1] != null);
   const x = (rows[0] ?? all[0])?.value?.[0];
   if (x == null) return "";
   const cell = 'style="text-align:right;padding:0 0 0 14px;border:0"', p = below(x, o.spot, o.sd), more = o.more?.(x) ?? [];
-  return `<b>${num(x, 2)}</b> <span style="color:var(--muted)">${pc(100 * (x / o.spot - 1))} from now</span><table style="border-spacing:0;line-height:1.45">${rows.map((r) => `<tr><td style="padding:0;border:0">${r.marker} ${r.seriesName}</td><td ${cell}><b>${o.money(r.value[1]) ?? "—"}</b></td>${o.margin ? `<td ${cell}><span style="color:var(--muted)">${pc((100 * r.value[1]!) / o.margin)}</span></td>` : ""}</tr>`).join("")}</table>`
+  return `${o.say ? `<b>${o.say(x)}</b>` : `<b>${num(x, 2)}</b> <span style="color:var(--muted)">${pc(100 * (x / o.spot - 1))} from now</span>`}<table style="border-spacing:0;line-height:1.45">${rows.map((r) => `<tr><td style="padding:0;border:0">${r.marker} ${r.seriesName}</td><td ${cell}><b>${o.money(r.value[1]) ?? "—"}</b></td>${o.margin ? `<td ${cell}><span style="color:var(--muted)">${pc((100 * r.value[1]!) / o.margin)}</span></td>` : ""}</tr>`).join("")}</table>`
     + (more.length ? `<div style="border-top:1px solid var(--line);margin-top:4px;padding-top:3px;display:grid;grid-template-columns:auto auto auto auto;gap:0 10px">${more.map(([k, v]) => `<span style="color:var(--muted)">${k}</span><b style="text-align:right">${v}</b>`).join("")}</div>` : "")
     + (p != null ? `<div style="color:var(--muted);margin-top:3px">Ends below this at expiry: about ${Math.round(100 * p)}%</div>` : "");
 }

@@ -53,18 +53,18 @@ export function readAt(d: GreekData, x: number): [string, string][] {
 }
 
 /** `names`: the graph's own lines with their colours; one he has hidden above is hidden here too. `stack`: one under the other, each lined up with the graph. */
-export function GreekLines({ spot, view, got, err, zoom, names, stack = false, right = 14, late = false }: { spot: number; view: GreekView; got: GreekData; err: string | null; zoom: Zoom; names: { label: string; color: string; on: boolean }[]; stack?: boolean; right?: number; late?: boolean }) {
+export function GreekLines({ spot, view, got, err, zoom, names, stack = false, right = 14, late = false, say }: { say?: (x: number) => string; spot: number; view: GreekView; got: GreekData; err: string | null; zoom: Zoom; names: { label: string; color: string; on: boolean }[]; stack?: boolean; right?: number; late?: boolean }) {
   const ids = idsOf(view.show), small = ids.length > 1 && !stack;
-  return <div className={`gk ${small ? "all" : ""} ${stack ? "stack" : ""} ${late ? "late" : ""}`}>{ids.map((id) => <Strip key={id} id={id} weighted={view.weighted} got={got} err={err} spot={spot} zoom={zoom} names={names} small={small} right={right} stack={stack} />)}</div>;
+  return <div className={`gk ${small ? "all" : ""} ${stack ? "stack" : ""} ${late ? "late" : ""}`}>{ids.map((id) => <Strip key={id} id={id} weighted={view.weighted} got={got} err={err} spot={spot} zoom={zoom} names={names} small={small} right={right} stack={stack} say={say} />)}</div>;
 }
 
-function Strip({ id, weighted, got, err, spot, zoom, names, small, right, stack }: { id: GreekId; weighted: boolean; got: GreekData; err: string | null; spot: number; zoom: Zoom; names: { label: string; color: string; on: boolean }[]; small: boolean; right: number; stack: boolean }) {
+function Strip({ id, weighted, got, err, spot, zoom, names, small, right, stack, say }: { say?: (x: number) => string; id: GreekId; weighted: boolean; got: GreekData; err: string | null; spot: number; zoom: Zoom; names: { label: string; color: string; on: boolean }[]; small: boolean; right: number; stack: boolean }) {
   const g = greekOf(id), line = lineKey(id, weighted), name = greekName(id, weighted), raw = line === "wvega", per = perOf(id, weighted), key = names.map((n) => `${n.label}${n.on}`).join();
   const now = got && atPrice(got.levels, got.lines[0]?.[line] ?? [], spot);
   const option = useMemo<echarts.EChartsOption>(() => ({
     animation: false, grid: { left: small ? 40 : 56, right: small ? 14 : right, top: small ? 17 : 6, bottom: small ? 18 : 4 },
-    tooltip: { trigger: "axis", formatter: (ps: unknown) => { const a = (Array.isArray(ps) ? ps : [ps]) as { value: [number, number]; marker: string; seriesName: string }[]; return a.length ? [`<b>${name} at ${num(a[0].value[0], 2)}</b> <span style="opacity:.7">${per}</span>`, ...a.map((p) => `${p.marker} ${p.seriesName} <b style="float:right;margin-left:14px">${greekText(p.value[1])}</b>`)].join("<br/>") : ""; } },
-    xAxis: { type: "value", splitNumber: small ? 2 : undefined, axisLabel: { show: small, hideOverlap: true }, splitLine: { show: !small } }, yAxis: { type: "value", splitNumber: small ? 2 : 3, axisLabel: { formatter: greekText } },
+    tooltip: { trigger: "axis", formatter: (ps: unknown) => { const a = (Array.isArray(ps) ? ps : [ps]) as { value: [number, number]; marker: string; seriesName: string }[]; return a.length ? [`<b>${name} at ${say?.(a[0].value[0]) ?? num(a[0].value[0], 2)}</b> <span style="opacity:.7">${say ? "" : per}</span>`, ...a.map((p) => `${p.marker} ${p.seriesName} <b style="float:right;margin-left:14px">${greekText(p.value[1])}</b>`)].join("<br/>") : ""; } },
+    xAxis: { type: "value", ...(say && { unit: "%" }), splitNumber: small ? 2 : undefined, axisLabel: { show: small, hideOverlap: true }, splitLine: { show: !small } }, yAxis: { type: "value", splitNumber: small ? 2 : 3, axisLabel: { formatter: greekText } },
     series: [
       ...(got?.lines ?? []).flatMap((l, i) => (names[i]?.on && l[line] ? [{ name: names[i].label, type: "line" as const, showSymbol: false, data: got!.levels.map((x, k) => [x, l[line][k]]), lineStyle: { color: tok(names[i].color), width: i ? 1.3 : 2.2 }, itemStyle: { color: tok(names[i].color) }, z: i ? 2 : 4 }] : [])),
       ...(raw && got?.lines[0] ? [{ name: "Today, not weighted", type: "line" as const, showSymbol: false, data: got.levels.map((x, k) => [x, got.lines[0].vega[k]]), lineStyle: { color: tok("--muted"), width: 1.2, type: "dotted" as const }, itemStyle: { color: tok("--muted") }, z: 1 }] : []),
