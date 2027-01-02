@@ -26,7 +26,7 @@ that the fill decides these trades, and that this fall alone does not confirm th
 
 | Rule | Before | Now | Why | Kind |
 |---|---|---|---|---|
-| A14, SPX and RUT: curve exit | RUT at VIX/VIX3M 1.00, SPX at 0.95 only when down 20% | Both out at a close of 0.95 or more. RUT keeps its −20% stop | Insurance: SPX average 2.4% to 1.6%, RUT 2.8% to 2.4%. Worst SPX trade −46% to −36%, and the worst months by about a third | Tested, costs money |
+| A14, SPX and RUT: curve exit | RUT at VIX/VIX3M 1.00, SPX at 0.95 only when down 20% | Both out at a close of 0.95 or more. RUT keeps its −20% stop | Insurance: SPX average 2.4% to 1.6%, RUT 2.8% to 2.4% (with stricter option prices 0.8% to 0.6% and 1.7% to 1.1%). Worst SPX trade −46% to −36%, RUT unchanged at −60%, and the worst months by about a third | Tested, costs money |
 | Fly + call diagonal: curve exit | 1.00 | 0.95 | One number to remember, same risk under its short puts | Judgement |
 | A14 and short puts while the S&P is under its 50-day average | nothing said | Warning, half size at most for A14, no new short puts | SPX A14 −1.2% on 33 entries; put spreads −1.6% against +0.8%; cash-secured puts +0.1% against +0.5% | Tested, few cases |
 | F49 put fly while VIX is at 70% or more of its 60-day high | amber | red | SPX +1.8% under the line, −0.7% over it; RUT +1.7% and −0.1% | Tested, held in both halves |

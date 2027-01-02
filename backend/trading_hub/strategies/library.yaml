@@ -23,7 +23,7 @@
   wants: [flat, up]
   example:
     legs: [[1, P, -1.25, 49], [-2, P, -2.5, 49], [1, P, -4.2, 49]]
-  edge: {value: 0.9, of: margin, label: "SPX +0.9%, RUT +1.6% a trade", how: "Replay on model prices, 2018-2026, only on days the hub's gates pass. With volatility corrected to 36 days of real quotes: SPX −0.2%, RUT +0.65%."}
+  edge: {value: 0.9, of: margin, label: "SPX +0.9%, RUT +1.6% a trade", how: "Replay on model prices, 2018-2026, only on days the hub's gates pass. With volatility corrected to 36 days of real quotes: SPX −0.2%, RUT +0.65%. With the exits before 2 Jan 2027: the 0.95 line costs a quarter to a third of it."}
   status: keep
   good:
     - Friday, 42 to 56 days out, and Today says go

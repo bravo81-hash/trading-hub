@@ -89,7 +89,7 @@ def build(rows: list[dict], stocks: dict | None = None) -> dict:
     fill = lambda x: x.format(**v)  # noqa: E731
     for p in yaml.safe_load(PATH.read_text(encoding="utf-8")):
         r = lib.get(p["id"])
-        own = {"name": r["name"], "say": r["say"], "wants": r["wants"], "status_label": r["status_label"], "tone": r["tone"], "test": r["edge"]["label"], "note": NOTE.get(r["status"])} if r else {
+        own = {"name": r["name"], "say": r["say"], "wants": r["wants"], "status_label": r["status_label"], "tone": r["tone"], "test": p.get("test") or r["edge"]["label"], "note": NOTE.get(r["status"])} if r else {
             "name": p["name"], "say": p["say"], "wants": p["wants"], "status_label": p["status"][0], "tone": p["status"][1], "test": p["test"], "note": None}
         out.append({"id": p["id"], "group": p["group"], "open": p["open"], **own, "library": bool(r), **{k: [fill(x) for x in p[k]] for k in PARTS},
                     "exit": _exit(p["exit"], fill), "was": _was(p), "why": p.get("why"), "proof": [PROOF[x] for x in p["proof"]], "gauge": _gauge(p["id"]), "sketch": p.get("sketch"), "shape": p.get("shape")})

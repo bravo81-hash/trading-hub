@@ -24,6 +24,7 @@
   turn: ["Close at VIX/VIX3M {a14[stop_line]}, whatever the P&L", "Don't wait for the 200-day light: it comes weeks later", "No new one at full size under the {fast}-day"]
   was: {avoid: ["Either VIX ratio fails", "4 already open on that index and account", "A fall that is still speeding up"], exit: [["target", "SPX +7%, RUT +10% of margin"], ["stop", "−20%. On SPX only when VIX/VIX3M closes at 0.95 or more"], ["market", "RUT: out when VIX/VIX3M closes at 1.00 or more"], ["time", "7 days before expiry, win or lose"]]}
   why: "On SPX the curve only counted once the trade was down 20%. In October that was too late. The new line costs a quarter to a third of the average gain."
+  test: "SPX +0.6 to 1.6%, RUT +1.1 to 2.4% a trade"      # with the 0.95 exit, strict and normal model prices, 2009-2026
   proof: [tested, tested]
 
 - id: put_bwb
