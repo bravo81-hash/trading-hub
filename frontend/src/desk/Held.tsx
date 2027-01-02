@@ -22,9 +22,9 @@ import { Waiting } from "../tabs/today/Trade";
 import { ACT, inTws, rollName, stockKey, ticketAt } from "../tabs/today/list";
 import { goWith } from "../ui/route";
 import { Head, LegTable, Prices, Seg, short, Skip, Tabs } from "./bits";
-import { interp, stepName, window as part } from "./logic";
+import { interp, window as part } from "./logic";
 import { Checks, OrderBox, Send } from "./Order";
-import { Payoff, Sliders } from "./Payoff";
+import { Sliders, TradePic } from "./Payoff";
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 type Act = "hold" | "roll" | "close";
@@ -62,8 +62,8 @@ export function Held({ id, plan, stock, top }: { id: string; plan: J | null; sto
         <Tabs items={TABS} value={tab} onChange={setTab} />
         {tab === "pic" && <>
           <Sliders days={days} setDays={setDays} most={ready ? shown!.steps![shown!.steps!.length - 1].days : 30} dv={dv} setDv={setDv} here={here} />
-          {ready ? <Payoff id={`${id}|${shown === g?.after}`} levels={shown!.levels} spot={shown!.spot} steps={shown!.steps!} view={shown!.view} now={shown === g?.after ? interp(shown!.levels, shown!.steps![0].ys, shown!.spot) : made} main={main} mainLabel={days ? stepName({ label: "", days }) : "Today, volatility moved"}
-            ghost={shown === g?.after && g?.before.status === "ok" ? { levels: g.before.levels, ys: g.before.expiry } : null} /> : <p className={gErr || shown ? "wa dk-fill" : "muted dk-fill"}>{gErr ?? shown?.why ?? "Drawing the trade…"}</p>}
+          {ready ? <TradePic g={shown!} id={`${id}|${shown === g?.after}`} days={days} moved={!!main} now={shown === g?.after ? interp(shown!.levels, shown!.today, shown!.spot) : made}
+            ghost={shown === g?.after && g?.before.status === "ok" ? g.before : null} /> : <p className={gErr || shown ? "wa dk-fill" : "muted dk-fill"}>{gErr ?? shown?.why ?? "Drawing the trade…"}</p>}
           {b.rollable ? <RollGrid b={b} sel={pick} reading={reading} err={readErr} ghost={does === "roll" && !!good} onPick={(k, e) => { setSel({ k, e }); setAct("roll"); }} read={() => read(true)} /> : ready && <Four g={shown!} />}
         </>}
         {tab === "chart" && <Prices symbol={rootOf(b.underlying)} />}

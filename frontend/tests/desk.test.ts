@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cashWords, chips, closeRows, fit, groups, homeOf, interp, near, needsOf, partOf, placeOf, PLACES, split, stepName, window, wouldHit } from "../src/desk/logic.ts";
+import { cashWords, chips, closeRows, fit, groups, homeOf, interp, near, needsOf, onDay, partOf, placeOf, PLACES, share, split, stepName, window, wouldHit } from "../src/desk/logic.ts";
 import { AREAS, resolve, VIEWS } from "../src/shell/nav.ts";
 
 const item = (label: string, x: object = {}) => ({ at: `today/trade?k=${label}`, label, state: "todo", why: "Stop passed. More words.", ...x });
@@ -105,4 +105,16 @@ test("an alert that came true and an order to place by hand are his to do (BUG-2
     [], [item("2 orders to place", { at: "today/finish", pill: { tone: "a", text: "Place" } }), item("Finish the day", { at: "today/finish" })]), "last");
   assert.deepEqual(g.map((x) => [x.id, x.rows.map((r) => r.name)]), [["first", ["OK to trade?"]], ["due", ["SPX below 6800", "RUT"]], ["look", ["KO"]], ["way", ["2 orders to place"]]]);
   assert.equal(g[1].rows[0].tag?.text, "Alert");
+});
+
+test("one trade's graph: plain dates, the sliders' day in place of today, its P&L now (BUG-242)", () => {
+  const g = { id: "a", spot: 100, levels: [90, 100, 110], today: [-5, 0, 5], dated: [-6, 2, 6], steps: [{ label: "T+0", days: 0, ys: [-5, 0, 5] }, { label: "T+5", days: 5, ys: [-7, 1, 7] }, { label: "Expiry", days: 10, ys: [-9, 3, 9] }], trade: { pnl_now: 40 as number | null } };
+  const now = onDay(g, { days: 0, moved: false, now: 42 }), later = onDay(g, { id: "b", days: 5, moved: true, now: 42 });
+  assert.deepEqual(now.steps!.map((s) => s.label), ["Today", "+5 days", "At expiry"]);
+  assert.equal(now.trade.pnl_now, 42);
+  assert.equal(onDay(g, { days: 0, moved: false }).trade.pnl_now, 40);
+  assert.equal(onDay(g, { days: 0, moved: false, now: null }).trade.pnl_now, null);      // no price: no dot, never a zero
+  assert.deepEqual(later.steps!.map((s) => s.label), ["+5 days", "At expiry"]);      // the same date once: every line has a name of its own
+  assert.deepEqual([later.id, later.trade.pnl_now, later.steps![0].ys], ["b", 2, [-6, 2, 6]]);
+  assert.deepEqual([share(-1.5), share(3), share(0)], ["−1.5%", "+3%", "0%"]);
 });

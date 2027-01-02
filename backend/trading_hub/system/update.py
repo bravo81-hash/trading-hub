@@ -141,12 +141,17 @@ async def _run_step(key: str) -> dict:
         return {"partial": f"not refreshed: {', '.join(r['failed'])}"} if r.get("failed") else {}
     if key == "index_chain":
         from trading_hub.api import index
+        if why := index.kept_index():
+            return {"skipped": why}
         r = await index.refresh_index_chain()
         return {"partial": "; ".join(r["missing"])} if r.get("missing") else {"detail": f"{len(r.get('symbols') or {})} symbols"}
     if key == "fly_chains":
         from trading_hub.api import index
         from trading_hub.index import board
         bad, strats = [], board.fly_strategies(state.get().settings)   # not the paused calendars' chains
+        whys = [index.kept_fly(s) for s in strats]
+        if strats and all(whys):
+            return {"skipped": whys[0]}
         for strat in strats:   # one after another on the read-only connection
             try:
                 await index.refresh_fly_chain(strat)
@@ -317,7 +322,7 @@ def next_auto(st, now: datetime | None = None) -> datetime | None:
     last = _last(st) or {}
     fin = status["finished"] or last.get("finished")
     steps = status["steps"] or last.get("steps") or []
-    if fin and _tws_up(st) and any(s.get("key") in _TWS_KEYS and s.get("state") == "skipped" for s in steps):
+    if fin and _tws_up(st) and any(s.get("key") in _TWS_KEYS and s.get("state") == "skipped" and "TWS is not connected" in str(s.get("detail") or "") for s in steps):
         return now  # the last update ran before TWS was up: update as soon as it connects, not an hour later
     if _tws_up(st) and not status["finished"] and (st.extras.get("risk") or {"_kept": True}).get("_kept"):
         return now  # the hub just started (the last run is from before the restart): nothing read yet, only what was kept

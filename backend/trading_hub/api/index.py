@@ -62,6 +62,27 @@ async def _fetch(*rows: str):
             _READING.clear()
 
 
+def kept(times: list[str | None], now=None) -> str | None:
+    """Why quotes are not read now: the market is closed and every one saved is from its last session. A reading taken then
+    would only put wide closed-market quotes in their place (BUG-241). None: read."""
+    now = clock.now_et(now)
+    if clock.nyse.is_rth(now, index_options=True) or not times or any(clock.quote_age(t, now)["stale"] for t in times):
+        return None
+    return "the market is closed, so the last session's quotes are kept"
+
+
+def kept_index(syms=SYMS, now=None) -> str | None:
+    saved = a14.saved_ts(S.store_of(state.get()))
+    return kept([saved.get(s) for s in syms], now)
+
+
+def kept_fly(strategy: str, account: str | None = None, now=None) -> str | None:
+    from trading_hub.index.fly import live
+    st = state.get()
+    acct = "SMSF" if S.account_mode(st, account) == "SMSF" else "MGN"
+    return kept([(live.load(S.store_of(st), strategy, acct) or {}).get("ts")], now)
+
+
 async def refresh_index_chain(dte_min: int = 7, dte_max: int = 110,
                               symbols: tuple[str, ...] | list[str] | None = None) -> dict:
     """Fetch the requested index chain(s) (default SPX and RUT) plus live VIX, VIX9D and VIX3M (read-only, client 50)
@@ -104,7 +125,10 @@ async def post_chain(dte_min: int = Query(7, ge=1, le=60), dte_max: int = Query(
                      symbol: str | None = None) -> dict:
     """Fetch the SPX and RUT chain for the scanners on the shared read-only connection (client 50), or just one of them
     (`symbol`): the other keeps its quotes and their own time."""
-    return await refresh_index_chain(dte_min, dte_max, (_sym(symbol),) if symbol else None)
+    syms = (_sym(symbol),) if symbol else None
+    if why := kept_index(syms or SYMS):
+        raise HTTPException(409, why)
+    return await refresh_index_chain(dte_min, dte_max, syms)
 
 
 @router.get("/a14")  # F1 + F4
@@ -308,6 +332,8 @@ async def post_fly_chain(strategy: str = Query("fly", pattern=FLY_STRATS), accou
     """Fetch the SPX expiries and strike windows one FLY scan needs (read-only connection, client 50)."""
     if _off(strategy):
         raise HTTPException(409, PAUSED)
+    if why := kept_fly(strategy, account):
+        raise HTTPException(409, why)
     return await refresh_fly_chain(strategy, account)
 
 

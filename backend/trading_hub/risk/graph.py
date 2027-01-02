@@ -8,7 +8,7 @@ from __future__ import annotations
 import math
 from datetime import datetime, timedelta
 
-from . import volmove
+from . import greeklines, volmove
 from .model import DAY, YEAR_S, follow as follow_, greeks, ok, pnl_at, prep, shift_by_expiry, shifted, spread, value
 from .stress import beta_for
 
@@ -192,10 +192,30 @@ def mixed(trades: list[dict], now: datetime, days: float = 0, dv: float = 0.0, b
         parts.append({"id": t.get("id"), "name": t.get("name"), "account": t.get("account"), "underlying": t["underlying"], "pnl_now": t["pnl_now"], "beta": beta(t),
                       "delta_1pct": g["dollar_delta_1pct"] * beta(t), "theta": g["theta"], "wvega": g["wvega"], "today": ys(u, now)})
     add = lambda k: sum(p[k] for p in parts)  # noqa: E731
+    shown = sorted({d for d in marks if d is not None} | ({min(days, left_days)} if days else set()))
     return {"status": "ok", "model": True, "xs": [round(x, 6) for x in xs], "first_exp": end.isoformat(), "days_left": round(left_days, 1),
             "steps": [{"label": "Expiry" if d is None else f"T+{d}", "days": round(left_days, 1) if d is None else d, "ys": total(end if d is None else min(now + timedelta(days=d), end))} for d in marks],
             "dated": total(min(now + timedelta(days=days), end)), "pnl_now": add("pnl_now"), "delta_1pct": add("delta_1pct"), "theta": add("theta"), "wvega": add("wvega"),
-            "parts": parts, "left_out": left, "guessed": sorted({t["underlying"] for t in T if set_(t) is None})}
+            "greek_lines": _mixed_greeks(U, xs, shown, end, now, beta), "parts": parts, "left_out": left, "guessed": sorted({t["underlying"] for t in T if set_(t) is None})}
+
+
+# what a Greek is per: a point of the ticker's price becomes 1% of the market, once for delta and its two cousins, twice for gamma
+_PER_MOVE = {"delta": 1, "vanna": 1, "wvanna": 1, "charm": 1, "gamma": 2}
+
+
+def _mixed_greeks(U: list[dict], xs: list[float], days: list[float], end: datetime, now: datetime, beta) -> list[dict]:  # noqa: N803
+    """BUG-242: the Greeks of `mixed` at every move of the market, for each of `days`. Trades on different tickers can only be added up per 1% of the
+    market, so delta is US$ for each 1% it moves and gamma how much that changes with the next 1%; theta, vega and the rest are as on one trade."""
+    out = [{"days": d} for d in days]
+    for t in U:
+        b, left = beta(t), max((end - now).total_seconds() / 86400, 0.0)
+        got = greeklines.lines(t["legs"], [max(t["spot"] * (1 + x * b), 0.01) for x in xs], t["spot"], [min(d, left) for d in days], now)
+        for row, one in zip(out, got):
+            for k, ys in one.items():
+                if k != "days":
+                    f, was = (t["spot"] * b / 100) ** _PER_MOVE.get(k, 0), row.get(k)
+                    row[k] = [y * f + (was[i] if was else 0.0) for i, y in enumerate(ys)]
+    return [{k: v if k == "days" else [float(f"{y:.5g}") for y in v] for k, v in row.items()} for row in out]
 
 
 def _one(T: list[dict], key: str) -> dict:  # noqa: N803
