@@ -56,7 +56,7 @@ def test_A_long_legs_only_crossing_is_not_flagged(raw, S):
 
 
 def test_A_drop_mode_removes_the_card(raw, S):
-    S["options"]["earnings_short_leg"] = "drop"
+    S["options"].update(earnings_short_leg="drop", csp_min_credit_pct=1)
     ch = chain(raw, S, "QQQ")
     ch["earnings"] = "2026-12-01"                              # inside every expiry
     out = OB.propose(cs_for("QQQ", state="Pullback to Support"), ch, {"regime": "Normal"}, "MGN", S)

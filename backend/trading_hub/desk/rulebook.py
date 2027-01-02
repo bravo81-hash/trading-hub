@@ -71,13 +71,14 @@ def book(limits_now: dict) -> dict:
            "For RUT +10% was a little better in both halves of the model test, and in both halves of your own 38 closed RUT A14s (5 Dec 2026).",
            YOU2 + "; RUT +10% approved 5 Dec 2026", "Book → Trades → Exit plans"),
         _r("Hard stop", f"RUT: close at −{R['stop']:g}% of margin. SPX: the same stop counts only when VIX ÷ VIX3M closed at {PLAN_CARDS['A14']['stop_ivts']['SPX']:g} or more that day; below it the plan says Review.",
-           "Checked every day, not only on adjustment days. If the term structure is unknown the stop counts. Under Review the time stop and pace exit still apply.",
+           "Checked every day, not only on adjustment days. On SPX the curve exit below fires at the same line, so there the loss alone never closes it. If the term structure is unknown the stop counts. Under Review the time stop and pace exit still apply.",
            "Checking stops only on window days tripled the trades that lost more than half their margin (0.6% to 1.8%). "
            "Tested 5 Dec 2026 (model, gated entries since 2009): for SPX the stop was the most expensive rule, +2.1% a trade against +4.1% with none. "
            "Firing it only when the curve is flattening (0.95+) earned +2.4%, better in both halves, with the same worst trade. For RUT, dropping the stop doubled the bad tail, so it stays.",
            YOU2 + "; conditional SPX stop " + EXITS, "Book → Trades → Exit plans"),
-        _r("Curve exit (RUT)", f"RUT: close when VIX ÷ VIX3M closes at {PLAN_CARDS['A14']['regime_exit']['RUT']:.2f} or more.", "Backwardation: near-term volatility above three-month.",
-           "Tested 5 Dec 2026: better in both halves (+2.2% a trade against +1.8%) with a smaller tail. For SPX the conditional stop covers it.", EXITS + " (tested)", "Book → Trades → Exit plans"),
+        _r("Curve exit", f"SPX and RUT: close when VIX ÷ VIX3M closes at {PLAN_CARDS['A14']['regime_exit']['SPX']:.2f} or more, whatever the P&L.", "Near-term volatility has caught up with three-month volatility.",
+           "Insurance, not profit. Tested 2 Jan 2027 (model, 442 entries since 2009): it cost a quarter to a third of the average gain (SPX +2.4% a trade to +1.6%, RUT +2.8% to +2.4%) and cut the worst months by about a third. "
+           "Until then only RUT had a curve exit, at 1.00, and SPX left only when it was also down 20%: in October 2026 that was too late.", "You, 2 Jan 2027 (docs/research/STRATEGY_CHECK.md)", "Book → Trades → Exit plans"),
         _r("Time stop", f"Out by {R['time_dte']} days to expiry, whatever the P&L.", "The last week is where a small index move swings the P&L most (gamma).",
            "Leaving at 7 DTE beat 2 DTE at every entry length and halved the big losses.", YOU2 + " (my choice between 7 and 2)", "Book → Trades → Exit plans"),
         _r("No added size", "Never add lots to an open id. New risk is always a new id.", "An id keeps the lots it was opened with for its whole life.",
@@ -174,7 +175,8 @@ def book(limits_now: dict) -> dict:
             who = DESK + " (from your ONE history)"
         else:
             why = ("Set from your own closed trades in ONE on 24 Oct. The model can't price two expiries well enough to test these. "
-                   "The curve exit is my judgement, untested: backwardation is front volatility rising above back, which is what hurts a structure short the front month."
+                   "The curve exit is my judgement, untested: front volatility catching up with back is what hurts a structure short the front month."
+                   + (" It is 0.95 since 2 Jan 2027, the same line as A14, so there is one number to remember." if name == "Allantis" else "")
                    + (" The −15% stop is my judgement too (it had none)." if name == "Flyagonal" else "")
                    + (" Day 45 (5 Dec 2026, your 14 closed Allantis trades, one calm stretch): they peaked around +14% near day 25-30 and "
                       "closed near +2% after 66 days; closing by day 45 was better in both halves." if c.get("max_days") else ""))

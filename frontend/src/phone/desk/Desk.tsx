@@ -15,6 +15,7 @@ import { todo } from "../todo";
 import { Card, Dot, MISSING } from "../ui";
 import { acts, clock, needs, pages, tradeLine, verdict, type Group, type Line } from "./logic";
 import { TradePage } from "./Trade";
+import { TurnPage } from "../Turn";
 
 const melb = (now: number) => new Date(now).toLocaleString("en-AU", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Australia/Melbourne" }).toUpperCase();
 
@@ -49,7 +50,7 @@ export function List({ gs, sel, onPick, empty }: { gs: Group[]; sel: string | nu
 }
 
 export type Sub = "check" | "events" | "money";
-type Pick = { kind: "trade" | "stock" | "dip" | Sub; id: string };
+type Pick = { kind: "trade" | "stock" | "dip" | "turn" | Sub; id: string };
 const TITLE: Record<Sub, string> = { check: "OK to trade?", events: "Events", money: "Money and the book" };
 
 export function Desk(p: P & { trade: string | null; sub: Sub | null; onSub: (s: Sub | null) => void; onBack: () => void }) {
@@ -73,6 +74,7 @@ export function Desk(p: P & { trade: string | null; sub: Sub | null; onSub: (s: 
       : cur.kind === "trade" ? <div className="pempty">{arr(d.unpriced).find((u) => String(u.id) === cur.id)?.why ?? emptyText(d, "risk/trades", "This trade is no longer open in the hub's copy.")}</div>
       : stock ? <Card title={cur.id} grow><HeldSheet r={stock} d={d} onNote={onNote} flagged={flagged} /></Card>
       : dip ? <Card title={`${cur.id} dip`} grow><DipDetail r={dip} /></Card>
+      : cur.kind === "turn" ? <TurnPage d={d} wide={wide} rows={wide ? 7 : 6} onTrade={(r) => setSel(r.kind === "shares" ? { kind: "stock", id: r.underlying } : { kind: "trade", id: String(r.id) })} />
       : cur.kind === "check" ? <GoNoGo d={d} wide={false} /> : cur.kind === "events" ? <Events d={d} wide={false} />
       : cur.kind === "money" ? <div className="col fill">{cards.hero}{cards.tiles}{cards.curve}</div> : <div className="pempty">No longer in the hub's copy.</div>);
   const accounts = arr(d.pnl?.accounts), nav = sum(accounts.map((x) => x.nav)), chg = sum(accounts.map((x) => x.nav_change)), prior = sum(accounts.map((x) => x.prior_nav)), ev = nextEvents(d)[0];

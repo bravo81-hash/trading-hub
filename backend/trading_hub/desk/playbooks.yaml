@@ -19,7 +19,7 @@
     basis: A14 rule page (approved 2 Nov 2026), exits from EXITS.md and LIFECYCLE.md (approved 5 Dec 2026)
     entry: Friday entry, 42-56 DTE (49 aimed), only when readiness allows. Size so the card's stop costs 1.5% of NAV at full size. At most 4 open ids per ticker and account.
     target: +7% of margin (RUT +10%).
-    defense: Decide at -6%. Stop -20% (SPX only when VIX/VIX3M is 0.95 or higher; RUT exits at VIX/VIX3M 1.00 or higher). Adjust only inside the delta band, roll out in time only. Out at 7 DTE.
+    defense: Decide at -6%. Out when VIX/VIX3M closes at 0.95 or higher, SPX and RUT. RUT also has a stop at -20%. Adjust only inside the delta band, roll out in time only. Out at 7 DTE.
   playbook:
     source: Carl Allen, "Broken Wing Butterfly 10-13% in 2 weeks" (Theta Profits)
     entry: 21 DTE SPX, final US hour on a red day (-0.5% to -1.5%), VIX 14-25. 1:2:1 put BWB with 2:1 wings, near 32/28/21 delta, for a credit of 12-15% of the narrow wing.
@@ -101,7 +101,7 @@
     basis: Allantis card, EXITS.md and LIFECYCLE.md (approved 5 Dec 2026)
     entry: FLY's fly + call diagonal scan, under the shared verdict.
     target: +7%.
-    defense: Decide at -6%, stop -10%. Exit when VIX/VIX3M reaches 1.00 (judgement). Out by day 45 in the trade or 2 days before the near expiry.
+    defense: Decide at -6%, stop -10%. Exit when VIX/VIX3M closes at 0.95 or higher (judgement). Out by day 45 in the trade or 2 days before the near expiry.
   playbook:
     source: None. This is your Allantis shape. The Flyagonal in the videos is another trade (call BWB above, put diagonal below, 4-14 days) and the hub doesn't scan for it.
   verdict: own
@@ -173,7 +173,7 @@
   hub_rule:
     status: judgement
     basis: EXITS.md 1.4 short-put rule (approved 5 Dec 2026); CAPITAL_EFFICIENCY.md (5 Dec) for tenor and SMSF
-    entry: Sell about 20 delta, 24-45 DTE, for at least 1% of the strike (docs/research/STOCK_STRUCTURES.md, model prices). In SMSF, a put spread sized to the same dollar risk used less capital than a CSP (model).
+    entry: Sell about 20 delta, 24-45 DTE, for at least 1.5% of the strike (docs/research/STOCK_STRUCTURES.md, model prices). In SMSF, a put spread sized to the same dollar risk used less capital than a CSP (model).
     target: Take 50% of the credit.
     defense: On a daily close through the strike, close or roll out for a credit; never roll down for a debit. Never take assignment where the trend rule says exit.
   playbook:

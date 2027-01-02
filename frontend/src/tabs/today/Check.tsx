@@ -63,7 +63,7 @@ export function Check({ q }: { q: { data: J | null; err: string | null; loading:
                     <span key={sym} title={`${sym}: ${f.by_sym[sym].why}`}><FamPill f={f.by_sym[sym]} v={v} sym={sym} /></span>
                   ))}
                 </span>
-              ) : <span className="sx-pills">{f.warn && <Pill tone="a">after a scare</Pill>}<EnginePill e={f.engine} /><FamPill f={f} v={v} /></span>}
+              ) : <span className="sx-pills">{f.warn && <Pill tone={f.warn_tone === "r" ? "r" : "a"}>{f.warn_tone === "r" ? "not now" : "warning"}</Pill>}<EnginePill e={f.engine} /><FamPill f={f} v={v} /></span>}
             </div>
           ))}
           {!d.families?.length && <div className="muted"><Missing why="readiness not computed" /> No size per strategy yet: the readings behind it are missing.</div>}

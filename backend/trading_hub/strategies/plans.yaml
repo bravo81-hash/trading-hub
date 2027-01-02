@@ -1,9 +1,11 @@
 # Ideas > Strategies > Trade plans and Flashcards (1 Jan 2027, Bhavik: "all the trade plans in dot points ... don't give me text dump").
-# One entry per strategy, five short dot points a part at most. Reference only: nothing here feeds a verdict, a size or an order.
+# One entry per strategy, six short dot points a part at most. Reference only: nothing here feeds a verdict, a size or an order.
 #
 #   {...}   - a number read from the code that applies the rule (plans.py `numbers`), so this page can't drift from the hub
 #   when, avoid, entry, setup, manage - dot points
 #   exit    - [kind, text], kind: target, stop, close (a daily close or a signal), market (the VIX curve turns), time, none (no stop)
+#   turn    - what to do with it when the market turns (2 Jan 2027)
+#   was     - the parts as they were before 2 Jan 2027, word for word; why: what made them change
 #   proof   - [entry, exit]: tested, partly or judgement
 #   open    - the page where the hub offers it today
 # A strategy that is also in library.yaml takes its name, status, picture and test from there. The others carry their own:
@@ -14,11 +16,14 @@
   group: index
   open: index/board
   when: ["Calm market: VIX/VIX3M under {ts}", "VIX9D/VIX under {front}", "Today says go", "You expect sideways or slowly up"]
-  avoid: ["Either VIX ratio fails", "{a14[cap]} already open on that index and account", "A fall that is still speeding up"]
-  entry: ["Friday, last hour, one per index a week", "Midweek only at full or three-quarter size", "Expiry nearest {a14[dte]} days ({a14[lo]} to {a14[hi]})", "Limit order at the mid", "Size: the stop costs {a14[nav]}% of the account at most"]
+  avoid: ["Either VIX ratio fails", "{a14[cap]} already open on that index and account", "A fall that is still speeding up", "S&P under its {fast}-day: half size"]
+  entry: ["Fridays in the last hour, one per index", "Midweek only at full or three-quarter size", "Expiry nearest {a14[dte]} days ({a14[lo]} to {a14[hi]})", "Limit order at the mid", "Size: the stop costs {a14[nav]}% of the account"]
   setup: ["Buy 1 put near the price", "Sell 2 puts about 2% lower", "Buy 1 put further down, a wider gap", "Wide side below: that is where it can lose"]
-  manage: ["At −{a14[decide]}%: review, don't panic", "Only change allowed: roll the whole trade out in time", "Roll only if delta is past ±{a14[band]} a lot and over {a14[reshape]} days are left", "Never reshape it, never add lots", "Three weeks in and slow? Out on the next green day"]
-  exit: [[target, "SPX +{a14[tp]}%, RUT +{a14[tp_rut]}% of margin"], [stop, "−{a14[stop]}%. On SPX only when VIX/VIX3M closes at {a14[stop_line]} or more"], [market, "RUT: out when VIX/VIX3M closes at {a14[rut_exit]} or more"], [time, "{a14[time]} days before expiry, win or lose"]]
+  manage: ["At −{a14[decide]}%: review, don't panic", "Only change: roll it all out in time", "Roll only if delta is past ±{a14[band]} a lot and over {a14[reshape]} days are left", "Never reshape it, never add lots", "Slow after 3 weeks? Out on a green day"]
+  exit: [[target, "SPX +{a14[tp]}%, RUT +{a14[tp_rut]}% of margin"], [stop, "RUT −{a14[stop]}%. SPX: the line below"], [market, "Both: VIX/VIX3M closes at {a14[stop_line]} or more"], [time, "{a14[time]} days before expiry, win or lose"]]
+  turn: ["Close at VIX/VIX3M {a14[stop_line]}, whatever the P&L", "Don't wait for the 200-day light: it comes weeks later", "No new one at full size under the {fast}-day"]
+  was: {avoid: ["Either VIX ratio fails", "4 already open on that index and account", "A fall that is still speeding up"], exit: [["target", "SPX +7%, RUT +10% of margin"], ["stop", "−20%. On SPX only when VIX/VIX3M closes at 0.95 or more"], ["market", "RUT: out when VIX/VIX3M closes at 1.00 or more"], ["time", "7 days before expiry, win or lose"]]}
+  why: "On SPX the curve only counted once the trade was down 20%. In October that was too late. The new line costs a quarter to a third of the average gain."
   proof: [tested, tested]
 
 - id: put_bwb
@@ -26,21 +31,27 @@
   open: index/board
   when: ["The board allows it today", "VIX/VIX3M under {ts} for normal size", "You can take the whole loss"]
   avoid: ["VIX/VIX3M at {hard} or more", "From {ts} to {hard}: one size smaller", "RUT: the test found no edge there"]
-  entry: ["SPX, 60 to 90 days out. 90 did better", "Last hour, limit order at the mid", "Small: size is the only brake"]
+  entry: ["SPX, 80 to 95 days out only", "Last hour, limit order at the mid", "One open at a time, at the smallest size"]
   setup: ["Sell 2 puts at 25 to 30 delta", "Buy 1 put 50 to 100 points above them", "Buy 1 put below, 25 to 50 points wider"]
   manage: ["Never adjust it", "Closing order in TWS right after the fill"]
   exit: [[target, "+{put_bwb[tp]}% of margin"], [none, "No loss stop: every one tested made it worse"], [close, "Opened with {put_bwb[long]}+ days: out when the index closes below the short puts"], [time, "{put_bwb[time]} days before expiry"]]
+  turn: ["Out when the index closes below the short puts", "No curve exit: one at 1.00 made it worse"]
+  was: {entry: ["SPX, 60 to 90 days out. 90 did better", "Last hour, limit order at the mid", "Small: size is the only brake"]}
+  why: "Same average as 60 days, with a far smaller worst trade."
   proof: [tested, tested]
 
 - id: f49
   group: index
   open: index/board
-  when: ["You expect a slow drift down, or nothing much", "Today says go", "VIX/VIX3M under {ts} for normal size"]
-  avoid: ["VIX/VIX3M at {hard} or more", "{f49[cap]} already open on that index", "Soon after a scare: VIX still at {scare}% or more of its {scare_days}-day high"]
+  when: ["VIX under {scare}% of its {scare_days}-day high", "Today says go", "VIX/VIX3M under {ts} for normal size"]
+  avoid: ["VIX/VIX3M at {hard} or more", "{f49[cap]} already open on that index", "VIX at {scare}% or more of its {scare_days}-day high: red, not amber"]
   entry: ["Friday, the expiry nearest {a14[dte]} days", "Last hour, limit order at the mid", "First trades at the smallest size"]
   setup: ["Add up the at-the-money call and put: one straddle", "Sell 2 puts one straddle below the index", "Buy 1 put about a quarter straddle above them", "Buy 1 put about a third of a straddle below"]
   manage: ["Never adjust it", "Closing order in TWS right after the fill"]
-  exit: [[target, "+{f49[tp]}% of margin"], [stop, "−{f49[stop]}% of margin (your stop, not tested)"], [close, "Index closes below the short puts"], [time, "{f49[time]} days before expiry"]]
+  exit: [[target, "+{f49[tp]}% of margin"], [stop, "−{f49[stop]}% of margin (your stop: tested, same average, smaller bad trades)"], [close, "Index closes below the short puts"], [time, "{f49[time]} days before expiry"]]
+  turn: ["May be opened with the 200-day light on, if the VIX rule passes", "Out when the index closes below the short puts"]
+  was: {when: ["You expect a slow drift down, or nothing much", "Today says go", "VIX/VIX3M under 0.90 for normal size"], avoid: ["VIX/VIX3M at 1.00 or more", "4 already open on that index", "Soon after a scare: VIX still at 70% or more of its 60-day high"], exit: [["target", "+7% of margin"], ["stop", "−10% of margin (your stop, not tested)"], ["close", "Index closes below the short puts"], ["time", "7 days before expiry"]]}
+  why: "The whole edge sat in the calm after volatility dropped. Without that it lost."
   proof: [partly, partly]
 
 - id: fly_diagonal
@@ -50,8 +61,11 @@
   avoid: ["VIX/VIX3M at {hard} or more", "A fast fall under way", "Any size above small: it is unproven"]
   entry: ["SPX, near expiry about 60 days out or more", "Far expiry about a month later", "Last hour, limit order at the mid"]
   setup: ["Put side: buy 1, sell 2, buy 1, starting near the price", "Call side: sell 1 call near 30 delta", "Buy 1 call a little higher, a month later"]
-  manage: ["At −{fly[decide]}%: decide", "Adjust only while it loses, with over 21 days left", "Never touch a winner", "Slow? Out on the first green day"]
+  manage: ["At −{fly[decide]}%: close it, or write down what would make you close", "No adjusting. Close, and reopen if you still want it", "Never touch a winner", "Slow? Out on the first green day"]
   exit: [[target, "+{fly[tp]}% of margin"], [stop, "−{fly[stop]}% of margin"], [market, "VIX/VIX3M at {fly[market]} or more"], [time, "Day {fly[days]} in the trade, or {fly[time]} days before the near expiry"]]
+  turn: ["Out at VIX/VIX3M {fly[market]}, together with the A14s", "Same risk as A14 below the short puts"]
+  was: {manage: ["At −6%: decide", "Adjust only while it loses, with over 21 days left", "Never touch a winner", "Slow? Out on the first green day"]}
+  why: "One line to remember for both tents. The exit was 1.00. My judgement, not tested."
   proof: [judgement, judgement]
 
 - id: calendars
@@ -59,10 +73,13 @@
   open: index/cal
   when: ["VIX/VIX3M under {ts}", "Index above its 20-day average", "You expect the index to stay near the strike"]
   avoid: ["VIX/VIX3M at {hard} or more", "Fed, CPI or jobs report within 3 days", "To win a loss back"]
-  entry: ["Only when all three \"when\" points pass", "Near expiry 20 days out or more", "Last hour, limit order at the mid"]
+  entry: ["No new ones. This page is for any you still hold", "Near expiry 20 days out or more", "Last hour, limit order at the mid"]
   setup: ["Sell 1 option in the near expiry", "Buy 1 at the same strike, one to three months later", "Puts at or a little under the price, calls at or a little over"]
   manage: ["One adjustment in its life", "The next breach means out", "Don't add size to repair it"]
   exit: [[target, "+{cal[tp]}% of margin"], [stop, "−{cal[stop]}% of margin (TimeZone: −{cal[stop_tz]}%)"], [market, "VIX/VIX3M at {cal[market]} or more"], [time, "{cal[time]} day before the near expiry (TimeZone: {cal[time_tz]} days)"]]
+  turn: ["Out at the first breach", "A jump in fear lifts the option you sold more than the one you own"]
+  was: {entry: ["Only when all three \"when\" points pass", "Near expiry 20 days out or more", "Last hour, limit order at the mid"]}
+  why: "They lost on your own fills and again on this fall's recorded quotes."
   proof: [partly, judgement]
 
 # ---------------------------------------------------------------- options on stocks and ETFs
@@ -70,66 +87,84 @@
   group: options
   open: stocks/ideas
   when: ["Stock above its 50-day average, or a fresh breakout", "Options are cheap for this stock", "You would buy the shares anyway"]
-  avoid: ["Bid and ask wider than about 3%", "Earnings before it expires", "A range that keeps falling back"]
-  entry: ["Find ideas shows no red gate", "55 to 95 days out, best 75", "Last hour, limit order at the mid"]
+  avoid: ["Bid and ask wider than {zebra[wide]}%: no trade", "Earnings before it expires", "A range that keeps falling back", "All ZEBRAs and call spreads together risk over {bet}% of the account"]
+  entry: ["Find ideas shows no red gate", "55 to 95 days out, best 75", "Time value paid under {zebra[tv]}% of the share price", "Last hour, limit order at the mid"]
   setup: ["Buy 2 calls at 70 delta", "Sell 1 call at 50 delta, same expiry", "Almost no time value paid", "Moves like 100 shares, loss capped"]
   manage: ["Treat it like 100 shares", "At the long strike with over {zebra[time]} days left: close, reopen nearer the price", "Only if the chart still holds"]
   exit: [[target, "No fixed one: sell where you would sell the shares"], [close, "Stock closes at or below the long strike"], [close, "Stock breaks its exit line"], [time, "{zebra[time]} days before expiry"]]
+  turn: ["No new ones while the 200-day light is on", "Open ones: keep the chart exit, don't sell on the light", "No −25% stop: it did worse"]
+  was: {avoid: ["Bid and ask wider than about 3%", "Earnings before it expires", "A range that keeps falling back"], entry: ["Find ideas shows no red gate", "55 to 95 days out, best 75", "Last hour, limit order at the mid"]}
+  why: "Tight quotes made money, normal quotes about nothing. Several at once are one bet."
   proof: [partly, judgement]
 
 - id: bull_call
   group: options
   open: stocks/ideas
-  when: ["A fresh breakout, stock above its 50-day average", "You want to follow a jump with little money", "You can wait for a fill at the mid"]
-  avoid: ["Wide bid and ask: it takes the whole edge", "Stocks under about $30", "Earnings before it expires"]
-  entry: ["Find ideas shows no red gate", "55 to 95 days out, best 75", "Mid price or no trade"]
+  when: ["A fresh breakout, stock above its 50-day average", "Shares don't fit your size, and you get the mid", "You can wait for a fill at the mid"]
+  avoid: ["Wide bid and ask: it takes the whole edge", "Stocks under about $30", "Earnings before it expires: red, not a note"]
+  entry: ["Find ideas shows no red gate", "55 to 95 days out, best 75", "Mid price that day, or buy a few shares"]
   setup: ["Buy 1 call at 50 delta", "Sell 1 call at 25 to 30 delta, same expiry", "Most it can lose is what you paid"]
   manage: ["Nothing to adjust", "Watch the stock's exit line, not the option"]
   exit: [[target, "{spread[lo]} to {spread[hi]}% of the most it can make"], [none, "What you paid is the stop"], [close, "Stock breaks its exit line"], [time, "{spread[time]} days before expiry"]]
+  turn: ["No new ones while the 200-day light is on: the worst group", "Open ones: out when the stock breaks its exit line", "No −25% or −35% stop: both did worse"]
+  was: {when: ["A fresh breakout, stock above its 50-day average", "You want to follow a jump with little money", "You can wait for a fill at the mid"], avoid: ["Wide bid and ask: it takes the whole edge", "Stocks under about $30", "Earnings before it expires"], entry: ["Find ideas shows no red gate", "55 to 95 days out, best 75", "Mid price or no trade"]}
+  why: "The bid and ask took the whole edge. Shares on the same signal kept it."
   proof: [partly, judgement]
 
 - id: pmcc
   group: options
   open: stocks/ideas
   when: ["Steady uptrend above the 200-day average", "After a 1 to 3 day pullback", "Options are cheap when you buy the long call"]
-  avoid: ["Right after a jump", "A stock that swings hard both ways", "Ex-dividend with the short call in the money"]
+  avoid: ["Right after a jump", "Bid and ask wider than {zebra[wide]}% on either leg", "Ex-dividend with the short call in the money", "S&P under its {fast}-day average: wait"]
   entry: ["Find ideas shows no red gate", "Long call 110 to 150 days, short call 24 to 45", "Mid price or no trade"]
   setup: ["Buy 1 call at 70 delta, the far expiry", "Sell 1 call at 30 delta, the near expiry", "Sell the next one when that one is done"]
   manage: ["Roll the short call at {diag[left_lo]} to {diag[left_hi]}% of its time value left", "Or {diag[roll_lo]} to {diag[roll_hi]} days before it expires", "Pay to roll up only if the extra room is worth more", "Don't sell another call to repair a loss"]
   exit: [[target, "+{diag[take_lo]} to {diag[take_hi]}% of the long call's cost"], [stop, "−{diag[stop]}% of the long call's cost"], [close, "Stock closes below its 20-day low, or its 200-day average"]]
+  turn: ["Keep selling the near call while the chart holds", "Out at the stock's 20-day low", "A tighter stop did no better"]
+  was: {avoid: ["Right after a jump", "A stock that swings hard both ways", "Ex-dividend with the short call in the money"]}
+  why: "Every roll pays the bid and ask again, so thin options kill it."
   proof: [partly, judgement]
 
 - id: itm_diag
   group: options
   open: stocks/ideas
-  when: ["Sideways market, stock above its 200-day average", "Mega-cap or liquid ETF only", "Its daily swings are calm"]
+  when: ["Sideways market, stock above its 200-day average", "Mega-cap or liquid ETF, volatility not already high", "Its daily swings are calm"]
   avoid: ["A stock that is taking off", "Swings getting bigger", "Ex-dividend dates and thin options"]
   entry: ["Find ideas shows no red gate", "Long call 10 to 18 months out", "Short call 14 to 21 days out"]
   setup: ["Buy 1 call at 80 to 92 delta", "Sell 1 call already in the money, 60 to 70 delta", "Income is the short call's time value"]
   manage: ["Roll the short call at {diag[left_lo]} to {diag[left_hi]}% of its time value left", "Or {diag[roll_lo]} to {diag[roll_hi]} days before it expires", "Fast rise: roll up and out before the short delta passes the long", "Never leave a resting order on the short call alone"]
-  exit: [[target, "+{diag[take_lo]} to {diag[take_hi]}% of the long call's cost, all rolls counted"], [stop, "−{diag[stop]}% of the long call's cost"], [close, "Stock closes below its 200-day average"]]
+  exit: [[target, "+{diag[take_lo]} to {diag[take_hi]}% of the long call's cost, all rolls counted"], [stop, "−{diag[stop]}% of the long call's cost"], [close, "It gives back {itm[give]}% of its best profit"], [close, "Stock closes below its 200-day average"]]
+  turn: ["Out when the stock closes below its 200-day average", "The call you sold only covers a small drop"]
+  was: {when: ["Sideways market, stock above its 200-day average", "Mega-cap or liquid ETF only", "Its daily swings are calm"], exit: [["target", "+50 to 100% of the long call's cost, all rolls counted"], ["stop", "−30% of the long call's cost"], ["close", "Stock closes below its 200-day average"]]}
+  why: "The hub already had this exit. The card never said so."
   proof: [judgement, judgement]
 
 - id: csp
   group: options
   open: stocks/ideas
-  when: ["A stock you want to own at the strike", "Above its 50-day average", "It pays at least 1% of the strike"]
-  avoid: ["Earnings before it expires", "Puts under 10 delta: little pay, same crash", "A stock you wouldn't hold"]
+  when: ["A stock you want to own at the strike", "Above its 50-day average", "It pays at least {put[csp_min]}% of the strike, 2% is better"]
+  avoid: ["Earnings before it expires", "Puts under 10 delta: little pay, same crash", "A stock you wouldn't hold", "S&P under its {fast}-day average: no new ones"]
   entry: ["Find ideas shows no red gate", "24 to 45 days out, best 35", "Cash for the whole strike set aside"]
   setup: ["Sell 1 put at 20 delta", "SMSF: the put spread needs far less capital"]
   manage: ["Buy-back order in TWS right after the fill", "Roll out only for a credit", "Never roll down for a debit"]
   exit: [[target, "{put[take]}% of the credit"], [close, "Stock closes below the strike: close, or roll out for a credit"], [time, "{put[time]} days before expiry"]]
+  turn: ["No new ones under the {fast}-day average, or with the light on", "Below the strike: close, or roll out for a credit"]
+  was: {when: ["A stock you want to own at the strike", "Above its 50-day average", "It pays at least 1% of the strike"], avoid: ["Earnings before it expires", "Puts under 10 delta: little pay, same crash", "A stock you wouldn't hold"]}
+  why: "Puts paying under 1.5% made almost nothing."
   proof: [partly, judgement]
 
 - id: bull_put
   group: options
   open: stocks/ideas
-  when: ["Stock above its 50-day average", "Short strike sits below support", "You want the short put with a capped loss"]
-  avoid: ["Stocks around $30 and under", "Earnings before it expires", "A credit under 10% of the width"]
+  when: ["Stock above its 50-day average", "Short strike sits below support: amber if not", "You want the short put with a capped loss"]
+  avoid: ["Stocks around $30 and under", "Earnings before it expires", "A credit under {put[width_min]}% of the width", "S&P under its {fast}-day average: no new ones"]
   entry: ["Find ideas shows no red gate", "24 to 45 days out, best 35", "Mid price or no trade"]
   setup: ["Sell 1 put at 20 delta", "Buy 1 put at 5 delta, same expiry"]
   manage: ["Buy-back order in TWS right after the fill", "Roll out only for a credit"]
   exit: [[target, "{put[take]}% of the credit"], [close, "Stock closes below the short strike: close, or roll out for a credit"], [time, "{put[time]} days before expiry"]]
+  turn: ["No new ones under the {fast}-day average, or with the light on", "Below the short strike: close it"]
+  was: {when: ["Stock above its 50-day average", "Short strike sits below support", "You want the short put with a capped loss"], avoid: ["Stocks around $30 and under", "Earnings before it expires", "A credit under 10% of the width"]}
+  why: "A credit of 10 to 12% of the width lost money, 12 to 15% made it. Expect about a quarter as many."
   proof: [partly, judgement]
 
 - id: bounce
@@ -141,6 +176,7 @@
   setup: ["About {dip[dte]} days out", "Buy 1 call at the money", "Sell 1 call at {dip[short]} delta"]
   manage: ["Nothing to adjust", "One trade per ETF, no adding"]
   exit: [[close, "First close with RSI(2) above {dip[rsi_out]}, usually 2 to 5 days"], [none, "What you paid is the stop"], [time, "Day {dip[hold]}"]]
+  turn: ["It stands aside by itself below the {dip[trend]}-day average", "Nothing to do"]
   proof: [tested, tested]
 
 # ---------------------------------------------------------------- shares and ETFs
@@ -154,10 +190,13 @@
   test: "+0.45% a trade since 2018, 73% won"
   when: ["Close above the {dip[trend]}-day average", "{dip[slope]}-day average higher than 10 sessions ago", "RSI(2) closes under {dip[rsi_in]}"]
   avoid: ["Below the {dip[trend]}-day average", "The strict bounce spread is already on: same bet", "After the open you missed"]
-  entry: ["Judge finished days only", "Buy at the next US open", "One trade per ETF"]
+  entry: ["Judge finished days only", "Buy at the next US open", "One trade per ETF, all together 60% of the account at most"]
   setup: ["Shares of SPY, QQQ or IWM", "{dip[size]}% of the account per ETF", "{dip[strict]}% when the strict bounce fires too", "Half of both for your first 20 trades"]
   manage: ["Nothing to do in between", "The strict signal adds shares and restarts the {dip[hold]} days"]
   exit: [[close, "RSI(2) closes above {dip[rsi_out]}: sell at the next open"], [none, "No stop: stops made it worse"], [time, "{dip[hold]} trading days"]]
+  turn: ["It stands aside by itself below the {dip[trend]}-day average", "Nothing to do"]
+  was: {entry: ["Judge finished days only", "Buy at the next US open", "One trade per ETF"]}
+  why: "All three often fire on the same day. The cap is my judgement."
   proof: [tested, tested]
   sketch: {price: "2,42 12,36 22,38 32,28 42,24 52,20 60,30 66,36 74,24 82,16 96,12", line: "2,56 96,34", label: "200-day", marks: [[66, 36, buy, Buy], [82, 16, sell, Sell]]}
 
@@ -175,6 +214,7 @@
   setup: ["Shares, or the option card Find ideas picks", "Stop: half an ATR under the 50-day", "ATR = its average daily range"]
   manage: ["Add only after a new close above your entry day's high", "Then move the stop to your entry", "Never widen a stop, never average down"]
   exit: [[none, "No target: let it run"], [stop, "50-day average minus half an ATR"], [close, "Daily close below the 50-day"]]
+  turn: ["Keep taking it: each trade has its own stop", "Count it as long when you size the hedge"]
   proof: [tested, tested]
   sketch: {price: "2,14 12,18 22,26 32,36 40,42 46,40 52,28 62,24 72,18 84,14 96,8", line: "2,22 30,28 60,30 96,20", label: "50-day", marks: [[52, 28, buy, Buy], [70, 32, stop, Stop]], bars: 52}
 
@@ -192,6 +232,7 @@
   setup: ["Shares, or the option card Find ideas picks", "Stop {brk[atr]} ATR under your entry", "ATR = its average daily range"]
   manage: ["Leave room: tight stops got shaken out", "Add only after a new close above your entry day's high", "Never widen a stop, never average down"]
   exit: [[none, "No target: a target cut the gain by more than half"], [stop, "Entry minus {brk[atr]} ATR"], [close, "Daily close below the 50-day"]]
+  turn: ["Keep taking it: each trade has its own stop", "Count it as long when you size the hedge"]
   proof: [partly, tested]
   sketch: {price: "2,40 12,28 22,34 32,26 42,32 52,26 60,14 68,20 78,12 88,10 96,5", line: "2,25 96,25", label: "26-week high", marks: [[60, 14, buy, Buy], [78, 44, stop, Stop]], bars: 60}
 
@@ -203,12 +244,15 @@
   wants: [up]
   status: [Half size only, a]
   test: "+4.5% a trade with these exits. A later check found the signal no better than any other day"
-  when: ["New 26-week low on {scan[strong]}x volume or more", "Then an up close near the day's high", "Small or mid cap"]
+  when: ["New 26-week low on {scan[strong]}x volume or more", "Then an up close near the day's high", "Small or mid cap you already wanted to own"]
   avoid: ["The crash day itself, while it still falls", "Large caps", "A weak close"]
   entry: ["Only after an up close in the top 40% of the range", "Half the usual risk"]
   setup: ["Shares, half size", "Stop {wash[atr]} ATR under your entry", "R = entry minus stop"]
   manage: ["Never add to it", "Review it after {wash[review]} trading days"]
   exit: [[target, "{wash[r]} times what you risk (3R)"], [stop, "Entry minus {wash[atr]} ATR"], [time, "Review at {wash[review]} trading days"]]
+  turn: ["Many fire at once in a crash: take two at most"]
+  was: {when: ["New 26-week low on 2x volume or more", "Then an up close near the day's high", "Small or mid cap"]}
+  why: "Buying these on any other day did as well, so the signal alone is no reason."
   proof: [partly, tested]
   sketch: {price: "2,8 14,14 24,12 34,24 44,34 52,50 58,42 68,36 78,26 88,20 96,16", line: "2,36 96,36", label: "26-week low", marks: [[58, 42, buy, Buy], [70, 55, stop, Stop], [94, 17, sell, 3R]], bars: 52}
 
@@ -220,12 +264,15 @@
   wants: [up]
   status: [Keep trading it, g]
   test: "+2.3% a trade, both halves. 28% win"
-  when: ["Weekly close above the 40-week average", "The 40-week average is rising", "Gold, oil, bonds, currencies and the like"]
+  when: ["Weekly close crosses above the 40-week average", "The 40-week average is rising", "Gold, oil, bonds, currencies and the like"]
   avoid: ["\"It fell to support\": tested, no edge", "A falling 40-week average", "Several that move together: count them as one"]
   entry: ["After the weekly close, Friday", "Full position risks {risk[lo]} to {risk[hi]}% of the account at the exit line"]
   setup: ["Shares of the ETF", "Exit line = the 40-week average", "Dollar, yields and ratios are context only"]
   manage: ["One look a week", "Expect many small losses and a few long winners", "Don't cut a winner short"]
   exit: [[none, "No target: the long trends pay for the rest"], [close, "Weekly close below the 40-week average"]]
+  turn: ["It gets out by itself", "In a long fall it may be the one still working, in gold or bonds"]
+  was: {when: ["Weekly close above the 40-week average", "The 40-week average is rising", "Gold, oil, bonds, currencies and the like"]}
+  why: "Buy the week it crosses. Late means a far exit line and a tiny position."
   proof: [tested, tested]
   sketch: {price: "2,44 12,48 22,40 30,30 40,32 50,22 60,24 70,12 78,14 86,28 96,32", line: "2,46 24,42 50,34 74,24 96,24", label: "40-week", marks: [[27, 34, buy, Buy], [84, 24, sell, Sell]]}
 
@@ -240,9 +287,12 @@
   when: ["Once a month, on the pick day", "Stock above its 10-month average", "Among the best 20 by steady 12-month gain"]
   avoid: ["Between pick days", "Money you need: it can fall by a third", "Expecting to spot the next big winner"]
   entry: ["Buy the new names on the list", "Equal amounts, all {lead[n]}"]
-  setup: ["Shares, {lead[n]} names", "Your SK lights are a risk check, not a filter", "One fund does the same job: SPMO"]
+  setup: ["Shares, {lead[n]} names, 10% of the account at most", "Your SK lights are a risk check, not a filter", "One fund does the same job: SPMO"]
   manage: ["Nothing until the next pick day", "Rebalance once a month"]
   exit: [[none, "No target"], [close, "It drops out of the best {lead[keep]} on a pick day"], [close, "A month closes below its 10-month average"]]
+  turn: ["It falls about as hard as the market", "Count it as long when you size the hedge"]
+  was: {setup: ["Shares, 20 names", "Your SK lights are a risk check, not a filter", "One fund does the same job: SPMO"]}
+  why: "The card never said how much. My judgement."
   proof: [judgement, judgement]
   sketch: {price: "2,50 14,44 24,46 36,34 46,36 58,22 68,24 80,10 88,20 96,30", line: "2,54 40,44 70,30 96,24", label: "10-month", marks: [[14, 44, buy, In], [93, 26, sell, Out]]}
 
@@ -260,6 +310,7 @@
   setup: ["SPY, EFA, IEF, TLT, GLD, DBC", "Calmer funds get a larger share", "What is left stays in T-bills"]
   manage: ["Hold it all month, whatever prices do", "The hub shows the new mix at month end"]
   exit: [[none, "No target, no stop"], [close, "Month end: the fund no longer beats T-bills"]]
+  turn: ["It moves to bonds, gold or T-bills by itself at month end"]
   proof: [partly, partly]
   sketch: {price: "2,40 14,34 26,36 38,26 50,22 62,28 72,38 82,34 96,30", line: "2,42 96,32", label: "T-bills", marks: [[14, 34, buy, Hold], [70, 36, sell, T-bills]]}
 
@@ -274,10 +325,13 @@
   test: "Worst fall of a mixed book −47% → −27%, for about 0.9% a year"
   when: ["S&P closes {mes[band]}% under its {mes[n]}-day average", "Your book is long"]
   avoid: ["VIX over VIX3M alone: it often marks a bounce", "To make money: no short rule did", "SMSF: use SH or cash instead"]
-  entry: ["On that close, or the next day", "Size on Exposure & hedge"]
+  entry: ["On that close or the next day, in one go", "Size on Exposure & hedge"]
   setup: ["Sell MES futures", "About half of what you are long", "Loses as much in a rise as it gains in a fall"]
   manage: ["Recheck the size when the book changes", "It won't save you from a one-day gap"]
   exit: [[close, "S&P closes {mes[band]}% back above the {mes[n]}-day average"], [none, "No target: it is insurance"]]
+  turn: ["This is the switch", "First close what broke its line, then hedge half of what is still long", "S&P closes {mes[band]}% back above: hedge off the same day"]
+  was: {entry: ["On that close, or the next day", "Size on Exposure & hedge"]}
+  why: "Waiting for a better price is how it never gets done."
   proof: [tested, tested]
   sketch: {price: "2,10 14,14 24,12 34,24 44,36 54,42 64,50 74,46 84,30 96,20", line: "2,20 40,26 70,32 96,31", label: "200-day", marks: [[37, 28, sell, Short MES], [86, 28, buy, Buy back]]}
 
@@ -295,6 +349,7 @@
   setup: ["DBMF, KMLM and CTA, a third each", "Shares, no options"]
   manage: ["Top up or trim when it is {fall[drift]}% away from its target"]
   exit: [[none, "No target, no stop: it stays on"]]
+  turn: ["Nothing to do: it is already on", "It pays in long, slow falls, not in fast ones"]
   proof: [partly, judgement]
   sketch: {price: "2,40 16,36 28,38 40,30 52,20 64,16 76,20 88,18 96,14", line: "2,14 20,12 36,22 52,38 66,48 80,38 96,26", label: "S&P 500", marks: [[2, 40, buy, Hold]]}
 
@@ -308,9 +363,30 @@
   test: "+0.5% of the money risked, −2.8% at double costs"
   when: ["You are bearish yourself", "S&P is under its 200-day average"]
   avoid: ["S&P above its 200-day average", "For income", "To hedge the whole book: use MES"]
-  entry: ["Any day while both hold", "{fall[risk]}% of the account at most"]
+  entry: ["After a bounce: RSI(2) over 65 while both hold", "{fall[risk]}% of the account at most"]
   setup: ["XSP, about {fall[dte]} days out", "Buy 1 put at {fall[buy]} delta", "Sell 1 put at {fall[sell]} delta"]
   manage: ["Nothing to adjust", "What you paid is all you can lose"]
   exit: [[target, "In profit with RSI(2) under 10"], [none, "What you paid is the stop"], [time, "{fall[hold]} trading days"]]
+  turn: ["The one bearish option trade here", "Only on your own view, {fall[risk]}% of the account at most"]
+  was: {entry: ["Any day while both hold", "1% of the account at most"]}
+  why: "After a bounce it made money in the test, on any day it lost a little."
   proof: [partly, partly]
   shape: "2,8 34,8 66,46 98,46"
+
+- id: switch
+  group: falling
+  name: When the market turns
+  say: The order to do things in when a long or sideways market starts to fall.
+  open: today/turn
+  wants: [down]
+  status: ["Your switch, one page in the hub", g]
+  test: "S&P since 2009, half hedged below the 200-day: worst fall −26% instead of −34%, 9.8% a year instead of 11.8%"
+  when: ["Caution: VIX/VIX3M closes at {a14[stop_line]} or more", "Caution: or the S&P closes under its {fast}-day average", "Turned: the 200-day light goes on"]
+  avoid: ["Selling everything because the light is on", "Doing it in parts and waiting for a better price", "Starting new short trades to win it back"]
+  entry: ["Index tents: out at the VIX line", "Short puts under their strike", "Calls and shares that broke their own line", "Then hedge half of what is still long"]
+  setup: ["MES short in a margin account", "SH shares in the SMSF", "Dips, fund trend and managed futures: leave alone"]
+  manage: ["Recheck the hedge when the book changes", "New trades: stay out is the default", "F49 only when its VIX rule passes"]
+  exit: [[close, "S&P closes {mes[band]}% back above the {mes[n]}-day average: hedge off the same day"], [none, "You give up part of the rebound: that is the price"]]
+  turn: ["Market turned, on your Desk, lists it in this order", "It warns and prepares the tickets. You decide"]
+  proof: [tested, tested]
+  sketch: {price: "2,10 14,14 24,12 34,24 44,36 54,42 64,50 74,46 84,30 96,20", line: "2,20 40,26 70,32 96,31", label: "200-day", marks: [[28, 17, sell, Caution], [40, 32, sell, Turned], [86, 28, buy, Back on]]}

@@ -13,6 +13,8 @@ import { cameTrue } from "./OwnAlerts";
 import { GoNoGo } from "./Ideas";
 import { Events } from "./Market";
 import { todo, Todo } from "./todo";
+import { TurnPage, turnOf } from "./Turn";
+import { turnItem } from "../tabs/today/turned";
 import { Card, Chip, Dot, Limit, MISSING, Paged, Pills, Sheet, Stat, useSub } from "./ui";
 
 export type P = { d: J; wide: boolean; go: (s: string, sub?: string) => void; flagged: Set<string>; onNote: (ref: string, kind?: "note" | "flag") => void; onOwn: () => void };
@@ -96,6 +98,7 @@ function Do({ d, wide, go, flagged, onNote, onOwn }: P) {
   const v = obj(d.decision?.verdict), vol = obj(d.decision?.vol), lim = obj(d.decision?.gates?.limits);
   const list = todo(d, flagged);
   const [sel, setSel] = useState<Todo | null>(null);
+  const [turn, setTurn] = useState(false), turned = turnItem(turnOf(d), "All", new Set());
   const events = nextEvents(d), { hero, tiles, curve } = moneyCards(d, wide, go);
 
   const verdict = (
@@ -119,7 +122,8 @@ function Do({ d, wide, go, flagged, onNote, onOwn }: P) {
           <div className="tr-bot"><span className="dim">{x.why}</span>{x.kind === "trade" && <span className={`num ${signClass(x.pnl)}`}>{pnl(x.pnl) ?? MISSING}</span>}</div>
         </div>
       )} empty={emptyText(d, "risk/trades", emptyText(d, "risk/plans", "Nothing due: every plan says hold."))} />
-      {(own > 0 || expiring > 0 || unpriced > 0) && <div className="needs">
+      {(turned || own > 0 || expiring > 0 || unpriced > 0) && <div className="needs">
+        {turned && <Chip t={turned.pill?.tone === "r" ? "act" : turned.pill?.tone === "a" ? "warn" : "n"} onClick={() => setTurn(true)}>{turned.label}: {turned.why}</Chip>}
         {own > 0 && <Chip t="act" onClick={onOwn}>🔔 {own} of your alerts came true</Chip>}
         {expiring > 0 && <Chip t="warn" onClick={() => go("book", "greeks")}>{expiring} expiring within 7 days</Chip>}
         {unpriced > 0 && <Chip t="warn">{unpriced} without a price</Chip>}
@@ -134,6 +138,7 @@ function Do({ d, wide, go, flagged, onNote, onOwn }: P) {
     </Card>
   );
 
+  const turnSheet = <Sheet open={turn} onClose={() => setTurn(false)} title="Did the market turn?"><TurnPage d={d} wide={false} rows={6} onTrade={(r) => { const x = list.find((y) => y.id === (r.kind === "shares" ? r.underlying : String(r.id))); setTurn(false); if (x) setSel(x); else go("book", "trades"); }} /></Sheet>;
   const it = sel && list.find((x) => x.kind === sel.kind && x.id === sel.id);
   const sheet = (
     <Sheet open={!!it} onClose={() => setSel(null)} title={it ? titleOf(it) : ""}>
@@ -147,10 +152,10 @@ function Do({ d, wide, go, flagged, onNote, onOwn }: P) {
     <div className="grid2">
       <div className="col fill">{verdict}{needs}{ev}</div>
       <div className="col fill">{hero}{tiles}{curve}</div>
-      {sheet}
+      {sheet}{turnSheet}
     </div>
   ) : (
-    <div className="col fill">{verdict}{needs}{ev}{hero}{sheet}</div>
+    <div className="col fill">{verdict}{needs}{ev}{hero}{sheet}{turnSheet}</div>
   );
 }
 

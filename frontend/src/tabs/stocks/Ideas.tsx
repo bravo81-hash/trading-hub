@@ -232,6 +232,7 @@ function IdeaDetail({ r, account, onOpen }: { r: J; account: string; onOpen?: ()
         </>}
         {tab === "rules" && c && <div style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 12.5 }}>
           {(r.verdict_why ?? []).map((x: string, k: number) => <div key={`v${k}`} className="dn">● {x}</div>)}
+          {((c.marks ?? []) as J[]).filter((m) => m.tone === "a").map((m) => <div key={m.text} className="wa">! {m.text}</div>)}
           <div><b>Liquidity</b> {c.liquidity ?? "—"} <span className="muted">{c.liquidity_note}</span></div>
           <div><b>{c.cash ? "SMSF" : "Account"}</b> {c.smsf ?? "—"} <span className="muted">{c.smsf_note}</span></div>
           {c.cash && account !== "SMSF" && <div><b>MGN</b> <span className={c.cash.MGN.level === "short" ? "dn" : "muted"}>{c.cash.MGN.text}</span></div>}

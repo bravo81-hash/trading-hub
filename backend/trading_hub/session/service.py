@@ -137,7 +137,7 @@ def check_payload(account: str = "All", now: datetime | None = None) -> dict:
         book = b if isinstance(b, dict) and b.get("status") == "ok" else None
         _safe(L.start, st.con, st.lock, v, book, now)
     return {**c, "window": w, "verdict": v,
-            "cards": [{k: x.get(k) for k in ("id", "label", "state", "why", "size", "engine", "warn")} for x in d["cards"]],
+            "cards": [{k: x.get(k) for k in ("id", "label", "state", "why", "size", "engine", "warn", "warn_tone")} for x in d["cards"]],
             "gates_now": d.get("gates_now"),
             "snapshot": snap.meta(), "vol": snap.vol, "day": L.day_row(st.con, st.lock, L.today(now))}
 
@@ -299,7 +299,7 @@ def card(c: dict, rows: list[dict], verdict: dict | None, sizes: dict, fams: lis
         name = c["size_of"] if c["group"] == "a14" else f"{c['size_of']} {best.get('sym')}"
         notes = (sizes.get(name) or {}).get("notes") or []
     out["size"] = size
-    out["warn"] = (fam or {}).get("warn")
+    out["warn"], out["warn_tone"] = (fam or {}).get("warn"), (fam or {}).get("warn_tone")
     bad = [g for g in best.get("gates") or [] if g.get("ok") is False]
     unknown = [g for g in best.get("gates") or [] if g.get("ok") is None and not g.get("warn") and not g.get("only_warns")]
     if best.get("stale"):
@@ -320,6 +320,8 @@ def card(c: dict, rows: list[dict], verdict: dict | None, sizes: dict, fams: lis
     if fam.get("watch"):
         aside = fam.get("would") in (None, C.STAND_ASIDE)
         return {**out, "state": "watch", "why": f"{fam.get('why')}. " + (f"Today: {fam.get('gates_why')}" if aside else f"Its gates pass today ({str(fam['would']).lower()})")}
+    if out["warn_tone"] == "r":      # a red mark is no pass: still offered, and Send asks for the same tick as a failed gate
+        return {**out, "state": "fail", "why": out["warn"]}
     out["would_pass"] = True
     if (verdict or {}).get("state") != "go":
         return {**out, "state": "wait", "why": (verdict or {}).get("label") or "Check step not passed"}

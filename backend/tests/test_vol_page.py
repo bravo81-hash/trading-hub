@@ -243,7 +243,7 @@ def test_scare_warning_leaves_score_and_size_alone_and_reaches_stage():
     scare = board.scare_gate(Vix([30.0] * 60), {"vix": 29.0}, EVE)
     row = {"family": "f49", "group": "f49", "sym": "SPX", "strikes": "1/2/3", "score": 60, "blocked": False, "id": "x", "gates": [{"name": "quoted", "ok": True}, scare]}
     pick = next(p for p in board.picks([row]) if p["group"] == "f49")
-    assert pick["tone"] == "a" and "near its scare high" in pick["verdict"] and pick["score"] == 60
+    assert pick["tone"] == "r" and "near its scare high" in pick["verdict"] and pick["score"] == 60
     fam = {"family": "f49", "label": "F49 put fly", "size": "Full size", "state": "ok", "warn": scare["text"]}
     card = SV.card({"id": "f49", "label": "F49 put fly", "group": "f49", "sym": None, "size_of": None}, [row], {"state": "go"}, {}, [fam])
     assert card["state"] == "pass" and card["size"] == "Full size" and card["warn"] == scare["text"]

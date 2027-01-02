@@ -2,14 +2,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { strategiesDemo } from "../src/phone/demoStrategies.ts";
-import { again, deck, EXIT, gauge, knownOf, left, mixed, near, PARTS, skip, STEPS, strikeTags, type Pic, type TradePlan } from "../src/tabs/strategy/plans.ts";
+import { again, deck, EXIT, gauge, knownOf, left, mixed, near, PARTS, partsOf, points, skip, STEPS, strikeTags, type Pic, type TradePlan } from "../src/tabs/strategy/plans.ts";
 
 const rows = strategiesDemo().trade_plans.rows as TradePlan[];
 
-test("seven questions or one whole plan for each strategy, and a group is only its own", () => {
-  assert.equal(deck(rows, "ask", "all").length, rows.length * 7); assert.equal(deck(rows, "plan", "all").length, rows.length);
-  assert.ok(deck(rows, "ask", "index").every((c) => c.sid === "s0")); assert.equal(deck(rows, "ask", "s1").length, 7);
-  assert.equal(new Set(deck(rows, "ask", "all").map((c) => c.id)).size, rows.length * 7);
+test("eight questions or one whole plan for each strategy, and a group is only its own", () => {
+  assert.equal(deck(rows, "ask", "all").length, rows.length * 8); assert.equal(deck(rows, "plan", "all").length, rows.length);
+  assert.ok(deck(rows, "ask", "index").every((c) => c.sid === "s0")); assert.equal(deck(rows, "ask", "s1").length, 8);
+  assert.equal(new Set(deck(rows, "ask", "all").map((c) => c.id)).size, rows.length * 8);
 });
 
 test("Again brings a card back soon, a known card stays out, a skipped one goes to the end", () => {
@@ -38,6 +38,13 @@ test("the picture keeps the strikes and the price, and tags that would cover eac
   assert.equal(near({ ...p, legs: p.legs.slice(0, 1) }).xs.length, 101);      // one leg: the whole example
 });
 
-test("the three steps on a phone hold all six parts, and the demo uses real exit kinds", () => {
+test("the steps on a phone hold every part, and the demo uses real exit kinds", () => {
   assert.deepEqual(STEPS.flatMap((s) => s.parts), PARTS.map((p) => p.id)); assert.ok(rows.every((r) => r.exit.every((x) => EXIT[x.kind])));
+});
+
+test("a changed plan shows both versions, marks only what differs, and its changed cards are new ones", () => {
+  const p = { ...rows[0], was: { until: "2027-01-02", when: ["Old words", rows[0].when[0]] }, why: "x" } as TradePlan, now = points(p, "when"), old = points(p, "when", true);
+  assert.deepEqual(old.map((x) => x.fresh), [true, false]); assert.ok(now.every((x) => !x.fresh)); assert.ok(points(p, "entry").every((x) => !x.fresh)); assert.equal(points(p, "turn", true).length, 0);
+  const ids = deck([p], "ask", "all").map((c) => c.id); assert.ok(ids.includes("s0:when@2027-01-02") && ids.includes("s0:entry") && ids.includes("s0:name")); assert.equal(deck([p], "plan", "all")[0].id, "s0:plan@2027-01-02");
+  const six = { ...rows[0], turn: undefined } as TradePlan; assert.equal(partsOf(six).length, 6); assert.equal(deck([six], "ask", "all").length, 7);      // an older copy on the phone
 });

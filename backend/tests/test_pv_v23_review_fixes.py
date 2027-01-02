@@ -105,7 +105,9 @@ def test_15_bear_iron_reversal_shows_its_debit_and_uses_the_call_wing(raw, S):
 
 
 def test_answer4_soft_check_and_hard_fail(raw, S):
-    """22 Dec 2026: the put spread is judged against its credit (10% to enter, 25% round trip), not only its width."""
+    """22 Dec 2026: the put spread is judged against its credit (a minimum to enter, lowered here for the fixture's thin credit; 25% round trip), not only its width."""
+    S = copy.deepcopy(S)
+    S["options"]["put_spread_min_credit_pct"] = 10
     ch, cs = chain(raw, S, "NVDA"), cs_for("NVDA", state="Pullback to Support")
     st, _ = OB.bull_put(ch, cs, S, "MGN")
     assert st.liquidity == "FAIL" and "of the credit (hard limit 25%)" in st.liquidity_note

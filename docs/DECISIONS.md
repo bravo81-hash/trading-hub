@@ -159,3 +159,8 @@ Update the row when he decides; don't add a second one.
 | FLY and held-stock quotes are read again for half an hour after that time while he has not logged in on another computer | 31 Dec 2026 | Pending | FLY quotes count as current for 30 minutes only |
 | One phone alert when something is not ready, inside his alert hours | 31 Dec 2026 | Pending | Only when phone alerts are on |
 | Trade plans show every strategy the hub offers, also the watched (F49) and paused (calendars) ones with a note; which cards he knows is kept per device | 31 Dec 2026 | Pending | The point wording is Claude's, the numbers are the hub's own rules |
+| A14 on SPX and RUT leaves when VIX/VIX3M closes at 0.95 or more (RUT was 1.00, SPX only when down 20%) | 2 Jan 2027 | **Accepted** 2 Jan 2027 ("New rules and the switch list") | Insurance: costs a quarter to a third of the SPX average, cuts the worst months by about a third |
+| Least pay: cash-secured puts 1.5% of the strike (was 1%), put spreads 12% of the width (was 10%) | 2 Jan 2027 | **Accepted** 2 Jan 2027 ("New rules and the switch list") | Far fewer ideas pass |
+| Red and amber marks on new trades; a red one is Watch, never refused | 2 Jan 2027 | **Accepted** 2 Jan 2027 ("New rules and the switch list") | `stocks/ideas.marks` |
+| A Market turned list on Desk and phone: close what broke its line in order, then hedge half of what is still long | 2 Jan 2027 | **Accepted** 2 Jan 2027 ("New rules and the switch list") | Only the 200-day light is a tested switch |
+| The fly + call diagonal leaves at 0.95 too, and all ZEBRAs and call spreads together get a warning over 3% of the account | 2 Jan 2027 | Pending | Judgement, on the cards he saw |

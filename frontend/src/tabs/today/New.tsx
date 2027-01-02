@@ -94,7 +94,7 @@ function Card({ c, sel, onClick, logged }: { c: J; sel: boolean; onClick: () => 
       </div>
       <div className="str">{r ? `${r.sym} ${r.expiry} · ${r.strikes} · ${r.dte} DTE` : "no candidate"}</div>
       <div className={`gate ${c.state === "fail" ? "dn" : c.state === "wait" ? "wa" : ""}`} title={c.why}>{c.why}{c.size && c.state === "pass" ? ` · ${c.size}` : ""}</div>
-      {c.warn && <div className="gate amber" title={c.warn}>! {c.warn}</div>}
+      {c.warn && <div className={`gate ${c.warn_tone === "r" ? "red" : "amber"}`} title={c.warn}>! {c.warn}</div>}
       {r && <Shape legs={r.legs} on={c.state === "pass"} />}
       <div className="nums">
         <div><b>{r && r.cost < 0 ? "Credit" : "Debit"}</b>{r ? usd0(r.cost) : "—"}</div>
@@ -152,7 +152,7 @@ function Detail({ c, account, staging, logged }: { c: J; account: string; stagin
         <span className="muted">score <b style={{ color: "var(--text)" }}>{r.stale ? "—" : r.score}</b> <Tag kind="heuristic" /></span>
         <Pill tone={s.tone}><span style={{ fontSize: 13 }}>{s.label}{c.size && c.state === "pass" ? ` · ${String(c.size).toUpperCase()}` : ""}</span></Pill>
         {c.state !== "pass" && <div className={c.state === "fail" ? "dn" : c.state === "watch" ? "muted" : "wa"} style={{ flexBasis: "100%" }}>{c.why}</div>}
-        {c.warn && <div className="wa" style={{ flexBasis: "100%" }}><b>Wait after a scare?</b> {c.warn} It only warns.</div>}
+        {c.warn && <div className={c.warn_tone === "r" ? "dn" : "wa"} style={{ flexBasis: "100%" }}>{c.warn} It only warns.</div>}
       </div>
       <div className="panel" style={{ display: "flex", flexDirection: "column", minHeight: 0, overflow: "hidden" }}>
         {t ? (t.status === "ok" ? <Graph t={t} compact fill /> : <p className="muted"><Missing why={(t as J).why} /> {(t as J).why}</p>) : <p className="muted">{g.err ?? "Loading the risk graph…"}</p>}
@@ -167,7 +167,7 @@ function Detail({ c, account, staging, logged }: { c: J; account: string; stagin
           <div style={{ display: "grid", gap: 5, fontSize: 12.5, alignContent: "start" }}>
             {gates.map((x, k) => (
               <div key={k} title={x.rule ?? ""} style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr) auto", gap: 6, alignItems: "baseline" }}>
-                <Dot tone={x.ok === true ? "g" : x.ok === false ? "r" : x.warn ? "a" : "n"} />
+                <Dot tone={x.ok === true ? "g" : x.ok === false || (x.warn && x.red) ? "r" : x.warn ? "a" : "n"} />
                 <span className="clip1"><b>{x.name}</b>{x.rule && <span className="muted"> · {x.rule}</span>}</span>
                 <span className="num">{typeof x.value === "number" ? num(x.value, 2) : x.ok == null && !x.warn ? "no data" : ""}</span>
               </div>))}

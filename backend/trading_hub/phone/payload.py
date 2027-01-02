@@ -20,7 +20,7 @@ PATHS = ["shell", "system/line", "freshness", "pnl", "risk", "risk/trades", "ris
          "session/check", "desk/heads", "market/regime", "market/term", "market/smile?symbol=SPX", "market/smile?symbol=RUT", "market/readiness", "market/expected",
          "index/pick", "stocks/held-plans", "stocks/bounce?live=false", "stocks/falling", "stocks/trend-funds", "stocks/ideas", "review/journal", "review/scoreboard", "alerts/tradingview",
          "market/breadth", "market/cross-asset", "market/sectors", "market/watchlist", "market/ohlcv?symbol=AMEX:SPY&count=340", "stocks/macro", "strategies", "review/evidence", "stocks/leaders",
-         "plan", "plan/odds", "story/open", "ahead", "exits", "own-alerts", "risk/stress", "risk/stress/past", "risk/exposure", "risk/outcomes", "risk/outcomes?span=month", "risk/hedges", "story/closing", "risk/limits", "stage/after", "positions"]
+         "plan", "plan/odds", "story/open", "ahead", "exits", "own-alerts", "risk/stress", "risk/stress/past", "risk/exposure", "risk/outcomes", "risk/outcomes?span=month", "risk/hedges", "story/closing", "risk/limits", "risk/switch", "stage/after", "positions"]
 SLOW = {"review/journal", "review/scoreboard", "stocks/ideas", "market/term", "market/smile?symbol=SPX", "market/smile?symbol=RUT", "market/expected", "market/breadth",
         "market/cross-asset", "market/sectors", "market/watchlist", "market/ohlcv?symbol=AMEX:SPY&count=340", "stocks/macro", "strategies", "review/evidence"}  # rebuilt hourly
 # Views the hub only has while TWS feeds it; service.keep_last holds their last good reading over a restart.
@@ -329,8 +329,8 @@ def _decision(raw):
     g = d.get("gates_now") or {}
     return {"verdict": pick(d.get("verdict"), "state", "tone", "label", "why", "size", "open"),
             "vol": pick(d.get("vol"), "vix", "vix3m", "vix9d", "term", "front", "src", "asof", "said"),
-            "families": [pick(f, "family", "label", "size", "state", "why", "flips", "by_sym", "warn") for f in d.get("families") or []],
-            "cards": [pick(c, "id", "label", "group", "state", "why", "size", "what", "score", "warn") for c in d.get("cards") or []],
+            "families": [pick(f, "family", "label", "size", "state", "why", "flips", "by_sym", "warn", "warn_tone") for f in d.get("families") or []],
+            "cards": [pick(c, "id", "label", "group", "state", "why", "size", "what", "score", "warn", "warn_tone") for c in d.get("cards") or []],
             "gates": {"limits": slim(g.get("limits")), "ts": pick(g.get("ts"), "name", "ok", "warn", "value", "rule", "flips"),
                       "front": pick(g.get("front_gate"), "name", "ok", "warn", "value", "rule", "flips")},
             "readiness": pick(d.get("readiness"), "size", "why", "risk", "base", "date"),
@@ -445,7 +445,7 @@ def _stocks(raw):
         ideas.append({**pick(r, "ticker", "state", "tier", "close", "close_kind", "spot", "spot_at", "chart_to", "date", "chart_score", "signal", "iv", "held", "verdict",
                              "verdict_why", "skip_why", "ma20", "ma50", "ma200", "rsi14", "support"),
                       "reasons": (r.get("reasons") or [])[:3] if isinstance(r.get("reasons"), list) else r.get("reasons"),
-                      "best": pick(best, "name", "summary", "kind", "expiry", "dte", "net_mid", "max_loss", "max_profit", "rr", "liquidity")})
+                      "best": pick(best, "name", "summary", "kind", "expiry", "dte", "net_mid", "max_loss", "max_profit", "rr", "liquidity", "marks")})
     return {"held": held, "held_counts": slim(hp.get("counts")), "held_basis": hp.get("basis"), "held_at": hp.get("saved_at"),
             "trades_why": hp.get("trades_why"), "marks_at": hp.get("marks_at"),
             "ideas": ideas, "idea_counts": slim(ide.get("counts")), "ideas_at": ide.get("at"),
@@ -530,6 +530,21 @@ def _trade_plans(raw):
     """Every trade plan in dot points, and the flashcards made from them (strategies/plans.py). Text of the hub's own, nothing of his."""
     x = ok(raw, "strategies").get("plans") or {}
     return {"groups": x.get("groups") or [], "rows": [{k: v for k, v in r.items() if k != "open"} for r in x.get("rows") or []]}
+
+
+def _turn(raw):
+    """Did the market turn (C37): the step, what to close in which order, the hedge for the rest. Example trades never go along."""
+    x = ok(raw, "risk/switch")
+    if not x:
+        return {}
+    b = x.get("book") or {}
+    line = lambda r: pick(r, "id", "key", "name", "account", "underlying", "kind", "pnl", "dte", "label", "why")  # noqa: E731
+    lines = lambda k: [line(r) for r in b.get(k) or []]  # noqa: E731
+    h = b.get("hedge") or {}
+    book = {"status": "missing", "why": DEMO if b.get("demo") else b.get("why")} if b.get("demo") or b.get("status") != "ok" else {
+        "status": "ok", "as_of": b.get("as_of"), "groups": [{**pick(g, "id", "title", "say"), "rows": [line(r) for r in g.get("rows") or []]} for g in b.get("groups") or []],
+        "look": lines("look"), "leave": lines("leave"), "hedge": {**pick(h, "status", "why"), "rows": slim(h.get("rows"))}}
+    return {"switch": slim(x.get("switch")), "choices": slim(x.get("choices")), "book": book}
 
 
 def _leaders(raw):
@@ -687,7 +702,7 @@ def _greeks(raw):
 SECTIONS = {"greeks": _greeks, "together": _together, "own_alerts": _own_alerts, "outcomes": _outcomes, "hedges": _hedges, "closing": _closing, "log": _log, "stress": _stress, "exposure": _exposure, "limits": _limits, "hub": _hub, "freshness": _freshness, "pnl": _pnl, "risk": _risk, "book": _book, "capital": _capital,
             "decision": _decision, "session": _session, "heads": _heads, "market": _market, "wall": _wall, "index": _index,
             "stocks": _stocks, "review": _review, "alerts": _alerts, "breadth": _breadth, "cross": _cross,
-            "strategies": _strategies, "trade_plans": _trade_plans, "leaders": _leaders, "evidence": _evidence, "dips": _dips, "falling": _falling, "fund_trend": _fund_trend}
+            "strategies": _strategies, "trade_plans": _trade_plans, "turn": _turn, "leaders": _leaders, "evidence": _evidence, "dips": _dips, "falling": _falling, "fund_trend": _fund_trend}
 
 
 def shape(raw: dict, inbox: list[dict] | None = None) -> dict:

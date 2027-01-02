@@ -2,13 +2,15 @@
 // phone uses the same functions on its own copy.
 import type { Want } from "./logic";
 
-export type Part = "when" | "avoid" | "entry" | "setup" | "manage" | "exit";
+export type Part = "when" | "avoid" | "entry" | "setup" | "manage" | "exit" | "turn";
 export type ExitKind = "target" | "stop" | "close" | "market" | "time" | "none";
 export type Sketch = { price: string; line: string; label: string; marks: [number, number, "buy" | "sell" | "stop", string][]; bars?: number };
 export type TradePlan = {
   id: string; group: string; open: string; name: string; say: string; wants: Want[]; status_label: string; tone: "g" | "a" | "n"; test: string; note: string | null; library: boolean;
   when: string[]; avoid: string[]; entry: string[]; setup: string[]; manage: string[]; exit: { kind: ExitKind; text: string }[];
-  proof: [string, string]; gauge: { stop: number; decide: number | null; target: number; of: string } | null; sketch: Sketch | null; shape: string | null;
+  /** What to do with it when the market turns (G35). A copy from before 2 Jan 2027 hasn't got it. */ turn?: string[];
+  /** The parts as they read before `until`, and why they changed. */ was?: { until: string } & Partial<Record<Exclude<Part, "exit">, string[]>> & { exit?: { kind: ExitKind; text: string }[] } | null; why?: string | null;
+  proof: [string, string]; gauge: { stop: number; decide: number | null; target: number; of: string; stop_of?: string | null } | null; sketch: Sketch | null; shape: string | null;
 };
 export type Plans = { groups: { id: string; label: string; say: string }[]; rows: TradePlan[] };
 
@@ -19,17 +21,27 @@ export const PARTS: { id: Part; title: string; ask: string; tone: string }[] = [
   { id: "setup", title: "Setup", ask: "What exactly do you buy and sell?", tone: "--teal" },
   { id: "manage", title: "While it's open", ask: "What do you do while it's open?", tone: "--amber" },
   { id: "exit", title: "Exit", ask: "How do you get out?", tone: "--violet" },
+  { id: "turn", title: "When the market turns", ask: "What do you do with it when the market turns down?", tone: "--blue" },
 ];
+/** The dot points of one part, now or as they were. `fresh`: changed between the two. */
+export function points(p: TradePlan, part: Part, old = false): { kind?: ExitKind; text: string; fresh: boolean }[] {
+  const was = p.was?.[part], list = (x: string[] | { kind: ExitKind; text: string }[] | undefined) => (x ?? []).map((y) => (typeof y === "string" ? { text: y } : y));
+  if (part === "turn") return old ? [] : list(p.turn).map((x) => ({ ...x, fresh: false }));
+  const now = list(p[part]), before = was ? list(was) : now, other = new Set((old ? now : before).map((x) => x.text));
+  return (old ? before : now).map((x) => ({ ...x, fresh: !other.has(x.text) }));
+}
+/** The parts this plan has: an older copy on the phone knows six. */
+export const partsOf = (p: TradePlan) => PARTS.filter((x) => x.id !== "turn" || !!p.turn?.length);
 /** A plan in three steps, for a screen too small for all six parts. */
-export const STEPS: { id: string; label: string; parts: Part[] }[] = [{ id: "when", label: "When", parts: ["when", "avoid"] }, { id: "in", label: "Getting in", parts: ["entry", "setup"] }, { id: "out", label: "Getting out", parts: ["manage", "exit"] }];
+export const STEPS: { id: string; label: string; parts: Part[] }[] = [{ id: "when", label: "When", parts: ["when", "avoid"] }, { id: "in", label: "Getting in", parts: ["entry", "setup"] }, { id: "out", label: "Getting out", parts: ["manage", "exit"] }, { id: "turn", label: "If it turns", parts: ["turn"] }];
 export const EXIT: Record<ExitKind, [string, string]> = { target: ["Profit", "--green"], stop: ["Stop", "--red"], close: ["Signal", "--blue"], market: ["Market", "--amber"], time: ["Time", "--violet"], none: ["Note", "--muted"] };
 
 export type Card = { id: string; sid: string; part: Part | "name" | "plan" };
 export type Mode = "plan" | "ask";
-/** Every card of a deck: one per strategy with its whole plan, or seven short questions about each. `on`: a group, one strategy, or all. */
+/** Every card of a deck: one per strategy with its whole plan, or short questions about each part. One whose answer changed is a new card, so it comes back even if he knew the old one. `on`: a group, one strategy, or all. */
 export function deck(rows: TradePlan[], mode: Mode, on: string): Card[] {
   const mine = rows.filter((r) => on === "all" || r.group === on || r.id === on);
-  return mine.flatMap((r) => (mode === "plan" ? ["plan" as const] : ["name" as const, ...PARTS.map((p) => p.id)]).map((part) => ({ id: `${r.id}:${part}`, sid: r.id, part })));
+  return mine.flatMap((r) => (mode === "plan" ? ["plan" as const] : ["name" as const, ...partsOf(r).map((p) => p.id)]).map((part) => ({ id: `${r.id}:${part}${r.was && (part === "plan" || (part !== "name" && r.was[part])) ? `@${r.was.until}` : ""}`, sid: r.id, part })));
 }
 /** The same mix for the same seed, so a card doesn't jump when the page is drawn again. */
 export function mixed<T>(xs: T[], seed: number): T[] {

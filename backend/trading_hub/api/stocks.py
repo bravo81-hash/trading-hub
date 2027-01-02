@@ -466,12 +466,23 @@ def _tws_iv(st):
     return get
 
 
+def _market_marks(st) -> dict:
+    """What today's market says against each structure (C37), from the one snapshot. Unreadable: said on every card that needs it."""
+    from trading_hub import snapshot
+    from trading_hub.risk import switch
+    try:
+        return snapshot.get(st).marks or {}
+    except Exception:  # noqa: BLE001
+        log.exception("ideas: decision snapshot unavailable")
+        return switch.marks({"step": "unknown", "why": "the hub's reading of today failed"})
+
+
 @router.get("/ideas")
 def get_ideas() -> dict:
     from trading_hub.stocks import ideas
     st, _S, pos, box = _ctx()
     view = SV.scan_summary(box.get("scan"), pos) if box.get("scan") else None
-    out = SV.jsonable(ideas.build(box.get("scan"), box.get("structurer"), view, _tws_iv(st)))
+    out = SV.jsonable(ideas.build(box.get("scan"), box.get("structurer"), view, _tws_iv(st), market=_market_marks(st)))
     cash.on_cards(risk_inputs.current(st), [c for r in out.get("rows") or [] for c in (r["best"], *r["alts"])])
     if box.get("restored") and isinstance(out, dict):
         out["restored"] = True     # kept from before the last hub restart
@@ -522,7 +533,7 @@ def get_screen(lists: str | None = None) -> dict:
     except Exception:  # noqa: BLE001 - the chart states then use no VIX
         log.exception("quick screen: decision snapshot unavailable")
         vix = None
-    built = ideas.build(box.get("scan"), box["structurer"]) if box.get("structurer") and not box["structurer"].get("demo") else {}
+    built = ideas.build(box.get("scan"), box["structurer"], market=_market_marks(st)) if box.get("structurer") and not box["structurer"].get("demo") else {}
     seen = {r["ticker"]: {"verdict": r["verdict"], "best": (r["best"] or {}).get("name"), "at": built.get("at")} for r in built.get("rows") or []}
     held = pos.get("agg") if pos.get("status") != "missing" else None
     return SV.jsonable(quick_screen.screen(store_of(st), S, [x.strip() for x in lists.split(",")] if lists else None,

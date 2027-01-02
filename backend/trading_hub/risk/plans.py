@@ -25,13 +25,16 @@ RULE = {"target": 7.0, "stop": 20, "time_dte": 7, "cap": 4, "worst_nav": 7.5, "d
 # 5 Dec 2026 (docs/research/LIFECYCLE.md, approved by you 5 Dec): RUT A14 target +10% (model and your fills agree),
 # Allantis closes by day 45 in the trade (your fills, 14 trades, one calm stretch).
 CAL_EXIT = {"*": 1.00}  # regime exit for structures short the front month, long the back (judgement, untested)
+# 2 Jan 2027 (docs/research/STRATEGY_CHECK.md, chosen by you on the card): both A14s out at VIX/VIX3M 0.95, and the fly + call diagonal with
+# them. Insurance, not profit: it cost a quarter to a third of the average A14 and cut the worst falls. SPX's -20% stop counts only from that line on
+TURN_LINE = 0.95
 HIS_STOP = -10          # % of margin: "10% loss as a stop" for iron flies and F49 (Bhavik, 28 Dec 2026). Not tested
 CARDS = {
     "A14": {"tp": RULE["target"], "decide": -6, "stop": -RULE["stop"], "time_dte": RULE["time_dte"], "adjust": "gated",
             "pace": True, "hold_past_decide": True, "delta_band": True, "reshape_from": 21, "same_lots": True,
-            "rollout_only": True, "stop_ivts": {"SPX": 0.95}, "regime_exit": {"RUT": 1.00}, "tp_by": {"RUT": 10.0}},
+            "rollout_only": True, "stop_ivts": {"SPX": TURN_LINE}, "regime_exit": {"SPX": TURN_LINE, "RUT": TURN_LINE}, "tp_by": {"RUT": 10.0}},
     "Allantis": {"tp": 7, "decide": -6, "stop": -10, "time_dte": 2, "max_days": 45, "adjust": "gated", "pace": True,
-                 "regime_exit": CAL_EXIT},
+                 "regime_exit": {"*": TURN_LINE}},
     # one expiry, a put BWB bought on a fall with VIX at 27+: no curve exit, the curve is often inverted at its entry (BUG-110)
     "HV7": {"tp": 5, "stop": -10, "time_dte": 2, "adjust": "never"},
     "TimeEdge": {"tp": 5, "stop": -15, "time_dte": 1, "adjust": "one", "regime_exit": CAL_EXIT},
@@ -280,7 +283,7 @@ def plan_of(t: dict, now: datetime, override: dict | None = None, speed: dict | 
         if below:
             act, label, why = "exit", "Exit: close below shorts", close_why
         elif rg["exit"]:
-            act, label, why = "exit", "Exit: curve inverted", f"VIX/VIX3M {rg['ivts']:.2f} on {rg['date']}: at or over {rg['exit_line']:.2f}. Marks incomplete: {miss}."
+            act, label, why = "exit", "Exit: VIX line", f"VIX/VIX3M {rg['ivts']:.2f} on {rg['date']}: at or over {rg['exit_line']:.2f}. Marks incomplete: {miss}."
         elif time_hit:
             tw = (f"{dte} DTE: inside the {c['time_dte']} DTE time stop" if ok(c.get("time_dte"))
                   else f"held {t.get('dit_now')}d of {t.get('entry_dte')}: past 2/3 of the duration")
@@ -310,8 +313,8 @@ def plan_of(t: dict, now: datetime, override: dict | None = None, speed: dict | 
                                                       + (f" {iv_txt}: at or over the {rg['stop_line']:.2f} line." if rg["stop_line"] and ok(rg["ivts"])
                                                          else " Term structure unknown, so the stop counts." if rg["stop_line"] else ""))
     elif rg["exit"]:
-        act, label, why = "exit", "Exit: curve inverted", (f"{iv_txt} on {rg['date']}: at or over {rg['exit_line']:.2f}. Backwardation hurts this structure; "
-                                                           "exit at today's marks.")
+        act, label, why = "exit", "Exit: VIX line", (f"{iv_txt} on {rg['date']}: at or over {rg['exit_line']:.2f}. Near-term fear is catching up with three-month fear, "
+                                                           "which is when this trade gets hurt. Exit at today's prices.")
     elif below:
         act, label, why = "exit", "Exit: close below shorts", close_why
     elif ok(tp) and p >= tp:

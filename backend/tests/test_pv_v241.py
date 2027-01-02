@@ -58,6 +58,7 @@ def test_bull_call_debit_spread_spanning_earnings_is_a_note_not_a_check(raw, S):
 
 
 def test_bull_put_credit_spread_spanning_earnings_is_still_a_check(raw, S):
+    S["options"].update(put_spread_min_credit_pct=10, csp_min_credit_pct=1)      # the fixture's credits are thin
     for build, t in ((OB.bull_put, "NVDA"), (OB.csp, "QQQ")):
         ch = chain(raw, S, t)
         cs = cs_for(t, state="Pullback to Support")

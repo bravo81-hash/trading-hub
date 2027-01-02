@@ -3,6 +3,7 @@
 // act on count as "left". No React here, so `npm test` runs it.
 import type { OwnAlert } from "../../ui/ownalerts";
 import { dipPill, dipsDue, opensAt } from "../stocks/dipwords.ts";   // the extension lets `npm test` run this file as it is
+import { turnItem, type TurnData } from "./turned.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type J = any;
@@ -22,7 +23,8 @@ export type Section = { id: SectionId; n: number; title: string; items: Item[]; 
 export type Inputs = {
   account: string;   // the manage answer covers every account; the list shows this one and names the others
   fresh: { tone: string; text: string; bad: number } | null;   // the data line's own summary, for Today's needs
-  check: J | null; manage: J | null; enter: J | null; wrap: J | null; tickets: J | null; notes: J[] | null; held: J | null; bounce: J | null; alerts?: OwnAlert[] | null;   // his own conditions: the ones that came true
+  check: J | null; manage: J | null; enter: J | null; wrap: J | null; tickets: J | null; notes: J[] | null; held: J | null; bounce: J | null; turn?: TurnData | null;   // did the market turn (C37)
+  alerts?: OwnAlert[] | null;   // his own conditions: the ones that came true
   now?: number;   // which orders are still in time is judged at this moment
   errs?: { check?: string | null; manage?: string | null; enter?: string | null };
   seen: ReadonlySet<string>;   // pages opened today: reading them is the whole job
@@ -207,7 +209,8 @@ function finish(x: Inputs, tk: J[]): Section {
 
 export function buildList(x: Inputs): Section[] {
   const tk = todays(x.tickets, x.wrap?.today ?? null).filter((t) => x.account === "All" || t.account === x.account);
-  return [ready(x), trades(x, tk), fresh(x, tk), finish(x, tk)];
+  const open = trades(x, tk), turn = turnItem(x.turn ?? null, x.account, x.seen);
+  return [ready(x), turn ? { ...open, items: [turn, ...open.items] } : open, fresh(x, tk), finish(x, tk)];
 }
 
 export const allItems = (s: Section[]) => s.flatMap((x) => x.items);

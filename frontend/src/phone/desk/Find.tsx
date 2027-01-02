@@ -23,7 +23,7 @@ function Top({ x, right }: { x: Idea; right?: string | null }) {
 function IndexPage({ x, c, p }: { x: Idea; c: J; p: IdeasProps }) {
   return (
     <div className="pd-trade"><Top x={x} right={c.size} />
-      <p className="pf-why">{c.why}</p>{c.warn && <p className="pf-why am">{c.warn}</p>}
+      <p className="pf-why">{c.why}</p>{c.warn && c.warn !== c.why && <p className={`pf-why ${c.warn_tone === "r" ? "dn" : "am"}`}>{c.warn}</p>}
       <div className="pf-legs num">{c.what ?? MISSING}</div>
       <IndexChart d={p.d} />
       <div className="rowx"><span className="dim tiny">{isNum(c.score) ? `Score ${c.score}. ` : ""}{p.d.index?.model ? "Model prices, not live quotes. " : ""}{x.name === "SPX" ? "" : "The chart is SPX."}</span><FlagLink id={c.label} onNote={p.onNote} flagged={p.flagged} /></div>
@@ -38,6 +38,7 @@ function StockPage({ x, r, p }: { x: Idea; r: J; p: IdeasProps }) {
     <div className="pd-trade"><Top x={x} right={ideaPrice(r, Date.now()).px} />
       {old && <p className="pf-why am">The scan is too old: {old}</p>}
       <p className="pf-why">{why.length ? why.join("; ") : r.signal?.setup ?? r.state ?? ""}</p>
+      {b && arr(b.marks).filter((m) => m.tone === "a").slice(0, 2).map((m) => <p key={m.text} className="pf-why am">{m.text}</p>)}
       <p className="pf-legs">Price <IdeaPrice r={r} bare /></p>
       {ys.length > 1 ? <div className="pd-pic"><Chart option={{
         animation: false, grid: { left: 44, right: 62, top: 10, bottom: 10 }, tooltip: { show: false }, xAxis: { type: "category", data: ys.map((_, i) => i), axisLabel: { show: false }, axisTick: { show: false } },

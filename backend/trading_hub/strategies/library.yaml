@@ -98,10 +98,10 @@
     - The board allows it
     - An index you expect to go sideways or rise slowly
   bad:
-    - VIX/VIX3M at 1.00 or more
+    - VIX/VIX3M at 0.95 or more, its own exit line
     - A fast fall under way
   wrong: A sharp fall. Volatility of the near expiry jumps more than the later one, so the side you sold gains value faster than the side you own.
-  fix: Adjust only while it loses and more than 21 days are left, else the stop. Close everything when VIX/VIX3M reaches 1.00, and by day 45.
+  fix: Adjust only while it loses and more than 21 days are left, else the stop. Close everything when VIX/VIX3M closes at 0.95 or more, and by day 45.
 
 - id: calendars
   family: cal
@@ -220,7 +220,7 @@
   status: small
   good:
     - A stock you want at that price, above its 50-day average
-    - It pays at least 1% of the strike
+    - It pays at least 1.5% of the strike
     - {text: IV rank above 30, video: true}
   bad:
     - Earnings before it expires

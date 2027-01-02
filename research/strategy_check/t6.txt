@@ -1,0 +1,63 @@
+1950 1989-12-31
+  hold                                   yr   7.9%  worst fall   -48%  worst year  -30%  changes    0  avg out   0%
+  light: half                            yr   8.1%  worst fall   -32%  worst year  -16%  changes   80  avg out  16%
+  light: all out                         yr   8.1%  worst fall   -21%  worst year  -10%  changes   80  avg out  32%
+  light: a quarter off                   yr   8.1%  worst fall   -40%  worst year  -23%  changes   80  avg out   8%
+  below falling 50d: half                yr   7.5%  worst fall   -38%  worst year  -23%  changes  318  avg out  13%
+  light+5-step re-entry(+10d)            yr   7.6%  worst fall   -32%  worst year  -16%  changes   72  avg out  18%
+1990 2026-12-31
+  hold                                   yr   8.5%  worst fall   -57%  worst year  -38%  changes    0  avg out   0%
+  light: half                            yr   7.8%  worst fall   -38%  worst year  -20%  changes  109  avg out  13%
+  light: all out                         yr   6.6%  worst fall   -22%  worst year  -15%  changes  109  avg out  25%
+  light: a quarter off                   yr   8.2%  worst fall   -48%  worst year  -29%  changes  109  avg out   6%
+  below falling 50d: half                yr   8.0%  worst fall   -47%  worst year  -25%  changes  281  avg out  11%
+  light+5-step re-entry(+10d)            yr   7.5%  worst fall   -36%  worst year  -20%  changes   81  avg out  15%
+2009-10 2026-12-31
+  hold                                   yr  11.8%  worst fall   -34%  worst year  -19%  changes    0  avg out   0%
+  light: half                            yr   9.8%  worst fall   -26%  worst year  -16%  changes   49  avg out   9%
+  light: all out                         yr   7.4%  worst fall   -21%  worst year  -14%  changes   49  avg out  18%
+  light: a quarter off                   yr  10.9%  worst fall   -30%  worst year  -18%  changes   49  avg out   4%
+  two cautions: half, else light half    yr   9.1%  worst fall   -20%  worst year  -14%  changes  164  avg out  13%
+  light half + cautions -20%             yr   9.5%  worst fall   -24%  worst year  -15%  changes  191  avg out  11%
+  below falling 50d: half                yr  10.9%  worst fall   -22%  worst year  -21%  changes  103  avg out   8%
+  five stages (1/.8/.4/.2)               yr   7.4%  worst fall   -20%  worst year  -16%  changes  237  avg out  16%
+  three colours (1/.5/0)                 yr   3.4%  worst fall   -19%  worst year  -15%  changes  520  avg out  39%
+  curve>=1: half                         yr  10.7%  worst fall   -28%  worst year  -22%  changes  218  avg out   4%
+  light + curve>=1: half                 yr   9.5%  worst fall   -20%  worst year  -16%  changes  163  avg out  11%
+  light+5-step re-entry(+10d)            yr   9.6%  worst fall   -23%  worst year  -15%  changes   37  avg out  11%
+2009-10 2017-12-31
+  hold                                   yr  11.9%  worst fall   -19%  worst year   -1%  changes    0  avg out   0%
+  light: half                            yr  10.0%  worst fall   -14%  worst year   -4%  changes   18  avg out   8%
+  light: all out                         yr   7.9%  worst fall   -16%  worst year   -8%  changes   18  avg out  15%
+  light: a quarter off                   yr  11.0%  worst fall   -16%  worst year   -2%  changes   18  avg out   4%
+  two cautions: half, else light half    yr   8.7%  worst fall   -13%  worst year   -6%  changes   61  avg out  11%
+  light half + cautions -20%             yr   9.5%  worst fall   -14%  worst year   -5%  changes   68  avg out   9%
+  below falling 50d: half                yr   9.7%  worst fall   -16%  worst year   -3%  changes   58  avg out   8%
+  five stages (1/.8/.4/.2)               yr   7.8%  worst fall   -14%  worst year   -7%  changes   88  avg out  12%
+  three colours (1/.5/0)                 yr   1.7%  worst fall   -19%  worst year  -15%  changes  271  avg out  36%
+  curve>=1: half                         yr  10.6%  worst fall   -16%  worst year   -1%  changes  102  avg out   3%
+  light + curve>=1: half                 yr   9.2%  worst fall   -13%  worst year   -5%  changes   76  avg out   9%
+  light+5-step re-entry(+10d)            yr   9.6%  worst fall   -14%  worst year   -4%  changes   16  avg out   9%
+2018 2026-12-31
+  hold                                   yr  11.8%  worst fall   -34%  worst year  -19%  changes    0  avg out   0%
+  light: half                            yr   9.6%  worst fall   -26%  worst year  -16%  changes   31  avg out  10%
+  light: all out                         yr   6.9%  worst fall   -21%  worst year  -14%  changes   31  avg out  20%
+  light: a quarter off                   yr  10.8%  worst fall   -30%  worst year  -18%  changes   31  avg out   5%
+  two cautions: half, else light half    yr   9.5%  worst fall   -20%  worst year  -14%  changes  103  avg out  15%
+  light half + cautions -20%             yr   9.6%  worst fall   -24%  worst year  -15%  changes  123  avg out  12%
+  below falling 50d: half                yr  12.0%  worst fall   -22%  worst year  -21%  changes   45  avg out   9%
+  five stages (1/.8/.4/.2)               yr   7.1%  worst fall   -20%  worst year  -16%  changes  149  avg out  19%
+  three colours (1/.5/0)                 yr   5.0%  worst fall   -17%  worst year  -11%  changes  249  avg out  41%
+  curve>=1: half                         yr  10.8%  worst fall   -28%  worst year  -22%  changes  116  avg out   4%
+  light + curve>=1: half                 yr   9.9%  worst fall   -20%  worst year  -16%  changes   87  avg out  12%
+  light+5-step re-entry(+10d)            yr   9.7%  worst fall   -23%  worst year  -15%  changes   21  avg out  12%
+falls: peak to trough, hold / light half / five / three
+2011 2011-08-02 S&P already -8% down when light came on -19 -14 -12 -5
+2015-16 2015-08-20 S&P already -4% down when light came on -14 -12 -14 -13
+2018Q4 2018-10-11 S&P already -7% down when light came on -20 -19 -13 -3
+2020 2020-02-27 S&P already -12% down when light came on -34 -26 -15 -2
+2022 2022-01-25 S&P already -9% down when light came on -25 -20 -18 -12
+2025 2025-03-10 S&P already -9% down when light came on -19 -14 -12 -3
+2026 2026-11-19 S&P already -8% down when light came on -7 -8 -8 -5
+light now True since 2026-11-18 line off 7479 votes 2 F 2 red1 True
+55 on spells since 1990; median days 15.0 ; S&P rose during 46 ; fell >5% 4 {'count': 55.0, 'mean': -0.1, 'std': 6.8, 'min': -37.4, '25%': 0.8, '50%': 1.6, '75%': 2.2, 'max': 3.7}

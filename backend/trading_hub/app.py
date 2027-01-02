@@ -25,6 +25,7 @@ from trading_hub.api import pnl as pnl_api
 from trading_hub.api import positions as positions_api
 from trading_hub.api import review as review_api
 from trading_hub.api import risk as risk_api
+from trading_hub.api import risk_switch as risk_switch_api
 from trading_hub.api import risk_trades as risk_trades_api
 from trading_hub.api import session as session_api
 from trading_hub.api import decision as decision_api
@@ -113,6 +114,7 @@ app.include_router(risk_api.router)
 app.include_router(pnl_api.router)
 app.include_router(review_api.router)
 app.include_router(risk_trades_api.router)  # C3 Risk trades
+app.include_router(risk_switch_api.router)  # 2 Jan 2027: the "Market turned" list
 app.include_router(live_api.router)  # C30: live prices, asked for once a second by the page on screen
 app.include_router(manage_api.router)  # 24 Dec 2026: hold, roll or close one open trade
 app.include_router(plan_api.router)  # 24 Dec 2026: every trade's plan, before and while it is on

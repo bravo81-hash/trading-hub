@@ -1,22 +1,23 @@
 // The pictures and dot-point boxes a trade plan and its flashcard share, on the PC and on the phone.
 import type { ReactNode } from "react";
 import { spark } from "./logic";
-import { EXIT, gauge, near, PARTS, strikeTags, type Part, type Pic, type Sketch, type TradePlan } from "./plans";
+import { EXIT, gauge, near, PARTS, points, strikeTags, type Part, type Pic, type Sketch, type TradePlan } from "./plans";
 
 const ICON: Record<Part, string> = {
   when: "M4 12.5l5 5L20 6.5", avoid: "M12 3a9 9 0 100 18 9 9 0 000-18zM5.8 5.8l12.4 12.4", entry: "M4 12h11M11 7l5 5-5 5M20 4v16", setup: "M4 7l8-4 8 4-8 4zM4 12l8 4 8-4M4 17l8 4 8-4",
   manage: "M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5", exit: "M5 21V4M5 5h13l-3 4 3 4H5",
+  turn: "M3 6l6 6 4-4 8 9M21 11v6h-6",
 };
 export const Icon = ({ part }: { part: Part }) => <svg className="tp-ico" viewBox="0 0 24 24" aria-hidden="true"><path d={ICON[part]} /></svg>;
 
 /** One part of a plan as dot points. */
-export function PartBox({ p, part, bare }: { p: TradePlan; part: Part; bare?: boolean }) {
-  const t = PARTS.find((x) => x.id === part)!, mark = part === "when" ? "✓" : part === "avoid" ? "✕" : null;
+export function PartBox({ p, part, bare, old, mark: show }: { p: TradePlan; part: Part; bare?: boolean; /** As it was before the last change. */ old?: boolean; /** Light up what changed. */ mark?: boolean }) {
+  const xs = points(p, part, old), t = PARTS.find((x) => x.id === part)!, mark = part === "when" ? "✓" : part === "avoid" ? "✕" : null;
   return (
     <section className={`tp-box p-${part}`} style={{ "--c": `var(${t.tone})` } as React.CSSProperties}>
       {!bare && <h4><Icon part={part} />{t.title}</h4>}
-      {part === "exit" ? <ul className="ex">{p.exit.map((x) => <li key={x.text}><b style={{ "--c": `var(${EXIT[x.kind][1]})` } as React.CSSProperties}>{EXIT[x.kind][0]}</b><span>{x.text}</span></li>)}</ul>
-        : <ul>{p[part].map((x, i) => <li key={x}><i>{mark ?? (part === "entry" ? i + 1 : "•")}</i><span>{x}</span></li>)}</ul>}
+      {part === "exit" ? <ul className="ex">{xs.map((x) => <li key={x.text} className={show && x.fresh ? "ch" : ""}><b style={{ "--c": `var(${EXIT[x.kind!][1]})` } as React.CSSProperties}>{EXIT[x.kind!][0]}</b><span>{x.text}</span></li>)}</ul>
+        : <ul>{xs.map((x, i) => <li key={x.text} className={show && x.fresh ? "ch" : ""}><i>{mark ?? (part === "entry" || (part === "turn" && p.id === "switch") ? i + 1 : "•")}</i><span>{x.text}</span></li>)}</ul>}
     </section>
   );
 }
@@ -65,7 +66,7 @@ export function Gauge({ p }: { p: TradePlan }) {
   return (
     <div className="tp-gauge num" title={`In % of ${g.of}`}>
       <div><i className="l" style={{ width: `${at.zero}%` }} /><i className="w" style={{ left: `${at.zero}%` }} />{at.decide != null && <i className="m" style={{ left: `${at.decide}%` }} />}</div>
-      <span className="dn">Stop −{Math.abs(g.stop)}%</span>{at.decide != null && <span className="mid" style={{ left: `${Math.min(66, Math.max(34, at.decide))}%` }}>Review −{Math.abs(g.decide!)}%</span>}<span className="up">Target +{g.target}%</span>
+      <span className="dn">{g.stop_of ? g.stop_of : "Stop"} −{Math.abs(g.stop)}%</span>{at.decide != null && <span className="mid" style={{ left: `${Math.min(66, Math.max(34, at.decide))}%` }}>Review −{Math.abs(g.decide!)}%</span>}<span className="up">Target +{g.target}%</span>
     </div>
   );
 }

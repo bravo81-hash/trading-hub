@@ -120,10 +120,19 @@ def test_zebra_unlimited_upside_and_extrinsic(raw, S):
     assert st is None and "liquid" in why
 
 
+def pays(s, **limits):
+    """These settings with a lower minimum pay, to look at a card the fixture's thin credits no longer reach."""
+    s = copy.deepcopy(s)
+    s["options"].update(limits)
+    return s
+
+
 def test_bull_put_is_the_wide_20_5_delta_spread(raw, S):
     """22 Dec 2026: sell ~20 delta, buy ~5 delta, near expiry (docs/research/STOCK_STRUCTURES.md)."""
     ch = chain(raw, S, "NVDA")
-    st, _ = OB.bull_put(ch, cs_for("NVDA"), S, "MGN")
+    st, why = OB.bull_put(ch, cs_for("NVDA"), S, "MGN")
+    assert st is None and "under 12%" in why                                  # 2 Jan 2027: 12% of the width, was 10
+    st, _ = OB.bull_put(ch, cs_for("NVDA"), pays(S, put_spread_min_credit_pct=10), "MGN")
     sp, lp = st.legs
     credit = -st.net_mid
     assert st.kind == "credit" and sp.qty == -1 and lp.qty == 1 and lp.strike < sp.strike < ch["spot"]
@@ -133,11 +142,13 @@ def test_bull_put_is_the_wide_20_5_delta_spread(raw, S):
     # these after-close quotes cost 30% of the credit to cross: under the 15%-of-width rule alone it would have passed
     assert st.friction_pct_width < 15 and st.friction_pct_credit > 25 and st.liquidity == "FAIL"
     st, why = OB.bull_put(chain(raw, S, "QQQ"), cs_for("QQQ"), S, "MGN")     # 8% of an 80-point width: too thin to sell
-    assert st is None and "under 10% of the 80 width" in why
+    assert st is None and "under 12% of the 80 width" in why
 
 
 def test_cash_secured_put_card(raw, S):
-    st, _ = OB.csp(chain(raw, S, "QQQ"), cs_for("QQQ"), S, "MGN")
+    st, why = OB.csp(chain(raw, S, "QQQ"), cs_for("QQQ"), S, "MGN")
+    assert st is None and "under 1.5%" in why                                 # 2 Jan 2027: 1.5% of the strike, was 1
+    st, _ = OB.csp(chain(raw, S, "QQQ"), cs_for("QQQ"), pays(S, csp_min_credit_pct=1), "MGN")
     (p,) = st.legs
     credit = -st.net_mid
     assert p.qty == -1 and p.right == "P" and 0.15 <= abs(p.delta) <= 0.25
@@ -165,7 +176,7 @@ def test_the_removed_structures_are_gone():
 
 
 def test_the_cash_secured_put_is_an_extra_card(raw, S):
-    out = OB.propose(cs_for("QQQ", state="Jumped / Extended Today"), chain(raw, S, "QQQ"), {"regime": "Normal"}, "MGN", S)
+    out = OB.propose(cs_for("QQQ", state="Jumped / Extended Today"), chain(raw, S, "QQQ"), {"regime": "Normal"}, "MGN", pays(S, csp_min_credit_pct=1))
     keys = [x.key for x in out["top"]]
     assert keys[-1] == "csp" and len(keys) == 3 and "bull_call" in keys
 

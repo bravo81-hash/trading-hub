@@ -16,7 +16,7 @@ export function strategiesDemo(): J {
       edge: { value: 0.9, label: "+0.9% a trade", how: "Demo text." }, good: [{ text: "Demo: when it fits", video: false }], bad: [{ text: "Demo: when it doesn't", video: true }], wrong: "Demo: how it loses.", fix: "Demo: what to do.", dte: 45, max_loss: -600, max_gain: 100, exits: ["Take profit at 50%", "Time is up at 7 days to expiry"] })),
     trade_plans: {
       groups: [{ id: "index", label: "Index", say: "SPX and RUT options" }, { id: "options", label: "Options", say: "Options on stocks and ETFs" }],
-      rows: LIST.map(({ ys: _ys, legs: _legs, exit, ...s }) => ({ ...s, wants: ["up", "flat"], exit: exit.map(([kind, text]: [string, string]) => ({ kind, text })), test: "Demo text", proof: ["Tested", "Judgement"], note: null, open: null, sketch: null, shape: null })),
+      rows: LIST.map(({ ys: _ys, legs: _legs, exit, ...s }) => ({ ...s, wants: ["up", "flat"], exit: exit.map(([kind, text]: [string, string]) => ({ kind, text })), turn: ["Demo: what to do with it when the market turns"], test: "Demo text", proof: ["Tested", "Judgement"], note: null, open: null, sketch: null, shape: null })),
     },
   };
 }
