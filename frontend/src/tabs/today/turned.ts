@@ -63,8 +63,8 @@ export function hedgeSay(step: Step, r: HedgeRow): { text: string; tone: Tone; g
   if (r.n <= 0) return { text: r.long > 0 ? `Long ${usd(r.long)}${have}. Enough, nothing to add` : "Not long any more, so no hedge", tone: "g", go: false };
   const size = r.tool === "MES" ? `short ${r.n} MES` : `about ${usd(r.usd ?? 0)} of SH`, short = r.fits != null && r.fits < r.n;
   const text = `Still long ${usd(r.long)}${have}. Half: ${size}${r.need != null && !(r.smsf && short) ? `, ${r.smsf ? "costs" : "holds back"} ${usd(r.need)}` : ""}`;
-  const less = !short ? "" : `. Free: ${usd(r.excess ?? 0)}, ${r.fits! > 0 ? `so the ticket is for ${r.tool === "MES" ? `${r.fits} MES` : usd(r.fits_usd ?? 0)}` : "too little for a ticket. Close first, then look again"}`;
-  return step === "turned" ? { text: text + less, tone: short ? "a" : "n", go: !short || r.fits! > 0 } : { text: `Not yet. If it turns: ${size}`, tone: "n", go: false };
+  const blind = r.fits == null, less = blind ? ". Free money not known, so the size isn't checked" : !short ? "" : `. Free: ${usd(r.excess ?? 0)}, ${r.fits! > 0 ? `so the ticket is for ${r.tool === "MES" ? `${r.fits} MES` : usd(r.fits_usd ?? 0)}` : "too little for a ticket. Close first, then look again"}`;
+  return step === "turned" ? { text: text + less, tone: short || blind ? "a" : "n", go: !short || r.fits! > 0 } : { text: `Not yet. If it turns: ${size}`, tone: "n", go: false };
 }
 /** The ticket it starts: half of what is still long, or as much of it as the free money allows. He can change the size on the ticket. */
 export function hedgeAsk(r: HedgeRow): HedgeAsk | null {

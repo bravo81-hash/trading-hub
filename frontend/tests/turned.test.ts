@@ -55,6 +55,7 @@ test("the ticket is cut to the free money, and there is none when nothing fits (
   assert.equal(hedgeAsk(sh)!.usd, 12000); assert.match(hedgeSay("turned", sh).text, /Half: about \$30,000 of SH.*so the ticket is for \$12,000/); assert.ok(hedgeSay("turned", sh).go);
   const none = { ...sh, excess: 400, fits: 0, fits_usd: 0 }; assert.equal(hedgeAsk(none), null); assert.ok(!hedgeSay("turned", none).go); assert.match(hedgeSay("turned", none).text, /too little/);
   assert.equal(hedgeAsk({ ...h, fits: 2 })!.n, 2); assert.equal(hedgeAsk({ ...sh, fits: null, fits_usd: null })!.usd, 30000);
+  const blind = hedgeSay("turned", { ...sh, excess: null, fits: null, fits_usd: null }); assert.match(blind.text, /Free money not known, so the size isn't checked/); assert.ok(blind.go && blind.tone === "a");      // BUG-240
 });
 
 test("trades that couldn't be checked are counted with their group and never read as nothing to close (BUG-237)", () => {
