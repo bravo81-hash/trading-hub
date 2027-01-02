@@ -229,3 +229,20 @@ def test_when_neither_source_answers_it_says_so(held, monkeypatch):
 def test_with_nothing_read_yet_the_list_is_missing_not_empty(monkeypatch):
     monkeypatch.setattr(inputs, "current", lambda st: None)
     assert client.get("/api/manage").json()["status"] == "missing"
+
+
+def test_the_market_turned_list_takes_a_put_under_its_strike_and_never_ticks_what_it_could_not_check_bug_236(held, monkeypatch):
+    from trading_hub.api import manage
+    bare = leg(-1, 90, "P", "2026-12-18", 2.0, 1.6)
+    bare["mark"] = None
+    held["trades"] = [{**SHORT_PUT(spot=96.0), "id": "low", "name": "low"}, {**trade(bare), "id": "bare", "name": "bare"},
+                      {**DIAGONAL(), "id": "SMSF#1", "name": "roll soon"}, {**SHORT_PUT(), "id": "tent", "name": "tent", "underlying": "SPX", "strategy": "A14"}]
+    held["trades"][3]["legs"][0]["mark"] = {"mid": None, "iv": None, "src": None}
+    stands = [TS.stand(t, {"close": 96.0 if t["id"] == "low" else 100.0, "date": "2026-11-30", "kind": "close"}, NOW, NOW) for t in held["trades"][:3]]
+    monkeypatch.setattr(manage, "_held", lambda st, data: {"XYZ": {"ticker": "XYZ", "status": "hold", "trades": stands}})
+    rows = {r["id"]: r for r in client.get("/api/manage").json()["trades"]}
+    assert rows["low"]["do"]["label"] == "Roll" and rows["low"]["due"] and rows["bare"]["gap"] and rows["tent"]["gap"]
+    b = client.get("/api/risk/switch").json()["book"]
+    assert [[r["id"] for r in g["rows"]] for g in b["groups"]] == [[], ["low"], []]
+    assert {r["id"]: r["group"] for r in b["unread"]} == {"bare": "puts", "tent": "index"} and all(r["why"] for r in b["unread"])
+    assert not {"bare", "tent", "low"} & {r["id"] for r in b["leave"]}

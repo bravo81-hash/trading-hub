@@ -13,8 +13,8 @@ import { Choices, Order, Signals, Strip } from "./TurnBits";
 
 const LINE = 30, HEAD = 36;      // one trade, one title
 export function Turn({ q }: { q: { data: J | null; err: string | null } }) {
-  const { account } = useHub(), { go } = useToday(), box = useRef<HTMLDivElement>(null), [h, setH] = useState(420), d = q.data as TurnData | null;
-  useEffect(() => { if (!box.current) return; const ob = new ResizeObserver(([e]) => setH(e.contentRect.height)); ob.observe(box.current); return () => ob.disconnect(); }, [!!d]);
+  const { account } = useHub(), { go } = useToday(), box = useRef<HTMLDivElement>(null), [{ h }, setH] = useState({ h: 420, w: 0 }), d = q.data as TurnData | null;
+  useEffect(() => { if (!box.current) return; const ob = new ResizeObserver(([e]) => setH({ h: e.contentRect.height, w: e.contentRect.width })); ob.observe(box.current); return () => ob.disconnect(); }, [!!d]);
   if (!d) return <section className="panel tn"><p className="muted">{q.err ?? "Reading the market and your trades…"}</p></section>;
   const s = d.switch, b = d.book, m = mine(d, account), names = (xs: TurnRow[]) => xs.map((r) => r.name).join(", "), open = (r: TurnRow) => go(r.kind === "shares" ? stockAt(r.underlying) : tradeAt(r.key ?? r.id ?? ""));
   const rows = Math.floor((h - 4 * HEAD - 34 * Math.max(1, m.hedge.length) - 22) / LINE);
@@ -30,6 +30,7 @@ export function Turn({ q }: { q: { data: J | null; err: string | null } }) {
             more={(n) => <button className="link" onClick={() => go("risk/book")}>And {n} more to close: see the whole book</button>} act={(r) => <HedgeButton ask={hedgeAsk(r)} account={r.account} label="Make the ticket" />} /> : <p className="wa">{b.why}</p>}
         </div>
         <div className="tn-side"><h3>New trades</h3><Choices xs={d.choices} open={go} />
+          {b.status === "ok" && m.unread.length > 0 && <><h3>Not checked <span className="muted">{m.unread.length}</span></h3><p className="two wa" title={m.unread.map((r) => `${r.name}: ${r.why}`).join("\n")}>{names(m.unread)}</p></>}
           {b.status === "ok" && <><h3>Leave alone <span className="muted">{m.leave.length}</span></h3><p className="two" title={names(m.leave)}>{m.leave.length ? names(m.leave) : "Nothing else is open."}</p>
             {m.look.length > 0 && <><h3>Decide on these <span className="muted">{m.look.length}</span></h3><p className="two" title={names(m.look)}>{names(m.look)}</p></>}</>}
           <p className="note">The 0.95 line and the 200-day light are tested. The 50-day line is a rule of thumb. Only a finished close changes the step.</p></div>

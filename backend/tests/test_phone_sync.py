@@ -247,12 +247,12 @@ def test_the_market_turned_list_reaches_the_phone_without_example_trades():
     from trading_hub.phone import payload
     row = {"id": "1", "name": "A14", "account": "MGN", "pnl": -610.0, "why": "VIX/VIX3M closed at 0.97", "secret": 1}
     raw = {"switch": {"step": "turned", "since": "2026-11-19"}, "choices": [{"id": "out", "label": "Stay out"}],
-           "book": {"status": "ok", "demo": False, "as_of": "x", "groups": [{"id": "tents", "title": "Index tents", "say": "", "rows": [row]}], "look": [], "leave": [row],
+           "book": {"status": "ok", "demo": False, "as_of": "x", "groups": [{"id": "tents", "title": "Index tents", "say": "", "rows": [row]}], "look": [], "unread": [{**row, "group": "index"}], "leave": [row],
                     "hedge": {"status": "ok", "rows": [{"account": "MGN", "long": 1000.0}]}}}
     t = payload.shape({"risk/switch": raw})["turn"]
     assert t["switch"]["step"] == "turned" and t["choices"][0]["id"] == "out" and t["book"]["hedge"]["rows"]
     got = t["book"]["groups"][0]["rows"][0]
-    assert got["pnl"] == -610.0 and "secret" not in got
+    assert got["pnl"] == -610.0 and "secret" not in got and t["book"]["unread"][0]["group"] == "index"
     demo = payload.shape({"risk/switch": {**raw, "book": {**raw["book"], "demo": True}}})["turn"]["book"]
     assert demo == {"status": "missing", "why": payload.DEMO}                             # the step still goes, the example trades don't
     off = payload.shape({"risk/switch": {**raw, "book": {"status": "missing", "why": "TWS is closed"}}})["turn"]

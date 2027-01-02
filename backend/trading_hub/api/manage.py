@@ -90,8 +90,16 @@ def _row(t: dict, now: datetime) -> dict:
             "why_no_pnl": None if good else p.get("unpriced_why") or "a leg has no price"}
 
 
+def _gap(plan: dict | None, r: dict) -> str | None:
+    """What of an index trade's own exits could not be checked, or None: no card, no verified P&L, or no daily close to read."""
+    if not plan:
+        return r["why_no_pnl"] or "no exit card for this trade"
+    return plan["why"] if plan["act"] == "marks" or "not checked" in plan["why"] else None
+
+
 def rows_of(st, data: dict, only: str | None = None) -> list[dict]:
-    """Every open trade with what its own rules say to do, most urgent first."""
+    """Every open trade with what its own rules say to do, most urgent first. `due`: a rule fired (a roll that is only near is not due).
+    `gap`: what could not be checked, so "nothing fired" is not the same as fine."""
     now, held = _now(data), _held(st, data)
     by_plan = _plans(st, data, now, only)
     rows = []
@@ -102,12 +110,15 @@ def rows_of(st, data: dict, only: str | None = None) -> list[dict]:
         if _is_index(t):
             pl = by_plan.get(str(t.get("id")))
             tone, rank = PLAN.get(pl["plan"]["act"], ("n", 3)) if pl else ("n", 3)
+            r |= {"due": rank == 0, "gap": _gap(pl and pl["plan"], r)}
             r |= {"kind": "index", "shape": t.get("strategy") or "no card", "key": pl and pl["key"],
                   "do": {"tone": tone, "label": pl["plan"]["label"] if pl else "Look", "why": pl["plan"]["why"] if pl else r["why_no_pnl"] or "no exit card for this trade", "rank": rank}}
         else:
             s, status = _stand(t, held, data, now)
             a = roll.advise(roll.kind_of(t), s, status, None)
             tone, label, rank = DO[a["action"]]
+            r |= {"due": a["action"] in ("close", "roll") and any(c["state"] == "fired" for c in s["checks"]) or rank == 0,
+                  "gap": next((c["text"] for c in s["checks"] if c["state"] == "missing"), None)}
             r |= {"kind": roll.kind_of(t), "shape": s["shape"], "key": None, "do": {"tone": tone, "label": label, "why": f"{a['title']}. {a['why']}", "rank": rank}}
         if r["expired"]:
             r["do"] = {"tone": "n", "label": "Expired", "why": plans.GONE, "rank": 3}

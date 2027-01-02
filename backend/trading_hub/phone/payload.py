@@ -538,12 +538,12 @@ def _turn(raw):
     if not x:
         return {}
     b = x.get("book") or {}
-    line = lambda r: pick(r, "id", "key", "name", "account", "underlying", "kind", "pnl", "dte", "label", "why")  # noqa: E731
+    line = lambda r: pick(r, "id", "key", "name", "account", "underlying", "kind", "pnl", "dte", "label", "why", "group")  # noqa: E731
     lines = lambda k: [line(r) for r in b.get(k) or []]  # noqa: E731
     h = b.get("hedge") or {}
     book = {"status": "missing", "why": DEMO if b.get("demo") else b.get("why")} if b.get("demo") or b.get("status") != "ok" else {
         "status": "ok", "as_of": b.get("as_of"), "groups": [{**pick(g, "id", "title", "say"), "rows": [line(r) for r in g.get("rows") or []]} for g in b.get("groups") or []],
-        "look": lines("look"), "leave": lines("leave"), "hedge": {**pick(h, "status", "why"), "rows": slim(h.get("rows"))}}
+        "look": lines("look"), "unread": lines("unread"), "leave": lines("leave"), "hedge": {**pick(h, "status", "why"), "rows": slim(h.get("rows"))}}
     return {"switch": slim(x.get("switch")), "choices": slim(x.get("choices")), "book": book}
 
 

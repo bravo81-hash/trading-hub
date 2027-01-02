@@ -99,6 +99,17 @@ def test_the_list_closes_in_order_and_leaves_the_rest_alone():
     assert q["n"] == 4 and [r["id"] for r in q["look"]] == ["look"] and [r["id"] for r in q["leave"]] == ["fine"]
 
 
+def test_a_short_put_due_to_roll_is_in_the_list_one_only_near_it_is_not():
+    q = switch.queue([row("under", "short_put", 1, due=True), row("spread", "put_spread", 1, due=True), row("soon", "short_put", 1, due=False), row("call", "diagonal", 1, due=True)])
+    assert [r["id"] for r in q["groups"][1]["rows"]] == ["under", "spread"] and q["n"] == 2 and [r["id"] for r in q["look"]] == ["soon", "call"]
+
+
+def test_what_could_not_be_checked_is_said_and_never_left_alone():
+    q = switch.queue([row("bare", "index", 3, gap="no bid/ask"), row("half", "call", 4, gap="profit rule not checked"), row("fine", "index", 4, gap=None), row("out", "index", 0, gap="P&L not verified")])
+    assert [(r["id"], r["group"], r["why"]) for r in q["unread"]] == [("bare", "index", "no bid/ask"), ("half", "longs", "profit rule not checked")]
+    assert [r["id"] for r in q["leave"]] == ["fine"] and [r["id"] for r in q["groups"][0]["rows"]] == ["out"]
+
+
 def book(**kw):
     it = lambda i, a, usd: {"id": i, "account": a, "name": i, "slope": [usd / 100]}  # noqa: E731
     return {"status": "ok", "moves": [0], "spx": 7000.0, "margin": {"MES": 2500.0}, "skipped": [], "accounts": [{"id": "MGN", "smsf": False, "excess": 9e4}, {"id": "SMSF", "smsf": True, "excess": None}],
@@ -114,6 +125,16 @@ def test_the_hedge_is_half_of_what_is_left_less_the_one_he_has():
     a = switch.hedge(ex, {"t2"}, "turned")["rows"][0]
     assert (a["long"], a["have"], a["want"], a["n"]) == (200_000, 70_000, 30_000, 1)
     assert switch.hedge(ex, {"t2"}, "back")["rows"][0]["off"]
+
+
+def test_the_ticket_never_starts_bigger_than_the_free_money():
+    def fits(smsf, free):
+        ex = book()
+        ex["accounts"][1 if smsf else 0]["excess"] = free
+        r = switch.hedge(ex, {"t2"}, "turned")["rows"][1 if smsf else 0]
+        return r["n"], r["fits"], r["fits_usd"]
+    assert fits(True, 12_500.0) == (30, 12, 12_000) and fits(True, 90_000.0) == (30, 30, 30_000) and fits(True, None) == (30, None, None)
+    assert fits(True, 400.0)[1] == fits(True, -5_000.0)[1] == 0 and fits(False, 5_200.0) == (3, 2, 70_000)
 
 
 def test_a_trade_without_a_price_leaves_the_hedge_unsized():

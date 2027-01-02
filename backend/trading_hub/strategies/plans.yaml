@@ -384,7 +384,7 @@
   test: "S&P since 2009, half hedged below the 200-day: worst fall −26% instead of −34%, 9.8% a year instead of 11.8%"
   when: ["Caution: VIX/VIX3M closes at {a14[stop_line]} or more", "Caution: or the S&P closes under its {fast}-day average", "Turned: the 200-day light goes on"]
   avoid: ["Selling everything because the light is on", "Doing it in parts and waiting for a better price", "Starting new short trades to win it back"]
-  entry: ["Index tents: out at the VIX line", "Short puts under their strike", "Calls and shares that broke their own line", "Then hedge half of what is still long"]
+  entry: ["Index tents: out at the VIX line", "Short puts past their line", "Calls and shares that broke their own line", "Then hedge half of what is still long"]
   setup: ["MES short in a margin account", "SH shares in the SMSF", "Dips, fund trend and managed futures: leave alone"]
   manage: ["Recheck the hedge when the book changes", "New trades: stay out is the default", "F49 only when its VIX rule passes"]
   exit: [[close, "S&P closes {mes[band]}% back above the {mes[n]}-day average: hedge off the same day"], [none, "You give up part of the rebound: that is the price"]]
