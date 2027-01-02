@@ -81,6 +81,15 @@ def test_diagonal_zero_upside_risk_rule(raw, S):
     assert st is None and "upside risk" in why
 
 
+def test_a_diagonals_breakeven_is_where_it_crosses_zero(raw, S):
+    """BUG-244: it was the next point of the grid, up to 0.27% of the price too high."""
+    st, _ = OB.diagonal(chain(raw, S, "NVDA"), cs_for("NVDA"), S, "MGN")
+    L, Sh = st.legs
+    be = st.breakevens[0]
+    worth = OB.bs_price(be, L.strike, (L.dte - Sh.dte) / 365, 0.04, L.iv, "C") - max(be - Sh.strike, 0)
+    assert worth == pytest.approx(st.net_mid, abs=0.02)
+
+
 def test_smsf_rules_for_diagonals(raw, S):
     q, _ = OB.diagonal(chain(raw, S, "QQQ"), cs_for("QQQ"), S, "MGN")
     assert OB.smsf_tag(copy.deepcopy(q), "Index / Liquid ETF", S).smsf == "Allowed"     # v2.4.5: ETFs allowed

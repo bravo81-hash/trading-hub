@@ -20,7 +20,7 @@ import { Missing, Pill } from "../ui/components";
 import { AllOpen, OpenList, useOpen, type Filter } from "./AllOpen";
 import { Lesson, Record, useBooks } from "./After";
 import { Before } from "./Before";
-import { Seg, Tabs } from "./bits";
+import { Seg, Tabs, Side } from "./bits";
 import { Held } from "./Held";
 import { closeRows, fit, groups, partOf, type Group, type Part, type Row } from "./logic";
 import { NewList, NewTrade } from "./NewTrade";
@@ -91,11 +91,11 @@ export default function Desk() {
   return (
     <TodayCtx.Provider value={ctx}>
       <div className="dk fit">
-        <aside className="panel dk-side" aria-label="Your list">
+        <Side label="Your list" button="Your list">
           <Seg label="Part of your day" value={part} onChange={choose} items={[{ id: "before", label: "Before" }, { id: "last", label: "Last hour" }, { id: "after", label: "After close" }]} />
           <Tabs value={tab} onChange={(x) => { setTab(x); if (x === "open") go("today/all"); else if (page === "all") go(rows.find((r) => r.state === "todo")?.at ?? START[part]); }} items={[{ id: "needs", label: "Needs me" }, { id: "open", label: `All open${open.rows ? ` ${open.rows.length}` : ""}` }]} />
           {tab === "needs" ? <Needs gs={list} at={at} note={part === "after" ? undefined : t.sections[1].foot} others={part === "after" ? [] : t.sections[1].others ?? []} ready={t.ready} /> : <OpenList o={open} filter={filter} setFilter={setFilter} ticks={ticks} setTicks={(x) => { setTicks(x); if (page !== "all") go("today/all"); }} on={id} open={show} />}
-        </aside>
+        </Side>
         {body}
       </div>
     </TodayCtx.Provider>

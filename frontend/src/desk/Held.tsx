@@ -8,6 +8,7 @@ import { useLive } from "../shell/useLive";
 import { getJSON, postJSON } from "../ui/api";
 import { Missing, Pill, Tag } from "../ui/components";
 import { num, pct, pnl0, signClass, timeET } from "../ui/fmt";
+import { priceText } from "../ui/riskDraw";
 import { LiveMark } from "../ui/LiveBits";
 import { useSend } from "../tabs/index/send";
 import { closingCombos, rootOf, sourceOf } from "../tabs/index/stage";
@@ -80,7 +81,7 @@ function Four({ g }: { g: TradeGraph }) {
   const be: number[] = []; g.expiry.forEach((y, i) => { if (i && (g.expiry[i - 1] < 0) !== (y < 0)) be.push(g.levels[i - 1] + ((g.levels[i] - g.levels[i - 1]) * -g.expiry[i - 1]) / (y - g.expiry[i - 1])); });
   const t = (l: string, v: string | null, tip: string, c = "") => <div title={tip}><span>{l}</span><b className={`num ${c}`}>{v ?? <Missing why="not priced" />}</b></div>;
   const k = g.greeks;
-  return <div className="dk-four">{t("Moves with 1% up", pnl0(k.dollar_delta_1pct), "What a 1% rise makes or loses now", signClass(k.dollar_delta_1pct))}{t("A day passing", pnl0(k.theta), "Theta: what one day makes or costs now", signClass(k.theta))}{t("Volatility up 1", pnl0(k.wvega ?? k.vega), "Vega, weighted for how far off each expiry is", signClass(k.wvega ?? k.vega))}{t("Breaks even at", be.length ? be.slice(0, 2).map((x) => num(x)).join(" and ") : "nowhere", "Prices where it ends at zero at the first expiry")}</div>;
+  return <div className="dk-four">{t("Moves with 1% up", pnl0(k.dollar_delta_1pct), "What a 1% rise makes or loses now", signClass(k.dollar_delta_1pct))}{t("A day passing", pnl0(k.theta), "Theta: what one day makes or costs now", signClass(k.theta))}{t("Volatility up 1", pnl0(k.wvega ?? k.vega), "Vega, weighted for how far off each expiry is", signClass(k.wvega ?? k.vega))}{t("Breaks even at", be.length ? be.slice(0, 2).map(priceText).join(" and ") : "nowhere", "Prices where it ends at zero at the first expiry")}</div>;
 }
 
 const ROWS = 3, COLS = 5;

@@ -12,7 +12,7 @@ import { TodayCtx, type Today } from "../tabs/today/ctx";
 import { acctQ, useStepKeys } from "../tabs/today/keys";
 import { go } from "./bookBits";
 import { DipIdea } from "./DipIdea";
-import { Seg } from "./bits";
+import { Seg, Side } from "./bits";
 import { dipIdeas, indexIdeas, pagesOf, shelves, stockIdeas, type Idea, type Src } from "./findLogic";
 import { NewTrade } from "./NewTrade";
 import { StockIdea } from "./StockIdea";
@@ -52,7 +52,7 @@ export default function Ranked() {
   return (
     <TodayCtx.Provider value={ctx}>
       <div className="dk fit">
-        <aside className="panel dk-side" aria-label="New trades, the best first">
+        <Side label="New trades, the best first" button="All ideas">
           <Seg label="Which trades" value={src} onChange={choose} items={SRC.map((x) => ({ id: x, label: n(x) ? `${x} ${n(x)}` : x }))} />
           <div className="dk-needs" ref={box}>
             {pages[page]?.map((s) => <div key={s.id}><h4>{s.title}</h4>{s.rows.map((r) => <Line key={r.id} r={r} on={r.id === on?.id} />)}</div>)}
@@ -65,7 +65,7 @@ export default function Ranked() {
             {busy ? <FindProgress job={job} /> : <span className={built?.why ? "wa" : "muted"} title={built?.why ?? "When the stocks were last scanned"}>{built ? <>Stocks scanned {built.when ?? "at an unknown time"}{built.why ? ", too old" : ""}{part && <span className="wa" title={`${d?.charts_old?.why ?? ""}\nThose names can't pass. Scan again reads them again.`}>, {part}</span>}</> : d ? "Stocks not scanned yet" : ""}{d?.demo && <> <Tag kind="model" /> demo</>}</span>}
             <button className="btn" disabled={!!busy} onClick={find} title={`Reads about 500 stocks and builds the option trades, about ${mmss(job?.typical_s ?? 1050)}. It runs on the hub, so you can leave this page.`}>{busy ? "Working…" : "Scan again"}</button>
           </div>
-        </aside>
+        </Side>
         {!on ? <section className="panel dk-pic wide"><p className="muted">{reading ? "Reading today's trades…" : "No trade to show."}</p></section>
           : on.src === "Index" ? <NewTrade q={ent} id={what} entries={entries} />
             : on.src === "Stocks" ? <StockIdea key={what} r={(d?.rows ?? []).find((x: J) => x.ticker === what)} demo={!!d?.demo} old={built?.why ?? null} />

@@ -550,7 +550,8 @@ def _diag_payoff(st: Structure, settings):
     st.max_loss = round(max(st.net_mid, float(-vals.min())), 4)
     st.rr = round(st.max_profit / st.max_loss, 2) if st.max_loss > 0 else None
     sgn = np.sign(vals)
-    st.breakevens = [round(float(grid[i]), 2) for i in range(1, len(grid)) if sgn[i] != sgn[i - 1]]
+    # where the line really crosses, not the next point of the grid: those are 0.27% of the price apart (BUG-244)
+    st.breakevens = [round(float(grid[i - 1] + (grid[i] - grid[i - 1]) * -vals[i - 1] / (vals[i] - vals[i - 1])), 2) for i in range(1, len(grid)) if sgn[i] != sgn[i - 1]]
     st.estimated = True
     _nat(st)
     st.notes.append("Profit/loss is estimated at the short call's expiry with Black-Scholes at today's IV.")
