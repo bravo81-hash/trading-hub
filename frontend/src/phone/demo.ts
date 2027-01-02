@@ -2,6 +2,7 @@
 import { strategiesDemo } from "./demoStrategies.ts";
 import type { Smile } from "../ui/smile.ts";
 import type { J } from "./data";
+import type { TurnData } from "../tabs/today/turned.ts";
 
 let seed = 7;
 const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -12,6 +13,17 @@ function weekdays(n: number): string[] {
   const d = new Date();
   while (out.length < n) { d.setUTCDate(d.getUTCDate() - 1); if (d.getUTCDay() % 6) out.unshift(iso(d)); }
   return out;
+}
+
+/** The "Market turned" list with two made-up closes and a hedge. */
+function turnDemo(spx: number, day: string): TurnData {
+  const row = (id: string, name: string, account: string, kind: string, pnl: number, label: string, why: string) => ({ id, key: id, name, account, underlying: "SPX", kind, pnl, dte: 30, label, why });
+  return {
+    switch: { step: "turned", label: "The market turned", do: "Close only what broke its own line, top to bottom. Then hedge half of what is still long. New trades: stay out, unless one below passes.", why: null, since: day, was: "caution", day, new: true, soon: null,
+      signals: [{ id: "curve", name: "VIX / VIX3M", state: "r", value: 0.97, line: 0.95, calm: 0.9, text: "closed at 0.97. Out at 0.95, calm under 0.90", basis: "validated" }, { id: "fast", name: "S&P and its 50-day average", state: "a", value: spx, line: spx * 1.03, text: "2.9% under it", basis: "heuristic" }, { id: "trend", name: "200-day light", state: "r", value: spx, line: spx * 1.015, text: "on", basis: "validated" }] },
+    choices: [{ id: "out", name: "Stay out", suggested: true, tone: "g", text: "Cash lost nothing in any of these falls. The default.", at: null }, { id: "f49", name: "F49 put fly", tone: "r", text: "VIX is close to its recent high", at: null }, { id: "bear_put", name: "Bear put spread", tone: "a", text: "Only on your own view, after a bounce. 1% of the account", at: null }],
+    book: { status: "ok", as_of: new Date().toISOString(), groups: [{ id: "index", title: "Index tents", say: "They lose fastest, so they go first", rows: [row("Main:236", "SPX A14", "Main", "index", -610, "Exit: VIX line", "VIX/VIX3M closed at 0.97, over 0.95")] }, { id: "puts", title: "Short puts under their strike", say: "Close, or roll out for a credit", rows: [] }, { id: "longs", title: "Calls and shares that broke their line", say: "Only these. The rest may recover", rows: [row("x1", "NVDA call spread", "Super", "call_spread", -240, "Exit: chart", "Closed under its 20-day low")] }],
+      look: [], leave: [row("Main:221", "RUT F49", "Main", "index", 180, "Hold", "")], hedge: { status: "ok", rows: [{ account: "Main", smsf: false, tool: "MES", long: 210000, have: 0, want: 105000, n: 3, usd: 105000, need: 7500, excess: 60000, off: false, why: null }, { account: "Super", smsf: true, tool: "SH", long: 48000, have: 0, want: 24000, n: 24, usd: 24000, need: 24000, excess: null, off: false, why: null }] } } };
 }
 
 function trade(id: string, strat: string, und: string, acct: string, spot: number, pctNow: number, label: string, act: string, shape: "fly" | "cal" | "bwb"): J {
@@ -204,6 +216,7 @@ function made(): J {
       pairs: [["HYG/TLT", "credit vs Treasuries", true], ["XLY/XLP", "discretionary vs staples", false], ["SPHB/SPLV", "high beta vs low vol", true], ["IWM/SPY", "small vs large", false], ["CPER/GLD", "copper vs gold", true]]
         .map(([pair, desc, above]) => ({ pair, desc, above, now: above ? 1.02 : 0.985, sma20: 1, d: [days[days.length - 1]], v: Array.from({ length: 45 }, (_, i) => 1 + (above ? 1 : -1) * i * 0.002 + (rnd() - 0.5) * 0.02) })),
     },
+    turn: turnDemo(spx, days[days.length - 1]),
     ...strategiesDemo(),
     leaders: {
       pick_day: days[days.length - 12], next_pick: soon(400).slice(0, 10), bars_to: days[days.length - 1], due: false, note: null, got: 1185, asked: 1186, at: Date.now() / 1000 - 7200, came: ["NVDA"], left: ["PEP"], keep: 40,

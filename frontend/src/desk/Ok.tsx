@@ -21,7 +21,7 @@ function cell(f: J, v: J, lim: J, a: string): { tone: Tone; big: string; small: 
   const by = f.by_sym, tip = by ? ["SPX", "RUT"].map((s) => `${s}: ${by[s]?.size ?? "not known"}. ${by[s]?.why ?? ""}`).join("\n") : [f.why, f.warn, f.flips ? `Changes ${f.flips}` : null].filter(Boolean).join("\n");
   const plan = v.state === "closed" ? "market closed" : v.state === "go" ? null : "no new trades now";
   if (by && by.SPX?.size !== by.RUT?.size) return { tone: tone(by.SPX?.size) === "r" ? tone(by.RUT?.size) : tone(by.SPX?.size), big: `SPX ${(by.SPX?.size ?? "?").replace(" size", "").replace("Stand ", "")}`, small: `RUT ${(by.RUT?.size ?? "?").replace(" size", "").replace("Stand ", "")}`.toLowerCase().replace("rut", "RUT"), tip };
-  return { tone: tone(f.size), big: f.size ?? "Not known", small: plan ?? f.engine?.short ?? (f.state === "fail" ? "a rule says no" : f.warn ? "after a scare" : "rules pass"), tip };
+  return { tone: f.warn_tone === "r" ? "r" : tone(f.size), big: f.size ?? "Not known", small: plan ?? f.engine?.short ?? (f.state === "fail" ? "a rule says no" : f.warn_tone === "r" ? "a red mark today" : f.warn ? "a warning today" : "rules pass"), tip };
 }
 
 export function Ok({ q, first }: { q: Q; first: { label: string; go: () => void } | null }) {

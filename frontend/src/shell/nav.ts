@@ -164,7 +164,7 @@ const MOVED: Record<string, string> = {
   "positions": "positions/recon", "risk": "risk/graph", "market": "market/spy", "index": "index/board", "stocks": "stocks/ideas", "model": "model/trade", "strategy": "strategy/how",
 };
 // Pages that are real but not in the menu: a drawer opens on top of the page they name.
-const UNDER: Record<string, string> = { "stocks/ticker": "stocks/ideas", "today/ticket": "today/stage", "today/stock": "today/trade", "today/bounce": "today/new", "today/dips": "today/new", "today/notes": "today/trade", "today/alert": "today/trade",
+const UNDER: Record<string, string> = { "stocks/ticker": "stocks/ideas", "today/ticket": "today/stage", "today/stock": "today/trade", "today/bounce": "today/new", "today/dips": "today/new", "today/notes": "today/trade", "today/alert": "today/trade", "today/turn": "today/trade",
   "today/all": "today/trade", "today/record": "today/finish", "today/lesson": "today/finish" };   // the last three: only in the new layout (desk/layout.ts says where the first one shows them)
 
 const first = (a: Area) => a.groups[0].views[0].at;

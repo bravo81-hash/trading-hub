@@ -13,7 +13,7 @@ test("the layout he has now opens until he picks the other", () => {
 
 test("what needs him, in the PC's groups, and nothing twice or lost", () => {
   const list = todo(d, new Set(["Main:240"])), gs = needs(d, list, 1);
-  assert.equal(gs[0].id, "due");
+  assert.deepEqual(gs.slice(0, 2).map((g) => g.id), ["market", "due"]);      // the turned market stands above the trades (C37)
   const ids = gs.flatMap((g) => g.rows.map((r) => `${r.kind}:${r.id}`));
   assert.equal(new Set(ids).size, ids.length);
   for (const x of list) assert.ok(gs.some((g) => g.rows.some((r) => r.id === x.id)), `${x.id} is listed`);

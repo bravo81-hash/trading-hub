@@ -5,6 +5,7 @@ import { et, session } from "../asof.ts";
 import { dipLine, dipPill } from "../../tabs/stocks/dipwords.ts";
 import { interp } from "../../desk/logic.ts";
 import { due, type Todo } from "../todo.ts";
+import { turnItem } from "../../tabs/today/turned.ts";
 
 const arr = (x: unknown): J[] => (Array.isArray(x) ? x : []);
 const isNum = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
@@ -15,7 +16,7 @@ export const LAYOUT = "hubPhone.layout";
 export const layoutOf = (saved: string | null): Layout => (saved === "new" ? "new" : "old");
 
 export type Tone = "r" | "a" | "g" | "b" | "n";
-export type Line = { id: string; kind: "trade" | "stock" | "card" | "dip" | "alerts" | "expiring"; name: string; rest: string; why: string; tag: { tone: Tone; text: string }; pnl?: number | null; ref?: J };
+export type Line = { id: string; kind: "trade" | "stock" | "card" | "dip" | "alerts" | "expiring" | "turn"; name: string; rest: string; why: string; tag: { tone: Tone; text: string }; pnl?: number | null; ref?: J };
 export type Group = { id: string; title: string; rows: Line[] };
 
 const first = (s: unknown) => String(s ?? "").split(/(?<=[a-z0-9)%])\. /)[0].replace(/\.$/, "");
@@ -47,7 +48,8 @@ export function needs(d: J, list: Todo[], alertsMet: number): Group[] {
   if (alertsMet) act.unshift({ id: "alerts", kind: "alerts", name: alertsMet > 1 ? `${alertsMet} of your alerts` : "One of your alerts", rest: "", why: "Came true, as the hub saw it", tag: { tone: "a", text: "Alert" } });
   const soon = arr(d?.risk?.expiring).length;
   if (soon) look.push({ id: "expiring", kind: "expiring", name: `${soon} option${soon > 1 ? "s" : ""}`, rest: `expire${soon > 1 ? "" : "s"} within 7 days`, why: arr(d.risk.expiring).slice(0, 3).map((x) => `${x.underlying} ${x.strike}${x.right}`).join(", "), tag: { tone: "a", text: "Look" } });
-  return [{ id: "due", title: "Close, roll or decide", rows: act }, { id: "new", title: "New trades that pass", rows: fresh }, { id: "look", title: "Only a look", rows: look }].filter((g) => g.rows.length);
+  const t = turnItem(d?.turn?.switch ? (d.turn as never) : null, "All", new Set()), turn: Line[] = t ? [{ id: "turn", kind: "turn", name: t.label, rest: "", why: first(t.why), tag: t.pill! }] : [];
+  return [{ id: "market", title: "The market", rows: turn }, { id: "due", title: "Close, roll or decide", rows: act }, { id: "new", title: "New trades that pass", rows: fresh }, { id: "look", title: "Only a look", rows: look }].filter((g) => g.rows.length);
 }
 /** "Put BWB · SPX" reads ticker first; a card without one keeps its name. */
 export function cardName(c: J): { name: string; rest: string } {

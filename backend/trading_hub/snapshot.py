@@ -52,6 +52,8 @@ class Snapshot:
         self.vol: dict = {}
         self.readiness: dict = {}
         self.gates: dict = {}
+        self.switch: dict = {}           # risk/switch: calm, caution, turned or back (C37)
+        self.marks: dict = {}            # {strategy: what the market says against a new one}
         self.families: list[dict] = []   # what the screens show: paused families are left out
         self.paused: list[dict] = []     # the paused ones, for the warning on Stage
         self._acct: dict[str, dict] = {}
@@ -144,6 +146,7 @@ def _fill(st, snap: Snapshot, store, blob, V: dict, now: datetime) -> Snapshot:
     from trading_hub.index import board
     from trading_hub.market import econ
     from trading_hub.market import vix_readiness as vr
+    from trading_hub.risk import inputs, switch
     from trading_hub.session import check as C
 
     def readiness():
@@ -164,8 +167,10 @@ def _fill(st, snap: Snapshot, store, blob, V: dict, now: datetime) -> Snapshot:
     snap.gates = {"ts": ts, "soft": soft, "front": front, "scare": scare}
     ok_rd = rd if isinstance(rd, dict) and not rd.get("missing") else None
     fams = C.families(ok_rd, ts, soft, front, C.paused(st.settings), C.watched(st.settings))
-    # said beside F49's size, never part of it
-    fams = [{**f, "warn": scare["text"]} if f["family"] == "f49" and scare["warn"] else f for f in fams]
+    # said beside a family's size, never part of it (C37: F49's scare rule, A14 under the 50-day average, the fly at its own exit line)
+    snap.switch = switch.read(store, V, now, (inputs.current(st) or {}).get("spx"))
+    snap.marks = switch.marks(snap.switch, V, scare)
+    fams = [{**f, "warn": m["text"], "warn_tone": m["tone"]} if (m := switch.said(snap.marks.get(f["family"]))) else f for f in fams]
     snap.families = [f for f in fams if not f.get("paused")]
     snap.paused = [f for f in fams if f.get("paused")]
     return snap
@@ -327,7 +332,7 @@ def gate_summary(snap: Snapshot, fams: list[dict] | None = None) -> dict:
             "limits": {"term": B.TS_MAX, "term_hard": B.TS_HARD, "front": B.FRONT_MAX},
             "ts": g(gs.get("ts")), "soft": g(gs.get("soft")), "front_gate": g(gs.get("front")), "scare": g(gs.get("scare")),
             "families": [{"family": f.get("family"), "label": f.get("label"), "gate": "watch" if f.get("watch") else family_gate(f.get("family"), gs),
-                          "size": f.get("size"), "state": f.get("state"), "why": f.get("why"), "flips": f.get("flips"), "warn": f.get("warn"),
+                          "size": f.get("size"), "state": f.get("state"), "why": f.get("why"), "flips": f.get("flips"), "warn": f.get("warn"), "warn_tone": f.get("warn_tone"),
                           "engine": f.get("engine")} for f in (fams if fams is not None else snap.families) or []]}
 
 
@@ -361,6 +366,23 @@ def _limits_warning(snap: Snapshot, account: str | None) -> dict | None:
         "level": "unknown", "text": f"This account's limits could not be checked: {why}."}
 
 
+def _stock_warning(st, snap: Snapshot, account: str | None, strategy: str | None) -> dict | None:
+    """The account's limits first, then what the market's trend says against this structure (C37), then the ZEBRAs and call spreads
+    already open: they are one bet."""
+    from trading_hub.risk import inputs, switch
+    from trading_hub.risk.limits import navs_usd
+    room, said = _limits_warning(snap, account), switch.said((getattr(snap, "marks", None) or {}).get(str(strategy)))
+    words = [said["text"]] if said else []
+    if strategy in switch.LONG_CALLS and account and account != "All":
+        data = inputs.current(st) or {}
+        b = switch.bets(data.get("trades") or [], navs_usd(data.get("margins"))).get(account) or {}
+        if (b.get("pct") or 0) > switch.BET_MAX:
+            words.append(f"{account}'s {b['n']} open ZEBRAs and call spreads already risk {b['pct']:.1f}% of it, over {switch.BET_MAX:g}%: they fall on the same day (judgement).")
+    if room and room["level"] == "stand_aside" or not words:
+        return room
+    return {"level": "stand_aside" if said and said["tone"] == "r" else "caution", "text": " ".join(words) + (f" {room['text']}" if room else "")}
+
+
 def _day_warning(snap: Snapshot, account: str | None) -> dict | None:
     """The top bar's "Manage only · no new entries" (data, connection, the account's limits) as an entry warning."""
     v = _check(snap, account)["verdict"]
@@ -377,7 +399,7 @@ def entry_warning(st, source: str, symbol: str, strategy: str | None, account: s
     try:
         snap = snap or get(st)
         if source == "stocks":
-            return _limits_warning(snap, account)
+            return _stock_warning(st, snap, account, strategy)
         fam = next((f for f in (*snap.families, *snap.paused) if f.get("family") == ENTRY_FAMILY.get(str(strategy))), None)
         own, day = _family_warning(fam, symbol), _day_warning(snap, account)
         return next((w for w in (own, day) if w and w["level"] == "stand_aside"), own or day)
@@ -395,11 +417,11 @@ def _family_warning(fam: dict | None, symbol: str) -> dict | None:
     if fam.get("watch"):
         if fam.get("would") == C.STAND_ASIDE:
             return {"level": "stand_aside", "text": f"{fam['why']}. Today it is Stand aside as well: {fam.get('gates_why')}."}
-        return {"level": "caution", "text": f"{fam['why']}." + (f" {fam['warn']}" if fam.get("warn") else "")}
+        return {"level": "stand_aside" if fam.get("warn_tone") == "r" else "caution", "text": f"{fam['why']}." + (f" {fam['warn']}" if fam.get("warn") else "")}
     if row.get("size") == C.STAND_ASIDE:
         return {"level": "stand_aside", "text": f"The hub says Stand aside for {what}: {row.get('why')}."}
     if not row.get("size") or row.get("state") == C.MISSING:
         return {"level": "unknown", "text": f"The hub can't size {what} right now: {row.get('why') or 'data missing'}."}
     if fam.get("warn"):
-        return {"level": "caution", "text": str(fam["warn"])}
+        return {"level": "stand_aside" if fam.get("warn_tone") == "r" else "caution", "text": str(fam["warn"])}
     return None

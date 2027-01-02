@@ -42,9 +42,10 @@ def _ok(st, step: str) -> None:
 
 def on_ideas(st, out: dict | None) -> None:
     """A finished Find ideas run (live only)."""
+    from trading_hub import snapshot
     try:
         at = (out or {}).get("at_iso")
-        SG.log_stocks(store.from_state(st), out, datetime.fromisoformat(at) if at else clock.now_et())
+        SG.log_stocks(store.from_state(st), out, datetime.fromisoformat(at) if at else clock.now_et(), snapshot.get(st).marks)
         _ok(st, "stock ideas")
     except Exception as e:  # noqa: BLE001
         _failed(st, "stock ideas", e)

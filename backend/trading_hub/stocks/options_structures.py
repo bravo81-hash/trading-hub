@@ -620,9 +620,9 @@ def bull_put(chain, cs, settings, account):
         return None, "no 2-9 delta long put below the short put"
     Lp = min(lows, key=lambda r: (abs(abs(r["delta"]) - 0.05), r["stale"]))
     width, credit = Sp["strike"] - Lp["strike"], Sp["mid"] - Lp["mid"]
-    min_cr = float(cfg(settings).get("put_spread_min_credit_pct", 10)) / 100
+    min_cr = float(cfg(settings).get("put_spread_min_credit_pct", 12)) / 100
     if credit < min_cr * width:
-        return None, f"credit {credit:.2f} is under {min_cr * 100:.0f}% of the {width:g} width: spreads that thin made nothing in the test"
+        return None, f"credit {credit:.2f} is under {min_cr * 100:.0f}% of the {width:g} width: spreads that thin lost money in the test"
     st = Structure("bull_put", NAMES["bull_put"], chain["ticker"], [_leg(Sp, -1, "P", exp, dte), _leg(Lp, 1, "P", exp, dte)], S,
                    width=width)
     st = _finish(st, settings, chain)
@@ -641,7 +641,7 @@ def csp(chain, cs, settings, account):
     if Sp is None:
         return None, why
     S, K = chain["spot"], Sp["strike"]
-    pay, min_pay = Sp["mid"] / K * 100, float(cfg(settings).get("csp_min_credit_pct", 1.0))
+    pay, min_pay = Sp["mid"] / K * 100, float(cfg(settings).get("csp_min_credit_pct", 1.5))
     if pay < min_pay:
         return None, f"credit {Sp['mid']:.2f} is {pay:.2f}% of the {K:g} strike, under {min_pay:g}%: puts that thin made nothing in the test"
     st = _finish(Structure("csp", NAMES["csp"], chain["ticker"], [_leg(Sp, -1, "P", exp, dte)], S), settings, chain)

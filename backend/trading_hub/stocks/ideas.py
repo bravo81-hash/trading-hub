@@ -3,7 +3,7 @@
 One row per ticker the structurer screened, carrying what the scan said (signal, setup, spark), the structurer's chart
 state and IV read, the best structure it built (already priced from the chain) and the others, and a verdict:
 - Take: a structure was built, its liquidity passes, no earnings inside it, the account may hold it;
-- Watch: a structure was built but one of those checks fails, or the chart behind it is old (BUG-214);
+- Watch: a structure was built but one of those checks fails, a red mark is on it (`marks`, C37), or the chart behind it is old (BUG-214);
 - Skip: no structure (the structurer's own reason).
 Ranked by verdict, then the structurer's chart score. Nothing here builds or places orders.
 """
@@ -58,18 +58,51 @@ def chart_old(r: dict) -> str | None:
     return f"its chart stops at {d.day} {d:%b}, {n} session{'' if n == 1 else 's'} before its option prices: the setup may be gone"
 
 
-def verdict(r: dict, card: dict | None, demo: bool = False) -> tuple[str, list[str]]:
+WIDE = 3.0          # % of a leg's mid: the bid-ask that took the whole edge of ZEBRAs and call diagonals in the test
+TIME_VALUE = 0.5    # % of the share price a ZEBRA may pay for time (judgement)
+
+
+def marks(r: dict, card: dict | None, market: dict | None = None) -> list[dict]:
+    """What speaks against this structure today: [{tone: r | a, text, basis}], the market's own marks first (risk/switch.marks). Red turns a Take
+    into Watch; amber is only said. Nothing is refused."""
+    if not card:
+        return []
+    k, legs, spot = card.get("key"), card.get("legs") or [], card.get("spot") or (r.get("chain") or {}).get("spot")
+    out = list((market or {}).get(k) or [])
+    add = lambda tone, text, basis: out.append({"tone": tone, "text": text, "basis": basis})  # noqa: E731
+    if k == "bull_call":
+        if card.get("earnings_span"):
+            add("r", "Earnings before it expires", "judgement")
+        add("a", "Shares on the same signal did better. Only when filled at the middle price", "tested")
+    if k in ("zebra", "diagonal"):
+        wide = [100 * (lg["ask"] - lg["bid"]) / lg["mid"] if lg.get("mid") and lg.get("bid") and lg.get("ask") else None for lg in legs]
+        if any(w is None for w in wide):
+            add("a", "A leg has no bid and ask, so its cost isn't known", "missing")
+        elif legs and max(wide) > WIDE:
+            add("r", f"Bid and ask {max(wide):.1f}% apart on one leg, over {WIDE:g}%", "tested")
+    if k == "zebra" and spot and len(legs) == 2 and card.get("net_mid") is not None:
+        time = 100 * (card["net_mid"] - sum(lg["qty"] * max(spot - lg["strike"], 0) for lg in legs)) / spot
+        if time > TIME_VALUE:
+            add("a", f"Pays {time:.1f}% of the share price for time, over {TIME_VALUE:g}%", "judgement")
+    if k == "bull_put":
+        sup, short = (r.get("cs") or {}).get("support"), next((lg["strike"] for lg in legs if lg["qty"] < 0), None)
+        if short is not None and sup and short > sup:
+            add("a", f"The short strike {short:g} is above support at {sup:.2f}", "judgement")
+    return out
+
+
+def verdict(r: dict, card: dict | None, demo: bool = False, market: dict | None = None) -> tuple[str, list[str]]:
     """The answer for one structurer row and structure. The one place both the list and the signal log ask."""
-    return _verdict(card, bool(r.get("held")), None if demo else chart_old(r))
+    return _verdict(card, bool(r.get("held")), None if demo else chart_old(r), [m["text"] for m in marks(r, card, market) if m["tone"] == "r"])
 
 
-def _verdict(card: dict | None, held: bool, old: str | None = None) -> tuple[str, list[str]]:
+def _verdict(card: dict | None, held: bool, old: str | None = None, red: list[str] | None = None) -> tuple[str, list[str]]:
     if card is None:
         return ("Held" if held else "Skip"), []
-    why = [old] if old else []
+    why = [*([old] if old else []), *(x.rstrip(".") for x in red or [])]
     if card.get("liquidity") not in (None, "PASS"):
         why.append(f"liquidity {str(card.get('liquidity')).lower()}")
-    if card.get("earnings_span") or card.get("earnings_short"):
+    if (card.get("earnings_span") and card.get("key") != "bull_call") or card.get("earnings_short"):
         why.append("earnings inside the trade")
     if card.get("smsf") == "Blocked":
         why.append("not allowed in this account")
@@ -122,8 +155,8 @@ def spot_of(r: dict) -> dict:
     return {"spot": ch["spot"], "spot_at": ch["fetched_at"], "chart_to": chart_to(r)}
 
 
-def build(scan_box: dict | None, st_out: dict | None, scan_view: dict | None = None, tws_iv=None, now: datetime | None = None) -> dict:
-    """tws_iv(ticker) -> {iv_percentile, iv_rank, samples} from IBKR's 1-year IV bars (Risk's iv_daily), or None."""
+def build(scan_box: dict | None, st_out: dict | None, scan_view: dict | None = None, tws_iv=None, now: datetime | None = None, market: dict | None = None) -> dict:
+    """`market`: risk/switch.marks of today. tws_iv(ticker) -> {iv_percentile, iv_rank, samples} from IBKR's 1-year IV bars (Risk's iv_daily), or None."""
     if not st_out:
         return {"status": "missing", "why": "No ideas yet: press Find ideas (runs the scan, then builds structures)."}
     picks = {p["ticker"]: p for p in ((scan_view or {}).get("picks") or [])}
@@ -134,7 +167,7 @@ def build(scan_box: dict | None, st_out: dict | None, scan_view: dict | None = N
         cards = [c for c in (r.get("top") or []) if c]
         best = cards[0] if cards and cards[0].get("key") not in EXTRA_ONLY else None
         held = bool(r.get("held"))
-        says, why = verdict(r, best, bool(st_out.get("demo")))
+        says, why = verdict(r, best, bool(st_out.get("demo")), market)
         p = picks.get(t) or {}
         skip_why = None
         if not best:
@@ -157,7 +190,7 @@ def build(scan_box: dict | None, st_out: dict | None, scan_view: dict | None = N
                        "invalidation": p.get("invalidation_level"), "spark": p.get("spark")} if p else None,
             "iv": _iv(r.get("iv") or {}, tws_iv(t) if tws_iv else None),
             "held": held, "held_public": r.get("held_public"),
-            "best": _card_public(best) if best else None, "alts": [_card_public(c) for c in (cards[1:] if best else cards)],
+            "best": _card_public(best) | {"marks": marks(r, best, market)} if best else None, "alts": [_card_public(c) | {"marks": marks(r, c, market)} for c in (cards[1:] if best else cards)],
             "verdict": says, "verdict_why": why, "skip_why": skip_why,
             **spot_of(r), "chain_source": (r.get("chain") or {}).get("source"),
         })

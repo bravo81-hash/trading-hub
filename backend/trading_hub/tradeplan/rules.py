@@ -115,7 +115,7 @@ def _index_rules(t: dict, c: dict, card: str, margin: float | None, first: date,
     if c.get("stop") is None and not c.get("below_shorts"):
         ex.append(_rule("nostop", "none", "No loss stop on this card", "Every stop tested made this strategy worse, so the size is the stop: never hold more than you can lose in full.", base))
     if (line := plans._line(c.get("regime_exit"), und)) is not None:
-        ex.append(_rule("market", "market", f"Market turns: VIX/VIX3M at {line:.2f} or more", "Near-term fear is above long-term fear, which hurts this trade. Close it at the day's prices.", base,
+        ex.append(_rule("market", "market", f"Market turns: VIX/VIX3M at {line:.2f} or more", "Near-term fear " + ("is above" if line >= 1 else "has caught up with") + " three-month fear, which hurts this trade. Close it at the day's prices.", base,
                         hard=True, ratio=line))
     if c.get("time_dte") is not None:
         d = session_on_or_before(first - timedelta(days=int(c["time_dte"])))

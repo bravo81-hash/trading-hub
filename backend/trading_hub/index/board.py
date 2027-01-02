@@ -214,8 +214,8 @@ SCARE_DAYS = 60
 
 def scare_gate(store, V: dict | None = None, now: datetime | None = None) -> dict:
     """F49's "wait after a scare" warning: VIX now against its highest close of the last 60 sessions."""
-    base = {"name": "VIX after a scare", "ok": None, "only_warns": True}
-    rule = f"amber when VIX is {100 * SCARE_MAX:.0f}% or more of its highest close in {SCARE_DAYS} sessions (warning only, model test 2009-26)"
+    base = {"name": "VIX after a scare", "ok": None, "only_warns": True, "red": True}
+    rule = f"red when VIX is {100 * SCARE_MAX:.0f}% or more of its highest close in {SCARE_DAYS} sessions (warning only, model test 2009-26)"
     try:
         x = store.dseries("VIX").dropna()
     except Exception:  # noqa: BLE001 - shown as missing
@@ -237,7 +237,7 @@ def scare_gate(store, V: dict | None = None, now: datetime | None = None) -> dic
                      else f"VIX {vix:.1f} is {100 * vix / top:.0f}% of its high of {top:.1f} on {day}: the scare has faded.")}
 
 
-SCARE_WHY = "F49 lost about 2% a trade in the model this soon after a scare."
+SCARE_WHY = "This soon after a scare F49 lost on SPX and made nothing on RUT in the test."
 
 
 def _not_known(g: dict) -> bool:
@@ -639,7 +639,7 @@ def picks(rows: list[dict], paused: tuple = (), watch: tuple = ()) -> list[dict]
             g = next(x for x in best["gates"] if x.get("step"))
             tone, verdict = "a", f"Score {best['score']} · {g['name']} {g['value']}: one size down"
         elif any(x["name"] == "VIX after a scare" and x.get("warn") for x in best["gates"]):
-            tone, verdict = "a", f"Score {best['score']} \u00b7 gates pass, but VIX is still near its scare high"
+            tone, verdict = "r", f"Score {best['score']} \u00b7 gates pass, but VIX is still near its scare high"
         else:
             tone, verdict = "g", f"Score {best['score']} · gates pass"
         if g in watch:

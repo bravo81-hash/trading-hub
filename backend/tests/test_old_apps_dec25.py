@@ -31,7 +31,7 @@ def test_hv7_is_one_expiry_and_no_signal():
 
 def test_the_hubs_fly_and_call_diagonal_is_the_allantis_card():
     x = signals.index_exits("fly", "SPX", 60)
-    assert x == {"card": "Allantis", "tp": 7, "stop": -10, "time_dte": 2, "max_days": 45, "exit_term": 1.0}
+    assert x == {"card": "Allantis", "tp": 7, "stop": -10, "time_dte": 2, "max_days": 45, "exit_term": 0.95}
     assert rules.FAMILY == signals.INDEX_CARDS
     # a trade he names Flyagonal himself keeps its own card
     assert plans.card_for({"strategy": "Flyagonal", "underlying": "SPX", "entry_dte": 9})["stop"] == -15

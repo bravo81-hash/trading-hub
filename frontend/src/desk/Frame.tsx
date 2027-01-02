@@ -45,7 +45,7 @@ function Clock({ shell }: { shell: Shell | null }) {
   const w = shell.clock, left = w?.minutes_left ?? null, to = w?.minutes_to_start ?? null, s = shell.session;
   const head = s === "last_hour" && left != null ? `${hm(left)} to the close` : s === "open" && to != null ? `Your hour starts in ${hm(to)}` : s === "open" && left != null ? `${hm(left)} to the close`
     : s === "pre" ? "Before the open" : s === "post" ? "After the close" : "Market closed";
-  return <span className={`nx-clock ${s === "last_hour" ? "last" : ""}`} title={w?.close ? `The close is ${w.close} in New York, ${w.close_mel} in Melbourne` : "No session today"}><b className="num">{head}</b><span className="num">{shell.et} New York · {shell.melbourne} Melbourne</span></span>;
+  return <span className={`nx-clock ${s === "last_hour" ? "last" : ""}`} title={w?.close ? `The close is ${w.close} in New York, ${w.close_mel} in Melbourne` : "No session today"}><b className="num">{head}</b><span className="num">{shell.et} <i>New York</i><em>NY</em> · {shell.melbourne} <i>Melbourne</i><em>Melb</em></span></span>;
 }
 
 /** SPX, RUT and VIX: live, else the newest price the hub has and when it is from. */

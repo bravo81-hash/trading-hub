@@ -12,6 +12,7 @@ import { Check } from "./Check";
 import { TodayCtx } from "./ctx";
 import { Fresh } from "./Fresh";
 import { useStepKeys } from "./keys";
+import { Turn } from "./Turn";
 import { allItems, fitList, rowOf, type Item, type Section } from "./list";
 import { LookUps } from "./LookUps";
 import { Entry, New } from "./New";
@@ -39,7 +40,7 @@ function useRows() {
 }
 
 export default function TodayTab() {
-  const { page, params, at, chk, man, ent, wrap, held, inbox, own, tix, sections, items, left, ready, firstTrade, label, ctx, goNext } = useTodayList();
+  const { page, params, at, chk, man, ent, wrap, held, inbox, own, turn, tix, sections, items, left, ready, firstTrade, label, ctx, goNext } = useTodayList();
   // #today opens the first thing still to do; #today/trade the first trade. Decided once, then the address holds it.
   useEffect(() => {
     if (!page && ready) go(items.find((i) => i.state === "todo")?.at ?? "today/finish", true);
@@ -62,6 +63,7 @@ export default function TodayTab() {
   else if (page === "bounce" || page === "dips") body = <Bounce key={page} start={page === "dips" ? "dips" : "strict"} />;
   else if (page === "stage") body = <StageTab />;
   else if (page === "ticket") body = <TicketTask id={params.id ?? ""} q={tix} />;
+  else if (page === "turn") body = <Turn q={turn} />;
   else if (page === "finish") body = <Wrap q={wrap} />;
   return (
     <TodayCtx.Provider value={ctx}>

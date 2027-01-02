@@ -51,7 +51,7 @@ export function useTodayList() {
   const chk = useGet(`/api/session/check${acctQ(account)}`), man = useGet("/api/session/manage", marksAt);   // every account: a trade due in another one is named
   const ent = useGet(`/api/session/enter${acctQ(account)}`), wrap = useGet(`/api/session/wrap${acctQ(account)}`);
   const held = useGet("/api/stocks/held-plans"), bounce = useGet("/api/stocks/bounce"), inbox = useGet("/api/phone/inbox?open_only=true");
-  const own = useOwnAlerts(0);
+  const own = useOwnAlerts(0), turn = useGet("/api/risk/switch", marksAt);
   const [tick, setTick] = useState(0);
   const tix = useGet("/api/stage/tickets", tick);
   const tickets: J[] = tix.data?.tickets ?? [];
@@ -67,9 +67,9 @@ export function useTodayList() {
   const sections = useMemo(() => buildList({
     account, seen, staging: !!shell?.staging_enabled, notes: inbox.data ? notes : null,
     fresh: sum ? { tone: sum.tone, text: sum.text, bad: sum.bad.length } : null,
-    check: chk.data, manage: plans, enter: ent.data, wrap: wrap.data, tickets: tix.data, held: held.data, bounce: bounce.data, alerts: own.d?.alerts ?? null, now: minute * 60_000,
+    check: chk.data, manage: plans, enter: ent.data, wrap: wrap.data, tickets: tix.data, held: held.data, bounce: bounce.data, turn: turn.data, alerts: own.d?.alerts ?? null, now: minute * 60_000,
     errs: { check: chk.err, manage: man.err, enter: ent.err },
-  }), [account, seen, shell?.staging_enabled, inbox.data, sum?.tone, sum?.text, chk.data, plans, ent.data, wrap.data, tix.data, held.data, bounce.data, minute, own.d, chk.err, man.err, ent.err]);
+  }), [account, seen, shell?.staging_enabled, inbox.data, sum?.tone, sum?.text, chk.data, plans, ent.data, wrap.data, tix.data, held.data, bounce.data, turn.data, minute, own.d, chk.err, man.err, ent.err]);
   const items = allItems(sections), next = nextOf(sections, at), left = leftOf(sections);
   const ready = (chk.data || chk.err) && (man.data || man.err) && line;
 
@@ -84,5 +84,5 @@ export function useTodayList() {
     void Promise.all(notes.filter((n) => n.kind === "flag" && n.ref === ref).map((n) => postJSON(`/api/phone/inbox/${encodeURIComponent(n.id)}`, { done: true }))).catch(() => undefined).finally(inbox.reload);
   }, [inbox.data]);
   const ctx: Today = { next, goNext, go, changed, notes, clearFlags, tickets, log: wrap.data?.entries ?? [] };
-  return { page, params, at, account, day, line, now, chk, man, plans, ent, wrap, held, bounce, inbox, own, tix, tickets, sections, items, next, left, ready: !!ready, firstTrade, label, ctx, changed, goNext };
+  return { page, params, at, account, day, line, now, chk, man, plans, ent, wrap, held, bounce, inbox, own, turn, tix, tickets, sections, items, next, left, ready: !!ready, firstTrade, label, ctx, changed, goNext };
 }

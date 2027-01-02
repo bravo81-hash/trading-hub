@@ -23,7 +23,7 @@
   wants: [flat, up]
   example:
     legs: [[1, P, -1.25, 49], [-2, P, -2.5, 49], [1, P, -4.2, 49]]
-  edge: {value: 0.9, of: margin, label: "SPX +0.9%, RUT +1.6% a trade", how: "Replay on model prices, 2018-2026, only on days the hub's gates pass. With volatility corrected to 36 days of real quotes: SPX −0.2%, RUT +0.65%."}
+  edge: {value: 0.9, of: margin, label: "SPX +0.9%, RUT +1.6% a trade", how: "Replay on model prices, 2018-2026, only on days the hub's gates pass. With volatility corrected to 36 days of real quotes: SPX −0.2%, RUT +0.65%. With the exits before 2 Jan 2027: the 0.95 line costs a quarter to a third of it."}
   status: keep
   good:
     - Friday, 42 to 56 days out, and Today says go
@@ -98,10 +98,10 @@
     - The board allows it
     - An index you expect to go sideways or rise slowly
   bad:
-    - VIX/VIX3M at 1.00 or more
+    - VIX/VIX3M at 0.95 or more, its own exit line
     - A fast fall under way
   wrong: A sharp fall. Volatility of the near expiry jumps more than the later one, so the side you sold gains value faster than the side you own.
-  fix: Adjust only while it loses and more than 21 days are left, else the stop. Close everything when VIX/VIX3M reaches 1.00, and by day 45.
+  fix: Adjust only while it loses and more than 21 days are left, else the stop. Close everything when VIX/VIX3M closes at 0.95 or more, and by day 45.
 
 - id: calendars
   family: cal
@@ -220,7 +220,7 @@
   status: small
   good:
     - A stock you want at that price, above its 50-day average
-    - It pays at least 1% of the strike
+    - It pays at least 1.5% of the strike
     - {text: IV rank above 30, video: true}
   bad:
     - Earnings before it expires

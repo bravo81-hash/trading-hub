@@ -29,11 +29,12 @@ def test_spx_a14_stop_is_a_review_in_a_calm_curve_and_an_exit_when_stressed_or_u
     assert unknown["act"] == "exit" and "unknown" in unknown["why"]  # missing is never a pass
 
 
-def test_rut_a14_keeps_its_stop_and_exits_when_the_curve_inverts():
+def test_a14_exits_at_the_vix_line_on_both_indexes_and_rut_keeps_its_stop():
     assert plans.plan_of(at(1, -22, 0.85), NOW)["act"] == "exit"
-    inv = plans.plan_of(at(1, 1.0, 1.02), NOW)
-    assert (inv["act"], inv["label"]) == ("exit", "Exit: curve inverted")
-    assert plans.plan_of(at(1, 1.0, 0.98), NOW)["act"] != "exit"
+    for i in (0, 1):                                            # 2 Jan 2027: SPX too, and at 0.95 instead of 1.00
+        out = plans.plan_of(at(i, 1.0, 0.95), NOW)
+        assert (out["act"], out["label"]) == ("exit", "Exit: VIX line"), i
+        assert plans.plan_of(at(i, 1.0, 0.94), NOW)["act"] != "exit"
 
 
 def test_a14_past_the_decide_line_is_a_review_and_never_a_reshape():
@@ -45,7 +46,7 @@ def test_a14_past_the_decide_line_is_a_review_and_never_a_reshape():
 
 
 def test_calendar_cards_exit_when_the_curve_inverts():
-    assert plans.plan_of(at(2, 1.0, 1.01), NOW)["label"] == "Exit: curve inverted"
+    assert plans.plan_of(at(2, 1.0, 1.01), NOW)["label"] == "Exit: VIX line"
     assert plans.CARDS["Flyagonal"]["stop"] == -15
 
 

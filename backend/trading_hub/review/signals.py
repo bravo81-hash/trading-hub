@@ -13,7 +13,8 @@ How a paper trade is scored: one structure, bought at the ask and sold at the bi
 way on the first daily mark where its exit rule fires, less commissions both ways. The exit rule reads the mid, like the
 hub's own trade plans; the money is counted at the bid/ask. A stock card's rule reads the mid before commissions, as its
 replay does (version 5), and the diagonal's stop is a share of the debit (version 6).
-The fly + call diagonal is judged by the Allantis card, not the Flyagonal one (version 7). The one difference left: a mark is made in the last 15 minutes, so "a close below support" means
+The fly + call diagonal is judged by the Allantis card, not the Flyagonal one (version 7). Version 9 (2 Jan 2027): A14 and the fly leave at
+VIX/VIX3M 0.95, and a stock idea with a red mark (stocks/ideas.marks) is Watch, so it is logged but not followed. The one difference left: a mark is made in the last 15 minutes, so "a close below support" means
 the live price then, and the replay reads the close itself. A trade still open when its one expiry comes, with a leg nobody
 quotes any more, is settled at what the legs are worth at that day's close, so a worthless wing doesn't drop a loss from the
 average. Only a live quote decides anything: a frozen or delayed one, or yesterday's close, leaves the trade open (23 Dec 2026).
@@ -34,7 +35,7 @@ from trading_hub.core import calendar, clock, db, freshness, quotes
 from trading_hub.index import conflicts
 from trading_hub.risk import plans
 
-VERSION = "8"          # of the logging and exit rules below: raise it when either changes, old rows keep theirs
+VERSION = "9"          # of the logging and exit rules below: raise it when either changes, old rows keep theirs
 SOURCE = "signal_log"  # freshness source
 MULT = quotes.MULT
 COMM = plans.COMM_SIDE  # US$ per contract and side
@@ -315,7 +316,7 @@ def log_index(d, board: dict, families: list[dict] | None, now: datetime) -> int
 SHORT_PUTS = {"bull_put", "csp"}     # they close under their own short strike, the others under the chart's support
 
 
-def log_stocks(d, out: dict, now: datetime) -> int:
+def log_stocks(d, out: dict, now: datetime, market: dict | None = None) -> int:
     """The suggested structure of every Take and Watch in a live Find ideas run (stocks/ideas.py verdicts), and the
     cash-secured put beside it, which has its own rule: it is never the suggested trade."""
     from trading_hub.stocks import ideas
@@ -326,14 +327,14 @@ def log_stocks(d, out: dict, now: datetime) -> int:
     for r in out.get("rows") or []:
         cards = [c for c in r.get("top") or [] if c]
         for c in cards[:1] + [x for x in cards[1:] if x.get("key") in ideas.EXTRA_ONLY]:
-            n += _log_card(d, r, c, live, since, out.get("account"), now)
+            n += _log_card(d, r, c, live, since, out.get("account"), now, market)
     return n
 
 
-def _log_card(d, r: dict, c: dict, live: bool, since: str, account: str | None, now: datetime) -> int:
+def _log_card(d, r: dict, c: dict, live: bool, since: str, account: str | None, now: datetime, market: dict | None = None) -> int:
     from trading_hub.stocks import ideas
     cs, chain = r.get("cs") or {}, r.get("chain") or {}
-    verdict, why = ideas.verdict(r, c)
+    verdict, why = ideas.verdict(r, c, market=market)
     if verdict not in ("Take", "Watch") or not c.get("legs"):
         return 0
     age = quote_age(chain.get("fetched_at"), now)

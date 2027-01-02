@@ -77,7 +77,9 @@ export function groups(sections: Section[], part: Part): Group[] {
   const orders = new Set(["on Stage", "transmit", "working", "part filled", "filled"]);
   const sent = (i: Item) => !!i.right && orders.has(i.right.text);
   const look = (i: Item) => ["Flag", "Note"].includes(i.pill?.text ?? "");
-  const all = trades.items, due = all.filter((i) => i.state === "todo" && !sent(i) && !look(i)), looks = all.filter((i) => i.state === "todo" && !sent(i) && look(i));
+  const turn = trades.items.find((i) => i.at === "today/turn");      // its own line above the trades: it says in which order to go through them (C37)
+  if (turn) out.push({ id: "turn", title: "The market", rows: [{ ...row(turn), name: turn.label, rest: "" }] });
+  const all = trades.items.filter((i) => i !== turn), due = all.filter((i) => i.state === "todo" && !sent(i) && !look(i)), looks = all.filter((i) => i.state === "todo" && !sent(i) && look(i));
   const calm = all.filter((i) => i.state === "info"), isAlert = (i: Item) => i.pill?.text === "Alert";      // his own condition came true: his to decide, never "only a look" (BUG-222)
   out.push({ id: "due", title: part === "before" ? "Likely to act today" : "Close, roll or decide, urgent first", rows: due.length || looks.length ? due.map((i) => (isAlert(i) ? { ...row(i), name: i.label, rest: "" } : row(i))) : calm.map((i) => ({ ...row(i), name: i.label, rest: "" })) });
   const news = fresh.items.filter((i) => i.state !== "done");

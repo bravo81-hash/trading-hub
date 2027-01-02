@@ -13,6 +13,7 @@ import { Bounce } from "../tabs/today/Bounce";
 import { Notes } from "../tabs/today/Notes";
 import { OwnAlertTask } from "../tabs/today/OwnAlert";
 import { go, useTodayList } from "../tabs/today/useTodayList";
+import { Turn } from "../tabs/today/Turn";
 import { Wrap } from "../tabs/today/Wrap";
 import { HeldLevels, HeldTop } from "../tabs/stocks/Exits";
 import { Missing, Pill } from "../ui/components";
@@ -82,6 +83,7 @@ export default function Desk() {
   else if (page === "new") body = here.params.c ? <NewTrade q={t.ent} id={here.params.c} entries={entries} /> : <NewList q={t.ent} />;
   else if (page === "record") body = <Record />;
   else if (page === "lesson") body = <Lesson q={due} />;
+  else if (page === "turn") body = wide(<Turn q={t.turn} />);
   else if (page === "finish") body = wide(<Wrap q={t.wrap} />);
   else if (page === "notes") body = wide(<Notes q={t.inbox} shown={plans.map((r) => r.key)} />);
   else if (page === "alert") body = wide(<OwnAlertTask q={t.own} id={here.params.id ?? ""} />);

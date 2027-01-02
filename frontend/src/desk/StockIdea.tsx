@@ -45,6 +45,7 @@ function One({ r, c, i, cards, pick, demo, old }: { r: J; c: J; i: number; cards
   const s = useSend({ combos, symbol: t, account: acct, strategy, source: "stocks", name, maxLoss: max }), lots = s.lots;
   const q = useGet(`/api/stocks/ideas/graph?ticker=${encodeURIComponent(t)}&i=${i}`), g = q.data as TradeGraph | null, ready = g?.status === "ok" && !!g.steps?.length;
   const falls = ready ? interp(g!.levels, g!.expiry, g!.spot * 0.93) : null, take = r.verdict === "Take", w = take && old ? { tone: "a" as const, word: "Old scan", say: "It passed when it was scanned" } : WORD[r.verdict] ?? WORD.Skip, why: string[] = [...(old ? [`The scan is too old: ${old}`] : []), ...(r.verdict_why ?? [])], tk: J | null = account ? tickets.find((x) => !x.closing && !x.rolling && x.account === account && x.name === name && onStage(x)) ?? null : null;
+  const marks: J[] = c.marks ?? [], red = marks.some((m) => m.tone === "r");
   const barred = account === "SMSF" && c.smsf === "Blocked", cash = account ? c.cash?.[account] : null;
   const more: CheckLine[] = [{ id: "liq", label: "Bid and ask", state: c.liquidity === "PASS" ? "ok" : "warn", text: c.liquidity === "PASS" ? "close together" : c.liquidity_note ?? c.liquidity ?? "not known" },
     { id: "earn", label: "Earnings", state: c.earnings_span || c.earnings_short ? "warn" : c.earnings ? "ok" : "info", text: c.earnings ? `${day(String(c.earnings).slice(0, 10)) ?? c.earnings}${c.earnings_span || c.earnings_short ? ", inside the trade" : ""}` : "no date known" },
@@ -64,7 +65,8 @@ function One({ r, c, i, cards, pick, demo, old }: { r: J; c: J; i: number; cards
       </section>
       <section className="panel dk-act" aria-label="The order">
         <div className="dk-why"><Pill tone={w.tone}>{w.word}</Pill><b>{w.say}</b></div>
-        <p className={`dk-say ${why.length ? "wa" : "muted"}`} title={why.join("\n")}>{why.length ? why.join("; ") : `${r.state ?? "The chart"}: ${c.name.toLowerCase()} suits it best.`}</p>
+        <p className={`dk-say ${red ? "dn" : why.length ? "wa" : "muted"}`} title={why.join("\n")}>{why.length ? why.join("; ") : `${r.state ?? "The chart"}: ${c.name.toLowerCase()} suits it best.`}</p>
+        {marks.filter((m) => m.tone === "a").slice(0, 2).map((m) => <p key={m.text} className="wa dk-flag" title={m.basis === "missing" ? "Not known" : `${m.basis[0].toUpperCase()}${m.basis.slice(1)}`}>{m.text}</p>)}
         {cards.length > 1 && <div className="dk-which">{cards.map((x, k) => <button key={k} className={`chip ${k === i ? "on" : ""}`} title={x.summary} onClick={() => pick(k)}>{x.name}</button>)}</div>}
         <div className="dk-four two">{tile("Best", c.max_profit != null ? pnl0(100 * c.max_profit * lots) : null, "it has no cap", "The most it makes at its first expiry", "up")}{tile("Falls 7%", falls != null ? pnl0(falls * lots) : null, "not priced", "Its result at expiry with the stock 7% lower", signClass(falls))}{tile("Ties up", max != null ? `$${num(max * lots)}` : null, "no worst case", "The most it can lose, about what it holds back")}{tile("Ends", short(last), "no expiry", `${c.dte} days. The Plan tab says when to be out`)}</div>
         {!account ? <PickAccount /> : tk && !sending ? <Made t={tk} account={account} open={() => go(ticketAt(tk.id))} />
