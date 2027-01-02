@@ -39,17 +39,24 @@ def _say(k: tuple) -> str:
     return f"{k[3]:g}{k[2]} {k[1][:4]}-{k[1][4:6]}-{k[1][6:]}"
 
 
-def _found(source: str, ts: str | None, name: str, keys: list[tuple], quoted: dict) -> dict:
-    """The record kept on the ticket. `weak`: legs without a bid and an ask, so the mid behind the limit is a guess."""
+def _closed(ts: str | None) -> bool:
+    """An index chain read while index options did not trade: wide night quotes, not the session's last ones (BUG-241, BUG-243)."""
+    return bool(ts) and not calendar.is_rth(datetime.fromisoformat(ts), index_options=True)
+
+
+def _found(source: str, ts: str | None, name: str, keys: list[tuple], quoted: dict, closed: bool = False) -> dict:
+    """The record kept on the ticket. `weak`: legs without a bid and an ask, so the mid behind the limit is a guess. `closed`: see `_closed`."""
     rows = [quoted[k] for k in keys]
     late = [quotes.not_live(r) or (None if quotes.data_type(r) else UNSAID) if source == "tws" else None for r in rows]
     shut, weak = not calendar.is_rth(clock.now_et(), index_options=True), []
     for k, r, w in zip(keys, rows, late):
         if not quotes.two_sided(r.get("bid"), r.get("ask")):
             weak.append(f"{_say(k)}: no bid and ask")
+        elif closed:
+            weak.append(f"{_say(k)}: quoted with the market closed")
         elif w and not (shut and w == "frozen"):       # after the close TWS's frozen quote is the last one there was
             weak.append(f"{_say(k)}: {w}" if w == UNSAID else f"{_say(k)}: {w} quote")
-    said = f"{name} read {_when(ts)}" + (", the last quotes before the close" if shut and "frozen" in late else "")
+    said = f"{name} read {_when(ts)}" + (", with the market closed" if closed else ", the last quotes before the close" if shut and "frozen" in late else "")
     return {"source": source, "ts": ts, "text": said, "legs": [{f: r.get(f) for f in ("bid", "ask", "mid")} for r in rows], "weak": weak}
 
 
@@ -83,7 +90,7 @@ def _index(st, sym: str, keys: list[tuple]) -> dict:
         quoted = {(str(r.get("trading_class") or r.get("tradingClass") or sym).upper(), _exp(r["expiry"]), r["right"], round(float(r["strike"]), 2)): r
                   for r in rows}
         if keys and all(k in quoted for k in keys):
-            hits.append({**_found("tws", _iso(ts), "TWS chain", keys, quoted), "max_min": clock.QUOTE_MAX_MIN})
+            hits.append({**_found("tws", at := _iso(ts), "TWS chain", keys, quoted, _closed(at)), "max_min": clock.QUOTE_MAX_MIN})
     hits += _modeled(st, sym, keys)
     return _newest(hits, "the hub has no TWS quotes for these legs (model prices, or no chain fetched yet)")
 
