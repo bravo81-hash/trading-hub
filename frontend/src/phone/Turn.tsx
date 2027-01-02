@@ -15,7 +15,7 @@ export function TurnPage({ d, wide, rows, onTrade }: { d: J; wide: boolean; /** 
   const s = t.switch, b = t.book, m = mine(t, "All"), names = (xs: TurnRow[]) => xs.map((r) => r.name).join(", "), old = b.as_of && !Number.isNaN(Date.parse(b.as_of)) ? reading(b.as_of, d, Date.now()) : null;
   const why = s.signals ? <Signals xs={s.signals} /> : <p className="am">{s.why}</p>;
   const order = b.status === "ok" ? <Order groups={m.groups} rows={rows} step={s.step} open={onTrade} hedge={{ rows: m.hedge, why: b.hedge?.status === "ok" ? null : b.hedge?.why ?? "The exposure can't be worked out" }} more={(n) => <span className="am">And {n} more: see the hub</span>} /> : <p className="am">Your trades can't be listed: {b.why}</p>;
-  const fresh = <><Choices xs={t.choices} />{b.status === "ok" && <p className="dim tiny">Leave alone: {names(m.leave) || "nothing else is open"}.</p>}{m.look.length > 0 && <p className="dim tiny">Decide on: {names(m.look)}.</p>}</>;
+  const fresh = <><Choices xs={t.choices} />{m.unread.length > 0 && <p className="tiny am">Not checked, some rule couldn't be read: {names(m.unread)}.</p>}{b.status === "ok" && <p className="dim tiny">Leave alone: {names(m.leave) || "nothing else is open"}.</p>}{m.look.length > 0 && <p className="dim tiny">Decide on: {names(m.look)}.</p>}</>;
   return (
     <div className="tn pt">
       <h2><b>{s.label}</b>{s.since && <span className="dim tiny"> since the close of {day(s.since)}</span>}</h2><p className="tiny">{s.do}</p>

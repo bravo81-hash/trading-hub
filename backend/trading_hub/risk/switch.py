@@ -25,6 +25,7 @@ from .plans import TURN_LINE
 
 CALM_LINE, FAST_N = 0.90, 50       # FAST_N: the S&P's faster average. A warning for new trades, not an exit
 BACK_DAYS = 5                      # sessions the "light is off again" step is said
+ROOM = 0.98                        # of the free money a hedge ticket may use: whole shares and the commission need the rest
 SHARE = 0.5                        # of what is still long after the closes: half was the tested size
 BET_MAX = 3.0                      # % of net value all open ZEBRAs and call spreads may risk together (judgement)
 STEPS = ("calm", "caution", "turned", "back")
@@ -140,23 +141,35 @@ def said(ms: list[dict] | None) -> dict | None:
 
 
 # ------------------------------------------------------------------ the list
-GROUPS = ({"id": "index", "title": "Index tents", "say": "They lose fastest, so they go first"}, {"id": "puts", "title": "Short puts under their strike", "say": "Close, or roll out for a credit"},
+GROUPS = ({"id": "index", "title": "Index tents", "say": "They lose fastest, so they go first"}, {"id": "puts", "title": "Short puts past their line", "say": "Close, or roll out for a credit"},
           {"id": "longs", "title": "Calls and shares that broke their line", "say": "Only these. The rest may recover"})
 
 
+PUTS = ("short_put", "put_spread")
+
+
 def _group(r: dict) -> str:
-    return "index" if r["kind"] == "index" else "puts" if r["kind"] in ("short_put", "put_spread") else "longs"
+    return "index" if r["kind"] == "index" else "puts" if r["kind"] in PUTS else "longs"
+
+
+def _shut(r: dict) -> bool:
+    """To close now. For a short put "roll or close it today" counts too: rolling is the other way to get out of it. A diagonal's short call that is due is
+    ordinary upkeep, so it stays with the ones to decide on."""
+    return r["do"]["rank"] == 0 or bool(r["kind"] in PUTS and r["do"]["rank"] == 1 and r.get("due"))
 
 
 def queue(rows: list[dict], shares: list[dict] | None = None) -> dict:
-    """{groups, look, leave}: what its own rules say to close, in the order to do it; what needs a look; what to leave alone.
+    """{groups, look, unread, leave}: what its own rules say to close, in the order to do it; what needs a look; where some rule could not be
+    checked (never "leave alone", and no tick for its group); what to leave alone.
     `rows`: Book > Manage's own list. `shares`: held stocks that closed through their exit line and have no open option trade of their own."""
-    row = lambda r: {**{k: r.get(k) for k in ("id", "key", "name", "account", "underlying", "kind", "shape", "pnl", "dte")}, "label": r["do"]["label"], "why": r["do"]["why"]}  # noqa: E731
-    shut = [r for r in rows if r["do"]["rank"] == 0]
+    row = lambda r: {**{k: r.get(k) for k in ("id", "key", "name", "account", "underlying", "kind", "shape", "pnl", "dte")}, "group": _group(r), "label": r["do"]["label"], "why": r["do"]["why"]}  # noqa: E731
+    shut = [r for r in rows if _shut(r)]
     groups = [{**g, "rows": [row(r) for r in shut if _group(r) == g["id"]]} for g in GROUPS]
     groups[2]["rows"] += [{"id": None, "key": None, "name": s["ticker"], "account": ", ".join(s.get("accounts") or []) or None, "underlying": s["ticker"], "kind": "shares", "shape": "shares", "pnl": None, "dte": None, "label": s.get("label") or "Exit", "why": s.get("why")} for s in shares or []]
-    rest = [r for r in rows if r["do"]["rank"] > 0 and not r.get("expired")]
-    return {"groups": groups, "n": sum(len(g["rows"]) for g in groups), "look": [row(r) for r in rest if r["do"]["rank"] in (1, 2)], "leave": [row(r) for r in rest if r["do"]["rank"] > 2]}
+    rest = [r for r in rows if not _shut(r) and not r.get("expired")]
+    calm = [r for r in rest if r["do"]["rank"] > 2]
+    return {"groups": groups, "n": sum(len(g["rows"]) for g in groups), "look": [row(r) for r in rest if r["do"]["rank"] in (1, 2)], 
+            "unread": [{**row(r), "why": r["gap"]} for r in calm if r.get("gap")], "leave": [row(r) for r in calm if not r.get("gap")]}
 
 
 def _held_as(tid: Any) -> str | None:
@@ -181,7 +194,9 @@ def hedge(ex: dict, closing: set[str], step: str) -> dict:
         unit = 1000.0 if a["smsf"] else 5 * spx if ok(spx) else None
         n = None if unit is None or gone else round(want / unit)
         need = None if n is None else n * (unit if a["smsf"] else ex["margin"]["MES"])
-        out.append({"account": a["id"], "smsf": a["smsf"], "tool": "SH" if a["smsf"] else "MES", "long": round(long), "have": round(have), "want": round(want), "n": n, "usd": None if n is None else round(n * unit), "need": need, "excess": a.get("excess"),
+        free, each = a.get("excess"), None if unit is None else unit if a["smsf"] else ex["margin"]["MES"]
+        fits = None if n is None or not ok(free) else min(n, max(0, int(ROOM * free // each)))      # a ticket never starts bigger than the money there is
+        out.append({"account": a["id"], "smsf": a["smsf"], "tool": "SH" if a["smsf"] else "MES", "long": round(long), "have": round(have), "want": round(want), "n": n, "usd": None if n is None else round(n * unit), "need": need, "excess": free, "fits": fits, "fits_usd": None if fits is None else round(fits * unit),
                     "off": bool(have > 0 and step in ("calm", "caution", "back")), "why": f"no price for {', '.join(gone[:3])}{' and more' if len(gone) > 3 else ''}" if gone else "no S&P price" if unit is None else None})
     return {"status": "ok", "share": SHARE, "rows": [r for r in out if r["long"] or r["have"] or r["why"]]}
 
