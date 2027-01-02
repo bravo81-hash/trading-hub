@@ -1,7 +1,7 @@
 // One open trade on the phone's Desk (C32): its picture with hold, roll and close beside each other, then the same tabs as before. View only.
 import { useMemo, useState } from "react";
 import { day, num, pnl0, signClass } from "../../ui/fmt";
-import { around, crossings, fitted, QUIET, type Around } from "../../ui/riskDraw";
+import { around, crossings, fitted, priceText, QUIET, type Around } from "../../ui/riskDraw";
 import { useZoom } from "../../ui/ZoomBits";
 import { Chart, css } from "../chart";
 import type { J } from "../data";
@@ -39,7 +39,7 @@ function Picture({ t }: { t: J }) {
   return (
     <>
       <div className="pd-pic"><Chart option={option} zoom={zoom} /></div>
-      <p className="pd-say">The thick line is today, green and red is {rolled ? "the end of the roll, dashed is what you hold" : "the day it ends, violet is half way"}.{be.length ? ` It breaks even at ${be.map((x) => num(x, x < 100 ? 2 : 0)).join(" and ")}.` : ""}{t.model ? " Model prices." : ""}</p>
+      <p className="pd-say">The thick line is today, green and red is {rolled ? "the end of the roll, dashed is what you hold" : "the day it ends, violet is half way"}.{be.length ? ` It breaks even at ${be.map(priceText).join(" and ")}.` : ""}{t.model ? " Model prices." : ""}</p>
     </>
   );
 }

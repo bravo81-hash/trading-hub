@@ -53,3 +53,21 @@ export function LegTable({ legs }: { legs: { qty: number; strike: number; right:
         {held && <td className="r">{num(l.open_price, 2) ?? <Missing why="ONE has no open price" />}</td>}<td className="r">{num(l.mid, 2) ?? <Missing why="no bid and ask" />}</td><td className="r">{num(l.delta, 2) ?? <Missing why="not known" />}</td><td className="r">{l.iv != null ? pct(l.iv > 3 ? l.iv : 100 * l.iv, false, 0) : <Missing why="not known" />}</td></tr>)}</tbody></table>
   );
 }
+
+/** The list on the left. In a window too narrow for three columns it waits behind a button, so the picture and the order both fit (BUG-244). */
+export function Side({ label, button, children }: { label: string; button: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const went = () => { if (!/^#today\/all/.test(location.hash)) setOpen(false); }, key = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };      // ticking trades keeps the list open
+    window.addEventListener("hashchange", went); window.addEventListener("keydown", key);
+    return () => { window.removeEventListener("hashchange", went); window.removeEventListener("keydown", key); };
+  }, [open]);
+  return (
+    <>
+      <button className={`btn dk-tog ${open ? "on" : ""}`} aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Close the list" : button} ▾</button>
+      {open && <div className="dk-veil" onClick={() => setOpen(false)} />}
+      <aside className={`panel dk-side ${open ? "open" : ""}`} aria-label={label}>{children}</aside>
+    </>
+  );
+}

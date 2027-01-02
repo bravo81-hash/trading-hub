@@ -4,7 +4,7 @@ import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Chart } from "../../../ui/Chart";
 import { Column, Panel, Pill, SubTabs, Table, Tile, V } from "../../../ui/components";
 import { FitChart, FitTable } from "../../../ui/fit";
-import { around, crossings as breakevens, fitted, marginAxis, tipHtml, topAxis, type Around } from "../../../ui/riskDraw";
+import { around, crossings as breakevens, fitted, marginAxis, priceText, tipHtml, topAxis, type Around } from "../../../ui/riskDraw";
 import type { Zoom } from "../../../ui/zoom";
 import { useZoom } from "../../../ui/ZoomBits";
 import { usePick } from "../../../ui/pickbar";
@@ -209,7 +209,7 @@ export function Graph({ t, days = 0, size0 = "M", compact = false, fill = false,
   const where = (e: End, more: string) => `${e.on ? "" : "at "}${pct(100 * e.move, true)}${e.on ? `, ${more} beyond` : ""}`;
   const tiles = (
     <div className={`tiles${compact ? " compact" : ""}`} style={{ marginTop: 8, ...(compact ? { gridTemplateColumns: "repeat(4, minmax(0, 1fr))" } : {}) }}>
-      <Tile label="Breakevens at expiry" value={be.length ? be.map((b) => num(b)).join(" · ") : null} why="it never crosses zero"
+      <Tile label="Breakevens at expiry" value={be.length ? be.map(priceText).join(" · ") : null} why="it never crosses zero"
         sub={be.length ? be.map((b) => pct((100 * (b - t.spot)) / t.spot, true, 1)).join(" · ") : undefined} />
       <Tile label="Best at expiry" value={pnl(best.pnl)} valueClass={signClass(best.pnl)} sub={where(best, "more")} />
       <Tile label="Worst at expiry" value={pnl(worst.pnl)} valueClass={signClass(worst.pnl)} sub={where(worst, "worse")} />
@@ -227,7 +227,7 @@ export function Graph({ t, days = 0, size0 = "M", compact = false, fill = false,
   );
   const line = (
       <div className="gfill-line num">
-        <span><i>Breakevens</i> {be.length ? be.map((b) => num(b)).join(" · ") : "none"}</span>
+        <span><i>Breakevens</i> {be.length ? be.map(priceText).join(" · ") : "none"}</span>
         <span title={`At expiry, ${where(best, "more")}`}><i>Best</i> <b className={signClass(best.pnl)}>{pnl(best.pnl)}{best.on ? " ↑" : ""}</b></span>
         <span title={`At expiry, ${where(worst, "worse")}`}><i>Worst</i> <b className={signClass(worst.pnl)}>{pnl(worst.pnl)}{worst.on ? " ↓" : ""}</b></span>
       </div>

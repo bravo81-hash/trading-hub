@@ -13,6 +13,9 @@ export function crossings(levels: number[], ys: number[]): number[] {
   return out;
 }
 
+/** A price on a risk graph and in the figures about it: one way, so a breakeven reads the same everywhere. */
+export const priceText = (x: number): string => num(x, x < 1000 ? 2 : 0) ?? "";
+
 /** The curve cut at zero: the part in profit and the part at a loss, each with gaps where the other one is. They meet on the zero line. */
 export function halves(levels: number[], ys: number[]): { up: Pt[]; down: Pt[] } {
   const up: Pt[] = [], down: Pt[] = [];
@@ -128,14 +131,15 @@ export function around(a: Around): J[] {
   ];
   out.push({ name: QUIET + "marks", type: "line", data: [], silent: true, z: 1, ...(areas.length ? { markArea: { silent: true, animation: false, data: areas } } : {}), markLine: { symbol: "none", silent: true, animation: false, data: lines } });
   const be = a.ys ? crossings(a.levels, a.ys) : [], wide = a.levels[a.levels.length - 1] - a.levels[0];
-  const name = (x: number) => a.say?.(x) ?? num(x, x < 100 ? 2 : 0) ?? "", shown = be.filter(seen);
+  const name = (x: number) => a.say?.(x) ?? priceText(x), shown = be.filter(seen);
   const put = a.room ? sides(shown.map((x) => (x - a.room!.win[0]) * per), shown.map((x) => (fs * 0.62) * name(x).length), low ? "bottom" : "top") : [];
   const side = (x: number, i: number) => (a.room ? put[shown.indexOf(x)] ?? null : low || (i && x - be[i - 1] < CLOSE * wide) ? "bottom" : "top");
+  const plate = { backgroundColor: fade(tok("--panel"), 0.78), borderRadius: 3, padding: [1, 3] };      // a line may run behind the words
   const dots: J[] = [
     ...be.map((x, i) => ({ coord: [x, 0], symbol: "diamond", symbolSize: rich ? 11 : 9, itemStyle: { color: tok("--panel"), borderColor: tok("--text"), borderWidth: 1.8 },
       label: { show: side(x, i) != null, position: side(x, i) ?? "top", distance: 4, formatter: name(x), color: tok("--text"), fontSize: fs, fontWeight: 600, textBorderColor: tok("--panel"), textBorderWidth: 3 } })),
-    ...(a.best && !a.best.on && a.ys ? [{ coord: [a.best.x, a.best.pnl], symbol: "circle", symbolSize: rich ? 11 : 8, itemStyle: { color: "transparent", borderColor: tok("--green"), borderWidth: 2 }, label: { show: rich, position: !a.room || (a.room.win[1] - a.best.x) * per > 110 ? "right" : (a.room.win[1] - a.best.x) * per > 50 ? "bottom" : "left", distance: 6, textBorderColor: tok("--panel"), textBorderWidth: 3, formatter: `best ${pnl0(a.best.pnl)}`, color: tok("--green"), fontSize: fs, fontWeight: 600 } }] : []),
-    ...(rich && loss != null && at != null ? [{ coord: [a.room!.win[0] + at / per, loss], symbol: "circle", symbolSize: 1, itemStyle: { color: "transparent" }, label: { show: true, position: "top", distance: 3, formatter: `worst ${pnl0(loss)}`, color: tok("--red"), fontSize: fs, textBorderColor: tok("--panel"), textBorderWidth: 3 } }] : []),
+    ...(a.best && !a.best.on && a.ys ? [{ coord: [a.best.x, a.best.pnl], symbol: "circle", symbolSize: rich ? 11 : 8, itemStyle: { color: "transparent", borderColor: tok("--green"), borderWidth: 2 }, label: { show: rich, position: !a.room || (a.room.win[1] - a.best.x) * per > 110 ? "right" : (a.room.win[1] - a.best.x) * per > 50 ? "bottom" : "left", distance: 6, textBorderColor: tok("--panel"), textBorderWidth: 3, formatter: `best ${pnl0(a.best.pnl)}`, ...plate, color: tok("--green"), fontSize: fs, fontWeight: 600 } }] : []),
+    ...(rich && loss != null && at != null ? [{ coord: [a.room!.win[0] + at / per, loss], symbol: "circle", symbolSize: 1, itemStyle: { color: "transparent" }, label: { show: true, position: "top", distance: 3, formatter: `worst ${pnl0(loss)}`, ...plate, color: tok("--red"), fontSize: fs, textBorderColor: tok("--panel"), textBorderWidth: 3 } }] : []),
     ...(a.now != null ? [{ coord: [spot, a.now], symbol: "circle", symbolSize: 9, itemStyle: { color: tok("--amber"), borderColor: tok("--panel"), borderWidth: 1.5 }, label: { show: false } }] : []),
   ];
   out.push({ name: QUIET + "dots", type: "line", data: [], silent: true, z: 6, markPoint: { silent: true, animation: false, data: dots } });

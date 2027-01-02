@@ -6,7 +6,7 @@ import { Missing, Tag } from "../ui/components";
 import { go, useRoute } from "../ui/route";
 import { lineOption, tok, useGet } from "../tabs/market/data";
 import { useStepKeys } from "../tabs/today/keys";
-import { Seg } from "./bits";
+import { Seg, Side } from "./bits";
 import { useRows } from "../ui/pagelist";
 import { addressOf, dm, fullOf, points, tileAt, tiles, type Pic, type Src, type Tile } from "./marketLogic";
 
@@ -32,12 +32,12 @@ export default function Market() {
   if (!on) return <div className="mk-wall fit">{ts.map((t) => <Tile1 key={t.id} t={t} loading={loading} onOpen={() => to(t)} />)}</div>;
   return (
     <div className="dk mk fit">
-      <aside className="panel dk-side" aria-label="The market, tile by tile">
+      <Side label="The market, tile by tile" button="All tiles">
         <div className="mk-list">{ts.map((t) => (
           <button key={t.id} className={`dk-row ${t === on ? "on" : ""}`} aria-current={t === on ? "step" : undefined} title={t.say} onClick={() => to(t)}>
             <span className="clip1"><i className={`mk-dot ${t.tone}`} /> {t.name}</span><b className="num">{t.value ?? <Missing why={t.miss} />}</b><span className="muted clip1">{t.sub}</span>{t.late && <em className="wa">{dm(t.date!)}</em>}</button>))}</div>
         <button className="btn wide" onClick={() => to(undefined)} title="Esc">All eight</button>
-      </aside>
+      </Side>
       <section className="panel dk-pic" aria-label={on.name}><Big key={on.id} t={on} term={term} loading={loading} /></section>
       <section className="panel dk-act" aria-label="What it says">
         <h3>What it says {on.kind && <Tag kind={on.kind} />}</h3><p>{on.say}</p>
