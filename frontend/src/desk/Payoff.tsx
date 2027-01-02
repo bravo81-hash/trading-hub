@@ -1,51 +1,58 @@
-// The one picture of the new Desk (C32): what a trade, or several together, makes at every price. White is now (or the day on the slider),
-// the coloured lines are the days on the way, amber is expiry with its green and red ground. Zoom and drag as on every risk graph.
+// The pictures of the new layout (C32). One trade is the same risk graph as in the old look (`Graph`): strikes, breakevens, the usual range, best
+// and worst, the P&L now, the Greeks under it and the large window (BUG-242: the first version here drew only the lines). Several trades on
+// different tickers share no price, so they get a graph of their own over the market's move, with the same things on it.
 import type * as echarts from "echarts";
 import { useMemo, useState } from "react";
 import { Chart } from "../ui/Chart";
-import { fade, halves } from "../ui/riskDraw";
-import { num, pct, pnl0, signClass } from "../ui/fmt";
+import { around, crossings, fitted, tipHtml, type Around } from "../ui/riskDraw";
+import { pnl0, signClass } from "../ui/fmt";
 import { useZoom } from "../ui/ZoomBits";
 import { V } from "../ui/components";
 import { tok, type J } from "../tabs/market/data";
-import { interp, stepName } from "./logic";
+import type { TradeGraph } from "../tabs/risk/trades/data";
+import { GreekLines, GreekPick, useGreekChoice } from "../tabs/risk/trades/GreekLines";
+import { GreekTable, useOneLook } from "../tabs/risk/trades/GreekTable";
+import type { GreekLine } from "../tabs/risk/trades/greeks";
+import { rowsOf } from "../tabs/risk/trades/oneTable";
+import { Graph, STEP_COLORS } from "../tabs/risk/trades/TradeGraph";
+import { onDay, share } from "./logic";
+
+/** One trade. `days` and `moved`: the sliders stand away from now, so the day on the slider takes the place of today's line. `now`: its P&L as it
+ *  streams. `ghost`: the trade he has, beside the one after a roll. */
+export function TradePic({ g, id, name, days = 0, moved = false, now, ghost }: { g: TradeGraph; /** What the large window is called. */ name?: string; id?: string; days?: number; moved?: boolean; now?: number | null; ghost?: TradeGraph | null }) {
+  const t = useMemo(() => { const x = onDay(g, { id, days, moved, now }); return name ? { ...x, trade: { ...x.trade, name } } : x; }, [g, id, name, days, moved, now]);
+  const had = useMemo(() => (ghost ? { label: "The trade you have, at expiry", levels: ghost.levels, ys: ghost.expiry } : null), [ghost]);
+  return <div className="dk-pay"><Graph t={t} compact fill ghost={had} /></div>;
+}
 
 export type Curve = { label: string; days: number; ys: number[] };
-const COLORS = ["--text", "--blue", "--violet", "--teal"], EXP = "--amber";
-const colour = (i: number, n: number) => (i === n - 1 ? EXP : COLORS[Math.min(i, COLORS.length - 1)]);
-
-export function Payoff({ id, levels, spot, steps, main, mainLabel, view, now, ghost, share }: { id: string; levels: number[]; spot: number; /** Today to expiry, the last one is expiry. */ steps: Curve[];
-  /** The day on the slider, drawn instead of today's line. */ main?: number[] | null; mainLabel?: string; view?: number[] | null; /** The P&L now: the dot. */ now: number | null;
-  /** The trade as it is, beside the one after a roll. */ ghost?: { levels: number[]; ys: number[] } | null; /** The bottom is the market's move in %, not a price. */ share?: boolean }) {
-  const [off, setOff] = useState<ReadonlySet<number>>(new Set()), zoom = useZoom(id, levels, view, spot), last = steps.length - 1;
-  const x = (v: number) => (share ? `${v > 0 ? "+" : ""}${+v.toFixed(1)}%`.replace("-", "−") : num(v, spot < 100 ? 1 : 0) ?? "");
+const LEFT = 56, RIGHT = 14;
+/** Trades on any tickers as one: along the bottom the market's move in %. `greeks`: each date's Greeks at each move, delta in $ for 1% of the market. */
+export function MixedPic({ id, levels, steps, now, greeks }: { id: string; levels: number[]; /** Today (or the day on the slider) first, expiry last. */ steps: Curve[]; now: number | null; greeks: GreekLine[] | null }) {
+  const [off, setOff] = useState<ReadonlySet<number>>(new Set()), zoom = useZoom(id, levels, null, 0), last = steps.length - 1;
+  const [view, setView] = useGreekChoice(), [one] = useOneLook(), [at, setAt] = useState(0), when = Math.min(at, last - 1);
   const option = useMemo<echarts.EChartsOption>(() => {
-    const line = (name: string, ys: number[], c: string, width: number, z: number, more: J = {}) => ({ name, type: "line", showSymbol: false, data: levels.map((l, i) => [l, ys[i]]), z, lineStyle: { color: tok(c), width, ...more }, itemStyle: { color: tok(c) } });
-    const h = off.has(last) ? null : halves(levels, steps[last].ys), ground = (data: [number, number | null][], c: string) => ({ name: "\u200b", type: "line", silent: true, showSymbol: false, connectNulls: false, data, z: 1, lineStyle: { width: 0 }, areaStyle: { color: fade(tok(c), 0.16), origin: 0 }, tooltip: { show: false } });
-    const dot = main ? interp(levels, main, spot) : now;
+    const ys = steps[last].ys, n = ys.length - 1, end = (sign: 1 | -1) => { const i = ys.reduce((b, y, k) => (sign * y > sign * ys[b] ? k : b), 0); return { pnl: ys[i], x: levels[i], on: i === 0 || i === n }; };
+    const ring: Around = { levels, ys: off.has(last) ? null : ys, spot: 0, say: share, tok, now, best: end(1), worst: end(-1), rich: true };
     return {
-      animation: false, grid: { left: 64, right: 14, top: 24, bottom: 34 },
-      tooltip: { trigger: "axis", formatter: (ps: J) => { const rows = (Array.isArray(ps) ? ps : [ps]).filter((p: J) => p.seriesName !== "\u200b" && p.value?.[1] != null), at = rows[0]?.value?.[0]; return at == null ? "" : `<b>${share ? `Market ${x(at)}` : `${x(at)}</b> <span style="color:var(--muted)">${pct(100 * (at / spot - 1), true)} from now</span><b>`}</b><br>${rows.map((r: J) => `${r.marker} ${r.seriesName} <b>${pnl0(r.value[1])}</b>`).join("<br>")}`; } },
-      xAxis: { type: "value", ...(share && { unit: "%" }), min: "dataMin", max: "dataMax", splitLine: { show: false }, axisLabel: { formatter: x, fontSize: 12, color: tok("--muted") } },
-      yAxis: { type: "value", splitLine: { lineStyle: { color: tok("--line2"), type: "solid" } }, axisLabel: { fontSize: 12, color: tok("--muted"), formatter: (v: number) => `${v < 0 ? "−" : ""}$${Math.abs(v).toLocaleString("en-US")}` } },
-      series: [
-        ...(h ? [ground(h.up, "--green"), ground(h.down, "--red")] : []),
-        ...steps.flatMap((s, i) => (off.has(i) || (i === 0 && main) ? [] : [line(stepName(s), s.ys, colour(i, steps.length), i === 0 ? 2.6 : i === last ? 2 : 1.6, i === 0 ? 6 : 3)])),
-        ...(main ? [line(mainLabel ?? "Then", main, "--text", 2.8, 7)] : []),
-        ...(ghost ? [{ ...line("The trade you have, at expiry", [], "--muted", 1.8, 4, { type: "dashed" }), data: ghost.levels.map((l, i) => [l, ghost.ys[i]]) }] : []),
-        { name: "\u200b", type: "line", data: [], silent: true, z: 8,
-          markLine: { symbol: "none", silent: true, animation: false, data: [{ yAxis: 0, lineStyle: { color: tok("--muted"), width: 1.2, type: "solid" }, label: { show: false } },
-            { xAxis: spot, lineStyle: { color: tok("--amber"), width: 1.4, type: "dotted" }, label: { position: "end", distance: 4, formatter: share ? "now 0%" : `now ${num(spot, spot < 1000 ? 2 : 0)}`, color: tok("--amber"), fontWeight: 700, fontSize: 12 } }] },
-          ...(dot != null && { markPoint: { silent: true, animation: false, symbol: "circle", symbolSize: 10, itemStyle: { color: tok("--amber"), borderColor: tok("--panel"), borderWidth: 1.5 }, label: { show: false }, data: [{ coord: [spot, dot] }] } }) },
-      ],
+      animation: false, fit: fitted(ring), grid: { left: LEFT, right: RIGHT, top: 14, bottom: 28 },
+      tooltip: { trigger: "axis", formatter: (ps: unknown) => tipHtml(ps, { spot: 0, say: (x) => `Market ${share(x)}`, money: pnl0 }) },
+      xAxis: { type: "value", unit: "%", min: "dataMin", max: "dataMax", axisLabel: { formatter: share } },
+      yAxis: { type: "value", axisLabel: { formatter: (v: number) => (Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(v)) } },
+      series: [...around(ring), ...steps.flatMap((s, i) => (off.has(i) ? [] : [{ name: s.label, type: "line", z: i ? 3 : 5, data: levels.map((l, k) => [l, s.ys[k]]), lineStyle: { color: tok(STEP_COLORS[i % 4]), width: i === last ? 0 : i ? 1.4 : 2.4 }, itemStyle: { color: tok(i === last ? "--green" : STEP_COLORS[i % 4]) } }]))],
     } as unknown as echarts.EChartsOption;
-  }, [levels, spot, steps, main, mainLabel, now, ghost, off, share]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [levels, steps, now, off, last]);
   const toggle = (i: number) => setOff((o) => { const n = new Set(o); if (n.has(i)) n.delete(i); else n.add(i); return n; });
+  const be = crossings(levels, steps[last].ys), got = greeks?.length ? { levels, lines: steps.slice(0, -1).map((s) => greeks.reduce((b, x) => (Math.abs(x.days - s.days) < Math.abs(b.days - s.days) ? x : b))) } : null, on = view.show !== "off", names = steps.map((s, i) => ({ label: s.label, color: STEP_COLORS[i % 4], on: !off.has(i) }));
   return (
-    <div className="dk-pay">
-      <div className="dk-lines">{steps.map((s, i) => <button key={i} className={off.has(i) ? "off" : ""} aria-pressed={!off.has(i)} onClick={() => toggle(i)} title={off.has(i) ? "Show this line" : "Hide this line"}><i style={{ background: `var(${colour(i, steps.length)})` }} />{i === 0 && main ? mainLabel : stepName(s)}</button>)}</div>
-      <Chart option={option} zoom={zoom} style={{ flex: "1 1 0", height: "auto", minHeight: 120 }} />
-    </div>
+    <div className="dk-pay"><div className={`gfill${one && on ? " g1on" : ""}`}>
+      <div className="gfill-top"><div className="gpick">{names.map((s, i) => <button key={i} className={`chip ${s.on ? "on" : ""}`} aria-pressed={s.on} style={{ opacity: s.on ? 1 : 0.45, borderColor: `var(${i === last ? "--green" : s.color})` }} onClick={() => toggle(i)} title={s.on ? "Hide this line" : "Show this line"}>{s.label}</button>)}
+        <button className="link" onClick={() => setOff(off.size ? new Set() : new Set(steps.map((_, i) => i)))} title="Show or hide every line">{off.size ? "All" : "None"}</button></div><span style={{ marginLeft: "auto" }} /><GreekPick value={view} onChange={setView} /></div>
+      <div className="hd-box"><Chart option={option} zoom={zoom} style={{ flex: 1, height: "auto", minHeight: 90 }} /></div>
+      {on && (one ? <div className="gk one"><GreekTable rows={rowsOf(view.show, view.weighted, { levels, ys: steps[when].ys }, got?.lines[when] ? { levels, line: got.lines[when] } : null)} say={share} spot={0} margin={null} zoom={zoom} left={LEFT} right={RIGHT} weighted={view.weighted} date={names[when].label} err={got ? null : "No Greeks for these trades."} next={last > 1 ? () => setAt((when + 1) % last) : undefined} /></div>
+        : <GreekLines spot={0} say={share} view={view} got={got} err={got ? null : "No Greeks for these trades."} zoom={zoom} names={names} />)}
+      <div className="dk-under num"><span title="Where the trades together end at zero, at the first expiry"><i>Breaks even at</i> {be.length ? be.map((x) => share(x)).join(" and ") : "no move shown"}</span><span><i>Delta here is $ for each 1% the market moves</i></span></div>
+    </div></div>
   );
 }
 

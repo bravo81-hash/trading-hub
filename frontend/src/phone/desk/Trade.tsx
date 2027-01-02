@@ -1,6 +1,7 @@
 // One open trade on the phone's Desk (C32): its picture with hold, roll and close beside each other, then the same tabs as before. View only.
 import { useMemo, useState } from "react";
 import { day, num, pnl0, signClass } from "../../ui/fmt";
+import { around, crossings, fitted, QUIET, type Around } from "../../ui/riskDraw";
 import { useZoom } from "../../ui/ZoomBits";
 import { Chart, css } from "../chart";
 import type { J } from "../data";
@@ -13,30 +14,32 @@ import { choices, nameOf, rollOf, tradeLine, type Choice } from "./logic";
 const line = (name: string, xs: number[], ys: unknown, color: string, more: J = {}) => ({ name, type: "line", data: xs.map((x, i) => [x, arr(ys)[i]]), lineStyle: { color: css(color), width: 1.8, ...more }, itemStyle: { color: css(color) } });
 const k = (v: number) => `${v < 0 ? "−" : ""}$${Math.abs(v) >= 1000 ? `${num(Math.abs(v) / 1000, Math.abs(v) % 1000 ? 1 : 0)}k` : num(Math.abs(v))}`;
 
-/** Today in white, the end in orange, half way in violet. With a roll worked out: its end in orange, what he holds dashed. */
+/** Today in white, the end in green and red, half way in violet, with the strikes, breakevens, the usual range and the P&L now as on the PC
+ *  (BUG-242). With a roll worked out: its end, and what he holds dashed. The Greeks are one tab on. */
 function Picture({ t }: { t: J }) {
   const steps = arr(t.steps), roll = rollOf(t), rolled = roll?.after?.ys ? roll : null;
   const xs = (arr(t.levels).length ? arr(t.levels) : arr(t.xs).map((x) => (t.spot ?? 1) * (1 + (x as unknown as number)))) as unknown as number[];
   const zoom = useZoom(`desk:${t.id}`, xs, t.view, isNum(t.spot) ? t.spot : undefined);
   const option = useMemo(() => {
     const end = steps[steps.length - 1], mid = steps[Math.floor((steps.length - 1) / 2)], shade = rolled ? { xs: arr(t.ideas.levels) as unknown as number[], ys: rolled.after.ys as number[] } : { xs, ys: arr(end?.ys) as unknown as number[] };
-    const area = (up: boolean) => ({ type: "line", silent: true, data: shade.xs.map((x, i) => [x, isNum(shade.ys[i]) ? (up ? Math.max(0, shade.ys[i]) : Math.min(0, shade.ys[i])) : null]), lineStyle: { width: 0 }, areaStyle: { color: css(up ? "--green" : "--red"), opacity: 0.13 }, tooltip: { show: false }, z: 1 });
+    const ring: Around | null = isNum(t.spot) ? { levels: shade.xs, ys: shade.ys.length && shade.ys.every(isNum) ? shade.ys : null, spot: t.spot, tok: css, sd: t.sd, legs: rolled ? [] : arr(t.legs), now: isNum(t.pnl_now) ? t.pnl_now : null, rich: false } : null;
     return {
-      animation: false, grid: { left: 44, right: 12, top: 20, bottom: 20 }, tooltip: { trigger: "axis", formatter: (ps: J[]) => { const seen = arr(ps).filter((p) => p.seriesName && !/^series/.test(p.seriesName)); return seen.length ? [`<b>${num(seen[0].value[0], seen[0].value[0] < 1000 ? 1 : 0)}</b>`, ...seen.map((p) => `${p.marker}${p.seriesName} ${pnl0(p.value[1]) ?? MISSING}`)].join("<br/>") : ""; } },
+      ...(ring ? { fit: fitted(ring) } : {}), animation: false, grid: { left: 44, right: 12, top: 20, bottom: 20 }, tooltip: { trigger: "axis", formatter: (ps: J[]) => { const seen = arr(ps).filter((p) => p.seriesName && !p.seriesName.startsWith(QUIET) && isNum(p.value?.[1])); return seen.length ? [`<b>${num(seen[0].value[0], seen[0].value[0] < 1000 ? 1 : 0)}</b>`, ...seen.map((p) => `${p.marker}${p.seriesName} ${pnl0(p.value[1]) ?? MISSING}`)].join("<br/>") : ""; } },
       xAxis: { type: "value", min: xs[0], max: xs[xs.length - 1], splitLine: { show: false }, axisLabel: { formatter: (v: number) => num(v), showMinLabel: false, showMaxLabel: false } },
       yAxis: { type: "value", splitNumber: 4, axisLabel: { formatter: k } },
-      series: [area(true), area(false),
-        ...(end ? [line(rolled ? "What you hold, at its end" : "At the end", xs, end.ys, rolled ? "--muted" : "--amber", rolled ? { type: "dashed" } : {})] : []),
-        ...(rolled ? [line("End of the roll", shade.xs, shade.ys, "--amber")] : []),
+      series: [...(ring ? around(ring) : []),
+        ...(end ? [line(rolled ? "What you hold, at its end" : "At the end", xs, end.ys, rolled ? "--muted" : "--green", rolled ? { type: "dashed" } : { width: ring ? 0 : 1.8 })] : []),
+        ...(rolled ? [line("End of the roll", shade.xs, shade.ys, "--green", { width: ring ? 0 : 1.8 })] : []),
         ...(mid && mid !== end && mid !== steps[0] ? [line(`In ${mid.days} days`, xs, mid.ys, "--violet", { width: 1.4 })] : []),
-        { ...line("Today", xs, steps[0]?.ys, "--text", { width: 2.6 }), z: 5, markLine: { symbol: "none", silent: true, label: { show: false }, data: [{ yAxis: 0, lineStyle: { color: css("--dim"), type: "solid", width: 1 } }, ...(isNum(t.spot) ? [{ xAxis: t.spot, lineStyle: { color: css("--amber"), type: "dotted" }, label: { show: true, position: "end", distance: 3, color: css("--amber"), fontWeight: 600, formatter: `now ${num(t.spot, t.spot < 1000 ? 2 : 0)}` } }] : [])] } }],
+        { ...line("Today", xs, steps[0]?.ys, "--text", { width: 2.6 }), z: 5 }],
     };
   }, [t, xs, steps]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const ends = (rolled ? rolled.after.ys : arr(steps[steps.length - 1]?.ys)) as number[], be = ends.length && ends.every(isNum) ? crossings(rolled ? (arr(t.ideas.levels) as unknown as number[]) : xs, ends) : [];
   if (!steps.length) return <div className="pempty">No picture of this trade in the copy.</div>;
   return (
     <>
       <div className="pd-pic"><Chart option={option} zoom={zoom} /></div>
-      <p className="pd-say">The thick line is today, orange is {rolled ? "the end of the roll, dashed is what you hold" : "the day it ends, violet is half way"}.{t.model ? " Model prices." : ""}</p>
+      <p className="pd-say">The thick line is today, green and red is {rolled ? "the end of the roll, dashed is what you hold" : "the day it ends, violet is half way"}.{be.length ? ` It breaks even at ${be.map((x) => num(x, x < 100 ? 2 : 0)).join(" and ")}.` : ""}{t.model ? " Model prices." : ""}</p>
     </>
   );
 }

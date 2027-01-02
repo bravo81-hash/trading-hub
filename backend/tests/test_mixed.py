@@ -47,6 +47,17 @@ def test_no_move_today_is_the_pnl_now_and_the_greeks_add_up():
     assert g["delta_1pct"] == pytest.approx(whole["delta_1pct"]) and g["theta"] == pytest.approx(whole["theta"])
 
 
+def test_the_greeks_at_every_move_meet_the_figures_at_no_move():
+    """BUG-242: the new layout's graph of several trades shows the Greeks under it, per 1% of the market."""
+    g = graph.mixed(ALL, NOW, 3, 0, {"RUT": 1.3})
+    mid, now = min(range(len(g["xs"])), key=lambda i: abs(g["xs"][i])), g["greek_lines"][0]
+    assert now["days"] == 0 and 3 in [x["days"] for x in g["greek_lines"]] and all(len(now[k]) == len(g["xs"]) for k in ("delta", "gamma", "theta", "vega", "wvega", "vanna"))
+    assert now["delta"][mid] == pytest.approx(g["delta_1pct"], rel=.01) and now["theta"][mid] == pytest.approx(g["theta"], rel=.01) and now["wvega"][mid] == pytest.approx(g["wvega"], rel=.01)
+    step = 100 * (g["xs"][1] - g["xs"][0])      # delta and gamma are the slopes of the lines they stand under
+    for lo, hi, slope, top in ((mid - 1, mid + 1, "delta", g["steps"][0]["ys"]), (mid - 1, mid + 1, "gamma", now["delta"])):
+        assert now[slope][mid] == pytest.approx((top[hi] - top[lo]) / (2 * step), rel=.05)
+
+
 def test_a_trade_without_a_price_is_named_and_a_ticker_without_a_beta_too():
     bad, odd = {**copy.deepcopy(ALL[0]), "id": "bad", "spot": None}, {**copy.deepcopy(ALL[0]), "id": "odd", "underlying": "NVDA"}
     g = graph.mixed([ALL[1], bad, odd], NOW)
